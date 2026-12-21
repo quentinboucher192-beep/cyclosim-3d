@@ -1,0 +1,236 @@
+// Access to the main process (Electron). When the UI runs in a plain browser
+// (development / automated tests) a localStorage-based fallback is used.
+
+function memCollection(kind) {
+  const key = 'cyclo:' + kind;
+  const load = () => JSON.parse(localStorage.getItem(key) || '{}');
+  const store = (o) => localStorage.setItem(key, JSON.stringify(o));
+  return {
+    list: async () => Object.values(load()).map((x) => x.meta).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+    get: async (id) => (load()[id] || {}).doc || null,
+    save: async (doc, meta) => {
+      const o = load();
+      o[doc.id] = { doc, meta: meta || { id: doc.id, name: doc.name, createdAt: doc.createdAt } };
+      store(o);
+      return true;
+    },
+    saveMeta: async (meta) => {
+      const o = load();
+      if (!o[meta.id]) throw new Error('Élément introuvable');
+      o[meta.id].meta = meta;
+      store(o);
+      return true;
+    },
+    remove: async (id) => {
+      const o = load();
+      delete o[id];
+      store(o);
+      return true;
+    },
+  };
+}
+
+function download(name, data, type = 'application/octet-stream') {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function pickFiles(accept) {
+  return new Promise((resolve) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.multiple = true;
+    inp.accept = accept;
+    inp.onchange = async () => {
+      const out = [];
+      for (const f of inp.files) out.push({ name: f.name, text: await f.text() });
+      resolve(out);
+    };
+    inp.click();
+  });
+}
+
+// Browser build: imported music stays in memory for the session only.
+const browserMusic = new Map();
+function mockMusic() {
+  return {
+    import: () =>
+      new Promise((resolve) => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.multiple = true;
+        inp.accept = 'audio/*';
+        inp.onchange = async () => {
+          const tracks = [];
+          for (const f of inp.files) {
+            const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            const ext = (f.name.split('.').pop() || 'mp3').toLowerCase();
+            browserMusic.set(id + '.' + ext, new Uint8Array(await f.arrayBuffer()));
+            tracks.push({ id: 'file:' + id, kind: 'file', file: id + '.' + ext, name: f.name.replace(/\.[^.]+$/, ''), on: true });
+          }
+          resolve({ tracks, errors: [] });
+        };
+        inp.click();
+      }),
+    read: async (file) => {
+      const b = browserMusic.get(file);
+      if (!b) throw new Error('Fichier introuvable (navigateur : réimportez le morceau)');
+      return b;
+    },
+    remove: async (file) => browserMusic.delete(file),
+  };
+}
+
+const browserVideo = new Map();
+let browserVideoId = 1;
+
+// Browser build: no updater. localStorage 'cyclo:mockUpdate' = '1' simulates a
+// release (check -> download -> ready) so the UI can be exercised.
+function mockUpdates() {
+  const listeners = new Set();
+  const mock = () => localStorage.getItem('cyclo:mockUpdate') === '1';
+  let st = { supported: false, status: 'dev', current: 'web', version: null, notes: '', percent: 0, error: null, checkedAt: null };
+  const emit = (patch) => {
+    st = { ...st, ...patch };
+    for (const cb of listeners) cb({ ...st });
+  };
+  if (mock()) st = { ...st, supported: true, status: 'idle', current: '1.2.0' };
+  return {
+    state: async () => ({ ...st }),
+    check: async () => {
+      if (!mock()) return { ...st };
+      emit({ status: 'checking' });
+      await new Promise((r) => setTimeout(r, 300));
+      emit({ status: 'available', version: '1.2.1', notes: 'Corrections et améliorations.', checkedAt: Date.now() });
+      for (let p = 0; p <= 100; p += 25) {
+        await new Promise((r) => setTimeout(r, 150));
+        emit({ status: 'downloading', percent: p });
+      }
+      emit({ status: 'ready', percent: 100 });
+      return { ...st };
+    },
+    download: async () => ({ ...st }),
+    install: async () => {
+      window.__updateInstalled = true;
+      return mock();
+    },
+    onStatus: (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+  };
+}
+
+const fallback = {
+  isElectron: false,
+  app: {
+    info: async () => ({ version: 'web', platform: 'web', dataDir: '(navigateur)' }),
+    openDataDir: async () => {},
+    setSoftwareRendering: async () => location.reload(),
+    toggleFullscreen: async () => {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    },
+  },
+  settings: {
+    get: async () => JSON.parse(localStorage.getItem('cyclo:settings') || '{}'),
+    set: async (s) => localStorage.setItem('cyclo:settings', JSON.stringify(s)),
+  },
+  updates: mockUpdates(),
+  music: mockMusic(),
+  routes: memCollection('routes'),
+  rides: { ...memCollection('rides'), saveFit: async () => null },
+  workouts: memCollection('workouts'),
+  files: {
+    open: async (opts = {}) => pickFiles((opts.filters || []).flatMap((f) => f.extensions.map((e) => '.' + e)).join(',')),
+    save: async (opts, data) => {
+      download(opts.defaultName || 'fichier', data);
+      return opts.defaultName;
+    },
+  },
+  video: {
+    choose: async (name) => name || 'video.mp4',
+    open: async (p) => {
+      const id = browserVideoId++;
+      browserVideo.set(id, { name: p, parts: [] });
+      return id;
+    },
+    write: async (id, pos, bytes) => {
+      browserVideo.get(id).parts.push({ pos, bytes: new Uint8Array(bytes) });
+      return true;
+    },
+    close: async (id, abort) => {
+      const v = browserVideo.get(id);
+      browserVideo.delete(id);
+      if (abort || !v) return null;
+      const size = v.parts.reduce((m, p) => Math.max(m, p.pos + p.bytes.length), 0);
+      const all = new Uint8Array(size);
+      for (const p of v.parts) all.set(p.bytes, p.pos);
+      window.__lastVideo = all; // used by automated tests
+      download(v.name, all, 'video/mp4');
+      return v.name;
+    },
+  },
+  shell: { open: async (url) => window.open(url, '_blank'), reveal: async () => {} },
+  power: { keepAwake: async () => {} },
+  bt: { onDevices: () => () => {}, select: () => {} },
+  // In the browser (development / tests) Strava is not available; a fake
+  // account can be enabled with localStorage 'cyclo:mockStrava' = '1'.
+  strava: {
+    status: async () =>
+      localStorage.getItem('cyclo:mockStrava') ? { configured: true, connected: true, athlete: { id: 1, firstname: 'Compte', lastname: 'Test' } } : { configured: false, connected: false, athlete: null },
+    setCredentials: async () => ({ configured: false, connected: false }),
+    connect: async () => {
+      throw new Error('La connexion Strava est disponible dans l’application installée.');
+    },
+    disconnect: async () => ({ configured: false, connected: false }),
+    upload: async (p) => {
+      if (!localStorage.getItem('cyclo:mockStrava')) throw new Error('Disponible dans l’application installée.');
+      window.__lastStravaUpload = { name: p.name, description: p.description, bytes: p.fit.length };
+      await new Promise((r) => setTimeout(r, 400));
+      return { activityId: '123', url: 'https://www.strava.com/activities/123' };
+    },
+    routes: async () => [],
+    routeGpx: async () => '',
+    // fake activities: 5 per page, one without power meter, one indoor without GPS
+    activities: async ({ page = 1 } = {}) => {
+      if (!localStorage.getItem('cyclo:mockStrava')) throw new Error('Disponible dans l’application installée.');
+      const items = [];
+      for (let k = 0; k < 5 && page <= 2; k++) {
+        const i = (page - 1) * 5 + k;
+        const start = new Date(Date.UTC(2026, 10, 30 - i * 3, 8)).toISOString();
+        items.push({ id: String(1000 + i), name: i === 2 ? 'Home trainer ERG' : `Sortie Strava ${i + 1}`, sportType: i === 2 ? 'VirtualRide' : 'Ride', start, startLocal: start, distance: 30000 + i * 1000, movingTime: 3600, elapsedTime: 3700, elevation: 300 + i * 10, avgWatts: 200 + i * 5, weightedWatts: 215 + i * 5, maxWatts: 700, powerMeter: i !== 3, hasWatts: true, trainer: i === 2, gps: i !== 2, hasHr: true, kj: 720 });
+      }
+      await new Promise((r) => setTimeout(r, 150));
+      return { items, more: page < 2, rate: { left15: 100 - page, leftDay: 990 } };
+    },
+    activityStreams: async (id) => {
+      const i = +id - 1000;
+      const n = 1800, time = [], latlng = [], altitude = [], distance = [], velocity_smooth = [], watts = [], heartrate = [], cadence = [];
+      let d = 0;
+      for (let k = 0; k < n; k++) {
+        const v = 8 + Math.sin(k / 120) * 2;
+        d += v;
+        time.push(k);
+        latlng.push([45.2 + d / 111320, 5.7 + Math.sin(d / 2500) * 0.01 + i * 0.02]);
+        altitude.push(300 + 80 * Math.sin(d / 3000));
+        distance.push(d);
+        velocity_smooth.push(v);
+        watts.push(Math.round(200 + i * 5 + 60 * Math.sin(k / 50)));
+        heartrate.push(145);
+        cadence.push(88);
+      }
+      await new Promise((r) => setTimeout(r, 120));
+      const out = { time, distance, altitude, velocity_smooth, watts, heartrate, cadence };
+      if (i !== 2) out.latlng = latlng;
+      return { streams: out, rate: { left15: 90 - i, leftDay: 980 } };
+    },
+  },
+};
+
+export const api = window.cyclo || fallback;
+export { download };

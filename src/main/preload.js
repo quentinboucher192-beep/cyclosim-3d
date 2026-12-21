@@ -1,0 +1,75 @@
+// Bridge between the (sandboxed) UI and the main process.
+const { contextBridge, ipcRenderer } = require('electron');
+
+const invoke = (ch, ...args) => ipcRenderer.invoke(ch, ...args);
+const collection = (kind) => ({
+  list: () => invoke(kind + ':list'),
+  get: (id) => invoke(kind + ':get', id),
+  save: (doc, meta) => invoke(kind + ':save', doc, meta),
+  saveMeta: (meta) => invoke(kind + ':saveMeta', meta),
+  remove: (id) => invoke(kind + ':remove', id),
+});
+
+contextBridge.exposeInMainWorld('cyclo', {
+  isElectron: true,
+  app: {
+    info: () => invoke('app:info'),
+    openDataDir: () => invoke('app:openDataDir'),
+    setSoftwareRendering: (on) => invoke('app:softwareRendering', !!on),
+    toggleFullscreen: () => invoke('win:fullscreen'),
+  },
+  settings: { get: () => invoke('settings:get'), set: (s) => invoke('settings:set', s) },
+  updates: {
+    state: () => invoke('update:state'),
+    check: () => invoke('update:check'),
+    download: () => invoke('update:download'),
+    install: () => invoke('update:install'),
+    onStatus: (cb) => {
+      const h = (_e, st) => cb(st);
+      ipcRenderer.on('update:status', h);
+      return () => ipcRenderer.removeListener('update:status', h);
+    },
+  },
+  music: {
+    import: () => invoke('music:import'),
+    read: (file) => invoke('music:read', file),
+    remove: (file) => invoke('music:remove', file),
+  },
+  routes: collection('routes'),
+  rides: { ...collection('rides'), saveFit: (id, bytes) => invoke('rides:saveFit', id, bytes) },
+  workouts: collection('workouts'),
+  files: {
+    open: (opts) => invoke('files:open', opts),
+    save: (opts, data) => invoke('files:save', opts, data),
+  },
+  video: {
+    choose: (name) => invoke('video:choose', name),
+    open: (p) => invoke('video:open', p),
+    write: (id, pos, bytes) => invoke('video:write', id, pos, bytes),
+    close: (id, abort) => invoke('video:close', id, abort),
+  },
+  shell: {
+    open: (url) => invoke('shell:open', url),
+    reveal: (p) => invoke('shell:reveal', p),
+  },
+  power: { keepAwake: (on) => invoke('power:keepAwake', on) },
+  bt: {
+    onDevices: (cb) => {
+      const h = (_e, list) => cb(list);
+      ipcRenderer.on('bt:devices', h);
+      return () => ipcRenderer.removeListener('bt:devices', h);
+    },
+    select: (id) => ipcRenderer.send('bt:select', id),
+  },
+  strava: {
+    status: () => invoke('strava:status'),
+    setCredentials: (c) => invoke('strava:setCredentials', c),
+    connect: () => invoke('strava:connect'),
+    disconnect: () => invoke('strava:disconnect'),
+    upload: (p) => invoke('strava:upload', p),
+    routes: () => invoke('strava:routes'),
+    routeGpx: (id) => invoke('strava:routeGpx', id),
+    activities: (o) => invoke('strava:activities', o),
+    activityStreams: (id) => invoke('strava:activityStreams', id),
+  },
+});

@@ -1,0 +1,76 @@
+// Application settings (persisted through the API) with defaults.
+import { api } from './api.js';
+
+export const OVERLAY_FIELDS = [
+  { id: 'power', label: 'Puissance (W)' },
+  { id: 'wkg', label: 'Watts / kg' },
+  { id: 'hr', label: 'Fréquence cardiaque' },
+  { id: 'cadence', label: 'Cadence' },
+  { id: 'speed', label: 'Vitesse' },
+  { id: 'distance', label: 'Distance' },
+  { id: 'time', label: 'Temps' },
+  { id: 'grade', label: 'Pente' },
+  { id: 'altitude', label: 'Altitude' },
+  { id: 'ascent', label: 'Dénivelé +' },
+  { id: 'target', label: 'Objectif de séance' },
+];
+
+// Generated ambiences shipped with the app (original music made on the fly by audio/gen.js).
+export const GEN_TRACKS = [
+  ['chill', 'Récup Chill'],
+  ['lofi', 'Lo-fi Échauffement'],
+  ['synth', 'Synthwave Rouleur'],
+  ['electro', 'Tempo Électro'],
+  ['epic', 'Montée Épique'],
+  ['dnb', 'Sprint Drum & Bass'],
+];
+export function defaultPlaylist() {
+  return GEN_TRACKS.map(([style, name]) => ({ id: 'gen:' + style, kind: 'gen', style, name, on: true }));
+}
+
+export const DEFAULT_SETTINGS = {
+  profile: { name: 'Cycliste', weightKg: 75, bikeKg: 8.5, ftp: 230, maxHr: 185, jersey: '#ff6a2b', helmet: '#f2f2f2', bike: '#1e2a3a', skin: '#e0b18f', weightLog: [] },
+  sim: { difficulty: 100, descentFactor: 100, position: 'hoods', crr: 0.004 },
+  graphics: { quality: 'medium', camera: 'chase', softwareGL: false },
+  devices: { trainer: '', power: '', hr: '', cadence: '' },
+  overlay: {
+    fields: { power: true, wkg: true, hr: true, cadence: true, speed: true, distance: true, time: true, grade: true, altitude: false, ascent: true, target: true },
+    layout: 'bottom',
+    profile: true,
+    minimap: true,
+    title: true,
+    scale: 100,
+  },
+  video: { resolution: '1080', fps: 30, speed: 10, bitrate: 'high' },
+  strava: { autoUpload: false },
+  updates: { auto: true },
+  customWorkout: { goal: 'sweetspot', minutes: 60, level: 2 },
+  music: { enabled: true, volume: 55, shuffle: true, adaptive: true, pauseWithRide: true, playlist: defaultPlaylist() },
+  firstRun: true,
+};
+
+function merge(def, val) {
+  if (Array.isArray(def)) return val === undefined ? structuredClone(def) : val;
+  if (typeof def !== 'object' || def === null) return val === undefined ? def : val;
+  const out = {};
+  for (const k of Object.keys(def)) out[k] = merge(def[k], val ? val[k] : undefined);
+  if (val) for (const k of Object.keys(val)) if (!(k in out)) out[k] = val[k];
+  return out;
+}
+
+export const state = {
+  settings: merge(DEFAULT_SETTINGS, {}),
+  async load() {
+    this.settings = merge(DEFAULT_SETTINGS, (await api.settings.get()) || {});
+    return this.settings;
+  },
+  async save() {
+    await api.settings.set(this.settings);
+  },
+};
+
+// Appearance of the 3D rider (colours from the profile, posture from the simulation settings).
+export function riderLook(S = state.settings) {
+  const P = S.profile;
+  return { jersey: P.jersey, helmet: P.helmet, bike: P.bike, skin: P.skin, position: S.sim.position };
+}

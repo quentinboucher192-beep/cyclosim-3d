@@ -1,0 +1,114 @@
+// Simple JSON document storage in the user's data folder.
+const fs = require('fs');
+const path = require('path');
+const { app, safeStorage } = require('electron');
+
+let base = null;
+function root() {
+  if (!base) {
+    base = path.join(app.getPath('userData'), 'data');
+    for (const d of ['routes', 'rides', 'workouts']) fs.mkdirSync(path.join(base, d), { recursive: true });
+  }
+  return base;
+}
+
+function safeId(id) {
+  const s = String(id);
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(s)) throw new Error('Identifiant invalide');
+  return s;
+}
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(file, data) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data));
+  fs.renameSync(tmp, file);
+}
+
+// ---- Settings -----------------------------------------------------------
+function getSettings() {
+  return readJson(path.join(root(), 'settings.json'), {});
+}
+function setSettings(s) {
+  writeJson(path.join(root(), 'settings.json'), s || {});
+  return true;
+}
+
+// ---- Secrets (Strava tokens / client secret), encrypted when possible ---
+function secretsFile() {
+  return path.join(root(), 'secrets.bin');
+}
+function getSecrets() {
+  try {
+    const buf = fs.readFileSync(secretsFile());
+    if (buf[0] === 0x7b /* '{' plain json */) return JSON.parse(buf.toString('utf8'));
+    if (safeStorage.isEncryptionAvailable()) return JSON.parse(safeStorage.decryptString(buf));
+  } catch {
+    /* none */
+  }
+  return {};
+}
+function setSecrets(obj) {
+  const json = JSON.stringify(obj || {});
+  const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json, 'utf8');
+  fs.writeFileSync(secretsFile(), data);
+}
+
+// ---- Collections (routes / rides / workouts) ---------------------------
+// Each item = <id>.json (full document) + <id>.meta.json (light summary for lists)
+function coll(kind) {
+  if (!['routes', 'rides', 'workouts'].includes(kind)) throw new Error('Collection inconnue');
+  return path.join(root(), kind);
+}
+function list(kind) {
+  const dir = coll(kind);
+  const out = [];
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.meta.json')) continue;
+    const m = readJson(path.join(dir, f), null);
+    if (m) out.push(m);
+  }
+  out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return out;
+}
+function get(kind, id) {
+  return readJson(path.join(coll(kind), safeId(id) + '.json'), null);
+}
+function save(kind, doc, meta) {
+  const id = safeId(doc.id);
+  writeJson(path.join(coll(kind), id + '.json'), doc);
+  writeJson(path.join(coll(kind), id + '.meta.json'), meta || { id, name: doc.name, createdAt: doc.createdAt });
+  return true;
+}
+// Rewrites only the light summary (favourites, renames, statistics upgrades).
+function saveMeta(kind, meta) {
+  const id = safeId(meta && meta.id);
+  if (!fs.existsSync(path.join(coll(kind), id + '.json'))) throw new Error('Élément introuvable');
+  writeJson(path.join(coll(kind), id + '.meta.json'), meta);
+  return true;
+}
+function remove(kind, id) {
+  const sid = safeId(id);
+  for (const f of [sid + '.json', sid + '.meta.json', sid + '.fit']) {
+    try {
+      fs.unlinkSync(path.join(coll(kind), f));
+    } catch {
+      /* ignore */
+    }
+  }
+  return true;
+}
+function saveBinary(kind, id, ext, bytes) {
+  const file = path.join(coll(kind), safeId(id) + '.' + ext.replace(/[^a-z0-9]/gi, ''));
+  fs.writeFileSync(file, Buffer.from(bytes));
+  return file;
+}
+
+module.exports = { root, getSettings, setSettings, getSecrets, setSecrets, list, get, save, saveMeta, remove, saveBinary };
