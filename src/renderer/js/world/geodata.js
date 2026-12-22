@@ -301,7 +301,7 @@ export class GeoData {
     if (!(fx >= 0 && fz >= 0 && fx < g.nx - 1 && fz < g.nz - 1)) return 0;
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * g.nx + i;
     const a = g.v[o], b = g.v[o + 1], c = g.v[o + g.nx], d = g.v[o + g.nx + 1];
-    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    return ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v) / WET;
   }
 
   buildingsIn(i, j) {
@@ -615,6 +615,8 @@ export function demProfile(points, geo) {
 
 // Raster of the water polygons (cells of `cs` metres whose centre is inside),
 // widened by one cell and blurred: 1 on the water, fading to 0 around it.
+// (in 81sts: two blurs of 3 x 3 cells)
+const WET = 81;
 function waterGrid(list, cs) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const w of list) {
@@ -653,35 +655,26 @@ function waterGrid(list, cs) {
     }
   }
   // widen by one cell, then two box blurs
-  let v = new Float32Array(nx * nz);
-  for (let r = 0; r < nz; r++) {
-    for (let c = 0; c < nx; c++) {
-      let on = 0;
-      for (let dr = -1; dr <= 1 && !on; dr++) for (let dc = -1; dc <= 1 && !on; dc++) {
-        const rr = r + dr, cc = c + dc;
-        if (rr >= 0 && cc >= 0 && rr < nz && cc < nx && raw[rr * nx + cc]) on = 1;
-      }
-      v[r * nx + c] = on;
-    }
-  }
-  for (let pass = 0; pass < 2; pass++) {
-    const o = new Float32Array(nx * nz);
+  const n = nx * nz, row = new Uint8Array(n), v = new Uint8Array(n);
+  // the sum of the 3 x 3 cells around each one (nothing outside)
+  const around = (a) => {
     for (let r = 0; r < nz; r++) {
-      for (let c = 0; c < nx; c++) {
-        let sum = 0, n = 0;
-        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-          const rr = r + dr, cc = c + dc;
-          if (rr >= 0 && cc >= 0 && rr < nz && cc < nx) {
-            sum += v[rr * nx + cc];
-            n++;
-          }
-        }
-        o[r * nx + c] = sum / n;
-      }
+      const o = r * nx, e = o + nx - 1;
+      row[o] = a[o] + a[o + 1];
+      for (let k = o + 1; k < e; k++) row[k] = a[k - 1] + a[k] + a[k + 1];
+      row[e] = a[e - 1] + a[e];
     }
-    v = o;
-  }
+    for (let k = 0; k < nx; k++) {
+      v[k] = row[k] + row[k + nx];
+      v[n - nx + k] = row[n - nx + k] + row[n - 2 * nx + k];
+    }
+    for (let k = nx; k < n - nx; k++) v[k] = row[k - nx] + row[k] + row[k + nx];
+  };
+  around(raw);
+  for (let k = 0; k < n; k++) v[k] = v[k] ? 1 : 0;
+  around(v);
+  around(v);
   // full strength on the water itself
-  for (let k = 0; k < v.length; k++) if (raw[k]) v[k] = 1;
+  for (let k = 0; k < n; k++) if (raw[k]) v[k] = WET;
   return { x0, z0, cs, nx, nz, v };
 }

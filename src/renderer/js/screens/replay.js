@@ -3,8 +3,8 @@ import { api } from '../api.js';
 import { state, OVERLAY_FIELDS, riderLook } from '../state.js';
 import { Route } from '../route/route.js';
 import { RidePath } from '../route/ridepath.js';
-import { CAMERA_MODES, animCadence } from '../world/world.js';
-import { createWorld } from './world3d.js';
+import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
+import { createWorld, goFirst } from './world3d.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
 import { loadGeoData } from '../world/geodata.js';
@@ -135,11 +135,14 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   </div>`;
   const $ = (s) => root.querySelector(s);
   const load = loadingScreen(root.querySelector('.replay-screen'), doc.name);
+  let notFirst = goFirst();
   const leave = () => {
+    notFirst();
     load.close();
     root.innerHTML = '';
     onExit && onExit();
   };
+  await worldsGone();
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
   await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
@@ -148,9 +151,17 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   await load.painted();
   const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave);
   if (!world) return load.close();
+  // The graphics card lost everything (its driver restarted, for instance): the
+  // replay opens once more, a video being made is given up.
+  let lost = false, stopExport = null, reopen = null;
+  world.onLost = () => {
+    lost = true;
+    if (stopExport) stopExport();
+    else if (reopen) reopen();
+  };
   await world.prepare(load.part(0.18, 1), () => load.stopped);
   if (load.stopped) {
-    world.dispose();
+    world.release();
     return leave();
   }
   load.close();
@@ -377,6 +388,8 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     pv.height = Math.round((480 * h) / w);
     const safe = doc.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 70);
     exporting = true;
+    stopExport = () => ctl.abort();
+    notFirst(); // (a long work in the background: the computer stays usable)
     try {
       const res = await exportVideo({
         fileName: `${safe}.mp4`,
@@ -413,15 +426,19 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         const m2 = modal({ title: 'Vidéo prête', content: `<p>${esc(res.path)}</p><div class="row end gap"><button class="btn" id="open">Afficher dans le dossier</button><button class="btn primary" id="ok">OK</button></div>` });
         m2.body.querySelector('#open').onclick = () => api.shell.reveal(res.path);
         m2.body.querySelector('#ok').onclick = () => m2.close();
-      } else toast('Export annulé', 'info');
+      } else if (lost) toast('La carte graphique a redémarré : export arrêté, relancez-le.', 'warn', 9000);
+      else toast('Export annulé', 'info');
     } catch (e) {
       pm.close();
       toast('Erreur pendant l’export : ' + e.message, 'error', 9000);
     } finally {
       exporting = false;
+      stopExport = null;
+      notFirst = goFirst();
       last = performance.now();
       perf.skip();
       world.snap();
+      if (lost) reopen();
     }
   };
 
@@ -431,8 +448,12 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', onKey);
     stopPerf();
-    world.dispose();
     root.innerHTML = '';
+    world.release().then(notFirst);
+  };
+  reopen = () => {
+    cleanup();
+    openReplay(root, rideId, onExit);
   };
   $('#rBack').onclick = () => {
     if (exporting) return;
@@ -444,8 +465,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     setPlaying(false);
     openCorrectRide(doc, () => {
       // reload the replay with the recalculated ride
-      cleanup();
-      openReplay(root, rideId, onExit);
+      reopen();
     });
   };
   // the real relief of the route, downloaded (or updated) from here: the
@@ -474,5 +494,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     };
     if (opts.afterRelief && (await updatedRelief(doc))) $('#rFix').onclick();
   })();
+  if (lost) reopen();
   return { cleanup, replay, world };
 }

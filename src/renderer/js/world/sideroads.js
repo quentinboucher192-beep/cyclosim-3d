@@ -5,6 +5,7 @@
 // in the middle, and the route itself put back on the ring (a GPS track cuts
 // across the island).
 import * as THREE from 'three';
+import { onceSent } from './sent.js';
 
 const MARGIN = 4; // metres of distance field around a road (shoulder, edge)
 const FILLET = 3; // radius of the rounded corners where roads meet (m)
@@ -411,7 +412,7 @@ export class SideRoads {
       tex.generateMipmaps = true;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.needsUpdate = true;
-      return tex;
+      return onceSent(tex);
     };
     return { tex: mk(data), uv: mk(uvd), C };
   }

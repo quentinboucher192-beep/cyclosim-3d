@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { TileNoise, mulberry32 } from './noise.js';
 import { photoLevel, setPhotoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
+import { onceSent } from './sent.js';
 
 // size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
 // by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
@@ -38,7 +39,8 @@ const layer = layerOf;
 
 // ----------------------------------------------------------- the pictures ---
 // Two arrays of textures (colour + height, relief), and one of soft noises:
-// one reading each for every layer. Decoded once, kept for the next rides.
+// one reading each for every layer. Decoded before each ride, and given back
+// once the graphics card has them.
 const sets = new Map();
 let noise = null;
 
@@ -112,9 +114,20 @@ function pictures() {
       t.image = { data, width: S, height: S, depth: n };
       t.anisotropy = photoLevel().aniso;
       t.needsUpdate = true;
+      onceSent(t, () => (set.sent = true));
     }
   })().catch((e) => console.warn('ground', e && e.message));
   return set;
+}
+
+// The end of a ride: what was given back is decoded again for the next one.
+export function forgetGround() {
+  for (const [S, set] of sets) {
+    if (!set.sent) continue;
+    set.col.dispose();
+    set.nrm.dispose();
+    sets.delete(S);
+  }
 }
 
 // Before the world is built: the pictures of the ground, decoded.
@@ -197,6 +210,13 @@ export class Cover {
         if (s > d[o + 3]) d[o + 3] = s;
       }
     }
+  }
+
+  // Everything is painted: sent once more, then given back.
+  done() {
+    this.tex.needsUpdate = true;
+    onceSent(this.tex);
+    this.d = null;
   }
 
   dispose() {

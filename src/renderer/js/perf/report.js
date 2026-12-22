@@ -132,7 +132,7 @@ const HOW = [
   'ralentis.parties : [partie, temps, temps habituel, dont après l’image (minuteries, messages)]. Une partie est mesurée sans celles qu’elle contient. compteurs : ce qui s’est produit pendant ces images.',
   'ralentis.sur : true quand la cause a été mesurée, false quand ce n’est qu’un indice. scripts.ou : position dans dist/renderer/app.js de cette version.',
   'parties : moyenne par image, pire et temps perdu dans les ralentissements. secondes.etat : 1 pause, 2 fenêtre cachée, 4 démarrage.',
-  'occupation : part du processeur occupée pendant la sortie (%), dont autres = les autres programmes ; gourmands = leurs noms ; calcul_ms = durée d’un petit calcul toujours identique (1 à 2 ms sur un ordinateur récent). releves.limite_vitesse_pct est une estimation de Chromium qui baisse dès que le processeur est occupé : ce n’est pas un bridage.',
+  'occupation : part du processeur occupée pendant la sortie (%), dont autres = les autres programmes ; gourmands = leurs noms, leur part du processeur (%) et leur mémoire (Mo), sans_noms = pourquoi ils manquent ; priorite = rang de la page auprès de Windows ; calcul_ms = durée d’un petit calcul toujours identique (1 à 2 ms sur un ordinateur récent). releves.limite_vitesse_pct est une estimation de Chromium qui baisse dès que le processeur est occupé : ce n’est pas un bridage.',
   `causes possibles : ${Object.keys(CAUSES).join(', ')}.`,
   `parties possibles : ${Object.entries(PARTIES).map(([k, p]) => `${k} (${p[0]})`).join(', ')}.`,
 ];

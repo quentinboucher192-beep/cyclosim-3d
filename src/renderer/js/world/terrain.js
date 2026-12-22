@@ -20,6 +20,7 @@ import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce } from './slices.js';
+import { onceSent, shapeOnceSent } from './sent.js';
 import { roadPhotoHead, roadPhotoUniforms } from './photomats.js';
 import { perf } from '../perf/perf.js';
 
@@ -1173,7 +1174,7 @@ export class TerrainTiles {
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setAttribute('aBed', new THREE.BufferAttribute(bed, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeBoundingSphere();
+    shapeOnceSent(g);
     const mesh = new THREE.Mesh(g, this.material);
     mesh.receiveShadow = this.shadows;
     mesh.layers.enable(LAYER_GROUND);
@@ -1315,6 +1316,7 @@ export class TerrainTiles {
       tex.flipY = false;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.anisotropy = this.anisotropy;
+      onceSent(tex);
       const none = noRoadTexture();
       // (in a village: the town's pavements and kerbs, as on the route)
       const town = this.field.geo.nBuildings && (this.field.geo.buildingsIn(t.i, t.j) || []).length > 12;
@@ -1396,7 +1398,10 @@ export class TerrainTiles {
     if (!list || !list.length) return;
     try {
       const { group, mask } = yield* buildTileBuildings(list, this.field, this.bmats, { cx: t.cx, cz: t.cz, x0: t.x0, z0: t.z0, S: this.size, pixels, P, shadows: this.shadows && t.dRoad < 250 });
-      group.traverse((o) => o.layers.set(LAYER_TALL));
+      group.traverse((o) => {
+        o.layers.set(LAYER_TALL);
+        if (o.isMesh && !o.isInstancedMesh) shapeOnceSent(o.geometry);
+      });
       t.group.add(group);
       t.bmask = mask;
     } catch (e) {
@@ -1540,7 +1545,7 @@ export class TerrainTiles {
       group.add(im);
     }
     if (this.near) this.near.addTile(t, cx, cz, lists, tints);
-    if (t.cover) t.cover.tex.needsUpdate = true;
+    if (t.cover) t.cover.done(); // (nothing more grows on this tile)
   }
 
   _dispose(t) {
@@ -1568,11 +1573,15 @@ export class TerrainTiles {
     return this.tiles.size;
   }
 
-  dispose() {
+  // Taken apart one tile after the other (see World.release).
+  *ending() {
     this.slices.clear();
-    for (const t of this.tiles.values()) this._dispose(t);
-    this.tiles.clear();
     this.drapeQueue.length = 0;
+    for (const [key, t] of [...this.tiles]) {
+      this._dispose(t);
+      this.tiles.delete(key);
+      yield;
+    }
     this.scene.remove(this.group);
     this.far.dispose();
     if (this.mid) this.mid.dispose();
@@ -1716,8 +1725,7 @@ class FarTerrain {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeBoundingSphere();
-    return g;
+    return shapeOnceSent(g);
   }
 
   // Coarse photos over the whole of it (one texture), then the new ground takes
@@ -1754,6 +1762,7 @@ class FarTerrain {
       tex.channel = 1;
       tex.flipY = false;
       tex.anisotropy = this.anisotropy;
+      onceSent(tex);
     }
     const old = this.photoMat;
     this.photoMat = tex && groundMaterial({ map: tex, far: true, extra: this.discard });

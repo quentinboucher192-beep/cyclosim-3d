@@ -12,7 +12,7 @@ import { boulderJob } from './boulders.js';
 import { bench } from './bench.js';
 import { cardString } from '../perf/gpu.js';
 
-const LONGEST = 75000; // (ms) after that the ride starts: the rest comes on the road
+const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
 const BREATH = 22; // (ms) of work between two looks at the progress bar
 const LAYER_WARM = 9; // (only what is drawn here to be drawn once)
 
@@ -29,7 +29,8 @@ const breathe = () =>
   });
 
 // Until the graphics card has done all it was asked.
-async function cardDone(gl, limit = 20000) {
+export async function cardDone(gl, limit = 20000) {
+  if (gl.isContextLost()) return;
   const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = performance.now() + limit;
   gl.flush();
   if (!sync) return;

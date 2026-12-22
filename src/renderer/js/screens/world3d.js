@@ -5,6 +5,18 @@ import { modal } from '../ui/dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 
+// While a 3D screen is open, the application goes before the other programs of
+// the computer (src/main/priority.js). Returns what ends it.
+let screens = 0;
+export function goFirst() {
+  let on = true;
+  if (!screens++) api.power.first(true);
+  return () => {
+    if (on && !--screens) api.power.first(false);
+    on = false;
+  };
+}
+
 export function createWorld(container, path, opts, onBack) {
   try {
     const w = new World(container, path, opts);

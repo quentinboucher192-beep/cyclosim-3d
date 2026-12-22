@@ -8,42 +8,63 @@ const os = require('os');
 const path = require('path');
 
 const MUCH = 25; // share of the processor taken by the others (%)…
-const TIMES = 3; // …at so many readings one after the other
-const AGAIN = 5 * 60000, MOST = 4; // every five minutes, four times in a ride
+const TIMES = 2; // …at so many readings one after the other
+const AGAIN = 5 * 60000, SOON = 30000, MOST = 5; // every five minutes (sooner after a failure), five times in a ride
 
-// The time each program took, in 3 seconds (in thousandths of one core).
+// The time each program took in 3 seconds (in thousandths of one core) and its
+// memory (MB). The counters of Windows are read directly; through its
+// management service (slow on a computer that is already busy) only when that
+// is refused.
 const ASK = `$ErrorActionPreference='Stop'
-function look { Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property Name,IDProcess,PercentProcessorTime,Timestamp_Sys100NS }
-$a=@{}
-look | % { $a[$_.IDProcess.ToString()+'|'+$_.Name]=@([double]$_.PercentProcessorTime,[double]$_.Timestamp_Sys100NS) }
+function direct { $r=@{}; $d=(New-Object Diagnostics.PerformanceCounterCategory 'Process').ReadCategory(); $i=$d['ID Process']; $m=$d['Working Set - Private']
+foreach ($v in $d['% Processor Time'].Values) { $n=$v.InstanceName; $r[[string]$i[$n].RawValue]=@([double]$v.RawValue,[double]$v.Sample.TimeStamp100nSec,[double]$m[$n].RawValue,$n) }
+$r }
+function service { $r=@{}; Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property Name,IDProcess,PercentProcessorTime,Timestamp_Sys100NS,WorkingSetPrivate | % { $r[[string]$_.IDProcess]=@([double]$_.PercentProcessorTime,[double]$_.Timestamp_Sys100NS,[double]$_.WorkingSetPrivate,$_.Name) }
+$r }
+$way='direct'
+try { $a=direct } catch { $way='service'; $a=service }
 Start-Sleep -Milliseconds 3000
-look | % { $o=$a[$_.IDProcess.ToString()+'|'+$_.Name]; if ($o -and $_.IDProcess -gt 0) { $t=[double]$_.Timestamp_Sys100NS-$o[1]; if ($t -gt 0) { $p=[int](1000*([double]$_.PercentProcessorTime-$o[0])/$t); if ($p -gt 10) { $_.IDProcess.ToString()+'|'+$p.ToString()+'|'+$_.Name } } } }`;
+$b=& $way
+'way|'+$way
+foreach ($k in $b.Keys) { $o=$a[$k]; $n=$b[$k]; if ($o -and $k -ne '0' -and $n[1] -gt $o[1]) { $p=[int](1000*($n[0]-$o[0])/($n[1]-$o[1])); $u=[int]($n[2]/1MB); if ($p -gt 10 -or $u -gt 100) { $k+'|'+$p+'|'+$u+'|'+$n[3] } } }`;
 
+// -> { programmes: [{ nom, part, mo }], ms, voie }
 function ask() {
-  return new Promise((res) => {
+  const t = Date.now();
+  return new Promise((res, rej) => {
     const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const child = execFile(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', ASK], { windowsHide: true, timeout: 45000, maxBuffer: 1 << 20 }, (e, out) => res(e ? null : read(String(out), child.pid)));
+    const child = execFile(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', ASK], { windowsHide: true, timeout: 120000, maxBuffer: 1 << 20 }, (e, out, err) => {
+      const ms = Date.now() - t;
+      if (e) return rej(new Error(e.killed ? `Windows n’a pas répondu en ${Math.round(ms / 1000)} s` : String(err || e.message).trim().split(/\r?\n/)[0].slice(0, 200)));
+      const voie = /^way\|(\w+)/m.exec(String(out));
+      res({ programmes: read(String(out), child.pid), ms, voie: voie ? voie[1] : '' });
+    });
     try {
-      os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+      // (a computer that is busy already: the shorter the better)
+      os.setPriority(child.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL);
     } catch {
       /* already over */
     }
   });
 }
 
-// "4312|850|chrome#2" lines -> [{ nom, part }] (part: of the whole processor, %)
+// "4312|850|120|chrome#2" lines -> [{ nom, part, mo }] (part: of the whole processor, %)
 function read(text, own) {
   const ours = new Set([own, process.pid, ...app.getAppMetrics().map((m) => m.pid)]), by = new Map(), cores = os.cpus().length || 1;
   for (const line of text.split(/\r?\n/)) {
-    const m = /^(\d+)\|(\d+)\|(.+)$/.exec(line.trim());
+    const m = /^(\d+)\|(-?\d+)\|(\d+)\|(.+)$/.exec(line.trim());
     if (!m || ours.has(+m[1])) continue;
-    const nom = m[3].replace(/#\d+$/, '').slice(0, 60);
-    by.set(nom, (by.get(nom) || 0) + +m[2] / 10 / cores);
+    const nom = m[4].replace(/#\d+$/, '').slice(0, 60), p = by.get(nom) || { nom, part: 0, mo: 0 };
+    p.part += Math.max(0, +m[2]) / 10 / cores;
+    p.mo += +m[3];
+    by.set(nom, p);
   }
-  return [...by].map(([nom, part]) => ({ nom, part: Math.round(part * 10) / 10 })).filter((p) => p.part >= 0.5).sort((a, b) => b.part - a.part).slice(0, 12);
+  const all = [...by.values()].map((p) => ({ ...p, part: Math.round(p.part * 10) / 10 }));
+  const busy = all.filter((p) => p.part >= 0.5).sort((a, b) => b.part - a.part).slice(0, 12), big = all.filter((p) => p.mo >= 200).sort((a, b) => b.mo - a.mo).slice(0, 8);
+  return [...new Set([...busy, ...big])];
 }
 
-let high = 0, at = 0, n = 0, busy = false;
+let high = 0, at = 0, n = 0, busy = false, wait = AGAIN;
 
 // A new ride.
 function reset() {
@@ -51,16 +72,22 @@ function reset() {
 }
 
 // others: the share of the other programs, at each reading (every 5 seconds);
-// found(list) is called when Windows has answered.
+// found({ gourmands }) or found({ sans_noms: why }) is called after its answer.
 function reading(others, found) {
   high = others >= MUCH ? high + 1 : 0;
-  if (process.platform !== 'win32' || busy || high < TIMES || n >= MOST || (at && Date.now() - at < AGAIN)) return;
+  if (process.platform !== 'win32' || busy || high < TIMES || n >= MOST || (at && Date.now() - at < wait)) return;
   busy = true;
   at = Date.now();
   n++;
   ask()
-    .then((list) => list && list.length && found(list))
-    .catch((e) => console.warn('programs', e))
+    .then((r) => {
+      wait = AGAIN;
+      found(r.programmes.length ? { gourmands: r.programmes } : { sans_noms: `aucun nom (${r.voie}, ${r.ms} ms)` });
+    })
+    .catch((e) => {
+      wait = SOON;
+      found({ sans_noms: String((e && e.message) || e).slice(0, 200) });
+    })
     .finally(() => (busy = false));
 }
 

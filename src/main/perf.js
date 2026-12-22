@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const store = require('./store');
 const greedy = require('./greedy');
+const priority = require('./priority');
 
 // exact figures of the memory of the page (rounded to 10 MB otherwise)
 app.commandLine.appendSwitch('enable-precise-memory-info');
@@ -42,7 +43,7 @@ async function start(id, meta) {
   const f = file(id, '.jsonl'), ecran = display();
   sample(true);
   greedy.reset();
-  setTimeout(() => more(id, { vitesse: greedy.speed() }), 12000).unref();
+  setTimeout(() => more(id, { vitesse: greedy.speed(), priorite: win && !win.isDestroyed() ? priority.level(win) : '' }), 12000).unref();
   showing = String((meta && meta.genre) || '');
   const p = fsp.writeFile(f, JSON.stringify({ debut: { ...meta, version: app.getVersion(), ecran, batterie: onBattery() } }) + '\n');
   writing.set(id, p);
@@ -77,7 +78,7 @@ async function compile(id) {
   const f = file(id, '.jsonl');
   const doc = { lignes: [], ralentis: [], releves: [] };
   const programs = [];
-  let bilan = null, image = null, ended = false, speed = 0;
+  let bilan = null, image = null, ended = false, speed = 0, rank = '', mute = '';
   for (const line of (await fsp.readFile(f, 'utf8')).split('\n')) {
     let o;
     try {
@@ -93,7 +94,9 @@ async function compile(id) {
     if (o.bilan) bilan = o.bilan;
     if (o.image) image = o.image;
     if (o.gourmands) programs.push(o.gourmands);
+    if (o.sans_noms) mute = o.sans_noms;
     if (o.vitesse) speed = o.vitesse;
+    if (o.priorite) rank = o.priorite;
     if (o.fin) ended = true;
   }
   if (!doc.meta || !bilan || bilan.actif < 5) {
@@ -103,7 +106,7 @@ async function compile(id) {
   }
   if (doc.ralentis.length > EVENTS) doc.ralentis = doc.ralentis.sort((a, b) => b.perdu - a.perdu).slice(0, EVENTS);
   doc.ralentis.sort((a, b) => a.t - b.t);
-  const meta = { ...doc.meta, image, interrompue: !ended, bilan, occupation: occupation(doc.releves, programs, speed) }; // (image: the size of the pictures)
+  const meta = { ...doc.meta, image, interrompue: !ended, bilan, occupation: { ...occupation(doc.releves, programs, speed), priorite: rank, ...(mute && !programs.length ? { sans_noms: mute } : {}) } }; // (image: the size of the pictures)
   doc.meta = meta;
   await writeJson(file(id, '.json'), doc);
   await writeJson(file(id, '.meta.json'), meta);
@@ -111,7 +114,7 @@ async function compile(id) {
 }
 
 // How busy the processor was, and with what: { processeur, autres (%), gourmands:
-// [{ nom, part }], calcul_ms: see greedy.speed() }. (columns 1 and 15: RELEVES,
+// [{ nom, part, mo }], calcul_ms: see greedy.speed() }. (columns 1 and 15: RELEVES,
 // in the renderer's recorder.js)
 function occupation(rows, programs, speed) {
   const mean = (k) => {
@@ -119,8 +122,15 @@ function occupation(rows, programs, speed) {
     return v.length ? Math.round(v[v.length >> 1]) : 0;
   };
   const by = new Map();
-  for (const list of programs) for (const p of list) by.set(p.nom, (by.get(p.nom) || 0) + p.part / programs.length);
-  return { processeur: mean(1), autres: mean(15), calcul_ms: speed, gourmands: [...by].map(([nom, part]) => ({ nom, part: Math.round(part * 10) / 10 })).sort((a, b) => b.part - a.part).slice(0, 12) };
+  for (const list of programs) {
+    for (const p of list) {
+      const s = by.get(p.nom) || { nom: p.nom, part: 0, mo: 0 };
+      s.part += p.part / programs.length;
+      s.mo = Math.max(s.mo, p.mo || 0);
+      by.set(p.nom, s);
+    }
+  }
+  return { processeur: mean(1), autres: mean(15), calcul_ms: speed, gourmands: [...by.values()].map((p) => ({ ...p, part: Math.round(p.part * 10) / 10 })).sort((a, b) => b.part - a.part).slice(0, 16) };
 }
 
 const ids = async (ext) => (await fsp.readdir(dir())).filter((n) => /^p[a-z0-9]+\./.test(n) && n.slice(n.indexOf('.')) === ext).map((n) => n.slice(0, n.indexOf('.')));
@@ -280,7 +290,7 @@ function pulse() {
   };
   blocks = [];
   worst = 0;
-  greedy.reading(out.autres, (list) => [...writing.keys()].forEach((id) => more(id, { gourmands: list })));
+  greedy.reading(out.autres, (answer) => [...writing.keys()].forEach((id) => more(id, answer)));
   return out;
 }
 
@@ -338,6 +348,15 @@ function display() {
   return { largeur: Math.round(b.size.width * b.scaleFactor), hauteur: Math.round(b.size.height * b.scaleFactor), echelle: b.scaleFactor, hz: Math.round(b.displayFrequency || 0) };
 }
 
+// What keeps the computer busy right now: asked by the rider, in the tab.
+// (null: this system does not say)
+async function programs() {
+  if (process.platform !== 'win32') return null;
+  const times = () => os.cpus().reduce((s, c) => ({ idle: s.idle + c.times.idle, all: s.all + Object.values(c.times).reduce((a, b) => a + b, 0) }), { idle: 0, all: 0 });
+  const a = times(), r = await greedy.ask(), b = times();
+  return { ...r, charge: b.all > a.all ? Math.round((1 - (b.idle - a.idle) / (b.all - a.all)) * 100) : 0, libre_mo: Math.round(os.freemem() / 1048576), memoire_mo: Math.round(os.totalmem() / 1048576), le: new Date().toISOString() };
+}
+
 // Names of this computer: only used to take them out of the texts.
 function words() {
   let user = '';
@@ -370,6 +389,7 @@ function register(handle, getWin) {
   handle('perf:journal', journal);
   handle('perf:clearJournal', clearJournal);
   handle('perf:words', words);
+  handle('perf:programs', programs);
 }
 
 // What the page cannot tell by itself: that nobody sees it (it is never slowed

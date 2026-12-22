@@ -78,6 +78,7 @@ export function browserPerf() {
       return true;
     },
     words: async () => [],
+    programs: async () => null,
     onShown: () => () => {},
   };
 }

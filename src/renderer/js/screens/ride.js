@@ -5,8 +5,8 @@ import { state, riderLook } from '../state.js';
 import { RidePath } from '../route/ridepath.js';
 import { RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
-import { CAMERA_MODES, animCadence } from '../world/world.js';
-import { createWorld } from './world3d.js';
+import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
+import { createWorld, goFirst } from './world3d.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
 import { zoneColor } from '../workout/workout.js';
@@ -107,11 +107,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
 
   // Everything is ready before the start: nothing left to prepare on the road.
   const load = loadingScreen(root.querySelector('.ride-screen'), routeDoc.name);
+  const notFirst = goFirst();
   const leave = () => {
+    notFirst();
     load.close();
     root.innerHTML = '';
     onExit && onExit();
   };
+  await worldsGone();
   // real relief / satellite imagery, when downloaded for this route
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
@@ -119,17 +122,24 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
-  const world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: S.graphics.camera, colors: riderLook(S), geo, wait: true }, leave);
+  let world = null, ready = false, missed = false; // (ready: the 3D can be drawn)
+  const make = async (camera, report, stopped) => {
+    world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true }, leave);
+    if (!world) return;
+    world.onLost = again;
+    await world.prepare(report, stopped, app.version);
+  };
+  await make(S.graphics.camera, load.part(0.18, 1), () => load.stopped);
   if (!world) return load.close();
-  await world.prepare(load.part(0.18, 1), () => load.stopped, app.version);
   if (load.stopped) {
-    world.dispose();
+    world.release();
     return leave();
   }
   load.close();
   $('#cCam').value = S.graphics.camera;
   const session = new RideSession({ path, devices, settings: S, workout, erg, routeDoc });
-  startPerf('sortie', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1, session });
+  const measure = () => startPerf('sortie', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1, session });
+  measure();
   const ftp = S.profile.ftp;
   const prof = path.profile(800);
   // automatic sections of one cycle of the ride (climbs, descents, flats)
@@ -192,6 +202,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     f.classList.add('on');
     setTimeout(() => f.classList.remove('on'), 450);
     motion.set(session.s);
+    if (!ready) return;
     world.snap();
     const p = path.sample(session.s);
     world.terrain.ensure(p.x, p.z, 800);
@@ -333,6 +344,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     const dt = Math.max(0, t - lastFrame) / 1000;
     lastFrame = t;
     const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
+    if (!ready) return;
     world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power);
     world.update(dt);
     perf.draw();
@@ -340,7 +352,33 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     perf.drawEnd();
     perf.frameEnd();
   };
+  ready = true;
   raf = requestAnimationFrame(frame);
+
+  // The graphics card lost everything (its driver restarted, for instance): the
+  // 3D is built again, and the ride goes on meanwhile.
+  async function again() {
+    if (ended) return;
+    if (!ready) {
+      missed = true;
+      return;
+    }
+    ready = missed = false;
+    const camera = world.cameraMode, say = (k) => msg(`<div class="big-msg">La 3D redémarre… ${Math.round(k * 100)} %</div><div class="muted">La sortie continue pendant ce temps.</div>`);
+    stopPerf();
+    say(0);
+    world.release();
+    await worldsGone();
+    await preloadGround(S.graphics.quality);
+    if (ended) return;
+    await make(camera, say, () => ended);
+    if (!world || ended) return;
+    msg('');
+    ready = true;
+    measure();
+    if (missed) again();
+  }
+  if (missed) again();
 
   const hudTimer = setInterval(() => {
     if (!started && devices.getPower() > 25) start();
@@ -649,6 +687,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     stopPerf();
     session.stop();
     music.stop(4);
+    // the 3D stops here: its last picture stays behind the summary
+    stopTimers();
+    if (ready) world.still();
+    world.release().then(notFirst);
     // personal records beaten during this ride (compared with every other ride)
     let prs = [];
     try {
@@ -695,13 +737,19 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     });
   }
 
-  function cleanup(exit) {
-    ended = true;
-    session.stop();
+  function stopTimers() {
     cancelAnimationFrame(raf);
     clearInterval(hudTimer);
     clearInterval(chartTimer);
     clearTimeout(segTimer);
+    clearTimeout(annTimer);
+    delete window.__cycloAnnounce;
+  }
+
+  function cleanup(exit) {
+    ended = true;
+    session.stop();
+    stopTimers();
     window.removeEventListener('keydown', onKey);
     music.removeEventListener('change', drawMusic);
     music.removeEventListener('error', onMusicError);
@@ -710,10 +758,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     clearTimeout(volSave);
     state.save();
     stopPerf();
-    world.dispose();
     api.power.keepAwake(false);
+    // (the next screen first, then what the 3D held)
     root.innerHTML = '';
     if (exit) onExit && onExit();
+    world.release().then(notFirst);
   }
 
   return { cleanup, session, world };

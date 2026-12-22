@@ -628,6 +628,8 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .pf-machine b { display: block; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
 .pf-machine .small { display: block; margin-top: 2px; }
 #pfMachine .notice { margin: 16px 0 0; }
+.pf-who { margin-top: 16px; }
+.pf-who p { margin: 12px 0 0; line-height: 1.5; }
 .pf-grid .notice, #pfMachine .notice { line-height: 1.45; }
 .pf-grid .notice p, #pfMachine .notice p { margin: 4px 0 0; }
 .pf-grid .notice .btn, #pfMachine .notice .btn { margin-top: 10px; }

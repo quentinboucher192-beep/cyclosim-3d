@@ -8,6 +8,7 @@ const updater = require('./updater');
 const music = require('./music');
 const tiles = require('./tiles');
 const perf = require('./perf');
+const priority = require('./priority');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -18,6 +19,11 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 // A computer with two graphics cards: the powerful one (Windows would often
 // give the one of the processor, several times slower).
 app.commandLine.appendSwitch('force_high_performance_gpu');
+// The shaders, once compiled, are kept from one launch to the next, and while the
+// application runs: 6 MB by default, less than one landscape takes. What did
+// not fit was compiled again before every ride.
+app.commandLine.appendSwitch('gpu-program-cache-size-kb', '65536');
+app.commandLine.appendSwitch('gpu-disk-cache-size-kb', '131072');
 // Ride music starts with the ride, not with a click on a media control.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const first = app.requestSingleInstanceLock();
@@ -96,6 +102,7 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   perf.watchWindow(win);
+  priority.watch(win);
   const show = () => {
     if (!win || win.isDestroyed() || win.isVisible()) return;
     win.maximize();
@@ -310,6 +317,9 @@ handle('power:keepAwake', (on) => {
   }
   return true;
 });
+
+// The 3D is on screen (or being prepared): before the other programs.
+handle('power:first', (on) => (on ? priority.first(win) : priority.release()));
 
 ipcMain.on('bt:select', (_e, id) => {
   if (btCallback) {

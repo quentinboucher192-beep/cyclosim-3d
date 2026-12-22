@@ -14,11 +14,11 @@ import { makeEnvironment } from './envmap.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, installAir, installSkyLight, makeSkyLight } from './light.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
-import { BLADES } from './ground.js';
+import { BLADES, forgetGround } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts } from './sideroads.js';
 import { follow } from '../ride/motion.js';
 import { paceOf, keepPace } from './pace.js';
-import { warmUp } from './warmup.js';
+import { warmUp, cardDone } from './warmup.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -50,6 +50,11 @@ function wrapAngle(a) {
   return a;
 }
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
+
+// The worlds being given back: the next one waits for them (two of them do not
+// fit in the memory of every computer).
+let leaving = Promise.resolve();
+export const worldsGone = () => leaving;
 
 export class World {
   constructor(container, path, opts = {}) {
@@ -204,6 +209,12 @@ export class World {
     // (wait: the landscape is left to prepare(), behind a progress bar)
     const p = path.sample(0);
     if (!opts.wait) this.terrain.ensure(p.x, p.z, Math.min(700, q.radius));
+    // A graphics card that lost everything (its driver restarted) gets a whole
+    // new 3D from the screen: what the page gave back cannot be sent again.
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.lost = true;
+      if (!this._gone && this.onLost) this.onLost();
+    });
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(container);
     this.resize();
@@ -213,7 +224,8 @@ export class World {
   // warmup.js). report(0 to 1, what is going on); stopped(): the rider went
   // back; version: to measure what each part of the picture costs (bench.js).
   async prepare(report, stopped, version) {
-    this.loaded = await warmUp(this, report, stopped, version);
+    this._preparing = warmUp(this, report, stopped, version);
+    this.loaded = await this._preparing;
     this._drawn = 0;
     this._took = 16;
     this._snap = true;
@@ -454,23 +466,66 @@ export class World {
     return { tiles: this.terrain.loadedCount, calls: i.render.calls, tris: i.render.triangles };
   }
 
-  dispose() {
+  // The last picture as a plain image, in the place of the 3D: it stays behind
+  // the summary of the ride while the 3D goes.
+  still() {
+    const c = document.createElement('canvas'), k = Math.min(1, 1280 / this.canvas.width);
+    c.className = this.canvas.className;
+    c.width = Math.max(1, Math.round(this.canvas.width * k));
+    c.height = Math.max(1, Math.round(this.canvas.height * k));
+    this.render();
+    c.getContext('2d').drawImage(this.canvas, 0, 0, c.width, c.height);
+    this.canvas.replaceWith(c);
+  }
+
+  // The end. Nothing is drawn any more, and what this world holds is given back
+  // little by little while the next screen is already there: in one go, a
+  // computer short of memory stayed frozen for up to a minute.
+  release() {
+    if (this._gone) return this._gone;
+    const work = async () => {
+      if (this._preparing) await this._preparing.catch(() => {});
+      if (this.lost) this.renderer.forceContextLoss(); // (nothing of it is on the card any more)
+      const job = this._ending(), gl = this.renderer.getContext();
+      for (let done = false; !done; ) {
+        const end = performance.now() + 4;
+        while (!done && performance.now() < end) done = job.next().done;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      // (the graphics card has done all this: closing does not have to wait for it)
+      await cardDone(gl);
+      this._close();
+    };
+    this._gone = work().catch((e) => {
+      console.warn('3d', e);
+      this._close();
+    });
+    leaving = Promise.all([leaving, this._gone]).then(() => {});
+    return this._gone;
+  }
+
+  // One part after the other. (The materials of `kept` go with the parts they
+  // belong to.)
+  *_ending() {
     this._ro.disconnect();
-    this.kept?.traverse((o) => o.isInstancedMesh && o.dispose()); // (their materials go with the parts they belong to)
     if (this.pace && this.pace.found) keepPace(this.quality, this.canvas.width, this.canvas.height, this.pace);
-    this.terrain.dispose();
-    this.meadow?.dispose();
-    this.road.dispose();
-    this.props.dispose();
-    this.sky.dispose();
-    this.birds.dispose();
-    this.water.dispose();
-    this.scene.remove(this.rider);
-    this.rider.dispose();
-    this.envRT?.dispose();
-    this.pipe?.dispose();
+    if (this.kept) this.kept.traverse((o) => o.isInstancedMesh && o.dispose());
+    yield;
+    yield* this.terrain.ending();
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.rider, this.envRT, this.pipe]) {
+      if (part) part.dispose();
+      yield;
+    }
+    forgetGround();
+  }
+
+  _close() {
+    if (!this.renderer) return;
     this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
     this.canvas.remove();
+    // (whoever still has this world in hand does not keep all it held)
+    for (const k of Object.keys(this)) if (k !== '_gone') this[k] = null;
+    if (window.__cycloWorld === this) delete window.__cycloWorld;
   }
 }

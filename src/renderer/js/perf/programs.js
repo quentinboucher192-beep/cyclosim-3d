@@ -12,11 +12,17 @@ const NAMES = {
 };
 const nameOf = (nom) => NAMES[nom.toLowerCase()] || nom;
 
-// [{ nom, part }]: the programs known under one name together
-function together(list) {
+// [{ nom, part, mo, vrais }]: the programs known under one name together
+export function together(list) {
   const by = new Map();
-  for (const p of list || []) by.set(nameOf(p.nom), (by.get(nameOf(p.nom)) || 0) + p.part);
-  return [...by].map(([nom, part]) => ({ nom, part })).sort((a, b) => b.part - a.part);
+  for (const p of list || []) {
+    const nom = nameOf(p.nom), s = by.get(nom) || { nom, part: 0, mo: 0, vrais: [] };
+    s.part += p.part;
+    s.mo += p.mo || 0;
+    s.vrais.push(p.nom);
+    by.set(nom, s);
+  }
+  return [...by.values()].sort((a, b) => b.part - a.part || b.mo - a.mo);
 }
 
 // "Processeur occupé à 88 %, dont 60 % par d’autres programmes : …" ('' when

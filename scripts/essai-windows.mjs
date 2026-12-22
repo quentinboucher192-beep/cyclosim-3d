@@ -93,7 +93,8 @@ async function close() {
   if (socket) socket.close();
   socket = null;
   try {
-    powershell('Get-Process CycloSim3D -ErrorAction SilentlyContinue | Stop-Process -Force');
+    // (its window first, as anyone would, then what is left of it)
+    powershell('Get-Process CycloSim3D -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }; for ($i = 0; $i -lt 16 -and (Get-Process CycloSim3D -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }; Get-Process CycloSim3D -ErrorAction SilentlyContinue | Stop-Process -Force');
   } catch {
     /* none */
   }
@@ -175,11 +176,12 @@ const tries = {
     Module._load = function (name, ...a) {
       return name === 'electron' ? { app: { getAppMetrics: () => [] } } : load.call(this, name, ...a);
     };
-    const t = Date.now(), greedy = require('../src/main/greedy.js'), list = await greedy.ask();
+    const greedy = require('../src/main/greedy.js'), r = await greedy.ask(), list = r.programmes;
     Module._load = load;
     busy.kill();
-    say(`       en ${Date.now() - t} ms : ${JSON.stringify(list)} ; petit calcul : ${greedy.speed()} ms`);
-    ok(!!list && list.some((p) => /powershell/i.test(p.nom)), 'Windows donne leurs noms');
+    say(`       en ${r.ms} ms (${r.voie}) : ${JSON.stringify(list)} ; petit calcul : ${greedy.speed()} ms`);
+    ok(list.some((p) => /powershell/i.test(p.nom) && p.part > 1), 'Windows donne leurs noms');
+    ok(list.some((p) => p.mo > 100), 'et leur mémoire');
   },
   async '3. sans la carte graphique'() {
     await open('sans-carte', { quality: 'low', softwareGL: true });

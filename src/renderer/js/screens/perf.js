@@ -8,7 +8,7 @@ import { esc, $, $$, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum, fmtTime, fmtDuration } from '../ui/format.js';
 import { CAUSES, VERDICTS, causeName, causesByLoss, verdict } from '../perf/causes.js';
-import { busyText } from '../perf/programs.js';
+import { busyText, together } from '../perf/programs.js';
 import { describe, warnings, QUALITES } from '../perf/machine.js';
 import { PaceChart } from '../perf/chart.js';
 import { buildReport, summaryLines, stretches, fmtMs, kindName } from '../perf/report.js';
@@ -24,6 +24,7 @@ const LIST = 5, WORST = 8; // lines shown before « Voir les autres »
 let metas = [], journal = { gels: [], erreurs: [] }, machine = null, card = '';
 let picked = null, doc = null, axis = 'temps', range = 'une', allRows = false, allWorst = false;
 let chart = null, visit = 0;
+let who = null, asking = false; // what keeps the computer busy (perf.programs())
 
 const many = (n, one, more = one + 's') => `${n} ${n > 1 ? more : one}`;
 const day = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -69,7 +70,7 @@ export async function render(root) {
   await pick(root, picked);
   // (the first answer of the graphics driver can take a few seconds)
   if (!machine) machine = await api.perf.machine();
-  else machine = { ...machine, ...(await api.perf.machine()) };
+  else machine = { ...(await api.perf.machine()), programmes: machine.programmes };
   if (!card) card = readCard();
   if (me === visit) drawMachine(root);
 }
@@ -103,8 +104,37 @@ function drawMachine(root) {
     <h3>${icon('gear')} Votre ordinateur</h3>
     <div class="pf-machine">${describe(machine, card, S).map((d) => `<div><label>${d.label}</label><b title="${esc(d.value)}">${esc(d.value)}</b>${d.more ? `<span class="muted small">${esc(d.more)}</span>` : ''}</div>`).join('')}</div>
     ${warnings(machine, card, S).map((w) => `
-      <div class="notice ${w.level === 'warn' ? 'warn' : ''}">${icon('info')}<div><b>${esc(w.title)}</b><p>${esc(w.text)}</p><p>${esc(w.todo)}</p>${w.act === 'settings' ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : ''}</div></div>`).join('')}`;
+      <div class="notice ${w.level === 'warn' ? 'warn' : ''}">${icon('info')}<div><b>${esc(w.title)}</b><p>${esc(w.text)}</p><p>${esc(w.todo)}</p>${w.act === 'settings' ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : ''}</div></div>`).join('')}
+    ${machine.plateforme === 'win32' ? '<div class="pf-who" id="pfWho"></div>' : ''}`;
   links(el);
+  drawWho(root);
+}
+
+// What keeps it busy at this moment: on demand (Windows needs a few seconds).
+function drawWho(root) {
+  const el = $('#pfWho', root);
+  if (!el) return;
+  const list = who && who.programmes ? together(who.programmes).filter((p) => p.part >= 0.5 || p.mo >= 200).slice(0, 12) : [], others = list.reduce((s, p) => s + p.part, 0);
+  el.innerHTML = `
+    <div class="row gap wrap"><button class="btn sm" id="pfAsk"${asking ? ' disabled' : ''}>${icon('chart')} ${asking ? 'Mesure en cours…' : who ? 'Mesurer de nouveau' : 'Voir ce qui occupe l’ordinateur'}</button>
+    <span class="muted small">${asking ? 'Windows met de quelques secondes à une minute pour répondre.' : who ? '' : 'Les programmes qui prennent le processeur et la mémoire en ce moment.'}</span></div>
+    ${!who ? '' : who.raison ? `<p class="muted">Windows n’a pas répondu : ${esc(who.raison)}</p>` : `
+    <p>Processeur occupé à <b>${fmtNum(who.charge)} %</b>, <b>${fmtNum(who.libre_mo / 1024, 1)} Go</b> de mémoire libre sur ${fmtNum(who.memoire_mo / 1024, 1)}. ${others >= 25 ? 'Fermez les programmes dont vous n’avez pas besoin avant de rouler.' : 'Les autres programmes laissent de la place à la 3D.'}</p>
+    ${list.length ? `<table class="rec-table"><thead><tr><th>Programme</th><th class="num">Processeur</th><th class="num">Mémoire</th></tr></thead><tbody>${list.map((p) => `<tr title="${esc([...new Set(p.vrais)].join(', '))}"><td>${esc(p.nom)}</td><td class="num">${fmtNum(p.part, p.part < 10 ? 1 : 0)} %</td><td class="num">${p.mo ? `${fmtNum(p.mo)} Mo` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+    <p class="muted small">CycloSim n’est pas compté. Cette liste est jointe au rapport que vous enregistrez.</p>`}`;
+  $('#pfAsk', el).onclick = async () => {
+    const me = visit;
+    asking = true;
+    drawWho(root);
+    try {
+      who = await api.perf.programs();
+    } catch (e) {
+      who = { raison: e.message };
+    }
+    asking = false;
+    if (machine) machine.programmes = who;
+    if (me === visit) drawWho(root);
+  };
 }
 
 function links(el) {

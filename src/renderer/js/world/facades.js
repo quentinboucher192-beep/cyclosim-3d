@@ -13,6 +13,7 @@
 // Every texture repeats without a seam (u around the walls, v up the floors).
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
+import { onceSent } from './sent.js';
 import { HORIZON } from './sky.js';
 import { photoTex, meanColor, photoLevel, roomsTex } from './photomats.js';
 import { SUN_E, SUN_COLOR, SKY_E } from './light.js';
@@ -554,7 +555,7 @@ function arrays() {
       tex.anisotropy = 8;
       if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
       tex.needsUpdate = true;
-      return tex;
+      return onceSent(tex);
     };
     out.push({ colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF });
   }

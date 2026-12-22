@@ -1,8 +1,8 @@
-## CycloSim 3D 1.4.6 — plus léger en roulant
+## CycloSim 3D 1.4.7 — priorité au jeu, mémoire rendue
 
-- **Tableau de bord** : les panneaux ne floutent plus en direct l'image 3D qui est derrière eux. La carte graphique a moins de travail à chaque image.
-- **Image finale** : en qualité basse, la lumière, le halo et la netteté demandent moins de calculs et de mémoire, pour la même image.
-- **Rien ne se prépare plus en route** : la dernière matière qui se préparait encore pendant la sortie est prête avant le départ.
-- **Mesure de votre ordinateur** : au premier chargement, CycloSim mesure en quelques secondes ce que chaque partie du décor (sol, route, arbres, cycliste, maisons…) coûte à votre carte graphique. Le résultat est joint au rapport de performances et servira à régler les prochaines versions.
-- **Programmes gourmands** : quand d'autres programmes occupent le processeur pendant la sortie, le rapport donne maintenant leur nom et leur part. Le rapport reste sur votre ordinateur tant que vous ne l'envoyez pas.
-- L'avertissement « processeur ralenti » a été retiré de l'onglet « Performances logiciel » : il était faux.
+- **Priorité pendant la sortie** : CycloSim passe devant les autres programmes tant que la 3D est à l'écran, puis leur rend leur place.
+- **Mémoire** : après une sortie, tout le décor 3D restait en mémoire jusqu'à la suivante. Il est maintenant rendu tout de suite, et une sortie en occupe moins.
+- **Fin de sortie** : le décor est rangé peu à peu pendant que le résumé s'affiche. L'application ne reste plus bloquée.
+- **Chargement suivant plus court** : Windows garde désormais toutes les matières déjà préparées. Avant, la réserve était trop petite pour un décor entier.
+- **Qui occupe votre ordinateur ?** Dans l'onglet « Performances logiciel », un nouveau bouton affiche les programmes qui prennent le plus de processeur et de mémoire. Ils sont aussi nommés dans le rapport : la liste restait vide sur un ordinateur très chargé.
+- **Pilote graphique** : s'il redémarre pendant une sortie, la 3D se reconstruit toute seule et la sortie continue.

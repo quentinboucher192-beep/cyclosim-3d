@@ -292,7 +292,7 @@ const fallback = {
     },
   },
   shell: { open: async (url) => window.open(url, '_blank'), reveal: async () => {} },
-  power: { keepAwake: async () => {} },
+  power: { keepAwake: async () => {}, first: async () => {} },
   perf: browserPerf(),
   bt: { onDevices: () => () => {}, select: () => {} },
   // In the browser (development / tests) Strava is not available; a fake

@@ -68,9 +68,9 @@ contextBridge.exposeInMainWorld('cyclo', {
     open: (url) => invoke('shell:open', url),
     reveal: (p) => invoke('shell:reveal', p),
   },
-  power: { keepAwake: (on) => invoke('power:keepAwake', on) },
+  power: { keepAwake: (on) => invoke('power:keepAwake', on), first: (on) => invoke('power:first', on) },
   perf: {
-    ...Object.fromEntries(['hello', 'start', 'append', 'finish', 'list', 'get', 'remove', 'pulse', 'machine', 'note', 'journal', 'clearJournal', 'words'].map((k) => [k, (...a) => invoke('perf:' + k, ...a)])),
+    ...Object.fromEntries(['hello', 'start', 'append', 'finish', 'list', 'get', 'remove', 'pulse', 'machine', 'note', 'journal', 'clearJournal', 'words', 'programs'].map((k) => [k, (...a) => invoke('perf:' + k, ...a)])),
     onShown: (cb) => {
       const h = (_e, on) => cb(on);
       ipcRenderer.on('perf:shown', h);
