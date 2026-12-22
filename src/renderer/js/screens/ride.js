@@ -7,6 +7,8 @@ import { RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence } from '../world/world.js';
 import { createWorld } from './world3d.js';
+import { preloadTrees } from '../world/trees3d.js';
+import { preloadGround } from '../world/ground.js';
 import { zoneColor } from '../workout/workout.js';
 import { esc, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -108,6 +110,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   });
   cm.innerHTML = '';
   cm.classList.remove('show');
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
   const world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: S.graphics.camera, colors: riderLook(S), geo }, () => {
     root.innerHTML = '';
     onExit && onExit();

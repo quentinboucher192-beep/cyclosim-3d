@@ -20,6 +20,7 @@ await build({
   minify: !watch,
   sourcemap: watch ? 'inline' : false,
   legalComments: 'none',
+  loader: { '.glb': 'binary' }, // (the models: file:// pages cannot fetch)
   logLevel: 'info',
 });
 

@@ -14,7 +14,8 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { HORIZON } from './sky.js';
-import { photoTex, meanColor, photoLevel } from './photomats.js';
+import { photoTex, meanColor, photoLevel, roomsTex } from './photomats.js';
+import { SUN_E, SUN_COLOR, SKY_E } from './light.js';
 
 export const STYLES = ['house', 'chalet', 'block', 'shed', 'church', 'shop', 'ablock'];
 // u: metres / U_M, v: metres / V_M; BAY: the width of one window bay (the
@@ -430,23 +431,23 @@ function paint(si, v) {
         s.rect(g, 'rgba(255,255,255,0.13)', a + 0.02, b, c, d - 0.02);
         s.rect(g, wood, a + 0.02, b + 0.02, c - 0.02, d - 0.02);
       };
-      // the trade, painted in pale letters
-      g.fillStyle = ['#efe6cf', '#f4f2ec', '#e3c67a'][id % 3];
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      let px = Math.round(0.27 * s.pxV);
-      const font = fonts[id % fonts.length];
+      // the trade, once painted on the fascia: only where it was (the
+      // shader keeps it on very few shops, faded and flaking off)
+      const m = s.mask;
+      m.fillStyle = '#fff';
+      m.textAlign = 'center';
+      m.textBaseline = 'middle';
       const name = [...names[id % names.length]].join('\u200a');
-      g.font = font.replace('{}', px);
-      const w = g.measureText(name).width, max = 2.5 * s.pxU;
+      m.font = fonts[id % fonts.length].replace('{}', Math.round(0.25 * s.pxV));
+      const w = m.measureText(name).width, max = 2.3 * s.pxU;
       // (seen from the street the walls run from right to left: written
       // backwards; and the picture has fewer pixels per metre along than up)
-      g.save();
-      g.translate(s.X((x0 + x1) / 2), s.Y(2.99));
-      const kx = s.pxU / s.pxV;
-      g.scale(-Math.min(kx, max / Math.max(1, w)), 1);
-      g.fillText(name, 0, 0);
-      g.restore();
+      m.save();
+      m.filter = 'blur(1.6px)'; // (as soft as the wall around it)
+      m.translate(s.X((x0 + x1) / 2), s.Y(2.99));
+      m.scale(-Math.min(s.pxU / s.pxV, max / Math.max(1, w)), 1);
+      m.fillText(name, 0, 0);
+      m.restore();
       // the panes: the shader shows the room behind them and the street in them
       const pane = (a, b, c, d) => {
         s.rect(g, 'rgba(0,0,0,0.45)', a - 0.02, b - 0.02, c + 0.02, d + 0.02);
@@ -501,37 +502,39 @@ function paint(si, v) {
         x += w;
       }
     }
-    const cx = s.X(3), ww = 1.1 * s.pxU, top = s.Y(8.5), bot = s.Y(3.5);
-    g.fillStyle = '#e9e2d2';
-    g.beginPath();
-    g.moveTo(cx - ww / 2 - 6, bot + 6);
-    g.lineTo(cx - ww / 2 - 6, top);
-    g.arc(cx, top, ww / 2 + 6, Math.PI, 0);
-    g.lineTo(cx + ww / 2 + 6, bot + 6);
-    g.fill();
-    // stained glass: coloured, lit by the light behind it, not a mirror
-    const gr = g.createLinearGradient(0, top, 0, bot);
-    gr.addColorStop(0, '#3c5a7a');
-    gr.addColorStop(1, '#5e3a52');
-    g.fillStyle = gr;
-    g.beginPath();
-    g.moveTo(cx - ww / 2, bot);
-    g.lineTo(cx - ww / 2, top);
-    g.arc(cx, top, ww / 2, Math.PI, 0);
-    g.lineTo(cx + ww / 2, bot);
-    g.fill();
+    // (an arch: as wide as high, though the picture has fewer pixels up)
+    const cx = s.X(3), top = s.Y(8.5), bot = s.Y(3.5);
+    const arch = (q, style, pad) => {
+      const rx = 0.55 * s.pxU + pad * s.pxU, ry = 0.55 * s.pxV + pad * s.pxV;
+      q.fillStyle = style;
+      q.beginPath();
+      q.moveTo(cx - rx, bot + pad * s.pxV);
+      q.lineTo(cx - rx, top);
+      q.ellipse(cx, top, rx, ry, 0, Math.PI, 2 * Math.PI);
+      q.lineTo(cx + rx, bot + pad * s.pxV);
+      q.fill();
+    };
+    arch(g, '#dcd3c0', 0.2);
+    arch(g, '#8f8776', 0.03);
+    arch(g, '#808080', 0);
+    arch(s.asm, s.grey(64), 0.2);
+    arch(s.asm, s.grey(128), 0.03);
+    arch(s.glass, '#fff', 0);
+    s.vgrad(s.gv, 2, 3.5, 4, 9.2, '#fff', '#000');
+    s.vgrad(s.top, 2, 3.3, 4, 9.25, s.grey(0), s.grey(255));
   }
   return s.finish();
 }
 
 // --------------------------------------------------------------- arrays ---
 function arrays() {
-  const out = [];
+  const out = [], houses = [];
   for (let si = 0; si < STYLES.length; si++) {
     const n = VARIANTS[si];
     const col = new Uint8Array(W * H * 4 * n), inf = new Uint8Array(WI * WI * 4 * n);
     for (let v = 0; v < n; v++) {
       const s = paint(si, v);
+      if (si === 0) houses.push(s);
       const get = (g) => g.getImageData(0, 0, W, H).data;
       // the data at half the size
       const half = (g) => {
@@ -582,7 +585,78 @@ function arrays() {
     };
     out.push({ colour: mk(col, true, W), info: mk(inf, false, WI) });
   }
+  out.row = streetRow(houses);
   return out;
+}
+
+// What the panes mirror: a row of houses across the street, 64 m long and
+// 16 m high, painted from the same layouts (transparent: the sky).
+const ROW_L = 64, ROW_H = 16;
+function streetRow(houses) {
+  const w = 2048, h = 512, k = w / ROW_L, rnd = mulberry32(77);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  const pics = houses.map((s) => {
+    const d = document.createElement('canvas');
+    d.width = d.height = 512;
+    const q = d.getContext('2d', { willReadFrequently: true });
+    q.drawImage(s.glass.canvas, 0, 0, 512, 512);
+    const gl = q.getImageData(0, 0, 512, 512).data;
+    q.drawImage(s.c, 0, 0, 512, 512);
+    const im = q.getImageData(0, 0, 512, 512), p = im.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const a = gl[i] / 255; // (the panes over there are dark)
+      p[i] += (44 - p[i]) * a;
+      p[i + 1] += (52 - p[i + 1]) * a;
+      p[i + 2] += (62 - p[i + 2]) * a;
+    }
+    q.putImageData(im, 0, 0);
+    return d;
+  });
+  const rect = (x, y0, y1, l, style) => {
+    g.fillStyle = style;
+    g.fillRect(x * k, h - y1 * k, l * k, (y1 - y0) * k);
+  };
+  const tints = ['#f3e9d8', '#e6d9c2', '#d9cdbb', '#f0e2c4', '#cfc6b8', '#e9d3bd', '#ddd8cf'], tiles = ['#6a4334', '#4a4a50', '#5b4338', '#3f4249'];
+  // (length, floors; 0 floors: a garden)
+  let x = 0;
+  for (const [l, fl] of [[6.4, 2], [9.6, 3], [6.4, 2], [3.2, 0], [9.6, 2], [6.4, 3], [6.4, 2], [3.2, 0], [12.8, 3]]) {
+    if (!fl) {
+      for (let i = 0; i < 90; i++) {
+        const y = 0.4 + rnd() * 6.4, r = 0.35 + rnd() * 0.8, v = 0.55 + 0.6 * rnd() * (0.5 + y / 9);
+        g.fillStyle = `rgb(${62 * v},${92 * v},${36 * v})`;
+        g.beginPath();
+        g.arc((x + l * (0.1 + 0.8 * rnd())) * k, h - y * k, r * k, 0, 7);
+        g.fill();
+      }
+    } else {
+      const top = fl * 3 - 0.35 + rnd() * 0.5, pic = pics[Math.floor(rnd() * pics.length)];
+      g.save();
+      g.beginPath();
+      g.rect(x * k, h - top * k, l * k, top * k);
+      g.clip();
+      for (let a = 0; a < l; a += 6.4) for (let b = 0; b < top; b += 6) g.drawImage(pic, (x + a) * k, h - (b + 6) * k, 6.4 * k, 6 * k);
+      g.globalCompositeOperation = 'multiply';
+      rect(x, 0, top, l, tints[Math.floor(rnd() * tints.length)]);
+      g.restore();
+      // its roof, a chimney or two
+      const rf = 1.8 + rnd() * 1.1, col = tiles[Math.floor(rnd() * tiles.length)];
+      for (let i = 0; i < 1 + rnd() * 2; i++) rect(x + 0.6 + rnd() * (l - 1.8), top + rf * 0.4, top + rf + 0.5 + rnd() * 0.5, 0.6, '#8a6a58');
+      rect(x - 0.1, top - 0.08, top + rf, l + 0.2, col);
+      for (let y = top; y < top + rf; y += 0.16) rect(x - 0.1, y, y + 0.05, l + 0.2, 'rgba(0,0,0,0.22)');
+      rect(x - 0.1, top - 0.16, top - 0.04, l + 0.2, 'rgba(30,30,32,0.8)');
+      rect(x, 0, top, 0.12, 'rgba(0,0,0,0.16)');
+    }
+    x += l;
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.anisotropy = 4;
+  return t;
 }
 
 const FACADE_VERT_HEAD = `attribute vec4 aBld;
@@ -602,6 +676,8 @@ uniform vec3 uPlM[3];
 uniform vec3 uStM;
 uniform vec3 uSkyH;
 uniform vec3 uSkyZ;
+uniform sampler2D uRooms; // photographed rooms, laid on the inside of a box
+uniform sampler2D uRow; // the houses across the street
 flat varying vec4 vBld;
 varying vec2 vFUv;
 // (a hash without sin: stable for the large window ids)
@@ -671,7 +747,8 @@ vec3 fcShutter(float k) {
 `;
 
 const FACADE_FRAG_BODY = `
-float fcGlass = 0.0;
+float fcGlass = 0.0; // share of the pixel that is glass
+float fcCurt = 0.0; // curtains behind it
 vec3 fcGShade = vec3(1.0);
 float fcWid = 0.0;
 float fcH = 0.0; // relief of the wall here (m): lights it like a bump map
@@ -741,6 +818,12 @@ vec3 fcN = vec3(0.0, 0.0, 1.0); // tangent-space normal (photo materials)
       col *= mix(vec3(1.0), det, k);
       fcN = normalize(mix(vec3(0.0, 0.0, 1.0), fcN, k));
     }
+    if (uFStyle.z > 5.5) {
+      // a church: the photographed stone, in blocks of slightly other tones
+      vec3 sn, d = fcPhoto(uSt, uStN, uStM, vec2(mu, mv) + rnd * 9.0, 2.0, sn);
+      col = d * fcLin(vec3(0.75, 0.7, 0.61)) * mix(vec3(1.0), tex.rgb / vec3(0.462, 0.427, 0.352), 0.3) * vColor.rgb * (0.85 + 0.3 * fcNoise(vec2(mu, mv) * 0.5 + rnd * 7.0));
+      fcN = sn;
+    }
     // the dirt run down from the sills
     col *= 1.0 - mk * (0.2 + 0.5 * age);
     // plinth: cement render or stone
@@ -786,44 +869,62 @@ vec3 fcN = vec3(0.0, 0.0, 1.0); // tangent-space normal (photo materials)
     fcH = mix(rough, rough * 0.15 + 0.002 * dot(tex.rgb, vec3(0.33)) / 0.262, inS);
   } else if (inOpen && hasSh && wh < 0.12 + 0.35 * r4) {
     // shutters closed
-    float sl = fract(mv / 0.055);
-    col = shCol * (0.8 + 0.28 * smoothstep(0.15, 0.7, sl) - 0.3 * step(sl, 0.13));
-    fcH = mix(rough, rough * 0.15 + 0.003 * smoothstep(0.15, 0.7, sl), smoothstep(0.875, 0.95, info.r));
+    float sl = fract(mv / 0.055), px = (abs(fcGX.y) + abs(fcGY.y)) / 0.055, thin = smoothstep(0.2, 0.55, px);
+    float slat = 0.8 + 0.28 * smoothstep(0.15, 0.7, sl) - 0.3 * (1.0 - smoothstep(0.13 - px * 0.5, 0.13 + px * 0.5, sl));
+    col = shCol * mix(slat, 0.86, thin);
+    fcH = rough * 0.15 + 0.0016 * smoothstep(0.1, 0.75, sl) * (1.0 - smoothstep(0.75, 1.0, sl)) * (1.0 - thin);
     col *= 1.0 - 0.6 * step(abs(fract(mu / bay) - 0.5) * bay, 0.012);
     col *= 1.0 - 0.35 * smoothstep(0.2, 0.0, topD - 0.04 * step(lvl, 3.5));
-  } else if (info.g > 0.5) {
+  } else if (info.g > 0.03) {
     // the glass: the shader lights it after the lights (reflections)
     float gv = info.a;
     fcMU = mu;
     fcMV = mv;
     fcGV = gv;
-    float kind = fcHash(vec2(fcWid, 5.3));
-    fcGShade = tex.rgb / 0.216;
-    fcGlass = 1.0;
-    fcH = 0.0;
-    col = vec3(0.0);
+    float kind = fcHash(vec2(fcWid, 5.3)), gk = min(info.g, 1.0);
+    // (at its edges, or from far away, a pixel is partly glass, partly frame)
+    fcGShade = gk > 0.9 ? min(tex.rgb / 0.216, vec3(1.2)) : vec3(0.85);
+    vec3 fcFrame = max(tex.rgb - 0.216 * gk * fcGShade, 0.0) * vColor.rgb;
+    fcGlass = gk;
+    fcH = rough * (1.0 - gk);
+    col = fcFrame + 0.012 * gk;
     float bf = 0.15 + 0.75 * fcHash(vec2(fcWid, 8.1));
     // (shop windows: no curtains, now and then the metal shutter down)
-    bool shopw = uFOpt.w < 0.4;
+    bool shopw = uFOpt.w < 0.4, holy = uFStyle.z > 5.5;
     if (shopw) bf = 1.1;
-    if (!hasSh && kind > (shopw ? 0.9 : 0.72) && gv > 1.0 - bf) {
+    if (!hasSh && !holy && kind > (shopw ? 0.93 : 0.72) && gv > 1.0 - bf) {
       // roller shutter half down
-      float sl = fract(mv / 0.045);
-      col = fcLin(vec3(0.78, 0.77, 0.74)) * (0.82 + 0.2 * smoothstep(0.1, 0.6, sl)) * fcGShade;
+      float sl = fract(mv / 0.045), thin = smoothstep(0.2, 0.55, (abs(fcGX.y) + abs(fcGY.y)) / 0.045);
+      col = fcLin(vec3(0.78, 0.77, 0.74)) * mix(0.82 + 0.2 * smoothstep(0.1, 0.6, sl) * (1.0 - smoothstep(0.88, 1.0, sl)), 0.92, thin) * fcGShade;
       col *= 1.0 - 0.4 * smoothstep(0.03, 0.0, gv - (1.0 - bf));
+      col = col * gk + fcFrame;
       fcGlass = 0.0;
-    } else if (!shopw && (kind < 0.22 || (kind < 0.38 && gv < 0.55))) {
+    } else if (!shopw && !holy && (kind < 0.22 || (kind < 0.38 && gv < 0.55))) {
       // net curtains behind the glass
       vec3 fab = fcLin(kind < 0.12 ? vec3(0.93, 0.92, 0.88) : vec3(0.9, 0.86, 0.78));
       float fold = 0.5 + 0.5 * sin(mu * 26.0 + sin(mv * 3.0) + fcWid);
       float fw = (fcFW * 26.0);
       col = fab * (0.84 + 0.16 * mix(fold, 0.5, smoothstep(0.5, 2.0, fw))) * fcGShade * 0.75;
-      fcGlass = 0.5;
+      col = col * gk + fcFrame;
+      fcCurt = 1.0;
     }
   } else {
     // frames, bars, sills, surrounds: in the building's tint, weathered
     col *= vColor.rgb * (0.92 + 0.1 * fcNoise(vec2(mu, mv) * 9.0 + rnd));
-    fcH = rough;
+    fcH = rough * 0.15;
+    if (uFOpt.w < 0.4) {
+      // painted wood: its grain, the paint gone dull and flaking off
+      vec2 p = vec2(mu, mv);
+      float wg = 1.0 - smoothstep(0.3, 1.2, fcFW * 60.0);
+      float grain = fcNoise(p * vec2(5.0, 95.0) + rnd * 31.0) - 0.5;
+      float worn = fcNoise(p * 6.0 + rnd * 19.0) * 0.55 + fcNoise(p * 27.0 + rnd * 7.0) * 0.45;
+      vec3 dull = mix(col, vec3(dot(col, vec3(0.33))), 0.25 + 0.3 * r1) * (0.8 + 0.4 * worn) * (1.0 + 0.35 * wg * grain);
+      float bare = smoothstep(0.72 - 0.12 * r1, 0.8, worn) * wg;
+      col = mix(dull, fcLin(vec3(0.5, 0.45, 0.38)) * (0.85 + 0.5 * grain), bare * 0.75);
+      // one shop in nine still shows its trade, a ghost of old letters
+      float own = fcHash(vec2(floor(mu / bay) + 5.0, wkey * 51.3 + rnd * 97.1));
+      if (own < 0.11) col = mix(col, fcLin(vec3(0.74, 0.7, 0.6)) * (0.75 + 0.4 * worn), mk * 0.62 * (1.0 - smoothstep(0.42, 0.66, worn)));
+    }
   }
   if (fcGlass == 0.0) {
     // the wear of the whole wall: mottled, rising damp at the foot with its
@@ -845,77 +946,86 @@ vec3 fcN = vec3(0.0, 0.0, 1.0); // tangent-space normal (photo materials)
 }
 `;
 
+// The glass: the room behind it, a photograph laid on the walls, floor and
+// ceiling of a box and seen along the ray that goes on through the pane; and
+// what the pane mirrors: the houses across the street, the road, the sky.
+const v3 = (r, g, b) => `vec3(${r.toFixed(4)}, ${g.toFixed(4)}, ${b.toFixed(4)})`;
 const FACADE_GLASS = `
 if (fcGlass > 0.0) {
-  vec3 Nw = normalize(inverseTransformDirection(normal, viewMatrix));
-  // each pane at a slightly different angle: the reflections differ
-  Nw = normalize(Nw + (vec3(fcHash(vec2(fcWid, 2.0)), fcHash(vec2(fcWid, 3.0)), fcHash(vec2(fcWid, 4.0))) - 0.5) * vec3(0.08, 0.04, 0.08));
+  // (a pane is flat: not the relief of the wall around it)
+  vec3 Nw = normalize(inverseTransformDirection(nonPerturbedNormal, viewMatrix));
   vec3 Vw = normalize(inverseTransformDirection(vViewPosition, viewMatrix));
-  float ct = clamp(dot(Nw, Vw), 0.0, 1.0);
-  float F = 0.04 + 0.96 * pow(1.0 - ct, 5.0);
-  vec3 R = reflect(-Vw, Nw);
-  vec3 env = mix(uSkyH, uSkyZ, smoothstep(0.0, 0.55, R.y)) * 2.0;
-  // the houses across the street: their roof line, their windows
-  float az = atan(R.x, R.z) * 5.0, hid = floor(az);
-  float hh = 0.1 + 0.26 * fcHash(vec2(hid, 11.0));
-  vec2 hw = vec2(fract(az * 3.0), fract(R.y / 0.085 + 0.2));
-  float win = step(0.32, hw.x) * step(hw.x, 0.66) * step(0.22, hw.y) * step(hw.y, 0.78) * step(0.02, R.y) * step(R.y, hh - 0.06);
-  vec3 across = uSkyH * mix(vec3(0.72, 0.66, 0.55), vec3(0.36, 0.35, 0.33), fcHash(vec2(hid, 12.0)));
-  across = mix(across, uSkyH * vec3(0.2, 0.19, 0.2), step(hh - 0.05, R.y)); // the roof
-  across = mix(across, vec3(0.07, 0.08, 0.1), 0.8 * win);
-  float mist = smoothstep(0.25, 1.2, fcFW * 6.0); // (far away: the average)
-  across = mix(across, uSkyH * vec3(0.48, 0.45, 0.4), mist);
-  float far = 0.012 + 0.2 * mist;
-  env = mix(env, across, smoothstep(hh + far, hh - far, R.y));
-  env = mix(env, vec3(0.13, 0.13, 0.125), smoothstep(0.01, -0.03, R.y));
-  vec3 room = vec3(0.012, 0.013, 0.015) * (0.5 + fcHash(vec2(fcWid, 6.0)));
-  if (uFOpt.w < 0.4) {
-    // a shop: the ray goes on into the room behind the pane, 3.2 m wide and
-    // 4 m deep, lit by its ceiling lamps
-    vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-    vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
-    vec3 T = normalize(q1p * fcGX.x + q0p * fcGY.x), B = normalize(q1p * fcGX.y + q0p * fcGY.y);
-    vec3 rd = -normalize(vViewPosition);
-    vec3 r = vec3(dot(rd, T), dot(rd, B), max(-dot(rd, normal), 0.02));
-    vec3 o = vec3(mod(fcMU, uFStyle.z), fcMV, 0.0);
-    float id = floor(fcMU / uFStyle.z) * 3.1 + vBld.w * 7.0 + fcWid;
-    vec3 sg = vec3(r.x < 0.0 ? -1.0 : 1.0, r.y < 0.0 ? -1.0 : 1.0, 1.0);
-    vec3 box = vec3(r.x < 0.0 ? 0.0 : uFStyle.z, r.y < 0.0 ? 0.12 : 2.85, 4.0);
-    vec3 tt = (box - o) / (sg * max(abs(r), vec3(1e-3)));
-    float t = min(tt.x, min(tt.y, tt.z));
-    vec3 h = o + r * t;
-    vec3 tint = mix(vec3(0.6, 0.52, 0.4), vec3(0.5, 0.53, 0.52), fcHash(vec2(id, 9.0)));
-    float px = fcFW * (1.0 + t);
-    if (t == tt.y) {
-      vec2 lg = abs(fract(vec2(h.x / 1.07, h.z / 1.3)) - 0.5) * vec2(1.07, 1.3);
-      room = r.y > 0.0 ? tint * 0.1 + vec3(1.0, 0.86, 0.66) * 0.9 * smoothstep(0.13 + px, 0.09 - px, length(lg)) : vec3(0.07, 0.055, 0.042) * (0.8 + 0.4 * fcNoise(h.xz * vec2(9.0, 1.5)));
-    } else {
-      // shelves and what stands on them
-      float a = t == tt.z ? h.x : h.z;
-      vec2 c = vec2(floor(a / 0.17), floor(h.y / 0.46)), f = vec2(fract(a / 0.17), fract(h.y / 0.46));
-      float g = fcHash(c + id);
-      vec3 goods = mix(vec3(0.5, 0.45, 0.36), vec3(fcHash(c + 3.1), fcHash(c + 5.7), fcHash(c + 7.3)), 0.24) * (0.5 + 0.8 * fcHash(c + 1.9)) * step(f.y, 0.25 + 0.6 * g) * step(0.08, f.x) * step(0.22, g);
-      goods = mix(goods, vec3(0.2, 0.18, 0.15), smoothstep(0.04, 0.16, px));
-      room = mix(tint * 0.09, goods * 0.13, step(0.3, h.y) * step(h.y, 2.3) * step(0.06, f.y));
-    }
-    room *= 1.0 / (1.0 + 0.05 * h.z * h.z);
-    // what is shown just behind the pane, in the daylight
-    float td = 0.4 / r.z;
-    vec3 d = o + r * td;
-    if (td < t) {
-      float cx = floor(d.x / 0.32), gh = fcHash(vec2(cx, id + 2.0));
-      vec2 e = vec2(abs(fract(d.x / 0.32) - 0.5) * 0.32, d.y);
-      float top = 0.72 + 0.62 * gh * step(0.3, gh);
-      float on = (1.0 - smoothstep(0.11 - px, 0.11 + px, e.x)) * (1.0 - smoothstep(top - px, top + px, e.y));
-      vec3 oc = mix(vec3(0.42, 0.36, 0.27), vec3(fcHash(vec2(cx, id + 4.0)), fcHash(vec2(cx, id + 5.0)), fcHash(vec2(cx, id + 6.0))), 0.22) * (0.5 + 0.7 * fcHash(vec2(cx, id + 7.0)));
-      room = mix(room, oc * 0.17 * (0.6 + 0.4 * (e.y - 0.5)), max(on, 1.0 - smoothstep(0.72 - px, 0.72 + px, d.y)));
-    }
-    F = max(F, 0.06);
+  vec3 Tw = normalize(cross(Nw, vec3(0.0, 1.0, 0.0))); // (along mu)
+  float eye = length(vViewPosition), pa = fcFW * 0.7 * max(dot(Nw, Vw), 0.05) / eye; // (angle of a pixel)
+  // each pane hangs a little differently, and glass is never quite flat
+  vec2 tl = (vec2(fcHash(vec2(fcWid, 2.0)), fcHash(vec2(fcWid, 3.0))) - 0.5) * 0.03
+    + (vec2(fcNoise(vec2(fcMU, fcMV) * 1.6 + fcWid), fcNoise(vec2(fcMU, fcMV) * 1.6 + fcWid + 9.0)) - 0.5) * 0.014;
+  vec3 Np = normalize(Nw + Tw * tl.x + vec3(0.0, tl.y, 0.0));
+  float F = 0.095 + 0.905 * pow(1.0 - clamp(dot(Np, Vw), 0.0, 1.0), 5.0);
+  vec3 R = reflect(-Vw, Np);
+  // ---- what it mirrors
+  const vec3 sunC = ${v3(SUN_COLOR.r * SUN_E, SUN_COLOR.g * SUN_E, SUN_COLOR.b * SUN_E)};
+  const vec3 SUN_F = SUN_AT;
+  float over = 8.5 + 3.0 * fcHash(vec2(vBld.y * 91.0, 4.0)); // (across the street, m)
+  float rz = max(dot(R, Nw), 0.03), t = over / rz, y = fcMV + R.y * t, sh = dot(Nw, SUN_F) / SUN_F.y;
+  vec3 mir;
+  if (y < 0.0) {
+    // the pavement and the road, in the shadow of the houses
+    float z = rz * fcMV / max(-R.y, 1e-3);
+    float lit = sh < 0.0 ? smoothstep(-0.3, 0.3, z + 7.0 * sh) : smoothstep(-0.3, 0.3, over - z - 7.0 * sh);
+    mir = mix(vec3(0.24, 0.23, 0.215), vec3(0.085), smoothstep(1.5, 1.6, z) * smoothstep(over - 1.5, over - 1.6, z)) * (sunC * SUN_F.y * lit + ${v3(SKY_E * 0.88, SKY_E, SKY_E * 1.14)}) * 0.3183;
+  } else {
+    vec3 up = normalize(vec3(R.x, max(R.y, 0.0), R.z));
+    vec3 sky = skyColor(up);
+    vec2 cq = up.xz / (up.y + 0.14) * 1.3 + 3.0;
+    float cl = smoothstep(0.5, 0.76, fcNoise(cq) * 0.55 + fcNoise(cq * 2.3 + 4.0) * 0.3 + fcNoise(cq * 5.1) * 0.15);
+    sky = mix(sky, vec3(0.95, 0.92, 0.87), cl * 0.8 * smoothstep(0.02, 0.2, up.y));
+    float lod = max(log2((eye + t) * pa / max(rz, 0.15) * 32.0), 0.0);
+    vec4 row = textureLod(uRow, vec2((fcMU + vBld.y * 640.0 + dot(R, Tw) * t) / 64.0, min(y / 16.0, 0.996)), lod);
+    float low = 7.0 - over / max(-sh, 0.05); // (the shadow of this side of the street)
+    mir = row.rgb * (sunC * max(-dot(Nw, SUN_F), 0.0) * smoothstep(low - 0.3, low + 0.3, y) + ${v3(SKY_E * 0.62, SKY_E * 0.66, SKY_E * 0.7)}) * 0.3183 + sky * (1.0 - row.a);
   }
-  vec3 refl = env * F * fcGShade;
-  // clear glass: the room behind and the reflection; curtains: lit
-  // fabric behind the reflection
-  outgoingLight = fcGlass > 0.75 ? room * (1.0 - F) * fcGShade + refl : outgoingLight + refl;
+  // the sun itself, where it reaches the pane
+  float lit = clamp(reflectedLight.directDiffuse.g / (0.012 * fcGlass * sunC.g * 0.3183 * max(dot(Nw, SUN_F), 0.05)), 0.0, 1.0) * step(fcCurt, 0.5);
+  float gs = max(dot(R, SUN_F), 0.0);
+  mir += vec3(1.0, 0.9, 0.74) * lit * (pow(gs, 1800.0) * 30.0 + pow(gs, 90.0) * 0.35);
+  // ---- the room behind it
+  vec3 room = vec3(0.0);
+  if (uFStyle.z > 5.5) {
+    // leaded glass, nearly black from outside
+    vec2 g = vec2(fcMU, fcMV) / vec2(0.15, 0.19), c = floor(g), f = abs(fract(g) - 0.5);
+    float h = fcHash(c + 3.0), far = smoothstep(0.02, 0.08, fcFW);
+    room = mix(h < 0.3 ? vec3(0.06, 0.012, 0.012) : h < 0.55 ? vec3(0.05, 0.035, 0.012) : h < 0.8 ? vec3(0.014, 0.03, 0.055) : vec3(0.015, 0.036, 0.022), vec3(0.034, 0.027, 0.03), far);
+    float lead = mix(smoothstep(0.41, 0.46, max(f.x, f.y)), 0.2, far);
+    room *= 1.0 - 0.85 * lead;
+    F *= 0.55 * (0.4 + 1.2 * fcHash(c + 11.0)) * (1.0 - lead);
+  } else if (fcCurt < 0.5) {
+    bool shopw = uFOpt.w < 0.4;
+    float bw = uFStyle.z, ht = shopw ? 2.9 : 2.75, id = floor(fcMU / bw) * 3.1 + vBld.w * 7.0 + floor(fcMV / uFStyle.w) * 1.7;
+    vec3 r = vec3(dot(Vw, Tw), -Vw.y, max(dot(Vw, Nw), 0.03));
+    vec3 o = vec3(bw - mod(fcMU, bw), clamp(mod(fcMV, uFStyle.w), 0.02, ht - 0.02), 0.0);
+    bool flip = fcHash(vec2(id, 8.0)) > 0.5;
+    if (flip) { o.x = bw - o.x; r.x = -r.x; }
+    vec3 sg = vec3(r.x < 0.0 ? -1.0 : 1.0, r.y < 0.0 ? -1.0 : 1.0, 1.0);
+    vec3 tt = (vec3(r.x < 0.0 ? 0.0 : bw, r.y < 0.0 ? 0.0 : ht, 4.5) - o) / (sg * max(abs(r), vec3(1e-3)));
+    float d = min(tt.x, min(tt.y, tt.z));
+    vec3 h = o + r * d;
+    vec2 q; float face, cs;
+    if (d == tt.z) { q = vec2(h.x / bw, h.y / ht); face = 0.0; cs = r.z; }
+    else if (d == tt.x) { q = vec2(h.z / 4.5, h.y / ht); face = r.x < 0.0 ? 1.0 : 2.0; cs = abs(r.x); }
+    else { q = vec2(h.x / bw, h.z / 4.5); face = r.y < 0.0 ? 3.0 : 4.0; cs = abs(r.y); }
+    float lod = clamp(log2((eye + d) * pa / max(cs, 0.2) * 75.0), 0.0, 6.0), m = exp2(ceil(lod)) * 0.5 / 256.0;
+    q = clamp(q, m, 1.0 - m);
+    // (two neighbours never have the same room)
+    float nx = floor(fcMU / bw) * 3.0 + floor(fcHash(vec2(vBld.y * 97.0, vBld.w * 13.0)) * 8.0) + floor(fcMV / uFStyle.w);
+    float k = (shopw ? mod(nx, 8.0) : 8.0 + mod(nx, 4.0)) * 5.0 + face, kr = floor(k / 8.0);
+    room = textureLod(uRooms, vec2(k - kr * 8.0 + q.x, 8.0 - kr - 1.0 + q.y) / 8.0, lod).rgb;
+    // (in full daylight a room looks dark: its lamps stay, its colours fade;
+    // the light of the street comes in a little way)
+    float rl = dot(room, vec3(0.2126, 0.7152, 0.0722));
+    room = mix(vec3(rl) * vec3(1.0, 0.97, 0.92), room, 0.62) * (shopw ? 0.105 * (1.0 + 1.6 * rl * rl) : 0.055) * (0.5 + 1.5 * exp(-h.z * 0.8)) * mix(vec3(1.0), fcGShade, 0.4);
+  }
+  outgoingLight += (room * (1.0 - F) * 0.88 + mir * F) * fcGlass;
 }
 `;
 
@@ -932,7 +1042,7 @@ const FACADE_BUMP = `{
   normal = normalize(T * (fcN.x * sc) + B * (fcN.y * sc) + normal * fcN.z);
 }
 {
-  vec2 dH = vec2(dFdx(fcH), dFdy(fcH));
+  vec2 dH = clamp(vec2(dFdx(fcH), dFdy(fcH)), -0.22 * fcFW, 0.22 * fcFW); // (no bright dots along an edge)
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
   vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
   float det = dot(sx, r1) * faceDirection;
@@ -964,6 +1074,8 @@ export function makeFacadeMaterials(withCloudShadow) {
       uSt: { value: photoTex('old_stone_wall') },
       uStN: { value: photoTex('old_stone_wall', 'nrm') },
       uStM: { value: meanColor('old_stone_wall') },
+      uRooms: { value: roomsTex() },
+      uRow: { value: arr.row },
       uSkyH: { value: skyH },
       uSkyZ: { value: skyZ },
     };

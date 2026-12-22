@@ -8,6 +8,7 @@ import { state } from '../state.js';
 export function createWorld(container, path, opts, onBack) {
   try {
     const w = new World(container, path, opts);
+    w.auto = true; // (the size of the picture follows the graphics card)
     window.__cycloWorld = w; // inspected by the automated tests
     return w;
   } catch (err) {

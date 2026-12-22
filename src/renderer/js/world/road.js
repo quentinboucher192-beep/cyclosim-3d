@@ -5,25 +5,27 @@ import { NOISE_GLSL } from './sky.js';
 import { roadPhotoHead, roadPhotoUniforms } from './photomats.js';
 import { ROAD_HALF } from './terrain.js';
 import { mulberry32 } from './noise.js';
+import { urbanPoints } from './groundphoto.js';
+import { CAPTURE } from './ground.js';
+import { pavements } from './pavement.js';
+import { LAYER_GROUND } from './blades.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VERGE = 0.9;
+const BROKEN = 0.3; // the asphalt ends within that much of its edge
 const TEX_LEN = 48; // metres of road per texture repeat
 export const ROAD_SURFACE = 0.06; // asphalt height above the route elevation
 export const ROAD_VERGE = VERGE, ROAD_TEX_LEN = TEX_LEN;
 
-// One texture per kind, shared by the route and the roads drawn on the
-// ground (the roads that branch off wear the same asphalt).
-const SHARED = {};
-export function sharedRoadTexture(urban = false) {
-  const k = urban ? 'u' : 'r';
-  return SHARED[k] || (SHARED[k] = roadTexture(urban));
-}
+// One texture, shared by the route and the roads drawn on the ground (the
+// roads that branch off wear the same asphalt).
+let shared = null;
+export const sharedRoadTexture = () => shared || (shared = roadTexture());
 
 // A real mountain road: grey asphalt with its grain and gravel, lighter
 // wheel paths, repaired patches, cracks sealed with black tar, worn paint,
 // and a ragged edge where the asphalt meets the gravel.
-export function roadTexture(urban = false) {
+function roadTexture() {
   // 1024 x 4096: about 8 mm a texel across, 12 mm along (sharp up close)
   const K = 2, W = 512 * K, H = 2048 * K;
   const c = document.createElement('canvas');
@@ -41,54 +43,16 @@ export function roadTexture(urban = false) {
     if (y - h < 0) f(H);
     if (y + h > H) f(-H);
   };
-  if (urban) {
-    // in town: concrete pavement in slabs, a granite kerb at the road
-    g.fillStyle = '#a9a7a1';
-    g.fillRect(0, 0, W, H);
-    // concrete: a fine, crisp grain (sand and gravel of the mix)
-    for (let i = 0; i < 70000 * K * K; i++) {
-      const side = rnd() < 0.5;
-      const x = side ? rnd() * px(VERGE) : W - rnd() * px(VERGE);
-      const dark = rnd() < 0.5;
-      const l = dark ? 105 + rnd() * 40 : 175 + rnd() * 60;
-      g.fillStyle = `rgba(${l},${l - 2},${l - 8},${dark ? 0.55 : 0.45})`;
-      const y = rnd() * H, w = 1 + rnd() * 2, h = 1 + rnd() * 2;
-      wrapY(y, h + 1, (o) => g.fillRect(x, y + o, w, h));
-    }
-    // joints between the slabs, and a few stains
-    g.fillStyle = 'rgba(55,55,53,0.6)';
-    for (let y = 0; y < H; y += py(1.5)) {
-      g.fillRect(0, y, px(VERGE), 2 * K);
-      g.fillRect(W - px(VERGE), y, px(VERGE), 2 * K);
-    }
-    for (let i = 0; i < 40; i++) {
-      const side = rnd() < 0.5, r = (6 + rnd() * 16) * K;
-      const x = side ? rnd() * px(VERGE) : W - rnd() * px(VERGE), y = rnd() * H;
-      g.fillStyle = `rgba(70,68,62,${0.06 + rnd() * 0.1})`;
-      wrapY(y, r, (o) => {
-        g.beginPath();
-        g.ellipse(x, y + o, r, r * 0.7, 0, 0, Math.PI * 2);
-        g.fill();
-      });
-    }
-    for (const x of [px(VERGE) - 7 * K, W - px(VERGE) + K]) {
-      g.fillStyle = '#8e8d89';
-      g.fillRect(x, 0, 6 * K, H);
-      g.fillStyle = 'rgba(40,40,40,0.5)';
-      g.fillRect(x + (x < W / 2 ? 5 * K : 0), 0, K, H);
-    }
-  } else {
-    // gravel verge
-    g.fillStyle = '#857a63';
-    g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 16000 * K * K; i++) {
-      const side = rnd() < 0.5;
-      const x = side ? rnd() * px(VERGE + 0.2) : W - rnd() * px(VERGE + 0.2);
-      const l = 70 + rnd() * 100;
-      g.fillStyle = `rgba(${l},${l - 8},${l - 26},0.85)`;
-      const y = rnd() * H, w = 1 + rnd() * 2.5, h = 1 + rnd() * 2.5;
-      wrapY(y, h + 1, (o) => g.fillRect(x, y + o, w, h));
-    }
+  // gravel verge
+  g.fillStyle = '#857a63';
+  g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 16000 * K * K; i++) {
+    const side = rnd() < 0.5;
+    const x = side ? rnd() * px(VERGE + 0.2) : W - rnd() * px(VERGE + 0.2);
+    const l = 70 + rnd() * 100;
+    g.fillStyle = `rgba(${l},${l - 8},${l - 26},0.85)`;
+    const y = rnd() * H, w = 1 + rnd() * 2.5, h = 1 + rnd() * 2.5;
+    wrapY(y, h + 1, (o) => g.fillRect(x, y + o, w, h));
   }
   // asphalt, with a ragged edge
   // (the jitter of the edge is periodic: the same at the top and bottom)
@@ -187,10 +151,8 @@ export function roadTexture(urban = false) {
     }
   };
   const lw = Math.max(6 * K, px(0.15));
-  if (!urban) {
-    paint(px(VERGE + 0.12), 0, lw, H);
-    paint(W - px(VERGE + 0.12) - lw, 0, lw, H);
-  }
+  paint(px(VERGE + 0.12), 0, lw, H);
+  paint(W - px(VERGE + 0.12) - lw, 0, lw, H);
   for (let k = 0; k < 4; k++) paint(W / 2 - lw / 2, py(k * 12), lw, py(3));
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.ClampToEdgeWrapping;
@@ -201,50 +163,49 @@ export function roadTexture(urban = false) {
 }
 
 // Long-range variation of the asphalt (no visible repeat every 48 m).
-function roadMaterial(tex, rural = true) {
-  const vw = (VERGE / (2 * (ROAD_HALF + VERGE))).toFixed(4);
+function roadMaterial(tex) {
   const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const total = (2 * (ROAD_HALF + VERGE)).toFixed(4);
   m.onBeforeCompile = (sh) => {
-    // where a road joins: no verge nor edge line, asphalt up to the edge
+    // vJunc: 1 where a road joins (no edge line, asphalt up to the edge), 2 on
+    // the ring of a roundabout, -1 in a village (no edge line)
     // (aRep: how many times the texture has been repeated before this piece
     // of road; uv.y counts from there, to stay exact 100 km from the start)
     sh.vertexShader = 'attribute float aJunc;\nattribute float aRep;\nvarying float vJunc;\nvarying float vAlong;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvJunc = aJunc;\nvAlong = uv.y + aRep;');
     sh.fragmentShader = 'varying float vJunc;\nvarying float vAlong;\n' + NOISE_GLSL + roadPhotoHead() + sh.fragmentShader;
-    Object.assign(sh.uniforms, roadPhotoUniforms());
-    sh.fragmentShader = sh.fragmentShader.replace(
+    Object.assign(sh.uniforms, roadPhotoUniforms(), { uCapture: CAPTURE });
+    sh.fragmentShader = 'uniform float uCapture;\n' + sh.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
-      // (junction: the verge and edge line give way to asphalt; on a
-      // roundabout's ring, the centre dashes too. The asphalt there is the
-      // texture's own, mirrored from the clean part of the lane.)
+      // (without its edge line, and on a roundabout's ring without its centre
+      // dashes: the texture's own asphalt, mirrored from the clean part of
+      // the lane)
       float eu = (${VERGE.toFixed(4)} + 0.42) / ${total};
       float jx = min(vMapUv.x, 1.0 - vMapUv.x);
-      float ringz = smoothstep(1.2, 1.8, vJunc);
+      float ringz = smoothstep(1.2, 1.8, vJunc), town = smoothstep(0.3, 0.7, -vJunc), joins = smoothstep(0.15, 0.6, vJunc);
       float dw = ${(Math.max(6, Math.round((0.15 / (2 * (ROAD_HALF + VERGE))) * 512)) / 2 / 512 + 0.006).toFixed(4)};
       float jxr = jx < eu ? 2.0 * eu - jx : jx;
       float cdw = 0.5 - jxr;
       float jxr2 = cdw < dw ? 0.5 - (2.0 * dw - cdw) : jxr;
       jxr = mix(jxr, jxr2, step(0.5, ringz));
       float jverge = 1.0 - smoothstep(eu - 0.004, eu + 0.002, jx);
-      float jz = max(smoothstep(0.15, 0.6, min(vJunc, 1.0)) * jverge, ringz * max(jverge, 1.0 - step(dw, 0.5 - jx)));
+      float jz = max(max(joins, town) * jverge, ringz * max(jverge, 1.0 - step(dw, 0.5 - jx)));
       vec2 jgx = dFdx(vMapUv), jgy = dFdy(vMapUv);
       float xm = abs(vMapUv.x - 0.5) * ${total}; // metres from the middle
-      ${rural ? `// the borders are no straight cuts: some gravel on the edge of the
-      // asphalt, soil and grass biting into the gravel, and the outer edge
-      // torn (the ground is just under it). Each size of detail only as long
-      // as the screen can show it.
+      float dust = 0.0;
+      // the asphalt crumbles along its edge, sand and gravel lie on it; what
+      // is beyond (gravel, soil, grass) is the ground's own. Each size of
+      // detail only as long as the screen can show it.
       float over = xm - ${ROAD_HALF.toFixed(4)};
-      vec2 foot2 = (abs(jgx) + abs(jgy)) * vec2(${total}, ${TEX_LEN.toFixed(1)});
-      if (over > -0.12 && jz < 0.95) {
-        vec2 ep = vec2(vMapUv.y * ${TEX_LEN.toFixed(1)}, vMapUv.x * ${total});
-        float foot = max(foot2.x, foot2.y);
-        float en = (vnoise(ep * 1.3 + 7.0) - 0.5) * 0.9 * (1.0 - smoothstep(0.3, 1.0, foot)) + (vnoise(ep * 6.1 + 3.0) - 0.5) * 0.7 * (1.0 - smoothstep(0.07, 0.22, foot)) + (vnoise(ep * 23.0) - 0.5) * 0.5 * (1.0 - smoothstep(0.018, 0.06, foot));
-        en *= 1.0 - jz;
-        if (over + en * 0.5 + smoothstep(${(VERGE - 0.2).toFixed(3)}, ${VERGE.toFixed(3)}, over) * 0.5 > ${(VERGE - 0.26).toFixed(3)}) discard;
-        xm = ${ROAD_HALF.toFixed(4)} + max(over + en * smoothstep(-0.12, 0.02, over) * mix(0.16, 0.5, smoothstep(0.05, 0.5, over)), -0.1);
-        diffuseColor.rgb = textureGrad(map, vec2(0.5 + (vMapUv.x < 0.5 ? -xm : xm) / ${total}, vMapUv.y), jgx, jgy).rgb * diffuse;
-      }` : ''}
+      if (over > -0.75 && ringz < 0.5) {
+        vec2 ep = vec2(vMapUv.y * ${TEX_LEN.toFixed(1)}, vMapUv.x * ${total}), f2 = (abs(jgx) + abs(jgy)) * vec2(${total}, ${TEX_LEN.toFixed(1)});
+        float foot = max(f2.x, f2.y);
+        float e1 = (vnoise(ep * 0.9 + 7.0) - 0.5) * 0.26 * (1.0 - smoothstep(0.4, 1.2, foot)), e2 = (vnoise(ep * 5.1 + 3.0) - 0.5) * 0.19 * (1.0 - smoothstep(0.08, 0.25, foot)), e3 = (vnoise(ep * 21.0) - 0.5) * 0.1 * (1.0 - smoothstep(0.02, 0.07, foot));
+        if (over - 0.04 + (e1 + e2 + e3) * (1.0 - joins) > 0.25 * joins) discard;
+        dust = smoothstep(-0.55, 0.02, over + e1 * 2.4 + e2 * 2.0) * (0.35 + 0.65 * vnoise(ep * 2.3 + 1.7)) * (1.0 - joins);
+        // (what the texture has beyond: the clean asphalt inside its line)
+        if (over > -0.115) diffuseColor.rgb = textureGrad(map, vec2(0.5 + (vMapUv.x < 0.5 ? -1.0 : 1.0) * (${(ROAD_HALF - 0.45).toFixed(4)} - (over + 0.115)) / ${total}, vMapUv.y), jgx, jgy).rgb * diffuse;
+      }
       if (jz > 0.0) {
         vec3 ja = textureGrad(map, vec2(vMapUv.x < 0.5 ? jxr : 1.0 - jxr, vMapUv.y), jgx, jgy).rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, ja * diffuse, jz);
@@ -253,95 +214,23 @@ function roadMaterial(tex, rural = true) {
         vec2 q = vec2(vAlong * ${(TEX_LEN / 30).toFixed(3)}, vMapUv.x * 3.0);
         float n = vnoise(q) * 0.6 + vnoise(q * 3.7 + 11.0) * 0.4;
         diffuseColor.rgb *= 0.88 + 0.24 * n;
-        // the photographed asphalt (and gravel on the verge)
+        // the photographed asphalt
         vec2 pm = vec2(vMapUv.x * ${total}, vMapUv.y * ${TEX_LEN.toFixed(1)});
-        diffuseColor.rgb *= roadPhoto(roadLook(pm), xm, ${ROAD_HALF.toFixed(4)}, ${rural ? '1.0' : '0.0'}, jz);
-        ${rural ? `// the gravel verge: grass creeping over it in patches, more on its
-        // outer edge where it meets the field
-        float vu = min(vMapUv.x, 1.0 - vMapUv.x) / ${vw};
-        if (vu < 1.0) {
-          float gn = vnoise(vec2(vAlong * ${(TEX_LEN / 5).toFixed(3)}, vMapUv.x * 40.0)) * 0.6 + vnoise(vec2(vAlong * ${(TEX_LEN / 1.2).toFixed(3)}, vMapUv.x * 120.0 + 5.0)) * 0.4;
-          float grassy = smoothstep(0.52, 0.66, gn + 0.16 * (1.0 - vu)) * (1.0 - smoothstep(0.4, 0.9, vu)) * (1.0 - jz);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.78, 0.36), grassy * 0.9);
-        }` : ''}
+        diffuseColor.rgb *= roadPhoto(roadLook(pm), xm, ${ROAD_HALF.toFixed(4)}, 0.0, 1.0);
+        // sand, then gravel, from the side of the road
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.138, 0.098) * clamp(roadLook(pm + 3.1).y * 3.0, 0.4, 1.9), clamp(dust * 0.85, 0.0, 1.0));
+        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, 0.0); return; }
       }`,
     );
   };
-  m.customProgramCacheKey = () => 'road-var6' + (rural ? 'r' : 'u');
+  m.customProgramCacheKey = () => 'road-var9';
   return withCloudShadow(m, 'road');
-}
-
-// Points of the route that go through a village or a town (houses on
-// both sides within ~35 m), smoothed over ±60 m.
-// Per point of the route: a house close to the road on the left / on the
-// right (within 15 m of its edge, ±15 m along), smoothed: there, a pavement.
-function pavementSides(route, geo) {
-  const n = route.n, L = new Float32Array(n), R = new Float32Array(n);
-  if (!geo || !geo.nBuildings) return { left: L, right: R };
-  const rawL = new Uint8Array(n), rawR = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    const x = route.x[i], z = route.z[i], tx = route.tx[i], tz = route.tz[i];
-    const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
-    for (let a = -1; a <= 1; a++) {
-      for (let b = -1; b <= 1; b++) {
-        const list = geo.buildingsIn(ci + a, cj + b);
-        if (!list) continue;
-        for (const bl of list) {
-          const dx = bl.cx - x, dz = bl.cz - z;
-          if (Math.abs(dx) > 40 || Math.abs(dz) > 40) continue;
-          const along = dx * tx + dz * tz, lat = dx * -tz + dz * tx;
-          if (Math.abs(along) > 15 || Math.abs(lat) > ROAD_HALF + 15) continue;
-          if (lat > 0) rawR[i] = 1;
-          else rawL[i] = 1;
-        }
-      }
-    }
-  }
-  const w = Math.max(1, Math.round(20 / route.ds));
-  for (let i = 0; i < n; i++) {
-    let l = 0, r = 0;
-    for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) {
-      l = Math.max(l, rawL[k]);
-      r = Math.max(r, rawR[k]);
-    }
-    L[i] = l;
-    R[i] = r;
-  }
-  return { left: L, right: R };
-}
-
-function urbanPoints(route, geo) {
-  const n = route.n, raw = new Uint8Array(n), out = new Uint8Array(n);
-  if (!geo || !geo.nBuildings) return out;
-  for (let i = 0; i < n; i++) {
-    const x = route.x[i], z = route.z[i];
-    const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
-    let c = 0;
-    for (let a = -1; a <= 1 && c < 3; a++) {
-      for (let b = -1; b <= 1 && c < 3; b++) {
-        const list = geo.buildingsIn(ci + a, cj + b);
-        if (!list) continue;
-        for (const bl of list) if (Math.abs(bl.cx - x) < 35 && Math.abs(bl.cz - z) < 35 && ++c >= 3) break;
-      }
-    }
-    raw[i] = c >= 3 ? 1 : 0;
-  }
-  const w = Math.max(2, Math.round(60 / route.ds));
-  let sum = 0;
-  for (let i = 0; i < Math.min(n, w); i++) sum += raw[i];
-  for (let i = 0; i < n; i++) {
-    if (i + w < n) sum += raw[i + w];
-    if (i - w - 1 >= 0) sum -= raw[i - w - 1];
-    const cnt = Math.min(n - 1, i + w) - Math.max(0, i - w) + 1;
-    out[i] = sum >= cnt * 0.4 ? 1 : 0;
-  }
-  return out;
 }
 
 // A roadside delineator post as French mountain roads have them: white, a
 // black band near the top with a reflector (orange on the right of the
-// road, white on the left), about a metre out of the ground. y = 0 is the
-// road; the ground beside it is 0.3 m lower.
+// road, white on the left), about a metre out of the ground. y = 0 is
+// 0.3 m above the ground.
 function postGeometry(reflector) {
   const box = (w, h, d, y, color) => {
     const g = new THREE.BoxGeometry(w, h, d).translate(0, y + h / 2, 0);
@@ -372,7 +261,7 @@ function delineators(route, urban) {
     const rx = -route.tz[i], rz = route.tx[i], off = ROAD_HALF + VERGE + 0.35, rot = Math.atan2(route.tx[i], route.tz[i]);
     for (let k = 0; k < 2; k++) {
       const sd = k ? -1 : 1;
-      sides[k].push([route.x[i] + rx * off * sd, route.y[i], route.z[i] + rz * off * sd, rot]);
+      sides[k].push([route.x[i] + rx * off * sd, route.y[i] + 0.2, route.z[i] + rz * off * sd, rot]);
     }
   }
   if (!sides[0].length) return [];
@@ -404,33 +293,18 @@ export function buildRoad(scene, route, geo = null, junc = null) {
   const tex = sharedRoadTexture();
   const mat = roadMaterial(tex);
   const urban = urbanPoints(route, geo);
-  // in a village, a pavement only on a side with houses: elsewhere the
-  // asphalt runs to the edge (the verge gives way, as at a junction)
-  const pave = pavementSides(route, geo);
-  let texU = null, matU = null;
-  if (urban.some((u) => u)) {
-    texU = sharedRoadTexture(true);
-    matU = roadMaterial(texU, false);
-  }
   const total = 2 * (ROAD_HALF + VERGE);
-  const us = [0, VERGE / total, 1 - VERGE / total, 1];
-  const offs = [-(ROAD_HALF + VERGE), -ROAD_HALF, ROAD_HALF, ROAD_HALF + VERGE];
-  const ys = [-0.12, ROAD_SURFACE, ROAD_SURFACE, -0.12];
+  // the ribbon is the asphalt alone, wider on the ring of a roundabout
+  const wide = [ROAD_HALF + VERGE, -0.12], bare = [ROAD_HALF + BROKEN, ROAD_SURFACE - 0.01];
   const CH = 300;
   for (let s0 = 0, s1; s0 < route.n - 1; s0 = s1) {
-    // a new piece where the road enters or leaves a village
-    s1 = s0 + 1;
-    while (s1 < route.n - 1 && s1 - s0 < CH && urban[s1] === urban[s0]) s1++;
+    s1 = Math.min(route.n - 1, s0 + CH);
     const ox = route.x[s0], oz = route.z[s0];
     // the stations of the ribbon: the route's points, and on a roundabout's
     // ring more of them, on the true circle (no facets on the curve)
     const st = [];
     for (let i = s0; i <= s1; i++) {
-      let jl = junc ? junc.left[i] : 0, jr = junc ? junc.right[i] : 0;
-      if (urban[s0]) {
-        jl = Math.max(jl, 1 - pave.left[i]);
-        jr = Math.max(jr, 1 - pave.right[i]);
-      }
+      const jl = (junc && junc.left[i]) || -urban[i], jr = (junc && junc.right[i]) || -urban[i];
       st.push({ x: route.x[i], z: route.z[i], y: route.y[i], tx: route.tx[i], tz: route.tz[i], v: (i * route.ds) / TEX_LEN, jl, jr });
       const id = route.ringId ? route.ringId[i] : -1;
       if (i < s1 && id >= 0 && route.ringId[i + 1] === id) {
@@ -457,12 +331,13 @@ export function buildRoad(scene, route, geo = null, junc = null) {
       const p = st[k];
       const rx = -p.tz, rz = p.tx;
       for (let c = 0; c < 4; c++) {
-        const o = (k * 4 + c) * 3;
-        pos[o] = p.x + rx * offs[c] - ox;
-        pos[o + 1] = p.y + ys[c];
-        pos[o + 2] = p.z + rz * offs[c] - oz;
+        const o = (k * 4 + c) * 3, jc = c < 2 ? p.jl : p.jr, [W, Y] = jc > 1.2 ? wide : bare;
+        const off = (c < 2 ? -1 : 1) * (c === 0 || c === 3 ? W : ROAD_HALF);
+        pos[o] = p.x + rx * off - ox;
+        pos[o + 1] = p.y + (c === 0 || c === 3 ? Y : ROAD_SURFACE);
+        pos[o + 2] = p.z + rz * off - oz;
         nor[o + 1] = 1;
-        uv[(k * 4 + c) * 2] = us[c];
+        uv[(k * 4 + c) * 2] = 0.5 + off / total;
         uv[(k * 4 + c) * 2 + 1] = p.v - rep;
         jn[k * 4 + c] = c < 2 ? p.jl : p.jr;
       }
@@ -482,13 +357,15 @@ export function buildRoad(scene, route, geo = null, junc = null) {
     g.setAttribute('aRep', new THREE.BufferAttribute(rp, 1));
     g.setIndex(idx);
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, urban[s0] ? matU : mat);
+    const m = new THREE.Mesh(g, mat);
     m.position.set(ox, 0, oz);
     m.receiveShadow = true;
+    m.layers.enable(LAYER_GROUND);
     group.add(m);
   }
-  const posts = delineators(route, urban);
+  const posts = delineators(route, urban), walks = pavements(route, geo, junc);
   for (const p of posts) group.add(p);
+  for (const p of walks) group.add(p);
   scene.add(group);
   return {
     group,
@@ -498,10 +375,7 @@ export function buildRoad(scene, route, geo = null, junc = null) {
       if (posts.disposeAll) posts.disposeAll();
       mat.dispose();
       tex.dispose();
-      if (matU) {
-        matU.dispose();
-        texU.dispose();
-      }
+      if (walks.length) walks[0].material.dispose();
     },
   };
 }
@@ -720,7 +594,7 @@ export function buildProps(scene, path, groundAt = null) {
   // km signs along the first cycle, on the right-hand side
   const signGeo = new THREE.PlaneGeometry(1.1, 0.55);
   const poleGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.6, 6).translate(0, 0.8, 0);
-  const signBackMat = new THREE.MeshLambertMaterial({ color: '#c9ccc4' });
+  const signBackMat = new THREE.MeshLambertMaterial({ color: '#7d8280' });
   disposables.push(signGeo, poleGeo, signBackMat);
   const maxSigns = 400;
   const step = path.cycleLength / 1000 > maxSigns ? 5000 : 1000;

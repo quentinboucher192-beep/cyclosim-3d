@@ -225,6 +225,8 @@ export class GeoData {
     this.photo = []; // photo levels, coarse first: { z, have:Set, bitmaps:Map, pending:Map }
     this.coarse = null; // PixelLevel of the coarsest photos (vertex colours, horizon)
     this._lru = [];
+    this._old = []; // (off the list: to be closed)
+    this._drawing = 0;
     this.buildings = new Map(); // "i,j" (250 m cells) -> [{ pts, wall, roof, use, nat, cx, cz }]
     this.nBuildings = 0;
     this.places = []; // { x, z, name, kind: 'lieu' | 'col', imp }
@@ -346,8 +348,9 @@ export class GeoData {
           const [l2, k2] = this._lru.shift();
           const b = l2.bitmaps.get(k2);
           l2.bitmaps.delete(k2);
-          if (b && b.close) b.close();
+          if (b) this._old.push(b);
         }
+        this._sweep();
         return bmp;
       } catch (e) {
         console.warn('photo', L.z, x, y, e);
@@ -360,10 +363,25 @@ export class GeoData {
     return p;
   }
 
+  // (a picture taken off the list may still be waiting to be drawn)
+  _sweep() {
+    if (!this._drawing) for (const b of this._old.splice(0)) b.close && b.close();
+  }
+
   // Draws the photos covering the square [x0, x0+S] x [z0, z0+S] (metres)
   // into a 2D context of C x C pixels, coarse levels first. `maxZ` limits
   // the detail (far terrain). Returns false when nothing was drawn.
-  async drawPhotos(ctx, C, x0, z0, S, maxZ = 99, signal = null) {
+  async drawPhotos(...args) {
+    this._drawing++;
+    try {
+      return await this._draw(...args);
+    } finally {
+      this._drawing--;
+      this._sweep();
+    }
+  }
+
+  async _draw(ctx, C, x0, z0, S, maxZ = 99, signal = null) {
     const [latN, lonW] = this.latLon(x0, z0);
     const [latS, lonE] = this.latLon(x0 + S, z0 + S);
     let drawn = false;

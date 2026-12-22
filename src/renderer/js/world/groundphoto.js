@@ -263,3 +263,36 @@ export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
   lay(tint, 'destination-out');
   ctx.restore();
 }
+
+// Points of the route that go through a village or a town (houses on
+// both sides within ~35 m), smoothed over ±60 m.
+const towns = new WeakMap();
+export function urbanPoints(route, geo) {
+  if (towns.has(route)) return towns.get(route);
+  const n = route.n, raw = new Uint8Array(n), out = new Uint8Array(n);
+  towns.set(route, out);
+  if (!geo || !geo.nBuildings) return out;
+  for (let i = 0; i < n; i++) {
+    const x = route.x[i], z = route.z[i];
+    const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
+    let c = 0;
+    for (let a = -1; a <= 1 && c < 3; a++) {
+      for (let b = -1; b <= 1 && c < 3; b++) {
+        const list = geo.buildingsIn(ci + a, cj + b);
+        if (!list) continue;
+        for (const bl of list) if (Math.abs(bl.cx - x) < 35 && Math.abs(bl.cz - z) < 35 && ++c >= 3) break;
+      }
+    }
+    raw[i] = c >= 3 ? 1 : 0;
+  }
+  const w = Math.max(2, Math.round(60 / route.ds));
+  let sum = 0;
+  for (let i = 0; i < Math.min(n, w); i++) sum += raw[i];
+  for (let i = 0; i < n; i++) {
+    if (i + w < n) sum += raw[i + w];
+    if (i - w - 1 >= 0) sum -= raw[i - w - 1];
+    const cnt = Math.min(n - 1, i + w) - Math.max(0, i - w) + 1;
+    out[i] = sum >= cnt * 0.4 ? 1 : 0;
+  }
+  return out;
+}

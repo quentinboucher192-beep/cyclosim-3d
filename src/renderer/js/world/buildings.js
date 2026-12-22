@@ -353,9 +353,12 @@ export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixel
     const brnd = rnd();
     // ---- roof shape (known first: the walls rise up to it, and the gable
     // ends have fewer windows)
-    const box = orientedBox(pts);
+    let box = orientedBox(pts);
+    // houses in a row: the ridge runs along the street, from one party wall
+    // to the next, whatever the depth of the house
+    if (box && box.A < 11 && terraced(box, list, b, cx, cz)) box = { ...box, ux: -box.uz, uz: box.ux, A: box.B, B: box.A };
     const rect = box && Math.abs(area) / box.area > 0.72;
-    let rise = b.roof >= 0 ? b.roof : wallH < 12 ? 1.2 + box.B * 0.5 : 0;
+    let rise = b.roof >= 0 ? b.roof : wallH < 12 ? Math.min(4.4, 1.2 + box.B * 0.5) : 0;
     if (style === 1) rise = Math.max(rise, box ? box.B * 0.45 : 2);
     const roofShape = box && rect && rise > 0.6 && box.B < 22 ? twoSlopes(box, eave, Math.min(rise, box.B * 1.2)) : null;
     // ---- walls: a whole number of window bays on each wall (stretched a
@@ -476,6 +479,28 @@ function localBox(bld, P, ax, ay, bx, by, a0, a1, b0, b1, y0, y1, col) {
   f(P(a0, b0, y0), P(a0, b1, y0), P(a0, b1, y1), P(a0, b0, y1), [-ax, 0, -ay]);
   f(P(a1, b0, y0), P(a1, b1, y0), P(a1, b1, y1), P(a1, b0, y1), [ax, 0, ay]);
   f(P(a0, b0, y0), P(a1, b0, y0), P(a1, b1, y0), P(a0, b1, y0), [0, -1, 0]);
+}
+
+// Does the point (x, z) lie in the outline?
+function inside(P, x, z) {
+  let c = false;
+  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+    if (P[i + 1] > z !== P[j + 1] > z && x < ((P[j] - P[i]) * (z - P[i + 1])) / (P[j + 1] - P[i + 1]) + P[i]) c = !c;
+  }
+  return c;
+}
+
+// Is another house built against its long sides, while its short ones are
+// free? (the box is given around cx, cz)
+function terraced(box, list, self, cx, cz) {
+  const { ux, uz, A, B } = box, X = box.cx + cx, Z = box.cz + cz, near = list.filter((o) => o !== self && o.pts.length > 5 && Math.abs(o.cx - X) < 40 && Math.abs(o.cz - Z) < 40);
+  if (!near.length) return false;
+  // how much of the side is taken, 0 to 3
+  const side = (dx, dz, tx, tz, off, half) => [-0.55, 0, 0.55].filter((t) => near.some((o) => inside(o.pts, X + dx * off + tx * t * half, Z + dz * off + tz * t * half))).length;
+  const vx = -uz, vz = ux, l1 = side(vx, vz, ux, uz, B + 0.8, A), l2 = side(-vx, -vz, ux, uz, B + 0.8, A);
+  if (l1 + l2 < 3 || Math.max(l1, l2) < 2) return false;
+  const s1 = side(ux, uz, vx, vz, A + 0.8, B), s2 = side(-ux, -uz, vx, vz, A + 0.8, B);
+  return s1 + s2 < 3;
 }
 
 // Two slopes on each side of a ridge, the long axis of the box around the

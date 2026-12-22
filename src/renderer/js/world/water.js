@@ -202,10 +202,9 @@ const UNDER = new THREE.Color('#41535a');
 
 class Mirror {
   constructor(tall) {
-    this.rt = new THREE.WebGLRenderTarget(16, 16, { colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
-    // (drawn like the screen, tone mapping and all: the materials then use
-    // the very same programs and nothing more has to be compiled)
-    this.rt.isXRRenderTarget = true;
+    this.rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+    // (in real light, like the scene itself: the materials then use the very
+    // same programs and nothing more has to be compiled)
     this.rt.texture.anisotropy = 16;
     this.cam = new THREE.PerspectiveCamera();
     this.cam.layers.set(0);
@@ -240,11 +239,22 @@ class Mirror {
     this._plane.applyMatrix4(cam.matrixWorldInverse);
     const c = this._c.set(this._plane.normal.x, this._plane.normal.y, this._plane.normal.z, this._plane.constant);
     const q = this._q.set((Math.sign(c.x) + P[8]) / P[0], (Math.sign(c.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]);
-    c.multiplyScalar(2 / c.dot(q));
-    P[2] = c.x;
-    P[6] = c.y;
-    P[10] = c.z + 1;
-    P[14] = c.w;
+    if (renderer.capabilities.reversedDepthBuffer) {
+      // (depth 1 on the plane, 0 far away)
+      cam._reversedDepth = true;
+      q.w = 1 / camera.far;
+      c.multiplyScalar(-1 / c.dot(q));
+      P[2] = c.x;
+      P[6] = c.y;
+      P[10] = c.z - 1;
+      P[14] = c.w;
+    } else {
+      c.multiplyScalar(2 / c.dot(q));
+      P[2] = c.x;
+      P[6] = c.y;
+      P[10] = c.z + 1;
+      P[14] = c.w;
+    }
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const off = [];
     for (const o of hide) {
@@ -404,7 +414,7 @@ vec3 mirrored(vec3 R, float spread) {
     vec4 q = uMirrorM * vec4(vWP + R * 500.0, 1.0);
     vec2 uv = clamp(q.xy / max(q.w, 1e-3), 0.002, 0.998);
     vec3 c = textureGrad(uMirror, uv, vec2(uMirrorK.z * 1.6, 0.0), vec2(0.0, uMirrorK.w * 1.6 + spread * uMirrorK.y)).rgb;
-    sky = sRGBTransferEOTF(vec4(c, 1.0)).rgb;
+    sky = min(c, vec3(6.0));
   }
   #endif
   #else

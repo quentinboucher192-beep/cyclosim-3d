@@ -25,9 +25,9 @@ const loader = new THREE.TextureLoader();
 // What a graphics card can afford: how sharp at grazing angles, one or two
 // looks at each material (two hide its repetition), relief on the walls.
 const LEVELS = {
-  low: { aniso: 2, two: false, relief: false, pack: 1024 },
-  medium: { aniso: 4, two: true, relief: true, pack: 1024 },
-  high: { aniso: 8, two: true, relief: true, pack: 2048 },
+  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512 },
+  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024 },
+  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024 },
 };
 let level = LEVELS.medium;
 export const photoLevel = () => level;
@@ -47,6 +47,16 @@ export function photoTex(name, kind = 'col') {
   t.anisotropy = level.aniso;
   if (kind === 'col') t.colorSpace = THREE.SRGBColorSpace;
   cache.set(key, t);
+  return t;
+}
+
+// Twelve photographed rooms (facades.js): seen through the windows.
+export function roomsTex() {
+  if (cache.has('rooms')) return cache.get('rooms');
+  const t = loader.load('assets/materials/rooms/rooms.webp');
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  cache.set('rooms', t);
   return t;
 }
 

@@ -137,7 +137,7 @@ export function makeGrass(antialias) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
   };
   material.customProgramCacheKey = () => 'grass-up';
-  withCloudShadow(withWind(material, TUFT_H, 0.2, 2.1, 'g', { sheen: 0.22 }), 'g');
+  withCloudShadow(withWind(material, TUFT_H, 0.16, 2.3, 'g', { sheen: 0.18 }), 'g');
   return { map, material, geos: KINDS.map((_, v) => tuftGeometry(v)) };
 }
 

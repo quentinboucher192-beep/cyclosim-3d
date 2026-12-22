@@ -65,10 +65,12 @@ export function parseFtmsFeatures(dv) {
   };
 }
 
-export function ftmsSimCommand({ grade = 0, windSpeed = 0, crr = 0.004, cw = 0.51 }) {
+// (the wind sent to the trainer is always 0: the wind of the landscape is only
+// for the eyes, it never touches the ride)
+export function ftmsSimCommand({ grade = 0, crr = 0.004, cw = 0.51 }) {
   const b = new DataView(new ArrayBuffer(7));
   b.setUint8(0, FTMS_OP.SET_SIM);
-  b.setInt16(1, Math.round(clamp(windSpeed, -32, 32) * 1000), true);
+  b.setInt16(1, 0, true); // wind speed: none
   b.setInt16(3, Math.round(clamp(grade, -40, 40) * 100), true);
   b.setUint8(5, Math.round(clamp(crr, 0, 0.0255) * 10000));
   b.setUint8(6, Math.round(clamp(cw, 0, 2.55) * 100));
@@ -174,9 +176,9 @@ export function fecTargetPower(watts) {
   return fecMessage([0x31, 0xff, 0xff, 0xff, 0xff, 0xff, p & 0xff, (p >> 8) & 0xff]);
 }
 
-// Page 50 – wind resistance
-export function fecWindResistance(cw = 0.51, windKmh = 0, drafting = 1) {
-  return fecMessage([0x32, 0xff, 0xff, 0xff, 0xff, Math.round(cw * 100), Math.round(clamp(windKmh, -127, 127) + 127), Math.round(drafting * 100)]);
+// Page 50 – air resistance: no wind (127 = 0 km/h), nobody to draft behind
+export function fecWindResistance(cw = 0.51) {
+  return fecMessage([0x32, 0xff, 0xff, 0xff, 0xff, Math.round(cw * 100), 127, 100]);
 }
 
 // Page 70 – ask the trainer to send back one of its data pages (used to

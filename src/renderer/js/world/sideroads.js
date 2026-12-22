@@ -473,75 +473,81 @@ export function noRoadTexture() {
 }
 
 // Shader code for the ground: the roads drawn from the tile's distance field
-// (uRoads, sampled at the photo's uv). An asphalt road wears the very texture
-// of the route (uRoadMap: grain, patches, cracks, paint, gravel verge), laid
-// along it with uRoadUV; tracks are gravel or dirt. Needs uDetail, vWorldXZ.
-export function sideRoadGLSL({ verge, texLen, roadHalf }) {
-  const total = (2 * (roadHalf + verge)).toFixed(4);
-  const V = verge.toFixed(4), RH = roadHalf.toFixed(4);
-  return `
-{
+// (uRoads, sampled at the photo's uv). `pre` measures them (ground.js needs
+// to know how far the asphalt is: gravel, soil, then grass); `draw` lays the
+// asphalt, the very texture of the route (uRoadMap), along the road with
+// uRoadUV. Tracks are the ground's own gravel or earth.
+export function sideRoadGLSL({ texLen, roadHalf }) {
+  const RH = roadHalf.toFixed(4);
+  return {
+    pre: `
   vec2 rtc = (vMapUv * (uRoadsC - 1.0) + 0.5) / uRoadsC;
   vec4 rd = texture2D(uRoads, rtc);
-  vec4 rc = texture2D(uRoadUV, rtc);
-  float de = rd.r * 8.0 - 4.0;
-  float aa = clamp(fwidth(de) * 0.75, 0.015, 0.6);
-  // asphalt: the route's own texture. Across: from the outer edge of the
-  // verge (0) to the middle of the road; a road with lines gets its edge
-  // line and centre dashes where the route has them, a lane without lines
-  // the clean asphalt between them.
-  float lat = (rc.b * 2.0 - 1.0) * 1.2;
-  float a = 1.0 - abs(lat);
-  // (beyond the road's own edge, in a rounded corner: the clean asphalt)
-  float xin = a < 0.0 ? ${V} + 0.35 + min(-a * 4.0, 1.0) * (${RH} - 0.55)
-    : rd.b > 0.5 ? ${V} + a * ${RH} : ${V} + 0.35 + a * (${RH} - 0.55);
-  // (mixN: what lies there, -1 to 1: the borders follow it, no straight cut)
-  float xt = de > 0.0 ? clamp(${V} - de + mixN * 0.3 * smoothstep(0.0, 0.2, de), 0.0, ${V} + 0.05) : xin;
-  bool use1 = rc.r > 0.15 && rc.r < 0.85;
-  float v = use1 ? rc.r : fract(rc.g + 0.5);
-  float dvx = use1 ? dFdx(rc.r) : dFdx(rc.g), dvy = use1 ? dFdy(rc.r) : dFdy(rc.g);
-  vec2 ruv = vec2(xt / ${total}, v * ${(texLen / 48).toFixed(4)});
-  vec2 rgx = vec2(dFdx(xt), dvx * ${texLen.toFixed(1)}), rgy = vec2(dFdy(xt), dvy * ${texLen.toFixed(1)});
-  vec2 wgx = dFdx(vWorldXZ), wgy = dFdy(vWorldXZ);
-  // (a village street: no verge, no pavement, the asphalt ends at its edge)
-  float onA = uTownRoads > 0.5 ? 1.0 - smoothstep(-aa, aa, de) : 1.0 - smoothstep(-0.16, 0.16, de - ${V} * 0.8 + mixN * 0.55);
-  vec3 tar = vec3(0.0);
+  float de = rd.r * 8.0 - 4.0, raa = clamp(fwidth(de) * 0.75, 0.015, 0.6);
+  bool rdAsphalt = rd.g > 0.75;
+  // (their borders: no straight cut)
+  #ifdef GROUND_NEAR
+  float rag0 = (texture2D(uNz, vTileXZ / 3.125 + 0.2).g - 0.5) * 0.5 + (texture2D(uNz, vTileXZ / 0.78125).r - 0.5) * 0.3;
+  #else
+  float rag0 = 0.0;
+  #endif
+  float rdE = rd.r > 0.996 ? 99.0 : de;
+  float rdTrack = rdAsphalt ? 0.0 : 1.0 - smoothstep(-raa - 0.15, raa + 0.15, de + rag0 * 1.4);
+  float rdGravel = rd.g > 0.4 ? 1.0 : 0.0, rdMid = (1.0 - smoothstep(-1.4, -0.9, de + rag0)) * (1.0 - 0.45 * rdGravel);
+  float di = rd.a * 8.0 - 4.0, rdIsl = 1.0 - smoothstep(-raa, raa, di);
+`,
+    draw: `
+  float onA = uTownRoads > 0.5 ? 1.0 - smoothstep(-raa, raa, de) : 1.0 - smoothstep(-0.02 - raa, 0.02 + raa, de + rag0 * 0.7 - 0.04);
+  vec2 rwx = dFdx(vWorldXZ), rwy = dFdy(vWorldXZ);
   // (read only where there is a road: most of the ground has none)
-  if (rd.g > 0.75 && onA > 0.0) {
-    tar = textureGrad(uRoadMap, ruv, vec2(rgx.x / ${total}, dvx), vec2(rgy.x / ${total}, dvy)).rgb;
+  if (rdAsphalt && onA > 0.0) {
+    // asphalt laid over the whole shape, crossings and rounded corners
+    // included: no grain that follows one road or the other, no seam where
+    // two of them meet. Its tone is the one of the route's own asphalt.
+    vec3 tar = textureLod(uRoadMap, vec2(0.36, (vWorldXZ.x + 0.7 * vWorldXZ.y) / 960.0), 6.0).rgb;
     #ifdef GROUND_NEAR
-    // the slow variations of the route's asphalt
-    float lv = textureGrad(uDetail, vWorldXZ / 37.0 + 0.27, wgx / 37.0, wgy / 37.0).r / 0.58;
-    tar *= 0.88 + 0.24 * clamp(lv - 0.5, 0.0, 1.0);
-    // the photographed asphalt and gravel, as on the route
-    tar *= roadPhoto(roadLookG(vec2(xt, ruv.y * ${texLen.toFixed(1)}), rgx, rgy), abs(xt - ${total} * 0.5), ${RH}, uTownRoads > 0.5 ? 0.0 : 1.0, 0.0);
+    tar *= (0.86 + 0.28 * n1.r) * (0.9 + 0.2 * n0.r);
+    vec2 look = roadLookG(vWorldXZ, rwx, rwy);
+    tar *= roadPhoto(look, 0.0, ${RH}, 0.0, 1.0);
+    {
+      // cracks sealed with tar, here and there; older and newer coats
+      vec4 k1 = textureGrad(uNz, vWorldXZ / 37.0, rwx / 37.0, rwy / 37.0), k2 = textureGrad(uNz, vWorldXZ / 23.0 + 0.3, rwx / 23.0, rwy / 23.0);
+      float line = max((1.0 - smoothstep(0.003, 0.009, abs(k1.r - 0.5))) * smoothstep(0.5, 0.56, k2.g), (1.0 - smoothstep(0.003, 0.008, abs(k2.r - 0.47))) * smoothstep(0.52, 0.58, k1.b));
+      tar *= 1.0 - 0.55 * line * (1.0 - smoothstep(0.02, 0.12, raa));
+      tar *= 1.0 - 0.14 * smoothstep(0.5, 0.66, k2.b);
+      // polished under the wheels (as the crow flies from its edge: the same
+      // through a crossing), stained and worn between them
+      vec4 k3 = textureGrad(uNz, vWorldXZ / 4.3, rwx / 4.3, rwy / 4.3);
+      float w1 = (de + 0.85) / 0.33, w2 = (de + 2.35) / 0.4, w3 = (de + 1.6) / 0.35;
+      tar *= (0.83 + 0.34 * k3.g) * (1.0 + 0.13 * (exp(-w1 * w1) + exp(-w2 * w2)) - 0.09 * exp(-w3 * w3) * (0.4 + 1.2 * k3.b));
+    }
     #endif
-  }
-  // gravel and dirt tracks
-  float on = 1.0 - smoothstep(-aa - 0.08, aa + 0.08, de + mixN * 0.45);
-  float sh = (1.0 - smoothstep(0.0, 0.9, de)) * step(-aa, de) * 0.35;
-  float di = rd.a * 8.0 - 4.0;
-  float isl = 1.0 - smoothstep(-aa, aa, di);
-  vec3 g1 = vec3(1.0), g2 = vec3(1.0);
-  if (isl > 0.0 || (on > 0.0 && rd.g <= 0.75)) {
-    g1 = textureGrad(uDetail, vWorldXZ / 2.3 + 0.13, wgx / 2.3, wgy / 2.3).rgb / 0.58;
-    g2 = textureGrad(uDetail, vWorldXZ / 0.45 + 0.61, wgx / 0.45, wgy / 0.45).rgb / 0.58;
-  }
-  vec3 gravel = vec3(0.27, 0.235, 0.18) * mix(vec3(1.0), g1, 0.6) * mix(vec3(1.0), g2, 0.5);
-  vec3 dirt = vec3(0.19, 0.14, 0.085) * mix(vec3(1.0), g1, 0.6);
-  // (tracks: two wheel ruts and grass in the middle)
-  vec3 track = rd.g > 0.4 ? gravel : mix(dirt, diffuseColor.rgb, 0.55 * (1.0 - smoothstep(-1.4, -0.9, de)));
-  if (rd.g > 0.75) {
+    // then what is painted on it: the lines at its sides and in its middle
+    if (rd.b > 0.5) {
+      vec4 rc = textureLod(uRoadUV, rtc, 0.0);
+      float lat = (rc.b * 2.0 - 1.0) * 1.2, along = rc.r > 0.15 && rc.r < 0.85 ? rc.r : fract(rc.g + 0.5);
+      float mid = abs(lat) * max(-de, 0.2), pw = max(raa, 0.012), thin = min(1.0, 0.15 / (2.0 * pw));
+      float line = uTownRoads > 0.5 ? 0.0 : (1.0 - smoothstep(0.075 - pw * 0.5, 0.075 + pw, abs(-de - 0.195)));
+      if (de < -1.2 && de > -3.75) line = max(line, (1.0 - smoothstep(0.075 - pw * 0.5, 0.075 + pw, mid)) * step(fract(along * ${(texLen / 12).toFixed(1)}), 0.25));
+      float worn = 0.75;
+      #ifdef GROUND_NEAR
+      worn = clamp(0.35 + 1.1 * n0.r + 0.5 * (look.x * 3.0 - 1.0), 0.15, 0.92);
+      #endif
+      tar = mix(tar, vec3(0.6, 0.6, 0.56), clamp(line * thin * worn, 0.0, 1.0));
+    }
+    #ifdef GROUND_NEAR
+    // sand along its edge
+    if (uTownRoads < 0.5) tar = mix(tar, vec3(0.17, 0.138, 0.098) * clamp(look.y * 3.0, 0.4, 1.9), clamp(smoothstep(-0.55, 0.02, de + rag0 * 1.6) * (0.3 + 0.7 * n0.b) * 0.85, 0.0, 1.0));
+    #endif
     diffuseColor.rgb = mix(diffuseColor.rgb, tar, onA);
-  } else {
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 0.88, 0.8) + vec3(0.04, 0.035, 0.025), sh);
-    diffuseColor.rgb = mix(diffuseColor.rgb, track, on);
   }
-  // roundabout islands: mown grass inside a light kerb
-  float kerb = isl * smoothstep(-0.45 - aa, -0.45, di);
-  vec3 grass = vec3(0.065, 0.13, 0.035) * mix(vec3(1.0), g1, 0.7) * mix(vec3(1.0), g2, 0.4);
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(grass, vec3(0.5, 0.5, 0.48) * g2, kerb), isl);
-  reliefN *= min(1.0 - isl, smoothstep(0.0, 0.5, de)); // (a road is flat)
-}
-`;
+  // roundabout islands: the grass inside a light kerb
+  if (rdIsl > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.38) * (0.8 + 0.4 * n0.g), rdIsl * smoothstep(-0.45 - raa, -0.45, di));
+  float flat0 = max(rdIsl, rdAsphalt ? onA : 0.0);
+  reliefN *= 1.0 - flat0; // (a road is flat)
+  gdSun = mix(gdSun, 1.0, flat0);
+  gdSky = mix(gdSky, 1.0, flat0);
+  gdBlades *= 1.0 - (rdAsphalt ? onA : 0.0);
+`,
+  };
 }

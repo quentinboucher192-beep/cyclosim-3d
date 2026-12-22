@@ -1,12 +1,15 @@
 // A living landscape: the time and the wind shared by every animated
 // material (clouds and their shadows, trees and grass bending in the wind).
+import * as THREE from 'three';
 import { cloudShadowGLSL, cloudShadowAt, WIND } from './sky.js';
+import { SUN_DIR } from './light.js';
 
 // One set of uniforms for the whole scene, updated once per frame.
 export const WEATHER = {
   uCloudTime: { value: 0 },
   uShadowRef: { value: 1 }, // cloud shadow on the rider (the sun light is dimmed by it)
   uWindTime: { value: 0 },
+  uSunSlant: { value: new THREE.Vector2(SUN_DIR.x / SUN_DIR.y, SUN_DIR.z / SUN_DIR.y) },
 };
 
 export function updateWeather(time, x, z) {
@@ -35,6 +38,7 @@ export function withCloudShadow(material, tag = '') {
     if (prev) prev.call(material, sh, r);
     sh.uniforms.uCloudTime = WEATHER.uCloudTime;
     sh.uniforms.uShadowRef = WEATHER.uShadowRef;
+    sh.uniforms.uSunSlant = WEATHER.uSunSlant;
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + VERT_BODY);
     sh.fragmentShader =
       'varying float vCloudS;\n' +
@@ -45,27 +49,48 @@ export function withCloudShadow(material, tag = '') {
   return material;
 }
 
+// The wind: ONE direction for the whole landscape (the one the clouds drift
+// in), a light breeze, and slow gusts that travel with it, so that a gust is
+// seen passing from one tree to the next and over the grass. Every plant reads
+// it here: trees, their shadows and their distant pictures, bushes, grass.
+// It is only for the eyes: nothing of it reaches the ride nor the trainer.
+const WL = Math.hypot(WIND.x, WIND.z), WX = (WIND.x / WL).toFixed(4), WZ = (WIND.z / WL).toFixed(4);
+export const windGLSL = `
+#define WIND_DIR vec2(${WX}, ${WZ})
+// how hard it blows at a place of the world, 0 to 1 (gusts about 45 and 100 m
+// long, that move 6 m a second along the wind)
+float windGust(vec2 p) {
+  float a = dot(p, WIND_DIR), b = dot(p, vec2(-WIND_DIR.y, WIND_DIR.x)), t = uWindTime;
+  float s = 0.5 + 0.24 * sin(a * 0.140 - t * 0.840) + 0.17 * sin(a * 0.061 + b * 0.048 - t * 0.366 + 1.7) + 0.13 * sin(a * 0.030 + b * 0.090 - t * 0.180 + 4.0);
+  return smoothstep(0.08, 0.95, s);
+}
+// how far the top of a plant goes with the wind (x: along it, y: across it),
+// 1 = its full amplitude: it leans, and swings slowly about that lean, hardly
+// at all when the gust is over
+vec2 windSway(vec2 p, float gust, float speed) {
+  float ph = dot(p, WIND_DIR) * 0.35 + dot(p, vec2(12.9898, 78.233)) * 0.01, t = uWindTime * speed;
+  float swing = sin(t - ph) * 0.7 + sin(t * 0.618 - ph * 0.7 + 2.0) * 0.3;
+  return vec2(0.12 + 0.55 * gust + (0.06 + 0.27 * gust) * swing, (0.03 + 0.09 * gust) * sin(t * 0.83 - ph * 1.3 + 1.0));
+}
+`;
 // Bending in the wind, for plants drawn as InstancedMesh (local y = height).
-// `amp`: metres at the top of a plant `ref` metres tall; `freq`: speed.
-// The whole plant sways with the gusts that sweep over the landscape, and
-// (in the fragment shader) its leaves or blades flutter: `flutter` shifts
-// the texture a little, differently over the plant; `sheen` lightens the
-// plant when a gust bends it (grass shows the waves of the wind).
-export function windVertexGLSL(ref, amp, freq) {
+// `amp`: metres at the top of a plant `ref` metres tall, in the strongest
+// gust; `speed`: of its swing (radians a second; a tall tree takes four
+// seconds). The foot does not move: the bend grows with the square of the
+// height. `flutter` (fragment shader) shifts the texture a little, not the
+// same way over the plant; `sheen` lightens the plant when a gust bends it
+// (grass shows the waves of the wind).
+export function windVertexGLSL(ref, amp, speed) {
   return `
 { vec3 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
-  float hk = max(transformed.y, 0.0) / ${ref.toFixed(1)};
-  float ph = dot(ip.xz, vec2(0.131, 0.173));
-  // gusts sweep over the landscape as waves
-  float gust = 0.35 + 0.65 * smoothstep(-0.6, 1.0, sin(dot(ip.xz, vec2(${WIND.x.toFixed(2)}, ${WIND.z.toFixed(2)})) * 0.06 - uWindTime * 1.6) + 0.35 * sin(dot(ip.xz, vec2(-0.6, 0.8)) * 0.11 - uWindTime * 0.9));
-  float sway = (sin(uWindTime * ${(1.0 * freq).toFixed(3)} + ph) * 0.5 + sin(uWindTime * ${(2.3 * freq).toFixed(3)} + ph * 1.7) * 0.25 + 0.45) * gust;
-  vec3 wl = transpose(mat3(instanceMatrix)) * vec3(${WIND.x.toFixed(2)}, 0.0, ${WIND.z.toFixed(2)});
-  wl.y = 0.0;
-  wl = normalize(wl + vec3(1e-5));
-  transformed += wl * (sway * ${amp.toFixed(3)} * hk * hk);
-  // and a little flutter of the leaves
-  transformed.y += sin(uWindTime * ${(4.1 * freq).toFixed(3)} + ph * 3.0 + transformed.x * 2.0) * 0.06 * hk * ${amp.toFixed(3)};
-  vWindPh = ph;
+  mat3 im3 = mat3(instanceMatrix);
+  float hk = max(transformed.y, 0.0) * length(im3[1]) / ${ref.toFixed(2)};
+  float gust = windGust(ip.xz);
+  vec2 sway = windSway(ip.xz, gust, ${speed.toFixed(3)}) * (${amp.toFixed(3)} * hk * hk);
+  vec3 wl = vec3(WIND_DIR.x * sway.x - WIND_DIR.y * sway.y, 0.0, WIND_DIR.y * sway.x + WIND_DIR.x * sway.y);
+  // (in the frame of the instance: turned, and scaled)
+  transformed += vec3(dot(im3[0], wl) / dot(im3[0], im3[0]), -0.5 * dot(wl, wl) / max(transformed.y * length(im3[1]), 0.05), dot(im3[2], wl) / dot(im3[2], im3[2]));
+  vWindPh = dot(ip.xz, vec2(0.131, 0.173));
   vWindK = gust * min(hk, 1.0);
 }`;
 }
@@ -76,20 +101,20 @@ export function withWind(material, ref, amp, freq, tag = '', { flutter = 0, flut
   material.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(material, sh, r);
     sh.uniforms.uWindTime = WEATHER.uWindTime;
-    sh.vertexShader = 'uniform float uWindTime;\nvarying float vWindPh;\nvarying float vWindK;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + windVertexGLSL(ref, amp, freq));
+    sh.vertexShader = 'uniform float uWindTime;\nvarying float vWindPh;\nvarying float vWindK;\n' + windGLSL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + windVertexGLSL(ref, amp, freq));
     let fs = 'uniform float uWindTime;\nvarying float vWindPh;\nvarying float vWindK;\n' + sh.fragmentShader;
     if (flutter > 0 && fs.includes('#include <map_fragment>')) {
       // leaves trembling: the texture moves by a few texels, not the same
       // way all over the crown (not where the plant is anchored)
       fs = fs.replace('#include <map_fragment>', `{ vec2 fq = vMapUv * vec2(37.0, 29.0);
-  vec2 fo = vec2(sin(uWindTime * 7.3 + vWindPh * 5.0 + fq.x + fq.y * 0.6), cos(uWindTime * 6.1 + vWindPh * 3.0 + fq.y - fq.x * 0.4));
-  vec4 sampledDiffuseColor = texture2D(map, vMapUv + fo * vec2(1.0, ${(flutterAspect).toFixed(2)}) * ${flutter.toFixed(5)} * (0.35 + vWindK));
+  vec2 fo = vec2(sin(uWindTime * 3.1 + vWindPh * 5.0 + fq.x + fq.y * 0.6), cos(uWindTime * 2.6 + vWindPh * 3.0 + fq.y - fq.x * 0.4));
+  vec4 sampledDiffuseColor = texture2D(map, vMapUv + fo * vec2(1.0, ${(flutterAspect).toFixed(2)}) * ${flutter.toFixed(5)} * (0.15 + 0.85 * vWindK));
   diffuseColor *= sampledDiffuseColor; }`);
     }
     if (sheen > 0) fs = fs.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= 1.0 + ${sheen.toFixed(3)} * smoothstep(0.45, 1.0, vWindK);`);
     sh.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => key + '|wind' + tag + (flutter ? 'f' + flutter : '') + (sheen ? 's' + sheen : '');
+  material.customProgramCacheKey = () => key + '|breeze' + tag + (flutter ? 'f' + flutter : '') + (sheen ? 's' + sheen : '');
   material.needsUpdate = true;
   return material;
 }

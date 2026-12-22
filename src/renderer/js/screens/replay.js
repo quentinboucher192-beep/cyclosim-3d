@@ -5,6 +5,8 @@ import { Route } from '../route/route.js';
 import { RidePath } from '../route/ridepath.js';
 import { CAMERA_MODES, animCadence } from '../world/world.js';
 import { createWorld } from './world3d.js';
+import { preloadTrees } from '../world/trees3d.js';
+import { preloadGround } from '../world/ground.js';
 import { loadGeoData } from '../world/geodata.js';
 import { drawOverlay } from '../ui/overlay.js';
 import { zoneColor } from '../workout/workout.js';
@@ -129,6 +131,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   </div>`;
   const $ = (s) => root.querySelector(s);
   const geo = await loadGeoData(route, { settings: S });
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
   const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo }, () => {
     root.innerHTML = '';
     onExit && onExit();
