@@ -1,8 +1,6 @@
-## CycloSim 3D 1.4.7 — priorité au jeu, mémoire rendue
+## CycloSim 3D 1.4.8 — quatre fois moins d'objets à dessiner
 
-- **Priorité pendant la sortie** : CycloSim passe devant les autres programmes tant que la 3D est à l'écran, puis leur rend leur place.
-- **Mémoire** : après une sortie, tout le décor 3D restait en mémoire jusqu'à la suivante. Il est maintenant rendu tout de suite, et une sortie en occupe moins.
-- **Fin de sortie** : le décor est rangé peu à peu pendant que le résumé s'affiche. L'application ne reste plus bloquée.
-- **Chargement suivant plus court** : Windows garde désormais toutes les matières déjà préparées. Avant, la réserve était trop petite pour un décor entier.
-- **Qui occupe votre ordinateur ?** Dans l'onglet « Performances logiciel », un nouveau bouton affiche les programmes qui prennent le plus de processeur et de mémoire. Ils sont aussi nommés dans le rapport : la liste restait vide sur un ordinateur très chargé.
-- **Pilote graphique** : s'il redémarre pendant une sortie, la 3D se reconstruit toute seule et la sortie continue.
+- **Images plus légères** : à chaque image, l'ordinateur devait lancer 350 dessins en campagne et près de 500 en ville. Il en lance maintenant environ 85 et 240, pour une image identique. C'est le processeur qui en profite le plus.
+- **Cycliste, arbres lointains, arches et panneaux** : chacun était dessiné morceau par morceau. Tout part désormais en un ou deux envois.
+- **Lacs** : le reflet d'un lac n'est plus calculé quand une colline ou un bois le cache, et il est refait moins souvent quand il est loin.
+- **Panneaux kilométriques** : ils ont maintenant leur ombre au sol.

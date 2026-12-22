@@ -22,6 +22,7 @@ import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js
 import { Slices, atOnce } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
 import { roadPhotoHead, roadPhotoUniforms } from './photomats.js';
+import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
 import { perf } from '../perf/perf.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
@@ -748,6 +749,8 @@ export class TerrainTiles {
     // the trees around the camera are real meshes
     this.near = this.trees.fine ? new NearTrees(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
     if (this.near) scene.add(this.near.group);
+    this.crowd = this.trees.fine ? new TreePool(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
+    if (this.crowd) scene.add(this.crowd.group);
     this.grassDensity = opts.grass ?? 0.6;
     this.blades = !!opts.blades; // (the grass of the meadows is drawn elsewhere: blades.js)
     this.grass = this.grassDensity > 0 ? makeGrass(opts.antialias) : null;
@@ -842,9 +845,12 @@ export class TerrainTiles {
     M.dirty = false;
   }
 
-  // Before drawing: the fine detail of the ground only on the tiles where it
-  // can be seen from the camera.
-  lod(cam) {
+  // Before drawing: the trees that the camera sees, and the fine detail of the
+  // ground only on the tiles where it can be seen from there.
+  lod(camera) {
+    const cam = camera.position;
+    if (this.near) this.near.update(camera);
+    if (this.crowd) this.crowd.update(camera);
     if (this.nearMask.dirty) this._updateMask(this._pos.x, this._pos.z);
     const h = this.size / 2;
     for (const t of this.tiles.values()) {
@@ -963,7 +969,7 @@ export class TerrainTiles {
       for (const c of [cover, null]) for (const far of [false, true]) out.push(patch(groundMaterial({ ...this.blank, cover: c, far })));
       for (const f of [this.mid, this.far]) if (f) out.push(patch(groundMaterial({ map: this.blank.map, far: true, extra: f.discard })));
     } else out.push(patch(groundMaterial({ cover, key: 'near' })), patch(this.material), patch(this.materialFar));
-    out.push(instance(this.trees.geos[0], this.trees.material, this.trees.depth));
+    out.push(this.crowd ? poolSample(this.trees) : instance(this.trees.geos[0], this.trees.material, this.trees.depth));
     if (this.trees.fineMaterial) out.push(instance(this.trees.fine[0], this.trees.fineMaterial), instance(this.trees.light[0], this.trees.lightMaterial, this.trees.meshDepth));
     if (this.bmats) {
       const { walls, roof, fronts } = this.bmats;
@@ -1461,11 +1467,9 @@ export class TerrainTiles {
     const cand = pixels ? side * side : Math.round(120 * this.treeDensity), tries = t.dRoad < 150 ? 2 : 4;
     const step = pixels ? Math.max(1, Math.round((1.5 * C) / S)) : 0;
     const kinds = this.trees.kinds;
-    const lists = kinds.map(() => []);
-    const tints = kinds.map(() => []);
+    const list = []; // (see treepool.js)
     const shrubs = kinds.flatMap((k, i) => (k.group === 'shrub' ? [i] : []));
     const info = {};
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const tint = new THREE.Color();
     for (let k = 0; k < cand; k++) {
       if (k % 48 === 47) yield;
@@ -1507,12 +1511,8 @@ export class TerrainTiles {
         if (info.d < ROAD_HALF + 1.2 + kinds[v].width * 0.5 * sc) continue;
       }
       if (h > f.treeLine + (r2 - 0.5) * 120) continue;
-      q.setFromAxisAngle(up, r4 * Math.PI);
-      s.set(sc, sc * (0.85 + r5 * 0.35), sc);
       const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * sc;
-      p.set(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz);
-      m.compose(p, q, s);
-      lists[v].push(m.clone());
+      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sc * (0.85 + r5 * 0.35));
       // what lies under it: dead leaves, bare soil at its foot, its shade
       if (t.cover && info.d < 75) t.cover.plant(x, z, bush ? { crown, litter: 0.85, foot: crown * 0.85, soil: 0.9, shade: 0.75 } : { crown: crown * 0.9, foot: 1.1 + 0.5 * r2, shade: 0.22 });
       // colour: a little of the photo's own colour, so that the trees blend
@@ -1526,31 +1526,43 @@ export class TerrainTiles {
         tint.g *= 0.55 + 0.45 * k2(pg, ref[1]);
         tint.b *= 0.55 + 0.45 * k2(pb, ref[2]);
       }
-      tints[v].push(tint.clone());
+      list.push(look(v, tint.r, tint.g, tint.b));
     }
-    for (let v = 0; v < lists.length; v++) {
-      const list = lists[v];
-      if (!list.length) continue;
-      yield;
-      const im = new THREE.InstancedMesh(this.trees.geos[v], this.trees.material, list.length);
+    yield;
+    const trees = packTrees(list, cx, cz, S, this.shadows && t.dRoad < 250);
+    yield;
+    if (this.crowd) {
+      this.crowd.addTile(t, trees);
+      this.near.addTile(t, trees);
+    } else if (trees.n) this._painted(group, trees);
+    if (t.cover) t.cover.done(); // (nothing more grows on this tile)
+  }
+
+  // The painted trees, when the others could not be read: an object for each
+  // kind.
+  _painted(group, { n, data, cast }) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+    this.trees.geos.forEach((g, v) => {
+      const mine = Array.from({ length: n }, (_, i) => i * TREE).filter((o) => kindOf(data[o + 5]) === v);
+      if (!mine.length) return;
+      const im = new THREE.InstancedMesh(g, this.trees.material, mine.length);
       im.customDepthMaterial = this.trees.depth;
-      list.forEach((mm, n) => {
-        im.setMatrixAt(n, mm);
-        im.setColorAt(n, tints[v][n]);
+      mine.forEach((o, i) => {
+        s.set(Math.abs(data[o + 3]), data[o + 4], Math.abs(data[o + 3]));
+        im.setMatrixAt(i, m.compose(p.set(data[o], data[o + 1], data[o + 2]), q.setFromAxisAngle(up, i * 2.4), s));
+        im.setColorAt(i, tintOf(data[o + 5], c));
       });
-      im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
-      im.castShadow = this.shadows && t.dRoad < 250;
+      im.castShadow = cast;
       im.layers.set(LAYER_TALL);
       group.add(im);
-    }
-    if (this.near) this.near.addTile(t, cx, cz, lists, tints);
-    if (t.cover) t.cover.done(); // (nothing more grows on this tile)
+    });
   }
 
   _dispose(t) {
     t.disposed = true;
     if (this.near) this.near.removeTile(t);
+    if (this.crowd) this.crowd.removeTile(t);
     if (t.ctl) t.ctl.abort();
     this.group.remove(t.group);
     t.group.traverse((o) => {
@@ -1589,8 +1601,9 @@ export class TerrainTiles {
     this.materialFar.dispose();
     if (this.blank) this.blank.map.dispose();
     if (this.near) {
-      this.scene.remove(this.near.group);
+      this.scene.remove(this.near.group, this.crowd.group);
       this.near.dispose();
+      this.crowd.dispose();
     }
     this.trees.dispose();
     if (this.grass) disposeGrass(this.grass);

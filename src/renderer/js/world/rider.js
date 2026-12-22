@@ -12,6 +12,7 @@ import {
   V, AX, sweep, tube, lineOf, polyOf, table, latheX, cylX, orient, segMatrix,
   basisQuat, twoBoneIK, Batcher,
 } from './shapes.js';
+import { Fused } from './fuse.js';
 
 const DEG = Math.PI / 180;
 const R = 0.336; // wheel radius (700x25c)
@@ -187,8 +188,9 @@ function blobTexture() {
 }
 
 export class RiderModel extends THREE.Group {
-  // look: { jersey, helmet, bike, skin, position }
-  constructor(colors = {}) {
+  // look: { jersey, helmet, bike, skin, position }; coat: the varnish of the
+  // paint; shadows: it may cast one
+  constructor(colors = {}, { coat = true, shadows = true } = {}) {
     super();
     this.position0 = POSITIONS[colors.position] ? colors.position : 'hoods';
     this.materials = [];
@@ -225,12 +227,16 @@ export class RiderModel extends THREE.Group {
       screen: std({ color: '#26302a', roughness: 0.2, emissive: '#0c140e' }),
     });
 
-    // Everything that sways with the bike when standing.
-    const inner = (this.inner = new THREE.Group());
+    // Everything that sways with the bike when standing. (These pieces only
+    // move: what is drawn is made of them all, see fuse.js.)
+    const rig = new THREE.Group(), inner = (this.inner = new THREE.Group());
     inner.position.z = -0.09;
-    this.add(inner);
+    rig.add(inner);
     this._buildBike(inner);
     this._buildRider(inner);
+    const pieces = [inner, this.upper, this.head, ...this.wheels, this.crank, ...this.arms.flatMap((a) => [a.upper, a.fore, a.elbow, a.hand]), ...this.legs.flatMap((l) => [l.thigh, l.shin, l.knee, l.foot])];
+    this.fused = new Fused(rig, pieces, { coat, shadows });
+    this.add(this.fused.group);
 
     // soft contact shadow (helps when shadow maps are off)
     const blob = new THREE.Mesh(
@@ -586,7 +592,7 @@ export class RiderModel extends THREE.Group {
   }
 
   setEnvironment(tex, intensity = 0.9) {
-    for (const m of this.materials) {
+    for (const m of this.fused.materials) {
       if (m.isMeshStandardMaterial) {
         m.envMap = tex;
         m.envMapIntensity = intensity;
@@ -704,10 +710,12 @@ export class RiderModel extends THREE.Group {
       orient(l.shin, knee, ankle);
       l.knee.position.copy(knee);
     }
+    this.fused.update();
   }
 
   dispose() {
     this.traverse((o) => o.isMesh && o.geometry.dispose());
+    this.fused.dispose();
     for (const m of this.materials) m.dispose();
     for (const t of this.textures) t.dispose();
   }

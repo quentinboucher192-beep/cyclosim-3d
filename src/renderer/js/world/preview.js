@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RiderModel } from './rider.js';
 import { makeEnvironment } from './envmap.js';
+import { LAYER_SHADE } from './fuse.js';
 
 function floorTexture() {
   const c = document.createElement('canvas');
@@ -41,6 +42,7 @@ export class RiderPreview {
     Object.assign(sun.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: 0.5, far: 15 });
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.01;
+    sun.shadow.camera.layers.enable(LAYER_SHADE);
     scene.add(sun);
     const rim = new THREE.DirectionalLight('#9fc2ff', 0.8);
     rim.position.set(1.5, 1.2, -2.5);

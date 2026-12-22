@@ -201,6 +201,47 @@ class ShoreMap {
 // --------------------------------------------------------------- mirror ---
 // The scene as a lake mirrors it: seen from under its surface.
 const UNDER = new THREE.Color('#41535a');
+const HIDDEN = 8; // (pictures) without any of its water in them: a lake behind a hill
+
+// Asks the graphics card whether something of this mesh was in the picture
+// (never waited for: the answer comes two or three pictures later).
+class Watch {
+  constructor(mesh, water) {
+    this.last = 0; // the last picture where it was seen
+    this.away = true; // out of the view
+    this.query = null;
+    this.state = 0; // 0: nothing asked, 1: being drawn, 2: the answer is on its way
+    mesh.onBeforeRender = (renderer, scene, camera) => {
+      if (camera !== water.eye || this.state) return;
+      const gl = (this.gl = renderer.getContext());
+      this.query ??= gl.createQuery();
+      gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, this.query);
+      this.state = 1;
+    };
+    mesh.onAfterRender = () => {
+      if (this.state !== 1) return;
+      this.gl.endQuery(this.gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
+      this.state = 2;
+    };
+  }
+
+  // n: the number of this picture
+  seen(n, inView) {
+    const { gl, query } = this;
+    if (this.state === 2 && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+      if (gl.getQueryParameter(query, gl.QUERY_RESULT)) this.last = n;
+      this.state = 0;
+    }
+    // (it comes into the view: seen, until the card says it is not)
+    if (inView && this.away) this.last = n;
+    this.away = !inView;
+    return inView && n - this.last <= HIDDEN;
+  }
+
+  dispose() {
+    if (this.query) this.gl.deleteQuery(this.query);
+  }
+}
 
 class Mirror {
   constructor(tall) {
@@ -216,6 +257,23 @@ class Mirror {
     this._plane = new THREE.Plane();
     this._c = new THREE.Vector4();
     this._q = new THREE.Vector4();
+    this.last = -1e9; // the picture it was drawn for, from where
+    this.level = NaN;
+    this.at = new THREE.Vector3();
+    this.look = new THREE.Vector3();
+  }
+
+  // Must it be drawn again? What a lake mirrors is far away: it changes little
+  // from one picture to the next (the water moves over it all the same).
+  stale(n, camera, level, far) {
+    const e = camera.matrixWorld.elements, v = this._v;
+    const same = level === this.level && n - this.last < (far < 120 ? 2 : far < 800 ? 3 : 5) && v.set(e[12], e[13], e[14]).distanceTo(this.at) < 2.5 && v.set(e[8], e[9], e[10]).dot(this.look) > 0.9996;
+    if (same) return false;
+    this.last = n;
+    this.level = level;
+    this.at.set(e[12], e[13], e[14]);
+    this.look.set(e[8], e[9], e[10]);
+    return true;
   }
 
   draw(renderer, scene, camera, level, hide, sky, width) {
@@ -581,6 +639,8 @@ export class Water {
     this.lakeMat = material(this.mirror ? { LAKE: 1, MIRROR: 1 } : { LAKE: 1 }, this.mirror ? this.uMirror : {});
     this._fr = new THREE.Frustum();
     this._m = new THREE.Matrix4();
+    this.eye = null; // the camera of the picture
+    this.turn = 0;
   }
 
   // The surface of a river or a lake (a job, see slices.js).
@@ -717,7 +777,7 @@ export class Water {
     o.mesh = new THREE.Mesh(g, o.lake ? this.lakeMat : this.riverMat);
     this.scene.add(o.mesh);
     this.meshes.push(o.mesh);
-    if (o.lake) this.lakes.push({ mesh: o.mesh, y: o.w.level, box: o.box });
+    if (o.lake) this.lakes.push({ mesh: o.mesh, y: o.w.level, box: o.box, watch: new Watch(o.mesh, this) });
     this.mesh = this.meshes[0];
   }
 
@@ -725,6 +785,7 @@ export class Water {
     this.scene.remove(o.mesh);
     o.mesh.geometry.dispose();
     this.meshes = this.meshes.filter((m) => m !== o.mesh);
+    for (const l of this.lakes) if (l.mesh === o.mesh) l.watch.dispose();
     this.lakes = this.lakes.filter((l) => l.mesh !== o.mesh);
     this.mesh = this.meshes[0] || null;
     o.mesh = null;
@@ -755,16 +816,18 @@ export class Water {
   }
 
   // Before the scene is drawn: what the nearest lake in view mirrors.
-  // hide: the objects that are not worth mirroring.
-  reflect(renderer, camera, sky, hide, width) {
+  // hide: the objects that are not worth mirroring; always: at every picture
+  // (a film).
+  reflect(renderer, camera, sky, hide, width, always = false) {
     if (!this.mirror) return;
-    const k = this.uMirror.uMirrorK.value;
+    const k = this.uMirror.uMirrorK.value, n = ++this.turn;
+    this.eye = camera;
     camera.updateMatrixWorld();
     this._fr.setFromProjectionMatrix(this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const c = camera.position;
     let best = null, bd = 5000;
     for (const l of this.lakes) {
-      if (c.y < l.y + 0.2 || !this._fr.intersectsObject(l.mesh)) continue;
+      if (!l.watch.seen(n, c.y >= l.y + 0.2 && this._fr.intersectsObject(l.mesh)) && !(always && !l.watch.away)) continue;
       const d = Math.hypot(Math.max(l.box[0] - c.x, 0, c.x - l.box[2]), Math.max(l.box[1] - c.z, 0, c.z - l.box[3]));
       if (d < bd) {
         bd = d;
@@ -775,7 +838,7 @@ export class Water {
       k.x = -1e9;
       return;
     }
-    this.mirror.draw(renderer, this.scene, camera, best.y, [...this.meshes, ...hide], sky, width);
+    if (this.mirror.stale(n, camera, best.y, bd) || always) this.mirror.draw(renderer, this.scene, camera, best.y, [...this.meshes, ...hide], sky, width);
     const f = 0.5 * camera.projectionMatrix.elements[5];
     k.set(best.y, f / 1.15, 1 / Math.max(1, this.mirror.rt.width), 1 / Math.max(1, this.mirror.rt.height));
   }
@@ -786,6 +849,7 @@ export class Water {
       this.scene.remove(m);
       m.geometry.dispose();
     }
+    for (const l of this.lakes) l.watch.dispose();
     for (const o of this.pieces) if (o.group) this._dropPiece(o);
     this.pieces = [];
     if (this.torrentMats) for (const k of ['strip', 'veil', 'mist']) this.torrentMats[k].dispose();

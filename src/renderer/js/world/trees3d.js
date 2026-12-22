@@ -5,15 +5,17 @@
 //   await preloadTrees();                       once, before the world is built
 //   const set = makeTreeSet({ antialias });     geometries and materials
 //   const near = new NearTrees(set);            scene.add(near.group)
-//   near.addTile(key, cx, cz, lists, tints);    for each tile with trees
+//   near.addTile(key, trees);                   for each tile with trees (packTrees)
 //   near.update(camera);                        once per frame
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { withWind, withCloudShadow } from './weather.js';
+import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
+import { TREE, kindOf, tintOf, outlines, POOL_GLSL } from './treepool.js';
 import TREES_GLB from '../../../../assets/models/trees/trees.glb';
 
 const DIR = 'assets/models/trees/';
-// The plants, in the order of the lists given to NearTrees. `group`:
+// The plants, by the number of their kind. `group`:
 // conifer, broadleaf or shrub.
 const KINDS = [
   { name: 'spruce', group: 'conifer' },
@@ -402,14 +404,17 @@ function meshDepth(lib, near) {
 // the shadow pass) about its trunk, leaning back a little when it is seen
 // from above. In the area of the meshes it shrinks to nothing.
 // A crown is deep as well as wide: seen from below or from above, on a slope,
-// it looks taller than from its own height. `_warp` (follow() in impostor.py)
+// it looks taller than from its own height. `warp` (follow() in impostor.py)
 // moves the points of the quad so that it keeps the outline of the mesh.
-function pictureVertex(src, shadow) {
+function pictureVertex(src, shadow, outline) {
   return (
-    'attribute vec2 _warp;\nvarying vec3 vFarR, vFarU, vFarB;\n' +
+    POOL_GLSL(outline.count, KINDS.length) +
+    'varying vec3 vFarR, vFarU, vFarB;\n' +
     NEAR_GLSL +
     src
-      .replace('#include <uv_vertex>', `#include <uv_vertex>
+      .replace('#include <uv_vertex>', `treeInstance();
+  #include <uv_vertex>
+  vMapUv = uOutline[treePoint].zw;
   { vKeep = smoothstep(uNear.w - uNearFade.y, uNear.w - 0.5 * uNearFade.y, treeDistance());
     vec3 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
     vec3 to = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'cameraPosition - ip - vec3(0.0, 4.0, 0.0)'};
@@ -418,7 +423,8 @@ function pictureVertex(src, shadow) {
     vec3 right = vec3(back.z, 0.0, -back.x);
     // half the trees show their picture mirrored
     float mirror = instanceMatrix[0].x < 0.0 ? -1.0 : 1.0;
-    vec3 p = position;
+    vec3 p = vec3(uOutline[treePoint].xy, 0.0);
+    vec2 warp = uWarp[treePoint];
     treeShape(p);
     p.x *= mirror;
     // the axes of the picture, in the frame of the instance
@@ -426,7 +432,7 @@ function pictureVertex(src, shadow) {
     float sx = length(im[0]), sy = length(im[1]);
     // tangent of the angle under which this point is seen, + = from above
     float t = clamp(${shadow ? 'to.y' : '(cameraPosition.y - ip.y - p.y * sy)'} / flat2, -1.5, 1.5) * sx / sy;
-    p.y += _warp.x * (sqrt(1.0 + 1.5 * t * t) - 1.0) + _warp.y * t;
+    p.y += warp.x * (sqrt(1.0 + 1.5 * t * t) - 1.0) + warp.y * t;
     float angle = atan(to.y, flat2);
     float tilt = ${shadow ? '0.0' : '0.55 * clamp(angle - 0.12, 0.0, 1.2)'};
     p.y *= cos(angle) / cos(angle - tilt); // it leans, but does not look taller
@@ -442,14 +448,14 @@ function pictureVertex(src, shadow) {
   );
 }
 
-function pictureMaterial(lib, near, antialias) {
+function pictureMaterial(lib, near, antialias, outline) {
   const m = new THREE.MeshLambertMaterial({ map: lib.far, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
   m.name = 'tree picture';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, { uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
-    sh.vertexShader = pictureVertex(sh.vertexShader, false);
+    Object.assign(sh.uniforms, near, outline.uniforms, { uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
+    sh.vertexShader = pictureVertex(sh.vertexShader, false, outline);
     sh.fragmentShader =
-      '#define TREE_PICTURE\nvarying vec3 vFarR, vFarU, vFarB;\nuniform sampler2D uFarN, uFarSun;\n' +
+      '#define TREE_PICTURE\nvarying vec3 vFarR, vFarU, vFarB, vTreeTint;\nuniform sampler2D uFarN, uFarSun;\n' +
       DITHER_GLSL +
       sh.fragmentShader
         .replace('#include <lights_lambert_pars_fragment>', LIGHT_GLSL)
@@ -459,7 +465,7 @@ function pictureMaterial(lib, near, antialias) {
   { vec2 a = dFdx(vMapUv) * vec2(2560.0, 1024.0), b = dFdy(vMapUv) * vec2(2560.0, 1024.0);
     tSoft = smoothstep(0.8, 2.2, sqrt(max(dot(a, a), dot(b, b)))); }
   tLeaf = smoothstep(0.0, 0.25, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 1e-3) + 0.05);`)
-        .replace('#include <color_fragment>', '#ifdef USE_COLOR\n  diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, tLeaf);\n#endif')
+        .replace('#include <color_fragment>', '  diffuseColor.rgb *= mix(vec3(1.0), vTreeTint, tLeaf);')
         .replace('#include <alphatest_fragment>', EDGE_GLSL)
         .replace('#include <normal_fragment_begin>', `  tRight = normalize(vFarR);
   tBack = normalize(vFarB);
@@ -473,18 +479,18 @@ function pictureMaterial(lib, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-picture';
+  m.customProgramCacheKey = () => 'tree-pictures';
   return withCloudShadow(withWind(m, 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 3 }), 'tp');
 }
 
-function pictureDepth(lib, near) {
+function pictureDepth(lib, near, outline) {
   const m = new THREE.MeshDepthMaterial({ map: lib.far, alphaTest: 0.45, depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near);
-    sh.vertexShader = pictureVertex(sh.vertexShader, true);
+    Object.assign(sh.uniforms, near, outline.uniforms);
+    sh.vertexShader = pictureVertex(sh.vertexShader, true, outline);
     sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  if (treeDither(gl_FragCoord.xy) >= vKeep) discard;\n  #include <map_fragment>');
   };
-  m.customProgramCacheKey = () => 'tree-picture-depth';
+  m.customProgramCacheKey = () => 'tree-pictures-depth';
   return withWind(m, 20, 0.34, 1.4, 'tpd');
 }
 
@@ -493,8 +499,8 @@ function pictureDepth(lib, near) {
 // assets are not loaded (keep the painted trees then).
 //   kinds[k]   { name, group, width, height, ref: mean colour (sRGB) of its
 //              foliage in the picture, for the tint from the photo }
-//   geos[k]    geometry of the distant picture of kind k
-//   material   and depth (customDepthMaterial): shared by all the kinds
+//   geos[k]    geometry of the distant picture of kind k; outline: all of them
+//   material   and depth (customDepthMaterial): for all the pictures (treepool.js)
 //   fine[k], light[k], fineMaterial, lightMaterial, meshDepth: near meshes
 //   near, nearShade: the area of the meshes, and that of their shadows
 export function makeTreeSet({ antialias = true } = {}) {
@@ -503,14 +509,15 @@ export function makeTreeSet({ antialias = true } = {}) {
   // the shadows have their own, smaller area: further away the pictures cast
   // them, for the price of two dozen points
   const near = zone(), nearShade = zone();
-  const kinds = KINDS.map((k) => ({ ...LIB.info[k.name + '_far'], ...k }));
+  const kinds = KINDS.map((k) => ({ ...LIB.info[k.name + '_far'], ...k })), geos = kinds.map((k) => LIB.geos[k.name + '_far']), outline = outlines(geos);
   return {
     kinds,
     near,
     nearShade,
-    geos: kinds.map((k) => LIB.geos[k.name + '_far']),
-    material: pictureMaterial(LIB, near, antialias),
-    depth: pictureDepth(LIB, nearShade),
+    geos,
+    outline,
+    material: pictureMaterial(LIB, near, antialias, outline),
+    depth: pictureDepth(LIB, nearShade, outline),
     fine: kinds.map((k) => LIB.geos[k.name + '_0']),
     light: kinds.map((k) => LIB.geos[k.name + '_1']),
     fineMaterial: meshMaterial(LIB, 0, near, antialias),
@@ -531,7 +538,7 @@ const Q = new THREE.Quaternion();
 const P = new THREE.Vector3();
 const S = new THREE.Vector3();
 const Y = new THREE.Vector3(0, 1, 0);
-const WHITE = new THREE.Color(1, 1, 1);
+const TINT = new THREE.Color();
 const F = new THREE.Frustum();
 const B = new THREE.Sphere();
 
@@ -578,37 +585,15 @@ export class NearTrees {
       m.name = k.name + ' shadow';
       m.castShadow = true;
       m.customDepthMaterial = set.meshDepth;
-      m.onBeforeShadow = () => { m.count = m.userData.n; };
-      m.onAfterShadow = () => { m.count = 0; };
+      m.layers.set(LAYER_SHADE);
+      m.layers.enable(LAYER_SHADE_FAR);
       return m;
     });
   }
 
-  // The trees of a tile: `lists[k]` = matrices of the trees of kind k (the
-  // very ones given to the InstancedMesh of the pictures) in a group placed
-  // at (cx, 0, cz); `tints[k]` = their colours.
-  addTile(key, cx, cz, lists, tints) {
-    let n = 0;
-    for (const l of lists) n += l.length;
-    const f = () => new Float32Array(n);
-    const t = { cx, cz, x: f(), z: f(), mid: f(), rad: f(), yaw: f(), kind: new Uint8Array(n), last: new Uint32Array(n), m: new Array(n), c: new Array(n), r: 0 };
-    let i = 0;
-    lists.forEach((l, k) => {
-      const { width, height } = this.set.kinds[k];
-      l.forEach((m, j) => {
-        const e = m.elements;
-        t.x[i] = e[12];
-        t.z[i] = e[14];
-        const w = Math.hypot(e[0], e[1], e[2]) * width, h = Math.hypot(e[4], e[5], e[6]) * height;
-        t.mid[i] = e[13] + h * 0.5;
-        t.rad[i] = Math.max(w, h) * 0.62;
-        t.kind[i] = k;
-        t.m[i] = m;
-        t.c[i] = tints[k][j] ?? WHITE;
-        t.r = Math.max(t.r, Math.hypot(t.x[i], t.z[i]));
-        i++;
-      });
-    });
+  // The trees of a tile (the very ones of its pictures: see treepool.js).
+  addTile(key, { cx, cz, n, data, cells, r }) {
+    const t = { cx, cz, data, cells, r, yaw: new Float32Array(n), last: new Uint32Array(n) };
     this.tiles.set(key, t);
   }
 
@@ -641,19 +626,24 @@ export class NearTrees {
     const R = this.r[1] + 2;
     this.frame++;
     for (const t of this.tiles.values()) {
-      const x = fx - t.cx, z = fz - t.cz;
-      if (Math.hypot(x, z) > R + t.r) continue;
-      for (let i = 0; i < t.kind.length; i++) {
-        const d2 = (t.x[i] - x) ** 2 + (t.z[i] - z) ** 2;
-        if (d2 > R * R) continue;
-        const f = (pool[found.length] ??= { m: new THREE.Matrix4() });
-        f.d = Math.sqrt(d2);
-        f.t = t;
-        f.i = i;
-        B.center.set(t.x[i] + t.cx, t.mid[i], t.z[i] + t.cz);
-        B.radius = t.rad[i];
-        f.seen = F.intersectsSphere(B);
-        found.push(f);
+      const x = fx - t.cx, z = fz - t.cz, T = t.data;
+      if (Math.abs(x) > R + 4 * t.r || Math.abs(z) > R + 4 * t.r) continue;
+      for (const c of t.cells) {
+        if (Math.hypot(c.x - fx, c.z - fz) > R + t.r) continue;
+        for (let i = c.a; i < c.b; i++) {
+          const o = i * TREE, d2 = (T[o] - x) ** 2 + (T[o + 2] - z) ** 2;
+          if (d2 > R * R) continue;
+          const f = (pool[found.length] ??= { m: new THREE.Matrix4() });
+          f.d = Math.sqrt(d2);
+          f.t = t;
+          f.i = i;
+          f.k = kindOf(T[o + 5]);
+          const { width, height } = this.set.kinds[f.k], h = T[o + 4] * height;
+          B.center.set(T[o] + t.cx, T[o + 1] + h * 0.5, T[o + 2] + t.cz);
+          B.radius = Math.max(Math.abs(T[o + 3]) * width, h) * 0.62;
+          f.seen = F.intersectsSphere(B);
+          found.push(f);
+        }
       }
     }
     found.sort((a, b) => a.d - b.d);
@@ -664,7 +654,7 @@ export class NearTrees {
     let sum = 0;
     for (const f of found) {
       if (!f.seen) continue;
-      const k = f.t.kind[f.i];
+      const k = f.k;
       if (f.d < want[0] && sum + this.tris[0][k] > this.triangles * 0.67) want[0] = f.d;
       sum += this.tris[f.d < want[0] ? 0 : 1][k];
       if (sum > this.triangles) {
@@ -697,19 +687,15 @@ export class NearTrees {
     for (const f of found) {
       const mesh = f.seen && f.d < r1, shade = this.shadows && f.d < rs;
       if (!mesh && !shade) continue;
-      const { t, i } = f;
-      const src = t.m[i];
-      const k = t.kind[i];
+      const { t, i, k } = f, T = t.data, o = i * TREE;
       // a tree appears with the side that its picture shows turned to the
       // camera, and keeps that angle for as long as it is a mesh
-      if (t.last[i] !== this.frame - 1) t.yaw[i] = Math.atan2(e[12] - t.cx - t.x[i], e[14] - t.cz - t.z[i]);
+      if (t.last[i] !== this.frame - 1) t.yaw[i] = Math.atan2(e[12] - t.cx - T[o], e[14] - t.cz - T[o + 2]);
       t.last[i] = this.frame;
-      src.decompose(P, Q, S);
-      // mirrored like its picture (see pictureVertex)
-      if (src.elements[0] < 0) S.x = -S.x;
+      // (mirrored like its picture: see pictureVertex)
+      P.set(T[o] + t.cx - fx, T[o + 1], T[o + 2] + t.cz - fz);
+      S.set(T[o + 3], T[o + 4], Math.abs(T[o + 3]));
       f.m.compose(P, Q.setFromAxisAngle(Y, t.yaw[i]), S);
-      f.m.elements[12] += t.cx - fx;
-      f.m.elements[14] += t.cz - fz;
       if (mesh) this._put(f.d < r0 ? fine[k] : light[k], f);
       if (shade) this._put(this.shades[k], f);
     }
@@ -718,7 +704,7 @@ export class NearTrees {
     this.group.updateMatrixWorld(true);
     for (const m of all) {
       const c = m.userData.n;
-      m.count = m.castShadow ? 0 : c;
+      m.count = c;
       m.visible = c > 0;
       if (!c) continue;
       m.instanceMatrix.clearUpdateRanges();
@@ -734,7 +720,7 @@ export class NearTrees {
     const n = mesh.userData.n;
     if (n >= mesh.instanceMatrix.count) return;
     mesh.setMatrixAt(n, f.m);
-    mesh.setColorAt(n, f.t.c[f.i]);
+    mesh.setColorAt(n, tintOf(f.t.data[f.i * TREE + 5], TINT));
     mesh.userData.n++;
   }
 

@@ -3,7 +3,8 @@ import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
 import { TerrainField, TerrainTiles, ROAD_HALF, LAYER_GRASS, LAYER_TALL } from './terrain.js';
 import { setPhotoLevel } from './photomats.js';
-import { buildRoad, buildProps, ROAD_SURFACE, sharedRoadTexture, ROAD_VERGE, ROAD_TEX_LEN } from './road.js';
+import { buildProps } from './props.js';
+import { buildRoad, ROAD_SURFACE, sharedRoadTexture, ROAD_VERGE, ROAD_TEX_LEN } from './road.js';
 import { RiderModel } from './rider.js';
 import { Sky, HORIZON } from './sky.js';
 import { updateWeather } from './weather.js';
@@ -18,7 +19,8 @@ import { BLADES, forgetGround } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts } from './sideroads.js';
 import { follow } from '../ride/motion.js';
 import { paceOf, keepPace } from './pace.js';
-import { warmUp, cardDone } from './warmup.js';
+import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
+import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -104,6 +106,15 @@ export class World {
       sun.shadow.bias = -0.0005;
       sun.shadow.normalBias = 0.04;
     }
+    // (what a shadow map draws: what the camera sees, and what is only there to
+    // cast a shadow on it)
+    const casts = (light, layer) => {
+      const l = light.shadow.camera.layers;
+      l.mask = this.camera.layers.mask;
+      l.enable(layer);
+      l.enable(LAYER_WARM);
+    };
+    casts(sun, LAYER_SHADE);
     sun.layers.enable(LAYER_GROUND); // (the same lights there: the same shaders)
     scene.add(sun, sun.target);
     // the far cascade: the same sun, a wide shadow box, drawn again only when
@@ -124,6 +135,7 @@ export class World {
       this._farAt = null;
       this._farT = 0;
       sun.shadow.radius = 2;
+      casts(far, LAYER_SHADE_FAR);
       far.layers.enable(LAYER_GROUND);
       scene.add(far, far.target);
     }
@@ -174,7 +186,7 @@ export class World {
     }
     this.road = buildRoad(scene, this.route, this.field.geo, junc);
     this.props = buildProps(scene, path, (x, z) => this.field.height(x, z));
-    this.rider = new RiderModel(opts.colors || {});
+    this.rider = new RiderModel(opts.colors || {}, { coat: this.quality !== 'low', shadows: q.shadows });
     scene.add(this.rider);
     try {
       this.envRT = makeEnvironment(this.renderer, sunDir);
@@ -330,6 +342,7 @@ export class World {
     }
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
+    this.props.update(p.x, p.z);
   }
 
   _updateCamera(dt, p, ry, fx, fz) {
@@ -428,16 +441,28 @@ export class World {
       if (change) this._fit();
     }
     this.renderer.info.reset();
-    this.terrain.lod(this.camera.position);
-    if (this.terrain.near) this.terrain.near.update(this.camera);
+    this.terrain.lod(this.camera);
+    this._shades();
     if (this.meadow) {
       this.meadow.version = this.terrain.version;
       this.meadow.update(this.renderer, this.camera);
     }
-    if (this.q.mirror) this.water.reflect(this.renderer, this.camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], this.canvas.width * (this.q.mirror > 1 ? 0.5 : 0.34));
+    if (this.q.mirror) this.water.reflect(this.renderer, this.camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], this.canvas.width * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
     if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt);
     else this.renderer.render(this.scene, this.camera);
     this._dt = 0;
+  }
+
+  // The trees that give a shadow on the maps about to be drawn.
+  _shades() {
+    const { terrain, sun, sunFar } = this;
+    if (!terrain.crowd || !this.q.shadows) return;
+    const near = sun.target.position, R = sun.shadow.camera.right;
+    terrain.crowd.shade(0, near.x, near.y, near.z, R, 10);
+    if (sunFar.shadow.needsUpdate) {
+      const at = sunFar.target.position;
+      terrain.crowd.shade(1, at.x, at.y, at.z, sunFar.shadow.camera.right);
+    }
   }
 
   // ---- video export helpers ----

@@ -14,7 +14,7 @@ import { cardString } from '../perf/gpu.js';
 
 const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
 const BREATH = 22; // (ms) of work between two looks at the progress bar
-const LAYER_WARM = 9; // (only what is drawn here to be drawn once)
+export const LAYER_WARM = 9; // (only what is drawn here to be drawn once)
 
 // The next picture of the page (or a little later when it is not shown).
 const breathe = () =>
