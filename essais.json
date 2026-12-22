@@ -1,0 +1,7 @@
+[
+  ["1-coche", true, [], 40],
+  ["2-normal", false, [], 40],
+  ["3-warp", false, ["--use-angle=d3d11-warp"], 40],
+  ["4-sans-carte", false, ["--disable-gpu", "--enable-unsafe-swiftshader"], 40],
+  ["5-coche-sans-bac", true, ["--disable-gpu-sandbox"], 40]
+]

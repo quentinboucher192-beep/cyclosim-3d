@@ -1,0 +1,31 @@
+# Lance la version publiée sur un vrai Windows, avec et sans rendu logiciel.
+name: Essai Windows
+on:
+  push:
+    branches: [essai-windows]
+permissions:
+  contents: write
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Essais
+        run: node essai.mjs
+      - name: Résultats
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          git init -q -b essai-windows-resultats
+          git config user.name Claude
+          git config user.email noreply@anthropic.com
+          git add -A
+          git commit -q -m "Résultats de l'essai Windows"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" essai-windows-resultats
