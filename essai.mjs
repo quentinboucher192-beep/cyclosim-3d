@@ -67,8 +67,38 @@ const PROBE = `(async () => {
   return JSON.stringify(o);
 })()`;
 
+// A ride on a demo route, as the rider would start it; what the pictures cost.
+const RIDE = (card, quality, secs) => `(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (f, ms = 60000) => { const t = performance.now(); while (!f()) { if (performance.now() - t > ms) throw new Error('attente ' + f); await wait(100); } };
+  window.__err = []; const ce = console.error, cw = console.warn;
+  console.error = (...a) => { window.__err.push('E ' + a.join(' ').slice(0, 700)); ce(...a); };
+  console.warn = (...a) => { window.__err.push('W ' + a.join(' ').slice(0, 300)); cw(...a); };
+  const s = await window.cyclo.settings.get(); s.graphics.quality = ${JSON.stringify(quality)}; await window.cyclo.settings.set(s);
+  document.querySelector('nav button[data-tab=settings]').click(); await wait(600);
+  const q = [...document.querySelectorAll('select')].find((e) => [...e.options].some((o) => o.value === 'medium') && [...e.options].some((o) => o.value === 'low'));
+  if (q) { q.value = ${JSON.stringify(quality)}; q.dispatchEvent(new Event('change', { bubbles: true })); await wait(400); }
+  document.querySelector('nav button[data-tab=devices]').click(); await wait(500);
+  document.querySelector('button[data-act=sim]').click(); await wait(400);
+  document.querySelector('nav button[data-tab=routes]').click(); await until(() => document.querySelector('.route-card'));
+  await wait(500);
+  const c = [...document.querySelectorAll('.route-card')].find((e) => e.textContent.includes(${JSON.stringify(card)}));
+  c.querySelector('.ride').click(); await until(() => document.querySelector('.setup-prof')); await wait(300);
+  const t0 = performance.now(), T = []; let last = t0;
+  const tick = () => { const n = performance.now(); T.push([n - t0, n - last]); last = n; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  document.querySelector('#go').click();
+  await until(() => window.__cycloWorld, 120000);
+  const tw = performance.now() - t0, W = window.__cycloWorld;
+  await wait(1500);
+  const tf = performance.now() - t0, np0 = W.renderer.info.programs.length;
+  const n0 = T.length, a = performance.now();
+  await wait(${secs * 1000});
+  const b = performance.now(), d = T.slice(n0).map((x) => x[1]).sort((x, y) => x - y);
+  return JSON.stringify({ monde_ms: Math.round(tw), premiere_ms: Math.round(tf), programmes: [np0, W.renderer.info.programs.length], images: d.length, fps: +(d.length / ((b - a) / 1000)).toFixed(1), p50: d[d.length >> 1] | 0, p95: d[Math.floor(d.length * 0.95)] | 0, max: d[d.length - 1] | 0, longues: T.filter((x) => x[1] > 250).map((x) => Math.round(x[0] / 100) / 10 + 's:' + Math.round(x[1])).slice(0, 20), taille: [W.canvas.width, W.canvas.height, W.pace && W.pace.scale, W.pace && W.pace.light], km: +(W.s / 1000).toFixed(3), erreurs: [...new Set(window.__err)].slice(0, 12) });
+})()`;
 let port = 9400;
-async function essai(name, soft, args = [], secs = 30) {
+async function essai(name, soft, args = [], secs = 30, ride = null) {
   ps('Get-Process CycloSim3D -ErrorAction SilentlyContinue | Stop-Process -Force');
   await wait(2500);
   fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
@@ -91,6 +121,11 @@ async function essai(name, soft, args = [], secs = 30) {
       if (shot?.data) fs.writeFileSync(path.join(out, name + '-page.jpg'), Buffer.from(shot.data, 'base64'));
       else say('  capture de la page:', JSON.stringify(shot));
     } catch (e) { say('  sonde: erreur', e.message); }
+    if (ride) try {
+      const [r, shot] = await ask(url, [['Runtime.evaluate', { expression: RIDE(...ride), awaitPromise: true, returnByValue: true }], ['Page.captureScreenshot', { format: 'jpeg', quality: 70 }]], 240000);
+      say('  sortie', ride.join(' '), r?.result?.value || JSON.stringify(r));
+      if (shot?.data) fs.writeFileSync(path.join(out, name + '-sortie.jpg'), Buffer.from(shot.data, 'base64'));
+    } catch (e) { say('  sortie: erreur', e.message); }
   }
   say('  fenetre', ps(`Get-Process CycloSim3D -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) handle=$($_.MainWindowHandle) '$($_.MainWindowTitle)' repond=$($_.Responding) cpu=$([math]::Round($_.CPU,1)) Mo=$([math]::Round($_.WorkingSet64/1MB))" }`).replace(/\r?\n/g, '\n          '));
   ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(out, name + '-ecran.jpg')}',[System.Drawing.Imaging.ImageFormat]::Jpeg)`);
@@ -99,8 +134,8 @@ async function essai(name, soft, args = [], secs = 30) {
 }
 
 const list = fs.existsSync('essais.json') ? JSON.parse(fs.readFileSync('essais.json', 'utf8')) : [];
-for (const [name, soft, args, secs] of list) {
-  try { await essai(name, soft, args, secs); } catch (e) { say('  ERREUR', e.stack); }
+for (const [name, soft, args, secs, ride] of list) {
+  try { await essai(name, soft, args, secs, ride); } catch (e) { say('  ERREUR', e.stack); }
 }
 ps('Get-Process CycloSim3D -ErrorAction SilentlyContinue | Stop-Process -Force');
 process.exit(0);
