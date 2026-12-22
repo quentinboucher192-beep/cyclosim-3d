@@ -2,13 +2,41 @@
 // elevation profile, mini-map, workout chart.
 import { zoneColor, workoutStats, stepWatts } from '../workout/workout.js';
 
-export function gradeColor(g) {
-  if (g < -2) return '#38bdf8';
-  if (g < 2) return '#4ade80';
-  if (g < 5) return '#facc15';
-  if (g < 8) return '#fb923c';
-  if (g < 11) return '#ef4444';
-  return '#9f1239';
+// Colour of a gradient (%): blue downhill, green on the flat, then yellow,
+// orange, red and crimson, blending from one to the next (7.9 % and 8.1 % look
+// alike). Ready-made in steps of 0.1 %.
+const GRADES = [[-5, 0x38bdf8], [-1.5, 0x4ade80], [1, 0x4ade80], [3.5, 0xfacc15], [6.5, 0xfb923c], [9.5, 0xef4444], [13.5, 0x9f1239]];
+const G0 = GRADES[0][0], G1 = GRADES[GRADES.length - 1][0];
+const RAMP = Array.from({ length: Math.round((G1 - G0) * 10) + 1 }, (_, i) => {
+  const g = G0 + i / 10;
+  let k = 0;
+  while (k < GRADES.length - 2 && g > GRADES[k + 1][0]) k++;
+  const [ga, ca] = GRADES[k], [gb, cb] = GRADES[k + 1], t = Math.max(0, Math.min(1, (g - ga) / (gb - ga)));
+  const mix = [16, 8, 0].map((sh) => Math.round(((ca >> sh) & 255) * (1 - t) + ((cb >> sh) & 255) * t));
+  return '#' + mix.map((v) => v.toString(16).padStart(2, '0')).join('');
+});
+export const gradeColor = (g) => RAMP[Math.max(0, Math.min(RAMP.length - 1, Math.round(((+g || 0) - G0) * 10)))];
+
+// Area under a profile, in one piece (no seams between columns), coloured by
+// the gradient along its length. X, Y: canvas position of the sample i.
+export function fillProfile(ctx, i0, i1, X, Y, G, base) {
+  const xa = X(i0), xb = X(i1);
+  if (!(xb > xa)) return;
+  const paint = ctx.createLinearGradient(xa, 0, xb, 0);
+  let last = -Infinity;
+  for (let i = i0; i <= i1; i++) {
+    const px = X(i);
+    if (px - last < 1 && i < i1) continue;
+    last = px;
+    paint.addColorStop(Math.max(0, Math.min(1, (px - xa) / (xb - xa))), gradeColor(G(i)));
+  }
+  ctx.fillStyle = paint;
+  ctx.beginPath();
+  ctx.moveTo(xa, base);
+  for (let i = i0; i <= i1; i++) ctx.lineTo(X(i), Y(i));
+  ctx.lineTo(xb, base);
+  ctx.closePath();
+  ctx.fill();
 }
 
 export function fitCanvas(canvas) {
@@ -50,21 +78,25 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
     ctx.fillStyle = opts.background;
     ctx.fillRect(x, y, w, h);
   }
-  // filled columns coloured by gradient
-  for (let i = i0; i < i1; i++) {
-    const xa = X(s[i]), xb = X(s[i + 1]);
-    const done = sNow != null && s[i + 1] <= sNow;
-    ctx.fillStyle = gradeColor(g[i]);
-    ctx.globalAlpha = done ? 0.35 : 0.9;
-    ctx.beginPath();
-    ctx.moveTo(xa, y + h);
-    ctx.lineTo(xa, Y(e[i]));
-    ctx.lineTo(xb + 0.5, Y(e[i + 1]));
-    ctx.lineTo(xb + 0.5, y + h);
-    ctx.closePath();
-    ctx.fill();
+  // area coloured by gradient; the part already ridden is dimmed
+  const area = (alpha) => {
+    ctx.globalAlpha = alpha;
+    fillProfile(ctx, i0, i1, (i) => X(s[i]), (i) => Y(e[i]), (i) => g[i], y + h);
+    ctx.globalAlpha = 1;
+  };
+  if (sNow == null || sNow <= from) area(0.9);
+  else {
+    const xn = Math.max(x, Math.min(x + w, X(sNow)));
+    for (const [xa, xb, alpha] of [[x, xn, 0.35], [xn, x + w, 0.9]]) {
+      if (xb - xa < 0.5) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(xa, y, xb - xa, h);
+      ctx.clip();
+      area(alpha);
+      ctx.restore();
+    }
   }
-  ctx.globalAlpha = 1;
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
   ctx.lineWidth = Math.max(1, h / 90);
   ctx.beginPath();

@@ -12,6 +12,7 @@ import { Water } from './water.js';
 import { Torrents } from './torrents.js';
 import { makeEnvironment } from './envmap.js';
 import { findRoundabouts, snapRouteToRoundabouts } from './sideroads.js';
+import { follow } from '../ride/motion.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -175,6 +176,8 @@ export class World {
     this._camHeading = null;
     this._camPos = new THREE.Vector3();
     this._look = new THREE.Vector3();
+    this._camTo = new THREE.Vector3(); // where they were going at the last picture
+    this._lookTo = new THREE.Vector3();
     this._snap = true;
     this.exportSize = null;
 
@@ -215,12 +218,14 @@ export class World {
   }
 
   update(dt, { sync = false } = {}) {
+    // the camera makes up for all of a slow picture, the animations do not
+    const span = Math.min(dt, 3);
     dt = Math.min(dt, 0.25);
     this.time += dt;
     const p = this.path.sample(this.s, this._p);
     const targetHeading = Math.atan2(p.tz, p.tx);
     if (this._heading === null || this._snap) this._heading = targetHeading;
-    else this._heading += wrapAngle(targetHeading - this._heading) * damp(9, dt);
+    else this._heading += wrapAngle(targetHeading - this._heading) * damp(9, span);
     const fx = Math.cos(this._heading), fz = Math.sin(this._heading);
     const pitch = Math.atan(p.grade / 100);
 
@@ -234,7 +239,7 @@ export class World {
     r.rotation.x = -pitch;
     // lean into bends: tan(lean) = v * yaw rate / g
     if (this._snap || this._prevHeading === null || dt <= 0) this._yawRate = 0;
-    else this._yawRate += (wrapAngle(this._heading - this._prevHeading) / dt - this._yawRate) * damp(5, dt);
+    else this._yawRate += (wrapAngle(this._heading - this._prevHeading) / span - this._yawRate) * damp(5, dt);
     this._prevHeading = this._heading;
     const lean = Math.max(-0.5, Math.min(0.5, Math.atan((this.speed * this._yawRate) / 9.81)));
     this._lean = this._snap ? lean : this._lean + (lean - this._lean) * damp(4, dt);
@@ -245,7 +250,7 @@ export class World {
     this.sun.position.set(p.x + this.sunDir.x * 200, ry + this.sunDir.y * 200, p.z + this.sunDir.z * 200);
     this.sun.target.position.set(p.x, ry, p.z);
 
-    this._updateCamera(dt, p, ry, fx, fz);
+    this._updateCamera(span, p, ry, fx, fz);
     this._snap = false;
 
     if (sync) this.terrain.ensure(p.x, p.z);
@@ -327,9 +332,11 @@ export class World {
       this._camPos.copy(target);
       this._look.copy(look);
     } else {
-      this._camPos.lerp(target, damp(k, dt));
-      this._look.lerp(look, damp(k * 1.5, dt));
+      follow(this._camPos, this._camTo, target, k, dt);
+      follow(this._look, this._lookTo, look, k * 1.5, dt);
     }
+    this._camTo.copy(target);
+    this._lookTo.copy(look);
     this.camera.position.copy(this._camPos);
     this.rider.visible = mode !== 'fpv';
     this.camera.lookAt(this._look);

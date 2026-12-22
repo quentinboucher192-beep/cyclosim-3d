@@ -10,11 +10,14 @@ const BAND = 'rgba(250, 204, 21, 0.10)';
 const BAND_ON = 'rgba(250, 204, 21, 0.14)';
 const MARK = '#facc15';
 
+const key = (m) => m.id ?? m.d;
+const nameOf = (m) => m.name || durLabel(m.d);
+
 export class RideChart {
   constructor(container, samples) {
     this.el = container;
     this.S = samples || {};
-    this.marks = []; // [{ d, start, watts, pr }]
+    this.marks = []; // [{ d, start, watts, pr }] or, for a named portion, [{ id, name, d, start, watts }]
     this.focus = null;
     this.hover = null;
     container.innerHTML = '<canvas class="ride-chart"></canvas><div class="ride-chart-tip" hidden></div>';
@@ -108,9 +111,9 @@ export class RideChart {
     // shaded band behind the power line: the selected record only
     const order = [...this.marks].sort((a, b) => b.d - a.d).slice(0, 13);
     for (const m of order) {
-      if (this.focus !== m.d && !(this.focus == null && order.length === 1)) continue;
+      if (this.focus !== key(m) && !(this.focus == null && order.length === 1)) continue;
       const x0 = X(m.start), x1 = X(Math.min(n - 1, m.start + m.d - 1));
-      ctx.fillStyle = this.focus === m.d ? BAND_ON : BAND;
+      ctx.fillStyle = this.focus === key(m) ? BAND_ON : BAND;
       ctx.fillRect(x0, padT, Math.max(2 * dpr, x1 - x0), H);
     }
 
@@ -126,10 +129,10 @@ export class RideChart {
     order.forEach((m, k) => {
       const yl = (10 + k * 16 + 7) * dpr;
       const x0 = X(m.start), x1 = X(Math.min(n - 1, m.start + m.d - 1));
-      const on = this.focus == null || this.focus === m.d;
+      const on = this.focus == null || this.focus === key(m);
       ctx.globalAlpha = on ? 1 : 0.35;
       ctx.strokeStyle = MARK;
-      ctx.lineWidth = (this.focus === m.d ? 2 : 1.2) * dpr;
+      ctx.lineWidth = (this.focus === key(m) ? 2 : 1.2) * dpr;
       ctx.setLineDash([4 * dpr, 3 * dpr]);
       for (const x of [x0, x1]) {
         ctx.beginPath();
@@ -149,8 +152,8 @@ export class RideChart {
         ctx.fillStyle = MARK;
         ctx.fill();
       }
-      const label = `${m.pr ? '★ ' : ''}${durLabel(m.d)} · ${m.watts} W`;
-      ctx.font = `${(this.focus === m.d ? 700 : 600)} ${11 * dpr}px Inter, system-ui, sans-serif`;
+      const label = `${m.pr ? '★ ' : ''}${m.name ? `${m.name} · ${fmtTime(m.d)}` : durLabel(m.d)} · ${m.watts} W`;
+      ctx.font = `${(this.focus === key(m) ? 700 : 600)} ${11 * dpr}px Inter, system-ui, sans-serif`;
       const tw = ctx.measureText(label).width;
       let lx = x1 + 6 * dpr;
       if (lx + tw > padL + W) lx = Math.max(padL, x0 - 6 * dpr - tw);
@@ -170,7 +173,7 @@ export class RideChart {
       ctx.lineTo(X(i), padT + H);
       ctx.stroke();
       const S = this.S;
-      const inMarks = this.marks.filter((m) => i >= m.start && i < m.start + m.d).map((m) => durLabel(m.d));
+      const inMarks = this.marks.filter((m) => i >= m.start && i < m.start + m.d).map(nameOf);
       this.tip.hidden = false;
       this.tip.innerHTML = `<b>${fmtTime(S.t ? S.t[i] : i)}</b> · ${Math.round((S.power || [])[i] || 0)} W${S.hr && S.hr[i] ? ` · ${S.hr[i]} bpm` : ''}${S.cad && S.cad[i] != null ? ` · ${S.cad[i]} rpm` : ''}${A[i] != null ? ` · ${Math.round(A[i])} m` : ''}${S.grade && S.grade[i] != null ? ` · pente ${String(S.grade[i]).replace('.', ',').replace('-', '−')} %` : ''}${inMarks.length ? ` · dans : ${inMarks.join(', ')}` : ''}`;
       const left = Math.min(c.clientWidth - this.tip.offsetWidth - 4, Math.max(0, X(i) / dpr + 10));

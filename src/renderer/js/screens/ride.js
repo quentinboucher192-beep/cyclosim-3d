@@ -4,6 +4,7 @@ import { app } from '../ctx.js';
 import { state, riderLook } from '../state.js';
 import { RidePath } from '../route/ridepath.js';
 import { RideSession, rideMeta } from '../ride/session.js';
+import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence } from '../world/world.js';
 import { createWorld } from './world3d.js';
 import { zoneColor } from '../workout/workout.js';
@@ -18,6 +19,10 @@ import { getMusic } from '../audio/player.js';
 import { loadGeoData } from '../world/geodata.js';
 import { computeSections, sectionFacts, catLabel, placeFinder, KIND_LABEL } from '../route/sections.js';
 import { attachProfileHover } from '../ui/profilehover.js';
+import { resistanceGauge, paintResistance } from '../ui/resistance.js';
+import { boxHolds, boxOf, segmentLine } from '../stats/segments.js';
+import { listSegments, updateEfforts } from '../stats/segmentlib.js';
+import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } from '../ride/segmentwatch.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
   const S = state.settings;
@@ -33,8 +38,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         <div class="progress"><div class="bar" id="hProg"></div></div>
         <div class="small" id="hProgTxt"></div>
         <div class="hud-sec" id="hSec" hidden><span class="sec-ico" id="hSecIco"></span><div class="sec-txt"><b id="hSecName"></b><span id="hSecNext"></span></div></div>
+        <div class="hud-sec hud-seg" id="hSeg" hidden><span class="sec-ico">${icon('trophy', 20)}</span><div class="sec-txt"><b id="hSegName"></b><span id="hSegNow"></span></div></div>
       </div>
       <div class="sec-ann" id="secAnn"></div>
+      <div class="seg-ann" id="segAnn"></div>
       <div class="glass hud-power">
         <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
         <div class="hp-sub"><span id="hWkg">0,0</span> W/kg · <span id="hP3">3 s</span></div>
@@ -48,7 +55,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         <div class="glass tile"><label>Dénivelé +</label><b id="hAsc">0</b><small>m</small></div>
       </div>
       <div class="hud-col right">
-        <div class="glass tile grade"><label>Pente</label><b id="hGrade">0,0</b><small>%</small><div class="muted small" id="hTrainer"></div></div>
+        <div class="glass tile grade"><label>Pente</label><b id="hGrade">0,0</b><small>%</small><div id="hRes">${resistanceGauge()}</div><div class="muted small" id="hTrainer"></div></div>
         <div class="glass tile"><label>Cardio</label><b id="hHr">--</b><small>bpm</small></div>
         <div class="glass tile"><label>Cadence</label><b id="hCad">--</b><small>rpm</small></div>
         <div class="glass tile"><label>Altitude</label><b id="hAlt">0</b><small>m</small></div>
@@ -169,6 +176,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     const f = $('#fade');
     f.classList.add('on');
     setTimeout(() => f.classList.remove('on'), 450);
+    motion.set(session.s);
     world.snap();
     const p = path.sample(session.s);
     world.terrain.ensure(p.x, p.z, 800);
@@ -291,12 +299,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   window.addEventListener('keydown', onKey);
 
   // ------------------------------------------------------------ loops ---
-  const frame = () => {
+  const motion = new RiderMotion(session.s);
+  // t: time of this picture; the ride itself advances in its own steps
+  const frame = (t) => {
     raf = requestAnimationFrame(frame);
-    const now = performance.now();
-    const dt = (now - lastFrame) / 1000;
-    lastFrame = now;
-    world.setState(session.s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power);
+    const dt = Math.max(0, t - lastFrame) / 1000;
+    lastFrame = t;
+    const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
+    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power);
     world.update(dt);
     world.render();
   };
@@ -333,6 +343,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     }
     if (devices.simulator) $('#cSimV').textContent = `Sim. ${devices.simulator.mode === 'erg' ? 'ERG' : devices.simulator.manualPower + ' W'}`;
     updateSections();
+    updateSegment();
     // workout
     const w = session.workout;
     if (w) {
@@ -372,6 +383,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   }
   function announce(q) {
     const el = $('#secAnn');
+    if ($('#segAnn').classList.contains('show')) return; // one banner at a time
     const cat = catLabel(q.cat);
     el.innerHTML = `<div class="sa-top">${secIcon(q.kind)} Section ${q.i + 1} / ${sections.length}${cat ? ` · <b class="sa-cat">${cat}</b>` : ''}</div>
       <div class="sa-name">${esc(q.name)}</div>
@@ -405,6 +417,103 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       : `<em>encore ${dist(left)}</em> · arrivée`;
   }
 
+  // ------------------------------------------------------ own segments ---
+  // The rider's segments on this road: announced in the middle of the screen
+  // with the record to beat, followed on the left, summed up at their end.
+  let watch = null;
+  let segTimer = 0;
+  const seen = { s: 0, t: 0 }; // what the watch already knows of the ride
+  const km = (m) => fmtNum(m / 1000, m < 10000 ? 2 : 1);
+  const facts = (e) => `<b>${fmtNum(e.wkg, 2)} W/kg</b> · ${fmtNum(e.w)} W · ${fmtNum(e.kmh, 1)} km/h`;
+  async function loadSegments() {
+    const all = await listSegments();
+    const pts = routeDoc.points || [];
+    if (!all.length || pts.length < 2) return;
+    const box = boxOf(pts.map((p) => p[0]), pts.map((p) => p[1]));
+    const list = [];
+    for (const seg of all) {
+      if (!boxHolds(box, seg.box)) continue;
+      const doc = await api.segments.get(seg.id);
+      if (doc && doc.points && doc.points.length > 1) list.push({ seg, line: segmentLine(doc.points) });
+    }
+    const places = segmentsOnPath(path, list);
+    if (!places.length || ended) return;
+    watch = new SegmentWatch(places, path.infinite ? path.cycleLength : null);
+    // the records, with the rides made since the Segments tab was last opened
+    await updateEfforts([...new Set(places.map((p) => p.seg))], await loadRideMetas(), null, () => ended);
+  }
+  loadSegments().catch((e) => console.warn('segments', e));
+  session.addEventListener('tick', () => {
+    if (!watch) return;
+    const events = watch.step(seen.s, seen.t, session.s, session.elapsed, session.power);
+    seen.s = session.s;
+    seen.t = session.elapsed;
+    for (const e of events) (e.type === 'in' ? segmentIn : segmentOut)(e);
+  });
+  function showSegment(kind, html, ms, wait = 0) {
+    const el = $('#segAnn');
+    clearTimeout(segTimer);
+    segTimer = setTimeout(() => {
+      $('#secAnn').classList.remove('show');
+      el.innerHTML = html;
+      el.className = 'seg-ann show k-' + kind;
+      segTimer = setTimeout(() => el.classList.remove('show'), ms);
+    }, wait);
+  }
+  const segTop = (seg, kind) => {
+    const cat = catLabel(segmentCategory(seg));
+    return `<div class="sa-top">${secIcon(kind)} Segment · ${KIND_LABEL[kind]}${cat ? ` · <b class="sa-cat">${cat}</b>` : ''}</div><div class="sb-name">${esc(seg.name)}</div>`;
+  };
+  function segmentIn({ place: { seg } }) {
+    const kind = segmentKind(seg), rec = recordOf(seg);
+    const best = rec && (rec.power || rec.time);
+    const same = rec && best === rec.time;
+    showSegment(
+      kind,
+      `${segTop(seg, kind)}
+      <div class="sb-facts"><span><b>${fmtNum(seg.avg, 1)}</b> %</span><span><b>${km(seg.length)}</b> km</span>${seg.gain >= 5 ? `<span>D+ <b>${fmtNum(seg.gain)}</b> m</span>` : ''}</div>
+      <div class="sb-rec">${icon('trophy', 18)} ${rec ? `Record : ${best.wkg != null ? facts(best) : `${fmtNum(best.w)} W · ${fmtNum(best.kmh, 1)} km/h`}${same ? ` · <b>${fmtTime(best.sec)}</b>` : `<br>Meilleur temps : <b>${fmtTime(rec.time.sec)}</b>`}` : 'Pas encore de record : à vous de l’établir !'}</div>`,
+      9000,
+      session.elapsed < 1.5 ? 1700 : 0, // after « C'est parti ! »
+    );
+  }
+  function segmentOut({ place: { seg }, sec, w }) {
+    const kind = segmentKind(seg), rec = recordOf(seg);
+    const e = { ride: rideId, sec, w, wkg: w / S.profile.weightKg, kmh: (seg.length / sec) * 3.6 };
+    const news = [];
+    if (!rec) news.push('Premier passage : c’est votre record à battre');
+    else {
+      const dT = sec - rec.time.sec, dW = rec.power ? e.wkg - rec.power.wkg : null;
+      const t = Math.abs(dT) < 60 ? `${fmtNum(Math.abs(dT), 1)} s` : fmtTime(Math.abs(dT));
+      if (dW != null && dW >= 0.005) news.push(`Nouveau record : +${fmtNum(dW, 2)} W/kg`);
+      if (dT <= -0.1) news.push(`Meilleur temps battu de ${t}`);
+      if (!news.length) news.push(`À ${t} de votre meilleur temps${dW != null ? ` et ${fmtNum(Math.max(0, -dW), 2)} W/kg du record` : ''}`);
+    }
+    const won = !rec || news[0].startsWith('Nouveau') || news[0].startsWith('Meilleur');
+    showSegment(kind, `${segTop(seg, kind)}
+      <div class="sb-facts"><span><b>${fmtTime(sec)}</b></span></div>
+      <div class="sb-sum">${facts(e)}</div>
+      <div class="sb-rec${won ? ' won' : ''}">${icon('trophy', 18)} ${news.join('<br>')}</div>`, 10000);
+    (seg.efforts = seg.efforts || []).push(e); // to beat on the next lap
+  }
+  function updateSegment() {
+    const o = watch && watch.current;
+    const turned = $('#hSeg').hidden !== !o;
+    $('#hSeg').hidden = !o;
+    if (o) {
+      const { seg, s0, s1 } = o.place;
+      const left = Math.max(0, s1 - s0 - (session.s - o.from));
+      const rec = recordOf(seg);
+      $('#hSegName').textContent = seg.name;
+      $('#hSegNow').innerHTML = `<em>${fmtTime(o.sec)}</em> · encore ${left < 1000 ? `${Math.round(left / 10) * 10} m` : fmtKm(left, 1)}${o.sec > 5 ? ` · <em>${fmtNum(o.joules / o.sec / S.profile.weightKg, 2)}</em> W/kg` : ''}${rec && rec.power ? ` (record ${fmtNum(rec.power.wkg, 2)})` : ''}`;
+    }
+    if (!turned) return;
+    // the box above grew or shrank: the tiles below it make room
+    const col = $('.hud-col.left'), box = $('.hud-route');
+    col.style.top = '';
+    if (o) col.style.top = Math.max(col.offsetTop, box.offsetTop + box.offsetHeight + 10) + 'px';
+  }
+
   // Resistance status under the gradient: ✓ only when the trainer confirmed it.
   let warnedControl = false;
   function trainerStatus() {
@@ -429,6 +538,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     if (el.textContent !== txt) el.textContent = txt;
     el.className = 'muted small trainer-state ' + cls;
     el.title = ci.message || '';
+    // (no gauge when nothing can brake: the warning above says why)
+    $('#hRes').hidden = ci.type !== 'sim' && ci.state === 'none';
+    paintResistance($('#hRes'), session.trainerGrade, {
+      name: devices.simulator ? '' : devices.slots.trainer.name,
+      kg: S.profile.weightKg + S.profile.bikeKg,
+      crr: S.sim.crr,
+      erg: session.erg && session.target != null ? session.target : null,
+    });
     if (!warnedControl && started && session.elapsed > 10 && ci.type !== 'sim' && ci.state !== 'ok') {
       warnedControl = true;
       toast(`Résistance du home trainer ${ci.text}. ${ci.message || ''} Détails dans « Appareils ».`, 'warn', 15000);
@@ -543,6 +660,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     cancelAnimationFrame(raf);
     clearInterval(hudTimer);
     clearInterval(chartTimer);
+    clearTimeout(segTimer);
     window.removeEventListener('keydown', onKey);
     music.removeEventListener('change', drawMusic);
     music.removeEventListener('error', onMusicError);

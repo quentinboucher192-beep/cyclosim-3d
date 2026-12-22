@@ -5,6 +5,7 @@ import { WorkoutRunner, RAMP } from '../workout/workout.js';
 import { newId } from '../workout/workout.js';
 import { powerCurve } from '../stats/power.js';
 import { reviewRide } from '../stats/review.js';
+import { boxOf } from '../stats/segments.js';
 
 export const CDA_PRESETS = {
   upright: { label: 'Relâché (mains en haut)', cda: 0.4 },
@@ -101,6 +102,15 @@ export class RideSession extends EventTarget {
 
   setErg(on) {
     this.erg = !!on && !!this.workout;
+  }
+
+  // Where the ride is at the time t (performance.now()), between two steps.
+  positionAt(t) {
+    if (this.paused || this.finished) return this.s;
+    const s = this.s + this.physics.v * Math.max(-0.1, Math.min(0.5, (t - this._last) / 1000));
+    // (a lap restart or the finish is decided by the ride, not by the picture)
+    const end = this.path.teleports ? (Math.floor(this.s / this.path.cycleLength) + 1) * this.path.cycleLength - 0.01 : this.path.total;
+    return Math.min(s, Math.max(this.s, end));
   }
 
   get power3s() {
@@ -427,7 +437,15 @@ export function rideMeta(doc) {
     workout: doc.workout ? doc.workout.name : null,
     strava: doc.strava || null,
     review: reviewScore(doc),
+    box: rideBox(doc),
   };
+}
+
+// Area covered by the ride [minLat, minLon, maxLat, maxLon], to know at once
+// which segments it can hold; null without a real position.
+export function rideBox(doc) {
+  if (!doc.samples || (doc.route && doc.route.synthetic)) return null;
+  return boxOf(doc.samples.lat || [], doc.samples.lon || []);
 }
 
 function reviewScore(doc) {

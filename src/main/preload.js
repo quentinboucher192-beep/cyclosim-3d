@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   routes: collection('routes'),
   rides: { ...collection('rides'), saveFit: (id, bytes) => invoke('rides:saveFit', id, bytes) },
   workouts: collection('workouts'),
+  segments: collection('segments'),
   files: {
     open: (opts) => invoke('files:open', opts),
     save: (opts, data) => invoke('files:save', opts, data),

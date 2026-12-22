@@ -79,7 +79,10 @@ export function promptDialog(title, value = '') {
     const inp = m.body.querySelector('input');
     inp.focus();
     inp.select();
-    inp.onkeydown = (e) => e.key === 'Enter' && m.close(inp.value);
+    // (a handler that returns false would cancel the key: no letter could be typed)
+    inp.onkeydown = (e) => {
+      if (e.key === 'Enter') m.close(inp.value);
+    };
     m.body.querySelectorAll('button').forEach((b) => (b.onclick = () => m.close(b.dataset.v === '1' ? inp.value : null)));
   });
 }

@@ -91,10 +91,12 @@ export class RidePath {
     const L = this.displayLength;
     const n = Math.max(2, Math.min(points, Math.ceil(L / this.route.ds) + 1));
     const s = new Float64Array(n), e = new Float64Array(n), g = new Float64Array(n);
+    // gradient of a column: its average, on steps of 10 m at most
+    const w = L / (n - 1), k = Math.max(1, Math.min(60, Math.ceil(w / 10)));
     for (let i = 0; i < n; i++) {
       s[i] = (L * i) / (n - 1);
       e[i] = this.elevationAt(s[i]);
-      g[i] = this.gradeAt(s[i]);
+      for (let q = 0; q < k; q++) g[i] += this.gradeAt(Math.max(0, Math.min(L, s[i] + ((q + 0.5) / k - 0.5) * w))) / k;
     }
     return { s, e, g, length: L };
   }

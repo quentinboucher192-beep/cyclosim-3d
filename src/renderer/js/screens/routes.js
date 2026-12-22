@@ -1,7 +1,7 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
 import { api } from '../api.js';
 import { app } from '../ctx.js';
-import { Route, routeMeta, miniProfile } from '../route/route.js';
+import { Route, routeMeta, miniProfile, ROUTE_META_VERSION } from '../route/route.js';
 import { parseTrackFile } from '../route/gpx.js';
 import { DEMO_ROUTES } from '../route/demo.js';
 import { CLASSICS, CLASSICS_CREDIT } from '../route/classics.js';
@@ -9,13 +9,14 @@ import { newId } from '../workout/workout.js';
 import { esc, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
-import { gradeColor, drawProfile, drawMinimap, fitCanvas } from '../ui/charts.js';
+import { gradeColor, fillProfile, drawProfile, drawMinimap, fitCanvas } from '../ui/charts.js';
 import { RidePath } from '../route/ridepath.js';
 import { findClimbs } from '../route/climbs.js';
 import { computeSections, catLabel, placeFinder } from '../route/sections.js';
 import { toGpx } from '../route/gpx.js';
 import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
+import { openSegmentEditor } from './segmentedit.js';
 import { openReliefDownload, restoreGpxAltitude, offerReliefOnImport } from './reliefui.js';
 import { CREDITS } from '../world/geodata.js';
 import { attachProfileHover, miniToProfile } from '../ui/profilehover.js';
@@ -50,6 +51,30 @@ export async function seedClassicRoutes() {
   return n;
 }
 
+// Summaries written by an older version (climbing and profile from the noisy
+// altitudes): computed again once, one route after the other, while the cards
+// are already on the screen.
+let refreshRun = 0;
+async function refreshSummaries(list, onOne) {
+  const run = ++refreshRun;
+  for (const r of list) {
+    if ((r.rv || 1) >= ROUTE_META_VERSION) continue;
+    try {
+      const route = new Route(await api.routes.get(r.id));
+      if (run !== refreshRun) return; // the screen was drawn again: that one goes on
+      const { _rides, _last, ...old } = r;
+      const meta = { ...old, ...routeMeta(route), name: r.name, prof: miniProfile(route) };
+      Object.assign(r, meta);
+      await api.routes.saveMeta(meta);
+      onOne(r);
+    } catch (e) {
+      console.warn('summary of a route not refreshed', e);
+    }
+    await new Promise((next) => setTimeout(next));
+    if (run !== refreshRun) return;
+  }
+}
+
 async function importFiles(files, onChange) {
   let ok = 0;
   const ids = [];
@@ -82,15 +107,7 @@ function drawMini(canvas, prof) {
   const W = canvas.width, H = canvas.height;
   const X = (i) => (i / (e.length - 1)) * W;
   const Y = (v) => H - 4 - ((v - lo) / (hi - lo)) * (H - 10);
-  for (let i = 0; i < e.length - 1; i++) {
-    ctx.fillStyle = gradeColor(g[i]);
-    ctx.beginPath();
-    ctx.moveTo(X(i), H);
-    ctx.lineTo(X(i), Y(e[i]));
-    ctx.lineTo(X(i + 1) + 0.5, Y(e[i + 1]));
-    ctx.lineTo(X(i + 1) + 0.5, H);
-    ctx.fill();
-  }
+  fillProfile(ctx, 0, e.length - 1, X, (i) => Y(e[i]), (i) => g[i], H);
 }
 
 // library view state (kept while the app runs)
@@ -203,31 +220,43 @@ export async function render(root) {
         ? shown.map(cardHtml).join('')
         : '<div class="empty">Aucun parcours ne correspond à la recherche.</div>'
       : '<div class="empty">Aucun parcours. Importez un fichier GPX ou ajoutez les parcours de démonstration.</div>';
-    cardsBox.querySelectorAll('.route-card').forEach((card) => {
-      const meta = list.find((r) => r.id === card.dataset.id);
-      if (meta.prof) {
-        requestAnimationFrame(() => drawMini(card.querySelector('canvas'), meta.prof));
-        const mp = miniToProfile(meta.prof, meta.distance || 0);
-        if (meta.distance) attachProfileHover(card.querySelector('canvas'), () => ({ prof: mp }));
-      }
-      card.querySelector('.ride').onclick = () => openSetup(meta.id);
-      card.querySelector('.info').onclick = () => routeDetails(meta, () => render(root));
-      card.querySelector('.card-title').onclick = () => routeDetails(meta, () => render(root));
-      card.querySelector('.fav-btn').onclick = async () => {
-        meta.fav = !meta.fav;
-        const { _rides, _last, ...clean } = meta;
-        await api.routes.saveMeta(clean);
-        paint();
-      };
-      card.querySelector('.del').onclick = async () => {
-        if (await deleteRoute(meta)) render(root);
-      };
-      card.querySelector('.rename').onclick = async () => {
-        if (await renameRoute(meta)) render(root);
-      };
-    });
+    cardsBox.querySelectorAll('.route-card').forEach((card) => bindCard(card, list.find((r) => r.id === card.dataset.id)));
+  };
+  // the card of one route drawn again, the others left alone
+  const paintCard = (card, meta) => {
+    const box = document.createElement('div');
+    box.innerHTML = cardHtml(meta);
+    const fresh = box.firstElementChild;
+    card.replaceWith(fresh);
+    bindCard(fresh, meta);
+  };
+  const bindCard = (card, meta) => {
+    if (meta.prof) {
+      requestAnimationFrame(() => drawMini(card.querySelector('canvas'), meta.prof));
+      const mp = miniToProfile(meta.prof, meta.distance || 0);
+      if (meta.distance) attachProfileHover(card.querySelector('canvas'), () => ({ prof: mp }));
+    }
+    card.querySelector('.ride').onclick = () => openSetup(meta.id);
+    card.querySelector('.info').onclick = () => routeDetails(meta, () => render(root));
+    card.querySelector('.card-title').onclick = () => routeDetails(meta, () => render(root));
+    card.querySelector('.fav-btn').onclick = async () => {
+      meta.fav = !meta.fav;
+      const { _rides, _last, ...clean } = meta;
+      await api.routes.saveMeta(clean);
+      paint();
+    };
+    card.querySelector('.del').onclick = async () => {
+      if (await deleteRoute(meta)) render(root);
+    };
+    card.querySelector('.rename').onclick = async () => {
+      if (await renameRoute(meta)) render(root);
+    };
   };
   paint();
+  refreshSummaries(list, (r) => {
+    const old = [...cardsBox.querySelectorAll('.route-card')].find((c) => c.dataset.id === r.id);
+    if (old) paintCard(old, r);
+  });
 
   root.querySelector('#q').oninput = (e) => {
     view.q = e.target.value;
@@ -340,7 +369,7 @@ async function routeDetails(meta, onChange) {
       ${climbs.length ? `<table class="rec-table"><thead><tr><th>Départ</th><th class="num">Longueur</th><th class="num">D+</th><th class="num">Pente moy.</th><th class="num">Pente max</th><th class="num">Sommet</th><th></th></tr></thead><tbody>
         ${climbs.map((c, i) => `<tr data-climb="${i}"><td>km ${fmtNum(c.start / 1000, 1)}</td><td class="num">${fmtKm(c.length, 1)}</td><td class="num">${fmtNum(c.gain)} m</td>
           <td class="num"><i class="swatch" style="background:${gradeColor(c.avg)}"></i>${fmtNum(c.avg, 1)} %</td><td class="num">${fmtNum(c.max, 1)} %</td><td class="num">${fmtNum(c.top)} m</td>
-          <td class="num"><button class="btn sm" data-ride-climb="${i}">${icon('repeat', 12)} Rouler en boucle</button></td></tr>`).join('')}
+          <td class="num"><button class="btn sm" data-seg-climb="${i}" title="Suivre vos meilleurs passages sur cette montée">${icon('flag', 12)} Créer un segment</button> <button class="btn sm" data-ride-climb="${i}">${icon('repeat', 12)} Rouler en boucle</button></td></tr>`).join('')}
         </tbody></table>` : '<p class="muted small">Pas de montée notable (au moins 25 m de dénivelé à 3 % de moyenne).</p>'}
       <h4>${icon('flag', 16)} Sections (${sections.length})</h4>
       <p class="muted small">Découpage automatique : en roulant, chaque nouvelle section est annoncée et un bandeau indique la distance jusqu’à la suivante.${finder ? '' : ' Les noms des lieux (villages, cols) arrivent avec le relief réel, en France.'}</p>
@@ -374,6 +403,10 @@ async function routeDetails(meta, onChange) {
     const c = climbs[+b.dataset.rideClimb];
     m.close();
     openSetup(meta.id, { start: c.start, end: c.end, mode: 'loop' });
+  }));
+  B.querySelectorAll('[data-seg-climb]').forEach((b) => (b.onclick = () => {
+    const c = climbs[+b.dataset.segClimb];
+    openSegmentEditor({ routeId: meta.id, start: c.start, end: c.end, onSaved: () => toast('Segment créé : vos meilleurs passages sont dans l’onglet « Segments ».', 'ok', 6000) });
   }));
   B.querySelectorAll('a[data-ride]').forEach((a) => (a.onclick = (e) => {
     e.preventDefault();

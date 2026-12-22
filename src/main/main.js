@@ -170,7 +170,7 @@ handle('tiles:clearCache', () => tiles.clearCache());
 handle('settings:get', () => store.getSettings());
 handle('settings:set', (s) => store.setSettings(s));
 
-for (const kind of ['routes', 'rides', 'workouts']) {
+for (const kind of store.KINDS) {
   handle(kind + ':list', () => store.list(kind));
   handle(kind + ':get', (id) => store.get(kind, id));
   handle(kind + ':save', (doc, meta) => store.save(kind, doc, meta));

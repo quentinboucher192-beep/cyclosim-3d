@@ -3,11 +3,13 @@ const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 
+const KINDS = ['routes', 'rides', 'workouts', 'segments'];
+
 let base = null;
 function root() {
   if (!base) {
     base = path.join(app.getPath('userData'), 'data');
-    for (const d of ['routes', 'rides', 'workouts']) fs.mkdirSync(path.join(base, d), { recursive: true });
+    for (const d of KINDS) fs.mkdirSync(path.join(base, d), { recursive: true });
   }
   return base;
 }
@@ -61,10 +63,10 @@ function setSecrets(obj) {
   fs.writeFileSync(secretsFile(), data);
 }
 
-// ---- Collections (routes / rides / workouts) ---------------------------
+// ---- Collections (routes / rides / workouts / segments) ----------------
 // Each item = <id>.json (full document) + <id>.meta.json (light summary for lists)
 function coll(kind) {
-  if (!['routes', 'rides', 'workouts'].includes(kind)) throw new Error('Collection inconnue');
+  if (!KINDS.includes(kind)) throw new Error('Collection inconnue');
   return path.join(root(), kind);
 }
 function list(kind) {
@@ -111,4 +113,4 @@ function saveBinary(kind, id, ext, bytes) {
   return file;
 }
 
-module.exports = { root, getSettings, setSettings, getSecrets, setSecrets, list, get, save, saveMeta, remove, saveBinary };
+module.exports = { KINDS, root, getSettings, setSettings, getSecrets, setSecrets, list, get, save, saveMeta, remove, saveBinary };

@@ -10,9 +10,22 @@ Simulateur de vélo d'intérieur en 3D pour Windows.
 
 ## Installation
 
-Lancez `CycloSim-3D-Setup-1.4.0.exe` (une version précédente est mise à jour, vos données sont conservées). Les versions suivantes s'installent ensuite toutes seules (voir « Mises à jour automatiques »). L'installateur n'est pas signé : si Windows SmartScreen affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires → Exécuter quand même**.
+Téléchargez `CycloSim-3D-Setup-<version>.exe` dans les [Releases](https://github.com/quentinboucher192-beep/cyclosim-3d/releases/latest) et lancez-le (une version précédente est mise à jour, vos données sont conservées). Les versions suivantes s'installent ensuite toutes seules (voir « Mises à jour automatiques »). L'installateur n'est pas signé : si Windows SmartScreen affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires → Exécuter quand même**.
 
 Vos données (parcours, séances, sorties, réglages) sont dans `%APPDATA%\CycloSim 3D\data`. Le bouton **Réglages → Ouvrir le dossier des données** ouvre ce dossier. La désinstallation conserve ces données.
+
+## Nouveautés de la version 1.4.2
+- **Onglet Segments** : marquez vos propres segments sur vos GPX et suivez vos meilleurs passages, toutes sorties confondues.
+  - « Nouveau segment » : choisissez un parcours, faites glisser la souris sur le profil du début à la fin, ou partez d'une montée proposée, puis ajustez à 10 m près. Une montée peut aussi devenir un segment depuis la fiche d'un parcours.
+  - Pour chaque segment : meilleurs W/kg bruts (puissance moyenne réelle ÷ votre poids ce jour-là), meilleure vitesse moyenne, meilleure puissance moyenne, puis le classement de vos passages (temps, cardio, date). Un clic sur une sortie y montre le passage.
+  - Les sorties déjà faites comptent, même celles importées de Strava ou roulées sur un autre GPX de la même route. Un passage compte s'il va du début à la fin, dans le sens du parcours.
+  - « Rouler ce segment » lance le parcours sur cette portion.
+  - Pendant la sortie, une bannière au milieu de l'écran annonce chaque segment (nom, type, pente moyenne, distance, record actuel). Le temps et les W/kg sont suivis en direct face au record, et le résultat s'affiche à la fin du segment. Fonctionne aussi en boucle, en aller-retour et sur un autre GPX de la même route.
+- **Pentes maximales corrigées** : l'altitude des GPX est bruitée, et la pente était calculée sur 10 m. Elle est maintenant filtrée selon le bruit mesuré, les tunnels et les ponts sont franchis au niveau de la route, et la pente max est celle des 100 m les plus raides. Les parcours déjà enregistrés sont mis à jour à l'ouverture de l'onglet Parcours.
+- **Cycliste fluide** : il avance maintenant à chaque image, sans à-coups.
+- **Jauge de résistance** sous la pente, pendant la sortie et dans « Tester la résistance » : part de la pente la plus raide que le home trainer sait imiter (8 % sur un home trainer limité à 20 % = 40 %), négative et bleue dans les descentes.
+- **Renommer** un parcours, un segment ou un morceau de musique fonctionne de nouveau au clavier.
+- Profils sans rayures : les couleurs des pentes se fondent l'une dans l'autre.
 
 ## Nouveautés de la version 1.4.0
 - **Relief réel et photos aériennes** (import d'un GPX, ou Parcours → détail → « Relief réel et photos ») :
@@ -208,7 +221,7 @@ Sous Linux ou macOS, `scripts/build-win.cjs` construit l'installateur Windows sa
 
 Les mises à jour sont distribuées par les *Releases* GitHub du dépôt public `quentinboucher192-beep/cyclosim-3d` (voir `build.publish` dans `package.json`). La publication est automatique :
 
-1. Augmentez `version` dans `package.json` (par exemple 1.4.2) et écrivez les nouveautés dans `RELEASE_NOTES.md`. Le logiciel les affiche.
+1. Augmentez `version` dans `package.json` (par exemple 1.4.3) et écrivez les nouveautés dans `RELEASE_NOTES.md`. Le logiciel les affiche.
 2. Envoyez le tout sur `main`. Le workflow `.github/workflows/release.yml` construit l'installateur et crée la release `v<version>` avec ses trois fichiers : l'installateur, son `.blockmap` et `latest.yml`.
 
 Une version qui a déjà sa release n'est pas refaite. Le déroulement se voit dans l'onglet « Actions » du dépôt.

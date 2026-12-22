@@ -12,6 +12,7 @@ import * as history from './screens/history.js';
 import * as settings from './screens/settings.js';
 import * as stats from './screens/stats.js';
 import * as progress from './screens/progress.js';
+import * as segments from './screens/segments.js';
 import * as profile from './screens/profile.js';
 import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
@@ -24,6 +25,7 @@ const TABS = [
   { id: 'history', label: 'Historique', icon: 'clock', mod: history },
   { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },
   { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
+  { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },
   { id: 'settings', label: 'Réglages', icon: 'gear', mod: settings },
 ];

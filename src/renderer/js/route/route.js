@@ -1,6 +1,7 @@
 // Route geometry: projects GPS points to a local metric frame, resamples at a
 // fixed spacing, smooths the path and elevation and computes the gradient.
 // World frame: x = east, z = south (north = -z), y = up (metres).
+import { roadAltitude } from './elevation.js';
 
 const EARTH_R = 6371008.8;
 const DEG = Math.PI / 180;
@@ -123,8 +124,8 @@ export class Route {
     this.x = xs;
     this.z = zs;
 
-    // 5. elevation smoothing (GPS elevation is noisy) and gradient
-    this.y = gaussianSmooth(es, 12 / ds);
+    // 5. altitude of the road, without the noise of the file, and gradient
+    this.y = this.hasElevation ? roadAltitude(es, ds) : es;
     const k = Math.max(1, Math.round(10 / ds));
     this.grade = new Float64Array(n);
     for (let i = 0; i < n; i++) {
@@ -145,7 +146,7 @@ export class Route {
     }
 
     // 7. stats
-    let up = 0, down = 0, minE = Infinity, maxE = -Infinity, maxG = -Infinity;
+    let up = 0, down = 0, minE = Infinity, maxE = -Infinity;
     for (let i = 0; i < n; i++) {
       if (i) {
         const dy = this.y[i] - this.y[i - 1];
@@ -154,9 +155,8 @@ export class Route {
       }
       minE = Math.min(minE, this.y[i]);
       maxE = Math.max(maxE, this.y[i]);
-      maxG = Math.max(maxG, this.grade[i]);
     }
-    this.stats = { length: this.length, ascent: up, descent: down, minEle: minE, maxEle: maxE, maxGrade: maxG };
+    this.stats = { length: this.length, ascent: up, descent: down, minEle: minE, maxEle: maxE, maxGrade: this.steepest() };
     this.minX = Infinity; this.maxX = -Infinity; this.minZ = Infinity; this.maxZ = -Infinity;
     for (let i = 0; i < n; i++) {
       if (xs[i] < this.minX) this.minX = xs[i];
@@ -200,6 +200,19 @@ export class Route {
     return this.grade[i] + (this.grade[i + 1] - this.grade[i]) * (f - i);
   }
 
+  // Average gradient between two distances (%).
+  meanGrade(d0, d1) {
+    return d1 - d0 > 1 ? ((this.elevationAt(d1) - this.elevationAt(d0)) / (d1 - d0)) * 100 : this.gradeAt(d0);
+  }
+
+  // Steepest 100 m between two distances (%), as road books give it.
+  steepest(d0 = 0, d1 = this.length, len = 100) {
+    const w = Math.min(len, d1 - d0);
+    let max = -Infinity;
+    for (let d = d0; d < d1 - w; d += this.ds) max = Math.max(max, this.meanGrade(d, d + w));
+    return Math.max(max, this.meanGrade(d1 - w, d1));
+  }
+
   // Ascent between two distances (d0 < d1)
   ascentBetween(d0, d1) {
     const a = Math.max(0, Math.floor(d0 / this.ds)), b = Math.min(this.n - 1, Math.ceil(d1 / this.ds));
@@ -212,8 +225,13 @@ export class Route {
   }
 }
 
+// Raised when the figures of the summaries are computed in another way: the
+// library brings the older ones up to date.
+export const ROUTE_META_VERSION = 2; // 2: altitude without its noise
+
 export function routeMeta(route, extra = {}) {
   return {
+    rv: ROUTE_META_VERSION,
     id: route.id,
     name: route.name,
     distance: route.length,
@@ -232,7 +250,9 @@ export function miniProfile(route, n = 120) {
   for (let i = 0; i < n; i++) {
     const d = (route.length * i) / (n - 1);
     e.push(Math.round(route.elevationAt(d)));
-    g.push(Math.round(route.gradeAt(d) * 10) / 10);
+    // (the average over the column, not the gradient at one point of it)
+    const h = route.length / (n - 1) / 2;
+    g.push(Math.round(route.meanGrade(Math.max(0, d - h), Math.min(route.length, d + h)) * 10) / 10);
   }
   return { e, g };
 }

@@ -6,6 +6,7 @@ import { ROLES } from '../ble/devices.js';
 import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum } from '../ui/format.js';
+import { resistanceGauge, paintResistance } from '../ui/resistance.js';
 
 const KIND_LABEL = { ftms: 'FTMS (pente + ERG)', fec: 'Tacx FE-C (pente + ERG)', cps: 'Puissance seule', csc: 'Cadence', hrm: 'Cardio', sim: 'Simulateur' };
 const STATUS_LABEL = { connected: 'Connecté', connecting: 'Connexion…', reconnecting: 'Reconnexion…', disconnected: 'Non connecté' };
@@ -98,6 +99,7 @@ function resistanceTest(d) {
     content: `<p>Pédalez tranquillement (80–90 rpm) <b>sans changer de vitesse</b>. Le logiciel envoie un plat, puis une montée à 8 %, puis à nouveau un plat : la résistance doit nettement augmenter pendant la montée.</p>
       <div class="rtest-steps" id="rtSteps">${TEST_STEPS.map((s) => `<span>${s.label} · ${s.sec} s</span>`).join('')}</div>
       <div class="rtest"><div><label>Puissance</label><b id="rtP">--</b> W</div><div><label>Cadence</label><b id="rtC">--</b> rpm</div><div><label>Pente envoyée</label><b id="rtG">--</b> %</div><div><label>Pente confirmée</label><b id="rtK">--</b></div></div>
+      <div id="rtRes" class="rtest-res">${resistanceGauge()}</div>
       <div id="rtMsg" class="muted small">Démarrage…</div>
       <div class="row end gap" style="margin-top:14px"><button class="btn primary" id="rtClose">Arrêter</button></div>`,
     onClose: () => finish(true),
@@ -118,6 +120,7 @@ function resistanceTest(d) {
     $('#rtP').textContent = fmtNum(p);
     $('#rtC').textContent = c == null ? '--' : fmtNum(c);
     $('#rtG').textContent = fmtNum(d.sim.grade, 1);
+    paintResistance($('#rtRes'), d.sim.grade, { name: d.slots.trainer.name, kg: state.settings.profile.weightKg + state.settings.profile.bikeKg, crr: d.sim.crr });
     $('#rtK').textContent = ci.confirmedGrade != null ? fmtNum(ci.confirmedGrade, 1) + ' %' : '--';
     $('#rtK').parentElement.title = 'Résistance : ' + ci.text;
     const a = acc[step];

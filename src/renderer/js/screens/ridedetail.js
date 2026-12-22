@@ -15,16 +15,18 @@ import { uploadToStrava, exportFit, exportAnalysis, defaultStravaDescription } f
 import { openCorrectRide } from './correctride.js';
 import { reviewRide } from '../stats/review.js';
 
-export async function openRideDetails(id, onClose) {
+export async function openRideDetails(id, onClose, extra = {}) {
   const doc = await api.rides.get(id);
   if (!doc) return toast('Sortie introuvable', 'error');
   showRideDetails(doc, {
     onReplay: () => app.openReplay(doc.id),
     onClose,
+    ...extra,
   });
 }
 
-// opts: { endOfRide, onReplay, onClose }
+// opts: { endOfRide, onReplay, onClose, portion }
+//   portion: { t0, sec, name, watts } a part of the ride to frame (a segment)
 export async function showRideDetails(doc, opts = {}) {
   const s = doc.summary;
   const kg = doc.profile?.weightKg || state.settings.profile.weightKg;
@@ -107,20 +109,31 @@ export async function showRideDetails(doc, opts = {}) {
   const mark = (d) => ({ d, start: at[d], watts: curve[d], pr: prs.includes(d) });
   let marks = prs.map(mark);
   let focus = null;
+  if (opts.portion) {
+    // the passage over a segment, alone: the records come back on click
+    const T = doc.samples.t || [], p = opts.portion;
+    let i0 = 0;
+    while (i0 < T.length - 1 && T[i0] < p.t0) i0++;
+    marks = [{ id: 'portion', d: Math.max(2, Math.round(p.sec)), start: i0, watts: p.watts, name: p.name }];
+    focus = 'portion';
+    m.body.querySelectorAll('.best.sel').forEach((t) => t.classList.remove('sel'));
+    m.body.querySelector('#rdHint').textContent = `Les balises encadrent votre passage sur le segment « ${p.name} ». Cliquez sur une durée plus bas pour encadrer aussi un record.`;
+  }
   rideChart = new RideChart(m.body.querySelector('#rdRide'), doc.samples);
-  rideChart.setMarks(marks);
+  rideChart.setMarks(marks, focus);
+  if (opts.portion) requestAnimationFrame(() => m.body.querySelector('#rdRide').scrollIntoView({ block: 'center' }));
   const toggle = (tile) => {
     const d = +tile.dataset.d;
-    const has = marks.some((x) => x.d === d);
+    const has = marks.some((x) => !x.id && x.d === d);
     if (has && focus === d) {
-      marks = marks.filter((x) => x.d !== d);
+      marks = marks.filter((x) => x.id || x.d !== d);
       focus = null;
     } else {
       if (!has) marks.push(mark(d));
       focus = d;
     }
     m.body.querySelectorAll('.best[data-d]').forEach((t) => {
-      t.classList.toggle('sel', marks.some((x) => x.d === +t.dataset.d));
+      t.classList.toggle('sel', marks.some((x) => !x.id && x.d === +t.dataset.d));
       t.classList.toggle('focus', +t.dataset.d === focus);
     });
     rideChart.setMarks(marks, focus);
@@ -128,7 +141,11 @@ export async function showRideDetails(doc, opts = {}) {
   };
   m.body.querySelectorAll('.best[data-d]').forEach((t) => {
     t.onclick = () => toggle(t);
-    t.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle(t));
+    t.onkeydown = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      toggle(t);
+    };
   });
 
   renderStravaBox(m.body.querySelector('#stravaBox'), doc, prs, !!opts.endOfRide);

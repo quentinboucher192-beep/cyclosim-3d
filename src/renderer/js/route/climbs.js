@@ -22,8 +22,7 @@ export function findClimbs(route, { minGain = 25, minGrade = 3, minLength = 400,
     }
     const gain = e[hi] - e[lo], length = (hi - lo) * step;
     if (hi > lo && gain >= minGain && length >= minLength && (gain / length) * 100 >= minGrade) {
-      let max = -Infinity;
-      for (let k = lo; k <= hi; k++) max = Math.max(max, route.gradeAt(k * step));
+      const max = route.steepest(lo * step, Math.min(route.length, hi * step));
       climbs.push({ start: lo * step, end: Math.min(route.length, hi * step), length, gain, avg: (gain / length) * 100, max, top: e[hi] });
     }
     i = Math.max(i + 1, hi > lo ? hi : j);
