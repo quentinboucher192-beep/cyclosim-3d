@@ -1,0 +1,507 @@
+// Replay of a recorded ride in 3D with the data overlay, and MP4 export.
+import { api } from '../api.js';
+import { state, OVERLAY_FIELDS, riderLook } from '../state.js';
+import { Route } from '../route/route.js';
+import { RidePath } from '../route/ridepath.js';
+import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
+import { createWorld, goFirst } from './world3d.js';
+import { preloadTrees } from '../world/trees3d.js';
+import { preloadGround } from '../world/ground.js';
+import { loadGeoData } from '../world/geodata.js';
+import { drawOverlay } from '../ui/overlay.js';
+import { zoneColor } from '../workout/workout.js';
+import { exportVideo, RESOLUTIONS } from '../export/video.js';
+import { esc, toast, modal } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
+import { fmtTime, fmtDate, fmtNum, parseTime, fmtKg } from '../ui/format.js';
+import { fitCanvas } from '../ui/charts.js';
+import { openCorrectRide, updatedRelief } from './correctride.js';
+import { openReliefDownload } from './reliefui.js';
+import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js';
+import { perf } from '../perf/perf.js';
+import { startPerf, stopPerf } from '../perf/session.js';
+import { loadingScreen } from '../ui/loading.js';
+
+export class Replay {
+  constructor(doc) {
+    this.doc = doc;
+    const S = (this.S = doc.samples);
+    this.n = S.t.length;
+    this.duration = this.n ? S.t[this.n - 1] : 0;
+    this.asc = new Float64Array(this.n);
+    for (let i = 1; i < this.n; i++) {
+      const dz = S.alt[i] - S.alt[i - 1];
+      this.asc[i] = this.asc[i - 1] + (dz > 0 && dz < 30 ? dz : 0);
+    }
+  }
+
+  stateAt(t) {
+    const S = this.S;
+    const n = this.n;
+    if (!n) return { t: 0, s: 0, speed: 0, power: 0 };
+    t = Math.max(0, Math.min(this.duration, t));
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (S.t[mid] <= t) lo = mid;
+      else hi = mid;
+    }
+    const span = S.t[hi] - S.t[lo];
+    const f = span > 0 ? Math.max(0, Math.min(1, (t - S.t[lo]) / span)) : 0;
+    const L = (arr) => (arr[lo] == null || arr[hi] == null ? arr[lo] ?? arr[hi] : arr[lo] + (arr[hi] - arr[lo]) * f);
+    // 3-second power for a steadier display
+    let ps = 0, pn = 0;
+    for (let i = Math.max(0, lo - 2); i <= lo; i++) {
+      ps += S.power[i];
+      pn++;
+    }
+    return {
+      t,
+      s: L(S.dist),
+      speed: L(S.speed),
+      power: pn ? ps / pn : S.power[lo],
+      cadence: L(S.cad),
+      hr: L(S.hr),
+      grade: L(S.grade),
+      alt: L(S.alt),
+      ascent: this.asc[lo] + (this.asc[hi] - this.asc[lo]) * f,
+      target: S.target ? S.target[lo] : null,
+    };
+  }
+}
+
+export async function openReplay(root, rideId, onExit, opts = {}) {
+  perf.screen('replay');
+  const doc = await api.rides.get(rideId);
+  if (!doc) {
+    toast('Sortie introuvable', 'error');
+    onExit && onExit();
+    return;
+  }
+  const S = state.settings;
+  const ov = S.overlay;
+  const vs = S.video;
+  const route = new Route({ id: doc.routeId, name: doc.route.name, points: doc.route.points });
+  const po = doc.pathOpts || {};
+  const path = new RidePath(route, { ...po, laps: po.laps === 'inf' ? Infinity : po.laps });
+  const replay = new Replay(doc);
+  const prof = path.profile(800);
+  const weight = doc.profile?.weightKg || S.profile.weightKg;
+  const ftp = doc.profile?.ftp || S.profile.ftp;
+  let t = 0, playing = false, speed = 4, inT = 0, outT = replay.duration;
+
+  root.innerHTML = `
+  <div class="replay-screen">
+    <div class="replay-main">
+      <div class="stage-area" id="stageArea"><div class="stage" id="stage"><div class="world-box" id="rWorld"></div><canvas class="overlay-canvas" id="rOverlay"></canvas></div></div>
+      <div class="replay-bar glass">
+        <button class="ctrl" id="rPlay">${icon('play', 20)}</button>
+        <span class="mono" id="rTime">0:00 / 0:00</span>
+        <select class="ctrl-select" id="rSpeed">${[1, 2, 4, 8, 16, 32, 64].map((x) => `<option value="${x}" ${x === speed ? 'selected' : ''}>×${x}</option>`).join('')}</select>
+        <select class="ctrl-select" id="rCam">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
+        <canvas id="rTimeline" class="timeline"></canvas>
+        <button class="ctrl" id="rBack">Retour</button>
+      </div>
+    </div>
+    <aside class="replay-panel">
+      <h3>${esc(doc.name)}</h3>
+      <div class="muted small">${fmtDate(doc.startedAt)} · ${fmtNum(doc.summary.distance / 1000, 1)} km · ${fmtTime(doc.summary.duration)} · ${fmtKg(doc.profile?.weightKg)}</div>
+      ${doc.corrected ? `<div class="fix-note small">Recalculée avec ${fmtKg(doc.corrected.weightKg)}${doc.corrected.relief ? ' et le nouveau relief' : ''}</div>` : ''}
+      <button class="btn sm" id="rFix" title="Recalculer la sortie (et donc la vidéo) avec le bon poids ou le relief mis à jour du parcours">${icon('edit', 14)} Corriger poids / relief</button>
+      <div class="rp-relief" id="rRelief" hidden></div>
+      <h4>Données affichées sur la vidéo</h4>
+      <div class="checks">${OVERLAY_FIELDS.map((f) => `<label class="check"><input type="checkbox" data-f="${f.id}" ${ov.fields[f.id] ? 'checked' : ''}> ${f.label}</label>`).join('')}
+        <label class="check"><input type="checkbox" data-o="profile" ${ov.profile ? 'checked' : ''}> Profil d’altitude</label>
+        <label class="check"><input type="checkbox" data-o="minimap" ${ov.minimap ? 'checked' : ''}> Mini-carte</label>
+        <label class="check"><input type="checkbox" data-o="title" ${ov.title ? 'checked' : ''}> Titre et date</label>
+      </div>
+      <div class="form two">
+        <label>Disposition<select class="input" id="oLayout"><option value="bottom">Bandeau en bas</option><option value="left">Colonne à gauche</option></select></label>
+        <label>Taille du texte<select class="input" id="oScale">${[80, 90, 100, 115, 130].map((x) => `<option value="${x}">${x} %</option>`).join('')}</select></label>
+      </div>
+      <h4>Exporter en MP4</h4>
+      <div class="form two">
+        <label>Résolution<select class="input" id="vRes"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p</option><option value="vertical">Vertical 1080×1920 (Stories)</option></select></label>
+        <label>Images/s<select class="input" id="vFps"><option value="30">30</option><option value="60">60</option></select></label>
+        <label>Accéléré<select class="input" id="vSpeed">${[1, 2, 4, 5, 10, 15, 20, 30, 60, 120].map((x) => `<option value="${x}">×${x}${x === 1 ? ' (temps réel)' : ''}</option>`).join('')}</select></label>
+        <label>Qualité<select class="input" id="vQual"><option value="normal">Normale</option><option value="high">Haute</option><option value="max">Maximale</option></select></label>
+        <label>Début<input class="input" id="vIn" value="0:00"></label>
+        <label>Fin<input class="input" id="vOut" value="${fmtTime(replay.duration)}"></label>
+      </div>
+      <div class="row gap"><button class="btn sm" id="setIn">Début = position</button><button class="btn sm" id="setOut">Fin = position</button></div>
+      <div class="muted small" id="vInfo"></div>
+      <button class="btn primary big" id="vExport" style="width:100%;margin-top:12px">${icon('film', 18)} Exporter la vidéo MP4</button>
+    </aside>
+  </div>`;
+  const $ = (s) => root.querySelector(s);
+  const load = loadingScreen(root.querySelector('.replay-screen'), doc.name);
+  let notFirst = goFirst();
+  const leave = () => {
+    notFirst();
+    load.close();
+    root.innerHTML = '';
+    onExit && onExit();
+  };
+  await worldsGone();
+  const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
+  load.show(0.12, 'Chargement des images');
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
+  if (load.stopped) return leave();
+  load.show(0.15, 'Tracé de la route');
+  await load.painted();
+  const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave);
+  if (!world) return load.close();
+  // The graphics card lost everything (its driver restarted, for instance): the
+  // replay opens once more, a video being made is given up.
+  let lost = false, stopExport = null, reopen = null;
+  world.onLost = () => {
+    lost = true;
+    if (stopExport) stopExport();
+    else if (reopen) reopen();
+  };
+  await world.prepare(load.part(0.18, 1), () => load.stopped);
+  if (load.stopped) {
+    world.release();
+    return leave();
+  }
+  load.close();
+  startPerf('replay', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1 });
+  $('#rCam').value = 'chase';
+  const overlayCanvas = $('#rOverlay');
+  // the preview keeps the aspect ratio of the exported video (what you see is what you get)
+  const layoutStage = () => {
+    const [vw, vh] = RESOLUTIONS[$('#vRes').value] || [16, 9];
+    const area = $('#stageArea');
+    const sc = Math.min(area.clientWidth / vw, area.clientHeight / vh);
+    $('#stage').style.width = Math.floor(vw * sc) + 'px';
+    $('#stage').style.height = Math.floor(vh * sc) + 'px';
+  };
+  const stageRO = new ResizeObserver(layoutStage);
+  stageRO.observe($('#stageArea'));
+  $('#oLayout').value = ov.layout;
+  $('#oScale').value = String(ov.scale);
+  $('#vRes').value = vs.resolution;
+  $('#vFps').value = String(vs.fps);
+  $('#vSpeed').value = String(vs.speed);
+  $('#vQual').value = vs.bitrate;
+
+  const overlayOpts = () => ({ fields: ov.fields, layout: ov.layout, profile: ov.profile, minimap: ov.minimap, title: ov.title, scale: ov.scale });
+  const overlayData = (st) => ({
+    power: st.power,
+    wkg: st.power / weight,
+    hr: st.hr,
+    cadence: st.cadence,
+    speed: st.speed,
+    distance: st.s,
+    time: st.t,
+    grade: st.grade,
+    altitude: st.alt,
+    ascent: st.ascent,
+    target: doc.workout ? st.target : null,
+    ftp,
+    title: doc.name,
+    subtitle: `${fmtDate(doc.startedAt)} · CycloSim 3D`,
+    profile: prof,
+    sProfile: path.infinite ? st.s % path.cycleLength : st.s,
+    route,
+    dRoute: path.locate(st.s).d,
+    range: [path.start, path.end],
+    workout: doc.workout,
+    workoutT: st.t,
+  });
+
+  const info = () => {
+    const sp = +$('#vSpeed').value, fps = +$('#vFps').value;
+    const dur = Math.max(0, outT - inT) / sp;
+    const [w, h] = RESOLUTIONS[$('#vRes').value];
+    $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${fmtTime(inT)} → ${fmtTime(outT)} de la sortie.`;
+  };
+  const saveVideoSettings = () => {
+    vs.resolution = $('#vRes').value;
+    vs.fps = +$('#vFps').value;
+    vs.speed = +$('#vSpeed').value;
+    vs.bitrate = $('#vQual').value;
+    state.save();
+    info();
+    layoutStage();
+  };
+  ['#vRes', '#vFps', '#vSpeed', '#vQual'].forEach((s) => ($(s).onchange = saveVideoSettings));
+  const setIn = (v) => {
+    inT = Math.max(0, Math.min(v, outT - 1));
+    $('#vIn').value = fmtTime(inT);
+    info();
+  };
+  const setOut = (v) => {
+    outT = Math.min(replay.duration, Math.max(v, inT + 1));
+    $('#vOut').value = fmtTime(outT);
+    info();
+  };
+  $('#vIn').onchange = (e) => setIn(parseTime(e.target.value) ?? inT);
+  $('#vOut').onchange = (e) => setOut(parseTime(e.target.value) ?? outT);
+  $('#setIn').onclick = () => setIn(t);
+  $('#setOut').onclick = () => setOut(t);
+  info();
+
+  root.querySelectorAll('[data-f]').forEach((c) => (c.onchange = () => { ov.fields[c.dataset.f] = c.checked; state.save(); }));
+  root.querySelectorAll('[data-o]').forEach((c) => (c.onchange = () => { ov[c.dataset.o] = c.checked; state.save(); }));
+  $('#oLayout').onchange = (e) => { ov.layout = e.target.value; state.save(); };
+  $('#oScale').onchange = (e) => { ov.scale = +e.target.value; state.save(); };
+  $('#rSpeed').onchange = (e) => { speed = +e.target.value; e.target.blur(); };
+  $('#rCam').onchange = (e) => { world.setCameraMode(e.target.value); e.target.blur(); };
+  const setPlaying = (p) => {
+    playing = p;
+    $('#rPlay').innerHTML = icon(playing ? 'pause' : 'play', 20);
+  };
+  $('#rPlay').onclick = () => {
+    if (t >= replay.duration) t = 0;
+    setPlaying(!playing);
+  };
+
+  // timeline: power area + altitude line, in/out range, cursor
+  const tl = $('#rTimeline');
+  const drawTimeline = () => {
+    const { w, h } = fitCanvas(tl);
+    const ctx = tl.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    const Sm = replay.S, n = replay.n, D = Math.max(1, replay.duration);
+    let pmax = 1, amin = Infinity, amax = -Infinity;
+    for (let i = 0; i < n; i++) {
+      pmax = Math.max(pmax, Sm.power[i]);
+      amin = Math.min(amin, Sm.alt[i]);
+      amax = Math.max(amax, Sm.alt[i]);
+    }
+    const step = Math.max(1, Math.floor(n / w));
+    for (let i = 0; i < n; i += step) {
+      const x = (Sm.t[i] / D) * w;
+      const ph = (Sm.power[i] / pmax) * h * 0.85;
+      ctx.fillStyle = zoneColor(Sm.power[i], ftp);
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(x, h - ph, Math.max(1, (step / n) * w + 0.5), ph);
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < n; i += step) {
+      const x = (Sm.t[i] / D) * w, y = h - 4 - ((Sm.alt[i] - amin) / Math.max(10, amax - amin)) * (h - 8);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, 0, (inT / D) * w, h);
+    ctx.fillRect((outT / D) * w, 0, w - (outT / D) * w, h);
+    ctx.fillStyle = '#ff6a2b';
+    ctx.fillRect((t / D) * w - 1.5, 0, 3, h);
+  };
+  let scrubbing = false;
+  const seek = (e) => {
+    const r = tl.getBoundingClientRect();
+    t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * replay.duration;
+    world.snap();
+  };
+  tl.onpointerdown = (e) => {
+    scrubbing = true;
+    tl.setPointerCapture(e.pointerId);
+    seek(e);
+  };
+  tl.onpointermove = (e) => {
+    if (scrubbing) seek(e);
+    // read-out under the mouse: time, power, altitude, gradient
+    const r = tl.getBoundingClientRect();
+    const th = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * replay.duration;
+    const Sm = replay.S;
+    let lo = 0, hi = replay.n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Sm.t[m] <= th) lo = m; else hi = m; }
+    const i = lo;
+    const g = Sm.grade && Sm.grade[i] != null ? Sm.grade[i] : null;
+    showHoverTip(tl, e, `<div class="wk-n">${fmtTime(th)}${Sm.dist && Sm.dist[i] != null ? ` · km ${(Sm.dist[i] / 1000).toFixed(2).replace('.', ',')}` : ''}</div>
+      <div class="wk-w">${Math.round(Sm.power[i] || 0)} W<span>${Sm.alt && Sm.alt[i] != null ? Math.round(Sm.alt[i]) + ' m' : ''}</span></div>
+      ${g != null ? `<div class="muted">pente ${gradeTxt(g)}</div>` : ''}`);
+  };
+  tl.onpointerleave = hideProfileHover;
+  tl.onpointerup = () => (scrubbing = false);
+
+  const onKey = (e) => {
+    if (document.querySelector('.modal-back') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.key === ' ') {
+      e.preventDefault();
+      $('#rPlay').click();
+    } else if (e.key === 'ArrowRight') {
+      t = Math.min(replay.duration, t + 10);
+      world.snap();
+    } else if (e.key === 'ArrowLeft') {
+      t = Math.max(0, t - 10);
+      world.snap();
+    }
+  };
+  window.addEventListener('keydown', onKey);
+
+  let raf = 0, last = performance.now(), tlAt = 0, exporting = false, ovAt = 0, ovKey = '', ovSaid = '';
+  const loop = () => {
+    raf = requestAnimationFrame(loop);
+    if (exporting) return;
+    perf.frame(world.s, t, !playing);
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (playing) {
+      t += dt * speed;
+      if (t >= replay.duration) {
+        t = replay.duration;
+        setPlaying(false);
+      }
+    }
+    const st = replay.stateAt(t);
+    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power);
+    world.update(dt * Math.min(speed, 3));
+    perf.draw();
+    world.render();
+    perf.drawEnd();
+    perf.begin('incrustation');
+    // (the figures: ten times a second are enough, and only when they change)
+    if (now - ovAt >= 95) {
+      const { w, h } = fitCanvas(overlayCanvas), opts = overlayOpts(), key = [t, w, h, JSON.stringify(opts)].join();
+      if (key !== ovKey) {
+        ovAt = now;
+        ovKey = key;
+        const ctx = overlayCanvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        drawOverlay(ctx, w, h, overlayData(st), opts);
+        const said = `${fmtTime(t)} / ${fmtTime(replay.duration)}`;
+        if (said !== ovSaid) $('#rTime').textContent = ovSaid = said;
+      }
+    }
+    if (now - tlAt > 200) {
+      tlAt = now;
+      drawTimeline();
+    }
+    perf.end('incrustation');
+    perf.frameEnd();
+  };
+  raf = requestAnimationFrame(loop);
+
+  $('#vExport').onclick = async () => {
+    saveVideoSettings();
+    setPlaying(false);
+    const [w, h] = RESOLUTIONS[vs.resolution];
+    const ctl = new AbortController();
+    const pm = modal({
+      title: 'Export de la vidéo MP4',
+      closable: false,
+      content: `<canvas class="export-preview"></canvas><div class="progress big"><div class="bar" id="eBar"></div></div><div class="row between"><span id="eTxt">Préparation…</span><button class="btn danger sm" id="eCancel">Annuler</button></div>`,
+    });
+    pm.body.querySelector('#eCancel').onclick = () => ctl.abort();
+    const pv = pm.body.querySelector('.export-preview');
+    pv.width = 480;
+    pv.height = Math.round((480 * h) / w);
+    const safe = doc.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 70);
+    exporting = true;
+    stopExport = () => ctl.abort();
+    notFirst(); // (a long work in the background: the computer stays usable)
+    try {
+      const res = await exportVideo({
+        fileName: `${safe}.mp4`,
+        width: w,
+        height: h,
+        fps: vs.fps,
+        speed: vs.speed,
+        tStart: inT,
+        tEnd: outT,
+        quality: vs.bitrate,
+        signal: ctl.signal,
+        prepare: (W, H) => world.beginExport(W, H),
+        finish: () => world.endExport(),
+        renderFrame: async (ctx, W, H, rt, frameDt, first) => {
+          const st = replay.stateAt(rt);
+          world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power);
+          if (first) world.snap();
+          world.update(frameDt * Math.min(vs.speed, 3), { sync: true });
+          // aerial photos load in the background: the video waits for them
+          await world.terrain.whenDraped();
+          world.render();
+          ctx.drawImage(world.canvas, 0, 0, W, H);
+          drawOverlay(ctx, W, H, overlayData(st), overlayOpts());
+        },
+        onProgress: (p) => {
+          pm.body.querySelector('#eBar').style.width = (p.frame / p.frames) * 100 + '%';
+          pm.body.querySelector('#eTxt').textContent = `Image ${p.frame} / ${p.frames} · reste ~${fmtTime(p.eta)}`;
+          pv.getContext('2d').drawImage(p.preview, 0, 0, pv.width, pv.height);
+        },
+      });
+      pm.close();
+      if (res) {
+        toast(`Vidéo exportée (${res.codec.startsWith('avc') ? 'H.264' : 'VP9'}) ✓`, 'ok', 6000);
+        const m2 = modal({ title: 'Vidéo prête', content: `<p>${esc(res.path)}</p><div class="row end gap"><button class="btn" id="open">Afficher dans le dossier</button><button class="btn primary" id="ok">OK</button></div>` });
+        m2.body.querySelector('#open').onclick = () => api.shell.reveal(res.path);
+        m2.body.querySelector('#ok').onclick = () => m2.close();
+      } else if (lost) toast('La carte graphique a redémarré : export arrêté, relancez-le.', 'warn', 9000);
+      else toast('Export annulé', 'info');
+    } catch (e) {
+      pm.close();
+      toast('Erreur pendant l’export : ' + e.message, 'error', 9000);
+    } finally {
+      exporting = false;
+      stopExport = null;
+      notFirst = goFirst();
+      last = performance.now();
+      perf.skip();
+      world.snap();
+      if (lost) reopen();
+    }
+  };
+
+  const cleanup = () => {
+    hideProfileHover();
+    stageRO.disconnect();
+    cancelAnimationFrame(raf);
+    window.removeEventListener('keydown', onKey);
+    stopPerf();
+    root.innerHTML = '';
+    world.release().then(notFirst);
+  };
+  reopen = () => {
+    cleanup();
+    openReplay(root, rideId, onExit);
+  };
+  $('#rBack').onclick = () => {
+    if (exporting) return;
+    cleanup();
+    onExit && onExit();
+  };
+  $('#rFix').onclick = () => {
+    if (exporting) return;
+    setPlaying(false);
+    openCorrectRide(doc, () => {
+      // reload the replay with the recalculated ride
+      reopen();
+    });
+  };
+  // the real relief of the route, downloaded (or updated) from here: the
+  // replay then reopens on the real landscape, and if the route's altitude
+  // changed, the ride (and so the video) can be recalculated right away
+  (async () => {
+    const rdoc = doc.routeId ? await api.routes.get(doc.routeId).catch(() => null) : null;
+    const box = $('#rRelief');
+    if (!box || !rdoc || rdoc.source === 'demo' || !Array.isArray(rdoc.points)) return;
+    const t = rdoc.terrain;
+    box.innerHTML = `<div class="small">${icon('mountain', 15)} ${t
+      ? `Relief réel${t.imagery ? ' et photos aériennes' : ''} téléchargés le ${esc(fmtDate(t.at))}.`
+      : '<b>Décor 3D généré.</b> Téléchargez le relief réel et les photos aériennes du parcours : le replay et la vidéo montreront les vrais paysages.'}</div>
+      <button class="btn sm ${t ? '' : 'primary'}" id="rReliefGo">${icon('download', 14)} ${t ? 'Mettre à jour le relief' : 'Relief réel et photos'}</button>`;
+    box.hidden = false;
+    $('#rReliefGo').onclick = () => {
+      if (exporting) return;
+      setPlaying(false);
+      openReliefDownload(doc.routeId, {
+        onDone: (changed) => {
+          if (!changed) return;
+          cleanup();
+          openReplay(root, rideId, onExit, { afterRelief: true });
+        },
+      });
+    };
+    if (opts.afterRelief && (await updatedRelief(doc))) $('#rFix').onclick();
+  })();
+  if (lost) reopen();
+  return { cleanup, replay, world };
+}

@@ -1,0 +1,229 @@
+// The file to send: one JSON text that a person can start to read, and that is
+// enough to find what to correct without seeing the computer. No personal
+// data: no name (rider, route, ride, device, account), no place, no body data.
+// Nothing here sends anything: the rider saves the file.
+import { COLS, BINS, ETAT, RELEVES } from './recorder.js';
+import { CAUSES, PARTIES, TAB, VERDICTS, causeName, causesByLoss, fmtLong, fmtMs, holdsBack, lower, partName, troubles, verdict } from './causes.js';
+import { cardName, cpuName, isSoftware, describe, warnings, QUALITES } from './machine.js';
+import { clean, cut, hide } from './clean.js';
+import { placeOf } from './worldparts.js';
+import { busyText } from './programs.js';
+import { screensBlock, screensLines, SCREENS_HOW } from './screenreport.js';
+import { fmtNum } from '../ui/format.js';
+
+export const MAX_BYTES = 2.9e6;
+
+const day = (iso) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+};
+const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
+const pct = (v) => `${Math.round(v * 100)} %`;
+export const kindName = (m) => (m.genre === 'replay' ? 'Replay' : 'Sortie');
+
+// One session in one sentence or two.
+export function sessionText(m, words = []) {
+  const b = m.bilan, v = verdict(b), t = troubles(b), top = causesByLoss(b.causes, b.perdu).filter((c) => c.part >= 0.05).slice(0, 4);
+  // (the parts that took at least a twentieth of the lost time)
+  const main = Object.entries(b.parties || {}).filter(([, p]) => p.perdu >= Math.max(10, b.perdu * 0.05)).sort((x, y) => y[1].perdu - x[1].perdu).slice(0, 3);
+  return (
+    `${kindName(m)} du ${day(m.debut)}${m.interrompue ? (m.genre === 'replay' ? ' (interrompu)' : ' (interrompue)') : ''}, qualité 3D ${lower(QUALITES[m.reglages.qualite] || m.reglages.qualite)} : « ${VERDICTS[v].nom} ». ` +
+    `${fmtLong(b.actif)} de 3D, ${fmtNum(b.moyenne, 1)} images par seconde en moyenne, ${plural(b.ralentissements, 'ralentissement')}` +
+    (b.ralentissements ? ` (image figée ${fmtMs(b.perdu)} en tout, ${fmtMs(b.plus_long)} au plus). Causes : ${top.map((c) => `${lower(causeName(c.cause))} ${pct(c.part)}`).join(', ')}` : '') +
+    (main.length ? `. Travail en cause : ${main.map(([k, p]) => `${partName(k)} ${fmtMs(p.perdu)}`).join(', ')}` : '') +
+    (v !== 'lent' && t.lent ? `. Sous ${b.seuil_lent} images par seconde pendant ${pct(t.lent)} du temps` : '') +
+    (v !== 'lent' && t.irregulier ? `. Rythme irrégulier : ${pct(t.irregulier)} des images à contretemps` : '') +
+    (v === 'lent' && holdsBack(b) ? `. Ce qui limite : ${{ 'carte graphique': 'la carte graphique', processeur: 'le processeur', 'autres programmes': 'les autres programmes' }[holdsBack(b)]}` : '') +
+    (busyText(m.occupation) ? `. ${clean(busyText(m.occupation), words)}` : '') +
+    '.'
+  );
+}
+
+// The whole summary, one string for each line.
+export function summaryLines(metas, { machine: m, card, settings, version, words = [], ecrans = [], now = new Date() }) {
+  const d = Object.fromEntries(describe(m, card, settings).map((x) => [x.label, x]));
+  const all = (k) => `${d[k].value}${d[k].more ? ` (${d[k].more})` : ''}`;
+  return [
+    `CycloSim 3D ${version} · fluidité de la 3D, rapport du ${day(now.toISOString())}`,
+    `Ordinateur : ${isSoftware(card) ? 'carte graphique non utilisée' : cardName(card)}, ${cpuName(m.processeur.modele)} (${m.processeur.coeurs} cœurs logiques), ${d['Mémoire'].value} de mémoire, écran ${all('Écran')}.`,
+    `Qualité 3D actuelle : ${lower(d['Qualité 3D'].value)}.`,
+    ...warnings(m, card, settings).map((w) => `Attention : ${w.title.startsWith('Cyclo') ? w.title : lower(w.title)}.`),
+    ...(metas.length ? metas.map((x) => sessionText(x, words)) : ['Aucune sortie mesurée.']),
+    ...screensLines(ecrans).map((l) => hide(l, words)),
+  ];
+}
+
+// Lines of figures put together n by n.
+export function squeeze(rows, n) {
+  if (n < 2) return rows;
+  const K = Object.fromEntries(COLS.map((c, i) => [c, i])), out = [];
+  for (let a = 0; a < rows.length; a += n) {
+    const g = rows.slice(a, a + n), live = g.filter((r) => !(r[K.etat] & (ETAT.pause | ETAT.cache))), u = live.length ? live : g;
+    const mean = (k, d = 1) => {
+      const v = u.map((r) => r[k]).filter((x) => x >= 0);
+      return v.length ? Math.round((v.reduce((s, x) => s + x, 0) / v.length) * d) / d : -1;
+    };
+    const r = COLS.map((_, k) => mean(k, k === K.calcul_ms || k === K.carte_ms ? 100 : 1)), last = g[g.length - 1];
+    r[K.pire_ms] = Math.max(...u.map((x) => x[K.pire_ms]));
+    r[K.distance_m] = last[K.distance_m];
+    r[K.temps_s] = last[K.temps_s];
+    r[K.ralentis] = g.reduce((s, x) => s + x[K.ralentis], 0);
+    r[K.retards] = g.reduce((s, x) => s + x[K.retards], 0);
+    r[K.etat] = u.reduce((s, x) => s | x[K.etat], 0);
+    out.push(r);
+  }
+  return out;
+}
+
+// Pace and slowdowns, kilometre by kilometre.
+export function stretches(doc) {
+  const by = new Map(), km = doc.meta.bilan.km || {};
+  const at = (k) => by.get(k) || by.set(k, { n: 0, sum: 0, worst: 0 }).get(k);
+  for (const r of doc.lignes) {
+    if (r[11] & 7) continue;
+    const o = at(Math.floor(r[7] / 1000));
+    o.n++;
+    o.sum += r[0];
+    o.worst = Math.max(o.worst, r[1]);
+  }
+  for (const k of Object.keys(km)) at(+k);
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).slice(0, 600).map(([k, o]) => {
+    const e = km[k];
+    return { km: k, secondes: o.n, images_s: o.n ? Math.round(o.sum / o.n) : 0, pire_ms: Math.round(o.worst), ...(e ? { ralentissements: e.n, perdu_ms: e.perdu, causes: e.causes } : {}) };
+  });
+}
+
+// Only the free texts are cleaned: a route called « Replay » does not take the
+// names of the screens away.
+const scriptsJson = (list, words) => list.map((s) => ({ ...s, quoi: clean(s.quoi, words), ou: clean(s.ou, words) }));
+// (« bird0.450.6125 » is the name of a material, not a place)
+const materialJson = (t, words) => (/ · [a-z][\w|.+-]*$/i.test(t) ? hide(t, words) : clean(t, words));
+
+// (the names of the other programs, and what Windows answers)
+const deep = (v, words) => (typeof v === 'string' ? clean(v, words) : Array.isArray(v) ? v.map((x) => deep(x, words)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, words)])) : v);
+
+function sessionJson(doc, step, events, words) {
+  const m = doc.meta, b = m.bilan;
+  const { causes, parties, km, histogramme, outil, demarrage, ecartes, fonctions, ...figures } = b;
+  void km;
+  // (which functions ran: see stacks.js; nothing in the older recordings)
+  const ran = (f, n) => ({ releve_s: f.releve_s, hors_script: f.hors_script, propre: f.propre.slice(0, n), total: f.total.slice(0, n) });
+  const before = fonctions && fonctions.chargement;
+  const worst = doc.ralentis.slice().sort((x, y) => y.perdu - x.perdu).slice(0, events).sort((x, y) => x.t - y.t);
+  return {
+    genre: m.genre,
+    debut: m.debut,
+    interrompue: !!m.interrompue,
+    verdict: VERDICTS[verdict(b)].nom,
+    ...(verdict(b) === 'lent' ? { ce_qui_limite: holdsBack(b) || 'inconnu' } : {}),
+    version: m.version,
+    carte: m.carte,
+    ecran: m.ecran,
+    image: m.image,
+    batterie: !!m.batterie,
+    reglages: m.reglages,
+    parcours: m.parcours,
+    preparation_ms: m.preparation_ms,
+    chargement: m.chargement ? { ...m.chargement, ...(before ? { fonctions: ran(before, 12), gels: before.gels } : {}) } : null,
+    occupation: deep(m.occupation, words) || null,
+    demarrage,
+    bilan: { ...figures, non_detailles: Math.max(0, b.ralentissements - worst.length) },
+    causes: causesByLoss(causes, b.perdu).map((c) => ({ cause: c.cause, ralentissements: c.n, perdu_ms: c.perdu, part: Math.round(c.part * 1000) / 1000, pire_ms: c.pire })),
+    parties: Object.fromEntries(Object.entries(parties || {}).sort((x, y) => y[1].moyenne - x[1].moyenne)),
+    durees_des_images: Object.fromEntries(histogramme.map((n, i) => [`${i ? BINS[i - 1] : 0}-${BINS[i] === Infinity || BINS[i] == null ? '' : BINS[i]}_ms`, n])),
+    ...(fonctions ? { fonctions: ran(fonctions, 25) } : {}),
+    ecartes,
+    outil: { ...outil, ...(outil.erreur ? { erreur: cut(clean(outil.erreur, words), 500) } : {}), ...(fonctions ? { piles: fonctions.cout } : {}) },
+    ...(m.mesures_absentes && m.mesures_absentes.length ? { mesures_absentes: m.mesures_absentes } : {}),
+    troncons: stretches(doc),
+    ralentis: worst.map((e) => ({ ...e, ...(e.scripts ? { scripts: scriptsJson(e.scripts, words) } : {}), ...(e.matieres ? { matieres: e.matieres.map((x) => materialJson(x, words)) } : {}) })),
+    secondes: { pas_s: step, colonnes: COLS, lignes: squeeze(doc.lignes, step) },
+    releves: { colonnes: RELEVES, lignes: step > 5 ? doc.releves.filter((_, i) => i % Math.ceil(step / 5) === 0) : doc.releves },
+  };
+}
+
+const HOW = [
+  'Les durées sont en millisecondes, sauf celles dont le nom finit par _s ou dont l’unité est précisée ici.',
+  'Un ralentissement est une image qui dure plus de 2,2 fois la durée habituelle (la médiane des 4 dernières secondes), et au moins 20 ms de plus. Les images lentes qui se suivent comptent pour un seul ralentissement.',
+  'bilan : moyenne et mediane en images par seconde ; actif : secondes de 3D hors pause ; perdu : ce que les images lentes ont duré de plus que d’habitude ; retards : images à contretemps sans être des ralentissements (une fois et demie trop longues, ou trop courtes) ; non_detailles : ralentissements comptés qui ne sont pas dans la liste ralentis (elle garde les pires) ; lent : secondes passées sous seuil_lent images par seconde ; calcul_moyen et carte_moyenne : temps du processeur et de la carte graphique pour une image (-1 : inconnu) ; occupe_part : part du temps (0 à 1) où d’autres programmes remplissaient le processeur.',
+  'ce_qui_limite (seulement quand tout est trop lent) : la carte graphique ou le processeur s’ils travaillent pendant les trois quarts de chaque image ; les autres programmes s’ils remplissent le processeur plus de la moitié du temps.',
+  'image.pixels : taille de l’image ; image.taille : part qui est vraiment dessinée quand elle est réduite pour suivre la carte graphique (1 : tout) ; image.images_par_decor : le décor est redessiné toutes les 1, 2 ou 3 images, et complété entre-temps à partir des précédentes ; image.allegement : 0 décor complet, 1 ou 2 allégé. preparation_ms : du clic à la première image. ecartes : moments laissés de côté (fenêtre cachée ou redimensionnée, veille). outil : ce que coûte la mesure elle-même.',
+  'releves : une ligne toutes les 5 secondes, avec le processeur et la mémoire de chaque processus de l’application ; taille_image_pct, images_par_decor et allegement disent comment l’image était dessinée à ce moment. Une mémoire, des textures ou des géométries dont le nombre ne fait que monter révèlent une fuite. limite_vitesse_pct est une estimation de Chromium qui baisse dès que le processeur est occupé : ce n’est pas la preuve d’un bridage.',
+  'ralentis.pile : les fonctions en cours pendant le ralentissement, regardées toutes les 10 à 16 ms. [chaîne d’appels, ms] : la première appelle la suivante, « … » = noms sautés, fichier.js:ligne = fonction sans nom ; chaque ms ne compte que dans une chaîne, les plus lourdes d’abord. hors_script = ms sans aucune fonction (navigateur, carte graphique, autres programmes) ; sans_releve = ms où même les regards se sont arrêtés (tout l’ordinateur était occupé ailleurs). Attendre la carte graphique compte pour la fonction qui l’a appelée.',
+  'fonctions : [nom, propre, total] en % du temps regardé (releve_s), hors pause. propre = la fonction elle-même, total = avec celles qu’elle appelle ; les 25 premières de chaque sorte. chargement.fonctions : la même chose avant la première image ; chargement.gels : ses blocages de plus de 200 ms (t = secondes depuis l’ouverture). outil.piles : ce que coûtent ces relevés (ms, en tout et le plus long).',
+  'occupation : part du processeur occupée pendant la sortie (%), dont autres = les autres programmes ; gourmands = leurs noms, leur part du processeur (%) et leur mémoire (Mo), sans_noms = pourquoi ils manquent ; priorite = rang de la page auprès de Windows ; calcul_ms = durée d’un petit calcul toujours identique (1 à 2 ms sur un ordinateur récent). chargement : durée des étapes de la préparation (ms).',
+  'ralentis : t = secondes depuis le début, temps = temps de la sortie (s), m = distance (m), ms = durée totale, images = nombre d’images lentes à la suite, pire = la plus longue, habituel = durée habituelle d’une image, calcul = temps du processeur dans ces images, carte = temps de la carte graphique pour la plus lourde des images qu’elle dessinait à ce moment (-1 : inconnu), carteHabituelle = son temps habituel, carteEnPlus = ce que ces images lui ont toutes demandé en plus. appels et triangles : ce qu’elle a dessiné dans la plus chargée. page : mise en page par le navigateur. charge et autres : processeur occupé (%), en tout et par les autres programmes. principal : temps pendant lequel le processus principal (src/main) était bloqué, canal = la demande en cours.',
+  'ralentis.parties : [partie, temps, temps habituel, dont entre deux images (minuteries, messages)]. Une partie est mesurée sans celles qu’elle contient. compteurs : ce qui s’est produit pendant ces images (carteArretee : le système a arrêté puis relancé la carte graphique) ; compteursAvant : la même chose pour les images d’avant, que la carte graphique dessinait encore. tas : mémoire occupée au plus 5 secondes avant, et après (Mo). menage : toute la mémoire de la page a été nettoyée à ce moment. scripts_ms : temps de tous les scripts vus par le navigateur ; ce qui dépasse la somme des parties n’est mesuré par aucune.',
+  'ralentis.methode : [méthode, temps] : l’appel mesuré le plus long de ces images, sans les appels mesurés qu’il contient ; c’est là qu’il faut chercher d’abord. plusGrandeImage : [largeur, hauteur] de la plus grande image envoyée à la carte graphique ; compteurs.imagesEnvoyees et pixelsEnvoyes : combien. matieres : les matériaux qui ont été préparés, avec le nom que l’application leur donne (customProgramCacheKey).',
+  'ralentis.sur : true quand la cause a été mesurée, false quand ce n’est qu’un indice. scripts.ou et erreurs.ou : position dans dist/renderer/app.js de la version indiquée (« app.js:caractère » pour un script, « app.js:ligne:colonne » pour une erreur). code.extraits : le code à ces endroits, /*ICI*/ marque la position ; il est réduit, mais les noms des méthodes et des propriétés, ainsi que les textes, sont ceux de src/renderer/js.',
+  'sessions.parties : pour chaque partie du travail, moyenne par image, pire et temps perdu dans les ralentissements. secondes.etat : 1 pause, 2 fenêtre cachée, 4 démarrage ; secondes.ralentis : images lentes, même celles qui ont été laissées de côté ensuite (voir ecartes).',
+  `causes possibles : ${Object.keys(CAUSES).join(', ')}.`,
+  'Les parties, et où les trouver dans src/renderer/js :',
+  ...Object.entries(PARTIES).map(([k, p]) => `- ${k} (${p[0]})${placeOf(k) ? ` : ${placeOf(k)}` : ''}`),
+];
+
+// The positions in the code that the report talks about: errors, then the
+// scripts that took the most time. Only those of this version: the others can
+// only be found in the version they come from.
+export function places(docs, journal, version) {
+  const by = new Map();
+  const add = (ou, weight) => (String(ou || '').match(/\bapp\.js:\d+(?::\d+)?/g) || []).slice(0, 3).forEach((p, i) => by.set(p, (by.get(p) || 0) + weight / (i + 1)));
+  for (const e of journal.erreurs || []) if (e.version === version) add(e.ou, 1e6 * e.n);
+  for (const g of journal.gels || []) if (g.version === version) for (const s of g.scripts || []) add(s.ou, s.ms);
+  for (const d of docs) if (d.meta.version === version) for (const e of d.ralentis) for (const s of e.scripts || []) add(s.ou, s.ms);
+  return [...by].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([p]) => p);
+}
+
+// docs: whole sessions; journal: { gels, erreurs }; words: names to take out;
+// code: what the main process says of places().
+export function buildReport(docs, { machine, card, settings, journal, ecrans = [], words = [], version, code = null, now = new Date() }) {
+  const head = {
+    rapport: `CycloSim 3D · ${TAB}`,
+    format: 2, // (2: with the screens)
+    fait_le: now.toISOString(),
+    resume: summaryLines(docs.map((d) => d.meta), { machine, card, settings, version, words, ecrans, now }),
+    comment_lire: [...HOW, ...SCREENS_HOW],
+    ordinateur: { ...machine, ...(machine.programmes ? { programmes: deep(machine.programmes, words) } : {}), carte: card, avertissements: warnings(machine, card, settings).map((w) => w.title) },
+    reglages: {
+      qualite: settings.graphics.quality,
+      camera: settings.graphics.camera,
+      rendu_logiciel: !!settings.graphics.softwareGL,
+      photos: settings.terrain.imagery,
+      musique: { active: !!settings.music.enabled, adaptee_a_l_effort: !!settings.music.adaptive },
+      surveillance: settings.perf ? settings.perf.watch !== false : true,
+    },
+  };
+  const notes = {
+    ouverture_de_l_application_ms: journal.ouverture_ms || 0,
+    gels_hors_3d: (journal.gels || []).map((g) => ({ ...g, ...(g.scripts ? { scripts: scriptsJson(g.scripts, words) } : {}) })),
+    ecrans: deep(screensBlock(ecrans, words), words),
+    erreurs: (journal.erreurs || []).map((e) => ({ ...e, texte: cut(clean(e.texte, words), 500), ou: cut(clean(e.ou, words), 900) })),
+    ...(code ? { code } : {}),
+  };
+  const total = docs.reduce((s, d) => s + d.lignes.length, 0);
+  let step = Math.max(1, Math.ceil(total / 40000)), events = docs.length > 4 ? 150 : 400, text;
+  for (;;) {
+    text = pretty({ ...head, sessions: docs.map((d) => sessionJson(d, step, events, words)), ...notes });
+    if (size(text) <= MAX_BYTES || (step > 600 && events < 10)) break;
+    if (events > 60 || step > 60) events = Math.ceil(events / 2);
+    step = Math.ceil(step * 1.6);
+  }
+  return { name: `cyclosim-performances-${local(now)}.json`, text };
+}
+
+const size = (t) => new TextEncoder().encode(t).length;
+const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// JSON on lines that can be read: what is short stays on one line.
+export function pretty(v, pad = '') {
+  const flat = JSON.stringify(v);
+  if (flat === undefined) return 'null';
+  if (v === null || typeof v !== 'object' || flat.length < 130) return flat;
+  const more = pad + ' ';
+  if (Array.isArray(v)) {
+    // (a line of figures is one line, whatever its length)
+    if (v.every((x) => x === null || typeof x !== 'object') && typeof v[0] === 'number') return flat;
+    return `[\n${v.map((x) => more + pretty(x, more)).join(',\n')}\n${pad}]`;
+  }
+  return `{\n${Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => `${more}${JSON.stringify(k)}: ${pretty(x, more)}`).join(',\n')}\n${pad}}`;
+}
