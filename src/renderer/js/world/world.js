@@ -4,6 +4,9 @@ import { TerrainField, TerrainTiles } from './terrain.js';
 import { buildRoad, buildProps, ROAD_SURFACE } from './road.js';
 import { RiderModel } from './rider.js';
 import { Sky, HORIZON } from './sky.js';
+import { updateWeather } from './weather.js';
+import { Birds } from './birds.js';
+import { Water } from './water.js';
 import { makeEnvironment } from './envmap.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
@@ -25,9 +28,9 @@ export const CAMERA_MODES = [
 ];
 
 const QUALITY = {
-  low: { radius: 900, shadows: false, pixelRatio: 1, trees: 0.5, antialias: false },
-  medium: { radius: 1250, shadows: true, shadowSize: 1024, pixelRatio: 1, trees: 0.8, antialias: true },
-  high: { radius: 1600, shadows: true, shadowSize: 2048, pixelRatio: 1.5, trees: 1, antialias: true },
+  low: { radius: 900, shadows: false, pixelRatio: 1, trees: 0.45, grass: 0, antialias: false, photoRes: 512 },
+  medium: { radius: 1250, shadows: true, shadowSize: 2048, pixelRatio: 1, trees: 0.75, grass: 0.5, antialias: true, photoRes: 1024 },
+  high: { radius: 1600, shadows: true, shadowSize: 4096, pixelRatio: 1.5, trees: 1, grass: 1, antialias: true, photoRes: 1024 },
 };
 
 function wrapAngle(a) {
@@ -68,16 +71,34 @@ export class World {
     if (q.shadows) {
       sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
       const sc = sun.shadow.camera;
-      sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 120;
-      sun.shadow.bias = -0.0004;
-      sun.shadow.normalBias = 0.02;
+      // the trees and houses along the road cast their shadow on it (40 m
+      // around the rider; the photo already has the shadows further away)
+      const R = q.shadowSize >= 4096 ? 40 : 28;
+      sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 400;
+      sun.shadow.bias = -0.0005;
+      sun.shadow.normalBias = 0.04;
     }
     scene.add(sun, sun.target);
 
     this.sky = new Sky(scene, sunDir);
-    this.field = new TerrainField(this.route);
-    this.terrain = new TerrainTiles(scene, this.field, { radius: q.radius, shadows: q.shadows, treeDensity: q.trees });
-    this.road = buildRoad(scene, this.route);
+    this.field = new TerrainField(this.route, 1234, opts.geo || null);
+    this.terrain = new TerrainTiles(scene, this.field, {
+      radius: q.radius,
+      shadows: q.shadows,
+      treeDensity: q.trees,
+      grass: q.grass,
+      antialias: q.antialias,
+      photoRes: q.photoRes,
+      anisotropy: this.renderer.capabilities.getMaxAnisotropy(),
+    });
+    if (this.field.geo) {
+      // real relief: the air itself, clear nearby and bluer far away (half
+      // the colour gone at 10 km, the horizon at 20 km almost lost in it)
+      scene.fog = new THREE.FogExp2(HORIZON.clone(), 8.3e-5);
+    }
+    this.birds = new Birds(scene, (x, z) => this.field.height(x, z));
+    this.water = new Water(scene, this.field, this.field.geo && this.field.geo.water, sunDir);
+    this.road = buildRoad(scene, this.route, this.field.geo);
     this.props = buildProps(scene, path);
     this.rider = new RiderModel(opts.colors || {});
     scene.add(this.rider);
@@ -171,7 +192,7 @@ export class World {
     r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power });
 
     // sun + shadow camera follow the rider
-    this.sun.position.set(p.x + this.sunDir.x * 60, ry + this.sunDir.y * 60, p.z + this.sunDir.z * 60);
+    this.sun.position.set(p.x + this.sunDir.x * 200, ry + this.sunDir.y * 200, p.z + this.sunDir.z * 200);
     this.sun.target.position.set(p.x, ry, p.z);
 
     this._updateCamera(dt, p, ry, fx, fz);
@@ -180,6 +201,11 @@ export class World {
     if (sync) this.terrain.ensure(p.x, p.z);
     else this.terrain.update(p.x, p.z, 6);
     this.sky.update(this.camera, this.time);
+    // clouds passing over the rider dim the sun (their shadows move on the ground)
+    const sunK = updateWeather(this.time, p.x, p.z);
+    this.sun.intensity = 2.4 * sunK;
+    this.water.update(this.time, sunK);
+    this.birds.update(dt, this.time, p.x, p.z, fx, fz);
   }
 
   _updateCamera(dt, p, ry, fx, fz) {
@@ -276,6 +302,8 @@ export class World {
     this.road.dispose();
     this.props.dispose();
     this.sky.dispose();
+    this.birds.dispose();
+    this.water.dispose();
     this.scene.remove(this.rider);
     this.rider.dispose();
     this.envRT?.dispose();

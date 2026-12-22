@@ -4,7 +4,9 @@ import { state } from '../state.js';
 import { app } from '../ctx.js';
 import { CDA_PRESETS } from '../ride/session.js';
 import { CAMERA_MODES } from '../world/world.js';
-import { esc, toast } from '../ui/dom.js';
+import { esc, toast, confirmDialog } from '../ui/dom.js';
+import { CREDITS } from '../world/geodata.js';
+import { fmtMB } from './reliefui.js';
 import { icon } from '../ui/icons.js';
 import { onUpdate, statusText, checkForUpdates, downloadUpdate, installUpdate } from '../ui/updates.js';
 import { renderMusicCard, disposeMusicCard } from './musicsettings.js';
@@ -43,6 +45,16 @@ export async function render(root) {
           <label>Caméra par défaut<select class="input" data-p="graphics.camera">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select></label>
         </div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Rendu 3D logiciel (compatibilité : si la 3D ne s'affiche pas ; plus lent, redémarre l'application)</label>
+      </section>
+      <section class="card pad">
+        <h3>${icon('mountain')} Relief réel et photos aériennes</h3>
+        <label class="check"><input type="checkbox" id="terOffer"${S.terrain.offerOnImport !== false ? ' checked' : ''}> Proposer le téléchargement du relief à l’import d’un GPX</label>
+        <div class="form"><label>Photos du sol<select class="input" data-p="terrain.imagery"><option value="auto">Automatique : IGN en France, Sentinel-2 ailleurs</option><option value="ign">Photos aériennes IGN (France)</option><option value="s2">Sentinel-2 cloudless (monde)</option></select></label></div>
+        <label class="ter-url">Ou une autre source : modèle d’adresse de tuiles avec {z}, {x} et {y}
+          <input class="input" id="terUrl" value="${esc(S.terrain.imageryUrl || '')}" placeholder="Laisser vide pour utiliser le choix ci-dessus"></label>
+        <div class="row gap wrap"><button class="btn sm" id="terUrlSave">Enregistrer la source</button><button class="btn sm ghost" id="terUrlReset">Source par défaut</button></div>
+        <div class="row between wrap gap" style="margin-top:10px"><span class="muted small" id="terCache">Cache des cartes : …</span><button class="btn sm" id="terClear">${icon('trash', 14)} Vider le cache</button></div>
+        <p class="muted tiny">${esc(CREDITS.dem)}.<br>${esc(CREDITS.img)}.<br>${esc(CREDITS.vec)}.</p>
       </section>
       <section class="card pad music-card">
         <h3>${icon('music')} Musique</h3>
@@ -89,6 +101,37 @@ export async function render(root) {
   root.querySelector('#toProfile').onclick = (e) => {
     e.preventDefault();
     app.navigate('profile');
+  };
+  // relief / imagery
+  const terCache = async () => {
+    try {
+      const c = await api.tiles.cacheInfo();
+      root.querySelector('#terCache').textContent = `Cache des cartes : ${fmtMB(c.bytes)} (${c.files} tuiles)`;
+    } catch {}
+  };
+  terCache();
+  root.querySelector('#terOffer').onchange = async (e) => {
+    S.terrain.offerOnImport = e.target.checked;
+    await state.save();
+  };
+  root.querySelector('#terUrlSave').onclick = async () => {
+    const u = root.querySelector('#terUrl').value.trim();
+    if (u && !(/^https:\/\//.test(u) && /\{z\}/.test(u) && /\{x\}/.test(u) && /\{y\}/.test(u))) return toast('L’adresse doit commencer par https:// et contenir {z}, {x} et {y}', 'warn', 6000);
+    S.terrain.imageryUrl = u;
+    await state.save();
+    toast(u ? 'Source des photos enregistrée : relancez « Mettre à jour » dans la fiche d’un parcours' : 'Source par défaut rétablie', 'ok', 6000);
+  };
+  root.querySelector('#terUrlReset').onclick = async () => {
+    root.querySelector('#terUrl').value = '';
+    S.terrain.imageryUrl = '';
+    await state.save();
+    toast('Source par défaut rétablie', 'ok');
+  };
+  root.querySelector('#terClear').onclick = async () => {
+    if (!(await confirmDialog('Supprimer le relief et les photos téléchargés ? Les parcours reprennent un décor généré jusqu’au prochain téléchargement.', { ok: 'Vider le cache', danger: true }))) return;
+    await api.tiles.clearCache();
+    terCache();
+    toast('Cache des cartes vidé', 'ok');
   };
   root.querySelector('#softGL').onchange = async (e) => {
     S.graphics.softwareGL = e.target.checked;

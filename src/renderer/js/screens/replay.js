@@ -5,6 +5,7 @@ import { Route } from '../route/route.js';
 import { RidePath } from '../route/ridepath.js';
 import { CAMERA_MODES, animCadence } from '../world/world.js';
 import { createWorld } from './world3d.js';
+import { loadGeoData } from '../world/geodata.js';
 import { drawOverlay } from '../ui/overlay.js';
 import { zoneColor } from '../workout/workout.js';
 import { exportVideo, RESOLUTIONS } from '../export/video.js';
@@ -124,7 +125,8 @@ export async function openReplay(root, rideId, onExit) {
     </aside>
   </div>`;
   const $ = (s) => root.querySelector(s);
-  const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S) }, () => {
+  const geo = await loadGeoData(route, { settings: S });
+  const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo }, () => {
     root.innerHTML = '';
     onExit && onExit();
   });
@@ -344,11 +346,13 @@ export async function openReplay(root, rideId, onExit) {
         signal: ctl.signal,
         prepare: (W, H) => world.beginExport(W, H),
         finish: () => world.endExport(),
-        renderFrame: (ctx, W, H, rt, frameDt, first) => {
+        renderFrame: async (ctx, W, H, rt, frameDt, first) => {
           const st = replay.stateAt(rt);
           world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power);
           if (first) world.snap();
           world.update(frameDt * Math.min(vs.speed, 3), { sync: true });
+          // aerial photos load in the background: the video waits for them
+          await world.terrain.whenDraped();
           world.render();
           ctx.drawImage(world.canvas, 0, 0, W, H);
           drawOverlay(ctx, W, H, overlayData(st), overlayOpts());

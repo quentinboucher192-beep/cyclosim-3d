@@ -35,6 +35,20 @@ contextBridge.exposeInMainWorld('cyclo', {
     read: (file) => invoke('music:read', file),
     remove: (file) => invoke('music:remove', file),
   },
+  tiles: {
+    estimate: (list) => invoke('tiles:estimate', list),
+    download: (jobId, list) => invoke('tiles:download', jobId, list),
+    cancel: (jobId) => invoke('tiles:cancel', jobId),
+    read: (list) => invoke('tiles:read', list),
+    has: (list) => invoke('tiles:has', list),
+    cacheInfo: () => invoke('tiles:cacheInfo'),
+    clearCache: () => invoke('tiles:clearCache'),
+    onProgress: (cb) => {
+      const h = (_e, st) => cb(st);
+      ipcRenderer.on('tiles:progress', h);
+      return () => ipcRenderer.removeListener('tiles:progress', h);
+    },
+  },
   routes: collection('routes'),
   rides: { ...collection('rides'), saveFit: (id, bytes) => invoke('rides:saveFit', id, bytes) },
   workouts: collection('workouts'),

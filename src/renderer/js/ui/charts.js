@@ -74,6 +74,27 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
   }
   ctx.stroke();
 
+  // section boundaries (dashed lines) and the section being ridden
+  if (opts.sections && opts.sections.length > 1) {
+    const cur = opts.sections.find((q) => sNow != null && sNow >= q.start && sNow < q.end);
+    if (cur) {
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(X(Math.max(from, cur.start)), y, X(Math.min(to, cur.end)) - X(Math.max(from, cur.start)), h);
+    }
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    for (const q of opts.sections) {
+      if (q.start <= from || q.start >= to) continue;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(X(q.start)) + 0.5, y);
+      ctx.lineTo(Math.round(X(q.start)) + 0.5, y + h);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // selection (ride setup)
   if (opts.selection) {
     const [a, b] = opts.selection;

@@ -6,6 +6,7 @@ const store = require('./store');
 const strava = require('./strava');
 const updater = require('./updater');
 const music = require('./music');
+const tiles = require('./tiles');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -155,6 +156,16 @@ handle('music:import', async () => {
 });
 handle('music:read', (file) => music.read(file));
 handle('music:remove', (file) => music.remove(file));
+
+handle('tiles:estimate', (list) => tiles.estimate(list));
+handle('tiles:download', (jobId, list) =>
+  tiles.download(String(jobId), list, (st) => win && !win.isDestroyed() && win.webContents.send('tiles:progress', st)),
+);
+handle('tiles:cancel', (jobId) => tiles.cancel(String(jobId)));
+handle('tiles:read', (list) => tiles.read(list));
+handle('tiles:has', (list) => tiles.has(list));
+handle('tiles:cacheInfo', () => tiles.cacheInfo());
+handle('tiles:clearCache', () => tiles.clearCache());
 
 handle('settings:get', () => store.getSettings());
 handle('settings:set', (s) => store.setSettings(s));

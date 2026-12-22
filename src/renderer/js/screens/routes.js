@@ -1,7 +1,7 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
 import { api } from '../api.js';
 import { app } from '../ctx.js';
-import { Route, routeMeta } from '../route/route.js';
+import { Route, routeMeta, miniProfile } from '../route/route.js';
 import { parseTrackFile } from '../route/gpx.js';
 import { DEMO_ROUTES } from '../route/demo.js';
 import { newId } from '../workout/workout.js';
@@ -11,19 +11,13 @@ import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
 import { gradeColor, drawProfile, drawMinimap, fitCanvas } from '../ui/charts.js';
 import { RidePath } from '../route/ridepath.js';
 import { findClimbs } from '../route/climbs.js';
+import { computeSections, catLabel, placeFinder } from '../route/sections.js';
 import { toGpx } from '../route/gpx.js';
 import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
+import { openReliefDownload, restoreGpxAltitude, offerReliefOnImport } from './reliefui.js';
+import { CREDITS } from '../world/geodata.js';
 
-function miniProfile(route, n = 120) {
-  const e = [], g = [];
-  for (let i = 0; i < n; i++) {
-    const d = (route.length * i) / (n - 1);
-    e.push(Math.round(route.elevationAt(d)));
-    g.push(Math.round(route.gradeAt(d) * 10) / 10);
-  }
-  return { e, g };
-}
 
 export async function saveRouteFromPoints(name, points, source = 'gpx', extra = {}) {
   const id = newId('rt');
@@ -40,19 +34,24 @@ export async function seedDemoRoutes() {
   }
 }
 
-async function importFiles(files) {
+async function importFiles(files, onChange) {
   let ok = 0;
+  const ids = [];
   for (const f of files) {
     try {
       const parsed = parseTrackFile(f.text, f.name);
-      const { route } = await saveRouteFromPoints(parsed.name, parsed.points, 'gpx');
+      const { route, doc } = await saveRouteFromPoints(parsed.name, parsed.points, 'gpx');
       ok++;
-      if (!route.hasElevation) toast(`« ${parsed.name} » ne contient pas d’altitude : le parcours sera plat.`, 'warn', 7000);
+      ids.push(doc.id);
+      if (!route.hasElevation && !offerReliefOnImport()) toast(`« ${parsed.name} » ne contient pas d’altitude : le parcours sera plat.`, 'warn', 7000);
     } catch (e) {
       toast(e.message, 'error', 6000);
     }
   }
   if (ok) toast(`${ok} parcours importé${ok > 1 ? 's' : ''}`, 'ok');
+  // real relief and satellite imagery: offered right away for one file
+  if (ids.length === 1 && offerReliefOnImport()) openReliefDownload(ids[0], { fromImport: true, onDone: (ch) => ch && onChange && onChange() });
+  else if (ids.length > 1 && offerReliefOnImport()) toast('Relief réel et photos aériennes : bouton « Relief réel » dans la fiche de chaque parcours.', 'info', 7000);
   return ok;
 }
 
@@ -138,6 +137,7 @@ function cardHtml(r) {
           <span>↑ ${fmtNum(r.maxEle)} m</span>
           ${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}
           ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : ''}
+          ${r.terrain ? `<span class="badge sat" title="Relief réel${r.terrain.imagery ? ' et photos aériennes' : ''} téléchargés">${icon('mountain', 12)} Relief réel</span>` : ''}
         </div>
         <div class="muted small card-sub">${n ? `Roulé ${n} fois · dernière sortie le ${dayFr(r._last)}` : `Ajouté le ${dayFr(r.createdAt)}`}</div>
       </div>
@@ -222,7 +222,7 @@ export async function render(root) {
   };
   root.querySelector('#importGpx').onclick = async () => {
     const files = await api.files.open({ title: 'Importer des parcours', filters: [{ name: 'Traces GPS', extensions: ['gpx', 'tcx'] }] });
-    if (files.length && (await importFiles(files))) render(root);
+    if (files.length && (await importFiles(files, () => render(root)))) render(root);
   };
   root.querySelector('#addDemos').onclick = async () => {
     await seedDemoRoutes();
@@ -241,7 +241,7 @@ export async function render(root) {
     const files = [];
     for (const f of e.dataTransfer.files) if (/\.(gpx|tcx)$/i.test(f.name)) files.push({ name: f.name, text: await f.text() });
     if (!files.length) return toast('Seuls les fichiers .gpx et .tcx sont acceptés', 'warn');
-    if (await importFiles(files)) render(root);
+    if (await importFiles(files, () => render(root))) render(root);
   };
 }
 
@@ -273,7 +273,16 @@ async function routeDetails(meta, onChange) {
     return toast(e.message, 'error');
   }
   const prof = new RidePath(route, { start: 0, end: route.length, mode: 'once', laps: 1 }).profile(700);
+  const finder = placeFinder(doc.places && doc.places.list);
+  const sections = computeSections((d) => route.elevationAt(d), route.length, { placeAt: finder });
+  // climbs: those found on the profile, plus the climbing sections (the same
+  // list as during the ride, never a contradiction between the two)
   const climbs = findClimbs(route);
+  for (const q of sections) {
+    if (q.kind !== 'climb' || climbs.some((c) => c.start < q.end && c.end > q.start)) continue;
+    climbs.push({ start: q.start, end: q.end, length: q.length, gain: q.gain, avg: q.avg, max: q.max, top: q.top });
+  }
+  climbs.sort((a, b) => a.start - b.start);
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
   const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', reverse: 'Sens inverse d’un parcours' }[meta.source] || meta.source || '—';
@@ -298,12 +307,19 @@ async function routeDetails(meta, onChange) {
       </div>
       ${route.hasElevation ? '' : `<div class="notice warn">${icon('info', 18)} Ce fichier ne contient pas d’altitude : le parcours est plat.</div>`}
       <canvas class="rd-prof"></canvas>
+      ${reliefSection(doc, meta)}
       <h4>${icon('mountain', 16)} Montées (${climbs.length})</h4>
       ${climbs.length ? `<table class="rec-table"><thead><tr><th>Départ</th><th class="num">Longueur</th><th class="num">D+</th><th class="num">Pente moy.</th><th class="num">Pente max</th><th class="num">Sommet</th><th></th></tr></thead><tbody>
         ${climbs.map((c, i) => `<tr data-climb="${i}"><td>km ${fmtNum(c.start / 1000, 1)}</td><td class="num">${fmtKm(c.length, 1)}</td><td class="num">${fmtNum(c.gain)} m</td>
           <td class="num"><i class="swatch" style="background:${gradeColor(c.avg)}"></i>${fmtNum(c.avg, 1)} %</td><td class="num">${fmtNum(c.max, 1)} %</td><td class="num">${fmtNum(c.top)} m</td>
           <td class="num"><button class="btn sm" data-ride-climb="${i}">${icon('repeat', 12)} Rouler en boucle</button></td></tr>`).join('')}
         </tbody></table>` : '<p class="muted small">Pas de montée notable (au moins 25 m de dénivelé à 3 % de moyenne).</p>'}
+      <h4>${icon('flag', 16)} Sections (${sections.length})</h4>
+      <p class="muted small">Découpage automatique : en roulant, chaque nouvelle section est annoncée et un bandeau indique la distance jusqu’à la suivante.${finder ? '' : ' Les noms des lieux (villages, cols) arrivent avec le relief réel, en France.'}</p>
+      ${sections.length ? `<table class="rec-table sec-table"><thead><tr><th>#</th><th>Section</th><th>Départ</th><th class="num">Longueur</th><th class="num">Pente moy.</th><th class="num">D+ / D−</th></tr></thead><tbody>
+        ${sections.map((q) => `<tr><td><span class="sec-k k-${q.kind}">${q.i + 1}</span></td><td><b>${esc(q.name)}</b>${q.cat ? ` <span class="badge">${catLabel(q.cat)}</span>` : ''}</td><td>km ${fmtNum(q.start / 1000, 1)}</td>
+          <td class="num">${fmtKm(q.length, 1)}</td><td class="num"><i class="swatch" style="background:${gradeColor(q.avg)}"></i>${fmtNum(q.avg, 1)} %</td><td class="num">${fmtNum(Math.round(q.gain))} / ${fmtNum(Math.round(q.loss))} m</td></tr>`).join('')}
+        </tbody></table>` : ''}
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
       ${rides.length ? `<div class="list">${rides.slice(0, 8).map((r) => `<div class="list-row"><div><b>${esc(dayFr(r.createdAt))}</b> <span class="muted small">${esc(r.name)}</span></div>
           <div class="stats-row" style="margin:0"><span>${icon('clock', 14)} ${fmtDuration(r.duration)}</span><span>${icon('map', 14)} ${fmtKm(r.distance)}</span><span>${icon('bolt', 14)} ${fmtNum(r.avgPower)} W</span>
@@ -320,7 +336,7 @@ async function routeDetails(meta, onChange) {
   requestAnimationFrame(() => {
     const pc = B.querySelector('.rd-prof');
     let { w, h } = fitCanvas(pc);
-    drawProfile(pc.getContext('2d'), 0, 0, w, h, prof, null, { labels: true, background: '#0e1526' });
+    drawProfile(pc.getContext('2d'), 0, 0, w, h, prof, null, { labels: true, background: '#0e1526', sections });
     const mc = B.querySelector('.rd-map');
     ({ w, h } = fitCanvas(mc));
     drawMinimap(mc.getContext('2d'), 0, 0, w, h, route, 0, { background: '#0e1526' });
@@ -346,6 +362,19 @@ async function routeDetails(meta, onChange) {
     } catch (e) {
       toast('Échec de l’export : ' + (e.message || e), 'error');
     }
+  };
+  const rel = B.querySelector('#rdRelief');
+  if (rel) rel.onclick = () => {
+    m.close();
+    openReliefDownload(meta.id, { onDone: (ch) => ch && onChange && onChange() });
+  };
+  const back = B.querySelector('#rdGpxEle');
+  if (back) back.onclick = async () => {
+    if (!(await confirmDialog('Revenir à l’altitude enregistrée dans le fichier GPX ? Le relief téléchargé reste utilisé pour le décor 3D.', { ok: 'Revenir au GPX' }))) return;
+    await restoreGpxAltitude(meta.id);
+    toast('Altitude du GPX rétablie', 'ok');
+    changed = true;
+    m.close();
   };
   B.querySelector('#rdReverse').onclick = async () => {
     const name = `${meta.name} (sens inverse)`;
@@ -410,3 +439,19 @@ async function stravaRoutesDialog(onDone) {
   }
 }
 
+
+function reliefSection(doc, meta) {
+  if (meta.source === 'demo') return '';
+  const t = doc.terrain;
+  return `<div class="rd-relief">
+    <div>${icon('mountain', 18)}</div>
+    <div class="grow">${t
+      ? `<b>Relief réel${t.imagery ? ' et photos aériennes' : ''}</b> téléchargés le ${esc(dayFr(t.at))}.${doc.gpxEle ? ' Altitude du tracé recalée sur le relief.' : ''}`
+      : '<b>Décor 3D généré.</b> Téléchargez le relief réel et les photos aériennes autour du tracé : montagnes, vallées, champs et forêts à leur vraie place.'}
+      <div class="muted tiny">${esc(CREDITS.dem)}</div></div>
+    <div class="row gap">
+      ${doc.gpxEle ? '<button class="btn sm" id="rdGpxEle">Revenir à l’altitude du GPX</button>' : ''}
+      <button class="btn sm ${t ? '' : 'primary'}" id="rdRelief">${icon('download', 14)} ${t ? 'Mettre à jour' : 'Relief réel'}</button>
+    </div>
+  </div>`;
+}

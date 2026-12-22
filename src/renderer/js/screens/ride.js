@@ -15,8 +15,10 @@ import { showRideDetails } from './ridedetail.js';
 import { loadRideMetas, newRecords } from '../stats/records.js';
 import { powerCurve } from '../stats/power.js';
 import { getMusic } from '../audio/player.js';
+import { loadGeoData } from '../world/geodata.js';
+import { computeSections, sectionFacts, catLabel, placeFinder, KIND_LABEL } from '../route/sections.js';
 
-export function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
+export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
   const S = state.settings;
   const devices = app.devices;
   const path = new RidePath(route, pathOpts);
@@ -29,7 +31,9 @@ export function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onEx
         <div class="muted small">${esc(path.describe())}</div>
         <div class="progress"><div class="bar" id="hProg"></div></div>
         <div class="small" id="hProgTxt"></div>
+        <div class="hud-sec" id="hSec" hidden><span class="sec-ico" id="hSecIco"></span><div class="sec-txt"><b id="hSecName"></b><span id="hSecNext"></span></div></div>
       </div>
+      <div class="sec-ann" id="secAnn"></div>
       <div class="glass hud-power">
         <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
         <div class="hp-sub"><span id="hWkg">0,0</span> W/kg · <span id="hP3">3 s</span></div>
@@ -85,7 +89,18 @@ export function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onEx
   </div>`;
   const $ = (s) => root.querySelector(s);
 
-  const world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: S.graphics.camera, colors: riderLook(S) }, () => {
+  // real relief / satellite imagery, when downloaded for this route
+  const cm = $('#centerMsg');
+  const geo = await loadGeoData(route, {
+    settings: S,
+    onProgress: (a, b) => {
+      cm.innerHTML = `<div class="muted">Chargement du relief… ${Math.round((a / b) * 100)} %</div>`;
+      cm.classList.add('show');
+    },
+  });
+  cm.innerHTML = '';
+  cm.classList.remove('show');
+  const world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: S.graphics.camera, colors: riderLook(S), geo }, () => {
     root.innerHTML = '';
     onExit && onExit();
   });
@@ -94,6 +109,18 @@ export function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onEx
   const session = new RideSession({ path, devices, settings: S, workout, erg, routeDoc });
   const ftp = S.profile.ftp;
   const prof = path.profile(800);
+  // automatic sections of one cycle of the ride (climbs, descents, flats)
+  const finder = placeFinder(routeDoc.places && routeDoc.places.list);
+  const sections = computeSections((s) => path.elevationAt(s), path.cycleLength, {
+    placeAt: finder ? (s, kind) => finder(path.locate(Math.min(s, path.cycleLength - 0.1)).d, kind) : null,
+  });
+  let secIdx = -1;
+  let annTimer = 0;
+  // the same sections on every lap of the profile
+  const profSections = [];
+  for (let k = 0; sections.length && k * path.cycleLength < path.displayLength - 1; k++) {
+    for (const q of sections) profSections.push({ start: q.start + k * path.cycleLength, end: q.end + k * path.cycleLength });
+  }
   let started = false;
   let ended = false;
   let raf = 0;
@@ -302,6 +329,7 @@ export function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onEx
       $('#hProgTxt').textContent = `${fmtKm(session.s)} / ${fmtKm(path.total)} · reste ${fmtKm(path.total - session.s)}${path.laps > 1 ? ` · Tour ${loc.lap}/${path.laps}` : ''}`;
     }
     if (devices.simulator) $('#cSimV').textContent = `Sim. ${devices.simulator.mode === 'erg' ? 'ERG' : devices.simulator.manualPower + ' W'}`;
+    updateSections();
     // workout
     const w = session.workout;
     if (w) {
@@ -331,6 +359,48 @@ export function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onEx
       saveRide(true);
     }
   }, 100);
+
+  // ---------------------------------------------------------- sections ---
+  // Announce each new section; the mini banner shows what is left of the
+  // current one and what comes next.
+  const SEC_ICON = { climb: 'mountain', descent: 'down', flat: 'flat', up: 'up', down: 'down', rolling: 'wave' };
+  function secIcon(kind) {
+    return `<span class="sec-k k-${kind}">${kind === 'climb' ? '▲' : kind === 'descent' ? '▼' : kind === 'up' ? '◢' : kind === 'down' ? '◣' : kind === 'rolling' ? '∿' : '▬'}</span>`;
+  }
+  function announce(q) {
+    const el = $('#secAnn');
+    const cat = catLabel(q.cat);
+    el.innerHTML = `<div class="sa-top">${secIcon(q.kind)} Section ${q.i + 1} / ${sections.length}${cat ? ` · <b class="sa-cat">${cat}</b>` : ''}</div>
+      <div class="sa-name">${esc(q.name)}</div>
+      <div class="sa-facts">${esc(sectionFacts(q, fmtNum))}</div>`;
+    el.className = 'sec-ann show k-' + q.kind;
+    clearTimeout(annTimer);
+    annTimer = setTimeout(() => el.classList.remove('show'), 6500);
+  }
+  // test hook: show the announcement of the current section again
+  window.__cycloAnnounce = () => secIdx >= 0 && announce(sections[secIdx]);
+  function updateSections() {
+    if (!sections.length) return;
+    const sc = path.infinite || path.laps > 1 ? session.s % path.cycleLength : Math.min(session.s, path.cycleLength - 0.01);
+    let k = sections.findIndex((q) => sc >= q.start && sc < q.end);
+    if (k < 0) k = sections.length - 1;
+    const q = sections[k];
+    if (k !== secIdx) {
+      const first = secIdx < 0;
+      secIdx = k;
+      $('#hSec').hidden = false;
+      $('#hSecIco').innerHTML = secIcon(q.kind);
+      $('#hSecName').textContent = q.name;
+      if (started && !(first && session.s < 5)) announce(q);
+      else if (first) setTimeout(() => started && secIdx === k && announce(q), 1600);
+    }
+    const left = q.end - sc;
+    const dist = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : fmtKm(m, 1));
+    const nxt = sections[k + 1] || (path.infinite || path.laps > 1 ? sections[0] : null);
+    $('#hSecNext').innerHTML = nxt
+      ? `<em>encore ${dist(left)}</em> · puis ${esc(KIND_LABEL[nxt.kind].toLowerCase())}${nxt.kind === 'climb' || nxt.kind === 'descent' ? ` de ${fmtNum(nxt.length / 1000, 1)} km à ${fmtNum(Math.abs(nxt.avg), 1)} %` : ''}`
+      : `<em>encore ${dist(left)}</em> · arrivée`;
+  }
 
   // Resistance status under the gradient: ✓ only when the trainer confirmed it.
   let warnedControl = false;
@@ -368,7 +438,7 @@ export function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onEx
     let ctx = $('#hProfile').getContext('2d');
     ctx.clearRect(0, 0, w, h);
     const sProf = path.infinite ? session.s % path.cycleLength : session.s;
-    drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true });
+    drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, sections: profSections });
     ({ w, h } = fitCanvas($('#hZoom')));
     ctx = $('#hZoom').getContext('2d');
     ctx.clearRect(0, 0, w, h);

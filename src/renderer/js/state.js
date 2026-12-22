@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS = {
   profile: { name: 'Cycliste', weightKg: 75, bikeKg: 8.5, ftp: 230, maxHr: 185, jersey: '#ff6a2b', helmet: '#f2f2f2', bike: '#1e2a3a', skin: '#e0b18f', weightLog: [] },
   sim: { difficulty: 100, descentFactor: 100, position: 'hoods', crr: 0.004 },
   graphics: { quality: 'medium', camera: 'chase', softwareGL: false },
+  terrain: { imagery: 'auto', imageryUrl: '', offerOnImport: true },
   devices: { trainer: '', power: '', hr: '', cadence: '' },
   overlay: {
     fields: { power: true, wkg: true, hr: true, cadence: true, speed: true, distance: true, time: true, grade: true, altitude: false, ascent: true, target: true },

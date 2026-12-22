@@ -77,7 +77,7 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
       if (encError) throw encError;
       if (writeError) throw writeError;
       const rideT = tStart + (i / fps) * speed;
-      renderFrame(ctx, width, height, rideT, frameDt, i === 0);
+      await renderFrame(ctx, width, height, rideT, frameDt, i === 0);
       const vf = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) });
       encoder.encode(vf, { keyFrame: i % (fps * 2) === 0 });
       vf.close();

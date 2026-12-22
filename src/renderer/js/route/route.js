@@ -225,3 +225,14 @@ export function routeMeta(route, extra = {}) {
     ...extra,
   };
 }
+
+// Small elevation / gradient profile for the route cards.
+export function miniProfile(route, n = 120) {
+  const e = [], g = [];
+  for (let i = 0; i < n; i++) {
+    const d = (route.length * i) / (n - 1);
+    e.push(Math.round(route.elevationAt(d)));
+    g.push(Math.round(route.gradeAt(d) * 10) / 10);
+  }
+  return { e, g };
+}

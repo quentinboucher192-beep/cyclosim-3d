@@ -10,9 +10,25 @@ Simulateur de vélo d'intérieur en 3D pour Windows.
 
 ## Installation
 
-Lancez `CycloSim-3D-Setup-1.3.0.exe` (une version précédente est mise à jour, vos données sont conservées). Les versions suivantes s'installent ensuite toutes seules (voir « Mises à jour automatiques »). L'installateur n'est pas signé : si Windows SmartScreen affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires → Exécuter quand même**.
+Lancez `CycloSim-3D-Setup-1.4.0.exe` (une version précédente est mise à jour, vos données sont conservées). Les versions suivantes s'installent ensuite toutes seules (voir « Mises à jour automatiques »). L'installateur n'est pas signé : si Windows SmartScreen affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires → Exécuter quand même**.
 
 Vos données (parcours, séances, sorties, réglages) sont dans `%APPDATA%\CycloSim 3D\data`. Le bouton **Réglages → Ouvrir le dossier des données** ouvre ce dossier. La désinstallation conserve ces données.
+
+## Nouveautés de la version 1.4.0
+- **Relief réel et photos aériennes** (import d'un GPX, ou Parcours → détail → « Relief réel et photos ») :
+  - le vrai relief autour du parcours est téléchargé : montagnes, vallées et cols sont à leur place, détaillés jusqu'à 8 km et visibles jusqu'à l'horizon (≈ 20 km) ;
+  - le sol est recouvert des vraies photos aériennes : IGN en France (20 cm par pixel au bord de la route, 80 cm sur les pentes autour, 7 m sur les montagnes alentour), Sentinel-2 ailleurs ;
+  - des arbres en 3D sont plantés là où la photo montre une forêt (épicéas aux branches tombantes en altitude, feuillus en plaine), de l'herbe en 3D pousse le long de la route ;
+  - en France, les **vrais bâtiments en 3D** (IGN BD TOPO) : forme, hauteur et toit réels, façades selon l'usage (maison, chalet, immeuble avec commerces, résidence de montagne à balcons de bois, hangar, église), couleur des toits prise sur la photo ;
+  - la taille du téléchargement est annoncée en Mo avant de commencer (en France, compter 1,5 à 2 Mo par km de parcours : ≈ 30 Mo pour Les Houches – Argentière, 16 km), puis une barre montre la progression ; un téléchargement interrompu reprend où il s'était arrêté. Tout est téléchargé une seule fois, à l'import : pendant la sortie, rien n'est téléchargé ;
+  - option : recaler l'altitude du tracé sur le relief (GPX sans altitude, ou altitude GPS bruitée), avec retour possible à l'altitude du GPX.
+  Le relief et les photos restent sur l'ordinateur et servent aussi au replay et aux MP4. Réglages → « Relief réel et photos aériennes » : source des photos, taille du cache, vider le cache.
+- Les sorties déjà faites sur un parcours se mettent à jour avec le nouveau relief (« Corriger poids / relief »), MP4 compris.
+- **Un décor vivant** : les nuages se forment et défilent dans le ciel, leurs ombres glissent sur les montagnes et la route ; les arbres et l'herbe bougent au vent, par rafales ; les rivières coulent et les lacs scintillent au soleil (IGN BD TOPO) ; des rapaces tournent dans les thermiques et des vols de petits oiseaux traversent la route.
+- **Découpage automatique en sections** : chaque parcours est découpé en montées (catégorie 4 à HC), descentes, faux-plats, portions vallonnées et plates, nommées d'après les cols et les lieux traversés (« Montée vers la Joux », « Vallonné vers les Praz de Chamonix »). Le détail du parcours les liste (longueur, pente moyenne, D+ / D−) et les montre sur le profil. Pendant la sortie, une annonce s'affiche à l'entrée de chaque section et un bandeau indique la distance restante avant la suivante.
+- Route plus réaliste : grain de l'enrobé, traces des roues, rapiéçages, fissures colmatées, peinture usée ; balises blanches à bande noire sur le bord hors des villages.
+
+Sources : relief Terrain Tiles (Mapzen, AWS Open Data : SRTM, EU-DEM Copernicus, GMTED, ETOPO1) ; photos aériennes © IGN – BD ORTHO®, Licence Ouverte Etalab ; bâtiments, rivières et noms de lieux © IGN – BD TOPO®, Licence Ouverte Etalab ; Sentinel-2 cloudless par EOX IT Services GmbH (CC BY 4.0, contient des données Copernicus Sentinel modifiées 2016).
 
 ## Nouveautés de la version 1.3.0
 - **Puissance au survol** (Séances) : passez la souris sur un bloc d'une carte ou de l'éditeur. Le bloc affiche sa puissance (W, % FTP, W/kg), sa zone et ses horaires de début et de fin.

@@ -125,6 +125,118 @@ function mockUpdates() {
   };
 }
 
+// Map tiles in the browser (development / tests): kept in memory. The sources
+// can be redirected with localStorage 'cyclo:tileUrls' = {"dem": "...", "ign": "...", "s2": "..."}.
+function browserTiles() {
+  const cache = new Map();
+  const listeners = new Set();
+  const jobs = new Map();
+  const urls = () => ({
+    dem: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+    ign: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg',
+    s2: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
+    vec: '', // buildings: main process only (tests serve them)
+    ...JSON.parse(localStorage.getItem('cyclo:tileUrls') || '{}'),
+  });
+  const key = (t) => `${t.s}/${t.z}/${t.x}/${t.y}`;
+  const url = (t) => urls()[t.s].replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y);
+  window.__tileRequests = 0;
+  return {
+    estimate: async (list) => {
+      const res = { total: list.length, cached: 0, missing: 0, bytes: 0, sources: {} };
+      for (const t of list) {
+        const r = (res.sources[t.s] = res.sources[t.s] || { total: 0, missing: 0, bytes: 0, avg: t.s === 'dem' ? 130000 : 25000, reachable: true });
+        r.total++;
+        if (cache.has(key(t))) res.cached++;
+        else {
+          res.missing++;
+          r.missing++;
+        }
+      }
+      for (const [s, r] of Object.entries(res.sources)) {
+        const miss = list.filter((x) => x.s === s && !cache.has(key(x)));
+        if (!miss.length) continue;
+        if (!urls()[s]) {
+          r.reachable = false;
+          r.bytes = 0;
+          continue;
+        }
+        const byZ = {};
+        for (const t of miss) (byZ[t.z] = byZ[t.z] || []).push(t);
+        r.bytes = 0;
+        for (const zt of Object.values(byZ)) {
+          let avg = r.avg;
+          try {
+            const h = await fetch(url(zt[zt.length >> 1]), { method: 'HEAD' });
+            const n = +h.headers.get('content-length');
+            r.reachable = h.ok;
+            if (h.ok && n > 0) avg = n;
+          } catch {
+            r.reachable = false;
+          }
+          r.bytes += Math.round(avg * zt.length * 1.08);
+        }
+        res.bytes += r.bytes;
+      }
+      return res;
+    },
+    download: async (jobId, list) => {
+      const job = { canceled: false };
+      jobs.set(jobId, job);
+      const st = { jobId, total: list.length, done: 0, bytes: 0, failed: 0, failedBy: {}, skipped: 0 };
+      let next = 0;
+      const worker = async () => {
+        while (!job.canceled && next < list.length) {
+          const t = list[next++];
+          if (cache.has(key(t))) st.skipped++;
+          else {
+            try {
+              window.__tileRequests++;
+              if (!urls()[t.s]) throw new Error('no source');
+              const r = await fetch(url(t));
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              const b = new Uint8Array(await r.arrayBuffer());
+              cache.set(key(t), b);
+              st.bytes += b.length;
+            } catch {
+              st.failed++;
+              st.failedBy[t.s] = (st.failedBy[t.s] || 0) + 1;
+            }
+          }
+          st.done++;
+          listeners.forEach((cb) => cb({ ...st }));
+          if (window.__tileDelay) await new Promise((res) => setTimeout(res, window.__tileDelay));
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      st.canceled = job.canceled;
+      jobs.delete(jobId);
+      listeners.forEach((cb) => cb({ ...st }));
+      return st;
+    },
+    cancel: async (jobId) => {
+      const j = jobs.get(jobId);
+      if (j) j.canceled = true;
+      return !!j;
+    },
+    read: async (list) => list.map((t) => cache.get(key(t)) || null),
+    has: async (list) => list.map((t) => cache.has(key(t))),
+    cacheInfo: async () => {
+      let bytes = 0;
+      for (const b of cache.values()) bytes += b.length;
+      return { bytes, files: cache.size };
+    },
+    clearCache: async () => {
+      cache.clear();
+      return { bytes: 0, files: 0 };
+    },
+    onProgress: (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+  };
+}
+
 const fallback = {
   isElectron: false,
   app: {
@@ -142,6 +254,7 @@ const fallback = {
   },
   updates: mockUpdates(),
   music: mockMusic(),
+  tiles: browserTiles(),
   routes: memCollection('routes'),
   rides: { ...memCollection('rides'), saveFit: async () => null },
   workouts: memCollection('workouts'),

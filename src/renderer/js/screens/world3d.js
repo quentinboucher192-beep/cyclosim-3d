@@ -7,7 +7,9 @@ import { state } from '../state.js';
 
 export function createWorld(container, path, opts, onBack) {
   try {
-    return new World(container, path, opts);
+    const w = new World(container, path, opts);
+    window.__cycloWorld = w; // inspected by the automated tests
+    return w;
   } catch (err) {
     console.error(err);
     const soft = !!state.settings.graphics.softwareGL;
