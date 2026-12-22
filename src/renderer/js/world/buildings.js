@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow } from './weather.js';
 import { MATS, photoTex, meanColor } from './photomats.js';
-import { STYLES, U_M, V_M, BAY, VARIANTS, makeFacadeMaterials } from './facades.js';
+import { STYLES, U_M, V_M, BAY, FLOOR, VARIANTS, makeFacadeMaterials, windowHash } from './facades.js';
+import { Fronts, AWNINGS, makeFrontMaterials, disposeFrontMaterials, ownRandom } from './fronts.js';
 
 // ------------------------------------------------------------ textures ---
 // One repeating facade per style. u: metres / U_M, v: metres / V_M.
@@ -169,10 +170,10 @@ const ROOF_NORMAL = `{
   normal = normalize(T * (rfN.x * sc) + B * (rfN.y * sc) + normal * rfN.z);
 }`;
 
-export function makeBuildingMaterials() {
+export function makeBuildingMaterials(antialias = false) {
   const walls = makeFacadeMaterials(withCloudShadow);
   const roof = makeRoofMaterial();
-  return { walls, roof };
+  return { walls, roof, fronts: makeFrontMaterials(antialias) };
 }
 
 export function disposeBuildingMaterials(m) {
@@ -182,6 +183,7 @@ export function disposeBuildingMaterials(m) {
     w.dispose();
   }
   m.roof.dispose();
+  disposeFrontMaterials(m.fronts);
 }
 
 // ------------------------------------------------------------ geometry ---
@@ -299,13 +301,14 @@ function styleOf(b, ground, rnd) {
 // (RGBA, P x P over S metres from x0, z0), for the roof colours.
 // Returns { group, mask } where mask (Uint8Array S x S, 1 m cells) marks the
 // ground taken by buildings (no trees there).
-export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixels, P, shadows }) {
+export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixels, P, shadows }) {
   const walls = STYLES.map(() => new Builder(true));
-  const roof = new Builder();
+  const roof = new Builder(), fronts = new Fronts();
   const mask = new Uint8Array(S * S);
   const rnd = mulberry32((Math.floor(x0) * 73856093) ^ (Math.floor(z0) * 19349663));
   const info = {};
   for (const b of list) {
+    yield;
     if (b.pts.length < 6) continue;
     // outline in tile-local coordinates, counter-clockwise (outward normals),
     // one wall where it only bends by a few centimetres
@@ -350,7 +353,12 @@ export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixel
     const Um = U_M[style], Vm = V_M[style], bay = BAY[style];
     // this building's layout, its random (shutter colour, wear...)
     const layout = Math.floor(rnd() * VARIANTS[style]);
-    const brnd = rnd();
+    const bNum = Math.floor(rnd() * 65536), brnd = bNum / 65536;
+    // what stands out of its fronts (balconies, awnings, flowers): from near
+    // the road only; its own row of random numbers
+    const seen = dMin < 75 ? 2 : dMin < 230 ? 1 : 0, own = ownRandom(brnd);
+    const mates = seen ? list.filter((o) => o !== b && Math.abs(o.cx - b.cx) < 70 && Math.abs(o.cz - b.cz) < 70) : null;
+    fronts.lite = seen < 2;
     // ---- roof shape (known first: the walls rise up to it, and the gable
     // ends have fewer windows)
     let box = orientedBox(pts);
@@ -364,7 +372,8 @@ export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixel
     // ---- walls: a whole number of window bays on each wall (stretched a
     // little), so that no window is cut by a corner; a short wall shows the
     // plain wall between two bays
-    const vAt = (y) => (y - gMin) / Vm;
+    const lift = shops ? SHOP_H - FLOOR[style] : 0; // (the floors start on top of the shops)
+    const vAt = (y) => (y - gMin - lift) / Vm;
     for (let k = 0; k < m; k++) {
       const j = (k + 1) % m;
       const ax = pts[k * 2], az = pts[k * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1];
@@ -372,9 +381,10 @@ export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixel
       if (len < 0.05) continue;
       const nrm = [(bz - az) / len, 0, -(bx - ax) / len];
       const nb = Math.round(len / bay);
-      let u, u1;
+      let u, u1, first = 0;
       if (nb >= 1) {
-        u = (Math.floor(rnd() * 2) * bay) / Um;
+        first = Math.floor(rnd() * 2);
+        u = (first * bay) / Um;
         u1 = u + (nb * bay) / Um;
       } else {
         u = -len / 2 / Um;
@@ -392,13 +402,31 @@ export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixel
         }
       }
       const gEnd = roofShape && Math.abs(nrm[0] * box.ux + nrm[2] * box.uz) > 0.9;
-      walls[style].cur = walls[5].cur = [layout, brnd, Math.min(ya, yb) - gMin, rnd() * 0.999 + (gEnd || (!roofShape && len < 4.5) ? 2 : 0)];
+      const gable = gEnd || (!roofShape && len < 4.5), key = Math.floor(rnd() * 4096), eaveRel = Math.min(ya, yb) - gMin - lift;
+      let balc = false, open = false;
+      if (seen && nb >= 1 && len > 2.6) {
+        open = !faced(mates, ax + cx, az + cz, bx + cx, bz + cz, nrm);
+        const p = own();
+        balc = open && (style === 1 ? nb > 1 && p < (gEnd ? 0.85 : 0.25) : style === 2 ? layout < 2 && !gable && p < 0.85 : style === 6 && nb > 1 && p < (gable ? 0.3 : 0.9));
+      }
+      walls[style].cur = walls[5].cur = [layout, brnd, eaveRel, key / 4096 + (gable ? 2 : 0) + (balc ? 4 : 0)];
+      if (open) {
+        fronts.on(ax, az, bx, bz, nrm);
+        dressFront(fronts, mats.walls[style].userData.arrays, { style, layout, nb, first, len, key, bNum, gable, balc, eaveRel, own, foot: gMin + lift, from: shops ? 1 : 0, near: seen > 1 });
+        if (shops && gMax - gMin < 0.9 && field.height((ax + bx) / 2 + cx + nrm[0], (az + bz) / 2 + cz + nrm[2], info) !== null && info.d > 4.2) {
+          for (let c = 0; c < nb; c++) {
+            const p = own(), w = len / nb;
+            if (p < 0.34) fronts.awning(c * w + 0.14, (c + 1) * w - 0.14, gMin + 2.88, AWNINGS[Math.floor(own() * AWNINGS.length)], own() < 0.45, own);
+            else if (p < 0.5 && seen > 1) fronts.sign(c * w + 0.06, gMin + 2.62, own);
+          }
+        }
+      }
       let y0 = base;
       if (shops) {
         // shops on the ground floor, the flats above
         const su = (u * Um) / U_M[5], su1 = (u1 * Um) / U_M[5];
         y0 = gMin + SHOP_H;
-        walls[5].cur = [Math.floor(brnd * VARIANTS[5]), brnd, 99, walls[style].cur[3]];
+        walls[5].cur = [Math.floor(brnd * VARIANTS[5]), brnd, 99, walls[style].cur[3] % 4];
         walls[5].quad([ax, base, az], [bx, base, bz], [bx, y0, bz], [ax, y0, az], nrm, [su, (base - gMin) / SHOP_H], [su1, (base - gMin) / SHOP_H], [su1, 1], [su, 1], shopCol, shopCol);
       }
       const W = walls[style], lo = [ax, y0, az], hi = [bx, yb, bz], uLo = [u, vAt(y0)], uHi = [u1, vAt(yb)];
@@ -416,20 +444,65 @@ export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixel
     markMask(mask, S, b.pts, x0, z0);
   }
   const group = new THREE.Group();
-  walls.forEach((w, i) => {
-    const g = w.geometry();
-    if (!g) return;
+  for (let i = 0; i < walls.length; i++) {
+    const g = walls[i].geometry();
+    if (!g) continue;
     const mesh = new THREE.Mesh(g, mats.walls[i]);
     mesh.castShadow = mesh.receiveShadow = !!shadows;
     group.add(mesh);
-  });
+    yield;
+  }
   const rg = roof.geometry();
   if (rg) {
     const mesh = new THREE.Mesh(rg, mats.roof);
     mesh.castShadow = mesh.receiveShadow = !!shadows;
     group.add(mesh);
   }
+  for (const mesh of fronts.meshes(mats.fronts, shadows)) group.add(mesh);
   return { group, mask };
+}
+
+// Is there another building right in front of the wall?
+function faced(mates, ax, az, bx, bz, n) {
+  for (const t of [0.12, 0.5, 0.88]) {
+    const x = ax + (bx - ax) * t + n[0] * 1.5, z = az + (bz - az) * t + n[2] * 1.5;
+    if (mates.some((o) => inside(o.pts, x, z))) return true;
+  }
+  return false;
+}
+
+// Balconies and flowers on one wall, at the windows the shader draws there:
+// the same sizes, the same ones left out.
+function dressFront(fr, { win, more, NB, NF }, { style, layout, nb, first, len, key, bNum, gable, balc, eaveRel, own, foot, from, near }) {
+  const bay = BAY[style], F = FLOOR[style], w = len / nb, sx = w / bay, shut = 0.12 + 0.35 * ((bNum / 65536 * 5.93) % 1);
+  const floors = Math.min(style === 1 ? NF : 99, Math.ceil(eaveRel / F));
+  const house = own.house || (own.house = { rnd: own, garden: own() < (style === 1 ? 0.75 : style === 0 ? 0.4 : style === 6 ? 0.4 : 0.12) });
+  const garden = near && house.garden;
+  for (let f = from; f < floors; f++) {
+    const patch = foot + (f - (f % NF)) * F;
+    let whole = -1, door = -1;
+    for (let c = 0; c < nb; c++) {
+      const cx = first + c, i = (layout * NF + (f % NF)) * NB + (cx % NB), O = win[i], M = more[i];
+      if (!(O.z > O.x)) continue;
+      const onBalc = balc && M.w > 15.5, h = windowHash(cx, f, key, bNum);
+      if (eaveRel - (O.w + patch - foot) - M.z < 0.3 || (!onBalc && h < 0.04 + (gable ? 0.45 : 0))) continue;
+      const x0 = (c + O.x / bay - (cx % NB)) * w, x1 = (c + O.z / bay - (cx % NB)) * w, y = patch + O.y;
+      if (onBalc) {
+        if (style === 2 && layout === 0) fr.balcony((x0 + x1) / 2 - 1.3 * sx, (x0 + x1) / 2 + 1.3 * sx, y, 1.05, 'concrete', own);
+        else {
+          whole = y;
+          door = (x0 + x1) / 2;
+        }
+      } else if (garden && M.w % 2 > 0.5 && !(M.x > 0 && h < shut) && own() < 0.8) fr.flowers(x0 + 0.06, x1 - 0.06, 0.015, y + 0.005, own);
+    }
+    if (whole < 0) continue;
+    // all along the wall
+    const t0 = 0.12, t1 = len - 0.12;
+    if (style === 1) fr.balcony(t0, t1, whole - 0.02, 1.1, 'wood', own);
+    else if (style === 6) fr.balcony(t0, t1, whole - 0.02, 1.25, 'boards', own);
+    else fr.balcony(t0, t1, whole - 0.02, 0.8, 'stone', own);
+    if (garden && style !== 2) for (let t = t0 + 0.3; t < t1 - 1.3; t += 1.15 + own() * 0.9) if (Math.abs(t + 0.5 - door) > 0.4 || own() < 0.6) fr.flowers(t, t + 0.95, (style === 1 ? 1.1 : 1.25) - 0.02, whole + 0.62, own);
+  }
 }
 
 function roofColour(b, pixels, P, S, x0, z0, style, rnd) {

@@ -9,15 +9,17 @@ import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } f
 import { withCloudShadow, withWind } from './weather.js';
 import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
 import { canopyTexture, CANOPY_HEAD, CANOPY_GLSL } from './canopy.js';
+import { patch, instance } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL } from './sideroads.js';
-import { waterBox, digWater } from './waterways.js';
+import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
-import { boulderMesh } from './boulders.js';
+import { boulderJob } from './boulders.js';
 import { groundHead, GROUND_GLSL, GROUND_OUT, groundUniforms, Cover } from './ground.js';
 import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
-import { paintBanks, isTown, cleanStreets } from './groundphoto.js';
+import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
+import { Slices, atOnce } from './slices.js';
 import { roadPhotoHead, roadPhotoUniforms } from './photomats.js';
 import { perf } from '../perf/perf.js';
 
@@ -749,6 +751,9 @@ export class TerrainTiles {
     this.photos = field.hasImagery ? field.geo : null;
     this.drapeQueue = [];
     this.draping = 0;
+    this.slices = new Slices(); // (the long work, a little in each picture)
+    this.failed = new Set(); // tiles that could not be built
+    this._asked = null; // where the tiles were last looked up, and which ones
     this._pos = { x: 0, z: 0 };
     this._waiters = [];
     this.group = new THREE.Group();
@@ -762,10 +767,11 @@ export class TerrainTiles {
     mtex.magFilter = mtex.minFilter = THREE.NearestFilter;
     mtex.needsUpdate = true;
     this.nearMask = { data: md, tex: mtex, origin: new THREE.Vector2(-1e9, -1e9), oi: null, oj: null, dirty: true };
-    this.mid = field.geo ? new FarTerrain(scene, field, this.detail, this.radius - 230, this.anisotropy, { extent: 15000, res: 250, drop: 3, photoZ: field.geo.midZ, recenter: 1500, mask: this.nearMask, cell: this.size }) : null;
-    this.far = new FarTerrain(scene, field, this.detail, this.mid ? 5600 : this.radius - 230, this.anisotropy, { drop: this.mid ? 12 : 6, mask: this.mid ? null : this.nearMask, cell: this.size });
+    this.mid = field.geo ? new FarTerrain(scene, field, this.detail, this.radius - 230, this.anisotropy, { extent: 15000, res: 250, drop: 3, photoZ: field.geo.midZ, recenter: 1500, mask: this.nearMask, cell: this.size, slices: this.slices }) : null;
+    this.far = new FarTerrain(scene, field, this.detail, this.mid ? 5600 : this.radius - 230, this.anisotropy, { drop: this.mid ? 12 : 6, mask: this.mid ? null : this.nearMask, cell: this.size, slices: this.slices });
+    for (const f of [this.mid, this.far]) if (f) f.onReady = () => this._settled();
     // real buildings (IGN BD TOPO), when downloaded
-    this.bmats = field.geo && field.geo.nBuildings ? makeBuildingMaterials() : null;
+    this.bmats = field.geo && field.geo.nBuildings ? makeBuildingMaterials(opts.antialias) : null;
     // the other roads (and roundabouts), drawn on the draped ground
     this.sideRoads = null;
     this.roadMap = opts.roadMap || null;
@@ -839,19 +845,35 @@ export class TerrainTiles {
     return out;
   }
 
-  // Load missing tiles within the time budget, drop distant ones.
-  update(x, z, budgetMs = 6) {
+  // Works on the missing tiles for a few milliseconds, drops the distant ones.
+  update(x, z, budgetMs = 4) {
+    const end = performance.now() + budgetMs, A = this._asked;
     this._pos.x = x;
     this._pos.z = z;
-    const t0 = performance.now();
-    const wanted = this._wanted(x, z, this.radius);
-    for (const w of wanted) {
-      const k = this._key(w.i, w.j);
-      if (this.tiles.has(k)) continue;
-      this._build(w.i, w.j);
-      this.nearMask.dirty = true;
-      if (performance.now() - t0 > budgetMs) break;
+    // (which ones: looked up every few metres)
+    if (!A || Math.hypot(x - A.x, z - A.z) > 8) {
+      this._asked = { x, z, list: this._wanted(x, z, this.radius).filter((w) => !this.failed.has(this._key(w.i, w.j))) };
+      this._leave(x, z);
     }
+    const list = this._asked.list;
+    do {
+      if (!this.slices.busy) {
+        while (list.length && this.tiles.has(this._key(list[0].i, list[0].j))) list.shift();
+        if (!list.length) break;
+        const { i, j } = list.shift();
+        this.slices.do(this._make(i, j), 'tuile').catch((e) => this._broken(i, j, e));
+      }
+      this.slices.run(end - performance.now());
+    } while (performance.now() < end);
+    this._updateMask(x, z);
+    this.far.update(x, z);
+    if (this.mid) this.mid.update(x, z);
+    this._pump();
+  }
+
+  // Drops the tiles that are far behind; grass and stones are only worth
+  // drawing near the rider.
+  _leave(x, z) {
     const maxD = this.radius + this.size * 1.5;
     for (const [k, t] of this.tiles) {
       const d = Math.hypot(t.cx - x, t.cz - z);
@@ -860,47 +882,120 @@ export class TerrainTiles {
         this.tiles.delete(k);
         this.nearMask.dirty = true;
       } else {
-        // grass and stones are only worth drawing near the rider
         const vis = d < 420;
         if (t.grass && t.grass[0].visible !== vis) for (const im of t.grass) im.visible = vis;
         if (t.stones) t.stones.visible = d < 330;
       }
     }
-    this._updateMask(x, z);
-    this.far.update(x, z);
-    if (this.mid) this.mid.update(x, z);
-    this._pump();
   }
 
   // Synchronously load everything around a point (start, teleport, export).
   ensure(x, z, radius = this.radius) {
     this._pos.x = x;
     this._pos.z = z;
-    for (const w of this._wanted(x, z, radius)) {
-      if (!this.tiles.has(this._key(w.i, w.j))) {
-        this._build(w.i, w.j);
-        this.nearMask.dirty = true;
+    this._asked = null;
+    this.slices.run(Infinity); // (what was begun)
+    this._leave(x, z);
+    for (const { i, j } of this._wanted(x, z, radius)) {
+      const k = this._key(i, j);
+      if (this.tiles.has(k) || this.failed.has(k)) continue;
+      perf.begin('tuile');
+      try {
+        atOnce(this._make(i, j));
+      } catch (e) {
+        this._broken(i, j, e);
       }
+      perf.end('tuile');
     }
     this._updateMask(x, z);
-    this.far.update(x, z);
-    if (this.mid) this.mid.update(x, z);
+    this.far.update(x, z, true);
+    if (this.mid) this.mid.update(x, z, true);
     this._pump();
+  }
+
+  // How much of the landscape within r metres of (x, z) is there, 0 to 1.
+  share(x, z, r) {
+    let n = 0, k = 0;
+    for (const { i, j } of this._wanted(x, z, r)) {
+      const key = this._key(i, j), t = this.tiles.get(key);
+      n++;
+      k += this.failed.has(key) || (t && t.whole) ? 1 : t ? 0.4 : 0;
+    }
+    for (const f of [this.mid, this.far]) {
+      if (!f) continue;
+      n += 3;
+      if (f._asked && f.ready) k += 3;
+    }
+    return n ? k / n : 1;
+  }
+
+  // An object of each of the materials that may come further on the route (see
+  // warmup.js): the graphics card has them all before the start.
+  samples() {
+    const out = [], dot = (r, g, b, a = 255) => {
+      const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
+      t.needsUpdate = true;
+      return t;
+    };
+    const cover = dot(0, 0, 255);
+    if (this.photos) {
+      const map = dot(110, 122, 80), none = noRoadTexture();
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.channel = 1;
+      const roads = this.sideRoads ? { tex: none, uv: none, C: 1, town: false, map: this.roadMap, glsl: this.sideGLSL } : null;
+      for (const c of [cover, null]) for (const far of [false, true]) out.push(patch(groundMaterial({ map, C: 2, roads, cover: c, far })));
+      for (const f of [this.mid, this.far]) if (f) out.push(patch(groundMaterial({ map, far: true, extra: f.discard })));
+    } else out.push(patch(groundMaterial({ cover, key: 'near' })), patch(this.material), patch(this.materialFar));
+    out.push(instance(this.trees.geos[0], this.trees.material, this.trees.depth));
+    if (this.trees.fineMaterial) out.push(instance(this.trees.fine[0], this.trees.fineMaterial), instance(this.trees.light[0], this.trees.lightMaterial, this.trees.meshDepth));
+    if (this.bmats) {
+      const { walls, roof, fronts } = this.bmats;
+      out.push(...walls.map((m) => patch(m)), patch(roof), patch(fronts.solid), patch(fronts.cut, fronts.depth));
+    }
+    return out;
+  }
+
+  _broken(i, j, e) {
+    console.warn('tile', e);
+    this.failed.add(this._key(i, j));
+    this._asked = null;
+  }
+
+  get _idle() {
+    return !this.drapeQueue.length && !this.draping && !this.slices.busy && this.far.ready && (!this.mid || this.mid.ready);
+  }
+
+  _settled() {
+    if (this._waiters.length && this._idle) this._waiters.splice(0).forEach((f) => f());
   }
 
   // Resolves once the photos of the loaded tiles are draped (video export).
   whenDraped(timeoutMs = 20000) {
-    if (!this.photos || (!this.drapeQueue.length && !this.draping && this.far.ready && (!this.mid || this.mid.ready))) return Promise.resolve();
+    if (this._idle) return Promise.resolve();
+    // (nothing else to do meanwhile)
+    this.slices.now = true;
+    this.slices.run(Infinity);
+    this._pump();
     return new Promise((res) => {
-      const t = setTimeout(res, timeoutMs);
-      this._waiters.push(() => {
+      const done = () => {
         clearTimeout(t);
+        this.slices.now = false;
         res();
-      });
+      };
+      const t = setTimeout(done, timeoutMs);
+      this._waiters.push(done);
+      this._settled();
     });
   }
 
-  _build(i, j) {
+  // The ground has changed: what is drawn from it is drawn again, if near.
+  _changed(t) {
+    if (Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 420) this.version++;
+  }
+
+  // Makes a tile (a job, see slices.js).
+  *_make(i, j) {
+    perf.count('tuiles', 1);
     const S = this.size, N = this.segs, sp = S / N;
     const x0 = i * S, z0 = j * S, cx = x0 + S / 2, cz = z0 + S / 2;
     const f = this.field;
@@ -909,18 +1004,21 @@ export class TerrainTiles {
     const ds = new Float32Array(W * W);
     const info = {};
     for (let b = 0; b < W; b++) {
+      if (b % 4 === 0) yield;
       for (let a = 0; a < W; a++) {
         const x = x0 + (a - 1) * sp, z = z0 + (b - 1) * sp;
         hs[b * W + a] = f.height(x, z, info);
         ds[b * W + a] = info.d;
       }
     }
-    digWater(f, hs, ds, x0 - sp, z0 - sp, W, sp);
+    yield;
+    yield* digWater(f, hs, ds, x0 - sp, z0 - sp, W, sp);
+    yield;
     // the squares crossed by the bed of a stream are cut finer
-    const beds = this.torrents ? this.torrents.tile(x0, z0, N, sp, hs, W) : null;
+    const beds = this.torrents ? yield* this.torrents.tile(x0, z0, N, sp, hs, W) : null;
     // and those along the road, for the hummocks of the ground
     const skip = beds ? beds.skip : new Uint8Array(N * N), fine = beds ? beds.squares.slice() : [];
-    const bumps = this.bumpCuts ? hummocks(f, i, j, x0, z0, N, sp, hs, ds, W, this.bumpCuts, skip) : null;
+    const bumps = this.bumpCuts ? yield* hummocks(f, i, j, x0, z0, N, sp, hs, ds, W, this.bumpCuts, skip) : null;
     if (bumps) {
       for (const q of bumps.squares) {
         fine.push(q);
@@ -932,7 +1030,9 @@ export class TerrainTiles {
       extra += (q.F + 1) * (q.F + 1);
       cuts += q.F * q.F;
     }
+    yield;
     const near = Math.min(...ds) < 12, sides = near ? shoulder(f, x0, z0, S) : null;
+    yield;
     if (sides) extra += sides.P.length / 6;
     // + a skirt hanging 25 m under the edges: no crack with the coarser
     // terrain around (which is a little lower)
@@ -940,6 +1040,7 @@ export class TerrainTiles {
     const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), col = new Float32Array(V * 3), uv = new Float32Array(V * 2), uv1 = new Float32Array(V * 2);
     let v = 0, dMin = Infinity;
     for (let b = 0; b <= N; b++) {
+      if (b % 8 === 0) yield;
       for (let a = 0; a <= N; a++) {
         const gi = (b + 1) * W + (a + 1);
         const x = x0 + a * sp, z = z0 + b * sp, h = hs[gi];
@@ -991,7 +1092,9 @@ export class TerrainTiles {
     }
     const bed = new Float32Array(V * 2);
     if (fine.length) {
+      let k = 0;
       for (const q of fine) {
+        if (++k % 24 === 0) yield;
         const F = q.F, M = F + 3, d = sp / F, base = v, at = q.b * (N + 1) + q.a;
         for (let m = 0; m <= F; m++) {
           for (let l = 0; l <= F; l++, v++) {
@@ -1036,6 +1139,7 @@ export class TerrainTiles {
       }
       for (const k of I) idx[o++] = base + k;
     }
+    yield;
     const nGround = o;
     for (let k = 0; k < ring.length; k++) {
       const p = ring[k], q = ring[(k + 1) % ring.length], ps = V0 + k, qs = V0 + ((k + 1) % ring.length);
@@ -1065,21 +1169,39 @@ export class TerrainTiles {
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
     if (dMin < 60) {
+      yield 'routes';
       tile.cover = new Cover(x0, z0, S, 512);
       tile.cover.route(f.route, ROAD_HALF);
+      yield;
       this._walks(tile);
+      yield 'tuile';
       if (!this.photos) mesh.material = tile.plain = groundMaterial({ cover: tile.cover.tex, key: 'near' });
     }
     if (this.photos) this.drapeQueue.push(tile);
     else {
-      this._buildings(tile, null, 0);
-      this._water(tile);
-      this._trees(tile, null, 0);
-      this._grass(tile, null, 0);
+      yield* this._things(tile, null, 0);
+      tile.whole = true;
     }
     this.group.add(group);
-    this.version++;
     this.tiles.set(this._key(i, j), tile);
+    this.nearMask.dirty = true;
+    this._changed(tile);
+  }
+
+  // What stands on a tile (its photo: P x P pixels, or none).
+  *_things(t, pixels, P) {
+    yield 'batiments';
+    yield* this._buildings(t, pixels, P);
+    yield 'eau';
+    yield* this._water(t);
+    yield 'arbres';
+    yield* this._trees(t, pixels, P);
+    yield 'herbe';
+    this._grass(t, pixels, P);
+    if (pixels) {
+      yield 'pierres';
+      yield* this._stones(t, pixels, P);
+    }
   }
 
   // Behind a pavement: bare soil and weeds, no lawn cut with a ruler.
@@ -1118,90 +1240,85 @@ export class TerrainTiles {
       this._drape(t)
         .catch((e) => console.warn('drape', e))
         .finally(() => {
+          t.whole = true;
           this.draping--;
           this._pump();
-          if (!this.draping && !this.drapeQueue.length && this.far.ready && (!this.mid || this.mid.ready)) this._waiters.splice(0).forEach((f) => f());
+          this._settled();
         });
     }
   }
 
   async _drape(t) {
-    const S = this.size;
-    const geo = this.photos;
+    const S = this.size, geo = this.photos;
     // 4 px per metre on the road (20 cm photos), 2 px beside it, 1 px further
     const C = t.dRoad < 60 ? this.photoRes : t.dRoad < 400 ? 512 : 256;
-    const cv = newCanvas(C, C);
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#6f7d52';
-    ctx.fillRect(0, 0, C, C);
+    // The forests, the roofs... are read on a 1 m grid (enough, and fast), in a
+    // picture of its own kept by the processor: reading the large one back from
+    // the graphics card would hold up the picture being drawn.
+    const P = Math.min(C, 256), read = newCanvas(P, P).getContext('2d', { willReadFrequently: true });
+    const ctx = P === C ? read : newCanvas(C, C).getContext('2d');
+    for (const [c, n] of [[ctx, C], [read, P]]) {
+      c.fillStyle = '#6f7d52';
+      c.fillRect(0, 0, n, n);
+    }
     t.ctl = new AbortController();
     // (the canvas spans half a texel more on each side: its edge texels are
     // centred on the tile's edges)
-    const hx = S / (2 * (C - 1));
-    let ok = false;
+    const hx = S / (2 * (C - 1)), signal = t.ctl.signal;
+    let ok = false, streets = null;
     try {
-      ok = await geo.drawPhotos(ctx, C, t.x0 - hx, t.z0 - hx, S + 2 * hx, 99, t.ctl.signal);
+      ok = await geo.drawPhotos(ctx, C, t.x0 - hx, t.z0 - hx, S + 2 * hx, 99, signal);
+      if (ok && read !== ctx) await geo.drawPhotos(read, P, t.x0 - hx, t.z0 - hx, S + 2 * hx, 17, signal);
+      if (ok && t.dRoad < 60 && isTown(geo, t.i, t.j)) streets = await streetsPhoto(geo, t, S, signal);
     } catch (e) {
       console.warn('drape', e);
     }
-    if (t.disposed) return;
-    if (!t.mesh.visible) {
-      t.mesh.visible = true;
-      this.nearMask.dirty = true;
-    }
+    if (!t.disposed) await this.slices.do(this._dress(t, ok ? ctx : null, read, streets, hx), 'photo', () => t.disposed);
+  }
+
+  // Lays its photo on a tile and builds what stands there (a job).
+  *_dress(t, ctx, read, streets, hx) {
+    const S = this.size, geo = this.photos;
     let pixels = null;
-    if (ok) {
-      perf.begin('photo');
+    if (ctx) {
+      const C = ctx.canvas.width, P = read.canvas.width;
       paintBanks(ctx, C, geo, t.x0 - hx, t.z0 - hx, S + 2 * hx);
-      perf.end('photo');
-      // the forests are read on a 1 m grid (enough, and fast)
-      perf.begin('lecturePhoto');
-      const P = Math.min(C, 256);
-      if (P === C) pixels = ctx.getImageData(0, 0, C, C).data;
-      else {
-        const small = newCanvas(P, P).getContext('2d', { willReadFrequently: true });
-        small.drawImage(cv, 0, 0, P, P);
-        pixels = small.getImageData(0, 0, P, P).data;
+      if (read !== ctx) paintBanks(read, P, geo, t.x0 - hx, t.z0 - hx, S + 2 * hx);
+      yield 'lecturePhoto';
+      pixels = read.getImageData(0, 0, P, P).data;
+      if (streets) {
+        yield 'rues';
+        yield* cleanStreets(ctx, C, geo, t, S, hx, streets, (x, z) => this.field.routeDistance(x, z));
       }
-      perf.end('lecturePhoto');
-      if (t.dRoad < 60 && isTown(geo, t.i, t.j)) {
-        await cleanStreets(ctx, C, geo, t, S, hx, t.ctl.signal, (x, z) => this.field.routeDistance(x, z));
-        if (t.disposed) return;
-      }
-      perf.begin('photo');
-      const tex = new THREE.CanvasTexture(cv);
+      yield 'routes';
+      t.roadTex = this.sideRoads ? yield* this.sideRoads.tileTexture(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256) : null;
+      yield 'photo';
+      const tex = new THREE.CanvasTexture(ctx.canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.channel = 1;
       tex.flipY = false;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.anisotropy = this.anisotropy;
-      t.roadTex = this.sideRoads ? this.sideRoads.tileTexture(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256) : null;
       const none = noRoadTexture();
       // (in a village: the town's pavements and kerbs, as on the route)
       const town = this.field.geo.nBuildings && (this.field.geo.buildingsIn(t.i, t.j) || []).length > 12;
       const roads = this.sideRoads ? { tex: t.roadTex ? t.roadTex.tex : none, uv: t.roadTex ? t.roadTex.uv : none, C: t.roadTex ? t.roadTex.C : 1, town, map: this.roadMap, glsl: this.sideGLSL } : null;
       t.photo = [groundMaterial({ map: tex, C, roads, cover: t.cover && t.cover.tex }), groundMaterial({ map: tex, C, roads, cover: t.cover && t.cover.tex, far: true })];
       t.mesh.material = t.photo[t.lod || 0];
-      t.draped = true;
-      perf.end('photo');
       perf.count('photosPosees', 1);
-      this._buildings(t, pixels, P);
-      this._water(t);
-      this._trees(t, pixels, P);
-      this._grass(t, pixels, P);
-      this._stones(t, pixels, P);
-      return;
+    }
+    if (!t.mesh.visible) {
+      t.mesh.visible = true;
+      this.nearMask.dirty = true;
     }
     t.draped = true;
-    this._buildings(t, null, 0);
-    this._water(t);
-    this._trees(t, null, 0);
-    this._grass(t, null, 0);
+    this._changed(t);
+    yield* this._things(t, pixels, pixels ? read.canvas.width : 0);
+    this._changed(t);
   }
 
   // Grass in 3D on the tiles along the road.
   _grass(t, pixels, P) {
-    this.version++;
     if (!this.grass || this.blades || t.dRoad > 30) return;
     const list = buildTileGrass(this.grass, this.field, t, pixels, P, { density: this.grassDensity, roadHalf: ROAD_HALF, shadows: this.shadows });
     if (!list.length) return;
@@ -1216,7 +1333,7 @@ export class TerrainTiles {
 
   // Stones along the road, half sunk in the ground, by small families: many
   // under the trees and on bare soil, few in the meadows, none in a village.
-  _stones(t, pixels, P) {
+  *_stones(t, pixels, P) {
     const f = this.field, geo = f.geo, route = f.route, S = this.size;
     if (!this.stones || !pixels || t.dRoad > 30 || isTown(geo, t.i, t.j)) return;
     const rnd = mulberry32((t.i * 73856093) ^ (t.j * 19349663) ^ 0x51f3), info = {}, list = [], near = ROAD_HALF + 1.7;
@@ -1248,7 +1365,7 @@ export class TerrainTiles {
       }
     }
     if (!list.length) return;
-    const g = boulderMesh(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z) + (t.lift ? t.lift(x, z) : 0) });
+    const g = yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z) + (t.lift ? t.lift(x, z) : 0) });
     g.position.x -= t.cx; // (in the tile)
     g.position.z -= t.cz;
     g.visible = Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 330;
@@ -1257,12 +1374,12 @@ export class TerrainTiles {
   }
 
   // Real buildings standing on this tile (roof colours from its photo).
-  _buildings(t, pixels, P) {
+  *_buildings(t, pixels, P) {
     if (!this.bmats) return;
     const list = this.field.geo.buildingsIn(t.i, t.j);
     if (!list || !list.length) return;
     try {
-      const { group, mask } = buildTileBuildings(list, this.field, this.bmats, { cx: t.cx, cz: t.cz, x0: t.x0, z0: t.z0, S: this.size, pixels, P, shadows: this.shadows && t.dRoad < 250 });
+      const { group, mask } = yield* buildTileBuildings(list, this.field, this.bmats, { cx: t.cx, cz: t.cz, x0: t.x0, z0: t.z0, S: this.size, pixels, P, shadows: this.shadows && t.dRoad < 250 });
       group.traverse((o) => o.layers.set(LAYER_TALL));
       t.group.add(group);
       t.bmask = mask;
@@ -1273,7 +1390,8 @@ export class TerrainTiles {
 
   // No trees nor grass in the rivers and lakes: their outlines (2 m wider)
   // join the buildings in the tile's mask.
-  _water(t) {
+  // (a job, like the others)
+  *_water(t) {
     const geo = this.field.geo;
     if (!geo || !geo.water || !geo.water.length) return;
     const S = this.size, x0 = t.x0, z0 = t.z0;
@@ -1289,27 +1407,18 @@ export class TerrainTiles {
       }
       t.beds = null;
     }
+    const xs = [];
     for (const w of geo.water) {
-      const p = w.pts, m = p.length / 2;
-      waterBox(w);
-      if (w.bb[2] < x0 - 2 || w.bb[0] > x0 + S + 2 || w.bb[3] < z0 - 2 || w.bb[1] > z0 + S + 2) continue;
+      const bb = waterBox(w);
+      if (bb[2] < x0 - 2 || bb[0] > x0 + S + 2 || bb[3] < z0 - 2 || bb[1] > z0 + S + 2) continue;
+      yield;
       const mask = t.bmask || (t.bmask = new Uint8Array(S * S));
-      const xs = [];
-      for (let r = Math.max(0, Math.floor(w.bb[1] - z0) - 2); r < Math.min(S, Math.ceil(w.bb[3] - z0) + 2); r++) {
-        xs.length = 0;
-        for (const dz of [-1.5, 0.5, 2.5]) {
-          const z = z0 + r + dz;
-          for (let k = 0; k < m; k++) {
-            const k2 = (k + 1) % m;
-            const az = p[k * 2 + 1], bz = p[k2 * 2 + 1];
-            if (az <= z !== bz <= z) xs.push(p[k * 2] + ((z - az) / (bz - az)) * (p[k2 * 2] - p[k * 2]));
-          }
-          if (xs.length % 2) xs.pop();
-          const part = xs.splice(0).sort((a, b) => a - b);
-          for (let q = 0; q + 1 < part.length; q += 2) {
-            const c0 = Math.max(0, Math.floor(part[q] - x0 - 2)), c1 = Math.min(S - 1, Math.ceil(part[q + 1] - x0 + 2));
-            for (let c = c0; c <= c1; c++) mask[r * S + c] = 1;
-          }
+      // (2 m of bank on each side: a line counts for the rows around it)
+      for (let k = Math.max(-2, Math.floor(bb[1] - z0) - 1); k <= Math.min(S + 1, Math.ceil(bb[3] - z0)); k++) {
+        crossings(w.pts, z0 + k + 0.5, xs);
+        for (let q = 0; q + 1 < xs.length; q += 2) {
+          const c0 = Math.max(0, Math.floor(xs[q] - x0 - 2)), c1 = Math.min(S - 1, Math.ceil(xs[q + 1] - x0 + 2));
+          if (c0 <= c1) for (const r of [k - 2, k, k + 2]) if (r >= 0 && r < S) mask.fill(1, r * S + c0, r * S + c1 + 1);
         }
       }
     }
@@ -1317,7 +1426,7 @@ export class TerrainTiles {
 
   // Trees: where the photo shows forest (crowns and their shadows), as
   // dense as a real forest next to the road; otherwise procedural.
-  _trees(t, pixels, C) {
+  *_trees(t, pixels, C) {
     if (this.treeDensity <= 0) return;
     const f = this.field;
     const { i, j, x0, z0, cx, cz, group } = t;
@@ -1338,6 +1447,7 @@ export class TerrainTiles {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const tint = new THREE.Color();
     for (let k = 0; k < cand; k++) {
+      if (k % 48 === 47) yield;
       let x = x0 + rnd() * S, z = z0 + rnd() * S;
       const r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd(), r5 = rnd(), r6 = rnd(), r7 = rnd();
       let pr = 0, pg = 0, pb = 0;
@@ -1397,8 +1507,10 @@ export class TerrainTiles {
       }
       tints[v].push(tint.clone());
     }
-    lists.forEach((list, v) => {
-      if (!list.length) return;
+    for (let v = 0; v < lists.length; v++) {
+      const list = lists[v];
+      if (!list.length) continue;
+      yield;
       const im = new THREE.InstancedMesh(this.trees.geos[v], this.trees.material, list.length);
       im.customDepthMaterial = this.trees.depth;
       list.forEach((mm, n) => {
@@ -1410,7 +1522,7 @@ export class TerrainTiles {
       im.castShadow = this.shadows && t.dRoad < 250;
       im.layers.set(LAYER_TALL);
       group.add(im);
-    });
+    }
     if (this.near) this.near.addTile(t, cx, cz, lists, tints);
     if (t.cover) t.cover.tex.needsUpdate = true;
   }
@@ -1441,6 +1553,7 @@ export class TerrainTiles {
   }
 
   dispose() {
+    this.slices.clear();
     for (const t of this.tiles.values()) this._dispose(t);
     this.tiles.clear();
     this.drapeQueue.length = 0;
@@ -1469,7 +1582,7 @@ export class TerrainTiles {
 // where the finer terrain is, and sits a little lower (`drop`) so the finer
 // one always wins where they overlap.
 class FarTerrain {
-  constructor(scene, field, detail, inner, anisotropy = 8, { extent = null, res = null, drop = 6, photoZ = null, recenter = 2500, tex = 2048, mask = null, cell = 250 } = {}) {
+  constructor(scene, field, detail, inner, anisotropy = 8, { extent = null, res = null, drop = 6, photoZ = null, recenter = 2500, tex = 2048, mask = null, cell = 250, slices = null } = {}) {
     this.scene = scene;
     this.anisotropy = anisotropy;
     this.field = field;
@@ -1481,8 +1594,11 @@ class FarTerrain {
     this.photoZ = photoZ;
     this.recenter = recenter;
     this.texSize = tex;
-    this.center = null;
+    this.center = null; // of what is shown…
+    this._asked = null; // …and of what is being made
     this.ready = true;
+    this.onReady = null;
+    this.slices = slices;
     this.uniforms = { uCenter: { value: new THREE.Vector2() }, uRadius: { value: inner } };
     // cut out where the finer terrain is: the built near tiles (mask), or a disc
     let fragHead = 'uniform vec2 uCenter;\nuniform float uRadius;\n';
@@ -1512,17 +1628,32 @@ class FarTerrain {
     this.mesh = null;
   }
 
-  update(x, z) {
+  // now: at once, not a little in each picture
+  update(x, z, now = false) {
     this.uniforms.uCenter.value.set(x, z);
-    if (this.center && Math.hypot(this.center[0] - x, this.center[1] - z) < this.recenter) return;
-    const step = Math.min(1000, this.recenter / 2);
-    const cx = Math.round(x / step) * step, cz = Math.round(z / step) * step;
-    this.center = [cx, cz];
+    const at = this._asked;
+    if (at && Math.hypot(at[0] - x, at[1] - z) < this.recenter) return;
+    const step = Math.min(1000, this.recenter / 2), cx = Math.round(x / step) * step, cz = Math.round(z / step) * step, gen = ++this._gen;
+    this._asked = [cx, cz];
+    this.ready = false;
+    const done = (g) =>
+      this._cover(gen, g, cx, cz).catch((e) => {
+        console.warn('horizon', e);
+        this.ready = true;
+        if (this.onReady) this.onReady();
+      });
+    if (now || !this.slices) done(atOnce(this._shape(cx, cz)));
+    else this.slices.do(this._shape(cx, cz), 'horizon', () => gen !== this._gen).then((g) => g && done(g));
+  }
+
+  // The shape of the ground around (cx, cz) (a job, see slices.js).
+  *_shape(cx, cz) {
     const N = this.res, E = this.extent, sp = E / N;
     const V = (N + 1) * (N + 1);
-    const pos = new Float32Array(V * 3), col = new Float32Array(V * 3), uv = new Float32Array(V * 2), uv1 = new Float32Array(V * 2);
+    const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), col = new Float32Array(V * 3), uv = new Float32Array(V * 2), uv1 = new Float32Array(V * 2);
     const hs = new Float32Array(V);
     for (let b = 0, v = 0; b <= N; b++) {
+      if (b % 4 === 0) yield;
       for (let a = 0; a <= N; a++, v++) {
         const wx = cx - E / 2 + a * sp, wz = cz - E / 2 + b * sp;
         hs[v] = this.field.height(wx, wz, null, true) - this.drop;
@@ -1534,15 +1665,20 @@ class FarTerrain {
         uv1[v * 2 + 1] = b / N;
       }
     }
-    digWater(this.field, hs, null, cx - E / 2, cz - E / 2, N + 1, sp, this.drop);
+    yield;
+    yield* digWater(this.field, hs, null, cx - E / 2, cz - E / 2, N + 1, sp, this.drop);
+    yield;
     for (let v = 0; v < V; v++) pos[v * 3 + 1] = hs[v];
     for (let b = 0, v = 0; b <= N; b++) {
+      if (b % 6 === 0) yield;
       for (let a = 0; a <= N; a++, v++) {
-        const hl = hs[b * (N + 1) + Math.max(0, a - 1)], hr = hs[b * (N + 1) + Math.min(N, a + 1)];
-        const hu = hs[Math.max(0, b - 1) * (N + 1) + a], hd = hs[Math.min(N, b + 1) * (N + 1) + a];
-        const nx = hl - hr, ny = 4 * sp, nz = hu - hd;
-        const ny1 = ny / Math.hypot(nx, ny, nz);
-        terrainColor(this.field, cx - E / 2 + a * sp, cz - E / 2 + b * sp, hs[v], ny1, 1e4, tmpC);
+        const a0 = Math.max(0, a - 1), a1 = Math.min(N, a + 1), b0 = Math.max(0, b - 1), b1 = Math.min(N, b + 1);
+        const nx = (hs[b * (N + 1) + a0] - hs[b * (N + 1) + a1]) / (a1 - a0), nz = (hs[b0 * (N + 1) + a] - hs[b1 * (N + 1) + a]) / (b1 - b0), l = Math.hypot(nx, sp, nz);
+        nor[v * 3] = nx / l;
+        nor[v * 3 + 1] = sp / l;
+        nor[v * 3 + 2] = nz / l;
+        // (its colour: as if the slopes were half as steep, so far away)
+        terrainColor(this.field, cx - E / 2 + a * sp, cz - E / 2 + b * sp, hs[v], (2 * sp) / Math.hypot(nx, 2 * sp, nz), 1e4, tmpC);
         tmpC.toArray(col, v * 3);
       }
     }
@@ -1555,56 +1691,62 @@ class FarTerrain {
         idx[o++] = p + 1; idx[o++] = p + N + 1; idx[o++] = p + N + 2;
       }
     }
+    yield;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeVertexNormals();
     g.computeBoundingSphere();
-    if (this.mesh) {
-      this.mesh.geometry.dispose();
-      this.mesh.geometry = g;
-      this.mesh.material = this.material;
-    } else {
-      this.mesh = new THREE.Mesh(g, this.material);
-      this.scene.add(this.mesh);
-    }
-    this.mesh.position.set(cx, 0, cz);
-    if (this.field.hasImagery) this._drape(cx, cz);
+    return g;
   }
 
-  // coarse photos over the whole horizon (one texture)
-  async _drape(cx, cz) {
-    const gen = ++this._gen;
-    this.ready = false;
-    const E = this.extent, C = this.texSize;
-    const cv = newCanvas(C, C);
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#6f7d52';
-    ctx.fillRect(0, 0, C, C);
-    const geo = this.field.geo;
-    const coarseZ = this.photoZ || (geo.photo.length ? geo.photo[0].z : 0);
-    try {
-      await geo.drawPhotos(ctx, C, cx - E / 2, cz - E / 2, E, coarseZ);
-    } catch (e) {
-      console.warn('horizon photos', e);
+  // Coarse photos over the whole of it (one texture), then the new ground takes
+  // the place of the old one: never a moment without its photo.
+  async _cover(gen, g, cx, cz) {
+    const show = (material) => {
+      if (this.mesh) {
+        if (this.mesh.geometry !== g) this.mesh.geometry.dispose();
+        this.mesh.geometry = g;
+        this.mesh.material = material;
+      } else {
+        this.mesh = new THREE.Mesh(g, material);
+        this.scene.add(this.mesh);
+      }
+      this.mesh.position.set(cx, 0, cz);
+      this.center = [cx, cz];
+    };
+    if (!this.mesh) show(this.material); // (the first one: something at once)
+    let tex = null;
+    if (this.field.hasImagery) {
+      const E = this.extent, C = this.texSize, geo = this.field.geo;
+      const cv = newCanvas(C, C), ctx = cv.getContext('2d');
+      ctx.fillStyle = '#6f7d52';
+      ctx.fillRect(0, 0, C, C);
+      const coarseZ = this.photoZ || (geo.photo.length ? geo.photo[0].z : 0);
+      try {
+        await geo.drawPhotos(ctx, C, cx - E / 2, cz - E / 2, E, coarseZ);
+      } catch (e) {
+        console.warn('horizon photos', e);
+      }
+      if (gen !== this._gen) return;
+      tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.channel = 1;
+      tex.flipY = false;
+      tex.anisotropy = this.anisotropy;
     }
-    if (gen !== this._gen || !this.mesh) return;
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.channel = 1;
-    tex.flipY = false;
-    tex.anisotropy = this.anisotropy;
     const old = this.photoMat;
-    this.photoMat = groundMaterial({ map: tex, far: true, extra: this.discard });
-    this.mesh.material = this.photoMat;
+    this.photoMat = tex && groundMaterial({ map: tex, far: true, extra: this.discard });
+    if (this.mesh.geometry !== g || tex) show(this.photoMat || this.material);
     if (old) {
       old.map && old.map.dispose();
       old.dispose();
     }
     this.ready = true;
+    if (this.onReady) this.onReady();
   }
 
   dispose() {

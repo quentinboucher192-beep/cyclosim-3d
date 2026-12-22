@@ -14,7 +14,9 @@ import { NARROW, waterBox, insideOf, lakeLevel, riverShape, riverWidth } from '.
 import { mulberry32 } from './noise.js';
 import { dress, piecesOf } from './torrents.js';
 import { torrentMaterials } from './torrentmats.js';
-import { boulderMesh, disposeBoulders } from './boulders.js';
+import { boulderJob, disposeBoulders } from './boulders.js';
+import { atOnce } from './slices.js';
+import { patch } from './warmup.js';
 
 // ---------------------------------------------------------------- waves ---
 const WAVE_N = 256;
@@ -539,8 +541,10 @@ const NEAR_STREAM = 800, NEAR_FALL = 1700, NEAR_STONES = 260; // the same for a 
 export class Water {
   // mirror: 0 (the sky and a line of hills), 1 (the relief), 2 (and the
   // trees and houses)
-  constructor(scene, field, list, sunDir, { mirror = 0, anisotropy = 8, torrents = null, shadows = false } = {}) {
+  constructor(scene, field, list, sunDir, { mirror = 0, anisotropy = 8, torrents = null, shadows = false, slices = null } = {}) {
     this.scene = scene;
+    this.slices = slices; // (the long work, a little in each picture)
+    this.making = null; // what is being built
     this.field = field;
     this.torrents = torrents;
     this.shadows = shadows;
@@ -579,10 +583,11 @@ export class Water {
     this._m = new THREE.Matrix4();
   }
 
-  // The surface of a river or a lake.
-  _geometry(w) {
+  // The surface of a river or a lake (a job, see slices.js).
+  *_geometry(w) {
     const field = this.field, lake = w.kind === 'l';
-    if (!lake) riverShape(field, w);
+    if (!lake) yield* riverShape(field, w);
+    yield;
     const p = w.pts, m = p.length / 2, contour = [];
     for (let k = 0; k < m; k++) contour.push(new THREE.Vector2(p[k * 2], p[k * 2 + 1]));
     let tris;
@@ -592,6 +597,7 @@ export class Water {
       return null;
     }
     if (!tris.length) return null;
+    yield;
     const pos = [], idx = [], g = new THREE.BufferGeometry();
     if (lake) {
       // a lake lies flat; its ground is dug to that level (waterways.js)
@@ -616,45 +622,62 @@ export class Water {
     return g;
   }
 
-  // Builds what comes near (the nearest first, one per frame; all of it at
-  // once when `sync`) and drops what is far behind.
+  // Builds what comes near (the nearest first, one after the other; all of it
+  // at once when `sync`) and drops what is far behind.
   _load(x, z, sync) {
+    if (this.making) {
+      if (!sync) return;
+      this.slices.run(Infinity); // (what was begun)
+    }
     let best = null, bd = Infinity;
     for (const o of this.todo) {
       const b = o.box, d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]));
       const max = o.lake ? NEAR_LAKE : NEAR_RIVER;
       if (!o.done && d < max) {
-        if (sync) this._build(o);
+        if (sync) atOnce(this._build(o));
         else if (d < bd) {
           bd = d;
           best = o;
         }
       } else if (o.mesh && d > max + 1500) this._drop(o);
     }
-    if (best) this._build(best);
+    if (best) return this._later(best, this._build(best));
     // the torrents, piece by piece
     let next = null, nd = Infinity;
     for (const o of this.pieces) {
+      if (o.failed) continue;
       const b = o.box, d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]));
       const max = o.fall ? NEAR_FALL : NEAR_STREAM;
       if (o.group) {
         if (o.stones) o.stones.visible = d < NEAR_STONES;
         if (d > max + 400) this._dropPiece(o);
       } else if (d < max) {
-        if (sync) this._buildPiece(o);
+        if (sync) atOnce(this._buildPiece(o));
         else if (d < nd) {
           nd = d;
           next = o;
         }
       }
     }
-    if (next) this._buildPiece(next);
+    if (next) this._later(next, this._buildPiece(next));
   }
 
-  // One piece of a torrent: the water, the falls, their mist, the boulders.
-  _buildPiece(o) {
+  _later(o, job) {
+    if (!this.slices) return void atOnce(job);
+    this.making = o;
+    const end = () => (this.making = null);
+    this.slices.do(job, 'eau').then(end, (e) => {
+      console.warn('water', e);
+      o.done = o.failed = true;
+      end();
+    });
+  }
+
+  // One piece of a torrent: the water, the falls, their mist, the boulders (a
+  // job, see slices.js).
+  *_buildPiece(o) {
     if (!this.torrentMats) this.torrentMats = torrentMaterials(this.uniforms, { relief: this.shadows });
-    const M = this.torrentMats, d = dress(this.torrents, o.r, o.k), g = (o.group = new THREE.Group());
+    const M = this.torrentMats, d = yield* dress(this.torrents, o.r, o.k), g = new THREE.Group();
     const add = (m, order) => {
       m.renderOrder = order; // (the falls over the water, the mist over all)
       g.add(m);
@@ -667,10 +690,10 @@ export class Water {
       const wet = new Map(d.stones.map((b) => [b.x, b.water]));
       const xs = d.stones.map((b) => b.x), zs = d.stones.map((b) => b.z);
       const ground = this.torrents.heights(Math.min(...xs) - 1, Math.min(...zs) - 1, Math.max(...xs) + 1, Math.max(...zs) + 1);
-      o.stones = boulderMesh(d.stones, { shadows: this.shadows, wet: (x) => wet.get(x), ground });
+      o.stones = yield* boulderJob(d.stones, { shadows: this.shadows, wet: (x) => wet.get(x), ground });
       g.add(o.stones);
     }
-    this.scene.add(g);
+    this.scene.add((o.group = g));
   }
 
   _dropPiece(o) {
@@ -680,13 +703,16 @@ export class Water {
     o.group = o.stones = null;
   }
 
-  _build(o) {
+  *_build(o) {
     o.done = true;
     if (o.narrow) {
-      for (const r of this.torrents.add(o.w)) this.pieces.push(...piecesOf(r));
+      for (const r of yield* this.torrents.add(o.w)) {
+        yield;
+        this.pieces.push(...piecesOf(r));
+      }
       return;
     }
-    const g = this._geometry(o.w);
+    const g = yield* this._geometry(o.w);
     if (!g) return;
     o.mesh = new THREE.Mesh(g, o.lake ? this.lakeMat : this.riverMat);
     this.scene.add(o.mesh);
@@ -713,6 +739,19 @@ export class Water {
     this.uniforms.uTime.value = time;
     this.uniforms.uSunK.value = sunK;
     this.shore.update(x, z);
+  }
+
+  // An object of each of its materials (see warmup.js).
+  samples() {
+    const out = [];
+    if (this.todo.some((o) => !o.lake && !o.narrow)) out.push(patch(this.riverMat));
+    if (this.todo.some((o) => o.lake)) out.push(patch(this.lakeMat));
+    if (this.todo.some((o) => o.narrow)) {
+      if (!this.torrentMats) this.torrentMats = torrentMaterials(this.uniforms, { relief: this.shadows });
+      const M = this.torrentMats;
+      out.push(patch(M.strip), patch(M.veil), M.mistMesh([{ x: 0, y: 0, z: 0, h: 1, w: 1, nx: 0, nz: 1 }]));
+    }
+    return out;
   }
 
   // Before the scene is drawn: what the nearest lake in view mirrors.

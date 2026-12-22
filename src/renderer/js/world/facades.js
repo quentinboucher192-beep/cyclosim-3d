@@ -23,7 +23,7 @@ export const STYLES = ['house', 'chalet', 'block', 'shed', 'church', 'shop', 'ab
 export const U_M = [6.4, 6.4, 6.4, 8, 6, 9.6, 6.4];
 export const V_M = [6, 9, 12, 6, 12, 3.6, 12];
 export const BAY = [3.2, 3.2, 3.2, 8 / 3, 6, 3.2, 3.2];
-const FLOOR = [3, 3, 3, 6, 12, 3.6, 3];
+export const FLOOR = [3, 3, 3, 6, 12, 3.6, 3];
 export const VARIANTS = [4, 2, 3, 1, 1, 3, 2];
 // per style: [flaking render, plinth, render up to (m), wear]
 const OPTS = [
@@ -41,6 +41,7 @@ const BASES = [['#ece6da', '#efe7d6', '#e8e2d6', '#ebe3d3'], ['#ddd6c8'], ['#e2d
 
 // 1024 x 1024 colour (6 mm a texel on a house), the data at 512
 const W = 1024, H = 1024, WI = 512;
+const WINS = 36; // windows of all the layouts of a style, at most
 const SHUTTER_GREY = '#8c8c8c'; // shutters are painted grey, tinted per building
 
 function ctx2d() {
@@ -79,6 +80,7 @@ class Sheet {
     this.mask = ctx2d();
     this.parts = []; // what goes with the windows
     this.shut = []; // the shutters
+    this.wins = []; // sizes of the windows (of the panes of the shops)
   }
   X(m) {
     return m * this.pxU;
@@ -134,9 +136,11 @@ class Sheet {
 //   each), 'two', 'one', 'alu'; shutters: null, 'louvre', 'planks';
 //   surround: null, 'stone', 'band'; sill; box: a roller shutter box;
 //   rail: a wrought-iron guard rail in front (french windows upstairs);
+//   balcony: opens on a balcony where the wall has some (fronts.js), and
+//   then without a rail;
 //   with: rectangles drawn around it that go with it (a balcony)
 function windowAt(s, cx, y0, w, h, o = {}) {
-  const { frame = '#efece4', fw = 0.07, mull = 'fr', shutters = null, surround = null, sill = true, box = false, rail = false, with: more = [] } = o;
+  const { frame = '#efece4', fw = 0.07, mull = 'fr', shutters = null, surround = null, sill = true, box = false, rail = false, balcony = false, with: more = [] } = o;
   const g = s.g, rnd = s.rnd;
   const ox0 = cx - w / 2 - fw, ox1 = cx + w / 2 + fw, oy0 = y0 - fw;
   const oy1 = y0 + h + fw + (box ? 0.22 : 0);
@@ -202,33 +206,13 @@ function windowAt(s, cx, y0, w, h, o = {}) {
     s.rect(g, frame, ...b);
     s.rect(s.glass, '#000', ...b);
   }
-  // depth: the lintel's shadow across the top of the opening, the reveal
-  // on one side
-  s.vgrad(g, ox0, oy1 - 0.16 - (box ? 0.22 : 0), ox1, oy1 - (box ? 0.22 : 0), 'rgba(0,0,0,0.5)', 'rgba(0,0,0,0)');
-  const rv = g.createLinearGradient(s.X(ox0), 0, s.X(ox0 + 0.1), 0);
-  rv.addColorStop(0, 'rgba(0,0,0,0.3)');
-  rv.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = rv;
-  g.fillRect(...s.R(ox0, oy0, ox0 + 0.1, oy1));
-  // inner edge of the frame against the glass
-  s.rect(g, 'rgba(0,0,0,0.25)', cx - w / 2, y0 + h - 0.015, cx + w / 2, y0 + h);
-  // ---- guard rail
-  if (rail) {
-    const ry = y0 + 0.95;
-    s.rect(g, '#2a2b2c', ox0, ry - 0.04, ox1, ry);
-    s.rect(g, '#2a2b2c', ox0, y0 + 0.08, ox1, y0 + 0.12);
-    for (let x = ox0 + 0.06; x < ox1 - 0.03; x += 0.11) s.rect(g, '#2a2b2c', x, y0 + 0.08, x + 0.018, ry);
-    s.rect(s.glass, '#000', ox0, y0 + 0.08, ox1, ry);
-  }
-  // ---- sill, its shadow, and the dirt it lets run down the wall
+  // (how deep it lies, what stands out of the wall and the shadows: the
+  // shader finds them, from the sizes given below; the guard rail too)
+  // ---- sill, and the dirt it lets run down the wall
   if (sill) {
     const sy = oy0 - 0.07;
-    s.vgrad(g, ox0 - 0.07, sy - 0.1, ox1 + 0.07, sy, 'rgba(0,0,0,0.35)', 'rgba(0,0,0,0)');
-    s.rect(g, '#e4dfd4', ox0 - 0.07, sy, ox1 + 0.07, oy0);
-    s.rect(g, 'rgba(255,255,255,0.45)', ox0 - 0.07, oy0 - 0.015, ox1 + 0.07, oy0);
-    // (its shadow is part of the window: it goes with it where the window
-    // is left out)
-    bot = sy - 0.1;
+    s.rect(g, '#d9d3c7', ox0 - 0.07, sy, ox1 + 0.07, oy0);
+    bot = sy;
     parts.push([ox0 - 0.07, bot, ox1 + 0.07, oy0]);
     left = Math.min(left, ox0 - 0.07);
     right = Math.max(right, ox1 + 0.07);
@@ -241,11 +225,11 @@ function windowAt(s, cx, y0, w, h, o = {}) {
     s.vgrad(s.mask, ox0 - 0.05, bot - 0.35, ox1 + 0.05, bot, 'rgba(255,255,255,0.22)', 'rgba(255,255,255,0)');
   }
   // ---- shutters, folded back against the wall
+  const gap = ox0 - left + 0.02;
   if (shutters) {
     const pw = w / 2 + fw, py0 = oy0 - 0.02, py1 = y0 + h + fw + 0.02;
     for (const side of [-1, 1]) {
       const x0 = side < 0 ? left - pw - 0.02 : right + 0.02, x1 = x0 + pw;
-      s.rect(g, 'rgba(0,0,0,0.25)', x0 + (side < 0 ? -0.03 : 0.03), py0 - 0.03, x1 + (side < 0 ? -0.03 : 0.03), py1 - 0.03);
       s.rect(g, SHUTTER_GREY, x0, py0, x1, py1);
       if (shutters === 'louvre') {
         s.rect(g, 'rgba(255,255,255,0.12)', x0, py0, x0 + 0.06, py1);
@@ -270,11 +254,11 @@ function windowAt(s, cx, y0, w, h, o = {}) {
         g.stroke();
       }
       s.shut.push([x0, py0, x1, py1]);
-      parts.push([x0 - (side < 0 ? 0.03 : 0), py0 - 0.03, x1 + (side < 0 ? 0 : 0.03), py1]);
+      parts.push([x0, py0, x1, py1]);
     }
-    left = Math.min(left, left - pw - 0.05);
-    right = Math.max(right, right + pw + 0.05);
-    bot = Math.min(bot, py0 - 0.03);
+    left = Math.min(left, left - pw - 0.02);
+    right = Math.max(right, right + pw + 0.02);
+    bot = Math.min(bot, py0);
     top = Math.max(top, py1);
   }
   for (const q of more) {
@@ -290,6 +274,11 @@ function windowAt(s, cx, y0, w, h, o = {}) {
   s.rect(s.asm, s.grey(hs ? 255 : 128), ox0, oy0, ox1, oy1);
   s.vgrad(s.top, left, bot, right, top, s.grey(0), s.grey(Math.min(255, Math.round((top - bot) * 50))));
   s.parts.push(...parts);
+  // ---- its sizes: the opening; gap to the shutters (0: none), width of the
+  // surround, top of the whole above the opening, 1 sill + 2 rail + 4 stone
+  // + 8 something painted around it + 16 opens on a balcony
+  const open = [ox0, oy0, ox1, oy1 - (box ? 0.22 : 0)];
+  s.wins.push({ cx, y: (y0 + h / 2), open, more: [shutters ? gap : 0, surround === 'stone' ? 0.18 : surround === 'band' ? 0.13 : 0, top - open[3], (sill ? 1 : 0) + (rail ? 2 : 0) + (surround === 'stone' ? 4 : 0) + (box || more.length ? 8 : 0) + (balcony ? 16 : 0)] });
 }
 
 // ------------------------------------------------------------- layouts ---
@@ -331,17 +320,11 @@ function paint(si, v) {
         if (x + len > 6.4) s.rect(g, 'rgba(40,24,10,0.25)', x - 6.4, y + 0.05, x + len - 6.4, y + 0.057);
       }
     }
-    // balcony with balusters on the first floor
-    const by = 3.9;
-    s.rect(g, '#4a321e', 0, by - 0.08, 6.4, by);
-    s.rect(g, '#4a321e', 0, 3.0, 6.4, 3.12);
-    const st = 6.4 / Math.round(6.4 / 0.16);
-    for (let x = 0.02; x < 6.4; x += st) s.rect(g, '#5a3c22', x, 3.12, x + 0.08, by - 0.08);
     for (let fl = 0; fl < 3; fl++) {
       for (let b = 0; b < 2; b++) {
         const cx = (b + 0.5) * 3.2;
         if (fl === 1 && b === 0) {
-          windowAt(s, cx, 3.15, 0.95, 2.05, { frame: '#3f2a18', mull: 'two', sill: false });
+          windowAt(s, cx, 3.2, 0.95, 2.05, { frame: '#3f2a18', mull: 'two', sill: false, rail: true, balcony: true });
           continue;
         }
         const wood = fl > 0;
@@ -358,17 +341,10 @@ function paint(si, v) {
       for (let b = 0; b < 2; b++) {
         const cx = (b + 0.5) * 3.2;
         if (v === 0) {
-          const balcony = fl > 0 && b === 0;
-          windowAt(s, cx, f0 + 0.9, 1.5, 1.4, { mull: 'alu', box: true, frame: '#d9d7d0', fw: 0.05, with: balcony ? [[cx - 1.0, f0 - 0.15, cx + 1.0, f0 + 1.1]] : [] });
-          if (balcony) {
-            // a small balcony: slab and railing
-            s.rect(g, '#cfcac0', cx - 1.0, f0 + 0.05, cx + 1.0, f0 + 0.2);
-            s.rect(g, 'rgba(0,0,0,0.3)', cx - 1.0, f0 - 0.15, cx + 1.0, f0 + 0.05);
-            s.rect(g, '#3c4046', cx - 1.0, f0 + 1.05, cx + 1.0, f0 + 1.1);
-            for (let x = cx - 0.98; x < cx + 1.0; x += 0.12) s.rect(g, '#3c4046', x, f0 + 0.2, x + 0.02, f0 + 1.05);
-          }
+          if (fl > 0 && b === 0) windowAt(s, cx, f0 + 0.2, 1.5, 2.1, { mull: 'alu', box: true, frame: '#d9d7d0', fw: 0.05, sill: false, rail: true, balcony: true });
+          else windowAt(s, cx, f0 + 0.9, 1.5, 1.4, { mull: 'alu', box: true, frame: '#d9d7d0', fw: 0.05 });
         } else if (v === 1) {
-          windowAt(s, cx, f0 + (fl === 0 ? 0.9 : 0.2), 1.0, fl === 0 ? 1.5 : 2.2, { mull: 'fr', shutters: 'louvre', surround: 'stone', rail: fl > 0, sill: fl === 0, frame: '#f2efe8' });
+          windowAt(s, cx, f0 + (fl === 0 ? 0.9 : 0.2), 1.0, fl === 0 ? 1.5 : 2.2, { mull: 'fr', shutters: 'louvre', surround: 'stone', rail: fl > 0, balcony: fl === 2, sill: fl === 0, frame: '#f2efe8' });
         } else {
           windowAt(s, cx, f0 + 0.95, 1.3, 1.4, { mull: 'two', shutters: 'louvre', surround: 'band', frame: '#efece4' });
         }
@@ -379,26 +355,8 @@ function paint(si, v) {
     for (let fl = 0; fl < 4; fl++) {
       const f0 = fl * 3;
       const fwx = v === 0 ? 1.6 : 4.8, wx = v === 0 ? 4.8 : 1.6;
-      windowAt(s, fwx, f0 + 0.15, 1.1, 2.1, { frame: '#e4e1da', mull: 'fr', shutters: 'louvre', sill: false });
-      windowAt(s, wx, f0 + 0.95, 1.3, 1.35, { frame: '#e4e1da', mull: 'two', shutters: 'louvre', sill: false });
-      // the balcony slab casts a shadow on the wall below
-      const sl = f0 + 0.15;
-      s.vgrad(g, 0, sl - 0.5, 6.4, sl, 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0)');
-      if (sl - 0.5 < 0) s.vgrad(g, 0, sl - 0.5 + 12, 6.4, sl + 12, 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0)');
-      // wooden railing: top rail and boards, the full width
-      const top = sl + 1.0;
-      const st = 6.4 / Math.round(6.4 / 0.15);
-      for (let x = (st - 0.11) / 2; x < 6.4 - 0.01; x += st) {
-        const l = 70 + rnd() * 26;
-        s.rect(g, `rgb(${l},${Math.round(l * 0.68)},${Math.round(l * 0.4)})`, x, sl, x + 0.11, top);
-        s.rect(g, 'rgba(20,10,4,0.35)', x + 0.1, sl, x + 0.11, top);
-      }
-      s.rect(g, '#4c321c', 0, top, 6.4, top + 0.09);
-      s.rect(g, '#d8d2c6', 0, sl - 0.16, 6.4, sl);
-      s.rect(g, 'rgba(0,0,0,0.25)', 0, sl - 0.18, 6.4, sl - 0.16);
-      // the railing is in front of the windows: not glass
-      s.rect(s.glass, '#000', 0, sl, 6.4, top + 0.09);
-      s.rect(s.asm, '#000', 0, sl - 0.18, 6.4, sl);
+      windowAt(s, fwx, f0 + 0.2, 1.1, 2.1, { frame: '#e4e1da', mull: 'fr', shutters: 'louvre', sill: false, rail: fl > 0, balcony: fl > 0 });
+      windowAt(s, wx, f0 + 0.95, 1.3, 1.35, { frame: '#e4e1da', mull: 'two', shutters: 'louvre' });
     }
   } else if (style === 'shed') {
     s.render('#b9bcbc', 14, 2000);
@@ -422,10 +380,8 @@ function paint(si, v) {
       s.rect(g, wood, x0 - 0.04, 0.02, x1 + 0.04, 3.32);
       s.rect(s.asm, s.grey(64), x0 - 0.06, 0, x1 + 0.06, 3.34);
       // the cornice, its shadow; the panels of the base
-      s.rect(g, 'rgba(255,255,255,0.16)', x0 - 0.04, 3.26, x1 + 0.04, 3.32);
-      s.rect(g, 'rgba(0,0,0,0.3)', x0 - 0.04, 3.22, x1 + 0.04, 3.26);
       s.rect(g, 'rgba(255,255,255,0.12)', x0 - 0.04, 2.74, x1 + 0.04, 2.77);
-      s.rect(g, 'rgba(0,0,0,0.35)', x0 - 0.04, 2.69, x1 + 0.04, 2.74);
+      s.rect(g, 'rgba(0,0,0,0.25)', x0 - 0.04, 2.72, x1 + 0.04, 2.74);
       const panel = (a, b, c, d) => {
         s.rect(g, 'rgba(0,0,0,0.3)', a, b, c, d);
         s.rect(g, 'rgba(255,255,255,0.13)', a + 0.02, b, c, d - 0.02);
@@ -450,6 +406,7 @@ function paint(si, v) {
       m.restore();
       // the panes: the shader shows the room behind them and the street in them
       const pane = (a, b, c, d) => {
+        s.wins.push({ cx: (x0 + x1) / 2, y: 1, open: [a - 0.02, b - 0.02, c + 0.02, d + 0.02], more: [0, 0, 0, 0] });
         s.rect(g, 'rgba(0,0,0,0.45)', a - 0.02, b - 0.02, c + 0.02, d + 0.02);
         s.rect(g, '#808080', a, b, c, d);
         s.rect(s.glass, '#fff', a, b, c, d);
@@ -522,6 +479,7 @@ function paint(si, v) {
     arch(s.glass, '#fff', 0);
     s.vgrad(s.gv, 2, 3.5, 4, 9.2, '#fff', '#000');
     s.vgrad(s.top, 2, 3.3, 4, 9.25, s.grey(0), s.grey(255));
+    s.wins.push({ cx: 3, y: 5, open: [3 - 0.58, 3.5 - 0.03, 3 + 0.58, 8.5], more: [0, 0, 0.78, 0] });
   }
   return s.finish();
 }
@@ -531,10 +489,25 @@ function arrays() {
   const out = [], houses = [];
   for (let si = 0; si < STYLES.length; si++) {
     const n = VARIANTS[si];
+    // the sizes of the windows, in the order the shader looks for them:
+    // layout, floor, bay (shops: layout, bay, pane)
+    const NB = Math.round(U_M[si] / BAY[si]), NF = Math.max(1, Math.round(V_M[si] / FLOOR[si])), PER = si === 5 ? 4 : NF;
+    const win = [], more = [];
+    for (let k = 0; k < WINS; k++) {
+      win.push(new THREE.Vector4(1, 1, 0, 0));
+      more.push(new THREE.Vector4());
+    }
     const col = new Uint8Array(W * H * 4 * n), inf = new Uint8Array(WI * WI * 4 * n);
     for (let v = 0; v < n; v++) {
       const s = paint(si, v);
       if (si === 0) houses.push(s);
+      const seen = {};
+      for (const w of s.wins) {
+        const b = Math.min(NB - 1, Math.floor(w.cx / BAY[si])), f = Math.min(NF - 1, Math.floor(w.y / FLOOR[si]));
+        const k = si === 5 ? (v * NB + b) * PER + (seen[b] = (seen[b] ?? -1) + 1) : (v * NF + f) * NB + b;
+        win[k].set(...w.open);
+        more[k].set(...w.more);
+      }
       const get = (g) => g.getImageData(0, 0, W, H).data;
       // the data at half the size
       const half = (g) => {
@@ -583,7 +556,7 @@ function arrays() {
       tex.needsUpdate = true;
       return tex;
     };
-    out.push({ colour: mk(col, true, W), info: mk(inf, false, WI) });
+    out.push({ colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF });
   }
   out.row = streetRow(houses);
   return out;
@@ -692,6 +665,13 @@ float fcNoise(vec2 p) {
   return mix(mix(fcHash(i), fcHash(i + vec2(1.0, 0.0)), f.x), mix(fcHash(i + vec2(0.0, 1.0)), fcHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 vec3 fcLin(vec3 c) { return pow(c, vec3(2.2)); }
+// (windowHash() below: the same number for the same window)
+float fcWh(ivec2 c, int key, int b) {
+  uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + uint(key) * 1103515245u + uint(b) * 2246822519u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  h = (h ^ (h >> 15)) * 2654435761u;
+  return float((h ^ (h >> 16)) & 65535u) / 65536.0;
+}
 float fcSH = 0.0; // relief of the last stone drawn (m)
 // a photo material at metric coordinates p (size m): colour / mean, and
 // its tangent-space normal; two offsets joined by a slow noise hide the
@@ -746,6 +726,182 @@ vec3 fcShutter(float k) {
 }
 `;
 
+// The depth of a front: every window has its place in the thickness of the
+// wall, its sill, its shutters and its stones stand out of it. No picture
+// can show that: for each point of the wall the ray of the eye goes on until
+// it meets something, and from there another one goes to the sun. Four rays
+// a pixel, so that the edges are clean.
+const FACADE_DEPTH = `
+#define FC_PART_WALL 0.0
+#define FC_PART_PANE 1.0
+#define FC_PART_SHUT 2.0
+#define FC_PART_OUT 3.0
+#define FC_PART_SIDE 4.0
+uniform vec4 uWin[${WINS}]; // the opening: from, to (along, up)
+uniform vec4 uWinB[${WINS}]; // gap to the shutters, width of the surround, top above the opening, flags
+vec4 tO = vec4(0.0), tM = vec4(0.0);
+float tRec = 0.0, tHs = 0.0, tFade = 1.0;
+bool tAny = false;
+#ifdef FC_SHOP
+int tK = 0;
+vec4 tF = vec4(0.0), tC = vec4(0.0);
+#endif
+// a block standing out of the wall by h over the rectangle r
+void fcBlock(vec2 p, vec2 k, vec4 r, float h, float part, inout vec4 H, inout float best) {
+  vec2 a = p - k * h, t1 = (r.xy - a) / k, t2 = (r.zw - a) / k, lo = min(t1, t2), hi = max(t1, t2);
+  float en = max(max(lo.x, lo.y), 0.0), ex = min(min(hi.x, hi.y), h);
+  if (en <= ex && en - h < best) {
+    best = en - h;
+    H = vec4(clamp(a + k * en, r.xy + 0.012, r.zw - 0.012), best, part + (en <= 0.0 ? 0.0 : lo.x > lo.y ? 8.0 : 16.0));
+  }
+}
+bool fcHid(vec2 w, vec2 s, vec4 r, float h) {
+  vec2 t1 = (r.xy - w) / s, t2 = (r.zw - w) / s, lo = min(t1, t2), hi = max(t1, t2);
+  return h > 0.0 && max(max(lo.x, lo.y), 0.0) <= min(min(hi.x, hi.y), h);
+}
+bool fcIn(vec2 p, vec4 r) { return p.x > r.x && p.y > r.y && p.x < r.z && p.y < r.w; }
+vec4 tShut(float side) {
+  float pw = 0.5 * (tO.z - tO.x);
+  return side < 0.0 ? vec4(tO.x - tM.x - pw, tO.y - 0.02, tO.x - tM.x, tO.w + 0.02) : vec4(tO.z + tM.x, tO.y - 0.02, tO.z + tM.x + pw, tO.w + 0.02);
+}
+vec4 tSill() { return vec4(tO.x - 0.07, tO.y - 0.075, tO.z + 0.07, tO.y); }
+vec4 tRing() { return vec4(tO.x - tM.y, tO.y, tO.z + tM.y, tO.w + max(tM.z, 0.02)); }
+// into the opening O, from its edge at the depth z0 to the pane at z1:
+// where the picture is to be read (its sides go on with the wall around it)
+vec4 fcInto(vec2 a, vec2 k, vec4 O, float z0, float z1) {
+  vec2 t = ((vec2(k.x > 0.0 ? O.z : O.x, k.y > 0.0 ? O.w : O.y)) - a) / k;
+  float d = z1 - z0;
+#ifdef FC_HOLY
+  // (an arch above)
+  vec2 c = vec2(0.5 * (O.x + O.z), O.w), q = a - c;
+  float R = 0.5 * (O.z - O.x), A = dot(k, k), B2 = dot(q, k), C = dot(q, q) - R * R, ta = (-B2 + sqrt(max(B2 * B2 - A * C, 0.0))) / A;
+  t.y = k.y > 0.0 ? 1e3 : t.y;
+  if ((a + k * ta).y > O.w) t = vec2(1e3, ta);
+#endif
+  float m = min(t.x, t.y);
+  if (m >= d) return vec4(a + k * d, z1, FC_PART_PANE);
+  vec2 q2 = a + k * m;
+  if (t.x < t.y) return vec4(k.x > 0.0 ? O.z + m : O.x - m, q2.y, z0 + m, FC_PART_SIDE + 8.0);
+  return vec4(q2.x, k.y > 0.0 ? O.w + m : O.y - min(m, 0.06), z0 + m, FC_PART_SIDE + 16.0);
+}
+bool fcOpen(vec2 a, vec4 O) {
+#ifdef FC_HOLY
+  if (a.y > O.w) { vec2 q = a - vec2(0.5 * (O.x + O.z), O.w); return dot(q, q) < 0.25 * (O.z - O.x) * (O.z - O.x); }
+#endif
+  return fcIn(a, O);
+}
+#ifdef FC_SHOP
+#define SHOP_OUT (0.11 * tFade)
+#define SHOP_TOP (0.25 * tFade)
+#define SHOP_REC (0.1 * tFade)
+vec4 fcTrace(vec2 p, vec2 k) {
+  vec4 H = vec4(p, 0.0, FC_PART_WALL);
+  float best = 1e3;
+  fcBlock(p, k, tC, SHOP_TOP, FC_PART_OUT, H, best);
+  vec2 a = p - k * SHOP_OUT;
+  if (fcIn(a, tF)) {
+    if (best > -SHOP_OUT) {
+      H = vec4(a, -SHOP_OUT, FC_PART_OUT);
+      for (int j = 0; j < 4; j++) {
+        vec4 O = uWin[tK + j] + tM;
+        if (O.z > O.x && fcIn(a, O)) H = fcInto(a, k, O, -SHOP_OUT, -SHOP_OUT + SHOP_REC);
+      }
+    }
+  } else fcBlock(p, k, tF, SHOP_OUT, FC_PART_OUT, H, best);
+  return H;
+}
+float fcLit(vec4 H, vec2 k, vec2 s) {
+  if (H.z < -SHOP_OUT - 1e-3) return 1.0;
+  if (H.w < 0.5) return fcHid(H.xy, s, tF, SHOP_OUT) || fcHid(H.xy, s, tC, SHOP_TOP) ? 0.0 : 1.0;
+  vec2 w = H.xy;
+  if (H.z > -SHOP_OUT + 1e-3) {
+    bool out1 = true;
+    for (int j = 0; j < 4; j++) {
+      vec4 O = uWin[tK + j] + tM;
+      if (O.z > O.x && fcIn(clamp(H.xy, O.xy + 1e-3, O.zw - 1e-3), O) && H.x > O.x - SHOP_REC && H.x < O.z + SHOP_REC && H.y > O.y - SHOP_REC && H.y < O.w + SHOP_REC) {
+        vec2 q = clamp(H.xy, O.xy + 1e-3, O.zw - 1e-3) + s * (H.z + SHOP_OUT);
+        if (fcIn(q, O)) { out1 = false; w = q; }
+      }
+    }
+    if (out1) return 0.0;
+  }
+  return fcHid(w, s, tC, SHOP_TOP - SHOP_OUT) ? 0.0 : 1.0;
+}
+#else
+#define SHUT_H (0.045 * tFade)
+#define SILL_H (0.06 * tFade)
+vec4 fcTrace(vec2 p, vec2 k) {
+  vec4 H = vec4(p, 0.0, FC_PART_WALL);
+  if (!tAny) return H;
+  float best = 1e3;
+  if (tM.x > 0.0) {
+    fcBlock(p, k, tShut(-1.0), SHUT_H, FC_PART_SHUT, H, best);
+    fcBlock(p, k, tShut(1.0), SHUT_H, FC_PART_SHUT, H, best);
+  }
+  if (mod(tM.w, 2.0) > 0.5) fcBlock(p, k, tSill(), SILL_H, FC_PART_OUT, H, best);
+  if (best < 0.0) return H;
+  vec2 a = p - k * tHs;
+  if (fcOpen(a, tO)) return fcInto(a, k, tO, -tHs, tRec);
+  if (tHs > 0.0) fcBlock(p, k, tRing(), tHs, FC_PART_OUT, H, best);
+  return H;
+}
+float fcLit(vec4 H, vec2 k, vec2 s) {
+  if (!tAny) return 1.0;
+  vec2 w = H.xy;
+  float z = 0.0;
+  if (H.z > 1e-4 || H.w == FC_PART_PANE) {
+    // (out of the opening, by its edge)
+    w = clamp(w, tO.xy + 1e-3, vec2(tO.z, H.y > tO.w && fcOpen(H.xy, tO) ? 1e6 : tO.w) - 1e-3) + s * (H.z + tHs);
+    if (!fcOpen(w, tO)) return 0.0;
+    z = tHs;
+  } else if (H.w > 0.5) {
+    if (H.w >= 8.0 || H.z < -tHs - 1e-3) return 1.0;
+    z = tHs;
+  } else if (tHs > 0.0 && !fcOpen(w, tO) && fcHid(w, s, tRing(), tHs)) return 0.0;
+  if (tM.x > 0.0 && (fcHid(w, s, tShut(-1.0), SHUT_H - z) || fcHid(w, s, tShut(1.0), SHUT_H - z))) return 0.0;
+  if (mod(tM.w, 2.0) > 0.5 && fcHid(w, s, tSill(), SILL_H - z)) return 0.0;
+  return 1.0;
+}
+// the bars of a guard rail in front of a french window (p: in its plane)
+float fcRail(vec2 p, vec2 px) {
+  float y0 = tO.y + 0.15, y1 = tO.y + 1.02;
+  vec2 e = clamp(vec2(min(p.x - tO.x, tO.z - p.x) / px.x, min(p.y - y0, y1 - p.y) / px.y) + 0.5, 0.0, 1.0);
+  float d = abs(fract((p.x - tO.x) / 0.11) - 0.5) * 0.11, bar = clamp((0.009 - d) / px.x + 0.5, 0.0, 1.0) * min(1.0, 0.018 / px.x);
+  float hz = max(clamp((0.02 - abs(p.y - y1 + 0.02)) / px.y + 0.5, 0.0, 1.0), clamp((0.015 - abs(p.y - y0 - 0.02)) / px.y + 0.5, 0.0, 1.0));
+  return e.x * e.y * max(bar, hz);
+}
+#endif
+// how much of the sky is left at a point (0 to 1)
+float fcSkyAt(vec4 H) {
+  float part = mod(H.w, 8.0);
+#ifdef FC_SHOP
+  if (H.w < 0.5) return 1.0 - 0.45 * exp(-max(max(tF.x - H.x, H.x - tF.z), 0.0) / 0.07);
+  float z = H.z + SHOP_OUT, under = 1.0 - 0.5 * exp(-max(tC.y - H.y, 0.0) / 0.16) * step(H.y, tC.y);
+  if (z < 1e-3) return under;
+  return under * (part == FC_PART_PANE ? 0.72 : 1.0 - 0.5 * z / SHOP_REC);
+#else
+  if (!tAny) return 1.0;
+  if (H.w < 0.5) {
+    // next to what stands out
+    float a = 1.0;
+    if (tM.x > 0.0) for (float q = -1.0; q < 2.0; q += 2.0) {
+      vec4 r = tShut(q);
+      vec2 d = max(max(r.xy - H.xy, H.xy - r.zw), 0.0);
+      a *= 1.0 - 0.4 * exp(-length(d) / 0.03);
+    }
+    if (mod(tM.w, 2.0) > 0.5) { vec4 r = tSill(); vec2 d = max(max(r.xy - H.xy, H.xy - r.zw), 0.0); a *= 1.0 - (H.y < r.y ? 0.5 : 0.25) * exp(-length(d) / 0.05); }
+    return a;
+  }
+  if (H.z < 1e-4 && part != FC_PART_PANE) return H.w >= 16.0 ? 0.8 : 1.0;
+  float D = tRec + tHs, z = H.z + tHs;
+  vec2 c = clamp(H.xy, tO.xy, vec2(tO.z, 1e6));
+  float top = max(tO.w - c.y, 0.0), l = min(c.x - tO.x, tO.z - c.x), b = c.y - tO.y;
+  float sky = (0.3 + 0.7 * top / sqrt(top * top + z * z + 1e-5)) * (0.65 + 0.35 * l / sqrt(l * l + z * z * 0.5 + 1e-5)) * (0.8 + 0.2 * b / sqrt(b * b + z * z * 0.5 + 1e-5));
+  return part == FC_PART_PANE ? sky : H.w >= 16.0 ? 1.0 - 0.45 * z / D : (1.0 - 0.45 * z / D) * (0.45 + 0.55 * top / sqrt(top * top + z * z + 1e-5));
+#endif
+}
+`;
+
 const FACADE_FRAG_BODY = `
 float fcGlass = 0.0; // share of the pixel that is glass
 float fcCurt = 0.0; // curtains behind it
@@ -754,195 +910,303 @@ float fcWid = 0.0;
 float fcH = 0.0; // relief of the wall here (m): lights it like a bump map
 float fcMU = 0.0, fcMV = 0.0, fcGV = 0.0;
 vec3 fcN = vec3(0.0, 0.0, 1.0); // tangent-space normal (photo materials)
+float fcSun = 1.0, fcSky = 1.0; // what the depth of the front leaves of the light
+float fcPart = 0.0; // what is seen here (another number next to it: an edge)
+vec4 fcHole = vec4(-1e4, -1e4, 1e4, 1e4); // the opening around the pane, how far behind
+float fcDeep = 0.0;
 {
   float layer = vBld.x, rnd = vBld.y, eaveRel = vBld.z;
-  float wkey = fract(vBld.w), gableSide = step(1.5, vBld.w);
-  vec2 uv = vFUv;
-  vec2 gx = dFdx(uv), gy = dFdy(uv);
-  vec4 info = textureGrad(uFInfo, vec3(uv, layer), gx, gy);
-  float mu = uv.x * uFStyle.x, mv = uv.y * uFStyle.y;
-  fcMU = mu;
-  fcMV = mv;
-  fcGX = dFdx(vec2(mu, mv));
-  fcGY = dFdy(vec2(mu, mv));
+  float wkey = fract(vBld.w), balc = step(3.5, vBld.w), gableSide = step(1.5, vBld.w - 4.0 * balc);
+  float mu0 = vFUv.x * uFStyle.x, mv0 = vFUv.y * uFStyle.y;
+  vec2 gx = dFdx(vFUv), gy = dFdy(vFUv);
+  fcGX = dFdx(vec2(mu0, mv0));
+  fcGY = dFdy(vec2(mu0, mv0));
   fcFW = abs(fcGX.x) + abs(fcGY.x); // fwidth(mu), safe in branches
   float bay = uFStyle.z;
-  fcWid = floor(mu / bay) * 7.13 + floor(mv / uFStyle.w) * 3.71 + wkey * 51.3 + rnd * 97.1;
-  float wh = fcHash(vec2(fcWid, 1.7));
-  float topD = info.b * 255.0 / 50.0;
-  // windows the eaves would cut, a few blind walls (more on the gables)
-  bool plain = false;
-  if (info.r > 0.12 && uFOpt.w > 0.4 && (eaveRel - mv - topD < 0.3 || wh < 0.04 + gableSide * 0.45)) {
-    // the wall between two windows, at the same height; where that is a
-    // window too (wide shutters), the bare render
-    uv.x += 0.5 * bay / uFStyle.x;
-    info = textureGrad(uFInfo, vec3(uv, layer), gx, gy);
-    plain = info.r > 0.12;
-    if (plain) info = vec4(0.0);
-  }
-  vec4 tex = textureGrad(uFacade, vec3(uv, layer), gx, gy);
-  if (plain) {
-    int li = int(layer + 0.5);
-    vec3 base = li == 0 ? uFBase[0] : li == 1 ? uFBase[1] : li == 2 ? uFBase[2] : uFBase[3];
-    float fw = (fcFW * 40.0);
-    tex = vec4(base * (1.0 + 0.05 * (fcNoise(vec2(mu, mv) * 40.0) - 0.5) * (1.0 - smoothstep(0.5, 1.5, fw))), 1.0);
-    // (above the render, the larch planks of a chalet)
-    if (mv > uFOpt.z && uFOpt.z > 0.5) tex.rgb = fcLin(vec3(0.42, 0.29, 0.18)) * (1.0 - 0.35 * step(fract(mv / 0.2), 0.06));
-  }
-  float lvl = floor(info.r * 4.0 + 0.5);
-  bool inAsm = lvl > 0.5;
-  bool hasSh = lvl > 2.5;
-  bool inOpen = lvl > 1.5 && (lvl < 2.5 || lvl > 3.5);
-  float mk = 1.0 - tex.a;
-  vec3 col = tex.rgb;
   float r1 = fract(rnd * 13.7), r2 = fract(rnd * 7.31), r3 = fract(rnd * 3.17), r4 = fract(rnd * 5.93);
+  // ---- the wall seen from the eye and from the sun, in its own frame
+  vec3 Nw = normalize(inverseTransformDirection(vNormal, viewMatrix)), Tw = normalize(cross(Nw, vec3(0.0, 1.0, 0.0))), Vw = normalize(inverseTransformDirection(vViewPosition, viewMatrix));
+  vec3 V3 = vec3(dot(Vw, Tw), Vw.y, max(dot(Vw, Nw), 0.03)), S3 = vec3(dot(SUN_AT, Tw), SUN_AT.y, max(dot(SUN_AT, Nw), 0.03));
+  vec2 kv = clamp(-V3.xy / V3.z, -9.0, 9.0), ks = clamp(S3.xy / S3.z, -9.0, 9.0);
+  kv += vec2(kv.x < 0.0 ? -1e-3 : 1e-3, kv.y < 0.0 ? -1e-3 : 1e-3);
+  ks += vec2(ks.x < 0.0 ? -1e-3 : 1e-3, ks.y < 0.0 ? -1e-3 : 1e-3);
+  // (too far for it to be seen: flat)
+  float fade = 1.0 - smoothstep(0.05, 0.13, fcFW * V3.z);
+  tFade = max(fade, 0.02);
+  // ---- its window
+  vec2 cell = floor(vec2(mu0 / bay, mv0 / uFStyle.w));
+  vec2 patch0 = vec2(floor(mu0 / uFStyle.x) * uFStyle.x, floor(mv0 / uFStyle.y) * uFStyle.y);
+  fcWid = cell.x * 7.13 + cell.y * 3.71 + wkey * 51.3 + rnd * 97.1;
+  float wh = fcWh(ivec2(cell), int(wkey * 4096.0 + 0.5), int(rnd * 65536.0 + 0.5));
+  bool gone = false, closed = false;
+#ifdef FC_SHOP
+  tK = int(layer + 0.5) * 12 + int(mod(cell.x, 3.0)) * 4;
+  tM = patch0.xyxy; // (the panes: from the patch to the wall)
+  tM.yw = vec2(0.0);
+  tF = vec4(cell.x * bay + 0.08, -1.0, (cell.x + 1.0) * bay - 0.08, 3.32);
+  tC = vec4(tF.x - 0.05, 3.2, tF.z + 0.05, 3.34);
+#else
+  int wi = int(layer + 0.5) * FC_NF * FC_NB + int(mod(cell.y, float(FC_NF))) * FC_NB + int(mod(cell.x, float(FC_NB)));
+  tO = uWin[wi];
+  tAny = tO.z > tO.x;
+  tO += patch0.xyxy;
+  tM = uWinB[wi];
+  // windows the eaves would cut, a few blind walls (more on the gables)
+  bool onBalc = balc > 0.5 && tM.w > 15.5;
+  gone = tAny && uFOpt.w > 0.4 && (eaveRel - tO.w - tM.z < 0.3 || (!onBalc && wh < 0.04 + gableSide * 0.45));
+#ifdef FC_ONCE
+  if (patch0.y > 0.5) { gone = tAny; } // (above the picture)
+#endif
+  closed = tM.x > 0.0 && wh < 0.12 + 0.35 * r4;
+  if (gone) tAny = false;
+  // (closed shutters: nearly flush with the wall, none beside the window)
+  if (closed) tM.x = 0.0;
+  tRec = (closed ? 0.05 : FC_REC + 0.07 * r2) * fade;
+  tHs = (mod(floor(tM.w * 0.25), 2.0) > 0.5 ? 0.022 : tM.y > 0.0 ? 0.01 : 0.0) * fade;
+#endif
+  // ---- the rays
+  float wA = 0.0, wB = 0.0, cA = -1.0, cB = -1.0, lA = 0.0, lB = 0.0;
+  vec4 HA = vec4(0.0), HB = vec4(0.0);
+  if (fade > 0.0) {
+    for (int i = 0; i < FC_RAYS; i++) {
+      vec2 o = FC_RAYS == 1 ? vec2(0.0) : i == 0 ? vec2(-0.125, -0.375) : i == 1 ? vec2(0.375, -0.125) : i == 2 ? vec2(0.125, 0.375) : vec2(-0.375, 0.125);
+      vec4 H = fcTrace(vec2(mu0, mv0) + fcGX * o.x + fcGY * o.y, kv);
+      float l = fcLit(H, kv, ks);
+      if (cA < 0.0) cA = H.w;
+      if (H.w == cA) { HA += H; wA += 1.0; lA += l; }
+      else {
+        if (cB < 0.0) cB = H.w;
+        if (H.w == cB) { HB += H; wB += 1.0; lB += l; }
+      }
+    }
+    HA /= wA;
+    HB /= max(wB, 1.0);
+    lA /= wA;
+    lB /= max(wB, 1.0);
+  } else {
+    HA = fcTrace(vec2(mu0, mv0), vec2(1e-3));
+    wA = lA = 1.0;
+  }
   float age = r1 * uFOpt.w;
   vec3 shCol = mix(fcShutter(r3), vec3(dot(fcShutter(r3), vec3(0.33))), 0.25 * r1);
-  // the relief of the render: hand-trowelled waves, the roughcast grain
-  // (faded where it would shimmer)
-  float fgr = 1.0 - smoothstep(0.35, 1.0, (fcFW * 120.0));
-  float rough = 0.004 * fcNoise(vec2(mu, mv) * 5.0) + 0.0012 * fgr * fcNoise(vec2(mu, mv) * 120.0) + 0.0006 * fgr * fcNoise(vec2(mu, mv) * 300.0);
-  if (!inAsm) {
-    bool isRender = mv < uFOpt.z;
-    fcH = rough;
-    // the building's own render: a photographed plaster, in its tint
-    col *= vColor.rgb;
-    if (isRender) {
-      float pk = fract(rnd * 11.3);
-      vec2 pp = vec2(mu, mv) + rnd * 17.0;
-      vec3 det;
-      float k = 0.85;
-      if (uFOpt.x > 0.5 && pk > 0.86) det = fcPhoto(uPl2, uPlN2, uPlM[2], pp, 2.3, fcN);
-      else if (pk > 0.5) { det = fcPhoto(uPl1, uPlN1, uPlM[1], pp, 2.2, fcN); k = 0.5; }
-      else det = fcPhoto(uPl0, uPlN0, uPlM[0], pp, 2.0, fcN);
-      col *= mix(vec3(1.0), det, k);
-      fcN = normalize(mix(vec3(0.0, 0.0, 1.0), fcN, k));
+  vec3 colAll = vec3(0.0), nAll = vec3(0.0);
+  float sunAll = 0.0, skyAll = 0.0;
+  vec3 sunL = normalize(S3);
+  // ---- what is there: one thing in most pixels, two at an edge
+  for (int pass = 0; pass < 2; pass++) {
+    vec4 H = pass == 0 ? HA : HB;
+    float share = (pass == 0 ? wA : wB) / (wA + wB);
+    if (share <= 0.0) break;
+    float part = mod(H.w, 8.0), mu = H.x, mv = H.y;
+    vec2 uv = H.xy / uFStyle.xy;
+    fcN = vec3(0.0, 0.0, 1.0);
+    vec4 info = textureGrad(uFInfo, vec3(uv, layer), gx, gy);
+    // no window here, or its shutters are closed: the wall between two
+    // windows, at the same height; where that is a window too, plain render
+    bool plain = false;
+    if ((gone || (closed && part != FC_PART_PANE && part != FC_PART_OUT)) && info.r > 0.12) {
+      uv.x += 0.5 * bay / uFStyle.x;
+      info = textureGrad(uFInfo, vec3(uv, layer), gx, gy);
+      plain = info.r > 0.12;
+      if (plain) info = vec4(0.0);
     }
-    if (uFStyle.z > 5.5) {
-      // a church: the photographed stone, in blocks of slightly other tones
-      vec3 sn, d = fcPhoto(uSt, uStN, uStM, vec2(mu, mv) + rnd * 9.0, 2.0, sn);
-      col = d * fcLin(vec3(0.75, 0.7, 0.61)) * mix(vec3(1.0), tex.rgb / vec3(0.462, 0.427, 0.352), 0.3) * vColor.rgb * (0.85 + 0.3 * fcNoise(vec2(mu, mv) * 0.5 + rnd * 7.0));
-      fcN = sn;
+    vec4 tex = textureGrad(uFacade, vec3(uv, layer), gx, gy);
+    if (plain) {
+      int li = int(layer + 0.5);
+      vec3 base = li == 0 ? uFBase[0] : li == 1 ? uFBase[1] : li == 2 ? uFBase[2] : uFBase[3];
+      float fw = (fcFW * 40.0);
+      tex = vec4(base * (1.0 + 0.05 * (fcNoise(vec2(mu, mv) * 40.0) - 0.5) * (1.0 - smoothstep(0.5, 1.5, fw))), 1.0);
+      // (above the render, the larch planks of a chalet)
+      if (mv > uFOpt.z && uFOpt.z > 0.5) tex.rgb = fcLin(vec3(0.42, 0.29, 0.18)) * (1.0 - 0.35 * step(fract(mv / 0.2), 0.06));
     }
-    // the dirt run down from the sills
-    col *= 1.0 - mk * (0.2 + 0.5 * age);
-    // plinth: cement render or stone
-    float ph = uFOpt.y * step(0.3, r2) * (0.45 + 0.5 * r4);
-    if (mv < ph) {
-      // (roughcast: a fine grain, faded out where it would shimmer)
-      float fg = 1.0 - smoothstep(0.4, 1.2, (fcFW * 90.0));
-      vec3 pc = r2 < 0.68
-        ? fcLin(vec3(0.6, 0.59, 0.56)) * (0.84 + 0.2 * fcNoise(vec2(mu, mv) * 14.0)) * (0.9 + 0.15 * fcNoise(vec2(mu, mv) * 2.0)) * (1.0 + 0.22 * fg * (fcNoise(vec2(mu, mv) * 90.0) - 0.5) + 0.14 * fg * (fcNoise(vec2(mu, mv) * 220.0) - 0.5))
-        : vec3(0.0);
-      vec3 sn;
-      if (r2 >= 0.68) pc = fcPhoto(uSt, uStN, uStM, vec2(mu, mv) + rnd * 9.0, 2.0, sn) * fcLin(vec3(0.74, 0.69, 0.61));
-      col = pc;
-      fcH = r2 < 0.68 ? rough * 1.6 : rough;
-      if (r2 >= 0.68) fcN = sn;
-    }
-    col *= 1.0 + 0.28 * smoothstep(0.03, 0.0, abs(mv - ph + 0.02)) * step(0.01, ph);
-    col *= 1.0 - 0.3 * smoothstep(0.06, 0.0, mv - ph) * step(ph, mv) * step(0.01, ph);
-    // render flaked off: the rubble stone shows through
-    float fa = uFOpt.x * smoothstep(0.55, 1.0, r1);
-    if (fa > 0.0 && isRender && mv > ph + 0.05) {
-      // ragged patches, mostly low on the wall where the damp rises
-      float f = fcNoise(vec2(mu, mv) * 0.7 + rnd * 23.0) * 0.5 + fcNoise(vec2(mu, mv) * 2.9 + rnd * 5.0) * 0.3 + fcNoise(vec2(mu, mv) * 9.0 + rnd) * 0.2;
-      f += 0.12 * smoothstep(1.5, 0.0, mv - ph) * fcNoise(vec2(mu * 1.7, rnd * 9.0)) - 0.06;
-      float th = 1.0 - fa * 0.26;
-      float inside = smoothstep(th, th + 0.01, f);
-      float rim = smoothstep(th - 0.02, th, f) * (1.0 - inside);
-      if (inside > 0.0) {
-        vec3 sn;
-        vec3 sc = fcPhoto(uSt, uStN, uStM, vec2(mu, mv) + rnd * 13.0, 2.0, sn) * fcLin(vec3(0.74, 0.69, 0.61));
-        col = mix(col, sc, inside);
-        fcN = normalize(mix(fcN, sn, inside));
+    bool inAsm = info.r > 0.125, inOpen = part == FC_PART_PANE;
+#ifdef FC_SHOP
+    inAsm = part != FC_PART_WALL;
+#else
+    // (what is painted on the wall itself: the box of a shutter, a balcony)
+    if (part == FC_PART_WALL && tAny && mod(floor(tM.w * 0.125), 2.0) < 0.5) inAsm = false;
+#endif
+    float mk = 1.0 - tex.a;
+    vec3 col = tex.rgb;
+    float glass = 0.0;
+    // the relief of the render: hand-trowelled waves, the roughcast grain
+    // (faded where it would shimmer)
+    float fgr = 1.0 - smoothstep(0.35, 1.0, (fcFW * 120.0));
+    float rough = 0.004 * fcNoise(vec2(mu, mv) * 5.0) + 0.0012 * fgr * fcNoise(vec2(mu, mv) * 120.0) + 0.0006 * fgr * fcNoise(vec2(mu, mv) * 300.0), hh = 0.0;
+    if (!inAsm && !inOpen) {
+      bool isRender = mv < uFOpt.z;
+      hh = rough;
+      // the building's own render: a photographed plaster, in its tint
+      col *= vColor.rgb;
+      if (isRender) {
+        float pk = fract(rnd * 11.3);
+        vec2 pp = vec2(mu, mv) + rnd * 17.0;
+        vec3 det;
+        float k = 0.85;
+        if (uFOpt.x > 0.5 && pk > 0.86) det = fcPhoto(uPl2, uPlN2, uPlM[2], pp, 2.3, fcN);
+        else if (pk > 0.5) { det = fcPhoto(uPl1, uPlN1, uPlM[1], pp, 2.2, fcN); k = 0.5; }
+        else det = fcPhoto(uPl0, uPlN0, uPlM[0], pp, 2.0, fcN);
+        col *= mix(vec3(1.0), det, k);
+        fcN = normalize(mix(vec3(0.0, 0.0, 1.0), fcN, k));
       }
-      col *= 1.0 + 0.1 * rim;
-      col *= 1.0 - 0.2 * inside * smoothstep(th + 0.025, th + 0.01, f);
+#ifdef FC_HOLY
+      {
+        // a church: the photographed stone, in blocks of slightly other tones
+        vec3 sn, d = fcPhoto(uSt, uStN, uStM, vec2(mu, mv) + rnd * 9.0, 2.0, sn);
+        col = d * fcLin(vec3(0.75, 0.7, 0.61)) * mix(vec3(1.0), tex.rgb / vec3(0.462, 0.427, 0.352), 0.3) * vColor.rgb * (0.85 + 0.3 * fcNoise(vec2(mu, mv) * 0.5 + rnd * 7.0));
+        fcN = sn;
+      }
+#endif
+      // the dirt run down from the sills
+      col *= 1.0 - mk * (0.2 + 0.5 * age);
+      // plinth: cement render or stone
+      float ph = uFOpt.y * step(0.3, r2) * (0.45 + 0.5 * r4);
+      if (mv < ph) {
+        // (roughcast: a fine grain, faded out where it would shimmer)
+        float fg = 1.0 - smoothstep(0.4, 1.2, (fcFW * 90.0));
+        vec3 pc = r2 < 0.68
+          ? fcLin(vec3(0.6, 0.59, 0.56)) * (0.84 + 0.2 * fcNoise(vec2(mu, mv) * 14.0)) * (0.9 + 0.15 * fcNoise(vec2(mu, mv) * 2.0)) * (1.0 + 0.22 * fg * (fcNoise(vec2(mu, mv) * 90.0) - 0.5) + 0.14 * fg * (fcNoise(vec2(mu, mv) * 220.0) - 0.5))
+          : vec3(0.0);
+        vec3 sn;
+        if (r2 >= 0.68) pc = fcPhoto(uSt, uStN, uStM, vec2(mu, mv) + rnd * 9.0, 2.0, sn) * fcLin(vec3(0.74, 0.69, 0.61));
+        col = pc;
+        hh = r2 < 0.68 ? rough * 1.6 : rough;
+        if (r2 >= 0.68) fcN = sn;
+      }
+      col *= 1.0 + 0.28 * smoothstep(0.03, 0.0, abs(mv - ph + 0.02)) * step(0.01, ph);
+      col *= 1.0 - 0.3 * smoothstep(0.06, 0.0, mv - ph) * step(ph, mv) * step(0.01, ph);
+      // render flaked off: the rubble stone shows through
+      float fa = uFOpt.x * smoothstep(0.55, 1.0, r1);
+      if (fa > 0.0 && isRender && mv > ph + 0.05) {
+        // ragged patches, mostly low on the wall where the damp rises
+        float f = fcNoise(vec2(mu, mv) * 0.7 + rnd * 23.0) * 0.5 + fcNoise(vec2(mu, mv) * 2.9 + rnd * 5.0) * 0.3 + fcNoise(vec2(mu, mv) * 9.0 + rnd) * 0.2;
+        f += 0.12 * smoothstep(1.5, 0.0, mv - ph) * fcNoise(vec2(mu * 1.7, rnd * 9.0)) - 0.06;
+        float th = 1.0 - fa * 0.26;
+        float inside = smoothstep(th, th + 0.01, f);
+        float rim = smoothstep(th - 0.02, th, f) * (1.0 - inside);
+        if (inside > 0.0) {
+          vec3 sn;
+          vec3 sc = fcPhoto(uSt, uStN, uStM, vec2(mu, mv) + rnd * 13.0, 2.0, sn) * fcLin(vec3(0.74, 0.69, 0.61));
+          col = mix(col, sc, inside);
+          fcN = normalize(mix(fcN, sn, inside));
+        }
+        col *= 1.0 + 0.1 * rim;
+        col *= 1.0 - 0.2 * inside * smoothstep(th + 0.025, th + 0.01, f);
+      }
+    } else if (part == FC_PART_SHUT || (!inOpen && info.r > 0.62 && mk > 0.5)) {
+      // an open shutter, in the building's colour
+      col = shCol * (tex.rgb / 0.262);
+      col *= 0.9 + 0.12 * fcNoise(vec2(mu, mv) * 6.0 + rnd);
+      hh = rough * 0.15 + 0.002 * dot(tex.rgb, vec3(0.33)) / 0.262;
+    } else if (inOpen && closed) {
+      // shutters closed
+      float sl = fract(mv / 0.055), px = (abs(fcGX.y) + abs(fcGY.y)) / 0.055, thin = smoothstep(0.2, 0.55, px);
+      float slat = 0.8 + 0.28 * smoothstep(0.15, 0.7, sl) - 0.3 * (1.0 - smoothstep(0.13 - px * 0.5, 0.13 + px * 0.5, sl));
+      col = shCol * mix(slat, 0.86, thin);
+      hh = rough * 0.15 + 0.0016 * smoothstep(0.1, 0.75, sl) * (1.0 - smoothstep(0.75, 1.0, sl)) * (1.0 - thin);
+      col *= 1.0 - 0.6 * step(abs(fract(mu / bay) - 0.5) * bay, 0.012);
+    } else if (inOpen && info.g > 0.03) {
+      // the glass: the shader lights it after the lights (reflections)
+      float gv = info.a;
+      fcMU = mu;
+      fcMV = mv;
+      fcGV = gv;
+      float kind = fcHash(vec2(fcWid, 5.3)), gk = min(info.g, 1.0);
+      // (at its edges, or from far away, a pixel is partly glass, partly frame)
+      fcGShade = gk > 0.9 ? min(tex.rgb / 0.216, vec3(1.2)) : vec3(0.85);
+      vec3 fcFrame = max(tex.rgb - 0.216 * gk * fcGShade, 0.0) * vColor.rgb;
+      glass = gk;
+      hh = rough * (1.0 - gk);
+      col = fcFrame + 0.012 * gk;
+      float bf = 0.15 + 0.75 * fcHash(vec2(fcWid, 8.1));
+      // (shop windows: no curtains, now and then the metal shutter down)
+      bool shopw = uFOpt.w < 0.4, holy = uFStyle.z > 5.5, hasSh = info.r > 0.75;
+      if (shopw) bf = 1.1;
+      if (!hasSh && !holy && kind > (shopw ? 0.93 : 0.72) && gv > 1.0 - bf) {
+        // roller shutter half down
+        float sl = fract(mv / 0.045), thin = smoothstep(0.2, 0.55, (abs(fcGX.y) + abs(fcGY.y)) / 0.045);
+        col = fcLin(vec3(0.78, 0.77, 0.74)) * mix(0.82 + 0.2 * smoothstep(0.1, 0.6, sl) * (1.0 - smoothstep(0.88, 1.0, sl)), 0.92, thin);
+        col *= 1.0 - 0.4 * smoothstep(0.03, 0.0, gv - (1.0 - bf));
+        col = col * gk + fcFrame;
+        glass = 0.0;
+      } else if (!shopw && !holy && (kind < 0.22 || (kind < 0.38 && gv < 0.55))) {
+        // net curtains behind the glass
+        vec3 fab = fcLin(kind < 0.12 ? vec3(0.93, 0.92, 0.88) : vec3(0.9, 0.86, 0.78));
+        float fold = 0.5 + 0.5 * sin(mu * 26.0 + sin(mv * 3.0) + fcWid);
+        float fw = (fcFW * 26.0);
+        col = fab * (0.84 + 0.16 * mix(fold, 0.5, smoothstep(0.5, 2.0, fw))) * 0.6;
+        col = col * gk + fcFrame;
+        fcCurt = 1.0;
+      }
+    } else {
+      // frames, bars, sills, surrounds: in the building's tint, weathered
+      col *= vColor.rgb * (0.92 + 0.1 * fcNoise(vec2(mu, mv) * 9.0 + rnd));
+      hh = rough * 0.15;
+      if (uFOpt.w < 0.4) {
+        // painted wood: its grain, the paint gone dull and flaking off
+        vec2 p = vec2(mu, mv);
+        float wg = 1.0 - smoothstep(0.3, 1.2, fcFW * 60.0);
+        float grain = fcNoise(p * vec2(5.0, 95.0) + rnd * 31.0) - 0.5;
+        float worn = fcNoise(p * 6.0 + rnd * 19.0) * 0.55 + fcNoise(p * 27.0 + rnd * 7.0) * 0.45;
+        vec3 dull = mix(col, vec3(dot(col, vec3(0.33))), 0.25 + 0.3 * r1) * (0.8 + 0.4 * worn) * (1.0 + 0.35 * wg * grain);
+        float bare = smoothstep(0.72 - 0.12 * r1, 0.8, worn) * wg;
+        col = mix(dull, fcLin(vec3(0.5, 0.45, 0.38)) * (0.85 + 0.5 * grain), bare * 0.75);
+        // one shop in nine still shows its trade, a ghost of old letters
+        float own = fcHash(vec2(floor(mu / bay) + 5.0, wkey * 51.3 + rnd * 97.1));
+        if (own < 0.11) col = mix(col, fcLin(vec3(0.74, 0.7, 0.6)) * (0.75 + 0.4 * worn), mk * 0.62 * (1.0 - smoothstep(0.42, 0.66, worn)));
+      }
     }
-  } else if (hasSh && !inOpen && mk > 0.5) {
-    // an open shutter, in the building's colour
-    col = shCol * (tex.rgb / 0.262);
-    col *= 0.9 + 0.12 * fcNoise(vec2(mu, mv) * 6.0 + rnd);
-    // (the relief of the planks fades to nothing at the edge: no step)
-    float inS = smoothstep(0.5, 1.0, mk);
-    fcH = mix(rough, rough * 0.15 + 0.002 * dot(tex.rgb, vec3(0.33)) / 0.262, inS);
-  } else if (inOpen && hasSh && wh < 0.12 + 0.35 * r4) {
-    // shutters closed
-    float sl = fract(mv / 0.055), px = (abs(fcGX.y) + abs(fcGY.y)) / 0.055, thin = smoothstep(0.2, 0.55, px);
-    float slat = 0.8 + 0.28 * smoothstep(0.15, 0.7, sl) - 0.3 * (1.0 - smoothstep(0.13 - px * 0.5, 0.13 + px * 0.5, sl));
-    col = shCol * mix(slat, 0.86, thin);
-    fcH = rough * 0.15 + 0.0016 * smoothstep(0.1, 0.75, sl) * (1.0 - smoothstep(0.75, 1.0, sl)) * (1.0 - thin);
-    col *= 1.0 - 0.6 * step(abs(fract(mu / bay) - 0.5) * bay, 0.012);
-    col *= 1.0 - 0.35 * smoothstep(0.2, 0.0, topD - 0.04 * step(lvl, 3.5));
-  } else if (info.g > 0.03) {
-    // the glass: the shader lights it after the lights (reflections)
-    float gv = info.a;
-    fcMU = mu;
-    fcMV = mv;
-    fcGV = gv;
-    float kind = fcHash(vec2(fcWid, 5.3)), gk = min(info.g, 1.0);
-    // (at its edges, or from far away, a pixel is partly glass, partly frame)
-    fcGShade = gk > 0.9 ? min(tex.rgb / 0.216, vec3(1.2)) : vec3(0.85);
-    vec3 fcFrame = max(tex.rgb - 0.216 * gk * fcGShade, 0.0) * vColor.rgb;
-    fcGlass = gk;
-    fcH = rough * (1.0 - gk);
-    col = fcFrame + 0.012 * gk;
-    float bf = 0.15 + 0.75 * fcHash(vec2(fcWid, 8.1));
-    // (shop windows: no curtains, now and then the metal shutter down)
-    bool shopw = uFOpt.w < 0.4, holy = uFStyle.z > 5.5;
-    if (shopw) bf = 1.1;
-    if (!hasSh && !holy && kind > (shopw ? 0.93 : 0.72) && gv > 1.0 - bf) {
-      // roller shutter half down
-      float sl = fract(mv / 0.045), thin = smoothstep(0.2, 0.55, (abs(fcGX.y) + abs(fcGY.y)) / 0.045);
-      col = fcLin(vec3(0.78, 0.77, 0.74)) * mix(0.82 + 0.2 * smoothstep(0.1, 0.6, sl) * (1.0 - smoothstep(0.88, 1.0, sl)), 0.92, thin) * fcGShade;
-      col *= 1.0 - 0.4 * smoothstep(0.03, 0.0, gv - (1.0 - bf));
-      col = col * gk + fcFrame;
-      fcGlass = 0.0;
-    } else if (!shopw && !holy && (kind < 0.22 || (kind < 0.38 && gv < 0.55))) {
-      // net curtains behind the glass
-      vec3 fab = fcLin(kind < 0.12 ? vec3(0.93, 0.92, 0.88) : vec3(0.9, 0.86, 0.78));
-      float fold = 0.5 + 0.5 * sin(mu * 26.0 + sin(mv * 3.0) + fcWid);
-      float fw = (fcFW * 26.0);
-      col = fab * (0.84 + 0.16 * mix(fold, 0.5, smoothstep(0.5, 2.0, fw))) * fcGShade * 0.75;
-      col = col * gk + fcFrame;
-      fcCurt = 1.0;
+    if (glass == 0.0 && !inOpen) {
+      // the wear of the whole wall: mottled, rising damp at the foot with its
+      // tide mark, splashes, the shade and the rain streaks under the eaves
+      col *= 0.88 + 0.14 * fcNoise(vec2(mu, mv) * 0.3 + rnd * 40.0) + 0.06 * fcNoise(vec2(mu, mv) * 1.4 + rnd * 17.0);
+      float dh = 0.25 + 0.75 * age + 0.2 * (fcNoise(vec2(mu * 0.9, rnd * 30.0)) - 0.5);
+      float dk = smoothstep(dh + 0.05, dh - 0.3, mv);
+      col *= mix(vec3(1.0), vec3(0.7, 0.72, 0.68), dk * (0.5 + 0.5 * uFOpt.w));
+      { float tm = (mv - dh) / 0.035; col *= 1.0 - 0.14 * uFOpt.w * exp(-tm * tm); }
+      col *= 1.0 - 0.28 * smoothstep(0.35, 0.0, mv) * (0.6 + 0.4 * fcNoise(vec2(mu, mv) * 8.0));
+      float be = eaveRel - mv;
+      if (be > -0.05 && gableSide < 0.5) {
+        float st = fcNoise(vec2(mu * 6.5, mv * 0.35 + rnd * 9.0));
+        col *= 1.0 - (0.08 + 0.25 * age) * smoothstep(1.4, 0.0, be) * smoothstep(0.4, 0.85, st);
+        col *= 1.0 - 0.15 * smoothstep(0.7, 0.0, be);
+      }
     }
-  } else {
-    // frames, bars, sills, surrounds: in the building's tint, weathered
-    col *= vColor.rgb * (0.92 + 0.1 * fcNoise(vec2(mu, mv) * 9.0 + rnd));
-    fcH = rough * 0.15;
-    if (uFOpt.w < 0.4) {
-      // painted wood: its grain, the paint gone dull and flaking off
-      vec2 p = vec2(mu, mv);
-      float wg = 1.0 - smoothstep(0.3, 1.2, fcFW * 60.0);
-      float grain = fcNoise(p * vec2(5.0, 95.0) + rnd * 31.0) - 0.5;
-      float worn = fcNoise(p * 6.0 + rnd * 19.0) * 0.55 + fcNoise(p * 27.0 + rnd * 7.0) * 0.45;
-      vec3 dull = mix(col, vec3(dot(col, vec3(0.33))), 0.25 + 0.3 * r1) * (0.8 + 0.4 * worn) * (1.0 + 0.35 * wg * grain);
-      float bare = smoothstep(0.72 - 0.12 * r1, 0.8, worn) * wg;
-      col = mix(dull, fcLin(vec3(0.5, 0.45, 0.38)) * (0.85 + 0.5 * grain), bare * 0.75);
-      // one shop in nine still shows its trade, a ghost of old letters
-      float own = fcHash(vec2(floor(mu / bay) + 5.0, wkey * 51.3 + rnd * 97.1));
-      if (own < 0.11) col = mix(col, fcLin(vec3(0.74, 0.7, 0.6)) * (0.75 + 0.4 * worn), mk * 0.62 * (1.0 - smoothstep(0.42, 0.66, worn)));
-    }
+    // the sides of what stands out or lies in: they face another way
+    if (H.w >= 16.0) { fcN = normalize(vec3(fcN.x * 0.3, kv.y > 0.0 ? -1.0 : 1.0, fcN.y * 0.3)); hh = 0.0; }
+    else if (H.w >= 8.0) { fcN = normalize(vec3(kv.x > 0.0 ? -1.0 : 1.0, fcN.y * 0.3, fcN.x * 0.3)); hh = 0.0; }
+    // a rail in front of it
+    float lit = pass == 0 ? lA : lB, sky = fcSkyAt(H);
+    colAll += share * col;
+    nAll += share * fcN;
+    fcGlass += share * glass;
+    fcH += share * hh;
+    // (each thing in this pixel faces the sun its own way)
+    sunAll += share * lit * max(dot(fcN, sunL), 0.0);
+    skyAll += share * sky;
   }
-  if (fcGlass == 0.0) {
-    // the wear of the whole wall: mottled, rising damp at the foot with its
-    // tide mark, splashes, the shade and the rain streaks under the eaves
-    col *= 0.88 + 0.14 * fcNoise(vec2(mu, mv) * 0.3 + rnd * 40.0) + 0.06 * fcNoise(vec2(mu, mv) * 1.4 + rnd * 17.0);
-    float dh = 0.25 + 0.75 * age + 0.2 * (fcNoise(vec2(mu * 0.9, rnd * 30.0)) - 0.5);
-    float dk = smoothstep(dh + 0.05, dh - 0.3, mv);
-    col *= mix(vec3(1.0), vec3(0.7, 0.72, 0.68), dk * (0.5 + 0.5 * uFOpt.w));
-    col *= 1.0 - 0.14 * uFOpt.w * exp(-pow((mv - dh) / 0.035, 2.0));
-    col *= 1.0 - 0.28 * smoothstep(0.35, 0.0, mv) * (0.6 + 0.4 * fcNoise(vec2(mu, mv) * 8.0));
-    float be = eaveRel - mv;
-    if (be > -0.05 && gableSide < 0.5) {
-      float st = fcNoise(vec2(mu * 6.5, mv * 0.35 + rnd * 9.0));
-      col *= 1.0 - (0.08 + 0.25 * age) * smoothstep(1.4, 0.0, be) * smoothstep(0.4, 0.85, st);
-      col *= 1.0 - 0.15 * smoothstep(0.7, 0.0, be);
-    }
+  fcN = normalize(nAll);
+#ifndef FC_SHOP
+  fcHole = tO;
+  fcDeep = tRec + tHs;
+  if (tAny && !closed && !onBalc && mod(floor(tM.w * 0.5), 2.0) > 0.5) {
+    // a guard rail in front of a french window, and its shadow behind it
+    vec2 px = abs(fcGX) + abs(fcGY) + 1e-4;
+    float rl = fcRail(vec2(mu0, mv0) - kv * 0.03, px);
+    if (HA.z > -0.01) sunAll *= 1.0 - fcRail(HA.xy + ks * (HA.z + 0.03), px);
+    colAll = mix(colAll, vec3(0.022, 0.023, 0.025), rl);
+    fcGlass *= 1.0 - rl;
+    sunAll = mix(sunAll, max(dot(fcN, sunL), 0.02), rl);
+    skyAll = mix(skyAll, 1.0, rl);
   }
-  diffuseColor.rgb *= col;
+#else
+  fcDeep = 0.0;
+#endif
+  sunAll = min(sunAll / max(dot(fcN, sunL), 0.02), 3.0);
+  fcPart = cA + (wB > 0.0 ? 40.0 + wB : 0.0) + (closed ? 0.5 : 0.0);
+  fcSun = sunAll;
+  fcSky = skyAll;
+  diffuseColor.rgb *= colAll;
 }
 `;
 
@@ -985,6 +1249,11 @@ if (fcGlass > 0.0) {
     float low = 7.0 - over / max(-sh, 0.05); // (the shadow of this side of the street)
     mir = row.rgb * (sunC * max(-dot(Nw, SUN_F), 0.0) * smoothstep(low - 0.3, low + 0.3, y) + ${v3(SKY_E * 0.62, SKY_E * 0.66, SKY_E * 0.7)}) * 0.3183 + sky * (1.0 - row.a);
   }
+  {
+    // (near its edges, the sides of its own opening)
+    vec2 e = vec2(fcMU, fcMV) + vec2(dot(R, Tw), R.y) / rz * fcDeep;
+    if (e.x < fcHole.x || e.x > fcHole.z || e.y < fcHole.y || e.y > fcHole.w) mir = vec3(0.1, 0.092, 0.08);
+  }
   // the sun itself, where it reaches the pane
   float lit = clamp(reflectedLight.directDiffuse.g / (0.012 * fcGlass * sunC.g * 0.3183 * max(dot(Nw, SUN_F), 0.05)), 0.0, 1.0) * step(fcCurt, 0.5);
   float gs = max(dot(R, SUN_F), 0.0);
@@ -1001,7 +1270,7 @@ if (fcGlass > 0.0) {
     F *= 0.55 * (0.4 + 1.2 * fcHash(c + 11.0)) * (1.0 - lead);
   } else if (fcCurt < 0.5) {
     bool shopw = uFOpt.w < 0.4;
-    float bw = uFStyle.z, ht = shopw ? 2.9 : 2.75, id = floor(fcMU / bw) * 3.1 + vBld.w * 7.0 + floor(fcMV / uFStyle.w) * 1.7;
+    float bw = uFStyle.z, ht = shopw ? 2.9 : 2.75,  id = floor(fcMU / bw) * 3.1 + vBld.w * 7.0 + floor(fcMV / uFStyle.w) * 1.7;
     vec3 r = vec3(dot(Vw, Tw), -Vw.y, max(dot(Vw, Nw), 0.03));
     vec3 o = vec3(bw - mod(fcMU, bw), clamp(mod(fcMV, uFStyle.w), 0.02, ht - 0.02), 0.0);
     bool flip = fcHash(vec2(id, 8.0)) > 0.5;
@@ -1027,6 +1296,8 @@ if (fcGlass > 0.0) {
   }
   outgoingLight += (room * (1.0 - F) * 0.88 + mir * F) * fcGlass;
 }
+if (!(dot(outgoingLight, vec3(1.0)) < 1e4)) outgoingLight = vec3(0.12, 0.115, 0.1);
+outgoingLight = max(outgoingLight, vec3(0.0));
 `;
 
 // The relief: the normal bent by the slopes of fcH (as a bump map does).
@@ -1039,17 +1310,33 @@ const FACADE_BUMP = `{
   vec3 B = q1p * st0.y + q0p * st1.y;
   float dt = max(dot(T, T), dot(B, B));
   float sc = dt == 0.0 ? 0.0 : faceDirection * inversesqrt(dt);
-  normal = normalize(T * (fcN.x * sc) + B * (fcN.y * sc) + normal * fcN.z);
+  vec3 nn = T * (fcN.x * sc) + B * (fcN.y * sc) + normal * fcN.z;
+  float nl = dot(nn, nn);
+  if (nl > 1e-6 && nl < 1e6) normal = nn * inversesqrt(nl);
 }
 {
   vec2 dH = clamp(vec2(dFdx(fcH), dFdy(fcH)), -0.22 * fcFW, 0.22 * fcFW); // (no bright dots along an edge)
+  // (from one thing to another: not a slope)
+  dH *= step(abs(dFdx(fcPart)) + abs(dFdy(fcPart)), 0.01);
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
   vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
   float det = dot(sx, r1) * faceDirection;
   vec3 grad = sign(det) * (dH.x * r1 + dH.y * r2);
-  normal = normalize(abs(det) * normal - grad);
+  vec3 nn = abs(det) * normal - grad;
+  float nl = dot(nn, nn);
+  if (nl > 1e-20 && nl < 1e20) normal = nn * inversesqrt(nl);
 }
 `;
+
+/** The number the shader gives to a window: under some value it is left out,
+ * under another its shutters are closed. c, f: its column and its floor; key
+ * and b: the numbers of the wall (out of 4096) and of the building (65536). */
+export function windowHash(c, f, key, b) {
+  let h = (Math.imul(c, 374761393) + Math.imul(f, 668265263) + Math.imul(key, 1103515245) + Math.imul(b, 2246822519)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 15), 2654435761);
+  return ((h ^ (h >>> 16)) & 65535) / 65536;
+}
 
 // The materials of the walls: one per style, every layout in its array.
 export function makeFacadeMaterials(withCloudShadow) {
@@ -1076,6 +1363,8 @@ export function makeFacadeMaterials(withCloudShadow) {
       uStM: { value: meanColor('old_stone_wall') },
       uRooms: { value: roomsTex() },
       uRow: { value: arr.row },
+      uWin: { value: arr[si].win },
+      uWinB: { value: arr[si].more },
       uSkyH: { value: skyH },
       uSkyZ: { value: skyZ },
     };
@@ -1083,12 +1372,13 @@ export function makeFacadeMaterials(withCloudShadow) {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = FACADE_VERT_HEAD + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vBld = aBld;\n  vFUv = uv;');
       const lv = photoLevel();
-      sh.fragmentShader = (lv.two ? '#define FC_TWO\n' : '') + (lv.relief ? '#define FC_RELIEF\n' : '') + FACADE_FRAG_HEAD + sh.fragmentShader
+      sh.fragmentShader = (lv.two ? '#define FC_TWO\n' : '') + (lv.relief ? '#define FC_RELIEF\n' : '') + `#define FC_NB ${arr[si].NB}\n#define FC_NF ${arr[si].NF}\n#define FC_RAYS ${lv.relief ? 4 : 1}\n#define FC_REC ${name === 'church' ? '0.3' : name === 'shed' ? '0.06' : '0.15'}\n` + (name === 'shop' ? '#define FC_SHOP\n' : name === 'church' ? '#define FC_HOLY\n' : '') + (si === 1 || si === 4 ? '#define FC_ONCE\n' : '') + FACADE_FRAG_HEAD + FACADE_DEPTH + sh.fragmentShader
         .replace('#include <color_fragment>', FACADE_FRAG_BODY)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FACADE_BUMP)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= fcSun;\n  {\n    // (what faces down is lit by the street, and a street is grey)\n    float down = clamp(-inverseTransformDirection(normal, viewMatrix).y, 0.0, 1.0);\n    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.55, 0.15))) * (0.4 + 0.6 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 1e-3)), 0.8 * down) * fcSky;\n  }')
         .replace('#include <opaque_fragment>', FACADE_GLASS + '#include <opaque_fragment>');
     };
-    mat.customProgramCacheKey = () => 'facade-' + name;
+    mat.customProgramCacheKey = () => 'facade2-' + name;
     mat.userData.arrays = arr[si];
     return withCloudShadow(mat, 'w' + si);
   });

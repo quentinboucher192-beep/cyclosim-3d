@@ -105,6 +105,7 @@ function sessionJson(doc, step, events, words) {
     reglages: m.reglages,
     parcours: m.parcours,
     preparation_ms: m.preparation_ms,
+    chargement: m.chargement || null,
     demarrage,
     bilan: figures,
     causes: causesByLoss(causes, b.perdu).map((c) => ({ cause: c.cause, ralentissements: c.n, perdu_ms: c.perdu, part: Math.round(c.part * 1000) / 1000, pire_ms: c.pire })),

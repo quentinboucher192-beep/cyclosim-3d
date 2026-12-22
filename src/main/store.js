@@ -22,11 +22,13 @@ function safeId(id) {
 
 function readJson(file, fallback) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return parse(fs.readFileSync(file, 'utf8'));
   } catch {
     return fallback;
   }
 }
+// (a text editor may have put a mark at the beginning of the file)
+const parse = (text) => JSON.parse(text.replace(/^\uFEFF/, ''));
 
 function writeJson(file, data) {
   const tmp = file + '.tmp';
@@ -35,12 +37,34 @@ function writeJson(file, data) {
 }
 
 // ---- Settings -----------------------------------------------------------
+const settingsFile = () => path.join(root(), 'settings.json');
+let spare = false; // the settings this start began with are kept aside
 function getSettings() {
-  return readJson(path.join(root(), 'settings.json'), {});
+  const file = settingsFile();
+  const s = readJson(file, null);
+  if (s && typeof s === 'object') {
+    if (!spare) {
+      spare = true;
+      copy(file, file + '.bak');
+    }
+    return s;
+  }
+  if (!fs.existsSync(file)) return {};
+  // damaged (changed by hand, a power cut…): kept, and those of the last good
+  // start are used instead: the weight, the FTP and the rest are not lost
+  copy(file, file + '.damaged');
+  return readJson(file + '.bak', {});
 }
 function setSettings(s) {
-  writeJson(path.join(root(), 'settings.json'), s || {});
+  writeJson(settingsFile(), s || {});
   return true;
+}
+function copy(from, to) {
+  try {
+    fs.copyFileSync(from, to);
+  } catch {
+    /* only a spare copy */
+  }
 }
 
 // ---- Secrets (Strava tokens / client secret), encrypted when possible ---

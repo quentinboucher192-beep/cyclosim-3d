@@ -15,8 +15,9 @@ const lift = (x, z) => {
 };
 
 // The squares of a tile to be cut in F x F, like those of Torrents.refine;
-// skip: marks them; at(x, z): how much the ground is lifted there.
-export function hummocks(field, i, j, x0, z0, N, sp, hs, ds, W, F, skip) {
+// skip: marks them; at(x, z): how much the ground is lifted there. (A job, see
+// slices.js.)
+export function* hummocks(field, i, j, x0, z0, N, sp, hs, ds, W, F, skip) {
   const geo = field.geo, S = N * sp;
   if (geo && isTown(geo, i, j)) return null;
   let any = false;
@@ -25,6 +26,7 @@ export function hummocks(field, i, j, x0, z0, N, sp, hs, ds, W, F, skip) {
   if (geo) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of geo.buildingsIn(i + a, j + b) || []) houses.push(h);
   const free = (b, a) => b >= 0 && a >= 0 && b < N && a < N && !skip[b * N + a];
   for (let b = 1; b < N; b++) {
+    yield;
     for (let a = 1; a < N; a++) {
       const o = (b + 1) * W + a + 1, d = ds[o], x = x0 + a * sp, z = z0 + b * sp;
       if (d > REACH || !free(b, a) || !free(b - 1, a) || !free(b, a - 1) || !free(b - 1, a - 1)) continue;
@@ -65,6 +67,7 @@ export function hummocks(field, i, j, x0, z0, N, sp, hs, ds, W, F, skip) {
         }
       }
       squares.push({ a, b, F, H, B: zero, C: zero });
+      if (squares.length % 8 === 0) yield;
     }
   }
   return { squares, at: (x, z) => up((x - x0) / sp, (z - z0) / sp, x, z) };

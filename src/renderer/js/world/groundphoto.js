@@ -45,23 +45,18 @@ export function isTown(geo, i, j) {
   return n > 10;
 }
 
-export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
-  // (a few milliseconds at a time: this runs while riding)
-  let since = performance.now();
-  const late = () => performance.now() - since > 6;
-  const rest = async () => {
-    perf.add('rues', performance.now() - since);
-    await new Promise((r) => setTimeout(r));
-    since = performance.now();
-  };
-  const E = S + 2 * M, N = E; // 1 m per pixel, the pixels of two neighbouring tiles falling in the same place
+export async function streetsPhoto(geo, t, S, signal) {
   const cv = document.createElement('canvas');
-  cv.width = cv.height = N;
+  cv.width = cv.height = S + 2 * M; // 1 m per pixel, the pixels of two neighbouring tiles falling in the same place
   const g = cv.getContext('2d', { willReadFrequently: true });
-  if (!(await geo.drawPhotos(g, N, t.x0 - M, t.z0 - M, E, 17, signal)) || t.disposed) return;
-  since = performance.now();
+  return (await geo.drawPhotos(g, S + 2 * M, t.x0 - M, t.z0 - M, S + 2 * M, 17, signal)) ? g : null;
+}
+
+// (a job, see slices.js; g: the photo above)
+export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
+  const E = S + 2 * M, N = E, cv = g.canvas;
   const img = g.getImageData(0, 0, N, N), px = img.data;
-  if (late()) await rest();
+  yield;
   // ---- the houses, 1 on their footprints
   const house = new Uint8Array(N * N), xs = [];
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -113,12 +108,11 @@ export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
     if (!odd[o]) continue;
     for (let a = Math.max(0, r - 3); a <= Math.min(N - 1, r + 3); a++) for (let b = Math.max(0, c - 3); b <= Math.min(N - 1, c + 3); b++) not[a * N + b] = 1;
   }
-  if (late()) await rest();
+  yield;
   const G = E / STEP + 1, col = new Float32Array(G * G * 3), ok = new Uint8Array(G * G);
   const cnt = new Float32Array(32), cr = new Float32Array(32), cg = new Float32Array(32), cb = new Float32Array(32);
   for (let j = 0; j < G; j++) {
-    if (late()) await rest();
-    if (t.disposed) return;
+    yield;
     for (let i = 0; i < G; i++) {
       cnt.fill(0);
       cr.fill(0);
@@ -206,7 +200,7 @@ export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
     return e;
   };
   for (let r = 0; r < N; r++) {
-    if (late()) await rest();
+    yield;
     const fj = Math.min(G - 1.001, (r + 0.5) / STEP), j = fj | 0, v = fj - j;
     for (let c = 0; c < N; c++) {
       const fi = Math.min(G - 1.001, (c + 0.5) / STEP), i = fi | 0, u = fi - i, o = r * N + c, q = o * 4;
@@ -235,7 +229,7 @@ export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
   }
   // (soft edges, one metre)
   for (let r = 0; r < N; r++) {
-    if (late()) await rest();
+    yield;
     for (let c = 0; c < N; c++) {
       let s = 0, p = 0, n = 0;
       for (let a = Math.max(0, r - 1); a <= Math.min(N - 1, r + 1); a++) for (let b = Math.max(0, c - 1); b <= Math.min(N - 1, c + 1); b++) {
@@ -248,8 +242,7 @@ export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
       paved[o] = Math.round((p / n) * 127);
     }
   }
-  await rest();
-  if (t.disposed) return;
+  yield;
   const k = C / (S + 2 * hx);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
@@ -264,7 +257,6 @@ export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
   for (let o = 0; o < N * N; o++) tp[o * 4 + 3] = paved[o];
   lay(tint, 'destination-out');
   ctx.restore();
-  perf.add('rues', performance.now() - since);
 }
 
 // Points of the route that go through a village or a town (houses on

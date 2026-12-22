@@ -77,8 +77,8 @@ export async function openSetup(routeId, preset = {}) {
           <div class="muted small" id="wInfo"></div>
           <label class="check" style="margin-top:8px"><input type="checkbox" id="erg" checked> Mode ERG : le home trainer impose la puissance de la séance</label>
           <h4 style="margin-top:16px">${icon('mountain', 16)} Ressenti des pentes</h4>
-          <div class="range-row"><label>Difficulté</label><input type="range" id="diff" min="0" max="150" step="5" value="${opts.difficulty}"><b id="diffV">${opts.difficulty} %</b></div>
-          <div class="muted small">100 % = pentes réelles. En dessous, les montées sont adoucies sur le home trainer (la vitesse reste calculée avec la vraie pente).</div>
+          <div class="range-row"><label>Ressenti</label><input type="range" id="diff" min="0" max="100" step="5" value="${opts.difficulty}"><b id="diffV">${opts.difficulty} %</b></div>
+          <div class="muted small" id="diffT"></div>
         </section>
       </div>
       <div class="row end gap" style="margin-top:18px">
@@ -205,10 +205,16 @@ export async function openSetup(routeId, preset = {}) {
     update();
   };
   $('#erg').onchange = (e) => (opts.erg = e.target.checked);
+  const feelText = () => {
+    const f = opts.difficulty / 100, down = f * (S.sim.descentFactor / 100);
+    $('#diffT').textContent = `Une montée à 8 % se pédale comme du ${fmtNum(8 * f, 1)} %, une descente à −8 % comme du ${down ? '−' : ''}${fmtNum(8 * down, 1)} %. La vitesse reste celle de la vraie pente.`;
+  };
   $('#diff').oninput = (e) => {
     opts.difficulty = +e.target.value;
     $('#diffV').textContent = opts.difficulty + ' %';
+    feelText();
   };
+  feelText();
   $('#cancel').onclick = () => m.close();
   $('#go').onclick = async () => {
     if (!app.devices.hasPowerSource) {

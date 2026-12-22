@@ -49,7 +49,7 @@ export function analysisCsv(doc, appVersion = '') {
   meta('date', doc.startedAt || doc.createdAt || '');
   meta('parcours', doc.routeName || '', `portion ${num(po.start)}–${num(po.end)} m`, `mode ${po.mode || 'once'}`, `tours ${po.laps ?? 1}`);
   meta('cycliste', `poids ${num(p.weightKg, 1)} kg`, `vélo ${num(p.bikeKg, 1)} kg`, `FTP ${num(p.ftp)} W`, `FC max ${num(p.maxHr)}`);
-  if (sim) meta('simulation', `difficulté des montées ${num(sim.difficulty)} %`, `ressenti des descentes ${num(sim.descentFactor)} %`, `position ${CDA_PRESETS[sim.position]?.label || sim.position} (CdA ${num(sim.cda, 3)})`, `Crr ${num(sim.crr, 4)}`);
+  if (sim) meta('simulation', `ressenti des montées ${num(sim.difficulty)} %`, `ressenti des descentes ${num(sim.descentFactor)} %`, `position ${CDA_PRESETS[sim.position]?.label || sim.position} (CdA ${num(sim.cda, 3)})`, `Crr ${num(sim.crr, 4)}`);
   else meta('simulation', 'non enregistrée (sortie faite avant la version 1.2.1)');
   const dv = doc.devices;
   if (dv && dv.start) {
@@ -79,7 +79,7 @@ export function analysisCsv(doc, appVersion = '') {
     `dénivelé + ${num(s.ascent)} m`,
   );
   for (const e of doc.events || []) meta('événement', hms(e.t), e.msg);
-  meta('colonnes', 'pente_envoyee = pente × difficulté (× ressenti en descente) · pente_confirmee = pente acceptée par le home trainer · vitesse et puissance home trainer = valeurs mesurées par le home trainer lui-même');
+  meta('colonnes', 'pente_envoyee = pente × ressenti des montées (× ressenti des descentes en descente) · pente_confirmee = pente acceptée par le home trainer · vitesse et puissance home trainer = valeurs mesurées par le home trainer lui-même');
   L.push('');
 
   const cols = ['temps_s', 'distance_m', 'position_parcours_m', 'vitesse_kmh', 'puissance_w', 'cadence_rpm', 'fc_bpm', 'pente_parcours_pct', 'altitude_m', 'objectif_w', 'mode', 'pente_envoyee_pct', 'pente_confirmee_pct', 'consigne_erg_confirmee_w', 'vitesse_home_trainer_kmh', 'puissance_home_trainer_w', 'resistance'];

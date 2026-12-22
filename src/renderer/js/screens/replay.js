@@ -20,6 +20,7 @@ import { openReliefDownload } from './reliefui.js';
 import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js';
 import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
+import { loadingScreen } from '../ui/loading.js';
 
 export class Replay {
   constructor(doc) {
@@ -133,13 +134,26 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     </aside>
   </div>`;
   const $ = (s) => root.querySelector(s);
-  const geo = await loadGeoData(route, { settings: S });
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
-  const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo }, () => {
+  const load = loadingScreen(root.querySelector('.replay-screen'), doc.name);
+  const leave = () => {
+    load.close();
     root.innerHTML = '';
     onExit && onExit();
-  });
-  if (!world) return;
+  };
+  const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
+  load.show(0.12, 'Chargement des images');
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
+  if (load.stopped) return leave();
+  load.show(0.15, 'Tracé de la route');
+  await load.painted();
+  const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave);
+  if (!world) return load.close();
+  await world.prepare(load.part(0.18, 1), () => load.stopped);
+  if (load.stopped) {
+    world.dispose();
+    return leave();
+  }
+  load.close();
   startPerf('replay', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1 });
   $('#rCam').value = 'chase';
   const overlayCanvas = $('#rOverlay');

@@ -28,6 +28,7 @@ import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } 
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
 import { startPerf, stopPerf } from '../perf/session.js';
+import { loadingScreen } from '../ui/loading.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
   perf.screen('sortie');
@@ -85,7 +86,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       <div class="hud-controls">
         <button class="ctrl" id="cPause" title="Pause (Espace)">${icon('pause', 20)}</button>
         <select class="ctrl-select" id="cCam" title="Caméra (C)">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
-        <div class="ctrl-group" title="Difficulté des pentes (+ / −)"><button class="ctrl sm" id="cDm">−</button><span id="cDiff"></span><button class="ctrl sm" id="cDp">+</button></div>
+        <div class="ctrl-group" title="Ressenti des pentes (+ / −)"><button class="ctrl sm" id="cDm">−</button><span id="cDiff"></span><button class="ctrl sm" id="cDp">+</button></div>
         <div class="ctrl-group" id="cSim" style="display:none" title="Puissance simulée (↑ / ↓)"><button class="ctrl sm" id="cSm">−</button><span id="cSimV"></span><button class="ctrl sm" id="cSp">+</button></div>
         <div class="ctrl-group music-ctrl" id="cMusic" title="Musique — M lecture / pause · K précédent · L suivant · O / P volume">
           <span class="mc-note">${icon('music', 16)}</span>
@@ -104,23 +105,28 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   </div>`;
   const $ = (s) => root.querySelector(s);
 
-  // real relief / satellite imagery, when downloaded for this route
-  const cm = $('#centerMsg');
-  const geo = await loadGeoData(route, {
-    settings: S,
-    onProgress: (a, b) => {
-      cm.innerHTML = `<div class="muted">Chargement du relief… ${Math.round((a / b) * 100)} %</div>`;
-      cm.classList.add('show');
-    },
-  });
-  cm.innerHTML = '';
-  cm.classList.remove('show');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
-  const world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: S.graphics.camera, colors: riderLook(S), geo }, () => {
+  // Everything is ready before the start: nothing left to prepare on the road.
+  const load = loadingScreen(root.querySelector('.ride-screen'), routeDoc.name);
+  const leave = () => {
+    load.close();
     root.innerHTML = '';
     onExit && onExit();
-  });
-  if (!world) return;
+  };
+  // real relief / satellite imagery, when downloaded for this route
+  const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
+  load.show(0.12, 'Chargement des images');
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
+  if (load.stopped) return leave();
+  load.show(0.15, 'Tracé de la route');
+  await load.painted();
+  const world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: S.graphics.camera, colors: riderLook(S), geo, wait: true }, leave);
+  if (!world) return load.close();
+  await world.prepare(load.part(0.18, 1), () => load.stopped);
+  if (load.stopped) {
+    world.dispose();
+    return leave();
+  }
+  load.close();
   $('#cCam').value = S.graphics.camera;
   const session = new RideSession({ path, devices, settings: S, workout, erg, routeDoc });
   startPerf('sortie', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1, session });
@@ -260,8 +266,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   $('#cSp').onclick = () => simAdjust(10);
 
   const setDiff = (v) => {
-    session.difficulty = Math.max(0, Math.min(150, v));
-    $('#cDiff').textContent = `Pente ${session.difficulty} %`;
+    session.difficulty = Math.max(0, Math.min(100, v));
+    const el = $('#cDiff');
+    el.textContent = `Ressenti ${session.difficulty} %`;
+    el.title = `Part de la pente envoyée au home trainer : une montée à 8 % se pédale comme du ${fmtNum((8 * session.difficulty) / 100, 1)} %. La vitesse ne change pas.`;
+    if (S.sim.difficulty !== session.difficulty) {
+      S.sim.difficulty = session.difficulty; // (kept for the next rides)
+      state.save();
+    }
   };
   setDiff(session.difficulty);
   $('#cDm').onclick = () => setDiff(session.difficulty - 10);

@@ -704,3 +704,15 @@ nav button[data-tab='perf'] span { white-space: nowrap; letter-spacing: -.02em; 
   .pf-freezes { grid-area: freezes; }
   .pf-grid.none { grid-template-columns: minmax(0, 1fr) 404px; grid-template-areas: 'list report' 'freezes report'; grid-template-rows: auto 1fr; }
 }
+
+/* a ride or a replay being prepared */
+.load-screen { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 20%, #1b2a4d 0%, #0d1428 55%, #0a0f1f 100%); transition: opacity .35s; }
+.load-screen.gone { opacity: 0; pointer-events: none; }
+.load-card { width: min(520px, 86%); text-align: center; }
+.load-title { font-size: 26px; font-weight: 800; margin-bottom: 18px; overflow-wrap: anywhere; }
+.load-bar { position: relative; height: 12px; border-radius: 6px; overflow: hidden; background: #ffffff1a; }
+.load-bar i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--accent), #ffb347); transform: scaleX(0); transform-origin: left; transition: transform .3s; }
+.load-bar s { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, transparent, #ffffff40, transparent); animation: load-shine 1.6s linear infinite; will-change: transform; }
+@keyframes load-shine { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.load-line { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 20px; font-variant-numeric: tabular-nums; color: #c7d0e6; }
+.load-pct { color: #fff; }

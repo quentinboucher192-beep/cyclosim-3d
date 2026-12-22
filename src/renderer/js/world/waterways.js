@@ -27,12 +27,36 @@ export function insideOf(p, x, z) {
   return inside;
 }
 
+// The sides of an outline, by bands of 20 m from north to south: a river has
+// thousands of them, a line only crosses those of its own band.
+const BAND = 20, bands = new WeakMap();
+function bandsOf(p) {
+  let B = bands.get(p);
+  if (B) return B;
+  let z0 = Infinity, z1 = -Infinity;
+  for (let k = 1; k < p.length; k += 2) {
+    z0 = Math.min(z0, p[k]);
+    z1 = Math.max(z1, p[k]);
+  }
+  const lists = Array.from({ length: Math.floor((z1 - z0) / BAND) + 1 }, () => []);
+  for (let n = p.length, k = 0, j = n - 2; k < n; j = k, k += 2) {
+    const az = p[k + 1], bz = p[j + 1];
+    if (az === bz) continue;
+    const b = Math.floor((Math.max(az, bz) - z0) / BAND);
+    for (let i = Math.floor((Math.min(az, bz) - z0) / BAND); i <= b; i++) lists[i].push(j, k);
+  }
+  bands.set(p, (B = { z0, lists }));
+  return B;
+}
+
 // Where a line z = constant crosses an outline (sorted x): the water is
 // between each pair.
 export function crossings(p, z, xs) {
   xs.length = 0;
-  for (let n = p.length, k = 0, j = n - 2; k < n; j = k, k += 2) {
-    const az = p[k + 1], bz = p[j + 1];
+  const { z0, lists } = bandsOf(p), l = lists[Math.floor((z - z0) / BAND)];
+  if (!l) return xs;
+  for (let i = 0; i < l.length; i += 2) {
+    const j = l[i], k = l[i + 1], az = p[k + 1], bz = p[j + 1];
     if (az > z !== bz > z) xs.push(((p[j] - p[k]) * (z - az)) / (bz - az) + p[k]);
   }
   return xs.sort((a, b) => a - b);
@@ -98,7 +122,7 @@ export function riverWidth(w) {
 // and, at each point, the direction of the current (downhill), the height of
 // the water and its slope. It is level from bank to bank (the relief half-way
 // across).
-export function riverShape(field, w) {
+export function* riverShape(field, w) {
   if (w.flow) return w;
   const src = w.pts, cut = [];
   const width = riverWidth(w);
@@ -107,9 +131,10 @@ export function riverShape(field, w) {
     const c = Math.max(1, Math.ceil(len / 10));
     for (let i = 0; i < c; i++) cut.push(src[k] + (dx * i) / c, src[k + 1] + (dz * i) / c);
   }
-  const p = (w.pts = Float32Array.from(cut)), m = p.length / 2;
-  const R = (w.R = Math.max(18, Math.min(60, width * 3)));
-  const hash = (w.hash = new Map());
+  yield;
+  const p = Float32Array.from(cut), m = p.length / 2;
+  const R = Math.max(18, Math.min(60, width * 3));
+  const hash = new Map();
   const weight = new Float32Array(m);
   for (let k = 0; k < m; k++) {
     const key = Math.floor(p[k * 2] / R) * 1e6 + Math.floor(p[k * 2 + 1] / R);
@@ -132,9 +157,10 @@ export function riverShape(field, w) {
     }
   };
   // ---- the axis of the river around each point, all along it the same way
-  const flow = (w.flow = new Float32Array(m * 2)), mid = new Float32Array(m * 2);
+  const flow = new Float32Array(m * 2), mid = new Float32Array(m * 2);
   let px = 0, pz = 0;
   for (let k = 0; k < m; k++) {
+    if (k % 128 === 0) yield;
     const x = p[k * 2], z = p[k * 2 + 1];
     let s = 0, sx = 0, sz = 0, xx = 0, zz = 0, xz = 0;
     around(x, z, (j, dx, dz) => {
@@ -164,10 +190,14 @@ export function riverShape(field, w) {
   }
   // ---- heights
   const raw = new Float32Array(m);
-  for (let k = 0; k < m; k++) raw[k] = field.height(mid[k * 2], mid[k * 2 + 1], null, true) + 0.25;
-  const ys = (w.ys = new Float32Array(m)), slope = (w.slope = new Float32Array(m)), sig = 14;
+  for (let k = 0; k < m; k++) {
+    if (k % 128 === 0) yield;
+    raw[k] = field.height(mid[k * 2], mid[k * 2 + 1], null, true) + 0.25;
+  }
+  const ys = new Float32Array(m), slope = new Float32Array(m), sig = 14;
   let down = 0;
   for (let k = 0; k < m; k++) {
+    if (k % 128 === 0) yield;
     const fx = flow[k * 2], fz = flow[k * 2 + 1];
     let s = 0, sy = 0, t = 0, ta = 0, ty = 0, taa = 0, tay = 0;
     around(p[k * 2], p[k * 2 + 1], (j, dx, dz) => {
@@ -193,7 +223,8 @@ export function riverShape(field, w) {
     }
     slope[k] = Math.abs(slope[k]);
   }
-  return w;
+  // (all of it at once: nobody sees it half made)
+  return Object.assign(w, { pts: p, R, hash, flow, ys, slope });
 }
 
 // Height of a river's surface at (x, z), from the nearest points of its banks.
@@ -219,7 +250,7 @@ function riverY(w, x, z) {
 // `hs`: heights on a grid of W x W points, every `sp` metres from (gx, gz);
 // `ds`: how far the route is from each point (null: a coarse grid, `drop`
 // metres lower, where only the lakes count).
-export function digWater(field, hs, ds, gx, gz, W, sp, drop = 0) {
+export function* digWater(field, hs, ds, gx, gz, W, sp, drop = 0) {
   const geo = field.geo;
   if (!geo || !geo.water || !geo.water.length) return;
   const B = ds ? 5 : 1, G = W + 2 * B; // (a wider grid: the same distances on both sides of a tile's edge)
@@ -229,7 +260,8 @@ export function digWater(field, hs, ds, gx, gz, W, sp, drop = 0) {
     const lake = w.kind === 'l', bb = waterBox(w);
     if ((!ds && !lake) || bb[2] < ox || bb[0] > ex || bb[3] < oz || bb[1] > ez) continue;
     if (!lake && riverWidth(w) < NARROW) continue; // (torrents.js digs those)
-    if (!lake) riverShape(field, w);
+    if (!lake) yield* riverShape(field, w);
+    yield;
     // distance to the shore, in steps, inside the outline
     const d = new Float32Array(G * G);
     let any = false;

@@ -34,7 +34,7 @@ export function warnings(m, card, settings) {
       title: 'Votre carte graphique n’est pas utilisée',
       text: 'L’image 3D est calculée par le processeur, beaucoup plus lentement. Aucun réglage de qualité ne peut le compenser.',
       todo: asked
-        ? 'Le rendu logiciel est activé : décochez « Rendu 3D logiciel » dans les Réglages, partie Graphismes.'
+        ? 'CycloSim dessine sans la carte graphique : décochez « Dépannage : dessiner la 3D sans la carte graphique » dans les Réglages, partie Graphismes.'
         : 'Installez le pilote de votre carte graphique depuis le site de son fabricant (NVIDIA, AMD ou Intel), puis redémarrez l’ordinateur. À travers un bureau à distance, la carte graphique n’est pas disponible.',
       act: asked ? 'settings' : '',
     });

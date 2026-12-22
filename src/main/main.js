@@ -15,24 +15,65 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimen
 // 3D: allow WebGL on graphics chips Chromium blocklists, and offer a software
 // renderer (slower, but works without a usable GPU driver).
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// A computer with two graphics cards: the powerful one (Windows would often
+// give the one of the processor, several times slower).
+app.commandLine.appendSwitch('force_high_performance_gpu');
 // Ride music starts with the ride, not with a click on a media control.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-let softwareGL = process.env.CYCLOSIM_SOFTWARE_GL === '1';
-try {
-  softwareGL = softwareGL || !!store.getSettings()?.graphics?.softwareGL;
-} catch {}
-if (softwareGL) {
-  app.commandLine.appendSwitch('use-angle', 'swiftshader');
+const first = app.requestSingleInstanceLock();
+if (!first) app.quit();
+let trial = false; // (drawing without the graphics card, see openSoftware)
+if (first && openSoftware()) {
+  // (Windows: the page is drawn with SwiftShader but its window stays white)
+  app.commandLine.appendSwitch('use-angle', process.platform === 'win32' ? 'd3d11-warp' : 'swiftshader');
   app.commandLine.appendSwitch('enable-unsafe-swiftshader');
-}
-
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
 }
 
 let win = null;
 let btCallback = null;
 let keepAwakeId = null;
+
+// Drawing without the graphics card is on trial until the rider has answered
+// that they see the application: a window that stays white looks fine from here.
+// No answer, or an application closed before it: the option is turned off.
+function trialFile() {
+  return path.join(store.root(), 'sans-carte-graphique.essai');
+}
+function openSoftware() {
+  if (process.env.CYCLOSIM_SOFTWARE_GL === '1') return true;
+  try {
+    const g = store.getSettings()?.graphics;
+    if (!g || !g.softwareGL) return false;
+    if (g.softwareOk === process.versions.electron) return true;
+    if (fs.existsSync(trialFile())) {
+      refuseSoftware();
+      return false;
+    }
+    fs.writeFileSync(trialFile(), '');
+    return (trial = true);
+  } catch (e) {
+    console.warn('software rendering', e);
+    return false;
+  }
+}
+function refuseSoftware() {
+  const s = store.getSettings() || {};
+  // (the renderer tells the rider, see ui/software.js)
+  s.graphics = { ...(s.graphics || {}), softwareGL: false, softwareRefused: new Date().toISOString() };
+  store.setSettings(s);
+  fs.rmSync(trialFile(), { force: true });
+}
+function leaveSoftware(why) {
+  if (!trial) return;
+  trial = false;
+  console.warn('software rendering refused:', why);
+  refuseSoftware();
+  app.relaunch();
+  app.exit(0);
+}
+app.on('child-process-gone', (_e, d) => {
+  if (d.type === 'GPU' && d.reason !== 'clean-exit') leaveSoftware('GPU ' + d.reason);
+});
 
 function createWindow() {
   win = new BrowserWindow({
@@ -55,10 +96,14 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   perf.watchWindow(win);
-  win.once('ready-to-show', () => {
+  const show = () => {
+    if (!win || win.isDestroyed() || win.isVisible()) return;
     win.maximize();
     win.show();
-  });
+  };
+  win.once('ready-to-show', show);
+  // whatever happens to the pictures: a window, never a hidden process
+  setTimeout(show, 10000);
   win.loadFile(path.join(__dirname, '../../dist/renderer/index.html'));
 
   // Bluetooth device chooser: forward the discovered devices to our own UI.
@@ -95,11 +140,13 @@ function createWindow() {
 app.on('second-instance', () => {
   if (win) {
     if (win.isMinimized()) win.restore();
+    if (!win.isVisible()) win.show();
     win.focus();
   }
 });
 
 app.whenReady().then(() => {
+  if (!first) return;
   // Accept "just works" BLE pairing prompts (Windows / Linux).
   try {
     session.defaultSession.setBluetoothPairingHandler((details, callback) => {
@@ -110,6 +157,7 @@ app.whenReady().then(() => {
   }
   session.defaultSession.setPermissionCheckHandler(() => true);
   createWindow();
+  if (trial) setTimeout(() => leaveSoftware('no answer'), 60000); // (the page asks, and counts 25 s)
   updater.init({
     send: (st) => win && !win.isDestroyed() && win.webContents.send('update:status', st),
     autoEnabled: () => store.getSettings()?.updates?.auto !== false,
@@ -124,14 +172,20 @@ const handle = (ch, fn) =>
     return await perf.timed(ch, fn, args);
   });
 
-handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root() }));
+handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root(), electron: process.versions.electron, softwareTrial: trial }));
 handle('app:openDataDir', () => shell.openPath(store.root()));
 handle('app:softwareRendering', (on) => {
   const s = store.getSettings() || {};
   s.graphics = { ...(s.graphics || {}), softwareGL: !!on };
   store.setSettings(s);
+  fs.rmSync(trialFile(), { force: true });
   app.relaunch();
   app.exit(0);
+});
+handle('app:softwareAnswer', (seen) => {
+  if (!seen) return leaveSoftware('no answer');
+  trial = false;
+  fs.rmSync(trialFile(), { force: true });
 });
 handle('win:fullscreen', () => {
   if (win) win.setFullScreen(!win.isFullScreen());

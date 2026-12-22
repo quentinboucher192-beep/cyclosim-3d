@@ -30,7 +30,9 @@ export function defaultPlaylist() {
 
 export const DEFAULT_SETTINGS = {
   profile: { name: 'Cycliste', weightKg: 75, bikeKg: 8.5, ftp: 230, maxHr: 185, jersey: '#ff6a2b', helmet: '#f2f2f2', bike: '#1e2a3a', skin: '#e0b18f', weightLog: [] },
-  sim: { difficulty: 100, descentFactor: 100, position: 'hoods', crr: 0.004 },
+  // difficulty: share of the slope of a climb sent to the trainer; descentFactor:
+  // of that, what is left in a descent (as the well-known applications do)
+  sim: { difficulty: 50, descentFactor: 50, feel: 1, position: 'hoods', crr: 0.004 },
   graphics: { quality: 'medium', camera: 'chase', softwareGL: false, fps: true },
   terrain: { imagery: 'auto', imageryUrl: '', offerOnImport: true },
   devices: { trainer: '', power: '', hr: '', cadence: '' },
@@ -63,7 +65,17 @@ function merge(def, val) {
 export const state = {
   settings: merge(DEFAULT_SETTINGS, {}),
   async load() {
-    this.settings = merge(DEFAULT_SETTINGS, (await api.settings.get()) || {});
+    const saved = (await api.settings.get()) || {};
+    this.settings = merge(DEFAULT_SETTINGS, saved);
+    // 1.5: the slope sent is half of the real one, a quarter in the descents;
+    // a value chosen by the rider is kept
+    if (saved.sim && !saved.sim.feel) {
+      const sim = this.settings.sim, d = sim.difficulty;
+      sim.difficulty = d === 100 ? 50 : Math.max(0, Math.min(100, d));
+      if (sim.descentFactor === 100) sim.descentFactor = 50;
+      sim.feel = 1;
+      await this.save();
+    }
     return this.settings;
   },
   async save() {

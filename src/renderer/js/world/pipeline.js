@@ -256,6 +256,8 @@ export class Pipeline {
     this.reversed = renderer.capabilities.reversedDepthBuffer;
     // (with the logarithmic depth of older graphics cards: no shades)
     this.shade = renderer.capabilities.logarithmicDepthBuffer ? 0 : shade;
+    this.samples = samples;
+    this.plain = false; // (without the shades, for now)
     this.scale = 1;
     this.w = this.h = 0;
     const depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType);
@@ -274,6 +276,8 @@ export class Pipeline {
     this.eye = [flat(THREE.HalfFloatType, THREE.RGBAFormat, N), flat(THREE.HalfFloatType, THREE.RGBAFormat, N)];
     for (const e of this.eye) e.setSize(1, 1);
     this.ldr = flat(THREE.UnsignedByteType, THREE.RGBAFormat, L);
+    this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    this.white.needsUpdate = true;
     this.fresh = true;
 
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -303,6 +307,16 @@ export class Pipeline {
   }
 
   // size of the screen, in its pixels
+  // level: 0 the whole of it, 1 without the shades, 2 without smooth edges either
+  lighten(level) {
+    this.plain = level > 0;
+    this.mats.show.uniforms.tFx.value = this.plain ? this.white : this.fx[1].texture;
+    const n = level > 1 ? 0 : this.samples;
+    if (this.scene.samples === n) return;
+    this.scene.samples = n;
+    this.scene.dispose(); // (made again at the next picture)
+  }
+
   setSize(w, h, scale = this.scale) {
     this.scale = scale;
     const W = Math.max(8, Math.round(w * scale)), H = Math.max(8, Math.round(h * scale));
@@ -344,7 +358,7 @@ export class Pipeline {
     r.autoClear = false;
     const P = camera.projectionMatrix.elements;
     M.show.uniforms.uCam.value.set(P[10], P[14], this.reversed ? 1 : 0, camera.far);
-    if (this.shade) {
+    if (this.shade && !this.plain) {
       M.shade.uniforms.uInv.value.set(1 / P[0], 1 / P[5]);
       M.shade.uniforms.uFar.value = camera.far;
       M.shade.uniforms.uSunV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
@@ -380,6 +394,7 @@ export class Pipeline {
   dispose() {
     for (const t of [this.scene, this.z, this.ldr, ...this.fx, ...this.down, ...this.up, ...this.eye]) t.dispose();
     this.scene.depthTexture?.dispose();
+    this.white.dispose();
     for (const m of Object.values(this.mats)) m.dispose();
     this.quad.geometry.dispose();
   }

@@ -29,14 +29,15 @@ export async function render(root) {
       <section class="card pad">
         <h3>${icon('mountain')} Simulation</h3>
         <div class="form">
-          <label>Difficulté des montées (%)<input class="input" type="number" min="0" max="150" step="5" data-p="sim.difficulty"></label>
-          <label>Ressenti des descentes (%)<input class="input" type="number" min="0" max="100" step="5" data-p="sim.descentFactor"></label>
+          <label>Ressenti des montées (%)<input class="input" type="number" min="0" max="100" step="5" data-p="sim.difficulty"></label>
+          <label>Descentes, en plus (%)<input class="input" type="number" min="0" max="100" step="5" data-p="sim.descentFactor"></label>
           <label>Position sur le vélo<select class="input" data-p="sim.position">${Object.entries(CDA_PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)} (CdA ${v.cda})</option>`).join('')}</select></label>
           <label>Revêtement<select class="input" data-p="sim.crr" data-num="1">
             <option value="0.003">Route lisse (Crr 0,003)</option><option value="0.004">Route normale (Crr 0,004)</option>
             <option value="0.006">Route granuleuse (Crr 0,006)</option><option value="0.01">Pavés / chemin (Crr 0,010)</option></select></label>
         </div>
-        <p class="muted small">La vitesse virtuelle est calculée à partir de vos watts, de votre poids + vélo, de la pente réelle, de l’aérodynamisme et de l’altitude. Le home trainer reçoit la pente × difficulté.</p>
+        <p class="muted small">La vitesse virtuelle est calculée à partir de vos watts, de votre poids + vélo, de la pente réelle, de l’aérodynamisme et de l’altitude.</p>
+        <p class="muted small">Le ressenti règle seulement ce que le home trainer reçoit, jamais la vitesse. À 50 %, une montée à 8 % se pédale comme du 4 %, et une descente à −8 % comme du −2 % (encore la moitié). 100 % et 100 % = les vraies pentes, en montée comme en descente.</p>
       </section>
       <section class="card pad">
         <h3>${icon('camera')} Graphismes</h3>
@@ -45,7 +46,8 @@ export async function render(root) {
           <label>Caméra par défaut<select class="input" data-p="graphics.camera">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select></label>
         </div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
-        <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Rendu 3D logiciel (compatibilité : si la 3D ne s'affiche pas ; plus lent, redémarre l'application)</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
+        <p class="muted small">À cocher seulement si la 3D ne s’affiche pas du tout : le jeu devient beaucoup plus lent.</p>
       </section>
       <section class="card pad">
         <h3>${icon('mountain')} Relief réel et photos aériennes</h3>
@@ -139,9 +141,15 @@ export async function render(root) {
     await state.save();
   };
   root.querySelector('#softGL').onchange = async (e) => {
-    S.graphics.softwareGL = e.target.checked;
+    const on = e.target.checked;
+    if (on && !(await confirmDialog('Sans la carte graphique, la 3D devient beaucoup plus lente. À utiliser seulement si elle ne s’affiche pas du tout. L’application va redémarrer.', { ok: 'Activer et redémarrer' }))) {
+      e.target.checked = false;
+      return;
+    }
+    S.graphics.softwareGL = on;
+    delete S.graphics.softwareOk; // (see ui/software.js)
     await state.save();
-    api.app.setSoftwareRendering(e.target.checked);
+    api.app.setSoftwareRendering(on);
   };
   root.querySelector('#updAuto').onchange = async (e) => {
     S.updates.auto = e.target.checked;

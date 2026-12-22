@@ -43,10 +43,13 @@ function blur(v, r, times = 3) {
 const key = (i, j) => i * 1048576 + j;
 const STEP8 = [1, 0, 1, 1, 0, 1, -1, 1, -1, 0, -1, -1, 0, -1, 1, -1]; // (odd ones: diagonals)
 
-// The cells of c metres inside an outline, near the route.
-function cellsOf(field, w, c) {
+// The cells of c metres inside an outline, near the route. (These are jobs,
+// see slices.js.)
+function* cellsOf(field, w, c) {
   const p = w.pts, bb = waterBox(w), xs = [], X = [], Z = [], at = new Map();
+  let rows = 0;
   for (let j = Math.floor(bb[1] / c); j <= Math.ceil(bb[3] / c); j++) {
+    if (++rows % 24 === 0) yield;
     crossings(p, (j + 0.5) * c, xs);
     for (let q = 0; q + 1 < xs.length; q += 2) {
       for (let i = Math.ceil(xs[q] / c - 0.5); (i + 0.5) * c < xs[q + 1]; i++) {
@@ -59,6 +62,7 @@ function cellsOf(field, w, c) {
   }
   const n = X.length, nb = new Int32Array(n * 8).fill(-1);
   for (let k = 0; k < n; k++) {
+    if (k % 1500 === 0) yield;
     for (let q = 0; q < 8; q++) {
       const o = at.get(key(X[k] + STEP8[q * 2], Z[k] + STEP8[q * 2 + 1]));
       if (o != null) nb[k * 8 + q] = o;
@@ -129,15 +133,18 @@ function tangents(x, z, r) {
 
 // The axes of a stream: half-way between its banks, a point every metre, and
 // half its width there. A stream that forks gives several.
-function axesOf(field, w) {
-  const C = cellsOf(field, w, w.width < 5 ? 0.75 : 1), out = [];
+function* axesOf(field, w) {
+  const C = yield* cellsOf(field, w, w.width < 5 ? 0.75 : 1), out = [];
   if (C.n < 12) return out;
   const c = C.c, alive = new Uint8Array(C.n).fill(1), D = new Int32Array(C.n);
   const inside = (x, z) => C.at.has(key(Math.floor(x / c), Math.floor(z / c)));
   for (let seed = 0; seed < C.n; seed++) {
     if (!alive[seed]) continue;
-    const a = spread(C, alive, seed, D), b = spread(C, alive, a, D);
-    const comp = [];
+    yield;
+    const a = spread(C, alive, seed, D);
+    yield;
+    const b = spread(C, alive, a, D), comp = [];
+    yield;
     for (let k = 0; k < C.n; k++) if (alive[k] && D[k] < 1e9) comp.push(k);
     const len = (D[b] / 10) * c;
     if (len < 10 || comp.length * c * c < 20) {
@@ -161,6 +168,7 @@ function axesOf(field, w) {
     let hw = null;
     [x, z] = resample(x, z, 1);
     for (let pass = 0; pass < 3; pass++) {
+      yield;
       const r = pass < 2 ? 3 : 2;
       [x, z] = resample(blur(x, r), blur(z, r), 1);
       const n = x.length, [tx, tz] = tangents(x, z, 3);
@@ -176,6 +184,7 @@ function axesOf(field, w) {
         z[i] += nzz * s;
       }
     }
+    yield;
     x = blur(x, 1, 1);
     z = blur(z, 1, 1);
     const mid = Float32Array.from(hw).sort()[hw.length >> 1];
@@ -202,11 +211,22 @@ function axesOf(field, w) {
 // ---------------------------------------------------------- the profile ---
 // One reach of a stream, from its top (s = 0) down.
 class Reach {
-  constructor(field, axis, seed) {
+  // Most of the time goes into the heights of the ground: they are looked up
+  // first, little by little.
+  static *of(field, axis, seed) {
+    const { x, z, hw } = axis, nodes = new Map(), [tx, tz] = tangents(x, z, 2);
+    for (let i = 0; i < x.length; i++) {
+      if (i % 24 === 0) yield;
+      for (const t of [-hw[i] - 6, -hw[i], 0, hw[i], hw[i] + 6]) meshHeight(field, nodes, x[i] - tz[i] * t, z[i] + tx[i] * t);
+    }
+    return new Reach(field, axis, seed, nodes);
+  }
+
+  constructor(field, axis, seed, nodes = new Map()) {
     this.field = field;
     this.seed = seed;
     let { x, z, hw } = axis;
-    const n = (this.n = x.length), nodes = new Map();
+    const n = (this.n = x.length);
     this.ground = (px, pz) => meshHeight(field, nodes, px, pz);
     let up = 0;
     for (let i = 0; i < n >> 2; i++) up += this.ground(x[i], z[i]) - this.ground(x[n - 1 - i], z[n - 1 - i]);
@@ -481,14 +501,15 @@ export class Torrents {
   }
 
   // Makes a stream ready (once); returns its reaches.
-  add(w) {
+  *add(w) {
     if (w.reaches) return w.reaches;
     riverWidth(w);
-    w.reaches = [];
-    let k = 0;
-    for (const a of axesOf(this.field, w)) {
-      const r = new Reach(this.field, a, 1 + Math.abs(Math.round(a.x[0] * 7 + a.z[0] * 13)) + 131 * k++);
-      w.reaches.push(r);
+    const made = [];
+    for (const a of yield* axesOf(this.field, w)) {
+      made.push(yield* Reach.of(this.field, a, 1 + Math.abs(Math.round(a.x[0] * 7 + a.z[0] * 13)) + 131 * made.length));
+    }
+    w.reaches = made; // (all of them together)
+    for (const r of made) {
       this.reaches.push(r);
       for (let i = 0; i < r.n; i++) {
         const c = key(Math.floor(r.x[i] / CELL), Math.floor(r.z[i] / CELL));
@@ -610,14 +631,16 @@ export class Torrents {
   }
 
   // The beds in a tile of the ground: its streams made ready, then refine().
-  tile(x0, z0, N, sp, hs, W) {
+  *tile(x0, z0, N, sp, hs, W) {
     const geo = this.field.geo, E = N * sp + FAR;
     for (const w of (geo && geo.water) || []) {
       if (w.reaches || w.kind === 'l') continue;
       const b = waterBox(w);
-      if (b[0] < x0 + E && b[2] > x0 - FAR && b[1] < z0 + E && b[3] > z0 - FAR && riverWidth(w) < NARROW) this.add(w);
+      if (b[0] < x0 + E && b[2] > x0 - FAR && b[1] < z0 + E && b[3] > z0 - FAR && riverWidth(w) < NARROW) {
+        yield* this.add(w);
+      }
     }
-    return this.refine(x0, z0, N, sp, hs, W);
+    return yield* this.refine(x0, z0, N, sp, hs, W);
   }
 
   // How finely a square is cut: the same answer from both of its sides.
@@ -629,7 +652,7 @@ export class Torrents {
   // heights in hs, W wide, with a border of one) that a bed crosses, cut
   // fine: { skip: Uint8Array(N * N), squares: [{ a, b, F, H, B, C }] } or null
   // (F: cuts per side; H: heights, B: stones, C: raw bank, F + 3 per row).
-  refine(x0, z0, N, sp, hs, W) {
+  *refine(x0, z0, N, sp, hs, W) {
     if (!this.near.size) return null;
     const skip = new Uint8Array(N * N), squares = [], out = [0, 0, 0];
     // (which squares can be touched at all)
@@ -684,6 +707,7 @@ export class Torrents {
       }
       skip[c] = 1;
       squares.push({ a, b, F, H, B, C });
+      if (squares.length % 4 === 0) yield;
     }
     return squares.length ? { skip, squares } : null;
   }
@@ -769,7 +793,8 @@ export function piecesOf(r) {
 // One piece of a reach: the surface of the water and the falls, measured from
 // `at` (see the strip and the veil in torrentmats.js), where the mist is and
 // the boulders.
-export function dress(T, r, piece = 0) {
+// (a job, see slices.js)
+export function* dress(T, r, piece = 0) {
   const { S, V, D, cut, drops, pieces } = rowsOf(r), [i0, i1] = pieces[piece];
   const n = r.len, s0 = S[i0], s1 = S[i1], rnd = mulberry32(r.seed + 17 + 7919 * piece);
   const P = (s, t) => [r.at(r.x, s) - r.at(r.tz, s) * t, r.at(r.z, s) + r.at(r.tx, s) * t];
@@ -801,8 +826,10 @@ export function dress(T, r, piece = 0) {
     stones.push({ x, y: Math.min(y, (a + b) / 2), z, s: size, seed: (rnd() * 1e9) | 0, water: inside ? r.level(s, t) : null });
     if (Math.abs(t - c) < w) wet.push([s, t, size]);
   };
+  let count = 0;
   for (const p of drops) {
     if (p.s0 < s0 || p.s0 >= s1) continue;
+    yield;
     // the rocks that hold a step or a fall
     const wl = r.at(r.wide[0], p.s0), wr = r.at(r.wide[1], p.s0), c = r.at(r.off, p.s0);
     for (let t = -wl - 0.5; t < wr + 0.7; t += 0.5 + 0.8 * rnd()) {
@@ -812,6 +839,7 @@ export function dress(T, r, piece = 0) {
     if (p.fall) for (let k = 0, m = 4 + 5 * rnd(); k < m; k++) put(p.s0 + 1.6 + 2.6 * rnd(), c + (rnd() * 2 - 1) * (wl + wr) * 0.7, 0.5 + 1.4 * rnd());
   }
   for (let s = s0; s < s1; s += 0.5 + 0.6 * rnd()) {
+    if (++count % 6 === 0) yield;
     const p = r.poolAt(s), k = rnd() < 0.5 ? 0 : 1, a = r.at(r.wide[k], s), c = r.at(r.off, s), bar = r.at(r.bar[k], s), dir = k ? 1 : -1;
     const steep = clamp(p.slope * 2.2, 0.12, 1), big = rnd() < 0.05 + 0.07 * steep;
     const e = rnd() ** 1.5 * (bar + 1.8) - 0.35;
@@ -824,6 +852,7 @@ export function dress(T, r, piece = 0) {
   const O = P((s0 + s1) / 2, 0).map(Math.round), pos = [], uv = [], flow = [], wat = [], idx = [], m = COLS.length;
   let w0 = 0;
   for (let i = i0; i <= i1; i++) {
+    if ((i - i0) % 12 === 0) yield;
     const s = S[i], d = D[i], p = r.poolAt(s), o = pos.length / 3, tx = r.at(r.tx, s), tz = r.at(r.tz, s);
     const wl = r.at(r.wide[0], s) + 0.3, wr = r.at(r.wide[1], s) + 0.3, c = r.at(r.off, s);
     while (w0 < wet.length && wet[w0][0] < s - 2.2) w0++;
@@ -869,6 +898,7 @@ export function dress(T, r, piece = 0) {
     const wl = r.at(r.wide[0], s) * 0.96, wr = r.at(r.wide[1], s) * 0.96, c = r.at(r.off, s);
     const dx = r.at(r.tx, s), dz = r.at(r.tz, s), W = wl + wr, cols = clamp(Math.round(W / 0.6), 6, 20), lines = clamp(Math.round(H / 0.45), 8, 24);
     for (let layer = 0; layer < 3; layer++) {
+      yield;
       const out0 = [0.05, 0.12, 0.3][layer], v0 = [0.25, 0.9, 1.35][layer], o = vp.length / 3;
       for (let j = 0; j <= lines; j++) {
         const h = (j / lines) ** 1.25 * H, tau = Math.sqrt((2 * h) / 9.81);
@@ -890,6 +920,7 @@ export function dress(T, r, piece = 0) {
     const [fx, fz] = P(Math.min(n, s + 0.9), c);
     mist.push({ x: fx, y: top - H, z: fz, h: H, w: W, nx: dx, nz: dz });
   }
+  yield;
   const geo = (list, ix, more) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));

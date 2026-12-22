@@ -34,14 +34,16 @@ function edt1d(f, n, d, v, z) {
     d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
   }
 }
-function edt2d(grid, n) {
+function* edt2d(grid, n) {
   const f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
   for (let x = 0; x < n; x++) {
+    if (x % 32 === 0) yield;
     for (let y = 0; y < n; y++) f[y] = grid[y * n + x];
     edt1d(f, n, d, v, z);
     for (let y = 0; y < n; y++) grid[y * n + x] = d[y];
   }
   for (let y = 0; y < n; y++) {
+    if (y % 32 === 0) yield;
     for (let x = 0; x < n; x++) f[x] = grid[y * n + x];
     edt1d(f, n, d, v, z);
     for (let x = 0; x < n; x++) grid[y * n + x] = d[x];
@@ -302,7 +304,8 @@ export class SideRoads {
   // or null when no road crosses it. R: distance to the road's edge
   // (-4..4 m), G: surface (1 asphalt, 0.5 gravel, 0.3 dirt track),
   // B: edge lines, A: distance to the centre line of the ring (islands).
-  tileTexture(x0, z0, S, C) {
+  // (a job, see slices.js)
+  *tileTexture(x0, z0, S, C) {
     const cs = this.cell;
     const segs = new Set();
     for (let j = Math.floor(z0 / cs); j <= Math.floor((z0 + S) / cs); j++) {
@@ -323,7 +326,7 @@ export class SideRoads {
     const attr = new Uint8Array(P * P * 2);
     const uvP = new Uint8Array(P * P * 3);
     const L = this.texLen;
-    let any = false;
+    let any = false, work = 0;
     for (const [ax, az, bx, bz, half, surface, edge, s0] of segs) {
       const m = half + MARGIN;
       const u0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - gx0) / px)), u1 = Math.min(P - 1, Math.ceil((Math.max(ax, bx) + m - gx0) / px));
@@ -331,6 +334,10 @@ export class SideRoads {
       if (u0 > u1 || v0 > v1) continue;
       const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1e-9, len = Math.sqrt(l2);
       for (let v = v0; v <= v1; v++) {
+        if ((work += u1 - u0) > 12000) {
+          work = 0;
+          yield;
+        }
         const z = gz0 + v * px;
         for (let u = u0; u <= u1; u++) {
           const x = gx0 + u * px;
@@ -360,10 +367,12 @@ export class SideRoads {
     // by FILLET then shrunk back, which fills the inner corners with arcs)
     const inX = new Float64Array(P * P);
     for (let o = 0; o < P * P; o++) inX[o] = dist[o] < FILLET ? 1e20 : 0;
-    const e2 = edt2d(inX, P);
+    yield;
+    const e2 = yield* edt2d(inX, P);
     const data = new Uint8Array(C * C * 4);
     const uvd = new Uint8Array(C * C * 4);
     for (let v = 0; v < C; v++) {
+      if (v % 24 === 0) yield;
       for (let u = 0; u < C; u++) {
         const o = (v + pad) * P + u + pad, q = v * C + u;
         let d = dist[o];
@@ -382,6 +391,7 @@ export class SideRoads {
     for (const rb of this.rounds) {
       const ri = rb.ri != null ? rb.ri : rb.r - rb.width / 2;
       if (rb.x + ri + MARGIN < x0 || rb.x - ri - MARGIN > x0 + S || rb.z + ri + MARGIN < z0 || rb.z - ri - MARGIN > z0 + S) continue;
+      yield;
       for (let v = 0; v < C; v++) {
         const z = z0 + v * px;
         for (let u = 0; u < C; u++) {

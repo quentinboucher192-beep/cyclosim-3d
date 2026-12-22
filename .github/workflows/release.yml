@@ -45,6 +45,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run dist:win
+      # une version qui ne s'affiche pas sur Windows n'est pas publiée
+      - name: Ouvrir la version construite
+        run: node scripts/essai-windows.mjs release/win-unpacked/CycloSim3D.exe essai
       - name: Publier la release
         shell: bash
         working-directory: release

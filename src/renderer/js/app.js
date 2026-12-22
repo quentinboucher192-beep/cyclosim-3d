@@ -18,6 +18,7 @@ import * as perfScreen from './screens/perf.js';
 import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
 import { initUpdates } from './ui/updates.js';
+import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
 import { startWatch } from './perf/watch.js';
 
@@ -96,6 +97,7 @@ async function main() {
   const info = await api.app.info();
   document.getElementById('sideFoot').textContent = `v${info.version}`;
   initUpdates();
+  softwareTrial(info);
 
   app.openRide = (opts) => {
     showFull(true);

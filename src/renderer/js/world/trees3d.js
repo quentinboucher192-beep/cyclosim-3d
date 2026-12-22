@@ -547,6 +547,7 @@ export class NearTrees {
     this.group.name = 'near trees';
     this.tiles = new Map();
     this.radius = [r0, r1, rs];
+    this.all = { triangles, shade, r: [r0, r1, rs] };
     this.frame = 1; // (a tree not seen yet has `last` 0)
     this.found = [];
     this.pool = []; // the entries of `found`, used again at each frame
@@ -613,6 +614,14 @@ export class NearTrees {
 
   removeTile(key) {
     this.tiles.delete(key);
+  }
+
+  // Only a share k of them (the graphics card is too slow).
+  thin(k) {
+    const { triangles, shade, r } = this.all;
+    this.triangles = triangles * k;
+    this.shade = Math.round(shade * k);
+    this.r = r.map((d) => d * (0.3 + 0.7 * k));
   }
 
   // Once per frame, after the camera has moved and before the scene (or its

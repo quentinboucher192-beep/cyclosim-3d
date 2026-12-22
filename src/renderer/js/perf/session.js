@@ -101,6 +101,7 @@ class Session {
       genre: kind,
       debut: new Date().toISOString(),
       preparation_ms: Math.round(performance.now() - perf.screenAt), // from the click to the first picture
+      chargement: world.loaded || null, // (its parts, in ms: see world/warmup.js)
       carte: cardString(gl),
       mesure_carte: !!rec.timer.ext,
       mesures_absentes: parts.missing,

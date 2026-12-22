@@ -14,6 +14,7 @@ import { mulberry32 } from './noise.js';
 import { NOISE_GLSL } from './sky.js';
 import { withCloudShadow } from './weather.js';
 import { photoTex, photoLevel } from './photomats.js';
+import { atOnce } from './slices.js';
 
 // ----------------------------------------------------------------- noise ---
 // Gradient noise in space (Perlin), about -0.7..0.7.
@@ -831,7 +832,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 // ground(x, z), if given: height of the ground as it is drawn, for slopes and
 // for the gravel at their feet; worn: 0 for the sharp blocks of a scree, 1 for
 // the round stones of a river, null for all.
-export function boulderMesh(list, { shadows = false, wet = null, ground = null, worn = null } = {}) {
+export const boulderMesh = (list, opts) => atOnce(boulderJob(list, opts));
+// (the same, a job: see slices.js)
+export function* boulderJob(list, { shadows = false, wet = null, ground = null, worn = null } = {}) {
   const shapes = makeShapes().list, material = boulderMaterial(), group = new THREE.Group();
   group.name = 'boulders';
   if (!list.length) return group;
@@ -845,7 +848,9 @@ export function boulderMesh(list, { shadows = false, wet = null, ground = null, 
   for (const r of ROCKS) total += r.w;
   const pick = [];
   RECIPES.forEach((r, k) => pick.push(...Array(worn == null ? 1 : Math.round(9 * Math.exp(-(((r.worn - 0.2 - 0.65 * worn) / 0.25) ** 2)))).fill(k)));
+  let count = 0;
   for (const b of list) {
+    if (++count % 6 === 0) yield;
     const rnd = seeded(b), s = b.s, big = s >= BIG;
     const u = rnd(), k = b.shape != null ? b.shape : pick[Math.floor(u * pick.length)], shape = shapes[k];
     let w = rnd() * total, rock = 0;

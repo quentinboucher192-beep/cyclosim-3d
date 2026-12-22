@@ -348,6 +348,15 @@ export class Meadow {
     return withCloudShadow(m, 'blade');
   }
 
+  // Only a share k of the blades, a little wider (the graphics card is too slow).
+  thin(k) {
+    for (const { mesh, wide } of this.list) {
+      const g = mesh.geometry;
+      g.setDrawRange(0, k < 1 ? Math.floor((g.index.count * k) / 90) * 90 : Infinity); // (whole blades)
+      if (wide) mesh.material.userData.uniforms.uBlade.value.y = wide / Math.sqrt(k);
+    }
+  }
+
   // Before the picture: the ground from above if the camera has moved on, and
   // the patches in its view.
   update(renderer, camera) {

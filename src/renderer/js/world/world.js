@@ -17,6 +17,8 @@ import { Meadow, LAYER_GROUND } from './blades.js';
 import { BLADES } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts } from './sideroads.js';
 import { follow } from '../ride/motion.js';
+import { paceOf, keepPace } from './pace.js';
+import { warmUp } from './warmup.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -48,60 +50,6 @@ function wrapAngle(a) {
   return a;
 }
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
-
-// Size of the picture: it follows what the graphics card can do. A long wait
-// alone (a piece of landscape being made) does not count: the middle one of the
-// waits between the pictures of the last second does.
-class Pace {
-  constructor() {
-    this.scale = 1;
-    this.top = 1; // the largest size worth trying
-    this.waits = [];
-    this.sum = this.slow = this.fine = this.rest = 0;
-    this.before = null; // [size, wait] before the last cuts
-    this.vain = false;
-  }
-  // ms: since the last picture; returns the new size, or null
-  next(ms) {
-    if (!(ms > 0) || ms > 1000) return null;
-    this.waits.push(ms);
-    this.sum += ms;
-    if (this.sum < 1200 || this.waits.length < 5) return null;
-    const m = this.waits.sort((a, b) => a - b)[this.waits.length >> 1], secs = this.sum / 1000;
-    this.waits = [];
-    this.sum = 0;
-    this.rest = Math.max(0, this.rest - secs);
-    if (m > 21) {
-      this.fine = 0;
-      if (++this.slow < 2 || this.rest > 0) return null;
-      this.slow = 0;
-      // smaller pictures did not help: the graphics card is not what is slow
-      if (this.before && this.before[0] / this.scale > 1.3 && m > this.before[1] * 0.93) {
-        const s = this.before[0];
-        this.before = null;
-        this.rest = this.vain ? 1800 : 120;
-        this.vain = true;
-        return this._to(s);
-      }
-      if (this.scale <= 0.5) return null;
-      if (!this.before) this.before = [this.scale, m];
-      this.top = Math.max(0.5, this.scale - 0.04);
-      return this._to(Math.max(0.5, this.scale * Math.min(0.94, Math.max(0.8, Math.sqrt(17.5 / m)))));
-    }
-    this.slow = 0;
-    this.before = null;
-    if (m > 18.5 || this.scale >= 1) return null;
-    this.fine += secs;
-    if (this.fine > 90) this.top = 1; // (try again, one day)
-    if (this.fine < 10 || this.scale >= this.top) return null;
-    this.fine = 0;
-    return this._to(Math.min(this.top, this.scale * 1.07));
-  }
-  _to(s) {
-    if (Math.abs(s - this.scale) < 1e-3) return null;
-    return (this.scale = s);
-  }
-}
 
 export class World {
   constructor(container, path, opts = {}) {
@@ -212,7 +160,7 @@ export class World {
       scene.fog = new THREE.FogExp2(HORIZON.clone(), 6.8e-5);
     }
     this.birds = new Birds(scene, (x, z) => this.field.height(x, z));
-    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows });
+    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices });
     let junc = null;
     try {
       if (this.terrain.sideRoads) junc = this.terrain.sideRoads.junctionsAlong(this.route);
@@ -250,12 +198,25 @@ export class World {
     this._lookTo = new THREE.Vector3();
     this._snap = true;
     this.exportSize = null;
+    this._took = 16; // time of a picture, lately (ms)
+    this.light = 0; // see lighten()
 
+    // (wait: the landscape is left to prepare(), behind a progress bar)
     const p = path.sample(0);
-    this.terrain.ensure(p.x, p.z, Math.min(700, q.radius));
+    if (!opts.wait) this.terrain.ensure(p.x, p.z, Math.min(700, q.radius));
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(container);
     this.resize();
+  }
+
+  // Before the start: all that would freeze a picture on the road (see
+  // warmup.js). report(0 to 1, what is going on); stopped(): the rider went back.
+  async prepare(report, stopped) {
+    this.loaded = await warmUp(this, report, stopped);
+    this._drawn = 0;
+    this._took = 16;
+    this._snap = true;
+    return this.loaded;
   }
 
   resize() {
@@ -329,7 +290,12 @@ export class World {
     this._snap = false;
 
     if (sync) this.terrain.ensure(p.x, p.z);
-    else this.terrain.update(p.x, p.z, 6);
+    else {
+      // the landscape is made a little in each picture: a quarter of the time of
+      // a picture at most while riding, more before the start
+      this._took += (Math.min(60, span * 1000) - this._took) * 0.05;
+      this.terrain.update(p.x, p.z, this.speed > 0.5 ? Math.max(1.5, Math.min(8, this._took * 0.25)) : 12);
+    }
     this.sky.update(this.camera, this.time);
     // clouds passing over the rider dim the sun (their shadows move on the ground)
     const sunK = updateWeather(this.time, p.x, p.z);
@@ -338,9 +304,10 @@ export class World {
       const far = this.sunFar;
       far.intensity = this.sun.intensity;
       this._farT += dt;
-      if (!this._farAt || Math.hypot(p.x - this._farAt.x, p.z - this._farAt.z) > 40 || this._farT > 4) {
+      if (!this._farAt || Math.hypot(p.x - this._farAt.x, p.z - this._farAt.z) > 40 || (this._farT > 4 && this._farV !== this.terrain.version)) {
         this._farAt = { x: p.x, z: p.z };
         this._farT = 0;
+        this._farV = this.terrain.version;
         far.position.set(p.x + this.sunDir.x * 600, ry + this.sunDir.y * 600, p.z + this.sunDir.z * 600);
         far.target.position.set(p.x, ry, p.z);
         far.target.updateMatrixWorld();
@@ -419,15 +386,33 @@ export class World {
 
   // a picture as large as the graphics card can draw smoothly (ride, replay)
   set auto(on) {
-    this.pace = on ? new Pace() : null;
-    if (this.pipe && !this.exportSize) this.pipe.setSize(this.canvas.width, this.canvas.height, 1);
+    this.pace = on ? paceOf(this.quality, this.canvas.width, this.canvas.height) : null;
+    this._fit();
+  }
+
+  _fit() {
+    if (!this.pipe || this.exportSize) return;
+    this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace ? this.pace.scale : 1);
+    this.lighten(this.pace ? this.pace.light : 0);
+  }
+
+  // A lighter landscape for a graphics card that cannot follow: fewer blades of
+  // grass and fewer trees in 3D, no shades in the corners (1), then no smooth
+  // edges either (2). Nothing here makes a new shader: no freeze.
+  lighten(level) {
+    if (level === this.light) return;
+    this.light = level;
+    const k = [1, 0.6, 0.4][level];
+    this.pipe.lighten(level);
+    if (this.meadow) this.meadow.thin(k);
+    if (this.terrain.near) this.terrain.near.thin(k);
   }
 
   render() {
-    if (this.pace && this.pipe && !this.exportSize) {
-      const now = performance.now(), to = this.pace.next(now - (this._drawn || now));
+    if (this.pace && this.pipe && !this.exportSize && !this.warming) {
+      const now = performance.now(), change = this.pace.next(now - (this._drawn || now));
       this._drawn = now;
-      if (to) this.pipe.setSize(this.canvas.width, this.canvas.height, to);
+      if (change) this._fit();
     }
     this.renderer.info.reset();
     this.terrain.lod(this.camera.position);
@@ -448,7 +433,10 @@ export class World {
     this._savedRatio = this.renderer.getPixelRatio();
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
-    if (this.pipe) this.pipe.setSize(w, h, 1);
+    if (this.pipe) {
+      this.pipe.setSize(w, h, 1);
+      this.lighten(0);
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -457,6 +445,7 @@ export class World {
     this.exportSize = null;
     this.renderer.setPixelRatio(this._savedRatio || 1);
     this.resize();
+    this._fit();
   }
 
   get stats() {
@@ -466,6 +455,8 @@ export class World {
 
   dispose() {
     this._ro.disconnect();
+    this.kept?.traverse((o) => o.isInstancedMesh && o.dispose()); // (their materials go with the parts they belong to)
+    if (this.pace && this.pace.found) keepPace(this.quality, this.canvas.width, this.canvas.height, this.pace);
     this.terrain.dispose();
     this.meadow?.dispose();
     this.road.dispose();

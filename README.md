@@ -190,7 +190,7 @@ Sans matériel, le **simulateur** (onglet Appareils) génère une puissance rég
 | --- | --- |
 | Espace | Pause / reprise |
 | C | Changer de caméra |
-| + / − | Difficulté des pentes (ressenti sur le home trainer) |
+| + / − | Ressenti des pentes (part envoyée au home trainer) |
 | ↑ / ↓ (Maj : ±50 W) | Puissance du simulateur (±10 W) |
 | N | Passer au bloc suivant de la séance ; pendant un test en rampe : arrêter le test (l'intensité se règle par pas de 5 % dans le panneau de séance) |
 | E | Activer / désactiver l'ERG |
@@ -200,11 +200,12 @@ Sans matériel, le **simulateur** (onglet Appareils) génère une puissance rég
 | F11 | Plein écran |
 | Échap | Terminer la sortie |
 
-Le cycliste roule toujours au milieu de la route. La pente envoyée au home trainer suit le profil du parcours, avec une difficulté réglable de 0 à 150 % et une atténuation des descentes. La vitesse virtuelle est calculée avec la vraie pente (gravité, résistance au roulement, aérodynamique, altitude).
+Le cycliste roule toujours au milieu de la route. La pente envoyée au home trainer suit le profil du parcours, avec un ressenti réglable de 0 à 100 % : à 50 % (réglage de départ), une montée à 8 % se pédale comme du 4 %, une descente à −8 % comme du −2 %. La vitesse virtuelle est calculée avec la vraie pente (gravité, résistance au roulement, aérodynamique, altitude).
 
 ## Dépannage
 
-- **La 3D ne s'affiche pas** : mettez à jour le pilote graphique, ou cochez **Réglages → Rendu 3D logiciel**. Ce mode est plus lent mais fonctionne partout.
+- **La 3D ne s'affiche pas** : mettez à jour le pilote graphique, ou cochez **Réglages → Dépannage : dessiner la 3D sans la carte graphique**. C'est beaucoup plus lent ; si l'application ne s'affiche pas mieux ainsi, elle revient en arrière toute seule.
+- **La fenêtre reste toute blanche** (version 1.4.4 ou plus ancienne, option « Rendu 3D logiciel » cochée) : fermez CycloSim, ouvrez `%APPDATA%\CycloSim 3D\data\settings.json` avec le Bloc-notes et remplacez `"softwareGL":true` par `"softwareGL":false`.
 - **Le home trainer n'apparaît pas** : fermez Zwift, MyWhoosh, l'appli du fabricant… Un appareil Bluetooth ne peut être connecté qu'à une seule application à la fois.
 
 ## Développement

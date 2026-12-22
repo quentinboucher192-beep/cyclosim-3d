@@ -1,7 +1,8 @@
 // What is timed inside the 3D world: the methods below are measured from here,
 // without a line in the files of world/. A method that does not exist (renamed,
 // or only made on some routes) is skipped; its name goes into the report, see
-// « mesures absentes ».
+// « mesures absentes ». (The pieces of landscape are made in slices, which name
+// their parts themselves: slices.js.)
 //
 // [object, method, part, counter]
 import { perf } from './perf.js';
@@ -14,15 +15,9 @@ const TABLE = [
   ['terrain', 'update', 'decor'],
   ['terrain', 'ensure', 'decor'],
   ['terrain', 'lod', 'decor'],
-  ['terrain', '_build', 'tuile', 'tuiles'],
-  ['terrain', '_buildings', 'batiments'],
-  ['terrain', '_water', 'eau'],
-  ['terrain', '_trees', 'arbres'],
   ['terrain', '_grass', 'herbe'],
-  ['terrain', '_stones', 'pierres'],
   ['terrain', '_walks', 'routes'],
   ['terrain', '_dispose', 'menage', 'tuilesRetirees'],
-  ['terrain.sideRoads', 'tileTexture', 'routes'],
   ['terrain.far', 'update', 'horizon'],
   ['terrain.mid', 'update', 'horizon'],
   ['terrain.near', 'update', 'arbres'], // (trees in 3D around the camera)
