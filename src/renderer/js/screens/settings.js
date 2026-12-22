@@ -44,6 +44,7 @@ export async function render(root) {
           <label>Qualité 3D<select class="input" data-p="graphics.quality"><option value="low">Basse (PC portable)</option><option value="medium">Moyenne</option><option value="high">Haute (carte graphique dédiée)</option></select></label>
           <label>Caméra par défaut<select class="input" data-p="graphics.camera">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select></label>
         </div>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Rendu 3D logiciel (compatibilité : si la 3D ne s'affiche pas ; plus lent, redémarre l'application)</label>
       </section>
       <section class="card pad">
@@ -132,6 +133,10 @@ export async function render(root) {
     await api.tiles.clearCache();
     terCache();
     toast('Cache des cartes vidé', 'ok');
+  };
+  root.querySelector('#showFps').onchange = async (e) => {
+    S.graphics.fps = e.target.checked;
+    await state.save();
   };
   root.querySelector('#softGL').onchange = async (e) => {
     S.graphics.softwareGL = e.target.checked;

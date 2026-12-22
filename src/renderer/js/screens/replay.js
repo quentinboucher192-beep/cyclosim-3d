@@ -18,6 +18,8 @@ import { fitCanvas } from '../ui/charts.js';
 import { openCorrectRide, updatedRelief } from './correctride.js';
 import { openReliefDownload } from './reliefui.js';
 import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js';
+import { perf } from '../perf/perf.js';
+import { startPerf, stopPerf } from '../perf/session.js';
 
 export class Replay {
   constructor(doc) {
@@ -68,6 +70,7 @@ export class Replay {
 }
 
 export async function openReplay(root, rideId, onExit, opts = {}) {
+  perf.screen('replay');
   const doc = await api.rides.get(rideId);
   if (!doc) {
     toast('Sortie introuvable', 'error');
@@ -137,6 +140,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     onExit && onExit();
   });
   if (!world) return;
+  startPerf('replay', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1 });
   $('#rCam').value = 'chase';
   const overlayCanvas = $('#rOverlay');
   // the preview keeps the aspect ratio of the exported video (what you see is what you get)
@@ -311,6 +315,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   const loop = () => {
     raf = requestAnimationFrame(loop);
     if (exporting) return;
+    perf.frame(world.s, t, !playing);
     const now = performance.now();
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -324,7 +329,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     const st = replay.stateAt(t);
     world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power);
     world.update(dt * Math.min(speed, 3));
+    perf.draw();
     world.render();
+    perf.drawEnd();
+    perf.begin('incrustation');
     const { w, h } = fitCanvas(overlayCanvas);
     const ctx = overlayCanvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
@@ -334,6 +342,8 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       tlAt = now;
       drawTimeline();
     }
+    perf.end('incrustation');
+    perf.frameEnd();
   };
   raf = requestAnimationFrame(loop);
 
@@ -396,6 +406,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     } finally {
       exporting = false;
       last = performance.now();
+      perf.skip();
       world.snap();
     }
   };
@@ -405,6 +416,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     stageRO.disconnect();
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', onKey);
+    stopPerf();
     world.dispose();
     root.innerHTML = '';
   };

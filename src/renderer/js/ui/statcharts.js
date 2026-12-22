@@ -24,7 +24,7 @@ function niceAxis(lo, hi, target = 5, zero = true) {
   return { lo: a, hi: b, ticks };
 }
 
-class BaseChart {
+export class BaseChart {
   constructor(container, height) {
     this.box = container;
     this.box.classList.add('chart-box');

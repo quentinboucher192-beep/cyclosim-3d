@@ -68,6 +68,14 @@ contextBridge.exposeInMainWorld('cyclo', {
     reveal: (p) => invoke('shell:reveal', p),
   },
   power: { keepAwake: (on) => invoke('power:keepAwake', on) },
+  perf: {
+    ...Object.fromEntries(['hello', 'start', 'append', 'finish', 'list', 'get', 'remove', 'pulse', 'machine', 'note', 'journal', 'clearJournal', 'words'].map((k) => [k, (...a) => invoke('perf:' + k, ...a)])),
+    onShown: (cb) => {
+      const h = (_e, on) => cb(on);
+      ipcRenderer.on('perf:shown', h);
+      return () => ipcRenderer.removeListener('perf:shown', h);
+    },
+  },
   bt: {
     onDevices: (cb) => {
       const h = (_e, list) => cb(list);

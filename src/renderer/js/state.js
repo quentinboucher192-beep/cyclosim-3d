@@ -31,7 +31,7 @@ export function defaultPlaylist() {
 export const DEFAULT_SETTINGS = {
   profile: { name: 'Cycliste', weightKg: 75, bikeKg: 8.5, ftp: 230, maxHr: 185, jersey: '#ff6a2b', helmet: '#f2f2f2', bike: '#1e2a3a', skin: '#e0b18f', weightLog: [] },
   sim: { difficulty: 100, descentFactor: 100, position: 'hoods', crr: 0.004 },
-  graphics: { quality: 'medium', camera: 'chase', softwareGL: false },
+  graphics: { quality: 'medium', camera: 'chase', softwareGL: false, fps: true },
   terrain: { imagery: 'auto', imageryUrl: '', offerOnImport: true },
   devices: { trainer: '', power: '', hr: '', cadence: '' },
   overlay: {
@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS = {
   video: { resolution: '1080', fps: 30, speed: 10, bitrate: 'high' },
   strava: { autoUpload: false },
   updates: { auto: true },
+  perf: { watch: true }, // the recorder of the slowdowns
   customWorkout: { goal: 'sweetspot', minutes: 60, level: 2 },
   music: { enabled: true, volume: 55, shuffle: true, adaptive: true, pauseWithRide: true, playlist: defaultPlaylist() },
   firstRun: true,

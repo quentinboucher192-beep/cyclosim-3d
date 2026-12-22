@@ -7,6 +7,7 @@ const strava = require('./strava');
 const updater = require('./updater');
 const music = require('./music');
 const tiles = require('./tiles');
+const perf = require('./perf');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -53,6 +54,7 @@ function createWindow() {
     },
   });
   Menu.setApplicationMenu(null);
+  perf.watchWindow(win);
   win.once('ready-to-show', () => {
     win.maximize();
     win.show();
@@ -119,7 +121,7 @@ app.on('window-all-closed', () => app.quit());
 // ---------------------------------------------------------------- IPC ----
 const handle = (ch, fn) =>
   ipcMain.handle(ch, async (_e, ...args) => {
-    return await fn(...args);
+    return await perf.timed(ch, fn, args);
   });
 
 handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root() }));
@@ -243,6 +245,8 @@ handle('video:close', (id, abort) => {
   }
   return f.path;
 });
+
+perf.register(handle, () => win);
 
 handle('power:keepAwake', (on) => {
   if (on && keepAwakeId === null) keepAwakeId = powerSaveBlocker.start('prevent-display-sleep');

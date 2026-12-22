@@ -46,6 +46,7 @@ const P = {
   swap: '<path d="M7 4 3 8l4 4"/><path d="M3 8h14a4 4 0 0 1 0 8h-2"/><path d="M17 20l4-4-4-4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   check: '<path d="M4 12.5 9.5 18 20 6.5"/>',
+  gauge: '<path d="M4.6 18a9 9 0 1 1 14.8 0"/><path d="m12 14 4.2-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M7 13.2h.01M8.7 8.9h.01M12 7.2h.01"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
 };
 

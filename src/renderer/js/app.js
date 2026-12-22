@@ -14,9 +14,12 @@ import * as stats from './screens/stats.js';
 import * as progress from './screens/progress.js';
 import * as segments from './screens/segments.js';
 import * as profile from './screens/profile.js';
+import * as perfScreen from './screens/perf.js';
 import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
 import { initUpdates } from './ui/updates.js';
+import { perf } from './perf/perf.js';
+import { startWatch } from './perf/watch.js';
 
 const TABS = [
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
@@ -27,6 +30,7 @@ const TABS = [
   { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
   { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },
+  { id: 'perf', label: 'Performances logiciel', icon: 'gauge', mod: perfScreen },
   { id: 'settings', label: 'Réglages', icon: 'gear', mod: settings },
 ];
 
@@ -52,6 +56,7 @@ async function navigate(tab) {
   const t = TABS.find((x) => x.id === tab) || TABS[0];
   if (current && current.mod.dispose) current.mod.dispose();
   current = t;
+  perf.screen(t.id);
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === t.id));
   const main = document.getElementById('main');
   main.scrollTop = 0;
@@ -128,6 +133,7 @@ async function main() {
     }
   }
   showFull(false);
+  startWatch();
   navigate('routes');
   window.addEventListener('unhandledrejection', (e) => {
     const msg = e.reason && e.reason.message;

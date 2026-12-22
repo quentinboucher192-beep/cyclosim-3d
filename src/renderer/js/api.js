@@ -1,5 +1,6 @@
 // Access to the main process (Electron). When the UI runs in a plain browser
 // (development / automated tests) a localStorage-based fallback is used.
+import { browserPerf } from './perf/fallback.js';
 
 function memCollection(kind) {
   const key = 'cyclo:' + kind;
@@ -291,6 +292,7 @@ const fallback = {
   },
   shell: { open: async (url) => window.open(url, '_blank'), reveal: async () => {} },
   power: { keepAwake: async () => {} },
+  perf: browserPerf(),
   bt: { onDevices: () => () => {}, select: () => {} },
   // In the browser (development / tests) Strava is not available; a fake
   // account can be enabled with localStorage 'cyclo:mockStrava' = '1'.

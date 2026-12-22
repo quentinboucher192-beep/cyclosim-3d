@@ -1,21 +1,14 @@
-## CycloSim 3D 1.4.3 — nouvelle 3D (version intermédiaire)
+## CycloSim 3D 1.4.4 — surveillance des performances et FPS à l'écran
 
-### Le sol
-- **Vrai relief** : herbe, terre, feuilles mortes, graviers, éboulis et rochers photographiés, avec leurs creux et leurs bosses, au lieu d'une couche peinte.
-- **Herbe brin par brin** autour de vous, en touffes jusqu'au loin sur les côtés.
-- **Transitions naturelles** : bord de route effrité, puis graviers, terre et herbe ; feuilles et terre au pied des arbres et des buissons.
+### Nouvel onglet « Performances logiciel »
+- Pendant vos sorties et vos replays en 3D, l'application note chaque ralentissement : à quel moment, pendant combien de temps et à cause de quoi (carte graphique, décor en construction, photos, ombres, autre programme…).
+- L'onglet vous montre la fluidité de chaque sortie, les causes principales et ce que vous pouvez y faire.
+- Un bouton crée un fichier à envoyer pour que les ralentissements soient corrigés. Il ne contient aucune donnée personnelle et **rien n'est jamais envoyé tout seul**.
+- La surveillance travaille en arrière-plan et se coupe dans le même onglet.
 
-### Arbres et vent
-- Arbres en vrai volume, avec de vrais troncs ronds.
-- Vent calme et logique, qui passe d'un arbre à l'autre. Il reste purement visuel : votre sortie se fait toujours sans vent.
-
-### Lumière
-- Soleil, ciel et ombres refaits, reliefs plus marqués, brume et nuages plus naturels, image plus nette.
-
-### Villages
-- Vitrines et fenêtres : de vraies pièces photographiées derrière une vitre qui reflète la rue, à la place des rectangles de couleur.
-- Trottoirs jusqu'au pied des maisons, routes qui croisent le parcours dans le même asphalte, enseignes rares et usées.
+### Images par seconde (FPS)
+- Affichées en haut à droite pendant la sortie, avec la durée du dernier à-coup. Touche **F** pour les masquer ou les afficher (aussi dans les réglages).
 
 Si votre ordinateur ralentit, choisissez la qualité 3D « moyenne » ou « basse » dans les réglages.
 
-Prochaine version : portions modifiables à la main, vue satellite sur chaque parcours, dossiers et sous-dossiers.
+Ce soir : façades en vraie profondeur, pente envoyée au home trainer réglable, portions modifiables à la main, vue satellite sur chaque parcours, dossiers et sous-dossiers.

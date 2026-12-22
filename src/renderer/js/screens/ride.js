@@ -25,8 +25,12 @@ import { resistanceGauge, paintResistance } from '../ui/resistance.js';
 import { boxHolds, boxOf, segmentLine } from '../stats/segments.js';
 import { listSegments, updateEfforts } from '../stats/segmentlib.js';
 import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } from '../ride/segmentwatch.js';
+import { perf } from '../perf/perf.js';
+import { fpsMeter } from '../ui/fps.js';
+import { startPerf, stopPerf } from '../perf/session.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
+  perf.screen('sortie');
   const S = state.settings;
   const devices = app.devices;
   const path = new RidePath(route, pathOpts);
@@ -50,6 +54,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         <div class="hp-target" id="hTarget"></div>
       </div>
       <canvas class="glass hud-map" id="hMap"></canvas>
+      <div class="glass hud-fps" id="hFps" title="Images par seconde — F pour masquer ou afficher" hidden><b id="fpsN">--</b><small>FPS</small><em id="fpsJerk"></em></div>
       <div class="hud-col left">
         <div class="glass tile"><label>Vitesse</label><b id="hSpeed">0,0</b><small>km/h</small></div>
         <div class="glass tile"><label>Distance</label><b id="hDist">0,00</b><small>km</small></div>
@@ -118,6 +123,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   if (!world) return;
   $('#cCam').value = S.graphics.camera;
   const session = new RideSession({ path, devices, settings: S, workout, erg, routeDoc });
+  startPerf('sortie', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1, session });
   const ftp = S.profile.ftp;
   const prof = path.profile(800);
   // automatic sections of one cycle of the ride (climbs, descents, flats)
@@ -297,26 +303,36 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     else if (k === 'k' || k === 'K') music.prev();
     else if (k === 'p' || k === 'P') musicVolume(S.music.volume + 5);
     else if (k === 'o' || k === 'O') musicVolume(S.music.volume - 5);
-    else if (k === 'Escape') askEnd();
+    else if (k === 'f' || k === 'F') {
+      S.graphics.fps = S.graphics.fps === false;
+      state.save();
+    } else if (k === 'Escape') askEnd();
   };
   window.addEventListener('keydown', onKey);
 
   // ------------------------------------------------------------ loops ---
   const motion = new RiderMotion(session.s);
   // t: time of this picture; the ride itself advances in its own steps
+  const fps = fpsMeter($('#hFps'), $('#fpsN'), $('#fpsJerk'), () => S.graphics.fps !== false);
   const frame = (t) => {
     raf = requestAnimationFrame(frame);
+    fps(t);
+    perf.frame(session.s, session.elapsed, !started || ended || session.paused || session.finished);
     const dt = Math.max(0, t - lastFrame) / 1000;
     lastFrame = t;
     const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
     world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power);
     world.update(dt);
+    perf.draw();
     world.render();
+    perf.drawEnd();
+    perf.frameEnd();
   };
   raf = requestAnimationFrame(frame);
 
   const hudTimer = setInterval(() => {
     if (!started && devices.getPower() > 25) start();
+    perf.begin('chiffres');
     const p3 = Math.round(session.power3s);
     // music follows the effort: ~40 % FTP = calm, ~120 % FTP = full energy
     music.setEnergy(session.paused || !started ? 0.15 : (p3 / Math.max(ftp, 50) - 0.4) / 0.8);
@@ -345,8 +361,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       $('#hProgTxt').textContent = `${fmtKm(session.s)} / ${fmtKm(path.total)} · reste ${fmtKm(path.total - session.s)}${path.laps > 1 ? ` · Tour ${loc.lap}/${path.laps}` : ''}`;
     }
     if (devices.simulator) $('#cSimV').textContent = `Sim. ${devices.simulator.mode === 'erg' ? 'ERG' : devices.simulator.manualPower + ' W'}`;
+    perf.begin('segments');
     updateSections();
     updateSegment();
+    perf.end('segments');
     // workout
     const w = session.workout;
     if (w) {
@@ -371,9 +389,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         $('#hTarget').innerHTML = `Objectif <b style="color:${zoneColor(tgt, ftp)}">${tgt} W</b> <span class="${Math.abs(diff) <= Math.max(10, tgt * 0.05) ? 'ok' : diff > 0 ? 'over' : 'under'}">${diff > 0 ? '+' : ''}${diff}</span>`;
       } else $('#hTarget').innerHTML = '';
     }
+    perf.end('chiffres');
     if (performance.now() > autosaveAt && started) {
       autosaveAt = performance.now() + 60000;
+      perf.begin('sauvegarde');
       saveRide(true);
+      perf.end('sauvegarde');
     }
   }, 100);
 
@@ -448,10 +469,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   loadSegments().catch((e) => console.warn('segments', e));
   session.addEventListener('tick', () => {
     if (!watch) return;
+    perf.begin('segments');
     const events = watch.step(seen.s, seen.t, session.s, session.elapsed, session.power);
     seen.s = session.s;
     seen.t = session.elapsed;
     for (const e of events) (e.type === 'in' ? segmentIn : segmentOut)(e);
+    perf.end('segments');
   });
   function showSegment(kind, html, ms, wait = 0) {
     const el = $('#segAnn');
@@ -557,6 +580,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
 
   const actual = [];
   const chartTimer = setInterval(() => {
+    perf.begin('cartes');
     let { w, h } = fitCanvas($('#hProfile'));
     let ctx = $('#hProfile').getContext('2d');
     ctx.clearRect(0, 0, w, h);
@@ -577,6 +601,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       ctx.clearRect(0, 0, w, h);
       drawWorkout(ctx, 0, 0, w, h, workout, ftp, session.workout.t, { intensity: session.workout.intensity, actual, steps: session.workout.steps, total: session.workout.total });
     }
+    perf.end('cartes');
   }, 500);
 
   // --------------------------------------------------------------- end ---
@@ -609,6 +634,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   async function finish() {
     if (ended) return;
     ended = true;
+    stopPerf();
     session.stop();
     music.stop(4);
     // personal records beaten during this ride (compared with every other ride)
@@ -671,6 +697,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     if (music.playing || music.current) music.stop(2);
     clearTimeout(volSave);
     state.save();
+    stopPerf();
     world.dispose();
     api.power.keepAwake(false);
     root.innerHTML = '';

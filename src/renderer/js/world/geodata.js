@@ -3,6 +3,7 @@
 // terrain). Tiles are standard web-mercator z/x/y tiles. Elevation tiles use
 // the Terrarium encoding: metres = R * 256 + G + B / 256 - 32768.
 import { api } from '../api.js';
+import { perf } from '../perf/perf.js';
 
 const DEG = Math.PI / 180;
 
@@ -398,7 +399,9 @@ export class GeoData {
         if (signal && signal.aborted) return drawn;
         if (!bmp) continue;
         // a hair of overlap hides the seams between tiles
+        perf.begin('photo');
         ctx.drawImage(bmp, (tx - a.x) * sx - 0.3, (ty - a.y) * sy - 0.3, sx + 0.6, sy + 0.6);
+        perf.end('photo');
         drawn = true;
       }
     }

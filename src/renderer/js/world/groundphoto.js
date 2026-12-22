@@ -1,5 +1,6 @@
 // The aerial photo, made ready to be the ground seen from the road.
 import { waterBox } from './waterways.js';
+import { perf } from '../perf/perf.js';
 
 // ---------------------------------------------------------------- banks ---
 // The shore of the rivers and lakes: a strip of gravel and earth along the
@@ -49,6 +50,7 @@ export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
   let since = performance.now();
   const late = () => performance.now() - since > 6;
   const rest = async () => {
+    perf.add('rues', performance.now() - since);
     await new Promise((r) => setTimeout(r));
     since = performance.now();
   };
@@ -262,6 +264,7 @@ export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
   for (let o = 0; o < N * N; o++) tp[o * 4 + 3] = paved[o];
   lay(tint, 'destination-out');
   ctx.restore();
+  perf.add('rues', performance.now() - since);
 }
 
 // Points of the route that go through a village or a town (houses on

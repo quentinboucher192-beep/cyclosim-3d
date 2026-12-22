@@ -19,6 +19,7 @@ import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
 import { paintBanks, isTown, cleanStreets } from './groundphoto.js';
 import { roadPhotoHead, roadPhotoUniforms } from './photomats.js';
+import { perf } from '../perf/perf.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
 // layers of the scene: what the lakes mirror depends on the quality
@@ -1150,8 +1151,11 @@ export class TerrainTiles {
     }
     let pixels = null;
     if (ok) {
+      perf.begin('photo');
       paintBanks(ctx, C, geo, t.x0 - hx, t.z0 - hx, S + 2 * hx);
+      perf.end('photo');
       // the forests are read on a 1 m grid (enough, and fast)
+      perf.begin('lecturePhoto');
       const P = Math.min(C, 256);
       if (P === C) pixels = ctx.getImageData(0, 0, C, C).data;
       else {
@@ -1159,10 +1163,12 @@ export class TerrainTiles {
         small.drawImage(cv, 0, 0, P, P);
         pixels = small.getImageData(0, 0, P, P).data;
       }
+      perf.end('lecturePhoto');
       if (t.dRoad < 60 && isTown(geo, t.i, t.j)) {
         await cleanStreets(ctx, C, geo, t, S, hx, t.ctl.signal, (x, z) => this.field.routeDistance(x, z));
         if (t.disposed) return;
       }
+      perf.begin('photo');
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.channel = 1;
@@ -1177,6 +1183,8 @@ export class TerrainTiles {
       t.photo = [groundMaterial({ map: tex, C, roads, cover: t.cover && t.cover.tex }), groundMaterial({ map: tex, C, roads, cover: t.cover && t.cover.tex, far: true })];
       t.mesh.material = t.photo[t.lod || 0];
       t.draped = true;
+      perf.end('photo');
+      perf.count('photosPosees', 1);
       this._buildings(t, pixels, P);
       this._water(t);
       this._trees(t, pixels, P);
