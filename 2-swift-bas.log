@@ -1,0 +1,10 @@
+
+
+DevTools listening on ws://127.0.0.1:9402/devtools/browser/c35eaae6-30d4-45a9-941e-3b3e0227a199
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+[8444:1222/174946.748:INFO:CONSOLE:0] "[.WebGL-0x1fac001c0400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels", source: file:///C:/Users/runneradmin/AppData/Local/Programs/CycloSim3D/resources/app.asar/dist/renderer/index.html (0)
+[8444:1222/174949.949:INFO:CONSOLE:6] "THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.", source:  (6)
+[8444:1222/174954.997:INFO:CONSOLE:0] "[.WebGL-0x1fac001bda00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels", source: file:///C:/Users/runneradmin/AppData/Local/Programs/CycloSim3D/resources/app.asar/dist/renderer/index.html (0)
+[8444:1222/174956.152:INFO:CONSOLE:0] "[.WebGL-0x1fac001bda00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels", source: file:///C:/Users/runneradmin/AppData/Local/Programs/CycloSim3D/resources/app.asar/dist/renderer/index.html (0)
+[8444:1222/174957.186:INFO:CONSOLE:0] "[.WebGL-0x1fac001bda00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)", source: file:///C:/Users/runneradmin/AppData/Local/Programs/CycloSim3D/resources/app.asar/dist/renderer/index.html (0)
+Renderer process crashed - see https://www.electronjs.org/docs/tutorial/application-debugging for potential debugging information.

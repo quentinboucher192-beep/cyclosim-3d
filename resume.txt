@@ -1,0 +1,47 @@
+installateur 1.4.4 167124752
+exe C:\Users\runneradmin\AppData\Local\Programs\CycloSim3D\CycloSim3D.exe
+carte Microsoft Hyper-V Video 10.0.26100.1150
+
+== 1-warp-bas  softwareGL=false  --use-angle=d3d11-warp
+  page oui 0.4 s
+  sonde {"title":"CycloSim 3D","vis":"visible","tabs":10,"text":"CycloSim 3D\nSimulateur vélo\nParcours\nSéances\nAppareils\nHistorique\nStatistiques\nP","webgl":"ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)","pixel":[255,0,0,255],"ms":7,"ext":["EXT_color_buffer_float","EXT_clip_control","KHR_parallel_shader_compile"]}
+  sortie Plaine low 20 {"monde_ms":5143,"premiere_ms":6671,"programmes":[26,28],"images":168,"fps":8.4,"p50":101,"p95":279,"max":500,"longues":["2.7s:2449","5.2s:2490","5.5s:314","5.8s:320","6.8s:501","7s:279","7.3s:271","7.6s:251","7.9s:376","8.3s:309","8.9s:374","9.4s:319","10.4s:281","10.9s:312","16.3s:273","18s:331"],"taille":[1024,697,0.5,null],"km":0.102,"erreurs":["W THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled."]}
+  fenetre 1268 handle=0 '' repond=True cpu=5.8 Mo=338
+          1400 handle=0 '' repond=True cpu=0.1 Mo=77
+          1932 handle=0 '' repond=True cpu=111.3 Mo=614
+          3192 handle=0 '' repond=True cpu=0 Mo=39
+          6272 handle=66076 'CycloSim 3D' repond=True cpu=0.8 Mo=113
+  fin toujours ouvert
+
+== 2-swift-bas  softwareGL=false  --disable-gpu --enable-unsafe-swiftshader
+  page oui 0.3 s
+  sonde {"title":"CycloSim 3D","vis":"visible","tabs":10,"text":"CycloSim 3D\nSimulateur vélo\nParcours\nSéances\nAppareils\nHistorique\nStatistiques\nP","webgl":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","pixel":[255,0,0,255],"ms":6,"ext":["EXT_color_buffer_float","EXT_clip_control"]}
+  sortie Plaine low 20 {"monde_ms":5289,"premiere_ms":8564,"programmes":[26,26],"images":19,"fps":0.9,"p50":1049,"p95":1222,"max":1222,"longues":["1.2s:999","5.3s:4134","6.4s:1155","7.5s:1035","8.6s:1084","9.6s:1049","10.8s:1149","12s:1223","13.2s:1165","14.2s:1058","15.3s:1053","16.3s:1031","17.3s:1022","18.3s:1011","19.4s:1086","20.6s:1155","21.6s:1025","22.6s:1033","23.7s:1028","24.7s:1010"],"taille":[1024,697,1,null],"km":0.015,"erreurs":["W THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled."]}
+  fenetre 2032 handle=0 '' repond=True cpu=7.3 Mo=354
+          8020 handle=0 '' repond=True cpu=0 Mo=74
+          8444 handle=131646 'CycloSim 3D' repond=True cpu=0.7 Mo=109
+          9048 handle=0 '' repond=True cpu=122.4 Mo=317
+          9788 handle=0 '' repond=True cpu=0 Mo=39
+  fin toujours ouvert
+
+== 3-warp-moyen  softwareGL=false  --use-angle=d3d11-warp
+  page oui 0.3 s
+  sonde {"title":"CycloSim 3D","vis":"visible","tabs":10,"text":"CycloSim 3D\nSimulateur vélo\nParcours\nSéances\nAppareils\nHistorique\nStatistiques\nP","webgl":"ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)","pixel":[255,0,0,255],"ms":6,"ext":["EXT_color_buffer_float","EXT_clip_control","KHR_parallel_shader_compile"]}
+  sortie Plaine medium 40 {"monde_ms":6117,"premiere_ms":7617,"programmes":[34,36],"images":130,"fps":3.2,"p50":272,"p95":606,"max":974,"longues":["2.9s:2397","6.1s:3275","6.6s:421","6.8s:267","7.7s:849","8.3s:659","8.8s:490","9.4s:530","9.9s:539","10.4s:510","10.9s:482","11.4s:498","11.9s:535","12.5s:533","13s:564","13.7s:671","14.1s:400","14.5s:380","14.9s:396","15.1s:267"],"taille":[1024,697,0.5,null],"km":0.233,"erreurs":["W THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled."]}
+  fenetre 1680 handle=0 '' repond=True cpu=6.6 Mo=455
+          2244 handle=0 '' repond=True cpu=0.1 Mo=69
+          7292 handle=0 '' repond=True cpu=170.6 Mo=1064
+          7332 handle=0 '' repond=True cpu=0 Mo=34
+          8888 handle=197164 'CycloSim 3D' repond=True cpu=0.6 Mo=109
+  fin toujours ouvert
+
+== 4-swift-moyen  softwareGL=false  --disable-gpu --enable-unsafe-swiftshader
+  page oui 0.3 s
+  sonde {"title":"CycloSim 3D","vis":"visible","tabs":10,"text":"CycloSim 3D\nSimulateur vélo\nParcours\nSéances\nAppareils\nHistorique\nStatistiques\nP","webgl":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","pixel":[255,0,0,255],"ms":6,"ext":["EXT_color_buffer_float","EXT_clip_control"]}
+  sortie Plaine medium 40 {"monde_ms":8644,"premiere_ms":14785,"programmes":[34,34],"images":14,"fps":0.3,"p50":3329,"p95":3455,"max":3455,"longues":["1.3s:1022","8.6s:7356","11.8s:3149","14.8s:2995","17.8s:3057","20.9s:3032","24s:3118","27.2s:3195","30.5s:3257","33.8s:3384","37.3s:3418","40.7s:3421","44.1s:3456","47.5s:3332","50.7s:3273","54.1s:3329","57.4s:3356"],"taille":[1024,697,1,null],"km":0.009,"erreurs":["W THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled."]}
+  fenetre 1992 handle=0 '' repond=True cpu=0 Mo=31
+          2000 handle=328248 'CycloSim 3D' repond=True cpu=0.6 Mo=108
+          2592 handle=0 '' repond=True cpu=11.4 Mo=506
+          2988 handle=0 '' repond=True cpu=260.5 Mo=521
+          4000 handle=0 '' repond=True cpu=0.1 Mo=58
+  fin toujours ouvert
