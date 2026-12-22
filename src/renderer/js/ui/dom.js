@@ -4,6 +4,11 @@ export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
+// French typography: no line break inside « » nor before : ; ? !
+export function fr(s) {
+  return String(s ?? '').replace(/« /g, '«\u00a0').replace(/ (?=[»:;?!])/g, '\u00a0');
+}
+
 export function $(sel, root = document) {
   return root.querySelector(sel);
 }
@@ -16,18 +21,45 @@ export function html(strings, ...vals) {
 }
 
 let toastBox = null;
-export function toast(msg, type = 'info', ms = 4000) {
+// action: { label, run } adds a button ("Annuler"). The toast then stays while
+// the mouse or the focus is on it, a click elsewhere on it takes it away (it can
+// be in the way), and a function that removes it is returned.
+export function toast(msg, type = 'info', ms = 4000, action = null) {
   if (!toastBox) {
     toastBox = document.createElement('div');
     toastBox.className = 'toasts';
+    toastBox.setAttribute('role', 'status');
     document.body.appendChild(toastBox);
   }
   const t = document.createElement('div');
   t.className = 'toast ' + type;
   t.textContent = msg;
   toastBox.appendChild(t);
-  setTimeout(() => t.classList.add('out'), ms);
-  setTimeout(() => t.remove(), ms + 400);
+  let timer = 0;
+  const leave = () => {
+    clearTimeout(timer);
+    t.classList.add('out');
+    setTimeout(() => t.remove(), 400);
+  };
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(leave, ms);
+  };
+  wait();
+  if (!action) return undefined;
+  const b = document.createElement('button');
+  b.className = 'toast-act';
+  b.textContent = action.label;
+  b.onclick = () => {
+    leave();
+    action.run();
+  };
+  t.classList.add('has-act');
+  t.append(b);
+  t.onclick = leave;
+  for (const ev of ['mouseenter', 'focusin']) t.addEventListener(ev, () => clearTimeout(timer));
+  for (const ev of ['mouseleave', 'focusout']) t.addEventListener(ev, () => t.classList.contains('out') || wait());
+  return leave;
 }
 
 // Modal dialog. Returns {el, close, body}
@@ -48,8 +80,9 @@ export function modal({ title = '', content = '', wide = false, onClose = null, 
     if (onClose) onClose(v);
   };
   const onKey = (e) => {
-    if (e.key === 'Escape' && closable) {
-      e.stopPropagation();
+    // (a dialog under another one leaves the key to the one on top)
+    if (e.key === 'Escape' && closable && [...document.querySelectorAll('.modal-back')].pop() === back) {
+      e.stopImmediatePropagation();
       close();
     }
   };

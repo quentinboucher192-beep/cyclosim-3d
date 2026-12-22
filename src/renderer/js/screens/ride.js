@@ -19,7 +19,8 @@ import { loadRideMetas, newRecords } from '../stats/records.js';
 import { powerCurve } from '../stats/power.js';
 import { getMusic } from '../audio/player.js';
 import { loadGeoData } from '../world/geodata.js';
-import { computeSections, sectionFacts, catLabel, placeFinder, KIND_LABEL } from '../route/sections.js';
+import { catLabel, KIND_LABEL } from '../route/sections.js';
+import { kindMark as secIcon, portionHud } from '../ride/portionhud.js';
 import { attachProfileHover } from '../ui/profilehover.js';
 import { resistanceGauge, paintResistance } from '../ui/resistance.js';
 import { boxHolds, boxOf, segmentLine } from '../stats/segments.js';
@@ -44,10 +45,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         <div class="muted small">${esc(path.describe())}</div>
         <div class="progress"><div class="bar" id="hProg"></div></div>
         <div class="small" id="hProgTxt"></div>
-        <div class="hud-sec" id="hSec" hidden><span class="sec-ico" id="hSecIco"></span><div class="sec-txt"><b id="hSecName"></b><span id="hSecNext"></span></div></div>
+        <div class="hud-sec" id="hSec" hidden></div>
         <div class="hud-sec hud-seg" id="hSeg" hidden><span class="sec-ico">${icon('trophy', 20)}</span><div class="sec-txt"><b id="hSegName"></b><span id="hSegNow"></span></div></div>
       </div>
-      <div class="sec-ann" id="secAnn"></div>
       <div class="seg-ann" id="segAnn"></div>
       <div class="glass hud-power">
         <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
@@ -142,19 +142,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   measure();
   const ftp = S.profile.ftp;
   const prof = path.profile(800);
-  // automatic sections of one cycle of the ride (climbs, descents, flats)
-  const finder = placeFinder(routeDoc.places && routeDoc.places.list);
-  const sections = computeSections((s) => path.elevationAt(s), path.cycleLength, {
-    placeAt: finder ? (s, kind) => finder(path.locate(Math.min(s, path.cycleLength - 0.1)).d, kind) : null,
-  });
-  let secIdx = -1;
-  let annTimer = 0;
-  // the same sections on every lap of the profile
-  const profSections = [];
-  for (let k = 0; sections.length && k * path.cycleLength < path.displayLength - 1; k++) {
-    for (const q of sections) profSections.push({ start: q.start + k * path.cycleLength, end: q.end + k * path.cycleLength, name: q.name });
-  }
-  attachProfileHover($('#hProfile'), () => ({ prof, sections: profSections }));
+  // the portions of the route on the road of this ride: strip, profile, banner
+  const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
+  attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
   let started = false;
   let ended = false;
@@ -230,6 +220,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     started = true;
     session.start();
     msg('<div class="big-msg">C’est parti !</div>', 1500);
+    portions.hold(1700);
     if (S.music.enabled) music.start();
   };
 
@@ -412,7 +403,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     }
     if (devices.simulator) $('#cSimV').textContent = `Sim. ${devices.simulator.mode === 'erg' ? 'ERG' : devices.simulator.manualPower + ' W'}`;
     perf.begin('segments');
-    updateSections();
+    portions.update();
     updateSegment();
     perf.end('segments');
     // workout
@@ -448,54 +439,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     }
   }, 100);
 
-  // ---------------------------------------------------------- sections ---
-  // Announce each new section; the mini banner shows what is left of the
-  // current one and what comes next.
-  const SEC_ICON = { climb: 'mountain', descent: 'down', flat: 'flat', up: 'up', down: 'down', rolling: 'wave' };
-  function secIcon(kind) {
-    return `<span class="sec-k k-${kind}">${kind === 'climb' ? '▲' : kind === 'descent' ? '▼' : kind === 'up' ? '◢' : kind === 'down' ? '◣' : kind === 'rolling' ? '∿' : '▬'}</span>`;
-  }
-  function announce(q) {
-    const el = $('#secAnn');
-    if ($('#segAnn').classList.contains('show')) return; // one banner at a time
-    const cat = catLabel(q.cat);
-    el.innerHTML = `<div class="sa-top">${secIcon(q.kind)} Section ${q.i + 1} / ${sections.length}${cat ? ` · <b class="sa-cat">${cat}</b>` : ''}</div>
-      <div class="sa-name">${esc(q.name)}</div>
-      <div class="sa-facts">${esc(sectionFacts(q, fmtNum))}</div>`;
-    el.className = 'sec-ann show k-' + q.kind;
-    clearTimeout(annTimer);
-    annTimer = setTimeout(() => el.classList.remove('show'), 6500);
-  }
-  // test hook: show the announcement of the current section again
-  window.__cycloAnnounce = () => secIdx >= 0 && announce(sections[secIdx]);
-  function updateSections() {
-    if (!sections.length) return;
-    const sc = path.infinite || path.laps > 1 ? session.s % path.cycleLength : Math.min(session.s, path.cycleLength - 0.01);
-    let k = sections.findIndex((q) => sc >= q.start && sc < q.end);
-    if (k < 0) k = sections.length - 1;
-    const q = sections[k];
-    if (k !== secIdx) {
-      const first = secIdx < 0;
-      secIdx = k;
-      $('#hSec').hidden = false;
-      $('#hSecIco').innerHTML = secIcon(q.kind);
-      $('#hSecName').textContent = q.name;
-      if (started && !(first && session.s < 5)) announce(q);
-      else if (first) setTimeout(() => started && secIdx === k && announce(q), 1600);
-    }
-    const left = q.end - sc;
-    const dist = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : fmtKm(m, 1));
-    const nxt = sections[k + 1] || (path.infinite || path.laps > 1 ? sections[0] : null);
-    $('#hSecNext').innerHTML = nxt
-      ? `<em>encore ${dist(left)}</em> · puis ${esc(KIND_LABEL[nxt.kind].toLowerCase())}${nxt.kind === 'climb' || nxt.kind === 'descent' ? ` de ${fmtNum(nxt.length / 1000, 1)} km à ${fmtNum(Math.abs(nxt.avg), 1)} %` : ''}`
-      : `<em>encore ${dist(left)}</em> · arrivée`;
-  }
-
   // ------------------------------------------------------ own segments ---
   // The rider's segments on this road: announced in the middle of the screen
   // with the record to beat, followed on the left, summed up at their end.
   let watch = null;
-  let segTimer = 0;
   const seen = { s: 0, t: 0 }; // what the watch already knows of the ride
   const km = (m) => fmtNum(m / 1000, m < 10000 ? 2 : 1);
   const facts = (e) => `<b>${fmtNum(e.wkg, 2)} W/kg</b> · ${fmtNum(e.w)} W · ${fmtNum(e.kmh, 1)} km/h`;
@@ -526,16 +473,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     for (const e of events) (e.type === 'in' ? segmentIn : segmentOut)(e);
     perf.end('segments');
   });
-  function showSegment(kind, html, ms, wait = 0) {
-    const el = $('#segAnn');
-    clearTimeout(segTimer);
-    segTimer = setTimeout(() => {
-      $('#secAnn').classList.remove('show');
-      el.innerHTML = html;
-      el.className = 'seg-ann show k-' + kind;
-      segTimer = setTimeout(() => el.classList.remove('show'), ms);
-    }, wait);
-  }
   const segTop = (seg, kind) => {
     const cat = catLabel(segmentCategory(seg));
     return `<div class="sa-top">${secIcon(kind)} Segment · ${KIND_LABEL[kind]}${cat ? ` · <b class="sa-cat">${cat}</b>` : ''}</div><div class="sb-name">${esc(seg.name)}</div>`;
@@ -544,13 +481,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     const kind = segmentKind(seg), rec = recordOf(seg);
     const best = rec && (rec.power || rec.time);
     const same = rec && best === rec.time;
-    showSegment(
+    portions.segment(
       kind,
       `${segTop(seg, kind)}
       <div class="sb-facts"><span><b>${fmtNum(seg.avg, 1)}</b> %</span><span><b>${km(seg.length)}</b> km</span>${seg.gain >= 5 ? `<span>D+ <b>${fmtNum(seg.gain)}</b> m</span>` : ''}</div>
       <div class="sb-rec">${icon('trophy', 18)} ${rec ? `Record : ${best.wkg != null ? facts(best) : `${fmtNum(best.w)} W · ${fmtNum(best.kmh, 1)} km/h`}${same ? ` · <b>${fmtTime(best.sec)}</b>` : `<br>Meilleur temps : <b>${fmtTime(rec.time.sec)}</b>`}` : 'Pas encore de record : à vous de l’établir !'}</div>`,
       9000,
-      session.elapsed < 1.5 ? 1700 : 0, // after « C'est parti ! »
     );
   }
   function segmentOut({ place: { seg }, sec, w }) {
@@ -566,7 +502,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       if (!news.length) news.push(`À ${t} de votre meilleur temps${dW != null ? ` et ${fmtNum(Math.max(0, -dW), 2)} W/kg du record` : ''}`);
     }
     const won = !rec || news[0].startsWith('Nouveau') || news[0].startsWith('Meilleur');
-    showSegment(kind, `${segTop(seg, kind)}
+    portions.segment(kind, `${segTop(seg, kind)}
       <div class="sb-facts"><span><b>${fmtTime(sec)}</b></span></div>
       <div class="sb-sum">${facts(e)}</div>
       <div class="sb-rec${won ? ' won' : ''}">${icon('trophy', 18)} ${news.join('<br>')}</div>`, 10000);
@@ -574,7 +510,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   }
   function updateSegment() {
     const o = watch && watch.current;
-    const turned = $('#hSeg').hidden !== !o;
     $('#hSeg').hidden = !o;
     if (o) {
       const { seg, s0, s1 } = o.place;
@@ -583,11 +518,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       $('#hSegName').textContent = seg.name;
       $('#hSegNow').innerHTML = `<em>${fmtTime(o.sec)}</em> · encore ${left < 1000 ? `${Math.round(left / 10) * 10} m` : fmtKm(left, 1)}${o.sec > 5 ? ` · <em>${fmtNum(o.joules / o.sec / S.profile.weightKg, 2)}</em> W/kg` : ''}${rec && rec.power ? ` (record ${fmtNum(rec.power.wkg, 2)})` : ''}`;
     }
-    if (!turned) return;
-    // the box above grew or shrank: the tiles below it make room
-    const col = $('.hud-col.left'), box = $('.hud-route');
-    col.style.top = '';
-    if (o) col.style.top = Math.max(col.offsetTop, box.offsetTop + box.offsetHeight + 10) + 'px';
   }
 
   // Resistance status under the gradient: ✓ only when the trainer confirmed it.
@@ -635,7 +565,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     let ctx = $('#hProfile').getContext('2d');
     ctx.clearRect(0, 0, w, h);
     const sProf = path.infinite ? session.s % path.cycleLength : session.s;
-    drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, sections: profSections });
+    drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, sections: portions.bands, foot: Math.round(h / 24) });
     ({ w, h } = fitCanvas($('#hZoom')));
     ctx = $('#hZoom').getContext('2d');
     ctx.clearRect(0, 0, w, h);
@@ -741,9 +671,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     cancelAnimationFrame(raf);
     clearInterval(hudTimer);
     clearInterval(chartTimer);
-    clearTimeout(segTimer);
-    clearTimeout(annTimer);
-    delete window.__cycloAnnounce;
+    portions.destroy();
   }
 
   function cleanup(exit) {

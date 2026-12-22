@@ -4,15 +4,22 @@ import { World } from '../world/world.js';
 import { modal } from '../ui/dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
+import { stacks } from '../perf/stacks.js';
+import { watching } from '../perf/watch.js';
 
 // While a 3D screen is open, the application goes before the other programs of
-// the computer (src/main/priority.js). Returns what ends it.
+// the computer (src/main/priority.js), and the recorder looks at the functions
+// that run, from the loading on (perf/stacks.js). Returns what ends it.
 let screens = 0;
 export function goFirst() {
   let on = true;
   if (!screens++) api.power.first(true);
+  if (watching()) stacks.open();
   return () => {
-    if (on && !--screens) api.power.first(false);
+    if (on && !--screens) {
+      api.power.first(false);
+      stacks.close();
+    }
     on = false;
   };
 }

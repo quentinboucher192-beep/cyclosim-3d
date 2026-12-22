@@ -35,7 +35,7 @@ export function warnings(m, card, settings) {
       text: 'L’image 3D est calculée par le processeur, beaucoup plus lentement. Aucun réglage de qualité ne peut le compenser.',
       todo: asked
         ? 'CycloSim dessine sans la carte graphique : décochez « Dépannage : dessiner la 3D sans la carte graphique » dans les Réglages, partie Graphismes.'
-        : 'Installez le pilote de votre carte graphique depuis le site de son fabricant (NVIDIA, AMD ou Intel), puis redémarrez l’ordinateur. À travers un bureau à distance, la carte graphique n’est pas disponible.',
+        : 'Installez le pilote de votre carte graphique depuis le site de son fabricant (NVIDIA, AMD ou Intel), puis redémarrez l’ordinateur. Si vous passez par un bureau à distance, la carte graphique n’est pas disponible.',
       act: asked ? 'settings' : '',
     });
   } else {
@@ -43,15 +43,15 @@ export function warnings(m, card, settings) {
     if (better && integrated(name) && !/nvidia/i.test(name)) {
       out.push({
         level: 'warn',
-        title: 'Votre ordinateur utilise sa carte graphique la plus faible',
-        text: `Il en a deux, et CycloSim 3D tourne sur ${name} au lieu de la carte ${VENDORS[better.vendeur]}.`,
+        title: 'CycloSim 3D n’utilise pas votre meilleure carte graphique',
+        text: `Votre ordinateur en a deux : la 3D est dessinée par ${name}, et non par la carte ${VENDORS[better.vendeur]}, plus puissante.`,
         todo: m.plateforme === 'win32'
-          ? 'Dans les Paramètres de Windows, ouvrez Système › Écran › Graphiques, ajoutez CycloSim 3D, puis choisissez Options › Hautes performances. Relancez ensuite l’application.'
-          : 'Choisissez la carte la plus puissante pour CycloSim 3D dans les réglages du système, puis relancez l’application.',
+          ? 'Clic droit sur le bureau de Windows › Paramètres d’affichage › Graphiques : ajoutez CycloSim 3D, choisissez Options › Hautes performances, puis relancez l’application.'
+          : 'Dans les réglages du système, choisissez la carte la plus puissante pour CycloSim 3D, puis relancez l’application.',
       });
     }
   }
-  if (m.batterie) out.push({ level: 'info', title: 'Votre ordinateur est sur batterie', text: 'Il économise l’énergie : la carte graphique et le processeur vont moins vite.', todo: 'Branchez-le sur le secteur pour rouler.' });
+  if (m.batterie) out.push({ level: 'info', title: 'Votre ordinateur est sur batterie', text: 'Pour économiser l’énergie, la carte graphique et le processeur vont moins vite.', todo: 'Branchez le chargeur avant de rouler.' });
   return out;
 }
 
@@ -65,7 +65,7 @@ export function describe(m, card, settings) {
     { label: 'Processeur', value: cpuName(m.processeur.modele), more: m.processeur.coeurs ? `${m.processeur.coeurs} cœurs logiques` : '' },
     { label: 'Mémoire', value: m.memoire_go ? `${fmtNum(m.memoire_go, m.memoire_go < 10 && m.memoire_go % 1 ? 1 : 0)} Go` : '--', more: '' },
     { label: 'Écran', value: size(e) || '--', more: [e.hz ? `${e.hz} Hz` : '', e.echelle ? `échelle ${Math.round(e.echelle * 100)} %` : ''].filter(Boolean).join(' · ') },
-    { label: 'Qualité 3D', value: QUALITES[settings.graphics.quality] || settings.graphics.quality, more: settings.graphics.softwareGL ? 'rendu logiciel' : '' },
+    { label: 'Qualité 3D', value: QUALITES[settings.graphics.quality] || settings.graphics.quality, more: settings.graphics.softwareGL ? 'sans carte graphique' : '' },
     { label: 'Version', value: m.version, more: '' },
   ];
 }

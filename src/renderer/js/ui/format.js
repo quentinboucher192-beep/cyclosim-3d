@@ -15,7 +15,7 @@ export function fmtDuration(sec) {
 
 export function fmtNum(v, digits = 0) {
   if (v == null || !Number.isFinite(v)) return '--';
-  return v.toFixed(digits).replace('.', ',');
+  return v.toFixed(digits).replace('.', ',').replace(/^-(0(,0*)?)$/, '$1'); // no "-0,0"
 }
 
 export function fmtKm(m, digits = 1) {

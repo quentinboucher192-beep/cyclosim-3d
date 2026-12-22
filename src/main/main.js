@@ -8,7 +8,9 @@ const updater = require('./updater');
 const music = require('./music');
 const tiles = require('./tiles');
 const perf = require('./perf');
+const views = require('./views');
 const priority = require('./priority');
+const stacks = require('./stacks');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -98,6 +100,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       backgroundThrottling: false,
+      spellcheck: false, // (its dictionary would be asked for on the network)
     },
   });
   Menu.setApplicationMenu(null);
@@ -163,6 +166,7 @@ app.whenReady().then(() => {
     /* not available on this platform */
   }
   session.defaultSession.setPermissionCheckHandler(() => true);
+  stacks.allow(session.defaultSession);
   createWindow();
   if (trial) setTimeout(() => leaveSoftware('no answer'), 60000); // (the page asks, and counts 25 s)
   updater.init({
@@ -230,15 +234,25 @@ handle('tiles:has', (list) => tiles.has(list));
 handle('tiles:cacheInfo', () => tiles.cacheInfo());
 handle('tiles:clearCache', () => tiles.clearCache());
 
+handle('views:list', () => views.list());
+handle('views:read', (id) => views.read(id));
+handle('views:save', (id, info, bytes) => views.save(id, info, bytes));
+
 handle('settings:get', () => store.getSettings());
 handle('settings:set', (s) => store.setSettings(s));
+handle('folders:get', () => store.getFolders());
+handle('folders:set', (tree) => store.setFolders(tree));
 
 for (const kind of store.KINDS) {
   handle(kind + ':list', () => store.list(kind));
   handle(kind + ':get', (id) => store.get(kind, id));
+  handle(kind + ':patchMeta', (id, patch) => store.patchMeta(kind, id, patch));
   handle(kind + ':save', (doc, meta) => store.save(kind, doc, meta));
   handle(kind + ':saveMeta', (meta) => store.saveMeta(kind, meta));
-  handle(kind + ':remove', (id) => store.remove(kind, id));
+  handle(kind + ':remove', (id) => {
+    if (kind === 'routes') views.remove(id);
+    return store.remove(kind, id);
+  });
 }
 handle('rides:saveFit', (id, bytes) => store.saveBinary('rides', id, 'fit', bytes));
 

@@ -106,25 +106,36 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
   }
   ctx.stroke();
 
-  // section boundaries (dashed lines) and the section being ridden
-  if (opts.sections && opts.sections.length > 1) {
-    const cur = opts.sections.find((q) => sNow != null && sNow >= q.start && sNow < q.end);
+  // the portions: their limits (dashed lines), their colour along the base, and
+  // the one being ridden (the last one entered when some overlap)
+  if (opts.sections && opts.sections.length) {
+    const cur = sNow == null ? null : opts.sections.findLast((q) => sNow >= q.start && sNow < q.end);
     if (cur) {
       ctx.fillStyle = 'rgba(255,255,255,0.07)';
       ctx.fillRect(X(Math.max(from, cur.start)), y, X(Math.min(to, cur.end)) - X(Math.max(from, cur.start)), h);
     }
+    const marks = new Set();
+    for (const q of opts.sections) for (const d of [q.start, q.end]) if (d > from + 1 && d < to - 1) marks.add(Math.round(X(d)));
     ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,0.45)';
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 4]);
-    for (const q of opts.sections) {
-      if (q.start <= from || q.start >= to) continue;
+    for (const px of marks) {
       ctx.beginPath();
-      ctx.moveTo(Math.round(X(q.start)) + 0.5, y);
-      ctx.lineTo(Math.round(X(q.start)) + 0.5, y + h);
+      ctx.moveTo(px + 0.5, y);
+      ctx.lineTo(px + 0.5, y + h);
       ctx.stroke();
     }
     ctx.restore();
+    const foot = opts.foot ?? 0;
+    for (const q of foot ? opts.sections : []) {
+      const a = X(Math.max(from, q.start)), b = X(Math.min(to, q.end));
+      if (b <= a) continue;
+      ctx.globalAlpha = !cur || q === cur ? 1 : 0.55;
+      ctx.fillStyle = KIND_COLOR[q.kind] || KIND_COLOR.none;
+      ctx.fillRect(a, y + h - foot, Math.max(1, b - a - 1), foot);
+      ctx.globalAlpha = 1;
+    }
   }
 
   // selection (ride setup)
@@ -161,15 +172,70 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
     ctx.stroke();
   }
   if (opts.labels) {
-    const fs = Math.max(10, Math.round(h / 7));
+    const fs = opts.labelSize || Math.max(10, Math.round(h / 7));
     ctx.font = `600 ${fs}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    ctx.fillText(`${Math.round(hi - pad * 0.6)} m`, x + 4, y + 3);
+    const put = (text, ty) => {
+      if (opts.labelSize) ctx.strokeText(text, x + 4, ty); // readable over the profile
+      ctx.fillText(text, x + 4, ty);
+    };
+    ctx.strokeStyle = 'rgba(11,16,32,0.6)';
+    ctx.lineWidth = fs / 4;
+    ctx.lineJoin = 'round';
+    put(`${Math.round(hi - pad * 0.6)} m`, y + 3);
     ctx.textBaseline = 'bottom';
-    ctx.fillText(`${Math.round(lo + pad)} m`, x + 4, y + h - 3);
+    put(`${Math.round(lo + pad)} m`, y + h - 3);
   }
+}
+
+// Colours of the kinds of portions (the same as .sec-k in styles.css).
+export const KIND_COLOR = { climb: '#dc2626', up: '#ea580c', descent: '#2563eb', down: '#0891b2', rolling: '#7c3aed', flat: '#16a34a', none: '#64748b' };
+
+// Rows of a ribbon of portions: one, or more where some of them overlap.
+export function portionRows(list) {
+  const ends = [];
+  const row = list.map((q) => {
+    let k = ends.findIndex((e) => e <= q.start + 1);
+    if (k < 0) k = ends.length < 3 ? ends.length : 2;
+    ends[k] = Math.max(ends[k] || 0, q.end);
+    return k;
+  });
+  return { row, count: Math.max(1, ends.length) };
+}
+
+// The portions as a ribbon under a profile. opts: { dpr, background, numbers,
+// on (id of the selected one), over (id of the one under the mouse) }
+export function drawPortions(ctx, x, y, w, h, list, length, opts = {}) {
+  const dpr = opts.dpr || 1, { row, count } = portionRows(list), rh = h / count;
+  if (opts.background) {
+    ctx.fillStyle = opts.background;
+    ctx.fillRect(x, y, w, h);
+  }
+  ctx.save();
+  ctx.font = `700 ${Math.round(Math.min(12, rh / dpr - 5) * dpr)}px "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  list.forEach((q, i) => {
+    const a = x + (q.start / length) * w, b = x + (q.end / length) * w, top = y + row[i] * rh;
+    const lit = opts.on == null || q.id === opts.on || q.id === opts.over;
+    ctx.globalAlpha = lit ? 1 : 0.42;
+    ctx.fillStyle = KIND_COLOR[q.kind] || KIND_COLOR.none;
+    ctx.beginPath();
+    ctx.roundRect(a + 0.5 * dpr, top + dpr, Math.max(1.5 * dpr, b - a - dpr), rh - 2 * dpr, Math.min(4 * dpr, (b - a) / 3));
+    ctx.fill();
+    if (q.id != null && q.id === opts.over && q.id !== opts.on) {
+      ctx.strokeStyle = '#ffffffb0';
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.stroke();
+    }
+    if (opts.numbers && b - a > ctx.measureText('0'.repeat(String(i + 1).length)).width + 5 * dpr) {
+      ctx.fillStyle = '#fff';
+      ctx.fillText(String(i + 1), (a + b) / 2, top + rh / 2 + 0.5 * dpr);
+    }
+  });
+  ctx.restore();
 }
 
 // Mini-map of the route (north up). `pathRange` = [d0, d1] highlighted portion.

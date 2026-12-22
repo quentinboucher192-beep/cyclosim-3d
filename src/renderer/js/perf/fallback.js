@@ -2,6 +2,7 @@
 // in localStorage, the last ones, without the figures of the computer.
 const KEY = 'cyclo:perf';
 const KEEP = 20;
+const DAYS = 'cyclo:perf:ecrans', FORTNIGHT = 14;
 
 export function browserPerf() {
   const load = () => JSON.parse(localStorage.getItem(KEY) || '{"docs":{},"notes":{"gels":[],"erreurs":[]}}');
@@ -36,8 +37,16 @@ export function browserPerf() {
     put(id, end);
     return true;
   };
+  const read = (text) => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null; // (damaged: left out)
+    }
+  };
+  const days = () => read(localStorage.getItem(DAYS)) || {};
   return {
-    hello: async () => (running.clear(), true),
+    hello: async () => (running.clear(), { version: 'web', hz: 0, depart: null }),
     start: async (id, meta) => {
       running.set(id, { meta: { ...meta, version: 'web', ecran: screenOf(), batterie: false }, lignes: [], ralentis: [], releves: [] });
       return { hz: 0 };
@@ -77,8 +86,20 @@ export function browserPerf() {
       store(o);
       return true;
     },
+    screen: async () => true,
+    look: async () => null,
+    day: async (key) => days()[key] || null,
+    saveDay: async (key, text) => {
+      const o = { ...days(), [key]: text };
+      for (const k of Object.keys(o).sort().slice(0, -FORTNIGHT)) delete o[k];
+      localStorage.setItem(DAYS, JSON.stringify(o));
+      return true;
+    },
+    days: async () => Object.values(days()).map(read),
+    clearDays: async () => (localStorage.removeItem(DAYS), true),
     words: async () => [],
     programs: async () => null,
+    code: async () => null,
     onShown: () => () => {},
   };
 }

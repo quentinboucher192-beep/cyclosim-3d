@@ -1,6 +1,7 @@
 // Access to the main process (Electron). When the UI runs in a plain browser
 // (development / automated tests) a localStorage-based fallback is used.
 import { browserPerf } from './perf/fallback.js';
+import { timedApi } from './perf/calls.js';
 
 function memCollection(kind) {
   const key = 'cyclo:' + kind;
@@ -19,6 +20,15 @@ function memCollection(kind) {
       const o = load();
       if (!o[meta.id]) throw new Error('Élément introuvable');
       o[meta.id].meta = meta;
+      store(o);
+      return true;
+    },
+    // (some fields only; null: taken out)
+    patchMeta: async (id, patch) => {
+      const o = load();
+      if (!o[id]) throw new Error('Élément introuvable');
+      const meta = Object.assign(o[id].meta, patch);
+      for (const k in patch) if (patch[k] === null) delete meta[k];
       store(o);
       return true;
     },
@@ -184,7 +194,7 @@ function browserTiles() {
     download: async (jobId, list) => {
       const job = { canceled: false };
       jobs.set(jobId, job);
-      const st = { jobId, total: list.length, done: 0, bytes: 0, failed: 0, failedBy: {}, skipped: 0 };
+      const st = { jobId, total: list.length, done: 0, bytes: 0, failed: 0, failedBy: {}, skipped: 0, answers: 0, none: 0 };
       let next = 0;
       const worker = async () => {
         while (!job.canceled && next < list.length) {
@@ -195,6 +205,8 @@ function browserTiles() {
               window.__tileRequests++;
               if (!urls()[t.s]) throw new Error('no source');
               const r = await fetch(url(t));
+              st.answers++;
+              if (r.status === 404) st.none++;
               if (!r.ok) throw new Error('HTTP ' + r.status);
               const b = new Uint8Array(await r.arrayBuffer());
               cache.set(key(t), b);
@@ -238,6 +250,16 @@ function browserTiles() {
   };
 }
 
+// Views from above in the browser: kept in memory.
+function browserViews() {
+  const all = new Map();
+  return {
+    list: async () => Object.fromEntries([...all].map(([id, v]) => [id, v.info])),
+    read: async (id) => (all.has(id) ? all.get(id).bytes : null),
+    save: async (id, info, bytes) => !!all.set(id, { info, bytes }),
+  };
+}
+
 const fallback = {
   isElectron: false,
   app: {
@@ -257,7 +279,21 @@ const fallback = {
   updates: mockUpdates(),
   music: mockMusic(),
   tiles: browserTiles(),
+  views: browserViews(),
   routes: memCollection('routes'),
+  folders: {
+    get: async () => {
+      try {
+        return JSON.parse(localStorage.getItem('cyclo:folders'));
+      } catch {
+        return null; // damaged
+      }
+    },
+    set: async (tree) => {
+      localStorage.setItem('cyclo:folders', JSON.stringify(tree));
+      return true;
+    },
+  },
   rides: { ...memCollection('rides'), saveFit: async () => null },
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
@@ -349,5 +385,5 @@ const fallback = {
   },
 };
 
-export const api = window.cyclo || fallback;
+export const api = timedApi(window.cyclo || fallback);
 export { download };

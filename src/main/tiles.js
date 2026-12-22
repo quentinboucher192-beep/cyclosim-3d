@@ -94,7 +94,7 @@ async function fetchWithTimeout(url, opts = {}, ms = 30000) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), ms);
   try {
-    return await net.fetch(url, { ...opts, signal: ac.signal, headers: { 'User-Agent': 'CycloSim3D/' + app.getVersion() } });
+    return await net.fetch(url, { ...opts, signal: opts.signal ? AbortSignal.any([ac.signal, opts.signal]) : ac.signal, headers: { 'User-Agent': 'CycloSim3D/' + app.getVersion() } });
   } finally {
     clearTimeout(timer);
   }
@@ -171,9 +171,9 @@ const jobs = new Map();
 
 async function download(jobId, list, send) {
   const tiles = (list || []).map(check);
-  const job = { canceled: false };
+  const job = { canceled: false, stop: new AbortController() };
   jobs.set(jobId, job);
-  const st = { jobId, total: tiles.length, done: 0, bytes: 0, failed: 0, failedBy: {}, skipped: 0 };
+  const st = { jobId, total: tiles.length, done: 0, bytes: 0, failed: 0, failedBy: {}, skipped: 0, answers: 0, none: 0 };
   let last = 0;
   const progress = (force) => {
     const now = Date.now();
@@ -199,8 +199,12 @@ async function download(jobId, list, send) {
               buf = Buffer.from(JSON.stringify(data));
               nb = bytes;
             } else {
-              const r = await fetchWithTimeout(urlOf(src, t));
-              if (r.status === 404) break; // outside the source's coverage
+              const r = await fetchWithTimeout(urlOf(src, t), { signal: job.stop.signal });
+              st.answers++; // (whatever it says: the server can be reached)
+              if (r.status === 404) {
+                st.none++;
+                break; // outside the source's coverage
+              }
               if (!r.ok) throw new Error('HTTP ' + r.status);
               buf = Buffer.from(await r.arrayBuffer());
               nb = buf.length;
@@ -232,9 +236,13 @@ async function download(jobId, list, send) {
   return st;
 }
 
+// Stops at once, the requests under way too (a ride may be starting).
 function cancel(jobId) {
   const j = jobs.get(jobId);
-  if (j) j.canceled = true;
+  if (j) {
+    j.canceled = true;
+    j.stop.abort();
+  }
   return !!j;
 }
 

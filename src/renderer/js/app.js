@@ -21,6 +21,7 @@ import { initUpdates } from './ui/updates.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
 import { startWatch } from './perf/watch.js';
+import { viewsRest } from './views/manager.js';
 
 const TABS = [
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
@@ -31,7 +32,7 @@ const TABS = [
   { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
   { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },
-  { id: 'perf', label: 'Performances logiciel', icon: 'gauge', mod: perfScreen },
+  { id: 'perf', label: perfScreen.TAB, icon: 'gauge', mod: perfScreen },
   { id: 'settings', label: 'Réglages', icon: 'gear', mod: settings },
 ];
 
@@ -60,7 +61,7 @@ async function navigate(tab) {
   const t = TABS.find((x) => x.id === tab) || TABS[0];
   if (current && current.mod.dispose) current.mod.dispose();
   current = t;
-  perf.screen(t.id);
+  const ticket = perf.screen(t.id);
   mark(t.id);
   const main = document.getElementById('main');
   main.scrollTop = 0;
@@ -70,6 +71,7 @@ async function navigate(tab) {
     console.error(e);
     main.innerHTML = `<div class="notice warn">Erreur : ${esc(e.message)}</div>`;
   }
+  perf.ready(t.id, ticket);
 }
 
 function refreshSidebar() {
@@ -85,6 +87,7 @@ function refreshSidebar() {
 }
 
 function showFull(on) {
+  viewsRest(on); // (nothing is downloaded during a ride)
   document.getElementById('shell').style.display = on ? 'none' : '';
   document.getElementById('full').style.display = on ? '' : 'none';
 }
