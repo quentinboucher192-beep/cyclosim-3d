@@ -95,6 +95,7 @@ async function main() {
   app.devices.addEventListener('status', refreshSidebar);
   refreshSidebar();
   const info = await api.app.info();
+  app.version = info.version;
   document.getElementById('sideFoot').textContent = `v${info.version}`;
   initUpdates();
   softwareTrial(info);

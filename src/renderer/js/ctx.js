@@ -5,4 +5,5 @@ export const app = {
   openRide: null, // (opts) => void
   openReplay: null, // (rideId) => void
   refreshSidebar: null,
+  version: '',
 };

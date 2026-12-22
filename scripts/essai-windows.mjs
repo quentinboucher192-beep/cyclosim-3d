@@ -136,6 +136,7 @@ const tries = {
       const errors = [], old = console.error;
       console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
       window.addEventListener('error', (e) => errors.push(String(e.message)));
+      localStorage.setItem('cyclo:mesure-quand-meme', '1');
       $('nav button[data-tab=devices]').click(); await until(() => $('button[data-act=sim]')); $('button[data-act=sim]').click(); await wait(400);
       $('nav button[data-tab=routes]').click(); await until(() => $('.route-card')); await wait(400);
       [...document.querySelectorAll('.route-card')].find((e) => e.textContent.includes('Plaine')).querySelector('.ride').click();
@@ -155,6 +156,30 @@ const tries = {
     ok(r.programmes[1] > 15 && !r.erreurs.length, `les ${r.programmes[1]} programmes 3D fonctionnent avec Direct3D`);
     ok(r.programmes[1] === r.programmes[0], 'tous sont prêts avant le départ');
     seen('sortie', 'la 3D s’affiche');
+    // (Windows keeps the programs: the next time is shorter)
+    await open('deuxieme', null);
+    const again = JSON.parse(await run(`
+      await until(() => $('nav button[data-tab=devices]')); $('nav button[data-tab=devices]').click(); await until(() => $('button[data-act=sim]')); $('button[data-act=sim]').click(); await wait(400);
+      $('nav button[data-tab=routes]').click(); await until(() => $('.route-card')); await wait(400);
+      [...document.querySelectorAll('.route-card')].find((e) => e.textContent.includes('Plaine')).querySelector('.ride').click();
+      await until(() => $('.setup-prof')); await wait(300); const t = performance.now();
+      $('#go').click(); await until(() => window.__cycloWorld && window.__cycloWorld.loaded && !$('.load-screen'), 240000);
+      return JSON.stringify({ chargement_ms: Math.round(performance.now() - t), dont: { ...window.__cycloWorld.loaded, mesure: undefined } });
+    `, 280000));
+    say('       la fois suivante : ' + JSON.stringify(again));
+  },
+  async '2 bis. les programmes qui occupent le processeur'() {
+    const busy = spawn('powershell', ['-NoProfile', '-Command', '$t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 40) { $x = [math]::Sqrt(3) }'], { stdio: 'ignore' });
+    await wait(3000);
+    const { createRequire } = await import('node:module'), require = createRequire(import.meta.url), Module = require('node:module'), load = Module._load;
+    Module._load = function (name, ...a) {
+      return name === 'electron' ? { app: { getAppMetrics: () => [] } } : load.call(this, name, ...a);
+    };
+    const t = Date.now(), greedy = require('../src/main/greedy.js'), list = await greedy.ask();
+    Module._load = load;
+    busy.kill();
+    say(`       en ${Date.now() - t} ms : ${JSON.stringify(list)} ; petit calcul : ${greedy.speed()} ms`);
+    ok(!!list && list.some((p) => /powershell/i.test(p.nom)), 'Windows donne leurs noms');
   },
   async '3. sans la carte graphique'() {
     await open('sans-carte', { quality: 'low', softwareGL: true });

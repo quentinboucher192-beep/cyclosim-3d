@@ -8,6 +8,7 @@ import { esc, $, $$, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum, fmtTime, fmtDuration } from '../ui/format.js';
 import { CAUSES, VERDICTS, causeName, causesByLoss, verdict } from '../perf/causes.js';
+import { busyText } from '../perf/programs.js';
 import { describe, warnings, QUALITES } from '../perf/machine.js';
 import { PaceChart } from '../perf/chart.js';
 import { buildReport, summaryLines, stretches, fmtMs, kindName } from '../perf/report.js';
@@ -261,6 +262,7 @@ function drawDetail(root) {
       </div>
       <p class="pf-verdict">${esc(v.text)}</p>
       ${v.advice ? `<div class="notice">${icon('info')}<div><p>${esc(v.advice)}</p>${v.act ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : ''}</div></div>` : ''}
+      ${busyText(m.occupation) ? `<div class="notice">${icon('info')}<div><p>${esc(busyText(m.occupation))}. Fermez ceux dont vous n’avez pas besoin avant de rouler.</p></div></div>` : ''}
       ${m.interrompue ? '<p class="muted small">L’application s’est arrêtée avant la fin : les dernières secondes manquent.</p>' : ''}
       <div class="stat-tiles pf-tiles">${tiles.map(([l, x, s]) => `<div class="stat"><label>${l}</label><b>${esc(x)}</b>${s ? `<span class="muted small">${esc(s)}</span>` : ''}</div>`).join('')}</div>
       <div class="row between gap pf-over"><h3>Au fil de ${m.genre === 'replay' ? 'l’enregistrement' : 'la sortie'}</h3>

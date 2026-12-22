@@ -7,6 +7,9 @@
 //  - the light is brought to what a screen can show, like a photograph;
 //  - the picture is sharpened, and enlarged when the graphics card is too slow
 //    to draw all the pixels of the screen (the size follows its speed).
+// `thrifty`: the same picture for a card without memory of its own, where each
+// pixel written or read counts: colours in 4 bytes instead of 8, a glow made
+// from a quarter of the size.
 import * as THREE from 'three';
 
 // The alpha of the solid things says which share of their light comes
@@ -129,6 +132,13 @@ void main() {
     + (g(-2.0, 0.0) + g(2.0, 0.0) + g(0.0, -2.0) + g(0.0, 2.0)) * 0.0625 + (g(-2.0, -2.0) + g(2.0, -2.0) + g(-2.0, 2.0) + g(2.0, 2.0)) * 0.03125;
   gl_FragColor = vec4(c, 1.0);
 }`;
+// a quarter of the size at once (the mean of 4 x 4 pixels)
+const QUARTER = `
+varying vec2 vUv;
+uniform sampler2D tMap;
+uniform vec2 uPx;
+vec3 g(float x, float y) { return min(textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb, vec3(24.0)); }
+void main() { gl_FragColor = vec4((g(-1.0, -1.0) + g(1.0, -1.0) + g(-1.0, 1.0) + g(1.0, 1.0)) * 0.25, 1.0); }`;
 const UP = `
 varying vec2 vUv;
 uniform sampler2D tMap;
@@ -159,6 +169,27 @@ void main() {
   gl_FragColor = vec4(vec3(mix(last, s / w, uK)), 1.0);
 }`;
 
+// (curve of a photograph: true in the middle, soft in the lights, deep in
+// the shade; after H. Uchimura)
+const FILM = `
+vec3 film(vec3 x) {
+  const float m = 0.22, l = 0.4, c = 1.25;
+  const float S0 = m + (1.0 - m) * l, C = 1.0 / (1.0 - S0);
+  vec3 w0 = 1.0 - smoothstep(vec3(0.0), vec3(m), x), w2 = step(vec3(S0), x), w1 = 1.0 - w0 - w2;
+  return m * pow(max(x, 0.0) / m, vec3(c)) * w0 + x * w1 + (1.0 - (1.0 - S0) * exp(-C * (x - S0))) * w2;
+}
+// what the screen shows of this light (linear): glow, soft: see below
+vec3 shown(vec3 c, vec3 glow, float soft, float exposure, float uGlow, float uClear) {
+  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear);
+  c = mix(c, glow, uGlow) * exposure;
+  // (each colour on its own turns bright ones pale, the brightness alone
+  // keeps them garish: a mix, like film)
+  float L = max(lum(c), 1e-4);
+  vec3 a = film(c), b = c / L * film(vec3(L)).r;
+  c = mix(a, min(b, vec3(1.0)), 0.35);
+  return clamp(mix(vec3(lum(c)), c, 1.06), 0.0, 1.0);
+}`;
+
 const SHOW = `
 varying vec2 vUv;
 uniform sampler2D tScene;
@@ -174,14 +205,7 @@ uniform float uExposure;
 uniform float uGlow;
 uniform float uClear;
 ${LUM}
-// (curve of a photograph: true in the middle, soft in the lights, deep in
-// the shade; after H. Uchimura)
-vec3 film(vec3 x) {
-  const float m = 0.22, l = 0.4, c = 1.25;
-  const float S0 = m + (1.0 - m) * l, C = 1.0 / (1.0 - S0);
-  vec3 w0 = 1.0 - smoothstep(vec3(0.0), vec3(m), x), w2 = step(vec3(S0), x), w1 = 1.0 - w0 - w2;
-  return m * pow(max(x, 0.0) / m, vec3(c)) * w0 + x * w1 + (1.0 - (1.0 - S0) * exp(-C * (x - S0))) * w2;
-}
+${FILM}
 void main() {
   vec4 hdr = textureLod(tScene, vUv, 0.0);
   vec3 c = hdr.rgb;
@@ -203,18 +227,9 @@ void main() {
   fx = mix(fx, vec2(1.0), 0.7 * smoothstep(0.915, 0.94, hdr.a) * (1.0 - smoothstep(0.96, 0.98, hdr.a)));
   c *= (1.0 - sun) * fx.x + sun * fx.y * mix(1.0, fx.x, 0.35);
   #endif
-  vec3 soft = textureLod(tSoft, vUv, 0.0).rgb;
-  c *= pow(clamp((lum(c) + 0.02) / (lum(soft) + 0.02), 0.4, 2.5), uClear);
-  c = mix(c, textureLod(tGlow, vUv, 0.0).rgb, uGlow);
   float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
-  c *= uExposure * clamp(pow(0.24 / eye, 0.45), 0.75, 1.7);
-  // (each colour on its own turns bright ones pale, the brightness alone
-  // keeps them garish: a mix, like film)
-  float L = max(lum(c), 1e-4);
-  vec3 a = film(c), b = c / L * film(vec3(L)).r;
-  c = mix(a, min(b, vec3(1.0)), 0.35);
-  c = max(mix(vec3(lum(c)), c, 1.06), 0.0);
-  gl_FragColor = sRGBTransferOETF(vec4(min(c, vec3(1.0)), 1.0));
+  c = shown(c, textureLod(tGlow, vUv, 0.0).rgb, lum(textureLod(tSoft, vUv, 0.0).rgb), uExposure * clamp(pow(0.24 / eye, 0.45), 0.75, 1.7), uGlow, uClear);
+  gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
   gl_FragColor.a = 1.0;
 }`;
 
@@ -251,8 +266,9 @@ void main() {
 
 export class Pipeline {
   // shade: 0 (none), 0.5 or 1 (size of the shades, of the picture)
-  constructor(renderer, { samples = 4, shade = 0.5, dirs = 6, steps = 4, ray = 8, sharp = 0.16, glow = 0.035, clear = 0.16, exposure = 1 } = {}) {
+  constructor(renderer, { samples = 4, shade = 0.5, dirs = 6, steps = 4, ray = 8, sharp = 0.16, glow = 0.035, clear = 0.16, exposure = 1, thrifty = false } = {}) {
     this.renderer = renderer;
+    this.first = thrifty ? 1 : 0; // (the largest size of the glow: a quarter, or half)
     this.reversed = renderer.capabilities.reversedDepthBuffer;
     // (with the logarithmic depth of older graphics cards: no shades)
     this.shade = renderer.capabilities.logarithmicDepthBuffer ? 0 : shade;
@@ -262,7 +278,9 @@ export class Pipeline {
     this.w = this.h = 0;
     const depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType);
     depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
-    this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthTexture, generateMipmaps: false });
+    // (no alpha in the thrifty one: only the shades read it)
+    const light = thrifty && !this.shade ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type: THREE.HalfFloatType, format: THREE.RGBAFormat };
+    this.scene = new THREE.WebGLRenderTarget(4, 4, { ...light, samples, depthTexture, generateMipmaps: false });
     const flat = (type, format, filter) => new THREE.WebGLRenderTarget(4, 4, { type, format, depthBuffer: false, minFilter: filter, magFilter: filter, generateMipmaps: false });
     const N = THREE.NearestFilter, L = THREE.LinearFilter;
     this.z = flat(THREE.FloatType, THREE.RedFormat, N);
@@ -270,8 +288,8 @@ export class Pipeline {
     this.down = [];
     this.up = [];
     for (let i = 0; i < 6; i++) {
-      this.down.push(flat(THREE.HalfFloatType, THREE.RGBAFormat, L));
-      this.up.push(flat(THREE.HalfFloatType, THREE.RGBAFormat, L));
+      this.down.push(flat(light.type, light.format, L));
+      this.up.push(flat(light.type, light.format, L));
     }
     this.eye = [flat(THREE.HalfFloatType, THREE.RGBAFormat, N), flat(THREE.HalfFloatType, THREE.RGBAFormat, N)];
     for (const e of this.eye) e.setSize(1, 1);
@@ -294,11 +312,12 @@ export class Pipeline {
       shade: mat(SHADE, { tZ: v(this.z.texture), uInv: inv, uSize: fxSize, uSunV: v(new THREE.Vector3()), uFar: v(1e4) }, { DIRS: dirs, STEPS: steps, RAY: ray }),
       blur: mat(BLUR, { tFx: v(this.fx[0].texture), tZ: v(this.z.texture), uSize: fxSize }),
       down: mat(DOWN, { tMap: v(null), uPx: v2() }),
+      quarter: mat(QUARTER, { tMap: v(null), uPx: v2() }),
       up: mat(UP, { tMap: v(null), tMore: v(null), uPx: v2() }),
       eye: mat(EYE, { tMap: v(this.down[4].texture), tLast: v(null), uK: v(1) }),
       show: mat(
         SHOW,
-        { tScene: v(this.scene.texture), tFx: v(this.fx[1].texture), tGlow: v(this.up[0].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear) },
+        { tScene: v(this.scene.texture), tFx: v(this.fx[1].texture), tGlow: v(this.up[this.first].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear) },
         this.shade ? { SHADED: 1 } : {}
       ),
       sharp: mat(SHARP, { tMap: v(this.ldr.texture), uSize: v2(), uSharp: v(sharp), uGrow: v(0) }),
@@ -367,13 +386,14 @@ export class Pipeline {
       this._pass(M.blur, this.fx[1]);
     }
     let from = this.scene;
-    for (const t of this.down) {
-      M.down.uniforms.tMap.value = from.texture;
-      M.down.uniforms.uPx.value.set(1 / from.width, 1 / from.height);
-      this._pass(M.down, t);
-      from = t;
+    for (let i = this.first; i < this.down.length; i++) {
+      const m = i && from === this.scene ? M.quarter : M.down;
+      m.uniforms.tMap.value = from.texture;
+      m.uniforms.uPx.value.set(1 / from.width, 1 / from.height);
+      this._pass(m, this.down[i]);
+      from = this.down[i];
     }
-    for (let i = this.down.length - 2; i >= 0; i--) {
+    for (let i = this.down.length - 2; i >= this.first; i--) {
       const less = i === this.down.length - 2 ? this.down[i + 1] : this.up[i + 1];
       M.up.uniforms.tMap.value = less.texture;
       M.up.uniforms.tMore.value = this.down[i].texture;

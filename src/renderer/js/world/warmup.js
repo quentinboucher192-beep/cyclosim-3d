@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { atOnce } from './slices.js';
 import { boulderJob } from './boulders.js';
+import { bench } from './bench.js';
+import { cardString } from '../perf/gpu.js';
 
 const LONGEST = 75000; // (ms) after that the ride starts: the rest comes on the road
 const BREATH = 22; // (ms) of work between two looks at the progress bar
@@ -91,7 +93,7 @@ function pictures(renderer, roots) {
 
 // report(k, what): 0 to 1, and what is going on. stopped(): the rider went back.
 // Returns how long each part took (ms).
-export async function warmUp(world, report = () => {}, stopped = () => false) {
+export async function warmUp(world, report = () => {}, stopped = () => false, version = '') {
   const { renderer, scene, camera, terrain, water } = world, gl = renderer.getContext();
   const t0 = performance.now(), end = t0 + LONGEST, took = {};
   const over = () => stopped() || gl.isContextLost() || performance.now() > end;
@@ -177,7 +179,7 @@ export async function warmUp(world, report = () => {}, stopped = () => false) {
       await drawOnce(world, extra, (k) => report(0.86 + 0.08 * k, 'Premières images'), over);
     }
     for (let i = 0; i < 4 && !over(); i++) {
-      report(0.94 + 0.015 * i, 'Premières images');
+      report(0.94 + 0.002 * i, 'Premières images');
       world.update(0);
       world.render();
       await cardDone(gl);
@@ -185,8 +187,17 @@ export async function warmUp(world, report = () => {}, stopped = () => false) {
   } catch (e) {
     console.warn('first pictures', e);
   }
-  world.warming = false;
   lap('dessin');
+  // ---- what each part of the picture costs here, once for each version
+  if (version && !over()) {
+    try {
+      took.mesure = await bench(world, version, cardString(gl), (k) => report(0.95 + 0.04 * k, 'Réglage pour votre ordinateur'), over);
+      if (took.mesure && !took.mesure.le) lap('mesure_ms');
+    } catch (e) {
+      console.warn('measure', e);
+    }
+  }
+  world.warming = false;
   // (the materials stay: their programs too)
   world.kept = extra;
   took.total = Math.round(performance.now() - t0);

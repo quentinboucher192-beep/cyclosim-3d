@@ -52,7 +52,6 @@ export function warnings(m, card, settings) {
     }
   }
   if (m.batterie) out.push({ level: 'info', title: 'Votre ordinateur est sur batterie', text: 'Il économise l’énergie : la carte graphique et le processeur vont moins vite.', todo: 'Branchez-le sur le secteur pour rouler.' });
-  if (m.limite > 0 && m.limite < 95) out.push({ level: 'info', title: `Le processeur est ralenti à ${m.limite} %`, text: 'Le système le freine parce qu’il chauffe ou pour économiser l’énergie.', todo: 'Dégagez les aérations de l’ordinateur et vérifiez son mode d’alimentation.' });
   return out;
 }
 

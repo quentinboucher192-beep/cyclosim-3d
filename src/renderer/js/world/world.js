@@ -69,7 +69,7 @@ export class World {
     installAir();
     installSkyLight();
     installLightShare();
-    this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade }) : null;
+    this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade }) : null;
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = this.renderer.domElement;
@@ -210,9 +210,10 @@ export class World {
   }
 
   // Before the start: all that would freeze a picture on the road (see
-  // warmup.js). report(0 to 1, what is going on); stopped(): the rider went back.
-  async prepare(report, stopped) {
-    this.loaded = await warmUp(this, report, stopped);
+  // warmup.js). report(0 to 1, what is going on); stopped(): the rider went
+  // back; version: to measure what each part of the picture costs (bench.js).
+  async prepare(report, stopped, version) {
+    this.loaded = await warmUp(this, report, stopped, version);
     this._drawn = 0;
     this._took = 16;
     this._snap = true;

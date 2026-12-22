@@ -1,24 +1,8 @@
-## CycloSim 3D 1.4.5 — tout se prépare avant le départ
+## CycloSim 3D 1.4.6 — plus léger en roulant
 
-### Un écran de chargement avec une barre de progression
-- Les matières 3D (sol, route, arbres, façades, eau, oiseaux…), le décor autour du départ et les images sont préparés **avant** de commencer, et vous ne partez que lorsque tout est prêt. Auparavant, une partie se préparait pendant que vous rouliez : c'était la cause principale des ralentissements.
-- « Annuler » ou Échap pour revenir en arrière à tout moment. Le même écran s'affiche avant un replay.
-- Le chargement est donc un peu plus long, surtout la première fois.
-
-### Plus fluide en roulant
-- Le décor (relief, routes, maisons, arbres, torrents) se construit par petits morceaux, un peu à chaque image, au lieu de bloquer le jeu quand une nouvelle zone arrive.
-- Si votre carte graphique ne suit pas, le jeu allège le décor lointain avant de réduire la netteté de l'image. Ce qui convient à votre ordinateur est retenu d'une sortie à l'autre.
-- Sur un PC portable qui a deux cartes graphiques, l'application demande la plus puissante.
-
-### L'application s'ouvre toujours
-- L'option « moteur 3D du processeur » pouvait laisser une fenêtre blanche. Elle fonctionne maintenant sous Windows, et si l'image ne s'affiche pas, le lancement suivant revient tout seul à la carte graphique.
-
-### Pente envoyée au home trainer : le « ressenti »
-- 50 % au départ : une montée à 8 % se pédale comme du 4 %, et une descente à −8 % comme du −2 %.
-- Réglable de 0 à 100 %, dans les réglages, au lancement de la sortie, ou en roulant avec les touches **+** et **−**. Le réglage des descentes est à part.
-- La vitesse reste calculée avec la vraie pente.
-
-### Façades
-- Les fenêtres et les vitrines sont vraiment en retrait dans le mur, avec leur ombre ; balcons, garde-corps et stores sont en volume.
-
-Le rapport de l'onglet « Performances logiciel » indique maintenant aussi le détail du chargement.
+- **Tableau de bord** : les panneaux ne floutent plus en direct l'image 3D qui est derrière eux. La carte graphique a moins de travail à chaque image.
+- **Image finale** : en qualité basse, la lumière, le halo et la netteté demandent moins de calculs et de mémoire, pour la même image.
+- **Rien ne se prépare plus en route** : la dernière matière qui se préparait encore pendant la sortie est prête avant le départ.
+- **Mesure de votre ordinateur** : au premier chargement, CycloSim mesure en quelques secondes ce que chaque partie du décor (sol, route, arbres, cycliste, maisons…) coûte à votre carte graphique. Le résultat est joint au rapport de performances et servira à régler les prochaines versions.
+- **Programmes gourmands** : quand d'autres programmes occupent le processeur pendant la sortie, le rapport donne maintenant leur nom et leur part. Le rapport reste sur votre ordinateur tant que vous ne l'envoyez pas.
+- L'avertissement « processeur ralenti » a été retiré de l'onglet « Performances logiciel » : il était faux.

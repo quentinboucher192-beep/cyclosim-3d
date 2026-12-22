@@ -121,7 +121,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   await load.painted();
   const world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: S.graphics.camera, colors: riderLook(S), geo, wait: true }, leave);
   if (!world) return load.close();
-  await world.prepare(load.part(0.18, 1), () => load.stopped);
+  await world.prepare(load.part(0.18, 1), () => load.stopped, app.version);
   if (load.stopped) {
     world.dispose();
     return leave();

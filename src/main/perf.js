@@ -7,6 +7,7 @@ const fsp = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const store = require('./store');
+const greedy = require('./greedy');
 
 // exact figures of the memory of the page (rounded to 10 MB otherwise)
 app.commandLine.appendSwitch('enable-precise-memory-info');
@@ -40,6 +41,8 @@ async function writeJson(f, data) {
 async function start(id, meta) {
   const f = file(id, '.jsonl'), ecran = display();
   sample(true);
+  greedy.reset();
+  setTimeout(() => more(id, { vitesse: greedy.speed() }), 12000).unref();
   showing = String((meta && meta.genre) || '');
   const p = fsp.writeFile(f, JSON.stringify({ debut: { ...meta, version: app.getVersion(), ecran, batterie: onBattery() } }) + '\n');
   writing.set(id, p);
@@ -54,6 +57,9 @@ function append(id, pack) {
   writing.set(id, p);
   return p.then(() => true);
 }
+
+// (from here, not from the page)
+const more = (id, pack) => Promise.resolve(append(id, pack)).catch((e) => console.warn('perf', e));
 
 async function finish(id, pack) {
   if (!writing.has(id)) return false;
@@ -70,7 +76,8 @@ async function finish(id, pack) {
 async function compile(id) {
   const f = file(id, '.jsonl');
   const doc = { lignes: [], ralentis: [], releves: [] };
-  let bilan = null, image = null, ended = false;
+  const programs = [];
+  let bilan = null, image = null, ended = false, speed = 0;
   for (const line of (await fsp.readFile(f, 'utf8')).split('\n')) {
     let o;
     try {
@@ -85,6 +92,8 @@ async function compile(id) {
     if (o.releves) doc.releves = doc.releves.concat(o.releves);
     if (o.bilan) bilan = o.bilan;
     if (o.image) image = o.image;
+    if (o.gourmands) programs.push(o.gourmands);
+    if (o.vitesse) speed = o.vitesse;
     if (o.fin) ended = true;
   }
   if (!doc.meta || !bilan || bilan.actif < 5) {
@@ -94,11 +103,24 @@ async function compile(id) {
   }
   if (doc.ralentis.length > EVENTS) doc.ralentis = doc.ralentis.sort((a, b) => b.perdu - a.perdu).slice(0, EVENTS);
   doc.ralentis.sort((a, b) => a.t - b.t);
-  const meta = { ...doc.meta, image, interrompue: !ended, bilan }; // (image: the size of the pictures)
+  const meta = { ...doc.meta, image, interrompue: !ended, bilan, occupation: occupation(doc.releves, programs, speed) }; // (image: the size of the pictures)
   doc.meta = meta;
   await writeJson(file(id, '.json'), doc);
   await writeJson(file(id, '.meta.json'), meta);
   await fsp.rm(f, { force: true });
+}
+
+// How busy the processor was, and with what: { processeur, autres (%), gourmands:
+// [{ nom, part }], calcul_ms: see greedy.speed() }. (columns 1 and 15: RELEVES,
+// in the renderer's recorder.js)
+function occupation(rows, programs, speed) {
+  const mean = (k) => {
+    const v = rows.map((r) => r[k]).filter((x) => x > 0).sort((a, b) => a - b);
+    return v.length ? Math.round(v[v.length >> 1]) : 0;
+  };
+  const by = new Map();
+  for (const list of programs) for (const p of list) by.set(p.nom, (by.get(p.nom) || 0) + p.part / programs.length);
+  return { processeur: mean(1), autres: mean(15), calcul_ms: speed, gourmands: [...by].map(([nom, part]) => ({ nom, part: Math.round(part * 10) / 10 })).sort((a, b) => b.part - a.part).slice(0, 12) };
 }
 
 const ids = async (ext) => (await fsp.readdir(dir())).filter((n) => /^p[a-z0-9]+\./.test(n) && n.slice(n.indexOf('.')) === ext).map((n) => n.slice(0, n.indexOf('.')));
@@ -254,10 +276,11 @@ function pulse() {
     libre_mo: Math.round(os.freemem() / 1048576),
     proc,
     batterie: onBattery(),
-    limite: limit, // speed that the system leaves to the processor (%), 100: all of it
+    limite: limit, // Chromium's guess: it falls as soon as the processor is busy, whatever its speed
   };
   blocks = [];
   worst = 0;
+  greedy.reading(out.autres, (list) => [...writing.keys()].forEach((id) => more(id, { gourmands: list })));
   return out;
 }
 

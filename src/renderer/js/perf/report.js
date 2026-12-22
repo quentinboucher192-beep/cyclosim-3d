@@ -7,6 +7,7 @@ import { CAUSES, PARTIES, VERDICTS, causeName, causesByLoss, partName, verdict }
 import { cardName, cpuName, isSoftware, describe, warnings, QUALITES } from './machine.js';
 import { clean, cleanAll, hide } from './clean.js';
 import { fmtNum, fmtTime } from '../ui/format.js';
+import { busyText } from './programs.js';
 
 export const MAX_BYTES = 2.9e6;
 
@@ -30,6 +31,7 @@ export function sessionText(m) {
     `${fmtTime(b.actif)} de 3D, ${fmtNum(b.moyenne, 1)} images par seconde en moyenne, ${plural(b.ralentissements, 'ralentissement')}` +
     (b.ralentissements ? ` (${fmtMs(b.perdu)} perdues en tout, le plus long : ${fmtMs(b.plus_long)}). Causes : ${top.map((c) => `${causeName(c.cause).toLowerCase()} ${pct(c.part)}`).join(', ')}` : '') +
     (main.length ? `. Travail en cause : ${main.map(([k, p]) => `${partName(k)} ${fmtMs(p.perdu)}`).join(', ')}` : '') +
+    (busyText(m.occupation) ? `. ${busyText(m.occupation)}` : '') +
     '.'
   );
 }
@@ -106,6 +108,7 @@ function sessionJson(doc, step, events, words) {
     parcours: m.parcours,
     preparation_ms: m.preparation_ms,
     chargement: m.chargement || null,
+    occupation: m.occupation || null,
     demarrage,
     bilan: figures,
     causes: causesByLoss(causes, b.perdu).map((c) => ({ cause: c.cause, ralentissements: c.n, perdu_ms: c.perdu, part: Math.round(c.part * 1000) / 1000, pire_ms: c.pire })),
@@ -129,6 +132,7 @@ const HOW = [
   'ralentis.parties : [partie, temps, temps habituel, dont après l’image (minuteries, messages)]. Une partie est mesurée sans celles qu’elle contient. compteurs : ce qui s’est produit pendant ces images.',
   'ralentis.sur : true quand la cause a été mesurée, false quand ce n’est qu’un indice. scripts.ou : position dans dist/renderer/app.js de cette version.',
   'parties : moyenne par image, pire et temps perdu dans les ralentissements. secondes.etat : 1 pause, 2 fenêtre cachée, 4 démarrage.',
+  'occupation : part du processeur occupée pendant la sortie (%), dont autres = les autres programmes ; gourmands = leurs noms ; calcul_ms = durée d’un petit calcul toujours identique (1 à 2 ms sur un ordinateur récent). releves.limite_vitesse_pct est une estimation de Chromium qui baisse dès que le processeur est occupé : ce n’est pas un bridage.',
   `causes possibles : ${Object.keys(CAUSES).join(', ')}.`,
   `parties possibles : ${Object.entries(PARTIES).map(([k, p]) => `${k} (${p[0]})`).join(', ')}.`,
 ];

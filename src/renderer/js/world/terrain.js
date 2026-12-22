@@ -660,6 +660,13 @@ normal = normalize(normal + (viewMatrix * vec4(reliefN${extra && map ? ' + canop
   return withCloudShadow(m, key);
 }
 
+// a picture of one colour
+function dot(r, g, b, a = 255) {
+  const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+}
+
 function newCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -774,6 +781,7 @@ export class TerrainTiles {
     this.bmats = field.geo && field.geo.nBuildings ? makeBuildingMaterials(opts.antialias) : null;
     // the other roads (and roundabouts), drawn on the draped ground
     this.sideRoads = null;
+    this.blank = null; // (what a tile looks like before its photo)
     this.roadMap = opts.roadMap || null;
     if (this.roadMap && field.geo && field.geo.roads && field.geo.roads.length) {
       try {
@@ -784,6 +792,23 @@ export class TerrainTiles {
         console.warn('side roads', e);
       }
     }
+    // a tile that waits for its photo has the same programs as the others:
+    // nothing to prepare on the road
+    if (this.photos) {
+      this.blank = this._blank();
+      this.material.dispose();
+      this.materialFar.dispose();
+      this.material = groundMaterial({ ...this.blank, far: false });
+      this.materialFar = groundMaterial({ ...this.blank, far: true });
+    }
+  }
+
+  // An even photo, without other roads.
+  _blank() {
+    const map = dot(110, 122, 80), none = noRoadTexture();
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.channel = 1;
+    return { map, C: 2, roads: this.sideRoads ? { tex: none, uv: none, C: 1, town: false, map: this.roadMap, glsl: this.sideGLSL } : null };
   }
 
   _key(i, j) {
@@ -932,19 +957,10 @@ export class TerrainTiles {
   // An object of each of the materials that may come further on the route (see
   // warmup.js): the graphics card has them all before the start.
   samples() {
-    const out = [], dot = (r, g, b, a = 255) => {
-      const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
-      t.needsUpdate = true;
-      return t;
-    };
-    const cover = dot(0, 0, 255);
+    const out = [], cover = dot(0, 0, 255);
     if (this.photos) {
-      const map = dot(110, 122, 80), none = noRoadTexture();
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.channel = 1;
-      const roads = this.sideRoads ? { tex: none, uv: none, C: 1, town: false, map: this.roadMap, glsl: this.sideGLSL } : null;
-      for (const c of [cover, null]) for (const far of [false, true]) out.push(patch(groundMaterial({ map, C: 2, roads, cover: c, far })));
-      for (const f of [this.mid, this.far]) if (f) out.push(patch(groundMaterial({ map, far: true, extra: f.discard })));
+      for (const c of [cover, null]) for (const far of [false, true]) out.push(patch(groundMaterial({ ...this.blank, cover: c, far })));
+      for (const f of [this.mid, this.far]) if (f) out.push(patch(groundMaterial({ map: this.blank.map, far: true, extra: f.discard })));
     } else out.push(patch(groundMaterial({ cover, key: 'near' })), patch(this.material), patch(this.materialFar));
     out.push(instance(this.trees.geos[0], this.trees.material, this.trees.depth));
     if (this.trees.fineMaterial) out.push(instance(this.trees.fine[0], this.trees.fineMaterial), instance(this.trees.light[0], this.trees.lightMaterial, this.trees.meshDepth));
@@ -1562,6 +1578,7 @@ export class TerrainTiles {
     if (this.mid) this.mid.dispose();
     this.material.dispose();
     this.materialFar.dispose();
+    if (this.blank) this.blank.map.dispose();
     if (this.near) {
       this.scene.remove(this.near.group);
       this.near.dispose();
