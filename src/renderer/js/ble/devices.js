@@ -1,9 +1,10 @@
-// Device manager: home trainer (FTMS / Tacx FE-C / power-only), power meter,
+// Device manager: home trainer (FTMS / Tacx FE-C / Wahoo / power-only), power meter,
 // heart-rate strap, cadence sensor, plus a built-in simulator.
 import {
   UUID, ALL_SERVICES, FTMS_OP, FTMS_RESULT, parseIndoorBikeData, parseFtmsFeatures, ftmsSimCommand, ftmsTargetPowerCommand,
-  parseCyclingPower, parseCsc, CrankCadence, parseHeartRate, parseFecMessage,
+  parseCyclingPower, parseCsc, CrankCadence, WheelSpeed, parseHeartRate, parseFecMessage,
   fecTrackResistance, fecTargetPower, fecWindResistance, fecUserConfig, fecRequestPage,
+  wahooUnlock, wahooTargetPower, wahooSimulation, wahooGrade, wahooNoWind, parseWahooAnswer,
 } from './protocols.js';
 
 export const ROLES = {
@@ -29,6 +30,7 @@ const FILTERS = {
 
 const STALE_MS = 3000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
 
 class WriteQueue {
   constructor() {
@@ -80,6 +82,8 @@ class TrainerControl {
     this.message = '';
     this.granted = type !== 'ftms';
     this.busy = false;
+    this.ergGap = 400; // ms between two target powers
+    this.refresh = 5000; // ms before the same order is given again
     this.features = null;
     this.stats = { sent: 0, ok: 0, refused: 0, noAck: 0, failed: 0 };
     this.sentGrade = null;
@@ -213,7 +217,7 @@ export class DeviceManager extends EventTarget {
         type: slot.kind,
         state: 'none',
         text: CONTROL_TEXT.none,
-        message: 'Ce home trainer n’expose ni FTMS ni FE-C en Bluetooth : seule la puissance est lue. Mettez à jour son firmware avec l’application du fabricant (la plupart des modèles récents ajoutent le FTMS), puis reconnectez-le.',
+        message: 'Ce home trainer n’accepte aucune des commandes connues en Bluetooth (FTMS, FE-C de Tacx, commandes de Wahoo) : seule la puissance est lue. Mettez à jour son micrologiciel avec l’application du fabricant, puis reconnectez-le.',
         stats: null,
       };
     return slot.control.info();
@@ -297,22 +301,23 @@ export class DeviceManager extends EventTarget {
       let svc;
       if ((svc = await has(UUID.FTMS))) {
         slot.control = await this._setupFtms(svc, v);
+        if (!slot.control && (svc = await has(UUID.CPS))) slot.control = await this._setupWahoo(svc);
         this._setStatus(role, { status: 'connected', kind: 'ftms', name: device.name, control: slot.control });
       } else if ((svc = await has(UUID.FEC))) {
         slot.control = await this._setupFec(svc, v);
         this._setStatus(role, { status: 'connected', kind: 'fec', name: device.name, control: slot.control });
       } else if ((svc = await has(UUID.CPS))) {
         await this._setupCps(svc, v);
-        slot.control = null;
-        this._setStatus(role, { status: 'connected', kind: 'cps', name: device.name, control: null });
-        this._log('Ce home trainer ne propose ni FTMS ni FE-C : puissance lue, résistance non pilotée.');
+        slot.control = await this._setupWahoo(svc);
+        this._setStatus(role, { status: 'connected', kind: slot.control ? 'wahoo' : 'cps', name: device.name, control: slot.control });
+        if (!slot.control) this._log('Ce home trainer ne propose ni FTMS, ni FE-C, ni les commandes de Wahoo : puissance lue, résistance non pilotée.');
       } else throw new Error('Aucun service home trainer compatible (FTMS / FE-C / puissance).');
       this._lastSent = { grade: null, power: null, t: 0, mode: null };
     } else if (role === 'power') {
       const svc = await has(UUID.CPS);
       if (!svc) throw new Error('Pas de service de puissance sur cet appareil.');
       await this._setupCps(svc, v);
-      const controllable = !!((await has(UUID.FTMS)) || (await has(UUID.FEC)));
+      const controllable = !!((await has(UUID.FTMS)) || (await has(UUID.FEC)) || (await svc.getCharacteristic(UUID.WAHOO_CONTROL).catch(() => null)));
       this._setStatus(role, { status: 'connected', kind: 'cps', name: device.name, controllable });
       if (controllable) this._log(`${device.name} est un home trainer pilotable connecté comme capteur de puissance : la résistance ne sera pas pilotée. Connectez-le dans « Home trainer ».`);
     } else if (role === 'hr') {
@@ -349,10 +354,11 @@ export class DeviceManager extends EventTarget {
 
   async _setupCps(svc, v, cadenceOnly = false) {
     const ch = await svc.getCharacteristic(UUID.CPS_MEASUREMENT);
-    const cc = new CrankCadence();
+    const cc = new CrankCadence(), wheel = new WheelSpeed();
     ch.addEventListener('characteristicvaluechanged', (e) => {
       const r = parseCyclingPower(e.target.value);
       if (!cadenceOnly) v.power = r.power;
+      if (r.wheelRevs != null && 'speed' in v) v.speed = wheel.update(r.wheelRevs, r.wheelTime); // (a home trainer)
       if (r.crankRevs != null) v.cadence = cc.update(r.crankRevs, r.crankTime);
       v.t = performance.now();
       this._emit('data', {});
@@ -552,6 +558,146 @@ export class DeviceManager extends EventTarget {
     return ctl;
   }
 
+  // Wahoo's own commands, for its trainers made before FTMS (KICKR SNAP, first
+  // KICKR): one characteristic inside the Cycling Power service. Each command
+  // waits for the answer to the one before, and is tried again when the trainer
+  // was still busy.
+  async _setupWahoo(svc) {
+    let cp;
+    try { cp = await svc.getCharacteristic(UUID.WAHOO_CONTROL); } catch { return null; }
+    const ctl = new TrainerControl('wahoo', this);
+    ctl.ergGap = 1000;
+
+    let waiting = null;
+    cp.addEventListener('characteristicvaluechanged', (e) => {
+      const r = parseWahooAnswer(e.target.value);
+      if (r && waiting && waiting.op === r.op) waiting.got({ code: r.done ? 1 : 'refused', answer: hex(new Uint8Array(e.target.value.buffer, e.target.value.byteOffset, e.target.value.byteLength)) });
+    });
+    let answers = true;
+    try {
+      await cp.startNotifications();
+    } catch (e) {
+      answers = false;
+      this._log('Wahoo : confirmations indisponibles (' + e.message + ')');
+    }
+
+    // The first exchange of each kind and those that go wrong are written in the
+    // Bluetooth log: they tell a trainer that behaves differently.
+    const shown = new Set();
+    let lines = 0;
+    const note = (bytes, r) => {
+      if (r.code === 1 ? shown.has(bytes[0]) : lines > 30) return;
+      if (r.code === 1) shown.add(bytes[0]);
+      lines++;
+      this._log(`Wahoo : ${hex(bytes)} → ${r.answer || (r.code === 'timeout' ? 'sans réponse' : r.error.message)}`);
+    };
+
+    const q = new WriteQueue();
+    const exec = (bytes) =>
+      q.push(async () => {
+        let got;
+        const answer = new Promise((resolve) => (got = resolve));
+        waiting = { op: bytes[0], got };
+        for (let k = 1; ; k++) {
+          try {
+            await writeChar(cp, bytes);
+            break;
+          } catch (error) {
+            if (k < 3) {
+              await sleep(200 * k);
+              continue;
+            }
+            waiting = null;
+            const r = { code: 'error', error };
+            note(bytes, r);
+            return r;
+          }
+        }
+        // (some of them never answer: no use waiting long after a few silences)
+        const patience = !answers || (!ctl.stats.ok && ctl.stats.noAck > 3) ? 150 : 1200;
+        const timer = setTimeout(() => got({ code: 'timeout' }), patience);
+        const r = await answer;
+        clearTimeout(timer);
+        waiting = null;
+        note(bytes, r);
+        return r;
+      });
+
+    let silent = 0, refused = 0;
+    const handle = (r, what, value) => {
+      ctl.stats.sent++;
+      ctl.lastCode = r.code;
+      // The trainer keeps the last order, and takes a while to digest the same one
+      // again: repeated now and then only, or soon when it did not get through.
+      ctl.refresh = r.code === 1 || r.code === 'timeout' ? 30000 : 2000;
+      if (r.code === 1) {
+        silent = refused = 0;
+        ctl.stats.ok++;
+        if (what === 'sim') ctl.confirmedGrade = value;
+        else ctl.confirmedPower = value;
+        ctl.confirmedAt = performance.now();
+        ctl.setState('ok');
+      } else if (r.code === 'timeout') {
+        ctl.stats.noAck++;
+        if (++silent >= 3) ctl.setState('noack', 'Le home trainer reçoit les commandes mais n’envoie pas de confirmation, ce qui arrive sur certains modèles. Pour vérifier qu’il freine bien, lancez « Tester la résistance » dans « Appareils ».');
+      } else if (r.code === 'error') {
+        ctl.stats.failed++;
+        ctl.setState('error', r.error.message);
+      } else {
+        ctl.stats.refused++;
+        if (++refused >= 3) ctl.setState('refused', 'Fermez les autres applications reliées au home trainer (MyWhoosh, Zwift, Rouvy, l’application Wahoo du téléphone…), puis déconnectez-le et reconnectez-le ici.');
+      }
+    };
+
+    // What the trainer knows of the rider. It forgets it after a target power, and
+    // then refuses the slopes until it is told again.
+    let open = false, told = '', tyres = 0;
+    const unlock = async () => {
+      open = true;
+      return (await exec(wahooUnlock())).code === 1;
+    };
+    const run = async (what, value, job) => {
+      ctl.busy = true;
+      try {
+        if (!open) await unlock();
+        const r = await job();
+        if (r.code === 'refused') { // from the beginning, next time
+          open = false;
+          told = '';
+        }
+        handle(r, what, value);
+      } finally {
+        ctl.busy = false;
+      }
+    };
+    ctl.setSim = (p) =>
+      run('sim', p.grade, async () => {
+        const kg = this.riderKg + this.bikeKg, key = `${kg} ${p.cw}`;
+        if (told !== key) {
+          let r = await exec(wahooSimulation({ kg, tyres, cw: p.cw }));
+          if (r.code === 'refused' && !tyres) { // (perhaps it does not want tyres that weigh nothing)
+            r = await exec(wahooSimulation({ kg, tyres: 4, cw: p.cw }));
+            if (r.code === 1) tyres = 4;
+          }
+          if (r.code === 'error') return r;
+          told = key;
+        }
+        ctl.sentGrade = p.grade;
+        return exec(wahooGrade(p.grade, tyres ? 0 : p.crr));
+      });
+    ctl.setPower = (w) =>
+      run('erg', w, () => {
+        told = '';
+        return exec(wahooTargetPower(w));
+      });
+
+    if (await unlock()) this._log('Wahoo : contrôle accordé');
+    await sleep(700);
+    await exec(wahooNoWind());
+    this._log('Home trainer Wahoo prêt (simulation de pente + ERG).');
+    return ctl;
+  }
+
   // ------------------------------------------------------------ control ---
   setRider(riderKg, bikeKg) {
     this.riderKg = riderKg;
@@ -582,7 +728,7 @@ export class DeviceManager extends EventTarget {
     const since = now - ls.t;
     try {
       if (this.mode === 'erg') {
-        if (ls.mode !== 'erg' || ls.power !== this.targetPower ? since > 400 : since > 5000) {
+        if (ls.mode !== 'erg' || ls.power !== this.targetPower ? since > ctl.ergGap : since > ctl.refresh) {
           ls.t = now;
           ls.mode = 'erg';
           ls.power = this.targetPower;
@@ -591,7 +737,7 @@ export class DeviceManager extends EventTarget {
       } else {
         const g = Math.round(this.sim.grade * 10) / 10;
         const changed = ls.mode !== 'sim' || ls.grade === null || Math.abs(g - ls.grade) >= 0.1;
-        if ((changed && since > 900) || since > 5000) {
+        if ((changed && since > 900) || since > ctl.refresh) {
           ls.t = now;
           ls.mode = 'sim';
           ls.grade = g;

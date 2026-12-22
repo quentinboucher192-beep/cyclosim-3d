@@ -23,7 +23,7 @@ function hms(t) {
 }
 function devLine(d) {
   if (!d) return 'aucun';
-  const kind = { ftms: 'FTMS', fec: 'Tacx FE-C', cps: 'puissance seule', csc: 'cadence', hrm: 'cardio', sim: 'simulateur' }[d.kind] || d.kind || '';
+  const kind = { ftms: 'FTMS', fec: 'Tacx FE-C', wahoo: 'commandes Wahoo', cps: 'puissance seule', csc: 'cadence', hrm: 'cardio', sim: 'simulateur' }[d.kind] || d.kind || '';
   return `${d.name || 'appareil'}${kind ? ' (' + kind + ')' : ''}`;
 }
 function ctlLine(c) {

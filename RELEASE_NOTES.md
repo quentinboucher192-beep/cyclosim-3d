@@ -1,6 +1,7 @@
-## CycloSim 3D 1.4.8 — quatre fois moins d'objets à dessiner
+## CycloSim 3D 1.4.9 — le KICKR SNAP freine dans les montées
 
-- **Images plus légères** : à chaque image, l'ordinateur devait lancer 350 dessins en campagne et près de 500 en ville. Il en lance maintenant environ 85 et 240, pour une image identique. C'est le processeur qui en profite le plus.
-- **Cycliste, arbres lointains, arches et panneaux** : chacun était dessiné morceau par morceau. Tout part désormais en un ou deux envois.
-- **Lacs** : le reflet d'un lac n'est plus calculé quand une colline ou un bois le cache, et il est refait moins souvent quand il est loin.
-- **Panneaux kilométriques** : ils ont maintenant leur ombre au sol.
+- **Wahoo KICKR SNAP et premiers KICKR** : CycloSim parle maintenant les commandes propres à Wahoo. La résistance suit les pentes, et les séances peuvent imposer les watts (ERG). Ces modèles étaient jusqu'ici lus sans être pilotés : on avait toujours l'impression de rouler sur du plat.
+- **À la première connexion** : fermez les autres applications reliées au home trainer, puis reconnectez-le dans **Appareils**. La carte doit afficher « Résistance : pilotée ✓ ». Le bouton **Tester la résistance** envoie une montée de 8 % pour vérifier.
+- **Vitesse de la roue** : elle est lue et enregistrée dans le fichier d'analyse pour ces modèles.
+- **Position sur le vélo** : la résistance de l'air envoyée au home trainer tient compte de la position choisie dans les Réglages.
+- **Démarrage** : un clic sur le menu pendant l'ouverture du logiciel n'affiche plus d'erreur.

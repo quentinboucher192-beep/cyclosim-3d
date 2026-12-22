@@ -16,6 +16,8 @@ export const UUID = {
   FEC: '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e',
   FEC_NOTIFY: '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e',
   FEC_WRITE: '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e',
+  // (inside the Cycling Power service of the Wahoo trainers)
+  WAHOO_CONTROL: 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b',
 };
 
 export const ALL_SERVICES = [UUID.FTMS, UUID.CPS, UUID.CSC, UUID.HRS, UUID.FEC, UUID.BATTERY];
@@ -84,6 +86,41 @@ export function ftmsTargetPowerCommand(watts) {
   return new Uint8Array(b.buffer);
 }
 
+// ------------------------------- Wahoo's own control (KICKR, KICKR SNAP) ---
+// Used by the Wahoo trainers made before FTMS. One command at a time on a single
+// characteristic: the operation, then 16-bit little-endian numbers.
+export const WAHOO_OP = { UNLOCK: 0x20, ERG: 0x42, SIM: 0x43, GRADE: 0x46, WIND: 0x47 };
+
+function wahooCommand(op, ...numbers) {
+  const b = new DataView(new ArrayBuffer(1 + numbers.length * 2));
+  b.setUint8(0, op);
+  numbers.forEach((n, i) => b.setUint16(1 + i * 2, clamp(Math.round(n), 0, 65535), true));
+  return new Uint8Array(b.buffer);
+}
+
+export const wahooUnlock = () => new Uint8Array([WAHOO_OP.UNLOCK, 0xee, 0xfc]);
+
+export const wahooTargetPower = (watts) => wahooCommand(WAHOO_OP.ERG, clamp(watts, 0, 4000));
+
+// Weight of the rider and the bike, tyres, air (density × frontal area). The
+// applications that know this command do not agree on the unit of the tyres (a
+// thousandth or a ten-thousandth): 0 is the same in both, and the tyres are
+// added to the slope (wahooGrade).
+export const wahooSimulation = ({ kg = 80, tyres = 0, cw = 0.51 }) => wahooCommand(WAHOO_OP.SIM, kg * 100, tyres, cw * 1000);
+
+// Slope from −100 % (0) to +100 % (65535), flat = 32768. Tyres with a rolling
+// resistance of 0.004 hold back like a slope of 0.4 %.
+export const wahooGrade = (grade, crr = 0) => wahooCommand(WAHOO_OP.GRADE, (clamp(grade + crr * 100, -100, 100) / 100 + 1) * 32768);
+
+// (always none: the wind of the landscape is only for the eyes)
+export const wahooNoWind = () => wahooCommand(WAHOO_OP.WIND, 32768);
+
+// Answer to a command: [1 = done, operation, …]
+export function parseWahooAnswer(dv) {
+  if (dv.byteLength < 2) return null;
+  return { done: dv.getUint8(0) === 1, code: dv.getUint8(0), op: dv.getUint8(1) };
+}
+
 // ------------------------------------------------------ Cycling Power ---
 export function parseCyclingPower(dv) {
   const flags = dv.getUint16(0, true);
@@ -141,6 +178,29 @@ export class CrankCadence {
     } else this.lastChange = now;
     this.last = { revs, time: time1024 };
     return this.cadence;
+  }
+}
+
+// Speed of a wheel (km/h) from its cumulative revolutions, times in 1/2048 s.
+export class WheelSpeed {
+  constructor(circumference = 2.1) {
+    this.circumference = circumference;
+    this.last = null;
+    this.speed = 0;
+    this.lastChange = 0;
+  }
+  update(revs, time2048, now = performance.now()) {
+    if (this.last) {
+      const dRev = (revs - this.last.revs + 4294967296) % 4294967296;
+      const dT = ((time2048 - this.last.time + 65536) % 65536) / 2048;
+      if (dRev > 0 && dT > 0) {
+        const v = ((dRev * this.circumference) / dT) * 3.6;
+        if (v < 150) this.speed = v;
+        this.lastChange = now;
+      } else if (now - this.lastChange > 2500) this.speed = 0;
+    } else this.lastChange = now;
+    this.last = { revs, time: time2048 };
+    return this.speed;
   }
 }
 

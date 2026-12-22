@@ -36,6 +36,7 @@ const TABS = [
 ];
 
 let current = null;
+let ready = false, first = 'routes'; // (a click on the menu while the application starts waits until it is ready)
 
 function shell() {
   document.body.innerHTML = `
@@ -50,15 +51,17 @@ function shell() {
       <main id="main"></main>
     </div>
     <div id="full"></div>`;
-  document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => navigate(b.dataset.tab)));
+  document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => (ready ? navigate(b.dataset.tab) : mark((first = b.dataset.tab)))));
 }
+
+const mark = (id) => document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
 
 async function navigate(tab) {
   const t = TABS.find((x) => x.id === tab) || TABS[0];
   if (current && current.mod.dispose) current.mod.dispose();
   current = t;
   perf.screen(t.id);
-  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === t.id));
+  mark(t.id);
   const main = document.getElementById('main');
   main.scrollTop = 0;
   try {
@@ -137,7 +140,8 @@ async function main() {
   }
   showFull(false);
   startWatch();
-  navigate('routes');
+  ready = true;
+  navigate(first);
   window.addEventListener('unhandledrejection', (e) => {
     const msg = e.reason && e.reason.message;
     if (msg && !/User cancelled|cancelled the requestDevice/i.test(msg)) toast(msg, 'error', 6000);

@@ -8,7 +8,7 @@ import { icon } from '../ui/icons.js';
 import { fmtNum } from '../ui/format.js';
 import { resistanceGauge, paintResistance } from '../ui/resistance.js';
 
-const KIND_LABEL = { ftms: 'FTMS (pente + ERG)', fec: 'Tacx FE-C (pente + ERG)', cps: 'Puissance seule', csc: 'Cadence', hrm: 'Cardio', sim: 'Simulateur' };
+const KIND_LABEL = { ftms: 'FTMS (pente + ERG)', fec: 'Tacx FE-C (pente + ERG)', wahoo: 'Wahoo (pente + ERG)', cps: 'Puissance seule', csc: 'Cadence', hrm: 'Cardio', sim: 'Simulateur' };
 const STATUS_LABEL = { connected: 'Connecté', connecting: 'Connexion…', reconnecting: 'Reconnexion…', disconnected: 'Non connecté' };
 
 // Our own device chooser (Electron forwards the scan results to the UI).
@@ -142,9 +142,9 @@ function resistanceTest(d) {
     const flat = avg[0] && avg[2] ? (avg[0] + avg[2]) / 2 : avg[0] || avg[2];
     const ratio = flat && avg[1] ? avg[1] / flat : null;
     let verdict;
-    if (!acc[1].conf && ci.state !== 'ok') verdict = `<b>Le home trainer n’a pas confirmé la pente de 8 %</b> (résistance ${esc(ci.text)}). ${esc(ci.message || '')}`;
+    if (ratio >= 1.3) verdict = `<b>La résistance suit bien la pente</b> : ${avg[1]} W en montée contre ${Math.round(flat)} W sur le plat, sans changer de vitesse.`;
+    else if (!acc[1].conf && ci.state !== 'ok') verdict = `<b>Le home trainer n’a pas confirmé la pente de 8 %</b> (résistance ${esc(ci.text)}). ${esc(ci.message || '')}`;
     else if (ratio == null) verdict = 'Pas assez de watts mesurés pour conclure : refaites le test en pédalant pendant toute la durée.';
-    else if (ratio >= 1.3) verdict = `<b>La résistance suit bien la pente</b> : ${avg[1]} W en montée contre ${Math.round(flat)} W sur le plat, sans changer de vitesse.`;
     else verdict = `<b>Le home trainer a confirmé la pente, mais vos watts n’ont presque pas augmenté</b> (${avg[1]} W contre ${Math.round(flat)} W). Si vous n’avez pas senti la montée : vérifiez « Difficulté des montées » dans Réglages, et le réglage de difficulté ou de « simulation » dans l’application du fabricant du home trainer. Certains modèles limitent la résistance à basse vitesse : essayez un plus grand braquet.`;
     m.body.innerHTML = `<p>${verdict}</p>
       <div class="rtest"><div><label>Plat</label><b>${avg[0] ?? '--'}</b> W</div><div><label>Montée 8 %</label><b>${avg[1] ?? '--'}</b> W</div><div><label>Plat</label><b>${avg[2] ?? '--'}</b> W</div><div><label>Confirmations</label><b>${ci.stats ? ci.stats.ok : '--'}</b></div></div>
@@ -165,7 +165,7 @@ export async function render(root) {
   const draw = () => {
     root.innerHTML = `
       <header class="page-head">
-        <div><h1>Appareils</h1><p class="muted">Home trainer connecté en Bluetooth (FTMS : Wahoo, Elite, Saris, JetBlack, Van Rysel, Zwift Hub… ou Tacx FE-C), capteurs de puissance, cadence et cardio.</p></div>
+        <div><h1>Appareils</h1><p class="muted">Home trainer connecté en Bluetooth (Wahoo, Tacx, Elite, Saris, JetBlack, Van Rysel, Zwift Hub…), capteurs de puissance, cadence et cardio.</p></div>
       </header>
       ${d.available ? '' : `<div class="notice warn">${icon('bt')} Bluetooth non disponible. Vérifiez que le Bluetooth de l’ordinateur est activé. Vous pouvez tout de même essayer l’application avec le simulateur.</div>`}
       <div class="device-grid">

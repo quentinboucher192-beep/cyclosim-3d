@@ -164,13 +164,14 @@ La musique démarre en même temps que la sortie et s'arrête à l'arrivée. Tou
 | --- | --- | --- |
 | Home trainer connecté | FTMS (Fitness Machine Service) | Puissance, cadence, pente simulée, ERG |
 | Home trainer Tacx | FE-C over BLE | Puissance, cadence, pente simulée, ERG |
+| Home trainer Wahoo d'avant le FTMS (KICKR SNAP, premiers KICKR) | Commandes Wahoo, dans le service de puissance | Puissance, pente simulée, ERG (cadence selon le modèle) |
 | Capteur de puissance | Cycling Power (CPS) | Puissance, cadence |
 | Capteur de cadence | CSC | Cadence |
 | Ceinture cardio ou montre | Heart Rate (HRS) | Fréquence cardiaque |
 
 **Cardio avec une montre** : activez la diffusion de la fréquence cardiaque sur la montre. Sur Garmin, c'est « Diffuser la fréquence cardiaque » (les anciens modèles diffusent seulement en ANT+, que CycloSim ne lit pas). Polar, Coros et Suunto ont aussi un mode de diffusion. La montre apparaît alors dans **Appareils → Ceinture cardio**. L'Apple Watch a besoin d'une application tierce de diffusion.
 
-La plupart des home trainers récents parlent FTMS : Wahoo KICKR/KICKR Core (firmware à jour), Elite, Saris, JetBlack, Van Rysel/Decathlon, Zwift Hub, Tacx récents… Le PC doit avoir le Bluetooth 4.0+ (Bluetooth Low Energy), intégré ou via un dongle USB.
+La plupart des home trainers récents parlent FTMS : Wahoo KICKR/KICKR Core (firmware à jour), Elite, Saris, JetBlack, Van Rysel/Decathlon, Zwift Hub, Tacx récents… Les Wahoo plus anciens, dont le KICKR SNAP, sont pilotés avec les commandes propres à Wahoo. Le PC doit avoir le Bluetooth 4.0+ (Bluetooth Low Energy), intégré ou via un dongle USB.
 
 Sans matériel, le **simulateur** (onglet Appareils) génère une puissance réglable aux flèches ↑/↓.
 
