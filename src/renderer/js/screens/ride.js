@@ -17,6 +17,7 @@ import { powerCurve } from '../stats/power.js';
 import { getMusic } from '../audio/player.js';
 import { loadGeoData } from '../world/geodata.js';
 import { computeSections, sectionFacts, catLabel, placeFinder, KIND_LABEL } from '../route/sections.js';
+import { attachProfileHover } from '../ui/profilehover.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
   const S = state.settings;
@@ -119,8 +120,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // the same sections on every lap of the profile
   const profSections = [];
   for (let k = 0; sections.length && k * path.cycleLength < path.displayLength - 1; k++) {
-    for (const q of sections) profSections.push({ start: q.start + k * path.cycleLength, end: q.end + k * path.cycleLength });
+    for (const q of sections) profSections.push({ start: q.start + k * path.cycleLength, end: q.end + k * path.cycleLength, name: q.name });
   }
+  attachProfileHover($('#hProfile'), () => ({ prof, sections: profSections }));
+  attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
   let started = false;
   let ended = false;
   let raf = 0;

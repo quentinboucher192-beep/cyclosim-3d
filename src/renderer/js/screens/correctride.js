@@ -8,7 +8,7 @@ import { esc, toast, modal } from '../ui/dom.js';
 import { fmtKm, fmtTime, fmtNum, fmtDate, fmtKg } from '../ui/format.js';
 
 // Library route whose relief differs from the one stored in the ride.
-async function updatedRelief(doc) {
+export async function updatedRelief(doc) {
   if (!doc.routeId) return null;
   const r = await api.routes.get(doc.routeId).catch(() => null);
   if (!r || !Array.isArray(r.points) || !doc.route || !Array.isArray(doc.route.points)) return null;

@@ -6,6 +6,24 @@
 import * as THREE from 'three';
 
 export const HORIZON = new THREE.Color('#cfdde9');
+export const SKY_TOP = new THREE.Color('#2b62b4'), SKY_MID = new THREE.Color('#6f9fd6');
+
+// The haze of the air (with FogExp2). Blue light is scattered most: the shade
+// of the mountains turns blue with the distance, light fades more slowly.
+// Clear mountain air, two fifths of the colours gone at 10 km; much faster
+// beyond 15 km, where the relief ends.
+THREE.ShaderChunk.fog_fragment = `
+#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogX = fogDensity * vFogDepth, fogE = fogX * 1.18;
+    fogE *= fogE;
+    vec3 fogFactor = 1.0 - exp(-(fogX * vec3(0.78, 1.0, 1.4) + fogE * fogE));
+  #else
+    vec3 fogFactor = vec3(smoothstep(fogNear, fogFar, vFogDepth));
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif
+`;
 
 // Wind (m/s, direction) shared by the clouds, their shadows and the trees.
 export const WIND = { x: 0.8, z: 0.6, speed: 9 };
@@ -90,8 +108,8 @@ export class Sky {
       depthTest: false,
       fog: false,
       uniforms: {
-        top: { value: new THREE.Color('#2b62b4') },
-        mid: { value: new THREE.Color('#6f9fd6') },
+        top: { value: SKY_TOP.clone() },
+        mid: { value: SKY_MID.clone() },
         horizon: { value: HORIZON.clone() },
         sunDir: { value: sunDir.clone().normalize() },
         uTime: { value: 0 },

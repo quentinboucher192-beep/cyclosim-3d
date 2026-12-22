@@ -13,7 +13,9 @@ import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtTime, fmtDate, fmtNum, parseTime, fmtKg } from '../ui/format.js';
 import { fitCanvas } from '../ui/charts.js';
-import { openCorrectRide } from './correctride.js';
+import { openCorrectRide, updatedRelief } from './correctride.js';
+import { openReliefDownload } from './reliefui.js';
+import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js';
 
 export class Replay {
   constructor(doc) {
@@ -63,7 +65,7 @@ export class Replay {
   }
 }
 
-export async function openReplay(root, rideId, onExit) {
+export async function openReplay(root, rideId, onExit, opts = {}) {
   const doc = await api.rides.get(rideId);
   if (!doc) {
     toast('Sortie introuvable', 'error');
@@ -100,6 +102,7 @@ export async function openReplay(root, rideId, onExit) {
       <div class="muted small">${fmtDate(doc.startedAt)} · ${fmtNum(doc.summary.distance / 1000, 1)} km · ${fmtTime(doc.summary.duration)} · ${fmtKg(doc.profile?.weightKg)}</div>
       ${doc.corrected ? `<div class="fix-note small">Recalculée avec ${fmtKg(doc.corrected.weightKg)}${doc.corrected.relief ? ' et le nouveau relief' : ''}</div>` : ''}
       <button class="btn sm" id="rFix" title="Recalculer la sortie (et donc la vidéo) avec le bon poids ou le relief mis à jour du parcours">${icon('edit', 14)} Corriger poids / relief</button>
+      <div class="rp-relief" id="rRelief" hidden></div>
       <h4>Données affichées sur la vidéo</h4>
       <div class="checks">${OVERLAY_FIELDS.map((f) => `<label class="check"><input type="checkbox" data-f="${f.id}" ${ov.fields[f.id] ? 'checked' : ''}> ${f.label}</label>`).join('')}
         <label class="check"><input type="checkbox" data-o="profile" ${ov.profile ? 'checked' : ''}> Profil d’altitude</label>
@@ -269,7 +272,21 @@ export async function openReplay(root, rideId, onExit) {
     tl.setPointerCapture(e.pointerId);
     seek(e);
   };
-  tl.onpointermove = (e) => scrubbing && seek(e);
+  tl.onpointermove = (e) => {
+    if (scrubbing) seek(e);
+    // read-out under the mouse: time, power, altitude, gradient
+    const r = tl.getBoundingClientRect();
+    const th = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * replay.duration;
+    const Sm = replay.S;
+    let lo = 0, hi = replay.n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Sm.t[m] <= th) lo = m; else hi = m; }
+    const i = lo;
+    const g = Sm.grade && Sm.grade[i] != null ? Sm.grade[i] : null;
+    showHoverTip(tl, e, `<div class="wk-n">${fmtTime(th)}${Sm.dist && Sm.dist[i] != null ? ` · km ${(Sm.dist[i] / 1000).toFixed(2).replace('.', ',')}` : ''}</div>
+      <div class="wk-w">${Math.round(Sm.power[i] || 0)} W<span>${Sm.alt && Sm.alt[i] != null ? Math.round(Sm.alt[i]) + ' m' : ''}</span></div>
+      ${g != null ? `<div class="muted">pente ${gradeTxt(g)}</div>` : ''}`);
+  };
+  tl.onpointerleave = hideProfileHover;
   tl.onpointerup = () => (scrubbing = false);
 
   const onKey = (e) => {
@@ -381,6 +398,7 @@ export async function openReplay(root, rideId, onExit) {
   };
 
   const cleanup = () => {
+    hideProfileHover();
     stageRO.disconnect();
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', onKey);
@@ -401,5 +419,31 @@ export async function openReplay(root, rideId, onExit) {
       openReplay(root, rideId, onExit);
     });
   };
+  // the real relief of the route, downloaded (or updated) from here: the
+  // replay then reopens on the real landscape, and if the route's altitude
+  // changed, the ride (and so the video) can be recalculated right away
+  (async () => {
+    const rdoc = doc.routeId ? await api.routes.get(doc.routeId).catch(() => null) : null;
+    const box = $('#rRelief');
+    if (!box || !rdoc || rdoc.source === 'demo' || !Array.isArray(rdoc.points)) return;
+    const t = rdoc.terrain;
+    box.innerHTML = `<div class="small">${icon('mountain', 15)} ${t
+      ? `Relief réel${t.imagery ? ' et photos aériennes' : ''} téléchargés le ${esc(fmtDate(t.at))}.`
+      : '<b>Décor 3D généré.</b> Téléchargez le relief réel et les photos aériennes du parcours : le replay et la vidéo montreront les vrais paysages.'}</div>
+      <button class="btn sm ${t ? '' : 'primary'}" id="rReliefGo">${icon('download', 14)} ${t ? 'Mettre à jour le relief' : 'Relief réel et photos'}</button>`;
+    box.hidden = false;
+    $('#rReliefGo').onclick = () => {
+      if (exporting) return;
+      setPlaying(false);
+      openReliefDownload(doc.routeId, {
+        onDone: (changed) => {
+          if (!changed) return;
+          cleanup();
+          openReplay(root, rideId, onExit, { afterRelief: true });
+        },
+      });
+    };
+    if (opts.afterRelief && (await updatedRelief(doc))) $('#rFix').onclick();
+  })();
   return { cleanup, replay, world };
 }

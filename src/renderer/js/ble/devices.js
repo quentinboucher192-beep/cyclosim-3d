@@ -9,7 +9,7 @@ import {
 export const ROLES = {
   trainer: { label: 'Home trainer', icon: '🚲' },
   power: { label: 'Capteur de puissance', icon: '⚡' },
-  hr: { label: 'Ceinture cardio', icon: '❤' },
+  hr: { label: 'Cardio (ceinture ou montre)', icon: '❤' },
   cadence: { label: 'Capteur de cadence', icon: '⟳' },
 };
 

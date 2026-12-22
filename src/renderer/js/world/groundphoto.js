@@ -1,0 +1,265 @@
+// The aerial photo, made ready to be the ground seen from the road.
+import { waterBox } from './waterways.js';
+
+// ---------------------------------------------------------------- banks ---
+// The shore of the rivers and lakes: a strip of gravel and earth along the
+// outline (the photo is a few metres off at times, and its blue-green water
+// would climb the bank).
+export function paintBanks(ctx, C, geo, x0, z0, S) {
+  if (!geo.water || !geo.water.length) return;
+  const k = C / S;
+  for (const w of geo.water) {
+    const b = waterBox(w);
+    if (b[2] < x0 - 8 || b[0] > x0 + S + 8 || b[3] < z0 - 8 || b[1] > z0 + S + 8) continue;
+    const p = w.pts, lake = w.kind === 'l';
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo((p[0] - x0) * k, (p[1] - z0) * k);
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo((p[i] - x0) * k, (p[i + 1] - z0) * k);
+    ctx.closePath();
+    ctx.strokeStyle = lake ? '#7a725d' : '#6c6754';
+    for (const [m, a] of lake ? [[9, 0.3], [6, 0.45], [3.4, 0.6]] : [[4, 0.3], [2.4, 0.45], [1.2, 0.5]]) {
+      ctx.globalAlpha = a;
+      ctx.lineWidth = m * k;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// -------------------------------------------------------------- streets ---
+// Seen from the air a street is full of things that are not its ground: cars,
+// awnings, the shadows of the houses, roofs that lean over it. Seen from the
+// saddle they are stains lying on the pavement. In a town, near the road,
+// they are painted over with the colour of the ground around them, and what
+// is not a garden takes its hue. Between the houses the ground is paved: how
+// much so is left in the alpha of the photo (1: not at all, 0.5: paved), for
+// the ground's shader. far(x, z): the distance to the route.
+const M = 15, STEP = 5, RAD = 9; // margin (m), grid of the ground colours (m), what they are read on (m)
+
+export function isTown(geo, i, j) {
+  let n = 0;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) n += (geo.buildingsIn(i + a, j + b) || []).length * (a || b ? 0.2 : 1);
+  return n > 10;
+}
+
+export async function cleanStreets(ctx, C, geo, t, S, hx, signal, far) {
+  // (a few milliseconds at a time: this runs while riding)
+  let since = performance.now();
+  const late = () => performance.now() - since > 6;
+  const rest = async () => {
+    await new Promise((r) => setTimeout(r));
+    since = performance.now();
+  };
+  const E = S + 2 * M, N = E; // 1 m per pixel, the pixels of two neighbouring tiles falling in the same place
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  if (!(await geo.drawPhotos(g, N, t.x0 - M, t.z0 - M, E, 17, signal)) || t.disposed) return;
+  since = performance.now();
+  const img = g.getImageData(0, 0, N, N), px = img.data;
+  if (late()) await rest();
+  // ---- the houses, 1 on their footprints
+  const house = new Uint8Array(N * N), xs = [];
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    for (const h of geo.buildingsIn(t.i + a, t.j + b) || []) {
+      const p = h.pts, m = p.length;
+      let z0 = Infinity, z1 = -Infinity;
+      for (let k = 1; k < m; k += 2) {
+        z0 = Math.min(z0, p[k]);
+        z1 = Math.max(z1, p[k]);
+      }
+      for (let r = Math.max(0, Math.floor(z0 - t.z0 + M)); r < Math.min(N, Math.ceil(z1 - t.z0 + M)); r++) {
+        const z = t.z0 - M + r + 0.5;
+        xs.length = 0;
+        for (let k = 0, j = m - 2; k < m; j = k, k += 2) {
+          const az = p[k + 1], bz = p[j + 1];
+          if (az > z !== bz > z) xs.push(((p[j] - p[k]) * (z - az)) / (bz - az) + p[k] - t.x0 + M);
+        }
+        xs.sort((u, v) => u - v);
+        for (let q = 0; q + 1 < xs.length; q += 2) {
+          for (let c = Math.max(0, Math.floor(xs[q])); c < Math.min(N, Math.ceil(xs[q + 1])); c++) house[r * N + c] = 1;
+        }
+      }
+    }
+  }
+  // (how many house pixels in a square around each one)
+  const sum = new Int32Array((N + 1) * (N + 1));
+  for (let r = 0; r < N; r++) for (let c = 0, s = 0; c < N; c++) {
+    s += house[r * N + c];
+    sum[(r + 1) * (N + 1) + c + 1] = sum[r * (N + 1) + c + 1] + s;
+  }
+  const near = (r, c, d) => {
+    const a = Math.max(0, r - d), b = Math.min(N, r + d + 1), e = Math.max(0, c - d), f = Math.min(N, c + d + 1);
+    return sum[b * (N + 1) + f] - sum[a * (N + 1) + f] - sum[b * (N + 1) + e] + sum[a * (N + 1) + e];
+  };
+  // ---- the colour of the ground, every 5 m: around the median brightness of
+  // what is neither a house, nor in the shade (dark and bluish), nor around a
+  // vivid colour (cars, awnings, pools)
+  const L = new Float32Array(N * N), odd = new Uint8Array(N * N), not = new Uint8Array(N * N);
+  for (let o = 0; o < N * N; o++) {
+    const r = px[o * 4], v = px[o * 4 + 1], b = px[o * 4 + 2];
+    L[o] = 0.3 * r + 0.59 * v + 0.11 * b;
+    const mx = Math.max(r, v, b), mn = Math.min(r, v, b);
+    odd[o] = (b > r * 1.22 && b > 70 && mx - mn > 26) || (r > v * 1.55 && r > 90) ? 1 : 0;
+    if (house[o] || L[o] < 26 || (L[o] < 80 && b > r * 0.98)) not[o] = 1;
+  }
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const o = r * N + c;
+    if (!not[o] && near(r, c, 1)) not[o] = 1;
+    if (!odd[o]) continue;
+    for (let a = Math.max(0, r - 3); a <= Math.min(N - 1, r + 3); a++) for (let b = Math.max(0, c - 3); b <= Math.min(N - 1, c + 3); b++) not[a * N + b] = 1;
+  }
+  if (late()) await rest();
+  const G = E / STEP + 1, col = new Float32Array(G * G * 3), ok = new Uint8Array(G * G);
+  const cnt = new Float32Array(32), cr = new Float32Array(32), cg = new Float32Array(32), cb = new Float32Array(32);
+  for (let j = 0; j < G; j++) {
+    if (late()) await rest();
+    if (t.disposed) return;
+    for (let i = 0; i < G; i++) {
+      cnt.fill(0);
+      cr.fill(0);
+      cg.fill(0);
+      cb.fill(0);
+      let n = 0;
+      for (let r = Math.max(0, j * STEP - RAD); r < Math.min(N, j * STEP + RAD); r++) {
+        for (let c = Math.max(0, i * STEP - RAD); c < Math.min(N, i * STEP + RAD); c++) {
+          const o = r * N + c;
+          if (not[o]) continue;
+          const k = L[o] >> 3;
+          cnt[k]++;
+          cr[k] += px[o * 4];
+          cg[k] += px[o * 4 + 1];
+          cb[k] += px[o * 4 + 2];
+          n++;
+        }
+      }
+      if (n < 24) continue;
+      let acc = 0, w = 0, R = 0, V = 0, B = 0;
+      for (let k = 0; k < 32; k++) {
+        const lo = acc / n, hi = (acc + cnt[k]) / n;
+        acc += cnt[k];
+        // (a little above the middle: the shadows are not the ground)
+        const part = cnt[k] ? Math.max(0, Math.min(hi, 0.75) - Math.max(lo, 0.4)) / (hi - lo) : 0;
+        if (part <= 0) continue;
+        w += cnt[k] * part;
+        R += cr[k] * part;
+        V += cg[k] * part;
+        B += cb[k] * part;
+      }
+      const q = (j * G + i) * 3;
+      col[q] = R / w;
+      col[q + 1] = V / w;
+      col[q + 2] = B / w;
+      ok[j * G + i] = 1;
+    }
+  }
+  // where nothing could be read, the ground around it
+  for (let pass = 0, left = 1; pass < 12 && left; pass++) {
+    left = 0;
+    const was = ok.slice();
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      if (was[j * G + i]) continue;
+      let n = 0, R = 0, V = 0, B = 0;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const jj = j + a, ii = i + b;
+        if (jj < 0 || ii < 0 || jj >= G || ii >= G || !was[jj * G + ii]) continue;
+        const q = (jj * G + ii) * 3;
+        R += col[q];
+        V += col[q + 1];
+        B += col[q + 2];
+        n++;
+      }
+      if (!n) {
+        left = 1;
+        continue;
+      }
+      const q = (j * G + i) * 3;
+      col[q] = R / n;
+      col[q + 1] = V / n;
+      col[q + 2] = B / n;
+      ok[j * G + i] = 1;
+    }
+  }
+  // ---- what does not look like it is painted over
+  const step = (a, b, x) => {
+    const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return u * u * (3 - 2 * u);
+  };
+  const lush = (r, v, b) => step(1.0, 1.05, v / (r + 1)) * step(1.02, 1.1, v / (b + 1));
+  const A = new Float32Array(N * N), P = new Float32Array(N * N), paved = new Uint8Array(N * N);
+  const tint = g.createImageData(N, N), tp = tint.data;
+  // (paving fades out away from the route, and towards the tiles that are not
+  // in the town: these keep their photo as it is)
+  const road = new Float32Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) road[j * G + i] = 1 - step(35, 55, far(t.x0 - M + i * STEP, t.z0 - M + j * STEP));
+  const open = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => !isTown(geo, t.i + a, t.j + b));
+  const edge = (c, r) => {
+    let e = 1;
+    if (open[0]) e = Math.min(e, step(M, M + 25, c));
+    if (open[1]) e = Math.min(e, step(M, M + 25, N - 1 - c));
+    if (open[2]) e = Math.min(e, step(M, M + 25, r));
+    if (open[3]) e = Math.min(e, step(M, M + 25, N - 1 - r));
+    return e;
+  };
+  for (let r = 0; r < N; r++) {
+    if (late()) await rest();
+    const fj = Math.min(G - 1.001, (r + 0.5) / STEP), j = fj | 0, v = fj - j;
+    for (let c = 0; c < N; c++) {
+      const fi = Math.min(G - 1.001, (c + 0.5) / STEP), i = fi | 0, u = fi - i, o = r * N + c, q = o * 4;
+      const a = (j * G + i) * 3, b = a + 3, d = a + G * 3, e = d + 3;
+      if (!ok[j * G + i] || !ok[j * G + i + 1] || !ok[(j + 1) * G + i] || !ok[(j + 1) * G + i + 1]) continue;
+      const mixc = (k) => (col[a + k] * (1 - u) + col[b + k] * u) * (1 - v) + (col[d + k] * (1 - u) + col[e + k] * u) * v;
+      const R = mixc(0), V = mixc(1), B = mixc(2), l = 0.3 * R + 0.59 * V + 0.11 * B;
+      const pr = px[q], pv = px[q + 1], pb = px[q + 2], ps = pr + pv + pb + 1, s = R + V + B + 1;
+      const k = (L[o] + 4) / (l + 4);
+      const green = pv > pr * 1.03 && pv > pb * 1.08;
+      const hue = Math.abs(pr / ps - R / s) + Math.abs(pb / ps - B / s);
+      const by = near(r, c, 1) ? 1 : near(r, c, 3) ? 0.8 : 0;
+      A[o] = Math.max(by, green ? 1 - step(0.4, 0.62, k) : Math.max(1 - step(0.6, 0.8, k), step(1.25, 1.55, k), step(0.03, 0.07, hue)), odd[o]);
+      // a garden keeps its green, the rest takes the hue of the ground here
+      const garden = lush(pr, pv, pb), w = A[o];
+      tp[q] = R;
+      tp[q + 1] = V;
+      tp[q + 2] = B;
+      tp[q + 3] = Math.round(255 * (1 - garden));
+      P[o] = (1 - lush(pr + (R - pr) * w, pv + (V - pv) * w, pb + (B - pb) * w)) * step(0.015, 0.09, near(r, c, 13) / 729) * edge(c, r)
+        * ((road[j * G + i] * (1 - u) + road[j * G + i + 1] * u) * (1 - v) + (road[(j + 1) * G + i] * (1 - u) + road[(j + 1) * G + i + 1] * u) * v);
+      px[q] = R;
+      px[q + 1] = V;
+      px[q + 2] = B;
+    }
+  }
+  // (soft edges, one metre)
+  for (let r = 0; r < N; r++) {
+    if (late()) await rest();
+    for (let c = 0; c < N; c++) {
+      let s = 0, p = 0, n = 0;
+      for (let a = Math.max(0, r - 1); a <= Math.min(N - 1, r + 1); a++) for (let b = Math.max(0, c - 1); b <= Math.min(N - 1, c + 1); b++) {
+        s += A[a * N + b];
+        p += P[a * N + b];
+        n++;
+      }
+      const o = r * N + c;
+      px[o * 4 + 3] = Math.min(255, Math.round(Math.max(A[o], (s / n) * 1.3) * 255));
+      paved[o] = Math.round((p / n) * 127);
+    }
+  }
+  await rest();
+  if (t.disposed) return;
+  const k = C / (S + 2 * hx);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const lay = (data, op) => {
+    g.putImageData(data, 0, 0);
+    ctx.globalCompositeOperation = op;
+    ctx.drawImage(cv, (hx - M) * k, (hx - M) * k, E * k, E * k);
+  };
+  lay(tint, 'color');
+  lay(img, 'source-over');
+  for (let o = 0; o < N * N; o++) tp[o * 4 + 3] = paved[o];
+  lay(tint, 'destination-out');
+  ctx.restore();
+}

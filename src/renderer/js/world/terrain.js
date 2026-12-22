@@ -2,13 +2,23 @@
 // exactly near the asphalt and blends into procedural hills and mountains,
 // streamed as tiles around the rider, plus a coarse far-away horizon mesh.
 import * as THREE from 'three';
-import { Noise2D, mulberry32, smoothstep } from './noise.js';
+import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
 import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
 import { withCloudShadow, withWind } from './weather.js';
 import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
+import { canopyTexture, CANOPY_HEAD, CANOPY_GLSL } from './canopy.js';
+import { SideRoads, noRoadTexture, sideRoadGLSL } from './sideroads.js';
+import { waterBox, digWater } from './waterways.js';
+import { roadsNear, roadGap } from './torrents.js';
+import { boulderMesh } from './boulders.js';
+import { hummocks } from './hummocks.js';
+import { paintBanks, isTown, cleanStreets } from './groundphoto.js';
+import { roadPhotoHead, roadPhotoUniforms, groundPhotoHead, groundPhotoUniforms, photoLevel } from './photomats.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
+// layers of the scene: what the lakes mirror depends on the quality
+export const LAYER_GRASS = 1, LAYER_TALL = 2;
 
 // ------------------------------------------------------------------ field ---
 export class TerrainField {
@@ -230,6 +240,16 @@ export class TerrainField {
     return a + (b - a) * tz;
   }
 
+  // Shift of the relief at (x, z), where the GPX altitude differs from it.
+  shift(x, z) {
+    return this.off ? this._bilinear(this.off, x, z) * (1 - smoothstep(250, 1500, this._bilinear(this.dist, x, z))) : 0;
+  }
+
+  // Roughly how far the route is from (x, z).
+  routeDistance(x, z) {
+    return this._bilinear(this.dist, x, z);
+  }
+
   // Terrain height. `info` (optional) receives {d: distance to road}.
   height(x, z, info, far = false) {
     const base = this._bilinear(this.base, x, z);
@@ -244,7 +264,7 @@ export class TerrainField {
     if (g != null && !Number.isNaN(g)) {
       // real relief, shifted near the road where the GPX altitude differs,
       // with a little roughness the 10–30 m grid does not have
-      let h = g + this._bilinear(this.off, x, z) * (1 - smoothstep(250, 1500, dc));
+      let h = g + this.shift(x, z);
       // (none under the rivers and lakes: they lie flat)
       h += n.fbm(x / 70, z / 70, 3) * 1.4 * smoothstep(10, 120, d) * (1 - this.geo.waterAt(x, z));
       if (road) {
@@ -268,16 +288,16 @@ export class TerrainField {
 }
 
 // ------------------------------------------------------------ textures ---
-function detailTexture() {
+export function detailTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
   const img = g.createImageData(256, 256);
   const rnd = mulberry32(99);
-  const nz = new Noise2D(5);
+  const nz = new TileNoise(5, 12, 3);
   for (let y = 0; y < 256; y++) {
     for (let x = 0; x < 256; x++) {
-      const v = 200 + nz.fbm(x / 22, y / 22, 3) * 30 + (rnd() - 0.5) * 50;
+      const v = 200 + nz.fbm(x / 256, y / 256) * 30 + (rnd() - 0.5) * 50;
       const i = (y * 256 + x) * 4;
       img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.max(0, Math.min(255, v));
       img.data[i + 3] = 255;
@@ -291,6 +311,61 @@ function detailTexture() {
   return t;
 }
 
+// Shader code: the fine detail on the near ground, chosen from the colour
+// (green: grass, brown: soil, pale grey: gravel). Needs vViewDist and
+// vTileXZ, the position in the tile (its size is a multiple of the size of
+// the photos: no seam, and exact however far the route goes).
+// PAVED: `paved` tells the ground between the houses of a town, worn asphalt
+// and gravel (pavedG: which of the two).
+const MICRO_GLSL = `
+{
+  vec4 d = gpLook(vTileXZ);
+  #ifdef PAVED
+  vec2 pgx = dFdx(vTileXZ), pgy = dFdy(vTileXZ);
+  #endif
+  float fm = 1.0 - smoothstep(6.0, 70.0, vViewDist);
+  if (fm > 0.0) {
+    vec3 c = diffuseColor.rgb;
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+    float sat = (mx - mn) / max(mx, 1e-3);
+    float lum = dot(c, vec3(0.299, 0.587, 0.114));
+    // green: grass; dark brown-green: forest floor; brown: soil; grey: rock
+    // and gravel
+    float gk = clamp((c.g - max(c.r, c.b)) * 14.0 + 0.15, 0.0, 1.0);
+    float pk = (1.0 - smoothstep(0.12, 0.3, sat)) * (1.0 - gk);
+    float sk = clamp(1.0 - gk - pk, 0.0, 1.0);
+    float lk = (1.0 - smoothstep(0.03, 0.08, lum)) * (1.0 - pk);
+    float t = mix(d.x * gk + d.z * sk + d.w * pk, d.y, lk * 0.8);
+    #ifdef PAVED
+    if (paved > 0.01) t = mix(t, pavedLook(vTileXZ, pgx, pgy, pavedG), paved);
+    #endif
+    // (light blades and leaves a little straw, the dark gaps a little green)
+    vec3 tc = t * mix(vec3(0.95, 1.02, 0.96), vec3(1.05, 1.0, 0.9), smoothstep(0.5, 1.5, t));
+    #ifdef PAVED
+    tc = mix(tc, vec3(t), paved);
+    #endif
+    diffuseColor.rgb *= mix(vec3(1.0), tc, fm * 0.8);
+    // the ground is no carpet: what the photos show stands out, and it goes
+    // up and down, by clods and hummocks (the soil, 5 and 20 times its size)
+    #ifdef PAVED
+    float bare = 1.0 - paved;
+    #else
+    const float bare = 1.0;
+    #endif
+    float hum = texture2D(uGpPack, vTileXZ / 12.5).z * 3.0 - 1.0, hill = texture2D(uGpPack, vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17).z * 3.0 - 1.0;
+    vec4 sf = texture2D(uGpSlope, vTileXZ / 2.5) * 2.0 - 1.0;
+    vec2 sh = texture2D(uGpSlope, vTileXZ / 12.5).xy * 2.0 - 1.0, sb = texture2D(uGpSlope, vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17).xy * 2.0 - 1.0;
+    vec2 sl = mix(sf.xy * (sk + pk) + sf.zw * gk, sf.zw, lk * 0.8) * mix(0.25, 1.0, bare) + bare * (sh * 0.9 + vec2(-sb.y, sb.x) * 1.1);
+    reliefN = vec3(-sl.x, 0.0, -sl.y) * fm;
+    mixN = fm * bare * clamp(0.75 * hum + 0.45 * (t - 1.0) + 0.5 * hill, -1.0, 1.0);
+    diffuseColor.rgb *= 1.0 + bare * fm * clamp(hum * 0.3 + hill * 0.45, -0.4, 0.3);
+  }
+}
+`;
+// The light on that relief: the normal, turned (reliefN: in the world).
+const RELIEF_NORMAL = `#include <normal_fragment_maps>
+normal = normalize(normal + (viewMatrix * vec4(reliefN, 0.0)).xyz);`;
+
 // --------------------------------------------------------------- colors ---
 const C_GRASS1 = new THREE.Color('#5d8a35');
 const C_GRASS2 = new THREE.Color('#7a9a3f');
@@ -300,6 +375,7 @@ const C_ROCK = new THREE.Color('#7d776d');
 const C_SNOW = new THREE.Color('#f3f6fa');
 const C_VERGE = new THREE.Color('#7a6e55');
 const tmpC = new THREE.Color();
+const BED_COL = [0.24, 0.23, 0.2]; // stones, before the photo arrives (like the satellite colours, brightened)
 
 // satellite colour -> linear vertex colour, brightened to make up for the
 // detail texture and the view from above
@@ -564,8 +640,8 @@ function makeTrees(antialias) {
   };
   material.customProgramCacheKey = () => 'tree-up3';
   // the trees move in the wind (and so do their shadows)
-  withCloudShadow(withWind(material, 20, 0.55, 1.0));
-  const depth = withWind(new THREE.MeshDepthMaterial({ map: atlas, alphaTest: 0.45, depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), 20, 0.55, 1.0, 'd');
+  withCloudShadow(withWind(material, 20, 0.9, 1.35, '', { flutter: 0.0028, flutterAspect: 2 }));
+  const depth = withWind(new THREE.MeshDepthMaterial({ map: atlas, alphaTest: 0.45, depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), 20, 0.9, 1.35, 'd');
   const geos = TREE_W.map((w, i) => treeBillboard(i, w, TREE_H[i]));
   return { atlas, material, depth, geos };
 }
@@ -573,34 +649,133 @@ function makeTrees(antialias) {
 // ------------------------------------------------------------- shaders ---
 // Photo draped on the terrain (uv1), with a fine grain near the camera so
 // the ground stays sharp from the saddle.
-function photoMaterial(texture, detail, extra = null) {
+// photoC (near tiles): the photo's texels sit exactly on the tile's edges
+// (its first and last texels are those edges), so that two neighbouring
+// tiles meet without a seam; likewise the roads' fields (roads.C).
+// far: a tile (or the far terrain) beyond DETAIL_END, where the fine detail
+// has faded away: the same look, much less work for the graphics card.
+const DETAIL_END = 260;
+// (2.5 and 3.125 m: both divide a tile of the ground)
+const PAVED_HEAD = () => `
+float pavedLook(vec2 p, vec2 gx, vec2 gy, float gravel) {
+  vec2 a = textureGrad(uPhPack, p / 2.5, gx / 2.5, gy / 2.5).xy;
+${photoLevel().two ? `  a = max(((a + textureGrad(uPhPack, vec2(p.y, -p.x) / 3.125 + 0.29, vec2(gx.y, -gx.x) / 3.125, vec2(gy.y, -gy.x) / 3.125).xy) * 1.5 - 1.0) * 1.3 + 1.0, vec2(0.2));` : `  a = max(a * 3.0, vec2(0.2));`}
+  return mix(a.x, a.y, gravel);
+}
+`;
+// The bed of a stream (torrents.js) instead of the aerial photo: stones, dark
+// where the water covers them, and the raw bank above, earth or rock.
+// vBed.x: 0 to 0.75 stones, up to 1 under the water; vBed.y: raw bank.
+const BED_HEAD = `
+varying vec2 vBed;
+varying vec3 vNat;
+`;
+const BED_GLSL = `
+{
+  vec3 bp = vec3(vTileXZ.x, vWorldY, vTileXZ.y), bx = dFdx(bp), by = dFdy(bp);
+  float stone = smoothstep(0.0, 0.5, vBed.x), wet = smoothstep(0.76, 0.95, vBed.x);
+  if (stone + vBed.y > 0.01) {
+    vec3 n = normalize(vNat), w = n * n * n * n;
+    w /= w.x + w.y + w.z;
+    float cliff = 1.0 - smoothstep(0.5, 0.78, n.y);
+    // cobbles: the photograph of gravel, four times its size, then as it is
+    float a = textureGrad(uPhPack, bp.xz / 10.0, bx.xz / 10.0, by.xz / 10.0).y * 3.0;
+    float b = textureGrad(uPhPack, vec2(bp.z, -bp.x) / 3.125 + 0.29, vec2(bx.z, -bx.x) / 3.125, vec2(by.z, -by.x) / 3.125).y * 3.0;
+    float cob = clamp((a * 0.62 + b * 0.38 - 1.0) * 1.7 + 1.0, 0.15, 2.4);
+    // rock, projected from three sides
+    vec4 r = textureGrad(uGpPack, bp.xz / 2.5, bx.xz / 2.5, by.xz / 2.5) * w.y;
+    r += textureGrad(uGpPack, bp.zy / 2.5, bx.zy / 2.5, by.zy / 2.5) * w.x + textureGrad(uGpPack, bp.xy / 2.5 + 0.41, bx.xy / 2.5, by.xy / 2.5) * w.z;
+    float rock = clamp((r.w * 3.0 - 1.0) * 1.35 + 1.0, 0.12, 2.6), soil = clamp((r.z * 3.0 - 1.0) * 1.2 + 1.0, 0.2, 2.4);
+    #define PATCH(s, o) clamp((textureGrad(uDetail, vWorldXZ / s + o, bx.xz / s, by.xz / s).r / 0.58 - 1.0) * 2.4 + 0.5, 0.0, 1.0)
+    vec3 cr = mix(vec3(0.105, 0.1, 0.086), vec3(0.085, 0.09, 0.06), smoothstep(0.35, 0.8, PATCH(41.0, 0.0))) * rock;
+    vec3 ce = mix(vec3(0.075, 0.054, 0.034), vec3(0.11, 0.088, 0.062), PATCH(13.0, 0.3)) * soil;
+    vec3 cs = mix(vec3(0.17, 0.165, 0.15), vec3(0.125, 0.115, 0.098), PATCH(57.0, 0.6)) * cob;
+    // the shape of the rock itself: slabs and cracks, five times the photo
+    vec3 big = bp / 12.5, gx = bx / 12.5, gy = by / 12.5;
+    float slab = (textureGrad(uGpPack, big.xz, gx.xz, gy.xz).w * w.y + textureGrad(uGpPack, big.zy + 0.37, gx.zy, gy.zy).w * w.x + textureGrad(uGpPack, big.xy + 0.71, gx.xy, gy.xy).w * w.z) * 3.0 - 1.0;
+    vec2 s1 = textureGrad(uPhSlope, big.xz, gx.xz, gy.xz).xy - 0.5, s2 = textureGrad(uPhSlope, big.zy + 0.37, gx.zy, gy.zy).xy - 0.5, s3 = textureGrad(uPhSlope, big.xy + 0.71, gx.xy, gy.xy).xy - 0.5;
+    vec2 sc = textureGrad(uPhSlope, bp.xz / 10.0, bx.xz / 10.0, by.xz / 10.0).zw - 0.5;
+    vec3 nr = -2.6 * (vec3(s1.x, 0.0, s1.y) * w.y + vec3(0.0, s2.y, s2.x) * w.x + vec3(s3.x, s3.y, 0.0) * w.z);
+    cr *= clamp(1.0 + 0.9 * slab, 0.45, 1.5);
+    cs = mix(cs, cr, cliff) * mix(1.0, 0.5, wet);
+    // (the borders follow what lies there: soil in the hollows, no straight cut)
+    float raw = clamp(vBed.y + 1.6 * mixN * vBed.y * (1.0 - vBed.y), 0.0, 1.0);
+    stone = clamp(stone + 1.8 * (cob - 1.0) * stone * (1.0 - stone), 0.0, 1.0);
+    reliefN = mix(reliefN, nr * mix(0.45, 1.0, cliff), raw);
+    reliefN = mix(reliefN, mix(vec3(-sc.x, 0.0, -sc.y) * 2.2, nr, cliff), stone);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(ce, cr, cliff), raw);
+    diffuseColor.rgb = mix(diffuseColor.rgb, cs, stone);
+  }
+}
+`;
+const BED_FAR_GLSL = `
+{
+  float cliff = 1.0 - smoothstep(0.5, 0.78, normalize(vNat).y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.085, 0.066, 0.044), vec3(0.095, 0.092, 0.074), cliff), vBed.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.15, 0.143, 0.126), vec3(0.095, 0.092, 0.074), cliff) * mix(1.0, 0.5, smoothstep(0.76, 0.95, vBed.x)), smoothstep(0.0, 0.5, vBed.x));
+}
+`;
+function photoMaterial(texture, detail, extra = null, roads = null, photoC = 0, far = !!extra) {
   const m = new THREE.MeshLambertMaterial({ map: texture });
   m.userData.photo = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDetail = { value: detail };
-    sh.vertexShader = 'varying vec2 vWorldXZ;\nvarying float vViewDist;\nvarying float vWorldY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vWorldXZ = wp.xz; vWorldY = wp.y; vViewDist = length((viewMatrix * wp).xyz); }');
-    let fs = 'uniform sampler2D uDetail;\nvarying vec2 vWorldXZ;\nvarying float vViewDist;\nvarying float vWorldY;\n' + (extra ? extra.fragHead : '') + sh.fragmentShader;
+    if (photoC) sh.uniforms.uPhotoC = { value: photoC };
+    if (!far) Object.assign(sh.uniforms, groundPhotoUniforms());
+    if (roads) {
+      sh.uniforms.uRoads = { value: roads.tex };
+      sh.uniforms.uRoadUV = { value: roads.uv };
+      sh.uniforms.uRoadMap = { value: roads.map };
+      if (!far) Object.assign(sh.uniforms, roadPhotoUniforms());
+      sh.uniforms.uRoadsC = { value: roads.C || 1 };
+      sh.uniforms.uTownRoads = { value: roads.town ? 1 : 0 };
+    }
+    const bed = roads && !extra; // (the tiles near the rider)
+    sh.vertexShader = (bed ? 'attribute vec2 aBed;\n' + BED_HEAD : '') + 'varying vec2 vWorldXZ;\nvarying vec2 vTileXZ;\nvarying float vViewDist;\nvarying float vWorldY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vWorldXZ = wp.xz; vTileXZ = transformed.xz; vWorldY = wp.y; vViewDist = length((viewMatrix * wp).xyz);' + (bed ? ' vBed = aBed; vNat = normal;' : '') + ' }');
+    let fs = (bed ? BED_HEAD : '') + 'vec3 reliefN = vec3(0.0);\nfloat mixN = 0.0;\nuniform sampler2D uDetail;\nvarying vec2 vWorldXZ;\nvarying vec2 vTileXZ;\nvarying float vViewDist;\nvarying float vWorldY;\n' + (roads ? 'uniform sampler2D uRoads;\nuniform sampler2D uRoadUV;\nuniform sampler2D uRoadMap;\nuniform float uRoadsC;\nuniform float uTownRoads;\n' + (far ? '' : roadPhotoHead() + '#define PAVED\n' + PAVED_HEAD()) : '') + (photoC ? 'uniform float uPhotoC;\n' : '') + (extra ? extra.fragHead : '') + (far ? '' : '#define GROUND_NEAR\n' + groundPhotoHead()) + sh.fragmentShader;
+    if (photoC) fs = fs.replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, (vMapUv * (uPhotoC - 1.0) + 0.5) / uPhotoC);\n#include <map_fragment_done>');
     fs = fs.replace(
-      '#include <map_fragment>',
-      `#include <map_fragment>
+      photoC ? '#include <map_fragment_done>' : '#include <map_fragment>',
+      `${photoC ? '' : '#include <map_fragment>'}
+      // (between the houses of a town: see cleanStreets)
+      float paved = clamp(2.0 - 2.0 * diffuseColor.a, 0.0, 1.0), pavedG = 0.0;
+      diffuseColor.a = 1.0;
+      vec3 raw = diffuseColor.rgb;
       {
-        vec3 dW = texture2D(uDetail, vWorldXZ / 3.2).rgb * texture2D(uDetail, vWorldXZ / 23.0).rgb;
-        float fd = 1.0 - smoothstep(20.0, 260.0, vViewDist);
-        diffuseColor.rgb *= mix(vec3(1.0), dW / 0.34, fd * 0.8);
+        #ifdef GROUND_NEAR
+        vec3 dB = texture2D(uDetail, vWorldXZ / 23.0).rgb;
+        vec3 dW = texture2D(uDetail, vWorldXZ / 3.2).rgb * dB;
+        pavedG = smoothstep(0.45, 0.72, dB.g) * 0.8;
+        float fd = 1.0 - smoothstep(20.0, ${DETAIL_END.toFixed(1)}, vViewDist);
+        diffuseColor.rgb *= mix(vec3(1.0), dW / 0.34, fd * 0.8 * (1.0 - 0.6 * paved));
+        #endif
         // grass close to the road: a finer, stronger grain where the photo is green
         float grass = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 12.0, 0.0, 1.0);
+        #ifdef GROUND_NEAR
         float fn = 1.0 - smoothstep(8.0, 90.0, vViewDist);
         vec3 d3 = texture2D(uDetail, vWorldXZ / 9.0 + 0.37).rgb / 0.58;
-        diffuseColor.rgb *= mix(vec3(1.0), d3, fn * (0.42 + 0.43 * grass));
+        diffuseColor.rgb *= mix(vec3(1.0), d3, fn * (0.42 + 0.43 * grass) * (1.0 - 0.6 * paved));
+        #endif
         // aerial photos carry a blue haze: warm them up, more in the shadows
         // (a forest floor is brown-green, not blue)
         float l0 = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         float sh = 1.0 - smoothstep(0.02, 0.09, l0);
-        diffuseColor.rgb *= mix(vec3(1.03, 1.04, 0.88), vec3(1.12, 1.08, 0.66), sh);
-        // seen from the road, the floor of a forest is brown needles and moss,
-        // not the black shade of the canopy the photo was taken above
+        diffuseColor.rgb *= mix(mix(vec3(1.03, 1.04, 0.88), vec3(1.12, 1.08, 0.66), sh), vec3(1.0), paved);
+        // no ground is blue or teal: the shaded slopes, the wet grass and the
+        // pools of the photo are; near the road they turn to a dull green
+        float cold = smoothstep(0.02, 0.3, (diffuseColor.b - diffuseColor.r) / max(max(diffuseColor.g, diffuseColor.b), 1e-3));
+        cold *= (1.0 - smoothstep(200.0, 700.0, vViewDist)) * (1.0 - smoothstep(1900.0, 2300.0, vWorldY));
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * vec3(1.0, 1.08, 0.55), cold);
+        // seen from the road, the floor of a forest is brown needles, moss and
+        // ferns in patches, not the black shade of the canopy the photo was
+        // taken above
         float nearF = 1.0 - smoothstep(70.0, 220.0, vViewDist);
-        diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, vec3(0.064, 0.047, 0.025)), sh * nearF);
+        #ifdef GROUND_NEAR
+        float moss = smoothstep(0.88, 1.1, (texture2D(uDetail, vWorldXZ / 79.0 + 0.13).g + dB.g) / 1.16);
+        #else
+        float moss = 0.5;
+        #endif
+        diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, mix(vec3(0.058, 0.044, 0.025), vec3(0.034, 0.05, 0.018), moss)), sh * nearF * (1.0 - paved));
         float l = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         // livelier mid-tones, but light gravel and roofs must not turn to snow
         diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 1.12 + 0.2 * grass) * mix(1.12, 0.9, smoothstep(0.18, 0.5, l));
@@ -626,22 +801,30 @@ function photoMaterial(texture, detail, extra = null) {
         // (car parks, courtyards and gravel are mid-grey in reality; only the
         // glaciers and snow up high stay white)
         float pale = smoothstep(0.1, 0.26, l) * (1.0 - smoothstep(0.18, 0.4, sat)) * (1.0 - smoothstep(1900.0, 2300.0, vWorldY));
-        float tgt = clamp(0.1 / max(l, 1e-3), 0.2, 1.0);
+        float tgt = clamp(mix(0.1, 0.12, paved) / max(l, 1e-3), 0.2, 1.0);
         // keep their hue (a mown hay field stays straw-coloured), half of
         // their saturation and a warm earth tint
-        vec3 pc = mix(vec3(l), diffuseColor.rgb, 0.5) * vec3(1.05, 1.0, 0.84);
+        vec3 pc = mix(vec3(l), diffuseColor.rgb, 0.5) * mix(vec3(1.05, 1.0, 0.84), vec3(1.0, 0.985, 0.95), paved);
         diffuseColor.rgb = mix(diffuseColor.rgb, pc * tgt, pale);
         // near the road that smooth grey must read as gravel or worn
         // asphalt, not a blurred photo: a coarse speckle on it
+        #ifdef GROUND_NEAR
         vec3 d4 = texture2D(uDetail, vWorldXZ / 1.7 + 0.71).rgb / 0.58;
-        diffuseColor.rgb *= mix(vec3(1.0), d4, fn * pale * 0.55);
-      }`,
+        diffuseColor.rgb *= mix(vec3(1.0), d4, fn * pale * 0.55 * (1.0 - paved));
+        #endif
+      }` + (far ? '' : MICRO_GLSL) + (bed ? (far ? BED_FAR_GLSL : BED_GLSL) : '') + (roads ? roads.glsl : '') + (extra ? CANOPY_GLSL : ''),
     );
+    if (!far) fs = fs.replace('#include <normal_fragment_maps>', RELIEF_NORMAL);
+    // (the mountains around: the relief of their forests)
+    if (extra) {
+      sh.uniforms.uCanopy = { value: canopyTexture() };
+      fs = CANOPY_HEAD + fs.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(canopyN, 0.0)).xyz);');
+    }
     if (extra) fs = fs.replace('void main() {', 'void main() {\n' + extra.fragMain);
     sh.fragmentShader = fs;
     if (extra && extra.uniforms) Object.assign(sh.uniforms, extra.uniforms);
   };
-  m.customProgramCacheKey = () => 'photo' + (extra ? extra.key : '');
+  m.customProgramCacheKey = () => 'photo10' + (extra ? extra.key : '') + (roads ? 'r' : '') + (photoC ? 'c' : '') + (far ? 'F' : '');
   return withCloudShadow(m);
 }
 
@@ -660,11 +843,22 @@ export class TerrainTiles {
     this.size = 250;
     this.segs = 50;
     this.radius = opts.radius || 1300;
+    this.torrents = opts.torrents || null; // (the beds of the streams)
+    this.stones = opts.stones || 0; // along the road: how many
+    this.bumpCuts = opts.bumps || 0; // in how many parts the squares along the road are cut
     this.treeDensity = opts.treeDensity ?? 1;
     this.shadows = !!opts.shadows;
     this.tiles = new Map();
     this.detail = detailTexture();
-    this.material = withCloudShadow(new THREE.MeshLambertMaterial({ vertexColors: true, map: this.detail }));
+    const nm = new THREE.MeshLambertMaterial({ vertexColors: true, map: this.detail });
+    nm.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec2 vTileXZ;\nvarying float vViewDist;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vTileXZ = transformed.xz; vViewDist = length((viewMatrix * wp).xyz); }');
+      Object.assign(sh.uniforms, groundPhotoUniforms());
+      sh.fragmentShader = 'vec3 reliefN = vec3(0.0);\nfloat mixN = 0.0;\nvarying vec2 vTileXZ;\nvarying float vViewDist;\n' + groundPhotoHead() + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + MICRO_GLSL).replace('#include <normal_fragment_maps>', RELIEF_NORMAL);
+    };
+    nm.customProgramCacheKey = () => 'near-micro6';
+    this.material = withCloudShadow(nm);
+    this.materialFar = withCloudShadow(new THREE.MeshLambertMaterial({ vertexColors: true, map: this.detail }), 'tile');
     this.trees = makeTrees(opts.antialias);
     this.grassDensity = opts.grass ?? 0.6;
     this.grass = this.grassDensity > 0 ? makeGrass(opts.antialias) : null;
@@ -681,14 +875,75 @@ export class TerrainTiles {
     this.group = new THREE.Group();
     scene.add(this.group);
     // with the real relief: a middle ring for the mountains around
-    this.mid = field.geo ? new FarTerrain(scene, field, this.detail, this.radius - 230, this.anisotropy, { extent: 15000, res: 250, drop: 3, photoZ: field.geo.midZ, recenter: 1500 }) : null;
-    this.far = new FarTerrain(scene, field, this.detail, this.mid ? 5600 : this.radius - 230, this.anisotropy, { drop: this.mid ? 12 : 6 });
+    // where the near tiles are built (32 x 32 tiles around the rider): the
+    // coarser terrain is cut out exactly there, and nowhere else (no hole
+    // where a tile is not built yet, no overlap where it is)
+    const md = new Uint8Array(32 * 32);
+    const mtex = new THREE.DataTexture(md, 32, 32, THREE.RedFormat);
+    mtex.magFilter = mtex.minFilter = THREE.NearestFilter;
+    mtex.needsUpdate = true;
+    this.nearMask = { data: md, tex: mtex, origin: new THREE.Vector2(-1e9, -1e9), oi: null, oj: null, dirty: true };
+    this.mid = field.geo ? new FarTerrain(scene, field, this.detail, this.radius - 230, this.anisotropy, { extent: 15000, res: 250, drop: 3, photoZ: field.geo.midZ, recenter: 1500, mask: this.nearMask, cell: this.size }) : null;
+    this.far = new FarTerrain(scene, field, this.detail, this.mid ? 5600 : this.radius - 230, this.anisotropy, { drop: this.mid ? 12 : 6, mask: this.mid ? null : this.nearMask, cell: this.size });
     // real buildings (IGN BD TOPO), when downloaded
     this.bmats = field.geo && field.geo.nBuildings ? makeBuildingMaterials() : null;
+    // the other roads (and roundabouts), drawn on the draped ground
+    this.sideRoads = null;
+    this.roadMap = opts.roadMap || null;
+    this.roadMapUrban = opts.roadMapUrban || null;
+    if (this.roadMap && field.geo && field.geo.roads && field.geo.roads.length) {
+      try {
+        this.sideRoads = new SideRoads(field.geo.roads, field, ROAD_HALF, field.geo.rounds || []);
+        this.sideRoads.texLen = opts.roadTexLen;
+        this.sideGLSL = sideRoadGLSL({ verge: opts.roadVerge, texLen: opts.roadTexLen, roadHalf: ROAD_HALF });
+      } catch (e) {
+        console.warn('side roads', e);
+      }
+    }
   }
 
   _key(i, j) {
     return i + ',' + j;
+  }
+
+  _updateMask(x, z) {
+    const M = this.nearMask, S = this.size;
+    const oi = Math.floor(x / S) - 16, oj = Math.floor(z / S) - 16;
+    if (!M.dirty && oi === M.oi && oj === M.oj) return;
+    M.oi = oi;
+    M.oj = oj;
+    M.origin.set(oi * S, oj * S);
+    M.data.fill(0);
+    const shown = (i, j) => {
+      const t = this.tiles.get(this._key(i, j));
+      return !!t && t.mesh.visible;
+    };
+    for (const t of this.tiles.values()) {
+      if (!t.mesh.visible) continue;
+      const a = t.i - oi, b = t.j - oj;
+      if (a >= 0 && b >= 0 && a < 32 && b < 32) M.data[b * 32 + a] = 255;
+      // the skirt only where the finer ground ends: between two tiles it is
+      // never seen, yet the graphics card would shade all of it (with the
+      // logarithmic depth nothing hidden is skipped)
+      const inside = shown(t.i - 1, t.j) && shown(t.i + 1, t.j) && shown(t.i, t.j - 1) && shown(t.i, t.j + 1);
+      t.mesh.geometry.setDrawRange(0, inside ? t.nGround : Infinity);
+    }
+    M.tex.needsUpdate = true;
+    M.dirty = false;
+  }
+
+  // Before drawing: the fine detail of the ground only on the tiles where it
+  // can be seen from the camera.
+  lod(cam) {
+    if (this.nearMask.dirty) this._updateMask(this._pos.x, this._pos.z);
+    const h = this.size / 2;
+    for (const t of this.tiles.values()) {
+      const d = Math.hypot(Math.max(0, Math.abs(cam.x - t.cx) - h), Math.max(0, Math.abs(cam.z - t.cz) - h));
+      const k = d < DETAIL_END + 5 ? 0 : 1;
+      if (k === t.lod) continue;
+      t.lod = k;
+      t.mesh.material = t.photo ? t.photo[k] : k ? this.materialFar : this.material;
+    }
   }
 
   _wanted(x, z, radius) {
@@ -716,6 +971,7 @@ export class TerrainTiles {
       const k = this._key(w.i, w.j);
       if (this.tiles.has(k)) continue;
       this._build(w.i, w.j);
+      this.nearMask.dirty = true;
       if (performance.now() - t0 > budgetMs) break;
     }
     const maxD = this.radius + this.size * 1.5;
@@ -724,12 +980,15 @@ export class TerrainTiles {
       if (d > maxD) {
         this._dispose(t);
         this.tiles.delete(k);
-      } else if (t.grass) {
-        // grass is only worth drawing near the rider
+        this.nearMask.dirty = true;
+      } else {
+        // grass and stones are only worth drawing near the rider
         const vis = d < 420;
-        if (t.grass[0].visible !== vis) for (const im of t.grass) im.visible = vis;
+        if (t.grass && t.grass[0].visible !== vis) for (const im of t.grass) im.visible = vis;
+        if (t.stones) t.stones.visible = d < 330;
       }
     }
+    this._updateMask(x, z);
     this.far.update(x, z);
     if (this.mid) this.mid.update(x, z);
     this._pump();
@@ -740,8 +999,12 @@ export class TerrainTiles {
     this._pos.x = x;
     this._pos.z = z;
     for (const w of this._wanted(x, z, radius)) {
-      if (!this.tiles.has(this._key(w.i, w.j))) this._build(w.i, w.j);
+      if (!this.tiles.has(this._key(w.i, w.j))) {
+        this._build(w.i, w.j);
+        this.nearMask.dirty = true;
+      }
     }
+    this._updateMask(x, z);
     this.far.update(x, z);
     if (this.mid) this.mid.update(x, z);
     this._pump();
@@ -774,7 +1037,26 @@ export class TerrainTiles {
         ds[b * W + a] = info.d;
       }
     }
-    const V = (N + 1) * (N + 1);
+    digWater(f, hs, ds, x0 - sp, z0 - sp, W, sp);
+    // the squares crossed by the bed of a stream are cut finer
+    const beds = this.torrents ? this.torrents.tile(x0, z0, N, sp, hs, W) : null;
+    // and those along the road, for the hummocks of the ground
+    const skip = beds ? beds.skip : new Uint8Array(N * N), fine = beds ? beds.squares.slice() : [];
+    const bumps = this.bumpCuts ? hummocks(f, i, j, x0, z0, N, sp, hs, ds, W, this.bumpCuts, skip) : null;
+    if (bumps) {
+      for (const q of bumps.squares) {
+        fine.push(q);
+        skip[q.b * N + q.a] = 1;
+      }
+    }
+    let extra = 0, cuts = 0;
+    for (const q of fine) {
+      extra += (q.F + 1) * (q.F + 1);
+      cuts += q.F * q.F;
+    }
+    // + a skirt hanging 25 m under the edges: no crack with the coarser
+    // terrain around (which is a little lower)
+    const V0 = (N + 1) * (N + 1), V1 = V0 + 4 * N, V = V1 + extra;
     const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), col = new Float32Array(V * 3), uv = new Float32Array(V * 2), uv1 = new Float32Array(V * 2);
     let v = 0, dMin = Infinity;
     for (let b = 0; b <= N; b++) {
@@ -798,14 +1080,78 @@ export class TerrainTiles {
         v++;
       }
     }
-    const idx = new Uint16Array(N * N * 6);
+    // the edge vertices, in order around the tile
+    const ring = [];
+    for (let a = 0; a < N; a++) ring.push(a);
+    for (let b = 0; b < N; b++) ring.push(b * (N + 1) + N);
+    for (let a = N; a > 0; a--) ring.push(N * (N + 1) + a);
+    for (let b = N; b > 0; b--) ring.push(b * (N + 1));
+    for (let k = 0; k < ring.length; k++, v++) {
+      const q = ring[k];
+      for (let c = 0; c < 3; c++) {
+        pos[v * 3 + c] = pos[q * 3 + c];
+        nor[v * 3 + c] = nor[q * 3 + c];
+        col[v * 3 + c] = col[q * 3 + c];
+      }
+      pos[v * 3 + 1] -= 25;
+      uv[v * 2] = uv[q * 2];
+      uv[v * 2 + 1] = uv[q * 2 + 1];
+      uv1[v * 2] = uv1[q * 2];
+      uv1[v * 2 + 1] = uv1[q * 2 + 1];
+    }
+    const idx = new (V > 65535 ? Uint32Array : Uint16Array)((N * N - fine.length + cuts) * 6 + ring.length * 12);
     let o = 0;
     for (let b = 0; b < N; b++) {
       for (let a = 0; a < N; a++) {
+        if (skip[b * N + a]) continue;
         const p = b * (N + 1) + a;
         idx[o++] = p; idx[o++] = p + N + 1; idx[o++] = p + 1;
         idx[o++] = p + 1; idx[o++] = p + N + 1; idx[o++] = p + N + 2;
       }
+    }
+    const bed = new Float32Array(V * 2);
+    if (fine.length) {
+      for (const q of fine) {
+        const F = q.F, M = F + 3, d = sp / F, base = v, at = q.b * (N + 1) + q.a;
+        for (let m = 0; m <= F; m++) {
+          for (let l = 0; l <= F; l++, v++) {
+            const k = (m + 1) * M + l + 1, a = q.a + l / F, b = q.b + m / F;
+            let nx = q.H[k - 1] - q.H[k + 1], ny = 2 * d, nz = q.H[k - M] - q.H[k + M];
+            const len = Math.hypot(nx, ny, nz);
+            pos[v * 3] = a * sp - S / 2;
+            pos[v * 3 + 1] = q.H[k];
+            pos[v * 3 + 2] = b * sp - S / 2;
+            nor[v * 3] = nx / len; nor[v * 3 + 1] = ny / len; nor[v * 3 + 2] = nz / len;
+            for (let c = 0; c < 3; c++) {
+              const u = l / F, w = m / F, e = (i) => col[i * 3 + c];
+              const g = (e(at) * (1 - u) + e(at + 1) * u) * (1 - w) + (e(at + N + 1) * (1 - u) + e(at + N + 2) * u) * w;
+              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + q.C[k]);
+            }
+            uv[v * 2] = (x0 + a * sp) / 14;
+            uv[v * 2 + 1] = (z0 + b * sp) / 14;
+            uv1[v * 2] = a / N;
+            uv1[v * 2 + 1] = b / N;
+            bed[v * 2] = q.B[k];
+            bed[v * 2 + 1] = q.C[k];
+          }
+        }
+        for (let m = 0; m < F; m++) {
+          for (let l = 0; l < F; l++) {
+            const p = base + m * (F + 1) + l;
+            idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
+            idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
+          }
+        }
+      }
+    }
+    const nGround = o;
+    for (let k = 0; k < ring.length; k++) {
+      const p = ring[k], q = ring[(k + 1) % ring.length], ps = V0 + k, qs = V0 + ((k + 1) % ring.length);
+      // both faces (the skirt is seen from outside, whatever the winding)
+      idx[o++] = p; idx[o++] = ps; idx[o++] = q;
+      idx[o++] = q; idx[o++] = ps; idx[o++] = qs;
+      idx[o++] = p; idx[o++] = q; idx[o++] = ps;
+      idx[o++] = q; idx[o++] = qs; idx[o++] = ps;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -813,6 +1159,7 @@ export class TerrainTiles {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
+    g.setAttribute('aBed', new THREE.BufferAttribute(bed, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, this.material);
@@ -820,7 +1167,10 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, x0, z0, cx, cz, group, mesh, dRoad: dMin, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, beds: beds && beds.squares, lift: bumps && bumps.at, dRoad: dMin, draped: false, disposed: false, ctl: null, photo: null };
+    // (away from the road, the coarser terrain and its photo stay until this
+    // tile has its own photo: no patchwork of plain greens in the distance)
+    mesh.visible = !this.photos || !this.mid || dMin < 130;
     if (this.photos) this.drapeQueue.push(tile);
     else {
       this._buildings(tile, null, 0);
@@ -868,18 +1218,23 @@ export class TerrainTiles {
     ctx.fillStyle = '#6f7d52';
     ctx.fillRect(0, 0, C, C);
     t.ctl = new AbortController();
-    const ok = await geo.drawPhotos(ctx, C, t.x0, t.z0, S, 99, t.ctl.signal);
+    // (the canvas spans half a texel more on each side: its edge texels are
+    // centred on the tile's edges)
+    const hx = S / (2 * (C - 1));
+    let ok = false;
+    try {
+      ok = await geo.drawPhotos(ctx, C, t.x0 - hx, t.z0 - hx, S + 2 * hx, 99, t.ctl.signal);
+    } catch (e) {
+      console.warn('drape', e);
+    }
     if (t.disposed) return;
+    if (!t.mesh.visible) {
+      t.mesh.visible = true;
+      this.nearMask.dirty = true;
+    }
     let pixels = null;
     if (ok) {
-      const tex = new THREE.CanvasTexture(cv);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.channel = 1;
-      tex.flipY = false;
-      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.anisotropy = this.anisotropy;
-      t.photo = photoMaterial(tex, this.detail);
-      t.mesh.material = t.photo;
+      paintBanks(ctx, C, geo, t.x0 - hx, t.z0 - hx, S + 2 * hx);
       // the forests are read on a 1 m grid (enough, and fast)
       const P = Math.min(C, 256);
       if (P === C) pixels = ctx.getImageData(0, 0, C, C).data;
@@ -888,11 +1243,29 @@ export class TerrainTiles {
         small.drawImage(cv, 0, 0, P, P);
         pixels = small.getImageData(0, 0, P, P).data;
       }
+      if (t.dRoad < 60 && isTown(geo, t.i, t.j)) {
+        await cleanStreets(ctx, C, geo, t, S, hx, t.ctl.signal, (x, z) => this.field.routeDistance(x, z));
+        if (t.disposed) return;
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.channel = 1;
+      tex.flipY = false;
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.anisotropy = this.anisotropy;
+      t.roadTex = this.sideRoads ? this.sideRoads.tileTexture(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256) : null;
+      const none = noRoadTexture();
+      // (in a village: the town's pavements and kerbs, as on the route)
+      const town = this.roadMapUrban && this.field.geo.nBuildings && (this.field.geo.buildingsIn(t.i, t.j) || []).length > 12;
+      const roads = this.sideRoads ? { tex: t.roadTex ? t.roadTex.tex : none, uv: t.roadTex ? t.roadTex.uv : none, C: t.roadTex ? t.roadTex.C : 1, town, map: this.roadMap, glsl: this.sideGLSL } : null;
+      t.photo = [photoMaterial(tex, this.detail, null, roads, C), photoMaterial(tex, this.detail, null, roads, C, true)];
+      t.mesh.material = t.photo[t.lod || 0];
       t.draped = true;
       this._buildings(t, pixels, P);
       this._water(t);
       this._trees(t, pixels, P);
       this._grass(t, pixels, P);
+      this._stones(t, pixels, P);
       return;
     }
     t.draped = true;
@@ -910,9 +1283,52 @@ export class TerrainTiles {
     const vis = Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 420;
     for (const im of list) {
       im.visible = vis;
+      im.layers.set(LAYER_GRASS);
       t.group.add(im);
     }
     t.grass = list;
+  }
+
+  // Stones along the road, half sunk in the ground, by small families: many
+  // under the trees and on bare soil, few in the meadows, none in a village.
+  _stones(t, pixels, P) {
+    const f = this.field, geo = f.geo, route = f.route, S = this.size;
+    if (!this.stones || !pixels || t.dRoad > 30 || isTown(geo, t.i, t.j)) return;
+    const rnd = mulberry32((t.i * 73856093) ^ (t.j * 19349663) ^ 0x51f3), info = {}, list = [], near = ROAD_HALF + 1.7;
+    const roads = roadsNear(geo.roads || [], t.x0, t.z0, t.x0 + S, t.z0 + S);
+    const put = (x, z, s) => {
+      const u = x - t.x0, v = z - t.z0;
+      if (u < 0 || v < 0 || u >= S || v >= S) return false;
+      if (t.bmask && t.bmask[(v | 0) * S + (u | 0)]) return false;
+      const o = (((v / S) * P) | 0) * P * 4 + (((u / S) * P) | 0) * 4, r = pixels[o], g = pixels[o + 1], b = pixels[o + 2], l = (r + g + b) / 3;
+      const grey = Math.max(r, g, b) - Math.min(r, g, b) < 0.09 * Math.max(r, g, b);
+      if ((grey && l > 70) || rnd() > (l < 62 ? 0.8 : g > r * 1.03 ? 0.16 : 0.42)) return false;
+      const y = f.height(x, z, info) + (t.lift ? t.lift(x, z) : 0);
+      if (info.d < near + s * 0.5 || roadGap(roads, x, z) < 0.5 + s) return false;
+      list.push({ x, y, z, s, seed: (rnd() * 1e9) | 0 });
+      return true;
+    };
+    for (let i = 0; i < route.n; i++) {
+      const rx = route.x[i], rz = route.z[i];
+      if (rx < t.x0 - 30 || rx > t.x0 + S + 30 || rz < t.z0 - 30 || rz > t.z0 + S + 30) continue;
+      for (let k = 0.7 * route.ds * this.stones; k > 0; k--) {
+        if (rnd() > k) continue;
+        const off = (near + 32 * rnd() ** 1.5) * (rnd() < 0.5 ? -1 : 1), al = (rnd() - 0.5) * route.ds, s = 0.1 + 0.6 * rnd() ** 5 + 0.12 * rnd();
+        const x = rx - route.tz[i] * off + route.tx[i] * al, z = rz + route.tx[i] * off + route.tz[i] * al;
+        if (!put(x, z, s)) continue;
+        for (let m = Math.floor(3.4 * rnd() * rnd()); m > 0; m--) {
+          const a = rnd() * 6.283, d = s * 0.6 + 0.9 * rnd();
+          put(x + Math.cos(a) * d, z + Math.sin(a) * d, 0.08 + s * 0.6 * rnd());
+        }
+      }
+    }
+    if (!list.length) return;
+    const g = boulderMesh(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z) + (t.lift ? t.lift(x, z) : 0) });
+    g.position.x -= t.cx; // (in the tile)
+    g.position.z -= t.cz;
+    g.visible = Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 330;
+    t.group.add(g);
+    t.stones = g;
   }
 
   // Real buildings standing on this tile (roof colours from its photo).
@@ -922,6 +1338,7 @@ export class TerrainTiles {
     if (!list || !list.length) return;
     try {
       const { group, mask } = buildTileBuildings(list, this.field, this.bmats, { cx: t.cx, cz: t.cz, x0: t.x0, z0: t.z0, S: this.size, pixels, P, shadows: this.shadows && t.dRoad < 250 });
+      group.traverse((o) => o.layers.set(LAYER_TALL));
       t.group.add(group);
       t.bmask = mask;
     } catch (e) {
@@ -935,18 +1352,21 @@ export class TerrainTiles {
     const geo = this.field.geo;
     if (!geo || !geo.water || !geo.water.length) return;
     const S = this.size, x0 = t.x0, z0 = t.z0;
+    if (t.beds) {
+      const mask = t.bmask || (t.bmask = new Uint8Array(S * S)), sp = S / this.segs;
+      for (const q of t.beds) {
+        for (let m = 0; m < sp; m++) {
+          for (let l = 0; l < sp; l++) {
+            const k = (Math.round(((m + 0.5) / sp) * q.F) + 1) * (q.F + 3) + Math.round(((l + 0.5) / sp) * q.F) + 1;
+            if (q.B[k] + q.C[k] > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
+          }
+        }
+      }
+      t.beds = null;
+    }
     for (const w of geo.water) {
       const p = w.pts, m = p.length / 2;
-      if (!w.bb) {
-        const bb = [Infinity, Infinity, -Infinity, -Infinity];
-        for (let k = 0; k < m; k++) {
-          bb[0] = Math.min(bb[0], p[k * 2]);
-          bb[1] = Math.min(bb[1], p[k * 2 + 1]);
-          bb[2] = Math.max(bb[2], p[k * 2]);
-          bb[3] = Math.max(bb[3], p[k * 2 + 1]);
-        }
-        w.bb = bb;
-      }
+      waterBox(w);
       if (w.bb[2] < x0 - 2 || w.bb[0] > x0 + S + 2 || w.bb[3] < z0 - 2 || w.bb[1] > z0 + S + 2) continue;
       const mask = t.bmask || (t.bmask = new Uint8Array(S * S));
       const xs = [];
@@ -1039,7 +1459,8 @@ export class TerrainTiles {
       });
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
-      im.castShadow = this.shadows && t.dRoad < 60;
+      im.castShadow = this.shadows && t.dRoad < 250;
+      im.layers.set(LAYER_TALL);
       group.add(im);
     });
   }
@@ -1053,8 +1474,12 @@ export class TerrainTiles {
       else if (o.isMesh) o.geometry.dispose();
     });
     if (t.photo) {
-      t.photo.map && t.photo.map.dispose();
-      t.photo.dispose();
+      t.photo[0].map && t.photo[0].map.dispose();
+      for (const m of t.photo) m.dispose();
+    }
+    if (t.roadTex) {
+      t.roadTex.tex.dispose();
+      t.roadTex.uv.dispose();
     }
   }
 
@@ -1070,6 +1495,7 @@ export class TerrainTiles {
     this.far.dispose();
     if (this.mid) this.mid.dispose();
     this.material.dispose();
+    this.materialFar.dispose();
     this.trees.material.dispose();
     this.trees.depth.dispose();
     if (this.grass) disposeGrass(this.grass);
@@ -1089,7 +1515,7 @@ export class TerrainTiles {
 // where the finer terrain is, and sits a little lower (`drop`) so the finer
 // one always wins where they overlap.
 class FarTerrain {
-  constructor(scene, field, detail, inner, anisotropy = 8, { extent = null, res = null, drop = 6, photoZ = null, recenter = 2500, tex = 2048 } = {}) {
+  constructor(scene, field, detail, inner, anisotropy = 8, { extent = null, res = null, drop = 6, photoZ = null, recenter = 2500, tex = 2048, mask = null, cell = 250 } = {}) {
     this.scene = scene;
     this.anisotropy = anisotropy;
     this.field = field;
@@ -1104,19 +1530,28 @@ class FarTerrain {
     this.center = null;
     this.ready = true;
     this.uniforms = { uCenter: { value: new THREE.Vector2() }, uRadius: { value: inner } };
-    const discard = {
-      fragHead: 'uniform vec2 uCenter;\nuniform float uRadius;\n',
-      fragMain: ' if (length(vWorldXZ - uCenter) < uRadius) discard;\n',
-      uniforms: this.uniforms,
-      key: 'far',
-    };
+    // cut out where the finer terrain is: the built near tiles (mask), or a disc
+    let fragHead = 'uniform vec2 uCenter;\nuniform float uRadius;\n';
+    let fragMain = ' if (length(vWorldXZ - uCenter) < uRadius) discard;\n';
+    if (mask) {
+      this.uniforms.uNearMask = { value: mask.tex };
+      this.uniforms.uMaskO = { value: mask.origin };
+      fragHead += 'uniform sampler2D uNearMask;\nuniform vec2 uMaskO;\n';
+      fragMain = ` { vec2 mc = (vWorldXZ - uMaskO) / ${cell.toFixed(1)};
+  if (mc.x >= 0.0 && mc.y >= 0.0 && mc.x < 32.0 && mc.y < 32.0 && texture2D(uNearMask, (floor(mc) + 0.5) / 32.0).r > 0.5) discard; }\n`;
+    }
+    const discard = { fragHead, fragMain, uniforms: this.uniforms, key: mask ? 'farm' : 'far' };
     this.discard = discard;
-    this.material = withCloudShadow(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail }));
-    this.material.onBeforeCompile = (sh) => {
-      sh.uniforms.uCenter = this.uniforms.uCenter;
-      sh.uniforms.uRadius = this.uniforms.uRadius;
+    // (its own program key: with the same key as the finer terrain's
+    // material, three.js would reuse that program, without the discard, and
+    // this coarse terrain would cover the road where it cuts into a hill)
+    this.material = withCloudShadow(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail }), mask ? 'farm' : 'far');
+    const clouds = this.material.onBeforeCompile;
+    this.material.onBeforeCompile = (sh, r) => {
+      clouds(sh, r);
+      Object.assign(sh.uniforms, this.uniforms);
       sh.vertexShader = 'varying vec2 vWorldXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      sh.fragmentShader = 'uniform vec2 uCenter;\nuniform float uRadius;\nvarying vec2 vWorldXZ;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (length(vWorldXZ - uCenter) < uRadius) discard;');
+      sh.fragmentShader = fragHead + 'varying vec2 vWorldXZ;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n' + fragMain);
     };
     this.photoMat = null;
     this._gen = 0;
@@ -1138,7 +1573,6 @@ class FarTerrain {
         const wx = cx - E / 2 + a * sp, wz = cz - E / 2 + b * sp;
         hs[v] = this.field.height(wx, wz, null, true) - this.drop;
         pos[v * 3] = wx - cx;
-        pos[v * 3 + 1] = hs[v];
         pos[v * 3 + 2] = wz - cz;
         uv[v * 2] = wx / 14;
         uv[v * 2 + 1] = wz / 14;
@@ -1146,6 +1580,8 @@ class FarTerrain {
         uv1[v * 2 + 1] = b / N;
       }
     }
+    digWater(this.field, hs, null, cx - E / 2, cz - E / 2, N + 1, sp, this.drop);
+    for (let v = 0; v < V; v++) pos[v * 3 + 1] = hs[v];
     for (let b = 0, v = 0; b <= N; b++) {
       for (let a = 0; a <= N; a++, v++) {
         const hl = hs[b * (N + 1) + Math.max(0, a - 1)], hr = hs[b * (N + 1) + Math.min(N, a + 1)];

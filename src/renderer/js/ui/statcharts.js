@@ -148,9 +148,12 @@ export class LineChart extends BaseChart {
       ctx.strokeStyle = s.color;
       ctx.lineWidth = 2;
       ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.setLineDash(s.dash || []);
       ctx.beginPath();
       s.points.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))));
       ctx.stroke();
+      ctx.setLineDash([]);
+      if (s.noDot) continue;
       const pts = this.hoverIndex != null ? s.points.filter((p) => p[0] === xs[this.hoverIndex]) : [s.points[s.points.length - 1]];
       for (const p of pts) {
         ctx.beginPath();

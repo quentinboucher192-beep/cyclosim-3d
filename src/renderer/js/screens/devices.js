@@ -15,7 +15,7 @@ function openPicker(role, rememberName, onAcceptAll) {
   let chosen = false;
   const m = modal({
     title: `Choisir : ${ROLES[role].label}`,
-    content: `<p class="muted">Recherche en cours… Pédalez quelques secondes pour réveiller le home trainer / capteur.</p>
+    content: `<p class="muted">Recherche en cours… ${role === 'hr' ? 'Mettez la ceinture, ou lancez la diffusion de la fréquence cardiaque sur la montre.' : 'Pédalez quelques secondes pour réveiller le home trainer / capteur.'}</p>
       <div class="list" id="btList"><div class="spinner"></div></div>
       <div class="row between" style="margin-top:12px"><a href="#" id="all" class="small">Afficher tous les appareils Bluetooth</a><button class="btn ghost" id="cancel">Annuler</button></div>`,
     onClose: () => {
@@ -174,7 +174,7 @@ export async function render(root) {
               <div class="device-head"><span class="dev-icon">${role === 'hr' ? icon('heart', 22) : role === 'trainer' ? icon('bike', 22) : role === 'power' ? icon('bolt', 22) : icon('repeat', 22)}</span>
                 <div class="grow"><div class="card-title">${r.label}</div><div class="muted small"><span class="dot"></span>${STATUS_LABEL[s.status]}${s.kind ? ' · ' + KIND_LABEL[s.kind] : ''}</div></div></div>
               <div class="device-name">${esc(s.name || (remembered ? 'Dernier : ' + remembered : '—'))}</div>
-${role === 'hr' && s.status !== 'connected' ? `<div class="muted small">Ceinture ou montre (activez la « diffusion de la fréquence cardiaque » sur la montre).</div>` : ''}
+${role === 'hr' && s.status !== 'connected' ? `<div class="muted small">Montre Garmin : activez « Diffuser la fréquence cardiaque » sur la montre, ou lancez l’activité « Course virtuelle ». Elle se connecte en plus du home trainer.</div>` : ''}
               <div class="device-values" id="v-${role}"></div>
               ${role === 'trainer' || (role === 'power' && s.controllable) ? `<div id="ctl-${role}"></div>` : ''}
               <div class="row gap wrap">

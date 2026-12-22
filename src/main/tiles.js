@@ -61,7 +61,15 @@ function urlOf(src, t) {
 
 function has(src, t) {
   try {
-    return fs.statSync(file(src, t)).size > 0;
+    const f = file(src, t);
+    if (!src.vec) return fs.statSync(f).size > 0;
+    // map data of an older version: to download again (it is still read)
+    const fd = fs.openSync(f, 'r');
+    const b = Buffer.alloc(16);
+    fs.readSync(fd, b, 0, 16, 0);
+    fs.closeSync(fd);
+    const m = /"v":(\d+)/.exec(b.toString('latin1'));
+    return !!m && +m[1] >= vectiles.VEC_VERSION;
   } catch {
     return false;
   }

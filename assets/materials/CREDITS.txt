@@ -1,0 +1,5 @@
+Photographed materials: Poly Haven (https://polyhaven.com), CC0 (public domain).
+asphalt_02, gravel_floor_02, painted_plaster_wall, grey_plaster_02,
+plaster_stone_wall_01, old_stone_wall, clay_roof_tiles_02, ceramic_roof_01,
+grey_roof_tiles, leafy_grass, forest_leaves_02,
+farm_soil, mossy_rock. Resized to 1024 or 2048 px.

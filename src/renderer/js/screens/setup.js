@@ -9,6 +9,7 @@ import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
 import { drawProfile, drawMinimap, fitCanvas } from '../ui/charts.js';
+import { attachProfileHover } from '../ui/profilehover.js';
 
 export async function openSetup(routeId, preset = {}) {
   const doc = await api.routes.get(routeId);
@@ -187,6 +188,7 @@ export async function openSetup(routeId, preset = {}) {
     setEnd(opts.end / 1000);
   };
   profCanvas.onpointerup = () => (dragFrom = null);
+  attachProfileHover(profCanvas, () => (dragFrom == null ? { prof: fullProf } : null));
 
   B.querySelectorAll('#mode button').forEach((b) => (b.onclick = () => { opts.mode = b.dataset.v; update(); }));
   $('#laps').oninput = (e) => { opts.laps = Math.max(1, Math.min(99, +e.target.value || 1)); update(); };

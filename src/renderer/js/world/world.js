@@ -1,13 +1,17 @@
 // 3D world: renderer, scene, cameras and the rider following a RidePath.
+import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
-import { TerrainField, TerrainTiles } from './terrain.js';
-import { buildRoad, buildProps, ROAD_SURFACE } from './road.js';
+import { TerrainField, TerrainTiles, ROAD_HALF, LAYER_GRASS, LAYER_TALL } from './terrain.js';
+import { setPhotoLevel } from './photomats.js';
+import { buildRoad, buildProps, ROAD_SURFACE, sharedRoadTexture, ROAD_VERGE, ROAD_TEX_LEN } from './road.js';
 import { RiderModel } from './rider.js';
 import { Sky, HORIZON } from './sky.js';
 import { updateWeather } from './weather.js';
 import { Birds } from './birds.js';
 import { Water } from './water.js';
+import { Torrents } from './torrents.js';
 import { makeEnvironment } from './envmap.js';
+import { findRoundabouts, snapRouteToRoundabouts } from './sideroads.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -28,9 +32,9 @@ export const CAMERA_MODES = [
 ];
 
 const QUALITY = {
-  low: { radius: 900, shadows: false, pixelRatio: 1, trees: 0.45, grass: 0, antialias: false, photoRes: 512 },
-  medium: { radius: 1250, shadows: true, shadowSize: 2048, pixelRatio: 1, trees: 0.75, grass: 0.5, antialias: true, photoRes: 1024 },
-  high: { radius: 1600, shadows: true, shadowSize: 4096, pixelRatio: 1.5, trees: 1, grass: 1, antialias: true, photoRes: 1024 },
+  low: { radius: 900, shadows: false, pixelRatio: 1, trees: 0.45, grass: 0.25, bumps: 0, antialias: false, photoRes: 512, mirror: 0 },
+  medium: { radius: 1250, shadows: true, shadowSize: 2048, pixelRatio: 1, trees: 0.75, grass: 0.6, bumps: 5, antialias: true, photoRes: 1024, mirror: 1 },
+  high: { radius: 1600, shadows: true, shadowSize: 4096, pixelRatio: 1.5, trees: 1, grass: 1, bumps: 8, antialias: true, photoRes: 1024, mirror: 2 },
 };
 
 function wrapAngle(a) {
@@ -46,6 +50,7 @@ export class World {
     this.path = path;
     this.route = path.route;
     const q = (this.q = QUALITY[opts.quality] || QUALITY.medium);
+    setPhotoLevel(QUALITY[opts.quality] ? opts.quality : 'medium');
 
     this.renderer = new THREE.WebGLRenderer({ antialias: q.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
@@ -62,6 +67,8 @@ export class World {
     scene.background = HORIZON.clone();
     scene.fog = new THREE.Fog(HORIZON.clone(), 350, Math.max(6000, q.radius * 5));
     this.camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.25, 30000);
+    this.camera.layers.enable(LAYER_GRASS);
+    this.camera.layers.enable(LAYER_TALL);
 
     const sunDir = new THREE.Vector3(-0.45, 0.75, -0.35).normalize();
     this.sunDir = sunDir;
@@ -79,10 +86,44 @@ export class World {
       sun.shadow.normalBias = 0.04;
     }
     scene.add(sun, sun.target);
+    // the far cascade: the same sun, a wide shadow box, drawn again only when
+    // the rider has moved on (or new houses and trees were built)
+    if (q.shadows) {
+      installShadowCascades();
+      const far = (this.sunFar = new THREE.DirectionalLight('#fff3df', 2.4));
+      far.castShadow = true;
+      const S = q.shadowSize >= 4096 ? 4096 : 2048;
+      far.shadow.mapSize.set(S, S);
+      const R2 = q.shadowSize >= 4096 ? 300 : 220;
+      const fc = far.shadow.camera;
+      fc.left = -R2; fc.right = R2; fc.top = R2; fc.bottom = -R2; fc.near = 1; fc.far = 1200;
+      far.shadow.bias = -0.0008;
+      far.shadow.normalBias = 0.25;
+      far.shadow.radius = 1.5;
+      far.shadow.autoUpdate = false;
+      this._farAt = null;
+      this._farT = 0;
+      sun.shadow.radius = 2;
+      scene.add(far, far.target);
+    }
 
     this.sky = new Sky(scene, sunDir);
+    // roundabouts (IGN roads): the route goes round the ring
+    if (opts.geo && opts.geo.roads && opts.geo.roads.length) {
+      try {
+        opts.geo.rounds = findRoundabouts(opts.geo.roads);
+        this.roundabouts = snapRouteToRoundabouts(this.route, opts.geo.rounds, ROAD_HALF + ROAD_VERGE);
+      } catch (e) {
+        console.warn('roundabouts', e);
+      }
+    }
     this.field = new TerrainField(this.route, 1234, opts.geo || null);
+    const water = this.field.geo && this.field.geo.water;
+    this.torrents = water && water.length ? new Torrents(this.field) : null; // (their beds are dug in the ground)
     this.terrain = new TerrainTiles(scene, this.field, {
+      torrents: this.torrents,
+      stones: q.trees,
+      bumps: q.bumps,
       radius: q.radius,
       shadows: q.shadows,
       treeDensity: q.trees,
@@ -90,16 +131,25 @@ export class World {
       antialias: q.antialias,
       photoRes: q.photoRes,
       anisotropy: this.renderer.capabilities.getMaxAnisotropy(),
+      roadMap: sharedRoadTexture(),
+      roadMapUrban: opts.geo && opts.geo.nBuildings ? sharedRoadTexture(true) : null,
+      roadVerge: ROAD_VERGE,
+      roadTexLen: ROAD_TEX_LEN,
     });
     if (this.field.geo) {
-      // real relief: the air itself, clear nearby and bluer far away (half
-      // the colour gone at 10 km, the horizon at 20 km almost lost in it)
-      scene.fog = new THREE.FogExp2(HORIZON.clone(), 8.3e-5);
+      // real relief: the air itself (see fog_fragment in sky.js)
+      scene.fog = new THREE.FogExp2(HORIZON.clone(), 6.8e-5);
     }
     this.birds = new Birds(scene, (x, z) => this.field.height(x, z));
-    this.water = new Water(scene, this.field, this.field.geo && this.field.geo.water, sunDir);
-    this.road = buildRoad(scene, this.route, this.field.geo);
-    this.props = buildProps(scene, path);
+    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows });
+    let junc = null;
+    try {
+      if (this.terrain.sideRoads) junc = this.terrain.sideRoads.junctionsAlong(this.route);
+    } catch (e) {
+      console.warn('junctions', e);
+    }
+    this.road = buildRoad(scene, this.route, this.field.geo, junc);
+    this.props = buildProps(scene, path, (x, z) => this.field.height(x, z));
     this.rider = new RiderModel(opts.colors || {});
     scene.add(this.rider);
     try {
@@ -204,7 +254,21 @@ export class World {
     // clouds passing over the rider dim the sun (their shadows move on the ground)
     const sunK = updateWeather(this.time, p.x, p.z);
     this.sun.intensity = 2.4 * sunK;
-    this.water.update(this.time, sunK);
+    if (this.sunFar) {
+      const far = this.sunFar;
+      far.intensity = this.sun.intensity;
+      this._farT += dt;
+      if (!this._farAt || Math.hypot(p.x - this._farAt.x, p.z - this._farAt.z) > 40 || this._farT > 4) {
+        this._farAt = { x: p.x, z: p.z };
+        this._farT = 0;
+        far.position.set(p.x + this.sunDir.x * 600, ry + this.sunDir.y * 600, p.z + this.sunDir.z * 600);
+        far.target.position.set(p.x, ry, p.z);
+        far.target.updateMatrixWorld();
+        far.updateMatrixWorld();
+        far.shadow.needsUpdate = true;
+      }
+    }
+    this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
   }
 
@@ -272,6 +336,8 @@ export class World {
   }
 
   render() {
+    this.terrain.lod(this.camera.position);
+    if (this.q.mirror) this.water.reflect(this.renderer, this.camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], this.canvas.width * (this.q.mirror > 1 ? 0.5 : 0.34));
     this.renderer.render(this.scene, this.camera);
   }
 

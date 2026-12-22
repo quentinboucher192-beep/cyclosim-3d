@@ -172,7 +172,7 @@ export class RideChart {
       const S = this.S;
       const inMarks = this.marks.filter((m) => i >= m.start && i < m.start + m.d).map((m) => durLabel(m.d));
       this.tip.hidden = false;
-      this.tip.innerHTML = `<b>${fmtTime(S.t ? S.t[i] : i)}</b> · ${Math.round((S.power || [])[i] || 0)} W${S.hr && S.hr[i] ? ` · ${S.hr[i]} bpm` : ''}${S.cad && S.cad[i] != null ? ` · ${S.cad[i]} rpm` : ''}${A[i] != null ? ` · ${Math.round(A[i])} m` : ''}${inMarks.length ? ` · dans : ${inMarks.join(', ')}` : ''}`;
+      this.tip.innerHTML = `<b>${fmtTime(S.t ? S.t[i] : i)}</b> · ${Math.round((S.power || [])[i] || 0)} W${S.hr && S.hr[i] ? ` · ${S.hr[i]} bpm` : ''}${S.cad && S.cad[i] != null ? ` · ${S.cad[i]} rpm` : ''}${A[i] != null ? ` · ${Math.round(A[i])} m` : ''}${S.grade && S.grade[i] != null ? ` · pente ${String(S.grade[i]).replace('.', ',').replace('-', '−')} %` : ''}${inMarks.length ? ` · dans : ${inMarks.join(', ')}` : ''}`;
       const left = Math.min(c.clientWidth - this.tip.offsetWidth - 4, Math.max(0, X(i) / dpr + 10));
       this.tip.style.left = left + 'px';
     } else this.tip.hidden = true;

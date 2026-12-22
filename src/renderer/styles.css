@@ -531,3 +531,16 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .relief .re-credits { margin-top: 12px; }
 .ter-url { display: block; margin: 10px 0 6px; font-size: 13px; }
 .ter-url .input { width: 100%; margin-top: 4px; }
+.rp-relief { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; padding: 9px 11px; border-radius: 10px; background: #ffffff0a; border: 1px solid #ffffff14; }
+.rp-relief .btn { align-self: flex-start; }
+.badge.classic { background: #a78bfa22; color: #c4b5fd; }
+.pf-tip .wk-w { display: flex; align-items: center; gap: 6px; }
+.pf-tip .pf-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+/* progression: an arrow and a word with the colour, never the colour alone */
+.trend { display: inline-flex; align-items: baseline; gap: 6px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trend small { font-weight: 500; font-size: 11px; opacity: .85; }
+.trend.up { color: #4ade80; }
+.trend.down { color: #f87171; }
+.trend.flat { color: var(--muted); }
+.stat .trend { display: flex; flex-wrap: wrap; gap: 0 6px; margin-top: 4px; font-size: 12px; white-space: normal; }
+.stat > .small { display: block; margin-top: 4px; font-size: 12px; }

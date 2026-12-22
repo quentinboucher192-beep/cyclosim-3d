@@ -11,6 +11,7 @@ import * as devicesScreen from './screens/devices.js';
 import * as history from './screens/history.js';
 import * as settings from './screens/settings.js';
 import * as stats from './screens/stats.js';
+import * as progress from './screens/progress.js';
 import * as profile from './screens/profile.js';
 import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
@@ -21,7 +22,8 @@ const TABS = [
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
   { id: 'devices', label: 'Appareils', icon: 'bt', mod: devicesScreen },
   { id: 'history', label: 'Historique', icon: 'clock', mod: history },
-  { id: 'stats', label: 'Statistiques', icon: 'trend', mod: stats },
+  { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },
+  { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },
   { id: 'settings', label: 'Réglages', icon: 'gear', mod: settings },
 ];
@@ -111,6 +113,17 @@ async function main() {
     }
     state.settings.firstRun = false;
     await state.save();
+  }
+  // the great classic climbs, added once (new installs and updates)
+  if (!state.settings.classicsAdded) {
+    try {
+      const n = await routes.seedClassicRoutes();
+      state.settings.classicsAdded = 1;
+      await state.save();
+      if (n) toast(`${n} grands classiques ajoutés à vos parcours (Alpe d’Huez, Ventoux, Galibier…) : filtre « Grands classiques » dans Parcours.`, 'ok', 9000);
+    } catch (e) {
+      console.error(e);
+    }
   }
   showFull(false);
   navigate('routes');

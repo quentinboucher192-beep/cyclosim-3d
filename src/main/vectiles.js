@@ -1,12 +1,17 @@
 // Map data of France from the IGN BD TOPO (Licence Ouverte), by web-mercator
 // tile (zoom 14): buildings (outline, wall height, roof height, use), named
 // places (villages, hamlets) and mountain passes. Stored compact:
-//   { v: 1, o: [west, north], b: [[wall, roof, use, nature, dx0, dy0, dx1, dy1, ...], ...],
-//     n: [[name, lat, lon, importance], ...], c: [[name, lat, lon], ...] }
+//   { v: 2, o: [west, north], b: [[wall, roof, use, nature, dx0, dy0, dx1, dy1, ...], ...],
+//     n: [[name, lat, lon, importance], ...], c: [[name, lat, lon], ...],
+//     w: [[id, kind, dx0, dy0, ...], ...] (rivers, lakes),
+//     r: [[id, kind, width (dm), level, dx0, dy0, ...], ...] (roads, v2) }
 // where dx / dy are the offsets of the outline points from the tile's
 // north-west corner in millionths of a degree.
 const WFS = process.env.CYCLOSIM_WFS_URL || 'https://data.geopf.fr/wfs/ows';
 const PAGE = 5000;
+// v2: + roads. A v1 tile is still read (buildings, rivers) but downloaded
+// again by an update of the relief.
+const VEC_VERSION = 2;
 
 function tileBBox(z, x, y) {
   const n = 2 ** z;
@@ -73,6 +78,32 @@ function compactBuilding(f, bb) {
   return out;
 }
 
+// Roads (BD TOPO "tronçons de route"): kind 1 road, 2 dual carriageway,
+// 3 roundabout, 4 slip road, 5 motorway, 6 gravel road, 7 track, 8 cycle path.
+// Paths and stairs are left out. width: carriageway in decimetres (0: unknown);
+// level: -1 tunnel, 0 ground, 1 bridge.
+const ROAD_KIND = { 'Route à 1 chaussée': 1, 'Route à 2 chaussées': 2, 'Rond-point': 3, Bretelle: 4, 'Type autoroutier': 5, 'Route empierrée': 6, Chemin: 7, 'Piste cyclable': 8 };
+const ROAD_W = { 1: 55, 2: 70, 3: 70, 4: 45, 5: 75, 6: 35, 7: 28, 8: 25 };
+
+function compactRoad(f, bb) {
+  const p = f.properties || {};
+  const kind = ROAD_KIND[p.nature];
+  if (!kind || p.fictif === true || (p.etat_de_l_objet && p.etat_de_l_objet !== 'En service')) return null;
+  const g = f.geometry;
+  const lines = !g ? [] : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+  const out = [];
+  const lvl = Math.max(-1, Math.min(1, Math.round(Number(p.position_par_rapport_au_sol) || 0)));
+  let w = Number(p.largeur_de_chaussee);
+  w = Number.isFinite(w) && w >= 2 && w <= 30 ? Math.round(w * 10) : ROAD_W[kind] * (kind <= 2 && Number(p.nombre_de_voies) >= 3 ? 1.5 : 1) | 0;
+  lines.forEach((ln, k) => {
+    if (!ln || ln.length < 2) return;
+    const r = [String(f.id || p.cleabs || '') + (k ? '/' + k : ''), kind, w, lvl];
+    for (const c of ln) r.push(Math.round((c[0] - bb.w) * 1e6), Math.round((bb.n - c[1]) * 1e6));
+    out.push(r);
+  });
+  return out;
+}
+
 // getJson(url) -> { json, bytes } (bytes received from the network)
 async function buildVecTile(z, x, y, getJson) {
   const bb = tileBBox(z, x, y);
@@ -118,11 +149,13 @@ async function buildVecTile(z, x, y, getJson) {
   // when read: a river crosses many tiles)
   const w = [];
   {
-    const { json, bytes: nb } = await getJson(wfsUrl('BDTOPO_V3:surface_hydrographique', bb, 'nature,persistance,geometrie'));
+    const { json, bytes: nb } = await getJson(wfsUrl('BDTOPO_V3:surface_hydrographique', bb, 'nature,persistance,position_par_rapport_au_sol,geometrie'));
     bytes += nb;
     for (const f of (json && json.features) || []) {
       const p = f.properties || {};
       if (p.persistance === 'Intermittent') continue;
+      // (a stream piped under a street or a square is not seen)
+      if (Number(p.position_par_rapport_au_sol) < 0) continue;
       const r = outerRing(f.geometry);
       if (!r || r.length < 4) continue;
       const kind = /Lac|Retenue|Réservoir|Plan d'eau|Mare/i.test(p.nature || '') ? 'l' : 'r';
@@ -132,7 +165,19 @@ async function buildVecTile(z, x, y, getJson) {
       w.push(out);
     }
   }
-  return { data: { v: 1, o: [bb.w, bb.n], b, n, c, w }, bytes };
+  // roads, whole lines (deduplicated by id when read)
+  const rd = [];
+  for (let start = 0; start < 100000; start += PAGE) {
+    const { json, bytes: nb } = await getJson(wfsUrl('BDTOPO_V3:troncon_de_route', bb, 'nature,largeur_de_chaussee,nombre_de_voies,position_par_rapport_au_sol,fictif,etat_de_l_objet,geometrie', start));
+    bytes += nb;
+    const fs = (json && json.features) || [];
+    for (const f of fs) {
+      const r = compactRoad(f, bb);
+      if (r) rd.push(...r);
+    }
+    if (fs.length < PAGE) break;
+  }
+  return { data: { v: VEC_VERSION, o: [bb.w, bb.n], b, n, c, w, r: rd }, bytes };
 }
 
 // Size to download for a tile, from the number of buildings (WFS "hits").
@@ -141,8 +186,9 @@ async function estimateVecTile(z, x, y, getText) {
   const xml = await getText(wfsUrl('BDTOPO_V3:batiment', bb, null, 0, true));
   const m = /numberMatched="(\d+)"/.exec(xml || '');
   const nb = m ? +m[1] : 300;
-  // ~600 bytes of GeoJSON per building, compressed about 6 times by the server
-  return Math.round(nb * 100 + 8000);
+  // ~600 bytes of GeoJSON per building, compressed about 6 times by the
+  // server, and the roads (~30 kB a tile)
+  return Math.round(nb * 100 + 38000);
 }
 
-module.exports = { buildVecTile, estimateVecTile, tileBBox };
+module.exports = { buildVecTile, estimateVecTile, tileBBox, VEC_VERSION };

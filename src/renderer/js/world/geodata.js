@@ -230,10 +230,13 @@ export class GeoData {
     this.places = []; // { x, z, name, kind: 'lieu' | 'col', imp }
     this.water = []; // { kind: 'l' (lake) | 'r' (river), pts: Float32Array x,z }
     this._waterIds = new Set();
+    this.roads = []; // { kind (see main/vectiles.js), width (m), level, pts: Float32Array x,z }
+    this._roadIds = new Set();
   }
   // IGN BD TOPO tile (see main/vectiles.js) -> local coordinates
   addVec(d) {
-    if (!d || d.v !== 1) return;
+    if (!d || !(d.v >= 1 && d.v <= 2)) return;
+    if (d.v < 2) this.vecOld = (this.vecOld || 0) + 1; // without the roads: an update brings them
     const r = this.route;
     const [w, nth] = d.o;
     const X = (lon) => (lon - r.lon0) * r.kx, Z = (lat) => -(lat - r.lat0) * r.kz;
@@ -269,6 +272,18 @@ export class GeoData {
       }
       this.water.push({ kind: wt[1], pts });
       this._wg = null;
+    }
+    for (const rd of d.r || []) {
+      if (rd[0] && this._roadIds.has(rd[0])) continue;
+      this._roadIds.add(rd[0]);
+      const m = (rd.length - 4) >> 1;
+      if (m < 2) continue;
+      const pts = new Float32Array(m * 2);
+      for (let k = 0; k < m; k++) {
+        pts[k * 2] = X(w + rd[4 + k * 2] / 1e6);
+        pts[k * 2 + 1] = Z(nth - rd[5 + k * 2] / 1e6);
+      }
+      this.roads.push({ kind: rd[1], width: rd[2] / 10, level: rd[3], pts });
     }
     for (const [name, lat, lon, imp] of d.n || []) this.places.push({ x: X(lon), z: Z(lat), name, kind: 'lieu', imp });
     for (const [name, lat, lon] of d.c || []) this.places.push({ x: X(lon), z: Z(lat), name, kind: 'col', imp: 1 });

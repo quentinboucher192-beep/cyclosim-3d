@@ -97,3 +97,39 @@ export function smoothstep(a, b, x) {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 }
+
+// Tileable fractal noise for textures: value noise on a lattice that wraps
+// (cells x cells at the first octave, doubling each octave), so the texture
+// repeats without a seam. fbm(u, v) with u, v in [0, 1); result in ~[-1, 1].
+export class TileNoise {
+  constructor(seed = 1, cells = 8, octaves = 4) {
+    const rnd = mulberry32(seed);
+    this.oct = [];
+    for (let o = 0, n = cells; o < octaves; o++, n *= 2) {
+      const v = new Float32Array(n * n);
+      for (let k = 0; k < n * n; k++) v[k] = rnd() * 2 - 1;
+      this.oct.push({ n, v });
+    }
+  }
+
+  _value(L, u, v) {
+    const n = L.n, x = u * n, y = v * n;
+    const i = Math.floor(x), j = Math.floor(y);
+    let fx = x - i, fy = y - j;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    const i0 = ((i % n) + n) % n, j0 = ((j % n) + n) % n, i1 = (i0 + 1) % n, j1 = (j0 + 1) % n;
+    const a = L.v[j0 * n + i0], b = L.v[j0 * n + i1], c = L.v[j1 * n + i0], d = L.v[j1 * n + i1];
+    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+  }
+
+  fbm(u, v, octaves = this.oct.length) {
+    let a = 1, s = 0, norm = 0;
+    for (let o = 0; o < Math.min(octaves, this.oct.length); o++) {
+      s += a * this._value(this.oct[o], u, v);
+      norm += a;
+      a *= 0.5;
+    }
+    return (s / norm) * 1.6;
+  }
+}

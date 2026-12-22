@@ -4,6 +4,7 @@ import { app } from '../ctx.js';
 import { Route, routeMeta, miniProfile } from '../route/route.js';
 import { parseTrackFile } from '../route/gpx.js';
 import { DEMO_ROUTES } from '../route/demo.js';
+import { CLASSICS, CLASSICS_CREDIT } from '../route/classics.js';
 import { newId } from '../workout/workout.js';
 import { esc, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -17,13 +18,14 @@ import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
 import { openReliefDownload, restoreGpxAltitude, offerReliefOnImport } from './reliefui.js';
 import { CREDITS } from '../world/geodata.js';
+import { attachProfileHover, miniToProfile } from '../ui/profilehover.js';
 
 
 export async function saveRouteFromPoints(name, points, source = 'gpx', extra = {}) {
   const id = newId('rt');
   const route = new Route({ id, name, points });
   const doc = { id, name, createdAt: new Date().toISOString(), source, points, ...extra };
-  await api.routes.save(doc, { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route) });
+  await api.routes.save(doc, { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}) });
   return { doc, route };
 }
 
@@ -32,6 +34,20 @@ export async function seedDemoRoutes() {
     const r = make();
     await saveRouteFromPoints(r.name, r.points, 'demo');
   }
+}
+
+// The great classic climbs (real roads and altitudes, IGN), added once; the
+// ones already in the library are not added again.
+export async function seedClassicRoutes() {
+  const have = new Set((await api.routes.list()).filter((r) => r.classic).map((r) => r.classic));
+  let n = 0;
+  for (const c of CLASSICS.slice().reverse()) {
+    if (have.has(c.id)) continue;
+    const name = `${c.name} ${c.from.replace(/^depuis /, '(depuis ')})`;
+    await saveRouteFromPoints(name, c.points(), 'classic', { classic: c.id });
+    n++;
+  }
+  return n;
 }
 
 async function importFiles(files, onChange) {
@@ -84,6 +100,7 @@ const FILTERS = [
   { id: 'fav', label: 'Favoris' },
   { id: 'gpx', label: 'Mes GPX' },
   { id: 'strava', label: 'Strava' },
+  { id: 'classic', label: 'Grands classiques' },
   { id: 'demo', label: 'Démo' },
 ];
 const SORTS = [
@@ -118,6 +135,7 @@ function visible(list) {
       if (view.filter === 'gpx') return r.source === 'gpx' || r.source === 'reverse';
       if (view.filter === 'strava') return r.source === 'strava';
       if (view.filter === 'demo') return r.source === 'demo';
+      if (view.filter === 'classic') return r.source === 'classic';
       return true;
     })
     .sort((SORTS.find((x) => x.id === view.sort) || SORTS[0]).fn);
@@ -136,7 +154,7 @@ function cardHtml(r) {
           <span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>
           <span>↑ ${fmtNum(r.maxEle)} m</span>
           ${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}
-          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : ''}
+          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? '<span class="badge classic">Classique</span>' : ''}
           ${r.terrain ? `<span class="badge sat" title="Relief réel${r.terrain.imagery ? ' et photos aériennes' : ''} téléchargés">${icon('mountain', 12)} Relief réel</span>` : ''}
         </div>
         <div class="muted small card-sub">${n ? `Roulé ${n} fois · dernière sortie le ${dayFr(r._last)}` : `Ajouté le ${dayFr(r.createdAt)}`}</div>
@@ -173,7 +191,7 @@ export async function render(root) {
       <span class="muted small" id="count"></span>
     </div>
     <div class="cards" id="routeCards"></div>
-    <div class="row gap" style="margin-top:18px"><button class="btn ghost" id="addDemos">${icon('plus')} Ajouter les parcours de démonstration</button></div>
+    <div class="row gap wrap" style="margin-top:18px"><button class="btn ghost" id="addClassics">${icon('mountain')} Ajouter les grands classiques</button><button class="btn ghost" id="addDemos">${icon('plus')} Ajouter les parcours de démonstration</button></div>
   `;
 
   const cardsBox = root.querySelector('#routeCards');
@@ -187,7 +205,11 @@ export async function render(root) {
       : '<div class="empty">Aucun parcours. Importez un fichier GPX ou ajoutez les parcours de démonstration.</div>';
     cardsBox.querySelectorAll('.route-card').forEach((card) => {
       const meta = list.find((r) => r.id === card.dataset.id);
-      if (meta.prof) requestAnimationFrame(() => drawMini(card.querySelector('canvas'), meta.prof));
+      if (meta.prof) {
+        requestAnimationFrame(() => drawMini(card.querySelector('canvas'), meta.prof));
+        const mp = miniToProfile(meta.prof, meta.distance || 0);
+        if (meta.distance) attachProfileHover(card.querySelector('canvas'), () => ({ prof: mp }));
+      }
       card.querySelector('.ride').onclick = () => openSetup(meta.id);
       card.querySelector('.info').onclick = () => routeDetails(meta, () => render(root));
       card.querySelector('.card-title').onclick = () => routeDetails(meta, () => render(root));
@@ -223,6 +245,12 @@ export async function render(root) {
   root.querySelector('#importGpx').onclick = async () => {
     const files = await api.files.open({ title: 'Importer des parcours', filters: [{ name: 'Traces GPS', extensions: ['gpx', 'tcx'] }] });
     if (files.length && (await importFiles(files, () => render(root)))) render(root);
+  };
+  root.querySelector('#addClassics').onclick = async () => {
+    const n = await seedClassicRoutes();
+    toast(n ? `${n} grand${n > 1 ? 's' : ''} classique${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} : relief réel et photos dans la fiche de chacun.` : 'Les grands classiques sont déjà dans vos parcours.', n ? 'ok' : 'info', 6000);
+    view.filter = 'classic';
+    render(root);
   };
   root.querySelector('#addDemos').onclick = async () => {
     await seedDemoRoutes();
@@ -285,7 +313,7 @@ async function routeDetails(meta, onChange) {
   climbs.sort((a, b) => a.start - b.start);
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
-  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', reverse: 'Sens inverse d’un parcours' }[meta.source] || meta.source || '—';
+  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours' }[meta.source] || meta.source || '—';
   let changed = false;
   const m = modal({
     title: meta.name,
@@ -337,6 +365,7 @@ async function routeDetails(meta, onChange) {
     const pc = B.querySelector('.rd-prof');
     let { w, h } = fitCanvas(pc);
     drawProfile(pc.getContext('2d'), 0, 0, w, h, prof, null, { labels: true, background: '#0e1526', sections });
+    attachProfileHover(pc, () => ({ prof, sections }));
     const mc = B.querySelector('.rd-map');
     ({ w, h } = fitCanvas(mc));
     drawMinimap(mc.getContext('2d'), 0, 0, w, h, route, 0, { background: '#0e1526' });
@@ -448,7 +477,7 @@ function reliefSection(doc, meta) {
     <div class="grow">${t
       ? `<b>Relief réel${t.imagery ? ' et photos aériennes' : ''}</b> téléchargés le ${esc(dayFr(t.at))}.${doc.gpxEle ? ' Altitude du tracé recalée sur le relief.' : ''}`
       : '<b>Décor 3D généré.</b> Téléchargez le relief réel et les photos aériennes autour du tracé : montagnes, vallées, champs et forêts à leur vraie place.'}
-      <div class="muted tiny">${esc(CREDITS.dem)}</div></div>
+      <div class="muted tiny">${esc(CREDITS.dem)}${meta.source === 'classic' ? '<br>' + esc(CLASSICS_CREDIT) : ''}</div></div>
     <div class="row gap">
       ${doc.gpxEle ? '<button class="btn sm" id="rdGpxEle">Revenir à l’altitude du GPX</button>' : ''}
       <button class="btn sm ${t ? '' : 'primary'}" id="rdRelief">${icon('download', 14)} ${t ? 'Mettre à jour' : 'Relief réel'}</button>

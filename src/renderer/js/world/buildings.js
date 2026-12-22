@@ -5,13 +5,12 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow } from './weather.js';
+import { MATS, photoTex, meanColor } from './photomats.js';
+import { STYLES, U_M, V_M, BAY, VARIANTS, makeFacadeMaterials } from './facades.js';
 
 // ------------------------------------------------------------ textures ---
 // One repeating facade per style. u: metres / U_M, v: metres / V_M.
 // ('ablock': a mountain apartment block, wooden balconies on every floor)
-const STYLES = ['house', 'chalet', 'block', 'shed', 'church', 'shop', 'ablock'];
-const U_M = [6.4, 6.4, 6.4, 8, 6, 9.6, 6.4];
-const V_M = [6, 9, 12, 6, 12, 3.6, 12];
 const SHOP_H = 3.6; // ground floor of shops in town
 
 function canvas(w, h) {
@@ -21,260 +20,48 @@ function canvas(w, h) {
   return c;
 }
 
+// Draws f at x and, when it crosses a side, again on the other side: the
+// facades repeat around the walls and up the floors without a seam.
+function wrapXY(g, w, h, x, y, ew, eh, f) {
+  for (const ox of [0, -w, w]) {
+    if (x + ox + ew < 0 || x + ox > w) continue;
+    for (const oy of [0, -h, h]) {
+      if (y + oy + eh < 0 || y + oy > h) continue;
+      f(x + ox, y + oy);
+    }
+  }
+}
+// n equal steps across a width: a regular pattern that ends exactly where it
+// starts again
+const evenStep = (W, step) => W / Math.max(1, Math.round(W / step));
+// random widths (min..max) that add up to W exactly
+function splitRow(W, min, max, rnd) {
+  const ws = [];
+  let t = 0;
+  while (t < W) {
+    const w = min + rnd() * (max - min);
+    ws.push(w);
+    t += w;
+  }
+  const k = W / t;
+  return ws.map((w) => w * k);
+}
+
 function noiseFill(g, w, h, base, amp, rnd, count = 4000) {
   g.fillStyle = base;
   g.fillRect(0, 0, w, h);
   for (let i = 0; i < count; i++) {
     const v = Math.round((rnd() - 0.5) * amp);
     g.fillStyle = v > 0 ? `rgba(255,255,255,${v / 255})` : `rgba(0,0,0,${-v / 255})`;
-    g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 3);
+    const x = rnd() * w, y = rnd() * h, dw = 1 + rnd() * 3, dh = 1 + rnd() * 3;
+    wrapXY(g, w, h, x, y, dw, dh, (px, py) => g.fillRect(px, py, dw, dh));
   }
-}
-
-function window_(g, x, y, w, h, { frame = '#f4f1ea', shutters = null, sill = true, bars = true } = {}) {
-  // glass with the sky reflected, darker at the bottom
-  const gr = g.createLinearGradient(x, y, x + w * 0.4, y + h);
-  gr.addColorStop(0, '#9fb4c6');
-  gr.addColorStop(0.45, '#4d6276');
-  gr.addColorStop(1, '#1d2834');
-  g.fillStyle = frame;
-  g.fillRect(x - 5, y - 5, w + 10, h + 10);
-  g.fillStyle = gr;
-  g.fillRect(x, y, w, h);
-  if (bars) {
-    g.fillStyle = frame;
-    g.fillRect(x + w / 2 - 2, y, 4, h);
-    g.fillRect(x, y + h * 0.38, w, 3);
-  }
-  if (sill) {
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.fillRect(x - 8, y + h + 5, w + 16, 4);
-    g.fillStyle = '#e8e4da';
-    g.fillRect(x - 8, y + h + 2, w + 16, 5);
-  }
-  if (shutters) {
-    for (const sx of [x - 5 - w * 0.48, x + w + 5]) {
-      g.fillStyle = shutters;
-      g.fillRect(sx, y - 5, w * 0.48, h + 10);
-      g.fillStyle = 'rgba(0,0,0,0.22)';
-      for (let k = 1; k < 7; k++) g.fillRect(sx, y - 5 + ((h + 10) * k) / 7, w * 0.48, 2);
-    }
-  }
-  // soft shadow under the lintel
-  g.fillStyle = 'rgba(0,0,0,0.18)';
-  g.fillRect(x - 5, y - 5, w + 10, 4);
-}
-
-export function paintFacade(style) {
-  const rnd = mulberry32(77 + STYLES.indexOf(style) * 13);
-  const W = 512, H = 512;
-  const c = canvas(W, H);
-  const g = c.getContext('2d');
-  const pxU = W / U_M[STYLES.indexOf(style)], pxV = H / V_M[STYLES.indexOf(style)];
-  // canvas y = 0 is the TOP of the wall patch (v = 1); floors counted from the bottom
-  const yOf = (m) => H - m * pxV;
-  if (style === 'house') {
-    noiseFill(g, W, H, '#ece6da', 26, rnd);
-    // dirt at the foot of the wall, a plinth
-    const gr = g.createLinearGradient(0, yOf(0.9), 0, H);
-    gr.addColorStop(0, 'rgba(90,80,60,0)');
-    gr.addColorStop(1, 'rgba(90,80,60,0.35)');
-    g.fillStyle = gr;
-    g.fillRect(0, yOf(0.9), W, H);
-    for (let fl = 0; fl < 2; fl++) {
-      for (let b = 0; b < 2; b++) {
-        const cx = (b + 0.5) * 3.2 * pxU;
-        const ww = 1.05 * pxU, wh = 1.35 * pxV;
-        window_(g, cx - ww / 2, yOf(fl * 3 + 0.95 + 1.35), ww, wh, { shutters: fl === 0 && b === 1 ? null : '#7b8f6a' });
-      }
-    }
-    // floor band
-    g.fillStyle = 'rgba(0,0,0,0.06)';
-    g.fillRect(0, yOf(3.05), W, 6);
-  } else if (style === 'chalet') {
-    // ground floor: rendered stone; above: larch planks, darkened by the sun
-    noiseFill(g, W, H, '#ddd6c8', 30, rnd, 2500);
-    const plank = yOf(3);
-    g.fillStyle = '#6b4a2e';
-    g.fillRect(0, 0, W, plank);
-    for (let y = 0; y < plank; y += 0.2 * pxV) {
-      g.fillStyle = `rgba(${rnd() < 0.5 ? '30,18,8' : '120,86,52'},${0.25 + rnd() * 0.3})`;
-      g.fillRect(0, y, W, 2);
-      for (let k = 0; k < 6; k++) {
-        g.fillStyle = 'rgba(40,24,10,0.25)';
-        g.fillRect(rnd() * W, y + 2, 30 + rnd() * 80, 1);
-      }
-    }
-    // balcony with balusters on the first floor
-    const by = yOf(3.9);
-    g.fillStyle = '#4a321e';
-    g.fillRect(0, by, W, 10);
-    g.fillRect(0, yOf(3.0) - 4, W, 8);
-    for (let x = 4; x < W; x += 0.16 * pxU) {
-      g.fillStyle = '#5a3c22';
-      g.fillRect(x, by + 10, 0.08 * pxU, yOf(3.0) - by - 12);
-    }
-    for (let fl = 0; fl < 3; fl++) {
-      for (let b = 0; b < 2; b++) {
-        const cx = (b + 0.5) * 3.2 * pxU;
-        const ww = (fl === 0 ? 1.0 : 0.95) * pxU, wh = 1.25 * pxV;
-        const y = yOf(fl * 3 + 1.0 + 1.25);
-        if (fl === 1 && b === 0) {
-          // french window onto the balcony
-          window_(g, cx - ww / 2, yOf(3.15 + 2.1), ww, 2.1 * pxV, { frame: '#3f2a18', shutters: null, sill: false });
-          continue;
-        }
-        window_(g, cx - ww / 2, y, ww, wh, { frame: fl === 0 ? '#efece4' : '#3f2a18', shutters: fl === 0 ? '#5b3b22' : '#4a2f1b', sill: fl === 0 });
-      }
-    }
-  } else if (style === 'block') {
-    noiseFill(g, W, H, '#e2ddd2', 22, rnd, 3000);
-    for (let fl = 0; fl < 4; fl++) {
-      // balcony slab and railing
-      const sy = yOf(fl * 3);
-      g.fillStyle = 'rgba(0,0,0,0.12)';
-      g.fillRect(0, sy - 2, W, 6);
-      for (let b = 0; b < 2; b++) {
-        const cx = (b + 0.5) * 3.2 * pxU;
-        const ww = 1.5 * pxU, wh = 1.45 * pxV;
-        window_(g, cx - ww / 2, yOf(fl * 3 + 0.9 + 1.45), ww, wh, { frame: '#d9d7d0', shutters: null });
-        if (fl > 0 && b === 0) {
-          g.fillStyle = 'rgba(60,64,70,0.55)';
-          g.fillRect(cx - ww / 2 - 30, yOf(fl * 3 + 1.0), ww + 60, 0.95 * pxV);
-        }
-      }
-    }
-  } else if (style === 'ablock') {
-    noiseFill(g, W, H, '#e9e3d7', 20, rnd, 3000);
-    for (let fl = 0; fl < 4; fl++) {
-      const f0 = fl * 3;
-      // french window onto the balcony, and a window with wooden shutters
-      const cx0 = 1.6 * pxU, cx1 = 4.8 * pxU;
-      window_(g, cx0 - 0.55 * pxU, yOf(f0 + 0.15 + 2.15), 1.1 * pxU, 2.15 * pxV, { frame: '#e4e1da', shutters: '#5b3b22', sill: false });
-      window_(g, cx1 - 0.65 * pxU, yOf(f0 + 0.95 + 1.35), 1.3 * pxU, 1.35 * pxV, { frame: '#e4e1da', shutters: '#5b3b22', sill: false });
-      // the balcony slab casts a shadow on the wall below
-      const sl = yOf(f0 + 0.15);
-      const sh = g.createLinearGradient(0, sl, 0, sl + 0.5 * pxV);
-      sh.addColorStop(0, 'rgba(0,0,0,0.3)');
-      sh.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = sh;
-      g.fillRect(0, sl, W, 0.5 * pxV);
-      // wooden railing: top rail and boards, the full width
-      const top = yOf(f0 + 0.15 + 1.0);
-      for (let x = 0; x < W; x += 0.15 * pxU) {
-        const l = 70 + rnd() * 26;
-        g.fillStyle = `rgb(${l},${l * 0.68},${l * 0.4})`;
-        g.fillRect(x, top, 0.11 * pxU, sl - top);
-        g.fillStyle = 'rgba(20,10,4,0.35)';
-        g.fillRect(x + 0.11 * pxU - 2, top, 2, sl - top);
-      }
-      g.fillStyle = '#4c321c';
-      g.fillRect(0, top - 6, W, 9);
-      g.fillStyle = '#d8d2c6';
-      g.fillRect(0, sl - 2, W, 0.16 * pxV);
-      g.fillStyle = 'rgba(0,0,0,0.25)';
-      g.fillRect(0, sl - 2 + 0.16 * pxV, W, 2);
-    }
-  } else if (style === 'shed') {
-    // metal cladding: vertical ribs
-    noiseFill(g, W, H, '#b9bcbc', 14, rnd, 1500);
-    for (let x = 0; x < W; x += 0.25 * pxU) {
-      g.fillStyle = 'rgba(0,0,0,0.16)';
-      g.fillRect(x, 0, 3, H);
-      g.fillStyle = 'rgba(255,255,255,0.18)';
-      g.fillRect(x + 4, 0, 2, H);
-    }
-    const gr = g.createLinearGradient(0, yOf(1.2), 0, H);
-    gr.addColorStop(0, 'rgba(70,60,40,0)');
-    gr.addColorStop(1, 'rgba(70,60,40,0.4)');
-    g.fillStyle = gr;
-    g.fillRect(0, yOf(1.2), W, H);
-    // a band of high windows
-    for (let b = 0; b < 3; b++) {
-      g.fillStyle = '#3a4652';
-      g.fillRect((b + 0.2) * (W / 3), yOf(4.6), (W / 3) * 0.6, 0.5 * pxV);
-    }
-  } else if (style === 'shop') {
-    // ground floor of a town building: shop windows, a door, the signs
-    noiseFill(g, W, H, '#d9d3c6', 20, rnd, 1500);
-    const signs = ['#7a1f2b', '#1f4e79', '#2f5d3a', '#3a3a3a', '#8a5a1a', '#5b2a6e'];
-    for (let k = 0; k < 3; k++) {
-      const x0 = (k / 3) * W + 10, w = W / 3 - 20;
-      // sign band
-      g.fillStyle = signs[Math.floor(rnd() * signs.length)];
-      g.fillRect(x0, yOf(3.25), w, 0.45 * pxV);
-      g.fillStyle = 'rgba(255,255,255,0.75)';
-      for (let c = 0; c < 6; c++) g.fillRect(x0 + w * 0.18 + c * w * 0.11, yOf(3.12), w * 0.07, 0.2 * pxV);
-      // the window: dark glass with the street reflected
-      const gy = yOf(2.65), gh = 2.3 * pxV;
-      const gr = g.createLinearGradient(x0, gy, x0 + w * 0.6, gy + gh);
-      gr.addColorStop(0, '#8ea3b5');
-      gr.addColorStop(0.35, '#3c4a58');
-      gr.addColorStop(1, '#151b22');
-      g.fillStyle = '#2b2f33';
-      g.fillRect(x0 - 4, gy - 4, w + 8, gh + 8);
-      g.fillStyle = gr;
-      g.fillRect(x0, gy, w, gh);
-      // things on display, lit inside
-      for (let c = 0; c < 7; c++) {
-        g.fillStyle = `rgba(${200 + rnd() * 55},${170 + rnd() * 70},${120 + rnd() * 100},0.35)`;
-        g.fillRect(x0 + rnd() * (w - 30), gy + gh * (0.45 + rnd() * 0.4), 12 + rnd() * 26, 8 + rnd() * 20);
-      }
-      // door on one of them
-      if (k === 1) {
-        g.fillStyle = '#1d2329';
-        g.fillRect(x0 + w * 0.38, gy, w * 0.24, gh);
-        g.fillStyle = '#c9c4b8';
-        g.fillRect(x0 + w * 0.58, gy + gh * 0.5, 4, 12);
-      }
-      g.fillStyle = 'rgba(0,0,0,0.25)';
-      g.fillRect(x0 - 4, gy + gh + 4, w + 8, 5);
-    }
-  } else {
-    // church: stone blocks, tall arched window
-    g.fillStyle = '#cfc6b4';
-    g.fillRect(0, 0, W, H);
-    for (let y = 0; y < H; y += 0.42 * pxV) {
-      let x = (Math.floor(y / (0.42 * pxV)) % 2) * 20 - 20;
-      while (x < W) {
-        const w = (0.6 + rnd() * 0.6) * pxU;
-        const t = Math.round(185 + (rnd() - 0.5) * 40);
-        g.fillStyle = `rgb(${t},${t - 8},${t - 22})`;
-        g.fillRect(x + 1, y + 1, w - 2, 0.42 * pxV - 2);
-        x += w;
-      }
-    }
-    const cx = W / 2, ww = 1.1 * pxU, top = yOf(8.5), bot = yOf(3.5);
-    g.fillStyle = '#e9e2d2';
-    g.beginPath();
-    g.moveTo(cx - ww / 2 - 6, bot + 6);
-    g.lineTo(cx - ww / 2 - 6, top);
-    g.arc(cx, top, ww / 2 + 6, Math.PI, 0);
-    g.lineTo(cx + ww / 2 + 6, bot + 6);
-    g.fill();
-    const gr = g.createLinearGradient(0, top, 0, bot);
-    gr.addColorStop(0, '#3c5a7a');
-    gr.addColorStop(1, '#5e3a52');
-    g.fillStyle = gr;
-    g.beginPath();
-    g.moveTo(cx - ww / 2, bot);
-    g.lineTo(cx - ww / 2, top);
-    g.arc(cx, top, ww / 2, Math.PI, 0);
-    g.lineTo(cx + ww / 2, bot);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
-  t.wrapT = style === 'chalet' || style === 'church' || style === 'shop' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
 }
 
 // Roof: tiles / slates in rows, grey (tinted by the photo colour).
 export function paintRoof() {
   const rnd = mulberry32(5);
-  const W = 256, H = 256;
+  const K = 2, W = 256 * K, H = 256 * K;
   const c = canvas(W, H);
   const g = c.getContext('2d');
   g.fillStyle = '#c8c8c8';
@@ -282,16 +69,16 @@ export function paintRoof() {
   const rows = 16;
   for (let r = 0; r < rows; r++) {
     const y = (r * H) / rows;
-    let x = (r % 2) * 8 - 8;
-    while (x < W) {
-      const w = 12 + rnd() * 6;
+    let x = ((r % 2) * 8 + 3) * K;
+    for (const w of splitRow(W, 12 * K, 18 * K, rnd)) {
       const t = Math.round(190 + (rnd() - 0.5) * 50);
       g.fillStyle = `rgb(${t},${t},${t})`;
-      g.fillRect(x + 1, y + 1, w - 1, H / rows - 1);
+      g.fillRect(x + K, y + K, w - K, H / rows - K);
+      if (x + w > W) g.fillRect(x - W + K, y + K, w - K, H / rows - K);
       x += w;
     }
     g.fillStyle = 'rgba(0,0,0,0.35)';
-    g.fillRect(0, y + H / rows - 3, W, 3);
+    g.fillRect(0, y + H / rows - 3 * K, W, 3 * K);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -300,28 +87,114 @@ export function paintRoof() {
   return t;
 }
 
+// Roofs in photographed tiles (CC0): canal tiles, old mossy tiles, grey
+// tiles, gravel on flat roofs; each roof in its own colour (from the aerial
+// photo or a palette), the photo bringing the tiles, their relief and wear.
+// uv: across the slope in 0.6 m, down the slope in 0.5 m; flat roofs in 4 m.
+const ROOF_TILES = ['clay_roof_tiles_02', 'ceramic_roof_01', 'grey_roof_tiles', 'gravel_floor_02'];
+function makeRoofMaterial() {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const uni = {};
+  ROOF_TILES.forEach((n, i) => {
+    uni['uRT' + i] = { value: photoTex(n) };
+    uni['uRN' + i] = { value: photoTex(n, 'nrm') };
+  });
+  uni.uRM = { value: ROOF_TILES.map(meanColor) };
+  uni.uRS = { value: ROOF_TILES.map((n) => MATS[n].m) };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uni);
+    sh.vertexShader =
+      'varying float vRoofUp;\nvarying vec2 vRUv;\n' +
+      sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvRoofUp = normalize(mat3(modelMatrix) * objectNormal).y;\nvRUv = uv;\n');
+    sh.fragmentShader =
+      ROOF_HEAD +
+      sh.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + ROOF_BODY)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + ROOF_NORMAL);
+  };
+  mat.customProgramCacheKey = () => 'roof-photo';
+  return withCloudShadow(mat, 'r');
+}
+
+const ROOF_HEAD = `
+varying float vRoofUp;
+varying vec2 vRUv;
+uniform sampler2D uRT0, uRT1, uRT2, uRT3, uRN0, uRN1, uRN2, uRN3;
+uniform vec3 uRM[4];
+uniform float uRS[4];
+vec2 rfQ = vec2(0.0), rfGX = vec2(0.0), rfGY = vec2(0.0);
+vec3 rfN = vec3(0.0, 0.0, 1.0);
+// q: texture coordinates; k: d q / d uv (the gradients of uv are taken
+// once, out of the branches)
+vec3 rfSample(sampler2D c, sampler2D n, vec3 mean, vec2 q, vec2 k) {
+  vec2 gx = rfGX * k, gy = rfGY * k;
+  rfQ = q;
+  rfGX = gx;
+  rfGY = gy;
+  vec3 cc = textureGrad(c, q, gx, gy).rgb;
+  rfN = normalize(textureGrad(n, q, gx, gy).xyz * 2.0 - 1.0);
+  vec3 r = cc / mean;
+  float l = dot(cc, vec3(0.3, 0.59, 0.11)) / dot(mean, vec3(0.3, 0.59, 0.11));
+  return mix(vec3(l), r, 0.55);
+}
+`;
+const ROOF_BODY = `{
+  vec3 base = diffuseColor.rgb;
+  float h = fract(dot(base, vec3(17.13, 31.71, 47.3)) * 9.1);
+  vec3 det = vec3(1.0);
+  rfGX = dFdx(vRUv);
+  rfGY = dFdy(vRUv);
+  if (vRoofUp > 0.985) {
+    vec2 k = vec2(4.0 / uRS[3]);
+    det = rfSample(uRT3, uRN3, uRM[3], vRUv * k + h * 7.0, k) * 0.85;
+  } else if (vRoofUp > 0.3) {
+    vec2 m = vec2(vRUv.x * 0.6, -vRUv.y * 0.5) + h * 13.0, k = vec2(0.6, -0.5);
+    bool red = base.r > base.b * 1.6 + 0.02;
+    if (red && h < 0.68) det = rfSample(uRT0, uRN0, uRM[0], m / uRS[0], k / uRS[0]);
+    else if (red) det = rfSample(uRT1, uRN1, uRM[1], m / uRS[1], k / uRS[1]);
+    else det = rfSample(uRT2, uRN2, uRM[2], m / uRS[2], k / uRS[2]);
+  } else {
+    rfGX = rfGY = vec2(0.0);
+  }
+  diffuseColor.rgb = base * det * 0.62;
+}`;
+const ROOF_NORMAL = `{
+  vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+  vec2 st0 = rfGX, st1 = rfGY;
+  vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
+  vec3 T = q1p * st0.x + q0p * st1.x;
+  vec3 B = q1p * st0.y + q0p * st1.y;
+  float dt = max(dot(T, T), dot(B, B));
+  float sc = dt == 0.0 ? 0.0 : faceDirection * inversesqrt(dt);
+  normal = normalize(T * (rfN.x * sc) + B * (rfN.y * sc) + normal * rfN.z);
+}`;
+
 export function makeBuildingMaterials() {
-  const walls = STYLES.map((s) => withCloudShadow(new THREE.MeshLambertMaterial({ map: paintFacade(s), vertexColors: true }), 'w'));
-  const roof = withCloudShadow(new THREE.MeshLambertMaterial({ map: paintRoof(), vertexColors: true }), 'r');
+  const walls = makeFacadeMaterials(withCloudShadow);
+  const roof = makeRoofMaterial();
   return { walls, roof };
 }
 
 export function disposeBuildingMaterials(m) {
   for (const w of m.walls) {
-    w.map.dispose();
+    w.userData.arrays.colour.dispose();
+    w.userData.arrays.info.dispose();
     w.dispose();
   }
-  m.roof.map.dispose();
   m.roof.dispose();
 }
 
 // ------------------------------------------------------------ geometry ---
 class Builder {
-  constructor() {
+  constructor(withB = false) {
     this.p = [];
     this.n = [];
     this.uv = [];
     this.c = [];
+    // walls: per vertex [layout, building's random, eave height above the
+    // lowest ground, wall key (+2 on a gable end)]
+    this.b = withB ? [] : null;
+    this.cur = [0, 0, 99, 0];
   }
   // triangle facing `nrm` (the winding is fixed to face it)
   tri(a, b, c, nrm, ua, ub, uc, col, colB = col, colC = col) {
@@ -339,6 +212,7 @@ class Builder {
       this.c.push(k.r, k.g, k.b);
     }
     this.uv.push(...ua, ...ub, ...uc);
+    if (this.b) for (let k = 0; k < 3; k++) this.b.push(...this.cur);
   }
   // a, b at the bottom, c, d at the top; colTop for c and d (shading)
   quad(a, b, c, d, nrm, ua, ub, uc, ud, col, colTop = col) {
@@ -352,6 +226,7 @@ class Builder {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.b) g.setAttribute('aBld', new THREE.Float32BufferAttribute(this.b, 4));
     g.computeBoundingSphere();
     return g;
   }
@@ -425,19 +300,20 @@ function styleOf(b, ground, rnd) {
 // Returns { group, mask } where mask (Uint8Array S x S, 1 m cells) marks the
 // ground taken by buildings (no trees there).
 export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixels, P, shadows }) {
-  const walls = STYLES.map(() => new Builder());
+  const walls = STYLES.map(() => new Builder(true));
   const roof = new Builder();
   const mask = new Uint8Array(S * S);
   const rnd = mulberry32((Math.floor(x0) * 73856093) ^ (Math.floor(z0) * 19349663));
   const info = {};
   for (const b of list) {
-    const m = b.pts.length / 2;
-    if (m < 3) continue;
-    // outline in tile-local coordinates, counter-clockwise (outward normals)
-    let pts = new Float64Array(b.pts.length);
+    if (b.pts.length < 6) continue;
+    // outline in tile-local coordinates, counter-clockwise (outward normals),
+    // one wall where it only bends by a few centimetres
+    let pts = plainOutline(b.pts, 0.12);
+    const m = pts.length / 2;
     for (let k = 0; k < m; k++) {
-      pts[k * 2] = b.pts[k * 2] - cx;
-      pts[k * 2 + 1] = b.pts[k * 2 + 1] - cz;
+      pts[k * 2] -= cx;
+      pts[k * 2 + 1] -= cz;
     }
     const area = polyArea(pts);
     if (Math.abs(area) < 6) continue;
@@ -468,49 +344,71 @@ export function buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixel
     const style = styleOf(b, gSum / m, rnd);
     const tints = WALL_TINTS[STYLES[style]];
     const wallCol = tmpCol.set(tints[Math.floor(rnd() * tints.length)]).clone();
-    const footCol = wallCol.clone().multiplyScalar(0.58);
     // shops at the foot of town buildings (more often along the road)
     const shops = (style === 2 || style === 6) && eave - gMin > SHOP_H + 3 && (b.use === 'C' || rnd() < (dMin < 25 ? 0.7 : 0.25));
     const shopCol = tmpCol.setRGB(1, 1, 1).clone();
-    // under the eaves, the wall is in the roof's shade
-    const topCol = wallCol.clone().multiplyScalar(0.86);
-    const Um = U_M[style], Vm = V_M[style];
-    // ---- walls
-    let u = rnd() * 3;
+    const Um = U_M[style], Vm = V_M[style], bay = BAY[style];
+    // this building's layout, its random (shutter colour, wear...)
+    const layout = Math.floor(rnd() * VARIANTS[style]);
+    const brnd = rnd();
+    // ---- roof shape (known first: the walls rise up to it, and the gable
+    // ends have fewer windows)
+    const box = orientedBox(pts);
+    const rect = box && Math.abs(area) / box.area > 0.72;
+    let rise = b.roof >= 0 ? b.roof : wallH < 12 ? 1.2 + box.B * 0.5 : 0;
+    if (style === 1) rise = Math.max(rise, box ? box.B * 0.45 : 2);
+    const roofShape = box && rect && rise > 0.6 && box.B < 22 ? twoSlopes(box, eave, Math.min(rise, box.B * 1.2)) : null;
+    // ---- walls: a whole number of window bays on each wall (stretched a
+    // little), so that no window is cut by a corner; a short wall shows the
+    // plain wall between two bays
+    const vAt = (y) => (y - gMin) / Vm;
     for (let k = 0; k < m; k++) {
       const j = (k + 1) % m;
       const ax = pts[k * 2], az = pts[k * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1];
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.05) continue;
       const nrm = [(bz - az) / len, 0, -(bx - ax) / len];
-      const u1 = u + len / Um;
-      // the foot of the wall is darker (dirt, the ground's shade), then the wall
-      const mid = Math.min(eave - 0.3, gMin + 1.6);
-      const vb = (base - gMin) / Vm, vm = (mid - gMin) / Vm, ve = (eave - gMin) / Vm;
+      const nb = Math.round(len / bay);
+      let u, u1;
+      if (nb >= 1) {
+        u = (Math.floor(rnd() * 2) * bay) / Um;
+        u1 = u + (nb * bay) / Um;
+      } else {
+        u = -len / 2 / Um;
+        u1 = len / 2 / Um;
+      }
+      // the top of the wall: the eave, or the slope of the roof above it,
+      // with a point where the wall passes under the ridge
+      const ya = roofShape ? roofShape.at(ax, az) : eave, yb = roofShape ? roofShape.at(bx, bz) : eave;
+      let peak = null;
+      if (roofShape) {
+        const da = roofShape.across(ax, az), db = roofShape.across(bx, bz);
+        if (da * db < 0 && Math.min(Math.abs(da), Math.abs(db)) > 0.05) {
+          const t = da / (da - db);
+          peak = [[ax + (bx - ax) * t, roofShape.ridge, az + (bz - az) * t], [u + (u1 - u) * t, vAt(roofShape.ridge)]];
+        }
+      }
+      const gEnd = roofShape && Math.abs(nrm[0] * box.ux + nrm[2] * box.uz) > 0.9;
+      walls[style].cur = walls[5].cur = [layout, brnd, Math.min(ya, yb) - gMin, rnd() * 0.999 + (gEnd || (!roofShape && len < 4.5) ? 2 : 0)];
+      let y0 = base;
       if (shops) {
         // shops on the ground floor, the flats above
-        const top = gMin + SHOP_H, su = (u * Um) / U_M[5], su1 = su + len / U_M[5];
-        walls[5].quad([ax, base, az], [bx, base, bz], [bx, top, bz], [ax, top, az], nrm, [su, (base - gMin) / SHOP_H], [su1, (base - gMin) / SHOP_H], [su1, 1], [su, 1], shopCol, shopCol);
-        const v0 = SHOP_H / Vm;
-        walls[style].quad([ax, top, az], [bx, top, bz], [bx, eave, bz], [ax, eave, az], nrm, [u, v0], [u1, v0], [u1, ve], [u, ve], wallCol, topCol);
-      } else {
-        walls[style].quad([ax, base, az], [bx, base, bz], [bx, mid, bz], [ax, mid, az], nrm, [u, vb], [u1, vb], [u1, vm], [u, vm], footCol, wallCol);
-        walls[style].quad([ax, mid, az], [bx, mid, bz], [bx, eave, bz], [ax, eave, az], nrm, [u, vm], [u1, vm], [u1, ve], [u, ve], wallCol, topCol);
+        const su = (u * Um) / U_M[5], su1 = (u1 * Um) / U_M[5];
+        y0 = gMin + SHOP_H;
+        walls[5].cur = [Math.floor(brnd * VARIANTS[5]), brnd, 99, walls[style].cur[3]];
+        walls[5].quad([ax, base, az], [bx, base, bz], [bx, y0, bz], [ax, y0, az], nrm, [su, (base - gMin) / SHOP_H], [su1, (base - gMin) / SHOP_H], [su1, 1], [su, 1], shopCol, shopCol);
       }
-      u = u1;
+      const W = walls[style], lo = [ax, y0, az], hi = [bx, yb, bz], uLo = [u, vAt(y0)], uHi = [u1, vAt(yb)];
+      W.tri(lo, [bx, y0, bz], hi, nrm, uLo, [u1, vAt(y0)], uHi, wallCol);
+      if (peak) {
+        W.tri(lo, hi, peak[0], nrm, uLo, uHi, peak[1], wallCol);
+        W.tri(lo, peak[0], [ax, ya, az], nrm, uLo, peak[1], [u, vAt(ya)], wallCol);
+      } else W.tri(lo, hi, [ax, ya, az], nrm, uLo, uHi, [u, vAt(ya)], wallCol);
     }
     // ---- roof colour from the photo (average under the building)
     const rc = roofColour(b, pixels, P, S, x0, z0, style, rnd);
-    // ---- roof shape
-    const box = orientedBox(pts);
-    const rect = box && Math.abs(area) / box.area > 0.72;
-    let rise = b.roof >= 0 ? b.roof : wallH < 12 ? 1.2 + box.B * 0.5 : 0;
-    if (style === 1) rise = Math.max(rise, box ? box.B * 0.45 : 2);
-    if (box && rect && rise > 0.6 && box.B < 22) {
-      gableRoof(roof, walls[style], box, eave, Math.min(rise, box.B * 1.2), style === 1 ? 0.9 : style === 6 ? 0.7 : style === 3 ? 0.25 : 0.45, rc, wallCol, Um, Vm, gMin);
-    } else {
-      flatRoof(roof, pts, eave, rc);
-    }
+    if (roofShape) pitchedRoof(roof, roofShape, pts, style === 1 ? 0.9 : style === 6 ? 0.7 : style === 3 ? 0.25 : 0.45, rc, gMin, style, style !== 4 ? rnd : null);
+    else flatRoof(roof, pts, eave, rc);
     // ---- ground taken (trees stay away)
     markMask(mask, S, b.pts, x0, z0);
   }
@@ -564,32 +462,141 @@ function roofColour(b, pixels, P, S, x0, z0, style, rnd) {
   return out;
 }
 
-function gableRoof(roof, wall, box, eave, rise, over, rc, wallCol, Um, Vm, gMin) {
-  const { cx, cz, ux, uz, A, B } = box;
-  const vx = -uz, vz = ux; // across the ridge
-  const P = (a, b, y) => [cx + ux * a + vx * b, y, cz + uz * a + vz * b];
-  const slope = rise / B;
-  const yEdge = eave - over * slope;
-  const ridge = eave + rise;
-  const Ao = A + over * 0.6;
-  // two slopes
-  for (const side of [-1, 1]) {
-    const nl = Math.hypot(1, slope);
-    const nrm = [(vx * side * slope) / nl, 1 / nl, (vz * side * slope) / nl];
-    const len = Math.hypot(B + over, rise + over * slope);
-    roof.quad(P(-Ao, side * (B + over), yEdge), P(Ao, side * (B + over), yEdge), P(Ao, 0, ridge), P(-Ao, 0, ridge), nrm, [0, len / 0.5], [(2 * Ao) / 0.6, len / 0.5], [(2 * Ao) / 0.6, 0], [0, 0], rc);
-    // fascia under the edge
-    roof.quad(P(-Ao, side * (B + over), yEdge - 0.18), P(Ao, side * (B + over), yEdge - 0.18), P(Ao, side * (B + over), yEdge), P(-Ao, side * (B + over), yEdge), [vx * side, 0, vz * side], [0, 0], [1, 0], [1, 0.1], [0, 0.1], tmpCol.setRGB(0.25, 0.2, 0.16));
+const GUTTER = [new THREE.Color().setRGB(0.55, 0.57, 0.58), new THREE.Color().setRGB(0.3, 0.22, 0.16), new THREE.Color().setRGB(0.78, 0.78, 0.76), new THREE.Color().setRGB(0.5, 0.33, 0.2)];
+const GUTTER_UV = [0.37, 0.975];
+
+// A box along the local axes of a building (P maps a, b, y to the world):
+// a0..a1 along the ridge, b0..b1 across, y0..y1; the faces seen from
+// outside and below (not the top: it is hidden).
+function localBox(bld, P, ax, ay, bx, by, a0, a1, b0, b1, y0, y1, col) {
+  const uv = GUTTER_UV;
+  const f = (p0, p1, p2, p3, n) => bld.quad(p0, p1, p2, p3, n, uv, uv, uv, uv, col);
+  f(P(a0, b0, y0), P(a1, b0, y0), P(a1, b0, y1), P(a0, b0, y1), [-bx, 0, -by]);
+  f(P(a0, b1, y0), P(a1, b1, y0), P(a1, b1, y1), P(a0, b1, y1), [bx, 0, by]);
+  f(P(a0, b0, y0), P(a0, b1, y0), P(a0, b1, y1), P(a0, b0, y1), [-ax, 0, -ay]);
+  f(P(a1, b0, y0), P(a1, b1, y0), P(a1, b1, y1), P(a1, b0, y1), [ax, 0, ay]);
+  f(P(a0, b0, y0), P(a1, b0, y0), P(a1, b1, y0), P(a0, b1, y0), [0, -1, 0]);
+}
+
+// Two slopes on each side of a ridge, the long axis of the box around the
+// building, as a height over the ground: the walls rise up to it and the
+// roof is cut to the outline of the building, so they always meet, whatever
+// the outline (few houses are true rectangles).
+function twoSlopes(box, eave, rise) {
+  const { cx, cz, ux, uz, B } = box, vx = -uz, vz = ux, slope = rise / B, ridge = eave + rise;
+  const across = (x, z) => (x - cx) * vx + (z - cz) * vz;
+  return { ux, uz, vx, vz, slope, ridge, across, along: (x, z) => (x - cx) * ux + (z - cz) * uz, at: (x, z) => ridge - slope * Math.abs(across(x, z)) };
+}
+
+// The outline [x0, z0, x1, z1...] without the points less than `tol` metres
+// off the line between their neighbours.
+function plainOutline(pts, tol) {
+  let q = [];
+  for (let k = 0; k < pts.length; k += 2) q.push([pts[k], pts[k + 1]]);
+  for (let pass = 0; pass < 3 && q.length > 4; pass++) {
+    const m = q.length, keep = [];
+    for (let k = 0; k < m; k++) {
+      const p = keep.length ? keep[keep.length - 1] : q[(k + m - 1) % m], c = q[k], n = q[(k + 1) % m];
+      const dx = n[0] - p[0], dz = n[1] - p[1], l = Math.hypot(dx, dz);
+      const off = l > 0.01 ? Math.abs((c[0] - p[0]) * dz - (c[1] - p[1]) * dx) / l : 0;
+      if (off < tol && m - k + keep.length > 4) continue;
+      keep.push(c);
+    }
+    if (keep.length === m) break;
+    q = keep;
   }
-  // gable ends (wall material)
-  for (const end of [-1, 1]) {
-    const nrm = [ux * end, 0, uz * end];
-    const a = P(end * A, -B, eave), b = P(end * A, B, eave), c = P(end * A, 0, ridge);
-    const v0 = (eave - gMin) / Vm, v1 = (ridge - gMin) / Vm;
-    wall.tri(a, b, c, nrm, [0, v0], [(2 * B) / Um, v0], [B / Um, v1], wallCol);
-    // roof edge seen from below: the overhang
-    roof.quad(P(end * Ao, -(B + over), yEdge), P(end * Ao, 0, ridge), P(end * Ao, 0, ridge - 0.25), P(end * Ao, -(B + over), yEdge - 0.25), nrm, [0, 0], [1, 0], [1, 0.1], [0, 0.1], rc);
-    roof.quad(P(end * Ao, B + over, yEdge), P(end * Ao, 0, ridge), P(end * Ao, 0, ridge - 0.25), P(end * Ao, B + over, yEdge - 0.25), nrm, [0, 0], [1, 0], [1, 0.1], [0, 0.1], rc);
+  return new Float64Array(q.flat());
+}
+
+const SOFFIT = [new THREE.Color(0.52, 0.46, 0.38), new THREE.Color(0.3, 0.19, 0.11)]; // boards under the eaves: painted, or the wood of a chalet
+const ROOF_THICK = 0.2;
+
+function pitchedRoof(roof, shape, pts, over, rc, gMin, style, rnd = null) {
+  const { ux, uz, vx, vz, slope } = shape;
+  // (the roof passes over the small steps of the walls)
+  const qf = plainOutline(pts, 0.3), m = qf.length / 2, q = [];
+  for (let k = 0; k < m; k++) q.push([qf[k * 2], qf[k * 2 + 1]]);
+  // each side moved outwards: the eaves by `over`, the gable ends less
+  const sides = q.map((p, k) => {
+    const n = q[(k + 1) % m], dx = n[0] - p[0], dz = n[1] - p[1], l = Math.hypot(dx, dz) || 1e-6;
+    const nx = dz / l, nz = -dx / l, end = Math.abs(nx * ux + nz * uz) > 0.7;
+    return { p, n, l, nx, nz, tx: dx / l, tz: dz / l, end, o: end ? over * 0.6 : over };
+  });
+  const out = q.map((p, k) => {
+    const e = sides[(k + m - 1) % m], f = sides[k];
+    const det = e.nx * f.nz - e.nz * f.nx;
+    let dx, dz;
+    if (Math.abs(det) < 0.2) {
+      dx = ((e.nx + f.nx) / 2) * f.o;
+      dz = ((e.nz + f.nz) / 2) * f.o;
+    } else {
+      dx = (e.o * f.nz - f.o * e.nz) / det;
+      dz = (f.o * e.nx - e.o * f.nx) / det;
+    }
+    const l = Math.hypot(dx, dz), most = over * 2.2;
+    const k1 = l > most ? most / l : 1;
+    return [p[0] + dx * k1, p[1] + dz * k1];
+  });
+  const d = out.map((p) => shape.across(p[0], p[1]));
+  const nl = Math.hypot(1, slope);
+  const soffit = SOFFIT[style === 1 || style === 6 ? 1 : 0];
+  const gutter = rnd && over > 0.2 ? GUTTER[Math.floor(rnd() * GUTTER.length)] : null;
+  for (const s of [-1, 1]) {
+    // the part of the roof on this side of the ridge
+    const poly = [];
+    for (let k = 0; k < m; k++) {
+      const j = (k + 1) % m, a = d[k] * s, b = d[j] * s;
+      if (a >= 0) poly.push(out[k]);
+      if (a * b < 0) {
+        const t = a / (a - b);
+        poly.push([out[k][0] + (out[j][0] - out[k][0]) * t, out[k][1] + (out[j][1] - out[k][1]) * t]);
+      }
+    }
+    if (poly.length < 3) continue;
+    const nrm = [(vx * s * slope) / nl, 1 / nl, (vz * s * slope) / nl], under = [-nrm[0], -nrm[1], -nrm[2]];
+    const Y = poly.map((p) => shape.at(p[0], p[1]));
+    const uv = poly.map((p) => [shape.along(p[0], p[1]) / 0.6, (Math.abs(shape.across(p[0], p[1])) * nl) / 0.5]);
+    let tris;
+    try {
+      tris = THREE.ShapeUtils.triangulateShape(poly.map((p) => new THREE.Vector2(p[0], p[1])), []);
+    } catch {
+      continue;
+    }
+    for (const [a, b, c] of tris) {
+      const P = (k, h) => [poly[k][0], Y[k] - h, poly[k][1]];
+      roof.tri(P(a, 0), P(b, 0), P(c, 0), nrm, uv[a], uv[b], uv[c], rc);
+      roof.tri(P(a, ROOF_THICK), P(b, ROOF_THICK), P(c, ROOF_THICK), under, GUTTER_UV, GUTTER_UV, GUTTER_UV, soffit);
+    }
+    // the edges of the roof: a board under the eaves with its gutter, the
+    // edge of the tiles on the gables
+    for (let k = 0; k < poly.length; k++) {
+      const j = (k + 1) % poly.length, p = poly[k], n = poly[j];
+      if (Math.abs(shape.across(p[0], p[1])) + Math.abs(shape.across(n[0], n[1])) < 0.02) continue; // the ridge
+      const dx = n[0] - p[0], dz = n[1] - p[1], l = Math.hypot(dx, dz);
+      if (l < 0.05) continue;
+      const nx = dz / l, nz = -dx / l, end = Math.abs(nx * ux + nz * uz) > 0.7;
+      roof.quad([p[0], Y[k] - ROOF_THICK, p[1]], [n[0], Y[j] - ROOF_THICK, n[1]], [n[0], Y[j], n[1]], [p[0], Y[k], p[1]], [nx, 0, nz], [0, 0], [1, 0], [1, 0.1], [0, 0.1], end ? rc : tmpCol.setRGB(0.25, 0.2, 0.16));
+      if (gutter && !end && l > 1 && Math.abs(Y[k] - Y[j]) < 0.5) {
+        const H = (w, y, o, h) => [w[0] + nx * o, y + h, w[1] + nz * o], g = GUTTER_UV;
+        const face = (a, b, c, e, fn) => roof.quad(a, b, c, e, fn, g, g, g, g, gutter);
+        face(H(p, Y[k], 0.13, -0.16), H(n, Y[j], 0.13, -0.16), H(n, Y[j], 0.13, -0.03), H(p, Y[k], 0.13, -0.03), [nx, 0, nz]);
+        face(H(p, Y[k], 0, -0.16), H(n, Y[j], 0, -0.16), H(n, Y[j], 0.13, -0.16), H(p, Y[k], 0.13, -0.16), [0, -1, 0]);
+        face(H(p, Y[k], 0, -0.16), H(p, Y[k], 0.13, -0.16), H(p, Y[k], 0.13, -0.03), H(p, Y[k], 0, -0.03), [-dx / l, 0, -dz / l]);
+        face(H(n, Y[j], 0, -0.16), H(n, Y[j], 0.13, -0.16), H(n, Y[j], 0.13, -0.03), H(n, Y[j], 0, -0.03), [dx / l, 0, dz / l]);
+      }
+    }
+    // a downpipe from the gutter to the ground, down the longest wall
+    if (gutter) {
+      let w = null;
+      for (const e of sides) if (!e.end && (e.nx * vx + e.nz * vz) * s > 0 && (!w || e.l > w.l)) w = e;
+      if (w && w.l > 2) {
+        const P = (a, b, y) => [w.p[0] + w.tx * a + w.nx * b, y, w.p[1] + w.tz * a + w.nz * b];
+        const at = rnd() < 0.5 ? 0.3 : w.l - 0.3, top = P(at, w.o, 0), yE = shape.at(top[0], top[2]);
+        localBox(roof, P, w.tx, w.tz, w.nx, w.nz, at - 0.045, at + 0.045, 0.06, 0.15, gMin - 0.2, yE - 0.32, gutter);
+        // the elbow back to the gutter
+        localBox(roof, P, w.tx, w.tz, w.nx, w.nz, at - 0.04, at + 0.04, 0.06, w.o + 0.06, yE - 0.32, yE - 0.15, gutter);
+      }
+    }
   }
 }
 
