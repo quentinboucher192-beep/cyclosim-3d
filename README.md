@@ -206,15 +206,13 @@ Sous Linux ou macOS, `scripts/build-win.cjs` construit l'installateur Windows sa
 
 ### Publier une mise à jour
 
-Les mises à jour sont distribuées par les *Releases* GitHub du dépôt public `quentinboucher192-beep/cyclosim-3d` (voir `build.publish` dans `package.json`).
+Les mises à jour sont distribuées par les *Releases* GitHub du dépôt public `quentinboucher192-beep/cyclosim-3d` (voir `build.publish` dans `package.json`). La publication est automatique :
 
-1. Augmentez `version` dans `package.json` (par exemple 1.3.1).
-2. Lancez `npm run dist:win`. Le dossier `release/` contient alors trois fichiers :
-   - `CycloSim-3D-Setup-<version>.exe`
-   - `CycloSim-3D-Setup-<version>.exe.blockmap`
-   - `latest.yml`
-3. Sur GitHub, créez une release `v<version>` (non « pre-release »), ajoutez ces trois fichiers et écrivez les nouveautés dans la description. Le logiciel les affiche.
+1. Augmentez `version` dans `package.json` (par exemple 1.4.2) et écrivez les nouveautés dans `RELEASE_NOTES.md`. Le logiciel les affiche.
+2. Envoyez le tout sur `main`. Le workflow `.github/workflows/release.yml` construit l'installateur et crée la release `v<version>` avec ses trois fichiers : l'installateur, son `.blockmap` et `latest.yml`.
 
-Vous pouvez aussi faire l'étape 3 automatiquement : `GH_TOKEN=<jeton GitHub> npm run publish:win`.
+Une version qui a déjà sa release n'est pas refaite. Le déroulement se voit dans l'onglet « Actions » du dépôt.
+
+Sans GitHub Actions : `GH_TOKEN=<jeton GitHub> npm run publish:win`.
 
 Pour héberger les mises à jour ailleurs, déposez les trois fichiers dans un dossier web et lancez l'application avec la variable d'environnement `CYCLOSIM_UPDATE_URL=https://votre-serveur/dossier/`.

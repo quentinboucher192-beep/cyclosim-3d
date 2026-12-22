@@ -1,0 +1,63 @@
+# Chaque version envoyée sur main devient toute seule une release GitHub :
+# l'appli installée la trouve et propose la mise à jour.
+# Rien ne se passe si la version de package.json a déjà sa release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      needed: ${{ steps.v.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if gh release view "v$version" > /dev/null 2>&1; then needed=false; else needed=true; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+          echo "Version $version, release à créer : $needed"
+
+  release:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:win
+      - name: Publier la release
+        shell: bash
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          grep -q "^version: $VERSION\$" latest.yml
+          gh release create "v$VERSION" \
+            "CycloSim-3D-Setup-$VERSION.exe" \
+            "CycloSim-3D-Setup-$VERSION.exe.blockmap" \
+            latest.yml \
+            --title "CycloSim 3D $VERSION" \
+            --notes-file ../RELEASE_NOTES.md \
+            --target "$GITHUB_SHA" \
+            --latest
