@@ -1,1 +1,0 @@
-[{"id": "chb", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 7.58, "span": 0.8}, "shots": {"x": {"cam": "chase"}, "chase": {"cam": "chase"}, "left": {"cam": [4, -1.5, 1.8, 10, -9, 2.6], "rider": false}, "right": {"cam": [4, 1.5, 1.8, 10, 9, 2.6], "rider": false}, "up": {"cam": [-6, 3, 6, 20, 10, 4.5], "rider": false}}}]
