@@ -158,7 +158,7 @@ export class Temporal {
     this.mat = new THREE.ShaderMaterial({
       name: 'picture temporal',
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
-      uniforms: { tMap: v(null), tLast: v(null), tDepth: v(null), tDepth1: v(null), uSize: v2(), uSize1: v2(), uOut: v2(), uJit: v2(), uJit1: v2(), uBack: v(new THREE.Matrix4()), uKeep: v(0), uStill: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)), uForth: v(new THREE.Matrix4()) },
+      uniforms: { tMap: v(null), tLast: v(null), tDepth: v(null), tDepth1: v(null), uSize: v2(), uSize1: v2(), uOut: v2(), uJit: v2(), uJit1: v2(), uBack: v(new THREE.Matrix4()), uKeep: v(0), uStill: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.7)), uSoft: v(new THREE.Vector3(5, 0.7, -0.68)), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)), uForth: v(new THREE.Matrix4()) },
     });
     this.n = 0;
     this.fresh = true;
