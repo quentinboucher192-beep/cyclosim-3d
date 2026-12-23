@@ -1,5 +1,5 @@
 ID='13'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m6'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t10'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=high')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m6' 'light-m6high' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/h1.json' '1280' '720')
+ENVS=()
+CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t10' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/empty.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/farm-sim.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-base2.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-t10.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-t9.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-t151c.mjs' '--' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '13' 'medium' '8' '40' '6250' '1')
