@@ -1026,58 +1026,6 @@ vec3 woodColour(vec3 c, float l, vec4 t, float lit) {
   return c * mix(sky, 0.3 * sky + 0.78 * t.x * (0.45 + 0.92 * t.z), lit) * mix(vec3(0.76, 0.85, 0.88), vec3(1.36, 1.19, 0.84), t.w);
 }
 `;
-// The ground above the trees (its picture is made by scripts/make-alp.py): a piece of
-// slope seen from the front, everything in it runs down the slope or across it. Red and
-// green: the way it faces, along the slope and down it; blue: its height, juniper
-// bushes the lowest, pale blocks the highest. A uniform for every material, as CLIFF.
-const ALP = { value: new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1) };
-ALP.value.needsUpdate = true;
-let alp = null;
-function alpGround() {
-  alp ??= new THREE.TextureLoader().loadAsync('assets/materials/ground/alp.jpg').then((t) => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
-    t.name = 'alp';
-    ALP.value = pack(t, 'normal');
-  }).catch((e) => console.warn('alp', e && e.message));
-  return alp;
-}
-const ALPINE = `uniform sampler2D uAlp;
-uniform float uSea;
-// how much of it there is here (not on a cliff, nor on snow)
-float alpine(vec3 P, vec3 nat, vec3 c, float l, float rock) {
-  if (nat.y < 0.66 || (rock < 0.02 && c.b > 0.92 * c.g)) return 0.0;
-  return smoothstep(1300.0, 1500.0, P.y - uSea) * smoothstep(0.45, 0.36, l);
-}
-// c: the picture of the land there, rock: its share of it, l: how bright it is
-vec3 alpGround(vec3 P, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, float lit) {
-  // seen from the front, whichever way the slope faces: 8 of them, that meet in
-  // broken lines (T: along the slope, D: down it)
-  vec2 w = 2.0 * sin(P.zx * vec2(0.053, 0.047));
-  float k = floor(atan(nat.z, nat.x) * ${(4 / Math.PI).toFixed(6)} + 0.5 + 0.13 * sin(P.x * 0.11 + w.x) * sin(P.z * 0.13 + w.y)), g = k * ${(Math.PI / 4).toFixed(6)};
-  vec2 D = vec2(cos(g), sin(g)), T = vec2(-D.y, D.x);
-  mat3x2 M = mat3x2(T.x, 0.9 * D.x, 0.0, -0.43, T.y, 0.9 * D.y);
-  vec2 p = M * P, px = M * dx, py = M * dy;
-  // (twice, near and wide: so that it is never seen to repeat)
-  const float A = 1.0 / 96.0, B = 1.0 / 437.0;
-  vec3 a = textureGrad(uAlp, p * A + vec2(0.37 * k, 0.0), px * A, py * A).rgb, b = textureGrad(uAlp, p * B + vec2(0.61 * k, 0.0), px * B, py * B).rgb;
-  // Where the photo is half rock, half grass, it is one or the other here: the
-  // rock comes out where the ground stands high (far away: the mean of the two)
-  float bare = smoothstep(0.02, 0.34, rock), far = sqrt(max(dot(dx, dx), dot(dy, dy)));
-  float h = (a.z - 0.5) * 0.8 + (b.z - 0.5) * 1.1, e = clamp(0.07 + 0.05 * far, 0.0, 0.5);
-  float s = max(smoothstep(0.5 - e, 0.5 + e, bare + h), smoothstep(0.86, 0.95, a.z) * 0.9);
-  float dark = max(smoothstep(0.17, 0.08, a.z) * 0.7, smoothstep(0.17, 0.08, b.z)) * (1.0 - 0.5 * bare);
-  const vec3 STONE = vec3(2.05, 1.92, 3.5); // (against grass)
-  vec3 grass = c / mix(vec3(1.0), STONE, bare), stone = grass * STONE;
-  // its relief in the light: the sun, or the sky where it does not come
-  vec2 t = ((a.xy - 0.5) * vec2(1.5, 1.7) + (b.xy - 0.5) * vec2(1.5, 1.9)) * mix(0.55, 1.15, s);
-  vec3 off = vec3(T.x * t.x + D.x * 0.9 * t.y, -0.43 * t.y, T.y * t.x + D.y * 0.9 * t.y);
-  const vec3 SUN = ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
-  float sun = clamp(1.0 + dot(off, SUN) / max(dot(nat, SUN), 0.3), 0.12, 2.1), deep = 0.72 + 0.28 * (a.z + b.z);
-  grass *= mix(vec3(1.0), vec3(0.4, 0.47, 0.42), dark) * (0.75 + 0.5 * a.z);
-  return mix(grass, stone, s) * deep * mix(1.0 + 0.8 * off.y, 0.22 + 0.78 * sun, lit);
-}
-`;
 const LAND = `uniform sampler2D uFar;
 uniform vec2 uFarO;
 uniform vec2 uFarK;
@@ -1120,7 +1068,7 @@ export function farWoods(sh, u) {
 export function landMaterial(u, { tile = false, map = null, C = 0 } = {}) {
   const m = new THREE.MeshBasicMaterial(map ? { map } : {});
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C } } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: CLIFF, uAlp: ALP, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
+    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C } } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: CLIFF, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
     sh.vertexShader = `uniform vec2 uFarO;
 uniform vec2 uFarK;
 uniform vec3 uFarS;
@@ -1151,7 +1099,7 @@ varying vec2 vLand;
 varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
-` + FRONT + ALPINE + sh.fragmentShader.replace('#include <map_fragment>', `
+` + FRONT + sh.fragmentShader.replace('#include <map_fragment>', `
 {
   vec4 land = texture2D(uFar, vLand);
   vec3 c = land.rgb, nat = normalize(vNat);
@@ -1173,10 +1121,7 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
     }
   }` : ''}
   vec3 dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
-  float alp = wood > 0.02 ? 0.0 : alpine(vPos, nat, land.rgb, l, rock);
-  if (alp > 0.0) {
-    c = mix(c, alpGround(vPos, nat, dx, dy, c, rock, l, lit), alp);
-  } else if (wood > 0.02) {
+  if (wood > 0.02) {
     // the forest from the front; from above when we look down on it
     float down = lookDown(V), hid = 0.0;
     vec4 t = down < 1.0 ? frontWood(vPos, dx, dy, V) : vec4(0.0);
@@ -1236,7 +1181,7 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
 }`);
   };
-  m.customProgramCacheKey = () => 'land2' + (tile ? 't' : '') + (map ? 'm' : '');
+  m.customProgramCacheKey = () => 'land1' + (tile ? 't' : '') + (map ? 'm' : '');
   return m;
 }
 
@@ -1289,7 +1234,6 @@ export class FarTerrain {
     this.blank = dot;
     this.uniforms = {
       uFar: { value: dot },
-      uSea: { value: field.sea || 0 },
       uFarO: { value: new THREE.Vector2() },
       uFarK: { value: new THREE.Vector2(k[0][0], k[1][0]) },
       uFarS: { value: new THREE.Vector3(k[0][1] / k[0][0], (k[1][1] - k[0][1]) / (k[1][0] - k[0][0]), (k[2][1] - k[1][1]) / (k[2][0] - k[1][0])) },
@@ -1342,7 +1286,7 @@ export class FarTerrain {
       g = await this._run(gen, all, this._shape(L, cx, cz, drop));
       if (gen !== this._gen || !g) return;
     }
-    await Promise.all([rockWall(), alpGround()]);
+    await rockWall();
     await this._run(gen, all, drawMatter(this.anisotropy));
     if (gen !== this._gen) return;
     // (the first one: something at once)
@@ -1389,7 +1333,6 @@ export class FarTerrain {
     this.mesh.updateMatrix();
     this.mesh.updateMatrixWorld(true);
     this.uniforms.uFarO.value.set(cx, cz);
-    this.uniforms.uSea.value = this.field.sea || 0;
     if (tex) {
       const old = this.uniforms.uFar.value;
       this.uniforms.uFar.value = tex;
