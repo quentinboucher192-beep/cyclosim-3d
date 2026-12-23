@@ -1,5 +1,5 @@
-## CycloSim 3D 1.8.5 — des durées plus régulières dans « Mon plan »
+## CycloSim 3D 1.8.6 — vos séances suivent votre FTP toutes seules
 
-- **En semaine, sur le home trainer** : toutes les séances durent entre 50 et 75 minutes.
-- **Le dimanche** : 2 h à 2 h 30, et 1 h 30 quand il faut récupérer.
-- Les grandes sorties du samedi, qui préparent la longue distance, ne changent pas.
+- Dans « Mon plan », **le résultat de chaque test règle la FTP tout seul**, dès la fin de la sortie : toutes les séances du home trainer changent de puissance aussitôt. Un message donne l’ancienne et la nouvelle valeur.
+- Un résultat très loin de votre FTP (test abandonné, capteur mal réglé) n’est pas appliqué : c’est vous qui décidez.
+- Une FTP changée à la main dans « Profil » est respectée jusqu’au test suivant.

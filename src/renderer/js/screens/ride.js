@@ -1,6 +1,7 @@
 // Ride screen: 3D world + live HUD + workout panel + end-of-ride summary.
 import { api } from '../api.js';
 import { app } from '../ctx.js';
+import { applyTest } from '../workout/planftp.js';
 import { state, riderLook } from '../state.js';
 import { RidePath } from '../route/ridepath.js';
 import { RideSession, rideMeta } from '../ride/session.js';
@@ -710,6 +711,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     kept = true;
     savedDoc = await saveRide(false);
     if (session.rampResult) await offerFtp(session.rampResult);
+    else if (session.workout) await applyTest().catch((e) => console.warn(e));
     api.rides.saveFit && api.rides.saveFit(savedDoc.id, (await import('../io/fit.js')).encodeFit(savedDoc)).catch(() => {});
     showSummary(savedDoc);
   }
