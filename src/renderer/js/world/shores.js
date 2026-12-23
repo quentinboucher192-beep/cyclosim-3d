@@ -269,7 +269,7 @@ function banks(field, x0, z0, x1, z1) {
     const w = S.list[n - 1], lake = w.kind === 'l', y = lake ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null;
     if (y == null) return false;
     // (an island, well inside a lake, stays)
-    if (lake && d > 14 && G > y + 1.5 && field.geo.elevation(x, z) > w.raw + 1.5) return false;
+    if (lake && d > 14 && G > y + 1.5 && field.geo.elevation(x, z) + field.shift(x, z) > y + 1.5) return false;
     bankAt(out, d, G, y, x, z, w);
     out[3] = y;
     // a building keeps the ground it stands on, down to a wall in the water
