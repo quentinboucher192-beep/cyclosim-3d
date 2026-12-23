@@ -1333,7 +1333,7 @@ vRkC = aTone;
   vRkO.w = 9.0;
   if (aSide.w > 0.002 && aSide.w < 0.045) {
     float end = 4.0 - 100.0 * aSide.w; // (m)
-    vRkO.w = 0.55 * (end - 1.3 + 6.0 * smoothstep(3.0, 3.8, end)) + 1.8 * (textureLod(uNz, here.xz / 6.25, 0.0).b - 0.5);
+    vRkO.w = 0.85 * (end - 1.25 + 6.0 * smoothstep(3.0, 3.8, end)) + 1.8 * (textureLod(uNz, here.xz / 6.25, 0.0).b - 0.5);
   }
 }
 vRkO.xyz = normal;
