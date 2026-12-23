@@ -1,8 +1,7 @@
-## CycloSim 3D 1.7.1 — export MP4 bien plus rapide
+## CycloSim 3D 1.7.2 — mode « Aperçu »
 
-- **Nouvelle qualité « Express »** : chaque image du film est dessinée une seule fois, avec le moteur du jeu en qualité moyenne, pendant que la précédente part déjà vers le fichier. C’est de loin le réglage le plus rapide, en temps réel comme en accéléré.
-- **Choisie toute seule pour les films longs** (plus de 1 800 images, soit une minute de vidéo). Un segment ou une courte portion reste en qualité « Excellente ». Votre propre choix est toujours respecté.
-- Les deux autres qualités, « Fine » et « Excellente », redessinent tous les détails du paysage : elles sont faites pour les extraits.
-- Après un premier export, le replay annonce le temps qu’il faudra sur votre ordinateur.
-
-Conseil : branchez l’ordinateur portable sur le secteur pendant un export, il va nettement plus vite que sur batterie.
+- **Nouveau bouton « Aperçu »** sur chaque parcours (et dans sa fiche) : tout le décor 3D est construit, avec ses textures et le cycliste, et vous vous promenez où vous voulez sans rouler. Pas besoin de home trainer, rien n’est enregistré.
+- **Aller n’importe où** : cliquez ou glissez sur le profil d’altitude, cliquez sur la petite carte, ou choisissez une portion dans la liste. Flèches gauche et droite : 100 m (avec Maj : 1 km).
+- **Regarder autour** : glissez la souris dans l’image pour tourner autour du cycliste, molette pour zoomer. En « Vue cycliste », c’est la tête qui tourne.
+- **Avancer tout seul** : touche Espace, de 15 à 200 km/h. À l’arrêt, tout le décor est dessiné en détail ; en mouvement, c’est l’image exacte d’une sortie.
+- Touche H pour cacher les panneaux, Échap pour fermer. Le relief réel et les photos aériennes se téléchargent aussi depuis l’aperçu.
