@@ -1,5 +1,5 @@
 ID='16'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-cars/dbg'
-DIR='/tmp/claude-0/s/259764356174/scratchpad'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m7'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=('LOG=1' 'QUALITY=medium')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-cars/dbg' 'cardbg' '/tmp/claude-0/s/259764356174/scratchpad/night/w-cars/dbg.json')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m7' 'ground-b7d' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/DBG.json' '1280' '720')
