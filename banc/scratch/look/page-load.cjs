@@ -35,6 +35,29 @@ srv.listen(0, async () => {
   const src = gpx.startsWith('demo') ? { demo: +gpx.slice(4) } : { gpx: '/abs' + gpx };
   console.log('data', JSON.stringify(await page.evaluate((s) => window.data(s), { ...src, km: +km, span: +(process.env.SPAN || 60), quality, w: W, h: H })));
   const cdp = await ctx.newCDPSession(page), events = [];
+  if (process.env.RIDE) {
+    const n = +process.env.RIDE, log = await page.evaluate(([at]) => window.make(at), [+(process.env.AT || 0)]);
+    console.log('make', JSON.stringify({ made: log.made, warm: log.warm, stats: log.stats, programs: log.programs }));
+    await page.evaluate(() => window.ride(120)); // (the engine warms up)
+    console.log('ride', JSON.stringify(await page.evaluate((n) => window.ride(n), n)));
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+    await cdp.send('Profiler.start');
+    console.log('profiled', JSON.stringify(await page.evaluate((n) => window.ride(n), n)));
+    const { profile } = await cdp.send('Profiler.stop'), byId = new Map(profile.nodes.map((q) => [q.id, q]));
+    for (const q of profile.nodes) for (const c of q.children || []) byId.get(c).parent = q;
+    const name = (q) => { const c = q.callFrame, f = c.url && c.url.includes('bench.js') ? fileOf(c.lineNumber + 1) : ''; return `${c.functionName || '(anon)'}${f ? ' ' + f + ':' + (c.lineNumber + 1) : ''}`; };
+    const names = new Map(profile.nodes.map((q) => [q.id, name(q)])), self = new Map(), incl = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+    profile.samples.forEach((id, i) => {
+      const dt = (profile.timeDeltas[i + 1] || 0) / 1000, seen = new Set();
+      add(self, names.get(id), dt);
+      for (let q = byId.get(id); q; q = q.parent) { const k = names.get(q.id); if (!seen.has(k)) { seen.add(k); add(incl, k, dt); } }
+    });
+    const top = (m, k) => [...m].filter(([q]) => !/^\((idle|program|root)|readPixels|nap|ride/.test(q)).sort((a, b) => b[1] - a[1]).slice(0, k).map(([q, v]) => `  ${(v / n).toFixed(3)} ms ${q}`).join('\n');
+    console.log('own time per picture\n' + top(self, 60) + '\nwith what they call\n' + top(incl, 70));
+    await browser.close(); srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
+    return;
+  }
   cdp.on('Tracing.dataCollected', (e) => { for (const x of e.value) events.push(x); });
   if (process.env.RATE) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.RATE });
   await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordContinuously', includedCategories: ['toplevel', 'blink.user_timing', 'disabled-by-default-devtools.timeline', 'devtools.timeline', 'v8'] } });
