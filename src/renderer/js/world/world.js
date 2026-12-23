@@ -21,9 +21,9 @@ import { follow } from '../ride/motion.js';
 import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
-import { TwoSpeeds, steady } from './twospeed.js';
+import { TwoSpeeds } from './twospeed.js';
 import { LAND } from './landlight.js';
-import { LandShade } from './landshade.js';
+import { LandShade, shadeMap } from './landshade.js';
 import { OpenSky } from './opensky.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
@@ -112,6 +112,10 @@ export class World {
       sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 400;
       sun.shadow.bias = -0.0005;
       sun.shadow.normalBias = 0.04;
+      // (made here: a third of the memory that three.js takes for it)
+      sc._reversedDepth = this.renderer.capabilities.reversedDepthBuffer;
+      sc.updateProjectionMatrix();
+      sun.shadow.map = shadeMap(this.renderer, q.shadowSize, q.shadowSize);
     }
     // (what a shadow map draws: what the camera sees, and what is only there to
     // cast a shadow on it)
@@ -124,8 +128,9 @@ export class World {
     casts(sun, LAYER_SHADE);
     light(sun); // (the same lights everywhere: the same shaders)
     scene.add(sun, sun.target);
-    // the far cascade: the same sun, a wide shadow box, drawn again only when
-    // the rider has moved on (or new houses and trees were built)
+    // the far cascade: the same sun, a wide shadow box, drawn a little in each
+    // picture when the eye has moved on or new houses and trees were built (see
+    // landshade.js)
     if (q.shadows) {
       installShadowCascades();
       const far = (this.sunFar = new THREE.DirectionalLight(SUN_COLOR, SUN_E));
@@ -135,13 +140,13 @@ export class World {
       const R2 = q.shadowSize >= 4096 ? 300 : 220;
       const fc = far.shadow.camera;
       fc.left = -R2; fc.right = R2; fc.top = R2; fc.bottom = -R2; fc.near = 1; fc.far = 1200;
-      far.shadow.bias = -0.0008;
-      far.shadow.normalBias = 0.25;
+      // (the shadows start at the feet of what gives them)
+      far.shadow.bias = -0.0003;
+      far.shadow.normalBias = 0.12;
       far.shadow.radius = 1.5;
       far.shadow.autoUpdate = false;
-      this._farAt = null;
-      this._farT = 0;
-      sun.shadow.radius = 2;
+      far.position.copy(sunDir).multiplyScalar(600);
+      sun.shadow.radius = 1.6;
       casts(far, LAYER_SHADE_FAR);
       light(far);
       scene.add(far, far.target);
@@ -202,7 +207,7 @@ export class World {
       console.warn('environment map unavailable', e);
     }
 
-    this.landShade = LAND.on ? new LandShade(this) : null;
+    this.landShade = LAND.on || this.sunFar ? new LandShade(this, this.sunFar) : null;
     this.openSky = new OpenSky(this.terrain);
     this.two = this.pipe && this.pipe.temporal ? new TwoSpeeds(this) : null;
     if (this.two) this.two.enter();
@@ -320,11 +325,13 @@ export class World {
     r.rotation.z = this._lean;
     r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power });
 
-    // sun + shadow camera follow the rider
-    this.sun.position.set(p.x + this.sunDir.x * 200, ry + this.sunDir.y * 200, p.z + this.sunDir.z * 200);
-    this.sun.target.position.set(p.x, ry, p.z);
-
     this._updateCamera(span, p, ry, fx, fz);
+    // sun + shadow camera follow the rider, and look where the eye looks
+    {
+      const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
+      this.sun.position.set(x + this.sunDir.x * 200, ry + this.sunDir.y * 200, z + this.sunDir.z * 200);
+      this.sun.target.position.set(x, ry, z);
+    }
     this._snap = false;
 
     if (sync) this.terrain.ensure(p.x, p.z);
@@ -341,18 +348,6 @@ export class World {
     if (this.sunFar) {
       const far = this.sunFar;
       far.intensity = this.sun.intensity;
-      this._farT += dt;
-      if (!this._farAt || Math.hypot(p.x - this._farAt.x, p.z - this._farAt.z) > 40 || (this._farT > 4 && this._farV !== this.terrain.version)) {
-        this._farAt = { x: p.x, z: p.z };
-        this._farT = 0;
-        this._farV = this.terrain.version;
-        far.position.set(p.x + this.sunDir.x * 600, ry + this.sunDir.y * 600, p.z + this.sunDir.z * 600);
-        far.target.position.set(p.x, ry, p.z);
-        steady(far, this.sunDir);
-        far.target.updateMatrixWorld();
-        far.updateMatrixWorld();
-        far.shadow.needsUpdate = true;
-      }
     }
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
@@ -484,16 +479,12 @@ export class World {
     this.openSky.step(camera.position.x, camera.position.z, all);
   }
 
-  // The trees that give a shadow on the maps about to be drawn.
+  // The trees that give a shadow on the map about to be drawn.
   _shades() {
-    const { terrain, sun, sunFar } = this;
+    const { terrain, sun } = this;
     if (!terrain.crowd || !this.q.shadows) return;
-    const near = sun.target.position, R = sun.shadow.camera.right;
-    if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, R, 10);
-    if (sunFar.shadow.needsUpdate) {
-      const at = sunFar.target.position;
-      terrain.crowd.shade(1, at.x, at.y, at.z, sunFar.shadow.camera.right);
-    }
+    const near = sun.target.position;
+    if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, sun.shadow.camera.right, 10);
   }
 
   // Each picture whole, on its own (a film), or the landscape and the rider each

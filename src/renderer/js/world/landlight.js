@@ -41,7 +41,7 @@ float landLit(vec3 p, vec2 j, float n) {
   return e > 0.49 ? 1.0 : mix(landRead(p.xy + j, p.z, uLandAt.y), 1.0, smoothstep(0.42, 0.488, e));
 }
 `;
-const HEAD = 'uniform mediump sampler2DShadow uLandMap;\nuniform vec3 uLandS, uLandO;\nuniform vec2 uLandAt;\n';
+const HEAD = 'uniform highp sampler2DShadow uLandMap;\nuniform vec3 uLandS, uLandO;\nuniform vec2 uLandAt;\n';
 const SUN = `vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.toFixed(5)})`;
 
 // What reads it, by the tag of its material: a plant at its points, the far
