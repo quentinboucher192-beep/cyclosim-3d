@@ -27,17 +27,15 @@ const LAYERS = {
   NEEDLES: { file: 'forest_leaves_04', size: 1.5625, mean: [0.2608, 0.1421, 0.0648], gain: 0.5, ref: 0.05, like: [0.15, 0.3], bump: 0.9 }, // (brown, not orange, in a meadow)
   SOIL: { file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
   GRAVEL: { file: 'rocky_trail', size: 2, mean: [0.307, 0.2316, 0.158], gain: 0.72, ref: 0.24, like: [0.4, 0.3], bump: 1 },
-  SCREE: { file: 'gray_rocks', size: 2.5, mean: [0.219, 0.1982, 0.1664], gain: 1, ref: 0.26, like: [0.5, 0.2], bump: 1.6 },
-  ROCK: { file: 'marble_rock_01', size: 2.5, mean: [0.3332, 0.2944, 0.2524], gain: 0.62, ref: 0.22, like: [0.45, 0.15], bump: 1.6 },
-  CLIFF: { file: 'marble_cliff_06', size: 10, mean: [0.2786, 0.2328, 0.1951], gain: 0.78, ref: 0.22, like: [0.45, 0.15], bump: 1.4 },
-  PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2238, 0.1965, 0.1661], gain: 0.9, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
+  SCREE: { file: 'rocks_ground_09', size: 3.125, mean: [0.2425, 0.2088, 0.1774], gain: 0.95, ref: 0.26, like: [0.6, 0.6], bump: 1.8 },
+  ROCK: { file: 'rock_face_03', size: 2.5, mean: [0.2346, 0.1469, 0.0845], gain: 1, ref: 0.22, like: [0.5, 0.85], bump: 1.8 },
+  CLIFF: { file: 'aerial_rocks_02', size: 50, mean: [0.1764, 0.1249, 0.054], gain: 1.05, ref: 0.22, like: [0.6, 0.7], bump: 1.3 },
+  PEBBLES: { file: 'river_small_rocks', size: 3.125, mean: [0.2011, 0.1593, 0.1132], gain: 0.95, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
   ASPHALT: { file: 'asphalt_02', size: 3.125, mean: [0.1129, 0.1106, 0.099], gain: 0.9, ref: 0.15, like: [0.35, 0.2], bump: 0.7 },
 };
 const NAMES = Object.keys(LAYERS);
 export const layerOf = (n) => NAMES.indexOf(n);
 const layer = layerOf;
-// (how bright the picture of a layer is: linear)
-export const layerLight = (n) => 0.2126 * LAYERS[n].mean[0] + 0.7152 * LAYERS[n].mean[1] + 0.0722 * LAYERS[n].mean[2];
 
 // ----------------------------------------------------------- the pictures ---
 // Two arrays of textures (colour + height, relief), and one of soft noises:
@@ -255,12 +253,10 @@ export function preloadGround(quality) {
   return pictures().ready;
 }
 
-// (the rock of the country, over the layers of rock and of scree: see cliffs.js)
-export const ROCK_TONE = { value: new THREE.Vector3(1, 1, 1) };
 export function groundUniforms(cover = null) {
   const p = pictures();
   for (const t of [p.col, p.nrm]) t.anisotropy = sharp();
-  return { uGC: { value: p.col }, uGN: { value: p.nrm }, uNz: { value: noiseTexture() }, uClumps: { value: clumpTexture() }, uCover: { value: cover || noCover() }, uCapture: CAPTURE, uBlades: BLADES, uRock: ROCK_TONE };
+  return { uGC: { value: p.col }, uGN: { value: p.nrm }, uNz: { value: noiseTexture() }, uClumps: { value: clumpTexture() }, uCover: { value: cover || noCover() }, uCapture: CAPTURE, uBlades: BLADES };
 }
 
 // -------------------------------------------------------------- the cover ---
@@ -514,13 +510,16 @@ void gdPick(int k, float w) {
 vec3 gdTint(int k) {
   vec4 A = GD_A[k], B = GD_B[k];
   vec3 hue = clamp((gdMacro / gdL) * (dot(A.rgb, GD_LUMA) / A.rgb), 0.5, 1.9);
-  return (B.y * pow(clamp(gdL / B.x, 0.3, 2.4), B.z)) * mix(vec3(1.0), hue, B.w) * (k >= ${layer('SCREE')} && k <= ${layer('CLIFF')} ? uRock : vec3(1.0));
+  return (B.y * pow(clamp(gdL / B.x, 0.3, 2.4), B.z)) * mix(vec3(1.0), hue, B.w);
 }
 #ifdef GROUND_NEAR
 vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
-  if (k == ${layer('ROCK')} || k == ${layer('CLIFF')} || (gSteep && k >= ${layer('SCREE')} && k <= ${layer('PEBBLES')})) { T = gTwo ? -gWT : gWT; B = gWB; }
-  else if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
+  if (k == ${layer('ROCK')} || k == ${layer('CLIFF')}) {
+    if (gAxis == 0) { T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
+    if (gAxis == 2) B = vec3(0.0, 1.0, 0.0);
+  }
+  if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
   float s = 1.0 / GD_A[k].w;
   dx = vec2(dot(gPx, T), dot(gPx, B)) * (0.75 * s); // (a little sharper than right)
   dy = vec2(dot(gPy, T), dot(gPy, B)) * (0.75 * s);
@@ -545,7 +544,6 @@ uniform sampler2D uNz;
 uniform sampler2D uCover;
 uniform float uCapture;
 uniform float uBlades;
-uniform vec3 uRock;
 const vec3 GD_LUMA = vec3(0.2126, 0.7152, 0.0722);
 const vec3 GD_SUN = ${V3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
 vec3 reliefN = vec3(0.0);  // the light on the relief: how the normal turns
@@ -559,17 +557,17 @@ vec4 n0 = vec4(0.5), n1 = vec4(0.5), n2 = vec4(0.5); // soft noises
 vec3 gP, gPx, gPy, gdMacro, gSumC = vec3(0.0), gSumN = vec3(0.0), gT0, gB0;
 float gdL, gdFine, gSumH = 0.0, gSum = 0.0, gBest = 0.0, gBestH = 0.5, gS0 = 1.0;
 vec4 gBestU = vec4(0.0);
-bool gTwo = false, gSteep = false;
-vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
+bool gTwo = false;
+int gAxis = 1;
 ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gain, vec2 like, float bump, float w, bool wall) {
   if (w < 0.02) return;
   vec3 hue = clamp((gdMacro / gdL) * (dot(mean, GD_LUMA) / mean), 0.5, 1.9);
   vec3 tint = (gain * pow(clamp(gdL / ref, 0.3, 2.4), like.x)) * mix(vec3(1.0), hue, like.y);
-  if (l > ${layer('SCREE')}.0 - 0.5 && l < ${layer('CLIFF')}.0 + 0.5) tint *= uRock;
 #ifdef GROUND_NEAR
   vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
-  if (wall || (gSteep && l > ${layer('SCREE')}.0 - 0.5 && l < ${layer('PEBBLES')}.0 + 0.5)) { T = gTwo ? -gWT : gWT; B = gWB; }
-  else if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
+  if (wall && gAxis == 0) { T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
+  if (wall && gAxis == 2) { B = vec3(0.0, 1.0, 0.0); }
+  if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
   vec2 dx = vec2(dot(gPx, T), dot(gPx, B)) / size, dy = vec2(dot(gPy, T), dot(gPy, B)) / size;
   vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
   vec4 c = textureGrad(uGC, u, dx, dy);
@@ -657,24 +655,11 @@ export const GROUND_GLSL = `
   float rag = n0.g + (texture2D(uNz, vTileXZ / 0.78125).b - 0.5) * 0.3;
   #endif
   gTwo = n1.b + (rag - 0.5) * 0.5 > 0.5;
-  // (rock: laid along the slope, never stretched: the nearest of twelve ways it
-  // may face and of three slopes, whose repeats meet at the edges of the tiles;
-  // near, a bank narrower than the grid is steeper than its normals say; from
-  // the camera: precise)
-  vec3 lie = normalize((vec4(cross(dFdx(vViewPosition), dFdy(vViewPosition)), 0.0) * viewMatrix).xyz + vec3(0.0, 1e-12, 0.0));
-  if (vViewDist > 70.0 || lie.y > nat.y - 0.08) lie = nat;
-  if (lie.y < 0.95) {
-    vec2 h = lie.xz / max(length(lie.xz), 1e-3);
-    h += (rag - 0.5) * 0.7 * vec2(-h.y, h.x);
-    vec2 q = abs(h);
-    q = max(q.x, q.y) * 0.333 > min(q.x, q.y) ? step(q.yx, q) : 0.6 + 0.2 * step(q.yx, q);
-    h = q * vec2(h.x < 0.0 ? -1.0 : 1.0, h.y < 0.0 ? -1.0 : 1.0);
-    float up = lie.y + (rag - 0.5) * 0.3;
-    gSteep = up < 0.707;
-    vec2 sl = up < 0.316 ? vec2(0.0, 1.0) : up < 0.707 ? vec2(0.6, 0.8) : vec2(0.8, 0.6);
-    gWT = vec3(h.y, 0.0, -h.x);
-    gWB = vec3(h.x * sl.x, -sl.y, h.y * sl.x);
-  }
+  vec3 aw = nat * nat;
+  aw *= aw;
+  aw /= aw.x + aw.y + aw.z;
+  float pick = clamp(rag * 1.6 - 0.3, 0.0, 0.999);
+  gAxis = pick < aw.x ? 0 : pick < aw.x + aw.y ? 1 : 2;
   #else
   gdFine = 0.0;
   #endif
@@ -746,16 +731,8 @@ export const GROUND_GLSL = `
   wGrass *= 1.0 - foot;
   wDry *= 1.0 - foot;
   // rock, where it is too steep for anything else
-  // (grass holds on to 50 degrees; the rock comes through in ribs)
-  float ny = nat.y + (n1.r - 0.5) * 0.34 + (n0.r - 0.5) * 0.12;
-  float wRock = max(1.0 - smoothstep(0.54, 0.66, ny), grey * (1.0 - smoothstep(0.78, 0.92, ny)));
-  // (bare earth does not stay on a steep slope: dry grass, and stones)
-  {
-    float steep = wSoil * (1.0 - smoothstep(0.7, 0.86, nat.y));
-    wSoil -= 0.75 * steep;
-    wDry += 0.55 * steep;
-    wScree += 0.5 * steep * smoothstep(0.4, 0.62, n1.b + (n0.g - 0.5) * 0.4);
-  }
+  float ny = nat.y + (n1.r - 0.5) * 0.12 + (n0.r - 0.5) * 0.08;
+  float wRock = max(1.0 - smoothstep(0.62, 0.78, ny), grey * (1.0 - smoothstep(0.8, 0.93, ny)));
   // the edge of the asphalt: gravel, then soil, then the grass wins (in the
   // towns too, where the grass comes up to the road)
   float grow = 1.0, edge = max(rural, 0.75 * (1.0 - paved));
