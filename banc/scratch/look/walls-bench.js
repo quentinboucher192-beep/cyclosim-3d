@@ -47,13 +47,27 @@ window.build = async ({ houses, quality = 'low', w = 960, h = 504, lat = 45.3, l
   await (window.wallsReady ? window.wallsReady() : new Promise((s) => setTimeout(s, 4500)));
   return { ms: Math.round(ms), programs: r.info.programs.length, tris: (r.render(scene, cam), r.info.render.triangles) };
 };
-window.snap = ({ from, to, fov = 62, fine = 1 }) => {
+// the pictures that the application puts together: each one looks elsewhere in the pixel
+const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) r += (f /= b) * (i % b); return r; };
+window.snap = ({ from, to, fov = 62, n = 8, fine = 0.6 }) => {
   C.fov = fov; C.updateProjectionMatrix();
   C.position.set(...from); C.lookAt(...to); C.updateMatrixWorld();
   SUN.target.position.set(...to); SUN.position.set(...to).addScaledVector(SUN_DIR, 200); SUN.target.updateMatrixWorld();
-  FINE.value.set(fine, Math.log2(fine), 0, 0);
-  const t = performance.now();
-  R.render(S, C);
-  const gl = R.getContext();
-  return { img: R.domElement.toDataURL('image/png'), err: gl.getError(), ms: Math.round(performance.now() - t) };
+  const t = performance.now(), w = R.domElement.width, h = R.domElement.height, gl = R.getContext();
+  const px = new Uint8Array(w * h * 4), sum = new Float32Array(w * h * 3);
+  let err = 0;
+  for (let i = 0; i < n; i++) {
+    FINE.value.set(fine, Math.log2(fine), (i * 5.588238) % 64, 1);
+    C.setViewOffset(w, h, halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, w, h);
+    R.render(S, C);
+    err = err || gl.getError();
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    for (let p = 0, q = 0; p < px.length; p += 4, q += 3) { sum[q] += px[p]; sum[q + 1] += px[p + 1]; sum[q + 2] += px[p + 2]; }
+  }
+  C.clearViewOffset();
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), im = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4, q = ((h - 1 - y) * w + x) * 3; for (let k = 0; k < 3; k++) im.data[o + k] = sum[q + k] / n; im.data[o + 3] = 255; }
+  g.putImageData(im, 0, 0);
+  return { img: c.toDataURL('image/png'), err, ms: Math.round(performance.now() - t) };
 };
