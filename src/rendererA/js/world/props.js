@@ -1,0 +1,294 @@
+// The start and finish arches with their crowd barriers, and the signs of the
+// kilometres: one object for each arch and each sign (every post, bar and text
+// used to be drawn on its own: 25 in each picture), all their colours and texts
+// in a single picture.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ROAD_HALF } from './terrain.js';
+import { walkLevels } from './pavement.js';
+import { ROAD_SURFACE, ROAD_VERGE } from './road.js';
+import { mulberry32 } from './noise.js';
+import { shapeOnceSent } from './sent.js';
+import { atOnce } from './slices.js';
+
+const COLORS = { post: '#20242c', metal: '#b8bdc4', ballast: '#6d6e6a', barrier: '#a9aeb4', stone: '#e4e2d8', cap: '#cf9d1f' };
+const SIGN_SEEN = 1500, LINE_SEEN = 300; // (m) further away they are smaller than a pixel
+
+// ----------------------------------------------------------- the picture ---
+// Rows of cells, each painted in its place, with a margin around it.
+const WIDTH = 1024, PAD = 8;
+class Sheet {
+  constructor() {
+    this.cells = [];
+  }
+
+  // paint(g, w, h): on a cell whose corner is at (0, 0)
+  add(w, h, paint) {
+    const c = { w, h, paint };
+    this.cells.push(c);
+    return c;
+  }
+
+  color(c) {
+    return this.add(16, 16, (g) => {
+      g.fillStyle = c;
+      g.fillRect(-PAD, -PAD, 16 + 2 * PAD, 16 + 2 * PAD);
+    });
+  }
+
+  text(label, { w = WIDTH - 2 * PAD, h = 192, bg, fg = '#ffffff', font = 'bold 110px "Segoe UI", Arial' }) {
+    return this.add(w, h, (g) => {
+      g.fillStyle = bg;
+      g.fillRect(-PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
+      g.fillStyle = fg;
+      g.font = font;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(label, w / 2, h / 2);
+    });
+  }
+
+  *done() {
+    let x = 0, y = 0, row = 0;
+    for (const c of this.cells) {
+      if (x + c.w + 2 * PAD > WIDTH) {
+        x = 0;
+        y += row;
+        row = 0;
+      }
+      c.x = x + PAD;
+      c.y = y + PAD;
+      x += c.w + 2 * PAD;
+      row = Math.max(row, c.h + 2 * PAD);
+    }
+    const can = document.createElement('canvas'), g = can.getContext('2d');
+    can.width = WIDTH;
+    can.height = this.height = y + row;
+    for (const c of this.cells) {
+      yield;
+      g.save();
+      g.translate(c.x, c.y);
+      g.beginPath();
+      g.rect(-PAD, -PAD, c.w + 2 * PAD, c.h + 2 * PAD);
+      g.clip();
+      c.paint(g, c.w, c.h);
+      g.restore();
+    }
+    const t = (this.map = new THREE.CanvasTexture(can));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }
+
+  // The points of `geo` (from the point `a` to the point `b`) show this cell:
+  // all of it, or its middle for a plain colour.
+  put(geo, c, a = 0, b = geo.attributes.position.count) {
+    const U = geo.attributes.uv, plain = c.w === 16;
+    for (let i = a; i < b; i++) {
+      const u = plain ? 0.5 : U.getX(i), v = plain ? 0.5 : U.getY(i);
+      U.setXY(i, (c.x + u * c.w) / WIDTH, 1 - (c.y + (1 - v) * c.h) / this.height);
+    }
+    return geo;
+  }
+}
+
+// A painted line across the road: the start (white) or the finish (chequered).
+function paintLine(g, finish) {
+  g.fillStyle = '#efefe9';
+  g.fillRect(-PAD, -PAD, 512 + 2 * PAD, 64 + 2 * PAD);
+  if (finish) {
+    g.fillStyle = '#16181b';
+    for (let i = 0; i < 32; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) g.fillRect(i * 16, j * 16, 16, 16);
+  }
+  // worn paint
+  const rnd = mulberry32(finish ? 3 : 4);
+  for (let i = 0; i < 1400; i++) {
+    g.fillStyle = `rgba(80,82,85,${0.15 + rnd() * 0.35})`;
+    g.fillRect(rnd() * 512, rnd() * 64, 1 + rnd() * 3, 1 + rnd() * 2);
+  }
+}
+
+// ------------------------------------------------------------ the shapes ---
+// A tube between two points (for the trusses and barriers).
+function tube(a, b, r, sides = 6) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const g = new THREE.CylinderGeometry(r, r, len, sides, 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  return g;
+}
+
+// A square aluminium truss along +y (4 chords, zigzag braces on each face).
+function trussGeometry(len, w = 0.38) {
+  const h = w / 2, parts = [];
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const corners = [[-h, -h], [h, -h], [h, h], [-h, h]];
+  for (const [x, z] of corners) parts.push(tube(V(x, 0, z), V(x, len, z), 0.028, 8));
+  const n = Math.max(1, Math.round(len / w));
+  const st = len / n;
+  for (let f = 0; f < 4; f++) {
+    const [x0, z0] = corners[f], [x1, z1] = corners[(f + 1) % 4];
+    for (let k = 0; k < n; k++) {
+      const flip = k % 2;
+      parts.push(tube(V(flip ? x1 : x0, k * st, flip ? z1 : z0), V(flip ? x0 : x1, (k + 1) * st, flip ? z0 : z1), 0.012, 5));
+    }
+  }
+  const g = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  return g;
+}
+
+// Crowd barrier ("barrière Vauban"), 2.2 m, its feet at y = 0, along +x.
+function barrierGeometry() {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const L = 2.2, H = 1.1, parts = [];
+  parts.push(tube(V(-L / 2, 0.12, 0), V(L / 2, 0.12, 0), 0.02));
+  parts.push(tube(V(-L / 2, H, 0), V(L / 2, H, 0), 0.02));
+  for (const x of [-L / 2, L / 2]) {
+    parts.push(tube(V(x, 0, 0), V(x, H, 0), 0.02));
+    // the flat feet
+    parts.push(tube(V(x, 0.02, -0.32), V(x, 0.02, 0.32), 0.022));
+  }
+  for (let k = 1; k < 14; k++) {
+    const x = -L / 2 + (k * L) / 14;
+    parts.push(tube(V(x, 0.12, 0), V(x, H, 0), 0.009, 4));
+  }
+  const g = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  return g;
+}
+
+/**
+ * Start / finish arches, crowd barriers, km signs.
+ * @param {Function} groundAt (x, z) -> height of the ground (the arches stand on it)
+ */
+export const buildProps = (...a) => atOnce(propsJob(...a));
+// (a job, see slices.js)
+export function* propsJob(scene, path, groundAt = null) {
+  const group = new THREE.Group(), sheet = new Sheet(), arches = [], signs = [];
+  const paint = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, sheet.color(c)]));
+  const ground = (x, z, fallback) => {
+    const h = groundAt ? groundAt(x, z) : NaN;
+    return Number.isFinite(h) ? h : fallback;
+  };
+  // ---- what there is
+  const arch = (s, label, bg, finish) => arches.push({ s, text: sheet.text(label, { bg }), line: sheet.add(512, 64, (g) => paintLine(g, finish)), finish });
+  arch(0.5, path.mode === 'outback' ? 'DÉPART · DEMI-TOUR' : 'DÉPART', '#e8501b', false);
+  if (!path.infinite && path.mode !== 'outback' && !(path.mode === 'loop' && !path.teleports)) {
+    arch(path.cycleLength - 0.5, 'ARRIVÉE', '#1f8f5a', true);
+  } else if (path.mode === 'loop' && path.teleports) {
+    arch(path.cycleLength - 0.5, 'FIN DE BOUCLE', '#1f8f5a', true);
+  }
+  if (path.mode === 'outback') arch(path.legLength - 1, 'DEMI-TOUR', '#2563eb', false);
+  // km signs along the first cycle, on the right-hand side
+  const MOST = 400, step = path.cycleLength / 1000 > MOST ? 5000 : 1000;
+  const count = Math.min(MOST, Math.ceil((path.cycleLength - 50) / step) - 1), k = count > 60 ? 0.5 : 1;
+  for (let s = step; s < path.cycleLength - 50 && signs.length < MOST; s += step) {
+    signs.push({ s, text: sheet.text(`${Math.round(s / 1000)} km`, { w: 238 * k, h: 119 * k, bg: '#f5f5f0', fg: '#1d2430', font: `bold ${Math.round(60 * k)}px "Segoe UI", Arial` }) });
+  }
+
+  // ---- one material for all of it (and one for the lines on the road)
+  yield;
+  const map = yield* sheet.done(), mat = new THREE.MeshLambertMaterial({ map }), lineMat = new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const m4 = new THREE.Matrix4(), seen = [];
+  const add = (parts, material, p, turn, far) => {
+    const g = parts.length > 1 ? mergeGeometries(parts.map((x) => (x.index ? x.toNonIndexed() : x))) : parts[0];
+    g.computeBoundingSphere();
+    shapeOnceSent(g);
+    const m = new THREE.Mesh(g, material);
+    m.position.set(p.x, p.y, p.z);
+    m.rotation.y = turn;
+    m.receiveShadow = true;
+    m.updateMatrix();
+    m.matrixAutoUpdate = false;
+    group.add(m);
+    if (far) seen.push({ m, x: p.x, z: p.z, far });
+    return m;
+  };
+
+  const vauban = barrierGeometry();
+  for (const { s, text, line, finish } of arches) {
+    yield;
+    const p = path.sample(s, {}), turn = Math.atan2(p.tx, p.tz), parts = [];
+    const rx = -p.tz, rz = p.tx, span = ROAD_HALF + ROAD_VERGE + 0.75, top = 6.4;
+    for (const side of [-1, 1]) {
+      yield;
+      // the foot: a ballast block sitting on the ground, whatever its slope
+      const wx = p.x + rx * side * span, wz = p.z + rz * side * span;
+      let hmin = Infinity, hmax = -Infinity;
+      for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0]]) {
+        const h = ground(wx + rx * a + p.tx * b, wz + rz * a + p.tz * b, p.y) - p.y;
+        hmin = Math.min(hmin, h);
+        hmax = Math.max(hmax, h);
+      }
+      const b0 = hmin - 0.25, b1 = Math.max(hmax + 0.45, b0 + 0.6);
+      parts.push(sheet.put(new THREE.BoxGeometry(1.0, b1 - b0, 1.0), paint.ballast).translate(side * span, (b0 + b1) / 2, 0));
+      // the truss, from the block up to the top
+      parts.push(sheet.put(trussGeometry(top - b1), paint.metal).translate(side * span, b1, 0));
+    }
+    // the top truss, lying across the road, and the banner under it
+    yield;
+    parts.push(sheet.put(trussGeometry(span * 2 + 0.38), paint.metal).rotateZ(-Math.PI / 2).translate(-span - 0.19, top + 0.19, 0));
+    const banner = sheet.put(new THREE.BoxGeometry(span * 2 - 0.4, 1.35, 0.08), paint.post, 0, 16);
+    parts.push(sheet.put(banner, text, 16).translate(0, top - 0.75, 0));
+    // crowd barriers on both verges, before and after the arch: each one
+    // stands on two points of the verge, so it climbs and turns with the road
+    const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const home = new THREE.Matrix4().makeRotationY(turn).setPosition(p.x, p.y, p.z).invert();
+    for (let d = -26; d <= 10; d += 2.25) {
+      const sb = s + d;
+      if (sb < 1.2 || sb > path.cycleLength - 1.2) continue;
+      yield;
+      const a = path.sample(sb - 1.1, {}), b = path.sample(sb + 1.1, {});
+      for (const side of [-1, 1]) {
+        const off = (ROAD_HALF + 0.62) * side;
+        const A = new THREE.Vector3(a.x - a.tz * off, a.y - 0.02, a.z + a.tx * off), B = new THREE.Vector3(b.x - b.tz * off, b.y - 0.02, b.z + b.tx * off);
+        X.subVectors(B, A).normalize();
+        Z.crossVectors(X, up).normalize();
+        Y.crossVectors(Z, X);
+        m4.makeBasis(X, Y, Z).setPosition((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2).premultiply(home);
+        parts.push(sheet.put(vauban.clone(), paint.barrier).applyMatrix4(m4));
+      }
+    }
+    yield;
+    add(parts, mat, p, turn, 0).castShadow = true;
+    // the line painted across the road under the arch
+    const flat = sheet.put(new THREE.PlaneGeometry(ROAD_HALF * 2 - 0.3, finish ? 0.5 : 0.3), line).rotateX(-Math.PI / 2 - Math.atan((p.grade || 0) / 100)).translate(0, ROAD_SURFACE + 0.02, 0);
+    add([flat], lineMat, p, turn, LINE_SEEN);
+    for (const g of parts) g.dispose();
+  }
+  vauban.dispose();
+
+  for (const { s, text } of signs) {
+    // (on a pavement: in the middle of it, not in the wall behind)
+    const p = path.sample(s, {}), r = path.route, W = r && walkLevels(r), i = W ? Math.min(r.n - 2, Math.floor(s / r.ds)) : 0, up = W ? Math.min(W.right[i], W.right[i + 1]) : 0;
+    let off = ROAD_HALF + (up > 0.02 ? Math.min(1.6, W.wideRight[i] * 0.58) : 1.6), n = 0;
+    // (nor on the asphalt of another road beside)
+    while (W && W.roads && W.roads.edgeAt(p.x - p.tz * off, p.z + p.tx * off, off - ROAD_HALF) < 0.3 && n++ < 14) off += 0.6;
+    if (n > 14) continue;
+    p.y = n ? ground(p.x - p.tz * off, p.z + p.tx * off, p.y) : p.y + 0.2 * up;
+    // (a milestone: a white stone, its round head painted yellow)
+    const parts = [
+      sheet.put(new THREE.BoxGeometry(0.64, 0.16, 0.42).translate(0, 0.13, 0), paint.ballast),
+      sheet.put(new THREE.BoxGeometry(0.56, 0.66, 0.32).translate(0, 0.54, 0), paint.stone),
+      sheet.put(new THREE.CylinderGeometry(0.28, 0.28, 0.32, 12, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.87, 0), paint.cap),
+      sheet.put(new THREE.PlaneGeometry(0.52, 0.26), text).translate(0, 0.62, 0.165),
+    ];
+    add(parts, mat, { x: p.x - p.tz * off, y: p.y - 0.15, z: p.z + p.tx * off }, Math.atan2(p.tx, p.tz) + Math.PI, SIGN_SEEN).castShadow = true;
+    yield;
+  }
+
+  scene.add(group);
+  return {
+    group,
+    // (x, z): the rider
+    update(x, z) {
+      for (const o of seen) o.m.visible = Math.hypot(o.x - x, o.z - z) < o.far;
+    },
+    dispose() {
+      scene.remove(group);
+      for (const m of group.children) m.geometry.dispose();
+      for (const o of [map, mat, lineMat]) o.dispose();
+    },
+  };
+}
