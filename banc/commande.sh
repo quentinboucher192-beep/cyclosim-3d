@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-houses'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/trial-light'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-houses' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7.2' 'medium' 'houses-finm')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/../night/w-ground/trial-light' 'ground-y3m' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/RR.json' '1280' '720')
