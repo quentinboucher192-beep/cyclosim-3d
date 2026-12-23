@@ -1547,11 +1547,12 @@ const FRAG_BODY = (at, lite) => `
         wave = 2.3 * big * (q9.a - textureGrad(uGC, vec3((su + sn * (0.09 + 0.002 * far)) * per9 + 0.21, ${at('SNOW')}), ux * per9, uy * per9).a);
         s.rgb *= mix(vec3(1.0), q9.rgb / ${f3(SNOW.mean)}, 0.65 * big) * (1.0 + 0.23 * big * (q9.a - 0.5));
       }
-      // the folds of the ground's snow run on over the edge of the rock
+      // the large folds of the ground's snow run on over the edge of the rock (the
+      // small ones are for a field: 3.2 m a pixel leaves them out)
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
       ${SNOW_FOLDS && `if (scree < 0.5 && O.y > 0.52) {
-        folds = snowFolds(vRkP.xz, min(max(length(wx), length(wy)), 0.2 + 0.03 * far), z3.g * 0.7 + z3.r * 0.3);
-        folds = mix(vec4(0.0, 0.0, 0.0, 1.0), folds, smoothstep(0.52, 0.78, O.y) * thick * vec4(1.0, 1.0, 1.0, smoothstep(5.0, 16.0, far)));
+        folds = snowFolds(vRkP.xz, max(3.2, min(max(length(wx), length(wy)), 0.2 + 0.03 * far)), 0.5);
+        folds = mix(vec4(0.0, 0.0, 0.0, 1.0), folds, smoothstep(0.52, 0.78, O.y) * smoothstep(0.7, 1.0, vRkC.a) * thick * vec4(1.0, 1.0, 1.0, smoothstep(5.0, 16.0, far)));
       }`}
       // (round at its border: it bends outward there; blue where it turns away
       // from the sun)
