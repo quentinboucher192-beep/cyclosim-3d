@@ -41,7 +41,7 @@ const ASPHALT = new Set([1, 2, 3, 4, 5, 8]);
 // edge of the asphalt. It stays low for a few metres, the bank rises behind.
 export function bankTop(road) {
   const q = road.d - ROAD_HALF - 0.6;
-  return q < 7 ? (road.own ?? road.y) - 0.3 + 1.7 / (7.1 - Math.max(0, q)) : Infinity;
+  return q < 7 ? road.y - 0.3 + 1.7 / (7.1 - Math.max(0, q)) : Infinity;
 }
 
 // Roundabouts: the BD TOPO ring segments, joined, as circles.
