@@ -1382,12 +1382,13 @@ const FRAG_BODY = (at, lite) => `
   float near = 1.0 - smoothstep(9.0, 26.0, far);
   // from very near the same picture again, smaller: the picture of the whole is
   // soft there. Its cracks are thin (moved a little here and there: it comes back)
-  float close = bare * (1.0 - smoothstep(6.5, 13.0, far)), dark = pic.b;
+  // (granite is fine enough as it is; with large pictures, only from nearer)
+  float reach = 3500.0 / float(textureSize(uGC, 0).x), close = bare * uRkBeds * (1.0 - smoothstep(reach, 2.0 * reach, far)), dark = pic.b;
   vec4 fine = vec4(1.0, 1.0, 1.0, 0.5);
-  vec2 of = mix(vec2(2.7), uRkFine, uRkBeds), qf = q * of + 0.08 * sin(at.yx * vec2(1.9, 1.3) + z2.rb * 20.0) + 0.37;
+  vec2 of = uRkFine, qf = q * of + 0.08 * sin(at.yx * vec2(1.9, 1.3) + z2.rb * 20.0) + 0.37;
   if (close > 0.02) {
     fine = textureGrad(uGC, vec3(qf, layer), gx * of * 0.8, gy * of * 0.8);
-    fine.r = clamp(dot(fine.rgb, vec3(0.2126, 0.7152, 0.0722)) / (uRkBeds > 0.5 ? ${layerLight('CLIFF').toFixed(4)} : ${layerLight('ROCK').toFixed(4)}), 0.35, 1.7);
+    fine.r = clamp(dot(fine.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('CLIFF').toFixed(4)}, 0.35, 1.7);
     dark = clamp(dark + close * (fine.a - 0.5) * (1.0 - dark), 0.03, 1.0);
   }
   // (the scan was taken in a hard light: its white and its black are softened)
