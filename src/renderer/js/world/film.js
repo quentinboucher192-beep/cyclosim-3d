@@ -17,6 +17,7 @@ import { reversed } from './temporal.js';
 import { steady } from './twospeed.js';
 import { preloadTrees } from './trees3d.js';
 import { preloadGround } from './ground.js';
+import { preloadRider } from './rider.js';
 import { forgetPhotos, photosThere } from './photomats.js';
 
 const EDGE = 8; // (pixels of the landscape drawn around the picture)
@@ -162,6 +163,7 @@ export class Film {
       nv12: mat(NV12, { tSum: sum, tOver: over, uSharp: v(0.2), uSize: v([w, h]) }),
       look: mat(LOOK, { tSum: sum, tOver: over }),
     };
+    for (const k in this.mats) this.mats[k].name = 'film ' + k;
     Object.assign(this.mats.add, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     this.set(draws);
   }
@@ -192,9 +194,13 @@ export class Film {
   async go(state, { dt, ride = dt, jump = false, time = null }) {
     const W = this.world;
     if (time !== null) W.time = time - Math.min(dt, 0.25);
-    W.setState(state.s, state.speed, state.cadence, state.power);
+    W.setState(state.s, state.speed, state.cadence, state.power, state.hr);
     if (jump) W.snap();
     W.update(dt, { sync: true, ride });
+    if (W.ghosts && state.ghosts) {
+      if (state.opacity != null) W.ghosts.opacity = state.opacity;
+      W.ghosts.move(state.ghosts, dt);
+    }
     await W.terrain.whenDraped();
     if (W.packer) W.packer.update(4); // (the photographs that came, compressed)
   }
@@ -233,6 +239,7 @@ export class Film {
       FINE.value.set(1, 0, 0, 0);
       r.autoClear = false;
       pipe._passes(camera, sunDir, i ? 0 : dt, 0);
+      if (W.ghosts) W.ghosts.over(camera, !i);
       add.uniforms.uAt.value.set(EDGE + m.dx, EDGE + m.dy);
       add.blending = i ? THREE.CustomBlending : THREE.NoBlending;
       pipe._pass(add, this.sum);
@@ -346,10 +353,11 @@ export const LANDS = {
 
 // Its world, ready for the first picture. land: one of LANDS; quality: of the
 // game; first: state of the rider; quick: one drawing for each picture (or as
-// few as it takes); say(k, what), stopped(): as for World.prepare().
-export async function openFilm(box, path, { land, quality, first, w, h, quick, say, stopped, ...opts }) {
+// few as it takes); ghosts: what those of other passages wear (see ghosts.js);
+// say(k, what), stopped(): as for World.prepare().
+export async function openFilm(box, path, { land, quality, first, w, h, quick, ghosts, say, stopped, ...opts }) {
   const what = LANDS[land](quality);
-  await Promise.all([preloadTrees(), preloadGround(what.quality, path.route)]);
+  await Promise.all([preloadTrees(), preloadGround(what.quality, path.route), preloadRider(what.quality)]);
   forgetPhotos(); // (those of the game)
   const all = { ...opts, ...what, temporal: false, wait: true }, made = World.make ? 0.08 : 0;
   const world = made ? await World.make(box, path, all, (k) => say(made * k, 'Construction du décor'), stopped) : new World(box, path, all);
@@ -362,7 +370,7 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, s
       near.all = { triangles: near.triangles * 1.9, shade: Math.round(near.shade * 1.9), r: [near.r[0] * 1.6, near.r[1], near.r[2] * 1.6] };
       near.thin(1);
     }
-    world.setState(first.s, first.speed, first.cadence, first.power);
+    world.setState(first.s, first.speed, first.cadence, first.power, first.hr);
     await world.prepare((k, what) => say(made + (0.88 - made) * k, what), stopped);
     const lost = () => !world.renderer || world.lost || world.renderer.getContext().isContextLost();
     // all of the landscape, up to where it ends, a slice at a time
@@ -370,10 +378,11 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, s
     for (let k = 0; k < 1 && !stopped() && !lost() && performance.now() < end; ) {
       world.terrain.update(p.x, p.z, 20);
       k = world.terrain.share(p.x, p.z, R);
-      say(0.88 + 0.08 * k, `Construction du décor ${Math.round(k * 100)} %`);
+      say(0.88 + 0.08 * k, `Construction du décor au loin ${Math.round(k * 100)} %`);
       await new Promise((r) => setTimeout(r, 0));
     }
     await photosThere(stopped);
+    if (ghosts && ghosts.length && !stopped()) await world.setGhosts(ghosts);
     if (lost()) throw new Error('graphics card lost');
     const film = world.pipe ? new Film(world, { w, h, draws: 2 }) : new Plain(world, { w, h });
     if (world.pipe && !stopped()) {
