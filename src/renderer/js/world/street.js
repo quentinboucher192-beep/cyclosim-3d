@@ -262,20 +262,18 @@ const hash = (x, z, k = 0) => {
 
 // The point of the route nearest to a place: { d, i, side (1: right) }
 function nearRoute(field, x, z, R, out) {
-  const r = field.route, C = field.cell, m = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C);
+  const r = field.route, C = field.cell, m = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C), list = field.around(cx, cz, m), X = r.x, Z = r.z;
   let best = R * R;
   out.i = -1;
-  for (let b = -m; b <= m; b++) for (let a = -m; a <= m; a++) {
-    const list = field.idx.get(field.key(cx + a, cz + b));
-    if (!list) continue;
-    for (const i of list) {
-      const ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az, wx = x - ax, wz = z - az;
-      const t = clamp((wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9), 0, 1), px = wx - vx * t, pz = wz - vz * t, d = px * px + pz * pz;
-      if (d < best) {
-        best = d;
-        out.i = i;
-        out.side = vx * wz - vz * wx > 0 ? 1 : -1;
-      }
+  for (let k = 0; k < list.length; k++) {
+    const i = list[k], ax = X[i], az = Z[i], vx = X[i + 1] - ax, vz = Z[i + 1] - az, wx = x - ax, wz = z - az;
+    let t = (wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const px = wx - vx * t, pz = wz - vz * t, d = px * px + pz * pz;
+    if (d < best) {
+      best = d;
+      out.i = i;
+      out.side = vx * wz - vz * wx > 0 ? 1 : -1;
     }
   }
   out.d = Math.sqrt(best);
@@ -1309,6 +1307,7 @@ export function* streetBuild(plan, field, t, S) {
       const s = (k + 0.5) * step, i = Math.floor(s / r.ds);
       if (r.x[i] < t.x0 - 30 || r.z[i] < t.z0 - 30 || r.x[i] > t.x0 + S + 30 || r.z[i] > t.z0 + S + 30) continue;
       f(s + (hash(k, seed, 1) - 0.5) * step * 0.25, hash(k, seed, 2), hash(k, seed, 3), k);
+      yield;
     }
     yield;
   };
