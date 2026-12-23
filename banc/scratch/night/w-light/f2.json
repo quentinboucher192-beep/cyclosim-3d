@@ -1,0 +1,12 @@
+[
+ {"id":"herbe","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":7.2,"span":1.0},
+  "shots":{"x":{"cam":"chase"},"moyen":{"cam":[6,-13,1.7,11,-32,1.4,1],"rider":false},"loin":{"cam":[-30,2,2.0,11,-33,1.5,1],"rider":false}}},
+ {"id":"g40","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":4.0,"span":1.0},
+  "shots":{"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}},
+ {"id":"g72","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":7.35,"span":1.0},
+  "shots":{"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}},
+ {"id":"c50","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":5.0,"span":1.0},
+  "shots":{"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}},
+ {"id":"a50","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx","km":5.0,"span":1.0},
+  "shots":{"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}}
+]

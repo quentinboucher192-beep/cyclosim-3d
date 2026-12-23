@@ -30,7 +30,7 @@ function lost() {
   // (the light of the sky, from its share of the light in the sun)
   const k = shadeLeft(1, new THREE.Color()), sky = [k.r / (1 - k.r) * SUN_COLOR.r, k.g / (1 - k.g) * SUN_COLOR.g, k.b / (1 - k.b) * SUN_COLOR.b].map((x) => x * SUN_DIR.y);
   const less = (c) => c.map((x, i) => 1 - Math.min(1, x / sky[i]));
-  return (LOST = [less([0.47, 0.44, 0.42]), less([0.4, 0.47, 0.3])]);
+  return (LOST = [less([0.55, 0.52, 0.5]), less([0.56, 0.68, 0.42])]);
 }
 
 const vec = (c) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
@@ -67,7 +67,6 @@ export class OpenSky {
     OPEN.value = t;
   }
 
-  // (true: there is more to do)
   step(x, z, all = false) {
     const { terrain } = this;
     if (this.seen !== terrain.version) {
@@ -77,7 +76,7 @@ export class OpenSky {
     for (;;) {
       if (!this.job) {
         const t = this._next(x, z);
-        if (!t) return false;
+        if (!t) return;
         this.job = this._tile(t);
       }
       const end = performance.now() + 0.7;
@@ -89,7 +88,7 @@ export class OpenSky {
         console.warn('open sky', e);
         this.job = null;
       }
-      if (!all) return true;
+      if (!all) return;
     }
   }
 
