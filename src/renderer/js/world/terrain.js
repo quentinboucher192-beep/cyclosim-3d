@@ -22,7 +22,6 @@ import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
-import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
@@ -62,7 +61,6 @@ export class TerrainField {
     yield* this._buildIndex();
     if (this.geo) yield* this.geo.readyWater();
     yield* this._buildCoarse();
-    if (!this.geo) yield* (this.hill = new Hillside(this)).build();
   }
 
   *_buildIndex() {
@@ -310,10 +308,10 @@ export class TerrainField {
     const hills = (n.fbm(x / 430, z / 430, 4) * this.hillAmp + n.fbm(x / 1600 + 31.7, z / 1600 - 12.1, 3) * this.hillAmp * 2.4) * smoothstep(10, 150, d);
     const m = this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38;
     const mount = Math.max(m, -0.12) * this.mountAmp * smoothstep(400, 3500, dc);
-    let h = base + hills + mount + (this.hill ? this.hill.at(x, z) : 0);
+    let h = base + hills + mount;
     if (road) {
       const ry = road.y - 0.3 + 0.2 * smoothstep(ROAD_HALF + 0.6, ROAD_HALF + 3.5, road.d), nat = h;
-      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + (this.hill ? 13 : 26), road.d));
+      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + 26, road.d));
       if (this.cuts) h = this.cuts.level(x, z, h, nat, road);
     }
     if (info) info.d = d;

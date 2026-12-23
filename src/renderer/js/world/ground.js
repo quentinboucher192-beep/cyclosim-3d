@@ -34,8 +34,8 @@ const LAYERS = {
   SOIL: { file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
   GRAVEL: { file: 'rocky_trail', size: 2, mean: [0.307, 0.2316, 0.158], gain: 0.72, ref: 0.24, like: [0.4, 0.3], bump: 1 },
   SCREE: { file: 'gray_rocks', size: 2.5, mean: [0.219, 0.1982, 0.1664], gain: 1, ref: 0.26, like: [0.5, 0.2], bump: 1.6 },
-  ROCK: { file: 'rock_boulder_dry', size: 2.5, mean: [0.304, 0.2764, 0.2463], gain: 0.66, ref: 0.22, like: [0.45, 0.15], bump: 1.6 },
-  CLIFF: { file: 'cliff_side', size: 10, mean: [0.2678, 0.2351, 0.2049], gain: 0.78, ref: 0.22, like: [0.45, 0.15], bump: 1.4 },
+  ROCK: { file: 'marble_rock_01', size: 2.5, mean: [0.3332, 0.2944, 0.2524], gain: 0.62, ref: 0.22, like: [0.45, 0.15], bump: 1.6 },
+  CLIFF: { file: 'marble_cliff_06', size: 10, mean: [0.2786, 0.2328, 0.1951], gain: 0.78, ref: 0.22, like: [0.45, 0.15], bump: 1.4 },
   PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2238, 0.1965, 0.1661], gain: 0.9, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
   ASPHALT: { file: 'asphalt_04', size: 3.125, mean: [0.2396, 0.2223, 0.2112], gain: 0.44, ref: 0.15, like: [0.35, 0.2], bump: 0.7 }, // (no cracks: they would be drawn again and again)
   // (these only where a route has some, see needed())
