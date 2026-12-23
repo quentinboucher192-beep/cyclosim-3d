@@ -1,0 +1,21 @@
+alpe {"loadMs":8,"trees":true,"ms":3697,"stats":{"tiles":48,"calls":61,"tris":495537},"walks":""}
+   x 7685 ms  {"tiles":48,"calls":11,"tris":155265}
+   chase 3997 ms  {"tiles":48,"calls":41,"tris":271416}
+   left 3833 ms  {"tiles":48,"calls":52,"tris":352729}
+   right 3547 ms  {"tiles":48,"calls":53,"tris":372082}
+mt {"tiles":479,"failed":0,"geo":true,"loadMs":109125,"trees":true,"ms":126707,"stats":{"tiles":48,"calls":139,"tris":1457695},"walks":""}
+   x 21569 ms  {"tiles":48,"calls":24,"tris":535653}
+   chase 6279 ms  {"tiles":48,"calls":95,"tris":671751}
+   left 14986 ms  {"tiles":48,"calls":115,"tris":1176361}
+   right 9158 ms  {"tiles":48,"calls":119,"tris":1167377}
+chx {"tiles":736,"failed":0,"geo":true,"loadMs":170540,"trees":true,"ms":183108,"stats":{"tiles":41,"calls":152,"tris":868261},"walks":"l0.613-0.703 l0.723-0.743 l3.568-3.593 l3.608-3.633 l3.653-3.843 l3.868-3.888 l4.073-4.098 l4.118-4.158 l4.288-4.333 l4.343-4.368 l4.718-4.743 l4.763-4.798 l5.178-5.243 r0.513-0.528 r0.538-0.558 r0.568-0.613 r0.623-0.673 r0.693-0.718 r0.898-0.933 r0.958-0.993 r1.033-1.073 r1.133-1.218 r1.488-1.503 r1.528-1.553 r1.583-1.643 r3.533-3.683 r3.763-3.803 r3.848-3.913 r5.293-5.313 r5.333-5.463"}
+   x 18963 ms  {"tiles":41,"calls":72,"tris":439826}
+   chase 5796 ms  {"tiles":41,"calls":64,"tris":401690}
+   left 12227 ms  {"tiles":41,"calls":121,"tris":757868}
+   right 9532 ms  {"tiles":41,"calls":152,"tris":721322}
+col {"loadMs":12,"trees":true,"ms":3136,"stats":{"tiles":41,"calls":61,"tris":451544},"walks":""}
+   x 5126 ms  {"tiles":41,"calls":9,"tris":148215}
+   chase 3059 ms  {"tiles":41,"calls":45,"tris":259788}
+   left 2880 ms  {"tiles":41,"calls":52,"tris":320061}
+   right 3234 ms  {"tiles":41,"calls":49,"tris":318755}
+END
