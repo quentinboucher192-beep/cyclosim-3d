@@ -1,0 +1,16 @@
+[
+ {
+  "id": "nei",
+  "at": { "classic": "galibier", "km": 16.4, "span": 1.4, "relief": false },
+  "shots": {
+   "x": { "cam": "chase" },
+   "neige": { "cam": [6, -1, 1.7, 22, -7.5, 2.5], "rider": false },
+   "neige5": { "cam": [4, 1.5, 1.8, 34, -7, 3.5], "rider": false }
+  }
+ },
+ {
+  "id": "alf",
+  "at": { "classic": "alpe", "km": 1.4, "span": 1.4, "relief": false },
+  "shots": { "chase": { "cam": "chase" }, "eboulis": { "cam": [0, 2.6, 1.6, 5.5, 7.4, 0.7], "rider": false } }
+ }
+]
