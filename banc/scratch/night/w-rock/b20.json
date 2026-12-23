@@ -1,7 +1,0 @@
-[
- {"id": "cal", "at": {"demo": 0, "km": 4.9, "span": 2}, "shots": {"x": {"cam": "chase"}, "calcaire": {"cam": [1, 3.2, 1.6, 3, 8, 1.7]}, "eboulis": {"cam": [2, 2.2, 1.6, 7, 7.5, 0.4]}, "bord": {"cam": [2, 1.5, 1.7, 9, 8.5, 4.6]}, "accotement": {"cam": [0, 1.4, 1.55, 3.2, 4.3, 0.0]}}},
- {"id": "gra", "at": {"classic": "alpe", "km": 1.4, "span": 1.4, "relief": false}, "shots": {"x": {"cam": "chase"}, "tranchee": {"cam": "chase"}, "granite": {"cam": [1, 3.2, 1.6, 3, 8, 1.8]}}},
- {"id": "sch", "at": {"classic": "galibier", "km": 7.16, "span": 1.6, "relief": false}, "shots": {"x": {"cam": "chase"}, "schiste": {"cam": [1, -3.2, 1.6, 3, -8, 1.8]}}},
- {"id": "mur", "at": {"demo": 0, "km": 5.73, "span": 20}, "shots": {"x": {"cam": "chase"}, "mur": {"cam": [-3, -1.8, 1.6, 4, -6.5, 0.8]}}},
- {"id": "nei", "at": {"classic": "galibier", "km": 16.4, "span": 1.4, "relief": false}, "shots": {"x": {"cam": "chase"}, "neige": {"cam": [-3, 0, 1.7, 20, -7, 3]}}}
-]
