@@ -12,7 +12,7 @@ import { TileNoise } from './noise.js';
 import { walkLevels } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
 import { ROAD_HALF } from './terrain.js';
-import { footAt, uneven, PLANTS } from './footing.js';
+import { footAt, uneven, PLANTS, HARD } from './footing.js';
 import { streetAt } from './shops.js';
 
 // ------------------------------------------------------------- the picture ---
@@ -1404,12 +1404,27 @@ export function* streetBuild(plan, field, t, S) {
       if (near.i < 0) continue;
       const way = [r.x[near.i + 1] - r.x[near.i], r.z[near.i + 1] - r.z[near.i]];
       if (nearRoute(field, mx - nx * 2, mz - nz * 2, 70, near).d > m0 + 1.3) continue;
+      const alone = kind >= HARD;
       let row = [];
       const done = () => {
         tufts(row, kind, id, way);
         row = [];
       };
-      for (let q = 0, step = 0.6; q <= L; q += step) {
+      if (alone) for (let q = 0.12 + 0.3 * hash(id, 81), k = 0; q < L - 0.3; k++) {
+        const w = 0.24 + 0.34 * hash(id, k, 83), two = [q, q + w].map((s) => ({ x: P[a] + dx * s, z: P[a + 1] + dz * s, dx, dz, nx, nz, s }));
+        if (two.every((p) => mine(p.x, p.z) && !(h.gaps || []).some((g) => Math.hypot(g[0] - p.x, g[1] - p.z) < g[2] + 0.35))) {
+          for (const p of two) {
+            const low = ground(p.x - nx * 0.1, p.z - nz * 0.1);
+            p.y = Math.max(low, info.d < 13 ? streetAt(field, p.x - nx * 0.3, p.z - nz * 0.3, info2) : -1e9);
+            p.paved = p.y > low + 0.05;
+          }
+          if (info.d > ROAD_HALF + 0.5) tufts(two, kind, id + k * 7, way);
+        }
+        // (the last one near the other corner)
+        const next = q + 2 + 4 * hash(id, k, 87);
+        q = next > L - 0.3 && q < L - 1.4 ? L - 0.31 - 0.3 * hash(id, k, 89) : next;
+      }
+      for (let q = 0, step = 0.6; !alone && q <= L; q += step) {
         const x = P[a] + dx * q, z = P[a + 1] + dz * q;
         if (0.5 + 0.5 * uneven(q * 1.3, id + 5) > share + 0.02 || !mine(x, z) || (h.gaps || []).some((g) => Math.hypot(g[0] - x, g[1] - z) < g[2] + 0.35)) {
           done();
