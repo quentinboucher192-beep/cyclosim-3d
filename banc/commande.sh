@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/rooms/mproj'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FRAMES=8' 'LOG=1' 'ONLY=town:vitrine-eclairee-close+vitrine-contre-jour-grazing+store-banne-grazing+balcon-beton-grazing+balcon-fer-forge-grazing+vitrine-eclairee-far,flats:vitre-de-fenetre-close+vitre-de-fenetre-far,alps:garde-corps-vitre-grazing+garde-corps-vitre-far,vil:interieur-maison-far+jardiniere-fleurie-close+jardiniere-fleurie-grazing+jardiniere-fleurie-far' 'QUALITY=low')
-CMD=('node' 'rooms-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/mproj' 'rooms-mg3-low' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/bench/board.json' '1280' '672')
+ENVS=('LOG=1')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7' '8.2' '0.2' 'low' 'rooms-fchl')
