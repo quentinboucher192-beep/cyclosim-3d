@@ -11,7 +11,6 @@ import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
 import { FarTerrain, landMaterial, farWoods } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
-import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
@@ -742,8 +741,6 @@ function shoulder(field, x0, z0, S) {
     const tx = route.tx[i], tz = route.tz[i], X = route.x[i], Y = route.y[i], Z = route.z[i];
     for (const e of [-1, 1]) {
       const pt = SIDE.map(([d, y]) => [X - tz * d * e, y == null ? 0 : Y + y, Z + tx * d * e]);
-      // (it ends in the ground, before a roundabout)
-      if (atRing(route, i)) for (let c = 0; c < 3; c++) pt[c][1] = Math.min(pt[c][1], field.height(pt[c][0], pt[c][2]) - 0.02);
       // (the terrain there: never more than a gentle bank above or below)
       const far = field.height(pt[4][0], pt[4][2]) - 0.22, mid = field.height(pt[3][0], pt[3][2]);
       pt[4][1] = Math.min(far, Y - 0.35);
@@ -763,30 +760,8 @@ function shoulder(field, x0, z0, S) {
     }
     return P.length / 6 - 2 * Q;
   };
-  // (a half-turn on the spot: along its last metres and round the end of the
-  // road, from one side to the other)
-  const round = (i) => {
-    const { ahead: end, y } = turningPlace(route, i), tx = route.tx[i], tz = route.tz[i], N = 12;
-    let was = -1;
-    for (let q = -1; q <= N + 1; q++) {
-      const ahead = q < 0 || q > N ? 0 : end, x = route.x[i] + tx * ahead, z = route.z[i] + tz * ahead, a = (Math.max(0, Math.min(N, q)) / N - 0.5) * Math.PI, dx = tx * Math.cos(a) - tz * Math.sin(a), dz = tz * Math.cos(a) + tx * Math.sin(a), first = P.length / 6;
-      const pt = SIDE.map(([d, up]) => [x + dx * d, up == null ? 0 : y(ahead + d * Math.cos(a)) + up, z + dz * d]), Y = y(ahead + 3 * Math.cos(a));
-      pt[4][1] = Math.min(field.height(pt[4][0], pt[4][2]) - 0.22, Y - 0.35);
-      pt[3][1] = Math.min((pt[2][1] + pt[4][1]) / 2 + 0.04, field.height(pt[3][0], pt[3][2]) + 0.12);
-      for (let c = 0; c < Q; c++) {
-        const e = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], sl = (b[1] - e[1]) / (Math.hypot(b[0] - e[0], b[2] - e[2]) || 1), l = Math.hypot(sl, 1);
-        P.push(pt[c][0], pt[c][1], pt[c][2], (-dx * sl) / l, 1 / l, (-dz * sl) / l);
-      }
-      if (was >= 0) for (let c = 0; c + 1 < Q; c++) I.push(was + c, first + c, was + c + 1, was + c + 1, first + c, first + c + 1);
-      was = first;
-    }
-  };
   for (let i = 0; i + 1 < route.n; i++) {
     if (!inside(i)) continue;
-    if (turnsBack(route, i)) {
-      round(i);
-      continue;
-    }
     const a = last === i ? base : section(i), b = section(i + 1);
     last = i + 1;
     base = b;
