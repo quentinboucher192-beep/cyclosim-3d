@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t8'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ALLOC=1' 'RIDE=120' 'SPAN=6')
-CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t8' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+ENVS=('OVER=1' 'QUALITY=medium')
+CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'street-rbm2' '/tmp/claude-0/s/259764356174/scratchpad/night/w-street/cost.json' '640' '360')

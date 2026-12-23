@@ -152,7 +152,6 @@ export class Temporal {
     const flat = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     this.both = [flat(), flat()];
     this.mat = new THREE.ShaderMaterial({
-      name: 'picture temporal',
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
       uniforms: { tMap: v(null), tLast: v(null), tDepth: v(null), tDepth1: v(null), uSize: v2(), uSize1: v2(), uOut: v2(), uJit: v2(), uJit1: v2(), uBack: v(new THREE.Matrix4()), uKeep: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.7)), uSoft: v(new THREE.Vector3(5, 0.7, -0.68)), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)), uForth: v(new THREE.Matrix4()) },
     });
