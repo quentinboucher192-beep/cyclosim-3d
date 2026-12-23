@@ -8,6 +8,7 @@ import { urbanJob } from './groundphoto.js';
 import { atOnce } from './slices.js';
 import { pavements, walkLevels } from './pavement.js';
 import { LAYER_GROUND } from './blades.js';
+import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VERGE = 0.9;
@@ -99,6 +100,7 @@ function stations(route, i, town, roads, last, over) {
   const wide = (k) => (route.onRing && route.onRing[k] ? route.rings[route.ringId[k]].ringHalf : ROAD_HALF) + BROKEN;
   const joins = roads ? roads.gapAt((ax + bx) / 2, (az + bz) / 2) < ROAD_HALF + 8 : false;
   const turn = Math.abs(Math.atan2(route.tx[i] * route.tz[i + 1] - route.tz[i] * route.tx[i + 1], route.tx[i] * route.tx[i + 1] + route.tz[i] * route.tz[i + 1]));
+  if (turnsBack(route, i)) return deadEnd(route, i, { g: 0, w: wide(i), town: town[i], joins });
   let n = Math.max(1, Math.min(6, Math.ceil(turn / 0.06))), arc = null;
   const beside = over && (over.near[i] >= 0 || over.near[i + 1] >= 0);
   if (joins || beside) n = 10;
@@ -124,6 +126,14 @@ function stations(route, i, town, roads, last, over) {
     }
     out.push(p);
   }
+  return out;
+}
+
+function deadEnd(route, i, common) {
+  const { ahead, y } = turningPlace(route, i), out = [], n = Math.max(1, Math.ceil(ahead)), { w } = common;
+  const put = (d, cap, half) => out.push({ ...common, y: y(d), s: i * route.ds + d, w: half, cap, beside: false, i, f: Math.min(1, d / route.ds), x: route.x[i] + route.tx[i] * d, z: route.z[i] + route.tz[i] * d, tx: route.tx[i], tz: route.tz[i] });
+  for (let q = 0; q <= n; q++) put((ahead * q) / n, 0, w);
+  for (let a = 1; a <= 7; a++) put(ahead + w * Math.sin((a * Math.PI) / 14), w * Math.sin((a * Math.PI) / 14), Math.max(0.02, w * Math.cos((a * Math.PI) / 14)));
   return out;
 }
 
@@ -160,6 +170,11 @@ function* passages(route) {
       const dot = tx[i] * tx[j] + tz[i] * tz[j];
       if ((dot < -0.9 || (dot > 0.9 && (i - j) * ds > 60)) && Math.min(dist(j, X[i], Z[i]), j ? dist(j - 1, X[i], Z[i]) : 99) < 0.3) same[i] = any = true;
     });
+  }
+  // (just after a half-turn, too close along the route to be seen above)
+  for (let i = 0; i + 1 < n; i++) {
+    if (i % 4096 === 0) yield;
+    if (turnsBack(route, i) && turningPlace(route, i).aside < 0.3) same[i + 1] = any = true;
   }
   for (let i = 0; i < n; i++) {
     let best = TOUCH;
@@ -211,7 +226,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
       }
       const part = stations(route, i, town, roads, i === s1 - 1 || (over && over.same[i + 1] && over.same[Math.min(route.n - 1, i + 2)]), over);
       part[0].cut = cut;
-      cut = false;
+      cut = part[part.length - 1].cap > 0; // (the end of a road)
       for (const p of part) st.push(p);
     }
     if (!st.length) continue;
@@ -223,11 +238,14 @@ export function* roadJob(scene, route, geo = null, junc = null) {
       if (k % 128 === 0) yield;
       const p = st[k], l = Math.hypot(p.g, 1), by = p.beside ? (over.near[p.i] >= 0 ? p.i : p.i + 1) : -1;
       for (let c = 0; c < Q; c++) {
-        const v = k * Q + c, off = ACROSS[c] * p.w, x = p.x - p.tz * off, z = p.z + p.tx * off, own = Math.abs(off) - ROAD_HALF;
-        const rim = c === 0 || c === Q - 1;
+        const v = k * Q + c, off = ACROSS[c] * p.w, x = p.x - p.tz * off, z = p.z + p.tx * off, own = (p.cap ? Math.hypot(off, p.cap) : Math.abs(off)) - ROAD_HALF;
+        const rim = c === 0 || c === Q - 1 || p.cap > 0.97 * (ROAD_HALF + BROKEN);
         // (two passages side by side are one sheet, the first one on top)
         pos.set([x - ox, p.y + ROAD_SURFACE - (rim ? 0.012 : 0) - (by >= 0 && over.near[by] < by ? 0.014 : 0), z - oz], v * 3);
         nor.set([(-p.g * p.tx) / l, 1 / l, (-p.g * p.tz) / l], v * 3);
+        // (on a roundabout the rim goes down into the ground: no step around it)
+        const low = rim && roads ? atRing(route, p.i) + (atRing(route, p.i + 1) - atRing(route, p.i)) * p.f : 0;
+        if (low) pos[v * 3 + 1] += (roads.field.height(x, z) - 0.02 - pos[v * 3 + 1]) * low;
         let e = p.joins ? roads.edgeAt(x, z, own) : own;
         if (by >= 0) e = Math.min(e, over.away(by, x, z));
         // (along a kerb it goes on under it)
