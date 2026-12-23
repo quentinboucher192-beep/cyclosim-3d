@@ -7,15 +7,13 @@
 // - Each material is drawn once, then a few whole pictures.
 // The page is never held up for long: a progress bar can move.
 import * as THREE from 'three';
-import { painting, paintWith, spread, turn } from './slices.js';
+import { atOnce } from './slices.js';
 import { boulderJob } from './boulders.js';
-import { coming, withPixels } from './decoded.js';
 import { bench } from './bench.js';
 import { cardString } from '../perf/gpu.js';
 
 const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
-const BREATH = 8; // (ms) of work between two turns of the page
-const PART = 4 << 20; // (bytes) sent to the graphics card in one go
+const BREATH = 22; // (ms) of work between two looks at the progress bar
 export const LAYER_WARM = 9; // (only what is drawn here to be drawn once)
 
 // The next picture of the page (or a little later when it is not shown).
@@ -53,7 +51,11 @@ export function square() {
   set('uv1', 2, [0, 0, 1, 0, 1, 1, 0, 1]);
   set('color', 3, each([0.4, 0.4, 0.4]));
   set('aBed', 2, each([0, 0])); // ground
-  set('aBld', 4, each([0, 0, 9, 0])); // walls
+  set('aBld', 4, each([3, 0, 9, 0])); // walls
+  set('aWal', 4, each([0, 0, 1048575, 0]));
+  set('aWaB', 4, each([0, 3, 3, 0]));
+  set('aGnd', 4, each([0, 0, 0, 0]));
+  set('aRoof', 4, each([0, 0, 0, 0])); // roofs
   set('aKind', 1, each([2])); // fronts
   set('aBank', 2, each([0.2, 0])); // rivers
   set('aFlow', 2, each([1, 0]));
@@ -100,56 +102,6 @@ function pictures(renderer, roots) {
   return [...out];
 }
 
-// Asks for the programs of all that is in `root` (a job, see slices.js). target:
-// what it will be drawn in (another one: other programs). list: of the pictures
-// they need and that are still to be painted.
-function* asking(renderer, root, camera, scene, target, list) {
-  const all = [], seen = new Set();
-  root.traverse((o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && all.push(o));
-  let some = [], fresh = 0;
-  for (const o of all) {
-    some.push(o);
-    for (const m of lists(o.material)) {
-      if (!seen.has(m)) fresh++;
-      seen.add(m);
-    }
-    if (fresh < 2 && some.length < 60 && o !== all[all.length - 1]) continue;
-    const old = renderer.getRenderTarget(), part = some;
-    renderer.setRenderTarget(target);
-    painting.on(list, () => renderer.compile({ traverse: (f) => part.forEach(f), traverseVisible() {} }, camera, scene)); // (all it asks of a scene)
-    renderer.setRenderTarget(old);
-    some = [];
-    fresh = 0;
-    yield;
-  }
-}
-
-// Sends a picture to the graphics card (a job): the large ones a part at a
-// time, each call holds the page while it copies.
-function* sending(renderer, t) {
-  const im = t.image, data = im && im.data, depth = (im && im.depth) || 1;
-  if (!data || t.userData.pack || data.byteLength <= PART * 1.5 || !(t.isDataTexture || t.isDataArrayTexture) || t.mipmaps.length || renderer.properties.get(t).__webglTexture) return renderer.initTexture(t);
-  const told = t.onUpdate, rows = Math.max(1, Math.floor(PART / (data.byteLength / depth / im.height)));
-  t.onUpdate = null;
-  t.source.dataReady = false;
-  renderer.initTexture(t); // (its place, empty)
-  t.source.dataReady = true;
-  t.mipmapsAutoUpdate = false;
-  const from = new THREE.DataTexture(data, im.width, im.height, t.format, t.type), box = new THREE.Box3(), to = new THREE.Vector3();
-  for (let z = 0; z < depth; z++) {
-    for (let y = 0; y < im.height; y += rows) {
-      yield;
-      const end = Math.min(im.height, y + rows);
-      if (z === depth - 1 && end === im.height) t.mipmapsAutoUpdate = true; // (its smaller sizes at the end)
-      box.min.set(0, y, z);
-      box.max.set(im.width, end, z + 1);
-      renderer.copyTextureToTexture(from, t, box, to.set(0, y, z));
-    }
-  }
-  t.onUpdate = told;
-  if (told) told(t);
-}
-
 // report(k, what): 0 to 1, and what is going on. stopped(): the rider went back.
 // Returns how long each part took (ms).
 export async function warmUp(world, report = () => {}, stopped = () => false, version = '') {
@@ -163,20 +115,13 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     last = t;
   };
   const p = world.path.sample(world.s || 0), near = Math.min(700, world.q.radius);
-  let at = t0;
-  // (between two pieces of work, `ms` after the last one)
-  const rest = async (ms = BREATH) => {
-    if (performance.now() - at < ms) return;
-    await turn();
-    at = performance.now();
-  };
 
   // ---- an object of each kind that may come later
-  const extra = new THREE.Group(), stones = [], toPaint = [];
-  for (const o of painting.on(toPaint, () => [...terrain.samples(), ...(water.samples ? water.samples() : [])])) extra.add(o);
+  const extra = new THREE.Group(), stones = [];
+  for (const o of [...terrain.samples(), ...(water.samples ? water.samples() : [])]) extra.add(o);
   try {
     // (they come in two sizes, each with its shade on the ground)
-    const g = await spread(boulderJob([0.2, 1.3].map((s, i) => ({ x: i * 3, y: 0, z: 0, s, seed: 7 + i })), { shadows: world.q.shadows, ground: () => 0 }));
+    const g = atOnce(boulderJob([0.2, 1.3].map((s, i) => ({ x: i * 3, y: 0, z: 0, s, seed: 7 + i })), { shadows: world.q.shadows, ground: () => 0 }));
     stones.push(g);
     extra.add(g);
   } catch (e) {
@@ -185,51 +130,43 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
 
   if (world.q.shadows) shades(scene, extra);
 
-  // ---- the programs: all asked for, one after the other
-  const target = world.pipe ? world.pipe.scene : null; // (the same as for the pictures: the same programs)
+  // ---- the programs: all asked for at once
+  const old = renderer.getRenderTarget();
+  renderer.setRenderTarget(world.pipe ? world.pipe.scene : null); // (the same as for the pictures: the same programs)
   try {
-    for (const job of [asking(renderer, scene, camera, scene, target, toPaint), asking(renderer, extra, camera, scene, target, toPaint), world.two && world.two.on ? world.two.compile() : world.pipe ? world.pipe.compile() : []]) {
-      for (const _ of job) {
-        await rest();
-        if (over()) break;
-      }
-    }
+    renderer.compile(scene, camera);
+    renderer.compile(extra, camera, scene);
+    if (world.two && world.two.on) world.two.compile();
+    else if (world.pipe) world.pipe.compile();
   } catch (e) {
     console.warn('programs', e);
   }
-  paintWith(terrain.slices, toPaint);
+  renderer.setRenderTarget(old);
   lap('demande');
 
   // ---- they are written while the landscape is built
   const programs = renderer.info.programs, wait = 1.5; // (a program counts more than a tile)
   water.at = true; // (nothing at once: a piece at a time)
-  for (let looked = -1, done = 0; !over(); ) {
-    const now = performance.now();
-    if (now - looked > 40) {
-      looked = now;
-      let ready = 0;
-      for (const x of programs) if (x.isReady()) ready++;
-      if (ready === programs.length && !took.programmes) took.programmes = Math.round(now - last);
-      const a = programs.length ? ready / programs.length : 1, b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1;
-      report(0.72 * ((wait * a + b * (0.9 + 0.1 * c)) / (wait + 1)), a < 1 ? `Préparation des matières ${ready} / ${programs.length}` : `Construction du décor ${Math.round(b * 100)} %`);
-      // (and the photographs are there, or something is wrong with them)
-      if (a >= 1 && b >= 1 && c && (!coming() || now > (done ||= now) + 15000)) break;
-    }
+  while (!over()) {
+    let ready = 0;
+    for (const x of programs) if (x.isReady()) ready++;
+    if (ready === programs.length && !took.programmes) took.programmes = Math.round(performance.now() - last);
+    const a = programs.length ? ready / programs.length : 1, b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1;
+    report(0.72 * ((wait * a + b * (0.9 + 0.1 * c)) / (wait + 1)), a < 1 ? `Préparation des matières ${ready} / ${programs.length}` : `Construction du décor ${Math.round(b * 100)} %`);
+    if (a >= 1 && b >= 1 && c) break;
     terrain.update(p.x, p.z, BREATH);
     water.update(0, 1, p.x, p.z);
-    // (nothing to do but wait for the card, or for files: until the next picture)
-    await (performance.now() - now < 2 ? breathe() : turn());
+    await breathe();
   }
   lap('decor');
-  try {
-    if (!over()) world.reflections();
-  } catch (e) {
-    console.warn('environment map unavailable', e);
-  }
-  await breathe();
 
   // ---- their addresses, then the pictures, one by one
-  at = performance.now();
+  let at = performance.now();
+  const rest = async () => {
+    if (performance.now() - at < 12) return;
+    await breathe();
+    at = performance.now();
+  };
   for (const x of [...programs]) {
     if (over()) break;
     x.getUniforms();
@@ -239,9 +176,7 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   for (let i = 0; i < todo.length && !over(); i++) {
     report(0.72 + (0.14 * i) / todo.length, `Envoi des images à la carte graphique ${i + 1} / ${todo.length}`);
     try {
-      await withPixels(todo[i], async () => {
-        for (const _ of sending(renderer, todo[i])) await rest(4);
-      });
+      renderer.initTexture(todo[i]);
     } catch (e) {
       console.warn('picture', e);
     }
