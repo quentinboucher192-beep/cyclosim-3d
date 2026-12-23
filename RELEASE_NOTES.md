@@ -1,20 +1,22 @@
-## CycloSim 3D 1.5.0 — portions modifiables, dossiers, vues satellite
+## CycloSim 3D 1.5.1 — image plus nette, nouveaux sols, nouvelles routes
 
-### Portions d'un parcours
-- Le découpage a été refait : chaque montée est reconnue de son pied à son sommet.
-- Vous pouvez renommer, déplacer, couper, fusionner, ajouter ou supprimer chaque portion directement sur le profil, avec « Annuler ».
-- Pour chacune, une bannière peut annoncer en grand son nom, sa pente et sa longueur au moment où vous la franchissez.
+### Une image plus nette, avec moins de travail pour la carte graphique
+- Le décor est redessiné une image sur deux et recalé sur votre avancée entre les deux ; le cycliste, lui, est dessiné à chaque image.
+- Les détails s'accumulent d'une image à l'autre : feuillages, herbe et bitume sont plus nets, sans bords en escalier.
+- Pour revenir à l'ancien dessin : **Réglages**, décochez « Image fluide : redessiner le décor une image sur deux ».
 
-### Dossiers et sous-dossiers
-- Rangez vos parcours dans des dossiers, à la souris ou au clavier. Supprimer un dossier ne supprime jamais les parcours qu'il contient.
-- Un dossier entier de fichiers GPX s'importe d'un coup, avec ses sous-dossiers.
+### Des sols avec du relief
+- Des touffes d'herbe, des feuilles, des fougères et des tiges sèches jusqu'à 150 m, dans les couleurs du terrain.
+- Des creux et des bosses éclairés par le soleil, y compris sur les pentes, et l'ombre des arbres et des maisons au sol dans toutes les qualités (sur la route : à partir de la qualité moyenne).
+- Des passages naturels entre les matières : gravier, terre puis herbe au bord de la route, feuilles mortes sous les arbres, terre au pied des murs.
 
-### Vue satellite sur chaque parcours
-- Chaque carte montre le parcours vu du ciel, chaque dossier les vues de ses parcours, et la fiche affiche la vue en grand, liée au profil.
-- Le poids est annoncé avant le téléchargement, qui ne se fait qu'une fois et jamais pendant que vous roulez. Les grands classiques ont déjà la leur.
+### Des routes refaites
+- Un seul bitume pour toutes les routes, sans coupure aux carrefours ni aux ronds-points, avec des arrondis où elles se rejoignent.
+- Des marquages usés, des bords irréguliers, des bordures de granit en ville et des trottoirs seulement là où il y a une vraie rue.
 
-### Performances logicielles
-- L'onglet a été revu : un verdict pour chaque sortie, ce qui l'a ralentie, et ce que vous pouvez y faire.
-- Il mesure maintenant tous les écrans du logiciel, tout le temps qu'il est ouvert, et plus seulement les sorties.
-- Pour chaque ralentissement de la 3D, il note les fonctions qui étaient en cours, pour qu'il puisse être corrigé.
-- Le rapport ne contient aucune donnée personnelle et n'est jamais envoyé tout seul.
+### Aussi
+- Replay : les réglages de la vidéo ne sont plus coupés par le bord du panneau.
+- Moins d'à-coups pendant une sortie : tout ce que la carte graphique doit préparer pour les ombres l'est avant le départ.
+- Replay plus léger : les données affichées sur l'image ne sont redessinées que lorsqu'elles changent.
+- Sur un ordinateur lent, l'image reste entière en vue de côté et de face, même à quelques images par seconde.
+- Un rappel s'affiche avant une sortie et pendant le chargement si l'ordinateur est sur batterie : il va alors deux fois moins vite.

@@ -11,6 +11,7 @@ import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
 import { drawProfile, fitCanvas } from '../ui/charts.js';
 import { attachProfileHover } from '../ui/profilehover.js';
 import { bigView } from '../views/bigview.js';
+import { batteryLine } from '../ui/battery.js';
 
 export async function openSetup(routeId, preset = {}) {
   const doc = await api.routes.get(routeId);
@@ -40,11 +41,12 @@ export async function openSetup(routeId, preset = {}) {
     opts.inf = true;
   }
 
-  let map = null;
+  let map = null, offBattery = () => {};
   const m = modal({
     title: 'Préparer la sortie',
     wide: true,
     onClose: () => {
+      offBattery();
       if (map) map.destroy();
     },
     content: `
@@ -86,6 +88,7 @@ export async function openSetup(routeId, preset = {}) {
           <div class="muted small" id="diffT"></div>
         </section>
       </div>
+      <div class="notice warn setup-battery" hidden></div>
       <div class="row end gap" style="margin-top:18px">
         <div class="muted small grow" id="devWarn"></div>
         <button class="btn ghost" id="cancel">Annuler</button>
@@ -95,6 +98,7 @@ export async function openSetup(routeId, preset = {}) {
   });
   const B = m.body;
   const $ = (s) => B.querySelector(s);
+  offBattery = batteryLine($('.setup-battery'));
   const profCanvas = $('.setup-prof');
   const fullPath = new RidePath(route, {});
   const fullProf = fullPath.profile(700);

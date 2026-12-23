@@ -336,7 +336,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   };
   window.addEventListener('keydown', onKey);
 
-  let raf = 0, last = performance.now(), tlAt = 0, exporting = false;
+  let raf = 0, last = performance.now(), tlAt = 0, exporting = false, ovAt = 0, ovKey = '', ovSaid = '';
   const loop = () => {
     raf = requestAnimationFrame(loop);
     if (exporting) return;
@@ -358,11 +358,19 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     world.render();
     perf.drawEnd();
     perf.begin('incrustation');
-    const { w, h } = fitCanvas(overlayCanvas);
-    const ctx = overlayCanvas.getContext('2d');
-    ctx.clearRect(0, 0, w, h);
-    drawOverlay(ctx, w, h, overlayData(st), overlayOpts());
-    $('#rTime').textContent = `${fmtTime(t)} / ${fmtTime(replay.duration)}`;
+    // (the figures: ten times a second are enough, and only when they change)
+    if (now - ovAt >= 95) {
+      const { w, h } = fitCanvas(overlayCanvas), opts = overlayOpts(), key = [t, w, h, JSON.stringify(opts)].join();
+      if (key !== ovKey) {
+        ovAt = now;
+        ovKey = key;
+        const ctx = overlayCanvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        drawOverlay(ctx, w, h, overlayData(st), opts);
+        const said = `${fmtTime(t)} / ${fmtTime(replay.duration)}`;
+        if (said !== ovSaid) $('#rTime').textContent = ovSaid = said;
+      }
+    }
     if (now - tlAt > 200) {
       tlAt = now;
       drawTimeline();

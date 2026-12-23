@@ -8,8 +8,7 @@ export function fmtTime(sec, forceHours = false) {
 }
 
 export function fmtDuration(sec) {
-  sec = Math.round(sec || 0);
-  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  const min = Math.round((sec || 0) / 60), h = Math.floor(min / 60), m = min % 60; // (never « 1 h 60 »)
   return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
 }
 

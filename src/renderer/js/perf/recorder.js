@@ -24,7 +24,7 @@ export const COLS = ['images', 'pire_ms', 'calcul_ms', 'carte_ms', 'appels', 'tr
 const NC = COLS.length;
 export const ETAT = { pause: 1, cache: 2, demarrage: 4 };
 // Figures of the computer, read every 5 seconds (session.js).
-export const RELEVES = ['s', 'processeur_pct', 'memoire_libre_mo', 'cpu_principal', 'cpu_page', 'cpu_graphique', 'mo_principal', 'mo_page', 'mo_graphique', 'retard_principal_ms', 'batterie', 'limite_vitesse_pct', 'programmes', 'textures', 'geometries', 'autres_programmes_pct', 'taille_image_pct'];
+export const RELEVES = ['s', 'processeur_pct', 'memoire_libre_mo', 'cpu_principal', 'cpu_page', 'cpu_graphique', 'mo_principal', 'mo_page', 'mo_graphique', 'retard_principal_ms', 'batterie', 'limite_vitesse_pct', 'programmes', 'textures', 'geometries', 'autres_programmes_pct', 'taille_image_pct', 'images_par_decor', 'allegement'];
 // Intervals between two pictures, by length (ms)
 export const BINS = [9, 14, 18, 22, 28, 36, 45, 60, 90, 140, 250, 500, 1000, Infinity];
 

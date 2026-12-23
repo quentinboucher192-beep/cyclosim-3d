@@ -12,6 +12,17 @@ export const WEATHER = {
   uSunSlant: { value: new THREE.Vector2(SUN_DIR.x / SUN_DIR.y, SUN_DIR.z / SUN_DIR.y) },
 };
 
+// Pictures that complete one another (see temporal.js) show more than the
+// pixels of each: the textures are read finer (x: how much, y: its logarithm),
+// and the edges of the leaves are spread over time (z: another grain at each
+// picture, w: 1), not over the samples of a pixel.
+export const FINE = { value: new THREE.Vector4(1, 0, 0, 0) };
+const FINE_GLSL = `uniform vec4 uFine;
+#define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
+#undef texture2D
+#define texture2D(s, p) texture(s, p, uFine.y)
+`;
+
 export function updateWeather(time, x, z) {
   WEATHER.uCloudTime.value = time;
   WEATHER.uWindTime.value = time;
@@ -39,9 +50,10 @@ export function withCloudShadow(material, tag = '') {
     sh.uniforms.uCloudTime = WEATHER.uCloudTime;
     sh.uniforms.uShadowRef = WEATHER.uShadowRef;
     sh.uniforms.uSunSlant = WEATHER.uSunSlant;
+    sh.uniforms.uFine = FINE;
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + VERT_BODY);
     sh.fragmentShader =
-      'varying float vCloudS;\n' +
+      FINE_GLSL + 'varying float vCloudS;\n' +
       sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vCloudS; reflectedLight.directSpecular *= vCloudS;');
   };
   material.customProgramCacheKey = () => key + '|cloudsv' + tag;

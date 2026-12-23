@@ -181,6 +181,23 @@ const DITHER_GLSL = /* glsl */ `
 varying float vKeep; // share of the tree that is shown
 float tSoft;         // 1 where the pixels are larger than those of the texture
 float treeDither(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))); }
+// While a tree changes from its mesh to its picture, or comes, it does so by
+// patches of leaves, always the same ones: dots would shimmer in the crown.
+float tPart;         // from 0 to 1: which patches go first (1)
+float treeHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float treePatch(vec2 uv) { // in a picture: patches of 14 pixels of it
+  vec2 p = uv * vec2(182.9, 73.1), i = floor(p), f = p - i;
+  f *= f * (3.0 - 2.0 * f);
+  return smoothstep(0.1, 0.9, mix(mix(treeHash(i), treeHash(i + vec2(1.0, 0.0)), f.x), mix(treeHash(i + vec2(0.0, 1.0)), treeHash(i + 1.0), f.x), f.y));
+}
+// Far leaves are smaller than a pixel: which pixels show them is drawn by lot,
+// always the same way for the same place of a branch. It goes with the tree.
+float tGrain;
+float treeGrain(vec2 at, vec2 dx, vec2 dy, float own) { // in pixels of the texture
+  vec2 k = exp2(floor(0.5 * log2(max(vec2(dx.x * dx.x + dy.x * dy.x, dx.y * dx.y + dy.y * dy.y), 1.0)) + 0.5));
+  return treeHash(floor(at / k) + own);
+}
+float treeShown() { return vKeep < 1.0 ? smoothstep(-0.08, 0.08, vKeep * 1.16 - 0.08 - tPart) : 1.0; }
 `;
 // Light on foliage: soft on the side of the sun, and through the leaves on
 // the other side (much more when looking toward the sun).
@@ -230,19 +247,18 @@ const FILL_GLSL = /* glsl */ `
 `;
 const SKY_GLSL = '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= tSky;\n';
 // Close to the eye, a clean edge; further away, the share of the pixel that
-// the leaves cover, spread on the samples of the pixel: fine needles stay
-// fine, and a crown keeps its density at any distance. (A little noise gives
-// more steps while a tree appears or goes.)
+// the leaves cover, spread on the samples of the pixel (or on the pixels, when
+// the pictures complete one another): fine needles stay fine, and a crown
+// keeps its density at any distance.
 const EDGE_GLSL = /* glsl */ `
+  { float a = diffuseColor.a, part = treeShown();
+    float sharp = clamp((a - tCut) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0), all = mix(sharp, min(1.0, a * 1.12), tSoft) * part;
+    if (uFine.w > 0.5) { if (all <= mix(0.5, tGrain, tSoft)) discard; }
 #ifdef ALPHA_TO_COVERAGE
-  { float a = diffuseColor.a;
-    float sharp = clamp((a - tCut) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0);
-    a = mix(sharp, min(1.0, a * 1.12), tSoft) * vKeep;
-    if (vKeep < 1.0) a += (treeDither(gl_FragCoord.xy) - 0.5) * 0.25;
-    if (a < 0.1) discard;
-    diffuseColor.a = a; }
+    else if (all < 0.1) discard;
+    diffuseColor.a = all; }
 #else
-  if (diffuseColor.a < tCut || treeDither(gl_FragCoord.xy) >= vKeep) discard;
+    else if (a < tCut || part < 0.5) discard; }
 #endif
 `;
 
@@ -303,6 +319,7 @@ const MESH_MAP = /* glsl */ `
   vec3 tpx = -dFdx(vViewPosition), tpy = -dFdy(vViewPosition);
   tLeaf = step(0.5, vTree.z);
   tSoft = 0.0;
+  tPart = tLeaf > 0.5 ? vTree.w : 0.5;
   if (tLeaf > 0.5) {
     vec4 c = textureGrad(map, vMapUv, tdx, tdy);
     // the size of the pixel in the picture, as the sampler sees it (it takes
@@ -310,6 +327,7 @@ const MESH_MAP = /* glsl */ `
     float tl = sqrt(max(dot(tdx, tdx), dot(tdy, tdy)));
     float ts = abs(tdx.x * tdy.y - tdx.y * tdy.x) / max(tl, 1e-9);
     tSoft = smoothstep(0.8, 2.2, max(ts, tl * 0.25) * 2048.0);
+    tGrain = treeGrain(vMapUv * 2048.0, tdx * 2048.0, tdy * 2048.0, floor(vTree.w * 255.0));
     tTilt = textureGrad(uCardsN, vMapUv, tdx, tdy).xyz;
     // a card seen edge-on goes instead of drawing leaves pressed into lines,
     // each one at its own angle (sooner where other cards show the same branch
@@ -373,7 +391,7 @@ function meshMaterial(lib, lod, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh' + lod;
+  m.customProgramCacheKey = () => 'tree-mesh2-' + lod;
   return withCloudShadow(withWind(m, 20, 0.34, 1.4, 'tm' + lod), 'tm' + lod);
 }
 
@@ -388,7 +406,8 @@ function meshDepth(lib, near) {
       DITHER_GLSL +
       sh.fragmentShader.replace('#include <map_fragment>', `  float tAlpha = texture2D(map, vMapUv).a;
   vec3 tFace = cross(dFdx(vTreeView), dFdy(vTreeView));
-  if (treeDither(gl_FragCoord.xy) >= vKeep) discard;
+  tPart = vTree.z > 0.5 ? vTree.w : 0.5;
+  if (treeShown() < 0.5) discard;
   if (vTree.z > 0.5) {
     diffuseColor.a *= tAlpha;
     // the cards that the sun sees edge-on give no shadow: they would only
@@ -396,7 +415,7 @@ function meshDepth(lib, near) {
     if (abs(normalize(tFace).z) < 0.2) discard;
   }`);
   };
-  m.customProgramCacheKey = () => 'tree-mesh-depth';
+  m.customProgramCacheKey = () => 'tree-mesh2-depth';
   return withWind(m, 20, 0.34, 1.4, 'td');
 }
 
@@ -461,9 +480,11 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_lambert_pars_fragment>', LIGHT_GLSL)
         // (the wind replaces map_fragment to make the leaves tremble)
         .replace('#include <map_fragment>', `  float tCut = 0.5;
+  tPart = vKeep < 1.0 ? treePatch(vMapUv) : 0.0;
   #include <map_fragment>
   { vec2 a = dFdx(vMapUv) * vec2(2560.0, 1024.0), b = dFdy(vMapUv) * vec2(2560.0, 1024.0);
-    tSoft = smoothstep(0.8, 2.2, sqrt(max(dot(a, a), dot(b, b)))); }
+    tSoft = smoothstep(0.8, 2.2, sqrt(max(dot(a, a), dot(b, b))));
+    tGrain = treeGrain(vMapUv * vec2(2560.0, 1024.0), a, b, 0.0); }
   tLeaf = smoothstep(0.0, 0.25, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 1e-3) + 0.05);`)
         .replace('#include <color_fragment>', '  diffuseColor.rgb *= mix(vec3(1.0), vTreeTint, tLeaf);')
         .replace('#include <alphatest_fragment>', EDGE_GLSL)
@@ -479,7 +500,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures';
+  m.customProgramCacheKey = () => 'tree-pictures2';
   return withCloudShadow(withWind(m, 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 3 }), 'tp');
 }
 
@@ -488,9 +509,9 @@ function pictureDepth(lib, near, outline) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, near, outline.uniforms);
     sh.vertexShader = pictureVertex(sh.vertexShader, true, outline);
-    sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  if (treeDither(gl_FragCoord.xy) >= vKeep) discard;\n  #include <map_fragment>');
+    sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  tPart = vKeep < 1.0 ? treePatch(vMapUv) : 0.0;\n  if (treeShown() < 0.5) discard;\n  #include <map_fragment>');
   };
-  m.customProgramCacheKey = () => 'tree-pictures-depth';
+  m.customProgramCacheKey = () => 'tree-pictures2-depth';
   return withWind(m, 20, 0.34, 1.4, 'tpd');
 }
 

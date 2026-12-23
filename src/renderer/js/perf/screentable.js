@@ -22,7 +22,7 @@ function line(r) {
     <td class="num">${r.clics.n ? two(s(r.clics.habituel), `pire ${s(r.clics.pire)}`) : none}</td>
     <td class="num">${smooth ? two(`${Math.floor((1 - r.defile.tard) * 100)} %`, `pire ${s(r.defile.pire)}`) : none}</td>
     <td class="num">${r.memoire ? `${fmtNum(r.memoire)} Mo` : none}</td>
-  </tr>${r.causes.length ? `<tr class="perf-why"><td colspan="7">${r.causes.map((c) => `<p>${esc(c)}</p>`).join('')}</td></tr>` : ''}`;
+  </tr>${r.causes.length ? `<tr class="perf-why"><td colspan="7">${r.causes.map((c) => `<p>${esc(c).replace(/ ([:;!?%»])/g, '\u00a0$1')}</p>`).join('')}</td></tr>` : ''}`;
 }
 
 // days: the documents kept; on: is the watch on; clear(): erases them
@@ -47,7 +47,7 @@ export function drawScreens(el, days, { on, clear }) {
       <tbody>${shown.map(line).join('')}</tbody>
     </table>
     ${shown.length < rows.length ? `<button class="btn sm ghost" id="pfScreensAll">Voir ${rows.length - shown.length > 1 ? `les ${rows.length - shown.length} autres` : 'le dernier'}</button>` : ''}
-    <p class="muted small">Temps habituel, et le pire. Ouverture : du clic jusqu’à ce que tout soit affiché, sans compter la fermeture de l’écran d’avant. Réponse : du clic ou de la touche jusqu’à l’image suivante. Défilement : part des images arrivées à l’heure. Mémoire : celle de la page quand cet écran est ouvert.</p>`;
+    <p class="muted small">Temps habituel, et le pire. Ouverture : du clic jusqu’à ce que tout soit affiché, sans compter la fermeture de l’écran d’avant. Réponse : du clic ou de la touche jusqu’à l’image suivante. Défilement : part des images arrivées à l’heure. Mémoire : celle de la page quand cet écran est ouvert.</p>`;
   const more = $('#pfScreensAll', el);
   if (more) more.onclick = () => {
     all = true;

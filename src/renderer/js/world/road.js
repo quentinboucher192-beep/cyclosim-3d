@@ -1,230 +1,28 @@
 // Road ribbon along the route + roadside props (start/finish arches, km signs).
 import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
-import { NOISE_GLSL } from './sky.js';
-import { roadPhotoHead, roadPhotoUniforms } from './photomats.js';
+import { routeMaterial, WEAR_LEN, ROAD_CYCLE } from './roadsurface.js';
 import { ROAD_HALF } from './terrain.js';
 import { mulberry32 } from './noise.js';
 import { urbanPoints } from './groundphoto.js';
-import { CAPTURE } from './ground.js';
-import { pavements } from './pavement.js';
+import { pavements, walkLevels } from './pavement.js';
 import { LAYER_GROUND } from './blades.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VERGE = 0.9;
-const BROKEN = 0.3; // the asphalt ends within that much of its edge
-const TEX_LEN = 48; // metres of road per texture repeat
+const BROKEN = 0.35; // the ribbon goes that much beyond its edge (which is eaten unevenly)
 export const ROAD_SURFACE = 0.06; // asphalt height above the route elevation
-export const ROAD_VERGE = VERGE, ROAD_TEX_LEN = TEX_LEN;
+export const ROAD_VERGE = VERGE, ROAD_TEX_LEN = WEAR_LEN;
 
-// One texture, shared by the route and the roads drawn on the ground (the
-// roads that branch off wear the same asphalt).
+// (the asphalt itself is laid by roadsurface.js; this one only says that the
+// other roads are wanted)
 let shared = null;
-export const sharedRoadTexture = () => shared || (shared = roadTexture());
-
-// A real mountain road: grey asphalt with its grain and gravel, lighter
-// wheel paths, repaired patches, cracks sealed with black tar, worn paint,
-// and a ragged edge where the asphalt meets the gravel.
-function roadTexture() {
-  // 1024 x 4096: about 8 mm a texel across, 12 mm along (sharp up close)
-  const K = 2, W = 512 * K, H = 2048 * K;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d');
-  const total = 2 * (ROAD_HALF + VERGE);
-  const px = (m) => Math.round((m / total) * W);
-  const py = (m) => Math.round((m / TEX_LEN) * H);
-  const rnd = mulberry32(7);
-  // seamless along the road: whatever crosses the top or the bottom is drawn
-  // again on the other side (the texture repeats every TEX_LEN metres)
-  const wrapY = (y, h, f) => {
-    f(0);
-    if (y - h < 0) f(H);
-    if (y + h > H) f(-H);
-  };
-  // gravel verge
-  g.fillStyle = '#857a63';
-  g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 16000 * K * K; i++) {
-    const side = rnd() < 0.5;
-    const x = side ? rnd() * px(VERGE + 0.2) : W - rnd() * px(VERGE + 0.2);
-    const l = 70 + rnd() * 100;
-    g.fillStyle = `rgba(${l},${l - 8},${l - 26},0.85)`;
-    const y = rnd() * H, w = 1 + rnd() * 2.5, h = 1 + rnd() * 2.5;
-    wrapY(y, h + 1, (o) => g.fillRect(x, y + o, w, h));
+export function sharedRoadTexture() {
+  if (!shared) {
+    shared = new THREE.DataTexture(new Uint8Array([98, 97, 94, 255]), 1, 1);
+    shared.needsUpdate = true;
   }
-  // asphalt, with a ragged edge
-  // (the jitter of the edge is periodic: the same at the top and bottom)
-  const nj = H / (16 * K), jl = [], jr = [];
-  for (let k = 0; k < nj; k++) {
-    jl.push((-2 + rnd() * 5) * K);
-    jr.push((2 - rnd() * 5) * K);
-  }
-  g.fillStyle = '#4d4f52';
-  g.beginPath();
-  g.moveTo(px(VERGE) + jl[0], 0);
-  for (let k = 0; k <= nj; k++) g.lineTo(px(VERGE) + jl[k % nj], k * 16 * K);
-  for (let k = nj; k >= 0; k--) g.lineTo(W - px(VERGE) + jr[k % nj], k * 16 * K);
-  g.closePath();
-  g.fill();
-  const a0 = px(VERGE) + 3 * K, a1 = W - px(VERGE) - 3 * K;
-  // large soft variations of the surface
-  for (let i = 0; i < 60; i++) {
-    const x = a0 + rnd() * (a1 - a0), y = rnd() * H, r = (30 + rnd() * 90) * K;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    const l = rnd() < 0.5 ? '255,255,255' : '0,0,0';
-    gr.addColorStop(0, `rgba(${l},0.05)`);
-    gr.addColorStop(1, `rgba(${l},0)`);
-    g.fillStyle = gr;
-    wrapY(y, r, (o) => {
-      g.save();
-      g.translate(0, o);
-      g.fillRect(x - r, y - r, 2 * r, 2 * r);
-      g.restore();
-    });
-  }
-  // wheel paths: polished, a little lighter
-  for (const m of [-ROAD_HALF * 0.72, -ROAD_HALF * 0.28, ROAD_HALF * 0.28, ROAD_HALF * 0.72]) {
-    const x = px(ROAD_HALF + VERGE + m);
-    const gr = g.createLinearGradient(x - 22 * K, 0, x + 22 * K, 0);
-    gr.addColorStop(0, 'rgba(255,255,255,0)');
-    gr.addColorStop(0.5, 'rgba(255,255,255,0.07)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr;
-    g.fillRect(x - 22 * K, 0, 44 * K, H);
-  }
-  // repaired patches (darker, newer asphalt)
-  for (let i = 0; i < 5; i++) {
-    const w = px(0.8 + rnd() * 2.2), h = py(1.5 + rnd() * 5);
-    const x = a0 + rnd() * (a1 - a0 - w), y = rnd() * (H - h);
-    g.fillStyle = `rgba(34,35,38,${0.16 + rnd() * 0.16})`;
-    g.fillRect(x, y, w, h);
-    g.strokeStyle = 'rgba(20,20,22,0.3)';
-    g.lineWidth = 1.5 * K;
-    g.strokeRect(x, y, w, h);
-  }
-  // grain: dark binder and light aggregate
-  for (let i = 0; i < 90000 * K * K; i++) {
-    const x = a0 + rnd() * (a1 - a0), y = rnd() * H;
-    const light = rnd() < 0.45;
-    const l = light ? 105 + rnd() * 70 : 25 + rnd() * 30;
-    g.fillStyle = `rgba(${l},${l},${l + 3},${light ? 0.55 : 0.6})`;
-    const w = 1 + (rnd() < 0.2), h = 1 + (rnd() < 0.2);
-    wrapY(y, h + 1, (o) => g.fillRect(x, y + o, w, h));
-  }
-  // cracks sealed with tar: long wavy black lines
-  // (thin and not pitch black: from the saddle they are details, not scribbles)
-  g.strokeStyle = 'rgba(20,20,22,0.5)';
-  for (let i = 0; i < 6; i++) {
-    g.lineWidth = (0.9 + rnd() * 0.9) * K;
-    let x = a0 + rnd() * (a1 - a0), y = rnd() * H;
-    const along = rnd() < 0.6;
-    const pts = [[x, y]];
-    for (let k = 0; k < 14; k++) {
-      if (along) {
-        x += (rnd() - 0.5) * 14 * K;
-        y += (14 + rnd() * 20) * K;
-      } else {
-        x += (10 + rnd() * 16) * K;
-        y += (rnd() - 0.5) * 18 * K;
-      }
-      x = Math.max(a0, Math.min(a1, x));
-      pts.push([x, y]);
-    }
-    // (drawn three times: a crack running over the seam goes on beyond it)
-    for (const o of [-H, 0, H]) {
-      g.beginPath();
-      g.moveTo(pts[0][0], pts[0][1] + o);
-      for (const p of pts) g.lineTo(p[0], p[1] + o);
-      g.stroke();
-    }
-  }
-  // paint, worn: edge lines and the 3 m / 10 m centre dashes
-  const paint = (x, y, w, h) => {
-    g.fillStyle = '#ecece6';
-    g.fillRect(x, y, w, h);
-    for (let i = 0; i < (w * h) / (9 * K); i++) {
-      g.fillStyle = `rgba(70,72,75,${0.25 + rnd() * 0.5})`;
-      const dx = x + rnd() * w, dy = y + rnd() * h, dw = 1 + rnd() * 2, dh = 1 + rnd() * 3;
-      wrapY(dy, dh + 1, (o) => g.fillRect(dx, dy + o, dw, dh));
-    }
-  };
-  const lw = Math.max(6 * K, px(0.15));
-  paint(px(VERGE + 0.12), 0, lw, H);
-  paint(W - px(VERGE + 0.12) - lw, 0, lw, H);
-  for (let k = 0; k < 4; k++) paint(W / 2 - lw / 2, py(k * 12), lw, py(3));
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.ClampToEdgeWrapping;
-  t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 16;
-  return t;
-}
-
-// Long-range variation of the asphalt (no visible repeat every 48 m).
-function roadMaterial(tex) {
-  const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const total = (2 * (ROAD_HALF + VERGE)).toFixed(4);
-  m.onBeforeCompile = (sh) => {
-    // vJunc: 1 where a road joins (no edge line, asphalt up to the edge), 2 on
-    // the ring of a roundabout, -1 in a village (no edge line)
-    // (aRep: how many times the texture has been repeated before this piece
-    // of road; uv.y counts from there, to stay exact 100 km from the start)
-    sh.vertexShader = 'attribute float aJunc;\nattribute float aRep;\nvarying float vJunc;\nvarying float vAlong;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvJunc = aJunc;\nvAlong = uv.y + aRep;');
-    sh.fragmentShader = 'varying float vJunc;\nvarying float vAlong;\n' + NOISE_GLSL + roadPhotoHead() + sh.fragmentShader;
-    Object.assign(sh.uniforms, roadPhotoUniforms(), { uCapture: CAPTURE });
-    sh.fragmentShader = 'uniform float uCapture;\n' + sh.fragmentShader.replace(
-      '#include <map_fragment>',
-      `#include <map_fragment>
-      // (without its edge line, and on a roundabout's ring without its centre
-      // dashes: the texture's own asphalt, mirrored from the clean part of
-      // the lane)
-      float eu = (${VERGE.toFixed(4)} + 0.42) / ${total};
-      float jx = min(vMapUv.x, 1.0 - vMapUv.x);
-      float ringz = smoothstep(1.2, 1.8, vJunc), town = smoothstep(0.3, 0.7, -vJunc), joins = smoothstep(0.15, 0.6, vJunc);
-      float dw = ${(Math.max(6, Math.round((0.15 / (2 * (ROAD_HALF + VERGE))) * 512)) / 2 / 512 + 0.006).toFixed(4)};
-      float jxr = jx < eu ? 2.0 * eu - jx : jx;
-      float cdw = 0.5 - jxr;
-      float jxr2 = cdw < dw ? 0.5 - (2.0 * dw - cdw) : jxr;
-      jxr = mix(jxr, jxr2, step(0.5, ringz));
-      float jverge = 1.0 - smoothstep(eu - 0.004, eu + 0.002, jx);
-      float jz = max(max(joins, town) * jverge, ringz * max(jverge, 1.0 - step(dw, 0.5 - jx)));
-      vec2 jgx = dFdx(vMapUv), jgy = dFdy(vMapUv);
-      float xm = abs(vMapUv.x - 0.5) * ${total}; // metres from the middle
-      float dust = 0.0;
-      // the asphalt crumbles along its edge, sand and gravel lie on it; what
-      // is beyond (gravel, soil, grass) is the ground's own. Each size of
-      // detail only as long as the screen can show it.
-      float over = xm - ${ROAD_HALF.toFixed(4)};
-      if (over > -0.75 && ringz < 0.5) {
-        vec2 ep = vec2(vMapUv.y * ${TEX_LEN.toFixed(1)}, vMapUv.x * ${total}), f2 = (abs(jgx) + abs(jgy)) * vec2(${total}, ${TEX_LEN.toFixed(1)});
-        float foot = max(f2.x, f2.y);
-        float e1 = (vnoise(ep * 0.9 + 7.0) - 0.5) * 0.26 * (1.0 - smoothstep(0.4, 1.2, foot)), e2 = (vnoise(ep * 5.1 + 3.0) - 0.5) * 0.19 * (1.0 - smoothstep(0.08, 0.25, foot)), e3 = (vnoise(ep * 21.0) - 0.5) * 0.1 * (1.0 - smoothstep(0.02, 0.07, foot));
-        if (over - 0.04 + (e1 + e2 + e3) * (1.0 - joins) > 0.25 * joins) discard;
-        dust = smoothstep(-0.55, 0.02, over + e1 * 2.4 + e2 * 2.0) * (0.35 + 0.65 * vnoise(ep * 2.3 + 1.7)) * (1.0 - joins);
-        // (what the texture has beyond: the clean asphalt inside its line)
-        if (over > -0.115) diffuseColor.rgb = textureGrad(map, vec2(0.5 + (vMapUv.x < 0.5 ? -1.0 : 1.0) * (${(ROAD_HALF - 0.45).toFixed(4)} - (over + 0.115)) / ${total}, vMapUv.y), jgx, jgy).rgb * diffuse;
-      }
-      if (jz > 0.0) {
-        vec3 ja = textureGrad(map, vec2(vMapUv.x < 0.5 ? jxr : 1.0 - jxr, vMapUv.y), jgx, jgy).rgb;
-        diffuseColor.rgb = mix(diffuseColor.rgb, ja * diffuse, jz);
-      }
-      {
-        vec2 q = vec2(vAlong * ${(TEX_LEN / 30).toFixed(3)}, vMapUv.x * 3.0);
-        float n = vnoise(q) * 0.6 + vnoise(q * 3.7 + 11.0) * 0.4;
-        diffuseColor.rgb *= 0.88 + 0.24 * n;
-        // the photographed asphalt
-        vec2 pm = vec2(vMapUv.x * ${total}, vMapUv.y * ${TEX_LEN.toFixed(1)});
-        diffuseColor.rgb *= roadPhoto(roadLook(pm), xm, ${ROAD_HALF.toFixed(4)}, 0.0, 1.0);
-        // sand, then gravel, from the side of the road
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.138, 0.098) * clamp(roadLook(pm + 3.1).y * 3.0, 0.4, 1.9), clamp(dust * 0.85, 0.0, 1.0));
-        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, 0.0); return; }
-      }`,
-    );
-  };
-  m.customProgramCacheKey = () => 'road-var9';
-  return withCloudShadow(m, 'road');
+  return shared;
 }
 
 // A roadside delineator post as French mountain roads have them: white, a
@@ -248,7 +46,7 @@ function postGeometry(reflector) {
 }
 
 // Posts every 50 m on both sides (25 m in the bends), none in villages.
-function delineators(route, urban) {
+function delineators(route, urban, roads, over) {
   const ds = route.ds, step = Math.max(1, Math.round(25 / ds)), look = Math.max(1, Math.round(15 / ds));
   const sides = [[], []];
   let next = Math.round(30 / ds);
@@ -257,11 +55,12 @@ function delineators(route, urban) {
     const a = Math.max(0, i - look), b = Math.min(route.n - 1, i + look);
     const turn = Math.abs(Math.atan2(route.tx[a] * route.tz[b] - route.tz[a] * route.tx[b], route.tx[a] * route.tx[b] + route.tz[a] * route.tz[b]));
     next = i + (turn > 0.2 ? step : step * 2);
-    if (urban[i]) continue;
+    if (urban[i] || (over && over.same[i])) continue;
     const rx = -route.tz[i], rz = route.tx[i], off = ROAD_HALF + VERGE + 0.35, rot = Math.atan2(route.tx[i], route.tz[i]);
     for (let k = 0; k < 2; k++) {
-      const sd = k ? -1 : 1;
-      sides[k].push([route.x[i] + rx * off * sd, route.y[i] + 0.2, route.z[i] + rz * off * sd, rot]);
+      const sd = k ? -1 : 1, x = route.x[i] + rx * off * sd, z = route.z[i] + rz * off * sd;
+      // (none in the mouth of another road, nor on a roundabout)
+      if ((!roads || roads.gapAt(x, z) > 0.8) && (!over || over.away(i, x, z) > 0.8)) sides[k].push([x, route.y[i] + 0.2, z, rot]);
     }
   }
   if (!sides[0].length) return [];
@@ -288,84 +87,193 @@ function delineators(route, urban) {
   return meshes;
 }
 
+// The stations of the ribbon between the points i and i + 1 of the route:
+// more of them in the bends (a curve, not facets), on a roundabout's ring (on
+// the true circle) and where a road joins.
+function stations(route, i, town, roads, last, over) {
+  const P = (k) => [route.x[k], route.z[k]], [ax, az] = P(i), [bx, bz] = P(i + 1), len = Math.hypot(bx - ax, bz - az) || 1e-6;
+  const at = (k) => (k > 0 && k < route.n - 1 ? (route.y[k + 1] - route.y[k - 1]) / (2 * route.ds) : 0), g0 = at(i), g1 = at(i + 1);
+  const id = route.ringId ? route.ringId[i] : -1, ring = id >= 0 && route.ringId[i + 1] === id ? route.rings[id] : null;
+  const wide = (k) => (route.onRing && route.onRing[k] ? route.rings[route.ringId[k]].ringHalf : ROAD_HALF) + BROKEN;
+  const joins = roads ? roads.gapAt((ax + bx) / 2, (az + bz) / 2) < ROAD_HALF + 8 : false;
+  const turn = Math.abs(Math.atan2(route.tx[i] * route.tz[i + 1] - route.tz[i] * route.tx[i + 1], route.tx[i] * route.tx[i + 1] + route.tz[i] * route.tz[i + 1]));
+  let n = Math.max(1, Math.min(6, Math.ceil(turn / 0.06))), arc = null;
+  const beside = over && (over.near[i] >= 0 || over.near[i + 1] >= 0);
+  if (joins || beside) n = 10;
+  if (ring) {
+    const ang = (x, z) => Math.atan2(-(z - ring.z), x - ring.x), a0 = ang(ax, az);
+    let da = ang(bx, bz) - a0;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    arc = [a0, da];
+    n = Math.max(1, Math.ceil((Math.abs(da) * ring.ringR) / 0.6));
+  }
+  const out = [];
+  for (let q = 0; q < n + (last ? 1 : 0); q++) {
+    const f = q / n, f2 = f * f, f3 = f2 * f;
+    const p = { y: route.y[i] + (route.y[i + 1] - route.y[i]) * f, s: (i + f) * route.ds, g: g0 + (g1 - g0) * f, w: wide(i) + (wide(i + 1) - wide(i)) * f, town: town[i] + (town[i + 1] - town[i]) * f, joins, beside, f, i };
+    if (arc && f > 0 && f < 1) {
+      const a = arc[0] + arc[1] * f, sg = Math.sign(arc[1]) || 1;
+      Object.assign(p, { x: ring.x + Math.cos(a) * ring.ringR, z: ring.z - Math.sin(a) * ring.ringR, tx: -Math.sin(a) * sg, tz: -Math.cos(a) * sg });
+    } else {
+      const h1 = 2 * f3 - 3 * f2 + 1, h2 = (f3 - 2 * f2 + f) * len, h3 = 3 * f2 - 2 * f3, h4 = (f3 - f2) * len;
+      const tx = route.tx[i] + (route.tx[i + 1] - route.tx[i]) * f, tz = route.tz[i] + (route.tz[i + 1] - route.tz[i]) * f, l = Math.hypot(tx, tz) || 1;
+      Object.assign(p, { x: h1 * ax + h2 * route.tx[i] + h3 * bx + h4 * route.tx[i + 1], z: h1 * az + h2 * route.tz[i] + h3 * bz + h4 * route.tz[i + 1], tx: tx / l, tz: tz / l });
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+// Where the route comes back over itself, at the same height: out and back on
+// one road, laps, a figure of eight. Per point:
+//   same: 1 where it lies on an earlier passage (that one is the road; this
+//         one is not laid a second time);
+//   near: a point of another passage whose asphalt touches this one (-1: none)
+//   side: on which side that one is, 1 right, -1 left
+//   away(i, x, z): metres from there to the edge of the other passage
+const TOUCH = 2 * ROAD_HALF + 1;
+function passages(route) {
+  const { x: X, y: Y, z: Z, tx, tz, n, ds } = route, C = 10, G = new Map(), key = (a, b) => (a + 40000) * 80000 + b + 40000;
+  const same = new Uint8Array(n), near = new Int32Array(n).fill(-1), side = new Int8Array(n);
+  const dist = (q, x, z) => {
+    const vx = X[q + 1] - X[q], vz = Z[q + 1] - Z[q], u = Math.max(0, Math.min(1, ((x - X[q]) * vx + (z - Z[q]) * vz) / (vx * vx + vz * vz || 1e-9)));
+    return Math.hypot(X[q] + vx * u - x, Z[q] + vz * u - z);
+  };
+  for (let i = 0; i < n; i++) {
+    const k = key(Math.floor(X[i] / C), Math.floor(Z[i] / C));
+    if (!G.has(k)) G.set(k, []);
+    G.get(k).push(i);
+  }
+  const around = (i, f) => {
+    const cx = Math.floor(X[i] / C), cz = Math.floor(Z[i] / C);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of G.get(key(cx + a, cz + b)) || []) if (j + 1 < n && Math.abs(Y[i] - Y[j]) < 0.5) f(j);
+  };
+  let any = false;
+  for (let i = 0; i < n; i++) around(i, (j) => {
+    if ((i - j) * ds < 8 || same[j] || Math.abs(Y[i] - Y[j]) > 0.25) return;
+    const dot = tx[i] * tx[j] + tz[i] * tz[j];
+    if ((dot < -0.9 || (dot > 0.9 && (i - j) * ds > 60)) && Math.min(dist(j, X[i], Z[i]), j ? dist(j - 1, X[i], Z[i]) : 99) < 0.3) same[i] = any = true;
+  });
+  for (let i = 0; i < n; i++) {
+    let best = TOUCH;
+    if (!same[i]) around(i, (j) => {
+      const d = Math.abs(i - j) * ds < 60 || same[j] ? 99 : dist(j, X[i], Z[i]);
+      if (d < best) {
+        best = d;
+        near[i] = j;
+        side[i] = (Z[j] - Z[i]) * tx[i] - (X[j] - X[i]) * tz[i] > 0 ? 1 : -1;
+        any = true;
+      }
+    });
+  }
+  if (!any) return null;
+  return { same, near, side, away: (i, x, z) => {
+    let d = 99;
+    if (near[i] >= 0) for (let q = Math.max(0, near[i] - 4); q < Math.min(n - 1, near[i] + 5); q++) d = Math.min(d, dist(q, x, z));
+    return d - ROAD_HALF;
+  } };
+}
+
+// Across the ribbon: the axis, the wheels, the edge of the asphalt and a
+// little beyond it.
+const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const ACROSS = [-1, -0.86, -0.5, 0, 0.5, 0.86, 1];
 export function buildRoad(scene, route, geo = null, junc = null) {
-  const group = new THREE.Group();
-  const tex = sharedRoadTexture();
-  const mat = roadMaterial(tex);
-  const urban = urbanPoints(route, geo);
-  const total = 2 * (ROAD_HALF + VERGE);
-  // the ribbon is the asphalt alone, wider on the ring of a roundabout
-  const wide = [ROAD_HALF + VERGE, -0.12], bare = [ROAD_HALF + BROKEN, ROAD_SURFACE - 0.01];
-  const CH = 300;
+  const group = new THREE.Group(), mat = routeMaterial(ROAD_HALF), urban = urbanPoints(route, geo), roads = (junc && junc.roads) || null;
+  // how much of a town it is at each point (a hamlet: no lines at the edges; a
+  // town: more of it, see roadsurface.js). Once: it goes through the houses around
+  const town = Float32Array.from(urban, (u, k) => Math.max(u * 0.45, roads ? roads.townAt(route.x[k], route.z[k]) : 0));
+  const over = passages(route), walks = pavements(route, geo, junc, over), kerbs = walkLevels(route);
+  const CH = 300, Q = ACROSS.length;
   for (let s0 = 0, s1; s0 < route.n - 1; s0 = s1) {
     s1 = Math.min(route.n - 1, s0 + CH);
-    const ox = route.x[s0], oz = route.z[s0];
-    // the stations of the ribbon: the route's points, and on a roundabout's
-    // ring more of them, on the true circle (no facets on the curve)
-    const st = [];
-    for (let i = s0; i <= s1; i++) {
-      const jl = (junc && junc.left[i]) || -urban[i], jr = (junc && junc.right[i]) || -urban[i];
-      st.push({ x: route.x[i], z: route.z[i], y: route.y[i], tx: route.tx[i], tz: route.tz[i], v: (i * route.ds) / TEX_LEN, jl, jr });
-      const id = route.ringId ? route.ringId[i] : -1;
-      if (i < s1 && id >= 0 && route.ringId[i + 1] === id) {
-        const rb = route.rings[id], R = rb.ringR;
-        const ang = (k) => Math.atan2(-(route.z[k] - rb.z), route.x[k] - rb.x);
-        const a0 = ang(i);
-        let da = ang(i + 1) - a0;
-        while (da > Math.PI) da -= 2 * Math.PI;
-        while (da < -Math.PI) da += 2 * Math.PI;
-        const sub = Math.max(1, Math.ceil((Math.abs(da) * R) / 0.6));
-        for (let q = 1; q < sub; q++) {
-          const f = q / sub, a = a0 + da * f, sg = Math.sign(da) || 1;
-          st.push({
-            x: rb.x + Math.cos(a) * R, z: rb.z - Math.sin(a) * R, y: route.y[i] + (route.y[i + 1] - route.y[i]) * f,
-            tx: -Math.sin(a) * sg, tz: -Math.cos(a) * sg, v: ((i + f) * route.ds) / TEX_LEN,
-            jl: junc ? Math.max(junc.left[i], junc.left[i + 1]) : 0, jr: junc ? Math.max(junc.right[i], junc.right[i + 1]) : 0,
-          });
-        }
+    const ox = route.x[s0], oz = route.z[s0], st = [];
+    // (cut: nothing between it and the one before)
+    for (let i = s0, cut = true; i < s1; i++) {
+      if (over && over.same[i] && over.same[i + 1]) {
+        cut = true;
+        continue;
       }
+      const part = stations(route, i, town, roads, i === s1 - 1 || (over && over.same[i + 1] && over.same[Math.min(route.n - 1, i + 2)]), over);
+      part[0].cut = cut;
+      cut = false;
+      for (const p of part) st.push(p);
     }
-    const cnt = st.length, rep = Math.floor((s0 * route.ds) / TEX_LEN);
-    const pos = new Float32Array(cnt * 4 * 3), uv = new Float32Array(cnt * 4 * 2), nor = new Float32Array(cnt * 4 * 3), jn = new Float32Array(cnt * 4), rp = new Float32Array(cnt * 4).fill(rep);
+    if (!st.length) continue;
+    // (metres along and on the ground counted from a round place nearby: exact
+    // 100 km from the start)
+    const cnt = st.length, from = Math.floor((s0 * route.ds) / ROAD_CYCLE) * ROAD_CYCLE, gx = Math.floor(ox / 250) * 250, gz = Math.floor(oz / 250) * 250;
+    const pos = new Float32Array(cnt * Q * 3), nor = new Float32Array(cnt * Q * 3), rd = new Float32Array(cnt * Q * 4), gr = new Float32Array(cnt * Q * 2), idx = [];
     for (let k = 0; k < cnt; k++) {
-      const p = st[k];
-      const rx = -p.tz, rz = p.tx;
-      for (let c = 0; c < 4; c++) {
-        const o = (k * 4 + c) * 3, jc = c < 2 ? p.jl : p.jr, [W, Y] = jc > 1.2 ? wide : bare;
-        const off = (c < 2 ? -1 : 1) * (c === 0 || c === 3 ? W : ROAD_HALF);
-        pos[o] = p.x + rx * off - ox;
-        pos[o + 1] = p.y + (c === 0 || c === 3 ? Y : ROAD_SURFACE);
-        pos[o + 2] = p.z + rz * off - oz;
-        nor[o + 1] = 1;
-        uv[(k * 4 + c) * 2] = 0.5 + off / total;
-        uv[(k * 4 + c) * 2 + 1] = p.v - rep;
-        jn[k * 4 + c] = c < 2 ? p.jl : p.jr;
-      }
-    }
-    const idx = [];
-    for (let k = 0; k < cnt - 1; k++) {
-      for (let c = 0; c < 3; c++) {
-        const a = k * 4 + c, b = a + 1, d = a + 4, e = a + 5;
-        idx.push(a, b, d, b, e, d);
+      const p = st[k], l = Math.hypot(p.g, 1), by = p.beside ? (over.near[p.i] >= 0 ? p.i : p.i + 1) : -1;
+      for (let c = 0; c < Q; c++) {
+        const v = k * Q + c, off = ACROSS[c] * p.w, x = p.x - p.tz * off, z = p.z + p.tx * off, own = Math.abs(off) - ROAD_HALF;
+        const rim = c === 0 || c === Q - 1;
+        // (two passages side by side are one sheet, the first one on top)
+        pos.set([x - ox, p.y + ROAD_SURFACE - (rim ? 0.012 : 0) - (by >= 0 && over.near[by] < by ? 0.014 : 0), z - oz], v * 3);
+        nor.set([(-p.g * p.tx) / l, 1 / l, (-p.g * p.tz) / l], v * 3);
+        let e = p.joins ? roads.edgeAt(x, z, own) : own;
+        if (by >= 0) e = Math.min(e, over.away(by, x, z));
+        // (along a kerb it goes on under it)
+        if (rim && kerbs) {
+          const up = c ? kerbs.right : kerbs.left;
+          e -= 0.35 * smooth01((up[p.i] + (up[Math.min(route.n - 1, p.i + 1)] - up[p.i]) * p.f) * 2);
+        }
+        rd.set([e, off, p.s - from, p.town], v * 4);
+        gr.set([x - gx, z - gz], v * 2);
+        if (k && c && !p.cut) {
+          const b = v - Q;
+          idx.push(b - 1, b, v - 1, b, v, v - 1);
+        }
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setAttribute('aJunc', new THREE.BufferAttribute(jn, 1));
-    g.setAttribute('aRep', new THREE.BufferAttribute(rp, 1));
+    g.setAttribute('aRoad', new THREE.BufferAttribute(rd, 4));
+    g.setAttribute('aGround', new THREE.BufferAttribute(gr, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.position.set(ox, 0, oz);
     m.receiveShadow = true;
+    m.renderOrder = -2; // (first of all: the ground it hides costs nothing)
     m.layers.enable(LAYER_GROUND);
     group.add(m);
   }
-  const posts = delineators(route, urban), walks = pavements(route, geo, junc);
+  const posts = delineators(route, urban, roads, over);
   for (const p of posts) group.add(p);
   for (const p of walks) group.add(p);
+  // where one gives way, painted on that same asphalt (one mesh per square km)
+  const cells = new Map();
+  for (const P of roads ? roads.marks() : []) {
+    const gx = Math.floor(P[0][0] / 1000) * 1000, gz = Math.floor(P[0][2] / 1000) * 1000, k = gx + ',' + gz;
+    if (!cells.has(k)) cells.set(k, { gx, gz, pos: [], nor: [], rd: [], gr: [], idx: [] });
+    const c = cells.get(k), n = c.pos.length / 3, [a, b, d] = P;
+    for (const [x, y, z, r, s] of P) {
+      c.pos.push(x - gx, y, z - gz);
+      c.nor.push(0, 1, 0);
+      c.rd.push(-3, r, s, 2);
+      c.gr.push(x - gx, z - gz);
+    }
+    // (seen from above, whichever way the line goes)
+    const up = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]) > 0;
+    for (let q = 0; q + 3 < P.length; q += 2) for (const t of up ? [0, 1, 2, 1, 3, 2] : [0, 2, 1, 1, 2, 3]) c.idx.push(n + q + t);
+  }
+  for (const c of cells.values()) {
+    const g = new THREE.BufferGeometry(), set = (name, a, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+    set('position', c.pos, 3);
+    set('normal', c.nor, 3);
+    set('aRoad', c.rd, 4);
+    set('aGround', c.gr, 2);
+    g.setIndex(c.idx);
+    const m = new THREE.Mesh(g, mat);
+    m.position.set(c.gx, 0, c.gz);
+    m.renderOrder = -1.5;
+    m.receiveShadow = true;
+    group.add(m);
+  }
   scene.add(group);
   return {
     group,
@@ -374,7 +282,6 @@ export function buildRoad(scene, route, geo = null, junc = null) {
       group.traverse((o) => o.isMesh && !o.isInstancedMesh && o.geometry.dispose());
       if (posts.disposeAll) posts.disposeAll();
       mat.dispose();
-      tex.dispose();
       if (walks.length) walks[0].material.dispose();
     },
   };

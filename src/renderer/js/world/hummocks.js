@@ -6,7 +6,7 @@ import { TileNoise } from './noise.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { isTown } from './groundphoto.js';
 
-const REACH = 27, TILE = 40; // metres from the road; the noise repeats every 40 m
+const TILE = 40; // metres: the noise repeats
 const noise = new TileNoise(71, 11, 3), slow = new TileNoise(72, 5, 1);
 
 const lift = (x, z) => {
@@ -20,6 +20,8 @@ const lift = (x, z) => {
 export function* hummocks(field, i, j, x0, z0, N, sp, hs, ds, W, F, skip) {
   const geo = field.geo, S = N * sp;
   if (geo && isTown(geo, i, j)) return null;
+  // (metres from the road; in coarse cuts, for a modest graphics card, less)
+  const REACH = F < 5 ? 17 : 27;
   let any = false;
   // how much each corner may move
   const k = new Float32Array(W * W), roads = geo ? roadsNear(geo.roads || [], x0, z0, x0 + S, z0 + S) : [], houses = [];

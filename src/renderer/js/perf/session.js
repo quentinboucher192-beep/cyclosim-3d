@@ -209,7 +209,7 @@ class Session {
         Math.round((t - this.rec.t0) / 1000), r.charge, r.libre_mo,
         r.proc.principal.cpu, r.proc.page.cpu, r.proc.graphique.cpu, r.proc.principal.mo, r.proc.page.mo, r.proc.graphique.mo,
         r.retard_ms, r.batterie ? 1 : 0, r.limite, (i.programs || []).length, i.memory.textures, i.memory.geometries, r.autres,
-        Math.round(100 * (this.world.pace ? this.world.pace.scale : 1)),
+        Math.round(100 * (this.world.pace ? this.world.pace.scale : 1)), ...drawnAs(this.world),
       ]);
     } catch (e) {
       console.warn('perf', e);
@@ -271,5 +271,11 @@ function imageSize(world) {
     echelle: Math.round((window.devicePixelRatio || 1) * 100) / 100,
     plein_ecran: window.innerWidth >= screen.width && window.innerHeight >= screen.height,
     taille: world.pace ? Math.round(world.pace.scale * 100) / 100 : 1, // (of what is drawn, against the screen)
+    images_par_decor: drawnAs(world)[0],
+    allegement: drawnAs(world)[1],
   };
 }
+
+// Pictures of the screen for one drawing of the landscape, and how much lighter
+// it was made (0 to 2) to follow the card.
+const drawnAs = (world) => [world.two && world.two.on ? world.two.turns : 1, world.light || 0];

@@ -18,9 +18,10 @@ import { Meadow, LAYER_GROUND } from './blades.js';
 import { BLADES, forgetGround } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts } from './sideroads.js';
 import { follow } from '../ride/motion.js';
-import { paceOf, keepPace } from './pace.js';
+import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
+import { TwoSpeeds, steady } from './twospeed.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -41,7 +42,7 @@ export const CAMERA_MODES = [
 ];
 
 const QUALITY = {
-  low: { radius: 900, shadows: false, pixels: 2.1e6, shade: 0, samples: 0, trees: 0.45, grass: 0.25, bumps: 0, antialias: false, photoRes: 512, mirror: 0 },
+  low: { radius: 900, shadows: false, pixels: 2.1e6, shade: 0, samples: 0, trees: 0.45, grass: 0.25, bumps: 4, antialias: false, photoRes: 512, mirror: 0 },
   medium: { radius: 1250, shadows: true, shadowSize: 2048, pixels: 3.7e6, shade: 0.5, samples: 4, trees: 0.75, grass: 0.6, bumps: 5, antialias: true, photoRes: 1024, mirror: 1 },
   high: { radius: 1600, shadows: true, shadowSize: 4096, pixels: 8.3e6, shade: 1, samples: 4, trees: 1, grass: 1, bumps: 8, antialias: true, photoRes: 1024, mirror: 2 },
 };
@@ -76,7 +77,7 @@ export class World {
     installAir();
     installSkyLight();
     installLightShare();
-    this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade }) : null;
+    this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = this.renderer.domElement;
@@ -92,7 +93,9 @@ export class World {
 
     const sunDir = (this.sunDir = SUN_DIR);
     const skyLight = makeSkyLight();
-    skyLight.traverse((o) => o.layers.enable(LAYER_GROUND));
+    // (each part of the landscape may be drawn alone, always in the same light)
+    const light = (o) => [LAYER_GROUND, LAYER_GRASS, LAYER_TALL].forEach((l) => o.layers.enable(l));
+    skyLight.traverse(light);
     scene.add(skyLight);
     const sun = (this.sun = new THREE.DirectionalLight(SUN_COLOR, SUN_E));
     sun.castShadow = q.shadows;
@@ -115,7 +118,7 @@ export class World {
       l.enable(LAYER_WARM);
     };
     casts(sun, LAYER_SHADE);
-    sun.layers.enable(LAYER_GROUND); // (the same lights there: the same shaders)
+    light(sun); // (the same lights everywhere: the same shaders)
     scene.add(sun, sun.target);
     // the far cascade: the same sun, a wide shadow box, drawn again only when
     // the rider has moved on (or new houses and trees were built)
@@ -136,11 +139,11 @@ export class World {
       this._farT = 0;
       sun.shadow.radius = 2;
       casts(far, LAYER_SHADE_FAR);
-      far.layers.enable(LAYER_GROUND);
+      light(far);
       scene.add(far, far.target);
     }
 
-    this.sky = new Sky(scene);
+    this.sky = new Sky(scene, this.renderer.capabilities.reversedDepthBuffer);
     // roundabouts (IGN roads): the route goes round the ring
     if (opts.geo && opts.geo.roads && opts.geo.roads.length) {
       try {
@@ -186,7 +189,7 @@ export class World {
     }
     this.road = buildRoad(scene, this.route, this.field.geo, junc);
     this.props = buildProps(scene, path, (x, z) => this.field.height(x, z));
-    this.rider = new RiderModel(opts.colors || {}, { coat: this.quality !== 'low', shadows: q.shadows });
+    this.rider = new RiderModel(opts.colors || {}, { coat: this.quality !== 'low', shadows: q.shadows || !!(this.pipe && this.pipe.temporal) });
     scene.add(this.rider);
     try {
       this.envRT = makeEnvironment(this.renderer, sunDir);
@@ -194,6 +197,9 @@ export class World {
     } catch (e) {
       console.warn('environment map unavailable', e);
     }
+
+    this.two = this.pipe && this.pipe.temporal ? new TwoSpeeds(this) : null;
+    if (this.two) this.two.enter();
 
     this.cameraMode = opts.cameraMode || 'chase';
     this.autoTimer = 0;
@@ -238,6 +244,7 @@ export class World {
   async prepare(report, stopped, version) {
     this._preparing = warmUp(this, report, stopped, version);
     this.loaded = await this._preparing;
+    if (this.pace && this.pace.guess && this.loaded && this.pace.guess(this.loaded.mesure)) this._fit(); // (where to begin)
     this._drawn = 0;
     this._took = 16;
     this._snap = true;
@@ -335,6 +342,7 @@ export class World {
         this._farV = this.terrain.version;
         far.position.set(p.x + this.sunDir.x * 600, ry + this.sunDir.y * 600, p.z + this.sunDir.z * 600);
         far.target.position.set(p.x, ry, p.z);
+        steady(far, this.sunDir);
         far.target.updateMatrixWorld();
         far.updateMatrixWorld();
         far.shadow.needsUpdate = true;
@@ -412,12 +420,13 @@ export class World {
 
   // a picture as large as the graphics card can draw smoothly (ride, replay)
   set auto(on) {
-    this.pace = on ? paceOf(this.quality, this.canvas.width, this.canvas.height) : null;
+    this.pace = on ? (this.two ? rhythmOf : paceOf)(this.quality, this.canvas.width, this.canvas.height) : null;
     this._fit();
   }
 
   _fit() {
     if (!this.pipe || this.exportSize) return;
+    if (this.two) this.two.turns = (this.pace && this.pace.turns) || 1;
     this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace ? this.pace.scale : 1);
     this.lighten(this.pace ? this.pace.light : 0);
   }
@@ -441,16 +450,24 @@ export class World {
       if (change) this._fit();
     }
     this.renderer.info.reset();
-    this.terrain.lod(this.camera);
-    this._shades();
+    if (this.two && this.two.on) this.two.render(this._dt);
+    else {
+      this.terrain.lod(this.camera);
+      this._shades();
+      this._around(this.camera);
+      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt);
+      else this.renderer.render(this.scene, this.camera);
+    }
+    this._dt = 0;
+  }
+
+  // What is made around the eye just before the landscape is drawn from there.
+  _around(camera) {
     if (this.meadow) {
       this.meadow.version = this.terrain.version;
-      this.meadow.update(this.renderer, this.camera);
+      this.meadow.update(this.renderer, camera);
     }
-    if (this.q.mirror) this.water.reflect(this.renderer, this.camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], this.canvas.width * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
-    if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt);
-    else this.renderer.render(this.scene, this.camera);
-    this._dt = 0;
+    if (this.q.mirror) this.water.reflect(this.renderer, camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], this.canvas.width * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
   }
 
   // The trees that give a shadow on the maps about to be drawn.
@@ -458,11 +475,20 @@ export class World {
     const { terrain, sun, sunFar } = this;
     if (!terrain.crowd || !this.q.shadows) return;
     const near = sun.target.position, R = sun.shadow.camera.right;
-    terrain.crowd.shade(0, near.x, near.y, near.z, R, 10);
+    if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, R, 10);
     if (sunFar.shadow.needsUpdate) {
       const at = sunFar.target.position;
       terrain.crowd.shade(1, at.x, at.y, at.z, sunFar.shadow.camera.right);
     }
+  }
+
+  // Each picture whole, on its own (a film), or the landscape and the rider each
+  // at its own pace (see twospeed.js).
+  whole(on) {
+    if (!this.two || this.two.on !== on) return;
+    if (on) this.two.leave();
+    else this.two.enter();
+    this.pipe.single(on);
   }
 
   // ---- video export helpers ----
@@ -472,6 +498,7 @@ export class World {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     if (this.pipe) {
+      this.whole(true);
       this.pipe.setSize(w, h, 1);
       this.lighten(0);
     }
@@ -482,6 +509,7 @@ export class World {
   endExport() {
     this.exportSize = null;
     this.renderer.setPixelRatio(this._savedRatio || 1);
+    this.whole(false);
     this.resize();
     this._fit();
   }
@@ -537,7 +565,7 @@ export class World {
     if (this.kept) this.kept.traverse((o) => o.isInstancedMesh && o.dispose());
     yield;
     yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.rider, this.envRT, this.pipe]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe]) {
       if (part) part.dispose();
       yield;
     }
