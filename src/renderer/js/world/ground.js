@@ -1111,7 +1111,7 @@ export const GROUND_GLSL = `
     wPebbles -= beach;
     ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
     // (as far as the water comes: damp, and little bits left along that line)
-    damp = beach * smoothstep(-0.055, 0.1, line1) * (1.0 - wet);
+    damp = beach * smoothstep(-0.085, 0.06, line1) * (1.0 - wet);
     dry1 = 1.0 - smoothstep(-0.075, 0.075, line1 + 0.16 * (n0.r - 0.5));
     bits = beach * (1.0 - smoothstep(0.02, 0.06, abs(line1 - 0.045))) * mix(0.3, smoothstep(0.76, 0.86, n0.a * 0.9 + n0.r * 0.1), 1.0 - smoothstep(12.0, 40.0, vViewDist));
     tufts = beach * (1.0 - 0.8 * smoothstep(0.12, 0.7, vBed.x)) * (1.0 - damp) * smoothstep(0.54, 0.64, n0.b * 0.6 + n1.r * 0.4);
