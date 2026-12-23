@@ -1,0 +1,4 @@
+start {"tiles":640,"failed":0,"geo":true,"loadMs":149864,"trees":true,"ms":164913,"stats":{"tiles":42,"calls":250,"tris":1130186},"walks":"l5.199-5.264 l5.519-5.534 l5.574-5.599 l5.624-5.644 l5.844-5.864 l5
+ride 132082 ms, erreur 0
+back 330990 ms, erreur 0
+END
