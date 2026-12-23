@@ -83,17 +83,19 @@ void main() {
   // the colours there are
   vec4 fine = vec4(0.0), mean = vec4(0.0);
   vec3 more = vec3(0.0), sharp = vec3(0.0);
-  vec2 a0 = 0.5 * f * (f - 1.0), a1 = 1.0 - f * f, a2 = 0.5 * f * (f + 1.0); // (a curve through three points)
-  float best = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec3 s = ycc(texelFetch(tMap, clamp(I + ivec2(x, y), O, M), 0).rgb);
-    vec2 d = vec2(x, y) - f, e = d * grow;
-    float a = exp(-2.6 * dot(e, e)), g = exp(-0.9 * dot(d, d));
-    fine += vec4(s, 1.0) * a;
-    sharp += s * (x < 0 ? a0.x : x > 0 ? a2.x : a1.x) * (y < 0 ? a0.y : y > 0 ? a2.y : a1.y);
-    mean += vec4(s, 1.0) * g;
-    more += s * s * g;
-    best = max(best, a);
+  // (how much each of the nine counts: along x times along y)
+  const vec3 STEP = vec3(-1.0, 0.0, 1.0);
+  vec3 dx = STEP - f.x, dy = STEP - f.y;
+  vec3 ax = exp(dx * dx * (-2.6 * grow.x * grow.x)), ay = exp(dy * dy * (-2.6 * grow.y * grow.y)), gx = exp(-0.9 * dx * dx), gy = exp(-0.9 * dy * dy);
+  vec3 cx = vec3(0.5 * f.x * (f.x - 1.0), 1.0 - f.x * f.x, 0.5 * f.x * (f.x + 1.0)), cy = vec3(0.5 * f.y * (f.y - 1.0), 1.0 - f.y * f.y, 0.5 * f.y * (f.y + 1.0)); // (a curve through three points)
+  float best = max(ax.x, max(ax.y, ax.z)) * max(ay.x, max(ay.y, ay.z));
+  for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) {
+    vec4 s = vec4(ycc(texelFetch(tMap, clamp(I + ivec2(x, y) - 1, O, M), 0).rgb), 1.0);
+    vec4 g = s * (gx[x] * gy[y]);
+    fine += s * (ax[x] * ay[y]);
+    sharp += s.rgb * (cx[x] * cy[y]);
+    mean += g;
+    more += s.rgb * g.rgb;
   }
   mean.rgb /= mean.a;
   vec3 dev = sqrt(max(more / mean.a - mean.rgb * mean.rgb, 0.0));

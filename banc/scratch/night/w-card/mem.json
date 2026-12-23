@@ -1,0 +1,40 @@
+[
+ {
+  "id": "cha72",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx",
+   "km": 7.2,
+   "span": 1.6,
+   "warm": true
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "c": {
+    "cam": "chase",
+    "time": 3000,
+    "scale": 0.6
+   }
+  }
+ },
+ {
+  "id": "gre72",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx",
+   "km": 7.2,
+   "span": 1.6,
+   "warm": true
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "c": {
+    "cam": "chase",
+    "time": 3000,
+    "scale": 0.6
+   }
+  }
+ }
+]
