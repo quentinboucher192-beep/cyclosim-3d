@@ -112,7 +112,7 @@ export class RockCuts {
     const m = n >> 1, ll = r.latLon ? r.latLon(r.x[m], r.z[m]) : null;
     this.kind = r.rock || (ll ? rockAt(ll.lat ?? ll[0], ll.lon ?? ll[1]) : 'lime');
     if (!strips()[this.kind]) this.kind = Object.keys(strips())[0];
-    this.walls = !!strips().wall;
+    this.walls = !!strips().wall && r.stats.maxEle - r.stats.minEle > Math.max(60, 0.015 * r.length); // (in hilly country)
     // (the rock that the ground shows further away is the same)
     const S = strips()[this.kind], K = KINDS[this.kind], a = tint(S.cold, K), b = tint(S.warm, K);
     ROCK_TONE.value.set(...[0.207, 0.183, 0.157].map((v, k) => clamp((0.88 * mix(a[k], b[k], 0.5)) / v, 0.6, 1.5)));
@@ -194,9 +194,10 @@ export class RockCuts {
     // (on both sides at once, only through a ridge)
     r = r / w - 0.6 * Math.max(0, o / w - 0.5);
     S.R[i] = r;
-    // (rock on the steep ones, now and then on the others)
-    if (r > Math.min(5.6, 3 + 2.4 * this._n(i, e, 130, 1))) return 1;
-    return this.walls && r > 0.9 + 0.3 * this._n(i, e, 40, 12) && this._n(i, e, 230, 13) > -0.05 ? 2 : 0;
+    // (rock on the steep ones, now and then on the others; here and there a wall)
+    const built = this.walls ? this._n(i, e, 230, 13) : -1;
+    if (r > Math.min(5.6, 3 + 2.4 * this._n(i, e, 130, 1)) && !(r < 5 && built > 0.24)) return 1;
+    return r > 1.05 + 0.3 * this._n(i, e, 40, 12) && built > -0.1 ? 2 : 0;
   }
 
   // The cuts of a tile, looked for in small steps before its ground is made.
