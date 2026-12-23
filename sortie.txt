@@ -1,0 +1,26 @@
+v0 {"tiles":410,"failed":0,"geo":true,"loadMs":98862,"trees":true,"ms":139367,"stats":{"tiles":52,"calls":181,"tris":773880},"walks":"l1.411-1.431 l1.456-1.486 l1.506-1.551"}
+   x 11373 ms  {"tiles":52,"calls":104,"tris":332413}
+   chase 2152 ms  {"tiles":52,"calls":60,"tris":406794}
+   r 2933 ms  {"tiles":52,"calls":159,"tris":643657}
+v1 {"tiles":412,"failed":0,"geo":true,"loadMs":49019,"trees":true,"ms":85953,"stats":{"tiles":52,"calls":155,"tris":700669},"walks":"l3.684-3.769"}
+   x 11405 ms  {"tiles":52,"calls":87,"tris":301219}
+   chase 2135 ms  {"tiles":52,"calls":53,"tris":385541}
+   r 2927 ms  {"tiles":52,"calls":138,"tris":580991}
+  [error] Failed to load resource: the server responded with a status of 404 (Not Found)
+v2 {"tiles":386,"failed":1,"geo":true,"loadMs":52710,"trees":true,"ms":90770,"stats":{"tiles":52,"calls":179,"tris":729522},"walks":"l6.929-6.959 l6.999-7.029 l7.069-7.084 l7.129-7.149 r6.769-6.834 r6.854-6.874 r7.304-7.344 r7.369-7.394"}
+   x 10475 ms  {"tiles":52,"calls":108,"tris":309226}
+   chase 2175 ms  {"tiles":52,"calls":54,"tris":397089}
+   r 3569 ms  {"tiles":52,"calls":154,"tris":597205}
+v3 {"tiles":404,"failed":0,"geo":true,"loadMs":53543,"trees":true,"ms":91229,"stats":{"tiles":51,"calls":119,"tris":628000},"walks":""}
+   x 9220 ms  {"tiles":51,"calls":56,"tris":243653}
+   chase 2212 ms  {"tiles":51,"calls":52,"tris":384962}
+   r 2660 ms  {"tiles":51,"calls":106,"tris":529881}
+v4 {"tiles":319,"failed":0,"geo":true,"loadMs":69620,"trees":true,"ms":87024,"stats":{"tiles":42,"calls":96,"tris":969135},"walks":""}
+   x 13590 ms  {"tiles":42,"calls":20,"tris":455235}
+   chase 2440 ms  {"tiles":42,"calls":62,"tris":409827}
+   r 5530 ms  {"tiles":42,"calls":86,"tris":811053}
+v5 {"tiles":340,"failed":0,"geo":true,"loadMs":26118,"trees":true,"ms":47216,"stats":{"tiles":46,"calls":118,"tris":1029109},"walks":""}
+   x 12987 ms  {"tiles":46,"calls":27,"tris":498271}
+   chase 2836 ms  {"tiles":46,"calls":77,"tris":423466}
+   r 6803 ms  {"tiles":46,"calls":109,"tris":935191}
+END
