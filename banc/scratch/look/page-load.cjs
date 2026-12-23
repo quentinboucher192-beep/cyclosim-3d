@@ -49,6 +49,8 @@ srv.listen(0, async () => {
   await done;
   console.log('make', JSON.stringify({ made: log.made, warm: log.warm, stats: log.stats, programs: log.programs }));
   console.log('  ' + log.steps.join('\n  '));
+  if (log.asked) { const by = {}; for (const [t, n] of log.asked) (by[n] ||= []).push(t); console.log('programs asked\n  ' + Object.entries(by).map(([n, t]) => t.length + ' x ' + n + ' at ' + t[0] + (t.length > 1 ? ' to ' + t[t.length - 1] : '')).join('\n  ')); }
+  if (log.sent) console.log('sent\n  ' + log.sent.slice(0, 30).join('\n  '));
   // ---- the profile, sample by sample
   const byId = new Map(profile.nodes.map((n) => [n.id, n]));
   for (const n of profile.nodes) for (const c of n.children || []) byId.get(c).parent = n;
@@ -72,7 +74,9 @@ srv.listen(0, async () => {
   const tid = main.tid, pid = main.pid;
   const tasks = events.filter((e) => e.pid === pid && e.tid === tid && e.ph === 'X' && (e.name === 'RunTask' || e.name === 'ThreadControllerImpl::RunTask') && e.ts + e.dur > t0);
   const uniq = new Map(); for (const e of tasks) if (!uniq.has(e.ts) || uniq.get(e.ts).dur < e.dur) uniq.set(e.ts, e);
-  const T = [...uniq.values()].sort((a, b) => a.ts - b.ts), min = +(process.env.TASK || 25);
+  const T = [], min = +(process.env.TASK || 25);
+  // (a task and the one that runs it are the same)
+  for (const e of [...uniq.values()].sort((a, b) => a.ts - b.ts || b.dur - a.dur)) { const l = T[T.length - 1]; if (!l || e.ts >= l.ts + l.dur) T.push(e); }
   const thr = (e) => (e.tdur != null ? e.tdur : e.dur) / 1000;
   const sum = (a, b) => T.filter((e) => e.ts + e.dur > a && e.ts < b).reduce((s, e) => s + thr(e), 0);
   console.log(`page work: making ${sum(t0, made).toFixed(0)} ms (thread), preparing ${sum(made, ready).toFixed(0)} ms`);

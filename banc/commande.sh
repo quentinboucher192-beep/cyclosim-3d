@@ -1,5 +1,5 @@
 ID='04'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'page-low-t151c' 'page-cmp' '960' '540')
+ENVS=('OVER=1' 'QUALITY=low')
+CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'rooms-rd-t151c' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/rd.json' '640' '360')
