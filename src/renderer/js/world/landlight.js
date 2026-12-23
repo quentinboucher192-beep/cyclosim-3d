@@ -51,10 +51,9 @@ const SUN = `vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.
 // leaf keeps. The ground is taken a little above itself and a house a little in
 // front of its wall, more further on, where the map is coarser: the light does
 // not pass under the walls, nor where two of them meet.
-// (a tree knows how deep its crown is: treeOut, see trees3d.js)
-const PLANTS = { tm0: ['treeOut', 0.4], tp: ['treeOut', 0.4], blade: [0.05, 0], g: [0.05, 0] };
+const PLANTS = { tm0: [4.5, 0.4], tm1: [4.5, 0.4], tp: [4.5, 0.4], blade: [0.05, 0], g: [0.05, 0] };
 const NONE = new Set(['far', 'farm']);
-const BIAS = { st: [0.12, 0.4], post: [0.05, 0], frs: [0.15, 0.1] }, GROUND = new Set(['', 'near', 'tile', 'road-a', 'road-b', 'pave']);
+const BIAS = { rk: [0.32, 0.6], st: [0.12, 0.4], post: [0.05, 0], frs: [0.15, 0.1] }, GROUND = new Set(['', 'near', 'tile', 'road-a', 'road-b', 'pave']);
 export const landWay = (tag) => {
   if (!LAND.on || NONE.has(tag)) return null;
   const p = PLANTS[tag], [near, more] = p ? [p[0], 0] : GROUND.has(tag) ? [0, 0] : BIAS[tag] || [0.03, 0.1];
@@ -65,7 +64,7 @@ export const landWay = (tag) => {
 // light itself.
 export const landVertHead = (w) => (w.point ? HEAD + 'uniform mat4 uLandM;\n' + READ(w.more) : 'uniform mat4 uLandM;\nvarying vec3 vLand;\n');
 export const landVert = (w, at, light, out) => {
-  const off = out || (w.up ? 'vec3(0.0, 1.0, 0.0)' : ''), p = `(uLandM * vec4(${at} + ${SUN} * ${w.near.toFixed ? w.near.toFixed(3) : w.near}${off ? ` + ${off} * mix(${out ? '0.18' : '0.07'}, 0.3, smoothstep(25.0, 50.0, distance(${at}, cameraPosition)))` : ''}, 1.0)).xyz`;
+  const off = out || (w.up ? 'vec3(0.0, 1.0, 0.0)' : ''), p = `(uLandM * vec4(${at} + ${SUN} * ${w.near.toFixed(3)}${off ? ` + ${off} * mix(${out ? '0.18' : '0.07'}, 0.3, smoothstep(25.0, 50.0, distance(${at}, cameraPosition)))` : ''}, 1.0)).xyz`;
   return w.point ? `${light} *= mix(${w.left.toFixed(2)}, 1.0, landLit(${p}, vec2(0.0), 0.0));` : `vLand = ${p};`;
 };
 // For a fragment shader: landSun(), 1 in the sun, 0 in the shade. Its edge is
