@@ -11,7 +11,6 @@ import { FINE, WEATHER } from './weather.js';
 import { canopyTexture, frontTexture, CLIFF, drawMatter, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
-import { pack } from './packed.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
 const PIC = 2048; // points a side of the picture of the land
@@ -157,7 +156,7 @@ const TOX = SUN_DIR.x / SUN_H, TOZ = SUN_DIR.z / SUN_H; // (toward the sun, on t
 function* soft(H, W, R) {
   const D = 2 * R + 1, last = W - 1, tmp = new Float32Array(W * W), out = new Float32Array(W * W), col = new Float32Array(W);
   for (let b = 0; b < W; b++) {
-    if (b % 24 === 0) yield;
+    if (b % 90 === 0) yield;
     const o = b * W;
     let sum = 0;
     for (let a = -R; a <= R; a++) sum += H[o + Math.max(0, Math.min(last, a))];
@@ -169,7 +168,7 @@ function* soft(H, W, R) {
   for (let a = 0; a < W; a++) col[a] = tmp[a] * (R + 1);
   for (let b = 1; b <= R; b++) for (let a = 0; a < W; a++) col[a] += tmp[Math.min(last, b) * W + a];
   for (let b = 0; b < W; b++) {
-    if (b % 24 === 0) yield;
+    if (b % 90 === 0) yield;
     const add = Math.min(last, b + R + 1) * W, sub = Math.max(0, b - R) * W;
     for (let a = 0; a < W; a++) {
       out[b * W + a] = col[a] / D;
@@ -210,7 +209,7 @@ function* carve(G, field, cx, cz, ribs) {
     if (ribs[q] < 4 * s) continue;
     const l = ribs[q], c = l * 1.25, k = (1024 * c) / l, R = new Float32Array(W * W);
     for (let b = 0; b < W; b++) {
-      yield;
+      if (b % 8 === 0) yield;
       const up = Math.max(0, b - 1) * W, dn = Math.min(last, b + 1) * W, z = cz - h + b * s, pz = z / c, iz = Math.floor(pz);
       awayRow(G, b, away);
       for (let a = 0; a < W; a++) {
@@ -237,7 +236,7 @@ function* carve(G, field, cx, cz, ribs) {
     U = R;
   }
   for (let b = 0, o = 0; b < W; b++) {
-    if (b % 24 === 0) yield;
+    if (b % 60 === 0) yield;
     awayRow(G, b, away);
     for (let a = 0; a < W; a++, o++) D[o] = U[o] + (H[o] - A[o]) + away[a] * (0.7 * (H[o] - A[o]) + 0.45 * (A[o] - B[o]));
   }
@@ -298,7 +297,7 @@ function* lightOn(G, Out) {
     return lerp(lerp(Out.S[o], Out.S[o + 1], fx - i), lerp(Out.S[o + Out.W], Out.S[o + Out.W + 1], fx - i), fz - j);
   };
   for (let a = 0; a < W; a++) {
-    if (a % 10 === 0) yield;
+    if (a % 40 === 0) yield;
     for (let b = 0; b < W; b++) {
       const o = b * W + a, q = b + dz;
       if (a === 0 || q > last) {
@@ -311,7 +310,7 @@ function* lightOn(G, Out) {
   }
   const away = new Float32Array(W), sky = [0, 0, 0], { x: LX, y: LY, z: LZ } = SUN_DIR, T = (G.T = new Uint8Array(W * W)); // (T: the sun on its trees)
   for (let b = 0; b < W; b++) {
-    if (b % 2 === 0) yield;
+    if (b % 8 === 0) yield;
     const up = Math.max(0, b - 1), dn = Math.min(last, b + 1);
     awayRow(G, b, away);
     for (let a = 0; a < W; a++) {
@@ -929,6 +928,8 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       const f0 = gi[c];
       e *= 1 + (gr[N0 + f0] - gr[N1 + ((f0 - 3) & 511)]) * (0.6 + 0.9 * sunny) * (1 - 0.6 * w) + (gr[N2 + ((f0 + 177) & 511)] - 0.5) * 0.35;
       if (w > 0) e *= 1 + w * (cr[N0 + f0] - 1) * (0.35 + 0.55 * sunny);
+      // (pale rock in the shade also gets the light of the sunny slopes across the valley)
+      else if (k < 0) e *= 1 - 0.45 * k * (1 - sunny);
       // (snow is lit by the snow around it as well, that is in the sun)
       let R = O.r[c], G = O.g[c], B = O.b[c];
       if (read && k < 0 && O.y[c] < 0.9 && Q[3][c >> 1] > 0.02) {
@@ -964,7 +965,7 @@ function landTexture(data, anisotropy) {
     t.onUpdate = null;
     t.image = { data: null, width: PIC, height: PIC, depth: 1 };
   };
-  return pack(t, 'both');
+  return t;
 }
 
 // ----------------------------------------------------------- the material ---
@@ -1250,10 +1251,10 @@ export class FarTerrain {
     return i < 0 || j < 0 || i >= G.W || j >= G.W ? 1 : G.T[j * G.W + i] / 255;
   }
 
-  // now: at once, not a little in each picture; far: so many times further than usual
-  update(x, z, now = false, far = 1) {
+  // now: at once, not a little in each picture
+  update(x, z, now = false) {
     const at = this._asked, { recenter, step } = this.kind;
-    if (at && Math.hypot(at[0] - x, at[1] - z) < recenter * far) return;
+    if (at && Math.hypot(at[0] - x, at[1] - z) < recenter) return;
     const cx = Math.round(x / step) * step, cz = Math.round(z / step) * step, gen = ++this._gen;
     this._asked = [cx, cz];
     this.ready = false;
@@ -1352,8 +1353,10 @@ export class FarTerrain {
       for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) {
         const o = b * sub * G.W + a * sub, out = G.H[o] - G.A[o];
         let y = G.H[o];
-        // (a crest passes between two points of the mesh: not below it, away from the tiles)
-        if (out > 2 && a && b && a < n && b < n && !this._tiled(cx - h + a * sp, cz - h + b * sp)) {
+        // (a crest passes between two points of the mesh: not below it, away from the tiles;
+        // as it is where two squares meet, on both sides: no slit between them)
+        const x = a * sp - h, z = b * sp - h;
+        if (out > 2 && a && b && a < n && b < n && (Math.abs(x) > hole || Math.abs(z) > hole) && !this._tiled(cx + x, cz + z)) {
           let top = y;
           for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) top = Math.max(top, G.H[o + v * G.W + u]);
           y += clamp01((out - 2) / 6) * (top - y);
