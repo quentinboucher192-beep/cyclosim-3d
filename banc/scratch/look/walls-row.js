@@ -12,6 +12,7 @@ window.row = async ({ houses, w = 2048, h = 512, n = 16, light = [1, 1, 1] }) =>
   r.setSize(16, 16);
   installAir(); installSkyLight(); installLightShare();
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-32, 32, 16, 0, 1, 400);
+  scene.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
   scene.add(new THREE.AmbientLight(new THREE.Color(...light), Math.PI));
   const field = { height: (x, z, i) => { i.d = 8; return 300; } };
   const mats = makeBuildingMaterials(true);

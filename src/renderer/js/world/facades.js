@@ -15,8 +15,9 @@ import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { onceSent } from './sent.js';
 import { HORIZON } from './sky.js';
-import { photoTex, meanColor, photoLevel, roomsTex } from './photomats.js';
+import { photoLevel, roomsTex } from './photomats.js';
 import { SUN_E, SUN_COLOR, SKY_E } from './light.js';
+import { makeWallMaterial, rowTex } from './walls.js';
 
 export const STYLES = ['house', 'chalet', 'block', 'shed', 'church', 'shop', 'ablock'];
 // u: metres / U_M, v: metres / V_M; BAY: the width of one window bay (the
@@ -487,9 +488,10 @@ function paint(si, v) {
 
 // --------------------------------------------------------------- arrays ---
 function arrays() {
-  const out = [], houses = [];
+  const out = [];
   for (let si = 0; si < STYLES.length; si++) {
     const n = VARIANTS[si];
+    if (STYLES[si] !== 'shop') continue; // (the walls of the others come from walls.js)
     // the sizes of the windows, in the order the shader looks for them:
     // layout, floor, bay (shops: layout, bay, pane)
     const NB = Math.round(U_M[si] / BAY[si]), NF = Math.max(1, Math.round(V_M[si] / FLOOR[si])), PER = si === 5 ? 4 : NF;
@@ -501,7 +503,6 @@ function arrays() {
     const col = new Uint8Array(W * H * 4 * n), inf = new Uint8Array(WI * WI * 4 * n);
     for (let v = 0; v < n; v++) {
       const s = paint(si, v);
-      if (si === 0) houses.push(s);
       const seen = {};
       for (const w of s.wins) {
         const b = Math.min(NB - 1, Math.floor(w.cx / BAY[si])), f = Math.min(NF - 1, Math.floor(w.y / FLOOR[si]));
@@ -557,80 +558,10 @@ function arrays() {
       tex.needsUpdate = true;
       return onceSent(tex);
     };
-    out.push({ colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF });
+    out[si] = { colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF };
   }
-  out.row = streetRow(houses);
+  out.row = rowTex();
   return out;
-}
-
-// What the panes mirror: a row of houses across the street, 64 m long and
-// 16 m high, painted from the same layouts (transparent: the sky).
-const ROW_L = 64, ROW_H = 16;
-function streetRow(houses) {
-  const w = 2048, h = 512, k = w / ROW_L, rnd = mulberry32(77);
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d');
-  const pics = houses.map((s) => {
-    const d = document.createElement('canvas');
-    d.width = d.height = 512;
-    const q = d.getContext('2d', { willReadFrequently: true });
-    q.drawImage(s.glass.canvas, 0, 0, 512, 512);
-    const gl = q.getImageData(0, 0, 512, 512).data;
-    q.drawImage(s.c, 0, 0, 512, 512);
-    const im = q.getImageData(0, 0, 512, 512), p = im.data;
-    for (let i = 0; i < p.length; i += 4) {
-      const a = gl[i] / 255; // (the panes over there are dark)
-      p[i] += (44 - p[i]) * a;
-      p[i + 1] += (52 - p[i + 1]) * a;
-      p[i + 2] += (62 - p[i + 2]) * a;
-    }
-    q.putImageData(im, 0, 0);
-    return d;
-  });
-  const rect = (x, y0, y1, l, style) => {
-    g.fillStyle = style;
-    g.fillRect(x * k, h - y1 * k, l * k, (y1 - y0) * k);
-  };
-  const tints = ['#f3e9d8', '#e6d9c2', '#d9cdbb', '#f0e2c4', '#cfc6b8', '#e9d3bd', '#ddd8cf'], tiles = ['#6a4334', '#4a4a50', '#5b4338', '#3f4249'];
-  // (length, floors; 0 floors: a garden)
-  let x = 0;
-  for (const [l, fl] of [[6.4, 2], [9.6, 3], [6.4, 2], [3.2, 0], [9.6, 2], [6.4, 3], [6.4, 2], [3.2, 0], [12.8, 3]]) {
-    if (!fl) {
-      for (let i = 0; i < 90; i++) {
-        const y = 0.4 + rnd() * 6.4, r = 0.35 + rnd() * 0.8, v = 0.55 + 0.6 * rnd() * (0.5 + y / 9);
-        g.fillStyle = `rgb(${62 * v},${92 * v},${36 * v})`;
-        g.beginPath();
-        g.arc((x + l * (0.1 + 0.8 * rnd())) * k, h - y * k, r * k, 0, 7);
-        g.fill();
-      }
-    } else {
-      const top = fl * 3 - 0.35 + rnd() * 0.5, pic = pics[Math.floor(rnd() * pics.length)];
-      g.save();
-      g.beginPath();
-      g.rect(x * k, h - top * k, l * k, top * k);
-      g.clip();
-      for (let a = 0; a < l; a += 6.4) for (let b = 0; b < top; b += 6) g.drawImage(pic, (x + a) * k, h - (b + 6) * k, 6.4 * k, 6 * k);
-      g.globalCompositeOperation = 'multiply';
-      rect(x, 0, top, l, tints[Math.floor(rnd() * tints.length)]);
-      g.restore();
-      // its roof, a chimney or two
-      const rf = 1.8 + rnd() * 1.1, col = tiles[Math.floor(rnd() * tiles.length)];
-      for (let i = 0; i < 1 + rnd() * 2; i++) rect(x + 0.6 + rnd() * (l - 1.8), top + rf * 0.4, top + rf + 0.5 + rnd() * 0.5, 0.6, '#8a6a58');
-      rect(x - 0.1, top - 0.08, top + rf, l + 0.2, col);
-      for (let y = top; y < top + rf; y += 0.16) rect(x - 0.1, y, y + 0.05, l + 0.2, 'rgba(0,0,0,0.22)');
-      rect(x - 0.1, top - 0.16, top - 0.04, l + 0.2, 'rgba(30,30,32,0.8)');
-      rect(x, 0, top, 0.12, 'rgba(0,0,0,0.16)');
-    }
-    x += l;
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.anisotropy = 4;
-  return t;
 }
 
 const FACADE_VERT_HEAD = `attribute vec4 aBld;
@@ -1329,22 +1260,17 @@ const FACADE_BUMP = `{
 }
 `;
 
-/** The number the shader gives to a window: under some value it is left out,
- * under another its shutters are closed. c, f: its column and its floor; key
- * and b: the numbers of the wall (out of 4096) and of the building (65536). */
-export function windowHash(c, f, key, b) {
-  let h = (Math.imul(c, 374761393) + Math.imul(f, 668265263) + Math.imul(key, 1103515245) + Math.imul(b, 2246822519)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h = Math.imul(h ^ (h >>> 15), 2654435761);
-  return ((h ^ (h >>> 16)) & 65535) / 65536;
-}
-
 // The materials of the walls: one per style, every layout in its array.
 export function makeFacadeMaterials(withCloudShadow) {
   const arr = arrays();
   const skyH = new THREE.Color(HORIZON);
   const skyZ = new THREE.Color('#6f93c4');
-  return STYLES.map((name, si) => {
+  // (no photo on the shops)
+  const none = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+  none.needsUpdate = true;
+  const one = new THREE.Vector3(1, 1, 1);
+  const shop = STYLES.map((name, si) => {
+    if (name !== 'shop') return null;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const u = {
       uFacade: { value: arr[si].colour },
@@ -1352,16 +1278,16 @@ export function makeFacadeMaterials(withCloudShadow) {
       uFStyle: { value: new THREE.Vector4(U_M[si], V_M[si], BAY[si], FLOOR[si]) },
       uFOpt: { value: new THREE.Vector4(...OPTS[si]) },
       uFBase: { value: [0, 1, 2, 3].map((v) => new THREE.Color(BASES[si][Math.min(v, BASES[si].length - 1)])) },
-      uPl0: { value: photoTex('painted_plaster_wall') },
-      uPl1: { value: photoTex('grey_plaster_02') },
-      uPl2: { value: photoTex('plaster_stone_wall_01') },
-      uPlN0: { value: photoTex('painted_plaster_wall', 'nrm') },
-      uPlN1: { value: photoTex('grey_plaster_02', 'nrm') },
-      uPlN2: { value: photoTex('plaster_stone_wall_01', 'nrm') },
-      uPlM: { value: [meanColor('painted_plaster_wall'), meanColor('grey_plaster_02'), meanColor('plaster_stone_wall_01')] },
-      uSt: { value: photoTex('old_stone_wall') },
-      uStN: { value: photoTex('old_stone_wall', 'nrm') },
-      uStM: { value: meanColor('old_stone_wall') },
+      uPl0: { value: none },
+      uPl1: { value: none },
+      uPl2: { value: none },
+      uPlN0: { value: none },
+      uPlN1: { value: none },
+      uPlN2: { value: none },
+      uPlM: { value: [one, one, one] },
+      uSt: { value: none },
+      uStN: { value: none },
+      uStM: { value: one },
       uRooms: { value: roomsTex() },
       uRow: { value: arr.row },
       uWin: { value: arr[si].win },
@@ -1381,6 +1307,12 @@ export function makeFacadeMaterials(withCloudShadow) {
     };
     mat.customProgramCacheKey = () => 'facade2-' + name;
     mat.userData.arrays = arr[si];
+    mat.userData.uniforms = u;
     return withCloudShadow(mat, 'w' + si);
   });
+  // every other front: one material (walls.js), its panes lit as those of the
+  // shops, with the same rooms behind them
+  const { uRooms, uRow } = shop[5].userData.uniforms;
+  const wall = makeWallMaterial(withCloudShadow, { pars: 'uniform sampler2D uRooms, uRow;\nconst vec4 uFOpt = vec4(0.0, 0.0, 0.0, 1.0);\n', glass: FACADE_GLASS, uniforms: { uRooms, uRow } });
+  return [wall, shop[5]];
 }
