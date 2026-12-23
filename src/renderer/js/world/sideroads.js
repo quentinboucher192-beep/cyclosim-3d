@@ -8,6 +8,7 @@
 // itself put back on the ring (a GPS track cuts across the island).
 import * as THREE from 'three';
 import { onceSent } from './sent.js';
+import { atOnce } from './slices.js';
 import { wayMaterial, WEAR_LEN, ASPHALT as TONE } from './roadsurface.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
@@ -41,7 +42,8 @@ export function bankTop(road) {
 }
 
 // Roundabouts: the BD TOPO ring segments, joined, as circles.
-export function findRoundabouts(roads) {
+// (a job, see slices.js)
+export function* findRoundabouts(roads) {
   const rings = roads.filter((r) => r.kind === 3 && r.level === 0);
   if (!rings.length) return [];
   // join the segments that touch (union-find on the end points)
@@ -49,6 +51,7 @@ export function findRoundabouts(roads) {
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const ends = rings.map((r) => [[r.pts[0], r.pts[1]], [r.pts[r.pts.length - 2], r.pts[r.pts.length - 1]]]);
   for (let a = 0; a < rings.length; a++) {
+    if (a % 16 === 0) yield;
     for (let b = a + 1; b < rings.length; b++) {
       let near = false;
       for (const p of ends[a]) for (const q of ends[b]) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 3) near = true;
@@ -108,7 +111,7 @@ export function snapRouteToRoundabouts(route, rounds, ribbonHalf = 0) {
     const zone = rb.r + rb.width / 2 + 5;
     let i = 0;
     while (i < n) {
-      if (Math.hypot(X[i] - rb.x, Z[i] - rb.z) >= zone) {
+      if (Math.abs(X[i] - rb.x) >= zone || Math.hypot(X[i] - rb.x, Z[i] - rb.z) >= zone) {
         i++;
         continue;
       }
@@ -171,7 +174,8 @@ export class SideRoads {
    * @param {object} field    TerrainField (distance to the route)
    * @param {number} roadHalf half width of the route's asphalt
    */
-  constructor(roads, field, roadHalf, rounds = []) {
+  // (slowly: the work is left to who asked for it, see `job`)
+  constructor(roads, field, roadHalf, rounds = [], slowly = false) {
     this.field = field;
     this.cell = 125;
     this.grid = new Map(); // "i,j" -> segments
@@ -179,8 +183,17 @@ export class SideRoads {
     this.rounds = rounds;
     this.roadHalf = roadHalf;
     this.junctions = []; // where a road joins the route: {x, z, half}
+    this.job = this._build(roads);
+    if (!slowly) atOnce(this.job);
+  }
+
+  // (a job, see slices.js)
+  *_build(roads) {
+    const { field, roadHalf, rounds } = this;
     const runs = [], nodes = new Map();
+    let some = 0;
     for (const r of roads) {
+      if (++some % 100 === 0) yield;
       if (r.level < 0 || r.pts.length < 4) continue;
       for (const k of [nodeKey(r.pts[0], r.pts[1]), nodeKey(r.pts[r.pts.length - 2], r.pts[r.pts.length - 1])]) nodes.set(k, (nodes.get(k) || 0) + 1);
       // only around the route (the near ground, 1.3 km): further away the
@@ -188,32 +201,42 @@ export class SideRoads {
       let near = false;
       for (let k = 0; k < r.pts.length && !near; k += 2) near = field._bilinear(field.dist, r.pts[k], r.pts[k + 1]) < 1600;
       if (!near) continue;
+      yield;
       const half = Math.max(1, r.width / 2), asphalt = ASPHALT.has(r.kind);
       const edge = (r.kind <= 2 || r.kind === 4 || r.kind === 5) && r.width >= 5.4 ? 1 : 0;
       for (const run of this._clip(r.pts, half, roadHalf)) runs.push({ pts: run, half, asphalt, gravel: r.kind === 6, edge });
     }
-    this._lead(runs, nodes);
-    this._chain(runs);
+    yield* this._lead(runs, nodes);
+    yield* this._chain(runs);
     // the route itself, for the corners it makes with them
     const R = field.route;
-    for (let i = 0; i + 1 < R.n; i++) this._add({ ax: R.x[i], az: R.z[i], bx: R.x[i + 1], bz: R.z[i + 1], ha: roadHalf, hb: roadHalf, asphalt: true, gravel: false, edge: 0, s: 0, group: ROUTE });
+    for (let i = 0; i + 1 < R.n; i++) {
+      if (i % 512 === 0) yield;
+      this._add({ ax: R.x[i], az: R.z[i], bx: R.x[i + 1], bz: R.z[i + 1], ha: roadHalf, hb: roadHalf, asphalt: true, gravel: false, edge: 0, s: 0, group: ROUTE });
+    }
     // the rings of the roundabouts, as circles (the BD TOPO ring is coarse)
     rounds.forEach((rb, k) => {
       rb.group = 1e6 + k;
       rb.R = rb.ringR || rb.r;
       rb.hw = rb.ringHalf || rb.width / 2;
     });
+    yield;
     this._pads();
   }
 
   // The BD TOPO has the road being ridden a few metres off the GPS track: a
   // road that joins it there would end short of the route. Such an end (of a
   // crossing whose other roads are the route) is led on to the asphalt.
-  _lead(runs, nodes) {
+  *_lead(runs, nodes) {
     const seen = new Map();
-    for (const r of runs) for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) seen.set(nodeKey(p[0], p[1]), (seen.get(nodeKey(p[0], p[1])) || 0) + 1);
+    let some = 0;
+    for (const r of runs) {
+      if (++some % 256 === 0) yield;
+      for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) seen.set(nodeKey(p[0], p[1]), (seen.get(nodeKey(p[0], p[1])) || 0) + 1);
+    }
     const inner = this.roadHalf - 0.6;
     for (const r of runs) for (const e of [0, 1]) {
+      if (++some % 64 === 0) yield;
       const P = r.pts, n = P.length, p = P[e ? n - 1 : 0], q = P[e ? Math.max(0, n - 4) : Math.min(3, n - 1)], k = nodeKey(p[0], p[1]);
       if (!((nodes.get(k) || 0) > 1) || seen.get(k) > 1 || p[2] < 0.5) continue;
       const at = this._nearest(p[0], p[1], 15);
@@ -265,9 +288,10 @@ export class SideRoads {
   // A road is cut in many pieces in the BD TOPO: those that go on straight are
   // one road (one frame all along: its wear and its dashes run on; and no
   // rounded corner in the middle of it).
-  _chain(runs) {
+  *_chain(runs) {
     const ends = new Map(), key = (p) => nodeKey(p[0], p[1]);
-    runs.forEach((r, i) => {
+    for (const [i, r] of runs.entries()) {
+      if (i % 128 === 0) yield;
       const P = r.pts, n = P.length;
       r.link = [null, null];
       [[P[0], P[Math.min(2, n - 1)]], [P[n - 1], P[Math.max(0, n - 3)]]].forEach(([p, q], e) => {
@@ -275,8 +299,10 @@ export class SideRoads {
         if (!ends.has(k)) ends.set(k, []);
         ends.get(k).push({ i, e, dx: (p[0] - q[0]) / l, dz: (p[1] - q[1]) / l });
       });
-    });
+    }
+    let some = 0;
     for (const list of ends.values()) {
+      if (some++ % 256 === 0) yield;
       const pairs = [];
       for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
         const A = list[a], B = list[b], c = -(A.dx * B.dx + A.dz * B.dz);
@@ -292,6 +318,7 @@ export class SideRoads {
     let group = 0;
     for (const start of [...runs.keys()]) {
       if (runs[start].done) continue;
+      yield;
       // back to one of its ends, then all along
       let i = start, e = 0;
       for (let k = 0; k < runs.length && runs[i].link[e]; k++) {
@@ -473,7 +500,8 @@ export class SideRoads {
   // lane that comes in: around the roundabouts, and where a road wide enough
   // joins the route. Strips of points [x, y, z, metres from the middle of the
   // line, metres along it], two by two.
-  marks() {
+  // (a job, see slices.js)
+  *marks() {
     const R = this.field.route, out = [], W = 0.4;
     const top = (x, z) => {
       const n = this._nearest(x, z, 12), q = n && this.field.roadQuery(x, z, 12), y = this.field.height(x, z) + 0.035;
@@ -498,6 +526,7 @@ export class SideRoads {
     };
     for (const rb of this.rounds) {
       if (!rb.onRoute) continue;
+      yield;
       // who comes in: the crossings of its outer circle
       const Ro = rb.R + rb.hw + 0.3, come = [];
       const cross = (ax, az, bx, bz, half) => {
@@ -516,6 +545,7 @@ export class SideRoads {
         for (let k = 0; k < n; k++) cross(g.ax + vx * k, g.az + vz * k, g.ax + vx * (k + 1), g.az + vz * (k + 1), g.ha);
       }
       // (coming in, one keeps to the right: anticlockwise from there)
+      yield;
       for (const c of come) strip((s, r) => {
         const a = c.a - (s + 0.1) / Ro;
         return [rb.x + Math.cos(a) * (Ro + r), rb.z + Math.sin(a) * (Ro + r)];
@@ -523,6 +553,7 @@ export class SideRoads {
     }
     for (const j of this.junctions) {
       if (j.half < 2.3 || (!j.dx && !j.dz)) continue;
+      yield;
       const i = this._station(j.x, j.z);
       if (i < 0 || (R.onRing && R.onRing[i])) continue;
       // (a road that really comes from there: not the other lane, alongside)
@@ -595,23 +626,21 @@ export class SideRoads {
       }
     };
     for (const j of this.junctions) put({ x: j.x, z: j.z, r0: j.half + 3.5, r1: j.half + 9 });
-    const R = this.field.route;
+    const R = this.field.route, on = this.rounds.map(() => []); // (the points of the route on each ring)
+    if (R.ringId) for (let i = 0; i < R.n; i++) if (R.ringId[i] >= 0) on[R.ringId[i]].push(i);
     this.rounds.forEach((rb, k) => {
-      if (!R.ringId) return;
       // the plane of the ring: through the points of the route on it
-      let n = 0, my = 0, xx = 1, zz = 1, xz = 0, xy = 0, zy = 0;
-      for (let i = 0; i < R.n; i++) if (R.ringId[i] === k) {
-        n++;
-        my += R.y[i];
-      }
+      const n = on[k].length;
+      let my = 0, xx = 1, zz = 1, xz = 0, xy = 0, zy = 0;
+      for (const i of on[k]) my += R.y[i];
       if (!n) return;
       my /= n;
       let mx = 0, mz = 0;
-      for (let i = 0; i < R.n; i++) if (R.ringId[i] === k) {
+      for (const i of on[k]) {
         mx += R.x[i] / n;
         mz += R.z[i] / n;
       }
-      for (let i = 0; i < R.n; i++) if (R.ringId[i] === k) {
+      for (const i of on[k]) {
         const x = R.x[i] - mx, z = R.z[i] - mz, y = R.y[i] - my;
         xx += x * x;
         zz += z * z;
@@ -651,6 +680,18 @@ export class SideRoads {
   // `on`: the squares of 2 m that have asphalt of their own (see ways).
   // (a job, see slices.js)
   *tileTexture(x0, z0, S, C) {
+    // (six megabytes to work with, the same ones for the next tile)
+    const free = (this.sheets ||= {}), n = C * C;
+    const w = free[C] || { d1: new Float32Array(n), d2: new Float32Array(n), g1: new Int32Array(n), route: new Float32Array(n), track: new Float32Array(n), grav: new Uint8Array(n) };
+    free[C] = null;
+    try {
+      return yield* this._texture(x0, z0, S, C, w);
+    } finally {
+      free[C] = w;
+    }
+  }
+
+  *_texture(x0, z0, S, C, { d1, d2, g1, route, track, grav }) {
     const cs = this.cell;
     const segs = new Set();
     let others = false;
@@ -671,11 +712,14 @@ export class SideRoads {
     // edges, shared with the neighbouring tiles (no seam between tiles)
     const px = S / (C - 1), n = C * C, L = WEAR_LEN;
     // the nearest road and the nearest of the others, for each pixel
-    const d1 = new Float32Array(n).fill(REACH), d2 = new Float32Array(n).fill(REACH);
+    d1.fill(REACH);
+    d2.fill(REACH);
+    g1.fill(NONE);
     yield;
-    const g1 = new Int32Array(n).fill(NONE), route = new Float32Array(n).fill(REACH);
-    yield;
-    const track = new Float32Array(n).fill(MARGIN), grav = new Uint8Array(n), uv = new Uint8Array(n * 4);
+    route.fill(REACH);
+    track.fill(MARGIN);
+    grav.fill(0);
+    const uv = new Uint8Array(n * 4);
     yield;
     let work = 0;
     const put = (o, d, g) => {

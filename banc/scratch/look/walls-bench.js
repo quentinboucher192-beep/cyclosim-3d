@@ -39,6 +39,14 @@ window.build = async ({ houses, quality = 'low', w = 960, h = 504, lat = 45.3, l
     let q; do q = it.next(); while (!q.done);
     q.value.group.position.set(x, -(o.alt ?? alt), z);
     scene.add(q.value.group);
+    // where its door, its garage and its windows are, on the side of the road
+    const g = q.value.group.children[0].geometry, N = g.attributes.normal, A = g.attributes.aWal, B = g.attributes.aWaB;
+    for (let i = 0; i < N.count; i += 3) if (N.getZ(i) > 0.99) {
+      const c2 = A.getZ(i), bw = B.getY(i), len = B.getZ(i), nb = Math.round(len / bw), door = c2 & 31, garage = (c2 >> 10) & 31, X = (c) => x + len / 2 - (c + 0.5) * bw;
+      const free = [...Array(nb).keys()].filter((c) => c !== door && c !== garage);
+      (window.PLACES ||= []).push({ x, D, bw, nb, door: X(door), garage: X(garage), window: free.length ? X(free[o.pick || 0]) : x });
+      break;
+    }
   }
   const ms = performance.now() - t0;
   await new Promise((s) => setTimeout(s, 300));
@@ -49,7 +57,12 @@ window.build = async ({ houses, quality = 'low', w = 960, h = 504, lat = 45.3, l
 };
 // the pictures that the application puts together: each one looks elsewhere in the pixel
 const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) r += (f /= b) * (i % b); return r; };
-window.snap = ({ from, to, fov = 62, n = 8, fine = 0.6 }) => {
+window.snap = ({ from, to, on, house = 0, out = 1.7, side = 0.5, y = 1.6, ty = 1.2, fov = 62, n = 8, fine = 0.6 }) => {
+  if (on) {
+    const q = PLACES[house], X = q[on], z = q.D / 2;
+    from = [X + side, y, z + out];
+    to = [X, ty, z];
+  }
   C.fov = fov; C.updateProjectionMatrix();
   C.position.set(...from); C.lookAt(...to); C.updateMatrixWorld();
   SUN.target.position.set(...to); SUN.position.set(...to).addScaledVector(SUN_DIR, 200); SUN.target.updateMatrixWorld();
