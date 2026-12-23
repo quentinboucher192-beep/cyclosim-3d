@@ -162,9 +162,8 @@ class DepthMap {
 
   update(x, z, sync) {
     if (this.busy || !this.shores || (this.c && Math.abs(x - this.c[0]) < 48 && Math.abs(z - this.c[1]) < 48)) return;
-    const first = !this.c;
     this.c = [x, z];
-    if (sync || first || !this.slices) return void atOnce(this._draw(x, z));
+    if (sync || !this.slices) return void atOnce(this._draw(x, z));
     this.busy = true;
     const end = () => (this.busy = false);
     this.slices.do(this._draw(x, z), 'eau').then(end, end);
@@ -808,7 +807,7 @@ export class Water {
     if (o.narrow) {
       for (const r of yield* this.torrents.add(o.w)) {
         yield;
-        this.pieces.push(...piecesOf(r));
+        this.pieces.push(...(yield* piecesOf(r)));
       }
       return;
     }
@@ -834,8 +833,9 @@ export class Water {
 
   update(time, sunK = 1, x = 0, z = 0, sync = false) {
     if (!this.todo.length) return;
-    this._load(x, z, sync || !this.at);
-    this.at = true; // (all of it the first time)
+    sync ||= !this.at; // (all of it the first time)
+    this._load(x, z, sync);
+    this.at = true;
     if (!this.mesh && !this.pieces.length) return;
     this.uniforms.uTime.value = time;
     this.uniforms.uSunK.value = sunK;
@@ -843,6 +843,11 @@ export class Water {
     this.shore.update(x, z, sync);
     this.land.update(x, this._level(x, z), z, sync);
     if (this.reeds) this.reeds.update(time, x, z, sync);
+  }
+
+  // (something around the rider is still being made)
+  get busy() {
+    return !!this.making || (!!this.mesh && (this.shore.busy || this.land.busy || (!!this.reeds && this.reeds.busy)));
   }
 
   // How high the water w is at (x, z), once it is built (or null).
