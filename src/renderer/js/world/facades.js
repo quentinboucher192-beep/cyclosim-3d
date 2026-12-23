@@ -846,7 +846,7 @@ float fcPart = 0.0; // what is seen here (another number next to it: an edge)
 vec4 fcHole = vec4(-1e4, -1e4, 1e4, 1e4); // the opening around the pane, how far behind
 float fcDeep = 0.0;
 {
-  float layer = vBld.x, rnd = vBld.y, eaveRel = vBld.z;
+  float layer = mod(vBld.x, 4.0), rnd = vBld.y, eaveRel = vBld.z;
   float wkey = fract(vBld.w), balc = step(3.5, vBld.w), gableSide = step(1.5, vBld.w - 4.0 * balc);
   float mu0 = vFUv.x * uFStyle.x, mv0 = vFUv.y * uFStyle.y;
   vec2 gx = dFdx(vFUv), gy = dFdy(vFUv);
@@ -1124,7 +1124,7 @@ float fcDeep = 0.0;
 #endif
   sunAll = min(sunAll / max(dot(fcN, sunL), 0.02), 3.0);
 #if defined(FC_DECK) && !defined(USE_SHADOWMAP)
-  if (balc > 0.5) sunAll *= fcDeck(vec2(mu0, mv0), ks, int(layer + 0.5), eaveRel);
+  if (balc > 0.5) sunAll *= fcDeck(vec2(mu0, mv0), ks, int(layer + 0.5), eaveRel, uFStyle.z * (floor(mod(vBld.x, 8.0) / 4.0) + vec2(0.0, floor(vBld.x / 8.0))));
 #endif
   fcPart = cA + (wB > 0.0 ? 40.0 + wB : 0.0) + (closed ? 0.5 : 0.0);
   fcSun = sunAll;

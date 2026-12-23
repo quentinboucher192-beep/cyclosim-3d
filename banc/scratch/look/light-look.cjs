@@ -34,13 +34,37 @@ srv.listen(0, async () => {
   await page.waitForFunction(() => window.shot);
   // (several pictures of each view, put together as in a ride: see temporal.js)
   await page.evaluate((n) => {
-    const one = window.shot;
-    window.shot = (v) => {
-      const W = window.W, r = W.render;
-      W.render = function () { for (let i = 0; i < n; i++) r.call(this); };
-      try { return one(v); } finally { delete W.render; }
+    window.shot = async ({ cam = 'chase', rider = true } = {}) => {
+      if (window.seen !== window.W) {
+        // (the pictures of the road and of the walls arrive)
+        window.seen = window.W;
+        window.W.render();
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      const W = window.W, f = W.camera, s = W.s, gl = W.renderer.getContext(), t = performance.now(), px = new Uint8Array(4);
+      W.setCameraMode(typeof cam === 'string' ? cam : 'chase');
+      W.setState(s, 8, 85, 220);
+      W.snap();
+      if (W.pipe) W.pipe.fresh = true;
+      for (let i = 0; i < n; i++) {
+        W.setState(s, 8, 85, 220);
+        W.update(1 / 60, { sync: true });
+        if (typeof cam !== 'string') {
+          const p = W.path.sample(s, {}), at = (a, r) => f.position.clone().set(p.x + p.tx * a - p.tz * r, 0, p.z + p.tz * a + p.tx * r), a = at(cam[0], cam[1]), b = at(cam[3], cam[4]);
+          a.y = Math.max(p.y, W.field.height(a.x, a.z)) + cam[2];
+          b.y = (cam[6] ? W.field.height(b.x, b.z) : p.y) + cam[5];
+          f.position.copy(a);
+          f.lookAt(b);
+          f.updateMatrixWorld();
+        }
+        W.rider.visible = rider;
+        W.render();
+      }
+      const img = W.canvas.toDataURL('image/png');
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: W.stats };
     };
-  }, +(process.env.TIMES || 9));
+  }, +(process.env.TIMES || 14));
   for (const sc of scenes) {
     if (only.length && !only.includes(sc.id)) continue;
     const spec = { w: +w, h: +h, quality: process.env.QUALITY || 'high', ...sc.at, opts: { ...(sc.opts || {}), ...JSON.parse(process.env.OPTS || '{}') } };

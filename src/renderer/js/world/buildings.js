@@ -409,7 +409,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         const p = own();
         balc = open && (style === 1 ? nb > 1 && p < (gEnd ? 0.85 : 0.25) : style === 2 ? layout < 2 && !gable && p < 0.85 : style === 6 && nb > 1 && p < (gable ? 0.3 : 0.9));
       }
-      walls[style].cur = walls[5].cur = [layout, brnd, eaveRel, key / 4096 + (gable ? 2 : 0) + (balc ? 4 : 0)];
+      walls[style].cur = walls[5].cur = [layout + 4 * first + 8 * nb, brnd, eaveRel, key / 4096 + (gable ? 2 : 0) + (balc ? 4 : 0)];
       if (open) {
         fronts.on(ax, az, bx, bz, nrm);
         dressFront(fronts, mats.walls[style].userData.arrays, { style, layout, nb, first, len, key, bNum, gable, balc, eaveRel, own, foot: gMin + lift, from: shops ? 1 : 0, near: seen > 1 });

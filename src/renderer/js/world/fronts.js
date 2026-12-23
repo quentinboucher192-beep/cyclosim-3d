@@ -213,10 +213,10 @@ function cutDepth() {
 
 // The shade the balconies throw on their wall, for the qualities without a
 // shadow map (in the shader of the facades: p: where, k: how much the light
-// goes along and up for a metre out of the wall; the sizes: dressFront in
-// buildings.js).
+// goes along and up for a metre out of the wall; ends: of the wall; the sizes:
+// dressFront in buildings.js).
 export const DECK_SHADE = `
-float fcDeck(vec2 p, vec2 k, int lay, float eaves) {
+float fcDeck(vec2 p, vec2 k, int lay, float eaves, vec2 ends) {
   bool one = uFStyle.x < 6.5 && uFStyle.y > 11.5 && FC_DECK < 0.0 && lay == 0; // (concrete: a slab for each window)
   float D = FC_DECK > 0.0 ? FC_DECK : one ? 1.05 : 0.8, lit = 1.0;
   for (int i = 0; i < 2; i++) {
@@ -230,6 +230,7 @@ float fcDeck(vec2 p, vec2 k, int lay, float eaves) {
     float s = i == 0 ? max(y - 0.17 - p.y, 0.0) / max(k.y, 0.05) : D, x = p.x + k.x * min(s, D), w = mod(floor(x / uFStyle.z), float(FC_NB));
     int row = (lay * FC_NF + int(mod(f, float(FC_NF)))) * FC_NB;
     float on = one ? step(15.5, uWinB[row + int(w)].w) * smoothstep(1.32, 1.28, abs(fract(x / uFStyle.z) - 0.5) * uFStyle.z) : step(15.5, max(uWinB[row].w, uWinB[row + 1].w));
+    on *= step(ends.x + 0.1, x) * step(x, ends.y - 0.1);
     lit *= 1.0 - on * (i == 0 ? smoothstep(D + 0.02, D - 0.02, s) : (FC_DECK > 0.0 ? 0.8 : 0.3) * smoothstep(0.02, -0.02, p.y + k.y * D - y - 0.95));
   }
   return lit;
