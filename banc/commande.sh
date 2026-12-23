@@ -1,5 +1,5 @@
 ID='07'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t2'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t3'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t2' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '13' '17' '0.2' 'low' 'wpage-cham-low-w2' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t3' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '3' '7' '0.2' 'low' 'wpage-gres-low-w3' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
