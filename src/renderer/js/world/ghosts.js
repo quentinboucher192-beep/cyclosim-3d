@@ -227,7 +227,8 @@ export class Ghosts {
       rider.apart(this.apart);
       rider.blob.removeFromParent(); // (its shade: see FRAG)
       const shapes = this._share(rider.bike);
-      const g = { rider, shapes, k: i + 1, cam: new THREE.PerspectiveCamera(), road: new THREE.Matrix4(), eye: new THREE.Vector3(), p: {}, shown: 0, fade: 0, set: false, hidden: false, query: null, asked: false, less: 0, lens: rider.body.meshes.find((m) => m.name === 'lens') };
+      const { bike, body } = rider, part = (l) => l.map((o) => o.mesh);
+      const g = { rider, shapes, k: i + 1, cam: new THREE.PerspectiveCamera(), road: new THREE.Matrix4(), eye: new THREE.Vector3(), p: {}, shown: 0, fade: 0, set: false, hidden: false, query: null, asked: false, small: [bike.chain, ...part([bike.cassette, ...bike.jockeys]), body.meshes.find((m) => m.name === 'lens')], tiny: part(bike.pedals) };
       rider.traverse((o) => {
         o.layers.set(g.k);
         o.frustumCulled = false;
@@ -260,12 +261,14 @@ export class Ghosts {
   // One bike on the graphics card is enough: the pictures and the points of the
   // one that is followed. Returns the shapes that have none of their own.
   _share(bike) {
-    const one = this.world.rider.bike;
+    const one = this.world.rider.bike, own = (b) => [...[b.frame, b.steer, b.crank, ...b.pedals, b.cassette, ...b.jockeys, ...b.wheels].map((o) => o.mesh), ...b.veils, b.chain].map((m) => m.geometry);
     for (const k of ['uAtlas', 'uDetail', 'uBump']) bike.uniforms[k].value = one.uniforms[k].value;
-    return ['solid', 'veils'].map((k) => {
-      const g = bike[k].geometry, { attributes, index } = one[k].geometry;
-      return Object.assign(g, { attributes: { ...attributes }, index });
+    const all = own(one), shapes = own(bike);
+    shapes.forEach((g, i) => {
+      g.attributes = { ...all[i].attributes };
+      g.index = all[i].index;
     });
+    return shapes;
   }
 
   _env(g) {
@@ -425,11 +428,10 @@ export class Ghosts {
       c.far = camera.far;
       this._env(g);
       g.rider.sized(Math.min(px * LIGHTER, FINEST));
-      const less = px < TINY ? 2 : px < SMALL ? 1 : 0;
-      if (g.less !== less) {
-        g.less = less;
-        g.rider.bike.detail(g.rider.level, less);
-        g.lens.visible = !less;
+      if (g.sized !== (px < TINY ? 2 : px < SMALL ? 1 : 0)) {
+        g.sized = px < TINY ? 2 : px < SMALL ? 1 : 0;
+        for (const o of g.small) o.visible = g.sized < 1;
+        for (const o of g.tiny) o.visible = g.sized < 2;
       }
       g.rider.visible = true;
     }
