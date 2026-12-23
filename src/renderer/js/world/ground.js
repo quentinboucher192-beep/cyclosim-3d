@@ -1403,17 +1403,6 @@ export const GROUND_GLSL = `
   #endif
   gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.45, 0.4, 0.33), 0.75 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
   // (the plants take the colour of the ground: on stones and in a yard, their own)
-  if (vWorldY > 1900.0 && vViewDist < 60.0 && !(wSnow >= 0.5)) {
-    float ed = 125.0 - max(abs(vTileXZ.x), abs(vTileXZ.y));
-    #ifndef GROUND_NEAR
-    vec3 vv = vec3(1.0, 0.0, 1.0);
-    #elif !defined(USE_MAP)
-    vec3 vv = vec3(0.0, 0.0, 1.0);
-    #else
-    vec3 vv = ed < 0.5 ? vec3(0.0, 1.0, 1.0) : ed < 5.5 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 1.0, 0.0);
-    #endif
-    gl_FragColor = vec4(vv, 1.0); return;
-  }
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
   diffuseColor.rgb = gc;
 }
