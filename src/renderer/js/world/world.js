@@ -1,5 +1,4 @@
 // 3D world: renderer, scene, cameras and the rider following a RidePath.
-import { TREE as TR, kindOf as KO } from './treepool.js';
 import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
 import { atOnce, spread, painting, paintWith } from './slices.js';
@@ -220,7 +219,6 @@ export class World {
       radius: q.radius,
       shadows: q.shadows,
       treeDensity: q.trees,
-      quality: this.quality,
       grass: q.grass,
       blades: !!this.pipe,
       antialias: q.antialias && !!this.pipe,
@@ -432,27 +430,6 @@ export class World {
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
     this.props.update(p.x, p.z);
-    if ((this._nn = (this._nn || 0) + 1) === 44) {
-      const P = [], out = [];
-      for (let d = -450; d <= 450; d += 3) {
-        const s = this.s + d;
-        if (s < 0 || s > this.path.length) continue;
-        const q = this.path.sample(s, {});
-        P.push([d, q.x, q.y, q.z, q.tx, q.tz]);
-      }
-      let all = 0;
-      for (const t of this.terrain.near.tiles.values()) for (let i = 0; i < t.last.length; i++) {
-        const T = t.data, o = i * TR, x = T[o] + t.cx, y = T[o + 1], z = T[o + 2] + t.cz;
-        all++;
-        let best = 1e9, b;
-        for (const p of P) { const D = Math.hypot(x - p[1], z - p[3]); if (D < best) { best = D; b = p; } }
-        if (best > 24) continue;
-        const side = (x - b[1]) * -b[5] + (z - b[3]) * b[4], along = (x - b[1]) * b[4] + (z - b[3]) * b[5];
-        out.push([KO(T[o + 5]), Math.round(b[0] + along), +side.toFixed(1), +(y - b[2]).toFixed(1), +Math.abs(T[o + 3]).toFixed(2), +T[o + 4].toFixed(2)]);
-      }
-      console.log('TREES here ' + this.s.toFixed(1) + ' of ' + this.path.length + ', trees ' + all + ', near the road ' + out.length + ' : along, right, up, width, height');
-      for (let k = 0; k < 6; k++) console.log('TREES ' + ['spruce', 'pine', 'oak', 'birch', 'hornbeam', 'box'][k] + ' ' + out.filter((q) => q[0] === k).length + ' ' + out.filter((q) => q[0] === k).sort((a, b) => Math.abs(a[2]) - Math.abs(b[2])).slice(0, 18).map((q) => q.slice(1).join(',')).join('  '));
-    }
   }
 
   _updateCamera(dt, p, ry, fx, fz) {
