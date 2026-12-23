@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { cloudShadowGLSL, cloudShadowAt, WIND } from './sky.js';
 import { SUN_DIR } from './light.js';
-import { LAND, landWay, landVertHead, landAt, landVert, landFragHead } from './landlight.js';
+import { LAND, landWay, landVertHead, landVert, landFragHead } from './landlight.js';
 import { OPEN, openHead } from './opensky.js';
 
 // One set of uniforms for the whole scene, updated once per frame.
@@ -48,39 +48,15 @@ const VERT_BODY = `
 // A blade of grass hides the ground behind it: each of its points takes the sun
 // of the place where the eye would see that ground. So the edge of a shade goes
 // over a meadow as it goes over the road, and not by steps, from one strip to the
-// next. (Not what is as tall as a man: maize has the shade on its front. Nor what
-// grows in front of a wall, a rock, a trunk: they hide that ground. One of them is
-// there when, on the way, the sun changes right beside what makes the shade.)
-const SUN_AT = `
-#if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF) && NUM_DIR_LIGHT_SHADOWS > 0
-#define SUN_AT
-uniform sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
-float sunAt(vec3 at) {
-  at.y += 0.3;
-  vec3 a = (directionalShadowMatrix[0] * vec4(at, 1.0)).xyz, b = abs(a - 0.5);
-  if (max(b.x, b.y) < 0.46 && a.z < 1.0) return texture(directionalShadowMap[0], a);
-  a = (directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS - 1] * vec4(at, 1.0)).xyz;
-  b = abs(a - 0.5);
-  return max(b.x, b.y) < 0.5 && a.z < 1.0 ? texture(directionalShadowMap[NUM_DIR_LIGHT_SHADOWS - 1], a) : 1.0;
-}
-#endif`;
+// next. What is moved away from the eye is moved toward the sun too: a wall right
+// behind the grass gives it no shade. (Not what is as tall as a man: maize has
+// the shade on its front.)
 const BEHIND = `
 vec3 behind = (modelMatrix * vec4(transformed, 1.0)).xyz;
 { vec3 root1 = (modelMatrix * vec4(P0, 1.0)).xyz, e1 = behind - cameraPosition;
   float h1 = dot(behind - root1, objectNormal), b1 = dot(cameraPosition - root1, objectNormal);
-  e1 *= clamp(h1 / max(b1 - h1, 1e-3), 0.0, 0.4) * (1.0 - smoothstep(0.6, 1.2, h1));
-  #ifdef SUN_AT
-  if (high > 0.0 && h1 > 0.02) {
-    bool lit1 = sunAt(root1) > 0.5;
-    if ((sunAt(behind + e1) > 0.5) != lit1) {
-      vec3 p1 = behind, d1 = e1 / 6.0;
-      for (int i = 0; i < 5 && (sunAt(p1 + d1) > 0.5) == lit1; i++) p1 += d1;
-      if (lit1) p1 += d1; // (the place in the shade, of the two)
-      if (sunAt(p1 + vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.toFixed(5)}) * (2.5 * length(d1))) > 0.5) e1 = vec3(0.0);
-    }
-  }
-  #endif
-  behind += e1; }`;
+  float k1 = clamp(h1 / max(b1 - h1, 1e-3), 0.0, 0.4) * (1.0 - smoothstep(0.6, 1.2, h1));
+  behind += k1 * e1 + vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.toFixed(5)}) * min(1.5 * k1 * length(e1), 0.6); }`;
 const OUTSIDE = new Set(['far', 'farm']); // (what is beyond the houses and trees: under the whole sky)
 const HOUSE = /^(w\d|r|rk|frs|frc\d)$/;
 const SOLID = /^(w\d|r|rk|frs|frc\d|street|post)$/; // (no light goes through it: on its side away from the sun, the shade is not asked for)
@@ -101,8 +77,8 @@ export function withCloudShadow(material, tag = '') {
     if (land) land.strip = grass;
     if (open) sh.uniforms.uOpen = OPEN;
     const more = (land ? `\n  ${landVert(land, grass ? 'behind' : 'cwp3', 'vCloudS', HOUSE.test(tag) ? 'normalize(mat3(modelMatrix) * objectNormal)' : '')}` : '') + (open ? `\n  vOpenSky = openSky(cwp3, ${HOUSE.test(tag) ? '(mat3(modelMatrix) * objectNormal).xz' : 'vec2(0.0)'});` : '');
-    sh.vertexShader = VERT_HEAD + (land ? landVertHead(land) + (grass ? landAt(land) : '') : '') + (open ? openHead() : '') + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + (grass ? BEHIND : '') + VERT_BODY.replace('/*more*/', more));
-    if (grass) sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_pars_vertex>', '#include <shadowmap_pars_vertex>\n' + SUN_AT).replace('#include <shadowmap_vertex>', '#ifdef USE_SHADOWMAP\n  worldPosition.xyz = behind;\n#endif\n#include <shadowmap_vertex>');
+    sh.vertexShader = VERT_HEAD + (land ? landVertHead(land) : '') + (open ? openHead() : '') + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + (grass ? BEHIND : '') + VERT_BODY.replace('/*more*/', more));
+    if (grass) sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', '#ifdef USE_SHADOWMAP\n  worldPosition.xyz = behind;\n#endif\n#include <shadowmap_vertex>');
     sh.fragmentShader =
       (grass ? '#define ON_GRASS\n' : SOLID.test(tag) ? '#define SUN_SIDE\n' : '') + FINE_GLSL + 'varying float vCloudS;\n' + (open ? 'varying vec3 vOpenSky;\n' : '') + (land ? landFragHead(land) : '') +
       sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float sunK = vCloudS;${land && !land.point ? (land.soft ? '' : ' if (dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, vec3(1.0)) > 0.0)') + ' sunK *= landSun();' : ''} reflectedLight.directDiffuse *= sunK; reflectedLight.directSpecular *= sunK; }${open ? '\nreflectedLight.indirectDiffuse *= vOpenSky;' : ''}`);
