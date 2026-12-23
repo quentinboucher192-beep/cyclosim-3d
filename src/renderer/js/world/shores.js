@@ -196,10 +196,8 @@ const beach = (x, z) => nz.noise(x / 53 + 3.1, z / 53 - 8.7) + 0.35 * nz.noise(x
 export function bankAt(out, d, G, y, x, z, w) {
   const rough = 0.05 * nz.noise(x * 0.8, z * 0.8) + 0.03 * nz.noise(x * 2.3, z * 2.3);
   if (d > 0) {
-    // (a steep bank goes straight on under the water, which hides it: the edge
-    // is then where it should be, not at the corners of the triangles)
-    const steep = d < 5 ? 1 - Math.max(sandAt(w, x, z), smooth(-0.12, 0.5, beach(x, z))) : 0;
-    out[0] = Math.min(G, y - depthAt(d, w, x, z) - 0.07 + 0.05 * smooth(0.5, 3, d) + rough * smooth(0.3, 2, d) - steep * steep * Math.min(d, 2));
+    // (never far under its edge: one sees the ground there, through thin water)
+    out[0] = Math.min(G, y - depthAt(d, w, x, z) - 0.07 + 0.05 * smooth(0.5, 3, d) + rough * smooth(0.3, 2, d));
     out[1] = 1;
     out[2] = -sandAt(w, x, z);
     return;
