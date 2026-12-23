@@ -1,0 +1,17 @@
+20.0 s en route : ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11) ; 3244|974 Mo|
+53.3 s avant la perte : [[29182,"C’est parti !"]]
+61.6 s processus graphique arrêté : 3244|1046 Mo|
+73.0 s 29.2 C’est parti ! | 62.6 webglcontextlost | 63.6 webglcontextrestored | 63.6 0 | 63.6 webglcontextlost | 64.2 1 | 64.3 3 | 64.3 4 | 64.4 nouvelle 3D | 64.4 5 | 64.5 7
+77.3 s 68.8 45 | 68.9 46 | 69.3 47 | 69.3 48 | 69.4 49 | 71.4 55 | 71.4 57 | 71.5 62 | 71.5 67 | 71.6 68 | 71.6 72 | 71.7 73
+80.4 s 73.3 77 | 73.3 79 | 73.4 80 | 73.6 84 | 73.6 87 | 73.9 89 | 74.0 91 | 74.1 93 | 75.5 94 | 76.0 95
+83.5 s 76.7 plus de message
+107.9 s après 1 : ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11) ; 856|1035 Mo| ; 0,63 km ; {"demande":79,"programmes":4394,"decor":7283,"programmes_prets":[4279,4279,4279,4394],"programmes_derniers":[["ShaderMaterial",4394],["ShaderMaterial",4279],["ShaderMaterial",4279],["ShaderMaterial",4279],["ShaderMaterial",4279],["ShaderMaterial",4279]],"avance":null,"images":30,"compression":"carte sans ces formats","images_ms":1861,"dessin":2980,"total":12207,"nombre":48}
+128.9 s processus graphique arrêté : 856|1039 Mo|
+139.2 s 129.0 webglcontextlost | 130.0 webglcontextrestored | 130.0 webglcontextlost | 130.0 0 | 130.6 3 | 130.6 4 | 130.7 nouvelle 3D | 130.7 5 | 130.8 7
+143.6 s 135.0 45 | 135.1 46 | 135.5 47 | 135.5 49 | 137.6 55 | 137.6 57 | 137.7 59 | 137.7 64 | 137.8 67 | 137.8 69 | 137.9 73
+146.7 s 139.6 79 | 139.8 82 | 139.9 85 | 139.9 86 | 139.9 87 | 140.2 89 | 140.3 91 | 140.4 93 | 141.7 94 | 142.2 95
+149.7 s 142.7 plus de message
+174.2 s après 2 : ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11) ; 7884|1028 Mo| ; 1,18 km ; {"demande":70,"programmes":4332,"decor":7231,"programmes_prets":[4246,4246,4246,4332],"programmes_derniers":[["ShaderMaterial",4332],["ShaderMaterial",4246],["ShaderMaterial",4246],["ShaderMaterial",4246],["ShaderMaterial",4246],["ShaderMaterial",4246]],"avance":null,"images":30,"compression":"carte sans ces formats","images_ms":1912,"dessin":2813,"total":12031,"nombre":48}
+195.1 s processus graphique arrêté : 7884|1052 Mo|
+202.3 s 195.2 webglcontextlost
+226.3 s après 3 : PERDU ? ; 7560|15 Mo|--use-gl=disabled ; 1,57 km ; {"demande":70,"programmes":4332,"decor":7231,"programmes_prets":[4246,4246,4246,4332],"programmes_derniers":[["ShaderMaterial",4332],["ShaderMaterial",4246],["ShaderMaterial",4246],["ShaderMaterial",4246],["ShaderMaterial",4246],["ShaderMaterial",4246]],"avance":null,"images":30,"compression":"carte sans ces formats","images_ms":1912,"dessin":2813,"total":12031,"nombre":48}
