@@ -50,7 +50,7 @@ function download(name, data, type = 'application/octet-stream') {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-function pickFiles(accept) {
+function pickFiles(accept, binary) {
   return new Promise((resolve) => {
     const inp = document.createElement('input');
     inp.type = 'file';
@@ -58,7 +58,7 @@ function pickFiles(accept) {
     inp.accept = accept;
     inp.onchange = async () => {
       const out = [];
-      for (const f of inp.files) out.push({ name: f.name, text: await f.text() });
+      for (const f of inp.files) out.push(binary ? { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } : { name: f.name, text: await f.text() });
       resolve(out);
     };
     inp.click();
@@ -300,7 +300,7 @@ const fallback = {
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
   files: {
-    open: async (opts = {}) => pickFiles((opts.filters || []).flatMap((f) => f.extensions.map((e) => '.' + e)).join(',')),
+    open: async (opts = {}) => pickFiles((opts.filters || []).flatMap((f) => f.extensions.map((e) => '.' + e)).join(','), opts.binary),
     save: async (opts, data) => {
       download(opts.defaultName || 'fichier', data);
       return opts.defaultName;

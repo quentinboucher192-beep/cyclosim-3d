@@ -298,7 +298,7 @@ handle('files:open', async (opts = {}) => {
   return r.filePaths.map((p) => {
     const st = fs.statSync(p);
     if (st.size > 60 * 1024 * 1024) throw new Error('Fichier trop volumineux : ' + path.basename(p));
-    return { name: path.basename(p), text: fs.readFileSync(p, 'utf8') };
+    return opts.binary ? { name: path.basename(p), bytes: new Uint8Array(fs.readFileSync(p)) } : { name: path.basename(p), text: fs.readFileSync(p, 'utf8') };
   });
 });
 

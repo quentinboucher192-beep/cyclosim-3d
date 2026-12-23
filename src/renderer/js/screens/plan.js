@@ -4,6 +4,8 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { workoutStats } from '../workout/workout.js';
 import { planOf, rideDay, WAITS, KINDS, dayKey, addDays, startOf, firstEvent, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
+import { adapt } from '../workout/planadapt.js';
+import { openSend } from './planride.js';
 import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtDuration, fmtNum } from '../ui/format.js';
@@ -27,61 +29,73 @@ export async function render(root) {
     state.settings.ftpPlan = { event: firstEvent(today), km: 280, marks: {} };
     state.save();
   }
-  const plan = state.settings.ftpPlan, { weeks: PLAN, sessions: SESSIONS, tests: TESTS } = planOf(plan), day = rideDay(plan), start = startOf(plan.event), { ftp, weightKg, maxHr } = state.settings.profile;
+  const plan = state.settings.ftpPlan, { weeks: PLAN } = planOf(plan), day = rideDay(plan), start = startOf(plan.event), { ftp, weightKg, maxHr } = state.settings.profile;
   const rides = await api.rides.list();
   if (mine !== visit) return;
-  const done = doneOf(plan, rides, ftp), count = SESSIONS.filter((s) => done[s.id]).length;
+  const done = doneOf(plan, rides, ftp), { sessions: ALL, notes } = adapt(plan, rides, done, ftp, today);
+  const SESSIONS = ALL.filter((s) => !s.gone).sort((a, b) => (a.date < b.date ? -1 : 1)), TESTS = ALL.filter((s) => s.kind === 'test'), count = SESSIONS.filter((s) => done[s.id]).length;
   const stats = new Map(SESSIONS.map((s) => [s.id, s.out ? { total: s.out.min * 60, tss: 0 } : workoutStats(s.workout, ftp)]));
-  // (a test that was missed comes before all the rest, until the next one)
-  const missed = TESTS.filter((s) => dateOf(plan.event, s) < today).pop(), due = missed && !done[missed.id] ? missed : null;
-  // (the weekend is for the road: what is planned today outside goes first)
-  const next = SESSIONS.find((s) => s.out && !done[s.id] && dateOf(plan.event, s) === today) || due || SESSIONS.find((s) => !done[s.id] && dateOf(plan.event, s) >= today) || null;
-  const points = evolution(plan, rides, done), last = points.filter((p) => p.w && p.session).pop();
+  // (the weekend is for the road: what is planned today outside goes first, then
+  // a test that was missed, which comes before all the rest)
+  const due = SESSIONS.find((s) => s.overdue) || null;
+  const next = SESSIONS.find((s) => s.out && !done[s.id] && s.date === today) || due || SESSIONS.find((s) => !done[s.id] && s.date >= today) || null;
+  const points = evolution(TESTS, rides, done), last = points.filter((p) => p.w && p.session).pop();
   const left = Math.round((at(day) - at(today)) / 864e5);
-  const when = (s) => (dateOf(plan.event, s) === today ? 'aujourd’hui' : long(at(dateOf(plan.event, s))));
+  const when = (s) => (s.date === today ? 'aujourd’hui' : long(at(s.date)));
+  const send = (session) => openSend({ plan, sessions: SESSIONS, done, session, after: () => {
+    render(root);
+    toast('Sortie envoyée : le planning tient compte de ce que vous avez fait.', 'ok', 6000);
+  } });
 
   const bpm = ([lo, hi]) => `${Math.round((lo / 100) * maxHr)} à ${Math.round((hi / 100) * maxHr)} bpm`;
   const guide = (s) => `<div class="fp-steps tall">${s.out.steps.map((x) => `<div><span>${esc(x.label)}<small>${esc(x.time)}</small></span><b>${bpm(x.hr)}<small>effort ${esc(x.feel)} sur 10</small></b></div>`).join('')}</div>`;
   const mark = (id, ok) => {
     plan.marks = { ...plan.marks, [id]: !ok };
+    if (ok) plan.sent = (plan.sent || []).filter((x) => x.for !== id);
     state.save();
     toast(ok ? 'Séance à refaire' : 'Séance faite, bravo !', 'ok');
     render(root);
   };
 
-  const cell = (w, wi, d) => {
-    const key = addDays(start, wi * 7 + d), s = w.sessions.find((x) => x.day === d), now = key === today ? ' today' : '';
+  const cell = (wi, d) => {
+    const key = addDays(start, wi * 7 + d), s = SESSIONS.find((x) => x.date === key), now = key === today ? ' today' : '';
     if (key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span><span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b><span class="fp-num">Voir la stratégie</span></button>`;
-    if (!s) return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">Repos</span></div>`;
+    if (!s) {
+      const more = (plan.sent || []).find((x) => x.date === key && !x.for), gone = ALL.find((x) => dateOf(plan.event, x) === key && (x.gone || x.date !== key));
+      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">En plus : ${fmtDuration(more.min * 60)}</span></button>`;
+      return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
+    }
     const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today;
     return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}${s.out ? ' out' : ''}" data-id="${s.id}" style="--k:${k.color}">
       <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>
       <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>
-      <span class="fp-num">${fmtDuration(st.total)} · ${s.out ? 'dehors' : `${Math.round(st.tss)} TSS`}</span></button>`;
+      <span class="fp-num">${fmtDuration(ok && ok.sent ? ok.sent.min * 60 : st.total)} · ${s.out ? 'dehors' : `${Math.round(st.tss)} TSS`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span></button>`;
   };
   root.innerHTML = `
     <header class="page-head">
       <div><h1>Mon plan : ${plan.km} km, puis la FTP en côte</h1><p class="muted">${PLAN.length} semaines, ${SESSIONS.length} séances, ${TESTS.length} tests obligatoires. En semaine sur le home trainer, réglé sur votre FTP : <b>${ftp} W</b> (${fmtNum(ftp / weightKg, 2)} W/kg). Le week-end dehors, sans capteur de puissance : au cardio et aux sensations.</p></div>
-      <div class="actions"><label class="fp-start">Première date possible<input class="input" type="date" id="fpEvent" value="${plan.event}"></label><label class="fp-start">Distance (km)<input class="input" type="number" id="fpKm" min="50" max="600" step="10" value="${plan.km}"></label><div class="fp-start">Départ retenu, selon le vent<div class="seg" id="fpWait">${Array.from({ length: WAITS + 1 }, (_, k) => `<button data-k="${k}"${k === (plan.wait || 0) ? ' class="on"' : ''}>${esc(short(at(addDays(plan.event, 7 * k))))}</button>`).join('')}</div></div>${left > 0 ? `<div class="fp-left"><b>J − ${left}</b><span>${plan.km} km</span></div>` : ''}</div>
+      <div class="actions"><label class="fp-start">Première date possible<input class="input" type="date" id="fpEvent" value="${plan.event}"></label><label class="fp-start">Distance (km)<input class="input" type="number" id="fpKm" min="50" max="600" step="10" value="${plan.km}"></label><div class="fp-start">Départ retenu, selon le vent<div class="seg" id="fpWait">${Array.from({ length: WAITS + 1 }, (_, k) => `<button data-k="${k}"${k === (plan.wait || 0) ? ' class="on"' : ''}>${esc(short(at(addDays(plan.event, 7 * k))))}</button>`).join('')}</div></div><button class="btn primary fp-sendbtn" id="fpSend">${icon('upload', 16)} Envoyer une sortie</button>${left > 0 ? `<div class="fp-left"><b>J − ${left}</b><span>${plan.km} km</span></div>` : ''}</div>
     </header>
     ${next ? `<div class="card fp-next">
-      <div class="fp-next-text"><span class="${next === due ? 'fp-due' : 'muted'}">${next === due ? `Test obligatoire en retard (${esc(when(next))}) : à passer avant de continuer` : `Prochaine séance · ${esc(when(next))}`}</span><h2>${esc(next.title)}</h2>
+      <div class="fp-next-text"><span class="${next === due ? 'fp-due' : 'muted'}">${next === due ? `Test obligatoire en retard : à passer ${esc(when(next))}` : `Prochaine séance · ${esc(when(next))}`}</span><h2>${esc(next.title)}</h2>
         <div class="muted">${esc(next.text)}</div>
-        <div class="row gap wrap"><button class="btn primary" id="fpRide">${next.out ? `${icon('check', 14)} Marquer comme faite` : `${icon('play', 14)} Rouler`}</button><button class="btn" id="fpMore">Voir le détail</button></div></div>
+        <div class="row gap wrap"><button class="btn primary" id="fpRide">${next.out ? `${icon('upload', 14)} Envoyer cette sortie` : `${icon('play', 14)} Rouler`}</button><button class="btn" id="fpMore">Voir le détail</button></div></div>
       ${next.out ? guide(next) : '<canvas id="fpChart"></canvas>'}</div>` : `<div class="notice">${icon('trophy', 20)}<div><b>Plan terminé, bravo !</b> Choisissez la date d’une nouvelle grande sortie pour repartir avec votre nouvelle FTP.</div></div>`}
+    ${notes.length ? `<section class="card pad fp-notes"><h3>${icon('undo')} Le planning s’est adapté</h3>${notes.map((n) => `<button data-id="${n.id}"><b>${esc(short(at(n.date)))} · ${esc(n.title)}</b><span>${esc(n.text)}</span></button>`).join('')}</section>` : ''}
     <section class="card pad fp-evo"><div class="row between"><h3>${icon('trend')} Évolution de la FTP</h3><span class="muted small">Le même test de 20 min, sur la même montée</span></div>${evoChart(points, ftp)}
       ${last && last.ftp !== ftp ? `<div class="row gap wrap fp-use"><span>Le ${esc(last.title.toLowerCase())} donne une FTP de <b>${last.ftp} W</b>. Vos séances sont réglées sur ${ftp} W.</span><button class="btn primary sm" id="fpUse">Régler les séances sur ${last.ftp} W</button></div>` : ''}</section>
     <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span></div>
     <div class="fp-cal">
       <div class="fp-head"></div>${DAYS.map((d) => `<div class="fp-head">${d}</div>`).join('')}
       ${PLAN.map((w, i) => {
-        const sum = w.sessions.reduce((a, s) => [a[0] + stats.get(s.id).total, a[1] + (s.out ? s.out.min * 60 : 0)], [0, 0]);
-        return `<div class="fp-week"><span class="muted">${w.label}</span><b>${esc(w.title)}</b><small>${esc(w.goal)}</small><small class="muted">${fmtDuration(sum[0])}${sum[1] ? `, dont ${fmtDuration(sum[1])} dehors` : ''}</small></div>${DAYS.map((_, d) => cell(w, i, d)).join('')}`;
+        const from = addDays(start, 7 * i), sum = SESSIONS.filter((s) => s.date >= from && s.date < addDays(from, 7)).reduce((a, s) => [a[0] + stats.get(s.id).total, a[1] + (s.out ? s.out.min * 60 : 0)], [0, 0]);
+        return `<div class="fp-week"><span class="muted">${w.label}</span><b>${esc(w.title)}</b><small>${esc(w.goal)}</small><small class="muted">${fmtDuration(sum[0])}${sum[1] ? `, dont ${fmtDuration(sum[1])} dehors` : ''}</small></div>${DAYS.map((_, d) => cell(i, d)).join('')}`;
       }).join('')}
     </div>
-    <div class="notice"><div><b>Pour que ça marche</b><br>Gardez au moins un jour facile entre deux séances dures. Mangez des glucides avant et pendant. Si les jambes sont vides deux séances de suite, remplacez la suivante par de la récupération. Les séances du home trainer se cochent toutes seules ; celles du week-end, à la main. Verglas ou tempête : décalez la sortie d’un jour, ou restez au chaud. Le cardio met 2 à 3 min à monter, et il change avec le froid et la fatigue : en cas de doute, fiez-vous à l’effort ressenti. En cas de douleur ou de malaise, arrêtez et voyez un médecin.</div></div>`;
+    <div class="notice"><div><b>Pour que ça marche</b><br>Gardez au moins un jour facile entre deux séances dures. Mangez des glucides avant et pendant. Si les jambes sont vides deux séances de suite, remplacez la suivante par de la récupération. Les séances du home trainer se cochent toutes seules ; pour celles du week-end, envoyez le fichier de votre montre. Une sortie trop dure allège la suite, une séance clé manquée est replacée si c’est utile. Verglas ou tempête : décalez la sortie d’un jour, ou restez au chaud. Le cardio met 2 à 3 min à monter, et il change avec le froid et la fatigue : en cas de doute, fiez-vous à l’effort ressenti. En cas de douleur ou de malaise, arrêtez et voyez un médecin.</div></div>`;
 
   const $ = (q) => root.querySelector(q);
+  $('#fpSend').onclick = () => send(null);
   $('#fpEvent').onchange = (e) => {
     if (!/^20\d\d-\d\d-\d\d$/.test(e.target.value)) return void (e.target.value = plan.event);
     plan.event = e.target.value;
@@ -111,7 +125,7 @@ export async function render(root) {
       requestAnimationFrame(() => mine === visit && drawChart($('#fpChart'), next.workout));
       attachWorkoutHover($('#fpChart'), hoverData(next.workout));
     }
-    $('#fpRide').onclick = () => (next.out ? mark(next.id, false) : go(next));
+    $('#fpRide').onclick = () => (next.out ? send(next) : go(next));
     $('#fpMore').onclick = () => detail(next);
   }
   $('.fp-day.event').onclick = strategy;
@@ -151,12 +165,26 @@ export async function render(root) {
     });
     m.body.querySelector('#fpMark').onclick = () => {
       plan.marks = { ...plan.marks, event: !done.event };
+      if (done.event) plan.sent = (plan.sent || []).filter((x) => x.for !== 'event');
       state.save();
       m.close();
       render(root);
     };
   }
-  root.querySelectorAll('.fp-day[data-id]').forEach((b) => (b.onclick = () => detail(SESSIONS.find((s) => s.id === b.dataset.id))));
+  root.querySelectorAll('.fp-day[data-sent]').forEach((b) => (b.onclick = async () => {
+    if (await confirmDialog('Retirer cette sortie en plus ? Le planning se recalcule sans elle.', { ok: 'Retirer' })) unsend(b.dataset.sent);
+  }));
+  function unsend(id) {
+    plan.sent = plan.sent.filter((x) => x.id !== id);
+    state.save();
+    render(root);
+  }
+  // What was really ridden, and what the plan made of it
+  function facts(s) {
+    const r = done[s.id] && done[s.id].sent;
+    return `${s.note && !done[s.id] ? `<div class="notice fp-why"><div>${esc(s.note)}</div>${s.eased ? '<button class="btn sm" id="fpKeep">Garder la séance prévue</button>' : ''}</div>` : ''}${r ? `<div class="notice fp-why"><div>Envoyée le ${esc(short(at(r.date)))} : ${[fmtDuration(r.min * 60), r.km ? `${fmtNum(r.km, 1)} km` : '', r.up ? `${r.up} m` : '', r.hr ? `${r.hr} bpm` : '', `charge ${r.load}`].filter(Boolean).join(' · ')}</div><button class="btn sm" id="fpUnsend">Retirer</button></div>` : ''}`;
+  }
+  root.querySelectorAll('.fp-day[data-id], .fp-notes [data-id]').forEach((b) => (b.onclick = () => detail(SESSIONS.find((s) => s.id === b.dataset.id))));
 
   function detail(s) {
     const st = stats.get(s.id), ok = done[s.id];
@@ -164,8 +192,8 @@ export async function render(root) {
       title: `${s.title} · ${when(s)}`,
       wide: true,
       onClose: hideWorkoutHover,
-      content: s.out ? `<div class="fp-detail"><div class="muted">Dehors · ${fmtDuration(st.total)}</div><p>${esc(s.text)}</p>${guide(s)}
-        <div class="row end gap"><button class="btn primary" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button></div></div>` : `<div class="fp-detail"><canvas class="editor-chart"></canvas>
+      content: s.out ? `<div class="fp-detail"><div class="muted">Dehors · ${fmtDuration(st.total)}</div>${facts(s)}<p>${esc(s.text)}</p>${guide(s)}
+        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button><button class="btn primary" id="fpSendIt">${icon('upload', 14)} Envoyer cette sortie</button></div></div>` : `<div class="fp-detail">${facts(s)}<canvas class="editor-chart"></canvas>
         <div class="muted">${fmtDuration(st.total)} · ~${Math.round(st.tss)} TSS · IF ${fmtNum(st.if, 2)} · ${Math.round(st.avg)} W de moyenne</div>
         <p>${esc(s.text)}</p>
         <div class="fp-steps">${s.workout.segments.map((b) => `<div><span>${esc(b.label || '')}</span><b>${esc(words(b))}</b></div>`).join('')}</div>
@@ -175,6 +203,17 @@ export async function render(root) {
       m.close();
       mark(s.id, ok);
     };
+    const press = (q, f) => m.body.querySelector(q) && (m.body.querySelector(q).onclick = () => {
+      m.close();
+      f();
+    });
+    press('#fpSendIt', () => send(s));
+    press('#fpUnsend', () => unsend(ok.sent.id));
+    press('#fpKeep', () => {
+      plan.keep = { ...plan.keep, [s.id]: true };
+      state.save();
+      render(root);
+    });
     if (s.out) return;
     const c = m.body.querySelector('canvas');
     attachWorkoutHover(c, hoverData(s.workout));
