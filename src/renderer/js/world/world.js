@@ -1,4 +1,3 @@
-import './ftest.js';
 // 3D world: renderer, scene, cameras and the rider following a RidePath.
 import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
@@ -29,7 +28,7 @@ import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
 import { Packer } from './packed.js';
-import { firstCorner, spareScreen } from './programs.js';
+import { spareScreen } from './programs.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -101,7 +100,6 @@ export class World {
     const spare = spareScreen(); // (its programs are already there)
     this.renderer = new THREE.WebGLRenderer({ ...spare, antialias: false, reversedDepthBuffer: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (spare) this.renderer.setClearAlpha(1); // (as in a picture of its own)
-    firstCorner(this.renderer.getContext());
     yield;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
