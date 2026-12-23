@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-lake'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=low')
-CMD=('node' 'water-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-lake' 'water-asks' '/tmp/claude-0/s/259764356174/scratchpad/night/w-water/kask.json' '1280' '720')
+ENVS=()
+CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/fill.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/fill-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium' '10' '40' '3' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
