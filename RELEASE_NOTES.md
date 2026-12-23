@@ -1,5 +1,5 @@
-## CycloSim 3D 1.8.6 — vos séances suivent votre FTP toutes seules
+## CycloSim 3D 1.8.7 — des sorties en bonus
 
-- Dans « Mon plan », **le résultat de chaque test règle la FTP tout seul**, dès la fin de la sortie : toutes les séances du home trainer changent de puissance aussitôt. Un message donne l’ancienne et la nouvelle valeur.
-- Un résultat très loin de votre FTP (test abandonné, capteur mal réglé) n’est pas appliqué : c’est vous qui décidez.
-- Une FTP changée à la main dans « Profil » est respectée jusqu’au test suivant.
+- Dans « Envoyer une sortie », nouveau choix **« Bonus : le planning ne change pas »** : la sortie s’affiche sur son jour, et rien d’autre ne bouge, même si elle était longue ou dure. C’est le choix proposé d’office un jour de repos.
+- « En plus » reste possible : là, la suite s’allège si la sortie a été dure.
+- Une sortie faite un jour de repos n’est plus rattachée d’office à la grande sortie du lendemain.

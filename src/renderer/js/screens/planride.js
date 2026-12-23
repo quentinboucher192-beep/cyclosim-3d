@@ -16,14 +16,15 @@ const name = dateFormat({ weekday: 'short', day: 'numeric', month: 'short' });
 export function openSend({ plan, sessions, done, session = null, after }) {
   const today = dayKey(new Date()), maxHr = state.settings.profile.maxHr, day = rideDay(plan);
   const f = { date: session && session.date <= today ? session.date : today, min: session && session.out ? session.out.min : 90, km: '', hr: '', feel: 2, for: session ? session.id : null, file: null };
-  if (f.for == null) f.for = matchOf(sessions, done, f.date);
+  const guess = () => matchOf(sessions, done, f.date) || 'bonus';
+  if (f.for == null) f.for = guess();
   const m = modal({ title: 'Envoyer une sortie', wide: true, content: '<div class="fp-send"></div>' });
   const box = m.body.querySelector('.fp-send');
 
   const choices = () => {
     const near = sessions.filter((s) => !s.gone && (s.id === f.for || (!done[s.id] && s.date >= addDays(f.date, -6) && s.date <= addDays(f.date, 6))));
     const event = Math.abs(new Date(day) - new Date(f.date)) <= 3 * 864e5 && (!done.event || f.for === 'event');
-    return `${event ? `<option value="event">Le grand jour · ${plan.km} km</option>` : ''}${near.map((s) => `<option value="${s.id}">${esc(name(new Date(s.date + 'T12:00')))} · ${esc(s.title)}</option>`).join('')}<option value="">En plus du plan</option>`;
+    return `${event ? `<option value="event">Le grand jour · ${plan.km} km</option>` : ''}${near.map((s) => `<option value="${s.id}">${esc(name(new Date(s.date + 'T12:00')))} · ${esc(s.title)}</option>`).join('')}<option value="bonus">Bonus : le planning ne change pas</option><option value="">En plus : la suite s’allège si la sortie a été dure</option>`;
   };
   function draw() {
     const r = f.file;
@@ -43,7 +44,7 @@ export function openSend({ plan, sessions, done, session = null, after }) {
       <div class="row end gap"><button class="btn primary" id="psOk">${icon('check', 14)} Envoyer et adapter le planning</button></div>`;
     const $ = (q) => box.querySelector(q);
     $('#psFor').value = f.for;
-    if ($('#psFor').selectedIndex < 0) $('#psFor').value = f.for = '';
+    if ($('#psFor').selectedIndex < 0) $('#psFor').value = f.for = 'bonus';
     $('#psFile').onclick = async () => {
       const [file] = await api.files.open({ title: 'Envoyer une sortie', binary: true, filters: [{ name: 'Sorties', extensions: ['fit', 'gpx', 'tcx', 'zip'] }] });
       if (file) take(file.name, file.bytes);
@@ -51,7 +52,7 @@ export function openSend({ plan, sessions, done, session = null, after }) {
     $('#psDate').onchange = (e) => {
       if (!/^20\d\d-\d\d-\d\d$/.test(e.target.value) || e.target.value > today) return void (e.target.value = f.date);
       f.date = e.target.value;
-      f.for = matchOf(sessions, done, f.date);
+      f.for = guess();
       draw();
     };
     const time = () => (f.min = Math.max(0, Math.min(30, Math.round(+$('#psH').value) || 0)) * 60 + Math.max(0, Math.min(59, Math.round(+$('#psM').value) || 0)));
@@ -74,7 +75,7 @@ export function openSend({ plan, sessions, done, session = null, after }) {
       f.min = Math.round(r.seconds / 60);
       f.km = r.km ? Math.round(r.km * 10) / 10 : '';
       f.hr = r.hr || '';
-      f.for = r.km >= 0.9 * plan.km && Math.abs(new Date(day) - new Date(f.date)) <= 3 * 864e5 ? 'event' : matchOf(sessions, done, f.date);
+      f.for = r.km >= 0.9 * plan.km && Math.abs(new Date(day) - new Date(f.date)) <= 3 * 864e5 ? 'event' : guess();
       if (f.date > today) f.date = today;
       draw();
     } catch (e) {
@@ -86,13 +87,14 @@ export function openSend({ plan, sessions, done, session = null, after }) {
     if (f.min < 5) return void toast('Indiquez la durée de la sortie.', 'warn');
     const r = f.file, beats = r && r.beats && f.hr === r.hr ? r.beats : null;
     const id = r ? `f${Math.round(r.start / 1000)}` : `m${Date.now()}`;
-    const sent = { id, date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: f.for, load: Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
+    const bonus = f.for === 'bonus', to = bonus ? '' : f.for;
+    const sent = { id, ...(bonus ? { bonus } : {}), date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: to, load: Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
     // (the same ride sent twice, or another one for the same session: the last counts)
-    plan.sent = [...(plan.sent || []).filter((x) => x.id !== id && !(f.for && x.for === f.for)), sent];
-    if (f.for && plan.marks) delete plan.marks[f.for];
+    plan.sent = [...(plan.sent || []).filter((x) => x.id !== id && !(to && x.for === to)), sent];
+    if (to && plan.marks) delete plan.marks[to];
     state.save();
     m.close();
-    after();
+    after(bonus);
   }
 
   box.ondragover = (e) => e.preventDefault();

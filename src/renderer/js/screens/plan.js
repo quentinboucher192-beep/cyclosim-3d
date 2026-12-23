@@ -45,9 +45,9 @@ export async function render(root) {
   const points = evolution(TESTS, rides, done), last = points.filter((p) => p.w && p.session).pop();
   const left = Math.round((at(day) - at(today)) / 864e5);
   const when = (s) => (s.date === today ? 'aujourd’hui' : long(at(s.date)));
-  const send = (session) => openSend({ plan, sessions: SESSIONS, done, session, after: () => {
+  const send = (session) => openSend({ plan, sessions: SESSIONS, done, session, after: (bonus) => {
     render(root);
-    toast('Sortie envoyée : le planning tient compte de ce que vous avez fait.', 'ok', 6000);
+    toast(bonus ? 'Sortie ajoutée en bonus : le planning ne change pas.' : 'Sortie envoyée : le planning tient compte de ce que vous avez fait.', 'ok', 6000);
   } });
 
   const bpm = ([lo, hi]) => `${Math.round((lo / 100) * maxHr)} à ${Math.round((hi / 100) * maxHr)} bpm`;
@@ -65,7 +65,7 @@ export async function render(root) {
     if (key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span><span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b><span class="fp-num">Voir la stratégie</span></button>`;
     if (!s) {
       const more = (plan.sent || []).find((x) => x.date === key && !x.for), gone = ALL.find((x) => dateOf(plan.event, x) === key && (x.gone || x.date !== key));
-      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">En plus : ${fmtDuration(more.min * 60)}</span></button>`;
+      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${more.bonus ? 'Bonus' : 'En plus'} : ${fmtDuration(more.min * 60)}</span></button>`;
       return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
     }
     const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today;

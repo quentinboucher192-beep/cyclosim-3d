@@ -53,6 +53,7 @@ export function adapt(plan, rides, done, ftp, today) {
   const add = (day, load) => day >= begin && day <= today && (got[day] = (got[day] || 0) + load);
   for (const r of rides) add(dayKey(new Date(r.createdAt)), r.tss || 0);
   for (const r of sent) {
+    if (r.bonus) continue; // (a gift: the rider wants nothing changed for it)
     add(r.date, r.load);
     if (r.feel === 4) spent[r.date] = true;
   }
@@ -134,7 +135,7 @@ export function adapt(plan, rides, done, ftp, today) {
   }
 
   // 5. Back after more than a week without riding: one easy session first
-  const rode = [...Object.keys(got), ...list.filter((s) => done[s.id] && s.date <= today).map((s) => s.date)].sort().pop() || begin;
+  const rode = [...Object.keys(got), ...sent.map((r) => r.date), ...list.filter((s) => done[s.id] && s.date <= today).map((s) => s.date)].sort().pop() || begin;
   if (today > addDays(rode, 8)) {
     const s = list.filter((x) => open(x) && !x.out && x.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
     if (s && KEY.includes(s.kind) && !s.eased && !keep[s.id]) {
@@ -145,10 +146,11 @@ export function adapt(plan, rides, done, ftp, today) {
   return { sessions: list, notes: notes.filter((n) => n.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1)) };
 }
 
-// Which session a ride of that day was: the one of the day, or else the closest
-// ride outside of the same week that is still to be done.
+// Which session a ride of that day was: the one of the day, or else the
+// last ride outside of the same week that was not done. On a day of rest before
+// the weekend it is a bonus: what is planned stays to be ridden.
 export function matchOf(sessions, done, date) {
   const free = sessions.filter((s) => !s.gone && !done[s.id]), far = (s) => Math.abs(new Date(s.date) - new Date(date)) / 864e5;
-  const s = free.find((x) => x.date === date) || free.filter((x) => x.out && mondayOf(x.date) === mondayOf(date) && far(x) <= 3).sort((x, y) => far(x) - far(y))[0];
+  const s = free.find((x) => x.date === date) || free.filter((x) => x.out && mondayOf(x.date) === mondayOf(date) && x.date < date && far(x) <= 3).sort((x, y) => far(x) - far(y))[0];
   return s ? s.id : '';
 }
