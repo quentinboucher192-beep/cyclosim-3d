@@ -370,12 +370,11 @@ function onBattery() {
 }
 
 // ------------------------------------------------- what the computer is ---
-let cards = null, rendu = '';
+let cards = null;
 async function machine() {
   if (!cards) {
     const ask = (level) => Promise.race([app.getGPUInfo(level), new Promise((r) => setTimeout(r, 6000))]).catch(() => null);
     const g = (await ask('complete')) || (await ask('basic'));
-    rendu = String((g && g.auxAttributes && g.auxAttributes.glRenderer) || '');
     cards = ((g && g.gpuDevice) || []).filter((d) => d.vendorId).map((d) => ({ vendeur: d.vendorId, modele: d.deviceId, active: !!d.active, pilote: d.driverVersion || '' }));
   }
   const c = os.cpus();
@@ -401,7 +400,6 @@ async function machine() {
     processeur: { modele: ((c[0] && c[0].model) || '').replace(/\s+/g, ' ').trim(), coeurs: c.length, mhz: (c[0] && c[0].speed) || 0 },
     memoire_go: Math.round((os.totalmem() / 2 ** 30) * 10) / 10,
     cartes: cards,
-    rendu,
     webgl: feat.webgl || '',
     composition: feat.gpu_compositing || '',
     ecran: d,

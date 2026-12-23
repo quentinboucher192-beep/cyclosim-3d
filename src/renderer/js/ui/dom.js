@@ -120,40 +120,6 @@ export function promptDialog(title, value = '') {
   });
 }
 
-// These elements in this order in a box; those that stay in place are left alone.
-export function place(box, els) {
-  const stay = new Set(els);
-  for (const el of [...box.childNodes]) if (!stay.has(el)) el.remove();
-  let at = box.firstChild;
-  for (const el of els) {
-    if (el === at) at = at.nextSibling;
-    else box.insertBefore(el, at);
-  }
-}
-
-// A page whose data is there in a moment is written once. Its waiting page only
-// comes when the answer is late, or when it tells how far it is.
-// load(tell), live(): still the screen on show; page: the waiting page, where
-// #upg says what say(i, n) gives
-export async function soon(load, root, live, { page, say }) {
-  let shown = false;
-  const show = () => {
-    if (shown || !live()) return;
-    shown = true;
-    root.innerHTML = page;
-  };
-  const timer = setTimeout(show, 150);
-  try {
-    return await load((i, n) => {
-      show();
-      const el = live() && root.querySelector('#upg');
-      if (el) el.textContent = say(i, n);
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export async function busy(label, fn) {
   const m = modal({ title: label, content: '<div class="spinner"></div>', closable: false });
   try {
