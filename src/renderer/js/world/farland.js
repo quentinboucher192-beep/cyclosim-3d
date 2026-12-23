@@ -1263,7 +1263,7 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   // the ground stands high (e: as soft as the pixel is large)
   float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb;
   gHigh = h;
-  float e = min(0.05 + 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0)), 0.5);
+  float e = min(0.05 + (uPass > 0.5 ? 0.075 * sqrt(0.5 * (d1 + d2)) : 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0))), 0.5);
   float s = max(smoothstep(0.5 - e, 0.5 + e, bare + h), 0.85 * smoothstep(0.86, 0.95, a.z));
   // the edge of the shade is as broken
   float at = l / mix(0.13, 0.27, rock), f = clamp(at * 4.0 - 1.2, 0.0, 1.0);
@@ -1300,7 +1300,7 @@ const SNOWY = `vec4 snowRibs(Slope q, vec3 nat, float much, float sunny) {
 // its edges are 2 or 3 points wide: here they are as fine as the pixels allow, no finer.
 vec3 snowLight(vec3 S, vec4 r, vec2 wide, float sunny) {
   const vec3 SHADE = vec3(0.42, 0.56, 0.76);
-  float w = clamp(wide.x, 0.14, 0.5), fine = mix(sunny, smoothstep(0.5 - w, 0.5 + w, r.x), 0.75 * r.w), e = clamp(wide.y, 0.08, 0.3);
+  float w = clamp(wide.x, 0.1, 0.5), fine = mix(sunny, smoothstep(0.5 - w, 0.5 + w, r.x), 0.75 * r.w), e = clamp(wide.y, 0.06, 0.3);
   S *= mix(SHADE, vec3(1.0), fine) / mix(SHADE, vec3(1.0), sunny);
   float dark = smoothstep(0.3 - e, 0.3 + e, -r.y) * fine;
   S *= mix(1.0 + r.z, clamp(1.0 + (r.y > 0.0 ? 0.35 : 0.8) * r.y, 0.35, 1.2), fine);
@@ -1496,8 +1496,8 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
     c *= 1.0 + dot(vec2(1.008 - t.y * 2.008, t.x * 2.008 - 1.008), SLANT) * 0.075 * lit + (t.z - 0.55) * rough;
   }
   // (the edges of the snow: as sharp as the pixel is small)
-  float cover = snow - 2.4 * snow * (1.0 - snow) * (snow > 0.98 ? 0.0 : gHigh), e = clamp(0.75 * fwidth(cover), 0.04, 0.5);
-  vec2 wide = fwidth(ribs.xy);
+  float cover = snow - 2.4 * snow * (1.0 - snow) * (snow > 0.98 ? 0.0 : gHigh), e = clamp(0.6 * fwidth(cover), 0.04, 0.5);
+  vec2 wide = 0.7 * fwidth(ribs.xy);
   if (snow > 0.0) {
     S = snowLight(S, ribs, wide, sunny);
     // (in the sun the near ground shows its snow a third less bright than its light alone
