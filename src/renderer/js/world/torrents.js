@@ -412,7 +412,8 @@ class Reach {
       out[2] = cut - q;
     } else {
       // (the ground falls away on this side: a rim of stones holds the water)
-      out[0] = Math.max(G, y + 0.16 + rough - Math.max(0, e - 0.7) * 0.75);
+      // (as steep as it takes to be down where the bed ends: no wall there)
+      out[0] = Math.max(G, y + 0.16 + rough - Math.max(0, e - 0.7) * Math.max(0.75, (y + 0.4 - G) / Math.max(3, FAR - Math.abs(c) - a - 1.6)));
       out[1] = 0.75 * (1 - smooth(0.6, 2.4, e));
       out[2] = 0;
     }

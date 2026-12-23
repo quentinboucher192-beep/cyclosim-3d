@@ -228,6 +228,12 @@ varying float vThrough;
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
 ${windGLSL}
 float gmY(ivec2 p) { return uGmY.x + uGmY.y * texelFetch(uGmZ, p, 0).r; }
+// which way the ground faces there (y: its height). At a brink, as on its gentler
+// side: a plant leans out over nothing otherwise, black against the sky
+vec3 gmN(ivec2 p, float y, float s) {
+  float a = gmY(p + ivec2(2, 0)) - y, b = y - gmY(p - ivec2(2, 0)), c = gmY(p + ivec2(0, 2)) - y, e = y - gmY(p - ivec2(0, 2));
+  return normalize(vec3(abs(a) < abs(b) ? -a : -b, 2.0 * s, abs(c) < abs(e) ? c : e));
+}
 `;
 // where the root of the blade (of the leaf) is
 const ROOT = `
@@ -260,9 +266,9 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
     if (aRoot.w < blades) {
       soil = textureLod(uGmMap, gu, uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w);
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      // (a cut in the ground, the edge of a pavement: no slope there)
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
+      objectNormal = gmN(gp, y, s);
+      // (a cut in the ground, the edge of a pavement, the brink of a rock: no slope there)
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0.y = y - 0.012;
     }
   }
@@ -387,8 +393,9 @@ const TUFT = `${ROOT}
     if (there > 0.0) {
       soil = textureLod(uGmMap, gu, field ? 0.0 : uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w), f = aMore.w;
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
+      objectNormal = gmN(gp, y, s);
+      // (at the brink of a rock it stands on what is level behind it)
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0 = vec3(root.x, y - 0.012 - 0.004 * uBlade.y, root.y);
       float last = 1.0 - smoothstep(uRing.z * 0.8, uRing.z, d);
       if (field) high = TS[kind].y * mag * last;
@@ -405,6 +412,11 @@ const TUFT = `${ROOT}
           if (soil.r > soil.g && kind == GRAZED && aMore.z < 0.5) kind = DRY;
           // (the high pastures: coarse, with low bushes)
           if (uUp.x + 240.0 * (aMore.z - 0.5) + 90.0 * grove > 1800.0) kind = HEATH;
+        }
+        // (no fern at the brink of a rock: it would stand out black against the sky)
+        if (kind == FERN) {
+          int n = int(0.7 / s) + 1;
+          if (y - min(min(gmY(gp + ivec2(n, 0)), gmY(gp - ivec2(n, 0))), min(gmY(gp + ivec2(0, n)), gmY(gp - ivec2(0, n)))) > 0.8) kind = GRAZED;
         }
         float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.16, tall) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
@@ -491,7 +503,7 @@ const LEAF = `${ROOT}
     if (aRoot.w < lies) {
       soil = textureLod(uGmMap, vec2(gq) / uGmBox.w, 2.0).rgb;
       float s = 1.0 / (uGmBox.z * uGmBox.w);
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
+      objectNormal = gmN(gp, gmY(gp), s);
       objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, step(0.7, objectNormal.y)));
       P0.y = gmY(gp) + 0.004 + 0.014 * aMore.w;
     }
