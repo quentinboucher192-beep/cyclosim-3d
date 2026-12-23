@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-houses/fl/bench'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=medium')
-CMD=('node' 'walls-wb.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-houses/fl/bench' 'flw4med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-houses/fl/b1.json' '1920' '1009')
+ENVS=('RIDE=120' 'SPAN=6')
+CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
