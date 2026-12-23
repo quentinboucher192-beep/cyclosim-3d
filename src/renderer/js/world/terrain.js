@@ -22,6 +22,7 @@ import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
+import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
@@ -61,6 +62,7 @@ export class TerrainField {
     yield* this._buildIndex();
     if (this.geo) yield* this.geo.readyWater();
     yield* this._buildCoarse();
+    if (!this.geo) yield* (this.hill = new Hillside(this)).build();
   }
 
   *_buildIndex() {
@@ -309,9 +311,10 @@ export class TerrainField {
     const m = this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38;
     const mount = Math.max(m, -0.12) * this.mountAmp * smoothstep(400, 3500, dc);
     let h = base + hills + mount;
+    if (this.hill) h += this.hill.at(x, z);
     if (road) {
       const ry = road.y - 0.3 + 0.2 * smoothstep(ROAD_HALF + 0.6, ROAD_HALF + 3.5, road.d), nat = h;
-      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + 26, road.d));
+      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + (this.hill ? 13 : 26), road.d));
       if (this.cuts) h = this.cuts.level(x, z, h, nat, road);
     }
     if (info) info.d = d;
@@ -383,7 +386,7 @@ function terrainColor(field, x, z, h, ny, d, out) {
   out.lerp(C_FOREST, forest * 0.6);
   const alpine = smoothstep(field.treeLine - 150, field.treeLine + 250, h);
   out.lerp(C_ROCK, alpine * 0.35);
-  const rock = smoothstep(0.78, 0.6, ny + n.noise(x / 23, z / 23) * 0.1); // (grass holds on to 45 degrees)
+  const rock = smoothstep(0.7, 0.54, ny + n.noise(x / 23, z / 23) * 0.1); // (grass holds on to 50 degrees, as in ground.js)
   out.lerp(C_ROCK, rock);
   const snow = smoothstep(field.snowLine - 80 + n.noise(x / 300, z / 300) * 120, field.snowLine + 120, h) * smoothstep(0.55, 0.75, ny);
   out.lerp(C_SNOW, snow);
@@ -844,7 +847,7 @@ export class TerrainTiles {
     this.trees = makeTreeSet({ antialias: opts.antialias }) || makeTrees(opts.antialias);
     yield;
     // the trees around the camera are real meshes
-    this.near = this.trees.fine ? new NearTrees(this.trees, { quality: opts.quality, shadows: this.shadows, layer: LAYER_TALL }) : null;
+    this.near = this.trees.fine ? new NearTrees(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
     if (this.near) scene.add(this.near.group);
     this.crowd = this.trees.fine ? new TreePool(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
     if (this.crowd) scene.add(this.crowd.group);
@@ -948,7 +951,7 @@ export class TerrainTiles {
   // ground only on the tiles where it can be seen from there.
   lod(camera) {
     const cam = camera.position;
-    if (this.near && this.near.update(camera)) this.crowd.fresh = true; // (trees turned round, see trees3d.js)
+    if (this.near) this.near.update(camera);
     if (this.crowd) this.crowd.update(camera);
     if (this.nearMask.dirty) this._updateMask(this._pos.x, this._pos.z);
     const h = this.size / 2;
@@ -1706,21 +1709,19 @@ export class TerrainTiles {
       if (t.bmask && t.bmask[Math.min(S - 1, (z - z0) | 0) * S + Math.min(S - 1, (x - x0) | 0)]) continue;
       const h = f.height(x, z, info);
       if (info.d < 24 && f.cuts && f.cuts.inside(x, z)) continue; // (rock)
-      const sc = 0.75 + r3 * 0.55, sy = sc * (0.85 + r5 * 0.35);
+      const sc = 0.75 + r3 * 0.55;
       let v = (r6 < (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) ? 0 : 2) + (r7 < 0.5 ? 0 : 1);
-      // the trunk stays off the road, and so do the leaves that hang low (out
-      // of the way of the camera beside the rider: roadGap in trees3d.js);
-      // where it has no room, and here and there under the trees, a shrub
-      const gap = (k) => (this.trees.roadGap ? this.trees.roadGap(k, sc, sy) : ROAD_HALF + 2.5 + kinds[k].width * 0.36 * sc);
-      const tight = info.d < gap(v);
+      // the crown stays off the road (and out of the camera's way); where
+      // it has no room, and here and there under the trees, a shrub
+      const tight = info.d < ROAD_HALF + 2.5 + kinds[v].width * 0.36 * sc;
       if (tight || (shrubs.length && info.d < 60 && r7 * 7.3 % 1 < 0.12)) {
         if (!shrubs.length || (tight && r5 < 0.35)) continue;
         v = shrubs[(r6 * 5.7) % 1 < (h > 1300 ? 0.2 : 0.6) ? 0 : 1];
-        if (info.d < gap(v)) continue;
+        if (info.d < ROAD_HALF + 1.2 + kinds[v].width * 0.5 * sc) continue;
       }
       if (h > f.treeLine + (r2 - 0.5) * 120) continue;
       const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * sc;
-      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sy);
+      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sc * (0.85 + r5 * 0.35));
       // what lies under it: dead leaves, bare soil at its foot, its shade
       if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, foot: 0.5 + 0.5 * r2, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc * (0.85 + r5 * 0.35), k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
       // colour: a little of the photo's own colour, so that the trees blend
