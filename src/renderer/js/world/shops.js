@@ -6,6 +6,7 @@
 // foot follows the street, its cornice stays level. Behind the panes, what
 // stands in the window and the room (rooms.js).
 import * as THREE from 'three';
+import { photoTex, meanColor } from './photomats.js';
 import { withCloudShadow } from './weather.js';
 import { GLASS_HEAD, glassUniforms } from './rooms.js';
 import { SUN_E, SUN_COLOR } from './light.js';
@@ -13,17 +14,19 @@ import { walkLevels } from './pavement.js';
 import { ROAD_HALF } from './terrain.js';
 import { AWNINGS, CONCRETE, IRON, PAINT, ownRandom, shade } from './fronts.js';
 
-const TOP = 2.74, FASCIA = 3.28; // top of the panes, of the board
-export const CORNICE = 3.42; // of the cornice: the wall of the house stands on it
+const H = 3.6; // height of the ground floor of a shop (SHOP_H in buildings.js)
+const TOP = 2.74, FASCIA = 3.28, CORNICE = 3.42; // top of the panes, of the board, of the cornice
 const DOOR = 1.0, POST = 0.15, INNER = 0.05; // widths: a door, a post at the end of a shop, one inside it
 const PAINTS = ['#40544a', '#6c3f42', '#42505f', '#3a3c3d', '#856a50', '#929c90', '#d2cbbb', '#909ca1', '#a59e91', '#566c6f', '#8a5a4c', '#bfb6a3'].map((c) => new THREE.Color(c));
-const BASE = new THREE.Color('#6f6a62'), STEP = new THREE.Color('#a8a298'), BRASS = new THREE.Color('#b0935a');
+const STEP = new THREE.Color('#a8a298'), BRASS = new THREE.Color('#b0935a');
 
 // ---- the material: the panes everywhere, the woodwork where no piece hides it
 // aBld: what it is (see below), 8 x its paint + its room + a random number,
 // height of the street in front (m), width of the bay; uv: metres along the bay and up
 const HEAD = `flat varying vec4 vShop;
 varying vec2 vSUv;
+uniform sampler2D uPl0, uPl1; // the plaster of the wall
+uniform vec3 uPlM[2];
 uniform vec3 uPaint[${PAINTS.length}];
 float shGlass = 0.0, shUnder = 1.0, shSky = 1.0, shFoot = 0.0;
 float shBox(vec2 p, vec2 a, vec2 b, vec2 px) {
@@ -36,27 +39,39 @@ const BODY = `{
   float w = vShop.w, f = vShop.z, x = vSUv.x, y = vSUv.y, rnd = fract(vShop.y);
   vec2 p = vec2(x, y), px = max(fwidth(p), vec2(1e-4));
   shFoot = px.x;
-  // ---- the woodwork
-  vec3 paint = uPaint[int(vShop.y) / 8];
-  float e0 = (is & 16) != 0 ? ${INNER.toFixed(2)} : ${POST.toFixed(2)}, e1 = (is & 32) != 0 ? ${INNER.toFixed(2)} : ${POST.toFixed(2)};
-  float d0 = lay == 1 ? 0.5 * w - 0.5 : lay == 2 ? e0 : lay == 3 ? w - e1 - 1.0 : -9.0, d1 = d0 + ${DOOR.toFixed(1)};
-  float a = lay < 4 && x > d0 ? d1 : e0, b = lay < 4 && x < d0 ? d0 : w - e1, m = 0.5 * (a + b), yd = max(2.18, f + 1.98), g;
-  if (lay < 4 && x > d0 && x < d1) g = max(shBox(p, vec2(d0 + 0.13, f + 0.6), vec2(d1 - 0.13, yd - 0.14), px), shBox(p, vec2(d0 + 0.07, yd + 0.05), vec2(d1 - 0.07, ${(TOP - 0.04).toFixed(2)}), px));
-  else {
-    g = shBox(p, vec2(a + 0.05, f + 0.52), vec2(b - 0.05, ${(TOP - 0.04).toFixed(2)}), px);
-    if (b - a > 1.7) g *= 1.0 - clamp((0.024 - abs(x - m)) / px.x + 0.5, 0.0, 1.0) * min(1.0, 0.048 / px.x);
-    if (yd < 2.4) g *= 1.0 - clamp((0.024 - abs(y - yd)) / px.y + 0.5, 0.0, 1.0) * min(1.0, 0.048 / px.y);
+  vec2 gx = dFdx(p), gy = dFdy(p);
+  // ---- the wall itself, above the cornice and where there is no shop
+  vec3 wall = vColor.rgb;
+  if (lay == 0 || y > ${(CORNICE - 0.3).toFixed(2)}) {
+    vec2 q = p + rnd * 17.0;
+    wall *= (is & 128) != 0 ? mix(vec3(1.0), textureGrad(uPl1, q / 2.2, gx / 2.2, gy / 2.2).rgb / uPlM[1], 0.5) : mix(vec3(1.0), textureGrad(uPl0, q / 2.0, gx / 2.0, gy / 2.0).rgb / uPlM[0], 0.85);
+    wall *= (0.86 + 0.16 * gNoise(p * 0.7 + rnd * 40.0)) * (1.0 - 0.22 * smoothstep(0.4, 0.0, y - f) * (0.6 + 0.4 * gNoise(p * 8.0)));
   }
-  float grain = 0.88 + 0.12 * gNoise(vec2(p.x * 2.0, p.y * 45.0)) * (1.0 - smoothstep(0.01, 0.03, px.y)) + 0.1 * gNoise(p * 3.0 + rnd * 9.0);
-  vec3 col = paint * grain * (1.0 - 0.3 * smoothstep(0.35, 0.0, y - f));
-  // (posts, cornice, the board: a line of light above, of shade below)
-  col *= 1.0 - 0.35 * smoothstep(0.05, 0.0, abs(y - ${TOP.toFixed(2)})) - 0.3 * smoothstep(0.12, 0.0, ${FASCIA.toFixed(2)} - y) * step(y, ${FASCIA.toFixed(2)});
-  shGlass = g;
-  // what stands above shades it: the canvas, the board and the cornice
-  float sn = dot(normalize(inverseTransformDirection(vNormal, viewMatrix)), SUN_AT), up = SUN_AT.y / max(sn, 0.05);
-  float o1 = (is & 8) != 0 ? 1.18 : y > ${TOP.toFixed(2)} ? 0.32 : 0.15, y1 = (is & 8) != 0 && y < ${TOP.toFixed(2)} ? 2.16 : y > ${TOP.toFixed(2)} ? ${FASCIA.toFixed(2)} : ${TOP.toFixed(2)};
-  shUnder = smoothstep(-0.02, 0.02, y1 - y - o1 * up);
-  shSky = 1.0 - ((is & 8) != 0 ? 0.45 : 0.2) * smoothstep(1.4, 0.0, ${TOP.toFixed(2)} - y);
+  vec3 col = wall;
+  if (lay > 0) {
+    // ---- the woodwork
+    vec3 paint = uPaint[int(vShop.y) / 8];
+    float e0 = (is & 16) != 0 ? ${INNER.toFixed(2)} : ${POST.toFixed(2)}, e1 = (is & 32) != 0 ? ${INNER.toFixed(2)} : ${POST.toFixed(2)};
+    float d0 = lay == 1 ? 0.5 * w - 0.5 : lay == 2 ? e0 : lay == 3 ? w - e1 - 1.0 : -9.0, d1 = d0 + ${DOOR.toFixed(1)};
+    float a = lay < 4 && x > d0 ? d1 : e0, b = lay < 4 && x < d0 ? d0 : w - e1, m = 0.5 * (a + b), yd = max(2.18, f + 1.98), g;
+    if (lay < 4 && x > d0 && x < d1) g = max(shBox(p, vec2(d0 + 0.13, f + 0.6), vec2(d1 - 0.13, yd - 0.14), px), shBox(p, vec2(d0 + 0.07, yd + 0.05), vec2(d1 - 0.07, ${(TOP - 0.04).toFixed(2)}), px));
+    else {
+      g = shBox(p, vec2(a + 0.05, f + 0.52), vec2(b - 0.05, ${(TOP - 0.04).toFixed(2)}), px);
+      if (b - a > 1.7) g *= 1.0 - clamp((0.024 - abs(x - m)) / px.x + 0.5, 0.0, 1.0) * min(1.0, 0.048 / px.x);
+      if (yd < 2.4) g *= 1.0 - clamp((0.024 - abs(y - yd)) / px.y + 0.5, 0.0, 1.0) * min(1.0, 0.048 / px.y);
+    }
+    float grain = 0.88 + 0.12 * gNoise(vec2(p.x * 2.0, p.y * 45.0)) * (1.0 - smoothstep(0.01, 0.03, px.y)) + 0.1 * gNoise(p * 3.0 + rnd * 9.0);
+    col = paint * grain * (1.0 - 0.3 * smoothstep(0.35, 0.0, y - f));
+    // (posts, cornice, the board: a line of light above, of shade below)
+    col *= 1.0 - 0.35 * smoothstep(0.05, 0.0, abs(y - ${TOP.toFixed(2)})) - 0.3 * smoothstep(0.12, 0.0, ${FASCIA.toFixed(2)} - y) * step(y, ${FASCIA.toFixed(2)});
+    col = mix(col, wall, smoothstep(-0.5, 0.5, (y - ${CORNICE.toFixed(2)}) / px.y));
+    shGlass = g;
+    // what stands above shades it: the canvas, the board and the cornice
+    float sn = dot(normalize(inverseTransformDirection(vNormal, viewMatrix)), SUN_AT), up = SUN_AT.y / max(sn, 0.05);
+    float o1 = (is & 8) != 0 ? 1.18 : y > ${TOP.toFixed(2)} ? 0.32 : 0.15, y1 = (is & 8) != 0 && y < ${TOP.toFixed(2)} ? 2.16 : y > ${TOP.toFixed(2)} ? ${FASCIA.toFixed(2)} : ${TOP.toFixed(2)};
+    if (y < ${CORNICE.toFixed(2)}) shUnder = smoothstep(-0.02, 0.02, y1 - y - o1 * up);
+    shSky = 1.0 - ((is & 8) != 0 ? 0.45 : 0.2) * smoothstep(1.4, 0.0, ${TOP.toFixed(2)} - y) * step(y, ${CORNICE.toFixed(2)});
+  }
   diffuseColor.rgb = col;
 }
 `;
@@ -70,7 +85,7 @@ if (shGlass > 0.0) {
   float pane = floor(vSUv.x / 0.8) + floor(rnd * 90.0) * 7.0;
   vec3 Np = normalize(N + T * ((gHash(vec2(pane, 2.0)) - 0.5) * 0.024 + (gNoise(vSUv * 1.3 + pane) - 0.5) * 0.007) + vec3(0.0, (gHash(vec2(pane, 3.0)) - 0.5) * 0.02, 0.0)), R = reflect(-V, Np);
   float F = gBack(dot(Np, V)), sn = dot(N, SUN_AT), gs = max(dot(R, SUN_AT), 0.0);
-  vec3 mir = gMirror(vec2(vSUv.x + rnd * 7.0, max(vSUv.y - f, 0.05)), R, N, T, eye, foot, rnd, 1.0);
+  vec3 mir = gMirror(vec2(vSUv.x + rnd * 7.0, max(vSUv.y - f, 0.05)), R, N, T, eye, foot, rnd);
   // (how much of the sun reaches it: what it does to the colour under it; and
   // how much comes in: the shade of the canvas and of the board is dealt with below)
   float full = 3.1416 / (diffuseColor.g * ${(SUN_COLOR.g * SUN_E).toFixed(4)} * max(sn, 0.05)), lit = sn > 0.05 ? clamp(reflectedLight.directDiffuse.g * full, 0.0, 1.0) : 0.0, come = shUnder > 0.5 ? clamp(shSun * full, 0.0, 1.0) : 1.0;
@@ -107,8 +122,8 @@ outgoingLight = max(outgoingLight, vec3(0.0));
 `;
 
 export function shopMaterial(row) {
-  const m = new THREE.MeshLambertMaterial();
-  const u = { ...glassUniforms(row), uPaint: { value: PAINTS } };
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const u = { ...glassUniforms(row), uPl0: { value: photoTex('painted_plaster_wall') }, uPl1: { value: photoTex('grey_plaster_02') }, uPlM: { value: [meanColor('painted_plaster_wall'), meanColor('grey_plaster_02')] }, uPaint: { value: PAINTS } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = 'attribute vec4 aBld;\nflat varying vec4 vShop;\nvarying vec2 vSUv;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vShop = aBld;\n  vSUv = uv;');
@@ -126,7 +141,7 @@ const NOTHING = { dispose() {} };
 
 // ---- what a wall is made of
 // how high the street is in front of it: the ground, or the pavement laid on it
-export function streetAt(field, x, z, info) {
+function streetAt(field, x, z, info) {
   const y = field.height(x, z, info), r = field.route, W = r && walkLevels(r);
   if (!W || !(info.d < ROAD_HALF + 7)) return y;
   const C = field.cell, i0 = Math.floor(x / C), j0 = Math.floor(z / C);
@@ -144,13 +159,12 @@ export function streetAt(field, x, z, info) {
 }
 
 const ROOMS = 8, EMPTY = 7; // bakery, café, hairdresser, grocer, florist, clothes, books, a shop to let
-const MIDDLE = 1, LOW = 2, HIGH = 3, PANES = 4;
+const WALL = 0, MIDDLE = 1, LOW = 2, HIGH = 3, PANES = 4;
 
 /** The ground floor of one wall of a house with shops. wall: where its quads
  * go; fr: the pieces (Fronts, on this wall) or null; y: the lowest ground
- * around the house. Returns the bays without a shop, [from, to] along the wall:
- * the wall itself comes down there. */
-export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, seed }) {
+ * around the house; tint: the colour of its render. */
+export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, tint, plaster, seed, open }) {
   // in full for the walls that look at the road; the main pieces for those along
   // the side streets, none for those at the back
   if (fr) {
@@ -162,26 +176,27 @@ export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, 
     if (!(to > -1.5)) fr = null;
     else if (!fr.lite && !(to > 1.2)) {
       fr.lite = true;
-      const bare = shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, seed });
+      shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, tint, plaster, seed, open });
       fr.lite = false;
-      return bare;
+      return;
     }
   }
-  return shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, seed });
+  shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, tint, plaster, seed, open });
 }
-const INFO = {}, NO_TINT = new THREE.Color(1, 1, 1);
+const INFO = {};
 
-function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, seed }) {
-  const own = ownRandom(seed), dx = (bx - ax) / len, dz = (bz - az) / len, info = {}, bare = [];
+function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, tint, plaster, seed, open }) {
+  const own = ownRandom(seed), dx = (bx - ax) / len, dz = (bz - az) / len, info = {}, render = plaster ? 128 : 0;
   const street = (t) => streetAt(field, ax + dx * t + cx + nrm[0] * 0.35, az + dz * t + cz + nrm[2] * 0.35, info) - y;
   const quad = (t0, t1, is, what, foot) => {
     const cur = [is, what, foot, t1 - t0];
     if (Array.isArray(wall.cur[0])) wall.cur[0] = cur;
     else wall.cur = cur;
     const x0 = ax + dx * t0, z0 = az + dz * t0, x1 = ax + dx * t1, z1 = az + dz * t1, w = t1 - t0;
-    wall.quad([x0, y - 0.4, z0], [x1, y - 0.4, z1], [x1, y + CORNICE, z1], [x0, y + CORNICE, z0], nrm, [0, -0.4], [w, -0.4], [w, CORNICE], [0, CORNICE], NO_TINT);
+    wall.quad([x0, y - 0.4, z0], [x1, y - 0.4, z1], [x1, y + H, z1], [x0, y + H, z0], nrm, [0, -0.4], [w, -0.4], [w, H], [0, H], tint, tint);
   };
   const w = len / Math.max(nb, 1);
+  if (nb < 1 || w < 1.75 || !open) return quad(0, len, WALL + render, own(), Math.max(0, street(len / 2)));
   // how high the street stands in front of each bay: is there room for a door (2),
   // for a window (1), for neither (0)?
   const foot = [];
@@ -190,7 +205,7 @@ function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, se
   let last = -1, was = -1;
   for (let c = 0; c < nb; ) {
     if (!fits[c]) {
-      bare.push([c * w, (c + 1) * w]);
+      quad(c * w, (c + 1) * w, WALL + render, own(), foot[c]);
       c++;
       continue;
     }
@@ -206,7 +221,7 @@ function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, se
     for (let k = 0; k < n; k++) {
       const t0 = (c + k) * w, f = foot[c + k], inLow = k > 0, inHigh = k + 1 < n;
       const lay = k !== door ? PANES : n > 1 ? (k ? LOW : HIGH) : w > 2.8 && r < 0.45 ? MIDDLE : r < 0.72 ? LOW : HIGH;
-      quad(t0, t0 + w, lay + (canvas ? 8 : 0) + (inLow ? 16 : 0) + (inHigh ? 32 : 0) + (lamps ? 64 : 0) + (((mirror + k) & 1) ? 256 : 0), paint * 8 + room + 0.02 + 0.96 * r, f);
+      quad(t0, t0 + w, lay + (canvas ? 8 : 0) + (inLow ? 16 : 0) + (inHigh ? 32 : 0) + (lamps ? 64 : 0) + render + (((mirror + k) & 1) ? 256 : 0), paint * 8 + room + 0.02 + 0.96 * r, f);
       if (fr) front(fr, t0, w, y, f, { lay, paint, inLow, inHigh, canvas, cloth, stripes, own });
     }
     if (fr && !fr.lite && !to && sold < 0.3 && foot[c] < 0.5) {
@@ -215,7 +230,6 @@ function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, se
     }
     c += n;
   }
-  return bare;
 }
 
 // One bay in volume (t0: where it starts along the wall; f: its foot, y: what it is measured from)
@@ -278,7 +292,6 @@ function front(fr, t0, w, y, f, { lay, paint, inLow, inHigh, canvas, cloth, stri
     if (yd < 2.4) b(p0 + 0.055, p1 - 0.055, 0, 0.05, yd - 0.025, yd + 0.025, dark, 'ftb');
     fr.small(false);
   }
-  for (const [x0, x1] of d0 < 0 ? [[0, w]] : [[0, d0 - 0.03], [d1 + 0.03, w]]) if (x1 - x0 > 0.05) b(x0, x1, 0, 0.17, low, f + 0.09 + 0.05 * own(), BASE, 'ft', [0.45, 0.45, 0.8, 0.8], CONCRETE);
   if (d0 < 0) return;
   const s = f + 0.1;
   b(d0 - 0.03, d1 + 0.03, 0, 0.4, low, s, STEP, 'flrt', null, CONCRETE);
