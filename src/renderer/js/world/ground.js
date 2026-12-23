@@ -31,7 +31,7 @@ const LAYERS = {
   GRASS: { grass: 1, low: 0.4, file: 'Grass004', size: 1.5625, mean: [0.1248, 0.159, 0.0346], gain: 0.72, ref: 0.13, like: [0.7, 0.95], bump: 1 },
   DRY: { grass: 0.9, low: 0.4, file: 'leafy_grass', size: 2, mean: [0.3248, 0.2395, 0.1087], gain: 0.72, ref: 0.22, like: [0.7, 0.75], bump: 1 },
   SPROUT: { grass: 0.5, low: 0.6, file: 'brown_mud_leaves_01', size: 1.25, mean: [0.1445, 0.1049, 0.0396], gain: 0.95, ref: 0.16, like: [0.55, 0.7], bump: 1.1 },
-  LEAVES: { low: 0.7, file: 'forest_leaves_03', size: 2.5, mean: [0.0705, 0.0534, 0.0345], gain: 1.4, ref: 0.05, like: [0.15, 0.25], bump: 1.1 }, // (its mean once dulled, see DULL)
+  LEAVES: { low: 0.7, file: 'forest_leaves_03', size: 2.5, mean: [0.0705, 0.0534, 0.0345], gain: 1.3, ref: 0.05, like: [0.15, 0.25], bump: 1.1 }, // (its mean once dulled, see DULL)
   NEEDLES: { low: 0.5, file: 'needles', size: 1.5625, mean: [0.0996, 0.0603, 0.0321], gain: 1.25, ref: 0.05, like: [0.15, 0.25], bump: 1 },
   MOSS: { grass: 0.15, low: 0.4, file: 'moss', size: 2.5, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
   SOIL: { low: 0.65, file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
@@ -432,7 +432,8 @@ export class Cover {
       for (let u = u0; u <= u1; u++) {
         const r = Math.sqrt((u - a) * (u - a) + (v - b) * (v - b)) / k, o = (v * C + u) * 4;
         const f = Math.min(1, Math.max(0, (R - r) / (R * 0.6))), g = 153 * soil * Math.min(1, Math.max(0, (foot - r) / (foot * 0.75))), s = 255 * shade * Math.min(1, Math.max(0, (crown * 1.05 - r) / (crown * 0.55)));
-        if (d[o] !== FALLEN) d[o] = Math.min(255, d[o] + 255 * litter * f);
+        // (none on what lies along a house nor on fallen stones, both above 153)
+        if (d[o] !== FALLEN && d[o + 1] <= 153) d[o] = Math.min(255, d[o] + 255 * litter * f);
         if (g > d[o + 1]) d[o + 1] = g;
         if (s > d[o + 3]) d[o + 3] = Math.min(s, LEAFY);
       }
@@ -579,9 +580,8 @@ const add = (n, w, wall = false, size = 0) => {
 const TABLE = [...NAMES.map((n) => LAYERS[n]), ...MORE.map((m) => ({ ...LAYERS[m.of], ...m }))];
 const row = (n) => (layer(n) < 0 ? NAMES.length + MORE.findIndex((m) => m.id === n) : layer(n));
 const pick = (n, w) => `gdPick(${row(n)}, ${w});`;
-// (last year's leaves are grey brown, not orange; the gaps between them are
-// not black, the palest of them do not shine)
-const DULL = 'mix(dot(c.rgb, GD_LUMA) * vec3(1.16, 0.97, 0.78), c.rgb, 0.4) * pow(0.055 / max(dot(c.rgb, GD_LUMA), 0.004), 0.32)';
+// (last year's leaves are grey brown, not orange)
+const DULL = 'mix(dot(c.rgb, GD_LUMA) * vec3(1.16, 0.97, 0.78), c.rgb, 0.4)';
 const LITE = `
 const vec4 GD_A[${TABLE.length}] = vec4[${TABLE.length}](${TABLE.map((L) => `vec4(${L.mean.map((v) => v.toFixed(4)).join(', ')}, ${F(L.size)})`).join(', ')});
 const vec4 GD_B[${TABLE.length}] = vec4[${TABLE.length}](${TABLE.map((L) => `vec4(${F(L.ref)}, ${F(L.gain)}, ${F(L.like[0])}, ${F(L.like[1])})`).join(', ')});
@@ -828,6 +828,10 @@ export const GROUND_GLSL = `
     // (under the branches of a tree, of a bush, and a little further out, with a
     // ragged border; not at the foot of a wall nor of a rock)
     woods = smoothstep(0.07, 0.25, cv.r + ((n0.r - 0.5) * 0.3 + (n1.g - 0.5) * 0.35) * smoothstep(0.0, 0.1, cv.r)) * (1.0 - smoothstep(0.61, 0.66, cv.g));
+    #ifndef USE_MAP
+    // (no photo: lone trees in meadows, the grass comes closer to their foot)
+    woods *= smoothstep(0.14, 0.42, cv.r + (n0.r - 0.5) * 0.25);
+    #endif
     litter = max(litter * 0.7, max(cv.r, 0.62 * woods));
     rim = (cv.r + (n0.r - 0.5) * 0.3 * step(0.02, cv.r)) * (1.0 - woods);
     {
@@ -906,7 +910,7 @@ export const GROUND_GLSL = `
   float wLeaves = litter * (1.0 - needle), wNeedles = litter * max(needle, 0.35 * smoothstep(0.5, 0.8, n0.r));
   wSprout += litter * 0.45 * smoothstep(0.45, 0.75, n1.r + (n0.b - 0.5) * 0.4);
   // moss, in the damp shade of the woods
-  wMoss = litter * smoothstep(0.47, 0.64, n1.g + (n0.r - 0.5) * 0.45) * smoothstep(0.35, 0.7, litter) * 0.9;
+  wMoss = litter * smoothstep(0.5, 0.68, n1.g + (n0.r - 0.5) * 0.35) * smoothstep(0.35, 0.7, litter) * 0.9;
   wLeaves *= 1.0 - 0.7 * wMoss;
   wNeedles *= 1.0 - 0.7 * wMoss;
   wSoil += woods * 0.8 * smoothstep(0.54, 0.66, n0.g * 0.55 + n1.r * 0.45);
@@ -1163,19 +1167,24 @@ export const GROUND_GLSL = `
     if (beds > 1.0) ka = kb = 0.0; // (nor has a face of rock)
     ka *= 1.0 - 0.7 * ldIn;
     kb *= 1.0 - 0.7 * ldIn;
+    // (their plants' tints: on dead leaves and earth they would turn orange)
+    float hue1 = 1.0 - wSnow;
+    #ifndef USE_MAP
+    hue1 *= mix(0.25, 1.0, green1);
+    #endif
     // (a slope that the sun only brushes: the least hummock would be a black line)
     float lit1 = smoothstep(0.0, 0.6, dot(nat, GD_SUN));
     if (ka > 0.0) {
       vec4 q = textureGrad(uClumps, vWorldXZ * 0.08, wdx * 0.06, wdy * 0.06);
       reliefN.xz += (q.rg * 2.0 - 1.004) * (0.7 * ka * lit1 * mix(0.4, 1.0, open1));
       dim = mix(1.0, 2.0 * q.b, ka * mix(0.16, 0.8, open1));
-      gc *= mix(vec3(1.0), mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, q.a)), 0.7 * ka * (1.0 - wSnow));
+      gc *= mix(vec3(1.0), mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, q.a)), 0.7 * ka * hue1);
     }
     if (kb > 0.0) {
       vec4 q = textureGrad(uClumps, vec2(vWorldXZ.y, -vWorldXZ.x) * 0.0077 + 0.31, vec2(wdx.y, -wdx.x) * 0.0058, vec2(wdy.y, -wdy.x) * 0.0058);
       reliefN.xz += vec2(1.004 - q.g * 2.0, q.r * 2.0 - 1.004) * (0.45 * kb * lit1 * mix(0.5, 1.0, open1));
       dim *= mix(1.0, 2.0 * q.b, kb * mix(0.22, 0.55, open1));
-      gc *= mix(vec3(1.0), mix(vec3(0.84, 0.98, 0.86), vec3(1.14, 1.03, 0.96), smoothstep(0.28, 0.75, q.a)), 0.75 * kb * (1.0 - wSnow));
+      gc *= mix(vec3(1.0), mix(vec3(0.84, 0.98, 0.86), vec3(1.14, 1.03, 0.96), smoothstep(0.28, 0.75, q.a)), 0.75 * kb * hue1);
     }
     // (both together are never black)
     gc *= max(dim, 0.25 + 0.75 * dim);
