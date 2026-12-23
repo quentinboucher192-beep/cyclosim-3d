@@ -22,7 +22,8 @@ import { CROPS } from './crops.js';
 import { sortWaters } from './waterways.js';
 import { parcelMap } from './parcels.js';
 import { LAYER_GROUND } from './blades.js';
-import { walkLevels } from './pavement.js';
+import { walkLevels, drawnGround } from './pavement.js';
+import { Cars, carMaterial, parkCars, carShade } from './cars.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
 import { Hillside } from './hillside.js';
@@ -916,6 +917,9 @@ export class TerrainTiles {
     if (this.near) scene.add(this.near.group);
     this.crowd = this.trees.fine ? new TreePool(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
     if (this.crowd) scene.add(this.crowd.group);
+    // the cars that stand along the road, all in one object
+    this.cars = new Cars({ shadows: this.shadows, layer: LAYER_TALL, low: opts.quality === 'low' });
+    scene.add(this.cars.mesh);
     yield;
     this.grassDensity = opts.grass ?? 0.6;
     this.blades = !!opts.blades; // (the grass of the meadows is drawn elsewhere: blades.js)
@@ -1033,6 +1037,7 @@ export class TerrainTiles {
     const cam = camera.position;
     if (this.near && this.near.update(camera)) this.crowd.fresh = true; // (trees turned round, see trees3d.js)
     if (this.crowd) this.crowd.update(camera);
+    this.cars.update(camera, this._film);
     if (this.nearMask.dirty) this._updateMask(this._pos.x, this._pos.z);
     const h = this.size / 2;
     for (const t of this.tiles.values()) {
@@ -1235,7 +1240,7 @@ export class TerrainTiles {
     if (this.bmats) {
       const { walls, roof, fronts } = this.bmats;
       for (const m of [...walls, roof, fronts.solid]) out.push(casting(patch(m)));
-      out.push(patch(fronts.cut, fronts.depth), casting(patch(streetMaterial())));
+      out.push(patch(fronts.cut, fronts.depth), casting(patch(streetMaterial())), patch(carMaterial()));
     }
     return out;
   }
@@ -1773,7 +1778,7 @@ export class TerrainTiles {
     // (no garden here: what lies along the houses all the same)
     if (!t.yards && t.dRoad < 45 && t.houses && t.houses.length) t.yards = { fronts: [], sides: [], bare: [] };
     if (!t.yards) return;
-    const { solid, cut, marks, trees } = yield* streetBuild(t.yards, this.field, t, this.size);
+    const { solid, cut, marks, trees, cars } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
     t.planted = trees;
     t.street = [];
@@ -1788,6 +1793,13 @@ export class TerrainTiles {
       m.layers.set(LAYER_TALL);
       t.group.add(m);
       t.street.push(m);
+    }
+    // (the cars: what gives their shadow is here, they are drawn all together)
+    if (cars.length) {
+      yield;
+      const parked = parkCars(cars, drawnGround(this.field)), shade = this.casts ? carShade(parked, t.cx, t.cz, streetMaterial()) : null;
+      this.cars.addTile(t, parked);
+      if (shade) t.group.add(shade);
     }
     if (t.houses) t.houses.push(...marks);
   }
@@ -2003,6 +2015,7 @@ export class TerrainTiles {
     t.disposed = true;
     if (this.near) this.near.removeTile(t);
     if (this.crowd) this.crowd.removeTile(t);
+    this.cars.removeTile(t);
     if (t.ctl) t.ctl.abort();
     this.group.remove(t.group);
     t.group.traverse((o) => {
@@ -2047,6 +2060,8 @@ export class TerrainTiles {
       this.near.dispose();
       this.crowd.dispose();
     }
+    this.scene.remove(this.cars.mesh);
+    this.cars.dispose();
     this.trees.dispose();
     if (this.grass) disposeGrass(this.grass);
     this.detail.dispose();
