@@ -1492,7 +1492,7 @@ const FRAG_BODY = (at, lite) => `
       // (its picture, 20 cm of it at once)
       vec2 wide = vec2(max(0.2, px), 0.0), to = vec2(dot(RK_SUN, T), dot(RK_SUN, U)) * (0.22 + px) / uRkSize.xy;
       vec3 p1 = textureGrad(uRkPic, vRkUv, wide.xy / uRkSize.xy, wide.yx / uRkSize.xy).xyz, p2 = p1;
-      if (near > 0.0) p2 = textureGrad(uRkPic, vRkUv + to, wide.xy / uRkSize.xy, wide.yx / uRkSize.xy).xyz;
+      if (far < 90.0) p2 = textureGrad(uRkPic, vRkUv + to, wide.xy / uRkSize.xy, wide.yx / uRkSize.xy).xyz;
       vec2 a1 = p1.xy * 2.0 - 1.00392, a2 = p2.xy * 2.0 - 1.00392;
       float y1 = T.y * a1.x + U.y * a1.y + O.y * sqrt(max(1.0 - dot(a1, a1), 0.04)), y2 = T.y * a2.x + U.y * a2.y + O.y * sqrt(max(1.0 - dot(a2, a2), 0.04));
       // (over the edge of the rock it is one with the snow of the slope; on its
@@ -1524,7 +1524,7 @@ const FRAG_BODY = (at, lite) => `
       snow = smoothstep(-cut, cut, d);
       // its rim is round: bright toward the sun, a line of shade on the other side
       // (in the shade too: there it turns away from the sky, and is blue)
-      float lip = 1.6 * (1.0 - smoothstep(14.0, 26.0, far)) * (h2 * h2 - h1 * h1), turned = clamp(-lip, 0.0, 1.0), deep = turned;
+      float lip = 1.7 * (1.0 - smoothstep(50.0, 90.0, far)) * (h2 * h2 - h1 * h1), turned = clamp(-lip, 0.0, 1.0), deep = turned;
       // the rock is damp around it, dark and wet right under it, in the shade of the lip
       col *= (1.0 - (0.18 + 0.14 * under) * smoothstep(-0.8, -0.1, d)) * (1.0 - (0.04 + 0.6 * under) * smoothstep(-0.35, -0.04, d));
       rkSun *= clamp(1.0 + lip, 0.35, 1.0);
