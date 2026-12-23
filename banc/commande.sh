@@ -1,5 +1,5 @@
 ID='15'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-flowers'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/yards-page.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/same-page-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '5' 'medium' '42' '3' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+ENVS=('QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-flowers' 'flroad7_low' '/tmp/claude-0/s/259764356174/scratchpad/night/w-houses/fl/s4.json' '1920' '1009')
