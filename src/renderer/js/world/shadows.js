@@ -54,7 +54,12 @@ export function installShadowCascades() {
   const tap = (i) => `texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( ${i}, 3, phi ) * radius, shadowCoord.z ) )`;
   THREE.ShaderChunk.shadowmap_pars_fragment =
     p.slice(0, from) +
-    `float phi;
+    `#ifdef ON_GRASS
+				// (blades of grass spread the edge of a shade; the near map has pixels
+				// eight times as small)
+				radius *= shadowRadius > 1.55 ? 5.0 : 1.4;
+				#endif
+				float phi;
 				#ifdef FINE_GRAIN
 				if ( uFine.w > 0.5 ) {
 					phi = interleavedGradientNoise( gl_FragCoord.xy + uFine.z ) * PI2;
