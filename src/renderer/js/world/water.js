@@ -416,7 +416,7 @@ varying vec2 vRun;
 #ifdef LITE
 #define FACETS 2
 #else
-#define FACETS 4
+#define FACETS 3
 #endif
 ${NOISE_GLSL}
 // what a white surface sends back: the lights of the scene (world.js) / pi
@@ -516,13 +516,14 @@ void main() {
   #ifdef LAKE
   // (none is long: from far they melt together, and the lake looks wide)
   vec3 g = dist < 700.0 ? waves(p, ${turned(-23)}, 9.7, 1.3, 0.085) : vec3(0.0, 0.0, 0.0072);
-  float fine = 1.0 - smoothstep(13.0, 28.0, dist);
   #ifdef LITE
   const float SMALL = 140.0;
+  float fine = 1.0 - smoothstep(17.0, 23.0, dist);
   g.xy *= 1.2;
   g.z *= 1.44;
   #else
   const float SMALL = 220.0;
+  float fine = 1.0 - smoothstep(13.0, 28.0, dist);
   g += dist < 700.0 ? waves(p, ${turned(8)}, 14.3, 1.6, 0.055) : vec3(0.0, 0.0, 0.003);
   #endif
   g += dist < SMALL ? waves(p, ${turned(31)}, 3.3, 0.75, 0.065) : vec3(0.0, 0.0, 0.0042);
@@ -587,11 +588,18 @@ void main() {
   // higher than they are, and the waves bend them
   vec4 bed = vec4(${MEAN}, 0.5);
   float sin2 = flatV * flatV, down = 1.0 / sqrt(1.7689 - sin2), hw = max(h, 0.0);
-  if (hw < 2.6 && dist < 150.0) {
+  #ifdef LAKE
+  const float CLEAR = 2.2; // (deeper, the silt lies on them)
+  #elif defined(LITE)
+  const float CLEAR = 1.35;
+  #else
+  const float CLEAR = 2.6;
+  #endif
+  if (hw < CLEAR && dist < 150.0) {
     const float SIZE = ${PEBBLES.size.toFixed(3)};
     vec2 q = (p - V.xz * (hw * down) - g.xy * (hw * 0.9)) / SIZE;
     vec4 c = textureGrad(uGC, vec3(q, ${layerOf('PEBBLES')}.0), pdx * (0.85 / SIZE), pdy * (0.85 / SIZE));
-    bed = mix(c, bed, max(smoothstep(70.0, 150.0, dist), smoothstep(1.5, 2.6, hw)));
+    bed = mix(c, bed, max(smoothstep(70.0, 150.0, dist), smoothstep(0.58 * CLEAR, CLEAR, hw)));
   }
   #ifdef LAKE
   // (farther out, pale silt between them: the water turns turquoise)
@@ -653,16 +661,25 @@ void main() {
     // carried by the current: broken crests on the riffles, threads that
     // dissolve behind them and along the banks
     float amount = 0.34 * white + 0.36 * run * rough * (1.0 - 0.6 * white) + 0.14 * run * (1.0 - smoothstep(0.05, 0.3, h)) + 0.9 * wake;
-    if (amount > 0.1 && dist < 500.0) {
+    #ifdef LITE
+    const float SOME = 0.2;
+    #else
+    const float SOME = 0.1;
+    #endif
+    if (amount > SOME && dist < 500.0) {
       const vec2 LA = vec2(2.6, 2.7), LW = vec2(0.9, 0.8);
       vec4 A = textureGrad(uLace, vRun / LA - vec2(0.0, fract(1.25 * uTime / LA.y)), rx / LA, ry / LA);
-      vec4 E = textureGrad(uWaves, vRun / LW - vec2(0.0, fract(1.6 * uTime / LW.y)), rx / LW, ry / LW);
+      #ifdef LITE
+      float e = ripple;
+      #else
+      float e = textureGrad(uWaves, vRun / LW - vec2(0.0, fract(1.6 * uTime / LW.y)), rx / LW, ry / LW).w;
+      #endif
       // (in patches: the waves that stand on the bed break, green water
       // slides between them)
-      float crest = 0.75 * ripple + 0.4 * cur.w + 0.25 * E.w, c = clamp(amount + (0.3 + 0.2 * white) * crest * smoothstep(0.1, 0.4, amount), 0.0, 1.0);
-      foam = smoothstep(1.02 - c, 1.5 - c, A.r * 0.72 + 0.2 * A.a + 0.1 * E.w + 0.1) * min(1.0, 0.35 + 1.2 * c);
-      foam = max(foam, smoothstep(0.72, 1.1, c) * (0.45 + 0.45 * A.a));
-      froth = vec3(0.80, 0.85, 0.86) * lit * (0.5 + 0.42 * A.r + 0.1 * E.w);
+      float crest = 0.75 * ripple + 0.4 * cur.w + 0.25 * e, c = clamp(amount + (0.3 + 0.2 * white) * crest * smoothstep(SOME, 0.4, amount), 0.0, 1.0);
+      foam = smoothstep(1.02 - c, 1.5 - c, A.r * 0.72 + 0.2 * A.a + 0.1 * e + 0.1) * min(1.0, 0.35 + 1.2 * c);
+      foam = max(foam, smoothstep(0.72, 1.1, c) * (0.45 + 0.45 * A.a)) * smoothstep(SOME, SOME + 0.08, amount);
+      froth = vec3(0.80, 0.85, 0.86) * lit * (0.5 + 0.42 * A.r + 0.1 * e);
     }
   }
   glint *= 1.0 - 0.7 * white;
