@@ -128,7 +128,7 @@ const NOTHING = { dispose() {} };
 // how high the street is in front of it: the ground, or the pavement laid on it
 export function streetAt(field, x, z, info) {
   const y = field.height(x, z, info), r = field.route, W = r && walkLevels(r);
-  if (!W || !(info.d < ROAD_HALF + 10.5)) return y;
+  if (!W || !(info.d < ROAD_HALF + 7)) return y;
   const C = field.cell, i0 = Math.floor(x / C), j0 = Math.floor(z / C);
   let best = 1e9, k = -1;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of field.idx.get(field.key(i0 + a, j0 + b)) || []) {
