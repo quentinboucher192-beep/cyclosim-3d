@@ -1,5 +1,5 @@
 ID='15'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress' 'compress-wb.js' 'compress-t2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '2' 'low' '1500')
+ENVS=('QUALITY=low')
+CMD=('node' 'walls-wb.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls' 'walls-t3' 'walls-all.json' '960' '504')

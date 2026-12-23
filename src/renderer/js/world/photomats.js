@@ -2,7 +2,6 @@
 // assets/materials, loaded once and shared. Each with its size in metres
 // and its mean colour (linear), to use it as a detail on a tinted surface.
 import * as THREE from 'three';
-import { pack } from './packed.js';
 
 export const MATS = {
   painted_plaster_wall: { m: 2.0, mean: [0.4167, 0.3722, 0.3591] },
@@ -25,11 +24,12 @@ const loader = new THREE.TextureLoader();
 
 // What a graphics card can afford: how sharp at grazing angles, one or two
 // looks at each material (two hide its repetition), relief on the walls; lite:
-// the ground with few readings (ground.js).
+// the ground with few readings (ground.js); walls: the size of the pictures of
+// the walls and the roofs, rays: how many for each pixel of a front (walls.js).
 const LEVELS = {
-  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true },
-  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true },
-  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024 },
+  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true, walls: 512, rays: 1 },
+  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true, walls: 768, rays: 1 },
+  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024, walls: 768, rays: 4 },
 };
 let level = LEVELS.medium;
 export const photoLevel = () => level;
@@ -49,7 +49,7 @@ export function photoTex(name, kind = 'col') {
   t.anisotropy = level.aniso;
   if (kind === 'col') t.colorSpace = THREE.SRGBColorSpace;
   cache.set(key, t);
-  return pack(t, kind === 'col' ? 'colour' : 'normal');
+  return t;
 }
 
 // Twelve photographed rooms (facades.js): seen through the windows.
@@ -59,7 +59,7 @@ export function roomsTex() {
   t.colorSpace = THREE.SRGBColorSpace;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   cache.set('rooms', t);
-  return pack(t);
+  return t;
 }
 
 export const meanColor = (name) => new THREE.Vector3(...MATS[name].mean);

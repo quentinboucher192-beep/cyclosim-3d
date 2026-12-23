@@ -102,7 +102,7 @@ window.make = async (at = 0) => {
   // (the programs as they are asked for)
   const P = W.renderer.info.programs, push = P.push;
   window.asked = P.map((p) => ['0', p.name || p.type]);
-  P.push = (...a) => { for (const p of a) window.asked.push([Math.round(performance.now() - t), (p.name || p.type) + ' ' + (new Error().stack.split('\n').slice(2, 30).map((l) => (/at (\S+)/.exec(l) || [])[1]).filter((x) => /Once|asking|compile|render$|refl|_shad|warmUp|update/i.test(x || '')).slice(0, 5).join('<'))]); return push.apply(P, a); };
+  P.push = (...a) => {  Error.stackTraceLimit = 30; for (const p of a) window.asked.push([Math.round(performance.now() - t), (p.name || p.type) + ' ' + (new Error().stack.split('\n').slice(2, 30).map((l) => (/at (\S+)/.exec(l) || [])[1]).filter((x) => /Once|asking|compile|render$|refl|_shad|warmUp|update/i.test(x || '')).slice(0, 5).join('<'))]); return push.apply(P, a); };
   const t = performance.now();
   window.steps.length = 0;
   log.warm = await W.prepare((k, what) => {
@@ -114,6 +114,7 @@ window.make = async (at = 0) => {
   log.stats = W.stats;
   log.programs = W.renderer.info.programs.length;
   log.asked = window.asked;
+  log.keys = W.renderer.info.programs.map((p) => [p.name || p.type, p.cacheKey]);
   log.sent = window.sent.sort((a, b) => parseFloat(b) - parseFloat(a)).slice(0, 60);
   log.end = performance.now();
   return log;
@@ -178,5 +179,30 @@ window.ride = async (n, speed = 8) => {
   W.scene.traverse(() => all++);
   W.scene.traverseVisible(() => seenNow++);
   return { n, km: Math.round(W.s), update: { mean: mean(up), p50: q(up, 0.5), p95: q(up, 0.95), max: q(up, 1) }, render: { mean: mean(dr), p10: q(dr, 0.1), p50: q(dr, 0.5), p95: q(dr, 0.95), max: q(dr, 1) }, fresh: P.length - seen, objects: all, visible: seenNow, stats: W.stats, late: late.slice(0, 20) };
+};
+// A picture at a place, once all is there (as look.cjs does).
+window.photo = async ({ at, cam = 'chase' }) => {
+  const W = window.W;
+  W.auto = false;
+  W.setState(at, 8, 85, 220);
+  W.snap();
+  W.time = 100;
+  W.update(0.05, { sync: true });
+  await W.terrain.whenDraped(120000);
+  for (let i = 0; i < 40; i++) W.update(0.05, { sync: true });
+  W.time = 200;
+  if (typeof cam === 'string') W.setCameraMode(cam);
+  W.update(0.02, { sync: true });
+  if (typeof cam !== 'string') {
+    const p = W.path.sample(W.s, {}), f = W.camera, at2 = (a, r) => new THREE.Vector3(p.x + p.tx * a - p.tz * r, 0, p.z + p.tz * a + p.tx * r), a = at2(cam[0], cam[1]), b = at2(cam[3], cam[4]);
+    a.y = Math.max(p.y, W.field.height(a.x, a.z)) + cam[2];
+    b.y = (cam[6] ? W.field.height(b.x, b.z) : p.y) + cam[5];
+    f.position.copy(a);
+    f.lookAt(b);
+    f.updateMatrixWorld();
+  }
+  W._dt = null; // (a jump: nothing of the pictures before)
+  W.render();
+  return { img: W.canvas.toDataURL('image/png'), stats: W.stats };
 };
 window.shot = () => window.W.canvas.toDataURL('image/png');
