@@ -1,0 +1,12 @@
+[
+ {"id":"bois","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":9.202,"span":0.8},"shots":{
+  "x":{"cam":"chase"},
+  "pres":{"cam":[-4,-0.8,1.6,0.6,-6.2,0.5,1],"rider":false},
+  "moyen":{"cam":[-14,-0.6,1.8,1.5,-7.0,1.4,1],"rider":false}}},
+ {"id":"bois2","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":2.428,"span":0.8},"shots":{
+  "pres":{"cam":[-4,8.0,1.6,0.6,13.3,0.5,1],"rider":false},
+  "moyen":{"cam":[-14,1.0,1.8,1.5,13.0,1.4,1],"rider":false}}},
+ {"id":"bois3","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":15.029,"span":0.8},"shots":{
+  "pres":{"cam":[-4,5.6,1.6,0.6,10.8,0.7,1],"rider":false},
+  "moyen":{"cam":[-14,0.6,1.8,1.5,10.8,1.6,1],"rider":false}}}
+]
