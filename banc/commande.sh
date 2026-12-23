@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t9'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/trial-m'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t9' 'demo1' '0.5' '4' '0.2' 'low' 'wpage-demo1-low-t9' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/../night/w-ground/trial-m' 'ground-z4m' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/RR.json' '1280' '720')
