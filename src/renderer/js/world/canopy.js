@@ -1,9 +1,10 @@
 // The matter of the land seen from afar: a forest, from above and from the front,
-// and a wall of rock. Three pictures made here once, in slices, that repeat without a
-// seam. They hold no colour: which way each point faces, how much light reaches
-// it, and its tint. The colours come from the picture of the land (farland.js).
+// made here once, in slices, and a wall of rock, from a file. Three pictures that repeat
+// without a seam. They hold no colour: which way each point faces, how much light
+// reaches it, and its tint. The colours come from the picture of the land (farland.js).
 import * as THREE from 'three';
 import { mulberry32, TileNoise, smoothstep } from './noise.js';
+import { pack } from './packed.js';
 
 const N = 512; // points a side
 export const WOOD_SIZE = 240, CLIFF_SIZE = 320; // metres
@@ -24,13 +25,26 @@ function fill(t, data, anisotropy) {
   t.anisotropy = anisotropy;
   t.needsUpdate = true;
 }
-const wood = { tex: null, made: false }, front = { tex: null, made: false }, cliff = { tex: null, made: false, photos: null };
+const wood = { tex: null, made: false }, front = { tex: null, made: false };
 export const canopyTexture = () => (wood.tex = wood.tex || picture());
 export const frontTexture = () => (front.tex = front.tex || picture());
-export const cliffTexture = () => (cliff.tex = cliff.tex || picture());
+// The wall of rock (made by scripts/make-far.py): red and green the way it faces, along it
+// and up, blue how much light gets there. A uniform for every material: its picture
+// comes later (without it the rock is plain).
+export const CLIFF = { value: picture() };
+let rock = null;
+export function rockWall() {
+  rock ??= new THREE.TextureLoader().loadAsync('assets/materials/ground/cliff.jpg').then((t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    t.name = 'cliff';
+    CLIFF.value = pack(t, 'normal');
+  }).catch((e) => console.warn('rock', e && e.message));
+  return rock;
+}
 
-// Makes them (a job, see slices.js). photos: of the rock, decoded.
-export function* drawMatter(photos, anisotropy = 4) {
+// Makes them (a job, see slices.js).
+export function* drawMatter(anisotropy = 4) {
   if (!wood.made) {
     fill(canopyTexture(), yield* drawWood(), anisotropy);
     wood.made = true;
@@ -39,30 +53,6 @@ export function* drawMatter(photos, anisotropy = 4) {
     fill(frontTexture(), yield* drawFront(), anisotropy);
     front.made = true;
   }
-  if (!cliff.made && photos) {
-    fill(cliffTexture(), yield* drawCliff(photos), anisotropy);
-    cliff.made = true;
-  }
-}
-
-// The photograph of a rock face (50 m of it): its relief and its colours.
-export function rockPhotos() {
-  if (!cliff.photos) {
-    const il = new THREE.ImageLoader(), f = 'assets/materials/ground/aerial_rocks_02';
-    cliff.photos = Promise.all([il.loadAsync(f + '_n.jpg'), il.loadAsync(f + '_c.jpg')]).then((ims) => {
-      const c = document.createElement('canvas');
-      c.width = c.height = N;
-      const g = c.getContext('2d', { willReadFrequently: true });
-      return [[ims[0], N], [ims[0], SP], [ims[1], SP]].map(([im, S]) => {
-        g.drawImage(im, 0, 0, S, S);
-        return g.getImageData(0, 0, S, S).data;
-      });
-    }).catch((e) => {
-      console.warn('rock', e && e.message);
-      return null;
-    });
-  }
-  return cliff.photos;
 }
 
 // The way each point of a relief faces (r, g), from its heights (m).
@@ -174,48 +164,6 @@ function* drawFront() {
         if (m < 0) dot(i0 + c, j0 + b, near, gx * 0.8, 0.1 + 0.5 * gy, light * 0.5, own);
         else dot(i0 + c, j0 + b, near, 0.5 * gx + 0.62 * x + 0.3 * l, 0.12 + 0.42 * gy + 0.62 * y + 0.3 * l, light * (0.86 + 0.34 * y - 0.12 * f), own);
       }
-    }
-  }
-  return data;
-}
-
-// A wall of rock, 320 x 320 m, made of the photographed rock, that looks alike at
-// any size: once over the whole wall (its buttresses, its gullies), and, finer,
-// from another place of it every 40 m, so that nothing repeats. x, y: the way it
-// faces, along the wall and up; z: light, dark in the hollows; w: ledges where
-// something grows.
-const SP = 160; // points of the photograph, for 100 m of the wall
-function* drawCliff([wide, nrm, col]) {
-  const rnd = mulberry32(617), data = new Uint8Array(N * N * 4);
-  const Q = 8, step = N / Q, at = Array.from({ length: Q * Q }, () => [(rnd() * SP) | 0, (rnd() * SP) | 0]);
-  let mean = 0;
-  for (let q = 0; q < SP * SP; q++) mean += col[q * 4] + 2 * col[q * 4 + 1] + col[q * 4 + 2];
-  mean /= SP * SP;
-  for (let j = 0, o = 0; j < N; j++) {
-    if (j % 8 === 0) yield;
-    const b = Math.floor(j / step), fy = smoothstep(0.1, 0.9, (j % step) / step);
-    for (let i = 0; i < N; i++, o++) {
-      const a = Math.floor(i / step), fx = smoothstep(0.1, 0.9, (i % step) / step), W = ((N - 1 - j) * N + (N - 1 - i)) * 4;
-      let ws = 0, x = 0, y = 0, h = 0, c = 0, g = 0;
-      for (let k = 0; k < 4; k++) {
-        const p = k & 1, q = k >> 1, t = (p ? fx : 1 - fx) * (q ? fy : 1 - fy);
-        if (t < 0.004) continue;
-        // (where two pieces meet, the higher rock wins)
-        const [ou, ov] = at[((b + q) % Q) * Q + ((a + p) % Q)], e = (((SP * 9 - 1 - j + ov) % SP) * SP + ((i + ou) % SP)) * 4, w = t * t * Math.exp(nrm[e + 2] / 28);
-        ws += w;
-        x += w * (nrm[e] - 127.5);
-        y += w * (nrm[e + 1] - 127.5);
-        h += w * nrm[e + 2];
-        c += w * (col[e] + 2 * col[e + 1] + col[e + 2]);
-        g += w * (col[e + 1] - 0.5 * (col[e] + col[e + 2]));
-      }
-      // (the wide one, mirrored: another rock)
-      const X = -2.1 * (wide[W] - 127.5) + (1.6 * x) / ws, Y = 2.1 * (wide[W + 1] - 127.5) + (1.6 * y) / ws, l = Math.max(127, Math.hypot(X, Y) * 1.06);
-      data[o * 4] = 128 + (127 * X) / l;
-      data[o * 4 + 1] = 128 + (127 * Y) / l;
-      const green = smoothstep(17, 34, g / ws);
-      data[o * 4 + 2] = 255 * Math.max(0.04, Math.min(1, 0.5 + (wide[W + 2] - 128) / 230 + (h / ws - 128) / 420 + (1 - green) * (c / ws / mean - 1.08) * 0.42));
-      data[o * 4 + 3] = 255 * green;
     }
   }
   return data;
