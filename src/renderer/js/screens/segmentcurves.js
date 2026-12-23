@@ -3,7 +3,6 @@
 // under the tiles, those of a line of the table when it is opened).
 import { api } from '../api.js';
 import { dateFormat, fmtTime } from '../ui/format.js';
-import { icon } from '../ui/icons.js';
 import { Curves, QUANTITIES } from '../ui/curves.js';
 import { passageCurves } from '../stats/passage.js';
 
@@ -66,19 +65,6 @@ export class Passages {
   }
 }
 
-// A passage again in 3D, and its film: two buttons, with words (the record) or
-// without (the lines of the tables). wireAgain: go(film) is what they do.
-export const againHtml = (words) => (words
-  ? `<span class="crv-again"><button class="btn sm" data-again="see" title="Revoir ce passage en 3D">${icon('play', 13)} Revoir</button><button class="btn sm" data-again="film" title="Faire une vidéo MP4 de ce passage">${icon('film', 13)}<span><i>Exporter en </i>MP4</span></button></span>`
-  : `<button class="icon-btn" data-again="see" title="Revoir ce passage en 3D" aria-label="Revoir ce passage en 3D">${icon('play', 15)}</button><button class="icon-btn" data-again="film" title="Exporter ce passage en MP4" aria-label="Exporter ce passage en MP4">${icon('film', 15)}</button>`);
-export function wireAgain(box, go) {
-  box.querySelectorAll('[data-again]').forEach((b) => (b.onclick = (e) => {
-    e.stopPropagation(); // (the line does not open)
-    go(b.dataset.again === 'film');
-  }));
-}
-export const passageOf = (s, e) => ({ id: s.id, name: s.name, t0: e.t0, sec: e.sec });
-
 // The place that the curves of a passage will take, before they are read.
 export const roomFor = (e) => (2 + !!e.hr + !!e.cad) * 78 + 26 + 46;
 export const missing = '<p class="muted small crv-none">Les mesures de ce passage n’ont pas pu être lues dans la sortie.</p>';
@@ -86,9 +72,9 @@ export const missing = '<p class="muted small crv-none">Les mesures de ce passag
 /**
  * The curves of one passage in a box, with those of another one behind (the
  * record) when it is given. Returns { dispose }.
- * o: { title, names, best, passages, first, again: see wireAgain }
+ * o: { title, names, best, passages, first }
  */
-export function showPassage(box, s, e, { title, names, best = null, passages, first = false, again = null }) {
+export function showPassage(box, s, e, { title, names, best = null, passages, first = false }) {
   let curves = null, gone = false;
   box.style.minHeight = roomFor(e) + 'px';
   passages.get(s, e, first).then((data) => {
@@ -99,10 +85,6 @@ export function showPassage(box, s, e, { title, names, best = null, passages, fi
       return;
     }
     curves = new Curves(box, { kind: 'segment', data, title, names });
-    if (again) {
-      box.querySelector('.crv-title').insertAdjacentHTML('afterend', againHtml(true));
-      wireAgain(box, again);
-    }
     box.style.minHeight = '';
     if (best) passages.get(s, best, first).then((ghost) => !gone && ghost && curves.setGhost(ghost));
   });
@@ -117,9 +99,7 @@ export function showPassage(box, s, e, { title, names, best = null, passages, fi
 const facts = (e) => `<span class="muted">${fmtTime(e.sec)} · ${day(e.date)}</span>`;
 
 export class CardCurves {
-  // again(s, e, film): a passage in 3D, or its film
-  constructor(segs, again) {
-    this.again = again;
+  constructor(segs) {
     this.passages = new Passages(segs);
     this.cards = new Map(); // id of the segment -> what its card shows
     this.io = new IntersectionObserver((list) => {
@@ -151,7 +131,6 @@ export class CardCurves {
         if (e.target.closest('a') || !window.getSelection().isCollapsed) return;
         this.toggle(c, tr);
       };
-      wireAgain(tr, (film) => this.again(s, list[tr.dataset.k], film));
     }
     // the line that was open, if it is still in the table
     const again = c.open ? c.open.key : c.wanted, was = c.open;
@@ -168,7 +147,7 @@ export class CardCurves {
   show(box) {
     this.io.unobserve(box);
     const c = [...this.cards.values()].find((x) => x.box === box);
-    if (c && !c.view) c.view = showPassage(box, c.s, c.list[0], { title: `<b>${BEST[c.by]}</b> ${facts(c.list[0])}`, passages: this.passages, again: (film) => this.again(c.s, c.list[0], film) });
+    if (c && !c.view) c.view = showPassage(box, c.s, c.list[0], { title: `<b>${BEST[c.by]}</b> ${facts(c.list[0])}`, passages: this.passages });
   }
 
   toggle(c, tr) {

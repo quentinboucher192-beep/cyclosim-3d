@@ -17,10 +17,9 @@ import { SUN_DIR } from './light.js';
 import { onceSent } from './sent.js';
 import { lent, given, forgetLent } from './lent.js';
 import { loadPlants } from './plants.js';
-import { preloadCars } from './cars.js';
 import { noLand, LAND_HEAD, LAND_GLSL } from './land.js';
 import { pack } from './packed.js';
-import { paintAt, throwFor, unevenHere } from './footing.js';
+import { paintAt, uneven } from './footing.js';
 
 // size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
 // by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
@@ -45,7 +44,7 @@ const LAYERS = {
   // (these only where a route has some, see needed())
   FIELD: { low: 0.6, file: 'farm_soil', size: 2, mean: [0.0974, 0.0507, 0.0214], gain: 1.75, ref: 0.1, like: [0.75, 0.95], bump: 1.4, or: 'SOIL' },
   STRAW: { low: 0.4, file: 'stubble', size: 1.5625, mean: [0.1976, 0.1529, 0.0907], gain: 1.5, ref: 0.24, like: [0.6, 0.35], bump: 1.2, or: 'DRY' },
-  SAND: { low: 0.36, file: 'sand_grain', size: 1.5625, mean: [0.3876, 0.326, 0.2323], gain: 1.05, ref: 0.26, like: [0.35, 0.1], bump: 0.8, or: 'GRAVEL' },
+  SAND: { low: 0.36, file: 'sand_grain', size: 1.5625, mean: [0.4237, 0.3406, 0.2078], gain: 1.03, ref: 0.26, like: [0.35, 0.1], bump: 0.8, or: 'GRAVEL' },
   SNOW: { low: 0.95, file: 'snow_crust', size: 3.125, mean: [0.7517, 0.7591, 0.7741], gain: 1.055, ref: 0.6, like: [0, 0], bump: 0.7, or: 'GRAVEL' },
 };
 // The snow, one and the same on the ground and on the rock (cliffs.js): clean;
@@ -306,7 +305,7 @@ export function forgetGround() {
 export function preloadGround(quality, route = null) {
   setPhotoLevel(quality);
   needed(route);
-  return Promise.all([pictures().ready, loadPlants(), preloadCars()]);
+  return Promise.all([pictures().ready, loadPlants()]);
 }
 
 // (the rock of the country, over the layers of rock and of scree: see cliffs.js)
@@ -466,16 +465,6 @@ export class Cover {
     }
   }
 
-  // How much is left of it before the doors [x, z, half as wide], 1 to 0.25.
-  _trodden(doors, x, z) {
-    let free = 1;
-    for (let i = 0; i < doors.length; i++) {
-      const q = doors[i], dx = x - q[0], dz = z - q[1];
-      free = Math.min(free, 0.25 + 0.75 * Math.max(0, Math.sqrt(dx * dx + dz * dz) - q[2] + 0.35));
-    }
-    return free;
-  }
-
   // A house (its outline, so high): what lies along its walls (footing.js), and
   // its shadow if there are no shadow maps.
   house(pts, high, shadow, b0) {
@@ -487,34 +476,20 @@ export class Cover {
     for (let i = 0; i < n; i += 2) {
       const j = (i + 2) % n, ax = P[i], az = P[i + 1], ex = P[j] - ax, ez = P[j + 1] - az, l2 = ex * ex + ez * ez || 1e-9;
       const long = Math.sqrt(l2), to = (turn > 0 ? 1 : -1) / long, [much, wide] = paintAt(b0, ez * to, -ex * to), w = wide * 1.5 * k, id = Math.round(pts[i] * 3 + pts[i + 1] * 7);
-      // (as wide as it can get, and the doors that are near enough)
-      const most = 1.42 * wide, strip = much > 153, reach = strip ? most + 0.21 : most, far = (reach * k) ** 2;
-      let doors = null;
-      if (gaps) for (const q of gaps) {
-        const x = (q[0] - this.x0) * k - ax, z = (q[1] - this.z0) * k - az, t = Math.max(0, Math.min(1, (x * ex + z * ez) / l2));
-        if (Math.hypot(ex * t - x, ez * t - z) / k < reach + q[2] + 0.7) (doors ||= []).push(q);
-      }
-      throwFor(long / k, id);
-      const metres = 1 / k, along = 1 / (long * k), across = 1 / l2, first = unevenHere(0), last = unevenHere(long / k);
       const v1 = Math.min(C - 1, Math.ceil(Math.max(az, az + ez) + w));
       for (let v = Math.max(0, Math.floor(Math.min(az, az + ez) - w)); v <= v1; v++) {
         // (the piece of wall beside this row)
         const y = v + 0.5 - az, t0 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y - w) / ez)) : 0, t1 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y + w) / ez)) : 1;
-        const u0 = Math.max(0, Math.floor(ax + Math.min(ex * t0, ex * t1) - w)), u1 = Math.min(C - 1, Math.ceil(ax + Math.max(ex * t0, ex * t1) + w));
-        const yz = y * ez, yx = y * ex, y2 = y * y, z2 = (ez - y) * (ez - y);
-        for (let u = u0, o = (v * C + u0) * 4 + 1; u <= u1; u++, o += 4) {
-          // (s: beside the wall, or before its first or its last corner)
-          const x = u + 0.5 - ax, s = x * ex + yz, c = s <= 0 ? x : s >= l2 ? ex - x : x * ez - yx, q2 = s <= 0 ? c * c + y2 : s >= l2 ? c * c + z2 : c * c * across;
-          // (nothing this far away, or as much of it already)
-          if (q2 >= far) continue;
-          const m = Math.sqrt(q2) * metres;
-          if (much * Math.min(1, strip ? (most - m) / 0.6 + 0.35 : 1 - m / most) <= d[o]) continue;
+        const u1 = Math.min(C - 1, Math.ceil(ax + Math.max(ex * t0, ex * t1) + w));
+        for (let u = Math.max(0, Math.floor(ax + Math.min(ex * t0, ex * t1) - w)); u <= u1; u++) {
+          const x = u + 0.5 - ax, t = Math.max(0, Math.min(1, (x * ex + y * ez) / l2)), o = (v * C + u) * 4 + 1;
           // (wider here, narrower there; a strip has an edge, soil has none)
-          const un = s <= 0 ? first : s >= l2 ? last : unevenHere(s * along), at = wide * (1 + 0.42 * un);
-          let g = much * (0.86 + 0.14 * un) * Math.max(0, Math.min(1, strip ? (at - m) / 0.6 + 0.35 : 1 - m / at));
+          const m = Math.sqrt((ex * t - x) ** 2 + (ez * t - y) ** 2) / k, un = uneven((t * long) / k, id), at = wide * (1 + 0.42 * un);
+          const g = much * (0.86 + 0.14 * un) * Math.max(0, Math.min(1, much > 153 ? (at - m) / 0.6 + 0.35 : 1 - m / at));
           // (before a door people walk)
-          if (doors) g *= this._trodden(doors, (u + 0.5) * metres + this.x0, (v + 0.5) * metres + this.z0);
-          if (g > d[o]) d[o] = g;
+          let free = 1;
+          if (gaps) for (const q of gaps) free = Math.min(free, 0.25 + 0.75 * Math.max(0, Math.hypot((u + 0.5) / k + this.x0 - q[0], (v + 0.5) / k + this.z0 - q[1]) - q[2] + 0.35));
+          if (g * free > d[o]) d[o] = g * free;
         }
       }
     }
@@ -1163,6 +1138,8 @@ export const GROUND_GLSL = `
   vec2 snowG = vec2(dFdx(snowD), dFdy(snowD)); // (which way it lies)
   snowG = vec2(snowG.x * wdy.y - snowG.y * wdx.y, snowG.y * wdx.x - snowG.x * wdy.x) * sign(det1);
 
+    // (A TEST PLACE, in this trial copy only: sand laid along demo 2, km 3.2)
+  { float on = smoothstep(1.2, 3.4, e + (n0.r - 0.5) * 2.4) * (1.0 - smoothstep(190.0, 210.0, distance(vWorldXZ, vec2(-457.0, 694.0)))); if (on > 0.0) { float k = 1.0 - on; wGrass *= k; wDry *= k; wSprout *= k; wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wScree *= k; wRock *= k; wMoss *= k; wField *= k; wStraw *= k; wSand *= k; ldCode *= k; mown *= k; wSand = on; } }
   // --- the matter ---
   #ifdef GROUND_LITE
   float soft = 1.0 - paved * 0.7, green1 = clamp(wGrass + wDry + 0.6 * wSprout, 0.0, 1.0);
@@ -1233,12 +1210,11 @@ export const GROUND_GLSL = `
     float s9 = vd > 9.0 ? 0.26 : 4.7, big9 = 0.0;
     bool loose9 = top1 == ${layer('SNOW')} || top1 == ${layer('SAND')};
     if (loose9) {
-      bool grit = top1 == ${layer('SAND')} && vd <= 9.0;
-      u9 = vec3(u.xy * s9 + 0.21, grit ? uGL[${layer('GRAVEL')}] : u.z);
+      u9 = vec3(u.xy * s9 + 0.21, u.z);
       q9 = textureGrad(uGC, u9, dx * s9, dy * s9);
       big9 = smoothstep(9.0, 17.0, vd);
       float a9 = vd > 9.0 ? (top1 == ${layer('SAND')} ? 0.3 : 0.65) * big9 : 1.0 - smoothstep(3.5, 9.0, vd);
-      fine *= mix(vec3(1.0), q9.rgb / (grit ? GD_A[${layer('GRAVEL')}].rgb : GD_A[top1].rgb), a9) * (1.0 + (vd > 9.0 ? 0.35 : 0.8) * a9 * (q9.a - 0.5));
+      fine *= mix(vec3(1.0), q9.rgb / GD_A[top1].rgb, a9) * (1.0 + (vd > 9.0 ? 0.35 : top1 == ${layer('SAND')} ? 0.25 : 0.8) * a9 * (q9.a - 0.5));
     }
     gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
     // its relief: the sides that face the sun are bright, the others and the
@@ -1249,9 +1225,10 @@ export const GROUND_GLSL = `
       // (asphalt is almost flat)
       near *= GD_H[loose9 ? top1 : gK1];
       near *= 1.0 - 0.7 * damp;
-      bool clear1 = top1 == ${layer('SNOW')};
-      gdSun *= clamp(1.0 + near * 3.4 * (gBestH - h), clear1 ? 0.5 : 0.22, 1.75);
-      gdSky = mix(1.0, clear1 ? 0.8 + 0.28 * gBestH : 0.5 + 0.62 * gBestH, near);
+      // (pale and soft ones: no black in their hollows)
+      vec3 clear1 = top1 == ${layer('SNOW')} ? vec3(0.5, 0.8, 0.28) : top1 == ${layer('SAND')} ? vec3(0.55, 0.78, 0.4) : vec3(0.22, 0.5, 0.62);
+      gdSun *= clamp(1.0 + near * 3.4 * (gBestH - h), clear1.x, 1.75);
+      gdSky = mix(1.0, clear1.y + clear1.z * gBestH, near);
     }
     big9 *= 1.0 - smoothstep(60.0, 120.0, vd);
     if (top1 == ${layer('SNOW')} && big9 > 0.0) {
@@ -1350,6 +1327,13 @@ export const GROUND_GLSL = `
   }
   #endif
   #endif
+  // sand: soft undulations, one to three metres long, a few centimetres high (how
+  // the light falls on them)
+  if (wSand > 0.3 && vViewDist < 160.0) {
+    vec2 sd1 = normalize(GD_SUN.xz) * 0.4;
+    float und1 = textureLod(uNz, (vWorldXZ - sd1) / 50.0, 1.0).g - textureLod(uNz, (vWorldXZ + sd1) / 50.0, 1.0).g;
+    gdSun *= 1.0 + 1.2 * clamp(und1, -0.25, 0.25) * smoothstep(0.3, 0.7, wSand) * (1.0 - smoothstep(60.0, 160.0, vViewDist));
+  }
   // ripples on sand: in patches a few metres wide, the crests sharp and short, no
   // two patches the same way; none where the water comes. (Drawn, not read)
   if (wSand > 0.5 && vViewDist < 90.0) {
