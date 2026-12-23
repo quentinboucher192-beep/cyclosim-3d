@@ -1350,3 +1350,8 @@ button.fp-day.event:hover { background: linear-gradient(160deg, #ff7d44, #d24a10
 .fp-points .todo b { color: #5d6a8a; }
 .fp-use { margin-top: 14px; align-items: center; }
 .fp-steps.tall { max-height: none; }
+.fp-day.out { background: linear-gradient(180deg, #22d3ee12, #22d3ee05); }
+.fp-day.out.next { background: #ff6a2b1c; }
+.fp-steps small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.fp-steps b { text-align: right; }
+.fp-next .fp-steps { margin: 0; align-content: center; }
