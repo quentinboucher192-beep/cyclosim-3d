@@ -7,10 +7,12 @@ import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { createWorld, goFirst } from './world3d.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
+import { forgetPhotos } from '../world/photomats.js';
 import { loadGeoData } from '../world/geodata.js';
 import { drawOverlay } from '../ui/overlay.js';
 import { zoneColor } from '../workout/workout.js';
-import { exportVideo, RESOLUTIONS } from '../export/video.js';
+import { RESOLUTIONS, bitrateOf } from '../export/video.js';
+import { makeFilm, longFor, weight as megabytes } from '../export/make.js';
 import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtTime, fmtDate, fmtNum, parseTime, fmtKg } from '../ui/format.js';
@@ -21,6 +23,44 @@ import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js'
 import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
+
+// How far the rider has gone, for the eye. The recorder keeps the distance once a
+// second, at whole seconds and to the nearest 10 cm: followed to the letter, the
+// landscape goes by in little pulls, one a second. The speed is much finer: it
+// gives the movement, and the distances, put together over some seconds, keep
+// it where it was. (null: no speed to go by)
+export function smoothWay({ t, dist, speed }, n) {
+  if (n < 4 || !speed) return null;
+  const run = new Float64Array(n), gap = new Float64Array(n), at = new Float64Array(n), pace = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!(speed[i] >= 0) || !(dist[i] >= 0)) return null;
+    if (i) run[i] = run[i - 1] + ((speed[i] + speed[i - 1]) / 2) * (t[i] - t[i - 1]);
+    gap[i] = dist[i] - run[i];
+    if (i && Math.abs(gap[i] - gap[i - 1]) > 12) return null; // (it was put elsewhere)
+  }
+  for (let i = 0; i < n; i++) {
+    let s = 0, w = 0;
+    for (let j = Math.max(0, i - 8); j <= Math.min(n - 1, i + 8); j++) {
+      const k = Math.exp(-((t[j] - t[i]) ** 2) / 18);
+      s += gap[j] * k;
+      w += k;
+    }
+    at[i] = run[i] + s / w;
+    if (i && (at[i] < at[i - 1] || (!speed[i] && !speed[i - 1]))) at[i] = at[i - 1]; // (never backwards, still when stopped)
+  }
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), gone = t[b] > t[a] ? (at[b] - at[a] - run[b] + run[a]) / (t[b] - t[a]) : 0;
+    // (no more than three times what the seconds around it go through: the curve
+    // never turns back)
+    pace[i] = Math.max(0, speed[i] + gone);
+    for (const [p, q] of [[a, i], [i, b]]) if (t[q] > t[p]) pace[i] = Math.min(pace[i], (3 * (at[q] - at[p])) / (t[q] - t[p]));
+  }
+  // (a curve that leaves each second at the speed it came with)
+  return (i, j, f, span) => {
+    const g = 1 - f;
+    return at[i] * g * g * (1 + 2 * f) + at[j] * f * f * (3 - 2 * f) + span * f * g * (pace[i] * g - pace[j] * f);
+  };
+}
 
 export class Replay {
   constructor(doc) {
@@ -33,6 +73,7 @@ export class Replay {
       const dz = S.alt[i] - S.alt[i - 1];
       this.asc[i] = this.asc[i - 1] + (dz > 0 && dz < 30 ? dz : 0);
     }
+    this.way = smoothWay(S, this.n);
   }
 
   stateAt(t) {
@@ -57,7 +98,7 @@ export class Replay {
     }
     return {
       t,
-      s: L(S.dist),
+      s: this.way ? this.way(lo, hi, f, span) : L(S.dist),
       speed: L(S.speed),
       power: pn ? ps / pn : S.power[lo],
       cadence: L(S.cad),
@@ -81,9 +122,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   const S = state.settings;
   const ov = S.overlay;
   const vs = S.video;
-  const route = new Route({ id: doc.routeId, name: doc.route.name, points: doc.route.points });
   const po = doc.pathOpts || {};
-  const path = new RidePath(route, { ...po, laps: po.laps === 'inf' ? Infinity : po.laps });
+  // (each 3D world has its own: it leads the route round the roundabouts)
+  const newPath = () => new RidePath(new Route({ id: doc.routeId, name: doc.route.name, points: doc.route.points }), { ...po, laps: po.laps === 'inf' ? Infinity : po.laps });
+  const path = newPath(), route = path.route;
   const replay = new Replay(doc);
   const prof = path.profile(800);
   const weight = doc.profile?.weightKg || S.profile.weightKg;
@@ -121,10 +163,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       </div>
       <h4>Exporter en MP4</h4>
       <div class="form two">
+        <label style="grid-column:1/-1">Qualité<select class="input" id="vQual" title="La vidéo est toujours redessinée avec tous les détails du paysage, même si vous roulez en qualité basse ou moyenne."><option value="best">Excellente (plus long)</option><option value="quick">Rapide</option></select></label>
         <label>Résolution<select class="input" id="vRes"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p</option><option value="vertical">Vertical 1080×1920 (Stories)</option></select></label>
         <label>Images/s<select class="input" id="vFps"><option value="30">30</option><option value="60">60</option></select></label>
-        <label>Accéléré<select class="input" id="vSpeed">${[1, 2, 4, 5, 10, 15, 20, 30, 60, 120].map((x) => `<option value="${x}">×${x}${x === 1 ? ' (temps réel)' : ''}</option>`).join('')}</select></label>
-        <label>Qualité<select class="input" id="vQual"><option value="normal">Normale</option><option value="high">Haute</option><option value="max">Maximale</option></select></label>
+        <label style="grid-column:1/-1">Accéléré<select class="input" id="vSpeed">${[1, 2, 4, 5, 10, 15, 20, 30, 60, 120].map((x) => `<option value="${x}">×${x}${x === 1 ? ' (temps réel)' : ''}</option>`).join('')}</select></label>
         <label>Début<input class="input" id="vIn" value="0:00"></label>
         <label>Fin<input class="input" id="vOut" value="${fmtTime(replay.duration)}"></label>
       </div>
@@ -145,27 +187,28 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   await worldsGone();
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
-  const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave);
+  let world = await createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave, load.part(0.15, 0.18), () => load.stopped);
   if (!world) return load.close();
   // The graphics card lost everything (its driver restarted, for instance): the
-  // replay opens once more, a video being made is given up.
+  // replay opens once more. (A film being made has a world of its own.)
   let lost = false, stopExport = null, reopen = null;
-  world.onLost = () => {
+  const onLost = () => {
     lost = true;
-    if (stopExport) stopExport();
-    else if (reopen) reopen();
+    if (!stopExport && reopen) reopen();
   };
-  await world.prepare(load.part(0.18, 1), () => load.stopped);
+  world.onLost = onLost;
+  if (!load.stopped) await world.prepare(load.part(0.18, 1), () => load.stopped);
   if (load.stopped) {
     world.release();
     return leave();
   }
   load.close();
-  startPerf('replay', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1 });
+  const watch = () => startPerf('replay', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1 });
+  watch();
   $('#rCam').value = 'chase';
   const overlayCanvas = $('#rOverlay');
   // the preview keeps the aspect ratio of the exported video (what you see is what you get)
@@ -183,7 +226,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#vRes').value = vs.resolution;
   $('#vFps').value = String(vs.fps);
   $('#vSpeed').value = String(vs.speed);
-  $('#vQual').value = vs.bitrate;
+  $('#vQual').value = vs.look === 'quick' ? 'quick' : 'best';
 
   const overlayOpts = () => ({ fields: ov.fields, layout: ov.layout, profile: ov.profile, minimap: ov.minimap, title: ov.title, scale: ov.scale });
   const overlayData = (st) => ({
@@ -213,14 +256,16 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   const info = () => {
     const sp = +$('#vSpeed').value, fps = +$('#vFps').value;
     const dur = Math.max(0, outT - inT) / sp;
-    const [w, h] = RESOLUTIONS[$('#vRes').value];
-    $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${fmtTime(inT)} → ${fmtTime(outT)} de la sortie.`;
+    const [w, h] = RESOLUTIONS[$('#vRes').value], look = $('#vQual').value;
+    // (how long the last one took on this computer, for a picture)
+    const took = vs.took && vs.took[look], long = took ? ` Export : environ ${longFor((dur * fps * took.ms * ((w * h) / took.size) ** 0.8) / 1000 + 60)} sur cet ordinateur.` : '';
+    $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${fmtTime(inT)} → ${fmtTime(outT)} de la sortie. Fichier : jusqu’à ${megabytes((bitrateOf(look, w, h, fps, sp) * dur) / 8e6)}.${long}`;
   };
   const saveVideoSettings = () => {
     vs.resolution = $('#vRes').value;
     vs.fps = +$('#vFps').value;
     vs.speed = +$('#vSpeed').value;
-    vs.bitrate = $('#vQual').value;
+    vs.look = $('#vQual').value;
     state.save();
     info();
     layoutStage();
@@ -259,11 +304,14 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
 
   // timeline: power area + altitude line, in/out range, cursor
   const tl = $('#rTimeline');
+  let tlKey = ''; // (what it shows: drawn again only when that changes)
   const drawTimeline = () => {
     const { w, h } = fitCanvas(tl);
+    const Sm = replay.S, n = replay.n, D = Math.max(1, replay.duration), key = [w, h, Math.round((t / D) * w * 2), inT, outT].join();
+    if (key === tlKey) return;
+    tlKey = key;
     const ctx = tl.getContext('2d');
     ctx.clearRect(0, 0, w, h);
-    const Sm = replay.S, n = replay.n, D = Math.max(1, replay.duration);
     let pmax = 1, amin = Infinity, amax = -Infinity;
     for (let i = 0; i < n; i++) {
       pmax = Math.max(pmax, Sm.power[i]);
@@ -353,7 +401,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     }
     const st = replay.stateAt(t);
     world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power);
-    world.update(dt * Math.min(speed, 3));
+    world.update(dt * Math.min(speed, 3), { ride: dt * speed });
     perf.draw();
     world.render();
     perf.drawEnd();
@@ -380,82 +428,109 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   };
   raf = requestAnimationFrame(loop);
 
+  // The preview gives its place to the landscape of a film (two of them do not
+  // fit in the memory of every computer)…
+  const leaveWorld = async () => {
+    stopPerf();
+    world.still();
+    world.release();
+    await worldsGone();
+  };
+  // …and comes back where it was. (false: the rider has left the replay)
+  let closed = false;
+  const backWorld = async () => {
+    if (closed) return false;
+    const load = loadingScreen(root.querySelector('.replay-screen'), doc.name), box = $('#rWorld');
+    const away = () => {
+      load.close();
+      cleanup();
+      onExit && onExit();
+      return false;
+    };
+    await worldsGone();
+    await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
+    forgetPhotos(); // (those of the film)
+    await load.painted();
+    if (load.stopped) return away();
+    const w = await createWorld(box, newPath(), { quality: S.graphics.quality, cameraMode: $('#rCam').value, colors: riderLook(S), geo, wait: true }, away);
+    if (!w) return false;
+    box.replaceChildren(w.canvas);
+    const st = replay.stateAt(t);
+    lost = false;
+    world = w;
+    world.onLost = onLost;
+    world.setState(st.s, st.speed, 0, 0);
+    await world.prepare(load.part(0.05, 1), () => load.stopped);
+    if (load.stopped) return away();
+    load.close();
+    watch();
+    return true;
+  };
   $('#vExport').onclick = async () => {
+    if (exporting) return;
     saveVideoSettings();
     setPlaying(false);
-    const [w, h] = RESOLUTIONS[vs.resolution];
-    const ctl = new AbortController();
-    const pm = modal({
-      title: 'Export de la vidéo MP4',
-      closable: false,
-      content: `<canvas class="export-preview"></canvas><div class="progress big"><div class="bar" id="eBar"></div></div><div class="row between"><span id="eTxt">Préparation…</span><button class="btn danger sm" id="eCancel">Annuler</button></div>`,
-    });
-    pm.body.querySelector('#eCancel').onclick = () => ctl.abort();
-    const pv = pm.body.querySelector('.export-preview');
-    pv.width = 480;
-    pv.height = Math.round((480 * h) / w);
-    const safe = doc.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 70);
+    const size = RESOLUTIONS[vs.resolution], safe = doc.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 70);
     exporting = true;
-    stopExport = () => ctl.abort();
     notFirst(); // (a long work in the background: the computer stays usable)
+    world.render(); // (its picture stays in the dialog until the first one of the film)
+    let gone = false;
     try {
-      const res = await exportVideo({
-        fileName: `${safe}.mp4`,
-        width: w,
-        height: h,
-        fps: vs.fps,
-        speed: vs.speed,
-        tStart: inT,
-        tEnd: outT,
-        quality: vs.bitrate,
-        signal: ctl.signal,
-        prepare: (W, H) => world.beginExport(W, H),
-        finish: () => world.endExport(),
-        renderFrame: async (ctx, W, H, rt, frameDt, first) => {
+      const res = await makeFilm({
+        name: `${safe}.mp4`,
+        size,
+        video: vs,
+        from: inT,
+        to: outT,
+        stateAt: (rt) => {
           const st = replay.stateAt(rt);
-          world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power);
-          if (first) world.snap();
-          world.update(frameDt * Math.min(vs.speed, 3), { sync: true });
-          // aerial photos load in the background: the video waits for them
-          await world.terrain.whenDraped();
-          world.render();
-          ctx.drawImage(world.canvas, 0, 0, W, H);
-          drawOverlay(ctx, W, H, overlayData(st), overlayOpts());
+          return { ...st, cadence: animCadence(st.cadence, st.power), figures: st };
         },
-        onProgress: (p) => {
-          pm.body.querySelector('#eBar').style.width = (p.frame / p.frames) * 100 + '%';
-          pm.body.querySelector('#eTxt').textContent = `Image ${p.frame} / ${p.frames} · reste ~${fmtTime(p.eta)}`;
-          pv.getContext('2d').drawImage(p.preview, 0, 0, pv.width, pv.height);
+        write: (ctx, W, H, st) => drawOverlay(ctx, W, H, overlayData(st.figures), overlayOpts()),
+        path: newPath,
+        quality: S.graphics.quality,
+        world: { geo, colors: riderLook(S), cameraMode: $('#rCam').value },
+        still: world.canvas,
+        leave: leaveWorld,
+        onStop: (f, left) => {
+          stopExport = f;
+          gone = !!left;
         },
       });
-      pm.close();
+      state.save();
       if (res) {
         toast(`Vidéo exportée (${res.codec.startsWith('avc') ? 'H.264' : 'VP9'}) ✓`, 'ok', 6000);
-        const m2 = modal({ title: 'Vidéo prête', content: `<p>${esc(res.path)}</p><div class="row end gap"><button class="btn" id="open">Afficher dans le dossier</button><button class="btn primary" id="ok">OK</button></div>` });
+        const m2 = modal({
+          title: 'Vidéo prête',
+          content: `<p>${esc(res.path)}</p><p class="muted small">${size[0]}×${size[1]}, ${vs.fps} images par seconde, ${megabytes(res.megabytes)}</p>${res.plain ? '<p>La carte graphique n’a pas pu préparer la qualité maximale : cette vidéo a été faite avec la qualité choisie dans les réglages.</p>' : ''}<div class="row end gap"><button class="btn" id="open">Afficher dans le dossier</button><button class="btn primary" id="ok">OK</button></div>`,
+        });
         m2.body.querySelector('#open').onclick = () => api.shell.reveal(res.path);
         m2.body.querySelector('#ok').onclick = () => m2.close();
-      } else if (lost) toast('La carte graphique a redémarré : export arrêté, relancez-le.', 'warn', 9000);
-      else toast('Export annulé', 'info');
+      } else toast('Export annulé', 'info');
     } catch (e) {
-      pm.close();
-      toast('Erreur pendant l’export : ' + e.message, 'error', 9000);
+      const full = /ENOSPC/.test(e.message);
+      toast(full ? 'Export arrêté : il n’y a plus de place sur le disque.' : 'Erreur pendant l’export : ' + e.message, 'error', 9000);
     } finally {
-      exporting = false;
-      stopExport = null;
       notFirst = goFirst();
-      last = performance.now();
-      perf.skip();
-      world.snap();
-      if (lost) reopen();
+      if (!gone || (await backWorld())) {
+        exporting = false;
+        last = performance.now();
+        info();
+        perf.skip();
+        world.snap();
+        if (lost) reopen();
+      }
     }
   };
 
   const cleanup = () => {
+    closed = true;
     hideProfileHover();
     stageRO.disconnect();
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', onKey);
     stopPerf();
+    if (stopExport) stopExport();
     root.innerHTML = '';
     world.release().then(notFirst);
   };
@@ -503,5 +578,11 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (opts.afterRelief && (await updatedRelief(doc))) $('#rFix').onclick();
   })();
   if (lost) reopen();
-  return { cleanup, replay, world };
+  return {
+    cleanup,
+    replay,
+    get world() {
+      return world;
+    },
+  };
 }

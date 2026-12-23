@@ -330,46 +330,78 @@ export class RouteView {
     this.dot.classList.add('in');
   }
 
-  // A light that rides the track over and over: slower uphill, faster down.
+  // A light that rides the track: slower uphill, faster down. It goes round
+  // again as long as the mouse moves (stir()); under a still mouse it stops at
+  // the finish: nothing is drawn any more.
   // tell(d | null): where it is, for the profile
   light(on, tell = null) {
     if (!on) {
-      if (this.raf) cancelAnimationFrame(this.raf);
-      this.raf = 0;
-      if (this.glow) this.glow.remove();
-      this.glow = null;
-      if (this.tell) this.tell(null);
-      this.tell = null;
+      this._dark();
+      this.tour = null;
       return;
     }
-    if (this.raf || still.matches || !this.on || !this.at || !this.track) return;
-    this.tell = tell;
-    const c = (this.glow = document.createElement('canvas')), dpr = window.devicePixelRatio || 1;
-    c.className = 'rv-light';
-    c.width = Math.round(this.w * dpr);
-    c.height = Math.round(this.h * dpr);
-    this.el.appendChild(c);
-    const ctx = c.getContext('2d'), when = this._times(), total = when[when.length - 1], len = this.track.length;
+    if (this.tour || still.matches || !this.on || !this.at || !this.track) return;
+    this.tour = { tell, when: this._times(), t0: 0, moved: false };
+    this.stir();
+  }
+
+  // The mouse has moved on the view.
+  stir() {
+    const T = this.tour;
+    if (!T) return;
+    T.moved = true;
+    if (!this.raf && !this.wait && !this.quiet) this.raf = requestAnimationFrame((now) => this._ride(now));
+  }
+
+  _dark() {
+    cancelAnimationFrame(this.raf);
+    clearTimeout(this.wait);
+    this.raf = this.wait = 0;
+    if (this.glow) this.glow.remove();
+    this.glow = null;
+    if (this.tour && this.tour.tell) this.tour.tell(null);
+  }
+
+  _ride(now) {
+    const T = this.tour, when = T.when, total = when[when.length - 1], len = this.track.length;
     const time = Math.max(4, Math.min(8, 3.2 + this.l[this.l.length - 1] / 110)), pause = 0.7; // s
-    let t0 = 0;
-    const frame = (now) => {
-      this.raf = requestAnimationFrame(frame);
-      if (!t0) t0 = now;
-      const t = ((now - t0) / 1000) % (time + pause);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, c.width, c.height);
-      if (this.quiet) return void (this.tell && this.tell(null));
-      ctx.scale(dpr, dpr);
-      // distance at this moment
-      const k = Math.min(1, t / time) * total;
-      let i = 1;
-      while (i < when.length - 1 && when[i] < k) i++;
-      const d = (len * (i - 1 + Math.min(1, (k - when[i - 1]) / Math.max(1e-9, when[i] - when[i - 1])))) / (when.length - 1);
-      const fade = Math.min(1, t / 0.25) * (t > time ? Math.max(0, 1 - (t - time) / 0.4) : 1);
-      this._comet(ctx, d, fade);
-      if (this.tell) this.tell(fade > 0.05 ? d : null);
-    };
-    this.raf = requestAnimationFrame(frame);
+    this.raf = 0;
+    if (this.quiet) return this._dark(); // (the mouse leads: it goes on afterwards)
+    let t = T.t0 ? (now - T.t0) / 1000 : Infinity;
+    if (t >= time + pause) {
+      if (T.t0 && !T.moved) {
+        T.t0 = 0;
+        return this._dark();
+      }
+      T.t0 = now;
+      T.moved = false;
+      t = 0;
+    }
+    const dpr = window.devicePixelRatio || 1;
+    if (!this.glow) {
+      this.glow = document.createElement('canvas');
+      this.glow.className = 'rv-light';
+      this.glow.width = Math.round(this.w * dpr);
+      this.glow.height = Math.round(this.h * dpr);
+      this.el.appendChild(this.glow);
+    }
+    const c = this.glow, ctx = c.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.scale(dpr, dpr);
+    // distance at this moment
+    const k = Math.min(1, t / time) * total;
+    let i = 1;
+    while (i < when.length - 1 && when[i] < k) i++;
+    const d = (len * (i - 1 + Math.min(1, (k - when[i - 1]) / Math.max(1e-9, when[i] - when[i - 1])))) / (when.length - 1);
+    const fade = Math.min(1, t / 0.25) * (t > time ? Math.max(0, 1 - (t - time) / 0.4) : 1);
+    this._comet(ctx, d, fade);
+    if (T.tell) T.tell(fade > 0.05 ? d : null);
+    // (30 pictures per second are enough for it)
+    this.wait = setTimeout(() => {
+      this.wait = 0;
+      this.raf = requestAnimationFrame((at) => this._ride(at));
+    }, 22);
   }
 
   // Time to reach each step of the profile, on the scale of a rider.
