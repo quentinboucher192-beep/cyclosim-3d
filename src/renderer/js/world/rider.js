@@ -13,7 +13,6 @@ import {
   basisQuat, twoBoneIK, Batcher,
 } from './shapes.js';
 import { Fused } from './fuse.js';
-import { atOnce } from './slices.js';
 
 const DEG = Math.PI / 180;
 const R = 0.336; // wheel radius (700x25c)
@@ -190,15 +189,9 @@ function blobTexture() {
 
 export class RiderModel extends THREE.Group {
   // look: { jersey, helmet, bike, skin, position }; coat: the varnish of the
-  // paint; shadows: it may cast one; slowly: the work is left to who asked for
-  // it (see `job` and slices.js)
-  constructor(colors = {}, opts = {}) {
+  // paint; shadows: it may cast one
+  constructor(colors = {}, { coat = true, shadows = true } = {}) {
     super();
-    this.job = this._build(colors, opts);
-    if (!opts.slowly) atOnce(this.job);
-  }
-
-  *_build(colors, { coat = true, shadows = true }) {
     this.position0 = POSITIONS[colors.position] ? colors.position : 'hoods';
     this.materials = [];
     this.textures = [];
@@ -239,14 +232,10 @@ export class RiderModel extends THREE.Group {
     const rig = new THREE.Group(), inner = (this.inner = new THREE.Group());
     inner.position.z = -0.09;
     rig.add(inner);
-    yield;
-    yield* this._buildBike(inner);
-    yield;
-    yield* this._buildRider(inner);
+    this._buildBike(inner);
+    this._buildRider(inner);
     const pieces = [inner, this.upper, this.head, ...this.wheels, this.crank, ...this.arms.flatMap((a) => [a.upper, a.fore, a.elbow, a.hand]), ...this.legs.flatMap((l) => [l.thigh, l.shin, l.knee, l.foot])];
-    yield;
-    this.fused = new Fused(rig, pieces, { coat, shadows, slowly: true });
-    yield* this.fused.job;
+    this.fused = new Fused(rig, pieces, { coat, shadows });
     this.add(this.fused.group);
 
     // soft contact shadow (helps when shadow maps are off)
@@ -290,7 +279,7 @@ export class RiderModel extends THREE.Group {
   }
 
   // ------------------------------------------------------------------ bike
-  *_buildBike(root) {
+  _buildBike(root) {
     const M = this.mats;
     const st = new Batcher();
     const sd = V(0, Math.sin(73.5 * DEG), -Math.cos(73.5 * DEG)); // seat tube axis (up)
@@ -320,7 +309,6 @@ export class RiderModel extends THREE.Group {
       st.add(M.paint, sweep([crown, V(s * 0.05, 0.5, 0.5), V(s * 0.054, R + 0.005, 0.585)], (t) => [0.013 - 0.004 * t, 0.022 - 0.01 * t, 0, 0, 0.9], { rings: 10, radial: 12 }));
       st.add(M.paint, new THREE.BoxGeometry(0.008, 0.035, 0.035)).translate(s * 0.056, R + 0.004, 0.588);
     }
-    yield;
     // fork crown
     st.add(M.paint, sweep(lineOf(V(-0.05, 0, 0), V(0.05, 0, 0)), (t) => [0.024, 0.016 + 0.006 * Math.sin(Math.PI * t)], { rings: 6, radial: 12, side: V(0, 0, 1), spacing: 'lin' }), new THREE.Matrix4().setPosition(HB.clone().addScaledVector(hd, -0.022)));
     // seat post + clamp
@@ -335,7 +323,6 @@ export class RiderModel extends THREE.Group {
     for (const s of [-1, 1]) st.add(M.metal, tube(V(s * 0.022, 0.945, -0.3), V(s * 0.018, 0.947, -0.1), 0.0035, 0.0035, { radial: 6 }));
     st.add(M.jersey, new THREE.BoxGeometry(0.06, 0.004, 0.06)).translate(0, 0.977, -0.31); // saddle accent
 
-    yield;
     // cockpit: steerer, spacers, stem, bar, hoods, levers, computer
     st.add(M.black, sweep(lineOf(HT, HT.clone().addScaledVector(hd, 0.03)), () => [0.019, 0.022], { rings: 1, radial: 14, spacing: 'lin' }));
     const stemA = HT.clone().addScaledVector(hd, 0.05), BC = V(0, 0.878, 0.482);
@@ -364,7 +351,6 @@ export class RiderModel extends THREE.Group {
     st.add(M.darkMetal, new THREE.BoxGeometry(0.022, 0.05, 0.03), new THREE.Matrix4().makeRotationX(-0.5).setPosition(0.07, R + 0.052, 0.548));
     st.add(M.darkMetal, new THREE.BoxGeometry(0.022, 0.03, 0.05), new THREE.Matrix4().makeRotationX(0.25).setPosition(0.07, R - 0.05, -0.34));
 
-    yield;
     // drivetrain (static parts): BB cups, front derailleur, rear derailleur, chain
     st.add(M.darkMetal, cylX(0.019, 0.09, 14)).translate(0, BBY, 0);
     st.add(M.darkMetal, new THREE.BoxGeometry(0.012, 0.022, 0.07), new THREE.Matrix4().makeRotationX(0.25).setPosition(-0.05, BBY + 0.125, -0.02));
@@ -401,15 +387,10 @@ export class RiderModel extends THREE.Group {
     st.add(M.jersey, new THREE.LatheGeometry(capProf, 14), basis);
     for (const s of [-1, 1]) st.add(M.black, tube(dtA.clone().addScaledVector(dtDir, 0.18).addScaledVector(dtUp, 0.025).add(V(s * 0.03, 0, 0)), dtA.clone().addScaledVector(dtDir, 0.33).addScaledVector(dtUp, 0.03).add(V(s * 0.03, 0, 0)), 0.003, 0.003, { radial: 5 }));
 
-    yield;
     st.build(root);
 
     // wheels (rotating)
-    yield;
-    const back = this._wheel(RA, true);
-    yield;
-    this.wheels = [back, this._wheel(FA, false)];
-    yield;
+    this.wheels = [this._wheel(RA, true), this._wheel(FA, false)];
     for (const w of this.wheels) root.add(w);
 
     // crankset (rotating): spider, rings, arms. Pedals belong to the feet.
@@ -473,7 +454,7 @@ export class RiderModel extends THREE.Group {
   }
 
   // ------------------------------------------------------------------ rider
-  *_buildRider(root) {
+  _buildRider(root) {
     const M = this.mats;
     const limbMesh = (geo, mats) => {
       const m = new THREE.Mesh(geo, mats);
@@ -514,7 +495,6 @@ export class RiderModel extends THREE.Group {
     for (const S of this.shoulders) ub.add(M.jersey, new THREE.SphereGeometry(0.05, 16, 12).scale(1, 0.95, 1.1).translate(S.x, S.y, S.z));
     ub.build(up);
 
-    yield;
     const head = (this.head = new THREE.Group());
     head.position.set(0, 0.347, 0.414); // neck base
     up.add(head);
@@ -556,7 +536,6 @@ export class RiderModel extends THREE.Group {
     hm.traverse((o) => o.isMesh && (o.castShadow = true));
     this.headMesh = hm;
 
-    yield;
     // ---- arms
     const sleeve = sweep(lineOf(V(0, 0, 0), V(0, L_UPPER, 0)),
       table([[0, 0.053, 0.055], [0.35, 0.048, 0.05, 0, 0.004], [0.75, 0.041, 0.042], [1, 0.038, 0.039]]),
@@ -587,7 +566,6 @@ export class RiderModel extends THREE.Group {
       pole: V(s * 0.8, -1, -0.15),
     }));
 
-    yield;
     // ---- legs and feet
     const thigh = sweep(lineOf(V(0, 0, 0), V(0, L_THIGH, 0)),
       table([[0, 0.085, 0.08], [0.4, 0.074, 0.076, 0, 0.008], [0.8, 0.056, 0.058, 0, 0.004], [1, 0.05, 0.05]]),
