@@ -66,7 +66,7 @@ export function shadeMap(renderer, w, h, format = THREE.RedFormat, filter = THRE
 // always the same ones for a tree: under one crown there are flecks of sun on
 // the road, under three hardly any. (m: the material that draws the pictures
 // seen from the sun, before its program is made)
-const HOLES = 0.30; // (pictures of trees that are more open need fewer: 0.30)
+const HOLES = 0.345; // (pictures of trees that are more open need fewer: 0.30)
 function between(m) {
   if (m.userData.holes) return;
   m.userData.holes = true;
@@ -270,7 +270,7 @@ void main() {
       if (tile ? tile.disposed : !o.parent) continue;
       this._add(o, houses.has(o.material) ? this.house : this.plain);
       const g = o.geometry;
-      n += Math.max(0, Math.min(g.drawRange.count, (g.index || g.attributes.position).count)) * (o.isInstancedMesh ? o.count : 1);
+      n += (g.index ? g.index.count : g.attributes.position.count) * (o.isInstancedMesh ? o.count : 1);
       if (n < CORNERS && this.used < MESHES) continue;
       this._go(false);
       n = 0;

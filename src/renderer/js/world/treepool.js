@@ -21,8 +21,6 @@ import { SUN_DIR } from './light.js';
 export const TREE = 6;
 const CELLS = 4; // a tile is sorted in 4 x 4 squares
 const TINTS = 127 / 1.6;
-const SHADED = '0.24, 0.28, 0.35'; // what the sky alone gives a tree, of what it has in the sun
-const SUN_SIDE = [SUN_DIR.x, SUN_DIR.z].map((v) => v / Math.hypot(SUN_DIR.x, SUN_DIR.z));
 
 const level = (v) => Math.max(0, Math.min(127, Math.round(v * TINTS)));
 export const look = (kind, r, g, b) => kind + 8 * (level(r) + 128 * (level(g) + 128 * level(b)));
@@ -70,18 +68,9 @@ mat4 instanceMatrix;
 int treePoint;
 void treeInstance() {
   uint l = uint(aLook.y);
-  // (8 times 0 to 15 is how much of the sun the mountains hide: see _dim)
-  float high = mod(aLook.x, 8.0), dim = (aLook.x - high) / 120.0;
   treePoint = int(l & 7u) * ${points} + int(position.x + 0.5);
   vTreeTint = vec3(float((l >> 3) & 127u), float((l >> 10) & 127u), float((l >> 17) & 127u)) * ${(1 / TINTS).toFixed(8)};
-  // from as far as the land takes their shade (farWoods in farland.js)
-  if (dim > 0.0) {
-    // (against the sun we see the side that was in the shade already)
-    vec3 to = cameraPosition - (modelMatrix * vec4(aTree.xyz, 1.0)).xyz;
-    float back = 0.5 - 0.5 * dot(to.xz, vec2(${SUN_SIDE.map((v) => v.toFixed(4)).join(', ')})) / max(length(to.xz), 1.0);
-    vTreeTint *= mix(vec3(1.0), vec3(${SHADED}) * mix(vec3(1.0), vec3(1.65, 1.5, 2.0), back * back), dim * smoothstep(195.0, 268.0, length(to)));
-  }
-  instanceMatrix = mat4(aTree.w, 0.0, 0.0, 0.0, 0.0, high, 0.0, 0.0, 0.0, 0.0, abs(aTree.w), 0.0, aTree.xyz, 1.0);
+  instanceMatrix = mat4(aTree.w, 0.0, 0.0, 0.0, 0.0, aLook.x, 0.0, 0.0, 0.0, 0.0, abs(aTree.w), 0.0, aTree.xyz, 1.0);
 }
 `;
 
@@ -147,26 +136,6 @@ export class TreePool {
     this.view = make(layer, 4096, false);
     this.shades = shadows ? [make(LAYER_SHADE, 1024, true), make(LAYER_SHADE_FAR, 4096, true)] : [];
     this.shaded = [null, null];
-    this.sun = null; // (x, z): how much of it the mountains leave there, 0 to 1
-    this.lit = 0;
-  }
-
-  // The shade of the mountains has changed.
-  relight() {
-    this.lit++;
-    this.fresh = true;
-  }
-
-  // How much of the sun they hide from each tree of a square, 0 to 15 (null: nothing).
-  _dim(c) {
-    if (c.lit === this.lit) return c.dim;
-    c.lit = this.lit;
-    c.dim = null;
-    if (this.sun) for (let i = c.a, o = c.a * TREE; i < c.b; i++, o += TREE) {
-      const q = Math.round(15 * (1 - this.sun(c.data[o] + c.cx, c.data[o + 2] + c.cz)));
-      if (q > 0) (c.dim ??= new Uint8Array(c.b - c.a))[i - c.a] = q;
-    }
-    return c.dim;
   }
 
   addTile(key, trees) {
@@ -198,14 +167,14 @@ export class TreePool {
     const to = b.array;
     let o = 0;
     for (const c of cells) {
-      const from = c.data, dx = c.cx - x, dz = c.cz - z, dim = mesh === this.view ? this._dim(c) : null;
+      const from = c.data, dx = c.cx - x, dz = c.cz - z;
       for (let i = c.a * TREE, e = c.b * TREE; i < e; i += TREE) {
         if (keep && !keep(from[i] + c.cx, from[i + 1], from[i + 2] + c.cz)) continue;
         to[o] = from[i] + dx;
         to[o + 1] = from[i + 1];
         to[o + 2] = from[i + 2] + dz;
         to[o + 3] = from[i + 3];
-        to[o + 4] = dim ? from[i + 4] + 8 * dim[i / TREE - c.a] : from[i + 4];
+        to[o + 4] = from[i + 4];
         to[o + 5] = from[i + 5];
         o += TREE;
       }
