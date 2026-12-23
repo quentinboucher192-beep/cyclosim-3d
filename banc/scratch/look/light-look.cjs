@@ -34,7 +34,13 @@ srv.listen(0, async () => {
   await page.waitForFunction(() => window.shot);
   // (several pictures of each view, put together as in a ride: see temporal.js)
   await page.evaluate((n) => {
-    window.shot = ({ cam = 'chase', rider = true } = {}) => {
+    window.shot = async ({ cam = 'chase', rider = true } = {}) => {
+      if (window.seen !== window.W) {
+        // (the pictures of the road and of the walls arrive)
+        window.seen = window.W;
+        window.W.render();
+        await new Promise((r) => setTimeout(r, 2500));
+      }
       const W = window.W, f = W.camera, s = W.s, gl = W.renderer.getContext(), t = performance.now(), px = new Uint8Array(4);
       W.setCameraMode(typeof cam === 'string' ? cam : 'chase');
       W.setState(s, 8, 85, 220);
