@@ -135,7 +135,7 @@ function skyHarmonics() {
 }
 // (the shade on photographs of roads in the sun is half as blue as the sky is:
 // the camera takes the rest back, as the eye does)
-const BALANCE = new THREE.Vector3(1.08, 1, 0.8);
+const BALANCE = new THREE.Vector3(1.06, 1, 0.86);
 
 // What is left, in the shade, of the light on flat ground (each colour): the
 // sky alone. sun: its strength now (a cloud may be passing).
