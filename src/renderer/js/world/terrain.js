@@ -1326,7 +1326,7 @@ export class TerrainTiles {
       cuts += q.F * q.F;
     }
     yield;
-    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? yield* shoulder(f, x0, z0, S) : null;
+    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? null : null;
     yield;
     if (sides) extra += sides.P.length / 6;
     // + a skirt hanging 25 m under the edges: no crack with the coarser
