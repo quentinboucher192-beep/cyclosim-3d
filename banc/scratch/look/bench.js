@@ -77,6 +77,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
   try {
     // (until they are all there: they come in small pieces since the night of 22 December)
     const { coming } = await import('proj/world/decoded.js');
+    W.render(); // (some pictures are asked for by the first drawing only: the sheets of the roads)
     for (let i = 0, calm = 0; i < 900 && calm < 10; i++) {
       calm = coming() ? 0 : calm + 1;
       await new Promise((r) => setTimeout(r, 50));
