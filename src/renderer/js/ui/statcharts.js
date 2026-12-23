@@ -33,14 +33,7 @@ export class BaseChart {
     this.tip = document.createElement('div');
     this.tip.className = 'chart-tip';
     this.box.replaceChildren(this.canvas, this.tip);
-    // It says the size once when the chart comes into the page, then at each
-    // change: the chart is drawn then, once, without asking for a layout itself.
-    this.ro = new ResizeObserver(([e]) => {
-      const w = Math.round(e.contentRect.width), h = Math.round(e.contentRect.height);
-      if (w === this.w && h === this.h) return;
-      Object.assign(this, { w, h });
-      this.draw();
-    });
+    this.ro = new ResizeObserver(() => this.draw());
     this.ro.observe(this.box);
     this.canvas.addEventListener('pointermove', (e) => this.hover(e));
     this.canvas.addEventListener('pointerleave', () => {
@@ -51,7 +44,7 @@ export class BaseChart {
   }
   setup() {
     const dpr = window.devicePixelRatio || 1;
-    const w = this.w ?? this.box.clientWidth, h = this.h ?? this.box.clientHeight;
+    const w = this.box.clientWidth, h = this.box.clientHeight;
     this.canvas.width = Math.max(1, Math.round(w * dpr));
     this.canvas.height = Math.max(1, Math.round(h * dpr));
     this.canvas.style.width = w + 'px';
@@ -72,10 +65,6 @@ export class BaseChart {
     this.tip.style.left = Math.max(4, left) + 'px';
     this.tip.style.top = Math.max(4, y - 10) + 'px';
   }
-  // new data: drawn now, or with the size when it is not known yet
-  changed() {
-    if (this.w) this.draw();
-  }
   dispose() {
     this.ro.disconnect();
   }
@@ -92,7 +81,7 @@ export class LineChart extends BaseChart {
   setData(series) {
     this.series = series.filter((s) => s.points.length);
     this.xs = [...new Set(this.series.flatMap((s) => s.points.map((p) => p[0])))].sort((a, b) => a - b);
-    this.changed();
+    this.draw();
   }
   draw() {
     const { ctx, w, h } = this.setup();
@@ -212,7 +201,7 @@ export class ColumnChart extends BaseChart {
   }
   setData(bars) {
     this.bars = bars;
-    this.changed();
+    this.draw();
   }
   draw() {
     const { ctx, w, h } = this.setup();

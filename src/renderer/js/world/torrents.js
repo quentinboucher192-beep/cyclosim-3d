@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { mulberry32, Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { waterBox, crossings, riverWidth, NARROW } from './waterways.js';
-import { fineBanks } from './shores.js';
 
 const GRID = 5; // squares of the ground (m)
 const FINE = 8; // those crossed by a bed are cut 8 x 8 (4 x 4 away from the route)
@@ -175,7 +174,6 @@ function* axesOf(field, w) {
       const n = x.length, [tx, tz] = tangents(x, z, 3);
       hw = new Float32Array(n);
       for (let i = 0; i < n; i++) {
-        if (i % 150 === 149) yield;
         const nx = -tz[i], nzz = tx[i];
         let l = 0, m = 0;
         while (l < 16 && inside(x[i] - nx * (l + 0.35), z[i] - nzz * (l + 0.35))) l += 0.35;
@@ -194,7 +192,6 @@ function* axesOf(field, w) {
     hw = blur(hw, 2);
     // what this axis accounts for
     for (let i = 0; i < x.length; i++) {
-      if (i % 50 === 49) yield;
       const R = hw[i] + 1.8, q = Math.ceil(R / c), ci = Math.floor(x[i] / c), cj = Math.floor(z[i] / c);
       for (let u = -q; u <= q; u++) {
         for (let v = -q; v <= q; v++) {
@@ -244,7 +241,7 @@ class Reach {
     [this.tx, this.tz] = tangents(x, z, 2);
     this.len = n - 1;
     // ---- the ground across it, and how steep its sides are
-    const T = new Float32Array(n), sl = [new Float32Array(n), new Float32Array(n)], fill = new Uint8Array(n), cap = new Float32Array(n).fill(Infinity);
+    const T = new Float32Array(n), sl = [new Float32Array(n), new Float32Array(n)], fill = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       const nx = -this.tz[i], nzz = this.tx[i], a = hw[i];
       const g = (t) => this.ground(x[i] + nx * t, z[i] + nzz * t);
@@ -256,8 +253,6 @@ class Reach {
       if (field.routeDistance(x[i], z[i]) < 60) {
         const q = field.roadQuery(x[i], z[i], 26);
         if (q && q.d < a + 9) fill[i] = 1;
-        // (and never over it, wherever the GPS put it)
-        if (q) cap[i] = q.y - 0.75 + Math.max(0, q.d - a - 5) * 0.35;
       }
     }
     for (let i = 0; i < n; i++) {
@@ -279,7 +274,7 @@ class Reach {
       m = Math.max(m, y[i]);
       y[i] = Math.max(y[i], m - DEEP);
     }
-    for (let i = 0; i < n; i++) y[i] = Math.min(y[i], cap[i], i ? y[i - 1] - 0.002 : Infinity);
+    for (let i = 1; i < n; i++) y[i] = Math.min(y[i], y[i - 1] - 0.002);
     this.y = y;
     this.rnd = mulberry32(seed);
     this._pools();
@@ -412,8 +407,7 @@ class Reach {
       out[2] = cut - q;
     } else {
       // (the ground falls away on this side: a rim of stones holds the water)
-      // (as steep as it takes to be down where the bed ends: no wall there)
-      out[0] = Math.max(G, y + 0.16 + rough - Math.max(0, e - 0.7) * Math.max(0.75, (y + 0.4 - G) / Math.max(3, FAR - Math.abs(c) - a - 1.6)));
+      out[0] = Math.max(G, y + 0.16 + rough - Math.max(0, e - 0.7) * 0.75);
       out[1] = 0.75 * (1 - smooth(0.6, 2.4, e));
       out[2] = 0;
     }
@@ -518,7 +512,6 @@ export class Torrents {
     for (const r of made) {
       this.reaches.push(r);
       for (let i = 0; i < r.n; i++) {
-        if (i % 1000 === 999) yield;
         const c = key(Math.floor(r.x[i] / CELL), Math.floor(r.z[i] / CELL));
         let l = this.near.get(c);
         if (!l) this.near.set(c, (l = []));
@@ -647,8 +640,7 @@ export class Torrents {
         yield* this.add(w);
       }
     }
-    // (and the banks of the lakes and of the wide rivers)
-    return yield* fineBanks(this.field, x0, z0, N, sp, hs, W, yield* this.refine(x0, z0, N, sp, hs, W));
+    return yield* this.refine(x0, z0, N, sp, hs, W);
   }
 
   // How finely a square is cut: the same answer from both of its sides.
