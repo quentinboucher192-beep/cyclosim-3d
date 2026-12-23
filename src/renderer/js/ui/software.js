@@ -8,6 +8,11 @@ import { state } from '../state.js';
 const SECONDS = 25;
 
 export async function softwareTrial(info) {
+  if (location.hash === '#relance') {
+    // (the page had stopped, src/main/main.js started it again)
+    history.replaceState(null, '', location.pathname);
+    toast('L’affichage s’était arrêté : l’application vient de redémarrer. Si vous rouliez, votre sortie est dans l’Historique, à moins d’une minute près.', 'warn', 15000);
+  }
   const g = state.settings.graphics;
   if (g.softwareRefused) {
     delete g.softwareRefused;
