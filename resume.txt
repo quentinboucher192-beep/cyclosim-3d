@@ -1,0 +1,5 @@
+replay 22.8 s
+express x1 : 6.5 s pour 30 images | true | 1 | 268.25 | 0.67 | ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11) | Vidéo exportée (H.264) ✓ / D:\a\cyclosim-3d\cyclosim-3d\essai\film.mp4 / 1280×720, 30 images par seconde, 1 Mo 54.1 s
+express x10 : 14.1 s pour 30 images | true | 1 | 261.7374999999993 | 0.82 | ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11) | Vidéo exportée (H.264) ✓ / D:\a\cyclosim-3d\cyclosim-3d\essai\film.mp4 / 1280×720, 30 images par seconde, 1 Mo 86.3 s
+best x1 : 122.3 s pour 30 images | false | 4 | 1041.25 | 1 | ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11) | Vidéo exportée (H.264) ✓ / D:\a\cyclosim-3d\cyclosim-3d\essai\film.mp4 / 1280×720, 30 images par seconde, 1 Mo 241.1 s
+ok     films faits
