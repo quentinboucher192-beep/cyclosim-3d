@@ -193,7 +193,8 @@ float wlGrain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFine.z,
 //           share of the windows left out (4), of the shutters closed (4)
 //   aWaB: height of the second material (below it; negative: above), width of
 //         a bay, length of the wall, age
-//   aGnd: the ground at both ends, the middle of the gable, its opening
+//   aGnd: the ground at both ends, the middle of the gable, its opening, and
+//     what runs on around the house: see along() in buildings.js
 const VERT_HEAD = `attribute vec4 aBld;
 attribute vec4 aWal;
 attribute vec4 aWaB;
@@ -405,11 +406,18 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   fcGX = dFdx(vFUv);
   fcGY = dFdy(vFUv);
   fcFW = abs(fcGX.x) + abs(fcGY.x);
-  float gnd = mix(vGnd.x, vGnd.y, clamp(mu0 / len, 0.0, 1.0));
+  float gt = clamp(mu0 / len, 0.0, 1.0), gA = floor(vGnd.x) * 0.01, gnd = mix(gA, vGnd.y, gt) + (fract(vGnd.x) - 0.5) * 6.6667 * gt * (1.0 - gt);
   // ---- the wall seen from the eye and from the sun, in its own frame
   wlNw = normalize(inverseTransformDirection(vNormal, viewMatrix));
   wlTw = normalize(cross(wlNw, vec3(0.0, 1.0, 0.0)));
-  vec3 Vw = normalize(inverseTransformDirection(vViewPosition, viewMatrix));
+  vec3 Ve = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, Vw = normalize(Ve);
+  // (where it is in the world, in waves: they turn the corners with the wall,
+  // and hardly change in the first metre beside an edge: as much dirt on both
+  // its sides)
+  vec2 eb = vec2(mu0, len - mu0), ed = max(1.0 - eb * eb / pow(min(4.0, 0.5 * len), 2.0), 0.0);
+  eb *= ed * ed;
+  vec2 wp = cameraPosition.xz - Ve.xz + wlTw.xz * (eb.y - eb.x);
+  float wa = dot(wp, vec2(1.7, 1.3)), wb = dot(wp, vec2(0.6, -0.45));
   vec3 V3 = vec3(dot(Vw, wlTw), Vw.y, max(dot(Vw, wlNw), 0.03)), S3 = vec3(dot(SUN_AT, wlTw), SUN_AT.y, max(dot(SUN_AT, wlNw), 0.03));
   vec2 kv = clamp(-V3.xy / V3.z, -9.0, 9.0), ks = clamp(S3.xy / S3.z, -9.0, 9.0);
   kv += vec2(kv.x < 0.0 ? -1e-3 : 1e-3, kv.y < 0.0 ? -1e-3 : 1e-3);
@@ -418,7 +426,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   float fade = 1.0 - smoothstep(0.05, 0.13, fcFW * V3.z);
   tFade = max(fade, 0.02);
   // ---- what the years did to it (8 m): tone, streaks, patches, moss
-  vec4 wr = textureGrad(uWlT, vec3(vec2(mu0, mv0) * 0.125 + vec2(wkey * 7.0, rnd * 5.0), ${WEAR}.0), fcGX * 0.125, fcGY * 0.125);
+  vec4 wr = textureGrad(uWlT, vec3(mu0 * 0.25 * fract(vGnd.z) + fract(vGnd.w), mv0 * 0.125 + rnd * 5.0, ${WEAR}.0), fcGX * 0.125, fcGY * 0.125);
   float grain = wlGrain();
   // ---- its window
   float nb = max(floor(len / bw + 0.5), 0.0);
@@ -437,12 +445,13 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
     k = door ? WL_A(c2, 5) : garage ? WL_A(c2, 15) : onBalc ? WL_A(c1, 10) : wc < blank * 0.85 || wh < blank * 0.15 ? ${NONE} : wc > 0.93 || wh > 0.97 ? WL_A(c1, 15) : cell.y < 0.5 ? WL_A(c1, 0) : WL_A(c1, 5);
     if (k == ${T('patio')} && (bw < 2.85 || cell.y > 0.5)) k = ${T('pvc')};
   }
-  bool attic = vGnd.w > 0.0 && abs(mu0 - vGnd.z) < 0.7 && mv0 > vGnd.w - 0.2;
+  vec2 top = floor(vGnd.zw) * 0.01;
+  bool attic = top.y > 0.0 && abs(mu0 - top.x) < 0.7 && mv0 > top.y - 0.2;
   if (attic) {
     // (the small opening of a gable)
     k = WL_A(c1, 15);
-    cx = vGnd.z;
-    y0 = vGnd.w - uWlQ[k].z;
+    cx = top.x;
+    y0 = top.y - uWlQ[k].z;
     door = garage = onBalc = false;
   }
   vec4 q0 = uWlQ[k];
@@ -451,7 +460,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   tO = vec4(cx - 0.5 * q0.x, y0 + q0.z, cx + 0.5 * q0.x, y0 + q0.z + q0.y);
   tArch = k == ${T('leaded')};
   // (cut by the eaves or by the ground: none)
-  if (tAny && (!attic && eaveRel - tO.w < (door || garage ? 0.06 : 0.2) || (!door && !garage && tO.y < max(mix(vGnd.x, vGnd.y, tO.x / len), mix(vGnd.x, vGnd.y, tO.z / len)) + (low ? -0.05 : 0.25)))) tAny = false;
+  if (tAny && (!attic && eaveRel - tO.w < (door || garage ? 0.06 : 0.2) || (!door && !garage && tO.y < max(mix(gA, vGnd.y, tO.x / len), mix(gA, vGnd.y, tO.z / len)) + (low ? -0.05 : 0.25)))) tAny = false;
   bool leaves = tAny && !door && !garage && shut > 0 && shut < 7 && q0.x < 1.28 && q0.x > 0.8 && k != ${T('wide1')} && bw > 2.0 * q0.x + 0.12, closed = false, roller = tAny && !door && !garage && shut == 7 && !tArch;
   float share = float((c3 >> 19) & 15) / 16.0;
   tGap = surr == 0 ? 0.02 : surr == 2 || surr >= 5 ? 0.16 : 0.03;
@@ -610,6 +619,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       int l = lA;
       vec3 tint = vColor.rgb;
       vec2 p = H.xy + off;
+      vec3 lay = vec3(0.0);
       float g = mv - gnd, joint = 1e3, tone = 1.0, be = eaveRel - mv, mortar = 0.45;
       bool worn = split > 0.0 && lA <= ${L('ancien')} && lB > ${L('ancien')};
       float sp = worn ? split * (0.2 + 1.1 * wr.z) + 0.4 * (wr.x - 0.5) + 0.16 * (wr.w - 0.5) : split;
@@ -691,25 +701,28 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       if (uWlM[l].z > 0.5 && wr.x + (grain - 0.5) * 0.05 > 0.5) p += vec2(0.43, 0.71) / uWlM[l].xy;
       // ---- what lies on the ground climbs on its foot: more here, less there,
       // with a ragged edge
-      float wide = sin(mu * 0.6 + rnd * 40.0 + 1.7 * sin(mv * 0.7 + rnd * 17.0)), lift = 0.0, bank = 0.0, blade = 0.5, high = 0.0;
+      float wide = sin(0.28 * wa + rnd * 40.0 + 1.7 * sin(mv * 0.7 + rnd * 17.0 + 0.6 * wb)), ends = smoothstep(0.3, 2.6, min(mu, len - mu)), lift = 0.0, bank = 0.0, blade = 0.5, high = 0.0;
       int lies = int(vBld.w * 0.0625);
       bool low1 = part == FC_PART_WALL && g < 1.4;
       if (low1) {
-        float a = 0.5 + 0.5 * sin(mu * 2.1 + rnd * 57.0 + 1.9 * sin(mu * 0.73 + wkey * 30.0)), near = 1.0 - smoothstep(0.004, 0.014, fcFW);
-        float a1 = 0.5 + 0.5 * sin(mu * 0.47 + rnd * 23.0 + 1.6 * sin(mu * 0.19 + wkey * 40.0));
+        float a = 0.5 + 0.5 * sin(wa + 1.9 * sin(wb)), near = 1.0 - smoothstep(0.004, 0.014, fcFW);
+        float a1 = 0.5 + 0.5 * sin(0.22 * wa + 1.6 * sin(0.27 * wb + 2.0));
         // (how high the dirt goes: over some metres, over some tens of
-        // centimetres; more at the corners and under the sills)
-        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * (wr.z - 0.5) + 0.2 * (wr.w - 0.5) + 0.22 * exp(-min(mu, len - mu) / 0.4);
+        // centimetres; more at the corners and under the sills; the same on
+        // both sides of an edge)
+        float wz = (wr.z - 0.5) * (0.2 + 0.8 * ends), wx = mix(0.5, wr.x, 0.3 + 0.7 * ends);
+        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * wz + 0.2 * (wr.w - 0.5) + 0.18 * exp(-min(mu, len - mu) / 0.5);
         if (tSill) high += 0.15 * smoothstep(0.12, -0.12, max(tO.x - mu, mu - tO.z));
         high = clamp(high, 0.05, 0.76);
-        lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wr.x) + 0.2 * (wr.z - 0.5) * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
+        lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wx) + 0.2 * wz * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
         // (not where people walk)
         if (door || garage) lift -= 0.2 * (1.0 - smoothstep(0.05, 0.75, max(tO.x - mu, mu - tO.z)));
         // (grass: its blades)
-        if (lies == 0) { blade = mix(0.5, fcHash(vec2(floor(mu * 70.0 + g * 60.0 * (wr.x - 0.5)), rnd * 91.0)), near); lift += 0.03 + 0.13 * (blade - 0.5); }
+        if (lies == 0) { blade = mix(0.5, fcHash(vec2(floor(mu * 70.0 + g * 60.0 * (wr.x - 0.5)), rnd * 91.0)), near * ends); lift += (0.03 + 0.13 * (blade - 0.5)) * ends; }
         bank = smoothstep(0.012 + fcFW, -0.012 - fcFW, g - lift);
-        // (its grain, from near)
-        if (bank > 0.5 && fcFW < 0.03 && lies > 0) { l = ${L('gravier')}; tint = uWlF[lies] * 1.3; p = vec2(mu, mv) + rnd * 7.0; joint = 1e3; rim = 0.0; }
+        // (its colour, at the edges that of the dust; its grain, from near)
+        lay = mix(uWlF[4], uWlF[max(lies, 1)], ends);
+        if (bank > 0.5 && fcFW < 0.03 && lies > 0) { l = ${L('gravier')}; tint = lay * 1.3; p = vec2(mu, mv) + rnd * 7.0; joint = 1e3; rim = 0.0; }
       }
       if (l == ${PLAIN}) { col = tint; fcN = vec3(0.0, 0.0, 1.0); }
       else {
@@ -748,19 +761,19 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         if (low1) {
           // its foot: the damp and the splashes, higher and darker to the north,
           // some moss, the dust of the ground, then the ground itself
-          vec3 soil = uWlF[lies] * (0.48 + 0.4 * wr.w);
-          if (lies == 0) soil = mix(vec3(0.04, 0.047, 0.02), vec3(0.15, 0.16, 0.065), clamp(g / 0.2, 0.0, 1.0)) * (0.65 + 0.7 * blade);
-          float damp = 1.25 - 0.55 * south, q = clamp(1.0 - g / ((1.4 + 0.35 * damp) * high + 0.12), 0.0, 1.0);
+          vec3 dirt = lay * (0.48 + 0.4 * wr.w), soil = dirt;
+          if (lies == 0) soil = mix(dirt, mix(vec3(0.04, 0.047, 0.02), vec3(0.15, 0.16, 0.065), clamp(g / 0.2, 0.0, 1.0)) * (0.65 + 0.7 * blade), ends);
+          float damp = 0.97 + (0.28 - 0.55 * south) * ends, q = clamp(1.0 - g / ((1.4 + 0.35 * damp) * high + 0.12), 0.0, 1.0);
           col *= mix(vec3(1.0), vec3(0.68, 0.67, 0.64), smoothstep(0.0, 0.8, q) * (0.5 + 0.4 * age));
           float gm = smoothstep(1.0 - 0.42 * age * damp * smoothstep(0.6, 0.0, g), 1.04, wr.w + 0.3 * (0.5 - wlK)) * smoothstep(0.75, 0.4, g);
           col = mix(col, vec3(0.095, 0.1, 0.055), gm * 0.62);
           // (some runs: two or three together, long or short, thinner and paler
           // at their top; hardly seen on a pale wall)
           float hr = fcHash(vec2(floor(mu * 11.0), rnd * 53.0)), rise = g / (0.12 + 0.95 * hr * hr);
-          float run = smoothstep(0.6, 0.97, 0.5 + 0.5 * sin(mu * 2.3 + rnd * 31.0 + 2.4 * sin(mu * 0.91 + wkey * 19.0))) * smoothstep(0.06 + 0.16 * rise, 0.26 + 0.16 * rise, wr.y) * (1.0 - smoothstep(0.1, 1.0, rise));
+          float run = smoothstep(0.6, 0.97, 0.5 + 0.5 * sin(1.07 * wa + rnd * 31.0 + 2.4 * sin(1.2 * wb))) * smoothstep(0.06 + 0.16 * rise, 0.26 + 0.16 * rise, wr.y) * (1.0 - smoothstep(0.1, 1.0, rise));
           col = mix(col, vec3(0.095, 0.088, 0.074), run * 0.5 * (1.0 - 0.5 * smoothstep(0.54, 0.66, dot(vColor.rgb, vec3(0.3, 0.6, 0.1)))));
           float up = max(g - lift, 0.0), dust = (0.4 + 0.5 * wr.w) * (1.5 - wlK) * exp(-up / (0.04 + 0.3 * high)) + 0.5 * q * q * (0.6 + 0.8 * wr.w);
-          col = mix(col, lies == 0 ? uWlF[1] * 0.6 : soil, min(dust, 0.9) * (1.0 - bank));
+          col = mix(col, dirt, min(dust, 0.9) * (1.0 - bank));
           col = mix(col, soil, lies > 0 && fcFW < 0.03 && bank > 0.5 ? 0.35 : bank);
           // (it sees half of the sky only, less and less of it down there)
           col *= 1.0 - 0.32 * exp(-max(g, 0.0) / 0.55) - 0.16 * exp(-max(g, 0.0) / 0.09);
