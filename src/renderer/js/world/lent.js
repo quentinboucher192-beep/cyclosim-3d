@@ -16,5 +16,16 @@ export function given(a) {
   else if (l.length < KEPT) l.push(a);
 }
 
+// Materials made once for the page: they serve every landscape. three.js leaves in
+// each of them a function of the renderer that drew it, and through it they kept
+// this renderer, its canvas and the arrays of its landscape for ever, one more at
+// each ride. Told at the end that they go, they forget it; the next landscape
+// takes them again. (Pictures and shapes: three.js does it itself.)
+const lasting = [];
+export const lastingMaterials = (all) => lasting.push(all); // (a function: those there are)
+
 // (the 3D is left)
-export const forgetLent = () => free.clear();
+export function forgetLent() {
+  free.clear();
+  for (const all of lasting) for (const m of all()) if (m) m.dispose();
+}
