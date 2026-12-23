@@ -238,6 +238,18 @@ export function axisGap(q, x, z) {
   return d;
 }
 
+// How high its deck is over (x, z), or null beside it.
+export function deckAt(q, x, z) {
+  const b = q.box, r = q.half + 0.9;
+  if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) return null;
+  let d = r, y = null;
+  for (let s = q.a + 0.9; s < q.b - 0.9; s += 0.8) {
+    const v = q.at(s), e = Math.hypot(v[0] - x, v[1] - z);
+    if (e < d) (d = e), (y = v[4]);
+  }
+  return y;
+}
+
 function build(field, q, all) {
   // (no pavement nor railing across another road, or on another bridge)
   const free = (x, z) => {

@@ -8,7 +8,7 @@ import { ROAD_HALF } from './terrain.js';
 import { bankTop } from './sideroads.js';
 import { waterBox, crossings, insideOf, riverWidth, riverShape, riverY, lakeLevel, NARROW } from './waterways.js';
 import { roadsNear, roadGap, split } from './torrents.js';
-import { bridgesOf, roadBeside, axisGap } from './bridges.js';
+import { bridgesOf, roadBeside, axisGap, deckAt } from './bridges.js';
 
 const CELL = 32; // where to look for the sides of the outlines (m)
 export const SHORE_R = 22; // farther from the edge than that, it no longer matters (m)
@@ -291,6 +291,11 @@ function banks(field, x0, z0, x1, z1) {
       out[0] = G + (out[0] - G) * k;
       out[1] *= k;
       out[2] *= k;
+    }
+    // (nothing comes through the deck of a bridge)
+    for (const q of near) {
+      const h = q.main ? null : deckAt(q, x, z);
+      if (h != null && out[0] > h - 0.4) out[0] = h - 0.4;
     }
     return true;
   };
