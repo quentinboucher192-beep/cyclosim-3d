@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, withWind } from './weather.js';
+import { paint, painting } from './slices.js';
 
 // ---------------------------------------------- the tufts of the meadows ---
 // Eight kinds of tufts in one picture, for blades.js: a hundred blades each, as
@@ -33,15 +34,26 @@ const cell = (k, w, h, f) => {
   for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) f((y0 + y) * w + x0 + x, y / ch);
 };
 
+// (painted a little at a time, see paint() in slices.js)
 export function tuftAtlas() {
-  if (tufts) return tufts;
+  if (tufts && (tufts.version || tufts.userData.asked === painting.for)) return tufts;
+  const t = (tufts = new THREE.DataTexture(null, CW * COLS, CH * ROWS));
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.userData.asked = painting.for;
+  paint(paintAtlas(t), 'herbe');
+  return t;
+}
+function* paintAtlas(t) {
   // Its smaller versions are painted too, each time with half as many blades,
   // twice as wide: the plain mean of a hundred thin blades is one smooth flat
   // shape, whatever the distance.
   const levels = [], share = [];
   for (let l = 0; l < LEVELS; l++) {
-    const W = (CW * COLS) >> l, H = (CH * ROWS) >> l, src = paintTufts(W, H, l), px = new Uint8Array(W * H * 4);
-    TUFTS.forEach((_, k) => {
+    const W = (CW * COLS) >> l, H = (CH * ROWS) >> l, src = yield* paintTufts(W, H, l), px = new Uint8Array(W * H * 4);
+    for (const k of TUFTS.keys()) {
+      yield;
       // each colour as a factor of the mean one of its tuft; past the outline
       // the same colour goes on (no dark border when it is seen small)
       const m = [0, 0, 0, 1e-6];
@@ -69,21 +81,17 @@ export function tuftAtlas() {
         else hi = f;
       }
       cell(k, W, H, (o) => (px[o * 4 + 3] = Math.min(255, src[o * 4 + 3] * hi)));
-    });
+    }
     levels.push({ data: px, width: W, height: H });
   }
-  const t = new THREE.DataTexture(levels[0].data, levels[0].width, levels[0].height);
+  t.image.data = levels[0].data;
   t.mipmaps = levels;
-  t.generateMipmaps = false;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
-  return (tufts = t);
 }
 
 // The eight tufts, W x H pixels, painted for a picture 2^lev times smaller than
 // the first.
-function paintTufts(W, H, lev) {
+function* paintTufts(W, H, lev) {
   const c = document.createElement('canvas'), cw = W / COLS, ch = H / ROWS;
   c.width = W;
   c.height = H;
@@ -91,7 +99,8 @@ function paintTufts(W, H, lev) {
   const rgb = (a, l) => `rgb(${a.map((v) => Math.max(0, Math.min(255, Math.round(v * l)))).join(',')})`;
   // (which ones are left out, how much wider the others are)
   const step = 2 ** Math.min(4, lev), fat = step, big = step ** 0.72, small = step ** 0.5, keep = (i, k = step) => Math.floor(i / k) !== Math.floor((i - 1) / k);
-  TUFTS.forEach(({ w, h }, k) => {
+  for (const [k, { w, h }] of TUFTS.entries()) {
+    yield;
     const x0 = (k % COLS) * cw, y0 = ((k / COLS) | 0) * ch, sx = cw / w, sy = ch / h;
     // (x from the middle, y up from the ground, in metres)
     const X = (x) => x0 + cw / 2 + x * sx, Y = (y) => y0 + ch - y * sy;
@@ -216,7 +225,7 @@ function paintTufts(W, H, lev) {
       }
     }
     g.restore();
-  });
+  }
   return g.getImageData(0, 0, W, H).data;
 }
 
@@ -224,9 +233,17 @@ const TUFT_W = 1.1, TUFT_H = 0.55;
 // meadow, tall grass, fern, low leaves: how wide and how high, of the above
 const KINDS = [[1, 1], [1, 1.25], [1.35, 1.35], [0.9, 0.8]];
 
-export function paintGrass() {
+function grassPicture() {
+  const t = new THREE.CanvasTexture(document.createElement('canvas'));
+  t.version = 0; // (sent once it is painted)
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  paint(paintGrass(t), 'herbe');
+  return t;
+}
+function* paintGrass(t) {
   const W = 256 * KINDS.length, H = 256;
-  const c = document.createElement('canvas');
+  const c = t.image;
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
@@ -236,6 +253,7 @@ export function paintGrass() {
     const ox = v * 256;
     const n = v ? 70 : 110;
     for (let i = 0; i < n; i++) {
+      if (i % 16 === 0) yield;
       const x = ox + 12 + rnd() * 232;
       const h = (v ? 0.55 : 0.4) * H + rnd() * (v ? 0.45 : 0.5) * H;
       const lean = (rnd() - 0.5) * 70;
@@ -287,6 +305,7 @@ export function paintGrass() {
   };
   const FRONDS = 11;
   for (let i = 0; i < FRONDS; i++) {
+    yield;
     const a = (((i * 5) % FRONDS) / (FRONDS - 1) - 0.5) * 2, x0 = 2 * 256 + 128 + a * 12, L = H * (0.66 + 0.24 * rnd()), out = a * (74 + 26 * rnd()), tone = 0.66 + 0.4 * rnd();
     const at = (t) => [x0 + out * t ** 1.35, H - L * Math.sin(t * 1.5708 * (1 + 0.42 * Math.abs(a)))];
     for (let t = 0.1; t < 1; t += 0.036) {
@@ -302,6 +321,7 @@ export function paintGrass() {
   }
   // low plants: small leaves on thin stems
   for (let i = 0; i < 34; i++) {
+    if (i % 6 === 0) yield;
     const x0 = 3 * 256 + 22 + rnd() * 212, h = (0.3 + 0.62 * rnd()) * H * (1 - 0.35 * Math.abs((x0 - 3 * 256 - 128) / 110)), lean = (rnd() - 0.5) * 50, tone = 0.62 + 0.45 * rnd();
     const at = (t) => [x0 + lean * t * t, H - h * t];
     g.strokeStyle = `rgb(${Math.round(112 * tone)},${Math.round(98 * tone)},${Math.round(66 * tone)})`;
@@ -316,10 +336,7 @@ export function paintGrass() {
       leaf(x, y, (k % 2 ? -0.5 : 3.64) + (rnd() - 0.5) * 0.9, 13 + 7 * rnd(), 5 + 2 * rnd(), tone * (0.7 + 0.45 * t));
     }
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
+  t.needsUpdate = true;
 }
 
 function tuftGeometry(variant) {
@@ -345,7 +362,7 @@ function tuftGeometry(variant) {
 }
 
 export function makeGrass(antialias) {
-  const map = paintGrass();
+  const map = grassPicture();
   const material = new THREE.MeshLambertMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, alphaToCoverage: !!antialias });
   material.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));

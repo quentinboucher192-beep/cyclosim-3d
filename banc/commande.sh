@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-page'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FRAMES=8' 'LIST=1' 'LOG=1' 'QUALITY=low')
-CMD=('node' 'rooms-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms' 'rooms-hl' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/bench/hill.json' '1280' '672')
+ENVS=('SPAN=10')
+CMD=('node' 'mem.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-page' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium')
