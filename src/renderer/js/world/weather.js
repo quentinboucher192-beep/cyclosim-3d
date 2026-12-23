@@ -49,6 +49,7 @@ const OUTSIDE = new Set(['far', 'farm']); // (what is beyond the houses and tree
 const HOUSE = /^(w\d|r|frs|frc\d)$/;
 
 export function withCloudShadow(material, tag = '') {
+  material.userData.tag = tag; // (landshade.js looks for the stones)
   const prev = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (sh, r) => {

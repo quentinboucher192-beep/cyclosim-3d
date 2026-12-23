@@ -28,6 +28,7 @@ const VIEWS = [
 const FAR = { ahead: 0.5, late: 40, deep: 600 }; // (the far sun: ahead by a part of what it covers)
 const TREES = 420, CORNERS = 40000, MESHES = 8; // at most in one picture
 const CROWN = 9, TALL = 27; // (m) no tree is larger
+const STONES = new Set(['st', 'rk', 'street']); // (what gives a shadow without having been told: by the tag of its material)
 const CALM = 0.6; // (s) new houses and trees: once nothing more has come for so long
 
 // the axes of the maps
@@ -90,6 +91,7 @@ export class LandShade {
     this.job = null;
     this.seen = -1;
     this.since = 0; // (when the landscape last changed)
+    this.faults = 0;
     this._v = new THREE.Vector3();
     // (all in the sun)
     if (light) {
@@ -108,6 +110,7 @@ export class LandShade {
   }
 
   step(camera, all = false) {
+    if (this.faults > 3) return;
     const { terrain, time } = this.world;
     if (terrain.version !== this.seen) {
       this.seen = terrain.version;
@@ -122,9 +125,22 @@ export class LandShade {
         if (!v) return;
         this.job = this._draw(v, this._place(v, camera), terrain.version);
       }
-      do if (this.job.next().done) this.job = null;
+      do if (this._done()) this.job = null;
       while (all && this.job);
       if (!all) return;
+    }
+  }
+
+  // a little of the job (a ride never stops for a shadow)
+  _done() {
+    try {
+      return this.job.next().done;
+    } catch (e) {
+      console.warn('land shade', e);
+      for (const m of this.pool) m.visible = false;
+      this.used = 0;
+      this.faults++;
+      return true;
     }
   }
 
@@ -161,7 +177,7 @@ export class LandShade {
     const look = (from, tile) => from.traverseVisible((o) => {
       // (what is cut out of a picture would need a program more; what is small
       // is not seen in the wide view)
-      if (!o.isMesh || !o.castShadow || o.customDepthMaterial || (v.wide && (o.isInstancedMesh || (small && o.material === small.solid)))) return;
+      if (!o.isMesh || !(o.castShadow || (o.material.userData && STONES.has(o.material.userData.tag))) || o.customDepthMaterial || (v.wide && (o.isInstancedMesh || (small && o.material === small.solid)))) return;
       const g = o.geometry, B = o.isInstancedMesh ? o : g;
       if (!B.boundingSphere) {
         if (!g.attributes.position || !g.attributes.position.array) return;
@@ -269,6 +285,9 @@ export class LandShade {
     m.count = o.isInstancedMesh ? o.count : 1;
     m.matrixWorld.copy(o.matrixWorld);
     m.visible = true;
+    // (it may have a simpler shape for this)
+    m.userData.of = o;
+    o.onBeforeShadow(this.world.renderer, o, this.world.camera, this.now[0], o.geometry, material, null);
     this.used++;
   }
 
@@ -289,7 +308,12 @@ export class LandShade {
     r.setRenderTarget(old);
     r.autoClear = auto;
     U.value = t;
-    while (this.used) this.pool[--this.used].visible = false;
+    while (this.used) {
+      const m = this.pool[--this.used], o = m.userData.of;
+      m.visible = false;
+      m.userData.of = null;
+      o.onAfterShadow(r, o, this.world.camera, cam, o.geometry, m.material, null);
+    }
   }
 
   // The programs of all this, asked for with the others before the start.
@@ -312,7 +336,8 @@ export class LandShade {
   dispose() {
     this.job = null;
     if (this.light) this.light.shadow.map = null;
-    else {
+    else if (LAND.uniforms.uLandMap.value === this.maps[0].depthTexture) {
+      // (unless another ride has already begun)
       LAND.uniforms.uLandMap.value = null;
       noLand();
     }

@@ -80,8 +80,14 @@ export class OpenSky {
         this.job = this._tile(t);
       }
       const end = performance.now() + 0.7;
-      do if (this.job.next().done) this.job = null;
-      while (this.job && (all || performance.now() < end));
+      try {
+        do if (this.job.next().done) this.job = null;
+        while (this.job && (all || performance.now() < end));
+      } catch (e) {
+        // (a ride never stops for this)
+        console.warn('open sky', e);
+        this.job = null;
+      }
       if (!all) return;
     }
   }

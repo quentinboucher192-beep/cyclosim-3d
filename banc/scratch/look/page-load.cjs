@@ -55,6 +55,18 @@ srv.listen(0, async () => {
     });
     const top = (m, k) => [...m].filter(([q]) => !/^\((idle|program|root)|readPixels|nap|ride/.test(q)).sort((a, b) => b[1] - a[1]).slice(0, k).map(([q, v]) => `  ${(v / n).toFixed(3)} ms ${q}`).join('\n');
     console.log('own time per picture\n' + top(self, 60) + '\nwith what they call\n' + top(incl, 70));
+    if (process.env.ALLOC) {
+      // (what each picture throws away, by function)
+      await cdp.send('HeapProfiler.enable');
+      await cdp.send('HeapProfiler.collectGarbage');
+      await cdp.send('HeapProfiler.startSampling', { samplingInterval: 2048, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+      console.log('allocating', JSON.stringify(await page.evaluate((n) => window.ride(n), n)));
+      const { profile: q } = await cdp.send('HeapProfiler.stopSampling'), made = new Map();
+      let all = 0;
+      const walk = (x, up) => { const c = x.callFrame, f = c.url && c.url.includes('bench.js') ? fileOf(c.lineNumber + 1) : '', me = `${c.functionName || '(anon)'}${f ? ' ' + f + ':' + (c.lineNumber + 1) : ''}`, own = x.selfSize || 0; all += own; if (own) made.set(me + ' < ' + up, (made.get(me + ' < ' + up) || 0) + own); for (const y of x.children || []) walk(y, me); };
+      walk(q.head, '');
+      console.log('thrown away per picture', (all / n / 1024).toFixed(1), 'KB\n' + [...made].sort((a, b) => b[1] - a[1]).slice(0, 45).map(([k, v]) => `  ${(v / n / 1024).toFixed(2)} KB ${k}`).join('\n'));
+    }
     if (process.env.MEMORY) {
       const parts = [];
       cdp.on('HeapProfiler.addHeapSnapshotChunk', (m) => parts.push(m.chunk));

@@ -659,7 +659,7 @@ function groundMaterial({ map = null, C = 0, roads = null, cover = null, far = f
 normal = normalize(normal + (viewMatrix * vec4(reliefN${extra && map ? ' + canopyN' : ''}, 0.0)).xyz);`);
     if (!far || lite) fs = fs.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.directDiffuse *= gdSun * (1.0 - 0.12 * gdShade);
-reflectedLight.indirectDiffuse *= gdSky * (1.0 - 0.45 * gdShade);${lite ? `
+reflectedLight.indirectDiffuse *= gdSky * (1.0 - 0.38 * gdShade);${lite ? `
 #if NUM_DIR_LIGHTS > 0
 // (plants let the light through: the far side of a hummock is not black)
 reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothstep(0.0, 0.5, dot(normal, directionalLights[0].direction)));
@@ -1458,7 +1458,7 @@ export class TerrainTiles {
       }
     }
     if (!list.length) return;
-    const g = yield* boulderJob(list, { shadows: this.casts, ground: (x, z) => f.height(x, z) + (t.lift ? t.lift(x, z) : 0) });
+    const g = yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z) + (t.lift ? t.lift(x, z) : 0) });
     g.position.x -= t.cx; // (in the tile)
     g.position.z -= t.cz;
     g.visible = Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 330;
