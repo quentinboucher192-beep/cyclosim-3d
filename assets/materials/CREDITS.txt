@@ -7,8 +7,7 @@ farm_soil, mossy_rock. Resized to 1024 or 2048 px.
 The ground (assets/materials/ground), 1024 px, colour, relief and height:
 forrest_ground_01, leafy_grass, brown_mud_leaves_01, forest_leaves_03,
 forest_leaves_04, dry_mud_field_001, rocky_trail, rocks_ground_09,
-rock_face_03, aerial_rocks_02, ganges_river_pebbles (colours calmed by
-scripts/make-river-pebbles.py), asphalt_02.
+rock_face_03, aerial_rocks_02, ganges_river_pebbles, asphalt_02.
 
 The roads (assets/materials/road): grey pictures made from asphalt_02 and
 gravel_floor_02 by scripts/make-road-textures.py.

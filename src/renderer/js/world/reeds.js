@@ -120,6 +120,7 @@ export class Reeds {
 
   *_look(x, z) {
     const r = Math.ceil(FAR / CELL), ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), near = [], far = [];
+    if (this.cells.size > 900) this.cells.clear();
     for (let i = ci - r; i <= ci + r; i++) {
       for (let j = cj - r; j <= cj + r; j++) {
         const key = i * 1048576 + j, ids = this.shores.cells.get(key);
@@ -192,7 +193,6 @@ export class Reeds {
         const end = () => (this.busy = false);
         this.slices.do(this._look(x, z), 'eau').then(end, end);
       }
-      if (this.cells.size > 900) this.cells.clear();
     }
     if (!this.near.length && !this.far.length) return void (this.group.visible = false);
     this.group.visible = true;

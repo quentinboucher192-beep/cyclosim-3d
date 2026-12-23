@@ -471,7 +471,12 @@ void main() {
   // the ripples run with the current. Turning them little by little along a
   // bend would shear them to pieces: they are mixed between two of 24 fixed
   // directions instead
-  float an = atan(vFlow.y, vFlow.x) * ${(24 / (Math.PI * 2)).toFixed(5)}, a0 = floor(an), af = smoothstep(0.25, 0.75, an - a0);
+  #ifdef LITE
+  const float TURN = 0.08;
+  #else
+  const float TURN = 0.25;
+  #endif
+  float an = atan(vFlow.y, vFlow.x) * ${(24 / (Math.PI * 2)).toFixed(5)}, a0 = floor(an), af = smoothstep(0.5 - TURN, 0.5 + TURN, an - a0);
   vec2 r0 = vec2(cos(a0 * ${((Math.PI * 2) / 24).toFixed(6)}), sin(a0 * ${((Math.PI * 2) / 24).toFixed(6)}));
   vec2 r1 = vec2(cos((a0 + 1.0) * ${((Math.PI * 2) / 24).toFixed(6)}), sin((a0 + 1.0) * ${((Math.PI * 2) / 24).toFixed(6)}));
   vec2 fr = normalize(mix(r0, r1, af));
@@ -486,7 +491,10 @@ void main() {
   for (int i = 0; i < 2; i++) {
     float w = i == 0 ? 1.0 - af : af;
     vec2 r = i == 0 ? r0 : r1;
-    if (w > 0.0) g += w * (waves(p, r, 6.1, 0.8 * speed, 0.085) + waves(p, r, 2.1, 1.05 * speed, 0.11));
+    if (w > 0.0) {
+      g += w * waves(p, r, 6.1, 0.8 * speed, 0.085);
+      g += w * (px < 0.6 ? waves(p, r, 2.1, 1.05 * speed, 0.11) : vec3(0.0, 0.0, 0.0121));
+    }
   }
   float ripple = wH, amp = mix(0.55, 1.75, riffle) * mix(0.5, 1.0, smoothstep(0.0, 0.25, h));
   g.xy *= amp;
@@ -497,7 +505,7 @@ void main() {
   #endif
   // ---- the bed, through the water: pebbles, as on the bank. The eye sees them
   // higher than they are, and the waves bend them
-  vec4 bed = vec4(${MEAN}, 0.4);
+  vec4 bed = vec4(${MEAN}, 0.5);
   float sin2 = flatV * flatV, down = 1.0 / sqrt(1.7689 - sin2), hw = max(h, 0.0);
   if (hw < 2.6 && dist < 150.0) {
     const float SIZE = ${PEBBLES.size.toFixed(3)};
@@ -508,10 +516,10 @@ void main() {
   // (sand is even, with the low ridges the waves leave)
   if (sand > 0.0) {
     float ridge = sin(dot(p, ${turned(12)}) * 38.0 + 3.0 * sin(dot(p, ${turned(90)}) * 2.3)) * (1.0 - smoothstep(0.02, 0.05, px));
-    bed = mix(bed, vec4(${SANDY} * (0.86 + 0.14 * ridge + 0.5 * (bed.a - 0.4)), 0.4 + 0.05 * ridge), sand);
+    bed = mix(bed, vec4(${SANDY} * (0.86 + 0.14 * ridge + 0.5 * (bed.a - 0.5)), 0.5 + 0.05 * ridge), sand);
   }
   // (its edge goes around the stones)
-  float hs = h - 0.15 * (bed.a - 0.4) * (1.0 - smoothstep(0.1, 0.45, h));
+  float hs = h - 0.15 * (bed.a - 0.5) * (1.0 - smoothstep(0.1, 0.45, h));
   // ---- the mirror: every facet of the water within this pixel, weighted by
   // what the eye sees of it (from low down, the ones that lean toward it)
   vec2 to = V.xz / flatV;

@@ -30,7 +30,7 @@ const LAYERS = {
   SCREE: { file: 'rocks_ground_09', size: 3.125, mean: [0.2425, 0.2088, 0.1774], gain: 0.95, ref: 0.26, like: [0.6, 0.6], bump: 1.8 },
   ROCK: { file: 'rock_face_03', size: 2.5, mean: [0.2346, 0.1469, 0.0845], gain: 1, ref: 0.22, like: [0.5, 0.85], bump: 1.8 },
   CLIFF: { file: 'aerial_rocks_02', size: 50, mean: [0.1764, 0.1249, 0.054], gain: 1.05, ref: 0.22, like: [0.6, 0.7], bump: 1.3 },
-  PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2787, 0.2461, 0.2036], gain: 0.95, ref: 0.25, like: [0.3, 0.3], bump: 1.4 },
+  PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2238, 0.1965, 0.1661], gain: 0.9, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
   ASPHALT: { file: 'asphalt_02', size: 3.125, mean: [0.1129, 0.1106, 0.099], gain: 0.9, ref: 0.15, like: [0.35, 0.2], bump: 0.7 },
 };
 const NAMES = Object.keys(LAYERS);
@@ -782,12 +782,14 @@ export const GROUND_GLSL = `
     stone = clamp(stone + (n0.g - 0.5) * 2.0 * stone * (1.0 - stone), 0.0, 1.0);
     float k = (1.0 - stone) * (1.0 - raw2), cliff = 1.0 - smoothstep(0.5, 0.78, nat.y);
     wGrass *= k; wDry *= k; wSprout *= k; wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wScree *= k; wRock *= k; wAsphalt *= k;
-    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4);
-    wPebbles += stone * (1.0 - cliff) - beach;
-    ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
+    wPebbles += stone * (1.0 - cliff);
     wRock += max(stone, raw2) * cliff;
     wSoil += raw2 * (1.0 - cliff) * (1.0 - stone);
     grow *= k;
+    // (a beach of sand rather than pebbles, see sandAt in shores.js)
+    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4);
+    wPebbles -= beach;
+    ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
   }
   #endif
   {
