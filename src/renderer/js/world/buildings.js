@@ -261,11 +261,13 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       const door = front && front.door.k === k ? front.door.c : 31, garage = front && front.garage && front.garage.k === k ? front.garage.c : 31;
       const w = { look: look.k, key, bNum, door, garage, balc, blank: Math.min(15, look.blank + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: trade ? -50 : ground[k] - foot, g1: trade ? -50 : ground[j] - foot };
       // (the ground between its corners, higher or lower than from one to the other)
-      if (!trade && seen > 1 && len > 5) {
-        let sag = 0;
+      let sag = 0;
+      if (seen > 1 && len > 5) {
         for (const t of [0.25, 0.5, 0.75]) sag += (field.height(ax + (bx - ax) * t + nrm[0] * 0.2 + cx, az + (bz - az) * t + nrm[2] * 0.2 + cz, info) - ground[k] - (ground[j] - ground[k]) * t) / 3;
-        if (Math.abs(sag) < 0.6) { w.g0 += sag; w.g1 += sag; }
+        if (Math.abs(sag) > 0.6) sag = 0;
       }
+      const lies0 = ground[k] - foot + sag, lies1 = ground[j] - foot + sag;
+      if (!trade) { w.g0 = lies0; w.g1 = lies1; }
       // (what stands before it leaves its doors free, see street.js)
       if (trade) b.shopSides.push([nrm[0], nrm[2]]);
       for (const c of [door, garage]) if (c < 31) b.gaps.push([ax + ((bx - ax) * (c + 0.5)) / nb + cx, az + ((bz - az) * (c + 0.5)) / nb + cz, c === garage ? 1.6 : 0.9]);
@@ -291,7 +293,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         y0 = foot;
         if (Math.min(ground[k], ground[j]) < foot - 0.1) {
           const cur = [...wall.cur], b0 = [ax, base, az], b1 = [bx, foot, bz], u0 = [0, base - foot], u1 = [len, 0], c = 0.6 + 0.22 * brnd;
-          wall.cur = [[fh, brnd, 99, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], [w.g0, w.g1, -1, 0]];
+          wall.cur = [[fh, brnd, 0, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], [w.g0, w.g1, -1, 0]];
           tmpCol.setRGB(c, c * 0.985, c * 0.96);
           wall.tri(b0, [bx, base, bz], b1, nrm, u0, [len, base - foot], u1, tmpCol);
           wall.tri(b0, b1, [ax, foot, az], nrm, u0, u1, [0, 0], tmpCol);
@@ -303,9 +305,9 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         y0 = gMin + CORNICE;
         if (open) fronts.on(ax, az, bx, bz, nrm);
         const bare = shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, cx, cz, field, seed: (brnd + k * 0.0137) % 1 });
-        wall.cur[3] = [ground[k] - foot, ground[j] - foot, -1, 0];
+        wall.cur[3] = [lies0, lies1, -1, 0];
         for (const [a, b] of bare) wall.quad(at(a / len, base), at(b / len, base), at(b / len, y0), at(a / len, y0), nrm, [a, base - foot], [b, base - foot], [b, y0 - foot], [a, y0 - foot], wallCol);
-        wall.cur[3] = [w.g0, w.g1, peakAt, attic];
+        wall.cur[3] = [lies0, lies1, peakAt, attic]; // (the same dirt on both: no line between them)
       }
       // (all its triangles from one corner, where that corner sees the whole top)
       let fan = true;
