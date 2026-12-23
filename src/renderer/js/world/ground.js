@@ -1131,6 +1131,8 @@ export const GROUND_GLSL = `
   vec2 snowG = vec2(dFdx(snowD), dFdy(snowD)); // (which way it lies)
   snowG = vec2(snowG.x * wdy.y - snowG.y * wdx.y, snowG.y * wdx.x - snowG.x * wdy.x) * sign(det1);
 
+    // (A TEST PLACE, in this trial copy only: sand laid along demo 2, km 3.2)
+  { float on = smoothstep(1.2, 3.4, e + (n0.r - 0.5) * 2.4) * (1.0 - smoothstep(190.0, 210.0, distance(vWorldXZ, vec2(-457.0, 694.0)))); if (on > 0.0) { float k = 1.0 - on; wGrass *= k; wDry *= k; wSprout *= k; wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wScree *= k; wRock *= k; wMoss *= k; wField *= k; wStraw *= k; wSand *= k; ldCode *= k; mown *= k; wSand = on; } }
   // --- the matter ---
   #ifdef GROUND_LITE
   float soft = 1.0 - paved * 0.7, green1 = clamp(wGrass + wDry + 0.6 * wSprout, 0.0, 1.0);
