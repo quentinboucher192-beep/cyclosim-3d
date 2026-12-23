@@ -243,9 +243,7 @@ export class World {
     yield;
     this.birds = new Birds(scene, (x, z) => this.field.height(x, z));
     yield;
-    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices, slowly: true });
-    yield 0.62;
-    yield* this.water.job;
+    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices });
     yield 0.65;
     let junc = null;
     try {
@@ -417,9 +415,9 @@ export class World {
     if (sync) this.terrain.ensure(p.x, p.z);
     else {
       // the landscape is made a little in each picture: a quarter of the time of
-      // a picture at most while riding (a third when it is late), more before the start
+      // a picture at most while riding, more before the start
       this._took += (Math.min(60, span * 1000) - this._took) * 0.05;
-      this.terrain.update(p.x, p.z, this.speed > 0.5 ? Math.max(1.5, Math.min(8, this._took * 0.25)) : 12, this._took * 0.35);
+      this.terrain.update(p.x, p.z, this.speed > 0.5 ? Math.max(1.5, Math.min(8, this._took * 0.25)) : 12);
     }
     this.sky.update(this.camera, this.time);
     // clouds passing over the rider dim the sun (their shadows move on the ground)
