@@ -2,9 +2,9 @@
  {
   "id": "none",
   "at": {
-   "km": 3.0,
+   "km": 2.4,
    "span": 0.9,
-   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
   },
   "shots": {
    "x": {
@@ -13,46 +13,11 @@
   }
  },
  {
-  "id": "chaR34",
+  "id": "greR122",
   "at": {
-   "km": 3.405,
+   "km": 12.155,
    "span": 0.9,
-   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
-  },
-  "shots": {
-   "c": {
-    "cam": "chase"
-   },
-   "h": {
-    "cam": [
-     -16,
-     0,
-     15,
-     22,
-     0,
-     0
-    ],
-    "rider": false
-   },
-   "l": {
-    "cam": [
-     -3,
-     -1.2,
-     1.7,
-     10,
-     -7,
-     0.5
-    ],
-    "rider": false
-   }
-  }
- },
- {
-  "id": "chaR21",
-  "at": {
-   "km": 2.09,
-   "span": 0.9,
-   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
   },
   "shots": {
    "c": {
@@ -83,11 +48,11 @@
   }
  },
  {
-  "id": "chaJ101",
+  "id": "greJ20",
   "at": {
-   "km": 10.1,
+   "km": 1.99,
    "span": 0.9,
-   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
   },
   "shots": {
    "c": {
@@ -118,11 +83,46 @@
   }
  },
  {
-  "id": "annR24",
+  "id": "greJ93",
   "at": {
-   "km": 2.41,
+   "km": 9.3,
    "span": 0.9,
-   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx"
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "h": {
+    "cam": [
+     -16,
+     0,
+     15,
+     22,
+     0,
+     0
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "monJ24",
+  "at": {
+   "km": 2.385,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx"
   },
   "shots": {
    "c": {
@@ -153,11 +153,11 @@
   }
  },
  {
-  "id": "annR43",
+  "id": "monJ62",
   "at": {
-   "km": 4.25,
+   "km": 6.19,
    "span": 0.9,
-   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx"
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx"
   },
   "shots": {
    "c": {
