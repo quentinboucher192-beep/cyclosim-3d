@@ -700,7 +700,7 @@ export class NearTrees {
       z.uNearFade.value.set(Math.min(9, a * 0.5), Math.min(14, Math.max(1, (b - a) * 0.6)));
     };
     zone(this.set.near, Math.min(r0, r1), r1);
-    if (this.shadows) zone(this.set.nearShade, rs * 0.4, rs);
+    zone(this.set.nearShade, rs * 0.4, rs);
 
     const [fine, light] = this.meshes;
     const all = [...fine, ...light, ...this.shades];
