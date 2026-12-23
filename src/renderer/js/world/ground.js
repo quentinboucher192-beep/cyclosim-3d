@@ -27,7 +27,7 @@ const LAYERS = {
   SPROUT: { grass: 0.5, file: 'brown_mud_leaves_01', size: 1.25, mean: [0.1445, 0.1049, 0.0396], gain: 0.95, ref: 0.16, like: [0.55, 0.7], bump: 1.1 },
   LEAVES: { file: 'forest_leaves_03', size: 2.5, mean: [0.0792, 0.0523, 0.021], gain: 1.15, ref: 0.05, like: [0.15, 0.25], bump: 1.1 },
   NEEDLES: { file: 'needles', size: 1.5625, mean: [0.0996, 0.0603, 0.0321], gain: 0.95, ref: 0.05, like: [0.15, 0.25], bump: 1 },
-  MOSS: { grass: 0.15, file: 'moss', size: 1.5625, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.3 },
+  MOSS: { grass: 0.15, file: 'moss', size: 2.5, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
   SOIL: { file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
   GRAVEL: { file: 'rocky_trail', size: 2, mean: [0.307, 0.2316, 0.158], gain: 0.72, ref: 0.24, like: [0.4, 0.3], bump: 1 },
   SCREE: { file: 'rocks_ground_09', size: 3.125, mean: [0.2425, 0.2088, 0.1774], gain: 0.95, ref: 0.26, like: [0.6, 0.6], bump: 1.8 },
