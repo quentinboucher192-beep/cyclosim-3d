@@ -17,7 +17,6 @@ import { boulderJob } from './boulders.js';
 import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover } from './ground.js';
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
-import { sortWaters } from './waterways.js';
 import { parcelMap } from './parcels.js';
 import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
@@ -32,6 +31,7 @@ import { streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disp
 import { perf } from '../perf/perf.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
+import { stonesAlong } from './footing.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
 // layers of the scene: what the lakes mirror depends on the quality
@@ -60,6 +60,7 @@ export class TerrainField {
   // (a job, see slices.js)
   *_build() {
     yield* this._buildIndex();
+    if (this.geo) yield* this.geo.readyWater();
     yield* this._buildCoarse();
   }
 
@@ -256,8 +257,6 @@ export class TerrainField {
     }
     this.base = base;
     this.dist = dist;
-    if (this.geo) yield* sortWaters(this);
-    if (this.geo) yield* this.geo.readyWater();
   }
 
   _bilinear(arr, x, z) {
@@ -1248,7 +1247,7 @@ export class TerrainTiles {
             for (let c = 0; c < 3; c++) {
               const u = l / F, w = m / F, e = (i) => col[i * 3 + c];
               const g = (e(at) * (1 - u) + e(at + 1) * u) * (1 - w) + (e(at + N + 1) * (1 - u) + e(at + N + 2) * u) * w;
-              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + Math.abs(q.C[k]));
+              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + q.C[k]);
             }
             uv[v * 2] = (x0 + a * sp) / 14;
             uv[v * 2 + 1] = (z0 + b * sp) / 14;
@@ -1260,7 +1259,6 @@ export class TerrainTiles {
         }
         for (let m = 0; m < F; m++) {
           for (let l = 0; l < F; l++) {
-            if (q.gone && q.gone[m * F + l]) continue; // (well under the water, see shores.js)
             const p = base + m * (F + 1) + l;
             idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
             idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
@@ -1296,7 +1294,7 @@ export class TerrainTiles {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setAttribute('aBed', new THREE.BufferAttribute(bed, 2));
-    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, o), 1));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     shapeOnceSent(g);
     const mesh = new THREE.Mesh(g, this.material);
     mesh.receiveShadow = this.shadows;
@@ -1305,7 +1303,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
@@ -1551,6 +1549,12 @@ export class TerrainTiles {
         }
       }
     }
+    // (a few at the foot of the houses: footing.js)
+    const more = mulberry32((t.i * 19349663) ^ (t.j * 73856093) ^ 0x2b7);
+    for (const b of (geo && geo.buildingsIn(t.i, t.j)) || []) if (b.feet && f.routeDistance(b.cx, b.cz) < 40) for (const [x, z, s] of stonesAlong(b, more)) if (x > t.x0 && z > t.z0 && x < t.x0 + S && z < t.z0 + S) {
+      const y = f.height(x, z, info) + (t.lift ? t.lift(x, z) : 0);
+      if (info.d > near + 0.3) list.push({ x, y, z, s, seed: (more() * 1e9) | 0 });
+    }
     const lots = [];
     if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift }));
     // (those that have fallen from the rock beside the road: sharp)
@@ -1592,7 +1596,8 @@ export class TerrainTiles {
       for (let q = 0; q < list.length; q++) {
         if (q % 8 === 0) yield;
         const b = list[q];
-        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2]);
+        if (built(b) && !b.out) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2, b]);
+        if (b.steps) t.houses.push([b.steps, 0.8]);
       }
     } catch (e) {
       console.warn('buildings', e);
@@ -1603,6 +1608,8 @@ export class TerrainTiles {
   *_street(t) {
     // (without a photo: not planned yet)
     if (!t.yards && !t.photo && t.dRoad < 45 && this.bmats) t.yards = yield* streetPlan(this.field, t, this.size);
+    // (no garden here: what lies along the houses all the same)
+    if (!t.yards && t.dRoad < 45 && t.houses && t.houses.length) t.yards = { fronts: [], sides: [] };
     if (!t.yards) return;
     const { solid, cut, marks } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
@@ -1634,7 +1641,7 @@ export class TerrainTiles {
         for (let m = 0; m < sp; m++) {
           for (let l = 0; l < sp; l++) {
             const k = (Math.round(((m + 0.5) / sp) * q.F) + 1) * (q.F + 3) + Math.round(((l + 0.5) / sp) * q.F) + 1;
-            if (q.B[k] + Math.abs(q.C[k]) > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
+            if (q.B[k] + q.C[k] > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
           }
         }
       }
@@ -1761,7 +1768,7 @@ export class TerrainTiles {
     if (!c || !c.d || (to.fed || (to.fed = new Set())).has(key)) return;
     to.fed.add(key);
     let n = 0;
-    for (const [pts, high] of from.houses || []) {
+    for (const [pts, high, b0] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
         a = Math.min(a, pts[q]);
@@ -1771,8 +1778,8 @@ export class TerrainTiles {
       }
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
-      c.house(pts, high, !this.casts);
-      footShade(c, pts);
+      c.house(pts, high, !this.casts, b0);
+      footShade(c, pts, high);
       n++;
       yield;
     }
