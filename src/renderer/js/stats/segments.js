@@ -11,7 +11,6 @@ const DEG = Math.PI / 180;
 export const SEGMENT_MIN = 100; // m
 const TOL = 35; // m, how far from the road the track may be (GPS error)
 const GATE = 40; // m, how far from its ends the ride may go by
-const SHORT = 8; // m, what may be missing along the road at its ends (GPS error)
 
 // ---------------------------------------------------------------- segment --
 
@@ -141,40 +140,6 @@ export function findPasses(line, S) {
     const px = x[k], py = y[k], out = [];
     const along = (i) => (X[i] - px) * dir[0] + (Y[i] - py) * dir[1];
     const far = (i) => (ok[i] ? Math.hypot(X[i] - px, Y[i] - py) : Infinity);
-    // Is a part of the road missing at this end? The ride begins after the start
-    // of the segment, stops or turns back before its end: that is no passage.
-    // i: a sample close to the line; the ride is followed from there (waiting
-    // included), back towards the start or on towards the end.
-    const missing = (i) => (entering ? along(i) : -along(i)), way = entering ? -1 : 1;
-    let asked = NaN, answer = false;
-    const short = (i) => {
-      if (D[i] === asked) return answer; // it has not moved since
-      asked = D[i];
-      answer = false;
-      let j = i, best = i, ends = false;
-      while (!ends && Math.abs(D[j] - D[i]) < GATE + 20) {
-        if (missing(j) < missing(best)) best = j;
-        if (missing(best) <= SHORT) return false; // it goes by the line
-        if (cut(entering ? j : j + 1)) ends = true;
-        else j += way;
-      }
-      const miss = missing(best);
-      if (ends) {
-        // (the positions are lost but the ride goes on: that part was ridden)
-        let k = j + way;
-        while (k > 0 && k < n - 1 && !ok[k]) k += way;
-        if (k >= 0 && k < n && miss <= Math.abs(D[k] - D[j]) + SHORT) return false;
-        best = j;
-      } else {
-        let a = best, b = best;
-        while (!cut(a) && D[best] - D[a] < 5) a--;
-        while (!cut(b + 1) && D[b] - D[best] < 5) b++;
-        const back = (X[best] - X[a]) * (X[b] - X[best]) + (Y[best] - Y[a]) * (Y[b] - Y[best]) < 0;
-        if (!back) return false; // it goes on by a road beside (a bend seen by a GPS)
-      }
-      // (up to a second and a half is not seen between two samples)
-      return (answer = miss > (entering ? 1.3 : 1.5) * V(best) + SHORT);
-    };
     let before = Infinity, d = far(0), after;
     for (let i = 0; i < n; i++, before = d, d = after) {
       after = i + 1 < n ? far(i + 1) : Infinity;
@@ -207,7 +172,6 @@ export function findPasses(line, S) {
         while (q > 0 && !cut(q) && near - D[q] < 25) q--;
         if (near - D[q] < 5 || along(i) - along(q) < 0.4 * (near - D[q])) continue;
       }
-      if (short(i)) continue;
       let bD = D[bk] + (bk + 1 < n ? f * (D[bk + 1] - D[bk]) : 0);
       // a lap, a way back or the ride itself that begins or stops here,
       // between two samples: up to one second is missing
