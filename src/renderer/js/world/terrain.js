@@ -18,7 +18,7 @@ import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUn
 import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
-import { RockCuts, rockSample } from './cliffs.js';
+import { RockCuts, rockSample, rockSight } from './cliffs.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
@@ -978,7 +978,7 @@ export class TerrainTiles {
       } else {
         const vis = d < 420;
         if (t.grass && t.grass[0].visible !== vis) for (const im of t.grass) im.visible = vis;
-        if (t.stones) t.stones.visible = d < 330;
+        if (t.stones) t.stones.visible = d < 210 + 120 * this.stones;
         if (t.rock) t.rock.userData.near(x, z, d);
       }
     }
@@ -1281,7 +1281,7 @@ export class TerrainTiles {
       yield 'falaises';
       try {
         if (tile.cover) yield* f.cuts.foots(tile, S, this.shadows);
-        const rock = yield* f.cuts.faces(tile, { shadows: this.shadows, tone: (x, z, y) => terrainColor(f, x, z, y, 1, 99, tmpC), at: this._pos, reach: 9 * (this.bumpCuts || 4) });
+        const rock = yield* f.cuts.faces(tile, { shadows: this.shadows, tone: (x, z, y) => terrainColor(f, x, z, y, 1, 99, tmpC), at: this._pos, ...rockSight(this.bumpCuts) });
         if (rock) {
           for (const m of rock.children) m.layers.enable(LAYER_GROUND);
           group.add(rock);
@@ -1497,7 +1497,7 @@ export class TerrainTiles {
       l.position.z -= t.cz;
       g.add(l);
     }
-    g.visible = Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 330;
+    g.visible = Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 210 + 120 * this.stones;
     t.group.add(g);
     t.stones = g;
   }

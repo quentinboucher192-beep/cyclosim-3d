@@ -26,8 +26,8 @@ const mix = (a, b, t) => a + (b - a) * t;
 // tone: how much light the rock sends back (albedo); hue: how much of the
 // colours of the scan is kept.
 const KINDS = {
-  lime: { tone: 0.275, hue: 0.5 },
-  gran: { tone: 0.215, hue: 0.2 },
+  lime: { tone: 0.275, hue: 0.5, grain: [2.5, 0.42] },
+  gran: { tone: 0.215, hue: 0.2, grain: [2.5, 0.5] },
   schi: { tone: 0.165, hue: 0.4 },
   wall: { tone: 0.2, hue: 0.6, grain: [1.25, 0.35] }, // (built of stones)
 };
@@ -149,14 +149,23 @@ export class RockCuts {
     const a = Math.max(0, i - 2), b = Math.min(r.n - 1, i + 2), turn = (r.tx[a] * r.tz[b] - r.tz[a] * r.tx[b]) / (Math.max(1, b - a) * r.ds);
     const walk = walkLevels(r), roads = geo && geo.roads && geo.roads.length ? roadsNear(geo.roads, r.x[i] - 24, r.z[i] - 24, r.x[i] + 24, r.z[i] + 24) : [];
     for (let e = 0; e < 2; e++) {
-      const S = this.sides[e], rise = [];
-      let K = this.knolls ? Math.max(0, (e ? 1.3 : -1.3) * this._n(i, 0, 260, 3) + 0.35 * this._n(i, e, 61, 4) - 0.16) : 0;
-      S.K[i] = K = 10.5 * Math.tanh(1.25 * K);
+      let rise = 0;
       for (const d of [6.5, 8, 10]) {
         const [x, z] = this._at(i, e, d);
-        rise.push(f.height(x, z, null, true) - y);
+        rise += (f.height(x, z, null, true) - y) / 3;
       }
-      S.rise[i] = (rise[0] + rise[1] + rise[2]) / 3 + K;
+      this.sides[e].rise[i] = rise;
+    }
+    if (this.knolls) {
+      // (none in front of a side that is high by itself)
+      const high = this.sides.map((S) => smoothstep(1, 3.5, S.rise[i]));
+      for (let e = 0; e < 2; e++) {
+        const K = Math.max(0, (e ? 1.3 : -1.3) * this._n(i, 0, 260, 3) + 0.35 * this._n(i, e, 61, 4) - 0.16);
+        this.sides[e].rise[i] += this.sides[e].K[i] = 10.5 * Math.tanh(1.25 * K) * (1 - high[1 - e]);
+      }
+    }
+    for (let e = 0; e < 2; e++) {
+      const S = this.sides[e];
       // is there room?
       let ok = i > 12 && i < r.n - 13 && !(r.onRing && r.onRing[i]) && (e ? turn : -turn) < 1 / 19;
       if (ok && walk && (e ? walk.right : walk.left)[i] >= 0.3) ok = false;
@@ -505,6 +514,7 @@ export class RockCuts {
       return (!q || q.d > 17) && !(roads.length && roadGap(roads, x, z) < 6) && !(geo && geo.waterAt(x, z) > 0);
     };
     for (let b = 0; b < n; b++) {
+      yield;
       for (let a = 0; a < n; a++) {
         const x = t.x0 + (a + rnd()) * CELL, z = t.z0 + (b + rnd()) * CELL, luck = rnd(), long = 3 + rnd() * 6, tall = 1.4 + 2.6 * rnd() * rnd(), drift = (rnd() - 0.5) * 0.14, h1 = rnd(), h2 = rnd(), h3 = rnd();
         if (out.length >= 9) return out;
@@ -559,7 +569,7 @@ export class RockCuts {
   }
 
   // The rock of a tile: one mesh, or null. (A job, see slices.js.)
-  *faces(t, { shadows = false, S: size = 250, tone = null, bare = null, at = null, reach = 36 } = {}) {
+  *faces(t, { shadows = false, S: size = 250, tone = null, bare = null, at = null, reach = 36, sight = 520 } = {}) {
     if (t.dRoad > 170) return null;
     const r = this.route, parts = [];
     for (let e = 0; e < 2 && t.dRoad < 40; e++) {
@@ -598,9 +608,8 @@ export class RockCuts {
       const mesh = yield* this._mesh(t, size, some, { shadows, tone: ground, kind: wall ? 'wall' : this.kind, at, reach });
       if (mesh) group.add(mesh);
     }
-    // (far away, the ground behind it looks the same)
     group.userData.near = (x, z, d) => {
-      group.visible = d < 520;
+      group.visible = d < sight;
       if (group.visible) for (const m of group.children) m.userData.near(x, z);
     };
     return group.children.length ? group : null;
@@ -635,7 +644,7 @@ export class RockCuts {
     // What is drawn now: all its forms near the rider, only the large ones
     // further (put together again as one goes along); then the large ones of
     // the whole tile, for its shadow.
-    const Id = n > 65535 ? Uint32Array : Uint16Array, fine = Id.from(out.idx[0].subarray(0, out.end[0])), far = out.end[1];
+    const Id = n > 65535 ? Uint32Array : Uint16Array, fine = new Id(out.idx[0].subarray(0, out.end[0])), far = out.end[1];
     let room = 0;
     for (const p of pieces) room += Math.max(p.f1 - p.f0, p.x1 - p.x0);
     const idx = new Id(room + far), index = new THREE.BufferAttribute(idx, 1);
@@ -1027,12 +1036,12 @@ const FRAG_BODY = () => `
   q = scree > 0.5 ? vRkUv : q / uRkGrain.x;
   // (where it is stretched, its blurred version)
   float lean = max(c.x, c.y) / max(c.z, 1e-6);
-  vec4 pic = texture(uRkPic, vRkUv, scree > 0.5 ? 0.0 : -0.4 + 3.2 * smoothstep(1.3, 3.5, lean)), z1 = texture2D(uNz, scree > 0.5 ? vRkP.xz * 0.16 : at * vec2(0.19, 0.031) + 0.3), z2 = texture2D(uNz, vRkP.xz * 0.031 + vRkP.y * 0.043);
+  vec4 pic = texture(uRkPic, vRkUv, scree > 0.5 ? 0.0 : -0.4 + 3.2 * smoothstep(1.3, 3.5, lean)), z1 = texture2D(uNz, scree > 0.5 ? vRkP.xz * 0.27 : at * vec2(0.19, 0.031) + 0.3), z2 = texture2D(uNz, vRkP.xz * 0.031 + vRkP.y * 0.043);
   vec2 a = (pic.xy * 2.0 - 1.00392) * (1.0 - scree);
   rkN = normalize(T * a.x + U * a.y + O * sqrt(max(1.0 - dot(a, a), 0.04)));
   // grass: on the ledges, over the edge, and around what has fallen
   float up = rkN.y + (z1.b - 0.5) * 0.35;
-  float lawn = step(0.5, scree > 0.5 ? vRkA.z * 1.2 + (z1.b - 0.5) * 0.9 + (z1.a - 0.5) * 0.3 - 0.02 : up * 0.5 + vRkA.z * 0.8 + (z1.a - 0.5) * 0.3 - 0.12);
+  float lawn = step(0.5, scree > 0.5 ? vRkA.z * 1.2 + (z1.b - 0.5) * 0.9 + (z1.a - 0.5) * 0.3 - 0.12 : up * 0.5 + vRkA.z * 0.8 + (z1.a - 0.5) * 0.3 - 0.12);
   if (vRkC.a > 0.3) lawn = 0.0; // (snow instead)
   float bare = (1.0 - lawn) * (1.0 - scree);
   if (scree < 0.5 && lawn > 0.5) { q = vRkP.xz / 1.5625; rkN = normalize(mix(rkN, O, 0.7)); }
@@ -1052,16 +1061,18 @@ const FRAG_BODY = () => `
   }
   // water has run down it, iron has rusted; paler and darker stretches
   // (less on a wall)
-  float worn = (1.0 - scree) * smoothstep(0.1, 0.6, uRkGrain.y);
+  float worn = (1.0 - scree) * step(2.0, uRkGrain.x) * 0.9 + (1.0 - scree) * 0.1;
   float hue = clamp(pic.a + (z2.r - 0.5) * 0.5, 0.0, 1.0), run = smoothstep(0.48, 0.7, z1.r) * worn, rust = smoothstep(0.56, 0.76, z1.g + (grain - 1.0) * 0.08) * worn;
   light *= (0.74 + 0.52 * z2.g) * (1.0 - 0.42 * run);
   vec3 col = mix(uRkCold, uRkWarm, hue) * mix(vec3(1.0), vec3(1.2, 0.9, 0.62), 0.5 * rust) * light;
+  // lichen, in pale crusts
+  col = mix(col, vec3(0.3, 0.305, 0.2) * (0.35 + 0.65 * grain), 0.55 * bare * smoothstep(0.55, 0.64, z2.a + (g.a - 0.5) * 0.22));
   // (between the fallen stones: earth, more or less)
   float low = (z2.b - 0.5) * 0.9 + 0.12;
   col = mix(col, vec3(0.095, 0.078, 0.055) * (0.5 + 0.5 * grain), scree * (1.0 - lawn) * (1.0 - smoothstep(0.2 + low, 0.36 + low, g.a)));
   // moss on what looks up
   col = mix(col, vec3(0.07, 0.078, 0.028) * (0.4 + 0.6 * grain), 0.6 * smoothstep(0.52, 0.8, up) * smoothstep(0.5, 0.66, z2.b) * bare);
-  col = mix(col, vRkC.rgb * vRkC.rgb * (0.4 + 0.6 * grain), lawn);
+  col = mix(col, vRkC.rgb * vRkC.rgb * (0.34 + 0.5 * grain) * (0.72 + 0.4 * z2.r), lawn);
   // snow stays on what is flat enough
   // (the stones stick out of it; it is old)
   float snow = min(1.0, 1.4 * vRkC.a) * smoothstep(0.36, 0.5, z2.g + (z1.b - 0.5) * 0.5 + (vRkC.a - 0.7) * 0.5) * smoothstep(0.66, 0.82, rkN.y - scree * (0.12 + 0.7 * (g.a - 0.45)) + (g.a - 0.5) * 0.25 * bare + (z1.b - 0.5) * 0.45);
@@ -1101,6 +1112,10 @@ export function rockMaterial(kind) {
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }
+
+// How far all its forms are drawn (m), and how far the rock itself (further,
+// the ground behind it looks the same); fine: as the ground, 4 parts, 5 or 8.
+export const rockSight = (fine) => (fine > 5 ? { reach: 72, sight: 620 } : fine > 4 ? { reach: 34, sight: 480 } : { reach: 24, sight: 380 });
 
 // A piece of it for the warm-up.
 export function rockSample(kind = 'lime') {
