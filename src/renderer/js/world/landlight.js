@@ -53,7 +53,7 @@ const SUN = `vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.
 // not pass under the walls, nor where two of them meet.
 const PLANTS = { tm0: [4.5, 0.4], tm1: [4.5, 0.4], tp: [4.5, 0.4], blade: [0.05, 0], g: [0.05, 0] };
 const NONE = new Set(['far', 'farm']);
-const BIAS = { st: [0.12, 0.4], post: [0.05, 0], frs: [0.15, 0.1], rk: [0.03, 0.8] }, GROUND = new Set(['', 'near', 'tile', 'road-a', 'road-b', 'pave']);
+const BIAS = { st: [0.12, 0.4], post: [0.05, 0], frs: [0.15, 0.1] }, GROUND = new Set(['', 'near', 'tile', 'road-a', 'road-b', 'pave']);
 export const landWay = (tag) => {
   if (!LAND.on || NONE.has(tag)) return null;
   const p = PLANTS[tag], [near, more] = p ? [p[0], 0] : GROUND.has(tag) ? [0, 0] : BIAS[tag] || [0.03, 0.1];
@@ -76,11 +76,11 @@ export const landFragHead = (w) => (w.point ? '' : HEAD + 'varying vec3 vLand;\n
 }
 `);
 
-// The rider, at each of its points (see fuse.js): vLit; and how much of the sky's
+// The rider, at each of its points (see rider.js): vLit; and how much of the sky's
 // light he has where he is (see opensky.js).
 export const RIDER_SKY = u(new THREE.Vector3(1, 1, 1));
 export const riderU = () => ({ uRiderSky: RIDER_SKY, ...(LAND.on ? LAND.uniforms : null) });
 export const riderV = () => (LAND.on ? HEAD + 'uniform mat4 uLandM;\nvarying float vLit;\n' + READ('0.0') : '');
 export const riderAt = (at) => (LAND.on ? `vLit = landLit((uLandM * vec4(${at}, 1.0)).xyz, vec2(0.0), 0.0);` : '');
 export const riderF = () => 'uniform vec3 uRiderSky;\n' + (LAND.on ? 'varying float vLit;\n' : '');
-export const RIDER_END = '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= uRiderSky;\n  reflectedLight.indirectSpecular *= uRiderSky;';
+export const RIDER_IN = 'reflectedLight.indirectDiffuse *= uRiderSky;\nreflectedLight.indirectSpecular *= uRiderSky;\n';

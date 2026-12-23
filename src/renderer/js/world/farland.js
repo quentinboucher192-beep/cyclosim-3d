@@ -585,8 +585,7 @@ function guessRow(X, z, C, cx, cz, field, ny, H, sun, wd, fm, r, g, b, k, gr, L,
       w = Math.max(w, hedge * 0.85 * clamp01(f * 3));
     }
     // rock: where it is steep; screes under it, up there
-    // (a wood holds on to steeper ground)
-    q = clamp01((0.785 + 0.05 * alp - 0.12 * w - y + (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.14) * 8);
+    q = clamp01((0.785 + 0.05 * alp - y + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.1) * 8);
     if (q > 0) w *= 1 - q;
     const scree = clamp01((0.9 - y + (n1 - 0.5) * 0.2) * 7) * alp * (1 - q);
     if (scree > 0) {
