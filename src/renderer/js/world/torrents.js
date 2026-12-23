@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mulberry32, Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { waterBox, crossings, riverWidth, NARROW } from './waterways.js';
-import { fineBanks } from './shores.js';
+import { fineBanks, calm, mainBridges } from './shores.js';
 import { atOnce } from './slices.js';
 
 const GRID = 5; // squares of the ground (m)
@@ -22,6 +22,13 @@ const smooth = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 const mix = (a, b, t) => a + (b - a) * t;
+
+// The verge of the route is a strip as even as its asphalt, SHELF metres wide
+// (see shoulder() in terrain.js). The ground goes on under its edge, and that
+// much further (m), here more, there less, before it falls to the water: its
+// top is not a line drawn with a ruler.
+export const SHELF = 4.25;
+export const wander = (x, z) => clamp(0.4 + 0.95 * nz.noise(x / 4.3 + 17, z / 4.3) + 0.55 * nz.noise(x / 1.9, z / 1.9 - 23), 0, 1.3);
 
 // Mean over a sliding window of 2 r + 1 values, three times over (nearly a
 // Gaussian).
@@ -575,16 +582,20 @@ export class Torrents {
 
   _roadsNear(x0, z0, x1, z1) {
     const out = roadsNear(this.roads, x0, z0, x1, z1);
-    if (this.field.routeDistance((x0 + x1) / 2, (z0 + z1) / 2) < 60) out.route = true;
+    if (this.field.routeDistance((x0 + x1) / 2, (z0 + z1) / 2) < 60) {
+      out.route = true;
+      out.bridges = mainBridges(this.field, x0, z0, x1, z1);
+    }
     return out;
   }
 
-  // How far the edge of the nearest road is.
-  _road(near, x, z) {
+  // How far the edge of the nearest road is (bank: that of the ground which
+  // bears its verge).
+  _road(near, x, z, bank = false) {
     let d = roadGap(near, x, z);
     if (near.route) {
       const r = this.field.roadQuery(x, z, 12);
-      if (r) d = Math.min(d, r.d - ROAD_HALF - 1.4);
+      if (r) d = Math.min(d, bank ? mix(r.d - ROAD_HALF - 1.4, 0.6 + 1.5 * (r.d - ROAD_HALF - SHELF - wander(x, z)), calm(near.bridges, x, z)) : r.d - ROAD_HALF - 1.4);
     }
     return d;
   }
@@ -621,7 +632,8 @@ export class Torrents {
     }
     if (!any) return false;
     if (roads.length || roads.route) {
-      const k = smooth(0.6, 3.4, this._road(roads, x, z));
+      // (the water keeps its bed)
+      const k = smooth(0.6, 3.4, this._road(roads, x, z, bed < 0.9));
       if (k === 0) return false;
       h = G + (h - G) * k;
       bed *= k;
@@ -643,6 +655,7 @@ export class Torrents {
   heights(x0, z0, x1, z1) {
     const list = this._sorted(this._around(x0, z0, x1, z1)), roads = this._roadsNear(x0, z0, x1, z1), out = [0, 0, 0];
     roads.route = true;
+    roads.bridges ||= mainBridges(this.field, x0, z0, x1, z1);
     return (x, z) => {
       const G = this._ground(x, z);
       return list.length && this._dig(list, roads, x, z, G, out) ? out[0] : G;

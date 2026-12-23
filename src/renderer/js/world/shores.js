@@ -7,7 +7,7 @@ import { Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { bankTop } from './sideroads.js';
 import { waterBox, crossings, insideOf, riverWidth, riverShape, riverY, lakeLevel, NARROW } from './waterways.js';
-import { roadsNear, roadGap, split } from './torrents.js';
+import { roadsNear, roadGap, split, wander, SHELF } from './torrents.js';
 import { bridgesOf, roadBeside, sideGap, deckAt } from './bridges.js';
 
 const CELL = 32; // where to look for the sides of the outlines (m)
@@ -186,6 +186,9 @@ export function sandAt(w, x, z) {
   return smooth(0.08, 0.3, nz.noise(x / 87 - 11, z / 87 + 3) + 0.25 * nz.noise(x / 19, z / 19 + 40));
 }
 
+// (more here, less there)
+const beach = (x, z) => nz.noise(x / 53 + 3.1, z / 53 - 8.7) + 0.35 * nz.noise(x / 17 - 5.3, z / 17);
+
 // The ground d metres from the edge, where it is naturally G high and the
 // water y. out: its height, how much it is a bed of stones (from 0.76 on they
 // are wet), how much a raw bank of earth (0..1; less than nothing: how much of
@@ -193,15 +196,17 @@ export function sandAt(w, x, z) {
 export function bankAt(out, d, G, y, x, z, w) {
   const rough = 0.05 * nz.noise(x * 0.8, z * 0.8) + 0.03 * nz.noise(x * 2.3, z * 2.3);
   if (d > 0) {
-    out[0] = Math.min(G, y - depthAt(d, w, x, z) - 0.02 + rough * smooth(0.3, 2, d));
+    out[0] = Math.min(G, y - depthAt(d, w, x, z) - 0.07 + 0.05 * smooth(0.5, 3, d) + rough * smooth(0.3, 2, d));
     out[1] = 1;
     out[2] = -sandAt(w, x, z);
     return;
   }
-  const e = -d, n = nz.noise(x / 53 + 3.1, z / 53 - 8.7) + 0.35 * nz.noise(x / 17 - 5.3, z / 17);
+  const e = -d, n = beach(x, z);
   // (here a beach, there a bank that drops into the water)
   const sand = sandAt(w, x, z), wide = Math.max(sand, smooth(-0.12, 0.5, n)), bar = w.kind === 'l' ? 0.3 + (2.7 + 2 * sand) * wide : 0.45 + 4.6 * wide;
-  const line = y + 0.02 + 0.1 * Math.min(e, bar) + (1.15 - 0.6 * wide) * Math.max(0, e - bar);
+  // (a little under the water at its edge: the water thins out before the ground
+  // cuts it)
+  const line = y - 0.03 + 0.1 * Math.min(e, bar) + (1.15 - 0.6 * wide) * Math.max(0, e - bar);
   const stones = 1 - smooth(bar * 0.75, bar + 0.55, e);
   if (G > line) {
     const cut = smooth(0, 0.3, G - line);
@@ -252,9 +257,37 @@ function houseGap(houses, x, z) {
   return d;
 }
 
+// Where the ground of the route ends beside the water, g metres lower: it keeps
+// its height up to out[0] metres from its edge, then falls, and meets the water
+// at out[1]. Sooner beside a bridge, to leave the water its way: calm() is 0
+// there, and 1 a little further.
+export function calm(bridges, x, z) {
+  let k = 1;
+  for (const { box } of bridges) k = Math.min(k, smooth(3, 14, Math.hypot(Math.max(box[0] - x, x - box[2], 0), Math.max(box[1] - z, z - box[3], 0))));
+  return k;
+}
+export const mainBridges = (field, x0, z0, x1, z1, M = 34) => bridgesOf(field).filter((q) => q.main && q.box[2] > x0 - M && q.box[0] < x1 + M && q.box[3] > z0 - M && q.box[1] < z1 + M);
+function footOf(out, bridges, x, z, g) {
+  const k = calm(bridges, x, z);
+  out[0] = 1.8 + k * (SHELF - 1.8 + wander(x, z));
+  out[1] = out[0] + clamp(1.3 + 0.1 * g, 1.4, 2);
+  return out;
+}
+
+// How deep the water may be there, inside a rectangle: its edge is on that
+// slope, not where the map draws it.
+export function routeFoot(field, x0, z0, x1, z1) {
+  const bridges = mainBridges(field, x0, z0, x1, z1), foot = [0, 0];
+  return (x, z, w) => {
+    const r = bridges.length ? roadBeside(field, x, z, 16) : field.roadQuery(x, z, 16), y = r && (w.kind === 'l' ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null);
+    return !r || y == null ? 99 : 0.25 * (r.d - ROAD_HALF - footOf(foot, bridges, x, z, r.y - 0.3 - y)[1]);
+  };
+}
+
 // The banks inside a rectangle: at(out, d, n, G, x, z) gives the ground (see
 // bankAt) d metres from the edge of the water number n, where it is G high;
-// false: nothing changes. free(x, z): its height without the embankment of
+// false: nothing changes; out[4]: how far the edge of the water is, the
+// ground of the route counted. free(x, z): its height without the embankment of
 // the route, beside a bridge (null: none there).
 function banks(field, x0, z0, x1, z1) {
   const S = shoresOf(field.geo), roads = roadsNear(field.geo.roads || [], x0, z0, x1, z1), M = 34;
@@ -269,6 +302,7 @@ function banks(field, x0, z0, x1, z1) {
     const ry = b.y - 0.3 + 0.2 * smooth(ROAD_HALF + 0.6, ROAD_HALF + 3.5, b.d);
     return Math.min(bankTop(b), ry + (h - ry) * smooth(ROAD_HALF + 0.9, ROAD_HALF + 26, b.d));
   };
+  const foot = [0, 0];
   const at = (out, d, n, G, x, z) => {
     const w = S.list[n - 1], lake = w.kind === 'l', y = lake ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null;
     if (y == null) return false;
@@ -286,15 +320,28 @@ function banks(field, x0, z0, x1, z1) {
     // the roads keep their ground, up to the end of their bridge if they have one
     let gap = roads.length ? roadGap(roads, x, z) : 99;
     if (gap < 3.4 && d > 1.2 && near.some((q) => sideGap(q, x, z) < q.half + 4)) gap = 99;
-    if (route) {
-      const r = bridges.length ? roadBeside(field, x, z, 12) : field.roadQuery(x, z, 12);
-      if (r) gap = Math.min(gap, r.d - ROAD_HALF - 1.4);
-    }
     if (gap < 3.4) {
       const k = smooth(0.6, 3.4, gap);
       out[0] = G + (out[0] - G) * k;
       out[1] *= k;
       out[2] *= k;
+    }
+    // that of the route bears its verge, then falls into the water
+    out[4] = d;
+    if (route) {
+      const r = bridges.length ? roadBeside(field, x, z, 14) : field.roadQuery(x, z, 14), e = r ? r.d - ROAD_HALF : 99;
+      if (e < 10.4) {
+        const top = Math.max(G, y + 0.15), [e0, e1] = footOf(foot, bridges, x, z, r.y - 0.3 - y);
+        out[4] = Math.min(d, e - e1);
+        const face = e < e1 ? y + (top - y) * Math.min(1, (e1 - e) / (e1 - e0)) : y - 0.08 - 0.35 * (e - e1), more = face - out[0];
+        if (more > 0) {
+          // (stones where it meets the water, its own ground above)
+          const k = smooth(0, 0.3, more), b = (1 - smooth(0.1, 0.6, face - y)) * smooth(2, 3.8, e) * (face > y + 0.12 ? 0.72 : 1);
+          out[0] = face;
+          out[1] += (b - out[1]) * k;
+          out[2] += (-sandAt(w, x, z) * b - out[2]) * k;
+        }
+      }
     }
     // (no beach high above the water, on the ground of a road or a house)
     if (out[0] > y + 0.6) {
@@ -334,7 +381,7 @@ export function* digBanks(field, hs, gx, gz, W, sp) {
       raw[i] = hs[i];
       if (who[i] && at(out, D[i], who[i], hs[i], x, z)) {
         hs[i] = out[0];
-        under[i] = D[i] > 1.2 && out[0] < out[3] - 0.05 ? 1 : 0;
+        under[i] = D[i] > 0 && out[4] < Math.min(3.5, D[i]) ? 2 : D[i] > 1.2 && out[0] < out[3] - 0.05 ? 1 : 0; // (2: at the foot of the route)
       }
       low[i] = hs[i] - was;
     }
@@ -358,20 +405,31 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
   const S = shoresOf(field.geo), skip = beds ? beds.skip : new Uint8Array(N * N), squares = beds ? beds.squares : [], stream = beds ? beds.skip.slice() : null;
   // into how many a square is cut (0: it is not): the same answer from the
   // tile next to this one
-  const cut = (a, b) => {
+  // (near the route its exact distance: the quick one is that of a grid of 60 m
+  // or more, and says 35 m for 15 on a long route)
+  const away = (x, z) => {
+    const r = field.routeDistance(x, z), q = r < 45 + 1.6 * field.cs ? field.roadQuery(x, z, 45) : null;
+    return q ? q.d : Math.max(r, 45);
+  };
+  const known = new Int8Array((N + 2) * (N + 2)).fill(-1);
+  const cutOf = (a, b) => {
     const o = (b + 1) * W + a + 1;
     if (!who[o] && !who[o + 1] && !who[o + W] && !who[o + W + 1]) return 0;
     const m = (edge[o] + edge[o + 1] + edge[o + W] + edge[o + W + 1]) / 4;
-    if (m < -9 || m > 4.6) return 0;
-    const r = field.routeDistance(x0 + (a + 0.5) * sp, z0 + (b + 0.5) * sp);
+    if (m < -9 || (m > 4.6 && under[o] !== 2 && under[o + 1] !== 2 && under[o + W] !== 2 && under[o + W + 1] !== 2)) return 0;
+    const r = away(x0 + (a + 0.5) * sp, z0 + (b + 0.5) * sp);
     return r < 42 ? 4 : r < 240 ? 2 : 0;
+  };
+  const cut = (a, b) => {
+    const i = (b + 1) * (N + 2) + a + 1;
+    return known[i] < 0 ? (known[i] = cutOf(a, b)) : known[i];
   };
   const sunk = (a, b) => {
     const o = (b + 1) * W + a + 1;
-    return under[o] && under[o + 1] && under[o + W] && under[o + W + 1] && edge[o] + edge[o + 1] + edge[o + W] + edge[o + W + 1] > 18.4;
+    return under[o] === 1 && under[o + 1] === 1 && under[o + W] === 1 && under[o + W + 1] === 1 && edge[o] + edge[o + 1] + edge[o + W] + edge[o + W + 1] > 18.4;
   };
   let tools = null, left = 0;
-  const out = [0, 0, 0], D = new Float32Array(49), who1 = new Int16Array(49), deep = new Uint8Array(49);
+  const out = [0, 0, 0], D = new Float32Array(49), who1 = new Int16Array(49), deep = new Uint8Array(49), E = new Float32Array(49), Y = new Float32Array(49);
   for (let b = 0; b < N; b++) {
     for (let a = 0; a < N; a++) {
       if (skip[b * N + a]) continue;
@@ -383,7 +441,7 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
       const F = cut(a, b);
       if (!F) continue;
       const M = F + 3, d = sp / F, qx = a * sp, qz = b * sp, o = (b + 1) * W + a + 1;
-      if (!S.raster(x0 + qx - d, z0 + qz - d, M, M, d, 14, D, who1).next().value) continue;
+      if (!S.raster(x0 + qx - d, z0 + qz - d, M, M, d, edge[o] > 12 ? SHORE_R : 14, D, who1).next().value) continue;
       tools ??= banks(field, x0, z0, x0 + N * sp, z0 + N * sp);
       const H = new Float32Array(M * M), B = new Float32Array(M * M), C = new Float32Array(M * M);
       let level = Infinity; // of the water
@@ -392,12 +450,14 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
           const lx = qx + (u - 1) * d, lz = qz + (v - 1) * d, p = clamp(Math.floor(lx / sp), -1, N), q = clamp(Math.floor(lz / sp), -1, N), i = (q + 1) * W + p + 1;
           const G = split(raw[i], raw[i + 1], raw[i + W], raw[i + W + 1], lx / sp - p, lz / sp - q);
           H[k] = G;
-          deep[k] = 0;
+          deep[k] = E[k] = 0;
           if (who1[k] && tools.at(out, D[k], who1[k], G, x0 + lx, z0 + lz)) {
             H[k] = out[0];
             // (the water hides what is there: it is opaque, and one does not
             // see that far under it through its thin edge)
-            deep[k] = D[k] > 3 && out[0] < out[3] - 0.25 && depthAt(D[k], S.list[who1[k] - 1], x0 + lx, z0 + lz) > 0.3 ? 1 : 0;
+            E[k] = out[4];
+            Y[k] = out[3];
+            deep[k] = E[k] > 3 && out[0] < out[3] - 0.25 && depthAt(D[k], S.list[who1[k] - 1], x0 + lx, z0 + lz) > 0.3 ? 1 : 0;
             B[k] = out[1];
             C[k] = out[2];
             level = out[3];
@@ -407,6 +467,18 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
       // its corners and, beside a square cut in bigger pieces, its edges: no crack
       const c = [M + 1, M + F + 1, (F + 1) * M + 1, (F + 1) * M + F + 1], h = [hs[o], hs[o + 1], hs[o + W], hs[o + W + 1]];
       c.forEach((k, q) => (H[k] = h[q]));
+      // (the edge of the water is where it should be, not at the corners of the
+      // pieces: a point under it, beside one above it, goes down as steeply as
+      // that one goes up. Not beside a square cut in other pieces: no crack)
+      const same = (i, j) => cut(a + i, b + j) === F && !(stream && stream[(b + j) * N + a + i] && a + i >= 0 && b + j >= 0 && a + i < N && b + j < N);
+      const sides = [same(-1, 0), same(1, 0), same(0, -1), same(0, 1)];
+      for (let v = 1; v <= F + 1; v++) for (let u = 1; u <= F + 1; u++) {
+        const k = v * M + u, i = u === 1 ? -1 : u > F ? 1 : 0, j = v === 1 ? -1 : v > F ? 1 : 0;
+        if (!(E[k] > 0) || H[k] > Y[k] || (i && !sides[i < 0 ? 0 : 1]) || (j && !sides[j < 0 ? 2 : 3]) || (i && j && !same(i, j))) continue;
+        let s = 0;
+        for (const q of [k - 1, k + 1, k - M, k + M, k + 1 - M, k - 1 + M]) if (E[q] < 0 && H[q] > Y[k]) s = Math.max(s, (H[q] - Y[k]) / Math.max(0.12, -E[q]));
+        if (s > 0) H[k] = Math.min(H[k], Y[k] - Math.min(3, s * E[k]));
+      }
       // (too steep for grass or earth: rock comes through)
       for (let v = 1, k = M + 1; v < M - 1; v++, k += 2) for (let u = 1; u < M - 1; u++, k++) {
         const s = Math.hypot(H[k + 1] - H[k - 1], H[k + M] - H[k - M]) / (2 * d);
