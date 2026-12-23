@@ -1,1 +1,0 @@
-[{"id":"gal","at":{"classic":"galibier","km":17.2},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"right":{"cam":[0,2,1.7,12,30,1.5],"rider":false},"left":{"cam":[0,-2,1.7,12,-30,1.5],"rider":false},"drone":{"cam":[-20,6,16,40,30,0],"rider":false}}}]
