@@ -456,8 +456,9 @@ export class RockCuts {
     }
     for (const o of fell) {
       const u = o % C;
-      if ((u && !fell.has(o - 1)) || (u + 1 < C && !fell.has(o + 1)) || (o >= C && !fell.has(o - C)) || (o + C < C * C && !fell.has(o + C))) continue;
-      d[o * 4] = 255;
+      let all = true;
+      for (let v = -C; v <= C && all; v += C) for (let h = -1; h < 2 && all; h++) all = u + h < 0 || u + h >= C || o + v < 0 || o + v >= C * C || fell.has(o + v + h);
+      if (all) d[o * 4] = 255;
     }
   }
 
@@ -698,7 +699,7 @@ export class RockCuts {
   }
 
   // The rock of a tile: one mesh, or null. (A job, see slices.js.)
-  *faces(t, { shadows = false, S: size = 250, tone = null, bare = null, at = null, reach = 36, sight = 520 } = {}) {
+  *faces(t, { shadows = false, S: size = 250, tone = null, bare = null, at = null, reach = 36, mid = 160, sight = 520 } = {}) {
     if (t.dRoad > 170) return null;
     const r = this.route, parts = [];
     for (let e = 0; e < 2 && t.dRoad < 40; e++) {
@@ -734,7 +735,7 @@ export class RockCuts {
     for (const wall of [false, true]) {
       const some = parts.filter(([R]) => !!R.wall === wall);
       if (!some.length) continue;
-      const mesh = yield* this._mesh(t, size, some, { shadows, tone: ground, kind: wall ? 'wall' : this.kind, at, reach });
+      const mesh = yield* this._mesh(t, size, some, { shadows, tone: ground, kind: wall ? 'wall' : this.kind, at, reach, mid });
       if (mesh) group.add(mesh);
     }
     group.userData.near = (x, z, d) => {
@@ -744,15 +745,15 @@ export class RockCuts {
     return group.children.length ? group : null;
   }
 
-  *_mesh(t, size, parts, { shadows, tone, kind, at, reach }) {
+  *_mesh(t, size, parts, { shadows, tone, kind, at, reach, mid }) {
     const out = made(t), opts = { shadows, tone, noise: this.noise, ds: this.route.ds }, pieces = [];
     for (const [R, j0, j1] of parts) {
       yield;
       R.last = clamp(j0, 0, R.m - 2);
-      const U0 = R.free ? -1 : R.U[j0], U1 = R.U[j1] + (j1 === R.m - 1 ? 1 : 0), marks = [[], []];
+      const U0 = R.free ? -1 : R.U[j0], U1 = R.U[j1] + (j1 === R.m - 1 ? 1 : 0), marks = R.S.lods.map(() => []);
       // (seen from further away, the large forms are enough; they go a little
       // over the edge of the tile: no hole beside a finer one)
-      for (let l = R.free ? 1 : 0; l < 2; l++) yield* lay(R, U0 - l, U1 + l, l, out, opts, marks[l]);
+      for (let l = R.free ? 1 : 0; l < marks.length; l++) yield* lay(R, U0 - l, U1 + l, l, out, opts, marks[l]);
       cutUp(pieces, marks, out.end, R, U0, U1);
       if (j1 > j0 && !R.free) {
         const rows = [[], []];
@@ -776,11 +777,11 @@ export class RockCuts {
     yield;
     shapeOnceSent(g);
     // What is drawn now: all its forms near the rider, only the large ones
-    // further (put together again as one goes along); then the large ones of
-    // the whole tile, for its shadow.
-    const Id = n > 65535 ? Uint32Array : Uint16Array, fine = new Id(out.idx[0].subarray(0, out.end[0])), far = out.end[1];
+    // further, a few of them from far away (put together again as one goes
+    // along); then the large ones of the whole tile, for its shadow.
+    const Id = n > 65535 ? Uint32Array : Uint16Array, fine = new Id(out.idx[0].subarray(0, out.end[0])), few = new Id(out.idx[2].subarray(0, out.end[2])), far = out.end[1];
     let room = 0;
-    for (const p of pieces) room += Math.max(p.f1 - p.f0, p.x1 - p.x0);
+    for (const p of pieces) room += Math.max(p.f1 - p.f0, p.x1 - p.x0, p.y1 - p.y0);
     const idx = new Id(room + far), index = new THREE.BufferAttribute(idx, 1);
     idx.set(out.idx[1].subarray(0, far), room);
     if (SPARE.length < 2) SPARE.push(out);
@@ -789,20 +790,25 @@ export class RockCuts {
     let drawn = 0, state = '';
     const near = (x, z) => {
       let now = '';
-      for (const p of pieces) now += (p.near = p.f1 > p.f0 && Math.hypot(p.x - x, p.z - z) < reach + p.r) ? '1' : '0';
+      for (const p of pieces) {
+        const d = Math.hypot(p.x - x, p.z - z) - p.r;
+        now += p.level = d < reach && p.f1 > p.f0 ? 0 : d < (p.y1 > p.y0 ? mid : 1.4 * mid) ? 1 : 2;
+      }
       if (now === state) return;
       state = now;
       drawn = 0;
       for (let k = 0; k < pieces.length; k++) {
-        const p = pieces[k], a = pieces[k - 1], b = pieces[k + 1];
-        if (p.near) {
+        const p = pieces[k], a = pieces[k - 1], b = pieces[k + 1], l = p.level;
+        if (!l) {
           idx.set(fine.subarray(p.f0, p.f1), drawn);
           drawn += p.f1 - p.f0;
           continue;
         }
         // (beside a finer piece they go on a little under it: no hole between them)
-        const c0 = a && a.of === p.of && !a.near ? p.c0 : p.x0, c1 = b && b.of === p.of && !b.near ? p.c1 : p.x1;
-        idx.copyWithin(drawn, room + c0, room + c1);
+        const own0 = a && a.of === p.of && a.level >= l, own1 = b && b.of === p.of && b.level >= l;
+        const c0 = l > 1 ? (own0 ? p.d0 : p.y0) : own0 ? p.c0 : p.x0, c1 = l > 1 ? (own1 ? p.d1 : p.y1) : own1 ? p.c1 : p.x1;
+        if (l > 1) idx.set(few.subarray(c0, c1), drawn);
+        else idx.copyWithin(drawn, room + c0, room + c1);
         drawn += c1 - c0;
       }
       index.clearUpdateRanges();
@@ -822,17 +828,18 @@ export class RockCuts {
 }
 
 // The triangles that were laid, cut into lengths of about 20 m; marks: where
-// each length of 2 m begins, at the two levels: [which, index].
+// each length of 2 m begins, at each level: [which, index]. (Without a third
+// level it is not drawn from far away.)
 let OF = 0;
 function cutUp(pieces, marks, end, R, U0, U1) {
-  const of = ++OF, [F, C] = marks, way = C.way || 1, LONG = 10;
+  const of = ++OF, [F, C, D = []] = marks, way = C.way || 1, LONG = 10;
   if (!C.length) return;
   const at = (M, l, b) => {
     for (const [k, i] of M) if (k >= b) return i;
     return end[l];
   };
   for (let b = Math.floor(C[0][0] / LONG); b <= Math.floor(C[C.length - 1][0] / LONG); b++) {
-    const b0 = b * LONG, b1 = b0 + LONG, q = { of, f0: F.length ? at(F, 0, b0) : 0, f1: F.length ? at(F, 0, b1) : 0, c0: at(C, 1, b0), c1: at(C, 1, b1), x0: at(C, 1, b0 - 1), x1: at(C, 1, b1 + 1), x: 0, z: 0, r: 14, near: false };
+    const b0 = b * LONG, b1 = b0 + LONG, q = { of, f0: F.length ? at(F, 0, b0) : 0, f1: F.length ? at(F, 0, b1) : 0, c0: at(C, 1, b0), c1: at(C, 1, b1), x0: at(C, 1, b0 - 1), x1: at(C, 1, b1 + 1), d0: D.length ? at(D, 2, b0) : 0, d1: D.length ? at(D, 2, b1) : 0, y0: D.length ? at(D, 2, b0 - 1) : 0, y1: D.length ? at(D, 2, b1 + 1) : 0, x: 0, z: 0, r: 14, level: 1 };
     if (q.c1 <= q.c0 && q.f1 <= q.f0) continue;
     const m = C.find(([k]) => k >= b0) || C[C.length - 1], p = along(R, clamp(m[2] + way * 10, U0, U1));
     q.x = p.x;
@@ -847,15 +854,16 @@ function made(t) {
   const m = SPARE.pop() || new Made();
   m.cx = t.cx;
   m.cz = t.cz;
-  m.n = m.end[0] = m.end[1] = 0;
+  m.n = 0;
+  m.end.fill(0);
   return m;
 }
 
 class Made {
   constructor() {
     this.cap = 0;
-    this.idx = [new Uint32Array(48000), new Uint32Array(24000)];
-    this.end = [0, 0];
+    this.idx = [new Uint32Array(48000), new Uint32Array(24000), new Uint32Array(9000)];
+    this.end = [0, 0, 0];
     this.room(16000);
   }
 
@@ -975,7 +983,7 @@ function* lay(R, U0, U1, lod, out, opts, marks) {
   }
   // Its upper edge is broken more finely than those triangles: the long sides of
   // the ones there are cut in two (the same from both sides: no crack).
-  const LONG = R.wall ? Infinity : lod ? 1.7 : 0.6, EDGE = 0.9, n0 = q.n;
+  const LONG = R.wall || lod > 1 ? Infinity : lod ? 1.7 : 0.6, EDGE = 0.9, n0 = q.n;
   // s: metres along the strip, enlarged
   const s0 = dir > 0 ? U0 + off : off - U1, s1 = dir > 0 ? U1 + off : off - U0;
   const bins = Math.floor((S.L + 1) / 2) + 1;
@@ -1125,11 +1133,21 @@ function point(R, s, v, rel, up, out, { shadows, tone, noise }) {
 // What has fallen: gravel and stones heaped against its foot. (Its edge is
 // ragged, and the grass comes over it.)
 const HEAP = [0, 0.26, 0.5, 0.74, 1.04];
+// Which way the points of a row face, from the rows before and after it.
+function faceRow(out, row, before, after) {
+  const { pos: P, nor: N } = out, n = HEAP.length;
+  for (let l = 0; l < n; l++) {
+    const a = (after + l) * 3, b = (before + l) * 3, c = (row + Math.min(n - 1, l + 1)) * 3, d = (row + Math.max(0, l - 1)) * 3;
+    const ux = P[a] - P[b], uy = P[a + 1] - P[b + 1], uz = P[a + 2] - P[b + 2], vx = P[c] - P[d], vy = P[c + 1] - P[d + 1], vz = P[c + 2] - P[d + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, q = (y < 0 ? -127 : 127) / (Math.sqrt(x * x + y * y + z * z) || 1);
+    N.set([x * q, y * q, z * q], (row + l) * 4);
+  }
+}
 function* apron(R, j0, j1, out, { shadows, tone, noise, ds }, marks) {
   const U0 = R.U[j0], U1 = R.U[j1], n = Math.max(1, Math.round((U1 - U0) / 0.75));
   const rows = [[-1, 0], [-1, 0]]; // (the last one of each level)
   marks[0].way = marks[1].way = 1;
-  let bin = -1;
+  let bin = -1, row = -1, before = -1;
   for (let k = 0; k <= n; k++) {
     if (k % 24 === 23) yield;
     const U = U0 + ((U1 - U0) * k) / n, p = along(R, U), q = p.p, here = out.n, wide = spread(noise, q, (R.a + p.q) * ds, R.e), so = SUN[0] * p.ox + SUN[2] * p.oz;
@@ -1140,8 +1158,12 @@ function* apron(R, j0, j1, out, { shadows, tone, noise, ds }, marks) {
       const y = 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + heapAt(q, d, wide) * lumps(noise, x, z) + (0.3 + 0.35 * Math.min(1, q)) * smoothstep(0.55, 0, l) * Math.max(-0.4, noise.noise(U / 1.15, R.a + 71) + 0.6 * noise.noise(U / 3.7, R.a + 73)) + 0.03 - 0.13 * smoothstep(0.8, 1.04, l);
       // (in the shade of the rock, when the sun is behind it)
       const sun = shadows || so >= 0 ? 1 : smoothstep(p.h - 0.4, p.h + 0.6, y + (Math.max(0, d) / Math.max(0.05, -so)) * SUN[1]);
-      out.add(x, p.y + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q), 1, tone ? tone(x, z, p.y) : GROUND);
+      out.add(x, p.y + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, y / 2.5, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q), 1, tone ? tone(x, z, p.y) : GROUND);
     }
+    if (row >= 0) faceRow(out, row, before < 0 ? row : before, here);
+    before = row;
+    row = here;
+    if (k === n && before >= 0) faceRow(out, row, before, row);
     const m = Math.floor((k * 0.75) / 2);
     if (m > bin) {
       bin = m;
@@ -1319,27 +1341,21 @@ const FRAG_BODY = (at, lite) => `
   vec3 O = normalize(vRkA.w > 0.15 && vRkA.w < 0.45 ? side : vRkO), T = vec3(vRkT.x, 0.0, vRkT.y);
   T = normalize(T - O * dot(T, O));
   vec3 U = cross(O, T) * sign(vRkT.z);
-  // The picture was taken from the front. The grain of the stone is not: on the
-  // sides of the blocks, on the ledges and under them, it goes on inward.
-  vec3 b = vec3(dot(side, T), dot(side, U), dot(side, O)), c = abs(b);
-  vec2 at = vRkUv * uRkSize.xy, sx = vec2(0.0);
-  float r = vRkT.w * 2.5;
+  // The picture was taken from the front. The grain of the stone is not: each
+  // face is unfolded by its own slope, nothing is drawn out on the sides of the
+  // blocks, on the ledges and under them. (The heaps: from above, so high.)
+  vec3 b = scree > 0.5 ? O.xzy : vec3(dot(side, T), dot(side, U), dot(side, O)), c = abs(b);
+  vec2 at = vRkUv * uRkSize.xy, sx = -b.xy / max(c.z, 0.06);
+  float r = vRkT.w * 2.5, slope = max(dot(sx, sx), 1e-4), lean = max(c.x, c.y) / max(c.z, 1e-6);
+  sx *= (sqrt(1.0 + slope) - 1.0) / slope;
   // (where it is stretched, its blurred version)
-  float lean = max(c.x, c.y) / max(c.z, 1e-6);
   vec4 pic = texture(uRkPic, vRkUv, scree > 0.5 ? 0.0 : -0.3 + 2.4 * smoothstep(1.5, 4.0, lean)), z2 = vRkZ;
   vec2 a = (pic.xy * 2.0 - 1.00392) * (1.0 - scree);
-  // (its relief has its say too, or a small facet on a flat face would be a
-  // triangle of another stone; and their limit wanders)
-  b = mix(b, vec3(a, sqrt(max(1.0 - dot(a, a), 0.04))), 0.6 * (1.0 - scree));
-  c = abs(b);
   vec4 z1 = texture2D(uNz, scree > 0.5 ? vRkP.xz * 0.27 : at * vec2(0.19, 0.031) + 0.3);
-  float limit = 0.7 + 0.6 * z1.b;
-  if (c.x > c.z * limit && c.x > c.y * (0.4 + 1.2 * z1.a)) sx.x = b.x < 0.0 ? 1.0 : -1.0;
-  else if (c.y > c.z * limit) sx.y = b.y < 0.0 ? 1.0 : -1.0;
   // (how fast it goes from pixel to pixel: known before any choice, or the pixels
   // beside each other would read it blurred and sharp in turn)
-  vec2 q = (at + sx * r) * uRkGrain.xy, gx = (dFdx(at) + sx * dFdx(r)) * uRkGrain.xy, gy = (dFdy(at) + sx * dFdy(r)) * uRkGrain.xy, wx = dFdx(vRkP.xz), wy = dFdy(vRkP.xz);
-  if (scree > 0.5) { q = vRkUv; gx = wx / 1.5625; gy = wy / 1.5625; }
+  vec2 rd = vec2(dFdx(r), dFdy(r)), q = (at + sx * r) * uRkGrain.xy, gx = (dFdx(at) + sx * rd.x) * uRkGrain.xy, gy = (dFdy(at) + sx * rd.y) * uRkGrain.xy, wx = dFdx(vRkP.xz), wy = dFdy(vRkP.xz);
+  if (scree > 0.5) { q = vRkUv + sx * r / 1.5625; gx = (wx + sx * rd.x) / 1.5625; gy = (wy + sx * rd.y) / 1.5625; }
   rkN = normalize(T * a.x + U * a.y + O * sqrt(max(1.0 - dot(a, a), 0.04)));
   // grass: on the ledges, over the edge, in the cracks there; and around what
   // has fallen (the higher stones stick out of it, fewer and fewer)
@@ -1350,10 +1366,17 @@ const FRAG_BODY = (at, lite) => `
   float lawn = step(0.0, turf), mossy = smoothstep(-0.42, 0.0, turf) * (1.0 - scree);
   if (vRkC.a > 0.3) lawn = mossy = 0.0; // (snow instead)
   float bare = (1.0 - lawn) * (1.0 - scree);
-  if (scree < 0.5 && lawn > 0.5) { q = vRkP.xz / 1.5625; gx = wx / 1.5625; gy = wy / 1.5625; rkN = normalize(mix(rkN, O, 0.7)); }
+  // (unfolded too: laid from above, the turf that hangs would be a striped curtain)
+  if (scree < 0.5 && lawn > 0.5) {
+    vec2 to1 = uRkGrain.xy * 1.5625;
+    q /= to1;
+    gx /= to1;
+    gy /= to1;
+    rkN = normalize(mix(rkN, O, 0.7));
+  }
   // (what has fallen: small stones, and larger ones that stick out of them,
   // more of them here, fewer there)
-  vec2 sd = bare < 0.5 ? RK_SUN.xz : vec2(dot(RK_SUN, T), dot(RK_SUN, U));
+  vec2 sd = scree > 0.5 ? RK_SUN.xz : vec2(dot(RK_SUN, T), dot(RK_SUN, U));
   if (bare + lawn < 0.5) {
     if (g2.a > 0.56 + (z1.r - 0.5) * 0.7 + (z2.a - 0.5) * 0.7) { q *= 0.8; gx *= 0.8; gy *= 0.8; }
     else { q = q.yx * 2.1 + 0.37; gx = gx.yx * 2.1; gy = gy.yx * 2.1; sd = sd.yx; }
@@ -1395,8 +1418,8 @@ const FRAG_BODY = (at, lite) => `
   float hue = clamp(pic.a + (z2.r - 0.5) * 0.5, 0.0, 1.0), run = smoothstep(0.48, 0.7, z1.r) * worn, rust = smoothstep(0.56, 0.76, z1.g + (grain - 1.0) * 0.08) * worn;
   light *= (0.74 + 0.52 * z2.g) * (1.0 - 0.42 * run);
   vec3 col = mix(uRkCold, uRkWarm, hue) * mix(vec3(1.0), vec3(1.2, 0.9, 0.62), 0.5 * rust) * light;
-  // lichen, in pale crusts
-  col = mix(col, vec3(0.31, 0.3, 0.245) * (0.35 + 0.65 * grain), 0.5 * bare * smoothstep(0.62, 0.7, z2.a * 0.6 + z1.a * 0.4 + (g.a - 0.5) * 0.25));
+  // lichen, in pale crusts, on what stands out
+  col = mix(col, vec3(0.31, 0.3, 0.245) * (0.35 + 0.65 * grain), 0.42 * bare * smoothstep(0.6, 0.74, z2.a + (mix(g.a, fine.a, 0.5 * close) - 0.5) * 0.36 + (pic.b - 0.6) * 0.12));
   // (between the fallen stones: earth, more or less)
   float low = (z2.b - 0.5) * 0.9 + 0.12;
   col = mix(col, mix(mix(uRkCold, uRkWarm, 0.6) * 0.4, vec3(0.12, 0.1, 0.07), 0.3 + 0.5 * z2.a) * (0.45 + 0.55 * grain), scree * (1.0 - lawn) * (1.0 - smoothstep(0.2 + low, 0.36 + low, g.a)));
@@ -1418,7 +1441,7 @@ const FRAG_BODY = (at, lite) => `
     k1 = vec4(0.502, 0.502, 0.5 * clamp(dot(k1.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('SPROUT').toFixed(4)}, 0.4, 1.8), k1.a);
     k2 = vec4(0.502, 0.502, 0.5 * clamp(dot(k2.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('GRASS').toFixed(4)}, 0.45, 1.7), k2.a);`}
     float flat1 = smoothstep(0.3, 0.75, O.y);
-    col = vRkC.rgb * vRkC.rgb * vec3(0.93, 1.07, 0.76) * mix(0.8, 1.2, smoothstep(0.94, 1.1, vRkC.g / max(vRkC.r, 0.01))) * (0.45 + 0.55 * grain) * (0.86 + 0.28 * z1.g);
+    col = vRkC.rgb * vRkC.rgb * vec3(1.02, 1.14, 0.83) * mix(0.8, 1.0, flat1) * mix(0.8, 1.2, smoothstep(0.94, 1.1, vRkC.g / max(vRkC.r, 0.01))) * (0.45 + 0.55 * grain) * (0.86 + 0.28 * z1.g);
     col *= mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, k1.a)) * mix(vec3(0.86, 0.98, 0.88), vec3(1.12, 1.03, 0.96), smoothstep(0.28, 0.75, k2.a));
     col *= max(0.3, mix(1.0, 2.0 * k1.b, 0.4 + 0.4 * flat1) * mix(1.0, 2.0 * k2.b, 0.4));
     rkN = normalize(rkN + vec3(k1.r * 2.0 - 1.004, 0.0, k1.g * 2.0 - 1.004) * 0.5);
@@ -1459,14 +1482,15 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * vec3(1.06, 1.0, 0.9);');
   };
-  m.customProgramCacheKey = () => 'rock7' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock8' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }
 
-// How far all its forms are drawn (m), and how far the rock itself (further,
-// the ground behind it looks the same); fine: as the ground, 4 parts, 5 or 8.
-export const rockSight = (fine) => (fine > 5 ? { reach: 72, sight: 620 } : fine > 4 ? { reach: 34, sight: 480 } : { reach: 24, sight: 380 });
+// How far all its forms are drawn (m), how far its large ones, and how far the
+// rock itself (further, the ground behind it looks the same); fine: as the
+// ground, 4 parts, 5 or 8.
+export const rockSight = (fine) => (fine > 5 ? { reach: 72, mid: 260, sight: 620 } : fine > 4 ? { reach: 34, mid: 150, sight: 480 } : { reach: 24, mid: 105, sight: 380 });
 
 // A piece of it for the warm-up.
 export function rockSample(kind = 'lime') {
