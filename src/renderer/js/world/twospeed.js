@@ -148,9 +148,9 @@ export class TwoSpeeds {
     const { renderer, rider, pipe } = this.world, old = renderer.getRenderTarget();
     if (this.world.landShade) this.world.landShade.compile();
     renderer.setRenderTarget(this.picture);
-    renderer.compile({ traverse: (f) => this.stage.traverse((o) => o !== rider.shade && f(o)), traverseVisible() {} }, this.eye, this.stage);
+    renderer.compile({ traverse: (f) => this.stage.traverse((o) => !rider.casters.includes(o) && f(o)), traverseVisible() {} }, this.eye, this.stage);
     renderer.setRenderTarget(this.shade);
-    renderer.compile(rider.shade, this.sunEye);
+    renderer.compile({ traverse: (f) => rider.casters.forEach(f), traverseVisible() {} }, this.sunEye);
     renderer.setRenderTarget(old);
     yield* pipe.compile();
   }
@@ -279,7 +279,7 @@ export class TwoSpeeds {
 
   // the rider seen from the sun
   _shadow(rider) {
-    const { renderer, sunDir } = this.world, c = this.sunEye, m = rider.shade;
+    const { renderer, sunDir } = this.world, c = this.sunEye;
     rider.updateMatrixWorld(true);
     const at = this._v.set(0, 0.97, 0.1).applyMatrix4(rider.matrixWorld);
     c.position.copy(at).addScaledVector(sunDir, 4);
@@ -290,9 +290,8 @@ export class TwoSpeeds {
     const s = this.shown, on = (p, z) => p.set(0, 0, z).applyMatrix4(rider.matrixWorld).applyMatrix4(this.toShade).multiply(FELT);
     on(s.foot, -0.408);
     on(s.wheels, 0.588).sub(s.foot);
-    m.material.side = THREE.BackSide; // (as in every shadow map)
     renderer.setRenderTarget(this.shade);
-    renderer.render(m, c);
+    renderer.render(rider, c); // (its casters: all there is on that layer)
   }
 
   // the rider, in its part of the screen

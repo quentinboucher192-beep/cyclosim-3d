@@ -51,8 +51,7 @@ const SUN = `vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.
 // leaf keeps. The ground is taken a little above itself and a house a little in
 // front of its wall, more further on, where the map is coarser: the light does
 // not pass under the walls, nor where two of them meet.
-// (a tree knows how deep its crown is: treeOut, see trees3d.js)
-const PLANTS = { tm0: ['treeOut', 0.4], tp: ['treeOut', 0.4], blade: [0.05, 0], g: [0.05, 0] };
+const PLANTS = { tm0: [4.5, 0.4], tm1: [4.5, 0.4], tp: [4.5, 0.4], blade: [0.05, 0], g: [0.05, 0] };
 const NONE = new Set(['far', 'farm']);
 const BIAS = { st: [0.12, 0.4], post: [0.05, 0], frs: [0.15, 0.1] }, GROUND = new Set(['', 'near', 'tile', 'road-a', 'road-b', 'pave']);
 export const landWay = (tag) => {
@@ -65,7 +64,7 @@ export const landWay = (tag) => {
 // light itself.
 export const landVertHead = (w) => (w.point ? HEAD + 'uniform mat4 uLandM;\n' + READ(w.more) : 'uniform mat4 uLandM;\nvarying vec3 vLand;\n');
 export const landVert = (w, at, light, out) => {
-  const off = out || (w.up ? 'vec3(0.0, 1.0, 0.0)' : ''), p = `(uLandM * vec4(${at} + ${SUN} * ${w.near.toFixed ? w.near.toFixed(3) : w.near}${off ? ` + ${off} * mix(${out ? '0.18' : '0.07'}, 0.3, smoothstep(25.0, 50.0, distance(${at}, cameraPosition)))` : ''}, 1.0)).xyz`;
+  const off = out || (w.up ? 'vec3(0.0, 1.0, 0.0)' : ''), p = `(uLandM * vec4(${at} + ${SUN} * ${w.near.toFixed(3)}${off ? ` + ${off} * mix(${out ? '0.18' : '0.07'}, 0.3, smoothstep(25.0, 50.0, distance(${at}, cameraPosition)))` : ''}, 1.0)).xyz`;
   return w.point ? `${light} *= mix(${w.left.toFixed(2)}, 1.0, landLit(${p}, vec2(0.0), 0.0));` : `vLand = ${p};`;
 };
 // For a fragment shader: landSun(), 1 in the sun, 0 in the shade. Its edge is
@@ -77,11 +76,11 @@ export const landFragHead = (w) => (w.point ? '' : HEAD + 'varying vec3 vLand;\n
 }
 `);
 
-// The rider, at each of its points (see fuse.js): vLit; and how much of the sky's
+// The rider, at each of its points (see rider.js): vLit; and how much of the sky's
 // light he has where he is (see opensky.js).
 export const RIDER_SKY = u(new THREE.Vector3(1, 1, 1));
 export const riderU = () => ({ uRiderSky: RIDER_SKY, ...(LAND.on ? LAND.uniforms : null) });
 export const riderV = () => (LAND.on ? HEAD + 'uniform mat4 uLandM;\nvarying float vLit;\n' + READ('0.0') : '');
 export const riderAt = (at) => (LAND.on ? `vLit = landLit((uLandM * vec4(${at}, 1.0)).xyz, vec2(0.0), 0.0);` : '');
 export const riderF = () => 'uniform vec3 uRiderSky;\n' + (LAND.on ? 'varying float vLit;\n' : '');
-export const RIDER_END = '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= uRiderSky;\n  reflectedLight.indirectSpecular *= uRiderSky;';
+export const RIDER_IN = 'reflectedLight.indirectDiffuse *= uRiderSky;\nreflectedLight.indirectSpecular *= uRiderSky;\n';
