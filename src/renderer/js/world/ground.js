@@ -858,7 +858,7 @@ export const GROUND_GLSL = `
     wAsphalt = paved * (1.0 - court);
     wGravel *= k;
     // (the yards are painted, see street.js: grey: asphalt; pale brown: gravel)
-    court = smoothstep(0.42, 0.6, n1.g + (n0.r - 0.5) * 0.3 + (0.5 - grey) * 0.9);
+    court = smoothstep(0.42, 0.6, n1.g + (n0.r - 0.5) * 0.3 + (0.5 - grey) * 1.15);
     wAsphalt = paved * (1.0 - court);
     wFine = paved * court; // (a yard: small gravel, trodden down)
   }
