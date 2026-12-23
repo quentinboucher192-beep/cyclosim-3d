@@ -120,40 +120,46 @@ function* waves(tex) {
 }
 
 // ---------------------------------------------------------------- depth ---
-const SHORE_N = 320, SHORE_CELL = 1.6;
+const SHORE_N = 320, SHORE_CELL = 1.6, SHELF = 52; // (the pale shelf along a lake ends before that)
+const FAR_N = 256, FAR_CELL = 12;
 
 // Around the rider, a picture of 512 x 512 m made again every 48 m: how deep
 // the water is (m; less than nothing on the banks), how much of its bed is
-// sand.
+// sand. And, for the lakes, one of 3 km, coarser: the shelf along the shores
+// that are farther away.
 class DepthMap {
-  constructor(shores, slices) {
+  constructor(shores, slices, { n = SHORE_N, cell = SHORE_CELL, again = 48, far = false } = {}) {
     this.shores = shores;
     this.slices = slices;
-    const N = SHORE_N;
+    this.n = n;
+    this.cell = cell;
+    this.again = again;
+    this.far = far;
+    const N = n;
     this.data = new Uint16Array(N * N * 2);
     this.tex = new THREE.DataTexture(this.data, N, N, THREE.RGFormat, THREE.HalfFloatType);
     this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
-    this.at = new THREE.Vector3(1e9, 1e9, 1 / (N * SHORE_CELL)); // corner, 1 / size
+    this.at = new THREE.Vector3(1e9, 1e9, 1 / (N * cell)); // corner, 1 / size
     this.c = null;
     this.busy = false;
   }
 
   // (a job, see slices.js)
   *_draw(x, z) {
-    const N = SHORE_N, C = SHORE_CELL, S = N * C, S1 = this.shores;
+    const N = this.n, C = this.cell, S = N * C, S1 = this.shores, far = this.far;
     // (always the same points of the ground: the edge does not swim)
     const x0 = Math.floor((x - S / 2) / C) * C, z0 = Math.floor((z - S / 2) / C) * C;
     this.D ??= new Float32Array(N * N);
     this.W ??= new Int16Array(N * N);
     const { D, W, data } = this;
-    if (!(yield* S1.raster(x0 + C / 2, z0 + C / 2, N, N, C, SHORE_R, D, W))) return void this.at.set(1e9, 1e9, 1 / S);
+    if (!(yield* S1.raster(x0 + C / 2, z0 + C / 2, N, N, C, S1.lakes ? SHELF : SHORE_R, D, W))) return void this.at.set(1e9, 1e9, 1 / S);
     const half = THREE.DataUtils.toHalfFloat, dry = half(-1);
     for (let r = 0, o = 0; r < N; r++) {
       if (r % 12 === 11) yield;
       for (let c = 0; c < N; c++, o++) {
         const w = W[o] && S1.list[W[o] - 1], px = x0 + (c + 0.5) * C, pz = z0 + (r + 0.5) * C;
-        data[o * 2] = w ? half(depthAt(D[o], w, px, pz)) : dry;
-        data[o * 2 + 1] = w && D[o] < 16 ? half(sandAt(w, px, pz)) : 0;
+        data[o * 2] = w ? half(far ? Math.max(0.3, depthAt(D[o], w, px, pz)) : depthAt(D[o], w, px, pz)) : far ? half(8) : dry;
+        data[o * 2 + 1] = w && !far && D[o] < 16 ? half(sandAt(w, px, pz)) : 0;
       }
     }
     this.at.set(x0, z0, 1 / S);
@@ -161,7 +167,7 @@ class DepthMap {
   }
 
   update(x, z, sync) {
-    if (this.busy || !this.shores || (this.c && Math.abs(x - this.c[0]) < 48 && Math.abs(z - this.c[1]) < 48)) return;
+    if (this.busy || !this.shores || (this.c && Math.abs(x - this.c[0]) < this.again && Math.abs(z - this.c[1]) < this.again)) return;
     const first = !this.c;
     this.c = [x, z];
     if (sync || first || !this.slices) return void atOnce(this._draw(x, z));
@@ -359,6 +365,10 @@ uniform vec3 uSun;
 uniform sampler2D uWaves;
 uniform sampler2D uShore;
 uniform vec3 uShoreAt;
+#ifdef LAKE
+uniform sampler2D uShelf; // the same, coarser, farther away
+uniform vec3 uShelfAt;
+#endif
 uniform sampler2D uLand; // the land all around (skyline.js)
 uniform vec3 uLandAt;
 uniform sampler2D uLace; // foam (torrentmats.js)
@@ -441,7 +451,7 @@ void main() {
   float flatV = max(length(V.xz), 1e-4), px = max(length(pdx), length(pdy));
   // ---- how deep it is here (far from the rider it does not matter)
   #ifdef LAKE
-  const float DEEP = 3.6;
+  const float DEEP = 8.0;
   #else
   float DEEP = min(3.0, 0.07 / vBank.x);
   #endif
@@ -449,33 +459,42 @@ void main() {
   float away = smoothstep(0.4, 0.49, max(sb.x, sb.y)), h = DEEP, sand = 0.0;
   if (away < 1.0) {
     vec2 q = textureLod(uShore, su, 0.0).rg;
-    h = mix(q.x, DEEP, away);
+    h = q.x;
     sand = smoothstep(0.35, 0.65, q.y);
   }
+  #ifdef LAKE
+  if (away > 0.0) {
+    vec2 sf = (p - uShelfAt.xy) * uShelfAt.z, sc = abs(sf - 0.5);
+    h = mix(h, mix(textureLod(uShelf, sf, 0.0).r, DEEP, smoothstep(0.42, 0.49, max(sc.x, sc.y))), away);
+  }
+  #else
+  h = mix(h, DEEP, away);
+  #endif
   if (h < -0.3) discard; // (well under the bank)
   // ---- the waves: at two scales and more, along the wind on a lake, with the
   // current on a river
   float shallow = smoothstep(0.0, 1.1, h);
   #ifdef LAKE
-  vec3 g = waves(p, ${turned(-23)}, 9.7, 1.3, 0.075);
-  // (one of the two: the swell means nothing seen from close, the ripples
-  // nothing seen from far)
+  // (none is long: from far they melt together, and the lake looks wide)
+  vec3 g = dist < 700.0 ? waves(p, ${turned(-23)}, 9.7, 1.3, 0.085) : vec3(0.0, 0.0, 0.0072);
   float fine = 1.0 - smoothstep(16.0, 34.0, dist);
   #ifdef LITE
   if (fine < 1.0)
   #endif
-  g += waves(p, ${turned(8)}, 29.0, 2.1, 0.055);
-  g += dist < 420.0 ? waves(p, ${turned(31)}, 3.3, 0.75, 0.065) : vec3(0.0, 0.0, 0.0042);
+  g += dist < 700.0 ? waves(p, ${turned(8)}, 14.3, 1.6, 0.055) : vec3(0.0, 0.0, 0.003);
+  g += dist < 220.0 ? waves(p, ${turned(31)}, 3.3, 0.75, 0.065) : vec3(0.0, 0.0, 0.0042);
   float ripple = wH;
   if (fine > 0.0) g += fine * waves(p, ${turned(-11)}, 1.15, 0.42, 0.075);
-  // gusts draw darker and paler tongues on the water, calm by the shore;
-  // too thin to be seen when they are smaller than a pixel
-  vec2 wp = vec2(dot(p, ${turned(0)}), dot(p, ${turned(90)})) - vec2(uTime * 1.5, 0.0);
-  float gust = 0.5 + (vnoise(wp / vec2(120.0, 46.0)) - 0.5) * (1.0 - smoothstep(12.0, 46.0, px)) + (vnoise(wp / vec2(610.0, 260.0) + 9.0) - 0.5) * (1.0 - smoothstep(70.0, 260.0, px));
-  float amp = mix(0.4, 1.25, smoothstep(0.22, 0.8, gust)) * mix(0.45, 1.0, shallow);
+  // the wind comes in gusts: long lanes of ripples, blue with the sky, between
+  // smooth ones that mirror the land. (The heights of the same picture, read
+  // very large: what is too thin to be seen from here is already even there)
+  const vec2 LANE = vec2(1.0 / 1730.0, 1.0 / 610.0);
+  vec2 wp = vec2(dot(p, ${turned(0)}), dot(p, ${turned(90)}));
+  float gust = 0.5 + 0.3 * textureGrad(uWaves, (wp - vec2(uTime * 1.5, 90.0 * sin(wp.x / 530.0))) * LANE, vec2(dot(pdx, ${turned(0)}), dot(pdx, ${turned(90)})) * LANE, vec2(dot(pdy, ${turned(0)}), dot(pdy, ${turned(90)})) * LANE).w;
+  float amp = mix(0.32, 1.35, smoothstep(0.1, 0.9, gust)) * mix(0.45, 1.0, shallow);
   g.xy *= amp;
   g.z *= amp * amp;
-  const vec3 DEEPC = vec3(0.012, 0.043, 0.048), FILTER = vec3(0.62, 0.2, 0.19);
+  const vec3 DEEPC = vec3(0.009, 0.044, 0.062), FILTER = vec3(0.62, 0.2, 0.19);
   // (it laps at the edge)
   h += 0.022 * sin(uTime * 1.3 + 5.0 * vnoise(p * 0.23)) * (1.0 - shallow);
   #else
@@ -522,8 +541,12 @@ void main() {
     const float SIZE = ${PEBBLES.size.toFixed(3)};
     vec2 q = (p - V.xz * (hw * down) - g.xy * (hw * 0.9)) / SIZE;
     vec4 c = textureGrad(uGC, vec3(q, ${layerOf('PEBBLES')}.0), pdx * (0.85 / SIZE), pdy * (0.85 / SIZE));
-    bed = mix(c, bed, smoothstep(70.0, 150.0, dist));
+    bed = mix(c, bed, max(smoothstep(70.0, 150.0, dist), smoothstep(1.5, 2.6, hw)));
   }
+  #ifdef LAKE
+  // (farther out, pale silt between them: the water turns turquoise)
+  bed = mix(bed, vec4(0.42, 0.41, 0.35, 0.5), 0.8 * smoothstep(0.5, 1.9, hw));
+  #endif
   // (sand is even, with the low ridges the waves leave)
   if (sand > 0.0) {
     float ridge = sin(dot(p, ${turned(12)}) * 38.0 + 3.0 * sin(dot(p, ${turned(90)}) * 2.3)) * (1.0 - smoothstep(0.02, 0.05, px));
@@ -564,7 +587,7 @@ void main() {
   float way = max(hs, 0.0) * (1.33 * down + 1.2);
   vec3 through = exp(-FILTER * way);
   // (the waves gather the sun in bright lines on the bed)
-  float net = 1.0 + (0.9 * smoothstep(0.35, 1.7, ripple) - 0.12) * smoothstep(0.03, 0.3, hs) * (1.0 - smoothstep(0.02, 0.09, px)) * uSunK;
+  float net = 1.0 + (0.8 * smoothstep(0.35, 1.9, ripple) - 0.12) * smoothstep(0.03, 0.3, hs) * (1.0 - smoothstep(0.8, 2.4, hs)) * (1.0 - smoothstep(0.012, 0.05, px)) * uSunK;
   vec3 under = bed.rgb * 0.62 * lit * net * through + DEEPC * mix(0.75, 1.0, uSunK) * (1.0 - through);
   col += (1.0 - F) * under;
   // ---- foam
@@ -635,6 +658,7 @@ export class Water {
     this.pieces = []; // of the torrents that are ready
     this.shores = shoresOf(field.geo);
     this.shore = new DepthMap(this.shores, slices);
+    this.shelf = new DepthMap(this.shores, slices, { n: FAR_N, cell: FAR_CELL, again: 300, far: true });
     this.waves = waveTexture(anisotropy);
     this.land = new Skyline(field, slices);
     this.bridges = layBridges(scene, field);
@@ -650,6 +674,8 @@ export class Water {
       uWaves: { value: this.waves },
       uShore: { value: this.shore.tex },
       uShoreAt: { value: this.shore.at },
+      uShelf: { value: this.shelf.tex },
+      uShelfAt: { value: this.shelf.at },
       uLand: { value: this.land.tex },
       uLandAt: { value: this.land.at },
       uLace: { value: laceTexture() },
@@ -675,15 +701,17 @@ export class Water {
     if (!lake) yield* riverShape(field, w);
     yield;
     const p = w.pts, m = p.length / 2, contour = [];
-    for (let k = 0; k < m; k++) contour.push(new THREE.Vector2(p[k * 2], p[k * 2 + 1]));
-    let tris;
-    try {
-      tris = THREE.ShapeUtils.triangulateShape(contour, []);
-    } catch {
-      return null;
+    let tris = w.tris;
+    if (lake) {
+      for (let k = 0; k < m; k++) contour.push(new THREE.Vector2(p[k * 2], p[k * 2 + 1]));
+      try {
+        tris = THREE.ShapeUtils.triangulateShape(contour, []).flat();
+      } catch {
+        return null;
+      }
+      yield;
     }
-    if (!tris.length) return null;
-    yield;
+    if (!tris || !tris.length) return null;
     // Beyond its outline the water goes on for 3.4 m, under the bank: it ends
     // where the ground comes out of it. (Not far from the route: there the
     // banks are not shaped.)
@@ -702,7 +730,6 @@ export class Water {
       const y = lakeLevel(field, w);
       for (let k = 0; k < m; k++) pos.push(p[k * 2], y, p[k * 2 + 1]);
       for (let k = 0; k < m; k++) pos.push(out[k * 2], y, out[k * 2 + 1]);
-      for (const [a, b, c] of tris) idx.push(a, c, b);
     } else {
       // how high (sine) the banks, 2 m with their bushes, stand over the water
       const bank = [], flow = [], bk = Math.min(0.42, 2 / Math.max(w.width, 1));
@@ -711,10 +738,10 @@ export class Water {
         bank.push(bk, w.slope[k]);
         flow.push(w.flow[k * 2], w.flow[k * 2 + 1]);
       }
-      for (const [a, b, c] of tris) idx.push(a, c, b);
       g.setAttribute('aBank', new THREE.Float32BufferAttribute(bank, 2));
       g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2));
     }
+    for (let k = 0; k < tris.length; k += 3) idx.push(tris[k], tris[k + 2], tris[k + 1]);
     for (let q = 0; q < brim.length; q += 2) idx.push(brim[q], brim[q + 1], brim[q] + m, brim[q + 1], brim[q + 1] + m, brim[q] + m);
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
@@ -841,6 +868,7 @@ export class Water {
     this.uniforms.uSunK.value = sunK;
     if (!this.mesh) return;
     this.shore.update(x, z, sync);
+    if (this.lakes.length) this.shelf.update(x, z, sync);
     this.land.update(x, this._level(x, z), z, sync);
     if (this.reeds) this.reeds.update(time, x, z, sync);
   }
@@ -926,6 +954,7 @@ export class Water {
     if (this.mirror) this.mirror.dispose();
     this.waves.dispose();
     this.shore.tex.dispose();
+    this.shelf.tex.dispose();
     this.todo = [];
     this.meshes = [];
     this.mesh = null;
