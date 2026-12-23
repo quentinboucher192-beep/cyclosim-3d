@@ -1258,7 +1258,6 @@ export class TerrainTiles {
         }
         for (let m = 0; m < F; m++) {
           for (let l = 0; l < F; l++) {
-            if (q.gone && q.gone[m * F + l]) continue; // (well under the water, see shores.js)
             const p = base + m * (F + 1) + l;
             idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
             idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
@@ -1294,7 +1293,7 @@ export class TerrainTiles {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setAttribute('aBed', new THREE.BufferAttribute(bed, 2));
-    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, o), 1));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     shapeOnceSent(g);
     const mesh = new THREE.Mesh(g, this.material);
     mesh.receiveShadow = this.shadows;
