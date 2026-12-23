@@ -11,7 +11,7 @@ vec4 c_t(sampler2D s, vec2 u, float b) { _rd += 1.0; return texture(s, u, b); }
 vec4 c_t(mediump sampler2DArray s, vec3 u) { _rd += 1.0; return texture(s, u); }
 vec4 c_t(mediump sampler2DArray s, vec3 u, float b) { _rd += 1.0; return texture(s, u, b); }
 vec4 c_t(samplerCube s, vec3 u) { _rd += 1.0; return texture(s, u); }
-float c_t(highp sampler2DShadow s, vec3 u) { _rd += 1.0; return texture(s, u); }
+float c_t(mediump sampler2DShadow s, vec3 u) { _rd += 1.0; return texture(s, u); }
 vec4 c_g(sampler2D s, vec2 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
 vec4 c_g(mediump sampler2DArray s, vec3 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
 vec4 c_l(sampler2D s, vec2 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
@@ -40,6 +40,7 @@ window.reads = (shotSpec) => {
       // (the count, in the red of the picture; nothing else)
       f = f.slice(0, k) + '\n gl_FragColor = vec4(_rd / 64.0, 0.0, 0.0, 1.0);\n' + f.slice(k);
       sh.fragmentShader = HEAD + f;
+      (window.dumps = window.dumps || []).push([key, sh.fragmentShader]);
     };
     m.customProgramCacheKey = () => key + '|count';
     m.blending = shotSpec.over ? THREE.AdditiveBlending : THREE.NoBlending;

@@ -22,6 +22,9 @@ import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
+import { LAND } from './landlight.js';
+import { LandShade } from './landshade.js';
+import { OpenSky } from './opensky.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -67,6 +70,7 @@ export class World {
     const q = (this.q = QUALITY[opts.quality] || QUALITY.medium);
     this.quality = QUALITY[opts.quality] ? opts.quality : 'medium';
     setPhotoLevel(this.quality);
+    LAND.on = !q.shadows; // (still shadows in place of those that are drawn all the time)
 
     // (depth: reversed, in floats, or logarithmic on older graphics cards)
     this.renderer = new THREE.WebGLRenderer({ antialias: false, reversedDepthBuffer: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -198,6 +202,8 @@ export class World {
       console.warn('environment map unavailable', e);
     }
 
+    this.landShade = LAND.on ? new LandShade(this) : null;
+    this.openSky = new OpenSky(this.terrain);
     this.two = this.pipe && this.pipe.temporal ? new TwoSpeeds(this) : null;
     if (this.two) this.two.enter();
 
@@ -453,6 +459,7 @@ export class World {
     if (this.two && this.two.on) this.two.render(this._dt);
     else {
       this.terrain.lod(this.camera);
+      this._light(this.camera, true);
       this._shades();
       this._around(this.camera);
       if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt);
@@ -468,6 +475,13 @@ export class World {
       this.meadow.update(this.renderer, camera);
     }
     if (this.q.mirror) this.water.reflect(this.renderer, camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], this.canvas.width * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
+  }
+
+  // The light that is left in each place, before the landscape is drawn from
+  // there: a little of the work at each picture, or all of it.
+  _light(camera, all) {
+    if (this.landShade) this.landShade.step(camera, all);
+    this.openSky.step(camera.position.x, camera.position.z, all);
   }
 
   // The trees that give a shadow on the maps about to be drawn.
@@ -565,7 +579,7 @@ export class World {
     if (this.kept) this.kept.traverse((o) => o.isInstancedMesh && o.dispose());
     yield;
     yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.landShade, this.openSky, this.two, this.rider, this.envRT, this.pipe]) {
       if (part) part.dispose();
       yield;
     }
