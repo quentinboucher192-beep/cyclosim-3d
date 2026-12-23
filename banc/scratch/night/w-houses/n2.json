@@ -1,0 +1,12 @@
+[
+ {"id":"tache","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.9318,"span":0.8},"shots":{
+  "pres":{"cam":[-3.0,8.0,1.6,0.95,8.5,0.5,1],"rider":false}}},
+ {"id":"creuxa","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.9856,"span":0.8},"shots":{
+  "pres":{"cam":[3.6,-9.4,1.7,-2.0,-13.8,0.7,1],"rider":false}}},
+ {"id":"creuxb","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":6.3069,"span":0.8},"shots":{
+  "pres":{"cam":[4.1,-7.2,1.7,-0.9,-10.9,0.7,1],"rider":false}}},
+ {"id":"creuxc","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":4.978,"span":0.8},"shots":{
+  "pres":{"cam":[-6.9,-3.2,1.7,-3.0,-7.9,0.7,1],"rider":false}}},
+ {"id":"creuxd","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":7.6763,"span":0.8},"shots":{
+  "pres":{"cam":[0.1,8.6,1.7,5.0,12.1,0.7,1],"rider":false}}}
+]
