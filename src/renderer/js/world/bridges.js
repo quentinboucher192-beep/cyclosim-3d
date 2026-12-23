@@ -1,0 +1,362 @@
+// Where a road goes over a wide river or a lake: a bridge. The water passes
+// under it (the ground has no embankment there, see shores.js and
+// waterways.js); the route keeps its own asphalt, the bridge adds what is
+// around it: the slab, a narrow pavement, the railings, the walls at its ends
+// and its piers.
+import * as THREE from 'three';
+import { withCloudShadow } from './weather.js';
+import { ROAD_HALF } from './terrain.js';
+import { routeMaterial } from './roadsurface.js';
+import { waterBox, crossings, lakeLevel, riverY, riverWidth, NARROW } from './waterways.js';
+import { mulberry32 } from './noise.js';
+
+const REACH = 700; // the bridges of the other roads, that far from the route (m)
+
+const wide = (w) => w.kind === 'l' || riverWidth(w) >= NARROW;
+const xs = [];
+function on(w, x, z) {
+  const b = waterBox(w);
+  if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false;
+  let left = 0;
+  for (const v of crossings(w.pts, z, xs)) if (v < x) left++;
+  return (left & 1) === 1;
+}
+
+// The parts of a line that lie over the water: [[from, to]] in metres along
+// it. at(s): [x, z, tx, tz]; half: half its width.
+function over(waters, at, len, half) {
+  const out = [];
+  let a = -1, last = -1;
+  const close = () => {
+    if (a < 0) return;
+    // (a road along the shore, which the map lays a little in the water, is no
+    // bridge: there must be water on both sides)
+    let both = 0, n = 0;
+    for (let s = a; s <= last; s += 2) {
+      const [x, z, tx, tz] = at(s), r = half + 4;
+      n++;
+      if (waters.some((w) => on(w, x - tz * r, z + tx * r)) && waters.some((w) => on(w, x + tz * r, z - tx * r))) both++;
+    }
+    if (last - a > 5 && both > n * 0.4) out.push([a, last]);
+    a = -1;
+  };
+  for (let s = 0; s <= len; s += 1) {
+    const [x, z] = at(s);
+    if (waters.some((w) => on(w, x, z))) {
+      if (a < 0) a = s;
+      last = s;
+    } else if (a >= 0 && s - last > 9) close();
+  }
+  close();
+  return out;
+}
+
+// All of them, once: field.bridges = [{ a, b, half, at, y, main }]; route.bridge
+// says, for each side of the route, whether it lies on one.
+export function bridgesOf(field) {
+  if (field.bridges) return field.bridges;
+  const geo = field.geo, route = field.route, list = (field.bridges = []);
+  const waters = ((geo && geo.water) || []).filter(wide);
+  if (!waters.length) return list;
+  // ---- the route
+  const ds = route.ds, n = route.n, spot = (s) => {
+    const i = Math.max(0, Math.min(n - 2, Math.floor(s / ds))), t = Math.max(0, Math.min(1, s / ds - i));
+    return [route.x[i] + (route.x[i + 1] - route.x[i]) * t, route.z[i] + (route.z[i + 1] - route.z[i]) * t, route.tx[i], route.tz[i], route.y[i] + (route.y[i + 1] - route.y[i]) * t];
+  };
+  for (const w of waters) {
+    const b = waterBox(w);
+    let i0 = -1;
+    for (let i = 0; i <= n; i++) {
+      const hit = i < n && route.x[i] > b[0] - 8 && route.x[i] < b[2] + 8 && route.z[i] > b[1] - 8 && route.z[i] < b[3] + 8;
+      if (hit && i0 < 0) i0 = i;
+      else if (!hit && i0 >= 0) {
+        const s0 = Math.max(0, i0 - 1) * ds;
+        for (const [a, c] of over([w], (s) => spot(s0 + s), (i - i0 + 1) * ds, ROAD_HALF)) list.push({ a: s0 + a - 2, b: s0 + c + 2, half: ROAD_HALF, at: spot, main: true });
+        i0 = -1;
+      }
+    }
+  }
+  // (a river in two pieces: one bridge)
+  list.sort((p, q) => p.a - q.a);
+  for (let i = 1; i < list.length; ) {
+    if (list[i].a - list[i - 1].b < 14) {
+      list[i - 1].b = Math.max(list[i - 1].b, list[i].b);
+      list.splice(i, 1);
+    } else i++;
+  }
+  if (list.length) {
+    route.bridge = new Uint8Array(n);
+    for (const q of list) for (let i = Math.max(0, Math.floor(q.a / ds)); i <= Math.min(n - 1, Math.floor(q.b / ds)); i++) route.bridge[i] = 1;
+  }
+  for (const q of list) q.box = boxOf(q);
+  // ---- the other roads
+  for (const r of geo.roads || []) {
+    if (r.level < 0 || r.pts.length < 4 || !(r.width > 2.4)) continue;
+    const b = waterBox(r), ws = waters.filter((w) => {
+      const c = waterBox(w);
+      return c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1];
+    });
+    if (!ws.length || field.routeDistance((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) > REACH + Math.hypot(b[2] - b[0], b[3] - b[1]) / 2) continue;
+    const p = r.pts, m = p.length / 2, cum = [0];
+    for (let k = 1; k < m; k++) cum.push(cum[k - 1] + Math.hypot(p[k * 2] - p[k * 2 - 2], p[k * 2 + 1] - p[k * 2 - 1]));
+    const at = (s) => {
+      let k = 0;
+      while (k < m - 2 && cum[k + 1] < s) k++;
+      const l = cum[k + 1] - cum[k] || 1e-6, t = (s - cum[k]) / l, dx = p[k * 2 + 2] - p[k * 2], dz = p[k * 2 + 3] - p[k * 2 + 1];
+      return [p[k * 2] + dx * t, p[k * 2 + 1] + dz * t, dx / l, dz / l];
+    };
+    const half = r.width / 2;
+    for (const [a, c] of over(ws, at, cum[m - 1], half)) {
+      const mid = at((a + c) / 2);
+      if (field.routeDistance(mid[0], mid[1]) > REACH) continue;
+      // (it is the route itself)
+      const q = field.roadQuery(mid[0], mid[1], 12);
+      if (q && q.d < ROAD_HALF + 1) continue;
+      const e0 = Math.max(0, a - 5), e1 = Math.min(cum[m - 1], c + 5), P = at(e0), Q = at(e1), y0 = field.height(P[0], P[1]), y1 = field.height(Q[0], Q[1]);
+      const w = ws.find((v) => on(v, mid[0], mid[1])) || ws[0], o = { a: e0, b: e1, half, main: false, water: w };
+      o.at = (s) => {
+        const v = at(s), t = (s - e0) / Math.max(1, e1 - e0);
+        return [v[0], v[1], v[2], v[3], y0 + (y1 - y0) * t + (o.up || 0) * Math.sin(Math.PI * Math.min(1, Math.max(0, t)))];
+      };
+      o.box = boxOf(o);
+      list.push(o);
+    }
+  }
+  return list;
+}
+
+function boxOf(q) {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let s = q.a; ; s = Math.min(q.b, s + 5)) {
+    const [x, z] = q.at(s);
+    b[0] = Math.min(b[0], x);
+    b[1] = Math.min(b[1], z);
+    b[2] = Math.max(b[2], x);
+    b[3] = Math.max(b[3], z);
+    if (s >= q.b) return b;
+  }
+}
+
+// The route around (x, z), without what lies on a bridge: { d, y } or null.
+export function roadBeside(field, x, z, R) {
+  const r = field.route, C = field.cell, ds = r.ds, rr = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C);
+  let best = R * R, y = 0;
+  for (let b = -rr; b <= rr; b++) {
+    for (let a = -rr; a <= rr; a++) {
+      for (const i of field.idx.get(field.key(cx + a, cz + b)) || []) {
+        const vx = r.x[i + 1] - r.x[i], vz = r.z[i + 1] - r.z[i];
+        let t0 = 0, t1 = 1;
+        if (r.bridge && r.bridge[i]) {
+          for (const q of field.bridges) {
+            if (!q.main || q.b <= i * ds || q.a >= (i + 1) * ds) continue;
+            // (what is left of this side)
+            const u = q.a / ds - i, v = q.b / ds - i;
+            if (u > 0) t1 = Math.min(t1, u);
+            else t0 = Math.max(t0, v);
+          }
+          if (t0 >= t1) continue;
+        }
+        const t = Math.max(t0, Math.min(t1, ((x - r.x[i]) * vx + (z - r.z[i]) * vz) / (vx * vx + vz * vz || 1e-9)));
+        const ex = r.x[i] + vx * t - x, ez = r.z[i] + vz * t - z, d = ex * ex + ez * ez;
+        if (d < best) {
+          best = d;
+          y = r.y[i] + (r.y[i + 1] - r.y[i]) * t;
+        }
+      }
+    }
+  }
+  return best < R * R ? { d: Math.sqrt(best), y } : null;
+}
+
+// --------------------------------------------------------------- built ---
+const CONCRETE = [0.33, 0.315, 0.285], ASPHALT = [0.105, 0.103, 0.097], STEEL = [0.2, 0.23, 0.215], STONE = [0.27, 0.245, 0.205];
+
+class Shape {
+  constructor() {
+    this.p = [];
+    this.n = [];
+    this.c = [];
+    this.i = [];
+  }
+
+  // Four corners in order around the face, `to`: the way it faces.
+  quad(a, b, c, d, to, col, k = [1, 1, 1, 1]) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    const l = Math.hypot(x, y, z) || 1, turn = x * to[0] + y * to[1] + z * to[2] < 0, o = this.p.length / 3;
+    if (turn) (x = -x), (y = -y), (z = -z);
+    [a, b, c, d].forEach((v, q) => {
+      this.p.push(v[0], v[1], v[2]);
+      this.n.push(x / l, y / l, z / l);
+      this.c.push(col[0] * k[q], col[1] * k[q], col[2] * k[q]);
+    });
+    if (turn) this.i.push(o, o + 2, o + 1, o, o + 3, o + 2);
+    else this.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+
+  // A bar between two points: w wide, h high (its middle on the line).
+  bar(a, b, w, h, col) {
+    const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, sx = (-dz / l) * w * 0.5, sz = (dx / l) * w * 0.5, k = h * 0.5;
+    const P = (q, s, y) => [q[0] + sx * s, q[1] + y * k, q[2] + sz * s];
+    this.quad(P(a, -1, 1), P(b, -1, 1), P(b, 1, 1), P(a, 1, 1), [0, 1, 0], col);
+    this.quad(P(a, -1, -1), P(b, -1, -1), P(b, 1, -1), P(a, 1, -1), [0, -1, 0], col, [0.7, 0.7, 0.7, 0.7]);
+    this.quad(P(a, 1, -1), P(b, 1, -1), P(b, 1, 1), P(a, 1, 1), [sx, 0, sz], col);
+    this.quad(P(a, -1, -1), P(b, -1, -1), P(b, -1, 1), P(a, -1, 1), [-sx, 0, -sz], col);
+  }
+
+  // An upright box: middle of its foot, along (tx, tz), half lengths, height.
+  post(x, y, z, tx, tz, hl, hw, h, col, dark = 1) {
+    const P = (a, b, c) => [x + tx * a * hl - tz * b * hw, y + c * h, z + tz * a * hl + tx * b * hw], k = [dark, dark, 1, 1];
+    this.quad(P(-1, 1, 0), P(1, 1, 0), P(1, 1, 1), P(-1, 1, 1), [-tz, 0, tx], col, k);
+    this.quad(P(-1, -1, 0), P(1, -1, 0), P(1, -1, 1), P(-1, -1, 1), [tz, 0, -tx], col, k);
+    this.quad(P(1, -1, 0), P(1, 1, 0), P(1, 1, 1), P(1, -1, 1), [tx, 0, tz], col, k);
+    this.quad(P(-1, -1, 0), P(-1, 1, 0), P(-1, 1, 1), P(-1, -1, 1), [-tx, 0, -tz], col, k);
+    this.quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), [0, 1, 0], col);
+  }
+
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setIndex(this.i);
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+// How far (x, z) is from the axis of a bridge.
+function axisGap(q, x, z) {
+  const b = q.box;
+  let d = 99;
+  if (x < b[0] - 9 || x > b[2] + 9 || z < b[1] - 9 || z > b[3] + 9) return d;
+  for (let s = q.a; s < q.b; s += 1.5) {
+    const [px, pz] = q.at(s);
+    d = Math.min(d, Math.hypot(px - x, pz - z));
+  }
+  return d;
+}
+
+function build(field, q, all) {
+  // (no pavement nor railing across another road, or on another bridge)
+  const free = (x, z) => {
+    if (q.main ? field.roads && field.roads.gapAt(x, z) < 0.3 : (field.roadQuery(x, z, 12) || { d: 99 }).d < ROAD_HALF + 0.4) return false;
+    return !all.some((o) => o !== q && axisGap(o, x, z) < o.half + (o.main ? 0.4 : 0.1));
+  };
+  const S = new Shape(), rnd = mulberry32(1 + Math.abs(Math.round(q.box[0] * 7 + q.box[1] * 13))), L = q.b - q.a, n = Math.max(2, Math.ceil(L / 2.4));
+  const walk = q.main || q.half > 2.4 ? (q.main ? 1.35 : 0.7) : 0.25, e0 = q.half + (q.main ? 0.3 : 0), e1 = e0 + walk, out = e1 + 0.32;
+  const thick = Math.min(1.7, 0.55 + L * 0.022), road = q.main ? -0.05 : 0;
+  const o = q.at((q.a + q.b) / 2), O = [Math.round(o[0]), Math.round(o[1])];
+  // (from the axis: across, up)
+  const st = [];
+  for (let i = 0; i <= n; i++) {
+    const [x, z, tx, tz, y] = q.at(q.a + (L * i) / n), dirt = 0.86 + 0.2 * rnd();
+    st.push({ x: x - O[0], z: z - O[1], tx, tz, y, dirt, P: (a, h) => [x - O[0] - tz * a, y + h, z - O[1] + tx * a] });
+  }
+  const ok = (v, s) => free(v.x + O[0] - v.tz * s * (e1 - 0.2), v.z + O[1] + v.tx * s * (e1 - 0.2));
+  for (const v of st) v.ok = { [-1]: ok(v, -1), 1: ok(v, 1) };
+  for (let i = 0; i < n; i++) {
+    const a = st[i], b = st[i + 1], k = [a.dirt, b.dirt, b.dirt, a.dirt], up = [0, 1, 0];
+    S.quad(a.P(-e0, road), b.P(-e0, road), b.P(e0, road), a.P(e0, road), up, ASPHALT, k);
+    for (const s of [-1, 1]) {
+      const side = [-a.tz * s, 0, a.tx * s];
+      if (!a.ok[s] || !b.ok[s]) continue;
+      // the kerb, the pavement, the beam at the edge and its face, stained by the rain
+      S.quad(a.P(s * e0, road), b.P(s * e0, road), b.P(s * e0, 0.19), a.P(s * e0, 0.19), [-side[0], 0, -side[2]], CONCRETE, [0.6, 0.6, 1, 1]);
+      S.quad(a.P(s * e0, 0.19), b.P(s * e0, 0.19), b.P(s * e1, 0.17), a.P(s * e1, 0.17), up, CONCRETE, [a.dirt * 0.8, b.dirt * 0.8, b.dirt * 0.74, a.dirt * 0.74]);
+      S.quad(a.P(s * e1, 0.17), b.P(s * e1, 0.17), b.P(s * e1, 0.3), a.P(s * e1, 0.3), [-side[0], 0, -side[2]], CONCRETE, [0.7, 0.7, 1, 1]);
+      S.quad(a.P(s * e1, 0.3), b.P(s * e1, 0.3), b.P(s * out, 0.28), a.P(s * out, 0.28), up, CONCRETE, k);
+      S.quad(a.P(s * out, 0.28), b.P(s * out, 0.28), b.P(s * out, -0.3), a.P(s * out, -0.3), side, CONCRETE, [1, 1, 0.72 * b.dirt, 0.72 * a.dirt]);
+      S.quad(a.P(s * out, -0.3), b.P(s * out, -0.3), b.P(s * (out - 0.35), -0.42), a.P(s * (out - 0.35), -0.42), [0, -1, 0], CONCRETE, [0.4, 0.4, 0.35, 0.35]);
+      S.quad(a.P(s * (out - 0.35), -0.42), b.P(s * (out - 0.35), -0.42), b.P(s * (out - 0.45), -thick), a.P(s * (out - 0.45), -thick), side, CONCRETE, [0.6, 0.6, 0.5, 0.5]);
+      // the railing
+      const r = s * (e1 + 0.16);
+      S.bar(a.P(r, 1.32), b.P(r, 1.32), 0.07, 0.055, STEEL);
+      for (const h of [0.55, 0.8, 1.05]) S.bar(a.P(r, h), b.P(r, h), 0.03, 0.03, STEEL);
+      const f = a.P(r, 0.27);
+      S.post(f[0], f[1], f[2], a.tx, a.tz, 0.03, 0.03, 1.05, STEEL);
+      if (i === n - 1 || !st[i + 2].ok[s]) {
+        const g = b.P(r, 0.27);
+        S.post(g[0], g[1], g[2], b.tx, b.tz, 0.03, 0.03, 1.05, STEEL);
+      }
+    }
+    S.quad(a.P(-out + 0.45, -thick), b.P(-out + 0.45, -thick), b.P(out - 0.45, -thick), a.P(out - 0.45, -thick), [0, -1, 0], CONCRETE, [0.42, 0.42, 0.42, 0.42]);
+  }
+  // the walls at both ends, and the piers
+  for (const i of [0, n]) {
+    const a = st[i], d = i ? 1 : -1;
+    S.post(a.x + a.tx * d * 0.35, a.y - 5, a.z + a.tz * d * 0.35, a.tx, a.tz, 0.55, out - 0.1, 4.96, STONE, 0.55);
+  }
+  const piers = L > 26 ? Math.max(1, Math.round(L / 27) - 1) : 0;
+  for (let k = 1; k <= piers; k++) {
+    const [x, z, tx, tz, y] = q.at(q.a + (L * k) / (piers + 1));
+    S.post(x - O[0], y - thick - 9, z - O[1], tx, tz, 0.55, Math.max(0.6, out - 1.1), 9.05, STONE, 0.45);
+  }
+  return { g: S.geometry(), O, top: q.main ? null : asphalt(q, O, st, L) };
+}
+
+// The asphalt of a bridge that is not on the route: laid with the very same
+// matter (see buildRoad in road.js), without lines.
+const ACROSS = [-1, -0.86, -0.5, 0, 0.5, 0.86, 1];
+function asphalt(q, O, st, L) {
+  const pos = [], nor = [], rd = [], gr = [], idx = [], Q = ACROSS.length, w = q.half + 0.02, gx = Math.floor(O[0] / 250) * 250, gz = Math.floor(O[1] / 250) * 250;
+  st.forEach((v, i) => {
+    for (const c of ACROSS) {
+      const P = v.P(c * w, 0.045);
+      pos.push(...P);
+      nor.push(0, 1, 0);
+      rd.push(Math.abs(c * w) - q.half - 0.3, c * w, (L * i) / (st.length - 1), 1);
+      gr.push(P[0] + O[0] - gx, P[2] + O[1] - gz);
+    }
+    if (i) for (let c = 1, b = (i - 1) * Q; c < Q; c++) idx.push(b + c - 1, b + c, b + Q + c - 1, b + c, b + Q + c, b + Q + c - 1);
+  });
+  const g = new THREE.BufferGeometry(), set = (name, a, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+  set('position', pos, 3);
+  set('normal', nor, 3);
+  set('aRoad', rd, 4);
+  set('aGround', gr, 2);
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+let shared = null;
+// (the very same material as the posts of the road: nothing more to compile)
+const material = () => (shared ??= withCloudShadow(new THREE.MeshLambertMaterial({ vertexColors: true }), 'post'));
+const one = (g) => {
+  const m = new THREE.InstancedMesh(g, material(), 1);
+  m.setMatrixAt(0, new THREE.Matrix4());
+  m.castShadow = m.receiveShadow = true;
+  return m;
+};
+
+// All the bridges, laid in the scene.
+export function layBridges(scene, field) {
+  const list = bridgesOf(field), group = new THREE.Group();
+  let road = null;
+  for (const q of list) {
+    // (the water passes under those of the other roads too)
+    if (!q.main) {
+      const [x, z] = q.at((q.a + q.b) / 2), w = q.water, y = w.kind === 'l' ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null;
+      if (y != null) q.up = Math.max(0, y + 1.5 - q.at((q.a + q.b) / 2)[4]);
+    }
+    const { g, O, top } = build(field, q, list), m = one(g);
+    m.position.set(O[0], 0, O[1]);
+    group.add(m);
+    if (top) {
+      const t = new THREE.Mesh(top, (road ??= routeMaterial(ROAD_HALF)));
+      t.position.set(O[0], 0, O[1]);
+      t.receiveShadow = true;
+      t.renderOrder = -1.5;
+      group.add(t);
+    }
+  }
+  scene.add(group);
+  return group;
+}
+
+export function bridgeSample() {
+  const S = new Shape();
+  S.quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], CONCRETE);
+  return one(S.geometry());
+}

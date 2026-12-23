@@ -1,0 +1,8 @@
+[
+ {"id":"ann","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx","km":8.11,"span":1.6},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"shore":{"cam":[-3,-4,1.7,14,-22,-1]},"graz":{"cam":[0,-6,1.6,40,-60,0]},"near":{"cam":[0,-6,1.7,3,-10,-1.5],"rider":false}}},
+ {"id":"cha","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":4.40,"span":1.6},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"riv":{"cam":[-2,4,2.2,14,16,-1]},"up":{"cam":[-10,6,6,20,20,-2]}}},
+ {"id":"chr","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":3.9,"span":1.6},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"drone":{"cam":"drone"}}},
+ {"id":"etg","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":10.70,"span":1.6},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"pond":{"cam":[-2,3,1.8,12,14,-1]}}},
+ {"id":"gif","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx","km":2.88,"span":1.6},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"riv":{"cam":[-2,-3,2.2,14,-16,-1]}}},
+ {"id":"rou","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx","km":7.12,"span":1.6},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"fall":{"cam":[-6,-2,2.2,20,-24,6]}}}
+]
