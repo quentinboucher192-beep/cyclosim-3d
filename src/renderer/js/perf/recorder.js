@@ -70,7 +70,6 @@ export class Recorder {
     this.rows = new Float32Array(seconds * NC);
     this.maxRows = seconds;
     this.nRows = 0;
-    this.looked = 0; // (rows already given by lastSecond)
     this.sec = 0;
     this.before = 0; // state of the start of this second, when it was left out
     this.c = new Float64Array(NC); // the second that is running
@@ -387,18 +386,12 @@ export class Recorder {
     this.covered = this.cardSum = this.cardN = 0;
   }
 
-  // The last second that is over and has a picture (a slow one can last several
-  // seconds). null: none since the last call, a pause, the start.
+  // The last second that is over, or null in a pause or at the start.
   // { t (s), m (distance), card (ms, -1: not known), calls, tris (thousands) }
   lastSecond() {
-    const R = this.rows, from = this.looked, end = this.nRows;
-    this.looked = end;
-    if (end > this.maxRows) return null;
-    for (let i = end - 1; i >= from; i--) {
-      const o = i * NC;
-      if (R[o + 4] > 0 && !R[o + 11]) return { t: i, m: Math.round(R[o + 7]), card: R[o + 3], calls: R[o + 4], tris: R[o + 5] };
-    }
-    return null;
+    const i = this.nRows - 1, o = i * NC, R = this.rows;
+    if (i < 0 || this.nRows > this.maxRows || R[o + 11]) return null;
+    return { t: i, m: Math.round(R[o + 7]), card: R[o + 3], calls: R[o + 4], tris: R[o + 5] };
   }
 
   // ------------------------------------- once a second, between pictures ---

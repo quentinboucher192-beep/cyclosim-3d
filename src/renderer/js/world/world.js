@@ -16,7 +16,7 @@ import { Torrents } from './torrents.js';
 import { askEnvironment } from './envmap.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, installAir, installSkyLight, makeSkyLight } from './light.js';
 import { LAND } from './landlight.js';
-import { LandShade, shadeMap, toGrid } from './landshade.js';
+import { LandShade, shadeMap } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
@@ -219,7 +219,6 @@ export class World {
       radius: q.radius,
       shadows: q.shadows,
       treeDensity: q.trees,
-      quality: this.quality,
       grass: q.grass,
       blades: !!this.pipe,
       antialias: q.antialias && !!this.pipe,
@@ -412,18 +411,17 @@ export class World {
     // sun + shadow camera follow the rider, and look where the eye looks
     {
       const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
-      const c = this.sun.target.position.set(x, ry, z);
-      if (this.q.shadows) toGrid(c, (2 * this.sun.shadow.camera.right) / this.q.shadowSize);
-      this.sun.position.copy(c).addScaledVector(this.sunDir, 200);
+      this.sun.position.set(x + this.sunDir.x * 200, ry + this.sunDir.y * 200, z + this.sunDir.z * 200);
+      this.sun.target.position.set(x, ry, z);
     }
     this._snap = false;
 
     if (sync) this.terrain.ensure(p.x, p.z);
     else {
       // the landscape is made a little in each picture: a quarter of the time of
-      // a picture at most while riding (a third when it is late), more before the start
+      // a picture at most while riding, more before the start
       this._took += (Math.min(60, span * 1000) - this._took) * 0.05;
-      this.terrain.update(p.x, p.z, this.speed > 0.5 ? Math.max(1.5, Math.min(8, this._took * 0.25)) : 12, this._took * 0.35);
+      this.terrain.update(p.x, p.z, this.speed > 0.5 ? Math.max(1.5, Math.min(8, this._took * 0.25)) : 12);
     }
     this.sky.update(this.camera, this.time);
     // clouds passing over the rider dim the sun (their shadows move on the ground)
