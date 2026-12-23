@@ -8,19 +8,34 @@ export class Slices {
   constructor() {
     this.jobs = [];
     this.now = false; // everything at once (loading, video)
+    this.late = false; // something is missing around the rider: the mountains wait
   }
 
   get busy() {
     return this.jobs.length > 0;
   }
 
+  // Nothing is being made, but perhaps the mountains.
+  get free() {
+    return this.jobs.every((j) => j.far);
+  }
+
   // One more job, after the others: a promise of what it returns. dead(): it is
   // no longer worth going on with.
   do(gen, part, dead = null) {
     return new Promise((res, rej) => {
-      this.jobs.push({ gen, part, dead, res, rej });
+      this.jobs.push({ gen, part, dead, res, rej, far: part === 'horizon' });
       if (this.now) this.run(Infinity);
     });
+  }
+
+  // (the mountains share no list with the tiles: they alone can be left half made)
+  _next() {
+    return (this.late && this.jobs.find((j) => !j.far)) || this.jobs[0];
+  }
+
+  _drop(j) {
+    this.jobs.splice(this.jobs.indexOf(j), 1);
   }
 
   // Works for `ms`. True when nothing is left.
@@ -30,10 +45,10 @@ export class Slices {
     const end = performance.now() + ms;
     try {
       while (this.jobs.length) {
-        const j = this.jobs[0];
+        const j = this._next();
         let left = false;
         if (j.dead && j.dead()) {
-          this.jobs.shift();
+          this._drop(j);
           j.gen.return();
           j.res();
           continue;
@@ -43,7 +58,7 @@ export class Slices {
           for (;;) {
             const r = j.gen.next();
             if (r.done) {
-              this.jobs.shift();
+              this._drop(j);
               j.res(r.value);
               break;
             }
@@ -57,7 +72,7 @@ export class Slices {
             }
           }
         } catch (e) {
-          this.jobs.shift();
+          this._drop(j);
           j.rej(e);
         }
         perf.end(j.part);
