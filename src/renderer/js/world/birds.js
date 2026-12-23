@@ -32,25 +32,23 @@ function birdGeometry(span, body) {
 function birdMaterial(span, flap) {
   const m = new THREE.MeshLambertMaterial({ color: '#2b2722', side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    // (half its span, how fast it beats: one program for all the birds)
     sh.uniforms.uTime = BIRD_TIME;
-    sh.uniforms.uBird = { value: new THREE.Vector2(span / 2, flap) };
     sh.vertexShader =
-      'uniform float uTime;\nuniform vec2 uBird;\nattribute float aPhase;\nattribute float aFlap;\n' +
+      'uniform float uTime;\nattribute float aPhase;\nattribute float aFlap;\n' +
       sh.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         {
-          float w = abs(transformed.x) / uBird.x;
+          float w = abs(transformed.x) / ${(span / 2).toFixed(3)};
           // flapping: aFlap 0 = gliding (wings slightly raised), 1 = beating
-          float beat = sin(uTime * uBird.y + aPhase);
+          float beat = sin(uTime * ${flap.toFixed(2)} + aPhase);
           float lift = mix(0.12, beat * 0.75, aFlap);
-          transformed.y += w * lift * uBird.x * (0.6 + 0.4 * w);
-          transformed.z -= w * w * 0.08 * uBird.x * aFlap * beat;
+          transformed.y += w * lift * ${(span / 2).toFixed(3)} * (0.6 + 0.4 * w);
+          transformed.z -= w * w * 0.08 * ${(span / 2).toFixed(3)} * aFlap * beat;
         }`,
       );
   };
-  m.customProgramCacheKey = () => 'bird';
+  m.customProgramCacheKey = () => 'bird' + span + flap;
   return m;
 }
 
