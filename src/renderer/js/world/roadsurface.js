@@ -38,6 +38,7 @@ vec3 lpMatter(float lap, float tone, float soft) {
 float lpPlants(float lap, float over, float soft, float f) { return over > 0.5 && f < 0.2 ? floor(24.0 * smoothstep(0.0, 0.08, lap) + 0.5) + 0.98 * clamp(0.24 + 0.4 * soft, 0.0, 1.0) : 0.0; }
 // dead leaves, a few of them; most: 0..1
 vec3 lpLeaves(vec3 c, vec2 p, float most, float f) {
+  if (most < 0.03) return c;
   vec2 q = p / 0.19, k = floor(q);
   float h = lpHash(k), on = step(h, 0.3 * most) * (1.0 - smoothstep(0.03, 0.07, f));
   if (on <= 0.0) return c;
@@ -45,7 +46,7 @@ vec3 lpLeaves(vec3 c, vec2 p, float most, float f) {
   vec2 d = q - k - 0.3 - 0.4 * vec2(lpHash(k + 5.0), lpHash(k + 29.0));
   d = vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a));
   float r = length(d * vec2(1.0, 1.7 + 0.8 * g)) + 0.03 * sin(9.0 * atan(d.y, d.x));
-  return mix(c, mix(vec3(0.115, 0.07, 0.03), vec3(0.24, 0.17, 0.055), g) * (0.75 + 1.6 * abs(d.y)), on * (1.0 - smoothstep(0.17, 0.17 + 0.05 + 3.0 * f, r)));
+  return mix(c, mix(vec3(0.08, 0.058, 0.032), vec3(0.165, 0.13, 0.055), g) * (0.75 + 1.6 * abs(d.y)), on * (1.0 - smoothstep(0.17, 0.17 + 0.05 + 3.0 * f, r)));
 }
 `;
 const HEAD = `

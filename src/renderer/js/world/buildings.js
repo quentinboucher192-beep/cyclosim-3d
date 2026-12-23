@@ -249,6 +249,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     b.gaps = [];
     b.steps = null;
     b.shopSides = [];
+    const bed = ground.slice();
     if (dMin < 13) for (let k = 0; k < m; k++) ground[k] = Math.max(ground[k], streetAt(field, pts[k * 2] + cx, pts[k * 2 + 1] + cz, info));
     // (all around it, a whole number of the pictures of 8 m)
     let around = 0, ran = 0;
@@ -298,8 +299,15 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       const door = front && front.door.k === k ? front.door.c : 31, garage = front && front.garage && front.garage.k === k ? front.garage.c : 31;
       const w = { look: look.k, key, bNum, door, garage, balc, blank: Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
       // (the ground between its corners, higher or lower than from one to the other)
-      let swell = 0;
-      if (seen > 1 && len > 5) for (const t of [0.25, 0.5, 0.75]) swell += ((field.height(ax + (bx - ax) * t + nrm[0] * 0.2 + cx, az + (bz - az) * t + nrm[2] * 0.2 + cz, info) - ground[k] - (ground[j] - ground[k]) * t) * 4 * t * (1 - t)) / 2.125;
+      let swell = 0, dip = 0;
+      if (seen > 1 && len > 5) for (const t of [0.25, 0.5, 0.75]) {
+        const h = field.height(ax + (bx - ax) * t + nrm[0] * 0.2 + cx, az + (bz - az) * t + nrm[2] * 0.2 + cz, info);
+        swell += ((h - ground[k] - (ground[j] - ground[k]) * t) * 4 * t * (1 - t)) / 2.125;
+        dip = Math.min(dip, h - bed[k] - (bed[j] - bed[k]) * t);
+      }
+      // (near the road a wall follows its own ground, 1 m below: what is buried
+      // is drawn too, for nothing)
+      const [low0, low1] = seen > 1 ? [k, j].map((i) => Math.max(base, bed[i] - 1) + dip) : [base, base];
       swell = Math.max(-0.7, Math.min(0.7, swell));
       const lowAt = (t) => w.g0 + (w.g1 - w.g0) * t + swell * 4 * t * (1 - t);
       // (what stands before it leaves its doors free, see street.js)
@@ -322,38 +330,40 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         }
       }
       const at = (t, y) => [ax + (bx - ax) * t, y, az + (bz - az) * t], uv = (t, y) => [len * t, y - foot];
-      let y0 = base;
+      let y0 = low0, y1 = low1;
       if (dug && foot - gMin > 0.7) {
-        y0 = foot;
+        y0 = y1 = foot;
         if (Math.min(ground[k], ground[j]) < foot - 0.1) {
-          const cur = [...wall.cur], b0 = [ax, base, az], b1 = [bx, foot, bz], u0 = [0, base - foot], u1 = [len, 0], c = 0.6 + 0.22 * brnd;
+          const d0 = Math.min(low0, foot), d1 = Math.min(low1, foot);
+          const cur = [...wall.cur], b0 = [ax, d0, az], b1 = [bx, foot, bz], u0 = [0, d0 - foot], u1 = [len, 0], c = 0.6 + 0.22 * brnd;
           wall.cur = [[fh, brnd, 0, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], along(w.g0, w.g1, swell, 0, 0, pace, from)];
           tmpCol.setRGB(c, c * 0.985, c * 0.96);
-          wall.tri(b0, [bx, base, bz], b1, nrm, u0, [len, base - foot], u1, tmpCol);
+          wall.tri(b0, [bx, d1, bz], b1, nrm, u0, [len, d1 - foot], u1, tmpCol);
           wall.tri(b0, b1, [ax, foot, az], nrm, u0, u1, [0, 0], tmpCol);
           wall.cur = cur;
         }
       }
       if (trade) {
         // shops on the ground floor, the flats above
-        y0 = gMin + CORNICE;
+        y0 = y1 = gMin + CORNICE;
+        const down = (t) => low0 + (low1 - low0) * t;
         yield;
         if (open) fronts.on(ax, az, bx, bz, nrm);
         const bare = shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, cx, cz, field, seed: (brnd + k * 0.0137) % 1 });
         if (bare.reduce((s, [a, b]) => s + b - a, 0) < 0.5 * len) b.shopSides.push([nrm[0], nrm[2]]);
         const whole = wall.cur[3];
         wall.cur[3] = along(w.g0, w.g1, swell, 0, 0, pace, from);
-        for (const [a, b] of bare) wall.quad(at(a / len, base), at(b / len, base), at(b / len, y0), at(a / len, y0), nrm, [a, base - foot], [b, base - foot], [b, y0 - foot], [a, y0 - foot], wallCol);
+        for (const [a, b] of bare) wall.quad(at(a / len, down(a / len)), at(b / len, down(b / len)), at(b / len, y0), at(a / len, y0), nrm, [a, down(a / len) - foot], [b, down(b / len) - foot], [b, y0 - foot], [a, y0 - foot], wallCol);
         wall.cur[3] = whole; // (the same dirt on both: no line between them)
       }
       // (all its triangles from one corner, where that corner sees the whole top)
       let fan = true;
       for (let i = 0; fan && i + 1 < top.length; i++) fan = top[i + 1][0] * (top[i][1] - y0) - top[i][0] * (top[i + 1][1] - y0) > 1e-6;
-      if (fan) wall.tri(at(0, y0), at(1, y0), at(...top[top.length - 1]), nrm, uv(0, y0), uv(1, y0), uv(...top[top.length - 1]), wallCol);
+      if (fan) wall.tri(at(0, y0), at(1, y1), at(...top[top.length - 1]), nrm, uv(0, y0), uv(1, y1), uv(...top[top.length - 1]), wallCol);
       for (let i = 0; i + 1 < top.length; i++) {
-        const p = top[i], q = top[i + 1];
+        const p = top[i], q = top[i + 1], p0 = y0 + (y1 - y0) * p[0], q0 = y0 + (y1 - y0) * q[0];
         if (fan) wall.tri(at(0, y0), at(...q), at(...p), nrm, uv(0, y0), uv(...q), uv(...p), wallCol);
-        else if (q[0] - p[0] > 1e-4) wall.quad(at(p[0], y0), at(q[0], y0), at(...q), at(...p), nrm, uv(p[0], y0), uv(q[0], y0), uv(...q), uv(...p), wallCol);
+        else if (q[0] - p[0] > 1e-4) wall.quad(at(p[0], p0), at(q[0], q0), at(...q), at(...p), nrm, uv(p[0], p0), uv(q[0], q0), uv(...q), uv(...p), wallCol);
       }
     }
     // (the gable of a wing that stands above the roof of the next one)

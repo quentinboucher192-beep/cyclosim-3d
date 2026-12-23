@@ -793,7 +793,11 @@ tr.open td { background: #ffffff08; border-bottom-color: transparent; }
 .rd-curves .ride-chart-box { margin: 0; }
 .rd-curves .ride-chart { border: 0; border-radius: 0; background: none; }
 .rd-curves .crv-dot { border-color: var(--card); }
+.ride-chart-box > i { visibility: visible; }
+.ride-chart-box > .crv-line { bottom: auto; background: #ffffff8c; }
+.ride-chart-box > .crv-dot { background: #338ced; }
 #rdAxis:empty { display: none; }
+#rdHint { flex: 1 1 0; min-width: 180px; text-align: right; }
 .rs:not(:empty) { margin-top: 20px; }
 .rs-head { min-height: 26px; }
 .rs-head h3 { margin: 0; }
@@ -817,6 +821,9 @@ tr.open td { background: #ffffff08; border-bottom-color: transparent; }
 .rs-place.p2 { color: #dbe4f3; }
 .rs-place.p3 { color: #eba87b; }
 .rs-table .rs-opened td, .rs-table .rs-opened:hover td { max-width: none; padding: 2px 10px 12px; background: #ffffff08; }
+.rs-more { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 11px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.rs-more:hover, .rs-more:focus-visible { color: var(--text); background: #ffffff08; }
+.rs-more svg { transform: rotate(90deg); }
 .rs-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; white-space: normal; }
 
 /* ----------------------------------------- performances logicielles --- */

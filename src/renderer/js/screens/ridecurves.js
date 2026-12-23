@@ -13,6 +13,7 @@ import { Passages, showPassage } from './segmentcurves.js';
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const dash = '<span class="muted">—</span>';
 const nb = '\u00a0';
+const MANY = 12, FEW = 8; // more passages than MANY: only the FEW first ones, the others on a click
 const th = (n) => (n === 1 ? '1er' : `${n}e`);
 const plural = (n, one, many = one + 's') => `${n}${nb}${n > 1 ? many : one}`;
 
@@ -23,13 +24,12 @@ export function curvesUnder(body, doc, chart) {
   if (!data) return { dispose() {} };
   body.querySelector('#rdPower').innerHTML = powerHead(s.avgPower, s.maxPower);
   axisChoice(body.querySelector('#rdAxis'), 'ride');
+  chart.mean = s.avgPower;
   const curves = new Curves(box, {
     kind: 'ride',
     data,
     choice: false,
-    above: { el: body.querySelector('#rdPower'), v: chart.smooth, within: (i) => chart.within(i) },
-    onAxis: (axis) => chart.setAxis(axis),
-    onPoint: (f) => chart.point(f),
+    above: { el: body.querySelector('#rdPower'), chart },
   });
   chart.onPoint = (f) => curves.point(f);
   return { dispose: () => curves.dispose() };
@@ -77,7 +77,7 @@ const lineHtml = ({ s, e, k, n, place, sure }, i) => `<tr data-k="${i}">
  *   leave(fn): closes the sheet, then fn()
  */
 export function rideSegments(box, doc, { metas, portion = null, frame, leave }) {
-  let gone = false, open = null, lines = [], segs = [], searched = false;
+  let gone = false, open = null, lines = [], segs = [], searched = false, whole = !!portion;
   const passages = new Passages(() => segs), now = rideFacts(doc);
   if (!now.box) return { dispose() {} }; // (no route: nowhere for a segment to be)
   const rides = new Map(metas.map((m) => [m.id, m]));
@@ -141,6 +141,17 @@ export function rideSegments(box, doc, { metas, portion = null, frame, leave }) 
     badge.hidden = !records;
     badge.innerHTML = `${icon('trophy', 12)} ${plural(records, 'record personnel', 'records personnels')}`;
     list.innerHTML = `<table class="rec-table rs-table"><thead><tr><th>Segment</th><th class="num">Temps</th><th class="num">Vitesse</th><th class="num">Puissance</th><th class="num">W/kg</th><th class="num">FC moy.</th><th title="Par le temps, parmi tous vos passages">Votre classement</th><th></th></tr></thead><tbody>${lines.map(lineHtml).join('')}</tbody></table>`;
+    // (twenty times the same climb)
+    const rest = whole || lines.length <= MANY ? [] : [...list.querySelectorAll('tr[data-k]')].slice(FEW);
+    if (rest.length) {
+      rest.forEach((tr) => (tr.hidden = true));
+      list.insertAdjacentHTML('beforeend', `<button class="rs-more">Voir les ${rest.length} autres passages ${icon('chevron', 14)}</button>`);
+      list.lastElementChild.onclick = () => {
+        whole = true;
+        rest.forEach((tr) => (tr.hidden = false));
+        list.lastElementChild.remove();
+      };
+    }
     list.querySelectorAll('tr[data-k]').forEach((tr) => (tr.onclick = () => getSelection().isCollapsed && toggle(lines[tr.dataset.k])));
     if (!open) return;
     // (the places have changed: the line that is open stays so, unless its record is another one)
