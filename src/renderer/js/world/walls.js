@@ -8,7 +8,9 @@
 // windows it has, their shutters, its door, its age come with its corners
 // (houselook.js chooses them).
 import * as THREE from 'three';
+import { feetColours } from './footing.js';
 import { onceSent } from './sent.js';
+import { pack } from './packed.js';
 import { photoLevel, cache } from './photomats.js';
 import { SUN_COLOR, shadeLeft } from './light.js';
 import { LAYERS, PIECES, SHEETS } from './wallkit.js';
@@ -86,7 +88,7 @@ async function picture(f, blob) {
 }
 const BAND = 128, AHEAD = 3; // (rows read at once: a millisecond or two; pictures decoded before their turn: 9 to 16 MB each)
 async function fill(t, files, size) {
-  const n = files.length, out = new Uint8Array(size * size * 4 * n).fill(128), c = document.createElement('canvas'), next = [];
+  const n = files.length, out = new Uint8Array(size * size * 4 * n), c = document.createElement('canvas'), next = [];
   c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
@@ -96,8 +98,11 @@ async function fill(t, files, size) {
     for (let j = k; j < Math.min(n, k + AHEAD); j++) next[j] ||= picture(files[j], blobs[j]);
     const im = await next[k];
     next[k] = blobs[k] = null;
-    if (!im) continue;
-    const h = im.width >> 1, at = size * size * 4 * k;
+    const h = im ? im.width >> 1 : 0, at = size * size * 4 * k;
+    if (!im) {
+      out.fill(128, at, at + size * size * 4);
+      continue;
+    }
     for (let ch = 0; ch < 4; ch++) for (let top = 0; top < size; top += BAND) {
       const a = performance.now();
       if (a > until) {
@@ -121,7 +126,7 @@ async function fill(t, files, size) {
   t.dispose(); // (another size: the texture is created again)
   t.image = { data: out, width: size, height: size, depth: n };
   t.needsUpdate = true;
-  onceSent(t);
+  pack(onceSent(t), 'normal'); // (how light it is goes its own way: the grain of a plaster stays)
 }
 const wallPictures = () => pictures('walls ' + photoLevel().walls, NAMES, photoLevel().walls, true);
 const piecePictures = () => pictures('pieces', 'abcdefgh'.slice(0, SHEETS).split('').map((s) => 'pieces-' + s), 1024, false);
@@ -137,18 +142,24 @@ export function rowTex() {
   t.anisotropy = 4;
   kept.set('row', t);
   cache.set('row', t);
-  return t;
+  return pack(t);
 }
 
+const SOFT = { taille: 0.6, moellon: 0.66, pierre: 0.85, calcaire: 0.8, beton: 0.55, lisse: 0.75 }, RELIEF = { ancien: 0.45, pise: 0.7, beton: 0.7, moellon: 0.85 };
+// (the stones of the scans were taken in a warm light)
+const COOL = { pierre: 1, moellon: 1, calcaire: 1, taille: 0.6 };
+/** The mean colour of a material (its square root). */
+export const meanOf = (n) => LAYERS[n].mean.map((v, i) => v * (1 + (COOL[n] || 0) * [-0.035, 0, 0.06][i]));
 const V4 = (a) => new THREE.Vector4(...a), V3 = (a) => new THREE.Vector3(...a);
 let shared = null;
 function looks() {
   if (shared) return shared;
   const L = NAMES.map((n) => LAYERS[n]);
   return (shared = {
-    uWlM: { value: L.map((l) => V4([1 / l.m[0], 1 / l.m[1], l.shift ? 1 : 0, 0])) },
-    uWlO: { value: L.map((l) => V3(l.mean)) },
-    uWlA: { value: L.map((l) => V3(l.a)) },
+    uWlM: { value: NAMES.map((n) => V4([1 / LAYERS[n].m[0], 1 / LAYERS[n].m[1], LAYERS[n].shift ? 1 : 0, RELIEF[n] || 1])) },
+    uWlO: { value: NAMES.map((n) => V3(meanOf(n))) },
+    // (stones laid in the same mortar: less light and dark than in the scans)
+    uWlA: { value: NAMES.map((n) => V3(LAYERS[n].a.map((v) => v * (SOFT[n] || 1)))) },
     uWlB: { value: L.map((l) => V3(l.b)) },
     uWlR: { value: SIZES.map((s) => V4(s.r)) },
     uWlQ: { value: SIZES.map((s) => V4([s.w, s.h, s.y, s.s])) },
@@ -157,7 +168,7 @@ function looks() {
 }
 const LOOK_GLSL = `
 uniform highp sampler2DArray uWlT; // the materials
-uniform vec4 uWlM[${NAMES.length}]; // 1 / the metres of its picture, along and up; it may jump
+uniform vec4 uWlM[${NAMES.length}]; // 1 / the metres of its picture, along and up; it may jump; how much of its relief
 uniform vec3 uWlO[${NAMES.length}], uWlA[${NAMES.length}], uWlB[${NAMES.length}]; // its colours
 vec2 fcGX = vec2(0.0), fcGY = vec2(0.0); // screen gradients, in metres (taken once, out of the branches)
 vec3 wlN = vec3(0.0, 0.0, 1.0);
@@ -166,7 +177,7 @@ float wlK = 0.5; // (how light the picture is there: the joints are dark)
 vec3 wlTile(int l, vec2 p, vec2 gx, vec2 gy) {
   vec2 m = uWlM[l].xy;
   vec4 t = textureGrad(uWlT, vec3(p * m, float(l)), gx * m, gy * m);
-  vec2 q = t.xy * 2.0 - 1.0, n = t.zw * 2.0 - 1.0;
+  vec2 q = t.xy * 2.0 - 1.0, n = (t.zw * 2.0 - 1.0) * uWlM[l].w;
   vec3 g = max(uWlO[l] + uWlA[l] * q.x + uWlB[l] * q.y, vec3(0.02));
   wlN = vec3(n, sqrt(max(1.0 - dot(n, n), 0.06)));
   wlK = t.x;
@@ -186,7 +197,8 @@ float wlGrain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFine.z,
 //           share of the windows left out (4), of the shutters closed (4)
 //   aWaB: height of the second material (below it; negative: above), width of
 //         a bay, length of the wall, age
-//   aGnd: the ground at both ends, the middle of the gable, its opening
+//   aGnd: the ground at both ends, the middle of the gable, its opening, and
+//     what runs on around the house: see along() in buildings.js
 const VERT_HEAD = `attribute vec4 aBld;
 attribute vec4 aWal;
 attribute vec4 aWaB;
@@ -235,7 +247,7 @@ const DEPTH = `
 uniform highp sampler2DArray uWlP; // the joinery
 uniform vec4 uWlR[${SIZES.length}]; // a piece on its sheet
 uniform vec4 uWlQ[${SIZES.length}]; // its size, the height of its foot, its sheet
-uniform vec3 uWlC[${PAINT_NAMES.length}];
+uniform vec3 uWlC[${PAINT_NAMES.length}], uWlF[5]; // (uWlF: what lies at its foot, see footing.js)
 flat varying vec4 vWal;
 flat varying vec4 vWaB;
 flat varying vec4 vGnd;
@@ -390,18 +402,26 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   int lA = WL_A(c0, 0), lB = WL_A(c0, 5), shut = (c0 >> 10) & 7, shCol = WL_A(c0, 13), frCol = WL_A(c0, 18), surr = (c1 >> 20) & 7;
   bool quoin = ((c2 >> 20) & 1) == 1, flaky = ((c2 >> 21) & 1) == 1, meter = ((c2 >> 22) & 1) == 1;
   float fh = vBld.x, rnd = vBld.y, eaveRel = vBld.z, split = vWaB.x, bw = max(vWaB.y, 0.1), len = max(vWaB.z, 0.1), age = mod(vWaB.w, 2.0);
-  float wkey = fract(vBld.w), balc = step(3.5, vBld.w), gableSide = step(1.5, vBld.w - 4.0 * balc);
+  // (8: a house stands opposite, see rooms.js)
+  float wkey = fract(vBld.w), balc = step(3.5, mod(vBld.w, 8.0)), gableSide = step(1.5, mod(vBld.w, 4.0));
   float mu0 = vFUv.x, mv0 = vFUv.y;
   bool holy = fh > 9.0;
   uFStyle = vec4(bw, fh, holy ? 6.0 : min(bw, 5.4), fh > 4.2 ? max(fh, 5.05) : fh); // (over 5 m: a hall, not a room)
   fcGX = dFdx(vFUv);
   fcGY = dFdy(vFUv);
   fcFW = abs(fcGX.x) + abs(fcGY.x);
-  float gnd = mix(vGnd.x, vGnd.y, clamp(mu0 / len, 0.0, 1.0));
+  float gt = clamp(mu0 / len, 0.0, 1.0), gA = floor(vGnd.x) * 0.01, gnd = mix(gA, vGnd.y, gt) + (fract(vGnd.x) - 0.5) * 6.6667 * gt * (1.0 - gt);
   // ---- the wall seen from the eye and from the sun, in its own frame
   wlNw = normalize(inverseTransformDirection(vNormal, viewMatrix));
   wlTw = normalize(cross(wlNw, vec3(0.0, 1.0, 0.0)));
-  vec3 Vw = normalize(inverseTransformDirection(vViewPosition, viewMatrix));
+  vec3 Ve = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, Vw = normalize(Ve);
+  // (where it is in the world, in waves: they turn the corners with the wall,
+  // and hardly change in the first metre beside an edge: as much dirt on both
+  // its sides)
+  vec2 eb = vec2(mu0, len - mu0), ed = max(1.0 - eb * eb / pow(min(4.0, 0.5 * len), 2.0), 0.0);
+  eb *= ed * ed;
+  vec2 wp = cameraPosition.xz - Ve.xz + wlTw.xz * (eb.y - eb.x);
+  float wa = dot(wp, vec2(1.7, 1.3)), wb = dot(wp, vec2(0.6, -0.45));
   vec3 V3 = vec3(dot(Vw, wlTw), Vw.y, max(dot(Vw, wlNw), 0.03)), S3 = vec3(dot(SUN_AT, wlTw), SUN_AT.y, max(dot(SUN_AT, wlNw), 0.03));
   vec2 kv = clamp(-V3.xy / V3.z, -9.0, 9.0), ks = clamp(S3.xy / S3.z, -9.0, 9.0);
   kv += vec2(kv.x < 0.0 ? -1e-3 : 1e-3, kv.y < 0.0 ? -1e-3 : 1e-3);
@@ -410,7 +430,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   float fade = 1.0 - smoothstep(0.05, 0.13, fcFW * V3.z);
   tFade = max(fade, 0.02);
   // ---- what the years did to it (8 m): tone, streaks, patches, moss
-  vec4 wr = textureGrad(uWlT, vec3(vec2(mu0, mv0) * 0.125 + vec2(wkey * 7.0, rnd * 5.0), ${WEAR}.0), fcGX * 0.125, fcGY * 0.125);
+  vec4 wr = textureGrad(uWlT, vec3(mu0 * 0.25 * fract(vGnd.z) + fract(vGnd.w), mv0 * 0.125 + rnd * 5.0, ${WEAR}.0), fcGX * 0.125, fcGY * 0.125);
   float grain = wlGrain();
   // ---- its window
   float nb = max(floor(len / bw + 0.5), 0.0);
@@ -429,12 +449,13 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
     k = door ? WL_A(c2, 5) : garage ? WL_A(c2, 15) : onBalc ? WL_A(c1, 10) : wc < blank * 0.85 || wh < blank * 0.15 ? ${NONE} : wc > 0.93 || wh > 0.97 ? WL_A(c1, 15) : cell.y < 0.5 ? WL_A(c1, 0) : WL_A(c1, 5);
     if (k == ${T('patio')} && (bw < 2.85 || cell.y > 0.5)) k = ${T('pvc')};
   }
-  bool attic = vGnd.w > 0.0 && abs(mu0 - vGnd.z) < 0.7 && mv0 > vGnd.w - 0.2;
+  vec2 top = floor(vGnd.zw) * 0.01;
+  bool attic = top.y > 0.0 && abs(mu0 - top.x) < 0.7 && mv0 > top.y - 0.2;
   if (attic) {
     // (the small opening of a gable)
     k = WL_A(c1, 15);
-    cx = vGnd.z;
-    y0 = vGnd.w - uWlQ[k].z;
+    cx = top.x;
+    y0 = top.y - uWlQ[k].z;
     door = garage = onBalc = false;
   }
   vec4 q0 = uWlQ[k];
@@ -443,7 +464,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   tO = vec4(cx - 0.5 * q0.x, y0 + q0.z, cx + 0.5 * q0.x, y0 + q0.z + q0.y);
   tArch = k == ${T('leaded')};
   // (cut by the eaves or by the ground: none)
-  if (tAny && (!attic && eaveRel - tO.w < (door || garage ? 0.06 : 0.2) || (!door && !garage && tO.y < max(mix(vGnd.x, vGnd.y, tO.x / len), mix(vGnd.x, vGnd.y, tO.z / len)) + (low ? -0.05 : 0.25)))) tAny = false;
+  if (tAny && (!attic && eaveRel - tO.w < (door || garage ? 0.06 : 0.2) || (!door && !garage && tO.y < max(mix(gA, vGnd.y, tO.x / len), mix(gA, vGnd.y, tO.z / len)) + (low ? -0.05 : 0.25)))) tAny = false;
   bool leaves = tAny && !door && !garage && shut > 0 && shut < 7 && q0.x < 1.28 && q0.x > 0.8 && k != ${T('wide1')} && bw > 2.0 * q0.x + 0.12, closed = false, roller = tAny && !door && !garage && shut == 7 && !tArch;
   float share = float((c3 >> 19) & 15) / 16.0;
   tGap = surr == 0 ? 0.02 : surr == 2 || surr >= 5 ? 0.16 : 0.03;
@@ -458,7 +479,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   tHs = tRing > 0.0 && !garage ? 0.018 * fade : 0.0;
   if (tHs == 0.0) tRing = 0.0;
   tRec = (closed ? 0.045 : garage ? 0.12 : holy ? 0.3 : lA == ${L('tole')} ? 0.05 : 0.17 + 0.06 * fract(rnd * 7.31)) * fade;
-  float down = roller ? (h3 < 0.5 ? 0.0 : h3 < 0.62 ? 0.18 : h3 < 0.72 ? 0.42 : h3 < 0.8 ? 0.7 : h3 < 0.92 ? 1.0 : 0.1) : 0.0;
+  float down = roller ? (h3 < 0.7 ? 0.0 : h3 < 0.8 ? 0.18 : h3 < 0.86 ? 0.42 : h3 < 0.9 ? 0.7 : h3 < 0.935 ? 1.0 : 0.1) : 0.0;
   // ---- the rays
   float wA = 0.0, wB = 0.0, cA = -1.0, cB = -1.0, litA = 0.0, litB = 0.0;
   vec4 HA = vec4(0.0), HB = vec4(0.0);
@@ -602,11 +623,15 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       int l = lA;
       vec3 tint = vColor.rgb;
       vec2 p = H.xy + off;
+      vec3 lay = vec3(0.0);
       float g = mv - gnd, joint = 1e3, tone = 1.0, be = eaveRel - mv, mortar = 0.45;
-      bool up = split < 0.0 && mv > -split, foot = split > 0.0 && g < split, side = part == FC_PART_SIDE, own = true;
+      bool worn = split > 0.0 && lA <= ${L('ancien')} && lB > ${L('ancien')};
+      float sp = worn ? split * (0.2 + 1.1 * wr.z) + 0.4 * (wr.x - 0.5) + 0.16 * (wr.w - 0.5) : split;
+      bool up = split < 0.0 && mv > -split, foot = split > 0.0 && g < sp, side = part == FC_PART_SIDE, own = true;
       if (up || foot) {
         l = lB;
         tint = uWlC[WL_A(c3, 10)];
+        if (foot && lA <= ${L('ancien')} && !worn) tint = mix(tint, vColor.rgb, 0.5);
       }
       if (part == FC_PART_OUT && mv <= tO.y + 0.002) {
         // a sill
@@ -665,10 +690,11 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       if (own && flaky && !up && l <= ${L('ancien')} && !side) {
         // the plaster has come off near the ground, under the eaves, at the
         // corners, seldom elsewhere: the stones behind it
-        float fa = 1.0 - (0.02 + 0.2 * age) * (0.08 + 1.5 * smoothstep(2.2, 0.1, g) + 0.5 * smoothstep(0.9, 0.0, be) + 0.35 * smoothstep(0.9, 0.0, min(mu, len - mu))), dz = wr.z - fa;
+        float fa = 1.0 - (0.02 + 0.2 * age) * (1.6 * smoothstep(1.8, 0.1, g) + 0.35 * smoothstep(0.7, 0.0, be) + 0.2 * smoothstep(0.7, 0.0, min(mu, len - mu))), dz = wr.z - fa;
         if (dz > 0.0) { l = lB; tint = uWlC[WL_A(c3, 10)]; rim = -0.45 * smoothstep(0.022, 0.0, dz); }
         else rim = 0.14 * smoothstep(-0.012, 0.0, dz);
       }
+      if (worn && own && !side) rim += foot ? -0.45 * smoothstep(0.035, 0.0, sp - g) : 0.14 * smoothstep(-0.018, 0.0, sp - g);
       if (l == ${L('colombage')}) p = vec2(mu / bw * 3.2, mv / fh * 3.0);
       else if (l == ${L('taille')} && own) {
         // (each course is another one of the picture, begun at another place)
@@ -677,6 +703,31 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       }
       // (another place of the picture here and there: it is not seen again)
       if (uWlM[l].z > 0.5 && wr.x + (grain - 0.5) * 0.05 > 0.5) p += vec2(0.43, 0.71) / uWlM[l].xy;
+      // ---- what lies on the ground climbs on its foot: more here, less there,
+      // with a ragged edge
+      float wide = sin(0.28 * wa + rnd * 40.0 + 1.7 * sin(mv * 0.7 + rnd * 17.0 + 0.6 * wb)), ends = smoothstep(0.3, 2.6, min(mu, len - mu)), lift = 0.0, bank = 0.0, blade = 0.5, high = 0.0;
+      int lies = int(vBld.w * 0.0625);
+      bool low1 = part == FC_PART_WALL && g < 1.4;
+      if (low1) {
+        float a = 0.5 + 0.5 * sin(wa + 1.9 * sin(wb)), near = 1.0 - smoothstep(0.004, 0.014, fcFW);
+        float a1 = 0.5 + 0.5 * sin(0.22 * wa + 1.6 * sin(0.27 * wb + 2.0));
+        // (how high the dirt goes: over some metres, over some tens of
+        // centimetres; more at the corners and under the sills; the same on
+        // both sides of an edge)
+        float wz = (wr.z - 0.5) * (0.2 + 0.8 * ends), wx = mix(0.5, wr.x, 0.3 + 0.7 * ends);
+        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * wz + 0.2 * (wr.w - 0.5) + 0.18 * exp(-min(mu, len - mu) / 0.5);
+        if (tSill) high += 0.15 * smoothstep(0.12, -0.12, max(tO.x - mu, mu - tO.z));
+        high = clamp(high, 0.05, 0.76);
+        lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wx) + 0.2 * wz * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
+        // (not where people walk)
+        if (door || garage) lift -= 0.2 * (1.0 - smoothstep(0.05, 0.75, max(tO.x - mu, mu - tO.z)));
+        // (grass: its blades)
+        if (lies == 0) { blade = mix(0.5, fcHash(vec2(floor(mu * 70.0 + g * 60.0 * (wr.x - 0.5)), rnd * 91.0)), near * ends); lift += (0.03 + 0.13 * (blade - 0.5)) * ends; }
+        bank = smoothstep(0.012 + fcFW, -0.012 - fcFW, g - lift);
+        // (its colour, at the edges that of the dust; its grain, from near)
+        lay = mix(uWlF[4], uWlF[max(lies, 1)], ends);
+        if (bank > 0.5 && fcFW < 0.03 && lies > 0) { l = ${L('gravier')}; tint = lay * 1.3; p = vec2(mu, mv) + rnd * 7.0; joint = 1e3; rim = 0.0; }
+      }
       if (l == ${PLAIN}) { col = tint; fcN = vec3(0.0, 0.0, 1.0); }
       else {
         col = wlTile(l, p, fcGX, fcGY) * tint;
@@ -687,11 +738,23 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         col *= 1.0 - mortar * (1.0 - smoothstep(0.003, 0.006 + w, joint)) * min(1.0, 0.012 / w);
       }
       col *= 1.0 + rim;
-      if (split > 0.0 && !side && part == FC_PART_WALL) col *= 1.0 - 0.3 * smoothstep(0.03, 0.0, g - split) * step(split, g) + 0.12 * smoothstep(0.025, 0.0, split - g) * step(g, split);
+      if (split > 0.0 && !worn && !side && part == FC_PART_WALL) {
+        // a foot that was built stands out: light on its edge, a thin shade
+        // under it, dust above; under planks or beams it lies in their shade
+        float d = g - split, w = max(fcFW, 0.006);
+        if (lA <= ${L('ancien')}) {
+          float lip = clamp((min(d + 0.5 * w, 0.0) - max(d - 0.5 * w, -0.035)) / w, 0.0, 1.0);
+          col *= (1.0 + 0.3 * lip * (1.0 - 0.7 * wr.w)) * (1.0 - 0.34 * clamp((min(d + 0.5 * w, -0.035) - max(d - 0.5 * w, -0.065)) / w, 0.0, 1.0)) * (1.0 - 0.34 * wr.w * step(0.0, d) * exp(-max(d, 0.0) / 0.07));
+          fcN = mix(fcN, vec3(0.0, 0.8, 0.6), 0.9 * lip);
+        } else col *= 1.0 - 0.5 * step(d, 0.0) * exp(min(d, 0.0) / 0.1);
+      }
       if (split < 0.0 && !up) col *= 1.0 - 0.4 * smoothstep(0.22, 0.0, -split - mv);
       // ---- the years: mottled, streaks under the eaves and the sills, damp
       // and splashes at the foot, some moss there
-      col *= 0.84 + 0.32 * wr.x;
+      // (over a few metres too)
+      col *= 0.84 + 0.32 * wr.x + 0.05 * wide;
+      // (bare stone: greyed by the weather here, less so there)
+      if (l >= ${L('pierre')} && l <= ${L('taille')}) col = mix(col, vec3(0.8, 0.83, 0.84) * dot(col, vec3(0.3, 0.6, 0.1)), smoothstep(0.1, 1.1, 0.6 * wr.z + 0.3 + 0.35 * wide) * (0.35 + 0.5 * age));
       if (part == FC_PART_WALL) {
         float st = wr.y, old = 0.35 + 0.65 * age;
         if (gableSide < 0.5) col *= 1.0 - old * 0.42 * st * smoothstep(2.6, 0.0, be) - 0.16 * smoothstep(0.5, 0.0, be);
@@ -699,18 +762,26 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           float d = tO.y - 0.07 - mv, ex = max(tO.x - 0.06 - mu, mu - tO.z - 0.06);
           col *= 1.0 - old * (0.16 + 0.7 * st) * exp(-max(d, 0.0) / 0.45) * smoothstep(0.03, -0.03, ex);
         }
-        float damp = 1.25 - 0.55 * south, dh = 0.18 + 0.7 * age * damp * wr.z + 0.12 * wr.x, dk = smoothstep(dh, dh - 0.32, g);
-        col *= mix(vec3(1.0), vec3(0.7, 0.69, 0.66), dk * (0.45 + 0.55 * age));
-        col *= mix(vec3(1.0), vec3(0.72, 0.66, 0.57), smoothstep(0.32, 0.0, g) * (0.35 + 0.65 * wr.w));
-        float gm = smoothstep(1.0 - 0.42 * age * damp * smoothstep(0.55, 0.0, g), 1.04, wr.w + 0.3 * (0.5 - wlK)) * smoothstep(0.7, 0.4, g);
-        col = mix(col, vec3(0.095, 0.1, 0.055), gm * 0.62);
-        if (g < 0.24) {
-          // where it meets the ground: a dark wet line, tufts of grass before it
-          col *= 1.0 - (0.3 + 0.25 * wr.z) * exp(-max(g, 0.0) / 0.05);
-          float bx = mu * 70.0 + g * 60.0 * (wr.x - 0.5), bh = fcHash(vec2(floor(bx), rnd * 91.0)), far = smoothstep(0.004, 0.012, fcFW);
-          float tuft = smoothstep(1.02 - 0.8 * age, 1.3 - 0.8 * age, wr.z), top = tuft * mix(0.03 + 0.17 * bh * (1.0 - abs(fract(bx) - 0.5)), 0.13, far), cov = smoothstep(top, top - mix(0.012, 0.11, far) - fcFW, g) * step(0.01, tuft) * mix(1.0, 0.8, far);
-          col = mix(col, mix(vec3(0.05, 0.062, 0.022), vec3(0.15, 0.165, 0.06), clamp(g / 0.14, 0.0, 1.0)) * (0.7 + 0.6 * mix(bh, 0.5, far)), cov);
-          fcN = mix(fcN, vec3(0.0, 0.5, 0.86), cov);
+        if (low1) {
+          // its foot: the damp and the splashes, higher and darker to the north,
+          // some moss, the dust of the ground, then the ground itself
+          vec3 dirt = lay * (0.48 + 0.4 * wr.w), soil = dirt;
+          if (lies == 0) soil = mix(dirt, mix(vec3(0.04, 0.047, 0.02), vec3(0.15, 0.16, 0.065), clamp(g / 0.2, 0.0, 1.0)) * (0.65 + 0.7 * blade), ends);
+          float damp = 0.97 + (0.28 - 0.55 * south) * ends, q = clamp(1.0 - g / ((1.4 + 0.35 * damp) * high + 0.12), 0.0, 1.0);
+          col *= mix(vec3(1.0), vec3(0.68, 0.67, 0.64), smoothstep(0.0, 0.8, q) * (0.5 + 0.4 * age));
+          float gm = smoothstep(1.0 - 0.42 * age * damp * smoothstep(0.6, 0.0, g), 1.04, wr.w + 0.3 * (0.5 - wlK)) * smoothstep(0.75, 0.4, g);
+          col = mix(col, vec3(0.095, 0.1, 0.055), gm * 0.62);
+          // (some runs: two or three together, long or short, thinner and paler
+          // at their top; hardly seen on a pale wall)
+          float hr = fcHash(vec2(floor(mu * 11.0), rnd * 53.0)), rise = g / (0.12 + 0.95 * hr * hr);
+          float run = smoothstep(0.6, 0.97, 0.5 + 0.5 * sin(1.07 * wa + rnd * 31.0 + 2.4 * sin(1.2 * wb))) * smoothstep(0.06 + 0.16 * rise, 0.26 + 0.16 * rise, wr.y) * (1.0 - smoothstep(0.1, 1.0, rise));
+          col = mix(col, vec3(0.095, 0.088, 0.074), run * 0.5 * (1.0 - 0.5 * smoothstep(0.54, 0.66, dot(vColor.rgb, vec3(0.3, 0.6, 0.1)))));
+          float up = max(g - lift, 0.0), dust = (0.4 + 0.5 * wr.w) * (1.5 - wlK) * exp(-up / (0.04 + 0.3 * high)) + 0.5 * q * q * (0.6 + 0.8 * wr.w);
+          col = mix(col, dirt, min(dust, 0.9) * (1.0 - bank));
+          col = mix(col, soil, lies > 0 && fcFW < 0.03 && bank > 0.5 ? 0.35 : bank);
+          // (it sees half of the sky only, less and less of it down there)
+          col *= 1.0 - 0.32 * exp(-max(g, 0.0) / 0.55) - 0.16 * exp(-max(g, 0.0) / 0.09);
+          fcN = mix(fcN, vec3(0.0, 0.55, 0.83), 0.85 * smoothstep(0.6, 1.0, bank));
         }
       }
     }
@@ -773,7 +844,7 @@ const light = () => `#include <lights_fragment_end>
  * uniforms: what they read. (Curtains: drawn here if the glass asks for them.) */
 export function makeWallMaterial(withCloudShadow, { pars = '', glass, uniforms }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const u = { ...looks(), uWlT: { value: wallPictures() }, uWlP: { value: piecePictures() } };
+  const u = { ...looks(), uWlT: { value: wallPictures() }, uWlP: { value: piecePictures() }, uWlF: { value: feetColours() } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, u);
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vBld = aBld;\n  vWal = aWal;\n  vWaB = aWaB;\n  vGnd = aGnd;\n  vFUv = uv;');

@@ -264,15 +264,15 @@ export function* roadJob(scene, route, geo = null, junc = null) {
     for (let k = 0; k < cnt; k++) {
       if (k % 128 === 0) yield;
       const p = st[k], l = Math.hypot(p.g, 1), by = p.beside ? (over.near[p.i] >= 0 ? p.i : p.i + 1) : -1;
+      // (on a roundabout the edge goes down into the ground: no step around it)
+      const sunk = roads ? atRing(route, p.i) + (atRing(route, p.i + 1) - atRing(route, p.i)) * p.f : 0;
       for (let c = 0; c < Q; c++) {
-        const v = k * Q + c, off = ACROSS[c] * p.w, x = p.x - p.tz * off, z = p.z + p.tx * off, own = (p.cap ? Math.hypot(off, p.cap) : Math.abs(off)) - ROAD_HALF;
+        const v = k * Q + c, off = ACROSS[c] * p.w * (sunk && (c === 1 || c === Q - 2) ? 1 - 0.3 * sunk : 1), x = p.x - p.tz * off, z = p.z + p.tx * off, own = (p.cap ? Math.hypot(off, p.cap) : Math.abs(off)) - ROAD_HALF;
         const rim = c === 0 || c === Q - 1 || p.cap > 0.97 * (ROAD_HALF + BROKEN);
         // (two passages side by side are one sheet, the first one on top)
         pos.set([x - ox, p.y + ROAD_SURFACE - (rim ? 0.012 : 0) - (by >= 0 && over.near[by] < by ? 0.014 : 0), z - oz], v * 3);
         nor.set([(-p.g * p.tx) / l, 1 / l, (-p.g * p.tz) / l], v * 3);
-        // (on a roundabout the rim goes down into the ground: no step around it)
-        const low = rim && roads ? atRing(route, p.i) + (atRing(route, p.i + 1) - atRing(route, p.i)) * p.f : 0;
-        if (low) pos[v * 3 + 1] += (roads.field.height(x, z) - 0.02 - pos[v * 3 + 1]) * low;
+        if (rim && sunk) pos[v * 3 + 1] += (roads.field.height(x, z) - 0.02 - pos[v * 3 + 1]) * sunk;
         let e = p.joins ? roads.edgeAt(x, z, own) : own;
         if (by >= 0) e = Math.min(e, over.away(by, x, z));
         // (along a kerb it goes on under it)
