@@ -1,0 +1,196 @@
+[
+ {
+  "id": "cha72",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx",
+   "km": 7.2,
+   "span": 1.4
+  },
+  "shots": {
+   "chase": {
+    "cam": "chase",
+    "time": 2000,
+    "ghosts": {
+     "looks": [
+      {
+       "jersey": "#2f7fd0"
+      },
+      {
+       "jersey": "#f2c230"
+      },
+      {
+       "jersey": "#2fa866"
+      },
+      {
+       "jersey": "#b04fc4"
+      },
+      {
+       "jersey": "#f4f4f4"
+      }
+     ],
+     "at": [
+      {
+       "ds": 12,
+       "side": 0.9
+      },
+      {
+       "ds": 28,
+       "side": -0.95
+      },
+      {
+       "ds": 45,
+       "side": 0.9
+      },
+      {
+       "ds": 70,
+       "side": -0.95
+      },
+      {
+       "ds": -4,
+       "side": 1.8
+      }
+     ],
+     "opacity": 0.55,
+     "again": 1
+    }
+   },
+   "line": {
+    "cam": "chase",
+    "time": 2000,
+    "ghosts": {
+     "looks": [
+      {
+       "jersey": "#2f7fd0"
+      },
+      {
+       "jersey": "#f2c230"
+      },
+      {
+       "jersey": "#2fa866"
+      },
+      {
+       "jersey": "#b04fc4"
+      },
+      {
+       "jersey": "#f4f4f4"
+      }
+     ],
+     "at": [
+      {
+       "ds": 4,
+       "side": 0
+      },
+      {
+       "ds": -2.4,
+       "side": 0
+      },
+      {
+       "ds": 9,
+       "side": 0.3
+      },
+      {
+       "shown": 0
+      },
+      {
+       "shown": 0
+      }
+     ],
+     "opacity": 0.75,
+     "again": 1
+    }
+   },
+   "side": {
+    "cam": "side",
+    "time": 2000,
+    "ghosts": {
+     "looks": [
+      {
+       "jersey": "#2f7fd0"
+      },
+      {
+       "jersey": "#f2c230"
+      },
+      {
+       "jersey": "#2fa866"
+      },
+      {
+       "jersey": "#b04fc4"
+      },
+      {
+       "jersey": "#f4f4f4"
+      }
+     ],
+     "at": [
+      {
+       "ds": 1,
+       "side": -0.95
+      },
+      {
+       "ds": -1.5,
+       "side": 0.95
+      },
+      {
+       "ds": 4,
+       "side": -1.8
+      },
+      {
+       "shown": 0
+      },
+      {
+       "shown": 0
+      }
+     ],
+     "opacity": 0.55,
+     "again": 1
+    }
+   },
+   "drone": {
+    "cam": "drone",
+    "time": 2000,
+    "ghosts": {
+     "looks": [
+      {
+       "jersey": "#2f7fd0"
+      },
+      {
+       "jersey": "#f2c230"
+      },
+      {
+       "jersey": "#2fa866"
+      },
+      {
+       "jersey": "#b04fc4"
+      },
+      {
+       "jersey": "#f4f4f4"
+      }
+     ],
+     "at": [
+      {
+       "ds": 12,
+       "side": 0.9
+      },
+      {
+       "ds": 28,
+       "side": -0.95
+      },
+      {
+       "ds": 45,
+       "side": 0.9
+      },
+      {
+       "ds": 70,
+       "side": -0.95
+      },
+      {
+       "ds": -4,
+       "side": 1.8
+      }
+     ],
+     "opacity": 0.55,
+     "again": 1
+    }
+   }
+  }
+ }
+]
