@@ -1,0 +1,8 @@
+[
+ {"id":"ville","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.2,"span":1.0},"shots":{
+  "x":{"cam":"chase"},
+  "coin":{"cam":[-4.5,-4.2,1.6,0.3,-10.1,0.6,1],"rider":false},
+  "coin2":{"cam":[-2.6,-6.4,1.5,0.3,-10.1,0.45,1],"rider":false},
+  "moyen":{"cam":[-14,-1.5,1.7,8,-13,1.0,1],"rider":false},
+  "droite":{"cam":[0,1,1.7,9,10,1.2],"rider":false}}}
+]
