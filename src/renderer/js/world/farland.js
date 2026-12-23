@@ -1265,7 +1265,7 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   // the ground stands high (e: as soft as the pixel is large)
   float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb;
   gHigh = h;
-  float e = min(0.05 + (uPass > 0.5 ? 0.075 * sqrt(0.5 * (d1 + d2)) : 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0))), 0.5);
+  float e = min(0.05 + (uPass > 0.5 ? 0.088 * uFine.x * sqrt(0.5 * (d1 + d2)) : 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0))), 0.5);
   float s = max(smoothstep(0.5 - e, 0.5 + e, bare + h), 0.85 * smoothstep(0.86, 0.95, a.z));
   // the edge of the shade is as broken
   float at = l / mix(0.13, 0.27, rock), f = clamp(at * 4.0 - 1.2, 0.0, 1.0);
@@ -1435,8 +1435,8 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
   }` : ''}
   // (bare rock is the wall below where it is steep, and everywhere when it is far: its beds still show there)
   float away = distance(cameraPosition, vPos), hb = 0.08 * (alp.b.z - 0.5);
-  float low1 = rock + 2.5 * hb - 0.28, low2 = mix(1.1, 0.68, smoothstep(2000.0, 700.0, away)) - nat.y - hb, both = min(low1, low2), beds = both > 0.0 ? 1.0 : 0.0, over = fwidth(both);
-  if (uPass > 0.5) beds = clamp(0.5 + both / max(1.4 * over, 1e-4), 0.0, 1.0); // (both of them, for a pixel)
+  float low1 = rock + 2.5 * hb - 0.28, low2 = mix(1.1, 0.68, smoothstep(2000.0, 700.0, away)) - nat.y - hb, both = min(low1, low2), beds = both > 0.0 ? 1.0 : 0.0, over = uFine.x * fwidth(both);
+  if (uPass > 0.5) beds = clamp(0.5 + both / max(1.65 * over, 1e-4), 0.0, 1.0); // (both of them, for a pixel)
   bool slope = alp.on > 0.0 && wood <= 0.02 && l < 0.45 && (rock > 0.02 || c.b < 0.92 * c.g) && snow <= 0.98;
   vec3 c1 = c;
   if (slope && beds < 1.0) c1 = mix(c, alpine(alp, nat, dx, dy, c, rock, l, lit, away), alp.on * smoothstep(0.45, 0.36, l));
@@ -1502,9 +1502,10 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
     c *= 1.0 + dot(vec2(1.008 - t.y * 2.008, t.x * 2.008 - 1.008), SLANT) * 0.075 * lit + (t.z - 0.55) * rough;
   }
   if (slope && beds > 0.0 && beds < 1.0) c = mix(c1, c, beds);
-  // (the edges of the snow: as sharp as the pixel is small)
-  float cover = snow - 2.4 * snow * (1.0 - snow) * (snow > 0.98 ? 0.0 : gHigh), e = clamp(0.6 * fwidth(cover), 0.04, 0.5);
-  vec2 wide = 0.7 * fwidth(ribs.xy);
+  // (the edges of the snow: as sharp as the pixel is small; uFine.x: when the pictures complete
+  // one another, one sees finer than what each of them draws)
+  float cover = snow - 2.4 * snow * (1.0 - snow) * (snow > 0.98 ? 0.0 : gHigh), e = clamp(0.7 * uFine.x * fwidth(cover), 0.04, 0.5);
+  vec2 wide = 0.82 * uFine.x * fwidth(ribs.xy);
   if (snow > 0.0) {
     S = snowLight(S, ribs, wide, sunny);
     // (in the sun the near ground shows its snow a third less bright than its light alone
