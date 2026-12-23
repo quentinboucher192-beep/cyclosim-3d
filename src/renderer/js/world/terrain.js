@@ -1323,7 +1323,7 @@ export class TerrainTiles {
     let extra = 0, cuts = 0;
     for (const q of fine) {
       extra += (q.F + 1) * (q.F + 1);
-      cuts += q.F * q.F + 4 * (q.F + 1); // (and what closes its four edges)
+      cuts += q.F * q.F;
     }
     yield;
     const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? yield* shoulder(f, x0, z0, S) : null;
@@ -1390,11 +1390,9 @@ export class TerrainTiles {
     const bed = new Float32Array(V * 2);
     if (fine.length) {
       let k = 0;
-      const first = new Map(); // (where the points of each begin)
       for (const q of fine) {
         if (++k % 24 === 0) yield;
         const F = q.F, M = F + 3, d = sp / F, base = v, at = q.b * (N + 1) + q.a;
-        first.set(q.b * N + q.a, { F, base });
         for (let m = 0; m <= F; m++) {
           for (let l = 0; l <= F; l++, v++) {
             const k = (m + 1) * M + l + 1, a = q.a + l / F, b = q.b + m / F;
@@ -1423,27 +1421,6 @@ export class TerrainTiles {
             const p = base + m * (F + 1) + l;
             idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
             idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
-          }
-        }
-      }
-      yield;
-      // beside a square that is not cut, or not as finely, their points lie on its
-      // edge but for a few millimetres: through that crack one saw the valley, a
-      // dotted line across the snow. Thin triangles from corner to corner close it
-      for (const [at, { F, base }] of first) {
-        const a = at % N, b = (at - a) / N, p0 = b * (N + 1) + a, p1 = p0 + N + 1;
-        for (const [na, nb, A, B, from, step] of [
-          [a, b - 1, p0, p0 + 1, base, 1],
-          [a, b + 1, p1, p1 + 1, base + F * (F + 1), 1],
-          [a - 1, b, p0, p1, base, F + 1],
-          [a + 1, b, p0 + 1, p1 + 1, base + F, F + 1],
-        ]) {
-          const beside = na < 0 || nb < 0 || na >= N || nb >= N ? null : first.get(nb * N + na);
-          if (beside === null || (beside && beside.F === F)) continue;
-          for (let l = 0; l <= F; l++) {
-            const p = from + l * step, q = l < F ? p + step : B;
-            idx[o++] = A; idx[o++] = p; idx[o++] = q;
-            idx[o++] = A; idx[o++] = q; idx[o++] = p;
           }
         }
       }
