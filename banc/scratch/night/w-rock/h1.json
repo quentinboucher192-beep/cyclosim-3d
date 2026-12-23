@@ -1,9 +1,0 @@
-[
- {
-  "id": "nei",
-  "at": { "classic": "galibier", "km": 16.4, "span": 1.4, "relief": false },
-  "shots": {
-   "neige": { "cam": [6, -1, 1.7, 22, -7.5, 2.5], "rider": false }
-  }
- }
-]
