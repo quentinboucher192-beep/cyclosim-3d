@@ -232,7 +232,7 @@ const ASK = `
     const r = make(V, F(read)); out[n] = { good: r.good, ...count(r.hlsl), log: r.log.slice(0, 300), extrait: (r.hlsl.match(/[^\\n]*SampleCmp[^\\n]*/g) || []).slice(0, 3) };
   }
   for (const q of ['low', 'medium']) {
-    const list = await window.cyclo.programs.list(q); let a = 0, b = 0, n = 0;
+    const list = (await window.cyclo.programs.list(q, 0, 1000)).programs; let a = 0, b = 0, n = 0;
     for (const [v, f, bind] of list) { if (!/sampler2DShadow/.test(f)) continue; const r = make(v, f, bind), k = count(r.hlsl); n++; a += k.SampleCmp; b += k.SampleCmpLevelZero; }
     out['programmes ' + q] = { avec_ombres: n, SampleCmp: a, SampleCmpLevelZero: b };
   }
