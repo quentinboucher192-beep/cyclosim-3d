@@ -141,15 +141,14 @@ export class TwoSpeeds {
   }
 
   // The programs of all this: asked for with the others, before the start.
-  // (a job, see slices.js)
-  *compile() {
+  compile() {
     const { renderer, rider, pipe } = this.world, old = renderer.getRenderTarget();
     renderer.setRenderTarget(this.picture);
     renderer.compile(this.stage, this.eye);
     renderer.setRenderTarget(this.shade);
     renderer.compile(rider.shade, this.sunEye);
     renderer.setRenderTarget(old);
-    yield* pipe.compile();
+    pipe.compile();
   }
 
   // how the eye moves
