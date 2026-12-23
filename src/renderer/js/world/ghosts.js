@@ -20,17 +20,21 @@ import { GLSL } from './pipeline.js';
 import { spread, turn } from './slices.js';
 
 const FOOT = [-0.408, 0.588]; // where the wheels touch the ground
-const BODY = new THREE.Box3(new THREE.Vector3(-0.46, -0.02, -0.84), new THREE.Vector3(0.46, 2, 1.04)); // around one of them
+const BODY = new THREE.Box3(new THREE.Vector3(-0.46, -0.07, -0.84), new THREE.Vector3(0.46, 2, 1.04)); // around one of them, with the dark patches under its tyres when it leans
 const SHADE = new THREE.Box3(new THREE.Vector3(-0.62, 0, FOOT[0] - 0.62), new THREE.Vector3(0.62, 0, FOOT[1] + 0.62)); // and its shade on the road
 const LOW = new THREE.Vector3(0, 0.45, 0), HIGH = new THREE.Vector3(0, 1.6, 0.15); // from the hub to the head
 const LABEL = new THREE.Vector3(0, 1.95, 0.2); // over the helmet
-const NEAR = 0.3; // (m from the eye)
+const NEAR = 0.25; // (m from the eye: that of the camera)
 // closer than the first of these (m from the eye) one fades, at the second it is
 // gone: behind the rider; from his own eyes (they ride beside him)
 const FADES = [2.7, 1.15], BESIDE = [0.95, 0.45];
-const MOST = 0.25; // (of the screen: the picture of one. Closer to the eye it has fewer points than the screen has there)
+// the picture of one: at most this part of the screen, and so many points (a film
+// may be very large). Closer to the eye it has fewer of them than the screen
+const MOST = 0.25, POINTS = 6e5;
 const LEAST = 7; // pixels: it is a speck, nobody sees whether it is there
-const LIGHTER = 0.4; // the shapes of a ghost: those of a rider so many times as large on the screen
+// the shapes of a ghost: those of a rider so many times as large on the screen, and
+// never one of more pixels for a metre (23000 triangles, however close it comes)
+const LIGHTER = 0.4, FINEST = 180;
 const SMALL = 70, TINY = 32; // (pixels for a metre) from there on without the chain; without the pedals either
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const smooth = (a, b, x) => {
@@ -383,7 +387,7 @@ export class Ghosts {
     for (const g of this.list) {
       g.rider.visible = false;
       if (!g.set || !(this._near(g, camera) > 0.01) || !(g.at = this._place(BODY, g.rider.matrixWorld, camera, w, h))) continue;
-      const [, , DX, DY] = g.at, k = Math.min(1, Math.sqrt((MOST * w * h) / (DX * DY)));
+      const [, , DX, DY] = g.at, k = Math.min(1, Math.sqrt(Math.min(MOST * w * h, POINTS) / (DX * DY)));
       if (DY < LEAST) {
         g.hidden = true;
         continue;
@@ -423,7 +427,7 @@ export class Ghosts {
       c.near = camera.near;
       c.far = camera.far;
       this._env(g);
-      g.rider.sized(px * LIGHTER);
+      g.rider.sized(Math.min(px * LIGHTER, FINEST));
       if (g.sized !== (px < TINY ? 2 : px < SMALL ? 1 : 0)) {
         g.sized = px < TINY ? 2 : px < SMALL ? 1 : 0;
         for (const o of g.small) o.visible = g.sized < 1;

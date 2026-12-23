@@ -142,6 +142,8 @@ const cost = async (v) => {
   W.two.turns = 2;
   ride(20, false);
   log.before = mem();
+  log.earlier = { ...n };
+  Object.assign(n, { buffers: 0, bufferCalls: 0, texUploads: 0, texBytes: 0, big: [] });
   // the longest stop
   let last = performance.now(), gap = 0, on = true;
   const ch = new MessageChannel();
@@ -160,15 +162,15 @@ const cost = async (v) => {
   log.textures = list[0].rider.bike.textures.map((t) => (t.image ? t.image.width + 'x' + t.image.height : '?')).join(' ');
   W.setState(W.s, 8, 85, 220);
   W.snap();
-  log.with = [ride(60, true)];
+  log.with = [ride(10, true)];
   log.programsAfterRide = W.renderer.info.programs.length;
   const g0 = W.ghosts;
   W.ghosts = null;
-  log.without = [ride(60, false)];
+  log.without = [ride(10, false)];
   W.ghosts = g0;
-  log.with.push(ride(60, true));
+  log.with.push(ride(10, true));
   W.ghosts = null;
-  log.without.push(ride(60, false));
+  log.without.push(ride(10, false));
   W.ghosts = g0;
   // each of its parts
   const parts = { draw: 0, lay: 0, update: 0, matrices: 0 };
@@ -179,7 +181,7 @@ const cost = async (v) => {
   time(g0, 'draw', 'draw');
   time(g0, 'lay', 'lay');
   for (const g of g0.list) { time(g.rider, 'update', 'update'); time(g.rider, 'updateMatrixWorld', 'matrices'); }
-  ride(60, true);
+  ride(10, true);
   for (const k of Object.keys(parts)) parts[k] = +(parts[k] / 60).toFixed(3);
   log.parts = parts;
   // other colours, fewer, none; twice at once; again
