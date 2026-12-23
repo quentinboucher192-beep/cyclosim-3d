@@ -290,6 +290,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       if (open) {
         fronts.on(ax, az, bx, bz, nrm);
         dressFront(fronts, w, { style, look, nb, len, floors, own, foot, near: seen > 1 });
+        if (door < 31 && seen > 1) b.door = { x: ax + cx + (bx - ax) / nb * (door + 0.5), z: az + cz + (bz - az) / nb * (door + 0.5), nx: nrm[0], nz: nrm[2], w: bw, drop: -w.g0 - ((w.g1 - w.g0) * (door + 0.5)) / nb }; // (what stands beside it: street.js)
         if (door < 31 && seen > 1) steps(fronts, (door + 0.5) * bw, foot, foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5) * bw) / len, look, own);
       }
       let y0 = base;
