@@ -8,7 +8,7 @@ import { gradeColor } from '../ui/charts.js';
 import { axisChoice, Curves, powerHead } from '../ui/curves.js';
 import { rideCurves, standing } from '../stats/passage.js';
 import { listSegments, rideFacts, unread, updateEfforts, updateRide, withRides } from '../stats/segmentlib.js';
-import { Passages, showPassage } from './segmentcurves.js';
+import { againHtml, Passages, passageOf, showPassage, wireAgain } from './segmentcurves.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const dash = '<span class="muted">—</span>';
@@ -63,7 +63,7 @@ const lineHtml = ({ s, e, k, n, place, sure }, i) => `<tr data-k="${i}">
   <td class="num">${e.wkg ? fmtNum(e.wkg, 2) : dash}</td>
   <td class="num">${e.hr ? `${e.hr}${nb}bpm` : dash}</td>
   <td>${placeHtml(sure ? place : null)}</td>
-  <td><button class="icon-btn crv-chev" aria-expanded="false" title="Voir les courbes de ce passage">${icon('chevron', 15)}</button></td></tr>`;
+  <td>${againHtml(false)}<button class="icon-btn crv-chev" aria-expanded="false" title="Voir les courbes de ce passage">${icon('chevron', 15)}</button></td></tr>`;
 
 /**
  * The segments of a ride, in its sheet: one line for each passage, in the order
@@ -75,9 +75,12 @@ const lineHtml = ({ s, e, k, n, place, sure }, i) => `<tr data-k="${i}">
  *   metas: summaries of all the rides; portion: { t0, name } the passage to open at once
  *   frame(mark | null): shows on the power of the ride where the open passage is
  *   leave(fn): closes the sheet, then fn()
+ *   again(passage, film, { portion, whole }): a passage in 3D, or its film, with what
+ *     the list shows: the one that is open, and whether they are all there
+ *   whole: show them all at once; painted(): the list is there
  */
-export function rideSegments(box, doc, { metas, portion = null, frame, leave }) {
-  let gone = false, open = null, lines = [], segs = [], searched = false, whole = !!portion;
+export function rideSegments(box, doc, { metas, portion = null, whole = !!portion, frame, leave, again, painted }) {
+  let gone = false, open = null, lines = [], segs = [], searched = false;
   const passages = new Passages(() => segs), now = rideFacts(doc);
   if (!now.box) return { dispose() {} }; // (no route: nowhere for a segment to be)
   const rides = new Map(metas.map((m) => [m.id, m]));
@@ -131,6 +134,10 @@ export function rideSegments(box, doc, { metas, portion = null, frame, leave }) 
     });
     if (!quiet) frame({ d: Math.max(2, Math.round(e.sec)), t0: e.t0, watts: Math.round(e.w), name: s.name });
   };
+  const isOpen = () => {
+    const l = open && lines.find((x) => x.id === open.id);
+    return l ? { t0: l.e.t0, sec: l.e.sec, name: l.s.name, watts: Math.round(l.e.w) } : null;
+  };
 
   const paint = () => {
     lines = segs.flatMap((s) => {
@@ -152,7 +159,11 @@ export function rideSegments(box, doc, { metas, portion = null, frame, leave }) 
         list.lastElementChild.remove();
       };
     }
-    list.querySelectorAll('tr[data-k]').forEach((tr) => (tr.onclick = () => window.getSelection().isCollapsed && toggle(lines[tr.dataset.k])));
+    list.querySelectorAll('tr[data-k]').forEach((tr) => {
+      const l = lines[tr.dataset.k];
+      tr.onclick = () => window.getSelection().isCollapsed && toggle(l);
+      wireAgain(tr, (film) => again(passageOf(l.s, l.e), film, { portion: isOpen(), whole }));
+    });
     if (!open) return;
     // (the places have changed: the line that is open stays so, unless its record is another one)
     const l = lines.find((x) => x.id === open.id);
@@ -171,6 +182,7 @@ export function rideSegments(box, doc, { metas, portion = null, frame, leave }) 
     paint();
     const wanted = portion && lines.find((l) => l.s.name === portion.name && Math.abs(l.e.t0 - portion.t0) < 1);
     if (wanted) toggle(wanted, true);
+    painted();
     // the other rides that were not read since: the places are put right
     const moved = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos autres passages… sortie ${i} / ${n}`), () => gone);
     if (gone) return;
