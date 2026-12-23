@@ -11,8 +11,8 @@ import { buildCustomWorkout, GOALS, LEVELS } from '../workout/builder.js';
 
 const hoverData = (w) => () => ({ workout: w, ftp: state.settings.profile.ftp, weight: state.settings.profile.weightKg });
 
-function drawChart(canvas, w) {
-  const { w: W, h: H } = fitCanvas(canvas);
+function drawChart(canvas, w, size) {
+  const { w: W, h: H } = fitCanvas(canvas, size);
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, W, H);
   drawWorkout(ctx, 0, 0, W, H, w, state.settings.profile.ftp, null, { background: '#0e1526' });
@@ -25,15 +25,22 @@ async function saveWorkout(w) {
   await api.workouts.save(w, { id: w.id, name: w.name, createdAt: w.createdAt, duration: st.total, description: w.description || '' });
 }
 
+let visit = 0; // what is still awaited is for nobody when the screen changes
+let below = null; // draws the charts that are further down when they come near
+export function dispose() {
+  visit++;
+  if (below) below.disconnect();
+  below = null;
+}
+
 export async function render(root) {
+  dispose();
+  const mine = visit;
   hideWorkoutHover();
   const ftp = state.settings.profile.ftp;
   const metas = await api.workouts.list();
-  const custom = [];
-  for (const m of metas) {
-    const d = await api.workouts.get(m.id);
-    if (d) custom.push(d);
-  }
+  const custom = (await Promise.all(metas.map((m) => api.workouts.get(m.id)))).filter(Boolean);
+  if (mine !== visit) return;
   const all = [...custom, ...PRESET_WORKOUTS];
   root.innerHTML = `
     <header class="page-head">
@@ -65,9 +72,26 @@ export async function render(root) {
         })
         .join('')}
     </div>`;
+  const charts = new Map(); // canvas -> its workout, as long as it is not drawn
+  below = new IntersectionObserver((l) => l.forEach((e) => e.isIntersecting && draw(e.target, [e.boundingClientRect.width, e.boundingClientRect.height])), { root, rootMargin: '700px 0px' });
+  const draw = (canvas, size) => {
+    const w = charts.get(canvas);
+    charts.delete(canvas);
+    if (below) below.unobserve(canvas);
+    if (w) drawChart(canvas, w, size);
+  };
+  requestAnimationFrame(() => {
+    if (mine !== visit) return;
+    // (all the sizes first: a single layout)
+    const end = root.getBoundingClientRect().bottom, at = [...charts.keys()].map((c) => [c, c.getBoundingClientRect()]);
+    for (const [c, r] of at) {
+      if (r.top < end) draw(c, [r.width, r.height]);
+      else below.observe(c);
+    }
+  });
   root.querySelectorAll('.workout-card').forEach((card) => {
     const w = all.find((x) => x.id === card.dataset.id);
-    requestAnimationFrame(() => drawChart(card.querySelector('canvas'), w));
+    charts.set(card.querySelector('canvas'), w);
     attachWorkoutHover(card.querySelector('canvas'), hoverData(w));
     card.querySelector('.ride').onclick = () => chooseRouteThenRide(w);
     const dup = card.querySelector('.dup');

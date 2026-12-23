@@ -74,6 +74,16 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
   await W.terrain.whenDraped(120000);
   for (let i = 0; i < 40; i++) W.update(0.05, { sync: true });
   await new Promise((r) => setTimeout(r, 1500)); // (the photographs of the materials)
+  try {
+    // (until they are all there: they come in small pieces since the night of 22 December)
+    const { coming } = await import('proj/world/decoded.js');
+    for (let i = 0, calm = 0; i < 900 && calm < 10; i++) {
+      calm = coming() ? 0 : calm + 1;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  } catch (e) {
+    log.old = 1; // (an older version)
+  }
   if (W.ready) await W.ready;
   W.update(0.05, { sync: true });
   W.render();
