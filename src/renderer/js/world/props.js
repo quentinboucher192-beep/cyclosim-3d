@@ -11,7 +11,7 @@ import { mulberry32 } from './noise.js';
 import { shapeOnceSent } from './sent.js';
 import { atOnce } from './slices.js';
 
-const COLORS = { post: '#20242c', metal: '#b8bdc4', ballast: '#6d6e6a', barrier: '#a9aeb4', back: '#7d8280' };
+const COLORS = { post: '#20242c', metal: '#b8bdc4', ballast: '#6d6e6a', barrier: '#a9aeb4', stone: '#e4e2d8', cap: '#cf9d1f' };
 const SIGN_SEEN = 1500, LINE_SEEN = 300; // (m) further away they are smaller than a pixel
 
 // ----------------------------------------------------------- the picture ---
@@ -267,10 +267,12 @@ export function* propsJob(scene, path, groundAt = null) {
     while (W && W.roads && W.roads.edgeAt(p.x - p.tz * off, p.z + p.tx * off, off - ROAD_HALF) < 0.3 && n++ < 14) off += 0.6;
     if (n > 14) continue;
     p.y = n ? ground(p.x - p.tz * off, p.z + p.tx * off, p.y) : p.y + 0.2 * up;
+    // (a milestone: a white stone, its round head painted yellow)
     const parts = [
-      sheet.put(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 6).translate(0, 0.8, 0), paint.post),
-      sheet.put(new THREE.PlaneGeometry(1.1, 0.55), text).translate(0, 1.75, 0),
-      sheet.put(new THREE.PlaneGeometry(1.1, 0.55), paint.back).rotateY(Math.PI).translate(0, 1.75, -0.01), // (plain: no mirrored text)
+      sheet.put(new THREE.BoxGeometry(0.64, 0.16, 0.42).translate(0, 0.13, 0), paint.ballast),
+      sheet.put(new THREE.BoxGeometry(0.56, 0.66, 0.32).translate(0, 0.54, 0), paint.stone),
+      sheet.put(new THREE.CylinderGeometry(0.28, 0.28, 0.32, 12, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.87, 0), paint.cap),
+      sheet.put(new THREE.PlaneGeometry(0.52, 0.26), text).translate(0, 0.62, 0.165),
     ];
     add(parts, mat, { x: p.x - p.tz * off, y: p.y - 0.15, z: p.z + p.tx * off }, Math.atan2(p.tx, p.tz) + Math.PI, SIGN_SEEN).castShadow = true;
     yield;
