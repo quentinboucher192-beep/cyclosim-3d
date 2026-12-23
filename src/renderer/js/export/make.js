@@ -7,6 +7,7 @@ import { openFilm, LANDS } from '../world/film.js';
 import { api } from '../api.js';
 import { modal } from '../ui/dom.js';
 import { batteryLine } from '../ui/battery.js';
+import { nameOf } from '../ui/quality.js';
 
 // « 45 s », « 12 min », « 1 h 05 »
 export function longFor(s) {
@@ -33,6 +34,7 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
         <div class="film-box" style="position:absolute;left:0;top:0;width:640px;height:${Math.round((640 * h) / w)}px;visibility:hidden;overflow:hidden"></div>
         <canvas class="export-preview" style="position:relative;width:auto;max-width:100%;max-height:52vh"></canvas>
       </div>
+      <div class="row" style="margin:10px 0 0"><span class="q-badge q0" id="eQual"><i></i><b>Film en qualité ${nameOf('high').toLowerCase()}</b><span>complète</span></span></div>
       <div class="progress big"><div class="bar" id="eBar"></div></div>
       <div class="row between"><span id="eTxt">Choix du fichier…</span><button class="btn danger sm" id="eCancel">Annuler</button></div>
       <p class="muted small" id="eNote" style="margin:10px 0 0">La vidéo est redessinée image par image, avec tous les détails du paysage, quelle que soit la qualité choisie pour rouler. La préparation prend une à deux minutes. Vous pouvez utiliser l’ordinateur pendant ce temps : laissez CycloSim ouvert.</p>
@@ -78,6 +80,11 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
       if (land >= lands.length) throw new Error('la carte graphique n’a pas pu préparer le paysage.');
       const best = lands[land] !== 'game';
       try {
+        const q = $('#eQual');
+        q.classList.toggle('q0', best);
+        q.classList.toggle('q1', !best);
+        q.children[1].textContent = `Film en qualité ${nameOf(best ? 'high' : quality).toLowerCase()}`;
+        q.children[2].textContent = lands[land] === 'light' ? 'ombres simplifiées' : 'complète';
         film = await openFilm($('.film-box'), path(), { ...world, land: lands[land], quality, first: at(i), w, h, quick, stopped, say: (k, what) => say(k, `${best ? 'Préparation de la qualité maximale' : 'Préparation du paysage'} · ${what}`) });
         break;
       } catch (e) {
