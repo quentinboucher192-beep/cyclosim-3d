@@ -9,7 +9,6 @@ import { mulberry32 } from './noise.js';
 import { onceSent } from './sent.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
-import { Numbers } from './numbers.js';
 
 // kinds of surface: what the shaders paint on them
 export const CONCRETE = 0, WOOD = 1, IRON = 2, STRIPES = 3, CANVAS = 4, PAINT = 5;
@@ -251,11 +250,11 @@ const NEAR = { low: 70, medium: 110, high: 160 };
 
 class Pieces {
   constructor() {
-    this.p = new Numbers(Float32Array);
-    this.n = new Numbers(Int8Array);
-    this.uv = new Numbers(Float32Array);
-    this.c = new Numbers(Uint16Array);
-    this.k = new Numbers(Int16Array);
+    this.p = [];
+    this.n = [];
+    this.uv = [];
+    this.c = [];
+    this.k = [];
     this.small = false; // what comes now is only seen from near
     this.order = [[], []];
   }
@@ -269,32 +268,22 @@ class Pieces {
       [ub, ud] = [ud, ub];
       q = [q[0], q[3], q[2], q[1]];
     }
-    this.order[this.small ? 1 : 0].push(this.p.n / 3);
-    const o = this.p.room(12), o2 = this.uv.room(8), o4 = this.n.room(16), ok = this.k.room(8);
-    this.c.room(12);
-    const P = this.p.a, U = this.uv.a, N = this.n.a, C = this.c.a, K = this.k.a;
+    const V = [a, b, c, d], T = [ua, ub, uc, ud];
+    this.order[this.small ? 1 : 0].push(this.p.length / 3);
     for (let i = 0; i < 4; i++) {
-      const v = i ? (i > 1 ? (i > 2 ? d : c) : b) : a, u = i ? (i > 1 ? (i > 2 ? ud : uc) : ub) : ua, s = o + i * 3, w = o4 + i * 4, e = q[i] * 65535;
-      P[s] = v[0];
-      P[s + 1] = v[1];
-      P[s + 2] = v[2];
-      U[o2 + i * 2] = u[0];
-      U[o2 + i * 2 + 1] = u[1];
-      N[w] = n[0] * 127;
-      N[w + 1] = n[1] * 127;
-      N[w + 2] = n[2] * 127;
-      N[w + 3] = 0;
-      C[s] = Math.min(65535, col.r * e);
-      C[s + 1] = Math.min(65535, col.g * e);
-      C[s + 2] = Math.min(65535, col.b * e);
-      K[ok + i * 2] = kind;
-      K[ok + i * 2 + 1] = v.length > 3 ? Math.max(-9000, Math.min(9000, v[3] * 100)) : 100;
+      const v = V[i];
+      let e = q[i];
+      this.p.push(v[0], v[1], v[2]);
+      this.uv.push(T[i][0], T[i][1]);
+      this.n.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
+      e *= 65535;
+      this.c.push(Math.min(65535, col.r * e), Math.min(65535, col.g * e), Math.min(65535, col.b * e));
+      this.k.push(kind, v.length > 3 ? Math.max(-9000, Math.min(9000, v[3] * 100)) : 100);
     }
   }
-  // (a job)
-  *mesh(mat) {
-    if (!this.p.n) return null;
-    const g = new THREE.BufferGeometry(), n = this.p.n / 3, I = new (n > 65535 ? Uint32Array : Uint16Array)((n / 4) * 6);
+  mesh(mat) {
+    if (!this.p.length) return null;
+    const g = new THREE.BufferGeometry(), n = this.p.length / 3, I = new (n > 65535 ? Uint32Array : Uint16Array)((n / 4) * 6);
     let i = 0;
     for (const o of this.order) for (const v of o) {
       I[i++] = v;
@@ -304,14 +293,12 @@ class Pieces {
       I[i++] = v + 2;
       I[i++] = v + 3;
     }
-    yield;
     g.setIndex(new THREE.BufferAttribute(I, 1));
-    g.setAttribute('position', new THREE.BufferAttribute(this.p.all(), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.n.all(), 4, true));
-    g.setAttribute('uv', new THREE.BufferAttribute(this.uv.all(), 2));
-    g.setAttribute('color', new THREE.BufferAttribute(this.c.all(), 3, true));
-    g.setAttribute('aKind', new THREE.BufferAttribute(this.k.all(), 2));
-    yield;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.n), 4, true));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint16Array(this.c), 3, true));
+    g.setAttribute('aKind', new THREE.BufferAttribute(new Int16Array(this.k), 2));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat), main = this.order[0].length * 6, near = photoLevel().relief ? (photoLevel().lite ? NEAR.medium : NEAR.high) : NEAR.low;
     // (the small pieces come last: left out from afar, and of the shadows)
@@ -553,9 +540,8 @@ export class Fronts {
     if (!this.lite) leaf(o + 0.185, y - 0.17, o + 0.2, y + 0.22, 0.42, 0.45, 0.83);
   }
 
-  // (a job)
-  *meshes(mats, shadows) {
-    const out = [], a = yield* this.solid.mesh(mats.solid), b = yield* this.cut.mesh(mats.cut);
+  meshes(mats, shadows) {
+    const out = [], a = this.solid.mesh(mats.solid), b = this.cut.mesh(mats.cut);
     if (a) {
       a.castShadow = a.receiveShadow = !!shadows;
       out.push(a);

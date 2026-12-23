@@ -1,0 +1,42 @@
+Photographed materials: Poly Haven (https://polyhaven.com), CC0 (public domain).
+asphalt_02, gravel_floor_02, painted_plaster_wall, grey_plaster_02,
+leafy_grass, forest_leaves_02, farm_soil, mossy_rock. Resized to 1024 or
+2048 px.
+
+The ground (assets/materials/ground), 1024 px, colour, relief and height:
+leafy_grass, brown_mud_leaves_01, forest_leaves_03,
+dry_mud_field_001, rocky_trail, gray_rocks, marble_rock_01,
+marble_cliff_06, ganges_river_pebbles, asphalt_04, farm_soil.
+And from ambientCG (https://ambientcg.com), CC0 (public domain):
+Grass004 (made more even), Ground054 (sand), Snow006.
+plants.webp (grass, flowers, ferns, wheat, maize, vines, sunflowers) and
+stubble, needles, moss are drawn by scripts/plants.cpp and scripts/make-plants.py.
+
+The rock beside the road (assets/materials/rock, assets/models/rock), from
+scanned cliffs seen from the front: coastal_cliff_02 (lime),
+namaqualand_cliff_02 (gran), mountainside (schi); a wall of stones:
+broken_wall (wall).
+
+The roads (assets/materials/road): grey pictures made from asphalt_02 and
+gravel_floor_02 by scripts/make-road-textures.py.
+
+The rooms behind the windows (assets/materials/rooms), from panoramas:
+comfy_cafe, warm_bar, witsand_woolshop, decor_shop, cowboy_town_saloon,
+gear_store, artist_workshop, warm_restaurant, reading_room, lythwood_lounge,
+anniversary_lounge, combination_room.
+
+The walls, the roofs and the joinery (assets/materials/walls), grey pictures
+made by scripts/walls from: plastered_wall, plastered_wall_04, white_stucco_02,
+concrete_wall_003, concrete_wall_008, plaster_stone_wall_02, castle_wall_slates,
+stone_wall, sandstone_blocks_04, sandstone_blocks_08, brick_wall_09,
+weathered_brown_planks, old_planks_02, rough_wood, box_profile_metal_sheet,
+gravel_floor_02, clay_roof_tiles_02, clay_roof_tiles_03, roof_09,
+grey_roof_tiles_02, grey_roof_01, slate_floor_02, wood_peeling_paint_weathered.
+The windows, the doors and the shutters are our own, modelled and rendered in
+Blender (scripts/walls/pieces.py).
+
+The streets (assets/materials/street): walls, slabs and wood from
+stone_wall, worn_mossy_plasterwall, white_plaster_rough_01, weathered_planks,
+asphalt_04 (street_c.webp, street_n.jpg); the paving of the pavements from
+concrete_pavement and cobblestone_floor_08 (walk_c.jpg, walk_h.jpg). The
+leaves of the hedges, the weeds and the wire are drawn for this application.
