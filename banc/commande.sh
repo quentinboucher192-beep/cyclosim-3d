@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=medium' 'TIMES=8')
-CMD=('node' 'light-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'light-bfmed' '/tmp/claude-0/s/259764356174/scratchpad/night/light/bax.json' '1920' '1009')
+ENVS=('FRAMES=8' 'LOG=1' 'ONLY=town:store-banne-close+store-banne-grazing+store-banne-far+enseigne-sans-texte-close+enseigne-sans-texte-grazing+enseigne-sans-texte-far+balcon-beton-close+balcon-beton-grazing+balcon-beton-far+balcon-fer-forge-close+balcon-fer-forge-grazing+balcon-fer-forge-far' 'QUALITY=medium')
+CMD=('node' 'rooms-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms' 'rooms-G-medium' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/bench/board.json' '1920' '1009')
