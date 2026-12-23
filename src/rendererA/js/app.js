@@ -1,0 +1,162 @@
+// CycloSim 3D — application shell and navigation.
+import { api } from './api.js';
+import { app } from './ctx.js';
+import { state } from './state.js';
+import { DeviceManager, ROLES } from './ble/devices.js';
+import { icon } from './ui/icons.js';
+import { esc, toast } from './ui/dom.js';
+import * as routes from './screens/routes.js';
+import * as workouts from './screens/workouts.js';
+import * as devicesScreen from './screens/devices.js';
+import * as history from './screens/history.js';
+import * as settings from './screens/settings.js';
+import * as stats from './screens/stats.js';
+import * as progress from './screens/progress.js';
+import * as segments from './screens/segments.js';
+import * as profile from './screens/profile.js';
+import * as perfScreen from './screens/perf.js';
+import { openRide } from './screens/ride.js';
+import { openReplay } from './screens/replay.js';
+import { initUpdates } from './ui/updates.js';
+import { softwareTrial } from './ui/software.js';
+import { perf } from './perf/perf.js';
+import { startWatch } from './perf/watch.js';
+import { viewsRest } from './views/manager.js';
+import { planPrograms, programsAway } from './world/programs.js';
+
+const TABS = [
+  { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
+  { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
+  { id: 'devices', label: 'Appareils', icon: 'bt', mod: devicesScreen },
+  { id: 'history', label: 'Historique', icon: 'clock', mod: history },
+  { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },
+  { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
+  { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
+  { id: 'profile', label: 'Profil', icon: 'user', mod: profile },
+  { id: 'perf', label: perfScreen.TAB, icon: 'gauge', mod: perfScreen },
+  { id: 'settings', label: 'Réglages', icon: 'gear', mod: settings },
+];
+
+let current = null;
+let ready = false, first = 'routes'; // (a click on the menu while the application starts waits until it is ready)
+
+function shell() {
+  document.body.innerHTML = `
+    <div id="shell">
+      <aside class="sidebar">
+        <div class="brand"><img src="assets/icon.png" alt=""><div>CycloSim <b>3D</b><small>Simulateur vélo</small></div></div>
+        <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')}</nav>
+        <div class="update-banner" id="updateBanner" hidden aria-live="polite"></div>
+        <div class="side-devices" id="sideDevices"></div>
+        <div class="side-prep" id="sidePrep" title="En arrière-plan, pour que la prochaine sortie s’ouvre vite. Elle peut démarrer sans attendre." hidden><span></span><div class="ub-bar"><i></i></div></div>
+        <div class="side-foot" id="sideFoot"></div>
+      </aside>
+      <main id="main"></main>
+    </div>
+    <div id="full"></div>`;
+  document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => (ready ? navigate(b.dataset.tab) : mark((first = b.dataset.tab)))));
+}
+
+const mark = (id) => document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
+
+let turn = 0;
+async function navigate(tab) {
+  const t = TABS.find((x) => x.id === tab) || TABS[0], mine = ++turn;
+  if (current && current.mod.dispose) current.mod.dispose();
+  current = t;
+  const ticket = perf.screen(t.id);
+  mark(t.id);
+  const main = document.getElementById('main');
+  main.scrollTop = 0;
+  try {
+    await t.mod.render(main);
+  } catch (e) {
+    console.error(e);
+    if (mine === turn) main.innerHTML = `<div class="notice warn">Erreur : ${esc(e.message)}</div>`;
+  }
+  perf.ready(t.id, ticket);
+  planPrograms();
+}
+
+function refreshSidebar() {
+  const d = app.devices;
+  const el = document.getElementById('sideDevices');
+  if (!el) return;
+  el.innerHTML = Object.entries(ROLES)
+    .map(([role, r]) => {
+      const s = d.slots[role];
+      return `<div class="chip ${s.status}" title="${esc(r.label)}"><span class="dot"></span>${esc(s.status === 'connected' ? s.name : r.label)}</div>`;
+    })
+    .join('');
+}
+
+function showFull(on) {
+  viewsRest(on); // (nothing is downloaded during a ride)
+  if (on) setTimeout(profile.release);
+  programsAway(on);
+  document.getElementById('shell').style.display = on ? 'none' : '';
+  document.getElementById('full').style.display = on ? '' : 'none';
+}
+
+async function main() {
+  shell();
+  const about = api.app.info(); // (asked for with the settings, not after them)
+  about.catch(() => {});
+  await state.load();
+  app.devices = new DeviceManager();
+  app.navigate = navigate;
+  app.refreshSidebar = refreshSidebar;
+  app.devices.addEventListener('status', refreshSidebar);
+  refreshSidebar();
+  const info = await about;
+  app.version = info.version;
+  document.getElementById('sideFoot').textContent = `v${info.version}`;
+  initUpdates();
+  softwareTrial(info);
+
+  app.openRide = (opts) => {
+    showFull(true);
+    openRide(document.getElementById('full'), opts, () => {
+      showFull(false);
+      navigate('history');
+    });
+  };
+  app.openReplay = (rideId) => {
+    showFull(true);
+    openReplay(document.getElementById('full'), rideId, () => {
+      showFull(false);
+      navigate('history');
+    });
+  };
+
+  if (state.settings.firstRun) {
+    try {
+      if (!(await api.routes.list()).length) await routes.seedDemoRoutes();
+    } catch (e) {
+      console.error(e);
+    }
+    state.settings.firstRun = false;
+    await state.save();
+  }
+  // the great classic climbs, added once (new installs and updates)
+  if (!state.settings.classicsAdded) {
+    try {
+      const n = await routes.seedClassicRoutes();
+      state.settings.classicsAdded = 1;
+      await state.save();
+      if (n) toast(`${n} grands classiques ajoutés à vos parcours (Alpe d’Huez, Ventoux, Galibier…) : filtre « Grands classiques » dans Parcours.`, 'ok', 9000);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  showFull(false);
+  startWatch();
+  ready = true;
+  navigate(first);
+  window.addEventListener('unhandledrejection', (e) => {
+    const msg = e.reason && e.reason.message;
+    if (msg && !/User cancelled|cancelled the requestDevice/i.test(msg)) toast(msg, 'error', 6000);
+  });
+}
+
+main();
