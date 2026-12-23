@@ -1,5 +1,5 @@
 ID='16'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-light'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=low' 'TIMES=8')
-CMD=('node' 'light-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'light-bflow' '/tmp/claude-0/s/259764356174/scratchpad/night/light/bax.json' '1920' '1009')
+ENVS=('ALL=1' 'KEEP=4' 'TMP=/tmp')
+CMD=('node' 'light-ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-light' 'light-r8low' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7.4' 'low' '[["ride","ta2",0.6,40,8,30,"chase",{}]]' '1920' '1009')
