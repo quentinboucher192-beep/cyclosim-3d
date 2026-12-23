@@ -623,7 +623,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       // ---- masonry: which one, where in its picture, in what colour
       int l = lA;
       vec3 tint = vColor.rgb;
-      vec2 p = H.xy + off;
+      vec2 p = H.xy + off, sk = vec2(0.0), sq = vec2(0.0); // (a cut stone: which one, where in it)
       vec3 lay = vec3(0.0);
       float g = mv - gnd, ee = min(mu, len - mu), dO = max(tO.x - mu, mu - tO.z), joint = 1e3, tone = 1.0, be = eaveRel - mv, mortar = 0.45;
       bool worn = split > 0.0 && lA <= ${L('ancien')} && lB > ${L('ancien')};
@@ -650,15 +650,14 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           bool lint = dy >= 0.0;
           float th = fract(y / 0.29) * 0.29, wd = 0.15 + 0.1 * odd;
           joint = lint ? min(min(dy, 0.24 - dy), 0.2 - dx) : min(min(th, 0.29 - th), side ? 1e3 : wd - dx);
-          float id = fcHash(vec2(lint ? 40.0 : row + (mu < cx ? 0.0 : 20.0), fcWid));
           l = ${L('taille')};
-          p = wlStone(id, lint ? vec2((dx + q0.x) * 0.5 / (q0.x + 0.4), dy) : vec2(mu < cx && !side ? wd - dx : dx, th));
-          tint = vec3(0.9 + 0.16 * fract(id * 13.0));
+          sk = vec2(lint ? 40.0 : row + (mu < cx ? 0.0 : 20.0), fcWid);
+          sq = lint ? vec2((dx + q0.x) * 0.5 / (q0.x + 0.4), dy) : vec2(mu < cx && !side ? wd - dx : dx, th);
           own = false;
         } else if ((surr == 2 || surr >= 5) && !side && mv > tO.y - 0.01 && max(dx, dy) < (surr == 2 ? 0.12 : surr == 5 ? 0.07 : 0.15)) {
           l = surr == 6 ? ${L('taille')} : ${L('lisse')};
           tint = surr == 6 ? vec3(1.0) : surr == 5 ? uWlC[${P('pale')}] : mix(vColor.rgb, vec3(0.66, 0.63, 0.57), 0.6);
-          if (surr == 6) { float th = fract(y / 0.62) * 0.62; p = wlStone(fcHash(vec2(floor(y / 0.62), fcWid)), vec2(dx + 0.1, th * 0.53)); joint = dy < 0.0 ? min(th, 0.62 - th) : min(dy, 0.4); }
+          if (surr == 6) { float th = fract(y / 0.62) * 0.62; sk = vec2(floor(y / 0.62), fcWid); sq = vec2(dx + 0.1, th * 0.53); joint = dy < 0.0 ? min(th, 0.62 - th) : min(dy, 0.4); }
           own = false;
         } else if (surr == 3 && mv > tO.y - 0.01 && (dy < 0.0 ? dx < 0.13 + 0.1 * step(0.5, fract(y / 0.45)) : dy < 0.23 && dx < 0.16)) {
           // brick, those of the lintel on end
@@ -679,11 +678,12 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         // the stones of the corners
         float e = ee, row = floor((mv + 40.0) / 0.31), odd = mod(row + (mu < e + 0.01 ? 0.0 : 1.0), 2.0), wd = 0.24 + 0.2 * odd;
         if (e < wd && be > 0.0) {
-          float th = fract((mv + 40.0) / 0.31) * 0.31, id = fcHash(vec2(row + (mu < e + 0.01 ? 0.0 : 50.0), rnd * 71.0));
+          float th = fract((mv + 40.0) / 0.31) * 0.31;
           joint = min(min(th, 0.31 - th), wd - e);
           l = ${L('taille')};
-          p = wlStone(id, vec2(e, th));
-          tint = vec3(0.9 + 0.16 * fract(id * 13.0));
+          sk = vec2(row + (mu < e + 0.01 ? 0.0 : 50.0), rnd * 71.0);
+          sq = vec2(e, th);
+          tint = vec3(0.0);
           own = false;
         }
       }
@@ -697,10 +697,15 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       }
       if (worn && own && !side) rim += foot ? -0.45 * smoothstep(0.035, 0.0, sp - g) : 0.14 * smoothstep(-0.018, 0.0, sp - g);
       if (l == ${L('colombage')}) p = vec2(mu / bw * 3.2, mv / fh * 3.0);
-      else if (l == ${L('taille')} && own) {
+      else if (l == ${L('taille')}) {
         // (each course is another one of the picture, begun at another place)
-        float r = floor(H.y / 0.38), id = fcHash(vec2(r, rnd * 71.0));
-        p = H.xy + vec2(id * 13.7, (floor(id * 5.0) - r) * 0.38);
+        if (own) sk = vec2(floor(H.y / 0.38), rnd * 71.0);
+        float id = fcHash(sk);
+        if (own) p = H.xy + vec2(id * 13.7, (floor(id * 5.0) - sk.x) * 0.38);
+        else {
+          p = wlStone(id, sq);
+          if (surr != 6 || tint.r == 0.0) tint = vec3(0.9 + 0.16 * fract(id * 13.0));
+        }
       }
       // (another place of the picture here and there: it is not seen again)
       if (uWlM[l].z > 0.5 && wr.x + (grain - 0.5) * 0.05 > 0.5) p += vec2(0.43, 0.71) / uWlM[l].xy;
