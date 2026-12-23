@@ -1,5 +1,5 @@
 ID='07'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ONLY=g2' 'QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'walls-b-low' '/tmp/claude-0/s/259764356174/scratchpad/night/walls/pub.json' '1920' '1009')
+ENVS=('FIND=wMoss,wNeedles,wSoil')
+CMD=('node' 'ground-find.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground' 'ground-f1' '/tmp/claude-0/s/259764356174/scratchpad/night/ground/f1.json' '640' '360')

@@ -154,4 +154,29 @@ window.oneByOne = async (at = 0, reach = 900, most = 60000) => {
   performance.mark('ready');
   return { steps: [], tiles: T.tiles.size };
 };
+// So many pictures of a ride once all is there: what each one costs the page.
+window.ride = async (n, speed = 8) => {
+  const W = window.W, gl = W.renderer.getContext(), px = new Uint8Array(4);
+  W.auto = false;
+  if (W.pipe) W.pipe.setSize(32, 18, 1); // (very few pixels: the software card must not be what is waited for)
+  const nap = () => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return new Promise((r) => setTimeout(r, 4)); };
+  const up = [], dr = [], late = [], P = W.renderer.info.programs, seen = P.length;
+  for (let i = 0; i < n; i++) {
+    W.setState(W.s + speed / 60, speed, 85, 220);
+    const a = performance.now();
+    W.update(1 / 60);
+    const b = performance.now();
+    W.render();
+    const c = performance.now();
+    up.push(b - a);
+    dr.push(c - b);
+    if (c - a > 12) late.push([i, Math.round(b - a), Math.round(c - b)].join(' '));
+    await nap();
+  }
+  const q = (v, k) => +v.slice().sort((x, y) => x - y)[Math.floor(k * (v.length - 1))].toFixed(2), mean = (v) => +(v.reduce((x, y) => x + y, 0) / v.length).toFixed(2);
+  let all = 0, seenNow = 0;
+  W.scene.traverse(() => all++);
+  W.scene.traverseVisible(() => seenNow++);
+  return { n, km: Math.round(W.s), update: { mean: mean(up), p50: q(up, 0.5), p95: q(up, 0.95), max: q(up, 1) }, render: { mean: mean(dr), p10: q(dr, 0.1), p50: q(dr, 0.5), p95: q(dr, 0.95), max: q(dr, 1) }, fresh: P.length - seen, objects: all, visible: seenNow, stats: W.stats, late: late.slice(0, 20) };
+};
 window.shot = () => window.W.canvas.toDataURL('image/png');
