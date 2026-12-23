@@ -2,4 +2,4 @@ ID='13'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m3'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m3' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7' 'high' 'm3-high-cha')
+CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m3' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '12' 'high' 'm3-high-gre')
