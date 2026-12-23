@@ -295,7 +295,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   float wkey = fract(vBld.w), balc = step(3.5, vBld.w), gableSide = step(1.5, vBld.w - 4.0 * balc);
   float mu0 = vFUv.x, mv0 = vFUv.y;
   bool holy = fh > 9.0;
-  uFStyle = vec4(bw, fh, holy ? 6.0 : min(bw, 5.4), fh);
+  uFStyle = vec4(bw, fh, holy ? 6.0 : min(bw, 5.4), fh > 4.2 ? max(fh, 5.05) : fh); // (over 5 m: a hall, not a room)
   uFOpt = vec4(0.0, 0.0, 0.0, 1.0);
   fcGX = dFdx(vFUv);
   fcGY = dFdy(vFUv);
@@ -456,6 +456,16 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         fcMV = mv;
         fcGV = f.y;
         glass = gk;
+#ifdef FC_NETS
+        float kind = fcHash(vec2(fcWid, 5.3));
+        if (!door && (kind < 0.22 || (kind < 0.38 && f.y < 0.55))) {
+          // net curtains behind the glass
+          vec3 fab = fcLin(kind < 0.12 ? vec3(0.93, 0.92, 0.88) : vec3(0.9, 0.86, 0.78));
+          float fold = 0.5 + 0.5 * sin(mu * 26.0 + sin(mv * 3.0) + fcWid);
+          col = col * (1.0 - gk) + fab * (0.84 + 0.16 * mix(fold, 0.5, smoothstep(0.5, 2.0, fcFW * 26.0))) * 0.6 * gk;
+          fcCurt = 1.0;
+        } else
+#endif
         col = col * (1.0 - gk) + 0.012 * gk;
       }
     } else if (!wall) {
@@ -613,18 +623,19 @@ const LIGHT = `#include <lights_fragment_end>
     reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.55, 0.15))) * (0.4 + 0.6 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 1e-3)), 0.8 * down) * fcSky;
   }`;
 
-/** The one material of all the fronts but the shops. head, glass: the parts of
- * facades.js that light the panes and show the rooms, u: what they read. */
-export function makeWallMaterial(withCloudShadow, { head, glassHead, glass, uniforms }) {
+/** The one material of all the fronts but the shops. head, pars (before main),
+ * glass (at the end): the parts that light the panes and show the rooms,
+ * uniforms: what they read. (Curtains: drawn here if the glass asks for them.) */
+export function makeWallMaterial(withCloudShadow, { head, pars = '', glass, uniforms }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const u = { ...looks(), uWlT: { value: wallPictures() }, uWlP: { value: piecePictures() } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, u);
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vBld = aBld;\n  vWal = aWal;\n  vWaB = aWaB;\n  vGnd = aGnd;\n  vFUv = uv;');
-    sh.fragmentShader = `#define FC_RAYS ${photoLevel().rays}\n` + LOOK_GLSL +
+    sh.fragmentShader = `#define FC_RAYS ${photoLevel().rays}\n` + (glass.includes('fcCurt') ? '#define FC_NETS\n' : '') + LOOK_GLSL +
       head.replace('uniform vec4 uFStyle;', 'vec4 uFStyle = vec4(3.0);').replace('uniform vec4 uFOpt;', 'vec4 uFOpt = vec4(1.0);').replace('vec2 fcGX = vec2(0.0), fcGY = vec2(0.0);', '') +
       DEPTH + sh.fragmentShader
-        .replace('void main() {', glassHead + 'void main() {')
+        .replace('void main() {', pars + 'void main() {')
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + BODY())
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mat3(viewMatrix) * (wlTw * fcN.x + vec3(0.0, fcN.y, 0.0) + wlNw * fcN.z));')
         .replace('#include <lights_fragment_end>', LIGHT)
