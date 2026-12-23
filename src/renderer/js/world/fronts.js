@@ -11,6 +11,8 @@ import { pack } from './packed.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 import { Numbers } from './numbers.js';
+import { plantShapes } from './blooms.js';
+import { plantsOf, fromAfar, Garden } from './flowers.js';
 
 // kinds of surface: what the shaders paint on them
 export const CONCRETE = 0, WOOD = 1, IRON = 2, STRIPES = 3, CANVAS = 4, PAINT = 5;
@@ -49,7 +51,7 @@ const FROM_BELOW = `
 
 // ---- the pictures: the grain of stone, wood and canvas; railings, boards and
 // flowers one above the other (colour x how much is filled, on the right how
-// much), each one a layer
+// much), each one a layer. (flowers.webp: those of the flowers, 3 to 5)
 const LAYERS = 8, LW = 512, LH = 256;
 let grain = null;
 function grainTex() {
@@ -70,13 +72,15 @@ function cutTex() {
   cut.colorSpace = THREE.SRGBColorSpace;
   cut.needsUpdate = true;
   cut.anisotropy = photoLevel().aniso;
-  new THREE.ImageLoader().loadAsync('assets/materials/rooms/cut.webp').then((im) => {
+  const picture = (name) => new THREE.ImageLoader().loadAsync(`assets/materials/rooms/${name}.webp`);
+  Promise.all([picture('cut'), picture('flowers')]).then(([im, plants]) => {
     const c = document.createElement('canvas');
     c.width = LW * 2;
     c.height = LH;
     const g = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(LW * LH * LAYERS * 4);
     for (let k = 0; k < LAYERS; k++) {
-      g.drawImage(im, 0, k * LH, LW * 2, LH, 0, 0, LW * 2, LH);
+      const own = k > 2 && k < 6;
+      g.drawImage(own ? plants : im, 0, (own ? k - 3 : k) * LH, LW * 2, LH, 0, 0, LW * 2, LH);
       const d = g.getImageData(0, 0, LW * 2, LH).data;
       for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
         const i = (y * LW * 2 + x) * 4, o = ((k * LH + LH - 1 - y) * LW + x) * 4;
@@ -241,10 +245,12 @@ float fcDeck(vec2 p, vec2 k, int lay, float eaves, vec2 ends) {
 
 export function makeFrontMaterials(antialias) {
   const picture = cutTex();
-  return { solid: solidMaterial(), cut: cutMaterial(antialias, picture), depth: cutDepth(), picture };
+  plantShapes(); // (now, not at the first box: it takes a while)
+  return { solid: solidMaterial(), cut: cutMaterial(antialias, picture), depth: cutDepth(), picture, plants: [] }; // (plants: shapes of flowers.js no tile needs now)
 }
 export function disposeFrontMaterials(m) {
   for (const k of ['solid', 'cut', 'depth', 'picture']) m[k].dispose();
+  for (const p of m.plants) p.geometry.dispose();
 }
 
 // how near (m) the small pieces are drawn: beads, hand rails, brackets...
@@ -292,6 +298,21 @@ class Pieces {
       K[ok + i * 2 + 1] = v.length > 3 ? Math.max(-9000, Math.min(9000, v[3] * 100)) : 100;
     }
   }
+  // four corners in turn, seen from where they face: each has its place, the way
+  // it faces and its place in the picture. Returns the first one.
+  card(corners, kind) {
+    const first = this.p.n / 3;
+    this.order[this.small ? 1 : 0].push(first);
+    const o = this.p.room(12), o2 = this.uv.room(8), o4 = this.n.room(16), o3 = this.c.room(12), ok = this.k.room(8);
+    corners.forEach(([p, n, u, v, lit], i) => {
+      this.p.a.set(p, o + i * 3);
+      this.uv.a.set([u, v], o2 + i * 2);
+      this.n.a.set([n[0] * 127, n[1] * 127, n[2] * 127, 0], o4 + i * 4);
+      this.c.a.fill(65535, o3 + i * 3, o3 + i * 3 + 3);
+      this.k.a.set([kind, lit], ok + i * 2);
+    });
+    return first;
+  }
   // (a job)
   *mesh(mat) {
     if (!this.p.n) return null;
@@ -338,6 +359,7 @@ export class Fronts {
     this.cut = new Pieces();
     this.lite = false; // (a building far from the road: the main pieces only)
     this.under = null; // what is above, and shades: { o: how far out, y: its lower edge }
+    this.plants = []; // (flowers.js)
   }
 
   // The wall to work on, from (ax, az) to (bx, bz), n: outwards.
@@ -541,17 +563,29 @@ export class Fronts {
 
   // Flowers in their box, on a sill or hung on a railing (y: its foot).
   flowers(t0, t1, o, y, rnd) {
-    const P = (t, oo, yy) => this.at(t, oo, yy), { n } = this.w, kind = rnd.bloom || (rnd.bloom = [FLOWERS, FLOWERS, PETUNIAS, IVY][Math.floor(rnd() * 4) % 4]), pot = rnd.pot || (rnd.pot = rnd() < 0.6 ? C(0.56, 0.33, 0.23) : C(0.33, 0.36, 0.31));
+    const kind = rnd.bloom || (rnd.bloom = [FLOWERS, FLOWERS, PETUNIAS, IVY][Math.floor(rnd() * 4) % 4]), pot = rnd.pot || (rnd.pot = rnd() < 0.6 ? C(0.56, 0.33, 0.23) : C(0.33, 0.36, 0.31));
     this.box(t0, t1, o, o + 0.16, y, y + 0.15, pot, PAINT, 'flrb');
     this.small(true);
     this.box(t0 - 0.008, t1 + 0.008, o, o + 0.172, y + 0.12, y + 0.155, shade(pot, 1.1), PAINT, 'flr');
     this.small(false);
-    const s = rnd() * 40, L = t1 - t0, e = 0.05;
-    const leaf = (o0, y0, o1, y1, m, lean, off) => this.cut.quad(P(t0 - e, o0, y0), P(t1 + e, o0, y0), P(t1 + e, o1, y1), P(t0 - e, o1, y1), [n[0] * 0.8, lean, n[2] * 0.8], [s + off, 0], [s + off + L + 2 * e, 0], [s + off + L + 2 * e, m], [s + off, m], WHITE, kind, [0.7, 0.7, 1, 1]);
-    // (some stand up, some hang over its front)
-    leaf(o + 0.07, y + 0.09, o + 0.02, y + 0.5, 0.45, 0.6, 0.55);
-    leaf(o + 0.14, y - 0.06, o + 0.17, y + 0.37, 0.45, 0.6, 0);
-    if (!this.lite) leaf(o + 0.185, y - 0.17, o + 0.2, y + 0.22, 0.42, 0.45, 0.83);
+    const own = rnd();
+    if (rnd.theme === undefined) rnd.theme = own; // (the same colours for the whole house)
+    const force = (globalThis.TURN = (globalThis.TURN || 0) + 1) % 2 ? 3 : 7;
+    for (const p of plantsOf(this.w, t0, t1, o + 0.085, y + 0.13, force, own * 40, rnd.theme)) {
+      const c = [];
+      fromAfar(p, (at, n, u, v) => c.push([at, n, u, v, p.sun ? 100 : -100]));
+      p.first = this.cut.card(c.slice(0, 4), force);
+      this.cut.card(c.slice(4, 8), force);
+      this.small(true);
+      this.cut.card(c.slice(8), force);
+      this.small(false);
+      this.plants.push(p);
+    }
+  }
+  // (once the lists of what is drawn are in order: those near the eye)
+  grow(group, mats) {
+    const cut = this.plants.length && group.children.find((m) => m.material === mats.cut);
+    if (cut) new Garden(this.plants, cut, mats.plants);
   }
 
   // (a job)
@@ -569,7 +603,6 @@ export class Fronts {
     return out;
   }
 }
-const WHITE = new THREE.Color(1, 1, 1);
 // (how much of the sky their corners see)
 const SIDE = [0.75, 1, 1, 0.75], SIDE2 = [0.6, 1, 1, 0.6], BELOW = [0.7, 0.7, 0.95, 0.95], DARK = [0.7, 0.7, 0.85, 0.85];
 
