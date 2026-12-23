@@ -399,7 +399,7 @@ export class Cars {
       this._room();
       all = true;
     }
-    let work = all ? Infinity : 4;
+    let work = all ? Infinity : 4, mark = 0;
     for (const q of list) {
       if (q.level === q.want) continue;
       const cost = [4, 1, 0.3][q.want];
@@ -407,9 +407,15 @@ export class Cars {
         this.fresh = true; // (the next one)
         continue;
       }
-      if (this._write(q, q.want)) work -= cost;
-      else this.fresh = true;
+      if (this._write(q, q.want)) {
+        work -= cost;
+        mark = NaN; // (another shape in this place)
+      } else this.fresh = true;
     }
+    // (the same ones as before: their triangles are there already)
+    for (const q of list) if (q.seen && q.level >= 0) mark += Math.imul(q.slot * 3 + q.level + 1, 0x9e3779b1) >>> 0;
+    if (mark === this.mark) return;
+    this.mark = mark;
     // ---- their triangles, and those of the shades
     const both = [this.mesh.geometry, this.under.geometry], [to, laid] = both.map((g) => g.index.array);
     let o = 0, u = 0;
