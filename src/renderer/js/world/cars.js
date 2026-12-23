@@ -133,7 +133,8 @@ function material(name, how) {
   if (vDark < -0.5) {
     // the sky in the paint and in the panes: what the eye would see that way
     vec3 V = inverseTransformDirection(normalize(vViewPosition), viewMatrix), N = inverseTransformDirection(normal, viewMatrix), R = reflect(-V, N);
-    float facing = clamp(dot(N, V), 0.0, 1.0), k = 1.0 - facing, k2 = k * k, gloss = min(on.r + on.g, 1.0);
+    // (not quite edge on: at the outline the normals say nothing any more)
+    float facing = clamp(dot(N, V), 0.12, 1.0), k = 1.0 - facing, k2 = k * k, gloss = min(on.r + on.g, 1.0);
     float much = gloss * (mix(0.055, 0.085, on.g * (1.0 - min(on.r * 8.0, 1.0))) + 0.9 * k2 * k2 * k);
     // the hills and the trees around, the ground: darker close to the car
     // (round a corner it turns fast: without the ripples that a pixel cannot hold)
@@ -173,10 +174,10 @@ export function disposeCars() {
 // Colours as on a car park: half of them white or grey, then black and dark
 // blue; few others. [share, colour (linear)]
 const PAINT = [
-  [14, [0.8, 0.8, 0.78]], [10, [0.68, 0.68, 0.66]], [12, [0.43, 0.445, 0.46]], [13, [0.2, 0.21, 0.22]], [12, [0.075, 0.08, 0.088]], [14, [0.016, 0.017, 0.019]],
+  [14, [0.7, 0.7, 0.685]], [10, [0.6, 0.6, 0.585]], [12, [0.43, 0.445, 0.46]], [13, [0.2, 0.21, 0.22]], [12, [0.075, 0.08, 0.088]], [14, [0.016, 0.017, 0.019]],
   [11, [0.017, 0.035, 0.1]], [4, [0.27, 0.017, 0.014]], [2, [0.13, 0.22, 0.3]], [4, [0.36, 0.32, 0.25]], [4, [0.025, 0.06, 0.05]],
 ];
-const PLAIN = [[60, [0.78, 0.78, 0.76]], [14, [0.43, 0.445, 0.46]], [14, [0.15, 0.158, 0.168]], [12, [0.03, 0.055, 0.12]]]; // (vans)
+const PLAIN = [[60, [0.68, 0.68, 0.665]], [14, [0.43, 0.445, 0.46]], [14, [0.15, 0.158, 0.168]], [12, [0.03, 0.055, 0.12]]]; // (vans)
 const draw = (list, c) => {
   let k = c * list.reduce((s, e) => s + e[0], 0);
   for (const [w, v] of list) if ((k -= w) < 0) return v;
@@ -218,13 +219,15 @@ export function parkCars(list, ground) {
 
 // What gives the shadow of the cars of a tile (its middle: cx, cz): coarse, and
 // closed below. Only the shadow maps see it.
+const IN = 0.03 / 127;
 export function carShade(parked, cx, cz, material) {
   if (!parked.length) return null;
   const P = [], I = [];
   for (const q of parked) {
-    const K = LIB[q.kind], { at, W, I: tri, n } = K.levels[2], o = P.length / 3, put = (a, h, s) => P.push(q.x - cx + q.F.x * a + q.U.x * h + q.R.x * s, q.y + q.F.y * a + q.U.y * h + q.R.y * s, q.z - cz + q.F.z * a + q.U.z * h + q.R.z * s);
-    // (the wheels a little further in: they would spot the finer ones with their shadow)
-    for (let i = 0; i < n; i++) put(at[i * 3], at[i * 3 + 1] + q.lift[W[i]], at[i * 3 + 2] * (W[i] ? 0.93 : 1));
+    const K = LIB[q.kind], { at, N, W, I: tri, n } = K.levels[2], o = P.length / 3, put = (a, h, s) => P.push(q.x - cx + q.F.x * a + q.U.x * h + q.R.x * s, q.y + q.F.y * a + q.U.y * h + q.R.y * s, q.z - cz + q.F.z * a + q.U.z * h + q.R.z * s);
+    // (all of it a little further in than what is drawn: a car does not spot
+    // itself with its own shadow)
+    for (let i = 0; i < n; i++) put(at[i * 3] - N[i * 3] * IN, at[i * 3 + 1] + q.lift[W[i]], W[i] ? at[i * 3 + 2] * 0.93 : at[i * 3 + 2] - N[i * 3 + 2] * IN);
     for (const i of tri) I.push(o + i);
     // (as wide as the sills: no light comes through between them and the floor)
     const l = K.long - 0.03, w = K.wide - 0.015, k = 0.24;
