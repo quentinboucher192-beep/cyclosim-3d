@@ -1,5 +1,5 @@
 ID='04'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t9'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('TMP=/tmp')
-CMD=('node' 'ta2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' 'trees-ta-cha' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '12.4' 'medium' '[["n","ta2",0.6,40,8,30,"chase",{}]]' '1920' '1009')
+ENVS=('ALLOC=1' 'RIDE=120' 'SPAN=6')
+CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t9' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'high' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
