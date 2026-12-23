@@ -12,6 +12,7 @@ window.row = async ({ houses, w = 2048, h = 512, n = 16, light = [1, 1, 1] }) =>
   r.setSize(16, 16);
   installAir(); installSkyLight(); installLightShare();
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-32, 32, 16, 0, 1, 400);
+  scene.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
   scene.add(new THREE.AmbientLight(new THREE.Color(...light), Math.PI));
   const field = { height: (x, z, i) => { i.d = 8; return 300; } };
   const mats = makeBuildingMaterials(true);
@@ -32,7 +33,7 @@ window.row = async ({ houses, w = 2048, h = 512, n = 16, light = [1, 1, 1] }) =>
   const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const sum = new Float32Array(w * h * 4), px = new Float32Array(w * h * 4);
   const halton = (i, b) => { let f = 1, v = 0; for (; i > 0; i = Math.floor(i / b)) v += (f /= b) * (i % b); return v; };
-  r.setClearColor(0, 0);
+  r.setClearColor(0, 1); // (the alpha of what is drawn is its share of sun: none here)
   for (let i = 0; i < n; i++) {
     FINE.value.set(1, 0, (i * 5.588238) % 64, 1);
     cam.setViewOffset(w, h, halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, w, h);
@@ -44,7 +45,7 @@ window.row = async ({ houses, w = 2048, h = 512, n = 16, light = [1, 1, 1] }) =>
   }
   // rows from the top, sixteen bits
   const out = new Uint16Array(w * h * 4);
-  for (let y = 0; y < h; y++) for (let k = 0; k < w * 4; k++) out[y * w * 4 + k] = Math.max(0, Math.min(65535, Math.round(sum[(h - 1 - y) * w * 4 + k] * 65535)));
+  for (let y = 0; y < h; y++) for (let k = 0; k < w * 4; k++) out[y * w * 4 + k] = Math.max(0, Math.min(65535, Math.round((k % 4 === 3 ? 1 - sum[(h - 1 - y) * w * 4 + k] : sum[(h - 1 - y) * w * 4 + k]) * 65535)));
   let s = ''; const b = new Uint8Array(out.buffer);
   for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
   return { raw: btoa(s), err: r.getContext().getError() };

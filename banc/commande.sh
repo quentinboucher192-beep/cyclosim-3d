@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-rock'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ONLY=c7,r2' 'QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls' 'walls-m5' '/tmp/claude-0/s/259764356174/scratchpad/night/walls/pub.json' '1920' '1009')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-rock' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '3' '5' '0.2' 'low' 'rock-mt')
