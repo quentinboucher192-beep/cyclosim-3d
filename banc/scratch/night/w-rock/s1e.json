@@ -1,0 +1,113 @@
+[
+ {
+  "id": "ve7",
+  "at": {
+   "classic": "ventoux",
+   "km": 7,
+   "span": 1.6,
+   "relief": false
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "chase": {
+    "cam": "chase"
+   },
+   "left": {
+    "cam": [
+     -1,
+     -1.5,
+     1.6,
+     10,
+     -6,
+     0.6
+    ]
+   },
+   "right": {
+    "cam": [
+     -1,
+     1.5,
+     1.6,
+     10,
+     6,
+     0.6
+    ]
+   }
+  }
+ },
+ {
+  "id": "vt7",
+  "at": {
+   "classic": "ventoux",
+   "km": 7,
+   "span": 1.6,
+   "relief": true
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "chase": {
+    "cam": "chase"
+   },
+   "left": {
+    "cam": [
+     -1,
+     -1.5,
+     1.6,
+     10,
+     -6,
+     0.6
+    ]
+   },
+   "right": {
+    "cam": [
+     -1,
+     1.5,
+     1.6,
+     10,
+     6,
+     0.6
+    ]
+   }
+  }
+ },
+ {
+  "id": "v16",
+  "at": {
+   "classic": "ventoux",
+   "km": 16,
+   "span": 1.6,
+   "relief": true
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "chase": {
+    "cam": "chase"
+   },
+   "left": {
+    "cam": [
+     -1,
+     -1.5,
+     1.6,
+     10,
+     -6,
+     0.6
+    ]
+   },
+   "right": {
+    "cam": [
+     -1,
+     1.5,
+     1.6,
+     10,
+     6,
+     0.6
+    ]
+   }
+  }
+ }
+]
