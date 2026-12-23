@@ -48,6 +48,7 @@ window.look2 = async ({ gpx, demo, km = 1, span = 2.5, quality = 'medium', w = 9
   W.update(0.05, { sync: true });
   log.made = Math.round(performance.now() - t0);
   if (W.packer) {
+    W.packer.patience = 1e9;
     W.packer.compile();
     W.renderer.compile(W.scene, W.camera);
     const t1 = performance.now();
@@ -118,7 +119,7 @@ window.judge = async (filter, hows = ['photo', 'colour', 'both'], crop = null, m
         const q = new THREE.DataTexture(a, w, h); q.colorSpace = t.colorSpace; q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.generateMipmaps = true; q.needsUpdate = true; pack(q, how);
         await P.send(q); await P.all();
         const got = [0, 1, 2].map((l) => window.readTex(q, l, 0, w >> l, h >> l));
-        row[how] = got.map((g, l) => psnr(ref[l], g, how === 'pair' ? [0, 1] : [0, 1, 2]) + '/' + psnr(ref[l], g, [3])).join(' ');
+        row[how] = got.map((g, l) => (t.colorSpace === 'srgb' ? psnr(ref[l], g, [0, 1, 2]) + '/' + psnr(ref[l], g, [3]) : [0, 1, 2, 3].map((c) => psnr(ref[l], g, [c])).join('/'))).join(' ');
         if (crop) imgs.push([row.name + y + '-' + how, window.png(got[0], w, h, ...crop)]), hi > lo && imgs.push([row.name + y + '-' + how + 'A', window.png(got[0], w, h, ...crop, true)]);
         q.dispose();
       }

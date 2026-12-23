@@ -1,5 +1,5 @@
 ID='14'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/rooms/merge/proj'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ALL=1' 'KEEP=6' 'TMP=/tmp')
-CMD=('node' 'light-ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'light-r0med' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7.4' 'medium' '[["ride","ta2",0.6,300,15,30,"chase",{}]]' '960' '504')
+ENVS=('FRAMES=8' 'LIST=1' 'LOG=1' 'QUALITY=low')
+CMD=('node' 'rooms-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/merge/proj' 'rooms-mg' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/bench/t2.json' '1280' '672')
