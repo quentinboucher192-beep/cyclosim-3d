@@ -624,7 +624,7 @@ export class RockCuts {
   }
 
   *_mesh(t, size, parts, { shadows, tone, kind, at, reach }) {
-    const out = new Made(t), opts = { shadows, tone, noise: this.noise }, pieces = [];
+    const out = made(t), opts = { shadows, tone, noise: this.noise }, pieces = [];
     for (const [R, j0, j1] of parts) {
       yield;
       R.last = clamp(j0, 0, R.m - 2);
@@ -645,9 +645,11 @@ export class RockCuts {
     g.setAttribute('position', new THREE.BufferAttribute(out.pos.slice(0, n * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(out.nor.slice(0, n * 4), 4, true));
     g.setAttribute('uv', new THREE.BufferAttribute(out.uv.slice(0, n * 2), 2));
+    yield;
     g.setAttribute('aTurn', new THREE.BufferAttribute(out.turn.slice(0, n * 4), 4, true));
     g.setAttribute('aSide', new THREE.BufferAttribute(out.side.slice(0, n * 4), 4, true));
     g.setAttribute('aTone', new THREE.BufferAttribute(out.tone.slice(0, n * 4), 4, true));
+    yield;
     shapeOnceSent(g);
     // What is drawn now: all its forms near the rider, only the large ones
     // further (put together again as one goes along); then the large ones of
@@ -657,7 +659,9 @@ export class RockCuts {
     for (const p of pieces) room += Math.max(p.f1 - p.f0, p.x1 - p.x0);
     const idx = new Id(room + far), index = new THREE.BufferAttribute(idx, 1);
     idx.set(out.idx[1].subarray(0, far), room);
+    if (SPARE.length < 2) SPARE.push(out);
     index.setUsage(THREE.DynamicDrawUsage);
+    yield;
     let drawn = 0, state = '';
     const near = (x, z) => {
       let now = '';
@@ -713,16 +717,22 @@ function cutUp(pieces, marks, end, R, U0, U1) {
   }
 }
 
-// What a mesh is made of, growing as it is laid.
+// What a mesh is made of, growing as it is laid. (Used again for the next one.)
+const SPARE = [];
+function made(t) {
+  const m = SPARE.pop() || new Made();
+  m.cx = t.cx;
+  m.cz = t.cz;
+  m.n = m.end[0] = m.end[1] = 0;
+  return m;
+}
+
 class Made {
-  constructor(t) {
-    this.cx = t.cx;
-    this.cz = t.cz;
-    this.n = 0;
+  constructor() {
     this.cap = 0;
-    this.idx = [new Uint32Array(24000), new Uint32Array(9000)];
+    this.idx = [new Uint32Array(48000), new Uint32Array(24000)];
     this.end = [0, 0];
-    this.room(6000);
+    this.room(16000);
   }
 
   room(cap) {
