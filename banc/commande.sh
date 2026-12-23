@@ -1,5 +1,5 @@
 ID='08'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m6'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('H=618' 'W=1100')
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m6' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/ride.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/ride-pl.json')
+ENVS=('QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' 'trees-bflow' '/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/fix-low.json' '1280' '720')
