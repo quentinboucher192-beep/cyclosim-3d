@@ -238,31 +238,14 @@ export function axisGap(q, x, z) {
   return d;
 }
 
-// The same, beside it only: 99 beyond its ends, where its road lies on the
-// ground again.
-export function sideGap(q, x, z) {
-  const b = q.box;
-  let d = 99, by = 0;
-  if (x < b[0] - 9 || x > b[2] + 9 || z < b[1] - 9 || z > b[3] + 9) return d;
-  for (let s = q.a + 1; s < q.b - 1; s += 1.5) {
-    const v = q.at(s), dx = x - v[0], dz = z - v[1], e = Math.hypot(dx, dz);
-    if (e < d) (d = e), (by = Math.abs(dx * v[2] + dz * v[3]));
-  }
-  return by > 1.1 ? 99 : d;
-}
-
-// How high the ground may come under its deck at (x, z), or null beside it:
-// 40 cm lower, but near the ends, where it comes up to the road.
+// How high its deck is over (x, z), or null beside it.
 export function deckAt(q, x, z) {
   const b = q.box, r = q.half + 0.9;
   if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) return null;
   let d = r, y = null;
-  for (let s = q.a; s < q.b + 0.4; s += 0.8) {
-    const v = q.at(s), dx = x - v[0], dz = z - v[1], e = Math.hypot(dx, dz);
-    if (e >= d) continue;
-    d = e;
-    const t = Math.max(0, Math.min(1, Math.min(s - q.a, q.b - s) / 3));
-    y = Math.abs(dx * v[2] + dz * v[3]) > 0.6 ? null : v[4] - 0.4 * t * t * (3 - 2 * t);
+  for (let s = q.a + 0.9; s < q.b - 0.9; s += 0.8) {
+    const v = q.at(s), e = Math.hypot(v[0] - x, v[1] - z);
+    if (e < d) (d = e), (y = v[4]);
   }
   return y;
 }
