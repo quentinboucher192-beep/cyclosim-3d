@@ -1,0 +1,21 @@
+v6 {"tiles":394,"failed":0,"geo":true,"loadMs":91858,"trees":true,"ms":111418,"stats":{"tiles":53,"calls":146,"tris":761764},"walks":""}
+   x 13970 ms  {"tiles":53,"calls":78,"tris":314288}
+   chase 2649 ms  {"tiles":53,"calls":53,"tris":399947}
+   r 3533 ms  {"tiles":53,"calls":136,"tris":619850}
+v7 {"tiles":373,"failed":0,"geo":true,"loadMs":83686,"trees":true,"ms":99640,"stats":{"tiles":49,"calls":127,"tris":909219},"walks":""}
+   x 10847 ms  {"tiles":49,"calls":40,"tris":435036}
+   chase 2660 ms  {"tiles":49,"calls":67,"tris":449430}
+   r 5134 ms  {"tiles":49,"calls":106,"tris":794292}
+v8 {"tiles":372,"failed":0,"geo":true,"loadMs":41195,"trees":true,"ms":57065,"stats":{"tiles":48,"calls":148,"tris":696517},"walks":"l3.223-3.243 l3.263-3.308 l3.338-3.373 l4.058-4.073 l4.083-4.163 l4.188-4.208 l4.243-4.278 l4.608-4.658 l4.673-4.708 l4.753-4.763 r4.608-4.638 r4.663-4.698 r4.723-4.768"}
+   x 8428 ms  {"tiles":48,"calls":72,"tris":260096}
+   chase 2358 ms  {"tiles":48,"calls":58,"tris":422508}
+   r 3553 ms  {"tiles":48,"calls":121,"tris":565279}
+v9 {"tiles":387,"failed":0,"geo":true,"loadMs":70989,"trees":true,"ms":86507,"stats":{"tiles":52,"calls":145,"tris":708101},"walks":"r1.488-1.503 r1.528-1.553 r1.583-1.643"}
+   x 9255 ms  {"tiles":52,"calls":72,"tris":297539}
+   chase 2656 ms  {"tiles":52,"calls":54,"tris":375021}
+   r 3673 ms  {"tiles":52,"calls":123,"tris":585785}
+v10 {"tiles":395,"failed":0,"geo":true,"loadMs":46458,"trees":true,"ms":63344,"stats":{"tiles":48,"calls":154,"tris":789655},"walks":"l4.307-4.352 l4.362-4.387 l4.737-4.762 l4.782-4.817 l5.197-5.262 l5.517-5.532 l5.572-5.597 l5.622-5.642 r5.312-5.332 r5.352-5.487 r5.512-5.752"}
+   x 13272 ms  {"tiles":48,"calls":81,"tris":399344}
+   chase 2574 ms  {"tiles":48,"calls":55,"tris":365558}
+   r 4801 ms  {"tiles":48,"calls":146,"tris":623102}
+END
