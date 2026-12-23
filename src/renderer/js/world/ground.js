@@ -671,14 +671,15 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   float s = 1.0 / GD_A[k].w;
   // (from afar, beds of a metre or two: small ones look like masonry)
   if ((gCrag > 0.0 || gSteep && SIDEWAYS == 0) && k == ${layer('CLIFF')} && vViewDist + 16.0 * n0.a > 40.0) s *= gCrag > 0.0 ? 0.29 : 0.4;
-  dx = vec2(dot(gPx, T), dot(gPx, B)) * (0.75 * s); // (a little sharper than right)
-  dy = vec2(dot(gPy, T), dot(gPy, B)) * (0.75 * s);
+  float fine1 = (gCrag > 0.0 ? 0.5 : 0.75) * s; // (a little sharper than right)
+  dx = vec2(dot(gPx, T), dot(gPx, B)) * fine1;
+  dy = vec2(dot(gPy, T), dot(gPy, B)) * fine1;
   // (toward the sun, 3 cm of the ground, more when a pixel is wider)
   sun = normalize(vec2(dot(GD_SUN, T), dot(GD_SUN, B))) * s;
   u = vec3(vec2(dot(P, T), dot(P, B)) * s + (gTwo ? 0.37 : 0.0), uGL[k]);
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (k == ${layer('LEAVES')}) c.rgb = ${DULL};
-  if (gCrag > 0.0 && k == ${layer('CLIFF')}) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(l1 / 0.24, 0.5, 1.7) * vec3(1.5, 1.48, 1.45), min(1.0, 1.1 * gCrag)); }
+  if (gCrag > 0.0 && k == ${layer('CLIFF')}) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 2.6 * (l1 / 0.24 - 0.93), 0.25, 2.0) * vec3(1.55, 1.53, 1.5), min(1.0, 1.1 * gCrag)); }
   return c;
 }
 #endif
@@ -744,7 +745,7 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (l > ${layer('LEAVES')}.0 - 0.5 && l < ${layer('LEAVES')}.0 + 0.5) c.rgb = ${DULL};
-  if (gCrag > 0.0 && wall) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(l1 / 0.24, 0.5, 1.7) * vec3(1.5, 1.48, 1.45), min(1.0, 1.1 * gCrag)); }
+  if (gCrag > 0.0 && wall) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 2.6 * (l1 / 0.24 - 0.93), 0.25, 2.0) * vec3(1.55, 1.53, 1.5), min(1.0, 1.1 * gCrag)); }
   // the higher one shows
   float a = w * w * exp2(8.0 * (c.a - 0.5));
   gSumC += a * c.rgb * tint;
@@ -1318,6 +1319,12 @@ export const GROUND_GLSL = `
       float a9 = vd > 9.0 ? (top1 == ${layer('SAND')} ? 0.3 : 0.65 * rough1) * big9 : 1.0 - smoothstep(3.5, 9.0, vd);
       fine *= mix(vec3(1.0), q9.rgb / GD_A[top1].rgb, a9) * (1.0 + (vd > 9.0 ? 0.35 : top1 == ${layer('SAND')} ? 0.25 : 0.8) * a9 * (q9.a - 0.5));
     }
+    if (gCrag > 0.3 && top1 == ${layer('CLIFF')}) {
+      s9 = vd + 24.0 * n0.a > 40.0 ? 2.3 : 2.6;
+      q9 = textureGrad(uGC, vec3(u.xy * s9 + 0.21, u.z), dx * s9, dy * s9);
+      float gc9 = clamp(1.05 + 2.2 * (dot(q9.rgb, GD_LUMA) / 0.24 - 0.95), 0.2, 1.8) * (0.6 + 0.8 * q9.a);
+      fine *= mix(1.0, gc9, min(1.0, 1.2 * gCrag));
+    }
     if (top1 == ${layer('SNOW')}) fine = mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
     gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
     // its relief: the sides that face the sun are bright, the others and the
@@ -1331,7 +1338,7 @@ export const GROUND_GLSL = `
       near *= 1.0 - 0.7 * damp;
       // (pale and soft ones: no black in their hollows)
       vec3 clear1 = top1 == ${layer('SNOW')} ? vec3(0.5, 0.8, 0.28) : top1 == ${layer('SAND')} ? vec3(0.55, 0.78, 0.4) : vec3(0.22, 0.5, 0.62);
-      gdSun *= clamp(1.0 + near * 3.4 * (gBestH - h), clear1.x, 1.75);
+      gdSun *= clamp(1.0 + near * (gCrag > 0.3 ? 7.0 : 3.4) * (gBestH - h), clear1.x, 1.75);
       gdSky = mix(1.0, clear1.y + clear1.z * gBestH, near);
       if (gCrag > 0.3 && top1 == ${layer('CLIFF')}) {
         float on1 = near * smoothstep(0.12, 0.2, gBestH - h) * smoothstep(0.46, 0.58, n0.r * 0.5 + n1.g * 0.5);
@@ -1407,6 +1414,14 @@ export const GROUND_GLSL = `
   ${add('CLIFF', 'wRock * (0.9 - 0.45 * n1.b) * beds + gCrag', true)}
   vec3 gc = gSumC / max(gSum, 1e-4);
   gc = mix(gc, ${SNOW_TONE}, 0.7 * wSnow * (1.0 - folds.w));
+  #ifdef GROUND_NEAR
+  if (gCrag > 0.3 && gBestU.z == ${layer('CLIFF')}.0) {
+    float s9 = 2.3 / gS0;
+    vec4 q9 = textureGrad(uGC, vec3(gBestU.xy * (s9 * gS0) + 0.21, gBestU.z), vec2(dot(gPx, gT0), dot(gPx, gB0)) * (0.7 * s9), vec2(dot(gPy, gT0), dot(gPy, gB0)) * (0.7 * s9));
+    float gc9 = clamp(1.05 + 2.2 * (dot(q9.rgb, GD_LUMA) / 0.24 - 0.95), 0.2, 1.8) * (0.6 + 0.8 * q9.a);
+    gc *= mix(1.0, gc9, min(1.0, 1.2 * gCrag) * (1.0 - wSnow));
+  }
+  #endif
   float soft = (1.0 - paved * 0.7) * (1.0 - wSnow) * (1.0 - min(1.0, 1.2 * gCrag)); // (no plant's tint on snow)
   // large patches, lighter and darker, as the ground has at every scale
   gc *= 1.0 + soft * ((n1.r - 0.5) * 0.3 + (n2.b - 0.5) * 0.25);
