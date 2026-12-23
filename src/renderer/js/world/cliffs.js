@@ -14,6 +14,7 @@ import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 import { shapeOnceSent } from './sent.js';
+import { pack } from './packed.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { isTown } from './groundphoto.js';
 import { walkLevels } from './pavement.js';
@@ -1005,6 +1006,7 @@ function picture(kind) {
     t.dispose(); // (another size: the texture is created again)
     t.image = { data: out, width: w, height: h };
     t.needsUpdate = true;
+    pack(t, 'both');
   }).catch((e) => console.warn('rock', kind, e && e.message));
   return t;
 }

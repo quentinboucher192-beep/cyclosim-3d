@@ -18,11 +18,18 @@ const GOES = { 1: [ALL], 2: [[LAYER_TALL, LAYER_GRASS], [0]], 3: [[LAYER_TALL], 
 const SHADE = 512, HALF = 1.5; // the shadow map of the rider: its size, and half the metres it covers
 const FELT = new THREE.Vector3(2 * HALF, 2 * HALF, 7); // (all of it in metres: see VIEW in pipeline.js)
 const BOX = [new THREE.Vector3(-0.5, 0, -1.02), new THREE.Vector3(0.5, 1.98, 1.22)]; // around the rider and the bike
-// places at the edge of the screen (-1 to 1), and how close things can be there (m)
+// places at the edge of the screen (-1 to 1), and how close and how far things can be there (m)
 const EDGES = [];
 for (const k of [-1, -1 / 3, 1 / 3, 1]) EDGES.push([k, -1], [k, 1], [-1, k], [1, k]);
-const CLOSE = 6, WIDEST = 0.16;
-const CLOSER = 1.5; // the most what the screen shows may have come closer, or gone further, since the landscape was drawn
+const CLOSE = 6, FAR = 3000;
+const CLOSER = 5; // the most what the screen shows may have come closer, or gone further, since the landscape was drawn
+const WIDEST = 0.5; // how much wider than the screen the landscape can be drawn, before it is drawn at once
+// What may be missing at an edge for a moment (of half the screen; the picture
+// goes on there, as in a mirror). To draw all of it at once instead takes long:
+// the eye is still further at the next picture, more is missing, and the
+// computer never gets out of it.
+const MISSING = 0.12;
+const AGAIN = 3; // (pictures) all of it at once: not more often
 const STILL = 3, LEAVES = 0.1; // the shadows around the rider are drawn again after so many metres, or seconds
 
 // Moves a shadow map by whole pixels only: the edges of the shadows stay where
@@ -49,6 +56,7 @@ export class TwoSpeeds {
     this.land = world.camera.clone(); // the eye of the landscape
     this.eye = world.camera.clone(); // the one of the rider: its part of the screen
     this.since = 0; // since the last landscape (s)
+    this.rest = 0; // pictures before it can be drawn at once again
     this.steps = []; // the last times between two pictures of the screen (s)
     this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), set: false };
     this.ahead = 0; // how far ahead the landscape is drawn (in pictures of the screen)
@@ -110,9 +118,10 @@ export class TwoSpeeds {
     camera.updateMatrixWorld();
     this._follow(dt);
     this.since += dt || 0;
+    if (this.rest) this.rest--;
     if (jump || !this.still) this._landscape(jump, false, scene, pipe, sunDir, map);
-    if (!jump && !this.still && !this._fills()) {
-      // (a picture that took long: the eye is further than was thought)
+    if (!jump && !this.still && !this.rest && !this._fills()) {
+      // (a picture that took very long: the eye is further than was thought)
       this.go = 0;
       this._landscape(false, true, scene, pipe, sunDir, map);
     }
@@ -131,7 +140,7 @@ export class TwoSpeeds {
   // needed at once)
   _landscape(jump, whole, scene, pipe, sunDir, map) {
     if (jump) this.go = 0;
-    if (!this.go) this._start(jump, whole);
+    if (!this.go && !this._start(jump, whole)) return;
     this.land.layers.mask = this.goes[this.go].reduce((m, l) => m | (1 << l), 0);
     map.autoUpdate = !this.go; // (the shadows: with the first go)
     pipe.part(scene, this.land, !this.go);
@@ -160,11 +169,9 @@ export class TwoSpeeds {
     const c = this.world.camera, l = this.last;
     if (dt === null || !l.set || !(dt > 0)) this.k = 0;
     else {
-      // (the usual one: a freeze is not one, a slow computer has long ones)
-      const a = this.steps;
-      a.push(Math.min(dt, 0.5));
-      if (a.length > 5) a.shift();
-      this.k = Math.min(2, [...a].sort((x, y) => x - y)[a.length >> 1] / dt);
+      this.k = 1 / dt;
+      this.steps.push(Math.min(dt, 0.5));
+      if (this.steps.length > 9) this.steps.shift();
     }
     this.was = this.was || { p: new THREE.Vector3(), q: new THREE.Quaternion() };
     this.was.p.copy(l.p);
@@ -174,27 +181,48 @@ export class TwoSpeeds {
     l.set = true;
   }
 
+  // How long the next m pictures of the screen will take (s): each like those at
+  // the same place of the last three landscapes (where much is drawn at once, it
+  // takes long; a freeze, once, is not what comes next).
+  _time(m) {
+    const a = this.steps, g = this.turns;
+    let t = 0;
+    for (let i = 0; i < m; i++) {
+      const l = [0, 1, 2].map((c) => a[a.length - g + (i % g) - c * g]).filter((x) => x).sort((x, y) => x - y);
+      t += l.length ? l[l.length >> 1] : a[a.length - 1] || 0;
+    }
+    return t;
+  }
+
+  // (false: not at this picture)
   _start(jump, whole) {
     const W = this.world, land = this.land, { camera, terrain, pipe } = W;
     this.goes = GOES[jump || whole ? 1 : this.turns];
-    // where the eye will be while this picture is shown: it goes on as it does.
-    // Drawn for the beginning of that time, or later when more comes in at the
-    // edges than goes out (an eye that goes backwards).
+    // The screen shows this landscape from a to b (s from now, a little sooner
+    // or later than is thought). Drawn from where the eye will be at first, or
+    // later when more comes in at the edges than goes out (an eye that goes
+    // backwards), turned as it will be in the middle of that time.
     const n = this.goes.length - 1;
-    let ahead = n, wide = n ? this._wide(n, n) : 0;
-    for (const a of n && wide > 0.004 ? [1.5 * n, 2 * n] : []) {
-      const w = this._wide(a, n);
+    let a = 0.7 * this._time(n), b = 1.2 * this._time(2 * n), at = a, look = (a + b) / 2, wide = n ? this._wide(at, look, a, b) : 0;
+    for (const t of n && wide > 0.02 ? [look, b] : []) {
+      const w = this._wide(t, look, a, b);
       if (w < wide - 0.002) {
-        ahead = a;
+        at = t;
         wide = w;
       }
     }
-    if (wide > WIDEST) {
-      // (too much would be missing at the edges: at once, for where the eye is)
+    wide *= 1.2; // (it turns more, or less, than was thought)
+    if (!jump && this.turns > 1 && (!n || wide > WIDEST)) {
+      // (at once, for now and until the next one is done; not at every picture)
+      if (this.rest && !whole) return false;
+      this.rest = AGAIN;
       this.goes = GOES[1];
-      ahead = wide = 0;
+      b = 1.2 * this._time(2 * this.turns - 1);
+      at = 0;
+      for (look = b / 2; look > 0.01 && this._wide(0, look, 0, 0) > WIDEST; ) look *= 0.6;
+      wide = this._wide(0, look, 0, b);
     }
-    this._pose(ahead, land.position, land.quaternion);
+    this._pose(at, land.position, land.quaternion, look);
     land.fov = camera.fov;
     land.aspect = camera.aspect;
     land._reversedDepth = camera._reversedDepth;
@@ -210,58 +238,59 @@ export class TwoSpeeds {
     terrain.lod(land);
     this._shadows(jump);
     W._around(land);
+    return true;
   }
 
-  // where the eye will be in f pictures of the screen
-  _pose(f, p, q) {
-    const c = this.world.camera, k = f * this.k;
-    p.copy(c.position).addScaledVector(this._v.copy(c.position).sub(this.was.p), k);
-    q.slerpQuaternions(this.was.q, c.quaternion, 1 + k);
+  // where the eye will be in t seconds, turned as in g: it goes on as it does
+  _pose(t, p, q, g = t) {
+    const c = this.world.camera;
+    p.copy(c.position).addScaledVector(this._v.copy(c.position).sub(this.was.p), Math.min(t * this.k, 9));
+    q.slerpQuaternions(this.was.q, c.quaternion, 1 + Math.min(g * this.k, 9));
   }
 
-  // By how much a landscape drawn for `ahead` has to be wider than the screen,
-  // which shows it from n pictures ahead to 2 n: what is close to the eye, at the
-  // edges of the screen, must still be in it.
-  _wide(ahead, n) {
-    const { camera, field } = this.world, P = camera.projectionMatrix.elements, v = this._v, L = this._at, E = this._to;
-    this._pose(ahead, L.p, L.q);
+  // By how much a landscape drawn from where the eye is in `at` seconds, turned
+  // as in `look`, has to be wider than the screen, which shows it from a to b:
+  // what is close to the eye at the edges of the screen, and what is far, must
+  // still be in it.
+  _wide(at, look, a, b) {
+    const P = this.world.camera.projectionMatrix.elements, v = this._v, L = this._at, E = this._to;
+    this._pose(at, L.p, L.q, look);
     L.q.invert();
     let most = 0;
-    for (const f of [n, 2 * n]) {
-      this._pose(f, E.p, E.q);
-      const up = Math.max(0.4, E.p.y - field.height(E.p.x, E.p.z));
-      for (const [x, y] of EDGES) {
-        const far = this._edge(x, y, P, E.q, up);
-        v.add(E.p).sub(L.p).applyQuaternion(L.q);
-        most = Math.max(most, v.z * -CLOSER < far || -v.z > far * CLOSER ? 1 : Math.max(Math.abs(P[0] * v.x + P[8] * v.z), Math.abs(P[5] * v.y + P[9] * v.z)) / -v.z - 1);
-      }
+    for (const t of [a, b]) {
+      this._pose(t, E.p, E.q);
+      most = Math.max(most, this._edges(E.p, E.q, (far) => {
+        v.sub(L.p).applyQuaternion(L.q);
+        return -v.z * CLOSER < far ? 1 : Math.max(Math.abs(P[0] * v.x + P[8] * v.z), Math.abs(P[5] * v.y + P[9] * v.z)) / -v.z - 1;
+      }));
     }
     return most;
   }
 
-  // Is what the screen shows in the landscape that was drawn, all of it, even
-  // what is close to the eye at its edges?
+  // Is what the screen shows in the landscape that was drawn, almost all of it?
   _fills() {
-    const { camera, field, pipe } = this.world, P = camera.projectionMatrix.elements, e = pipe.temporal.view.elements, v = this._v, o = camera.position;
-    const up = Math.max(0.4, o.y - field.height(o.x, o.z)), most = 1.03;
-    for (const [x, y] of EDGES) {
-      const far = this._edge(x, y, P, camera.quaternion, up);
-      v.add(o);
+    const c = this.world.camera, e = this.world.pipe.temporal.view.elements, v = this._v;
+    return this._edges(c.position, c.quaternion, (far) => {
       const w = e[3] * v.x + e[7] * v.y + e[11] * v.z + e[15];
-      if (w * CLOSER < far || w > far * CLOSER) return false;
-      if (!(Math.abs(e[0] * v.x + e[4] * v.y + e[8] * v.z + e[12]) <= w * most && Math.abs(e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13]) <= w * most)) return false;
-    }
-    return true;
+      return w * CLOSER < far || w > far * CLOSER ? 1 : Math.max(Math.abs(e[0] * v.x + e[4] * v.y + e[8] * v.z + e[12]), Math.abs(e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13])) / w - 1;
+    }) < MISSING;
   }
 
-  // From the eye to the closest thing there can be at (x, y) on the screen (this._v),
-  // and how far that is ahead. up: the height of the eye over the ground.
-  _edge(x, y, P, q, up) {
-    const v = this._v.set((x + P[8]) / P[0], (y + P[9]) / P[5], -1), l = v.length();
-    v.divideScalar(l).applyQuaternion(q);
-    const d = v.y < 0 ? Math.min(CLOSE, -up / v.y) : CLOSE;
-    v.multiplyScalar(d);
-    return d / l;
+  // The most of what `is` gives for the things there can be at the edges of the
+  // screen, for an eye in p turned like q: the closest ones and those far away
+  // (their place: this._v; far: how far they are ahead).
+  _edges(p, q, is) {
+    const { camera, field } = this.world, P = camera.projectionMatrix.elements, v = this._v, up = Math.max(0.4, p.y - field.height(p.x, p.z));
+    let most = 0;
+    for (const [x, y] of EDGES) for (const d of [CLOSE, FAR]) {
+      v.set((x + P[8]) / P[0], (y + P[9]) / P[5], -1);
+      const l = v.length();
+      v.divideScalar(l).applyQuaternion(q);
+      const e = v.y < 0 ? Math.min(d, -up / v.y) : d;
+      v.multiplyScalar(e).add(p);
+      most = Math.max(most, is(e / l));
+    }
+    return most;
   }
 
   // the shadows of the landscape around the rider: now and then
