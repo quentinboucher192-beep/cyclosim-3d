@@ -4,7 +4,7 @@
 // to the eye (wheat, everywhere the same); 2: and grass between them. color: of these plants (linear).
 export const CROPS = [
   { id: 'wheat', plant: 'wheat', along: 1.9, gap: 0.5, color: [0.36, 0.25, 0.1] },
-  { id: 'maize', plant: 'maize', along: 2.5, gap: 0.75, row: 1, color: [0.062, 0.098, 0.03] },
+  { id: 'maize', plant: 'maize', along: 2.5, gap: 0.75, row: 1, color: [0.088, 0.112, 0.038] },
   { id: 'vine', plant: 'vine', along: 1.75, gap: 2.2, row: 2, color: [0.062, 0.108, 0.026] },
   { id: 'sunflower', plant: 'sunflower', along: 1.8, gap: 0.7, row: 1, color: [0.085, 0.105, 0.022] },
   { id: 'stubble', plant: 'stubble', along: 0.8, gap: 0.3, row: 1, color: [0.29, 0.215, 0.11] },

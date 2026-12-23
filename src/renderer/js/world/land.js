@@ -178,6 +178,9 @@ export const LAND_GLSL = `
       #ifdef ROADS
       ldIn *= 1.0 - rdTrack;
       #endif
+      #ifdef ROADS
+      ldIn *= 1.0 - rdTrack;
+      #endif
       float code = floor(ld.g * 255.0 + 0.5), la = code * ${(Math.PI / 64).toFixed(8)}, tone = ld.a - 0.5;
       vec2 way = vec2(cos(la), sin(la)), side = vec2(-way.y, way.x);
       gdWay = way;
@@ -238,7 +241,7 @@ export const LAND_GLSL = `
             track = (1.0 - smoothstep(0.2, 0.26 + fb, w)) * min(1.0, 0.45 / max(fb, 0.01));
           }
           ldShade = 1.0 - 0.5 * ldIn;
-          ldCover = ldIn * (1.0 - track) * mix(0.35, 1.0, max(low, smoothstep(60.0, 150.0, vViewDist)));
+          ldCover = ldIn * (1.0 - track) * mix(crop == ${cropOf('wheat')} ? 0.55 : 0.08, 1.0, smoothstep(30.0, 130.0, vViewDist * (0.4 + low)));
         }
         ldPlant *= (1.0 + 0.1 * pass1 * band) * (1.0 + 0.16 * on);
         if (track < 0.4 && ldIn > 0.6) ldCode = 64.0 + float(crop) * 64.0 + code;

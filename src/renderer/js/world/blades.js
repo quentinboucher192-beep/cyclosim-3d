@@ -90,25 +90,25 @@ const RINGS = {
   high: [
     { far: 8, size: 2, per: 520, rows: 3, wide: 0.0023 },
     { far: 22, size: 5, per: 150, rows: 2, wide: 0.0044 },
-    { from: 2.5, far: 12, size: 3, tufts: 12, wide: 0.6, big: 0.95 },
-    { far: 30, size: 6, tufts: 5.5, wide: 1.1, big: 1.1 },
-    { far: 80, size: 14, tufts: 1.45, wide: 2.3, big: 1.35 },
-    { far: 200, size: 30, tufts: 0.4, wide: 4.6, big: 1.8 },
+    { from: 2.5, far: 12, size: 3, tufts: 18, wide: 0.32, big: 0.95 },
+    { far: 32, size: 6, tufts: 9, wide: 0.55, big: 1.05 },
+    { far: 84, size: 14, tufts: 2.6, wide: 1.1, big: 1.3 },
+    { far: 200, size: 30, tufts: 0.5, wide: 2.8, big: 1.8 },
   ],
   medium: [
     { far: 6, size: 2, per: 300, rows: 3, wide: 0.003 },
     { far: 15, size: 5, per: 60, rows: 2, wide: 0.006 },
-    { from: 2, far: 10, size: 3, tufts: 12, wide: 0.6, big: 0.95 },
-    { far: 26, size: 6, tufts: 5, wide: 1.1, big: 1.1 },
-    { far: 70, size: 14, tufts: 1.3, wide: 2.3, big: 1.4 },
-    { far: 170, size: 30, tufts: 0.36, wide: 4.8, big: 1.9 },
+    { from: 2, far: 11, size: 3, tufts: 18, wide: 0.32, big: 0.95 },
+    { far: 28, size: 6, tufts: 8.5, wide: 0.55, big: 1.05 },
+    { far: 72, size: 14, tufts: 2.3, wide: 1.15, big: 1.35 },
+    { far: 170, size: 30, tufts: 0.45, wide: 3, big: 1.9 },
   ],
   low: [
     { far: 4.5, size: 1.5, per: 110, rows: 2, wide: 0.0046 },
-    { from: 0, far: 9, size: 3, tufts: 12, wide: 0.6, big: 0.95 },
-    { far: 24, size: 6, tufts: 4.7, wide: 1.1, big: 1.15 },
-    { far: 64, size: 14, tufts: 1.25, wide: 2.3, big: 1.5 },
-    { far: 150, size: 30, tufts: 0.34, wide: 4.8, big: 2 },
+    { from: 0, far: 9, size: 3, tufts: 20, wide: 0.32, big: 0.95 },
+    { far: 24, size: 6, tufts: 8, wide: 0.6, big: 1.1 },
+    { far: 64, size: 14, tufts: 2, wide: 1.25, big: 1.45 },
+    { far: 150, size: 30, tufts: 0.42, wide: 3.2, big: 2 },
   ],
 };
 // (their soft edges are left to the samples of a pixel; the alpha of the
@@ -309,7 +309,7 @@ const TUFT = `${ROOT}
   const vec3 TC[${NUM}] = ${each((p) => p.hue, 'vec3')};
   // (the crops: how long a strip, metres between two rows, along the row or turned to the eye, which plant)
   const vec4 CR[${CROPS.length}] = vec4[${CROPS.length}](${CROPS.map((c) => `vec4(${(c.along || 0).toFixed(2)}, ${(c.gap || 1).toFixed(2)}, ${(c.row || 0).toFixed(1)}, ${c.plant ? PLANTS[c.plant].at : 0}.0)`).join(', ')});
-  float high = 0.0, broad = 0.0, deep = 1.0, leaves0 = 0.0, there = 0.0, mag = 1.0, taper = 1.0, bends = 1.0, eye = 0.9, d = 0.0;
+  float high = 0.0, broad = 0.0, deep = 1.0, leaves0 = 0.0, there = 0.0, mag = 1.0, taper = 1.0, bends = 1.0, eye = 0.9, d = 0.0, over = 0.0;
   int kind = 0;
   bool field = false;
   vec2 way = vec2(cos(lean), sin(lean));
@@ -416,9 +416,13 @@ const TUFT = `${ROOT}
   vec2 sway = windSway(w0 + aMore.xy * 3.0, gust, 2.3) * 0.3, tip = (vec2(cos(lean), sin(lean)) * 0.16 + WIND_DIR * sway.x + vec2(-WIND_DIR.y, WIND_DIR.x) * sway.y) * (high * bends);
   vec3 right = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]), flat3 = vec3(way.x, 0.0, way.y);
   flat3 = normalize(flat3 + right * (dot(flat3, right) < 0.0 ? -eye : eye));
+  // (seen from above it leans away from the eye: its side is seen, not its edge)
+  vec3 look = P0 - (cameraPosition - vec3(uOrigin.x, 0.0, uOrigin.y));
+  over = clamp(-look.y / max(length(look), 0.1), 0.0, 1.0);
+  tip += normalize(look.xz + 1e-4) * (high * taper * 0.75 * smoothstep(0.08, 0.6, over));
   // (its foot follows the slope)
   vec3 bp = P0 + flat3 * (position.x * broad);
-  bp.y += -dot(objectNormal.xz, flat3.xz) / max(objectNormal.y, 0.5) * position.x * broad + high * bt;
+  bp.y += -dot(objectNormal.xz, flat3.xz) / max(objectNormal.y, 0.5) * position.x * broad + high * bt * (1.0 - 0.3 * taper * smoothstep(0.15, 0.7, over));
   bp.xz += tip * bt;
   vTuft = vec4(aMore.w * 7.0 + position.x * (aMore.z > 0.5 ? 1.0 : -1.0) * broad / (TS[kind].x * max(mag, 0.05)), TR[kind].x + TR[kind].y * (0.996 - 0.992 * bt), position.x, taper * TR[kind].y);
   // --- its colour: the ground's, and its own green
@@ -432,6 +436,8 @@ const TUFT = `${ROOT}
   // (in a dry field most of them are dry too)
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
   vBlade = field ? soil * (0.88 + 0.24 * aMore.y) : mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
+  // (from above they are the ground itself)
+  if (!field) vBlade = mix(vBlade, soil, 0.55 * smoothstep(0.2, 0.55, over));
   vThrough = bt;
 `;
 
@@ -536,11 +542,11 @@ export class Meadow {
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float end1 = vTuft.z * vTuft.z;
   // (lower toward its two ends, as if it went into the ground there)
-  end1 = vTuft.w * end1 * end1 * end1;
-  vec4 tuft = texture2D(uTufts, vec2(vTuft.x, max(vTuft.y - 0.72 * end1, floor(vTuft.y * 16.0) / 16.0 + 0.0002)));
+  end1 = vTuft.w * end1 * end1;
+  vec4 tuft = texture2D(uTufts, vec2(vTuft.x, max(vTuft.y - 0.8 * end1, floor(vTuft.y * 16.0) / 16.0 + 0.0002)));
   ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= 0.0) discard;' : 'if (tuft.a < 0.5) discard;'}
   // (its foot melts into the shade of the ground)
-  diffuseColor.rgb = vBlade * mix(vec3(0.42), tuft.rgb * ${PLANT_GAIN.toFixed(1)}, smoothstep(0.0, 0.3, vThrough));` : 'diffuseColor.rgb = vBlade;')
+  diffuseColor.rgb = vBlade * mix(vec3(0.72), tuft.rgb * ${PLANT_GAIN.toFixed(1)}, smoothstep(0.0, 0.3, vThrough));` : 'diffuseColor.rgb = vBlade;')
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
         // (against the sun, light shines through them)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

@@ -648,6 +648,8 @@ const TONE = `
     car = max(car, max(smoothstep(1.15, 1.6, c.b / rg) * 0.8, smoothstep(1.6, 2.4, c.r / gg) * smoothstep(0.68, 0.88, c.b / gg)));
     c = mix(c, vec3(l) * vec3(1.02, 1.0, 0.92), car * low);
     c.g += max(min(c.r, c.b) - c.g, 0.0) * 0.85;
+    // (no plant is that yellow: leaves send a little blue back)
+    c.b = max(c.b, 0.31 * dot(c, GD_LUMA) * (1.0 - paved));
     gdMacro = max(c, vec3(0.004));
   }
 `;
@@ -887,7 +889,7 @@ export const GROUND_GLSL = `
     if (near > 0.0) {
       float step1 = 0.03 + 0.0011 * vd, h = textureGrad(uGC, vec3(u.xy + sun * step1, u.z), dx, dy).a;
       // (asphalt is almost flat)
-      near *= 1.0 - 0.65 * paved;
+      near *= 1.0 - 0.65 * paved - 0.5 * GD_G[gK1] * (1.0 - paved);
       gdSun *= clamp(1.0 + near * 3.4 * (gBestH - h), 0.22, 1.75);
       gdSky = mix(1.0, 0.5 + 0.62 * gBestH, near);
     }
@@ -919,7 +921,7 @@ export const GROUND_GLSL = `
     gc *= max(dim, 0.25 + 0.75 * dim);
   }
   // large patches, drier and greener, lighter and darker
-  gc *= mix(vec3(1.0), mix(vec3(0.86, 0.97, 0.88), vec3(1.15, 1.04, 0.98), clamp(0.5 + soft * ((n1.r - 0.5) * 1.2 + (n2.b - 0.5) * 1.1), 0.0, 1.0)), 1.0 - 0.75 * max(wSnow, ldIn));
+  gc *= mix(vec3(1.0), mix(vec3(0.88, 0.96, 0.9), vec3(1.1, 1.04, 0.98), clamp(0.5 + soft * ((n1.r - 0.5) * 1.2 + (n2.b - 0.5) * 1.1), 0.0, 1.0)), 1.0 - 0.75 * max(wSnow, ldIn));
   #else
   ${add('GRASS', 'wGrass')}
   ${add('DRY', 'wDry')}
@@ -1021,7 +1023,7 @@ if (uCapture > 0.5) {
 }
 // (the ground between the tufts lies in their shade)
 #ifdef GROUND_LITE
-diffuseColor.rgb *= 1.0 - uBlades * 0.34 * smoothstep(0.0, 0.7, gdBlades) * (0.45 + 0.55 * smoothstep(0.1, 0.5, gdTall)) * (1.0 - smoothstep(70.0, 150.0, vViewDist));
+diffuseColor.rgb *= 1.0 - uBlades * 0.2 * smoothstep(0.0, 0.7, gdBlades) * (0.45 + 0.55 * smoothstep(0.1, 0.5, gdTall)) * (1.0 - smoothstep(70.0, 150.0, vViewDist));
 #else
 diffuseColor.rgb *= 1.0 - uBlades * 0.28 * gdBlades * smoothstep(0.1, 0.6, gdTall) * (1.0 - smoothstep(10.0, 36.0, vViewDist));
 #endif
