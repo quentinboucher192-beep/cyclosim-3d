@@ -76,11 +76,11 @@ export const landFragHead = (w) => (w.point ? '' : HEAD + 'varying vec3 vLand;\n
 }
 `);
 
-// The rider, at each of its points (see fuse.js): vLit; and how much of the sky's
+// The rider, at each of its points (see rider.js): vLit; and how much of the sky's
 // light he has where he is (see opensky.js).
 export const RIDER_SKY = u(new THREE.Vector3(1, 1, 1));
 export const riderU = () => ({ uRiderSky: RIDER_SKY, ...(LAND.on ? LAND.uniforms : null) });
 export const riderV = () => (LAND.on ? HEAD + 'uniform mat4 uLandM;\nvarying float vLit;\n' + READ('0.0') : '');
 export const riderAt = (at) => (LAND.on ? `vLit = landLit((uLandM * vec4(${at}, 1.0)).xyz, vec2(0.0), 0.0);` : '');
 export const riderF = () => 'uniform vec3 uRiderSky;\n' + (LAND.on ? 'varying float vLit;\n' : '');
-export const RIDER_END = '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= uRiderSky;\n  reflectedLight.indirectSpecular *= uRiderSky;';
+export const RIDER_IN = 'reflectedLight.indirectDiffuse *= uRiderSky;\nreflectedLight.indirectSpecular *= uRiderSky;\n';

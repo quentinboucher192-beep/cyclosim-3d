@@ -510,15 +510,10 @@ export function roadsNear(roads, x0, z0, x1, z1) {
 
 // How far (x, z) is from the edge of the nearest of them.
 export function roadGap(near, x, z) {
-  // (asked for thousands of times: nothing thrown away, the root only for those
-  // that can be nearer)
   let d = 99;
-  for (let i = 0; i < near.length; i++) {
-    const r = near[i], hw = r[4], wx = x - r[0], wz = z - r[1], dx = r[2] - r[0], dz = r[3] - r[1];
-    let t = (wx * dx + wz * dz) / Math.max(1e-9, dx * dx + dz * dz);
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const px = wx - t * dx, pz = wz - t * dz, m = d + hw + 0.01;
-    if (px * px + pz * pz < m * m) d = Math.min(d, Math.hypot(px, pz) - hw);
+  for (const [ax, az, bx, bz, hw] of near) {
+    const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / Math.max(1e-9, dx * dx + dz * dz), 0, 1);
+    d = Math.min(d, Math.hypot(x - ax - t * dx, z - az - t * dz) - hw);
   }
   return d;
 }
