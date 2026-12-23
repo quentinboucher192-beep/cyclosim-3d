@@ -1117,6 +1117,8 @@ export const GROUND_GLSL = `
   float dust = 0.0, melt = 0.0, snowD = -99.0; // (metres to its border, inside of it)
   // (the strip along the road leans in its own way: there its lie counts for nothing)
   float off1 = smoothstep(4.3, 9.0, e), high1 = vWorldY + mix(300.0, -900.0 * min(nat.z, 0.0), off1), det1 = wdx.x * wdy.y - wdx.y * wdy.x, long1 = 0.0;
+  // (which way it falls: from its normal. From the pixels beside this one it was
+  // wrong on very thin triangles, a dotted line, and cut the patches along edges)
   vec2 highG = -nat.xz / max(nat.y, 0.3);
   if (vWorldY > 1900.0) {
     // (smooth banks, tens of metres long, read only where they can change what
@@ -1140,11 +1142,6 @@ export const GROUND_GLSL = `
     // and the ground comes through where it is thin)
     float d0 = left / gl1, d1 = d0 + 3.4 * (n0.b * 0.55 + n0.g * 0.45 - 0.5) + 4.0 * (n1.g - 0.5) + 8.0 * long1, thin1 = max(wide1, SNOW_THIN);
     float white = smoothstep(0.38, 0.62, gdL) * (1.0 - smoothstep(0.25, 0.5, (mx - mn) / mx)) * smoothstep(1900.0, 2150.0, vWorldY);
-    #ifdef WARPED
-    // (a facet seen from its side, less than a pixel thick: its photo was read as
-    // wide as a field, and it showed as a line of brown points. Once more, as it is)
-    if (0.6 * max(length(wdx), length(wdy)) > 1.0 + 0.03 * vViewDist && vViewDist < 125.0) white = max(white, smoothstep(0.38, 0.62, 0.93 * dot(textureLod(map, (vMapUv * (uPhotoC - 1.0) + 0.5) / uPhotoC, 0.0).rgb, GD_LUMA)));
-    #endif
     d1 = max(d1, (white - 0.5) * 3.0 - 40.0 * max(0.2 - white, 0.0));
     // (single patches beyond it, fewer and fewer)
     d1 = max(d1, max(5.5 * (n0.r * 0.6 + n0.b * 0.4 - 0.62), 9.0 * long1 - 1.1 + 1.6 * (n0.g - 0.5)) + 0.25 * min(d1, 0.0));
@@ -1346,6 +1343,7 @@ export const GROUND_GLSL = `
   ${add('ROCK', 'wRock * (0.55 + 0.45 * n1.b)', true)}
   ${add('CLIFF', 'wRock * (0.9 - 0.45 * n1.b) * beds', true)}
   vec3 gc = gSumC / max(gSum, 1e-4);
+  gc = mix(gc, ${SNOW_TONE}, 0.7 * wSnow * (1.0 - folds.w));
   float soft = 1.0 - paved * 0.7;
   // large patches, lighter and darker, as the ground has at every scale
   gc *= 1.0 + soft * ((n1.r - 0.5) * 0.3 + (n2.b - 0.5) * 0.25);
@@ -1361,7 +1359,7 @@ export const GROUND_GLSL = `
     gc *= mix(vec3(1.0), mix(vec3(0.9, 1.05, 0.85), vec3(1.12, 0.99, 0.95), smoothstep(0.35, 0.65, g2.a)), 0.6 * soft * max(k1, k2));
   }
   #ifdef GROUND_NEAR
-  reliefN += gSumN / max(gSum, 1e-4) * gdFine;
+  reliefN += gSumN / max(gSum, 1e-4) * (gdFine * mix(1.0, 0.25 + 0.75 * folds.w, wSnow));
   // it goes up and down: clods and hummocks, seen from further away
   {
     float bump = soft * (1.0 - smoothstep(150.0, 260.0, vViewDist));
@@ -1369,7 +1367,7 @@ export const GROUND_GLSL = `
     reliefN += vec3(b1.x - b2.y, 0.0, -b1.y - b2.x) * vec3(1.0, 1.0, 1.0) * (1.1 * bump);
   }
   // the sun does not reach the bottom of the relief
-  float close = 1.0 - smoothstep(12.0, 45.0, vViewDist);
+  float close = (1.0 - smoothstep(12.0, 45.0, vViewDist)) * mix(1.0, folds.w, wSnow);
   if (close > 0.0 && gSum > 0.0) {
     vec2 sd = vec2(dot(GD_SUN, gT0), dot(GD_SUN, gB0)) / gS0, dx = vec2(dot(gPx, gT0), dot(gPx, gB0)) / gS0, dy = vec2(dot(gPy, gT0), dot(gPy, gB0)) / gS0;
     float h1 = textureGrad(uGC, vec3(gBestU.xy + sd * 0.014, gBestU.z), dx, dy).a, h2 = textureGrad(uGC, vec3(gBestU.xy + sd * 0.045, gBestU.z), dx, dy).a;
