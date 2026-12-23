@@ -133,8 +133,10 @@ const drawn = (q) => {
 // v: { shore: [land, along, up, land, along, up] } metres from the nearest
 // shore; with spot: 'sand'… from such a place; { eye, to }: in the world;
 // anything else: as in look.cjs.
-window.shot2 = (v) => {
+window.shot2 = async (v) => {
   const W = window.W;
+  // (a question about the landscape: no picture)
+  if (v.js) return { img: 'data:,', ms: 0, stats: {}, info: await new Function('W', 'THREE', 'return (async () => {' + v.js + '})()')(W, THREE) };
   if (!v.shore && !v.eye && !v.stream) return window.shot(v);
   const r0 = window.shot({ cam: 'chase', rider: false, dt: v.dt ?? 0.02, time: v.time, scale: v.scale, light: v.light, jpg: true });
   const f = W.camera, E = new THREE.Vector3(), T = new THREE.Vector3();
