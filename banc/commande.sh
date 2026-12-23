@@ -1,5 +1,5 @@
 ID='08'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-water'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t5'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('OVER=1' 'QUALITY=medium')
-CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-water' 'water-rn6m' '/tmp/claude-0/s/259764356174/scratchpad/night/water/s-reads.json' '640' '360')
+ENVS=('OPTS={"temporal":false,"film":{"samples":4}}' 'SPAN=6')
+CMD=('node' 'compress-late.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t5' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '13' '16' '0.3' 'high' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
