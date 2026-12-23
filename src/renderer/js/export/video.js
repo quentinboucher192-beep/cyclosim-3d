@@ -16,7 +16,7 @@ export const RESOLUTIONS = {
 // A larger picture needs less for each of its pixels; twice as many pictures a
 // second, less for each of them; a film that goes faster shows more that is new
 // in each of them (up to half as much again, from five times the speed).
-const RATES = { best: 16, quick: 10 };
+const RATES = { best: 16, quick: 10, express: 10 };
 // A file stays a file that can be kept and sent: 1 GB at most, up to one hour of
 // film (as much again for each hour beyond). seconds: how long the film is.
 const MOST = 1e9, HOUR = 3600;
@@ -97,11 +97,13 @@ function tables(d) {
 // picture(i, rideTime)   the picture i: its bytes (NV12), or a canvas; null: given
 //                        up. Always the next one, but for an encoder that breaks:
 //                        the first of those it had not given back is asked again
+// ahead                  how many pictures may be on their way: picture() then
+//                        answers { bytes: a promise }, as soon as it is asked for
 // soften(k)              (if there is one) the pictures from now on with less of
 //                        their finest details: 0 none less, to 3
 // finish()               after the last one, or when it is given up
 // Returns null when no file was chosen or when it was given up.
-export async function exportVideo({ fileName, width, height, fps, speed, tStart, tEnd, look = 'best', prepare, picture, soften, finish, onProgress, signal }) {
+export async function exportVideo({ fileName, width, height, fps, speed, tStart, tEnd, look = 'best', ahead = 1, prepare, picture, soften, finish, onProgress, signal }) {
   if (typeof VideoEncoder === 'undefined') throw new Error('Encodage vidéo indisponible (WebCodecs).');
   const path = await api.video.choose(fileName);
   if (!path) return null;
@@ -181,7 +183,8 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
   try {
     await prepare(path);
     start();
-    let t0 = performance.now(), i = 0, failed = 0, given = false;
+    // coming: the pictures from i on that have been asked for
+    let t0 = performance.now(), i = 0, failed = 0, given = false, coming = [];
     while (!done && !given) {
       if (broken) {
         // (a graphics card that starts again takes its encoder away: a second
@@ -192,6 +195,7 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
         cfg = { ...cfg, hardwareAcceleration: 'prefer-software' };
         start();
         i = out;
+        coming = [];
       }
       if (i === weighed.next && i < frames) {
         await weigh(i);
@@ -203,7 +207,20 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
         done = !broken;
         continue;
       }
-      const src = signal && signal.aborted ? null : await picture(i, tStart + (i / fps) * speed);
+      const off = () => signal && signal.aborted;
+      while (!off() && coming.length < ahead && i + coming.length < frames && !coming.includes(null)) {
+        const n = i + coming.length;
+        coming.push(await picture(n, tStart + (n / fps) * speed));
+      }
+      let src = off() ? null : coming.shift();
+      if (src && src.bytes) {
+        src = await src.bytes;
+        if (!src && !off()) {
+          // (the graphics card lost it: this one again)
+          coming = [];
+          continue;
+        }
+      }
       if (bad) throw bad;
       if ((given = !src) || broken) continue;
       known = src instanceof Uint8Array;

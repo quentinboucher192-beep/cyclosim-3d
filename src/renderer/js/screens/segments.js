@@ -192,6 +192,7 @@ export async function render(root) {
       openRideDetails(a.dataset.ride, null, { portion: { t0, sec, name: s.name, watts: Math.round(+a.dataset.w) } });
     }));
     const list = rankEfforts(withRides(s, rides), rank);
+    on('.film', () => app.openReplay(list[0].ride, { passage: passageOf(s, list[0]), film: true, back }));
     lines.attach(card, s, list, rank);
     ticks(card, s, list);
   };
@@ -297,6 +298,7 @@ function cardHtml(s, rides, routes) {
       </table>${some ? '<div class="sg-cmp" hidden></div>' : ''}` : `<p class="muted sg-none">Aucun passage complet dans vos sorties pour l’instant. Roulez ce segment du début à la fin et il apparaîtra ici.</p>`}
       <div class="sg-foot">
         <button class="btn primary sm ride"${has ? '' : ' disabled title="Le GPX de ce segment n’est plus dans vos parcours"'}>${icon('play', 13)} Rouler ce segment</button>
+        ${list.length ? `<button class="btn sm film" title="Faire une vidéo MP4 de votre meilleur passage (${fmtTime(list[0].sec)}, ${day(list[0].date)}). Pour un autre passage : le même bouton, au bout de sa ligne.">${icon('film', 13)} Exporter le record en MP4</button>` : ''}
         ${list.length > TOP ? `<button class="btn sm more">${all ? 'Réduire' : `Voir les ${list.length} passages`}</button>` : ''}
         <span class="muted small grow">${list.length ? `${plural(list.length, 'passage')} dans ${plural(outs, 'sortie')} · ${some ? 'cochez-en plusieurs pour les comparer' : 'refaites ce segment pour comparer deux passages'}` : ''}</span>
         <button class="icon-btn limits" title="${has ? 'Changer le début et la fin' : 'Le GPX de ce segment n’est plus dans vos parcours'}"${has ? '' : ' disabled'}>${icon('target', 16)}</button>
