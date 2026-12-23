@@ -1,7 +1,7 @@
 Trees and shrubs of CycloSim 3D. The plants (shapes, branches, layout of the
-leaves) are original and are grown by tools/blender/trees; the photographs and
-the conifer twigs below are used in them. Everything here is CC0 1.0 (public
-domain): https://creativecommons.org/publicdomain/zero/1.0/
+leaves) are original and are grown by tools/blender/trees; the photographs, the
+conifer twigs, the grass and the fern below are used in them. Everything here
+is CC0 1.0 (public domain): https://creativecommons.org/publicdomain/zero/1.0/
 
 Poly Haven (https://polyhaven.com), CC0
   fir_tree_01          https://polyhaven.com/a/fir_tree_01
@@ -10,6 +10,12 @@ Poly Haven (https://polyhaven.com), CC0
   pine_sapling_medium  https://polyhaven.com/a/pine_sapling_medium
                        Rob Tuytel (photography), Rico Cilliers (modeling)
                        its twigs: the sprays of the pine
+  grass_medium_02      https://polyhaven.com/a/grass_medium_02
+                       Rico Cilliers
+                       the grass at the foot of the trees
+  fern_02              https://polyhaven.com/a/fern_02
+                       Rob Tuytel (scanning), Rico Cilliers (modeling)
+                       the ferns at the foot of the trees
   pine_bark            https://polyhaven.com/a/pine_bark
                        Dimitrios Savva
                        bark of the pine
@@ -28,7 +34,8 @@ Files
   trees.glb       six plants: detailed mesh (_0), light mesh (_1), outline of
                   the distant picture (_far); no textures inside
   cards_col.webp  colour and coverage of the foliage cards
-  cards_nrm.jpg   tilt of the leaves of the cards (R, G), leaf or wood (B)
+  cards_nrm.jpg   tilt of the leaves of the cards (R, G); B: under 0.35 wood,
+                  over it a number for each leaf
   bark_col.jpg, bark_nrm.jpg   the four barks: spruce, pine, oak, birch
   far_col.webp    pictures of the six plants, without any light in them
   far_nrm.jpg     their normals (R, G)
