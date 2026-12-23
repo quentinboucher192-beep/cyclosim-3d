@@ -41,14 +41,22 @@ export class Skyline {
     for (let i = 0; i < AZ; i++) {
       if (i % 2 === 0) yield;
       const a = ((i + 0.5) / AZ) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-      let row = 0, top = 0;
+      let row = 0, top = 0, afloat = false;
+      for (let v = 0; v < EL; v++) px[(v * AZ + i) * 4 + 3] = 0;
       for (let t = 10; t < FAR; t = t * 1.1 + 3) {
-        const X = x + c * t, Z = z + s * t;
+        const X = x + c * t, Z = z + s * t, water = geo ? geo.waterAt(X, Z) : 0;
+        // (seen from the water, not from the road: the bank on which the rider
+        // stands, 8 m over a lake, would hide the whole sky)
+        if (!afloat && water > 0.5 && t < 400) {
+          afloat = true;
+          for (let v = 0; v <= Math.min(EL - 1, row + 1); v++) px[(v * AZ + i) * 4 + 3] = 0;
+          row = top = 0;
+        }
         let h = f.height(X, Z, null, true) - y;
         const [r, g, b] = geo && geo.color(X, Z, rgb) ? rgb : plain;
         // (dark and green: a forest stands there)
         const l = 0.3 * r + 0.59 * g + 0.11 * b, wood = b > g + 6 ? 0 : Math.max(0, Math.min(1, (92 - l) / 30));
-        if (geo && geo.waterAt(X, Z) < 0.3) h += 1.2 + 12 * wood;
+        if (geo && water < 0.3) h += 1.2 + 12 * wood;
         const e = h / Math.hypot(t, h);
         if (e <= top) continue;
         top = e;
