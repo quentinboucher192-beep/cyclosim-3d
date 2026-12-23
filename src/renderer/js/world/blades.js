@@ -261,7 +261,7 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w);
       objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
       // (a cut in the ground, the edge of a pavement: no slope there)
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, step(0.7, objectNormal.y)));
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
       P0.y = y - 0.012;
     }
   }
@@ -387,7 +387,7 @@ const TUFT = `${ROOT}
       soil = textureLod(uGmMap, gu, field ? 0.0 : uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w), f = aMore.w;
       objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, step(0.7, objectNormal.y)));
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
       P0 = vec3(root.x, y - 0.012 - 0.004 * uBlade.y, root.y);
       float last = 1.0 - smoothstep(uRing.z * 0.8, uRing.z, d);
       if (field) high = TS[kind].y * mag * last;
@@ -400,7 +400,7 @@ const TUFT = `${ROOT}
         if (leaves > blades) kind = grove > 0.22 ? (f < 0.72 ? FERN : GRAZED) : f < 0.6 ? FALLEN : f < 0.68 ? FERN : GRAZED;
         else {
           kind = tall < 0.32 ? (f < 0.86 ? GRAZED : MEADOW) : tall < 0.62 ? (f < 0.4 ? GRAZED : f < 0.84 ? MEADOW : f < 0.92 ? DRY : EARS) : f < 0.45 ? MEADOW : f < 0.8 ? EARS : f < 0.88 ? DRY : MEADOW;
-          if (bloom > 0.12 && tall > 0.25 && aMore.z > 0.42) kind = BLOOM;
+          if (bloom > 0.12 && tall > 0.25 && aMore.z > 0.42 && dot(objectNormal, vec3(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.y.toFixed(4)}, ${SUN_DIR.z.toFixed(4)})) > 0.36) kind = BLOOM;
           if (soil.r > soil.g && kind == GRAZED && aMore.z < 0.5) kind = DRY;
           // (the high pastures: coarse, with low bushes)
           if (uUp.x + 240.0 * (aMore.z - 0.5) + 90.0 * grove > 1800.0) kind = HEATH;
