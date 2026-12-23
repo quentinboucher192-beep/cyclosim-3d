@@ -15,131 +15,10 @@ const FAR = 150, CELL = 32; // (m)
 const nz = new Noise2D(515);
 const STEM = [0.13, 0.17, 0.055], LEAF = [0.085, 0.15, 0.036], DRY = [0.25, 0.2, 0.1], PLUME = [0.2, 0.145, 0.095];
 
-// What one sees of the stems where they stand in the water, drawn on its
-// surface once it is there: their foot down to the bed, darker, shifted as the
-// water shifts it, a few hands of their reflection, a ring around each.
-const SEEN = 17; // (m)
-const feetVert = `
-#include <common>
-#include <logdepthbuf_pars_vertex>
-attribute vec4 aBit; // side, how far down (0..1), which of the three, half width
-attribute vec3 aLean;
-attribute vec3 aTint;
-attribute float aDeep; // how deep the water is under the tuft
-uniform float uTime;
-varying vec3 vTint;
-varying vec4 vBit; // across and its half width (m), down (0..1), which
-varying vec4 vEye; // depth there, what is mirrored, a pixel (m), how near
-void main() {
-  mat4 M = modelMatrix * instanceMatrix;
-  vec3 P = (M * vec4(position, 1.0)).xyz, L = mat3(M) * aLean;
-  P.y += 0.02;
-  L /= L.y;
-  vec3 V = cameraPosition - P;
-  float up = V.y, dist = length(V);
-  V /= dist;
-  float s = aBit.y, wide = aBit.w * length(M[0].xyz), px = dist / (450.0 * projectionMatrix[1][1]);
-  vTint = aTint;
-  vec3 A = P, side = normalize(vec3(V.z, 0.0, -V.x));
-  float run = 0.0;
-  if (aBit.z < 0.5) {
-    run = aDeep * s;
-    A -= vec3(L.x, 0.0, L.z) * run;
-    A.y -= run * V.y / sqrt(0.7689 + V.y * V.y);
-  } else if (aBit.z < 1.5) {
-    run = 0.6 * s;
-    A += vec3(L.x, -1.0, L.z) * run;
-  }
-  // (from the eye through that point, to the surface: it hides, and is hidden,
-  // as the water is)
-  vec3 W = cameraPosition + (A - cameraPosition) * ((up - 0.012) / max(up + P.y - A.y, 0.01));
-  if (aBit.z < 1.5) {
-    float w = wide + px;
-    W += side * (aBit.x * w + (aBit.z < 0.5 ? 0.03 : 0.05) * run * sin(uTime * 1.9 + run * 21.0 + P.x * 5.0));
-    vBit = vec4(aBit.x * w, wide, s, aBit.z);
-  } else {
-    W = P + vec3(aBit.x, 0.0, aBit.y) * 0.05;
-    W.y += 0.012;
-    vBit = vec4(aBit.xyy, 2.0);
-  }
-  vEye = vec4(run, 0.02 + 0.98 * pow(1.0 - max(V.y, 0.0), 5.0), px, (1.0 - smoothstep(${(SEEN * 0.6).toFixed(1)}, ${SEEN.toFixed(1)}, dist)) * smoothstep(0.03, 0.12, aDeep));
-  gl_Position = up > 0.2 && aDeep > 0.03 && dist < ${SEEN.toFixed(1)} ? projectionMatrix * viewMatrix * vec4(W, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-  #include <logdepthbuf_vertex>
-}`;
-const feetFrag = `
-#include <common>
-#include <logdepthbuf_pars_fragment>
-uniform float uTime;
-uniform float uSunK;
-varying vec3 vTint;
-varying vec4 vBit;
-varying vec4 vEye;
-void main() {
-  #include <logdepthbuf_fragment>
-  vec3 lit = vec3(0.285, 0.327, 0.398) + vec3(0.764, 0.685, 0.564) * 0.6 * uSunK;
-  vec3 col;
-  float a = vEye.w;
-  if (vBit.w < 1.5) {
-    a *= 1.0 - smoothstep(max(vBit.y - vEye.z, 0.0), vBit.y + vEye.z, abs(vBit.x));
-    if (vBit.w < 0.5) {
-      col = vTint * lit * exp(-vec3(1.9, 0.9, 1.1) * vEye.x) * 0.8;
-      a *= (1.0 - vEye.y) * exp(-1.5 * vEye.x) * (1.0 - 0.7 * smoothstep(0.75, 1.0, vBit.z));
-    } else {
-      col = vTint * lit * 0.6;
-      a *= min(2.2 * vEye.y, 0.45) * (1.0 - vBit.z) * (0.7 + 0.3 * sin(vEye.x * 34.0 - uTime * 2.3));
-    }
-  } else {
-    float r = length(vBit.xy), at = 0.62 + 0.1 * sin(uTime * 1.7 + vTint.x * 90.0);
-    col = lit * 0.75;
-    a *= 0.3 * (1.0 - smoothstep(0.0, 0.2, abs(r - at))) * (1.0 - smoothstep(0.004, 0.014, vEye.z));
-  }
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(col, a);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
-
-function feet(stems) {
-  const p = [], b = [], l = [], c = [], idx = [];
-  for (const [x, z, lx, ly, lz, wide, col, k] of stems) {
-    const put = (side, s, kind) => {
-      p.push(x, FOOT, z);
-      b.push(side, s, kind, wide);
-      l.push(lx, ly, lz);
-      c.push(col[0] * k, col[1] * k, col[2] * k);
-    };
-    for (const [kind, n] of [[0, 4], [1, 3]]) {
-      const o = p.length / 3;
-      for (let i = 0; i <= n; i++) put(-1, i / n, kind), put(1, i / n, kind);
-      for (let i = 0; i < n; i++) idx.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2);
-    }
-    const o = p.length / 3;
-    put(-1, -1, 2), put(1, -1, 2), put(1, 1, 2), put(-1, 1, 2);
-    idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setAttribute('aBit', new THREE.Float32BufferAttribute(b, 4));
-  g.setAttribute('aLean', new THREE.Float32BufferAttribute(l, 3));
-  g.setAttribute('aTint', new THREE.Float32BufferAttribute(c, 3));
-  g.setIndex(idx);
-  return g;
-}
-
-// (one that is not seen, to make the program ready, see warmup.js)
-export function feetSample(material) {
-  const g = feet([[0, 0, 0, 1, 0, 0.01, STEM, 1]]), m = new THREE.InstancedMesh(g, material, 1);
-  g.setAttribute('aDeep', new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
-  m.setMatrixAt(0, new THREE.Matrix4());
-  m.frustumCulled = false;
-  return m;
-}
-
-const FOOT = -0.3; // where a tuft begins, of its height
 // A tuft: stems with their long leaves, a plume on some of them. Both faces
 // of each blade share their corners.
 function tuft(stems, wide, leaves, seed) {
-  const p = [], n = [], c = [], idx = [], roots = [], rnd = mulberry32(seed);
+  const p = [], n = [], c = [], idx = [], rnd = mulberry32(seed);
   const at = (x, y, z, nx, nzz, col, k) => {
     const l = Math.hypot(nx, 1, nzz);
     p.push(x, y, z);
@@ -153,9 +32,8 @@ function tuft(stems, wide, leaves, seed) {
     const lean = (0.04 + 0.16 * rnd()) * h, b = a + (rnd() - 0.5) * 2, tx = x + Math.cos(b) * lean, tz = z + Math.sin(b) * lean, q = rnd() * 3.14, wx = Math.cos(q) * wide, wz = Math.sin(q) * wide;
     const col = rnd() < 0.16 ? DRY : STEM, ox = Math.cos(a) * 0.45, oz = Math.sin(a) * 0.45, k = 0.8 + 0.4 * rnd();
     const mx = x + (tx - x) * 0.35, mz = z + (tz - z) * 0.35;
-    const s0 = at(x - wx, FOOT, z - wz, ox, oz, col, 0.32 * k), s1 = at(x + wx, FOOT, z + wz, ox, oz, col, 0.32 * k);
+    const s0 = at(x - wx, -0.3, z - wz, ox, oz, col, 0.32 * k), s1 = at(x + wx, -0.3, z + wz, ox, oz, col, 0.32 * k);
     const s2 = at(mx - wx, h * 0.5, mz - wz, ox, oz, col, 0.75 * k), s3 = at(mx + wx, h * 0.5, mz + wz, ox, oz, col, 0.75 * k), s4 = at(tx, h, tz, ox, oz, col, 1.05 * k);
-    roots.push([x, z, mx - x, h * 0.5 - FOOT, mz - z, wide, col, 0.45 * k]);
     tri(s0, s1, s3);
     tri(s0, s3, s2);
     tri(s2, s3, s4);
@@ -177,7 +55,6 @@ function tuft(stems, wide, leaves, seed) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   g.setIndex(idx);
-  g.userData.roots = roots;
   return g;
 }
 
@@ -192,7 +69,7 @@ export class Reeds {
   constructor(scene, field, shores, slices, few) {
     Object.assign(this, { field, shores, slices });
     this.fine = few ? 24 : 38; // blade by blade up to there, then a few wide ones (m)
-    this.cells = new Map(); // the tufts of a cell: [x, y, z, yaw, wide, high, how deep it stands in the water (0: on the bank), ...]
+    this.cells = new Map(); // the tufts of a cell: [x, y, z, yaw, wide, high, ...]
     this.at = null;
     this.busy = false;
     this.near = [];
@@ -210,21 +87,7 @@ export class Reeds {
     };
     this.a = lot(tuft(few ? 8 : 14, few ? 0.0095 : 0.007, few ? 2 : 3, 3), few ? 70 : 220);
     this.b = lot(tuft(few ? 4 : 6, few ? 0.028 : 0.02, 0, 8), few ? 500 : 700);
-    const g = feet(this.a.geometry.userData.roots);
-    this.deep = new THREE.InstancedBufferAttribute(new Float32Array(few ? 70 : 220), 1);
-    g.setAttribute('aDeep', this.deep);
-    this.feet = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ name: 'reedfeet', uniforms: { uTime: { value: 0 }, uSunK: { value: 1 } }, vertexShader: feetVert, fragmentShader: feetFrag, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 1);
-    this.feet.instanceMatrix = this.a.instanceMatrix; // (they move with their tuft)
-    this.feet.count = 0;
-    this.feet.frustumCulled = false;
-    this.feet.renderOrder = 0.5; // (on the water)
-    this.group.add(this.feet);
     scene.add(this.group);
-  }
-
-  // The clock and the sun of the water.
-  light(uTime, uSunK) {
-    Object.assign(this.feet.material.uniforms, { uTime, uSunK });
   }
 
   // The tufts of a cell of the shores (a job).
@@ -254,9 +117,7 @@ export class Reeds {
         if (y == null || (road && road.d < 6.2)) continue;
         // (the ground rises above the water: a road, a wall)
         if (d <= 0 && f.height(x, z) > y + 1.2) continue;
-        // (in the water a tuft begins at the surface: its feet are drawn apart)
-        const tall = (1.35 + 0.75 * r4) * (0.75 + 0.35 * step(0.3, 0.8, bed)), wade = deep > 0.04, h = wade ? (tall + 0.02) / (1 - FOOT) : tall + Math.max(0, deep);
-        out.push(x, wade ? y - 0.02 - FOOT * h : y - deep, z, r2 * 6.283, 0.8 + 0.5 * r3, h, wade ? deep : 0);
+        out.push(x, y - deep, z, r2 * 6.283, 0.8 + 0.5 * r3, (1.35 + 0.75 * r4) * (0.75 + 0.35 * step(0.3, 0.8, bed)) + Math.max(0, deep));
       }
       yield;
     }
@@ -274,7 +135,7 @@ export class Reeds {
           yield;
         }
         const l = this.cells.get(key);
-        for (let q = 0; q < l.length; q += 7) {
+        for (let q = 0; q < l.length; q += 6) {
           const d = (l[q] - x) ** 2 + (l[q + 2] - z) ** 2;
           if (d < this.fine * this.fine) near.push([d, l, q]);
           else if (d < FAR * FAR) far.push([d, l, q]);
@@ -290,12 +151,6 @@ export class Reeds {
     };
     far.push(...put(near, this.a));
     put(far, this.b);
-    // (only those one can look down at)
-    let wet = 0;
-    for (; wet < near.length && near[wet][0] < (SEEN + 9) ** 2; wet++) this.deep.array[wet] = near[wet][1][near[wet][2] + 6];
-    this.feet.count = wet;
-    this.feet.visible = wet > 0;
-    this.deep.needsUpdate = true;
     this.near = near;
     this.far = far;
   }
@@ -322,11 +177,9 @@ export class Reeds {
       a[o + 9] = 0;
       a[o + 10] = c;
       a[o + 11] = 0;
-      // (its foot stays where it is)
-      const f = l[q + 6] ? -FOOT : 0;
-      a[o + 12] = x - this.at[0] + f * a[o + 4];
+      a[o + 12] = x - this.at[0];
       a[o + 13] = l[q + 1];
-      a[o + 14] = z - this.at[1] + f * a[o + 6];
+      a[o + 14] = z - this.at[1];
       a[o + 15] = 1;
     }
     m.instanceMatrix.clearUpdateRanges();
@@ -360,7 +213,5 @@ export class Reeds {
       m.geometry.dispose();
       m.dispose();
     }
-    this.feet.geometry.dispose();
-    this.feet.material.dispose();
   }
 }
