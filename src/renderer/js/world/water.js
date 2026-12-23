@@ -16,7 +16,7 @@ import { NARROW, waterBox, lakeLevel, riverShape, riverWidth, riverY } from './w
 import { shoresOf, depthAt, sandAt, SHORE_R } from './shores.js';
 import { layBridges, bridgeSample } from './bridges.js';
 import { Skyline, LAND_TOP, LAND_ROWS } from './skyline.js';
-import { Reeds, feetSample } from './reeds.js';
+import { Reeds } from './reeds.js';
 import { RiverStones, sowStones } from './riverstones.js';
 import { groundUniforms, layerOf, lookOf } from './ground.js';
 import { mulberry32 } from './noise.js';
@@ -609,19 +609,7 @@ void main() {
     bed = mix(bed, vec4(${SANDY} * (0.86 + 0.14 * ridge + 0.5 * (bed.a - 0.5)), 0.5 + 0.05 * ridge), sand);
   }
   // (its edge goes around the stones)
-  #ifdef LAKE
-  // (on sand it is a calm line: the ridges of the bed would comb it)
-  float hs = h;
-  if (h < 0.45) hs -= mix(0.15 * (bed.a - 0.5), sand > 0.0 ? 0.014 * (vnoise(p * 1.3) - 0.5) + 0.006 * (vnoise(p * 4.7) - 0.5) : 0.0, sand) * (1.0 - smoothstep(0.1, 0.45, h));
-  // How much one sees of the ground itself there, through a hand of water (not
-  // from low down nor from afar, see below)
-  float low = 1.0 - smoothstep(0.07, 0.2, V.y);
-  float see = (1.0 - smoothstep(0.0, 0.22, hs)) * (1.0 - low) * (1.0 - smoothstep(60.0, 110.0, dist));
-  // (the eye meets it farther out: no ground is drawn where it is deep)
-  if (see > 0.0) see *= 1.0 - smoothstep(0.15, 0.3, textureLod(uShore, (p - V.xz * ((max(hs, 0.0) + 0.2) / V.y) - uShoreAt.xy) * uShoreAt.z, 0.0).r);
-  #else
   float hs = h - 0.15 * (bed.a - 0.5) * (1.0 - smoothstep(0.1, 0.45, h));
-  #endif
   // ---- the mirror: every facet of the water within this pixel, weighted by
   // what the eye sees of it (from low down, the ones that lean toward it)
   vec2 to = V.xz / flatV;
@@ -643,11 +631,6 @@ void main() {
     ws += w;
   }
   float F = clamp(fs / ws, 0.0, 1.0);
-  #ifdef LAKE
-  // (hardly any sky on the last of it: it would look like a film over the sand)
-  float skin = mix(0.2, 1.0, smoothstep(0.0, 0.26, hs));
-  F *= skin;
-  #endif
   vec3 col = F * toLight(sum / fs);
   // the sun on the facets that face it
   vec3 H = normalize(V + uSun);
@@ -659,36 +642,18 @@ void main() {
   vec3 lit = SKYLIGHT + SUNLIGHT * max(uSun.y, 0.0) * uSunK;
   float way = max(hs, 0.0) * (1.33 * down + 1.2);
   vec3 through = exp(-FILTER * way);
-  #ifdef LAKE
-  // (green over the shelf, blue beyond it)
-  vec3 body1 = mix(vec3(0.03, 0.09, 0.072), DEEPC, smoothstep(0.5, 3.0, hw));
-  #else
-  vec3 body1 = DEEPC;
-  #endif
   // (the waves gather the sun in bright lines on the bed)
   float net = 1.0 + (0.8 * smoothstep(0.35, 1.9, ripple) - 0.12) * smoothstep(0.03, 0.3, hs) * (1.0 - smoothstep(0.8, 2.4, hs)) * (1.0 - smoothstep(0.012, 0.05, px)) * uSunK;
-  vec3 under = bed.rgb * 0.62 * lit * net * through + body1 * mix(0.75, 1.0, uSunK) * (1.0 - through);
-  #ifdef LAKE
-  under *= 1.0 - see;
-  #endif
+  vec3 under = bed.rgb * 0.62 * lit * net * through + DEEPC * mix(0.75, 1.0, uSunK) * (1.0 - through);
   col += (1.0 - F) * under;
   // ---- foam
   float foam = 0.0;
   vec3 froth = vec3(0.0);
   #ifdef LAKE
   // (a thin line of it, here and there, where the waves break on the stones)
-  // (on sand, a thread of it at the very edge, broken)
-  if (hs < 0.06 && px < 0.25) {
-    float brk = 0.0, lip = 0.0;
-    if (sand < 1.0) brk = (1.0 - smoothstep(0.015, 0.06, hs)) * smoothstep(0.45, 0.75, vnoise(p * 0.45 + vec2(0.0, 0.12 * uTime))) * 0.22;
-    if (sand > 0.0 && hs < 0.01) {
-      float bub = 0.55 * vnoise(p * 37.0) + 0.45 * vnoise(p * 97.0);
-      lip = smoothstep(-0.001, 0.001, hs) * (1.0 - smoothstep(0.001, 0.002 + 0.007 * bub, hs)) * smoothstep(0.45, 0.8, vnoise(p * 0.9 + vec2(0.0, 0.1 * uTime))) * smoothstep(0.36, 0.66, bub) * 0.45;
-    }
-    foam = mix(brk, lip, sand) * (1.0 - smoothstep(0.05, 0.25, px));
-  }
+  float brk = (1.0 - smoothstep(0.015, 0.06, hs)) * smoothstep(0.45, 0.75, vnoise(p * 0.45 + vec2(0.0, 0.12 * uTime))) * 0.35;
+  foam = brk * (1.0 - smoothstep(0.05, 0.25, px));
   froth = vec3(0.8) * lit;
-  glint *= skin;
   #else
   {
     // carried by the current: broken crests on the riffles, threads that
@@ -726,26 +691,10 @@ void main() {
   // ---- at the edge it thins out over the stones, which stay wet a little
   // further (not seen from low down: behind a bank the bed is turned away, and
   // the sky would show through)
-  #ifdef LAKE
-  // (the wet ground under it is darkest at the very edge: a thin line there, and
-  // it dries on both sides)
-  float line = smoothstep(-0.05 * low - 0.002, 0.004 - 0.03 * low, hs), body = mix(1.0 - (1.0 - F) * see, 1.0, foam) * line;
-  float wetK = (0.5 * (hs < 0.0 ? smoothstep(-0.045, 0.0, hs) : 1.0 - smoothstep(0.0, 0.16, hs)) + 0.14 * (1.0 - smoothstep(0.0015, 0.005, abs(hs + 0.001))) * (1.0 - smoothstep(0.02, 0.1, px))) * (1.0 - low);
-  // (and the sun plays on the sand, through the ripples)
-  float play = 0.4 * smoothstep(0.35, 1.9, ripple) * smoothstep(0.008, 0.08, hs) * see * uSunK * (1.0 - smoothstep(0.012, 0.05, px));
-  col = mix(col, bed.rgb * lit, play);
-  body = mix(body, 1.0, play);
-  float a = body + wetK * (1.0 - body);
-  col *= line / max(a, 1e-3);
-  // (its picture ends where the ground comes out of it, and so must its depth:
-  // a step there would be shaded as a hollow)
-  a = max(a, 0.004);
-  #else
   float low = 1.0 - smoothstep(0.07, 0.2, V.y);
   float a = smoothstep(-0.03 * low, 0.035 - 0.03 * low, hs), film = 0.42 * smoothstep(-0.09, -0.01, hs) * (1.0 - low);
   col = mix(vec3(0.0), col, a / max(a + film * (1.0 - a), 1e-3));
   a = a + film * (1.0 - a);
-  #endif
   if (a < 0.004) discard;
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
@@ -808,7 +757,6 @@ export class Water {
       uLace: { value: laceTexture() },
       uGC: groundUniforms().uGC,
     };
-    if (this.reeds) this.reeds.light(this.uniforms.uTime, this.uniforms.uSunK);
     const lite = mirror ? {} : { LITE: 1 };
     const material = (defines, more) => new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, ...more }, defines, vertexShader: vert, fragmentShader: frag, fog: true, side: THREE.DoubleSide, transparent: true });
     this.riverMat = material(lite, {});
@@ -1049,7 +997,6 @@ export class Water {
   samples() {
     const out = [];
     if (this.reeds || (this.bridges && this.bridges.children.length)) out.push(bridgeSample());
-    if (this.reeds) out.push(feetSample(this.reeds.feet[0].material));
     if (this.todo.some((o) => !o.lake && !o.narrow)) out.push(patch(this.riverMat));
     if (this.todo.some((o) => o.lake)) out.push(patch(this.lakeMat));
     if (this.todo.some((o) => o.narrow)) {
@@ -1083,7 +1030,7 @@ export class Water {
       k.x = -1e9;
       return;
     }
-    if (this.mirror.stale(n, camera, best.y, bd) || always) this.mirror.draw(renderer, this.scene, camera, best.y, [...this.meshes, ...(this.reeds ? this.reeds.feet : []), ...this.pieces.map((o) => o.group), ...hide], sky, width);
+    if (this.mirror.stale(n, camera, best.y, bd) || always) this.mirror.draw(renderer, this.scene, camera, best.y, [...this.meshes, ...this.pieces.map((o) => o.group), ...hide], sky, width);
     const f = 0.5 * camera.projectionMatrix.elements[5];
     k.set(best.y, f / 1.15, 1 / Math.max(1, this.mirror.rt.width), 1 / Math.max(1, this.mirror.rt.height));
   }
