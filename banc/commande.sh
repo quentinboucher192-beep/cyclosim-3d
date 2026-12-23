@@ -1,5 +1,5 @@
 ID='03'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-alp2'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-cars'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=('QUALITY=medium')
-CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-alp2' 'sn-rn2-medium' '/tmp/claude-0/s/259764356174/scratchpad/night/w-alp2/r3.json' '1920' '1009')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-cars' 'cars14med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-cars/s5.json')
