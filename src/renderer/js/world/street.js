@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
+import { pack } from './packed.js';
 import { TileNoise } from './noise.js';
 import { walkLevels } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
@@ -50,9 +51,11 @@ function pictures() {
       t.flipY = false;
       t.onUpdate = () => {
         t.onUpdate = null;
+        t.image = { data: null, width: im.width, height: im.height, depth: 1 };
         if (im.close) im.close();
       };
       t.needsUpdate = true;
+      pack(t, srgb ? 'both' : 'normal');
     }).catch((e) => console.warn('street pictures', name, e && e.message));
     return t;
   };
