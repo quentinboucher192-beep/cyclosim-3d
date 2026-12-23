@@ -144,6 +144,7 @@ const HOOK = `(() => {
   setInterval(look, 4);
   (function each() { look(); requestAnimationFrame(each); })();
 })()`;
+const CLOCK = HOOK.replace("if (window.__progs) return;", "if (window.__progs) return; { const P = WebGL2RenderingContext.prototype, g = P.getProgramParameter, l = P.linkProgram, T = new WeakMap(); P.linkProgram = function (p) { T.set(p, performance.now()); return l.call(this, p); }; window.__wait = []; P.getProgramParameter = function (p, k) { if (k === 0x91b1) return performance.now() - T.get(p) > 7000; const t = performance.now(), r = g.call(this, p, k); if (k === 0x8b82) window.__wait.push(Math.round(performance.now() - t)); return r; }; }");
 const quality = process.env.QUALITE || 'medium', route = process.env.PARCOURS || 'Plaine';
 const RIDE = `
   await until(() => $('nav button[data-tab=devices]')); await wait(AVANT); if (!window.__sim) { window.__sim = 1; $('nav button[data-tab=devices]').click(); await until(() => $('button[data-act=sim]')); $('button[data-act=sim]').click(); await wait(400); }
@@ -153,7 +154,7 @@ const RIDE = `
   $('#go').click(); await until(() => window.__cycloWorld && window.__cycloWorld !== window.__oldWorld && window.__cycloWorld.loaded && !$('.load-screen'), 900000);
   const L = window.__progs.slice(n0), first = Math.min(...L.map((x) => x.at));
   return JSON.stringify({ chargement_ms: Math.round(performance.now() - t), dont: { ...window.__cycloWorld.loaded, mesure: undefined }, programmes: L.length,
-    dernier_pret: Math.round(Math.max(...L.map((x) => x.ready)) - first), en_ms: L.map((x) => Math.round(x.ready - x.at)).sort((a, b) => b - a).slice(0, 14), en_tout: Math.round(L.reduce((s, x) => s + x.ready - x.at, 0)) });
+    dernier_pret: Math.round(Math.max(...L.map((x) => x.ready)) - first), en_ms: L.map((x) => Math.round(x.ready - x.at)).sort((a, b) => b - a).slice(0, 14), etats: (window.__wait || []).slice().sort((a, b) => b - a).slice(0, 8) });
 `;
 const files = () => { let n = 0, b = 0; for (const e of fs.readdirSync(path.join(home, 'GPUCache'))) { n++; b += fs.statSync(path.join(home, 'GPUCache', e)).size; } return `${n} fichiers ${(b / 1048576).toFixed(2)} Mo`; };
 const ride = async (name, wait = 800) => { say(`${name} : ${await run(RIDE.replace('AVANT', wait), 900000)} ; cache ${files()}`); };
@@ -171,27 +172,19 @@ const LAB = (list, ext, attrs, words) => `
   return JSON.stringify({ en_tout: Math.round(performance.now() - t0), lents: one.filter((x) => x > 40).length, plus_lents: [...one].sort((a, b) => b - a).slice(0, 8) });
 `;
 try {
-  // the first launch: everything is new
-  await open('a1', { quality });
-  await run(HOOK); await ride('1re ouverture, 1re sortie');
-  const seen = JSON.parse(await run(`return JSON.stringify({ progs: window.__progs.map((x) => ({ src: x.src, bind: x.bind })), ext: window.__ext, ctx: window.__ctx })`));
-  say('contextes : ' + JSON.stringify(seen.ctx)); say('extensions : ' + JSON.stringify(seen.ext));
-  await wait(12000);
-  await open('a2'); await run(HOOK); await ride('2e ouverture, 1re sortie');
-  await wait(3000);
-  await open('a3'); await run(HOOK); await ride('3e ouverture, après 25 s à l’accueil', 25000);
-  await wait(3000);
-  // the same sources in a context of our own, with the same extensions
-  const names = [...new Set(seen.ext.filter((x) => x[1]).map((x) => x[0]))], real = (seen.ctx.find((x) => x.has) || {}).real || {};
-  await open('labo'); await run(`await until(() => $('.route-card')); await wait(3000);`);
-  say('labo, sans rien activer : ' + (await run(LAB(seen.progs, [], { antialias: false }), 300000)));
-  say('labo, mêmes extensions : ' + (await run(LAB(seen.progs, names, { antialias: false }), 300000)));
-  say('labo, mêmes réglages et extensions : ' + (await run(LAB(seen.progs, names, real), 300000)));
-  await wait(9000);
-  await open('labo2'); await run(`await until(() => $('.route-card')); await wait(3000);`);
-  for (let i = 0; i <= names.length; i++) if (i === 0 || i === names.length) say(`labo2, ${i} extensions : ` + (await run(LAB(seen.progs, names.slice(0, i), { antialias: false }), 300000)));
-  await wait(6000);
-  await open('a4'); await run(HOOK); await ride('5e ouverture, après les essais du labo');
+  const ways = [['sans rien changer', [], HOOK], ['GpuPersistentCache', ['--enable-features=GpuPersistentCache'], HOOK], ['ANGLEPerContextBlobCache', ['--enable-features=ANGLEPerContextBlobCache'], HOOK], ['les deux', ['--enable-features=GpuPersistentCache,ANGLEPerContextBlobCache'], HOOK], ['fin non demandée', [], CLOCK]];
+  const stores = () => ['GPUCache', 'GPUPersistentCache'].map((d) => { let n = 0, z = 0; const p = path.join(home, d); const see = (q) => { for (const e of fs.readdirSync(q, { withFileTypes: true })) { const f = path.join(q, e.name); if (e.isDirectory()) see(f); else { n++; z += fs.statSync(f).size; } } }; if (fs.existsSync(p)) see(p); return `${d} ${n} / ${(z / 1048576).toFixed(2)} Mo`; }).join(', ');
+  let k = 0;
+  for (const [name, args, hook] of ways) {
+    k++;
+    for (const turn of [1, 2]) {
+      await open(`v${k}-${turn}`, turn === 1 ? { quality } : null, args);
+      await run(hook);
+      await ride(`${name}, ouverture ${turn}`);
+      await wait(turn === 1 ? 10000 : 1500);
+      say('      ' + stores());
+    }
+  }
 } catch (e) {
   say('ARRET ' + (e.stack || e));
 }
