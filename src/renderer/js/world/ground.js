@@ -17,10 +17,9 @@ import { SUN_DIR } from './light.js';
 import { onceSent } from './sent.js';
 import { lent, given, forgetLent } from './lent.js';
 import { loadPlants } from './plants.js';
-import { preloadCars } from './cars.js';
 import { noLand, LAND_HEAD, LAND_GLSL } from './land.js';
 import { pack } from './packed.js';
-import { paintAt, uneven } from './footing.js';
+import { paintAt, throwFor, unevenHere } from './footing.js';
 
 // size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
 // by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
@@ -303,7 +302,7 @@ export function forgetGround() {
 export function preloadGround(quality, route = null) {
   setPhotoLevel(quality);
   needed(route);
-  return Promise.all([pictures().ready, loadPlants(), preloadCars()]);
+  return Promise.all([pictures().ready, loadPlants()]);
 }
 
 // (the rock of the country, over the layers of rock and of scree: see cliffs.js)
@@ -463,6 +462,16 @@ export class Cover {
     }
   }
 
+  // How much is left of it before the doors [x, z, half as wide], 1 to 0.25.
+  _trodden(doors, x, z) {
+    let free = 1;
+    for (let i = 0; i < doors.length; i++) {
+      const q = doors[i], dx = x - q[0], dz = z - q[1];
+      free = Math.min(free, 0.25 + 0.75 * Math.max(0, Math.sqrt(dx * dx + dz * dz) - q[2] + 0.35));
+    }
+    return free;
+  }
+
   // A house (its outline, so high): what lies along its walls (footing.js), and
   // its shadow if there are no shadow maps.
   house(pts, high, shadow, b0) {
@@ -474,20 +483,34 @@ export class Cover {
     for (let i = 0; i < n; i += 2) {
       const j = (i + 2) % n, ax = P[i], az = P[i + 1], ex = P[j] - ax, ez = P[j + 1] - az, l2 = ex * ex + ez * ez || 1e-9;
       const long = Math.sqrt(l2), to = (turn > 0 ? 1 : -1) / long, [much, wide] = paintAt(b0, ez * to, -ex * to), w = wide * 1.5 * k, id = Math.round(pts[i] * 3 + pts[i + 1] * 7);
+      // (as wide as it can get, and the doors that are near enough)
+      const most = 1.42 * wide, strip = much > 153, reach = strip ? most + 0.21 : most, far = (reach * k) ** 2;
+      let doors = null;
+      if (gaps) for (const q of gaps) {
+        const x = (q[0] - this.x0) * k - ax, z = (q[1] - this.z0) * k - az, t = Math.max(0, Math.min(1, (x * ex + z * ez) / l2));
+        if (Math.hypot(ex * t - x, ez * t - z) / k < reach + q[2] + 0.7) (doors ||= []).push(q);
+      }
+      throwFor(long / k, id);
+      const metres = 1 / k, along = 1 / (long * k), across = 1 / l2, first = unevenHere(0), last = unevenHere(long / k);
       const v1 = Math.min(C - 1, Math.ceil(Math.max(az, az + ez) + w));
       for (let v = Math.max(0, Math.floor(Math.min(az, az + ez) - w)); v <= v1; v++) {
         // (the piece of wall beside this row)
         const y = v + 0.5 - az, t0 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y - w) / ez)) : 0, t1 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y + w) / ez)) : 1;
-        const u1 = Math.min(C - 1, Math.ceil(ax + Math.max(ex * t0, ex * t1) + w));
-        for (let u = Math.max(0, Math.floor(ax + Math.min(ex * t0, ex * t1) - w)); u <= u1; u++) {
-          const x = u + 0.5 - ax, t = Math.max(0, Math.min(1, (x * ex + y * ez) / l2)), o = (v * C + u) * 4 + 1;
+        const u0 = Math.max(0, Math.floor(ax + Math.min(ex * t0, ex * t1) - w)), u1 = Math.min(C - 1, Math.ceil(ax + Math.max(ex * t0, ex * t1) + w));
+        const yz = y * ez, yx = y * ex, y2 = y * y, z2 = (ez - y) * (ez - y);
+        for (let u = u0, o = (v * C + u0) * 4 + 1; u <= u1; u++, o += 4) {
+          // (s: beside the wall, or before its first or its last corner)
+          const x = u + 0.5 - ax, s = x * ex + yz, c = s <= 0 ? x : s >= l2 ? ex - x : x * ez - yx, q2 = s <= 0 ? c * c + y2 : s >= l2 ? c * c + z2 : c * c * across;
+          // (nothing this far away, or as much of it already)
+          if (q2 >= far) continue;
+          const m = Math.sqrt(q2) * metres;
+          if (much * Math.min(1, strip ? (most - m) / 0.6 + 0.35 : 1 - m / most) <= d[o]) continue;
           // (wider here, narrower there; a strip has an edge, soil has none)
-          const m = Math.sqrt((ex * t - x) ** 2 + (ez * t - y) ** 2) / k, un = uneven((t * long) / k, id), at = wide * (1 + 0.42 * un);
-          const g = much * (0.86 + 0.14 * un) * Math.max(0, Math.min(1, much > 153 ? (at - m) / 0.6 + 0.35 : 1 - m / at));
+          const un = s <= 0 ? first : s >= l2 ? last : unevenHere(s * along), at = wide * (1 + 0.42 * un);
+          let g = much * (0.86 + 0.14 * un) * Math.max(0, Math.min(1, strip ? (at - m) / 0.6 + 0.35 : 1 - m / at));
           // (before a door people walk)
-          let free = 1;
-          if (gaps) for (const q of gaps) free = Math.min(free, 0.25 + 0.75 * Math.max(0, Math.hypot((u + 0.5) / k + this.x0 - q[0], (v + 0.5) / k + this.z0 - q[1]) - q[2] + 0.35));
-          if (g * free > d[o]) d[o] = g * free;
+          if (doors) g *= this._trodden(doors, (u + 0.5) * metres + this.x0, (v + 0.5) * metres + this.z0);
+          if (g > d[o]) d[o] = g;
         }
       }
     }

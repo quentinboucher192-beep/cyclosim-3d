@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-cars'
-DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('QUALITY=medium')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-cars' 'cars5med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-cars/s3.json')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+ENVS=()
+CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/fill3-page.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/fill3-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium' '9' '20' '3' 'old,now,old,now' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
