@@ -48,6 +48,7 @@ window.look2 = async ({ gpx, demo, km = 1, span = 2.5, quality = 'medium', w = 9
   W.update(0.05, { sync: true });
   log.made = Math.round(performance.now() - t0);
   if (W.packer) {
+    W.packer.patience = 1e9;
     W.packer.compile();
     W.renderer.compile(W.scene, W.camera);
     const t1 = performance.now();
