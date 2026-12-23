@@ -255,7 +255,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         <div class="row gap"><button class="btn sm" id="setIn" title="Le film commence à l’image affichée">Début ici</button><button class="btn sm" id="setOut" title="Le film finit à l’image affichée">Fin ici</button><button class="btn sm" id="vTry" title="Voir ce qui sera dans le film">${icon('play', 13)} Voir</button></div>
       </div>
       <div class="form two">
-        <label style="grid-column:1/-1">Qualité<select class="input" id="vQual" title="La vidéo est toujours redessinée avec tous les détails du paysage, même si vous roulez en qualité basse ou moyenne."><option value="best">Excellente (plus long)</option><option value="quick">Rapide</option></select></label>
+        <label style="grid-column:1/-1">Qualité<select class="input" id="vQual" title="Express : chaque image est dessinée une fois, comme en jeu. Fine et Excellente : tous les détails du paysage, même si vous roulez en qualité basse ou moyenne, mais bien plus long."><option value="express">Express : comme en jeu, le plus rapide</option><option value="quick">Fine : tous les détails, long</option><option value="best">Excellente : très long</option></select></label>
         <label>Résolution<select class="input" id="vRes"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p</option><option value="vertical">Vertical (Stories)</option></select></label>
         <label>Images/s<select class="input" id="vFps"><option value="30">30</option><option value="60">60</option></select></label>
         <label style="grid-column:1/-1">Accéléré<select class="input" id="vSpeed">${[1, 2, 4, 5, 10, 15, 20, 30, 60, 120].map((x) => `<option value="${x}">×${x}${x === 1 ? ' (temps réel)' : ''}</option>`).join('')}</select></label>
@@ -337,7 +337,12 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#vRes').value = vs.resolution;
   $('#vFps').value = String(vs.fps);
   $('#vSpeed').value = String(P ? 1 : vs.speed);
-  $('#vQual').value = vs.look === 'quick' ? 'quick' : 'best';
+  // The quality of the film: what was chosen by hand; else the best one for a few
+  // seconds of film, express for a long one (thousands of pictures to draw).
+  const usualLook = () => {
+    if (!vs.chosen) $('#vQual').value = ((Math.max(0, outT - inT) / +$('#vSpeed').value) * +$('#vFps').value > 1800 ? 'express' : 'best');
+  };
+  $('#vQual').value = vs.chosen || 'best';
 
   const overlayOpts = () => ({ fields: ov.fields, layout: ov.layout, profile: ov.profile, minimap: ov.minimap, title: ov.title, compare: many && ov.compare, scale: ov.scale });
   const dated = `${fmtDate(doc.startedAt)} · CycloSim 3D`; // (once: writing a date is slow)
@@ -420,6 +425,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   }
 
   const info = () => {
+    usualLook();
     const sp = +$('#vSpeed').value, fps = +$('#vFps').value;
     const dur = Math.max(0, outT - inT) / sp;
     const [w, h] = RESOLUTIONS[$('#vRes').value], look = $('#vQual').value;
@@ -427,19 +433,22 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     const took = vs.took && vs.took[look], long = took ? ` Export : environ ${longFor((dur * fps * took.ms * ((w * h) / took.size) ** 0.8) / 1000 + 60)} sur cet ordinateur.` : '';
     const rate = bitrateOf(look, w, h, fps, sp, dur), tight = w * h > 2073600 && rate < bitrateOf(look, w, h, fps, sp) * 0.5;
     // (every picture is drawn again: a whole ride in real time takes hours)
-    const hint = tight ? ' Pour un film aussi long, le Full HD 1080p sera plus net et bien plus rapide.' : dur * fps > 27000 && sp < 10 ? ' Film long : l’export peut durer plusieurs heures. En ×10, il en prend dix fois moins.' : '';
+    const hint = tight ? ' Pour un film aussi long, le Full HD 1080p sera plus net et bien plus rapide.' : look !== 'express' && dur * fps > 3600 ? ' Film long : l’export peut durer des heures dans cette qualité, « Express » est bien plus rapide.' : '';
     $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${written(inT)} → ${written(outT)} ${P ? 'du passage' : 'de la sortie'}. Fichier : jusqu’à ${megabytes((rate * dur) / 8e6)}.${long}${hint}`;
   };
   const saveVideoSettings = () => {
     vs.resolution = $('#vRes').value;
     vs.fps = +$('#vFps').value;
     if (!P) vs.speed = +$('#vSpeed').value; // (a passage has its own: the usual one stays)
-    vs.look = $('#vQual').value;
     state.save();
     info();
     layoutStage();
   };
-  ['#vRes', '#vFps', '#vSpeed', '#vQual'].forEach((s) => ($(s).onchange = saveVideoSettings));
+  ['#vRes', '#vFps', '#vSpeed'].forEach((s) => ($(s).onchange = saveVideoSettings));
+  $('#vQual').onchange = () => {
+    vs.chosen = $('#vQual').value;
+    saveVideoSettings();
+  };
   const setIn = (v) => {
     inT = Math.max(0, Math.min(v, outT - 1));
     $('#vIn').value = written(inT);
@@ -769,7 +778,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     saveVideoSettings();
     setPlaying(false);
     const size = RESOLUTIONS[vs.resolution], safe = (many ? `${title.slice(0, 60)} - ${runs.length} passages comparés` : P ? `${title.slice(0, 50)} - ${inWords(P.sec)} - ${runs[0].when}` : cut ? `${title.slice(0, 45)} - ${name || `${inWords(inT)} à ${inWords(outT)}`}` : title).replace(/[\\/:*?"<>|]/g, '').slice(0, 90);
-    const video = { ...vs, speed: +$('#vSpeed').value };
+    const video = { ...vs, look: $('#vQual').value, speed: +$('#vSpeed').value };
     exporting = true;
     notFirst(); // (a long work in the background: the computer stays usable)
     world.render(); // (its picture stays in the dialog until the first one of the film)
