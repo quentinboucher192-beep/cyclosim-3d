@@ -12,13 +12,18 @@ export const RESOLUTIONS = {
   vertical: [1080, 1920],
 };
 
-// Megabits a second for 1920 x 1080 at 30 pictures a second: what leaves and
-// grass that go by need (measured, see bitrateOf in the notes of the project).
+// Megabits a second for 1920 x 1080 at 30 pictures a second, for a short film.
 // A larger picture needs less for each of its pixels; twice as many pictures a
 // second, less for each of them; a film that goes faster shows more that is new
 // in each of them (up to half as much again, from five times the speed).
-const RATES = { best: 40, quick: 20 };
-export const bitrateOf = (look, w, h, fps, speed = 1) => Math.round((RATES[look] || RATES.best) * 1e6 * ((w * h) / 2073600) ** 0.8 * (fps / 30) ** 0.6 * Math.min(Math.max(speed, 1) ** 0.25, 1.5));
+const RATES = { best: 16, quick: 10 };
+// A file stays a file that can be kept and sent: 1 GB at most, up to one hour of
+// film (as much again for each hour beyond). seconds: how long the film is.
+const MOST = 1e9, HOUR = 3600;
+export const bitrateOf = (look, w, h, fps, speed = 1, seconds = 0) => {
+  const free = (RATES[look] || RATES.best) * 1e6 * ((w * h) / 2073600) ** 0.8 * (fps / 30) ** 0.6 * Math.min(Math.max(speed, 1) ** 0.25, 1.5);
+  return Math.round(Math.min(free, (MOST * 0.94 * 8 * Math.max(1, seconds / HOUR)) / Math.max(seconds, 1)));
+};
 
 // The levels of H.264: how many squares of 16 pixels in a picture, in a second,
 // how many megabits a second (High profile).
@@ -92,14 +97,19 @@ function tables(d) {
 // picture(i, rideTime)   the picture i: its bytes (NV12), or a canvas; null: given
 //                        up. Always the next one, but for an encoder that breaks:
 //                        the first of those it had not given back is asked again
+// soften(k)              (if there is one) the pictures from now on with less of
+//                        their finest details: 0 none less, to 3
 // finish()               after the last one, or when it is given up
 // Returns null when no file was chosen or when it was given up.
-export async function exportVideo({ fileName, width, height, fps, speed, tStart, tEnd, look = 'best', prepare, picture, finish, onProgress, signal }) {
+export async function exportVideo({ fileName, width, height, fps, speed, tStart, tEnd, look = 'best', prepare, picture, soften, finish, onProgress, signal }) {
   if (typeof VideoEncoder === 'undefined') throw new Error('Encodage vidéo indisponible (WebCodecs).');
   const path = await api.video.choose(fileName);
   if (!path) return null;
-  const frames = Math.max(1, Math.floor(((tEnd - tStart) / speed) * fps)), bitrate = bitrateOf(look, width, height, fps, speed);
-  const need = Math.ceil((bitrate * frames) / fps / 8e6), room = await api.video.room(path);
+  const frames = Math.max(1, Math.floor(((tEnd - tStart) / speed) * fps)), bitrate = bitrateOf(look, width, height, fps, speed, frames / fps);
+  // budget: what the file may weigh; gap: pictures from one key picture to the
+  // next (they weigh ten times the others: further apart when bits are short)
+  const budget = (bitrate * frames) / fps / 8, gap = Math.round(fps * Math.min(10, 2 * Math.max(1, bitrateOf(look, width, height, fps, speed) / bitrate)));
+  const need = Math.ceil(budget / 1e6), room = await api.video.room(path);
   if (room.disk !== null && room.disk < need + 200) throw new Error(`il faut environ ${need} Mo pour cette vidéo et il ne reste que ${room.disk} Mo sur ce disque.`);
   let cfg = await pickEncoder(width, height, fps, bitrate);
   const avc = cfg.codec.startsWith('avc'), fileId = await api.video.open(path);
@@ -118,6 +128,33 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
   // encoder: the one at work; from: its first picture; out: how many pictures
   // the file has; broken: what stopped it
   let encoder = null, from = 0, out = 0, broken = null, head = null;
+  // An encoder may not keep to what it is asked for (some of those of graphics
+  // cards write several times as much): what it really writes is weighed after
+  // two seconds of film, then every ten (two when it was too much), and what is left of the budget is
+  // shared again between the pictures that are left.
+  const weighed = { at: 0, bytes: 0, next: fps * 2, over: 0, soft: 0 };
+  const weigh = async (i) => {
+    await encoder.flush().catch((e) => (broken = broken || e));
+    if (broken || out !== i) return;
+    const rate = ((bytes - weighed.bytes) * 8 * fps) / (i - weighed.at), k = rate / cfg.bitrate;
+    const left = Math.min(bitrate * 1.5, (Math.max(budget - bytes, budget * 0.02) * 8 * fps) / (frames - i));
+    const want = Math.round(Math.max(150e3, left / Math.min(Math.max(k, 1), 6)));
+    Object.assign(weighed, { at: i, bytes, next: i + fps * (k > 1.3 ? 2 : 10), over: k > 1.6 ? weighed.over + 1 : 0 });
+    // (none of them goes below some bitrate for a given picture, whatever it is
+    // asked for: fewer fine details then, rather than a file without end)
+    const soft = rate > left * 1.15 && weighed.over > 2 ? Math.min(3, weighed.soft + 1) : rate < left * 0.4 ? Math.max(0, weighed.soft - 1) : weighed.soft;
+    if (soft !== weighed.soft && soften) soften((weighed.soft = soft));
+    if (Math.abs(want / cfg.bitrate - 1) < 0.1) return;
+    let to = { ...cfg, bitrate: want };
+    if (weighed.over > 1 && cfg.hardwareAcceleration !== 'prefer-software') {
+      // (it does not listen: the one of the processor does)
+      const other = { ...cfg, bitrate: Math.round(left), hardwareAcceleration: 'prefer-software' };
+      if (await works(other)) to = other;
+    }
+    encoder.close();
+    cfg = to;
+    start();
+  };
   const start = () => {
     broken = null;
     from = out;
@@ -156,6 +193,10 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
         start();
         i = out;
       }
+      if (i === weighed.next && i < frames) {
+        await weigh(i);
+        if (broken) continue;
+      }
       if (i === frames) {
         await encoder.flush().catch((e) => (broken = broken || e));
         if (bad) throw bad;
@@ -168,7 +209,7 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
       known = src instanceof Uint8Array;
       const f = frameOf(src, width, height, i, fps);
       try {
-        encoder.encode(f, { keyFrame: i === from || i % (fps * 2) === 0 });
+        encoder.encode(f, { keyFrame: (i - from) % gap === 0 });
       } catch (e) {
         broken = broken || e;
       }
@@ -176,7 +217,7 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
       while ((encoder.encodeQueueSize > 3 || writing > 3) && !bad && !broken) await sleep(2);
       // (the first pictures say nothing of the time of the others)
       if (i === 1) t0 = performance.now();
-      if (onProgress) onProgress({ frame: i + 1, frames, each: i > 1 ? (performance.now() - t0) / (i - 1) : null, megabytes: i > fps / 2 && out ? (bytes / out) * frames / 1e6 : null });
+      if (onProgress) onProgress({ frame: i + 1, frames, each: i > 1 ? (performance.now() - t0) / (i - 1) : null, megabytes: weighed.at ? (bytes + ((frames - out) * cfg.bitrate) / fps / 8) / 1e6 : null });
       i++;
     }
     if (done) muxer.finalize();

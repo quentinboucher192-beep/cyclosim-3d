@@ -5,7 +5,10 @@ import { modal } from '../ui/dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { stacks } from '../perf/stacks.js';
-import { watching } from '../perf/watch.js';
+import { watching, noteError } from '../perf/watch.js';
+import { cardString } from '../perf/gpu.js';
+import { isSoftware } from '../perf/machine.js';
+import { letGo, letGoTimes, lightSince, qualityNow, lastGuilty, SAME, LIGHT, NONE } from '../world/losses.js';
 
 // While a 3D screen is open, the application goes before the other programs of
 // the computer (src/main/priority.js), and the recorder looks at the functions
@@ -24,15 +27,59 @@ export function goFirst() {
   };
 }
 
-// (report, stopped: see World.make)
-export async function createWorld(container, path, opts, onBack, report, stopped) {
+// The graphics card has let go of this 3D (see world/losses.js): what to do now,
+// and a line for the report. where: « sortie », « replay »…
+let first = ''; // the card that drew the first 3D
+export function lost(world, where) {
+  const age = world && world.born ? performance.now() - world.born : 0, was = world && world.quality, todo = letGo(age);
+  noteError('3d', `La carte graphique a lâché la 3D : ${where}, ${Math.round(age / 1000)} s après le début, qualité ${was || '?'}, ${letGoTimes()}e fois, ${{ [SAME]: lastGuilty() && lastGuilty().leave ? '3D sans lui' : 'même 3D', [LIGHT]: '3D allégée', [NONE]: '3D arrêtée' }[todo]}`, lastGuilty() ? `en dessinant ${lastGuilty().name}` : 'pendant la sortie');
+  return todo;
+}
+
+// Is it still there? (After several falls the browser gives it up, until the
+// application is opened again.)
+export function cardThere() {
+  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' });
+  if (!gl) return false;
+  const now = cardString(gl), end = gl.getExtension('WEBGL_lose_context');
+  if (end) end.loseContext();
+  return !isSoftware(now) || isSoftware(first);
+}
+
+// The 3D cannot be shown any more: what to do, in a dialog.
+export function cardGone(onBack) {
+  const m = modal({
+    title: 'La 3D est arrêtée',
+    closable: false,
+    content: `<p>La carte graphique a lâché plusieurs fois de suite pendant la 3D.</p>
+      <p>Il n’y a rien à installer : relancez CycloSim. ${lastGuilty() && lastGuilty().leave ? 'Il a repéré ce que votre carte refuse et s’en passera.' : 'Vos sorties sont enregistrées.'}</p>
+      <div class="row end gap">
+        <button class="btn ghost" data-v="back">Retour</button>
+        <button class="btn primary" data-v="again">Relancer CycloSim</button>
+      </div>`,
+  });
+  m.body.querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      m.close();
+      if (b.dataset.v === 'again') api.app.restart();
+      else if (onBack) onBack();
+    };
+  });
+}
+
+// (report, stopped: see World.make; opts.quiet: no dialog if it cannot be made)
+export async function createWorld(container, path, { quiet, ...opts }, onBack, report, stopped) {
   try {
-    const w = await World.make(container, path, { ...opts, temporal: state.settings.graphics.twoSpeed !== false, packed: state.settings.graphics.packed }, report, stopped);
-    w.auto = true; // (the size of the picture follows the graphics card)
+    const G = state.settings.graphics;
+    const w = await World.make(container, path, { ...opts, quality: qualityNow(opts.quality), temporal: G.twoSpeed !== false && !lightSince(), light: !!lightSince(), packed: G.packed }, report, stopped);
+    first = first || (w.renderer ? cardString(w.renderer.getContext()) : '');
+    if (!(stopped && stopped())) w.auto = true; // (the size of the picture follows the graphics card. Stopped half-way: the screen lets it go)
     window.__cycloWorld = w; // inspected by the automated tests
     return w;
   } catch (err) {
     console.error(err);
+    if (quiet) return null;
+    if (letGoTimes()) return cardGone(onBack), null;
     const soft = !!state.settings.graphics.softwareGL;
     const m = modal({
       title: 'La 3D ne peut pas démarrer',
