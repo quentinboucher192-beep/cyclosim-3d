@@ -14,10 +14,10 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { onceSent } from './sent.js';
+import { pack } from './packed.js';
 import { HORIZON } from './sky.js';
-import { photoLevel, roomsTex } from './photomats.js';
+import { photoTex, meanColor, photoLevel, roomsTex } from './photomats.js';
 import { SUN_E, SUN_COLOR, SKY_E } from './light.js';
-import { makeWallMaterial } from './walls.js';
 
 export const STYLES = ['house', 'chalet', 'block', 'shed', 'church', 'shop', 'ablock'];
 // u: metres / U_M, v: metres / V_M; BAY: the width of one window bay (the
@@ -491,10 +491,6 @@ function arrays() {
   const out = [], houses = [];
   for (let si = 0; si < STYLES.length; si++) {
     const n = VARIANTS[si];
-    // (the walls of the others come from walls.js; the houses are still
-    // painted for what the panes mirror)
-    if (si === 0) for (let v = 0; v < n; v++) houses.push(paint(si, v));
-    if (STYLES[si] !== 'shop') continue;
     // the sizes of the windows, in the order the shader looks for them:
     // layout, floor, bay (shops: layout, bay, pane)
     const NB = Math.round(U_M[si] / BAY[si]), NF = Math.max(1, Math.round(V_M[si] / FLOOR[si])), PER = si === 5 ? 4 : NF;
@@ -506,6 +502,7 @@ function arrays() {
     const col = new Uint8Array(W * H * 4 * n), inf = new Uint8Array(WI * WI * 4 * n);
     for (let v = 0; v < n; v++) {
       const s = paint(si, v);
+      if (si === 0) houses.push(s);
       const seen = {};
       for (const w of s.wins) {
         const b = Math.min(NB - 1, Math.floor(w.cx / BAY[si])), f = Math.min(NF - 1, Math.floor(w.y / FLOOR[si]));
@@ -559,9 +556,9 @@ function arrays() {
       tex.anisotropy = 8;
       if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
       tex.needsUpdate = true;
-      return onceSent(tex);
+      return pack(onceSent(tex), 'both');
     };
-    out[si] = { colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF };
+    out.push({ colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF });
   }
   out.row = streetRow(houses);
   return out;
@@ -634,7 +631,7 @@ function streetRow(houses) {
   t.wrapS = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.anisotropy = 4;
-  return t;
+  return pack(t, 'both');
 }
 
 const FACADE_VERT_HEAD = `attribute vec4 aBld;
@@ -1348,12 +1345,7 @@ export function makeFacadeMaterials(withCloudShadow) {
   const arr = arrays();
   const skyH = new THREE.Color(HORIZON);
   const skyZ = new THREE.Color('#6f93c4');
-  // (no photo on the shops)
-  const none = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
-  none.needsUpdate = true;
-  const one = new THREE.Vector3(1, 1, 1);
-  const shop = STYLES.map((name, si) => {
-    if (name !== 'shop') return null;
+  return STYLES.map((name, si) => {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const u = {
       uFacade: { value: arr[si].colour },
@@ -1361,16 +1353,16 @@ export function makeFacadeMaterials(withCloudShadow) {
       uFStyle: { value: new THREE.Vector4(U_M[si], V_M[si], BAY[si], FLOOR[si]) },
       uFOpt: { value: new THREE.Vector4(...OPTS[si]) },
       uFBase: { value: [0, 1, 2, 3].map((v) => new THREE.Color(BASES[si][Math.min(v, BASES[si].length - 1)])) },
-      uPl0: { value: none },
-      uPl1: { value: none },
-      uPl2: { value: none },
-      uPlN0: { value: none },
-      uPlN1: { value: none },
-      uPlN2: { value: none },
-      uPlM: { value: [one, one, one] },
-      uSt: { value: none },
-      uStN: { value: none },
-      uStM: { value: one },
+      uPl0: { value: photoTex('painted_plaster_wall') },
+      uPl1: { value: photoTex('grey_plaster_02') },
+      uPl2: { value: photoTex('plaster_stone_wall_01') },
+      uPlN0: { value: photoTex('painted_plaster_wall', 'nrm') },
+      uPlN1: { value: photoTex('grey_plaster_02', 'nrm') },
+      uPlN2: { value: photoTex('plaster_stone_wall_01', 'nrm') },
+      uPlM: { value: [meanColor('painted_plaster_wall'), meanColor('grey_plaster_02'), meanColor('plaster_stone_wall_01')] },
+      uSt: { value: photoTex('old_stone_wall') },
+      uStN: { value: photoTex('old_stone_wall', 'nrm') },
+      uStM: { value: meanColor('old_stone_wall') },
       uRooms: { value: roomsTex() },
       uRow: { value: arr.row },
       uWin: { value: arr[si].win },
@@ -1390,11 +1382,6 @@ export function makeFacadeMaterials(withCloudShadow) {
     };
     mat.customProgramCacheKey = () => 'facade2-' + name;
     mat.userData.arrays = arr[si];
-    mat.userData.uniforms = u;
     return withCloudShadow(mat, 'w' + si);
   });
-  // every other front: one material (walls.js), its panes lit as those of the
-  // shops, with the same rooms behind them
-  const wall = makeWallMaterial(withCloudShadow, { head: FACADE_FRAG_HEAD, glass: FACADE_GLASS, uniforms: shop[5].userData.uniforms });
-  return shop.map((m) => m || wall);
 }
