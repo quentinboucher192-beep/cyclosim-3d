@@ -1110,7 +1110,7 @@ export class Bike3D extends THREE.Group {
     this.cassette.rotation.x = ((phi * c.ring) / c.cog) % TAU;
     this.jockeys[0].rotation.x = -((phi * c.ring) / c.jockey) % TAU;
     this.jockeys[1].rotation.x = ((phi * c.ring) / c.jockey) % TAU;
-    if (phi !== this._chainAt && this.chain.visible) this._links(phi);
+    if (phi !== this._chainAt) this._links(phi);
   }
 
   // One exposure for everything that turns with the wheels, as long as a
