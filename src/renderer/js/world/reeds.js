@@ -85,7 +85,7 @@ export class Reeds {
       this.group.add(m);
       return m;
     };
-    this.a = lot(tuft(few ? 8 : 14, few ? 0.0095 : 0.007, few ? 1 : 3, 3), few ? 90 : 220);
+    this.a = lot(tuft(few ? 8 : 14, few ? 0.0095 : 0.007, few ? 2 : 3, 3), few ? 70 : 220);
     this.b = lot(tuft(few ? 4 : 6, few ? 0.028 : 0.02, 0, 8), few ? 500 : 700);
     scene.add(this.group);
   }
@@ -98,7 +98,7 @@ export class Reeds {
       if (!S.isShore(k)) continue;
       const [ax, az, bx, bz, n] = S.sides.slice(k * 5, k * 5 + 5), w = S.list[n], lake = w.kind === 'l';
       if (!lake && riverWidth(w) < 26) continue;
-      const l = Math.hypot(bx - ax, bz - az), rnd = mulberry32(k * 7919 + 11), tx = (bx - ax) / l, tz = (bz - az) / l, m = Math.ceil(l / 0.42);
+      const l = Math.hypot(bx - ax, bz - az), rnd = mulberry32(k * 7919 + 11), tx = (bx - ax) / l, tz = (bz - az) / l, m = Math.ceil(l / 0.25);
       for (let i = 0; i < m; i++) {
         const s = rnd() * l, u = rnd(), r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd(), off = -0.5 + 3.4 * u;
         // (outwards is on the land)
@@ -186,8 +186,9 @@ export class Reeds {
 
   update(t, x, z, sync) {
     if (!this.busy && (!this.seen || Math.abs(x - this.seen[0]) + Math.abs(z - this.seen[1]) > 9)) {
+      const first = !this.seen;
       this.seen = [x, z];
-      if (sync || !this.slices) atOnce(this._look(x, z));
+      if (sync || first || !this.slices) atOnce(this._look(x, z));
       else {
         this.busy = true;
         const end = () => (this.busy = false);
