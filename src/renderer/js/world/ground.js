@@ -44,7 +44,7 @@ const LAYERS = {
   // (these only where a route has some, see needed())
   FIELD: { low: 0.6, file: 'farm_soil', size: 2, mean: [0.0974, 0.0507, 0.0214], gain: 1.75, ref: 0.1, like: [0.75, 0.95], bump: 1.4, or: 'SOIL' },
   STRAW: { low: 0.4, file: 'stubble', size: 1.5625, mean: [0.1976, 0.1529, 0.0907], gain: 1.5, ref: 0.24, like: [0.6, 0.35], bump: 1.2, or: 'DRY' },
-  SAND: { low: 0.36, file: 'sand_grain', size: 1.5625, mean: [0.3535, 0.2971, 0.2127], gain: 1.15, ref: 0.26, like: [0.35, 0.1], bump: 0.8, or: 'GRAVEL' },
+  SAND: { low: 0.36, file: 'sand_grain', size: 1.5625, mean: [0.3876, 0.326, 0.2323], gain: 1.05, ref: 0.26, like: [0.35, 0.1], bump: 0.8, or: 'GRAVEL' },
   SNOW: { low: 0.95, file: 'snow_crust', size: 3.125, mean: [0.7517, 0.7591, 0.7741], gain: 1.055, ref: 0.6, like: [0, 0], bump: 0.7, or: 'GRAVEL' },
 };
 // The snow, one and the same on the ground and on the rock (cliffs.js): clean;
@@ -1040,7 +1040,8 @@ export const GROUND_GLSL = `
   {
     // (sand thins out into the grass: tongues, drifts, single tufts)
     float own1 = smoothstep(0.3, 0.6, -vBed.y / max(vBed.x, 0.02)), line1 = vBed.x - 0.765 + smoothstep(0.72, 0.78, vBed.x) * (0.14 * (n0.g - 0.5) + 0.3 * (n1.b - 0.5));
-    float stone = smoothstep(0.0, 0.5, vBed.x + own1 * smoothstep(0.0, 0.1, vBed.x) * (1.0 - smoothstep(0.4, 0.7, vBed.x)) * (1.1 * (n1.g - 0.5) + 0.6 * (n0.b - 0.5) + 0.3 * (n0.g - 0.5))), raw2 = clamp(vBed.y + (n0.r - 0.5) * 1.6 * vBed.y * (1.0 - vBed.y), 0.0, step(0.0, vBed.y));
+    float stone = smoothstep(0.0, 0.5, vBed.x + own1 * smoothstep(0.0, 0.1, vBed.x) * (1.0 - smoothstep(0.4, 0.7, vBed.x)) * (1.1 * (n1.g - 0.5) + 0.6 * (n0.b - 0.5) + 0.3 * (n0.g - 0.5))
+      - 0.8 * own1 * (1.0 - smoothstep(0.35, 0.43, n1.g * 0.65 + n0.b * 0.35)) * (1.0 - smoothstep(0.73, 0.8, vBed.x))), raw2 = clamp(vBed.y + (n0.r - 0.5) * 1.6 * vBed.y * (1.0 - vBed.y), 0.0, step(0.0, vBed.y));
     wet = smoothstep(0.76, 0.95, vBed.x);
     stone = clamp(stone + (n0.g - 0.5) * 2.0 * stone * (1.0 - stone), 0.0, 1.0);
     float k = (1.0 - stone) * (1.0 - raw2), cliff = 1.0 - smoothstep(0.5, 0.78, nat.y);
@@ -1056,7 +1057,7 @@ export const GROUND_GLSL = `
     // (as far as the water comes: damp, and little bits left along that line)
     damp = beach * smoothstep(-0.03, 0.03, line1) * (1.0 - wet);
     bits = beach * (1.0 - smoothstep(0.015, 0.06, abs(line1 - 0.03))) * mix(0.35, smoothstep(0.55, 0.66, n0.a * 0.5 + n0.r * 0.5), 1.0 - smoothstep(12.0, 40.0, vViewDist));
-    tufts = beach * (1.0 - smoothstep(0.12, 0.7, vBed.x)) * smoothstep(0.5, 0.62, n0.b * 0.6 + n1.r * 0.4);
+    tufts = beach * (1.0 - 0.8 * smoothstep(0.12, 0.7, vBed.x)) * (1.0 - damp) * smoothstep(0.54, 0.64, n0.b * 0.6 + n1.r * 0.4);
     grow = max(grow, tufts);
     shore1 = beach;
   }
@@ -1335,8 +1336,8 @@ export const GROUND_GLSL = `
       vec2 h1 = 1.0 - 2.0 * abs(fract(vec2(at1, at1 + 0.014 * dot(g1, normalize(GD_SUN.xz))) / 0.115) - 0.5);
       h1 *= sqrt(h1);
       patch1 *= 0.35 + 0.65 * shore1;
-      gdSun *= 1.0 + 1.5 * patch1 * clamp(h1.x - h1.y, -0.4, 0.4);
-      gc *= 1.0 + 0.2 * patch1 * (h1.x - 0.4);
+      gdSun *= 1.0 + 0.9 * patch1 * clamp(h1.x - h1.y, -0.4, 0.4);
+      gc *= 1.0 + 0.15 * patch1 * (h1.x - 0.4);
     }
   }
   gc *= mix(vec3(1.0), ${SNOW_DIRT}, min(dust, 1.0)) * mix(vec3(1.0), vec3(0.76, 0.71, 0.55), melt);
