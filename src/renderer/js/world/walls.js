@@ -9,6 +9,7 @@
 // (houselook.js chooses them).
 import * as THREE from 'three';
 import { onceSent } from './sent.js';
+import { pack } from './packed.js';
 import { photoLevel, cache } from './photomats.js';
 import { SUN_COLOR, shadeLeft } from './light.js';
 import { LAYERS, PIECES, SHEETS } from './wallkit.js';
@@ -121,7 +122,7 @@ async function fill(t, files, size) {
   t.dispose(); // (another size: the texture is created again)
   t.image = { data: out, width: size, height: size, depth: n };
   t.needsUpdate = true;
-  onceSent(t);
+  pack(onceSent(t), 'both');
 }
 const wallPictures = () => pictures('walls ' + photoLevel().walls, NAMES, photoLevel().walls, true);
 const piecePictures = () => pictures('pieces', 'abcdefgh'.slice(0, SHEETS).split('').map((s) => 'pieces-' + s), 1024, false);
@@ -137,7 +138,7 @@ export function rowTex() {
   t.anisotropy = 4;
   kept.set('row', t);
   cache.set('row', t);
-  return t;
+  return pack(t);
 }
 
 const V4 = (a) => new THREE.Vector4(...a), V3 = (a) => new THREE.Vector3(...a);
