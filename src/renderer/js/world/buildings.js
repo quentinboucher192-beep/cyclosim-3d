@@ -382,7 +382,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     } else flatRoof(roof, pts, eave, rl, look, brnd);
     // ---- ground taken (trees stay away)
     markMask(mask, S, b.pts, x0, z0);
-    rows.add(field.roadQuery(b.cx, b.cz));
+    rows.add(field.roadQuery ? field.roadQuery(b.cx, b.cz) : null);
   }
   const group = new THREE.Group();
   for (const [b, mat] of [[wall, mats.walls[0]], [shop, mats.walls[1]], [roof, mats.roof]]) {
@@ -394,6 +394,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
   }
   for (const mesh of yield* fronts.meshes(mats.fronts, shadows)) group.add(mesh);
     yield* rows.sort(group);
+  fronts.grow(group, mats.fronts);
   return { group, mask };
 }
 
