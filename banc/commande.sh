@@ -1,5 +1,5 @@
 ID='11'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-snow'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-snow' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '6' '7.6' '0.2' 'medium' 'ground-snx1')
+ENVS=('LOG=1' 'QUALITY=high')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-snow' 'ground-s14h' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/SNW.json' '1280' '720')
