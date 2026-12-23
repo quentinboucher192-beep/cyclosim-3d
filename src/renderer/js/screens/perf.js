@@ -13,7 +13,7 @@ import { CAUSES, CHARGER, TAB, VERDICTS, advice, causeName, causesByLoss, fmtLon
 import { busyText, together } from '../perf/programs.js';
 import { describe, isSoftware, warnings, QUALITES } from '../perf/machine.js';
 import { PaceChart } from '../perf/chart.js';
-import { buildReport, contents, contentsText, places, summaryLines, stretches, kindName } from '../perf/report.js';
+import { buildReport, contents, contentsText, places, summaryLines, stretches, kindName, kindWords } from '../perf/report.js';
 import { secretWords } from '../perf/clean.js';
 import { cardString } from '../perf/gpu.js';
 import { screenDays, clearScreens } from '../perf/pagewatch.js';
@@ -202,20 +202,20 @@ function drawGrid(root) {
 }
 
 function drawReport(root) {
-  const el = $('#pfReport', root), one = metas.find((m) => m.id === picked), open = !!$('details[open]', el), replay = !!one && one.genre === 'replay';
+  const el = $('#pfReport', root), one = metas.find((m) => m.id === picked), open = !!$('details[open]', el), [this1, , , chosen] = kindWords(one);
   if (!one) only = false;
   const inside = contents(only ? [one] : metas, { ecrans: days, journal, seule: only }), none = !metas.length && !inside.onglets && !inside.autres_ecrans;
   put(el, `
     <h3>${icon('upload')} Rapport à envoyer</h3>
     <p>${none ? 'Rien n’est mesuré pour l’instant : le fichier ne contiendrait que la description de votre ordinateur et les erreurs de l’application.' : 'Quelque chose ralentit ? Joignez ce fichier à votre message : il montre au développeur ce qu’il doit corriger.'}</p>
-    <button class="btn big${none ? '' : ' primary'}" id="pfSave">${icon('download')} ${only ? (replay ? 'Enregistrer ce replay seulement' : 'Enregistrer cette sortie seulement') : 'Enregistrer le rapport complet'}</button>
+    <button class="btn big${none ? '' : ' primary'}" id="pfSave">${icon('download')} ${only ? `Enregistrer ${this1} seulement` : 'Enregistrer le rapport complet'}</button>
     <p class="perf-inside" id="pfInside">${esc(contentsText(inside))}</p>
-    ${one ? `<div class="seg" id="pfRange" role="group" aria-label="Contenu du rapport"><button data-v="toutes" class="${only ? '' : 'on'}" aria-pressed="${!only}" title="Toutes les sorties, tous les replays et tous les onglets">Tout</button><button data-v="une" class="${only ? 'on' : ''}" aria-pressed="${only}" title="Rien d’autre : ni les autres sorties, ni les onglets">Seulement ${replay ? 'le replay choisi' : 'la sortie choisie'}</button></div>` : ''}
+    ${one ? `<div class="seg" id="pfRange" role="group" aria-label="Contenu du rapport"><button data-v="toutes" class="${only ? '' : 'on'}" aria-pressed="${!only}" title="Toutes les sorties, tous les replays et tous les onglets">Tout</button><button data-v="une" class="${only ? 'on' : ''}" aria-pressed="${only}" title="Rien d’autre : ni les autres sorties, ni les onglets">Seulement ${chosen}</button></div>` : ''}
     <button class="btn" id="pfCopy">${icon('copy')} Copier le résumé</button>
     <p class="muted small">Aucune donnée personnelle. L’application n’envoie jamais rien d’elle-même : c’est à vous de transmettre le fichier.</p>
     <details class="perf-more"${open ? ' open' : ''}><summary>Ce que contient le fichier</summary>
       <p><b>Il contient :</b> la description de votre ordinateur (carte graphique, processeur, mémoire, écran, version de Windows), les réglages de la 3D, les programmes qui occupaient le processeur, les erreurs de l’application.</p>
-      <p><b>${only ? (replay ? 'Pour le replay choisi' : 'Pour la sortie choisie') : 'Pour chaque sortie et chaque replay'} :</b> la date, la durée, la distance, la fluidité seconde par seconde, chaque ralentissement avec sa cause et les fonctions du logiciel qui étaient en cours, ce que l’application a allégé d’elle-même.</p>
+      <p><b>${only ? `Pour ${chosen}` : 'Pour chaque sortie et chaque replay'} :</b> la date, la durée, la distance, la fluidité seconde par seconde, chaque ralentissement avec sa cause et les fonctions du logiciel qui étaient en cours, ce que l’application a allégé d’elle-même.</p>
       ${only ? '' : '<p><b>Pour chaque onglet et chaque fenêtre du logiciel :</b> les temps d’ouverture, de réponse aux clics et de défilement, la mémoire, les fonctions qui ont pris le temps, et les blocages avec les fonctions en cours.</p>'}
       <p><b>Il ne contient jamais :</b> votre nom, le nom de vos parcours et de vos sorties, les lieux, vos appareils, votre poids, votre puissance, votre fréquence cardiaque, les dossiers de votre ordinateur.</p>
     </details>`);
@@ -247,7 +247,7 @@ function drawList(root) {
     <div class="perf-rows">${shown.map((m) => {
       const b = m.bilan;
       return `<button class="perf-row${m.id === picked ? ' on' : ''}" data-id="${esc(m.id)}" aria-pressed="${m.id === picked}">
-        <span class="perf-kind">${icon(m.genre === 'replay' ? 'film' : 'bike')}</span>
+        <span class="perf-kind">${icon({ replay: 'film', apercu: 'eye' }[m.genre] || 'bike')}</span>
         <b>${kindName(m)} du ${near(m.debut)} à ${hour(m.debut)}</b>${badge(m)}
         <span class="muted small perf-dots">${dots([fmtLong(b.actif), `${fmtNum(b.moyenne)} images/s`, many(b.ralentissements, 'ralentissement')])}</span>
       </button>`;
@@ -398,14 +398,14 @@ function drawDetail(root) {
     <section class="card pad perf-main ${v.cls}">
       <div class="perf-hero">
         ${dial(m)}
-        <div><p class="muted perf-dots">${dots([`${kindName(m)} du ${day(m.debut)} à ${hour(m.debut)}`, fmtLong(b.actif), b.distance >= 100 ? kms(b.distance) : '', m.interrompue ? (m.genre === 'replay' ? 'interrompu' : 'interrompue') : ''])}</p><h2>${v.nom}</h2><p class="perf-verdict">${esc(verdictText(m))}</p></div>
+        <div><p class="muted perf-dots">${dots([`${kindName(m)} du ${day(m.debut)} à ${hour(m.debut)}`, fmtLong(b.actif), b.distance >= 100 ? kms(b.distance) : '', m.interrompue ? (m.genre !== 'sortie' ? 'interrompu' : 'interrompue') : ''])}</p><h2>${v.nom}</h2><p class="perf-verdict">${esc(verdictText(m))}</p></div>
         <button class="icon-btn" id="pfDel" title="Supprimer ces mesures" aria-label="Supprimer ces mesures">${icon('trash')}</button>
       </div>
       <div id="pfAdvice"></div>
       ${busyText(m.occupation) ? `<div class="notice">${icon('chart')}<div><p>${esc(busyText(m.occupation))}. Fermez ceux dont vous n’avez pas besoin avant de rouler.</p></div></div>` : ''}
       ${m.interrompue ? '<p class="muted small perf-cut">L’application s’est arrêtée avant la fin : les dernières secondes manquent.</p>' : ''}
       <div class="stat-tiles perf-tiles">${tiles.map(([l, x, ...more]) => `<div class="stat"><label>${l}</label><b>${esc(x)}</b>${more.filter(Boolean).map((t) => `<span class="muted small">${esc(t)}</span>`).join('')}</div>`).join('')}</div>
-      <div class="row between gap perf-over"><div><h3>Au fil ${m.genre === 'replay' ? 'du replay' : 'de la sortie'}</h3><p class="muted small">Passez la souris sur la courbe pour voir le détail de chaque instant.</p></div>
+      <div class="row between gap perf-over"><div><h3>Au fil ${kindWords(m)[2]}</h3><p class="muted small">Passez la souris sur la courbe pour voir le détail de chaque instant.</p></div>
         <div class="seg" id="pfAxis"><button data-v="temps" class="${axis === 'temps' ? 'on' : ''}">Temps</button><button data-v="distance" class="${axis === 'distance' ? 'on' : ''}">Distance</button></div></div>
       <div id="pfChart"></div>
       <details class="perf-more perf-km"><summary>Les chiffres, kilomètre par kilomètre</summary><div class="perf-scroll" id="pfKm"></div></details>
@@ -424,7 +424,7 @@ function drawDetail(root) {
     if (e.target.open) put($('#pfKm', el), kmHtml(doc));
   };
   $('#pfDel', el).onclick = async () => {
-    if (!(await confirmDialog(`Supprimer les mesures de fluidité de ${m.genre === 'replay' ? 'ce replay' : 'cette sortie'}\u00a0? La sortie elle-même n’est pas touchée.`, { ok: 'Supprimer', danger: true }))) return;
+    if (!(await confirmDialog(`Supprimer les mesures de fluidité de ${kindWords(m)[0]}\u00a0? La sortie elle-même n’est pas touchée.`, { ok: 'Supprimer', danger: true }))) return;
     await api.perf.remove(m.id);
     app.navigate('perf');
   };
@@ -483,7 +483,7 @@ function functionsHtml(f) {
 }
 
 function drawWorst(el) {
-  const box = $('#pfWorst', el), ride = doc.meta.genre !== 'replay';
+  const box = $('#pfWorst', el), ride = doc.meta.genre === 'sortie';
   const all = doc.ralentis.slice().sort((a, b) => b.perdu - a.perdu), list = allWorst ? all : all.slice(0, WORST);
   put(box, `
     <h3>Les plus longs ralentissements</h3>
@@ -538,7 +538,7 @@ async function saveReport(button) {
     // (without it, the report only lacks these pieces of code)
     opts.code = await api.perf.code(places(docs, opts.seule ? { erreurs: journal.erreurs } : journal, opts.version, opts.seule ? [] : days)).catch(() => null);
     const r = buildReport(docs, opts), inside = contentsText(contents(docs.map((d) => d.meta), opts));
-    const p = await api.files.save({ title: opts.seule ? (list[0].genre === 'replay' ? 'Enregistrer ce replay' : 'Enregistrer cette sortie') : 'Enregistrer le rapport complet', defaultName: r.name, filters: [{ name: 'Rapport CycloSim 3D', extensions: ['json'] }] }, r.text);
+    const p = await api.files.save({ title: opts.seule ? `Enregistrer ${kindWords(list[0])[0]}` : 'Enregistrer le rapport complet', defaultName: r.name, filters: [{ name: 'Rapport CycloSim 3D', extensions: ['json'] }] }, r.text);
     if (p) toast(`Rapport enregistré (${inside}) : joignez ce fichier à votre message`, 'ok', 8000);
   } catch (e) {
     toast('Le rapport n’a pas pu être enregistré : ' + (e.message || e), 'error');
@@ -551,7 +551,7 @@ async function copySummary() {
   try {
     const { list, opts } = await collect();
     await navigator.clipboard.writeText(summaryLines(list, opts).join('\n'));
-    toast(opts.seule ? `Résumé copié (${list[0].genre === 'replay' ? 'le replay choisi' : 'la sortie choisie'} seulement) : collez-le dans votre message` : 'Résumé complet copié : collez-le dans votre message', 'ok');
+    toast(opts.seule ? `Résumé copié (${kindWords(list[0])[3]} seulement) : collez-le dans votre message` : 'Résumé complet copié : collez-le dans votre message', 'ok');
   } catch (e) {
     toast('Le résumé n’a pas pu être copié : ' + (e.message || e), 'error');
   }
