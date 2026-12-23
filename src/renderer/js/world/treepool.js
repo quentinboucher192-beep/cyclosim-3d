@@ -258,6 +258,9 @@ export class TreePool {
   }
 }
 
+// Room for `cap` trees as the sun sees them (the still shadows: landshade.js).
+export const sunTrees = (set, cap) => crowd(set.geos[0].index, set.outline.count, set.depth, null, 0, cap);
+
 // One tree, for the warm-up: the materials of the pool with their programs.
 export function poolSample(set) {
   const m = crowd(set.geos[0].index, set.outline.count, set.material, set.depth, 0, 1), b = m.geometry.attributes.aTree.data;

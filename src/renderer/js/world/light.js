@@ -130,8 +130,12 @@ function skyHarmonics() {
   }
   const up = sh.getIrradianceAt(d.set(0, 1, 0), new THREE.Vector3());
   sh.scale(SKY_E / (0.2126 * up.x + 0.7152 * up.y + 0.0722 * up.z));
+  for (const v of sh.coefficients) v.multiply(BALANCE);
   return sh.coefficients;
 }
+// (the shade on photographs of roads in the sun is half as blue as the sky is:
+// the camera takes the rest back, as the eye does)
+const BALANCE = new THREE.Vector3(1.06, 1, 0.86);
 
 // What is left, in the shade, of the light on flat ground (each colour): the
 // sky alone. sun: its strength now (a cloud may be passing).
