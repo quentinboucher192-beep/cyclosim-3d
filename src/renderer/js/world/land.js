@@ -229,9 +229,11 @@ export const LAND_GLSL = `
         // furrows: clods turned over in lines, broken down here, sharp there
         wField = ldIn;
         // (at the end of the field they are trodden down)
-        float k = exp(-4.0 * fb * fb / 0.2) * (0.3 + 0.9 * smoothstep(0.3, 0.7, n0.b)) * smoothstep(0.8, 3.4, edge);
-        slope = sin(6.2831853 * b / 0.45 + 1.4 * (n0.r - 0.5)) * 0.5 * k;
-        ldTone = vec3((1.0 + 0.24 * pass1 * band) * (0.96 + 0.13 * k * ldRow(b + 0.07 * (n0.r - 0.5), 0.45, fb)));
+        float ends = smoothstep(0.8, 3.4, edge), k = exp(-4.0 * fb * fb / 0.2) * (0.4 + 0.8 * smoothstep(0.3, 0.7, n0.b)) * ends;
+        // (one in four is deeper: these are still seen far across the field)
+        float b4 = b + 0.3 * (n1.g - 0.5) + 0.16 * (n0.r - 0.5), k4 = exp(-4.0 * fb * fb / 3.24) * (0.45 + 0.55 * smoothstep(0.35, 0.65, n1.b)) * ends;
+        slope = sin(6.2831853 * b / 0.45 + 1.4 * (n0.r - 0.5)) * 0.6 * k + sin(6.2831853 * b4 / 1.8) * 0.22 * k4;
+        ldTone = vec3((1.0 + 0.24 * pass1 * band) * (0.96 + 0.19 * k * ldRow(b + 0.07 * (n0.r - 0.5), 0.45, fb) + 0.17 * k4 * cos(6.2831853 * b4 / 1.8)));
       } else if (crop == ${cropOf('stubble')}) {
         wStraw = ldIn;
         float r15 = ldRow(b, 0.16, fb);

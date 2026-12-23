@@ -794,7 +794,7 @@ export const GROUND_GLSL = `
   float green = smoothstep(0.88, 1.06, gr) * (1.0 - grey);
   float earth = (1.0 - smoothstep(0.66, 0.84, gr)) * (1.0 - grey);
   float straw = max(1.0 - grey - green - earth, 0.0);
-  float litter = (1.0 - smoothstep(0.018, 0.055, gdL)) * 0.85, foot = 0.0, lies = 0.0, home = 0.0, slab = 0.0, shade = 0.0, rim = 0.0, e = 99.0;
+  float litter = (1.0 - smoothstep(0.018, 0.055, gdL)) * 0.85, foot = 0.0, lies = 0.0, home = 0.0, slab = 0.0, shade = 0.0, rim = 0.0, woods = 0.0, e = 99.0;
   float fell = 0.0;
   #ifdef COVER
   {
