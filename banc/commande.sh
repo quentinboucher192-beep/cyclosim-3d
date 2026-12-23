@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t8'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-rock'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t8' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '3' '7' '0.2' 'low' 'wpage-gresivaudan-low-t8' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+ENVS=('QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-rock' 'rock-u10' '/tmp/claude-0/s/259764356174/scratchpad/night/w-rock/u10.json' '1280' '720')

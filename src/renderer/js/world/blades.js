@@ -388,7 +388,8 @@ const TUFT = `${ROOT}
       soil = textureLod(uGmMap, gu, field ? 0.0 : uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w), f = aMore.w;
       objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
+      // (at the brink of a rock it stands on what is level behind it)
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0 = vec3(root.x, y - 0.012 - 0.004 * uBlade.y, root.y);
       float last = 1.0 - smoothstep(uRing.z * 0.8, uRing.z, d);
       if (field) high = TS[kind].y * mag * last;
@@ -545,8 +546,6 @@ export class Meadow {
     this._m = new THREE.Matrix4();
     this._s = new THREE.Sphere();
     this._near = new Float32Array(512);
-    this._order = new Uint16Array(512);
-    this._spot = new Float32Array(512 * 3);
     const shapes = [];
     for (const [k, r] of this.rings.entries()) {
       yield;
@@ -663,44 +662,31 @@ export class Meadow {
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._f.setFromProjectionMatrix(this._m, camera.coordinateSystem, camera.reversedDepth);
     this.up.value.x = e[13];
-    const near = this._near, order = this._order, spot = this._spot, ox = Math.floor(x / 48) * 48, oz = Math.floor(z / 48) * 48, oy = Math.floor(ground);
+    const near = this._near, ox = Math.floor(x / 48) * 48, oz = Math.floor(z / 48) * 48, oy = Math.floor(ground);
     for (const r of this.list) {
       const { mesh, size, far, from, map } = r, at = mesh.geometry.attributes.aPatch, u = mesh.material.userData.uniforms, S = this._s;
       let n = 0;
-      const { tag, high } = (r.known ??= { tag: new Int32Array(2048).fill(0x7fffffff), high: new Float64Array(1024) }), over = far * far, under = (from * 0.88) ** 2;
       const reach = Math.sqrt(Math.max(0, far * far)), a0 = Math.floor((x - reach) / size), a1 = Math.floor((x + reach) / size), b0 = Math.floor((z - reach) / size), b1 = Math.floor((z + reach) / size);
       for (let b = b0; b <= b1; b++) {
         for (let a = a0; a <= a1; a++) {
           const X = a * size, Z = b * size;
           // (the nearest and the farthest point of the patch)
           const nx = Math.max(0, X - x, x - X - size), nz = Math.max(0, Z - z, z - Z - size), gx = Math.max(Math.abs(X - x), Math.abs(X + size - x)), gz = Math.max(Math.abs(Z - z), Math.abs(Z + size - z));
-          const dd = nx * nx + nz * nz;
-          if (dd > over || gx * gx + gz * gz < under) continue;
-          // (the height there: asked once for each patch around)
-          const q = ((b & 31) << 5) | (a & 31);
-          if (tag[q * 2] !== a || tag[q * 2 + 1] !== b) {
-            tag[q * 2] = a;
-            tag[q * 2 + 1] = b;
-            high[q] = this.heightAt(X + size / 2, Z + size / 2);
-          }
-          S.center.set(X + size / 2, high[q], Z + size / 2);
+          if (nx * nx + nz * nz > far * far || Math.hypot(gx, gz) < from * 0.88) continue;
+          S.center.set(X + size / 2, this.heightAt(X + size / 2, Z + size / 2), Z + size / 2);
           S.radius = size * 0.71 + 0.8;
           if (!this._f.intersectsSphere(S) || n >= 512) continue;
           // (the nearest first: they hide the others)
-          let k = n;
+          const dd = nx * nx + nz * nz, A = at.array;
+          let k = n++;
           for (; k > 0 && near[k - 1] > dd; k--) {
             near[k] = near[k - 1];
-            order[k] = order[k - 1];
+            A.copyWithin(k * 3, k * 3 - 3, k * 3);
           }
           near[k] = dd;
-          order[k] = n;
-          spot[n * 3] = X - ox;
-          spot[n * 3 + 1] = Z - oz;
-          spot[n * 3 + 2] = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 5 & 7;
-          n++;
+          at.setXYZ(k, X - ox, Z - oz, (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 5 & 7);
         }
       }
-      for (let k = 0, A = at.array; k < n; k++) for (let c = 0, o = order[k] * 3; c < 3; c++) A[k * 3 + c] = spot[o + c];
       at.clearUpdateRanges();
       at.addUpdateRange(0, n * 3);
       at.needsUpdate = true;

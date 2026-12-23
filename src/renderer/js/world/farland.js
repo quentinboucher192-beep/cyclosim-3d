@@ -186,7 +186,7 @@ function* lightOn(G, Out) {
   // how much higher the land around is
   const R = Math.max(2, Math.round(280 / s)), blur = new Float32Array(W * W), tmp = new Float32Array(W * W), D = 2 * R + 1, last = W - 1;
   for (let b = 0; b < W; b++) {
-    if (b % 24 === 0) yield; // (small steps: a few km after the last time this code is cold)
+    if (b % 90 === 0) yield;
     const o = b * W;
     let sum = 0;
     for (let a = -R; a <= R; a++) sum += H[o + Math.max(0, Math.min(last, a))];
@@ -199,7 +199,7 @@ function* lightOn(G, Out) {
   for (let a = 0; a < W; a++) col[a] = tmp[a] * (R + 1);
   for (let b = 1; b <= R; b++) for (let a = 0; a < W; a++) col[a] += tmp[Math.min(last, b) * W + a];
   for (let b = 0; b < W; b++) {
-    if (b % 24 === 0) yield;
+    if (b % 90 === 0) yield;
     const add = Math.min(last, b + R + 1) * W, sub = Math.max(0, b - R) * W;
     for (let a = 0; a < W; a++) {
       blur[b * W + a] = col[a] / D;
@@ -215,7 +215,7 @@ function* lightOn(G, Out) {
     return lerp(lerp(Out.S[o], Out.S[o + 1], fx - i), lerp(Out.S[o + Out.W], Out.S[o + Out.W + 1], fx - i), fz - j);
   };
   for (let a = 0; a < W; a++) {
-    if (a % 10 === 0) yield;
+    if (a % 40 === 0) yield;
     for (let b = 0; b < W; b++) {
       const o = b * W + a, q = b + dz;
       if (a === 0 || q > last) {
@@ -228,7 +228,7 @@ function* lightOn(G, Out) {
   }
   const sky = [0, 0, 0], { x: LX, y: LY, z: LZ } = SUN_DIR;
   for (let b = 0; b < W; b++) {
-    if (b % 2 === 0) yield;
+    if (b % 8 === 0) yield;
     const up = Math.max(0, b - 1), dn = Math.min(last, b + 1);
     for (let a = 0; a < W; a++) {
       const o = b * W + a, l = Math.max(0, a - 1), r = Math.min(last, a + 1);
@@ -585,7 +585,8 @@ function guessRow(X, z, C, cx, cz, field, ny, H, sun, wd, fm, r, g, b, k, gr, L,
       w = Math.max(w, hedge * 0.85 * clamp01(f * 3));
     }
     // rock: where it is steep; screes under it, up there
-    q = clamp01((0.785 + 0.05 * alp - y + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.1) * 8);
+    // (a wood holds on to steeper ground)
+    q = clamp01((0.785 + 0.05 * alp - 0.12 * w - y + (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.14) * 8);
     if (q > 0) w *= 1 - q;
     const scree = clamp01((0.9 - y + (n1 - 0.5) * 0.2) * 7) * alp * (1 - q);
     if (scree > 0) {
@@ -1020,10 +1021,10 @@ export class FarTerrain {
     this.mesh = null;
   }
 
-  // now: at once, not a little in each picture; far: so many times further than usual
-  update(x, z, now = false, far = 1) {
+  // now: at once, not a little in each picture
+  update(x, z, now = false) {
     const at = this._asked, { recenter, step } = this.kind;
-    if (at && Math.hypot(at[0] - x, at[1] - z) < recenter * far) return;
+    if (at && Math.hypot(at[0] - x, at[1] - z) < recenter) return;
     const cx = Math.round(x / step) * step, cz = Math.round(z / step) * step, gen = ++this._gen;
     this._asked = [cx, cz];
     this.ready = false;
