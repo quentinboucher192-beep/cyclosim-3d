@@ -32,12 +32,12 @@ const LAYERS = {
   NEEDLES: { file: 'needles', size: 1.5625, mean: [0.0996, 0.0603, 0.0321], gain: 0.95, ref: 0.05, like: [0.15, 0.25], bump: 1 },
   MOSS: { grass: 0.15, file: 'moss', size: 2.5, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
   SOIL: { file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
-  GRAVEL: { file: 'rocky_trail', size: 2, mean: [0.307, 0.2316, 0.158], gain: 0.72, ref: 0.24, like: [0.4, 0.3], bump: 1 },
+  GRAVEL: { file: 'rock_ground_02', size: 1.5625, mean: [0.1946, 0.18, 0.1517], gain: 1.2, ref: 0.24, like: [0.4, 0.2], bump: 1 },
   SCREE: { file: 'gray_rocks', size: 2.5, mean: [0.219, 0.1982, 0.1664], gain: 1, ref: 0.26, like: [0.5, 0.2], bump: 1.6 },
   ROCK: { file: 'marble_rock_01', size: 2.5, mean: [0.3332, 0.2944, 0.2524], gain: 0.62, ref: 0.22, like: [0.45, 0.15], bump: 1.6 },
   CLIFF: { file: 'marble_cliff_06', size: 10, mean: [0.2786, 0.2328, 0.1951], gain: 0.78, ref: 0.22, like: [0.45, 0.15], bump: 1.4 },
   PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2238, 0.1965, 0.1661], gain: 0.9, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
-  ASPHALT: { file: 'asphalt_04', size: 3.125, mean: [0.2396, 0.2223, 0.2112], gain: 0.44, ref: 0.15, like: [0.35, 0.2], bump: 0.7 }, // (no cracks: they would be drawn again and again)
+  ASPHALT: { file: 'asphalt_04', size: 3.125, mean: [0.2396, 0.2223, 0.2112], gain: 0.5, ref: 0.15, like: [0.5, 0.75], bump: 0.7 }, // (no cracks: they would be drawn again and again)
   // (these only where a route has some, see needed())
   FIELD: { file: 'farm_soil', size: 2, mean: [0.0974, 0.0507, 0.0214], gain: 1.75, ref: 0.1, like: [0.75, 0.85], bump: 1.4, or: 'SOIL' },
   STRAW: { file: 'stubble', size: 1.5625, mean: [0.1976, 0.1529, 0.0907], gain: 1.15, ref: 0.24, like: [0.6, 0.35], bump: 1.2, or: 'DRY' },
@@ -761,10 +761,11 @@ export const GROUND_GLSL = `
     shade = cv.a;
   }
   #endif
-  float rural = 1.0 - paved;
+  float rural = 1.0 - paved, slim = 0.0;
   #ifdef ROADS
   if (uTownRoads > 0.5) rural = 0.0;
-  if (rdAsphalt) e = min(e, rdE);
+  // (slim: a strip of ground between two roads)
+  if (rdAsphalt) { slim = 1.0 - smoothstep(1.4, 3.4, max(e, rdE)); e = min(e, rdE); }
   #endif
 
   // --- the side of the road: the photo shows the real asphalt there, often
@@ -814,7 +815,7 @@ export const GROUND_GLSL = `
   // towns too, where the grass comes up to the road)
   float grow = 1.0, edge = max(rural, 0.75 * (1.0 - paved));
   if (edge > 0.0 && e < 4.0) {
-    float x = e + (n0.r - 0.5) * 0.9 + (n1.g - 0.5) * 1.5;
+    float x = e + (n0.r - 0.5) * 0.9 + (n1.g - 0.5) * 1.5 + 0.75 * slim;
     float g = edge * (1.0 - smoothstep(0.12, 0.62, x)), s = edge * (1.0 - smoothstep(0.35, 1.5, x + (n0.b - 0.5) * 0.8)) * (1.0 - g);
     float k = 1.0 - max(g, s * 0.75);
     wGrass *= k;
@@ -858,7 +859,7 @@ export const GROUND_GLSL = `
     wAsphalt = paved * (1.0 - court);
     wGravel *= k;
     // (the yards are painted, see street.js: grey: asphalt; pale brown: gravel)
-    court = smoothstep(0.42, 0.6, n1.g + (n0.r - 0.5) * 0.3 + (0.5 - grey) * 0.9);
+    court = smoothstep(0.36, 0.64, 0.5 + 0.3 * (n1.g - 0.5) + (n0.r - 0.5) * 0.12 + (0.5 - grey) * 0.9);
     wAsphalt = paved * (1.0 - court);
     wFine = paved * court; // (a yard: small gravel, trodden down)
   }
@@ -875,7 +876,7 @@ export const GROUND_GLSL = `
     wSoil += raw2 * (1.0 - cliff) * (1.0 - stone);
     grow *= k;
     // (a beach of sand rather than pebbles, see sandAt in shores.js)
-    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4) * smoothstep(0.95, 1.25, vBed.x + vBed.y);
+    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4);
     wPebbles -= beach;
     ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
   }
