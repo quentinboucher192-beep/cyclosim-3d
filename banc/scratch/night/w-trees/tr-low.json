@@ -1,0 +1,48 @@
+[
+ {
+  "id": "tr",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx",
+   "km": 12.4,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "at": 1690.8,
+    "cam": "chase"
+   },
+   "d44": {
+    "at": 1694.8,
+    "cam": "chase"
+   },
+   "d36": {
+    "at": 1702.8,
+    "cam": "chase"
+   },
+   "d31": {
+    "at": 1707.8,
+    "cam": "chase"
+   },
+   "d28": {
+    "at": 1710.8,
+    "cam": "chase"
+   },
+   "d25": {
+    "at": 1713.8,
+    "cam": "chase"
+   },
+   "d22": {
+    "at": 1716.8,
+    "cam": "chase"
+   },
+   "d19": {
+    "at": 1719.8,
+    "cam": "chase"
+   },
+   "d15": {
+    "at": 1723.8,
+    "cam": "chase"
+   }
+  }
+ }
+]
