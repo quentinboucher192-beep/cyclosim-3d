@@ -1,5 +1,5 @@
 ID='16'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-page'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('EVERY=3' 'SECS=36' 'SPEED=11')
-CMD=('node' 'jerk2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-page' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '13.2' '14.4' '0.2' 'medium')
+ENVS=('LOG=1' 'QUALITY=low' 'TIMES=8')
+CMD=('node' 'light-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'light-bflow' '/tmp/claude-0/s/259764356174/scratchpad/night/light/bax.json' '1920' '1009')

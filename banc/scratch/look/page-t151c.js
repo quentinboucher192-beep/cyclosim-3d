@@ -65873,6 +65873,7 @@ window.data = async ({ gpx, demo, km = 0, span = 60, quality = "medium", w = 320
     mark("geo");
   }
   await preloadTrees();
+  mark("trees");
   await preloadGround(quality);
   mark("pictures");
   const box = document.getElementById("box");
