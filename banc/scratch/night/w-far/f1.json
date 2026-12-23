@@ -1,5 +1,0 @@
-[
- {"id":"dem49","at":{"demo":0,"km":4.9,"span":2},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false},"right":{"cam":[-2,2,2.2,30,60,4],"rider":false}}},
- {"id":"col","at":{"demo":1,"km":3,"span":2},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false},"right":{"cam":[-2,2,2.2,30,60,4],"rider":false}}},
- {"id":"pla","at":{"demo":2,"km":3,"span":2},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false}}}
-]
