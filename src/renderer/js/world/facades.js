@@ -14,10 +14,10 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { onceSent } from './sent.js';
-import { photoLevel } from './photomats.js';
+import { photoTex, meanColor, photoLevel } from './photomats.js';
 import { GLASS_HEAD, WINDOW_GLASS, glassUniforms } from './rooms.js';
 import { shopMaterial } from './shops.js';
-import { makeWallMaterial } from './walls.js';
+import { DECK_SHADE } from './fronts.js';
 
 export const STYLES = ['house', 'chalet', 'block', 'shed', 'church', 'shop', 'ablock'];
 // u: metres / U_M, v: metres / V_M; BAY: the width of one window bay (the
@@ -425,10 +425,6 @@ function arrays() {
       continue;
     }
     const n = VARIANTS[si];
-    // (the walls of the others come from walls.js; the houses are still
-    // painted for what the panes mirror)
-    if (si === 0) for (let v = 0; v < n; v++) houses.push(paint(si, v));
-    if (STYLES[si] !== 'shop') continue;
     // the sizes of the windows, in the order the shader looks for them:
     // layout, floor, bay
     const NB = Math.round(U_M[si] / BAY[si]), NF = Math.max(1, Math.round(V_M[si] / FLOOR[si]));
@@ -440,7 +436,7 @@ function arrays() {
     const col = new Uint8Array(W * H * 4 * n), inf = new Uint8Array(WI * WI * 4 * n);
     for (let v = 0; v < n; v++) {
       const s = paint(si, v);
-      const seen = {};
+      if (si === 0) houses.push(s);
       for (const w of s.wins) {
         const b = Math.min(NB - 1, Math.floor(w.cx / BAY[si])), f = Math.min(NF - 1, Math.floor(w.y / FLOOR[si]));
         const k = (v * NF + f) * NB + b;
@@ -495,7 +491,7 @@ function arrays() {
       tex.needsUpdate = true;
       return onceSent(tex);
     };
-    out[si] = { colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF };
+    out.push({ colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF });
   }
   out.row = streetRow(houses);
   return out;
@@ -1178,9 +1174,45 @@ export function windowHash(c, f, key, b) {
 // how far out the balconies go (a block of flats: it depends, see fronts.js)
 const DECKS = { chalet: 1.1, block: -1, ablock: 1.25 };
 
-// The materials of the walls: the shops at the foot of the houses, and one for
-// every other front (walls.js), with the rooms of rooms.js behind its panes.
+// The materials of the walls: one per style, every layout in its array.
 export function makeFacadeMaterials(withCloudShadow) {
-  const arr = arrays(), wall = makeWallMaterial(withCloudShadow, { head: FACADE_FRAG_HEAD, pars: GLASS_HEAD, glass: WINDOW_GLASS, uniforms: glassUniforms(arr.row) });
-  return STYLES.map((name) => (name === 'shop' ? shopMaterial(arr.row) : wall));
+  const arr = arrays();
+  return STYLES.map((name, si) => {
+    if (name === 'shop') return shopMaterial(arr.row);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const u = {
+      uFacade: { value: arr[si].colour },
+      uFInfo: { value: arr[si].info },
+      uFStyle: { value: new THREE.Vector4(U_M[si], V_M[si], BAY[si], FLOOR[si]) },
+      uFOpt: { value: new THREE.Vector4(...OPTS[si]) },
+      uFBase: { value: [0, 1, 2, 3].map((v) => new THREE.Color(BASES[si][Math.min(v, BASES[si].length - 1)])) },
+      uPl0: { value: photoTex('painted_plaster_wall') },
+      uPl1: { value: photoTex('grey_plaster_02') },
+      uPl2: { value: photoTex('plaster_stone_wall_01') },
+      uPlN0: { value: photoTex('painted_plaster_wall', 'nrm') },
+      uPlN1: { value: photoTex('grey_plaster_02', 'nrm') },
+      uPlN2: { value: photoTex('plaster_stone_wall_01', 'nrm') },
+      uPlM: { value: [meanColor('painted_plaster_wall'), meanColor('grey_plaster_02'), meanColor('plaster_stone_wall_01')] },
+      uSt: { value: photoTex('old_stone_wall') },
+      uStN: { value: photoTex('old_stone_wall', 'nrm') },
+      uStM: { value: meanColor('old_stone_wall') },
+      ...glassUniforms(arr.row),
+      uWin: { value: arr[si].win },
+      uWinB: { value: arr[si].more },
+    };
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = FACADE_VERT_HEAD + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vBld = aBld;\n  vFUv = uv;');
+      const lv = photoLevel();
+      sh.fragmentShader = (lv.two ? '#define FC_TWO\n' : '') + (lv.relief ? '#define FC_RELIEF\n' : '') + `#define FC_NB ${arr[si].NB}\n#define FC_NF ${arr[si].NF}\n#define FC_RAYS ${lv.relief ? 4 : 1}\n#define FC_REC ${name === 'church' ? '0.3' : name === 'shed' ? '0.06' : '0.15'}\n` + (name === 'shop' ? '#define FC_SHOP\n' : name === 'church' ? '#define FC_HOLY\n' : '') + (si === 1 || si === 4 ? '#define FC_ONCE\n' : '') + FACADE_FRAG_HEAD + FACADE_DEPTH + (DECKS[name] ? `#define FC_DECK (${DECKS[name].toFixed(2)})\n` + DECK_SHADE : '') + sh.fragmentShader
+        .replace('void main() {', GLASS_HEAD + 'void main() {')
+        .replace('#include <color_fragment>', FACADE_FRAG_BODY)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FACADE_BUMP)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= fcSun;\n  {\n    // (what faces down is lit by the street, and a street is grey)\n    float down = clamp(-inverseTransformDirection(normal, viewMatrix).y, 0.0, 1.0);\n    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.55, 0.15))) * (0.4 + 0.6 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 1e-3)), 0.8 * down) * fcSky;\n  }')
+        .replace('#include <opaque_fragment>', WINDOW_GLASS + '#include <opaque_fragment>');
+    };
+    mat.customProgramCacheKey = () => 'facade2-' + name;
+    mat.userData.arrays = arr[si];
+    return withCloudShadow(mat, 'w' + si);
+  });
 }
