@@ -728,6 +728,10 @@ void main() {
   body = mix(body, 1.0, play);
   float a = body + wetK * (1.0 - body);
   col *= line / max(a, 1e-3);
+  // (its picture ends where the ground comes out of it, and so must its depth:
+  // a step there would be shaded as a hollow)
+  if (hs < -0.09) discard;
+  a = max(a, 0.004);
   #else
   float low = 1.0 - smoothstep(0.07, 0.2, V.y);
   float a = smoothstep(-0.03 * low, 0.035 - 0.03 * low, hs), film = 0.42 * smoothstep(-0.09, -0.01, hs) * (1.0 - low);
