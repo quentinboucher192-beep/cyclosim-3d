@@ -1,5 +1,5 @@
 ID='14'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t1'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-light'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('SPAN=6')
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t1' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '13' '17' '0.2' 'medium' 'page-cham-med-w1')
+ENVS=('TMP=/tmp')
+CMD=('node' 'light-ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-light' 'light-t1low-ann' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3.4' 'low' '[["c","ta2",0.6,40,8,30,"chase",{}],["l","ta2",0.6,24,8,30,[0,40],{}],["r","ta2",0.6,24,8,30,[0,-40],{}]]' '1920' '1009')
