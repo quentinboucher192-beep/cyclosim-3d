@@ -63,7 +63,15 @@ srv.listen(0, async () => {
       const img = W.canvas.toDataURL('image/png');
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       const L = W.landShade, V = (v) => (v ? [v.x, v.y, v.z].map(Math.round) : 0);
-      return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, cam: V(f.position), rider: V(W.rider.position), land: L ? L.views.map((v) => [V(v.at), v.part, v.version, W.terrain.version, L.faults]) : 0 } };
+      return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, cam: V(f.position), rider: V(W.rider.position), land: L ? L.views.map((v) => [V(v.at), v.part, v.version, W.terrain.version, L.faults]) : 0, trees: (() => {
+        const out = [], c = W.terrain.crowd, e = f.matrixWorld.elements;
+        if (!c) return out;
+        for (const T of c.tiles.values()) for (const q of T.cells) for (let i = q.a; i < q.b; i++) {
+          const o = i * 6, x = T.data ? T.data[o] + T.cx : q.data[o] + q.cx, z = (T.data || q.data)[o + 2] + (T.cz ?? q.cz), dx = x - f.position.x, dz = z - f.position.z;
+          if (Math.hypot(dx, dz) < 45) out.push([Math.round(dx), Math.round(dz), +(T.data || q.data)[o + 4].toFixed(2), T.cast ? 1 : 0, +(T.data || q.data)[o + 5].toFixed(1)].join(' '));
+        }
+        return out;
+      })() } };
     };
   }, +(process.env.TIMES || 14));
   for (const sc of scenes) {
