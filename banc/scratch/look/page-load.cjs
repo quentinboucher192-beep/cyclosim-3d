@@ -72,6 +72,7 @@ srv.listen(0, async () => {
   await done;
   console.log('make', JSON.stringify({ made: log.made, warm: log.warm, stats: log.stats, programs: log.programs }));
   console.log('  ' + log.steps.join('\n  '));
+  if (log.keys && process.env.PLIST) for (const [n, k] of log.keys) console.log('PROG ' + JSON.stringify([n, k.length, k.length > 2200 ? k.slice(0, 80) + ' ... ' + k.slice(-900) : k]));
   if (log.asked) { const by = {}; for (const [t, n] of log.asked) (by[n] ||= []).push(t); console.log('programs asked\n  ' + Object.entries(by).map(([n, t]) => t.length + ' x ' + n + ' at ' + t[0] + (t.length > 1 ? ' to ' + t[t.length - 1] : '')).join('\n  ')); }
   if (log.sent) console.log('sent\n  ' + log.sent.slice(0, 30).join('\n  '));
   // ---- the profile, sample by sample
