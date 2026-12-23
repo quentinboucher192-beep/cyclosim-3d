@@ -2,6 +2,7 @@
 // exactly near the asphalt and blends into procedural hills and mountains,
 // streamed as tiles around the rider, plus a coarse far-away horizon mesh.
 import * as THREE from 'three';
+import { alongRoad } from './rows.js';
 import { makeTreeSet, NearTrees } from './trees3d.js';
 import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
 import { forestScore } from './geodata.js';
@@ -1604,8 +1605,9 @@ export class TerrainTiles {
     const { solid, cut, marks } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
     t.street = [];
+    const along = alongRoad(this.field, t.cx, t.cz, this.size);
     for (const s of [solid, cut]) {
-      const g = yield* s.geometry();
+      const g = yield* s.geometry(along);
       if (!g) continue;
       const m = new THREE.Mesh(shapeOnceSent(g), streetMaterial());
       m.receiveShadow = this.shadows;
@@ -1774,7 +1776,7 @@ export class TerrainTiles {
       yield;
     }
     for (const p of from.marks) {
-      const R = Math.max(p.crown * 1.3 + 1, this.casts ? 0 : p.high * 1.5 + p.crown);
+      const R = Math.max(p.crown * 1.3, this.casts ? 0 : p.high * 1.5 + p.crown);
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
       c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
