@@ -1,5 +1,5 @@
 ID='03'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-houses'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/trial-m'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-houses' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '3.6' '5.0' '0.2' 'medium' 'houses-late-m5')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/../night/w-ground/trial-m' 'ground-z3m' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/TA.json' '1920' '1009')
