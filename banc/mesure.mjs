@@ -230,8 +230,9 @@ for (const turn of [1, 2]) for (const first of turn === 1 ? [false, true] : [tru
 fs.writeFileSync('banc/coin-tables.json', JSON.stringify(TABLES));
 fs.writeFileSync('banc/coin-page.js', PAGE);
 fs.writeFileSync('banc/coin-main.mjs', MAIN);
+spawnSync(process.execPath, ['node_modules/electron/install.js'], { stdio: 'inherit' }); // (npm no longer brings it)
 const bin = fs.readFileSync('node_modules/electron/path.txt', 'utf8').trim();
-const r = spawnSync(path.join('node_modules/electron/dist', bin), ['banc/coin-main.mjs', '--use-angle=d3d11-warp'], { encoding: 'utf8', timeout: 1500000 });
+const r = spawnSync(path.resolve('node_modules/electron/dist', bin), ['banc/coin-main.mjs', '--use-angle=d3d11-warp'], { encoding: 'utf8', timeout: 1500000 });
 say('fin : ' + r.status + ' ' + (r.stderr || '').split('\n').filter((l) => /error/i.test(l)).slice(0, 6).join(' | ').slice(0, 900));
 // ---- the application itself, as anyone starts it
 try {
