@@ -8,7 +8,8 @@ import { withCloudShadow } from './weather.js';
 import { U_M, BAY, VARIANTS, makeFacadeMaterials, windowHash } from './facades.js';
 import { makeRoofMaterial, forgetWalls, opening, thing, sizeOf } from './walls.js';
 import { country, houseLook, roofLook, PLAIN, layerOf } from './houselook.js';
-import { Fronts, AWNINGS, makeFrontMaterials, disposeFrontMaterials, ownRandom } from './fronts.js';
+import { Fronts, makeFrontMaterials, disposeFrontMaterials, ownRandom } from './fronts.js';
+import { shopFronts } from './shops.js';
 
 const SHOP_H = 3.6; // ground floor of shops in town
 
@@ -35,16 +36,12 @@ export function disposeBuildingMaterials(m) {
 class Builder {
   // more: names of the numbers that go with each corner (four each, `cur`)
   constructor(more = []) {
-    this.main = this.to = this._list(more);
-    this.small = this._list(more); // (what can only be seen from near)
+    this.p = [];
+    this.n = [];
+    this.uv = [];
+    this.c = [];
+    this.more = more.map((name) => [name, []]);
     this.cur = more.map(() => [0, 0, 0, 0]);
-  }
-  _list(more) {
-    return { p: [], n: [], uv: [], c: [], more: more.map((name) => [name, []]) };
-  }
-  // from now on, small things? (gutters, ridges, pots...)
-  near(on) {
-    this.to = on ? this.small : this.main;
   }
   // triangle facing `nrm` (the winding is fixed to face it)
   tri(a, b, c, nrm, ua, ub, uc, col, colB = col, colC = col) {
@@ -56,14 +53,13 @@ class Builder {
       [ub, uc] = [uc, ub];
       [colB, colC] = [colC, colB];
     }
-    const to = this.to;
-    to.p.push(...a, ...b, ...c);
+    this.p.push(...a, ...b, ...c);
     for (const k of [col, colB, colC]) {
-      to.n.push(nrm[0], nrm[1], nrm[2]);
-      to.c.push(k.r, k.g, k.b);
+      this.n.push(nrm[0], nrm[1], nrm[2]);
+      this.c.push(k.r, k.g, k.b);
     }
-    to.uv.push(...ua, ...ub, ...uc);
-    for (let i = 0; i < to.more.length; i++) for (let k = 0; k < 3; k++) to.more[i][1].push(...this.cur[i]);
+    this.uv.push(...ua, ...ub, ...uc);
+    for (let i = 0; i < this.more.length; i++) for (let k = 0; k < 3; k++) this.more[i][1].push(...this.cur[i]);
   }
   // a, b at the bottom, c, d at the top; colTop for c and d (shading)
   quad(a, b, c, d, nrm, ua, ub, uc, ud, col, colTop = col) {
@@ -71,41 +67,17 @@ class Builder {
     this.tri(a, c, d, nrm, ua, uc, ud, col, colTop, colTop);
   }
   geometry() {
-    const { main: a, small: b } = this;
-    if (!a.p.length) return null;
+    if (!this.p.length) return null;
     const g = new THREE.BufferGeometry();
-    const put = (name, u, v, n) => {
-      const all = new Float32Array(u.length + v.length);
-      all.set(u);
-      all.set(v, u.length);
-      g.setAttribute(name, new THREE.BufferAttribute(all, n));
-    };
-    put('position', a.p, b.p, 3);
-    put('normal', a.n, b.n, 3);
-    put('uv', a.uv, b.uv, 2);
-    put('color', a.c, b.c, 3);
-    a.more.forEach(([name, v], i) => put(name, v, b.more[i][1], 4));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    for (const [name, v] of this.more) g.setAttribute(name, new THREE.Float32BufferAttribute(v, 4));
     g.computeBoundingSphere();
     return g;
   }
-  mesh(mat) {
-    const g = this.geometry();
-    if (!g) return null;
-    const m = new THREE.Mesh(g, mat), n = this.main.p.length / 3;
-    if (this.small.p.length) {
-      // (the small things come last: left out from afar, where they are
-      // thinner than a point of the picture)
-      g.computeBoundingBox();
-      m.onBeforeRender = (r, scene, camera) => {
-        EYE.setFromMatrixPosition(camera.matrixWorld).sub(AT.setFromMatrixPosition(m.matrixWorld));
-        g.setDrawRange(0, g.boundingBox.distanceToPoint(EYE) < 140 ? Infinity : n);
-      };
-      m.onBeforeShadow = () => g.setDrawRange(0, Infinity);
-    }
-    return m;
-  }
 }
-const EYE = new THREE.Vector3(), AT = new THREE.Vector3();
 
 function polyArea(pts) {
   let s = 0;
@@ -279,28 +251,19 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       const meter = door < 31 && style === 0 && bw > 2.7 && ((brnd * 5.7) % 1 < 0.55) && foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5)) / nb > foot - 0.5 ? 4194304 : 0;
       wall.cur[0] = [fh, brnd, eaveRel, key / 4096 + (gable ? 2 : 0) + (balc ? 4 : 0)];
       wall.cur[1] = [look.c0, look.c1, look.c2 + meter + door + 32 * (door < 31 ? thing(look.door) : 31) + 1024 * garage + 32768 * (garage < 31 ? thing(look.garage) : 31), look.c3 + 32768 * w.blank + 524288 * w.closed];
-      wall.cur[2] = [look.split, bw, len, look.age];
+      wall.cur[2] = [look.split, bw, len, Math.min(look.age, 1.99) + 2 * (balc ? deckOf(style, look, own) : 0)];
       wall.cur[3] = [w.g0, w.g1, peakAt, attic];
       if (open) {
         fronts.on(ax, az, bx, bz, nrm);
         dressFront(fronts, w, { style, look, nb, len, floors, own, foot, near: seen > 1 });
         if (door < 31 && seen > 1) steps(fronts, (door + 0.5) * bw, foot, foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5) * bw) / len, look, own);
-        if (shops && gMax - gMin < 0.9 && field.height((ax + bx) / 2 + cx + nrm[0], (az + bz) / 2 + cz + nrm[2], info) !== null && info.d > 4.2) {
-          const ns = Math.round(len / BAY[5]), sw = len / ns;
-          for (let c = 0; c < ns; c++) {
-            const p = own();
-            if (p < 0.34) fronts.awning(c * sw + 0.14, (c + 1) * sw - 0.14, gMin + 2.88, AWNINGS[Math.floor(own() * AWNINGS.length)], own() < 0.45, own);
-            else if (p < 0.5 && seen > 1) fronts.sign(c * sw + 0.06, gMin + 2.62, own);
-          }
-        }
       }
       let y0 = base;
       if (shops) {
         // shops on the ground floor, the flats above
-        const ns = Math.round(len / BAY[5]), first = Math.floor(rnd() * 2), su = ns >= 1 ? (first * BAY[5]) / U_M[5] : -len / 2 / U_M[5], su1 = ns >= 1 ? su + (ns * BAY[5]) / U_M[5] : len / 2 / U_M[5];
         y0 = gMin + SHOP_H;
-        shop.cur[0] = [Math.floor(brnd * VARIANTS[5]), brnd, 99, key / 4096 + (gable ? 2 : 0)];
-        shop.quad([ax, base, az], [bx, base, bz], [bx, y0, bz], [ax, y0, az], nrm, [su, (base - gMin) / SHOP_H], [su1, (base - gMin) / SHOP_H], [su1, 1], [su, 1], WHITE, WHITE);
+        if (open) fronts.on(ax, az, bx, bz, nrm);
+        shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, cx, cz, field, tint: wallCol, plaster: (brnd * 11.3) % 1 > 0.5, seed: (brnd + k * 0.0137) % 1, open: !seen || open });
       }
       const lo = [ax, y0, az], hi = [bx, yb, bz], uLo = [0, y0 - foot], uHi = [len, yb - foot];
       wall.tri(lo, [bx, y0, bz], hi, nrm, uLo, [len, y0 - foot], uHi, wallCol);
@@ -321,8 +284,9 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
   }
   const group = new THREE.Group();
   for (const [b, mat] of [[wall, mats.walls[0]], [shop, mats.walls[5]], [roof, mats.roof]]) {
-    const mesh = b.mesh(mat);
-    if (!mesh) continue;
+    const g = b.geometry();
+    if (!g) continue;
+    const mesh = new THREE.Mesh(g, mat);
     mesh.castShadow = mesh.receiveShadow = !!shadows;
     group.add(mesh);
     yield;
@@ -380,10 +344,15 @@ function faced(mates, ax, az, bx, bz, n) {
   return false;
 }
 
+// What goes for the whole house: flowers or not, balconies all along or not.
+const houseOf = (own, style) => own.house || (own.house = { garden: own() < (style === 1 ? 0.75 : style === 0 ? 0.4 : style === 6 ? 0.4 : 0.12), whole: own() < 0.5 });
+// Which balconies stand out of a wall (their shade: wlDeck in walls.js).
+const deckOf = (style, look, own) => (style === 1 ? 1 : style === 6 ? 2 : style === 2 && look.kind !== 'modern' ? 3 : style === 0 || !houseOf(own, style).whole ? 4 : 5);
+
 // Balconies and flowers on one wall, at the windows the shader draws there:
 // the same sizes, the same ones left out.
 function dressFront(fr, w, { style, look, nb, len, floors, own, foot, near }) {
-  const house = own.house || (own.house = { garden: own() < (style === 1 ? 0.75 : style === 0 ? 0.4 : style === 6 ? 0.4 : 0.12), whole: own() < 0.5 });
+  const house = houseOf(own, style);
   const garden = near && house.garden;
   for (let f = 0; f < floors; f++) {
     let whole = null, doors = [];
@@ -583,7 +552,6 @@ function pitchedRoof(roof, shape, pts, over, look, gMin, style, rnd = null, num 
       if (Math.abs(shape.across(p[0], p[1])) + Math.abs(shape.across(n[0], n[1])) < 0.02) {
         // the ridge, once: a row of round tiles, or a folded sheet
         if (s < 0 || l < 0.3) continue;
-        roof.near(true);
         roof.cur[0] = row;
         const w = look.clay ? 0.15 : 0.12, up = look.clay ? 0.075 : 0.035, tx = (dx / l) * 0.04, tz = (dz / l) * 0.04;
         const R = (q, e, o, h) => [q[0] + tx * e + vx * o, shape.ridge + h, q[1] + tz * e + vz * o], lo = -slope * w + 0.012;
@@ -591,7 +559,6 @@ function pitchedRoof(roof, shape, pts, over, look, gMin, style, rnd = null, num 
           roof.quad(R(p, -1, q * w, lo), R(n, 1, q * w, lo), R(n, 1, q * w * 0.45, up * 0.8), R(p, -1, q * w * 0.45, up * 0.8), [vx * q * 0.75, 0.66, vz * q * 0.75], [0, 0], [l, 0], [l, 0.1], [0, 0.1], edge);
           roof.quad(R(p, -1, q * w * 0.45, up * 0.8), R(n, 1, q * w * 0.45, up * 0.8), R(n, 1, 0, up), R(p, -1, 0, up), [vx * q * 0.3, 0.95, vz * q * 0.3], [0, 0], [l, 0], [l, 0.1], [0, 0.1], edge);
         }
-        roof.near(false);
         continue;
       }
       if (l < 0.05) continue;
@@ -602,12 +569,10 @@ function pitchedRoof(roof, shape, pts, over, look, gMin, style, rnd = null, num 
       if (gutter && !end && l > 1 && Math.abs(Y[k] - Y[j]) < 0.5) {
         const H = (w, y, o, h) => [w[0] + nx * o, y + h, w[1] + nz * o], g = [0.4, 0.9];
         const face = (a, b, c, e, fn) => roof.quad(a, b, c, e, fn, g, g, g, g, gutter);
-        roof.near(true);
         face(H(p, Y[k], 0.13, -0.16), H(n, Y[j], 0.13, -0.16), H(n, Y[j], 0.13, -0.03), H(p, Y[k], 0.13, -0.03), [nx, 0, nz]);
         face(H(p, Y[k], 0, -0.16), H(n, Y[j], 0, -0.16), H(n, Y[j], 0.13, -0.16), H(p, Y[k], 0.13, -0.16), [0, -1, 0]);
         face(H(p, Y[k], 0, -0.16), H(p, Y[k], 0.13, -0.16), H(p, Y[k], 0.13, -0.03), H(p, Y[k], 0, -0.03), [-dx / l, 0, -dz / l]);
         face(H(n, Y[j], 0, -0.16), H(n, Y[j], 0.13, -0.16), H(n, Y[j], 0.13, -0.03), H(n, Y[j], 0, -0.03), [dx / l, 0, dz / l]);
-        roof.near(false);
       }
     }
     // a downpipe from the gutter to the ground, down the longest wall
@@ -617,11 +582,9 @@ function pitchedRoof(roof, shape, pts, over, look, gMin, style, rnd = null, num 
       if (w && w.l > 2) {
         const P = (a, b, y) => [w.p[0] + w.tx * a + w.nx * b, y, w.p[1] + w.tz * a + w.nz * b];
         const at = rnd() < 0.5 ? 0.3 : w.l - 0.3, top = P(at, w.o, 0), yE = shape.at(top[0], top[2]);
-        roof.near(true);
         localBox(roof, P, w.tx, w.tz, w.nx, w.nz, at - 0.045, at + 0.045, 0.06, 0.15, gMin - 0.2, yE - 0.3, gutter);
         // the elbow back to the gutter
         localBox(roof, P, w.tx, w.tz, w.nx, w.nz, at - 0.04, at + 0.04, 0.06, w.o + 0.06, yE - 0.3, yE - 0.15, gutter);
-        roof.near(false);
       }
     }
   }
@@ -651,17 +614,16 @@ function chimneys(roof, shape, pts, look, house, num, rnd, seen) {
     roof.cur[0] = [layerOf(brick ? 'brique' : 'crepi'), num, 0.06, 0];
     localBox(roof, P, ux, uz, vx, vz, a - da, a + da, b - db, b + db, lo, hi, brick ? tmpCol.setRGB(1, 0.95, 0.9) : house.a === 'crepi' || house.a === 'lisse' || house.a === 'tyrol' ? tmpCol.setRGB(...house.tint).multiplyScalar(0.92) : tmpCol.setRGB(0.42, 0.39, 0.33), { foot: false });
     roof.cur[0] = [PLAIN, num, 0, 0];
-    roof.near(true);
     const cap = CAP[i % 2];
     localBox(roof, P, ux, uz, vx, vz, a - da - 0.05, a + da + 0.05, b - db - 0.05, b + db + 0.05, hi, hi + 0.075, cap, { top: true, foot: seen > 0 });
+    if (!seen) continue;
     const pots = db > 0.36 ? [-0.5, 0.5] : [0];
-    if (seen && rnd() < 0.62) for (const q of pots) localBox(roof, P, ux, uz, vx, vz, a - 0.095, a + 0.095, b + q * db - 0.095, b + q * db + 0.095, hi + 0.075, hi + 0.34, CLAY, { top: true });
-    else if (seen) {
+    if (rnd() < 0.62) for (const q of pots) localBox(roof, P, ux, uz, vx, vz, a - 0.095, a + 0.095, b + q * db - 0.095, b + q * db + 0.095, hi + 0.075, hi + 0.34, CLAY, { top: true });
+    else {
       // four small posts and a slab
       for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) localBox(roof, P, ux, uz, vx, vz, a + p * (da - 0.04) - 0.035, a + p * (da - 0.04) + 0.035, b + q * (db - 0.04) - 0.035, b + q * (db - 0.04) + 0.035, hi + 0.075, hi + 0.24, cap, { foot: false });
       localBox(roof, P, ux, uz, vx, vz, a - da - 0.03, a + da + 0.03, b - db - 0.03, b + db + 0.03, hi + 0.24, hi + 0.29, cap, { top: true, foot: true });
     }
-    roof.near(false);
   }
 }
 
@@ -686,11 +648,9 @@ function skylights(roof, shape, pts, rnd) {
     roof.quad(Q(-half, b1, up), Q(half, b1, up), Q(half, b0, up), Q(-half, b0, up), nrm, [0, 1], [1, 1], [1, 0], [0, 0], WHITE);
     roof.cur[0] = [PLAIN, 0.3, 0, 0];
     const g = tmpCol.setRGB(0.11, 0.112, 0.115).clone(), uv = [0.4, 0.4];
-    roof.near(true);
     roof.quad(Q(-half, b1, 0), Q(half, b1, 0), Q(half, b1, up), Q(-half, b1, up), [vx * s, 0, vz * s], uv, uv, uv, uv, g);
     roof.quad(Q(-half, b0, 0), Q(-half, b1, 0), Q(-half, b1, up), Q(-half, b0, up), [-ux, 0, -uz], uv, uv, uv, uv, g);
     roof.quad(Q(half, b0, 0), Q(half, b1, 0), Q(half, b1, up), Q(half, b0, up), [ux, 0, uz], uv, uv, uv, uv, g);
-    roof.near(false);
   }
 }
 
