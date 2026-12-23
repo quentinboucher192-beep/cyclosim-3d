@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { esc, toast, confirmDialog, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtKm, fmtNum, fmtTime, fmtKg } from '../ui/format.js';
+import { fmtKm, fmtNum, fmtTime, fmtKg, dateFormat } from '../ui/format.js';
 import { drawProfile, fitCanvas, gradeColor } from '../ui/charts.js';
 import { attachProfileHover, miniToProfile } from '../ui/profilehover.js';
 import { loadRideMetas } from '../stats/records.js';
@@ -20,7 +20,7 @@ const opened = new Set();
 let turn = 0; // the scan of the rides stops when the screen changes
 let onResize = null;
 
-const day = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const dash = '<span class="muted">—</span>';
 const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
 
@@ -75,23 +75,34 @@ export async function render(root) {
     }
     box.innerHTML = segs.map((s) => cardHtml(s, rides, routes)).join('');
     segs.forEach((s) => wire(box.querySelector(`[data-id="${s.id}"]`), s));
+    requestAnimationFrame(drawAll);
   };
-  // one card again, without touching the others
+  // one card again, without touching the others; its map and its profile, that
+  // do not change with the passages, stay as they are drawn
   const repaint = (s) => {
     const old = box.querySelector(`[data-id="${s.id}"]`);
     if (!old) return paint();
     const tmp = document.createElement('div');
     tmp.innerHTML = cardHtml(s, rides, routes);
-    const card = tmp.firstElementChild;
+    const card = tmp.firstElementChild, same = old._prof === s.prof;
+    if (same) for (const c of ['.sg-map', '.sg-prof']) card.querySelector(c).replaceWith(old.querySelector(c));
     old.replaceWith(card);
-    wire(card, s);
+    wire(card, s, same);
+    if (!same) requestAnimationFrame(drawAll);
+  };
+  // (all the sizes, then all the drawings: a layout for all the cards instead of
+  // two for each)
+  const drawAll = () => {
+    const todo = [...box.querySelectorAll('.sg-card')].flatMap((c) => c._draw());
+    todo.forEach((t) => (t.size = measure(t.canvas)));
+    todo.forEach((t) => t.draw());
   };
 
-  const wire = (card, s) => {
+  const wire = (card, s, drawn = false) => {
     const prof = miniToProfile(s.prof, s.length);
+    card._prof = s.prof;
     card._draw = () => drawCard(card, s, prof);
-    requestAnimationFrame(card._draw);
-    attachProfileHover(card.querySelector('.sg-prof'), () => ({ prof, offset: s.start }));
+    if (!drawn) attachProfileHover(card.querySelector('.sg-prof'), () => ({ prof, offset: s.start }));
     const on = (sel, fn) => {
       const el = card.querySelector(sel);
       if (el) el.onclick = fn;
@@ -127,9 +138,9 @@ export async function render(root) {
   root.querySelectorAll('#sgRank button').forEach((b) => (b.onclick = () => {
     rank = b.dataset.v;
     root.querySelectorAll('#sgRank button').forEach((x) => x.classList.toggle('on', x === b));
-    paint();
+    segs.forEach(repaint);
   }));
-  onResize = () => box.querySelectorAll('.sg-card').forEach((c) => c._draw && c._draw());
+  onResize = drawAll;
   window.addEventListener('resize', onResize);
 
   // the rides that were not read yet, one after the other
@@ -137,27 +148,39 @@ export async function render(root) {
   const scan = async () => {
     if (running) return void (again = true);
     running = true;
-    say('Recherche de vos passages…');
     do {
       again = false;
-      await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos passages… sortie ${i} / ${n}`), () => !live());
+      const changed = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos passages… sortie ${i} / ${n}`), () => !live());
       if (!live()) return;
-      paint();
+      for (const s of segs) if (changed.has(s)) repaint(s);
     } while (again);
     running = false;
     say(plural(segs.length, 'segment') + ' · ' + plural(rides.size, 'sortie analysée', 'sorties analysées'));
   };
 
+  // (rides of an older version are read again once: the segments are shown meanwhile)
+  let early = false;
+  const all = loadRideMetas((i, n) => {
+    if (!early && segs.length) paint();
+    early = segs.length > 0;
+    say(`Lecture des anciennes sorties… ${i} / ${n}`);
+  });
   [segs, routes] = await Promise.all([listSegments(), api.routes.list()]);
+  const metas = await all;
   if (!live()) return;
-  paint();
-  const metas = await loadRideMetas((i, n) => say(`Lecture des anciennes sorties… ${i} / ${n}`));
   rides = new Map(metas.map((m) => [m.id, m]));
-  if (!live()) return;
   paint();
-  if (segs.length) {
-    await refreshRelief(segs, routes);
-    await scan();
+  // The page is there: what is new since the last visit comes in its place.
+  if (segs.length) follow();
+  async function follow() {
+    try {
+      const moved = await refreshRelief(segs, routes);
+      if (!live()) return;
+      moved.forEach(repaint);
+      await scan();
+    } catch (e) {
+      console.warn('passages of the segments', e);
+    }
   }
 }
 
@@ -214,19 +237,31 @@ function cardHtml(s, rides, routes) {
     </section>`;
 }
 
+const measure = (canvas) => [canvas.clientWidth, canvas.clientHeight];
+
+// The two drawings of a card, to do once their sizes are known.
 function drawCard(card, s, prof) {
-  if (!card.isConnected) return;
-  const pc = card.querySelector('.sg-prof');
-  let { w, h, dpr } = fitCanvas(pc);
-  let ctx = pc.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-  drawProfile(ctx, 0, 0, w, h, prof, null, { labels: true, background: '#0e1526', minRange: 30 });
-  const mc = card.querySelector('.sg-map');
-  ({ w, h, dpr } = fitCanvas(mc));
-  ctx = mc.getContext('2d');
-  ctx.fillStyle = '#0e1526';
-  ctx.fillRect(0, 0, w, h);
-  drawPath(ctx, w, h, s.path || [], dpr);
+  const drawing = (sel, paint) => {
+    const canvas = card.querySelector(sel);
+    return {
+      canvas,
+      draw() {
+        const { w, h, dpr } = fitCanvas(canvas, this.size);
+        paint(canvas.getContext('2d'), w, h, dpr);
+      },
+    };
+  };
+  return [
+    drawing('.sg-prof', (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      drawProfile(ctx, 0, 0, w, h, prof, null, { labels: true, background: '#0e1526', minRange: 30 });
+    }),
+    drawing('.sg-map', (ctx, w, h, dpr) => {
+      ctx.fillStyle = '#0e1526';
+      ctx.fillRect(0, 0, w, h);
+      drawPath(ctx, w, h, s.path || [], dpr);
+    }),
+  ];
 }
 
 // The line of the segment, north up: start in green, finish in orange.

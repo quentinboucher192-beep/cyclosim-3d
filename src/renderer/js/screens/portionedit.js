@@ -150,7 +150,7 @@ export async function openPortionSplit({ route, portion, onSave }) {
     if (!canvas.isConnected) return;
     const { w, h, dpr } = fitCanvas(canvas), ctx = canvas.getContext('2d'), foot = 16 * dpr, x = ((at - start) / (end - start)) * w;
     ctx.clearRect(0, 0, w, h);
-    drawProfile(ctx, 0, 0, w, h - foot, prof, null, { labels: route.hasElevation, labelSize: 15 * dpr, background: '#0e1526', minRange: 20 });
+    drawProfile(ctx, 0, 0, w, h - foot, prof, null, { labels: route.hasElevation, labelSize: 12 * dpr, background: '#0e1526', minRange: 20 });
     drawPortions(ctx, 0, h - foot, w, foot, [
       { start: 0, end: at - start, kind: factsOf(route, start, at).kind },
       { start: at - start, end: end - start, kind: factsOf(route, at, end).kind },
