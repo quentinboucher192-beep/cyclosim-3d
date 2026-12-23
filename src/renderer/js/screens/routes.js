@@ -6,9 +6,9 @@ import { parseTrackFile } from '../route/gpx.js';
 import { DEMO_ROUTES } from '../route/demo.js';
 import { CLASSICS, CLASSICS_CREDIT } from '../route/classics.js';
 import { newId } from '../workout/workout.js';
-import { esc, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
+import { esc, place, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
+import { fmtKm, fmtNum, fmtDuration, dateFormat } from '../ui/format.js';
 import { mountPortions } from './portions.js';
 import { reversedExtras } from '../route/portions.js';
 import { toGpx } from '../route/gpx.js';
@@ -121,24 +121,28 @@ const FILTERS = [
   { id: 'classic', label: 'Grands classiques' },
   { id: 'demo', label: 'Démo' },
 ];
+const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 const SORTS = [
   { id: 'recent', label: 'Ajout le plus récent', fn: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) },
   { id: 'ridden', label: 'Dernière sortie', fn: (a, b) => String(b._last || '').localeCompare(String(a._last || '')) },
-  { id: 'name', label: 'Nom (A → Z)', fn: (a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base', numeric: true }) },
+  { id: 'name', label: 'Nom (A → Z)', fn: (a, b) => byName.compare(a.name, b.name) },
   { id: 'short', label: 'Distance croissante', fn: (a, b) => a.distance - b.distance },
   { id: 'long', label: 'Distance décroissante', fn: (a, b) => b.distance - a.distance },
   { id: 'climb', label: 'Dénivelé décroissant', fn: (a, b) => b.ascent - a.ascent },
 ];
 
-const dayFr = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayFr = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 
 // rides done on each route (by id, or by name for rides saved before v1.1)
 function ridesByRoute(routes, rides) {
-  const out = {};
-  for (const r of routes) out[r.id] = [];
+  const out = {}, named = new Map();
+  for (const r of routes) {
+    out[r.id] = [];
+    if (!named.has(r.name)) named.set(r.name, r.id);
+  }
   for (const m of rides) {
-    const r = m.routeId ? routes.find((x) => x.id === m.routeId) : routes.find((x) => x.name === m.routeName);
-    if (r) out[r.id].push(m);
+    const at = out[m.routeId || named.get(m.routeName)];
+    if (at) at.push(m);
   }
   return out;
 }
@@ -185,8 +189,66 @@ function cardHtml(r) {
     </div>`;
 }
 
-export async function render(root) {
+// The cards already made: route id -> { el, meta, html }. They are kept from one
+// drawing to the next, and from one visit to the next: only those that come, go
+// or change are touched.
+const cards = new Map();
+let act = null; // what the cards on show do: { paint, again }
+
+function cardOf(meta) {
+  const html = cardHtml(meta);
+  let c = cards.get(meta.id);
+  if (!c || c.html !== html) {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    cards.set(meta.id, (c = { el: box.firstElementChild, html }));
+    bindCard(c);
+  }
+  if (c.meta !== meta) {
+    c.meta = meta;
+    mountCardView(c.el, meta, () => routeDetails(c.meta, act.again));
+  }
+  folders.card(c.el, meta);
+  return c.el;
+}
+
+function bindCard(c) {
+  const on = (sel, run) => (c.el.querySelector(sel).onclick = run);
+  on('.ride', () => openSetup(c.meta.id));
+  on('.info', () => routeDetails(c.meta, act.again));
+  on('.card-title', () => routeDetails(c.meta, act.again));
+  // (on the screen first, then on the disk)
+  on('.fav-btn', async () => {
+    const meta = c.meta, put = (fav) => {
+      meta.fav = fav;
+      act.paint();
+    };
+    put(!meta.fav);
+    try {
+      await api.routes.patchMeta(meta.id, { fav: meta.fav });
+    } catch (e) {
+      put(!meta.fav);
+      throw e;
+    }
+  });
+  on('.del', async () => {
+    if (await deleteRoute(c.meta)) act.again();
+  });
+  on('.rename', async () => {
+    if (await renameRoute(c.meta)) act.again();
+  });
+}
+
+let visit = 0, last = null; // (a drawing that comes late is for nobody)
+export function dispose() {
+  visit++;
+  last = null;
+}
+export const render = (root) => (last = draw(root, ++visit));
+
+async function draw(root, mine) {
   const [list, rides] = await Promise.all([api.routes.list(), api.rides.list(), folders.load()]);
+  if (mine !== visit) return last;
   const byRoute = ridesByRoute(list, rides);
   for (const r of list) {
     r._rides = byRoute[r.id] || [];
@@ -214,47 +276,23 @@ export async function render(root) {
   const cardsBox = root.querySelector('#routeCards');
   const paint = () => {
     const shown = visible(folders.scope(list));
-    cardsBox.innerHTML = shown.map(cardHtml).join('') || folders.emptyHtml();
-    cardsBox.querySelectorAll('.route-card').forEach((card) => bindCard(card, list.find((r) => r.id === card.dataset.id)));
+    if (shown.length) place(cardsBox, shown.map(cardOf));
+    else cardsBox.innerHTML = folders.emptyHtml();
     folders.paint(shown);
   };
   // (not over another screen opened meanwhile; the library itself may have been
   // drawn again since: a dialog can add several routes)
   const again = () => root.querySelector('#routeCards') && render(root);
   folders.mount(root, { list, view, paint, reload: again, importFiles: (files, folderOf) => importFiles(files, again, folderOf) });
-  // the card of one route drawn again, the others left alone
-  const paintCard = (card, meta) => {
-    const box = document.createElement('div');
-    box.innerHTML = cardHtml(meta);
-    const fresh = box.firstElementChild;
-    card.replaceWith(fresh);
-    bindCard(fresh, meta);
-  };
-  const bindCard = (card, meta) => {
-    mountCardView(card, meta, () => routeDetails(meta, again));
-    card.querySelector('.ride').onclick = () => openSetup(meta.id);
-    card.querySelector('.info').onclick = () => routeDetails(meta, again);
-    card.querySelector('.card-title').onclick = () => routeDetails(meta, again);
-    card.querySelector('.fav-btn').onclick = async () => {
-      meta.fav = !meta.fav;
-      const { _rides, _last, ...clean } = meta;
-      await api.routes.saveMeta(clean);
-      paint();
-    };
-    card.querySelector('.del').onclick = async () => {
-      if (await deleteRoute(meta)) render(root);
-    };
-    card.querySelector('.rename').onclick = async () => {
-      if (await renameRoute(meta)) render(root);
-    };
-    folders.card(card, meta);
-  };
+  act = { paint, again };
+  for (const id of [...cards.keys()]) if (!byRoute[id]) cards.delete(id);
   paint();
   viewsBanner(cardsBox, root.querySelector('#addDemos').parentElement);
   cardsShown(list);
   refreshSummaries(list, (r) => {
-    const old = [...cardsBox.querySelectorAll('.route-card')].find((c) => c.dataset.id === r.id);
-    if (old) paintCard(old, r);
+    const old = cards.get(r.id);
+    cards.delete(r.id);
+    if (old && old.el.isConnected) old.el.replaceWith(cardOf(r));
     folders.summaryDone();
     viewAdded(r);
   });

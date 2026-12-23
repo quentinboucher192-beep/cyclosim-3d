@@ -5,14 +5,23 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, withWind } from './weather.js';
+import { paint, painting } from './slices.js';
 
 const TUFT_W = 1.1, TUFT_H = 0.55;
 // meadow, tall grass, fern, low leaves: how wide and how high, of the above
 const KINDS = [[1, 1], [1, 1.25], [1.35, 1.35], [0.9, 0.8]];
 
-export function paintGrass() {
+function grassPicture() {
+  const t = new THREE.CanvasTexture(document.createElement('canvas'));
+  t.version = 0; // (sent once it is painted)
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  paint(paintGrass(t), 'herbe');
+  return t;
+}
+function* paintGrass(t) {
   const W = 256 * KINDS.length, H = 256;
-  const c = document.createElement('canvas');
+  const c = t.image;
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
@@ -22,6 +31,7 @@ export function paintGrass() {
     const ox = v * 256;
     const n = v ? 70 : 110;
     for (let i = 0; i < n; i++) {
+      if (i % 16 === 0) yield;
       const x = ox + 12 + rnd() * 232;
       const h = (v ? 0.55 : 0.4) * H + rnd() * (v ? 0.45 : 0.5) * H;
       const lean = (rnd() - 0.5) * 70;
@@ -73,6 +83,7 @@ export function paintGrass() {
   };
   const FRONDS = 11;
   for (let i = 0; i < FRONDS; i++) {
+    yield;
     const a = (((i * 5) % FRONDS) / (FRONDS - 1) - 0.5) * 2, x0 = 2 * 256 + 128 + a * 12, L = H * (0.66 + 0.24 * rnd()), out = a * (74 + 26 * rnd()), tone = 0.66 + 0.4 * rnd();
     const at = (t) => [x0 + out * t ** 1.35, H - L * Math.sin(t * 1.5708 * (1 + 0.42 * Math.abs(a)))];
     for (let t = 0.1; t < 1; t += 0.036) {
@@ -88,6 +99,7 @@ export function paintGrass() {
   }
   // low plants: small leaves on thin stems
   for (let i = 0; i < 34; i++) {
+    if (i % 6 === 0) yield;
     const x0 = 3 * 256 + 22 + rnd() * 212, h = (0.3 + 0.62 * rnd()) * H * (1 - 0.35 * Math.abs((x0 - 3 * 256 - 128) / 110)), lean = (rnd() - 0.5) * 50, tone = 0.62 + 0.45 * rnd();
     const at = (t) => [x0 + lean * t * t, H - h * t];
     g.strokeStyle = `rgb(${Math.round(112 * tone)},${Math.round(98 * tone)},${Math.round(66 * tone)})`;
@@ -102,10 +114,7 @@ export function paintGrass() {
       leaf(x, y, (k % 2 ? -0.5 : 3.64) + (rnd() - 0.5) * 0.9, 13 + 7 * rnd(), 5 + 2 * rnd(), tone * (0.7 + 0.45 * t));
     }
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
+  t.needsUpdate = true;
 }
 
 function tuftGeometry(variant) {
@@ -131,7 +140,7 @@ function tuftGeometry(variant) {
 }
 
 export function makeGrass(antialias) {
-  const map = paintGrass();
+  const map = grassPicture();
   const material = new THREE.MeshLambertMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, alphaToCoverage: !!antialias });
   material.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
