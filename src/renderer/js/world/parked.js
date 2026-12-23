@@ -13,10 +13,10 @@ const KINDS = [
   { len: 4.6, w: 0.92, top: 1.88, nose: 0.92, belt: 1.13, base: [1.5, 0.92, -2.14, -2.24], bonnet: 1.1, tail: 1.14, axles: [1.46, -1.42], r: 0.325 },
 ];
 // (white and greys most of all)
-const PAINT = [[1.06, 1.06, 1.04], [0.9, 0.9, 0.88], [0.66, 0.68, 0.7], [0.36, 0.375, 0.39], [0.15, 0.16, 0.18], [0.07, 0.075, 0.085], [0.09, 0.15, 0.3], [0.3, 0.042, 0.04], [0.27, 0.36, 0.41], [0.46, 0.42, 0.35], [0.11, 0.19, 0.17]];
+const PAINT = [[1.24, 1.24, 1.22], [0.98, 0.98, 0.96], [0.66, 0.68, 0.7], [0.36, 0.375, 0.39], [0.15, 0.16, 0.18], [0.07, 0.075, 0.085], [0.09, 0.15, 0.3], [0.4, 0.055, 0.05], [0.27, 0.36, 0.41], [0.46, 0.42, 0.35], [0.11, 0.19, 0.17]];
 // (those of a van)
 const PLAIN = [PAINT[0], PAINT[1], PAINT[0], PAINT[2], PAINT[3], PAINT[6]];
-const SHADE = [0.55, 0.62, 0.84, 1, 1, 1], SKY = [0.05, 0.06, 0.07], GLASS = [0.2, 0.245, 0.285], RUBBER = [0.045, 0.045, 0.048], PLASTIC = [0.085, 0.088, 0.092], DARK = [0.022, 0.022, 0.023];
+const GLASS = [0.1, 0.125, 0.145], RUBBER = [0.045, 0.045, 0.048], PLASTIC = [0.085, 0.088, 0.092], DARK = [0.022, 0.022, 0.023];
 
 /** One car. G: the Shape it goes into; X, Z: from the world to the tile; v(m):
  * where a height is in the plain band of the picture; BAND: metres of picture
@@ -39,7 +39,7 @@ export function parkedCar(G, X, Z, v, BAND, p, y, n, c) {
     if (far) G.k.push(id[0], id[1], id[2], id[0], id[2], id[3]);
   };
   // ---- the body: ribs along it, each from the sill up to the middle of its top
-  const shiny = hue.map((k, i) => k + SKY[i]), { w, nose, belt, bonnet, tail, top, base } = K, [x0, x1, x2, x3] = base, ribs = [
+  const { w, nose, belt, bonnet, tail, top, base } = K, [x0, x1, x2, x3] = base, ribs = [
     // along, half width, sill, top edge
     [H, 0.74 * w, 0.31, nose - 0.12], [H - 0.05, 0.88 * w, 0.25, nose - 0.04], [H - 0.2, 0.965 * w, 0.21, nose + 0.02],
     [x0, w, 0.2, bonnet], [-0.35, w, 0.2, belt + 0.01], [x3 + 0.3, 0.99 * w, 0.22, tail], [-H + 0.13, 0.955 * w, 0.24, tail - 0.01], [-H + 0.02, 0.87 * w, 0.29, tail - 0.09], [-H, 0.77 * w, 0.34, tail - 0.2],
@@ -59,7 +59,7 @@ export function parkedCar(G, X, Z, v, BAND, p, y, n, c) {
       if (j > 1) m[1] = Math.abs(m[1]);
       m[0] += i === 0 ? 0.9 : i === last ? -0.9 : 0;
       // (the sills and the feet of the bumpers are of dark plastic)
-      return put([x, h, b * s], [m[0], j > 3 ? Math.max(m[1], j > 4 ? 0.9 : 0.55) : m[1], Math.abs(m[2]) * s], 0.02 + 0.02 * j, low ? PLASTIC : j > 3 ? shiny : hue, SHADE[j]);
+      return put([x, h, b * s], [m[0], j > 3 ? Math.max(m[1], j > 4 ? 0.9 : 0.55) : m[1], Math.abs(m[2]) * s], 0.02 + 0.02 * j, low ? PLASTIC : hue, low ? 0.6 : j === 1 ? 0.82 : 1);
     }));
     for (let i = 0; i < last; i++) for (let j = 0; j < 5; j++) {
       const a = id[i][j], b = id[i + 1][j], d = id[i + 1][j + 1], e = id[i][j + 1];
@@ -75,7 +75,7 @@ export function parkedCar(G, X, Z, v, BAND, p, y, n, c) {
     // its two ends
     for (const [R, e] of [[rows[0], 1], [rows[last], -1]]) for (const [j, k] of [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]]) {
       const [x, h0, b0] = R[j], [, h1, b1] = R[k];
-      flat([[x, h0, 0], [x, h0, b0 * s], [x, h1, b1 * s], [x, h1, 0]], hue, { o0: 0.95 * SHADE[j], o1: 0.95 * SHADE[k], out: [e, 0, 0] });
+      flat([[x, h0, 0], [x, h0, b0 * s], [x, h1, b1 * s], [x, h1, 0]], hue, { o0: j ? 0.92 : 0.55, o1: j ? 0.95 : 0.8, out: [e, 0, 0] });
     }
   }
   // ---- the cabin: glass all around, its pillars and its roof over it
@@ -85,7 +85,7 @@ export function parkedCar(G, X, Z, v, BAND, p, y, n, c) {
     const lay = ([t, h], over) => {
       const lo = [x0 + (x3 - x0) * t, bonnet + (tail - bonnet) * t - 0.02], hi = x1 + (x2 - x1) * t;
       return [lo[0] + (hi - lo[0]) * h, lo[1] + (yr - lo[1]) * h, (beltW + (roofW - beltW) * h + over) * s];
-    }, piece = (Q, col, over) => flat(Q.map((q) => lay(q, over)), col, { out: [0, 0.2, s], o0: col === GLASS ? 0.24 : 1, o1: 1, far: !over });
+    }, piece = (Q, col, over) => flat(Q.map((q) => lay(q, over)), col, { out: [0, 0.2, s], o0: col === GLASS ? 0.42 : 1, o1: 1, far: !over });
     piece([[0, 0], [1, 0], [1, 1], [0, 1]], van ? hue : GLASS, 0);
     if (van) piece([[0.09, 0.12], [0.33, 0.12], [0.31, 0.82], [0.07, 0.82]], GLASS, 0.012);
     else {
@@ -93,19 +93,19 @@ export function parkedCar(G, X, Z, v, BAND, p, y, n, c) {
       piece([[0, 0.91], [1, 0.91], [1, 1], [0, 1]], hue, 0.013);
     }
     // a mirror, the lines of the doors
-    const mid = 0.2 + 0.62 * (belt - 0.19), mx = x0 - 0.36, m0 = beltW * s, m1 = (w + 0.14) * s, y1 = belt + 0.03, y2 = belt + 0.17;
+    const mx = x0 - 0.36, m0 = beltW * s, m1 = (w + 0.14) * s, y1 = belt + 0.03, y2 = belt + 0.17;
     flat([[mx + 0.05, y1, m0], [mx + 0.02, y1, m1], [mx + 0.02, y2, m1], [mx + 0.05, y2, m0]], hue, { out: [1, 0, 0], o0: 0.8 });
     flat([[mx - 0.04, y1, m0], [mx - 0.04, y1, m1], [mx - 0.04, y2, m1], [mx - 0.04, y2, m0]], DARK, { out: [-1, 0, 0] });
     flat([[mx + 0.05, y2, m0], [mx + 0.02, y2, m1], [mx - 0.04, y2, m1], [mx - 0.04, y2, m0]], hue, { out: [0, 1, 0] });
-    for (const x of van ? [x0 - 0.35, -0.12] : [x0 - 0.26, -0.3, -1.12]) for (const [h0, b0, h1, b1] of [[0.3, 0.972 * w, mid, w], [mid, w, belt - 0.06, 0.967 * w]]) flat([[x + 0.008, h0, (b0 + 0.006) * s], [x - 0.008, h0, (b0 + 0.006) * s], [x - 0.008, h1, (b1 + 0.006) * s], [x + 0.008, h1, (b1 + 0.006) * s]], hue.map((k) => k * 0.25), { out: [0, 0, s] });
+    for (const x of van ? [x0 - 0.35, -0.12] : [x0 - 0.26, -0.3, -1.12]) flat([[x + 0.008, 0.28, (w + 0.003) * s], [x - 0.008, 0.28, (w + 0.003) * s], [x - 0.008, belt - 0.06, (w * 0.985 + 0.005) * s], [x + 0.008, belt - 0.06, (w * 0.985 + 0.005) * s]], hue.map((k) => k * 0.25), { out: [0, 0, s] });
   }
   // windscreen, rear window (that of a van: small, in its doors), roof
-  const cross = (a, b, wa, wb, ya, yb, col, e) => flat([[a, ya, -wa], [a, ya, wa], [b, yb, wb], [b, yb, -wb]], col, { out: [e, 0.3, 0], o0: col === GLASS ? 0.24 : 1, o1: 1, far: a !== b });
+  const cross = (a, b, wa, wb, ya, yb, col, e) => flat([[a, ya, -wa], [a, ya, wa], [b, yb, wb], [b, yb, -wb]], col, { out: [e, 0.3, 0], o0: col === GLASS ? 0.42 : 1, o1: 1, far: a !== b });
   cross(x0, x1, beltW, roofW, bonnet - 0.01, yr, GLASS, 1);
   cross(x3, x2, beltW, roofW, tail - 0.01, yr, van ? hue : GLASS, -1);
   if (van) cross(x3 - 0.005, x2 - 0.012, beltW * 0.8, roofW * 0.8, tail + 0.14, yr - 0.14, GLASS, -1);
   else for (const s of [1, -1]) flat([[x3 - 0.01, tail, beltW * s], [x3 - 0.01, tail, beltW * 0.88 * s], [x2 - 0.012, yr, roofW * 0.88 * s], [x2 - 0.012, yr, roofW * s]], hue, { out: [-1, 0.3, 0] });
-  const bright = shiny.map((k, i) => k + 0.5 * SKY[i]), low = [[x1 + 0.04, roofW], [x1 + 0.04, -roofW], [x2 - 0.05, -roofW], [x2 - 0.05, roofW]].map(([x, b], k) => put([x, yr, b], [k < 2 ? 0.5 : -0.5, 0.75, b > 0 ? 0.55 : -0.55], 0.05, bright)), high = [[x1 - 0.17, roofW * 0.8], [x1 - 0.17, -roofW * 0.8], [x2 + 0.18, -roofW * 0.8], [x2 + 0.18, roofW * 0.8]].map(([x, b]) => put([x, top, b], [0, 1, 0], 0.09, bright));
+  const bright = hue.map((k) => k * 1.04 + 0.02), low = [[x1 + 0.04, roofW], [x1 + 0.04, -roofW], [x2 - 0.05, -roofW], [x2 - 0.05, roofW]].map(([x, b], k) => put([x, yr, b], [k < 2 ? 0.5 : -0.5, 0.75, b > 0 ? 0.55 : -0.55], 0.05, bright)), high = [[x1 - 0.17, roofW * 0.8], [x1 - 0.17, -roofW * 0.8], [x2 + 0.18, -roofW * 0.8], [x2 + 0.18, roofW * 0.8]].map(([x, b]) => put([x, top, b], [0, 1, 0], 0.09, bright));
   for (let k = 0; k < 4; k++) G.quad(low[k], low[(k + 1) % 4], high[(k + 1) % 4], high[k]);
   G.quad(high[0], high[1], high[2], high[3]);
   G.k.push(high[0], high[1], high[2], high[0], high[2], high[3]);
@@ -115,7 +115,7 @@ export function parkedCar(G, X, Z, v, BAND, p, y, n, c) {
     for (const s of [1, -1]) for (let k = 0; k + 1 < Q.length; k++) flat([Q[k], Q[k + 1], Q[k + 1], Q[k]].map(([x, b], i) => [x - (i > 1 ? 0.012 * e : 0), i > 1 ? h + d - (k + (i === 2 ? 1 : 0)) * 0.008 : h + (k + (i === 1 ? 1 : 0)) * 0.012, b * w * s]), k < 2 ? col : col.map((c1) => c1 * 0.8), { out: [e, 0, 0.6 * s] });
   };
   lamp([[H + 0.014, 0.5], [H + 0.014, 0.71], [H - 0.02, 0.866], [H - 0.14, 0.968]], nose - 0.25, 0.115, [1.2, 1.22, 1.26], 1);
-  lamp([[-H - 0.014, 0.62], [-H - 0.014, 0.77], [-H + 0.008, 0.896], [-H + 0.11, 0.972]], tail - (van ? 0.6 : 0.42), van ? 0.36 : 0.19, [0.5, 0.035, 0.032], -1);
+  lamp([[-H - 0.014, 0.62], [-H - 0.014, 0.77], [-H + 0.008, 0.896], [-H + 0.11, 0.972]], tail - (van ? 0.6 : 0.42), van ? 0.36 : 0.19, [0.72, 0.045, 0.04], -1);
   cross(H + 0.01, H + 0.01, 0.6 * w, 0.52 * w, 0.36, 0.5, DARK, 1);
   cross(H + 0.016, H + 0.016, 0.26, 0.26, 0.41, 0.52, [1.3, 1.3, 1.28], 1);
   cross(-H - 0.01, -H - 0.01, 0.26, 0.26, 0.52, 0.63, [1.3, 1.3, 1.28], -1);
