@@ -1,5 +1,6 @@
-// MP4 export: renders the replay frame by frame (3D + overlay), encodes with
-// WebCodecs (H.264, VP9 fallback) and muxes into an MP4 file streamed to disk.
+// The MP4 file: the pictures of a film one after the other, through the video
+// encoder of the computer (WebCodecs: H.264, VP9 where there is none), written
+// to the disk as it goes. Nothing of the film stays in the memory.
 import { Muxer, StreamTarget } from 'mp4-muxer';
 import { api } from '../api.js';
 
@@ -11,96 +12,180 @@ export const RESOLUTIONS = {
   vertical: [1080, 1920],
 };
 
-const BITRATES = { normal: 0.08, high: 0.14, max: 0.22 }; // bits per pixel per frame
+// Megabits a second for 1920 x 1080 at 30 pictures a second: what leaves and
+// grass that go by need (measured, see bitrateOf in the notes of the project).
+// A larger picture needs less for each of its pixels; twice as many pictures a
+// second, less for each of them; a film that goes faster shows more that is new
+// in each of them (up to half as much again, from five times the speed).
+const RATES = { best: 40, quick: 20 };
+export const bitrateOf = (look, w, h, fps, speed = 1) => Math.round((RATES[look] || RATES.best) * 1e6 * ((w * h) / 2073600) ** 0.8 * (fps / 30) ** 0.6 * Math.min(Math.max(speed, 1) ** 0.25, 1.5));
 
-async function pickCodec(width, height, fps, bitrate) {
-  const avc = width * height > 1920 * 1088 ? ['avc1.640033', 'avc1.4d0033', 'avc1.640032'] : ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.42001f'];
-  for (const codec of avc) {
-    const cfg = { codec, width, height, bitrate, framerate: fps, avc: { format: 'avc' }, latencyMode: 'quality' };
-    try {
-      const r = await VideoEncoder.isConfigSupported(cfg);
-      if (r.supported) return { cfg, mux: 'avc' };
-    } catch { /* next */ }
+// The levels of H.264: how many squares of 16 pixels in a picture, in a second,
+// how many megabits a second (High profile).
+const LEVELS = [['1f', 3600, 108000, 17.5], ['20', 5120, 216000, 25], ['28', 8192, 245760, 25], ['29', 8192, 245760, 62.5], ['2a', 8704, 522240, 62.5], ['32', 22080, 589824, 168], ['33', 36864, 983040, 300], ['34', 36864, 2073600, 300]];
+export function levelOf(w, h, fps, bitrate) {
+  const n = Math.ceil(w / 16) * Math.ceil(h / 16), l = LEVELS.find((l) => n <= l[1] && n * fps <= l[2] && bitrate <= l[3] * 1e6);
+  return (l || LEVELS[LEVELS.length - 1])[0];
+}
+
+// Colours of high definition films (what the pictures are in: see world/film.js).
+const COLOURS = { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false };
+// picture: the bytes of an NV12 one, or a canvas
+function frameOf(picture, w, h, i, fps) {
+  const when = { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) };
+  return picture instanceof Uint8Array ? new VideoFrame(picture, { ...when, format: 'NV12', codedWidth: w, codedHeight: h, colorSpace: COLOURS }) : new VideoFrame(picture, when);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// (an encoder may say that it can, and fail: three pictures, to be sure)
+async function works(cfg) {
+  const { width: w, height: h, framerate } = cfg;
+  let out = 0, bad = false;
+  const e = new VideoEncoder({ output: () => out++, error: () => (bad = true) });
+  try {
+    e.configure(cfg);
+    const grey = new Uint8Array(w * h * 1.5).fill(128);
+    for (let i = 0; i < 3 && !bad; i++) {
+      const f = frameOf(grey, w, h, i, framerate);
+      e.encode(f, { keyFrame: !i });
+      f.close();
+    }
+    await Promise.race([e.flush(), sleep(30000).then(() => (bad = true))]);
+  } catch {
+    bad = true;
   }
-  for (const codec of ['vp09.00.41.08', 'vp09.00.40.08', 'vp09.00.31.08']) {
-    const cfg = { codec, width, height, bitrate, framerate: fps, latencyMode: 'quality' };
-    try {
-      const r = await VideoEncoder.isConfigSupported(cfg);
-      if (r.supported) return { cfg, mux: 'vp9' };
-    } catch { /* next */ }
+  if (e.state !== 'closed') e.close();
+  return !bad && out > 0;
+}
+
+async function pickEncoder(width, height, fps, bitrate) {
+  const level = levelOf(width, height, fps, bitrate), same = { width, height, framerate: fps, bitrate, bitrateMode: 'variable', latencyMode: 'quality' };
+  const list = [];
+  for (const hardwareAcceleration of ['no-preference', 'prefer-software']) {
+    // (High, Main, Baseline)
+    for (const p of ['6400', '4d00', '42e0']) list.push({ ...same, codec: 'avc1.' + p + level, hardwareAcceleration, avc: { format: 'avc' } });
+  }
+  for (const codec of ['vp09.00.51.08', 'vp09.00.41.08', 'vp09.00.31.08']) list.push({ ...same, codec });
+  for (const cfg of list) {
+    const r = await VideoEncoder.isConfigSupported(cfg).catch(() => null);
+    if (r && r.supported && (await works(cfg))) return cfg;
   }
   throw new Error('Aucun encodeur vidéo disponible sur cet ordinateur.');
 }
 
-// renderFrame(ctx, w, h, rideTime, frameDt) must draw the full frame.
-export async function exportVideo({ fileName, width, height, fps, speed, tStart, tEnd, quality = 'high', renderFrame, prepare, finish, onProgress, signal }) {
+// The tables an H.264 encoder begins with (avcC), as they stand in a picture:
+// those of a second encoder cannot be written at the head of the file.
+function tables(d) {
+  const out = [];
+  let p = 5;
+  for (const mask of [31, 255]) {
+    for (let n = d[p++] & mask; n > 0; n--) {
+      const l = d[p] * 256 + d[p + 1];
+      out.push(0, 0, d[p], d[p + 1], ...d.subarray(p + 2, p + 2 + l));
+      p += 2 + l;
+    }
+  }
+  return out;
+}
+
+// prepare(path)          before the first picture, once the file is chosen
+// picture(i, rideTime)   the picture i: its bytes (NV12), or a canvas; null: given
+//                        up. Always the next one, but for an encoder that breaks:
+//                        the first of those it had not given back is asked again
+// finish()               after the last one, or when it is given up
+// Returns null when no file was chosen or when it was given up.
+export async function exportVideo({ fileName, width, height, fps, speed, tStart, tEnd, look = 'best', prepare, picture, finish, onProgress, signal }) {
   if (typeof VideoEncoder === 'undefined') throw new Error('Encodage vidéo indisponible (WebCodecs).');
   const path = await api.video.choose(fileName);
   if (!path) return null;
-  const bitrate = Math.round(width * height * fps * (BITRATES[quality] || BITRATES.high));
-  const { cfg, mux } = await pickCodec(width, height, fps, bitrate);
-
-  const fileId = await api.video.open(path);
-  let writeChain = Promise.resolve();
-  let writeError = null;
+  const frames = Math.max(1, Math.floor(((tEnd - tStart) / speed) * fps)), bitrate = bitrateOf(look, width, height, fps, speed);
+  const need = Math.ceil((bitrate * frames) / fps / 8e6), room = await api.video.room(path);
+  if (room.disk !== null && room.disk < need + 200) throw new Error(`il faut environ ${need} Mo pour cette vidéo et il ne reste que ${room.disk} Mo sur ce disque.`);
+  let cfg = await pickEncoder(width, height, fps, bitrate);
+  const avc = cfg.codec.startsWith('avc'), fileId = await api.video.open(path);
+  let writing = 0, chain = Promise.resolve(), bad = null, bytes = 0, done = false, saved = null, known = false;
   const target = new StreamTarget({
     chunked: true,
     chunkSize: 8 * 1024 * 1024,
     onData: (data, position) => {
       const copy = data.slice();
-      writeChain = writeChain.then(() => api.video.write(fileId, position, copy)).catch((e) => (writeError = e));
+      writing++;
+      chain = chain.then(() => api.video.write(fileId, position, copy)).catch((e) => (bad = bad || e)).then(() => writing--);
     },
   });
-  const muxer = new Muxer({ target, video: { codec: mux, width, height, frameRate: fps }, fastStart: false, firstTimestampBehavior: 'offset' });
-  let encError = null;
-  const encoder = new VideoEncoder({
-    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
-    error: (e) => (encError = e),
-  });
-  encoder.configure(cfg);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  const frames = Math.max(1, Math.floor(((tEnd - tStart) / speed) * fps));
-  const frameDt = 1 / fps;
-  const t0 = performance.now();
-  prepare && prepare(width, height);
-  let aborted = false;
+  // (the table of the pictures at the head of the file: it opens at once anywhere)
+  const muxer = new Muxer({ target, video: { codec: avc ? 'avc' : 'vp9', width, height, frameRate: fps }, fastStart: { expectedVideoChunks: frames }, firstTimestampBehavior: 'offset' });
+  // encoder: the one at work; from: its first picture; out: how many pictures
+  // the file has; broken: what stopped it
+  let encoder = null, from = 0, out = 0, broken = null, head = null;
+  const start = () => {
+    broken = null;
+    from = out;
+    const mine = (encoder = new VideoEncoder({
+      output: (chunk, meta) => {
+        if (encoder !== mine || broken) return;
+        bytes += chunk.byteLength;
+        const table = meta && meta.decoderConfig && meta.decoderConfig.description;
+        if (table && from && avc) head = tables(ArrayBuffer.isView(table) ? new Uint8Array(table.buffer, table.byteOffset, table.byteLength) : new Uint8Array(table));
+        // (some encoders do not say which colours these are)
+        if (meta && meta.decoderConfig && known) meta = { ...meta, decoderConfig: { ...meta.decoderConfig, colorSpace: COLOURS } };
+        if (head && chunk.type === 'key') {
+          const d = new Uint8Array(head.length + chunk.byteLength);
+          d.set(head);
+          chunk.copyTo(d.subarray(head.length));
+          muxer.addVideoChunkRaw(d, 'key', chunk.timestamp, chunk.duration || Math.round(1e6 / fps));
+        } else muxer.addVideoChunk(chunk, from ? undefined : meta);
+        out++;
+      },
+      error: (e) => encoder === mine && (broken = broken || e),
+    }));
+    encoder.configure(cfg);
+  };
   try {
-    for (let i = 0; i < frames; i++) {
-      if (signal && signal.aborted) {
-        aborted = true;
-        break;
+    await prepare(path);
+    start();
+    let t0 = performance.now(), i = 0, failed = 0, given = false;
+    while (!done && !given) {
+      if (broken) {
+        // (a graphics card that starts again takes its encoder away: a second
+        // one, on the processor, goes on from the last picture of the file)
+        console.warn('encoder', broken);
+        if (++failed > 2) throw broken;
+        if (encoder.state !== 'closed') encoder.close();
+        cfg = { ...cfg, hardwareAcceleration: 'prefer-software' };
+        start();
+        i = out;
       }
-      if (encError) throw encError;
-      if (writeError) throw writeError;
-      const rideT = tStart + (i / fps) * speed;
-      await renderFrame(ctx, width, height, rideT, frameDt, i === 0);
-      const vf = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) });
-      encoder.encode(vf, { keyFrame: i % (fps * 2) === 0 });
-      vf.close();
-      while (encoder.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2));
-      if (i % 5 === 0) {
-        const el = (performance.now() - t0) / 1000;
-        onProgress && onProgress({ frame: i + 1, frames, elapsed: el, eta: (el / (i + 1)) * (frames - i - 1), preview: canvas });
-        await new Promise((r) => setTimeout(r, 0));
+      if (i === frames) {
+        await encoder.flush().catch((e) => (broken = broken || e));
+        if (bad) throw bad;
+        done = !broken;
+        continue;
       }
+      const src = signal && signal.aborted ? null : await picture(i, tStart + (i / fps) * speed);
+      if (bad) throw bad;
+      if ((given = !src) || broken) continue;
+      known = src instanceof Uint8Array;
+      const f = frameOf(src, width, height, i, fps);
+      try {
+        encoder.encode(f, { keyFrame: i === from || i % (fps * 2) === 0 });
+      } catch (e) {
+        broken = broken || e;
+      }
+      f.close();
+      while ((encoder.encodeQueueSize > 3 || writing > 3) && !bad && !broken) await sleep(2);
+      // (the first pictures say nothing of the time of the others)
+      if (i === 1) t0 = performance.now();
+      if (onProgress) onProgress({ frame: i + 1, frames, each: i > 1 ? (performance.now() - t0) / (i - 1) : null, megabytes: i > fps / 2 && out ? (bytes / out) * frames / 1e6 : null });
+      i++;
     }
-    if (!aborted) {
-      await encoder.flush();
-      muxer.finalize();
-    }
-  } catch (e) {
-    aborted = true;
-    throw e;
+    if (done) muxer.finalize();
   } finally {
-    try { encoder.close(); } catch { /* closed */ }
-    finish && finish();
-    await writeChain;
-    await api.video.close(fileId, aborted);
+    if (encoder && encoder.state !== 'closed') encoder.close();
+    await finish();
+    await chain;
+    saved = await api.video.close(fileId, !done || !!bad);
   }
-  if (writeError) throw writeError;
-  return aborted ? null : { path, codec: cfg.codec, frames };
+  if (bad) throw bad;
+  return done ? { path: saved || path, codec: cfg.codec, frames, megabytes: bytes / 1e6 } : null;
 }
