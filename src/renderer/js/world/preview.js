@@ -5,7 +5,7 @@
 // dispose() gives everything back: when a ride or a replay starts.
 import * as THREE from 'three';
 import { api } from '../api.js';
-import { RiderModel, preloadRider } from './rider.js';
+import { RiderModel } from './rider.js';
 import { makeEnvironment } from './envmap.js';
 import { LAYER_SHADE } from './fuse.js';
 
@@ -31,7 +31,7 @@ export class RiderPreview {
   // failed(e): no 3D on this computer
   constructor(failed) {
     this.failed = failed;
-    this.steps = [() => preloadRider(), () => this._open(), () => this._light(), () => this._build(), () => this.renderer.compileAsync(this.scene, this.camera), () => this.frame(0)];
+    this.steps = [() => this._open(), () => this._light(), () => this._build(), () => this.renderer.compileAsync(this.scene, this.camera), () => this.frame(0)];
     this.angle = -2.2; // three-quarter view, drive side
     this.spin = 0.25;
     this.idle = 3;
@@ -182,14 +182,26 @@ export class RiderPreview {
     this._drag = () => drag;
   }
 
-  // (other colours: nothing is built again; another position: the hands go there)
+  // Rebuilds are coalesced so dragging a colour picker stays fluid.
   setLook(look) {
     this.look = look;
-    if (this.rider) this.rider.setLook(look);
+    if (!this.rider || this._timer || this._worn === JSON.stringify(look)) return;
+    this._timer = setTimeout(() => {
+      this._timer = null;
+      this._build();
+      this.frame(0);
+    }, 90);
   }
 
   _build() {
+    const worn = JSON.stringify(this.look);
+    if (this.rider && this._worn === worn) return;
+    if (this.rider) {
+      this.scene.remove(this.rider);
+      this.rider.dispose();
+    }
     this.rider = new RiderModel(this.look);
+    this._worn = worn;
     if (this.envRT) this.rider.setEnvironment(this.envRT.texture);
     this.scene.add(this.rider);
     this._pose(0);
@@ -233,6 +245,8 @@ export class RiderPreview {
 
   // (it may be half made)
   _free() {
+    clearTimeout(this._timer);
+    this._timer = null;
     this.rider?.dispose();
     this.floor?.geometry.dispose();
     this.floor?.material.dispose();
