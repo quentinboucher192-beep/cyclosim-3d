@@ -1,2 +1,0 @@
-[{"id": "g167", "at": {"classic": "galibier", "km": 16.7, "span": 1.6, "relief": true}, "shots": {"x": {"cam": "chase"}, "drone": {"cam": [-60, 0, 90, 200, -160, 60], "rider": false}}},
-{"id": "g172", "at": {"classic": "galibier", "km": 17.2, "span": 1.6, "relief": true}, "shots": {"x": {"cam": "chase"}, "drone3": {"cam": [-60, 0, 90, 200, 160, 60], "rider": false}, "right": {"cam": [-2, 0, 1.7, 30, 60, 4], "rider": false}}}]
