@@ -1,0 +1,92 @@
+[
+ {
+  "id": "cha36o",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx",
+   "km": 3.6,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "c": {
+    "cam": "chase",
+    "time": 5000,
+    "scale": 0.6
+   }
+  }
+ },
+ {
+  "id": "cha72o",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx",
+   "km": 7.2,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "c": {
+    "cam": "chase",
+    "time": 5000,
+    "scale": 0.6
+   }
+  }
+ },
+ {
+  "id": "gre72o",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx",
+   "km": 7.2,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "c": {
+    "cam": "chase",
+    "time": 5000,
+    "scale": 0.6
+   }
+  }
+ },
+ {
+  "id": "ann34o",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx",
+   "km": 3.4,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "c": {
+    "cam": "chase",
+    "time": 5000,
+    "scale": 0.6
+   }
+  }
+ },
+ {
+  "id": "mon2o",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx",
+   "km": 2,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "c": {
+    "cam": "chase",
+    "time": 5000,
+    "scale": 0.6
+   }
+  }
+ }
+]
