@@ -118,7 +118,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // real relief / satellite imagery, when downloaded for this route
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
@@ -360,7 +360,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     say(0);
     world.release();
     await worldsGone();
-    await preloadGround(S.graphics.quality, route);
+    await preloadGround(S.graphics.quality);
     if (ended) return;
     await make(camera, say, () => ended);
     if (!world || ended) return;
