@@ -20,6 +20,7 @@ export const WEATHER = {
 // picture, w: 1), not over the samples of a pixel.
 export const FINE = { value: new THREE.Vector4(1, 0, 0, 0) };
 const FINE_GLSL = `uniform vec4 uFine;
+#define FINE_GRAIN
 #define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
 #undef texture2D
 #define texture2D(s, p) texture(s, p, uFine.y)

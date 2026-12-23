@@ -1,10 +1,15 @@
-// The shadows of the landscape for a modest graphics card. The sun does not
-// move, nor do the houses and the trees: their shadows are drawn once, seen
-// from the sun, in a map that is kept. Further on they are drawn again, a few
-// objects in each picture, beside the ones that are shown, which they then take
-// the place of: no picture waits for them. How they are read: landlight.js.
+// The shadows of the landscape, kept from one picture to the next. The sun does
+// not move, nor do the houses and the trees: their shadows are drawn once, seen
+// from the sun, in a map. Further on they are drawn again, a few objects in each
+// picture, beside the ones that are shown, which they then take the place of: no
+// picture waits for them.
 //
 //   const land = new LandShade(world);
+//                      for a modest graphics card: all the shadows there are, in
+//                      two views (how they are read: landlight.js)
+//   const land = new LandShade(world, light);
+//                      those of this light only, the far one of the two suns
+//                      (see world.js): its map is never drawn all at once
 //   land.step(camera, all);   before each picture of the landscape, from where
 //                             the eye will be. all: at once (a jump, a film)
 import * as THREE from 'three';
@@ -20,6 +25,7 @@ const VIEWS = [
   { half: 36, ahead: 20, late: 8, deep: 170 },
   { half: 190, ahead: 100, late: 38, deep: WIDE_DEPTH / 2 },
 ];
+const FAR = { ahead: 0.5, late: 40, deep: 600 }; // (the far sun: ahead by a part of what it covers)
 const TREES = 420, CORNERS = 40000, MESHES = 8; // at most in one picture
 const CROWN = 9, TALL = 27; // (m) no tree is larger
 const CALM = 0.6; // (s) new houses and trees: once nothing more has come for so long
@@ -28,22 +34,30 @@ const CALM = 0.6; // (s) new houses and trees: once nothing more has come for so
 const X = new THREE.Vector3(SUN_DIR.z, 0, -SUN_DIR.x).normalize(), Y = new THREE.Vector3().crossVectors(SUN_DIR, X);
 const ONE = new THREE.Matrix4();
 
+// A shadow map: depths in 2 bytes, read with the comparison of the card; its
+// colours, which nothing writes, are the smallest there are. (Those that
+// three.js makes take 8 bytes a pixel.)
+export function shadeMap(w, h, rev) {
+  const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedShortType);
+  depthTexture.compareFunction = rev ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
+  depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter;
+  return new THREE.WebGLRenderTarget(w, h, { depthTexture, format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+}
+
 export class LandShade {
-  constructor(world) {
+  constructor(world, light = null) {
     this.world = world;
-    const { renderer } = world, rev = renderer.capabilities.reversedDepthBuffer;
-    const map = (this.map = new THREE.DepthTexture(PART * PARTS, PART, THREE.UnsignedShortType));
-    map.compareFunction = rev ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
-    map.minFilter = map.magFilter = THREE.LinearFilter;
-    // (its colours are not written: the smallest there are)
-    this.rt = new THREE.WebGLRenderTarget(PART * PARTS, PART, { depthTexture: map, format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.rt.scissorTest = true;
-    this.free = VIEWS.length; // the part that is not shown
-    this.views = VIEWS.map((v, k) => {
+    this.light = light;
+    const { renderer } = world, rev = renderer.capabilities.reversedDepthBuffer, size = (this.size = light ? light.shadow.mapSize.x : PART);
+    // (the parts of one map, or a map for each part)
+    this.maps = light ? [shadeMap(size, size, rev), shadeMap(size, size, rev)] : [shadeMap(PART * PARTS, PART, rev)];
+    const views = light ? [{ ...FAR, half: light.shadow.camera.right, ahead: FAR.ahead * light.shadow.camera.right }] : VIEWS;
+    this.free = views.length; // the part that is not shown
+    this.views = views.map((v, k) => {
       const cam = new THREE.OrthographicCamera(-v.half, v.half, v.half, -v.half, 1, 2 * v.deep);
       cam._reversedDepth = rev;
       cam.updateProjectionMatrix();
-      return { ...v, cam, wide: k > 0, part: k, at: null, version: -1, matrix: new THREE.Matrix4() };
+      return { ...v, cam, wide: !!light || k > 0, part: k, at: null, version: -1, matrix: new THREE.Matrix4() };
     });
     // (from -1…1 to 0…1; the depth as the card keeps it)
     this.half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, rev ? 1 : 0.5, rev ? 0 : 0.5, 0, 0, 0, 1);
@@ -69,17 +83,22 @@ export class LandShade {
     this.job = null;
     this.seen = -1;
     this.since = 0; // (when the landscape last changed)
-    this.shown = { map: { depthTexture: map }, matrix: new THREE.Matrix4() }; // (for twospeed.js: like the shadow of a light)
     this._v = new THREE.Vector3();
     // (all in the sun)
     const old = renderer.getRenderTarget();
-    this.rt.viewport.set(0, 0, PART * PARTS, PART);
-    this.rt.scissor.copy(this.rt.viewport);
-    renderer.setRenderTarget(this.rt);
-    renderer.clear(false, true, false);
+    for (const t of this.maps) {
+      renderer.setRenderTarget(t);
+      renderer.clear(false, true, false);
+    }
     renderer.setRenderTarget(old);
+    if (light) {
+      light.shadow.map = this.maps[0];
+      light.shadow.matrix.set(0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 0.5, 0, 0, 0, 1);
+      return;
+    }
+    this.shown = { map: this.maps[0], matrix: new THREE.Matrix4() }; // (for twospeed.js: like the shadow of a light)
     LAND.toSun = rev ? 1 : -1;
-    LAND.uniforms.uLandMap.value = map;
+    LAND.uniforms.uLandMap.value = this.maps[0].depthTexture;
     noLand();
   }
 
@@ -122,7 +141,7 @@ export class LandShade {
 
   // Draws a view in the part of the map that is not shown (a job).
   *_draw(v, at, version) {
-    const { terrain, props, road } = this.world, { cam, half } = v, cell = (2 * half) / PART, part = this.free;
+    const { terrain, props, road } = this.world, { cam, half } = v, cell = (2 * half) / this.size, part = this.free;
     v.version = version;
     // (by whole pixels: the edges of the shadows do not move)
     const c = at.clone();
@@ -217,6 +236,11 @@ export class LandShade {
 
   _show() {
     const [near, wide] = this.views, U = LAND.uniforms;
+    if (this.light) {
+      this.light.shadow.map = this.maps[near.part];
+      this.light.shadow.matrix.copy(near.matrix);
+      return;
+    }
     if (!near.at) return;
     U.uLandM.value.copy(near.matrix);
     U.uLandAt.value.set(near.part / PARTS, wide.part / PARTS);
@@ -248,11 +272,15 @@ export class LandShade {
   // Draws what was chosen. first: over nothing
   _go(first) {
     const r = this.world.renderer, auto = r.autoClear, old = r.getRenderTarget(), U = WEATHER.uWindTime, t = U.value, [cam, part] = this.now;
-    this.rt.viewport.set(part * PART, 0, PART, PART);
-    this.rt.scissor.copy(this.rt.viewport);
+    const to = this.light ? this.maps[part] : this.maps[0];
+    if (!this.light) {
+      to.viewport.set(part * PART, 0, PART, PART);
+      to.scissor.copy(to.viewport);
+      to.scissorTest = true;
+    }
     U.value = 40; // (always the same wind: a tree has the same shadow the next time)
     r.autoClear = false;
-    r.setRenderTarget(this.rt);
+    r.setRenderTarget(to);
     if (first) r.clear(false, true, false);
     r.render(this.scene, cam);
     r.setRenderTarget(old);
@@ -266,7 +294,7 @@ export class LandShade {
     const r = this.world.renderer, old = r.getRenderTarget(), box = new THREE.InstancedMesh(new THREE.BoxGeometry(), this.plain, 1), seen = this.trees && this.trees.visible;
     if (this.trees) this.trees.visible = true;
     this.scene.add(box);
-    r.setRenderTarget(this.rt);
+    r.setRenderTarget(this.maps[0]);
     r.compile(this.scene, this.views[0].cam);
     r.setRenderTarget(old);
     this.scene.remove(box);
@@ -276,11 +304,16 @@ export class LandShade {
   }
 
   dispose() {
-    LAND.uniforms.uLandMap.value = null;
-    noLand();
     this.job = null;
-    this.rt.dispose();
-    this.map.dispose();
+    if (this.light) this.light.shadow.map = null;
+    else {
+      LAND.uniforms.uLandMap.value = null;
+      noLand();
+    }
+    for (const t of this.maps) {
+      t.depthTexture.dispose();
+      t.dispose();
+    }
     this.plain.dispose();
     for (const m of this.pool) m.geometry = null; // (they belong to the tiles)
     if (this.trees) this.trees.geometry.dispose();

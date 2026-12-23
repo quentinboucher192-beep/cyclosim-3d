@@ -315,7 +315,7 @@ export class TwoSpeeds {
     // the shade on the ground: what the sky alone gives
     const { sun } = W;
     shadeLeft(sun.intensity, s.dark);
-    s.sun = W.landShade ? (W.landShade.ready ? W.landShade.shown : null) : sun.shadow.map && W.q.shadows ? sun.shadow : null;
+    s.sun = W.q.shadows ? sun.shadow : W.landShade && W.landShade.ready ? W.landShade.shown : null;
     if (DX > 0 && DY > 0) {
       const t = this.picture, up = (k) => Math.ceil(k / 64) * 64;
       if (t.width < DX || t.height < DY || (t.width * t.height > 4 * up(DX) * up(DY) && ++this.large > 120)) {

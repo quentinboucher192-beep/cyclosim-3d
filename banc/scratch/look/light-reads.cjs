@@ -60,7 +60,6 @@ srv.listen(0, async () => {
       }
     } catch (e) { console.log('FAIL', sc.id, e.message.slice(0, 600)); }
   }
-  for (const [i, [k, t]] of (await page.evaluate(() => window.dumps)).entries()) if (t.includes('uLandMap')) { fs.writeFileSync(`${SP}/night/light/gl/dump-${i}.txt`, '// ' + k + '\n' + t); }
   await browser.close();
   srv.close();
   fs.rmSync(dir, { recursive: true });
