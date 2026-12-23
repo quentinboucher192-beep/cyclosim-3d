@@ -798,7 +798,7 @@ function guessRow(X, z, C, cx, cz, field, ny, H, sun, wd, fm, r, g, b, k, gr, L,
 // hollows and on the north faces from 2300 m on, nearly everywhere above 3000 m) goes on
 // as far as one sees: the same banks, at the same places. Elsewhere the photo has it.
 const PASS = 2000; // (m: a route that goes higher)
-const SNOW = [0.793, 0.801, 0.817], BLUE = [0.91, 0.98, 1.09], DEEP = [0.78, 0.96, 1.18]; // (as ground.js: the snow; in the shade; in that of a mountain)
+const SNOW = [0.793, 0.801, 0.817], BLUE = [0.91, 0.98, 1.09], DEEP = [0.73, 0.94, 1.2]; // (as ground.js: the snow; in the shade; in that of a mountain)
 const FOLD = Math.atan2(0.6, 0.8); // (the wind that made its folds: where it blows to, from the east toward the south)
 // The two noises that its banks follow (red and green of noiseTexture in ground.js), and
 // its folds: how much they lean along the wind and across it. They repeat.
@@ -976,7 +976,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       if (q <= 0) continue;
       // (rock comes through on the steep ribs, and only there, in thin broken lines)
       const n = gr[gz + (Math.round(x / 5) & 511)] - 0.5, bed = gr[((Math.round(h / 3 + 0.02 * x) & 511) * 512) + (Math.round((x + 1.4 * wz) / 11) & 511)] - 0.5;
-      const crest = Math.max(-8, Math.min(14, out1)), bare = lerp(0.67 + 0.014 * crest, 0.5 + 0.014 * crest + 0.8 * (ribs(O, c, x, wz, DX[c], DZ[c]) - 0.42), away), some = lerp(0.34, 0.24, away);
+      const crest = Math.max(-8, Math.min(14, out1)), bare = lerp(0.67 + 0.014 * crest, 0.52 + 0.016 * crest + 1.15 * (ribs(O, c, x, wz, DX[c], DZ[c]) - 0.4), away), some = lerp(0.34, 0.24, away);
       q *= 1 - clamp01((bare - 0.13 * clamp01(left / 350) - F[7][c] + some * (n + bed)) * 8);
       q *= 1 - Math.max(0, k[c]);
       s[c] = q;
@@ -1087,8 +1087,9 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
         const steep = smoothstep(0.96, 0.8, O.y[c]), far = O.a[c], calm = far * (1 - 0.6 * steep), torn = 2.6 * far * (0.2 + 0.8 * steep);
         const da = calm * (0.2 * dr.along[i1] + 0.1 * dr.along[i2]), db = calm * (0.13 * dr.across[i1] + 0.06 * dr.across[i2]);
         const gx = da * FX - db * FZ + torn * O.u[1][c], gz = da * FZ + db * FX + torn * O.u[2][c];
-        // (near the road the light is that of the snow there: no more)
-        const sun = (O.l[3][c] * O.l[1][c] * FULL) / (SUN[1] * WARM[1]), n = Math.max(0, sun - 0.9 * (gx * TOX + gz * TOZ) * Math.min(1, sun * 8)), blue = 1 - smoothstep(0.1, 0.75, n), e1 = 1 + (e - 1) * (1 - white) * (1 - 0.5 * far);
+        // (near the road the light is that of the snow there: no more; further away what faces the
+        // sun is held back a little, or no rib would show in it)
+        const sun = (O.l[3][c] * O.l[1][c] * FULL) / (SUN[1] * WARM[1]), n0 = Math.max(0, sun - 0.9 * (gx * TOX + gz * TOZ) * Math.min(1, sun * 8)), n = n0 * (1 - far * Math.max(0, Math.min(0.3, 0.42 * (n0 - 0.3)))), blue = 1 - smoothstep(0.1, 0.75, n), e1 = 1 + (e - 1) * (1 - white) * (1 - 0.5 * far);
         // (it looks at the sky, less so in a gully; and at the sunlit snow around)
         const open = 1 + far * (0.55 * (O.u[0][c] - 0.42) + 0.4 * back), mid = (SUN[0] * WARM[0] + SUN[1] * WARM[1] + SUN[2] * WARM[2]) / 3;
         for (let q = 0; q < 3; q++) {
@@ -1291,8 +1292,8 @@ const SNOWY = `vec3 snowLight(vec3 S, Slope q, vec3 nat, float much, float sunny
   vec2 t = (q.b.xy - 0.5) * vec2(2.0, 1.6) * much * smoothstep(0.985, 0.85, nat.y);
   vec3 off = vec3(q.T.x * t.x + q.D.x * 0.9 * t.y, -0.43 * t.y, q.T.y * t.x + q.D.y * 0.9 * t.y);
   float turned = dot(off, TO_SUN) / max(dot(nat, TO_SUN), 0.3), dark = smoothstep(0.05, 0.75, -turned) * sunny;
-  S *= mix(1.0 + 1.2 * off.y + 0.5 * much * (q.b.z - 0.5), clamp(1.0 + (turned > 0.0 ? 0.35 : 0.75) * turned, 0.4, 1.2), sunny);
-  return S * mix(vec3(1.0), vec3(0.8, 0.96, 1.14), dark);
+  S *= mix(1.0 + 1.2 * off.y + 0.5 * much * (q.b.z - 0.5), clamp(1.0 + (turned > 0.0 ? 0.35 : 0.95) * turned, 0.35, 1.2), sunny);
+  return S * mix(vec3(1.0), vec3(0.74, 0.95, 1.2), dark);
 }
 `;
 const LAND = `uniform sampler2D uFar;
@@ -1400,7 +1401,11 @@ uniform vec3 uFarS;
       land.rgb = c;
       l = low;
       // (none beside the road: the snow there has none)
-      S = snowLight(S, alp, nat, alp.on * smoothstep(300.0, 1300.0, distance(cameraPosition, vPos)), sunny);
+      float off = distance(cameraPosition, vPos);
+      S = snowLight(S, alp, nat, alp.on * smoothstep(300.0, 1300.0, off), sunny);
+      // (in the sun the near ground shows its snow a third less bright than its light alone
+      // would: this one too where they meet, and white further away)
+      S /= 1.0 + 1.5 * max(0.0, S.g - 0.28) * (1.0 - smoothstep(400.0, 2200.0, off));
     }
   }
   float lit = smoothstep(0.16, 0.42, l / mix(mix(0.13, 0.058, wood), 0.27, rock));
