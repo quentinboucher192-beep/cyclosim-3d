@@ -147,7 +147,7 @@ export class TerrainField {
     }
     if (bk < 0) return null;
     // closest candidate belonging to another part of the route
-    const sep = 120 / r.ds;
+    const sep = 50 / r.ds;
     let b2 = max2, k2 = -1;
     for (let k = 0; k < nc; k++) {
       if (cd[k] < b2 && Math.abs(ci[k] - ci[bk]) > sep) {
@@ -160,7 +160,8 @@ export class TerrainField {
       const w1 = 1 / (best * best + 1e-6), w2 = 1 / (b2 * b2 + 1e-6); // 1/d^4
       y = (cy[bk] * w1 + cy[k2] * w2) / (w1 + w2);
     }
-    return { d: Math.sqrt(best), y, i: ci[bk] };
+    // (own: its height there; d2, y2: the other leg)
+    return { d: Math.sqrt(best), y, own: cy[bk], i: ci[bk], d2: k2 >= 0 ? Math.sqrt(b2) : maxR, y2: k2 >= 0 ? cy[k2] : 0 };
   }
 
   *_buildCoarse() {
@@ -741,6 +742,7 @@ reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothste
       GROUND_VARS + '#define BED\nvarying vec2 vBed;\n' + (cover ? '#define COVER\n' : '') + (C ? 'uniform float uPhotoC;\n' + (far ? '' : '#define WARPED\n') : '') +
       (roads ? '#define ROADS\nuniform sampler2D uRoads;\nuniform float uRoadsC;\nuniform float uTownRoads;\n' : '') +
       groundHead(!far, lite) + fs;
+    if (lite && !far) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5 && gdTold >= 0 && gdMuch > 0.15) gl_FragColor.a = fineTell(1 + gdTold, (gTwo ? 8 : 0) + int(3.0 * min(gdMuch, 1.0) + 0.5) * 2, gl_FragColor.a);');
     if (woods) farWoods(sh, woods);
   };
   m.customProgramCacheKey = () => 'ground3' + (woods ? 'w' : '') + (map ? 'm' : '') + (roads ? 'r' : '') + (cover ? 'k' : '') + (C ? 'c' : '') + (far ? 'F' : '') + (lite ? 'L' : '');
