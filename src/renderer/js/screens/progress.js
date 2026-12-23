@@ -2,9 +2,9 @@
 // what declines: record powers of the last 6 weeks against the 6 before,
 // the history of one duration with its trend, estimated FTP, training load.
 import { state } from '../state.js';
-import { esc } from '../ui/dom.js';
+import { esc, soon } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtNum } from '../ui/format.js';
+import { fmtNum, dateFormat } from '../ui/format.js';
 import { durLabel } from '../stats/power.js';
 import { loadRideMetas } from '../stats/records.js';
 import { LineChart, SERIES, legendHtml } from '../ui/statcharts.js';
@@ -17,8 +17,10 @@ let charts = [];
 
 const TREND_INK = '#8f9bb8';
 const DURS = [5, 60, 300, 1200, 3600];
-const dayLong = (d) => dayDate(d).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
-const dayShort = (d) => dayDate(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+const long = dateFormat({ weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }), short = dateFormat({ day: 'numeric', month: 'short' });
+const month = dateFormat({ month: 'short' }), monthYear = dateFormat({ month: 'short', year: '2-digit' });
+const dayLong = (d) => long(dayDate(d));
+const dayShort = (d) => short(dayDate(d));
 
 // Ticks on the first of each month (or each Monday over a short range).
 function dateTicks(d0, d1) {
@@ -34,7 +36,7 @@ function dateTicks(d0, d1) {
   }
   return out;
 }
-const monthFmt = (d0, d1) => (d) => (d1 - d0 < 70 ? dayShort(d) : dayDate(d).toLocaleDateString('fr-FR', { month: 'short', year: d1 - d0 > 300 ? '2-digit' : undefined }));
+const monthFmt = (d0, d1) => (d) => (d1 - d0 < 70 ? dayShort(d) : (d1 - d0 > 300 ? monthYear : month)(dayDate(d)));
 
 // The arrow, the word and the colour of a change: never the colour alone.
 function verdict(c, unit = 'W', digits = 0) {
@@ -46,23 +48,28 @@ function verdict(c, unit = 'W', digits = 0) {
   return `<span class="trend flat">= ${val}<small>stable</small></span>`;
 }
 
+let visit = 0; // what is still awaited is for nobody when the screen changes
 export function dispose() {
+  visit++;
+  clear();
+}
+function clear() {
   charts.forEach((c) => c.dispose());
   charts = [];
 }
 
 export async function render(root) {
   dispose();
-  root.innerHTML = `<header class="page-head"><div><h1>Progression</h1><p class="muted">Ce qui progresse et ce qui régresse, sur toutes vos sorties.</p></div></header><div class="spinner"></div><p class="muted center-text" id="upg"></p>`;
-  const all = await loadRideMetas((i, n) => {
-    const el = root.querySelector('#upg');
-    if (el) el.textContent = `Calcul des courbes de puissance des anciennes sorties… ${i} / ${n}`;
+  const mine = visit;
+  const all = await soon(loadRideMetas, root, () => mine === visit, {
+    page: `<header class="page-head"><div><h1>Progression</h1><p class="muted">Ce qui progresse et ce qui régresse, sur toutes vos sorties.</p></div></header><div class="spinner"></div><p class="muted center-text" id="upg"></p>`,
+    say: (i, n) => `Calcul des courbes de puissance des anciennes sorties… ${i} / ${n}`,
   });
-  draw(root, all);
+  if (mine === visit) draw(root, all);
 }
 
 function draw(root, all) {
-  dispose();
+  clear();
   const today = dayIndex(new Date());
   const P = PROGRESS_PERIODS.find((p) => p.id === period);
   const first = all.length ? Math.min(...all.map((m) => dayIndex(m.createdAt))) : today;
