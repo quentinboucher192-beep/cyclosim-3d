@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('node' 'cpu.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3' 'medium' '300')
+CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress' 'compress-wb.js' 'compress-mem.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '2' 'medium')
