@@ -30,13 +30,23 @@ const SOFT = /swiftshader|basic render|llvmpipe|software/i; // (no graphics card
 // Never for what must be exact (distances, heights in metres, covers).
 // now: it is about to be shown (a tile on the road): sent without waiting for
 // three.js to do it.
-const known = new Set();
-const gone = (e) => (e.target.userData.packNow = false);
+const known = new Set(), refs = new WeakMap(); // (weak: they come and go with the tiles)
+let news = 0, quiet = null;
+const forget = ({ target }) => {
+  if (target === quiet) return;
+  known.delete(refs.get(target));
+  refs.delete(target);
+};
 export function pack(tex, how = 'colour', now = false) {
-  if (!tex.userData.pack) known.add(new WeakRef(tex));
+  if (!refs.has(tex)) {
+    const r = new WeakRef(tex);
+    refs.set(tex, r);
+    known.add(r);
+  }
   tex.userData.pack = how;
   tex.userData.packNow = now;
-  if (now) tex.addEventListener('dispose', gone);
+  if (now) tex.addEventListener('dispose', forget);
+  news++;
   return tex;
 }
 
@@ -332,8 +342,8 @@ export class Packer {
     this.sheets = { bc1: sheet(THREE.RGIntegerFormat), bc7: sheet(THREE.RGBAIntegerFormat) };
     this.sheets.bc5 = this.sheets.bc7;
     this.small = new THREE.WebGLRenderTarget(LEAST, LEAST, { depthBuffer: false, generateMipmaps: false });
-    this._quiet = null;
-    this._gone = (e) => e.target !== this._quiet && this._drop(e.target);
+    this.turn = this.seen = 0; // (see _look)
+    this._gone = (e) => e.target !== quiet && this._drop(e.target);
   }
 
   // ------------------------------------------------------------- the work ---
@@ -438,10 +448,13 @@ export class Packer {
     return this._there(tex) || (im.complete !== false && im.data !== null);
   }
 
-  // New pictures: those that three.js has sent, those that will be shown at
-  // once. Returns how many had to be sent (`most` at most).
+  // New pictures: those that three.js has sent (one look out of 16 is enough),
+  // those that will be shown at once. Returns how many had to be sent (`most` at
+  // most).
   _look(most) {
     let sent = 0;
+    if (++this.turn % 16 && this.seen === news) return sent;
+    this.seen = news;
     for (const ref of known) {
       const tex = ref.deref();
       if (!tex) {
@@ -452,10 +465,12 @@ export class Packer {
       if (was && was.version === tex.version) continue;
       if (was) this._drop(tex); // (another picture in the same texture)
       const there = this._there(tex);
-      if (!there && !(tex.userData.packNow && sent < most && this.lent < LENT)) continue;
-      if (!this._fits(tex)) continue;
-      if (!there) sent++;
-      this._begin(tex);
+      if ((!there && !tex.userData.packNow) || !this._fits(tex)) continue;
+      if (there) this._begin(tex);
+      else if (sent < most && this.lent < LENT) {
+        this._begin(tex);
+        sent++;
+      } else this.seen = -1; // (at the next picture)
     }
     return sent;
   }
@@ -646,9 +661,9 @@ export class Packer {
   _finish(job) {
     const { tex } = job, P = this.renderer.properties, st = this.stats, px = (job.w * job.h * Math.max(1, job.depth) * (job.levels > 1 ? 4 / 3 : 1)) / 1048576;
     if (!job.lent && P.has(tex) && P.get(tex).__webglInit) {
-      this._quiet = tex;
+      quiet = tex;
       tex.dispose(); // (what three.js had sent)
-      this._quiet = null;
+      quiet = null;
     }
     this._give(tex, job.out);
     this._back(job);
