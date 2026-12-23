@@ -17,6 +17,7 @@ import { reversed } from './temporal.js';
 import { steady } from './twospeed.js';
 import { preloadTrees } from './trees3d.js';
 import { preloadGround } from './ground.js';
+import { preloadRider } from './rider.js';
 import { forgetPhotos, photosThere } from './photomats.js';
 
 const EDGE = 8; // (pixels of the landscape drawn around the picture)
@@ -192,7 +193,7 @@ export class Film {
   async go(state, { dt, ride = dt, jump = false, time = null }) {
     const W = this.world;
     if (time !== null) W.time = time - Math.min(dt, 0.25);
-    W.setState(state.s, state.speed, state.cadence, state.power);
+    W.setState(state.s, state.speed, state.cadence, state.power, state.hr);
     if (jump) W.snap();
     W.update(dt, { sync: true, ride });
     await W.terrain.whenDraped();
@@ -349,7 +350,7 @@ export const LANDS = {
 // few as it takes); say(k, what), stopped(): as for World.prepare().
 export async function openFilm(box, path, { land, quality, first, w, h, quick, say, stopped, ...opts }) {
   const what = LANDS[land](quality);
-  await Promise.all([preloadTrees(), preloadGround(what.quality, path.route)]);
+  await Promise.all([preloadTrees(), preloadGround(what.quality, path.route), preloadRider(what.quality)]);
   forgetPhotos(); // (those of the game)
   const all = { ...opts, ...what, temporal: false, wait: true }, made = World.make ? 0.08 : 0;
   const world = made ? await World.make(box, path, all, (k) => say(made * k, 'Construction du décor'), stopped) : new World(box, path, all);
@@ -362,7 +363,7 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, s
       near.all = { triangles: near.triangles * 1.9, shade: Math.round(near.shade * 1.9), r: [near.r[0] * 1.6, near.r[1], near.r[2] * 1.6] };
       near.thin(1);
     }
-    world.setState(first.s, first.speed, first.cadence, first.power);
+    world.setState(first.s, first.speed, first.cadence, first.power, first.hr);
     await world.prepare((k, what) => say(made + (0.88 - made) * k, what), stopped);
     const lost = () => !world.renderer || world.lost || world.renderer.getContext().isContextLost();
     // all of the landscape, up to where it ends, a slice at a time
