@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { HORIZON, SKY_TOP, SKY_MID, WIND, NOISE_GLSL } from './sky.js';
 import { LAYER_TALL } from './terrain.js';
 import { NARROW, waterBox, lakeLevel, riverShape, riverWidth, riverY } from './waterways.js';
-import { shoresOf, depthAt, sandAt, routeFoot, SHORE_R } from './shores.js';
+import { shoresOf, depthAt, sandAt, SHORE_R } from './shores.js';
 import { layBridges, bridgeSample } from './bridges.js';
 import { Skyline, LAND_TOP, LAND_ROWS } from './skyline.js';
 import { Reeds } from './reeds.js';
@@ -130,9 +130,8 @@ const FAR_N = 256, FAR_CELL = 12;
 // river). And, for the lakes, one of 3 km, coarser: the shelf along the shores
 // that are farther away.
 export class DepthMap {
-  constructor(shores, slices, { n = SHORE_N, cell = SHORE_CELL, far = false, field = null } = {}) {
+  constructor(shores, slices, { n = SHORE_N, cell = SHORE_CELL, far = false } = {}) {
     this.shores = shores;
-    this.field = field; // (where the route goes: near it only)
     this.slices = slices;
     this.n = n;
     this.cell = cell;
@@ -175,18 +174,14 @@ export class DepthMap {
     this.W ??= new Int16Array(N * N);
     const { D, W, data } = this;
     if (!(yield* S1.raster(x0 + C / 2, z0 + C / 2, N, N, C, S1.lakes ? SHELF : SHORE_R, D, W))) return void this.at.set(1e9, 1e9, 1 / S);
-    const half = THREE.DataUtils.toHalfFloat, wakes = !far && this.rivers && this.rivers.length > 0;
+    const half = THREE.DataUtils.toHalfFloat, dry = half(-1), wakes = !far && this.rivers && this.rivers.length > 0;
     if (wakes) yield* this._wakes(x0, z0);
-    const F = this.F, foot = this.field && routeFoot(this.field, x0, z0, x0 + S, z0 + S), close = [];
+    const F = this.F;
     for (let r = 0, o = 0; r < N; r++) {
-      if (r % 8 === 7) yield;
-      if (foot && r % 8 === 0) for (let c = 0; c < N; c += 8) close[c >> 3] = this.field.roadQuery(x0 + (c + 4) * C, z0 + (r + 4) * C, 22);
+      if (r % 12 === 11) yield;
       for (let c = 0; c < N; c++, o++) {
         const w = W[o] && S1.list[W[o] - 1], px = x0 + (c + 0.5) * C, pz = z0 + (r + 0.5) * C;
-        let h = w ? depthAt(D[o], w, px, pz) : far ? 8 : -1;
-        if (far) h = Math.max(0.3, h);
-        else if (foot && w && h > 0 && close[c >> 3]) h = Math.min(h, foot(px, pz, w));
-        data[o * 2] = half(h);
+        data[o * 2] = w ? half(far ? Math.max(0.3, depthAt(D[o], w, px, pz)) : depthAt(D[o], w, px, pz)) : far ? half(8) : dry;
         data[o * 2 + 1] = wakes && F[o] > 0.02 ? half(-F[o]) : w && !far && D[o] < 16 ? half(sandAt(w, px, pz)) : 0;
       }
     }
@@ -733,7 +728,7 @@ export class Water {
     }
     this.pieces = []; // of the torrents that are ready
     this.shores = shoresOf(field.geo);
-    this.shore = new DepthMap(this.shores, slices, { field });
+    this.shore = new DepthMap(this.shores, slices);
     this.shelf = new DepthMap(this.shores, slices, { n: FAR_N, cell: FAR_CELL, far: true });
     this.waves = waveTexture(anisotropy);
     this.land = new Skyline(field, slices);

@@ -23,10 +23,6 @@ const smooth = (a, b, v) => {
 };
 const mix = (a, b, t) => a + (b - a) * t;
 
-// The ground a road keeps beside the water does not end on a line drawn with a
-// ruler: how far its edge is from there (m).
-export const wander = (x, z) => clamp(0.15 + 0.75 * nz.noise(x / 5.3 + 17, z / 5.3) + 0.4 * nz.noise(x / 2.1, z / 2.1 - 23), -0.45, 0.8);
-
 // Mean over a sliding window of 2 r + 1 values, three times over (nearly a
 // Gaussian).
 function blur(v, r, times = 3) {
@@ -428,8 +424,7 @@ class Reach {
       out[2] = 0;
       return;
     }
-    // (in small scallops: no edge of the grass is a straight line)
-    const bar = Math.max(0.05, this.at(this.bar[k], s) + 0.5 * nz.noise(x / 2.9 + 9, z / 2.9) + 0.25 * nz.noise(x / 1.3, z / 1.3 + 5)), m = this.at(this.bank[k], s);
+    const bar = this.at(this.bar[k], s), m = this.at(this.bank[k], s);
     const line = y + 0.03 + Math.min(e, bar) * 0.2 + Math.max(0, e - bar) * m;
     if (G > line) {
       const cut = smooth(0, 0.5, G - line);
@@ -626,7 +621,7 @@ export class Torrents {
     }
     if (!any) return false;
     if (roads.length || roads.route) {
-      const gap = this._road(roads, x, z), k = gap > 4.5 ? 1 : smooth(0.6, 3.4, gap - wander(x, z));
+      const k = smooth(0.6, 3.4, this._road(roads, x, z));
       if (k === 0) return false;
       h = G + (h - G) * k;
       bed *= k;
