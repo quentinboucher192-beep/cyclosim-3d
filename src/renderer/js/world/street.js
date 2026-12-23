@@ -701,8 +701,9 @@ export function* streetBuild(plan, field, t, S) {
       const p = line[k], q = line[k + 1] || p;
       add(p, q, clamp((s - p.s) / (q.s - p.s || 1), 0, 1), s);
     }
-    for (const p of out) p.y = ground(p.x, p.z);
     for (let q = 0; q + 1 < out.length; q++) out[q].in = mine((out[q].x + out[q + 1].x) / 2, (out[q].z + out[q + 1].z) / 2);
+    // (none of it here: nobody asks how high it is)
+    if (out.length < 4 || out.some((p) => p.in)) for (const p of out) p.y = ground(p.x, p.z);
     return out;
   };
   // (fewer points where it runs straight)
@@ -1736,6 +1737,19 @@ const HARDS = [[150, 149, 150], [160, 159, 160], [142, 141, 142]];
 export function* paintYards(ctx, C, t, S, hx, plan, field) {
   const k = C / (S + 2 * hx), X = (x) => (x - t.x0 + hx) * k, Z = (z) => (z - t.z0 + hx) * k, css = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
   const near = (x, z, m) => x > t.x0 - m && x < t.x0 + S + m && z > t.z0 - m && z < t.z0 + S + m;
+  // (does it reach the tile? m: how far it goes from its points, x(q) and z(q))
+  const falls = (a, b, x, z, m) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let q = a; q <= b; q++) {
+      x0 = Math.min(x0, x(q));
+      x1 = Math.max(x1, x(q));
+      z0 = Math.min(z0, z(q));
+      z1 = Math.max(z1, z(q));
+    }
+    return x1 > t.x0 - m && x0 < t.x0 + S + m && z1 > t.z0 - m && z0 < t.z0 + S + m;
+  };
+  // (along a line: 21 m inwards at most, see below)
+  const seen = (L, a, b) => falls(a, b, (q) => L[q].x, (q) => L[q].z, 24);
   ctx.save();
   ctx.lineJoin = ctx.lineCap = 'round';
   // a line w metres wide, with soft edges; hard: paved
@@ -1832,6 +1846,7 @@ export function* paintYards(ctx, C, t, S, hx, plan, field) {
   for (const B of plan.bare.filter(here).sort((F, G) => F.line[F.a].x - G.line[G.a].x || F.line[F.a].z - G.line[G.a].z)) {
     yield;
     const { line: L, a, b, kind, by } = B, p = L[(a + b) >> 1], n = by ? chance(by.b, 33) : hash(Math.round(p.x / 40), Math.round(p.z / 40), 6);
+    if (!seen(L, a, b)) continue;
     if (kind === 'grass') {
       lay(zone(L, a, b, (q) => Math.min(14, q.gap - 1)), one(LAWNS, n), false);
       strip(L, a, b, ...verge(p, null));
@@ -1844,6 +1859,7 @@ export function* paintYards(ctx, C, t, S, hx, plan, field) {
   for (const F of some) {
     yield;
     const L = F.line, small = F.small;
+    if (!seen(L, F.a, F.b)) continue;
     strip(L, F.a, F.b, ...verge(L[(F.a + F.b) >> 1], F.house.b));
     if (F.house.own === 3) continue;
     // the lawn: from the front line to a little behind the front of the house
@@ -1858,7 +1874,7 @@ export function* paintYards(ctx, C, t, S, hx, plan, field) {
     const path = new Path2D();
     for (let q = 0; q < P.length; q += 2) path[q ? 'lineTo' : 'moveTo'](X(P[q]), Z(P[q + 1]));
     path.closePath();
-    stroke(path, r < 0.35 ? 1.6 : 2.6, c, true);
+    if (falls(0, P.length / 2 - 1, (q) => P[q * 2], (q) => P[q * 2 + 1], 3)) stroke(path, r < 0.35 ? 1.6 : 2.6, c, true);
     if (F.gate == null && (F.house.own !== 1 || F.small)) continue;
     // from the road to the gate, to the house (to the door of flats, over the lawn)
     const { x, z, nx, nz, mx, mz, bx, bz } = drive(F.gate == null ? { ...F, gate: clamp(F.ref, F.line[F.a].s, F.line[F.b].s) } : F), way = new Path2D();

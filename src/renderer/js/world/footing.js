@@ -75,6 +75,19 @@ export function uneven(s, k) {
   const a = s / 1.9, i = Math.floor(a), t = a - i, u = t * t * (3 - 2 * t), b = s / 0.8, j = Math.floor(b), q = b - j;
   return 1.3 * (some(i, k) * (1 - u) + some(i + 1, k) * u) + 0.7 * (some(j, k + 9) * (1 - q) + some(j + 1, k + 9) * q) - 1;
 }
+// The same for the many points of one wall, so long (m): its dice are thrown once.
+let A = new Float64Array(64), B = new Float64Array(128);
+export function throwFor(long, k) {
+  const n = Math.ceil(long / 1.9) + 2, m = Math.ceil(long / 0.8) + 2;
+  if (A.length < n) A = new Float64Array(2 * n);
+  if (B.length < m) B = new Float64Array(2 * m);
+  for (let i = 0; i < n; i++) A[i] = some(i, k);
+  for (let j = 0; j < m; j++) B[j] = some(j, k + 9);
+}
+export function unevenHere(s) {
+  const a = s / 1.9, i = Math.floor(a), t = a - i, u = t * t * (3 - 2 * t), b = s / 0.8, j = Math.floor(b), q = b - j;
+  return 1.3 * (A[i] * (1 - u) + A[i + 1] * u) + 0.7 * (B[j] * (1 - q) + B[j + 1] * q) - 1;
+}
 
 /** A few stones at the foot of a house: [x, z, size] of each. rnd: 0 to 1. */
 export function stonesAlong(b, rnd) {
