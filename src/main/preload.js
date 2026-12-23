@@ -1,0 +1,117 @@
+// Bridge between the (sandboxed) UI and the main process.
+const { contextBridge, ipcRenderer } = require('electron');
+
+// What went wrong is read by the rider: without the name of the call, nor the
+// usual words in English (the code stays: it is looked at, see screens/replay.js).
+const SAID = { ENOSPC: 'plus de place sur le disque', EACCES: 'accès refusé', EPERM: 'accès refusé', EBUSY: 'fichier utilisé par un autre programme', ENOENT: 'fichier introuvable' };
+const said = (e) => {
+  const s = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, ''), code = (/^(E[A-Z]+): /.exec(s) || [])[1];
+  if (SAID[code]) return `${SAID[code]} (${code})`;
+  return /^fetch failed|net::ERR_/.test(s) ? 'Pas de réponse d’internet : vérifiez votre connexion.' : s;
+};
+const invoke = (ch, ...args) => ipcRenderer.invoke(ch, ...args).catch((e) => Promise.reject(new Error(said(e))));
+const collection = (kind) => ({
+  list: () => invoke(kind + ':list'),
+  get: (id) => invoke(kind + ':get', id),
+  save: (doc, meta) => invoke(kind + ':save', doc, meta),
+  saveMeta: (meta) => invoke(kind + ':saveMeta', meta),
+  patchMeta: (id, patch) => invoke(kind + ':patchMeta', id, patch),
+  remove: (id) => invoke(kind + ':remove', id),
+});
+
+contextBridge.exposeInMainWorld('cyclo', {
+  isElectron: true,
+  app: {
+    info: () => invoke('app:info'),
+    openDataDir: () => invoke('app:openDataDir'),
+    restart: () => invoke('app:restart'),
+    setSoftwareRendering: (on) => invoke('app:softwareRendering', !!on),
+    softwareAnswer: (seen) => invoke('app:softwareAnswer', !!seen),
+    toggleFullscreen: () => invoke('win:fullscreen'),
+  },
+  settings: { get: () => invoke('settings:get'), set: (s) => invoke('settings:set', s) },
+  updates: {
+    state: () => invoke('update:state'),
+    check: () => invoke('update:check'),
+    download: () => invoke('update:download'),
+    install: () => invoke('update:install'),
+    onStatus: (cb) => {
+      const h = (_e, st) => cb(st);
+      ipcRenderer.on('update:status', h);
+      return () => ipcRenderer.removeListener('update:status', h);
+    },
+  },
+  music: {
+    import: () => invoke('music:import'),
+    read: (file) => invoke('music:read', file),
+    remove: (file) => invoke('music:remove', file),
+  },
+  tiles: {
+    estimate: (list) => invoke('tiles:estimate', list),
+    download: (jobId, list) => invoke('tiles:download', jobId, list),
+    cancel: (jobId) => invoke('tiles:cancel', jobId),
+    read: (list) => invoke('tiles:read', list),
+    has: (list) => invoke('tiles:has', list),
+    cacheInfo: () => invoke('tiles:cacheInfo'),
+    clearCache: () => invoke('tiles:clearCache'),
+    onProgress: (cb) => {
+      const h = (_e, st) => cb(st);
+      ipcRenderer.on('tiles:progress', h);
+      return () => ipcRenderer.removeListener('tiles:progress', h);
+    },
+  },
+  programs: { list: (...a) => invoke('programs:list', ...a) },
+  views: {
+    list: () => invoke('views:list'),
+    read: (id) => invoke('views:read', id),
+    save: (id, info, bytes) => invoke('views:save', id, info, bytes),
+  },
+  routes: collection('routes'),
+  folders: { get: () => invoke('folders:get'), set: (tree) => invoke('folders:set', tree) },
+  rides: { ...collection('rides'), saveFit: (id, bytes) => invoke('rides:saveFit', id, bytes) },
+  workouts: collection('workouts'),
+  segments: collection('segments'),
+  files: {
+    open: (opts) => invoke('files:open', opts),
+    save: (opts, data) => invoke('files:save', opts, data),
+  },
+  video: {
+    choose: (name) => invoke('video:choose', name),
+    room: (p) => invoke('video:room', p),
+    open: (p) => invoke('video:open', p),
+    write: (id, pos, bytes) => invoke('video:write', id, pos, bytes),
+    close: (id, abort) => invoke('video:close', id, abort),
+  },
+  shell: {
+    open: (url) => invoke('shell:open', url),
+    reveal: (p) => invoke('shell:reveal', p),
+  },
+  power: { keepAwake: (on) => invoke('power:keepAwake', on), first: (on) => invoke('power:first', on) },
+  perf: {
+    ...Object.fromEntries(['hello', 'start', 'append', 'finish', 'list', 'get', 'remove', 'pulse', 'machine', 'note', 'journal', 'clearJournal', 'words', 'code', 'screen', 'look', 'day', 'saveDay', 'days', 'clearDays', 'programs'].map((k) => [k, (...a) => invoke('perf:' + k, ...a)])),
+    onShown: (cb) => {
+      const h = (_e, on) => cb(on);
+      ipcRenderer.on('perf:shown', h);
+      return () => ipcRenderer.removeListener('perf:shown', h);
+    },
+  },
+  bt: {
+    onDevices: (cb) => {
+      const h = (_e, list) => cb(list);
+      ipcRenderer.on('bt:devices', h);
+      return () => ipcRenderer.removeListener('bt:devices', h);
+    },
+    select: (id) => ipcRenderer.send('bt:select', id),
+  },
+  strava: {
+    status: () => invoke('strava:status'),
+    setCredentials: (c) => invoke('strava:setCredentials', c),
+    connect: () => invoke('strava:connect'),
+    disconnect: () => invoke('strava:disconnect'),
+    upload: (p) => invoke('strava:upload', p),
+    routes: () => invoke('strava:routes'),
+    routeGpx: (id) => invoke('strava:routeGpx', id),
+    activities: (o) => invoke('strava:activities', o),
+    activityStreams: (id) => invoke('strava:activityStreams', id),
+  },
+});
