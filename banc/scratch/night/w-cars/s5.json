@@ -1,0 +1,28 @@
+[
+ {
+  "id": "rou",
+  "at": { "km": 2.72, "span": 1.6, "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx" },
+  "shots": {
+   "drive": { "at": 1600, "cam": [-4, -1.2, 1.7, 8, -8, 0.8], "rider": false },
+   "park2": { "at": 1941, "cam": [0, 2.2, 1.7, -9, 9.5, 0.6], "rider": false },
+   "near": { "at": 1916, "cam": [1.5, 4.6, 1.6, 6, 9.4, 0.7], "rider": false },
+   "chase": { "at": 1900, "cam": "chase" }
+  }
+ },
+ {
+  "id": "cha",
+  "at": { "km": 7.2, "span": 2.4, "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx" },
+  "shots": {
+   "three": { "at": 2697, "cam": [0, -1.4, 1.7, 9.5, -9.3, 0.6], "rider": false },
+   "far": { "at": 2100, "cam": [0, -1.4, 1.7, 40, -8, 0.6], "rider": false }
+  }
+ },
+ {
+  "id": "gre",
+  "at": { "km": 1.99, "span": 0.9, "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx" },
+  "shots": {
+   "road": { "cam": [-4.5, 0.6, 1.7, 5.5, -9.5, 0.5], "rider": false },
+   "close": { "cam": [7.6, -3.8, 1.4, 4.6, -9.6, 0.55], "rider": false }
+  }
+ }
+]
