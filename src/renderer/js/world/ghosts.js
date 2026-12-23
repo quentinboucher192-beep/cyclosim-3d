@@ -23,7 +23,10 @@ const BOX = [new THREE.Vector3(-0.62, 0, -1.1), new THREE.Vector3(0.62, 1.98, 1.
 const FOOT = [-0.408, 0.588]; // where the wheels touch the ground
 const LOW = new THREE.Vector3(0, 0.45, 0), HIGH = new THREE.Vector3(0, 1.6, 0.15); // from the hub to the head
 const LABEL = new THREE.Vector3(0, 1.95, 0.2); // over the helmet
-const NEAR = 0.3, SOLID = 2.7, GONE = 1.15; // (m from the eye: closer than SOLID it fades; it is not drawn from GONE on)
+const NEAR = 0.3; // (m from the eye)
+// closer than the first of these (m from the eye) one fades, at the second it is
+// gone: behind the rider; from his own eyes (they ride beside him)
+const FADES = [2.7, 1.15], BESIDE = [0.95, 0.45];
 const LIGHTER = 0.4; // the shapes of a ghost: those of a rider so many times as large on the screen
 const SMALL = 70, TINY = 32; // (pixels for a metre) from there on without the chain; without the pedals either
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
@@ -293,7 +296,8 @@ export class Ghosts {
       const ride = Math.min(3, Math.max(dt, speed > 0.5 && !snap ? Math.abs(o.s - g.s) / speed : 0));
       const was = g.heading;
       g.heading = snap ? to : was + turned(to - was) * damp(9, ride);
-      g.yaw = snap || !(dt > 0) ? 0 : g.yaw + (turned(g.heading - was) / ride - g.yaw) * damp(5, dt);
+      if (snap) g.yaw = 0;
+      else if (dt > 0) g.yaw += (turned(g.heading - was) / ride - g.yaw) * damp(5, dt);
       const lean = Math.max(-0.5, Math.min(0.5, Math.atan((speed * g.yaw) / 9.81)));
       g.lean = snap ? lean : g.lean + (lean - g.lean) * damp(4, dt);
       g.s = o.s;
@@ -314,9 +318,9 @@ export class Ghosts {
   // How much of one is left (0 to 1): it fades close to the eye, which it may
   // ride through.
   _near(g, camera) {
-    const e = g.eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this._m.copy(g.road).invert()), v = this._v;
+    const e = g.eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this._m.copy(g.road).invert()), v = this._v, [all, none] = this.world.rider.visible ? FADES : BESIDE;
     v.lerpVectors(LOW, HIGH, Math.max(0, Math.min(1, (e.y - LOW.y) / (HIGH.y - LOW.y)))).setZ(Math.max(-0.7, Math.min(0.8, e.z)));
-    return (g.fade = g.shown * smooth(GONE, SOLID, v.distanceTo(e)));
+    return (g.fade = g.shown * smooth(none, all, v.distanceTo(e)));
   }
 
   // The place of one on the screen: corner, size, how close it comes; or null.
@@ -411,7 +415,7 @@ export class Ghosts {
     }
     t.viewport.set(0, 0, w, h);
     t.scissor.set(0, 0, w, h);
-    const { eyes } = this, a = renderer.getClearAlpha(), c = renderer.getClearColor(this._c), old = renderer.getRenderTarget(), map = renderer.shadowMap, auto = map.autoUpdate;
+    const { eyes } = this, a = renderer.getClearAlpha(), c = renderer.getClearColor(this._c), old = renderer.getRenderTarget(), map = renderer.shadowMap, auto = map.autoUpdate, clear = renderer.autoClear;
     eyes.cameras = list.map((g) => g.cam);
     eyes.matrixWorld.copy(camera.matrixWorld);
     eyes.matrixWorldInverse.copy(camera.matrixWorldInverse);
@@ -419,11 +423,13 @@ export class Ghosts {
     eyes.near = camera.near;
     eyes.far = camera.far;
     map.autoUpdate = false;
+    renderer.autoClear = true;
     renderer.setClearColor(0, 0);
     renderer.setRenderTarget(t);
     renderer.render(this.stage, eyes);
     renderer.setRenderTarget(old);
     renderer.setClearColor(c, a);
+    renderer.autoClear = clear;
     map.autoUpdate = auto;
   }
 

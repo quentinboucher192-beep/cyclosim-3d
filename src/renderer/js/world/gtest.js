@@ -12,7 +12,7 @@ const movie = async (v) => {
   box.style.cssText = `width:${M.w}px;height:${M.h}px`;
   document.body.appendChild(box);
   const state = (i) => ({ s: s0 + 8 * i * (M.dt || 1 / 30), speed: 8, cadence: 85, power: 220, hr: 140, ...(G ? { opacity: G.opacity, ghosts: G.at.map((a, j) => ({ speed: 8, cadence: 85 + 9 * j, power: 220, shown: 1, ...a, s: s0 + 8 * i * (M.dt || 1 / 30) + (a.ds || 0) })) } : {}) });
-  const film = await openFilm(box, W.path, { geo: W.field.geo, colors: {}, cameraMode: M.cam || 'chase', land: M.land || 'game', quality: M.quality || 'medium', first: state(0), w: M.w, h: M.h, quick: M.quick !== false, ghosts: G && G.looks, stopped: () => false, say: (k, what) => log.say[log.say.length - 1] !== what && log.say.push(what) });
+  const film = await openFilm(box, W.path, { geo: W.field.geo, colors: {}, cameraMode: M.cam || 'chase', land: M.land || 'game', quality: M.quality || 'medium', first: state(0), w: M.w, h: M.h, quick: M.quick !== false, ghosts: G && G.looks, stopped: () => false, say: (k, what) => (log.say = [what]) });
   log.made = Math.round(performance.now() - t0);
   log.draws = film.draws;
   log.samples = film.pipe.scene.samples;
@@ -45,9 +45,50 @@ const movie = async (v) => {
   box.remove();
   return { img: c.toDataURL('image/png'), ms: log.ms, err, stats: log };
 };
+// a ride: v.trip = { cam, turns, speed, dts, moments, crop: [w, h], follow, ghosts }: at each moment what the
+// ride shows (left) and the same moment drawn whole (right)
+const trip = async (v) => {
+  const W = window.W, T = v.trip, G = T.ghosts, c = document.createElement('canvas'), x = c.getContext('2d'), [cw, ch] = T.crop, log = { hidden: [], turns: T.turns };
+  log.ok = await W.setGhosts(G.looks);
+  looks = JSON.stringify(G.looks);
+  W.ghosts.opacity = G.opacity ?? 0.55;
+  W.time = 2000;
+  W.setCameraMode(T.cam || 'chase');
+  if (W.two) W.two.turns = T.turns || 2;
+  let s = v.s0 ?? W.s;
+  const state = () => G.at.map((a, j) => ({ speed: T.speed, cadence: 85 + 9 * j, power: 220, shown: 1, ...a, s: s + (a.ds || 0) }));
+  W.setState(s, T.speed, 85, 220);
+  W.snap();
+  W.update(0.02, { sync: true });
+  c.width = 2 * cw;
+  c.height = T.moments.length * ch;
+  const W0 = W.s;
+  for (let i = 0; i <= Math.max(...T.moments); i++) {
+    const dt = T.dts[i % T.dts.length], k = T.moments.indexOf(i);
+    s += T.speed * dt;
+    W.setState(s, T.speed, 85, 220);
+    W.update(dt, { sync: true });
+    W.ghosts.move(state(), dt);
+    W.render();
+    if (k >= 0) {
+      const p = T.follow == null ? { x: 0.5, y: 0.5 } : W.ghosts.places()[T.follow], w = W.canvas.width, h = W.canvas.height, X = Math.max(0, Math.min(w - cw, p.x * w - cw / 2)), Y = Math.max(0, Math.min(h - ch, p.y * h - ch * (T.follow == null ? 0.5 : 0.2)));
+      x.drawImage(W.canvas, X, Y, cw, ch, 0, k * ch, cw, ch);
+      if (W.two) W.two.fresh = true;
+      W.render();
+      x.drawImage(W.canvas, X, Y, cw, ch, cw, k * ch, cw, ch);
+    }
+    await new Promise((ok) => setTimeout(ok, 1));
+    log.hidden.push(W.ghosts.list.map((g) => (g.hidden ? 1 : 0)).join(''));
+  }
+  if (W.two) W.two.turns = 1;
+  W.setState(W0, 8, 85, 220);
+  W.snap();
+  return { img: c.toDataURL('image/png'), ms: 0, err: W.renderer.getContext().getError(), stats: log };
+};
 wrap('shot', (old) => async (v) => {
   const W = window.W, G = v.ghosts;
   if (v.movie) return movie(v);
+  if (v.trip) return trip(v);
   if (!G) {
     if (W.ghosts) await W.setGhosts(null);
     looks = '';
