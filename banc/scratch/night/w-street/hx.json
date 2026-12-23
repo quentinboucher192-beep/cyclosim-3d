@@ -1,0 +1,58 @@
+[
+ {
+  "id": "none",
+  "at": {
+   "km": 6.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   }
+  }
+ },
+ {
+  "id": "gre130",
+  "at": {
+   "km": 13.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "lg": {
+    "cam": [
+     2.0,
+     -1.6,
+     1.6,
+     7.0,
+     -5.6,
+     0.1
+    ],
+    "rider": false
+   },
+   "y": {
+    "cam": [
+     2.6,
+     -3.6,
+     1.5,
+     3.6,
+     -6.4,
+     0.1
+    ],
+    "rider": false
+   },
+   "z": {
+    "cam": [
+     5.2,
+     -5.2,
+     1.0,
+     3.2,
+     -6.2,
+     0.1
+    ],
+    "rider": false
+   }
+  }
+ }
+]
