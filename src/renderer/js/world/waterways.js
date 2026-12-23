@@ -98,8 +98,7 @@ export function lakeLevel(field, w) {
   }
   if (!hs.length) for (let k = 0; k < m; k++) hs.push(field.height(p[k * 2], p[k * 2 + 1], null, true) - field.shift(p[k * 2], p[k * 2 + 1]));
   hs.sort((a, b) => a - b);
-  w.raw = hs[hs.length >> 1]; // (in the relief)
-  const y = w.raw + field.shift(nx, nz);
+  const y = hs[hs.length >> 1] + field.shift(nx, nz);
   w.level = Math.max(y - 3, Math.min(y, road - 0.9));
   return w.level;
 }
@@ -564,7 +563,7 @@ export function* digWater(field, hs, ds, gx, gz, W, sp, drop = 0) {
         for (let c = Math.max(0, Math.ceil((xs[q] - gx) / sp)); c <= Math.min(W - 1, Math.floor((xs[q + 1] - gx) / sp)); c++) {
           const i = r * W + c, x = gx + c * sp, z = gz + r * sp;
           // (an island, well inside the lake, stays)
-          if (hs[i] + drop > level + 1.5 && x - xs[q] > 1.5 * sp && xs[q + 1] - x > 1.5 * sp && geo.elevation(x, z) > w.raw + 1.5) continue;
+          if (hs[i] + drop > level + 1.5 && x - xs[q] > 1.5 * sp && xs[q + 1] - x > 1.5 * sp && geo.elevation(x, z) + field.shift(x, z) > level + 1.5) continue;
           hs[i] = Math.min(hs[i], level - 2 - drop / 2);
         }
       }
