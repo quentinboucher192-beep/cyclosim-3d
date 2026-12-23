@@ -130,9 +130,11 @@ const seen = (name, what) => {
 // ---- flat values: what the rule of the corner costs ---------------------------
 // Each program with flat values, new to every cache, in a picture with today's
 // rule and in one with the other: written, then drawn once, then drawn a lot.
+import zlib from 'node:zlib';
+const LISTS = {};
+for (const q of ['low', 'medium']) LISTS[q] = JSON.parse(zlib.brotliDecompressSync(fs.readFileSync(`assets/programs/${q}.br`)).toString()).programs.filter(([, f]) => /\bflat (varying|in)\b/.test(f));
 const CORNER = (q, first, only) => `
-  let list = [], total = 1;
-  while (list.length < total) { const r = await window.cyclo.programs.list('${q}', list.length, 8); if (!r.total) break; total = r.total; list.push(...r.programs); }
+  const list = ${JSON.stringify(LISTS[q])}, total = list.length;
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const gl = cv.getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias: false, powerPreference: 'high-performance' });
   for (const e of ['EXT_color_buffer_float', 'WEBGL_clip_cull_distance', 'OES_texture_float_linear', 'EXT_color_buffer_half_float', 'EXT_clip_control', 'EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(e);
@@ -159,7 +161,7 @@ const CORNER = (q, first, only) => `
     if (!/\\bflat (varying|in)\\b/.test(f)) continue;
     const name = (/#define SHADER_NAME (\\S+)/.exec(f) || [0, ''])[1] || (/vRoof/.test(f) ? 'toit' : /vShop/.test(f) ? 'vitrine' : /vWal\\b/.test(f) ? 'mur' : /vMatA/.test(f) ? 'velo' : /vStone/.test(f) ? 'rocher' : '?');
     if (${JSON.stringify(only)}.length && !${JSON.stringify(only)}.includes(name)) continue;
-    const row = { nom: name + (/USE_INSTANCING$/m.test(v) ? ' (instances)' : '') };
+    const row = { nom: name + (/#define DOUBLE_SIDED/.test(f) ? ' (deux faces)' : '') };
     let t = performance.now();
     const p = gl.createProgram();
     for (const [kind, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(kind); gl.shaderSource(s, mark(text, i)); gl.compileShader(s); gl.attachShader(p, s); gl.deleteShader(s); }
