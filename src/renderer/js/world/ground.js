@@ -975,7 +975,11 @@ export const GROUND_GLSL = `
   #endif
   // the fields: their rows, their shade, and the plants when one sees no more between them
   gc = mix(gc * ldTone * ldShade, ldPlant, ldCover);
-  gc *= 1.0 - 0.45 * mud;
+  if (mud > 0.0) {
+    // (wet: dark, and the sky shines in its hollows at a low angle)
+    float low1 = 1.0 - clamp(dot(normalize(cameraPosition - vec3(vWorldXZ.x, vWorldY, vWorldXZ.y)), nat), 0.0, 1.0);
+    gc = gc * (1.0 - 0.5 * mud) + vec3(0.3, 0.36, 0.44) * (mud * low1 * low1 * low1 * (1.0 - smoothstep(0.3, 0.55, gBestH)));
+  }
   gdBlades = clamp(wGrass + 0.85 * wDry + 0.45 * wSprout + 0.25 * wMoss - 0.25 * wLeaves, 0.0, 1.0);
   #ifdef GROUND_LITE
   gdBlades = mix(gdBlades, grassy * smoothstep(0.0, 0.3, gdBlades), 0.7);
