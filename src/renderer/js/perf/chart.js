@@ -25,7 +25,7 @@ export class PaceChart extends BaseChart {
 
   // doc: a whole session; axis: 'temps' or 'distance'
   setData(doc, axis) {
-    const ride = doc.meta.genre === 'sortie';
+    const ride = doc.meta.genre !== 'replay';
     this.low = doc.meta.bilan.seuil_lent || 36;
     this.axis = axis;
     // (a ride has its own time, without the pauses; a replay can be sped up)

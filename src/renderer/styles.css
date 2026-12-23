@@ -372,33 +372,6 @@ button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
   .hud-col.right { top: 192px; }
 }
 
-/* -------------------------------------------- preview of a route --- */
-.pv .world-box { cursor: grab; touch-action: none; }
-.pv .world-box.held { cursor: grabbing; }
-.pv-top { position: absolute; left: 18px; top: 18px; width: 300px; padding: 12px 14px; }
-.pv-now { display: flex; align-items: baseline; gap: 6px; margin-top: 6px; }
-.pv-now b { font-size: 28px; font-weight: 800; line-height: 1.1; }
-.pv-now small { color: #cbd5e1; }
-.pv-facts { display: flex; gap: 14px; font-size: 13px; margin-top: 2px; }
-.pv-facts b { font-weight: 700; }
-.pv-in { margin-top: 8px; padding-top: 8px; border-top: 1px solid #ffffff1c; font-size: 13px; }
-.pv-in:empty { display: none; }
-.pv-relief { margin-top: 10px; padding-top: 10px; border-top: 1px solid #ffffff1c; font-size: 13px; }
-.pv-relief[hidden] { display: none; }
-.pv-relief .btn { margin-top: 8px; }
-.pv .hud-map { cursor: pointer; }
-.pv .hud-bottom canvas { cursor: pointer; touch-action: none; border-radius: 6px; }
-.pv-help { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); padding: 8px 14px; font-size: 13px; color: #e2e8f0; white-space: nowrap; transition: opacity .6s; pointer-events: none; }
-.pv-help.gone { opacity: 0; }
-.pv-help b { color: #fff; }
-.pv-veil { position: absolute; inset: 0; display: grid; place-items: center; background: #05070dcc; opacity: 0; transition: opacity .3s; pointer-events: none; }
-.pv-veil.on { opacity: 1; transition: none; }
-.pv-veil > div { width: 300px; text-align: center; }
-.pv-veil .progress { margin-top: 10px; }
-.pv.bare .hud > :not(.pv-veil) { display: none; }
-@media (max-width: 1240px) { .pv-help { top: auto; bottom: 200px; } }
-.card-actions .btn.look { padding-left: 11px; padding-right: 11px; }
-
 /* --------------------------------------------------- route library --- */
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 .search { position: relative; display: inline-flex; align-items: center; color: var(--muted); }

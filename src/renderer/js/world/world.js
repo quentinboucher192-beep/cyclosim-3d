@@ -20,7 +20,7 @@ import { LandShade, shadeMap, toGrid } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
-import { BLADES, forgetGround } from './ground.js';
+import { BLADES, forgetGround, groundGrain } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.js';
 import { follow } from '../ride/motion.js';
 import { paceOf, rhythmOf, keepPace } from './pace.js';
@@ -39,8 +39,6 @@ export function animCadence(cadence, power) {
   if (cadence > 5) return cadence;
   return power > 15 ? 85 : 0;
 }
-
-const EYE = 1.1; // m over the road: what the mode « free » turns around
 
 export const CAMERA_MODES = [
   { id: 'chase', label: 'Poursuite' },
@@ -118,6 +116,7 @@ export class World {
     installLightShare();
     this.first = new FirstDraws(this.renderer); // (what the card refuses is left out)
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
+    if (this.pipe) this.pipe.grounds(groundGrain());
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -307,8 +306,6 @@ export class World {
     this._snap = true;
     this.exportSize = null;
     this.ghosts = null; // see setGhosts
-    this.orbit = { yaw: 0, pitch: 0.2, far: 6.4 }; // the eye of the mode « free », see goRound()
-    this.glance = { yaw: 0, pitch: 0 }; // the head of the rider turned aside (mode « fpv »)
     this._took = 16; // time of a picture, lately (ms)
     this.light = 0; // see lighten()
     this.fine = false; // see finest
@@ -372,36 +369,7 @@ export class World {
 
   setCameraMode(mode) {
     this.cameraMode = mode;
-    this.glance.yaw = this.glance.pitch = 0;
     this._snap = true;
-  }
-
-  // The eye goes round the rider by hand (mode « free »: yaw from behind him,
-  // pitch, in radians, far in metres), first from where it is now. In the view of
-  // the rider the head turns instead.
-  goRound(yaw, pitch, zoom = 1) {
-    const between = (v, a, b) => Math.max(a, Math.min(b, v));
-    if (this.cameraMode === 'fpv' && zoom === 1) {
-      const g = this.glance;
-      g.yaw = wrapAngle(g.yaw + yaw);
-      g.pitch = between(g.pitch - pitch, -1.2, 1.2);
-      return;
-    }
-    const o = this.orbit;
-    if (this.cameraMode !== 'free') {
-      if (this.cameraMode === 'fpv' || this._camHeading === null) Object.assign(o, { yaw: 0, pitch: 0.2, far: 3 });
-      else {
-        const p = this.path.sample(this.s, {}), c = this._camPos, x = c.x - p.x, y = c.y - p.y - ROAD_SURFACE - EYE, z = c.z - p.z;
-        o.far = Math.hypot(x, y, z);
-        o.yaw = wrapAngle(Math.atan2(z, x) - this._camHeading - Math.PI);
-        o.pitch = Math.asin(between(y / o.far, -1, 1));
-      }
-      this.cameraMode = 'free';
-      this.rider.visible = true;
-    }
-    o.yaw = wrapAngle(o.yaw + yaw);
-    o.pitch = between(o.pitch + pitch, -0.35, 1.5);
-    o.far = between(o.far * zoom, 1.6, 90);
   }
 
   // Call after a jump of the rider (loop restart, scrubbing in replay).
@@ -527,18 +495,6 @@ export class World {
         const ahead = this.path.sample(this.s + 25, {});
         target.set(p.x + fx * 0.2, ry + 1.62, p.z + fz * 0.2);
         look.set(ahead.x, ahead.y + 1.2, ahead.z);
-        const { yaw, pitch } = this.glance;
-        if (yaw || pitch) {
-          const x = look.x - target.x, y = look.y - target.y, z = look.z - target.z, h = Math.hypot(x, z), a = Math.atan2(z, x) + yaw, e = Math.max(-1.4, Math.min(1.4, Math.atan2(y, h) + pitch));
-          look.set(target.x + 25 * Math.cos(e) * Math.cos(a), target.y + 25 * Math.sin(e), target.z + 25 * Math.cos(e) * Math.sin(a));
-        }
-        k = 30;
-        break;
-      }
-      case 'free': {
-        const { yaw, pitch, far } = this.orbit, a = this._camHeading + Math.PI + yaw, h = far * Math.cos(pitch);
-        look.set(p.x, ry + EYE, p.z);
-        target.set(p.x + h * Math.cos(a), look.y + far * Math.sin(pitch), p.z + h * Math.sin(a));
         k = 30;
         break;
       }

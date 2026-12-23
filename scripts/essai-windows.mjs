@@ -172,25 +172,6 @@ const tries = {
     `, 280000));
     say('       la fois suivante : ' + JSON.stringify(again));
   },
-  async '2 ter. un aperçu'() {
-    await open('apercu', null);
-    const r = JSON.parse(await run(`
-      const errors = [], old = console.error;
-      console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
-      await until(() => $('.route-card')); await wait(400);
-      [...document.querySelectorAll('.route-card')].find((e) => e.textContent.includes('Plaine')).querySelector('.look').click();
-      await until(() => window.__cycloWorld && window.__cycloWorld.loaded && !$('.load-screen'), 240000); await wait(1500);
-      const W = window.__cycloWorld, strip = $('#pProfile'), b = strip.getBoundingClientRect(), half = W.path.total / 2, t = performance.now();
-      const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, pointerId: 1, bubbles: true };
-      strip.setPointerCapture = () => {}; strip.dispatchEvent(new PointerEvent('pointerdown', at)); strip.dispatchEvent(new PointerEvent('pointerup', at));
-      await until(() => Math.abs(W.s - half) < 20 && !$('.pv-veil.on'), 60000);
-      const there = performance.now() - t; await wait(6000);
-      return JSON.stringify({ ecart: Math.round(Math.abs(W.s - half)), change_de_lieu_ms: Math.round(there), erreurs: errors.slice(0, 8) });
-    `, 330000));
-    say('       ' + JSON.stringify(r));
-    ok(r.ecart < 20 && !r.erreurs.length, `un clic sur le profil mène au milieu du parcours (${r.change_de_lieu_ms} ms)`);
-    seen('apercu', 'l’aperçu s’affiche');
-  },
   async '2 bis. les programmes qui occupent le processeur'() {
     await close(); // (the ride would leave nothing to the others)
     const busy = spawn('powershell', ['-NoProfile', '-Command', '$t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 40) { $x = [math]::Sqrt(3) }'], { stdio: 'ignore' });
