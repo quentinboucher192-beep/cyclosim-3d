@@ -174,6 +174,7 @@ function* axesOf(field, w) {
       const n = x.length, [tx, tz] = tangents(x, z, 3);
       hw = new Float32Array(n);
       for (let i = 0; i < n; i++) {
+        if (i % 150 === 149) yield;
         const nx = -tz[i], nzz = tx[i];
         let l = 0, m = 0;
         while (l < 16 && inside(x[i] - nx * (l + 0.35), z[i] - nzz * (l + 0.35))) l += 0.35;
@@ -192,6 +193,7 @@ function* axesOf(field, w) {
     hw = blur(hw, 2);
     // what this axis accounts for
     for (let i = 0; i < x.length; i++) {
+      if (i % 50 === 49) yield;
       const R = hw[i] + 1.8, q = Math.ceil(R / c), ci = Math.floor(x[i] / c), cj = Math.floor(z[i] / c);
       for (let u = -q; u <= q; u++) {
         for (let v = -q; v <= q; v++) {
@@ -512,6 +514,7 @@ export class Torrents {
     for (const r of made) {
       this.reaches.push(r);
       for (let i = 0; i < r.n; i++) {
+        if (i % 1000 === 999) yield;
         const c = key(Math.floor(r.x[i] / CELL), Math.floor(r.z[i] / CELL));
         let l = this.near.get(c);
         if (!l) this.near.set(c, (l = []));

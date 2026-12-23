@@ -55,6 +55,16 @@ srv.listen(0, async () => {
     });
     const top = (m, k) => [...m].filter(([q]) => !/^\((idle|program|root)|readPixels|nap|ride/.test(q)).sort((a, b) => b[1] - a[1]).slice(0, k).map(([q, v]) => `  ${(v / n).toFixed(3)} ms ${q}`).join('\n');
     console.log('own time per picture\n' + top(self, 60) + '\nwith what they call\n' + top(incl, 70));
+    if (process.env.MEMORY) {
+      const parts = [];
+      cdp.on('HeapProfiler.addHeapSnapshotChunk', (m) => parts.push(m.chunk));
+      await cdp.send('HeapProfiler.collectGarbage');
+      await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+      await browser.close();
+      require('./page-heap.cjs').analyse(parts.join(''));
+      srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
+      return;
+    }
     await browser.close(); srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
     return;
   }
@@ -109,6 +119,18 @@ srv.listen(0, async () => {
     console.log(`${w}: ${L.length} tasks, longest ${Math.max(0, ...L.map(thr)).toFixed(0)} ms; ${big}`);
     for (const e of L.slice().sort((x, y) => thr(y) - thr(x)).slice(0, +(process.env.N || 14))) if (thr(e) > min) console.log(`  ${thr(e).toFixed(0)} ms (wall ${(e.dur / 1000).toFixed(0)}) at ${((e.ts - t0) / 1000).toFixed(0)}\n        ${look(e.ts, e.ts + e.dur, +(process.env.K || 12))}`);
   }
+  const totals = (a, b, k) => {
+    const self = new Map(), incl = new Map(), add = (m, q, v) => m.set(q, (m.get(q) || 0) + v);
+    for (let i = 0; i < S.length; i++) {
+      if (S[i][0] < a || S[i][0] >= b) continue;
+      const dt = ((i + 1 < S.length ? S[i + 1][0] : b) - S[i][0]) / 1000, seen = new Set();
+      add(self, nm(S[i][1]), dt);
+      for (let p = S[i][1]; p; p = p.parent) { const q = nm(p); if (!seen.has(q)) { seen.add(q); add(incl, q, dt); } }
+    }
+    const top = (m) => [...m].filter(([q]) => !/^\((idle|root)/.test(q)).sort((x, y) => y[1] - x[1]).slice(0, k).map(([q, v]) => `   ${v.toFixed(0)} ${q}`).join('\n');
+    return `  own (ms)\n${top(self)}\n  with what they call\n${top(incl)}`;
+  };
+  if (process.env.PREP) console.log('---- the preparation, function by function\n' + totals(made, ready, +process.env.PREP));
   if (!process.env.NOMAKE) { console.log('---- the making, function by function'); console.log(look(t0, made, 90).replace(/ \| /g, '\n   ')); }
   // ---- the steps
   const off = t0 - (await page.evaluate(() => performance.getEntriesByName('make')[0].startTime)) * 1000;
