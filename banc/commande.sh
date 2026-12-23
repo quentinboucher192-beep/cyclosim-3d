@@ -1,5 +1,5 @@
 ID='07'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r161'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-rock/ts2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'OPTS={}' 'QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r161' 'dr161-low' '/tmp/claude-0/s/259764356174/scratchpad/night/m/drone.json' '1280' '720')
+ENVS=('QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/../night/w-rock/ts2' 'rock-P0m' '/tmp/claude-0/s/259764356174/scratchpad/night/w-rock/ph.json' '1280' '720')

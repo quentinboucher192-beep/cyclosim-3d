@@ -7,7 +7,7 @@ import { rideBox } from '../ride/session.js';
 import { Route } from '../route/route.js';
 import { boxOf, boxHolds, effortsOf, segmentFacts, segmentLine, segmentPoints, segmentProfile } from './segments.js';
 
-const RULES = 1; // raise it when the passages are found another way: every ride is read again
+const RULES = 2; // raise it when the passages are found another way: every ride is read again
 
 // What in a ride can change its efforts: another weight, another relief...
 const stamp = (m) => [RULES, m.duration, Math.round(m.distance || 0), m.avgPower, m.ascent, m.weightKg].join('|');
