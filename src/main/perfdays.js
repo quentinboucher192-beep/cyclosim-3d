@@ -93,12 +93,19 @@ function screen(id) {
   shown = /^[\w-]{0,40}$/.test(String(id)) ? String(id) : '';
   return true;
 }
+// [n, ms, worst, until the answer (ms), the longest]. Returns what is told once
+// the answer is ready: the disk, the queue of the files, the internet (null:
+// this one is not counted).
 function busy(channel, ms) {
-  if (!shown || OWN.has(channel)) return;
-  const o = held[shown] || (held[shown] = {}), t = o[channel] || (o[channel] = [0, 0, 0]);
+  if (!shown || OWN.has(channel)) return null;
+  const o = held[shown] || (held[shown] = {}), t = o[channel] || (o[channel] = [0, 0, 0, 0, 0]);
   t[0]++;
   t[1] += ms;
   if (ms > t[2]) t[2] = ms;
+  return (all) => {
+    t[3] += all;
+    if (all > t[4]) t[4] = all;
+  };
 }
 function taken() {
   const o = held;
