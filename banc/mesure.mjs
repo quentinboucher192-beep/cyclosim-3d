@@ -1,15 +1,140 @@
-// What one picture of the rider costs on a real Windows: the old bike and the new one.
-import { spawnSync } from 'node:child_process';
+// Before a version is published: the built application is opened on a real
+// Windows (GitHub's), as a rider would. It must show something, start a ride
+// without any shader error, and still show something without the graphics card.
+//   node scripts/essai-windows.mjs release/win-unpacked/CycloSim3D.exe [folder for the pictures]
+// It empties the data folder of the application: not for a computer in use.
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-fs.mkdirSync('essai', { recursive: true });
-const say = (s) => { console.log(s); fs.appendFileSync('essai/resume.txt', s + '\n'); };
-fs.writeFileSync('banc/velo-page.js', "// (test only) what one picture of the rider costs, whole chain: the page, then the process of the graphics card\nimport * as THREE from 'three';\nimport { RiderModel, preloadRider } from 'proj/world/rider.js';\nimport { makeEnvironment } from 'proj/world/envmap.js';\nconst LAYER_SHADE = 5;\nconst R = new THREE.WebGLRenderer({ antialias: false, alpha: true, reversedDepthBuffer: true, powerPreference: 'high-performance' }), gl = R.getContext(), px = new Uint8Array(4);\nif (window.FIRST) { const v = gl.getExtension('WEBGL_provoking_vertex'); if (v) v.provokingVertexWEBGL(v.FIRST_VERTEX_CONVENTION_WEBGL); }\nR.setSize(64, 64);\nR.shadowMap.enabled = true;\nR.info.autoReset = false;\nR.shadowMap.autoUpdate = false;\nconst rest = () => { R.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };\nconst target = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType, samples: 4 }), shade = new THREE.WebGLRenderTarget(64, 64, { depthTexture: new THREE.DepthTexture(64, 64, THREE.UnsignedIntType) });\nshade.depthTexture.compareFunction = THREE.GreaterEqualCompare; // (as twospeed.js has it: without it nothing is drawn)\nshade.depthTexture.minFilter = shade.depthTexture.magFilter = THREE.LinearFilter;\nconst eye = new THREE.PerspectiveCamera(40, 1, 0.1, 200), sunEye = new THREE.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 1, 8);\neye.position.set(1, 1.5, -7); eye.lookAt(0, 0.9, 0);\nsunEye.position.set(-2, 3, 1.5); sunEye.lookAt(0, 0.9, 0); sunEye.layers.set(LAYER_SHADE);\nlet rider, stage;\nconst picture = () => {\n  rider.updateMatrixWorld(true);\n  R.setRenderTarget(shade); R.render(rider, sunEye);\n  R.setRenderTarget(target); R.render(stage, eye);\n};\nwindow.first = async () => {\n  const out = {};\n  let t = performance.now();\n  await preloadRider('medium');\n  out.lu = Math.round(performance.now() - t);\n  t = performance.now();\n  rider = new RiderModel({ bike: '#b5121b' }, { quality: 'medium' });\n  out.fait = Math.round(performance.now() - t);\n  stage = new THREE.Scene();\n  stage.add(new THREE.HemisphereLight('#e4eeff', '#3b4255', 1.3));\n  const sun = new THREE.DirectionalLight('#fff4e4', 3.2);\n  sun.position.set(-3, 5, 2.7);\n  stage.add(sun, sun.target, rider);\n  rider.apart({ map: shade.depthTexture, matrix: new THREE.Matrix4() });\n  const env = makeEnvironment(R);\n  rider.setEnvironment(env.texture || env);\n  rider.blob.visible = false;\n  rest();\n  const n = R.info.programs.length;\n  rider.update(0.0166, 8, 85, { power: 220 });\n  t = performance.now();\n  // (each program by itself: written, then ready)\n  const real = gl.linkProgram, links = [];\n  gl.linkProgram = function (p) { const a = performance.now(); WebGL2RenderingContext.prototype.linkProgram.call(gl, p); gl.getProgramParameter(p, gl.LINK_STATUS); links.push(Math.round(performance.now() - a)); };\n  picture();\n  rest();\n  delete gl.linkProgram;\n  out.programmes = R.info.programs.length - n;\n  out.tous_prets_et_dessines_ms = Math.round(performance.now() - t);\n  out.chacun = links;\n  t = performance.now();\n  picture(); rest();\n  out.deuxieme_image_ms = +(performance.now() - t).toFixed(1);\n  const info = gl.getExtension('WEBGL_debug_renderer_info');\n  out.carte = gl.getParameter(info.UNMASKED_RENDERER_WEBGL).slice(0, 90);\n  out.erreur = gl.getError();\n  return out;\n};\nwindow.cost = async ({ rounds = 40, n = 20, level = 90, three = false }) => {\n  rider.sized(level);\n  const P = WebGL2RenderingContext.prototype, page = [], all = [];\n  if (three) {\n    // (one triangle of each: the calls alone)\n    gl.drawElements = (m, c, t, o) => P.drawElements.call(gl, m, 3, t, o);\n    gl.drawElementsInstanced = (m, c, t, o, k) => P.drawElementsInstanced.call(gl, m, 3, t, o, 1);\n  }\n  R.info.reset();\n  let calls = 0, tris = 0;\n  for (let r = 0; r < rounds + 4; r++) {\n    rest();\n    const t = performance.now();\n    for (let i = 0; i < n; i++) { rider.update(0.0166, 8, 85, { power: 220, grade: 2, heart: 140 }); picture(); }\n    const u = performance.now();\n    rest();\n    if (r >= 4) { page.push((u - t) / n); all.push((performance.now() - t) / n); }\n    if (!r) { calls = R.info.render.calls / n; tris = R.info.render.triangles / n; }\n    await new Promise((ok) => setTimeout(ok));\n  }\n  delete gl.drawElements;\n  delete gl.drawElementsInstanced;\n  const at = (a, q) => +a.sort((x, y) => x - y)[Math.floor(q * (a.length - 1))].toFixed(3);\n  return { calls, tris: Math.round(tris), page_ms: [at(page, 0.1), at(page, 0.5)], page_et_carte_ms: [at(all, 0.1), at(all, 0.5)], erreur: gl.getError() };\n};\n");
-fs.writeFileSync('banc/velo-main.mjs', "import { app, BrowserWindow } from 'electron';\nimport { build } from 'esbuild';\nimport fs from 'node:fs';\nimport path from 'node:path';\nimport { fileURLToPath, pathToFileURL } from 'node:url';\nconst root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.join(root, 'essai');\nconst say = (s) => fs.appendFileSync(path.join(out, 'resume.txt'), s + '\\n');\nconst [which, turn, first] = process.env.VELO.split(',');\nconst work = path.join(app.getPath('temp'), `banc-velo-${which}-${turn}-${first}`);\napp.setPath('userData', work);\nasync function main() {\n  const js = path.join(work, 'page.js'), html = path.join(work, 'page.html');\n  fs.mkdirSync(work, { recursive: true });\n  await build({ entryPoints: [path.join(root, 'banc/velo-page.js')], bundle: true, format: 'iife', target: 'chrome120', outfile: js, alias: { proj: path.join(root, which === 'ancien' ? 'src/rendererA/js' : 'src/renderer/js') }, loader: { '.glb': 'binary' }, external: ['./functions.js'], logLevel: 'error' });\n  fs.writeFileSync(html, `<!doctype html><meta charset=\"utf-8\"><base href=\"${pathToFileURL(root)}/\"><title>velo</title><body><script>window.FIRST = ${first === '1'};</script><script src=\"${pathToFileURL(js)}\"></script>`);\n  const win = new BrowserWindow({ width: 600, height: 400, show: false, webPreferences: { backgroundThrottling: false } });\n  win.webContents.on('console-message', (e) => e.level === 'error' && say('  page : ' + e.message.slice(0, 400)));\n  await win.loadFile(html);\n  const call = (code) => win.webContents.executeJavaScript(code);\n  say(`== ${which}, tour ${turn}, r\u00e8gle du ${first === '1' ? 'premier' : 'dernier'} coin`);\n  say('  ' + JSON.stringify(await call('first()')));\n  for (const [name, o] of [['de loin (chase)', { level: 90 }], ['de loin, un triangle par dessin', { level: 90, three: true }], ['tr\u00e8s loin (drone)', { level: 30 }], ['de pr\u00e8s', { level: 260, n: 6 }]]) say(`  ${name} : ` + JSON.stringify(await call(`cost(${JSON.stringify(o)})`)));\n}\napp.whenReady().then(main).then(() => app.exit(0), (e) => {\n  say('ARRET ' + (e.stack || e));\n  app.exit(1);\n});\n");
-spawnSync(process.execPath, ['node_modules/electron/install.js'], { stdio: 'inherit' }); // (npm no longer brings it)
-const bin = fs.readFileSync('node_modules/electron/path.txt', 'utf8').trim();
-for (const [which, turn, first] of [['ancien', 1, 0], ['nouveau', 1, 0], ['nouveau', 2, 0], ['ancien', 2, 0], ['ancien', 3, 1], ['nouveau', 3, 1]]) {
-  const r = spawnSync(path.resolve('node_modules/electron/dist', bin), ['banc/velo-main.mjs', '--use-angle=d3d11-warp'], { encoding: 'utf8', timeout: 400000, env: { ...process.env, VELO: [which, turn, first].join() } });
-  if (r.status) say('fin : ' + r.status + ' ' + (r.stderr || '').split('\n').slice(0, 6).join(' | ').slice(0, 900));
+
+if (process.platform !== 'win32' || !process.env.CI) {
+  console.error('À lancer seulement sur la machine Windows de GitHub : cet essai vide les données de CycloSim 3D.');
+  process.exit(1);
 }
-process.exit(0);
+const exe = path.resolve(process.argv[2] || 'release/win-unpacked/CycloSim3D.exe');
+const out = path.resolve(process.argv[3] || 'essai');
+fs.mkdirSync(out, { recursive: true });
+const home = path.join(process.env.APPDATA, 'CycloSim 3D');
+const settings = path.join(home, 'data', 'settings.json');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let bad = 0;
+const say = (s) => {
+  console.log(s);
+  fs.appendFileSync(path.join(out, 'resume.txt'), s + '\n');
+};
+const ok = (good, what) => {
+  if (!good) bad++;
+  say((good ? 'ok     ' : 'ECHEC  ') + what);
+};
+const powershell = (cmd) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', timeout: 90000 }).trim();
+
+// ---- the page, through the debugging port of Chromium --------------------
+let port = 9400, app = null, socket = null, asked = 0;
+async function open(name, graphics, args = []) {
+  await close();
+  if (graphics) {
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    fs.mkdirSync(path.dirname(settings), { recursive: true });
+    fs.writeFileSync(settings, JSON.stringify({ graphics, updates: { auto: false } }));
+  }
+  const log = fs.openSync(path.join(out, name + '.log'), 'w');
+  const p = spawn(exe, [`--remote-debugging-port=${++port}`, '--enable-logging=stderr', ...args], { stdio: ['ignore', log, log] });
+  app = { p, name, gone: null };
+  p.on('exit', (code) => (app.gone = code));
+  await connect();
+}
+async function connect(ms = 45000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      const t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.type === 'page');
+      if (t) {
+        socket = new WebSocket(t.webSocketDebuggerUrl);
+        await new Promise((yes, no) => {
+          socket.onopen = yes;
+          socket.onerror = no;
+        });
+        // (on a fast machine it is still the empty page before ours)
+        const at = await ask('Runtime.evaluate', { expression: 'location.protocol + document.readyState', returnByValue: true }, 5000);
+        if (at.result.value === 'file:complete') return;
+        socket.close();
+      }
+    } catch {
+      /* not yet */
+    }
+    await wait(300);
+  }
+  throw new Error('la page ne répond pas');
+}
+function ask(method, params, ms = 60000) {
+  const id = ++asked, s = socket;
+  return new Promise((yes, no) => {
+    const t = setTimeout(() => no(new Error(method + ' : pas de réponse')), ms);
+    const on = (e) => {
+      const d = JSON.parse(e.data);
+      if (d.id !== id) return;
+      clearTimeout(t);
+      s.removeEventListener('message', on);
+      if (d.error) no(new Error(d.error.message));
+      else yes(d.result);
+    };
+    s.addEventListener('message', on);
+    s.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function run(body, ms) {
+  const r = await ask('Runtime.evaluate', { expression: `(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const until = async (f, ms = 60000) => { const t = performance.now(); while (!f()) { if (performance.now() - t > ms) throw new Error('attente : ' + f); await wait(100); } };
+    const $ = (s) => document.querySelector(s);
+    ${body}
+  })()`, awaitPromise: true, returnByValue: true }, ms);
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+  return r.result.value;
+}
+async function close() {
+  if (socket) socket.close();
+  socket = null;
+  try {
+    // (its window first, as anyone would, then what is left of it)
+    powershell('Get-Process CycloSim3D -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }; for ($i = 0; $i -lt 16 -and (Get-Process CycloSim3D -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }; Get-Process CycloSim3D -ErrorAction SilentlyContinue | Stop-Process -Force');
+  } catch {
+    /* none */
+  }
+  await wait(1500);
+}
+
+// What the eye sees: the colours of the screen itself, not those of the page
+// (a page can be drawn and its window stay white).
+function look(name) {
+  const file = path.join(out, name + '.jpg');
+  const n = +powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+$g = [System.Drawing.Graphics]::FromImage($i)
+$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+$i.Save('${file}', [System.Drawing.Imaging.ImageFormat]::Jpeg)
+$c = @{}
+for ($y = 40; $y -lt $b.Height - 70; $y += 9) { for ($x = 8; $x -lt $b.Width - 8; $x += 9) { $c[$i.GetPixel($x, $y).ToArgb()] = 1 } }
+$c.Count`);
+  return n;
+}
+import zlib from 'node:zlib';
+try {
+  await open('tous', { quality: 'low' }, ['--use-angle=d3d11-warp']);
+  const seen = new Set(); let n = 0, faults = 0;
+  for (const q of ['medium', 'high', 'low']) {
+    const d = JSON.parse(zlib.brotliDecompressSync(fs.readFileSync(`assets/programs/${q}.br`)));
+    const list = d.programs.filter((p) => { const k = p[0] + p[1]; if (seen.has(k)) return false; seen.add(k); return true; });
+    for (let i = 0; i < list.length; i += 6) {
+      const part = list.slice(i, i + 6);
+      const r = JSON.parse(await run(`window.__gl ??= document.createElement('canvas').getContext('webgl2'); const gl = window.__gl; for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'WEBGL_provoking_vertex', 'OES_texture_float_linear', 'EXT_clip_control', 'WEBGL_multi_draw', 'KHR_parallel_shader_compile', 'EXT_blend_func_extended']) gl.getExtension(e);
+        const pv = gl.getExtension('WEBGL_provoking_vertex'); if (pv) pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
+        const L = ${JSON.stringify(part)}, all = L.map(([v, f, b]) => { const s = (t, x) => { const o = gl.createShader(t); gl.shaderSource(o, x); gl.compileShader(o); return o; }; const p = gl.createProgram(); gl.attachShader(p, s(gl.VERTEX_SHADER, v)); gl.attachShader(p, s(gl.FRAGMENT_SHADER, f)); for (const [i, name] of b || []) gl.bindAttribLocation(p, i, name); gl.linkProgram(p); return p; });
+        return JSON.stringify(all.map((p) => { const ok = gl.getProgramParameter(p, gl.LINK_STATUS), j = gl.getProgramInfoLog(p) || ''; gl.deleteProgram(p); return [ok, j]; }));`, 400000));
+      r.forEach(([lie, j], k) => { n++; if (!lie || /error|failed/i.test(j)) { faults++; const v = part[k][0]; say(`FAUTE ${q} n°${d.programs.indexOf(part[k])} lié ${lie} : ` + j.replace(/\n/g, ' ').slice(0, 500) + ' | attributs ' + [...v.matchAll(/attribute \w+ (\w+)/g)].map((m) => m[1]).join(',').slice(0, 200)); } });
+    }
+    say(q + ' : ' + n + ' programmes vus, ' + faults + ' en faute');
+  }
+} catch (e) { say('ARRET ' + (e.stack || e)); }
+await close(); process.exit(0);

@@ -260,11 +260,18 @@ const SHADE = `
 #define SHADE
 uniform highp sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
 #endif
+// (Direct3D has no such reading with a level at the corners of a mesh: the
+// program would not compile there, and the graphics card lets go of everything)
+#ifdef AT_CORNERS
+#define LIT(map, at) texture(map, at)
+#else
+#define LIT(map, at) textureLod(map, at, 0.0)
+#endif
 float inSun(vec3 p, vec3 q) {
   #ifdef SHADE
   vec2 a = min(p.xy, 1.0 - p.xy), b = min(q.xy, 1.0 - q.xy);
-  if (min(a.x, a.y) > 0.05 && p.z < 1.0) return textureGrad(directionalShadowMap[0], p, vec2(0.0), vec2(0.0));
-  if (min(b.x, b.y) > 0.0 && q.z < 1.0) return textureGrad(directionalShadowMap[NUM_DIR_LIGHT_SHADOWS - 1], q, vec2(0.0), vec2(0.0));
+  if (min(a.x, a.y) > 0.05 && p.z < 1.0) return LIT(directionalShadowMap[0], p);
+  if (min(b.x, b.y) > 0.0 && q.z < 1.0) return LIT(directionalShadowMap[NUM_DIR_LIGHT_SHADOWS - 1], q);
   #endif
   return 1.0;
 }
@@ -335,6 +342,7 @@ const END = `
   #include <fog_fragment>
 }`;
 const VERT = (head, body, more = '') => `
+#define AT_CORNERS
 #include <common>
 #include <fog_pars_vertex>
 #include <logdepthbuf_pars_vertex>
@@ -586,8 +594,7 @@ void main() {
     // (xg: its edges are torn by the air)
     float xg = xo + ((vnoise(vec2(xo * 2.1, left * 4.1)) - 0.5) * 0.55 + (vnoise(vec2(xo * 5.3 + 7.0, left * 11.0)) - 0.5) * 0.3) * min(tf * 1.6 + 0.1, 1.0);
     float s0 = vnoise(vec2(xg * 0.95 + 11.0 * id, 6.0)), s1 = vnoise(vec2(xg * 2.2 + 17.0 * id, 3.0)), s2 = mix(vnoise(vec2(xo * 5.1 + 5.0 * id, 9.0)), 0.5, smoothstep(0.08, 0.25, tiny));
-    // (its sides fray, more and more on the way down)
-    float core = under(0.35, 1.0, w + (xg - xo) * 0.8 + (s0 - 0.5) * min(tf, 0.7)) * under(0.8, 0.98, w);
+    float core = under(0.45, 1.0, w + (xg - xo) * 0.5) * under(0.82, 0.97, w);
     float gap = (s0 - 0.5) * 1.8 + (s1 - 0.5) * 1.8 + (s2 - 0.5) * 0.8 + (core - 0.5) * 0.6 + 0.2 + 0.14 * tf;
     float pulse = 0.5 * vnoise(vec2(xo * 0.6 + 3.0, left * 1.9)) + 0.5 * vnoise(vec2(xo * 1.8 + 13.0, left * 4.3));
     float flow = (0.07 + 0.93 * smoothstep(0.0, 1.0, gap)) * core * (0.45 + 1.1 * pulse);
@@ -603,12 +610,10 @@ void main() {
     // (fine strands here, coarse ones there)
     float d = mix(a.r, b.r, 0.2 + 0.6 * vnoise(vec2(xo * 0.9 + 60.0, 2.0))) * 4.6 * mix(1.0, 0.45 + 2.0 * b.r, smoothstep(0.1, 0.5, tf));
     float air = smoothstep(0.03, 0.34, tf + 0.2 * (s1 - 0.5));
-    // (the strands break into drops on the way: gaps open between them)
-    float torn = smoothstep(0.3, 1.1, tf);
-    float thick = front ? smoothstep(0.55, 1.6, d) * flow * 0.9 * air + smoothstep(0.12, 0.6, a.b) * 0.6 * smoothstep(0.2, 0.7, tf) * core : flow * mix(1.0, d, 0.35 + 0.65 * air) * (1.35 + 0.2 * tf) * mix(1.0, 0.3 + 1.5 * smoothstep(0.15, 0.75, b.r + 0.5 * a.b), torn);
+    float thick = front ? smoothstep(0.55, 1.6, d) * flow * 0.9 * air + a.b * 0.14 * smoothstep(0.2, 0.6, tf) * core : flow * mix(1.0, d, 0.35 + 0.65 * air) * (1.35 + 0.2 * tf);
     // the foot: it boils, in heaps that jump up and fall back
     float hs = clamp(0.13 * H, 0.2, 1.2), up = vnoise(vec2(x * 1.7 + 3.0 * id, uTime * 1.6)) * 0.6 + vnoise(vec2(x * 4.9, uTime * 3.7 + 9.0)) * 0.4;
-    float foot = under(0.0, hs * (0.1 + 1.9 * up), low) * under(0.75 + 0.5 * (up - 0.5), 1.0, w);
+    float foot = under(0.0, hs * (0.1 + 1.9 * up), low) * under(0.7, 1.0, w);
     float op = 1.0 - exp(-1.5 * thick);
     op = max(op, foot * (front ? 0.7 * smoothstep(0.35, 0.75, up) : 0.85));
     // white where it is broken by the air, glassy just after the lip
@@ -629,14 +634,12 @@ void main() {
     vec3 glass = vec3(0.03, 0.055, 0.047) + fr * toLight(mix(vec3(0.03, 0.04, 0.025), skyAt(max(r.y, 0.0)), smoothstep(0.1, 0.4, r.y)));
     // (seen from above it melts into the white of the pool, seen from the
     // front it hides the rock)
-    // (and it ends in tongues of foam that lie on the pool)
-    float lap = -0.42 * smoothstep(0.2, 0.75, up) * under(0.1, 0.7, V.y);
-    op *= smoothstep(lap, lap + 0.05 + hs * (0.1 + 1.1 * up) * smoothstep(0.12, 0.45, V.y), low);
+    op *= smoothstep(0.0, 0.02 + hs * (0.1 + 1.1 * up) * smoothstep(0.12, 0.45, V.y), low);
     S = mix(glass, white, max(air, foot)) * op;
     K = 1.0 - op;
   }
   gl_FragColor = over(S, K, vec3(0.03, 0.029, 0.025));
-  gl_FragColor.a *= (film ? smoothstep(0.0, 0.05, low) : 1.0) * near;
+  gl_FragColor.a *= smoothstep(0.0, 0.05, low) * near;
 ${END}`;
 
 // ---- the mist
@@ -704,7 +707,7 @@ export function torrentMaterials(shared, { relief = true } = {}) {
         foot.push(x - o.x, f.y - o.y, z - o.z, s);
         way.push(f.nx * (0.25 + 0.35 * rnd()) + 0.1, f.nz * (0.25 + 0.35 * rnd()) + 0.08, rnd(), life);
         wall.push(f.nx, f.nz, f.h, 0.9 + out);
-        kind.push(rnd(), low ? 0.1 + 0.06 * f.h * rnd() : (0.4 + 0.16 * f.h) * (0.5 + 0.8 * rnd()), (low ? 1.7 : 0.38) * much, 0.4 + 0.22 * f.h);
+        kind.push(rnd(), low ? 0.1 + 0.06 * f.h * rnd() : (0.4 + 0.16 * f.h) * (0.5 + 0.8 * rnd()), (low ? 2.0 : 0.5) * much, 0.4 + 0.22 * f.h);
         box.expandByPoint(v.set(x - o.x, f.y - o.y, z - o.z));
       }
     }

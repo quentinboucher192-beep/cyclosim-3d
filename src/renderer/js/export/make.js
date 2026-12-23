@@ -8,6 +8,8 @@ import { api } from '../api.js';
 import { modal } from '../ui/dom.js';
 import { batteryLine } from '../ui/battery.js';
 import { nameOf } from '../ui/quality.js';
+import { noteError } from '../perf/watch.js';
+import { fellInFilm } from '../world/losses.js';
 
 // « 45 s », « 12 min », « 1 h 05 »
 export function longFor(s) {
@@ -60,7 +62,10 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
 
   const { fps, speed } = video, dt = Math.min(speed, 3) / fps, ride = speed / fps, at = (i) => stateAt(Math.max(0, from + (i / fps) * speed));
   const lands = Object.keys(LANDS);
-  let film = null, land = 0, fresh = true, shownAt = 0, left = false, next = 0, lostAt = -1e9;
+  // (ms for the drawings of a picture: a whole ride in real time has 90 000 of
+  // them, each one is drawn fewer times)
+  const pace = Math.max(60, Math.min(600, 108e5 / Math.max(1, ((to - from) / speed) * fps)));
+  let film = null, land = 0, soft = 0, fresh = true, shownAt = 0, left = false, next = 0, lostAt = -1e9;
   // The rider and the eye at picture i (the wind and the clouds too: the same
   // ones however often a picture is made).
   const go = (i, jump) => film.go(at(i), { dt, ride, jump, time: 20 + i * dt });
@@ -84,15 +89,18 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
         q.classList.toggle('q0', best);
         q.classList.toggle('q1', !best);
         q.children[1].textContent = `Film en qualité ${nameOf(best ? 'high' : quality).toLowerCase()}`;
-        q.children[2].textContent = lands[land] === 'light' ? 'ombres simplifiées' : 'complète';
-        film = await openFilm($('.film-box'), path(), { ...world, land: lands[land], quality, first: at(i), w, h, quick, stopped, say: (k, what) => say(k, `${best ? 'Préparation de la qualité maximale' : 'Préparation du paysage'} · ${what}`) });
+        q.children[2].textContent = lands[land] === 'light' ? 'ombres simplifiées' : best ? 'complète' : 'celle de votre jeu';
+        if (!best) $('#eNote').textContent = `La carte graphique n’a pas tenu la qualité maximale : le film est fait avec la qualité choisie pour rouler.${w * h > 2073600 ? ' En Full HD 1080p, la qualité maximale a plus de chances de tenir.' : ''} Vous pouvez utiliser l’ordinateur pendant ce temps : laissez CycloSim ouvert.`;
+        film = await openFilm($('.film-box'), path(), { ...world, land: lands[land], quality, first: at(i), w, h, quick, pace, stopped, say: (k, what) => say(k, `${best ? 'Préparation de la qualité maximale' : 'Préparation du paysage'} · ${what}`) });
         break;
       } catch (e) {
         if (stopped()) return;
         console.warn('film', lands[land], e);
+        noteError('3d', `Film, préparation du paysage ${lands[land]} : ${e.message}`, /lost/.test(e.message) ? fellInFilm() : '');
       }
     }
     window.__film = film; // (looked at by the automated tests)
+    if (film.soften) film.soften(soft);
     await roll(i);
   };
   const close = async () => {
@@ -131,6 +139,7 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
         while (!stopped()) {
           if (!film || film.lost) {
             // (twice in a few pictures: too much for it)
+            if (film) noteError('3d', `La carte graphique a lâché la 3D : film, image ${i}, paysage ${lands[land]}`, fellInFilm());
             if (film && i - lostAt < 300) land++;
             lostAt = i;
             await close();
@@ -159,6 +168,10 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
           }
         }
         return null;
+      },
+      soften: (k) => {
+        soft = k;
+        if (film && film.soften) film.soften(k);
       },
       finish: close,
       onProgress: ({ frame, frames, each, megabytes }) => {

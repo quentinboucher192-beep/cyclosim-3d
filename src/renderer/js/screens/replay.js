@@ -4,7 +4,8 @@ import { state, OVERLAY_FIELDS, riderLook } from '../state.js';
 import { Route } from '../route/route.js';
 import { RidePath } from '../route/ridepath.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
-import { createWorld, goFirst } from './world3d.js';
+import { createWorld, goFirst, lost as fell, cardGone } from './world3d.js';
+import { qualityNow, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
 import { preloadRider } from '../world/rider.js';
@@ -167,13 +168,13 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       <h4>Exporter en MP4</h4>
       <div class="form two">
         <label style="grid-column:1/-1">Qualité<select class="input" id="vQual" title="La vidéo est toujours redessinée avec tous les détails du paysage, même si vous roulez en qualité basse ou moyenne."><option value="best">Excellente (plus long)</option><option value="quick">Rapide</option></select></label>
-        <label>Résolution<select class="input" id="vRes"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p</option><option value="vertical">Vertical (Stories)</option></select></label>
+        <label>Résolution<select class="input" id="vRes"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p</option><option value="vertical">Vertical 1080×1920 (Stories)</option></select></label>
         <label>Images/s<select class="input" id="vFps"><option value="30">30</option><option value="60">60</option></select></label>
         <label style="grid-column:1/-1">Accéléré<select class="input" id="vSpeed">${[1, 2, 4, 5, 10, 15, 20, 30, 60, 120].map((x) => `<option value="${x}">×${x}${x === 1 ? ' (temps réel)' : ''}</option>`).join('')}</select></label>
         <label>Début<input class="input" id="vIn" value="0:00"></label>
         <label>Fin<input class="input" id="vOut" value="${fmtTime(replay.duration)}"></label>
       </div>
-      <div class="row gap" style="margin:8px 0"><button class="btn sm" id="setIn">Début = position</button><button class="btn sm" id="setOut">Fin = position</button></div>
+      <div class="row gap"><button class="btn sm" id="setIn">Début = position</button><button class="btn sm" id="setOut">Fin = position</button></div>
       <div class="muted small" id="vInfo"></div>
       <button class="btn primary big" id="vExport" style="width:100%;margin-top:12px">${icon('film', 18)} Exporter la vidéo MP4</button>
     </aside>
@@ -188,12 +189,9 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     onExit && onExit();
   };
   await worldsGone();
-  // (the pictures of the trees and of the ground come while the relief is read)
-  preloadTrees();
-  preloadGround(S.graphics.quality, route).catch(() => {});
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+  await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
@@ -204,9 +202,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   let lost = false, stopExport = null, reopen = null;
   const onLost = () => {
     lost = true;
-    if (!stopExport && reopen) reopen();
+    if (!stopExport && reopen) reopen(true);
   };
   world.onLost = onLost;
+  if (world.lost) lost = true; // (already)
   if (!load.stopped) await world.prepare(load.part(0.18, 1), () => load.stopped);
   if (load.stopped) {
     world.release();
@@ -266,7 +265,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     const [w, h] = RESOLUTIONS[$('#vRes').value], look = $('#vQual').value;
     // (how long the last one took on this computer, for a picture)
     const took = vs.took && vs.took[look], long = took ? ` Export : environ ${longFor((dur * fps * took.ms * ((w * h) / took.size) ** 0.8) / 1000 + 60)} sur cet ordinateur.` : '';
-    $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${fmtTime(inT)} → ${fmtTime(outT)} de la sortie. Fichier : jusqu’à ${megabytes((bitrateOf(look, w, h, fps, sp) * dur) / 8e6)}.${long}`;
+    const rate = bitrateOf(look, w, h, fps, sp, dur), tight = w * h > 2073600 && rate < bitrateOf(look, w, h, fps, sp) * 0.5;
+    // (every picture is drawn again: a whole ride in real time takes hours)
+    const hint = tight ? ' Pour un film aussi long, le Full HD 1080p sera plus net et bien plus rapide.' : dur * fps > 27000 && sp < 10 ? ' Film long : l’export peut durer plusieurs heures. En ×10, il en prend dix fois moins.' : '';
+    $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${fmtTime(inT)} → ${fmtTime(outT)} de la sortie. Fichier : jusqu’à ${megabytes((rate * dur) / 8e6)}.${long}${hint}`;
   };
   const saveVideoSettings = () => {
     vs.resolution = $('#vRes').value;
@@ -472,7 +474,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       return false;
     };
     await worldsGone();
-    await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+    await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))]);
     forgetPhotos(); // (those of the film)
     await load.painted();
     if (load.stopped) return away();
@@ -480,7 +482,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (!w) return false;
     box.replaceChildren(w.canvas);
     const st = replay.stateAt(t);
-    lost = false;
+    lost = !!w.lost;
     world = w;
     world.onLost = onLost;
     world.setState(st.s, st.speed, 0, 0, st.hr);
@@ -542,7 +544,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         info();
         perf.skip();
         world.snap();
-        if (lost) reopen();
+        if (lost) reopen(true);
       }
     }
   };
@@ -558,9 +560,15 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     root.innerHTML = '';
     world.release().then(notFirst);
   };
-  reopen = () => {
+  // down: the card has let go of the 3D (after a few times it does not start
+  // again: world/losses.js)
+  reopen = (down) => {
+    if (closed) return;
+    const todo = down === true ? fell(world, 'replay') : 0;
     cleanup();
-    openReplay(root, rideId, onExit);
+    if (todo !== NONE) return openReplay(root, rideId, onExit);
+    if (onExit) onExit();
+    cardGone();
   };
   $('#rBack').onclick = () => {
     if (exporting) return;
@@ -601,7 +609,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     };
     if (opts.afterRelief && (await updatedRelief(doc))) $('#rFix').onclick();
   })();
-  if (lost) reopen();
+  if (lost) reopen(true);
   return {
     cleanup,
     replay,

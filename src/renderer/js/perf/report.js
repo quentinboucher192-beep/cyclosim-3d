@@ -62,23 +62,10 @@ export function sessionText(m, words = []) {
     (v !== 'lent' && t.lent ? `. Sous ${b.seuil_lent} images par seconde pendant ${pct(t.lent)} du temps` : '') +
     (v !== 'lent' && t.irregulier ? `. Rythme irrégulier : ${pct(t.irregulier)} des images à contretemps` : '') +
     (v === 'lent' && holdsBack(b) ? `. Ce qui limite : ${{ 'carte graphique': 'la carte graphique', processeur: 'le processeur', 'autres programmes': 'les autres programmes' }[holdsBack(b)]}` : '') +
-    ((holdsBack(b) === 'carte graphique' || top.some((c) => c.cause === 'carte')) && cardSteps(b.images_lourdes) ? `. ${cardSteps(b.images_lourdes)}` : '') +
     (busyText(m.occupation) ? `. ${clean(busyText(m.occupation), words)}` : '') +
     (lightened(b.reglages_automatiques) ? `. ${lightened(b.reglages_automatiques)}` : '') +
     '.'
   );
-}
-
-// « Temps de la carte dans les moments chargés : effets de l’image 62 %, décor 21 % »
-export function cardSteps(list) {
-  const by = {};
-  let all = 0;
-  for (const o of list || []) for (const [k, x] of Object.entries(o.passes || {})) if (x[2] > 0) {
-    by[k] = (by[k] || 0) + x[2];
-    all += x[2];
-  }
-  const top = Object.entries(by).filter((x) => x[1] >= all * 0.1).sort((x, y) => y[1] - x[1]).slice(0, 3);
-  return top.length ? `Temps de la carte dans les moments chargés : ${top.map(([k, ms]) => `${k} ${pct(ms / all)}`).join(', ')}` : '';
 }
 
 // « L’application a réduit l’image à 50 % et allégé le décor au bout de 11 s »: the
@@ -228,7 +215,7 @@ const HOW = [
   'ralentis.methode : [méthode, temps] : l’appel mesuré le plus long de ces images, sans les appels mesurés qu’il contient ; c’est là qu’il faut chercher d’abord. plusGrandeImage : [largeur, hauteur] de la plus grande image envoyée à la carte graphique ; compteurs.imagesEnvoyees et pixelsEnvoyes : combien. matieres : les matériaux qui ont été préparés, avec le nom que l’application leur donne (customProgramCacheKey).',
   'ralentis.sur : true quand la cause a été mesurée, false quand ce n’est qu’un indice. scripts.ou et erreurs.ou : position dans dist/renderer/app.js de la version indiquée (« app.js:caractère » pour un script, « app.js:ligne:colonne » pour une erreur). code.extraits : le code à ces endroits, /*ICI*/ marque la position ; il est réduit, mais les noms des méthodes et des propriétés, ainsi que les textes, sont ceux de src/renderer/js.',
   'contient : ce que ce fichier renferme (choix : tout, ou une seule sortie si l’utilisateur l’a voulu). Rien n’en est retiré, sauf s’il devient trop gros : secondes.pas_s dit alors combien de secondes une ligne des plus anciennes sorties résume, et bilan.non_detailles combien de ralentissements, les plus légers, n’ont pas leur détail.',
-  'reglages_automatiques : ce que l’application a changé d’elle-même dans l’image pour suivre l’ordinateur. t = secondes depuis le début ; de → a : taille_pct (part de l’image vraiment dessinée), images_par_decor, allegement ; ms = temps habituel entre deux images à ce moment. images_lourdes : les 5 moments les plus chargés de la sortie (au moins 20 s entre deux), comptés sur un décor complet (« images » : en combien d’images il est dessiné) : passes = [appels de dessin, milliers de triangles, ms de la carte graphique] de chaque étape de l’image (sans le troisième nombre : la carte n’a pas donné ses temps ; -1 : étape dessinée avant l’image, pas mesurée) ; familles = [appels, milliers de triangles] par sorte d’objet. chargement.programmes_derniers : les derniers matériaux prêts, et le moment (ms).',
+  'reglages_automatiques : ce que l’application a changé d’elle-même dans l’image pour suivre l’ordinateur. t = secondes depuis le début ; de → a : taille_pct (part de l’image vraiment dessinée), images_par_decor, allegement ; ms = temps habituel entre deux images à ce moment. images_lourdes : les 5 moments les plus chargés de la sortie (au moins 20 s entre deux), comptés sur un décor complet (« images » : en combien d’images il est dessiné) : passes = [appels de dessin, milliers de triangles] de chaque étape de l’image ; familles = la même chose par sorte d’objet. chargement.programmes_derniers : les derniers matériaux prêts, et le moment (ms).',
   'chargement.programmes_prets : au bout de combien de ms un quart, la moitié, les trois quarts puis tous les programmes de la carte graphique étaient prêts (quelques ms : ils étaient déjà sur le disque). avance : les programmes écrits derrière les menus avant le départ (programmes = combien, ms = en combien de temps, donnes = combien cette sortie en a trouvé, pires = les plus longs ; null : aucun). compression : photos compressées par la carte à leur arrivée, leur mémoire avant → après ; « carte sans ces formats » : gardées telles quelles.',
   'sessions.parties : pour chaque partie du travail, moyenne par image, pire et temps perdu dans les ralentissements. secondes.etat : 1 pause, 2 fenêtre cachée, 4 démarrage ; secondes.ralentis : images lentes, même celles qui ont été laissées de côté ensuite (voir ecartes).',
   `causes possibles : ${Object.keys(CAUSES).join(', ')}.`,
