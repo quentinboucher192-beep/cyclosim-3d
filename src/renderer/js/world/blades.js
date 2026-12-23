@@ -18,6 +18,7 @@ import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
 import { SUN_DIR } from './light.js';
 import { CAPTURE } from './ground.js';
 import { tuftAtlas, TUFTS, TUFT_GAIN } from './grass.js';
+import { atOnce } from './slices.js';
 
 export const LAYER_GROUND = 3; // what lies on the ground: the terrain, the road, the pavements
 
@@ -410,7 +411,13 @@ const LEAF = `${ROOT}
 `;
 
 export class Meadow {
-  constructor(scene, { quality = 'medium', shadows = false, height }) {
+  // (slowly: the work is left to who asked for it, see `job` and slices.js)
+  constructor(scene, opts) {
+    this.job = this._build(scene, opts);
+    if (!opts.slowly) atOnce(this.job);
+  }
+
+  *_build(scene, { quality = 'medium', shadows = false, height }) {
     this.scene = scene;
     const known = new Map();
     this.heightAt = (x, z) => {
@@ -437,11 +444,17 @@ export class Meadow {
     this._m = new THREE.Matrix4();
     this._s = new THREE.Sphere();
     this._near = new Float32Array(512);
+    const shapes = [];
+    for (const [k, r] of this.rings.entries()) {
+      yield;
+      shapes.push(r.tufts ? tuftGeometry(r, 5 + k) : patchGeometry(r, 5 + k));
+    }
+    yield;
     this.list = this.rings.map((r, k) => {
       const map = this.maps[r.far > 24 ? 1 : 0];
       // (the first tufts stand among the blades)
       const from = r.from ?? (k ? this.rings[k - 1].far : 0);
-      const mesh = new THREE.Mesh(r.tufts ? tuftGeometry(r, 5 + k) : patchGeometry(r, 5 + k), r.tufts ? this._material(r, from, last, map, TUFT, 'tufts1') : this._material(r, from, last, map));
+      const mesh = new THREE.Mesh(shapes[k], r.tufts ? this._material(r, from, last, map, TUFT, 'tufts1') : this._material(r, from, last, map));
       mesh.frustumCulled = false;
       mesh.receiveShadow = shadows;
       mesh.matrixAutoUpdate = false;
@@ -450,6 +463,7 @@ export class Meadow {
       return { ...r, from, mesh, map };
     });
     const L = quality in LEAVES ? LEAVES[quality] : LEAVES.medium;
+    yield;
     if (L) {
       const mesh = new THREE.Mesh(leafGeometry(L, 9), this._material({ ...L, wide: 0 }, 0, L.far, this.maps[0], LEAF, 'leaves1'));
       mesh.frustumCulled = false;

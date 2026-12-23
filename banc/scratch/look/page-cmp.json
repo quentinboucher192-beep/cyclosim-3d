@@ -1,0 +1,5 @@
+[
+ { "id": "vallons", "at": { "demo": 0, "km": 4.9, "span": 3 }, "shots": { "chase": { "cam": "chase" }, "verge": { "cam": [-4, 2.5, 1.1, 14, 7, 0.2] } } },
+ { "id": "cham", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 15, "span": 2 }, "shots": { "chase": { "cam": "chase" }, "side": { "cam": [-4, 2.5, 1.1, 14, 7, 0.2] }, "back": { "cam": [6, 3, 1.7, -14, -7, 0.4] } } },
+ { "id": "annecy", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx", "km": 3, "span": 2 }, "shots": { "chase": { "cam": "chase" }, "side": { "cam": [-4, 2.5, 1.1, 14, 7, 0.2] }, "other": { "cam": [4, -2.5, 1.7, 14, -7, 0.2] } } }
+]

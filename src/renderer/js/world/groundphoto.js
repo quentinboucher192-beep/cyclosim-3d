@@ -1,6 +1,7 @@
 // The aerial photo, made ready to be the ground seen from the road.
 import { waterBox } from './waterways.js';
 import { perf } from '../perf/perf.js';
+import { atOnce } from './slices.js';
 
 // ---------------------------------------------------------------- banks ---
 // The shore of the rivers and lakes: a strip of gravel and earth along the
@@ -60,6 +61,7 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
   // ---- the houses, 1 on their footprints
   const house = new Uint8Array(N * N), xs = [];
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    yield;
     for (const h of geo.buildingsIn(t.i + a, t.j + b) || []) {
       const p = h.pts, m = p.length;
       let z0 = Infinity, z1 = -Infinity;
@@ -81,6 +83,7 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
       }
     }
   }
+  yield;
   // (how many house pixels in a square around each one)
   const sum = new Int32Array((N + 1) * (N + 1));
   for (let r = 0; r < N; r++) for (let c = 0, s = 0; c < N; c++) {
@@ -96,6 +99,7 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
   // vivid colour (cars, awnings, pools)
   const L = new Float32Array(N * N), odd = new Uint8Array(N * N), not = new Uint8Array(N * N);
   for (let o = 0; o < N * N; o++) {
+    if (o % (N * 48) === 0) yield;
     const r = px[o * 4], v = px[o * 4 + 1], b = px[o * 4 + 2];
     L[o] = 0.3 * r + 0.59 * v + 0.11 * b;
     const mx = Math.max(r, v, b), mn = Math.min(r, v, b);
@@ -103,6 +107,7 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
     if (house[o] || L[o] < 26 || (L[o] < 80 && b > r * 0.98)) not[o] = 1;
   }
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (c === 0 && r % 24 === 0) yield;
     const o = r * N + c;
     if (!not[o] && near(r, c, 1)) not[o] = 1;
     if (!odd[o]) continue;
@@ -253,7 +258,9 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
     ctx.drawImage(cv, (hx - M) * k, (hx - M) * k, E * k, E * k);
   };
   lay(tint, 'color');
+  yield;
   lay(img, 'source-over');
+  yield;
   for (let o = 0; o < N * N; o++) tp[o * 4 + 3] = paved[o];
   lay(tint, 'destination-out');
   ctx.restore();
@@ -263,11 +270,14 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
 // both sides within ~35 m), smoothed over ±60 m.
 const towns = new WeakMap();
 export function urbanPoints(route, geo) {
+  return towns.get(route) || atOnce(urbanJob(route, geo));
+}
+// (a job, see slices.js)
+export function* urbanJob(route, geo) {
   if (towns.has(route)) return towns.get(route);
   const n = route.n, raw = new Uint8Array(n), out = new Uint8Array(n);
-  towns.set(route, out);
-  if (!geo || !geo.nBuildings) return out;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n && geo && geo.nBuildings; i++) {
+    if (i % 128 === 0) yield;
     const x = route.x[i], z = route.z[i];
     const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
     let c = 0;
@@ -289,5 +299,6 @@ export function urbanPoints(route, geo) {
     const cnt = Math.min(n - 1, i + w) - Math.max(0, i - w) + 1;
     out[i] = sum >= cnt * 0.4 ? 1 : 0;
   }
+  towns.set(route, out);
   return out;
 }
