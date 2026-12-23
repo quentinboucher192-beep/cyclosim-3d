@@ -228,6 +228,12 @@ varying float vThrough;
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
 ${windGLSL}
 float gmY(ivec2 p) { return uGmY.x + uGmY.y * texelFetch(uGmZ, p, 0).r; }
+// which way the ground faces there (y: its height). At a brink, as on its gentler
+// side: a plant leans out over nothing otherwise, black against the sky
+vec3 gmN(ivec2 p, float y, float s) {
+  float a = gmY(p + ivec2(2, 0)) - y, b = y - gmY(p - ivec2(2, 0)), c = gmY(p + ivec2(0, 2)) - y, e = y - gmY(p - ivec2(0, 2));
+  return normalize(vec3(abs(a) < abs(b) ? -a : -b, 2.0 * s, abs(c) < abs(e) ? c : e));
+}
 `;
 // where the root of the blade (of the leaf) is
 const ROOT = `
@@ -260,9 +266,9 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
     if (aRoot.w < blades) {
       soil = textureLod(uGmMap, gu, uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w);
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      // (a cut in the ground, the edge of a pavement: no slope there)
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
+      objectNormal = gmN(gp, y, s);
+      // (a cut in the ground, the edge of a pavement, the brink of a rock: no slope there)
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0.y = y - 0.012;
     }
   }
@@ -411,8 +417,9 @@ const TUFT = `${ROOT}
     if (there > 0.0) {
       soil = turf ? vec3(0.085, 0.108, 0.036) * deep : gi.x >= 0 ? texelFetch(uGmMap, gi, 0).rgb : textureLod(uGmMap, gu, field ? 0.0 : uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w), f = aMore.w;
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
+      objectNormal = gmN(gp, y, s);
+      // (at the brink of a rock it stands on what is level behind it)
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0 = vec3(root.x, y - 0.012 - 0.004 * uBlade.y, root.y);
       float last = 1.0 - smoothstep(uRing.z * 0.8, uRing.z, d);
       if (field) high = TS[kind].y * mag * last;
@@ -440,6 +447,15 @@ const TUFT = `${ROOT}
             sort1 = aMore.w > 0.96 - 0.6 * bm.x && uBlade.z < 1.7 ? bm.y : 5.0;
           }
         }
+        // (at the brink of a rock no fern, and no long strip: half of it would stand
+        // out over nothing, black against the sky)
+        bool brink = false;
+        if (kind == FERN || uBlade.y > 1.2) {
+          float reach = max(0.7, 0.6 * uBlade.y);
+          int n = int(reach / s) + 1;
+          brink = y - min(min(gmY(gp + ivec2(n, 0)), gmY(gp - ivec2(n, 0))), min(gmY(gp + ivec2(0, n)), gmY(gp - ivec2(0, n)))) > 0.3 + reach;
+          if (brink && kind == FERN) kind = GRAZED;
+        }
         // (little grass grows between dead leaves)
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
         float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.16, tall) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
@@ -447,6 +463,10 @@ const TUFT = `${ROOT}
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
         broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
+        if (brink && uBlade.y > 1.2) {
+          broad = min(broad, 0.25);
+          objectNormal = vec3(0.0, 1.0, 0.0);
+        }
         // (one whole fern of the two of its strip)
         if (kind == FERN) {
           mag *= 1.35;
@@ -530,7 +550,7 @@ const LEAF = `${ROOT}
     if (aRoot.w < lies) {
       soil = textureLod(uGmMap, vec2(gq) / uGmBox.w, 2.0).rgb;
       float s = 1.0 / (uGmBox.z * uGmBox.w);
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
+      objectNormal = gmN(gp, gmY(gp), s);
       objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, step(0.7, objectNormal.y)));
       P0.y = gmY(gp) + 0.004 + 0.014 * aMore.w;
     }
@@ -584,6 +604,8 @@ export class Meadow {
     this._m = new THREE.Matrix4();
     this._s = new THREE.Sphere();
     this._near = new Float32Array(512);
+    this._order = new Uint16Array(512);
+    this._spot = new Float32Array(512 * 3);
     const shapes = [];
     for (const [k, r] of this.rings.entries()) {
       yield;
@@ -727,31 +749,44 @@ export class Meadow {
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._f.setFromProjectionMatrix(this._m, camera.coordinateSystem, camera.reversedDepth);
     this.up.value.x = e[13];
-    const near = this._near, ox = Math.floor(x / 48) * 48, oz = Math.floor(z / 48) * 48, oy = Math.floor(ground);
+    const near = this._near, order = this._order, spot = this._spot, ox = Math.floor(x / 48) * 48, oz = Math.floor(z / 48) * 48, oy = Math.floor(ground);
     for (const r of this.list) {
       const { mesh, size, far, from, map } = r, at = mesh.geometry.attributes.aPatch, u = mesh.material.userData.uniforms, S = this._s;
       let n = 0;
+      const { tag, high } = (r.known ??= { tag: new Int32Array(2048).fill(0x7fffffff), high: new Float64Array(1024) }), over = far * far, under = (from * 0.88) ** 2;
       const reach = Math.sqrt(Math.max(0, far * far)), a0 = Math.floor((x - reach) / size), a1 = Math.floor((x + reach) / size), b0 = Math.floor((z - reach) / size), b1 = Math.floor((z + reach) / size);
       for (let b = b0; b <= b1; b++) {
         for (let a = a0; a <= a1; a++) {
           const X = a * size, Z = b * size;
           // (the nearest and the farthest point of the patch)
           const nx = Math.max(0, X - x, x - X - size), nz = Math.max(0, Z - z, z - Z - size), gx = Math.max(Math.abs(X - x), Math.abs(X + size - x)), gz = Math.max(Math.abs(Z - z), Math.abs(Z + size - z));
-          if (nx * nx + nz * nz > far * far || Math.hypot(gx, gz) < from * 0.88) continue;
-          S.center.set(X + size / 2, this.heightAt(X + size / 2, Z + size / 2), Z + size / 2);
+          const dd = nx * nx + nz * nz;
+          if (dd > over || gx * gx + gz * gz < under) continue;
+          // (the height there: asked once for each patch around)
+          const q = ((b & 31) << 5) | (a & 31);
+          if (tag[q * 2] !== a || tag[q * 2 + 1] !== b) {
+            tag[q * 2] = a;
+            tag[q * 2 + 1] = b;
+            high[q] = this.heightAt(X + size / 2, Z + size / 2);
+          }
+          S.center.set(X + size / 2, high[q], Z + size / 2);
           S.radius = size * 0.71 + 0.8;
           if (!this._f.intersectsSphere(S) || n >= 512) continue;
           // (the nearest first: they hide the others)
-          const dd = nx * nx + nz * nz, A = at.array;
-          let k = n++;
+          let k = n;
           for (; k > 0 && near[k - 1] > dd; k--) {
             near[k] = near[k - 1];
-            A.copyWithin(k * 3, k * 3 - 3, k * 3);
+            order[k] = order[k - 1];
           }
           near[k] = dd;
-          at.setXYZ(k, X - ox, Z - oz, (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 5 & 7);
+          order[k] = n;
+          spot[n * 3] = X - ox;
+          spot[n * 3 + 1] = Z - oz;
+          spot[n * 3 + 2] = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 5 & 7;
+          n++;
         }
       }
+      for (let k = 0, A = at.array; k < n; k++) for (let c = 0, o = order[k] * 3; c < 3; c++) A[k * 3 + c] = spot[o + c];
       at.clearUpdateRanges();
       at.addUpdateRange(0, n * 3);
       at.needsUpdate = true;
