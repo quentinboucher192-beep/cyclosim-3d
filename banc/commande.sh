@@ -1,5 +1,5 @@
 ID='08'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-alp2'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-alp2' 'sn-6-medium' '/tmp/claude-0/s/259764356174/scratchpad/night/w-far/p7.json' '1920' '1009')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m17'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/m17' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '8.0' '9.2' '0.2' 'medium' 'm17-ann-med')
