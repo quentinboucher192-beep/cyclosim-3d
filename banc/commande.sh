@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' 'trees-g3med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/h1.json' '1280' '720')
+ENVS=('TMP=/tmp')
+CMD=('node' 'ta2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'ground-tb2m-annecy' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3.4' 'medium' '[["n","ta2",0.6,40,8,30,"chase",{}]]' '1920' '1009')
