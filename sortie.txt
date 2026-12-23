@@ -1,0 +1,8 @@
+cha {"tiles":386,"failed":0,"geo":true,"loadMs":91846,"trees":true,"ms":106293,"stats":{"tiles":50,"calls":149,"tris":835263},"walks":"l6.354-6.379 l6.389-6.439 l6.484-6.509 l7.644-7.674 l7.709-7.759 r6.609-6.629 r6.644-6.729 r7.409-7.434 r7.444-7.514 r7.549-7.689 r7.699-7.724 r7.734-7.774 r7.784-7.874 r7.909-7.934"}
+   chase lectures par pixel 6.23 part de l’image 1 répartition par 4 0.5 0.23 0.159 0.051 0.007 0.046 0.002 0 0.005 0 0 0 0 0
+   left lectures par pixel 7.41 part de l’image 1 répartition par 4 0.335 0.254 0.183 0.164 0.008 0.047 0.001 0 0.007 0 0 0 0 0
+hills {"loadMs":10,"trees":true,"ms":3422,"stats":{"tiles":41,"calls":62,"tris":535689},"walks":""}
+   chase lectures par pixel 3.75 part de l’image 1 répartition par 4 0.647 0.256 0.052 0.032 0.003 0.008 0 0 0 0 0 0 0 0
+plaine {"loadMs":4,"trees":true,"ms":2982,"stats":{"tiles":41,"calls":61,"tris":476236},"walks":""}
+   chase lectures par pixel 2.31 part de l’image 1 répartition par 4 0.847 0.12 0.021 0.011 0 0 0 0 0 0 0 0 0 0
+END
