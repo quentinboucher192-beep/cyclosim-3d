@@ -185,6 +185,9 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     onExit && onExit();
   };
   await worldsGone();
+  // (the pictures of the trees and of the ground come while the relief is read)
+  preloadTrees();
+  preloadGround(S.graphics.quality, route).catch(() => {});
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
   await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
@@ -229,6 +232,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#vQual').value = vs.look === 'quick' ? 'quick' : 'best';
 
   const overlayOpts = () => ({ fields: ov.fields, layout: ov.layout, profile: ov.profile, minimap: ov.minimap, title: ov.title, scale: ov.scale });
+  const dated = `${fmtDate(doc.startedAt)} · CycloSim 3D`; // (once: writing a date is slow)
   const overlayData = (st) => ({
     power: st.power,
     wkg: st.power / weight,
@@ -243,7 +247,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     target: doc.workout ? st.target : null,
     ftp,
     title: doc.name,
-    subtitle: `${fmtDate(doc.startedAt)} · CycloSim 3D`,
+    subtitle: dated,
     profile: prof,
     sProfile: path.infinite ? st.s % path.cycleLength : st.s,
     route,
