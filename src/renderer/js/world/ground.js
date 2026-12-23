@@ -671,7 +671,7 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   float s = 1.0 / GD_A[k].w;
   // (from afar, beds of a metre or two: small ones look like masonry)
   if ((gCrag > 0.0 || gSteep) && k == ${layer('CLIFF')} && vViewDist + 16.0 * n0.a > 40.0) s *= gCrag > 0.0 ? 0.29 : 0.4;
-  if (gBank && k < ${layer('SCREE')} && vViewDist + 16.0 * n0.a > 28.0) s *= 0.45;
+  if (gBank && k < ${layer('SCREE')} && vViewDist + 16.0 * n0.a > 28.0) s *= 0.5;
   float fine1 = (gCrag > 0.0 ? 0.5 : 0.75) * s; // (a little sharper than right)
   dx = vec2(dot(gPx, T), dot(gPx, B)) * fine1;
   dy = vec2(dot(gPy, T), dot(gPy, B)) * fine1;
@@ -741,7 +741,7 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   if (wall || (gSteep && (gBank || l > float(SIDEWAYS) - 0.5) && l < ${layer('PEBBLES')}.0 + 0.5)) { T = gTwo ? -gWT : gWT; B = gWB; }
   else if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
   if (wall && (gCrag > 0.0 || gSteep) && l > ${layer('CLIFF')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 40.0) size *= 2.5;
-  if (gBank && l < ${layer('SCREE')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 28.0) size *= 2.2;
+  if (gBank && l < ${layer('SCREE')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 28.0) size *= 2.0;
   vec2 dx = vec2(dot(gPx, T), dot(gPx, B)) / size, dy = vec2(dot(gPy, T), dot(gPy, B)) / size;
   vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
   vec4 c = textureGrad(uGC, u, dx, dy);
@@ -841,10 +841,13 @@ export const GROUND_GLSL = `
   // level edge above it flatter; from the camera: precise)
   vec3 lie = normalize((vec4(cross(dFdx(vViewPosition), dFdy(vViewPosition)), 0.0) * viewMatrix).xyz + vec3(0.0, 1e-12, 0.0));
   #ifndef USE_MAP
-  vec3 face = vViewDist + 16.0 * n0.a < 70.0 ? lie : nat;
+  vec3 face = lie;
   #endif
   if (vViewDist > 70.0 || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
   else if (lie.y < 0.6 || lie.y > nat.y) stand = lie.y;
+  #ifndef USE_MAP
+  if (vWorldY > 1750.0 || vViewDist + 16.0 * n0.a > 70.0) face = lie;
+  #endif
   if (lie.y < 0.95) {
     #ifdef USE_MAP
     vec2 h = lie.xz / max(length(lie.xz), 1e-3);
@@ -1301,7 +1304,7 @@ export const GROUND_GLSL = `
   #ifdef USE_MAP
   const bool foot1 = false;
   #else
-  bool foot1 = gBank || nat.y < 0.82 && vWorldY < 1750.0 && !snowy && !sandy;
+  bool foot1 = !snowy && !sandy && (gBank || nat.y < 0.82 && vWorldY < 1750.0);
   #endif
   float grain = gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? 1.0 : 1.0 - (snowy || sandy ? smoothstep(80.0, 120.0, vd) : foot1 ? smoothstep(90.0, 150.0, vd) : smoothstep(30.0, 46.0, vd));
   if (grain > 0.0) {
