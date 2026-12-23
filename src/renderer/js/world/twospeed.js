@@ -143,15 +143,16 @@ export class TwoSpeeds {
   }
 
   // The programs of all this: asked for with the others, before the start.
-  compile() {
+  // (a job, see slices.js)
+  *compile() {
     const { renderer, rider, pipe } = this.world, old = renderer.getRenderTarget();
     if (this.world.landShade) this.world.landShade.compile();
     renderer.setRenderTarget(this.picture);
-    renderer.compile(this.stage, this.eye);
+    renderer.compile({ traverse: (f) => this.stage.traverse((o) => o !== rider.shade && f(o)), traverseVisible() {} }, this.eye, this.stage);
     renderer.setRenderTarget(this.shade);
     renderer.compile(rider.shade, this.sunEye);
     renderer.setRenderTarget(old);
-    pipe.compile();
+    yield* pipe.compile();
   }
 
   // how the eye moves

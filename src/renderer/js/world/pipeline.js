@@ -547,10 +547,13 @@ export class Pipeline {
   }
 
   // The programs of all these passes, asked for at once.
-  compile() {
+  // (a job, see slices.js)
+  *compile() {
     const r = this.renderer, M = this.mats, old = r.getRenderTarget(), screen = this.alone ? M.sharp : M.view;
     const list = [M.down, M.up, M.eye, M.show, ...(this.first ? [M.quarter] : []), ...(this.shade ? [M.depth, M.shade, M.blur] : []), ...(this.alone ? [] : [this.temporal.mat])];
     for (const m of [...list, screen]) {
+      r.setRenderTarget(old);
+      yield;
       this.quad.material = m;
       r.setRenderTarget(m === screen ? null : this.ldr);
       r.compile(this.quad, this.cam);

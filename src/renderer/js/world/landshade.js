@@ -91,6 +91,7 @@ export class LandShade {
     this.job = null;
     this.seen = -1;
     this.since = 0; // (when the landscape last changed)
+    this.faults = 0;
     this._v = new THREE.Vector3();
     // (all in the sun)
     if (light) {
@@ -109,6 +110,7 @@ export class LandShade {
   }
 
   step(camera, all = false) {
+    if (this.faults > 3) return;
     const { terrain, time } = this.world;
     if (terrain.version !== this.seen) {
       this.seen = terrain.version;
@@ -123,9 +125,22 @@ export class LandShade {
         if (!v) return;
         this.job = this._draw(v, this._place(v, camera), terrain.version);
       }
-      do if (this.job.next().done) this.job = null;
+      do if (this._done()) this.job = null;
       while (all && this.job);
       if (!all) return;
+    }
+  }
+
+  // a little of the job (a ride never stops for a shadow)
+  _done() {
+    try {
+      return this.job.next().done;
+    } catch (e) {
+      console.warn('land shade', e);
+      for (const m of this.pool) m.visible = false;
+      this.used = 0;
+      this.faults++;
+      return true;
     }
   }
 
