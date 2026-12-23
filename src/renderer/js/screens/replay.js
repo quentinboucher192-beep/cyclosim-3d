@@ -167,13 +167,13 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       <h4>Exporter en MP4</h4>
       <div class="form two">
         <label style="grid-column:1/-1">Qualité<select class="input" id="vQual" title="La vidéo est toujours redessinée avec tous les détails du paysage, même si vous roulez en qualité basse ou moyenne."><option value="best">Excellente (plus long)</option><option value="quick">Rapide</option></select></label>
-        <label>Résolution<select class="input" id="vRes"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p</option><option value="vertical">Vertical 1080×1920 (Stories)</option></select></label>
+        <label>Résolution<select class="input" id="vRes"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p</option><option value="vertical">Vertical (Stories)</option></select></label>
         <label>Images/s<select class="input" id="vFps"><option value="30">30</option><option value="60">60</option></select></label>
         <label style="grid-column:1/-1">Accéléré<select class="input" id="vSpeed">${[1, 2, 4, 5, 10, 15, 20, 30, 60, 120].map((x) => `<option value="${x}">×${x}${x === 1 ? ' (temps réel)' : ''}</option>`).join('')}</select></label>
         <label>Début<input class="input" id="vIn" value="0:00"></label>
         <label>Fin<input class="input" id="vOut" value="${fmtTime(replay.duration)}"></label>
       </div>
-      <div class="row gap"><button class="btn sm" id="setIn">Début = position</button><button class="btn sm" id="setOut">Fin = position</button></div>
+      <div class="row gap" style="margin:8px 0"><button class="btn sm" id="setIn">Début = position</button><button class="btn sm" id="setOut">Fin = position</button></div>
       <div class="muted small" id="vInfo"></div>
       <button class="btn primary big" id="vExport" style="width:100%;margin-top:12px">${icon('film', 18)} Exporter la vidéo MP4</button>
     </aside>
@@ -188,6 +188,9 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     onExit && onExit();
   };
   await worldsGone();
+  // (the pictures of the trees and of the ground come while the relief is read)
+  preloadTrees();
+  preloadGround(S.graphics.quality, route).catch(() => {});
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
   await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
