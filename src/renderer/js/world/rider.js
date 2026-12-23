@@ -246,7 +246,7 @@ export class RiderModel extends THREE.Group {
     blob.rotation.x = -Math.PI / 2;
     blob.position.set(0, 0.012, 0.0);
     blob.renderOrder = 1;
-    this.add(blob);
+    this.add((this.blob = blob));
 
     this.crankAngle = 0.4;
     this.wheelAngle = 0;
@@ -257,6 +257,16 @@ export class RiderModel extends THREE.Group {
     this._standTimer = 4;
     this._seed = 1;
     this.update(0, 0, 0);
+  }
+
+  // Drawn apart from the landscape, with a shadow map of its own (o), or not
+  // (null): see twospeed.js.
+  apart(o) {
+    this.fused.apart(o);
+    this.blob.visible = !o; // (its true shadow is on the road)
+  }
+  get shade() {
+    return this.fused.shade;
   }
 
   _mat(m) {

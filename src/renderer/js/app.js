@@ -21,6 +21,8 @@ import { initUpdates } from './ui/updates.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
 import { startWatch } from './perf/watch.js';
+import { viewsRest } from './views/manager.js';
+import { planPrograms, programsAway } from './world/programs.js';
 
 const TABS = [
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
@@ -31,11 +33,12 @@ const TABS = [
   { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
   { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },
-  { id: 'perf', label: 'Performances logiciel', icon: 'gauge', mod: perfScreen },
+  { id: 'perf', label: perfScreen.TAB, icon: 'gauge', mod: perfScreen },
   { id: 'settings', label: 'Réglages', icon: 'gear', mod: settings },
 ];
 
 let current = null;
+let ready = false, first = 'routes'; // (a click on the menu while the application starts waits until it is ready)
 
 function shell() {
   document.body.innerHTML = `
@@ -45,20 +48,23 @@ function shell() {
         <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')}</nav>
         <div class="update-banner" id="updateBanner" hidden aria-live="polite"></div>
         <div class="side-devices" id="sideDevices"></div>
+        <div class="side-prep" id="sidePrep" title="Une seule fois après chaque mise à jour, en arrière-plan. Une sortie peut démarrer sans attendre." hidden><span></span><div class="ub-bar"><i></i></div></div>
         <div class="side-foot" id="sideFoot"></div>
       </aside>
       <main id="main"></main>
     </div>
     <div id="full"></div>`;
-  document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => navigate(b.dataset.tab)));
+  document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => (ready ? navigate(b.dataset.tab) : mark((first = b.dataset.tab)))));
 }
+
+const mark = (id) => document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
 
 async function navigate(tab) {
   const t = TABS.find((x) => x.id === tab) || TABS[0];
   if (current && current.mod.dispose) current.mod.dispose();
   current = t;
-  perf.screen(t.id);
-  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === t.id));
+  const ticket = perf.screen(t.id);
+  mark(t.id);
   const main = document.getElementById('main');
   main.scrollTop = 0;
   try {
@@ -67,6 +73,8 @@ async function navigate(tab) {
     console.error(e);
     main.innerHTML = `<div class="notice warn">Erreur : ${esc(e.message)}</div>`;
   }
+  perf.ready(t.id, ticket);
+  planPrograms();
 }
 
 function refreshSidebar() {
@@ -82,6 +90,8 @@ function refreshSidebar() {
 }
 
 function showFull(on) {
+  viewsRest(on); // (nothing is downloaded during a ride)
+  programsAway(on);
   document.getElementById('shell').style.display = on ? 'none' : '';
   document.getElementById('full').style.display = on ? '' : 'none';
 }
@@ -137,7 +147,8 @@ async function main() {
   }
   showFull(false);
   startWatch();
-  navigate('routes');
+  ready = true;
+  navigate(first);
   window.addEventListener('unhandledrejection', (e) => {
     const msg = e.reason && e.reason.message;
     if (msg && !/User cancelled|cancelled the requestDevice/i.test(msg)) toast(msg, 'error', 6000);

@@ -181,7 +181,8 @@ const tries = {
     busy.kill();
     say(`       en ${r.ms} ms (${r.voie}) : ${JSON.stringify(list)} ; petit calcul : ${greedy.speed()} ms`);
     ok(list.some((p) => /powershell/i.test(p.nom) && p.part > 1), 'Windows donne leurs noms');
-    ok(list.some((p) => p.mo > 100), 'et leur mémoire');
+    // (the kernel, « System », holds next to nothing of its own)
+    ok(list.length && list.every((p) => p.mo > 0 || /^system$/i.test(p.nom)), 'et leur mémoire');
   },
   async '3. sans la carte graphique'() {
     await open('sans-carte', { quality: 'low', softwareGL: true });

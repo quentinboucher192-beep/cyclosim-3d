@@ -1,12 +1,14 @@
-// "Performances logiciel": the recordings of the renderer on the disk (the
+// "Performances logicielles": the recordings of the renderer on the disk (the
 // last 20), what the computer is, and how busy it is during a ride. Nothing is
 // ever sent anywhere: the rider saves a file and does what they want with it.
 const { app, screen, powerMonitor } = require('electron');
+const crypto = require('crypto');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const store = require('./store');
+const screens = require('./perfdays');
 const greedy = require('./greedy');
 const priority = require('./priority');
 
@@ -16,9 +18,10 @@ app.commandLine.appendSwitch('enable-precise-memory-info');
 const KEEP = 20; // sessions
 const EVENTS = 400; // slowdowns with their details in one session
 const NOTES = 200; // freezes and errors outside the rides
+const WAITING = 8e6; // figures kept in memory while the disk refuses them (characters)
 
 let win = null;
-const writing = new Map(); // id -> last write of the session being recorded
+const writing = new Map(); // id -> the session being recorded: { last write, size (bytes), waiting (text) }
 let boot = 0, showing = ''; // (sortie or replay, while it is recorded)
 
 const dir = () => {
@@ -26,13 +29,20 @@ const dir = () => {
   fs.mkdirSync(d, { recursive: true });
   return d;
 };
-const file = (id, ext) => {
+const checked = (id) => {
   if (!/^p[a-z0-9]{1,20}$/.test(String(id))) throw new Error('Identifiant invalide');
-  return path.join(dir(), id + ext);
+  return id;
 };
+const file = (id, ext) => path.join(dir(), checked(id) + ext);
 async function writeJson(f, data) {
-  await fsp.writeFile(f + '.tmp', JSON.stringify(data));
-  await fsp.rename(f + '.tmp', f);
+  try {
+    await fsp.writeFile(f + '.tmp', JSON.stringify(data));
+    await fsp.rename(f + '.tmp', f);
+  } catch (e) {
+    // (a full disk: the half that was written takes the last bytes)
+    await fsp.rm(f + '.tmp', { force: true }).catch(() => {});
+    throw e;
+  }
 }
 
 // ---------------------------------------------------------- recordings ---
@@ -40,41 +50,72 @@ async function writeJson(f, data) {
 // or at the next start of the application after a crash, the journal becomes
 // one file and its summary.
 async function start(id, meta) {
-  const f = file(id, '.jsonl'), ecran = display();
+  const ecran = display(), r = { last: null, size: 0, waiting: '' };
+  writing.set(checked(id), r);
   sample(true);
   greedy.reset();
   setTimeout(() => more(id, { vitesse: greedy.speed(), priorite: win && !win.isDestroyed() ? priority.level(win) : '' }), 12000).unref();
   showing = String((meta && meta.genre) || '');
-  const p = fsp.writeFile(f, JSON.stringify({ debut: { ...meta, version: app.getVersion(), ecran, batterie: onBattery() } }) + '\n');
-  writing.set(id, p);
-  await p;
+  r.last = put(id, r, { debut: { ...meta, version: app.getVersion(), ecran, batterie: onBattery() } });
+  // (a disk that refuses now may accept later)
+  await r.last.catch((e) => console.warn('perf', e));
   return { hz: ecran.hz };
 }
 
+// One more line in the journal. What the disk refuses (full, or the file held
+// by an antivirus) goes with the next line; a line cut in the middle is taken
+// away, it would spoil the following one.
+async function put(id, r, data) {
+  const text = (r.waiting += JSON.stringify(data) + '\n'), f = file(id, '.jsonl');
+  try {
+    await fsp.appendFile(f, text);
+    r.size += Buffer.byteLength(text);
+    r.waiting = '';
+  } catch (e) {
+    await fsp.truncate(f, r.size).catch(() => {});
+    // (hours of it: only the first line stays, it says what the session is)
+    if (text.length > WAITING) r.waiting = r.size ? '' : text.slice(0, text.indexOf('\n') + 1);
+    throw e;
+  }
+}
+
 function append(id, pack) {
-  if (!writing.has(id)) return false;
-  const f = file(id, '.jsonl');
-  const p = writing.get(id).catch(() => {}).then(() => fsp.appendFile(f, JSON.stringify(pack) + '\n'));
-  writing.set(id, p);
-  return p.then(() => true);
+  const r = writing.get(id);
+  if (!r) return false;
+  r.last = r.last.catch(() => {}).then(() => put(id, r, pack));
+  return r.last.then(() => true);
 }
 
 // (from here, not from the page)
 const more = (id, pack) => Promise.resolve(append(id, pack)).catch((e) => console.warn('perf', e));
 
 async function finish(id, pack) {
-  if (!writing.has(id)) return false;
-  // (at once: the application may be closing)
-  await writing.get(id).catch(() => {});
-  fs.appendFileSync(file(id, '.jsonl'), JSON.stringify(pack) + '\n');
+  const r = writing.get(id);
+  if (!r) return false;
+  await r.last.catch(() => {});
+  // (over, whatever the disk says: it is seen in the list, at worst « interrompue »)
   writing.delete(id);
   if (!writing.size) sample(false);
+  const f = file(id, '.jsonl');
+  try {
+    fs.appendFileSync(f, r.waiting + JSON.stringify(pack) + '\n'); // (at once: the application may be closing)
+  } catch (e) {
+    await fsp.truncate(f, r.size).catch(() => {});
+    throw e;
+  }
   await compile(id);
   await prune();
   return true;
 }
 
-async function compile(id) {
+// (asked at the end of the ride and by the tab: once is enough)
+const making = new Map();
+function compile(id) {
+  if (!making.has(id)) making.set(id, compileOne(id).finally(() => making.delete(id)));
+  return making.get(id);
+}
+
+async function compileOne(id) {
   const f = file(id, '.jsonl');
   const doc = { lignes: [], ralentis: [], releves: [] };
   const programs = [];
@@ -104,7 +145,10 @@ async function compile(id) {
     await fsp.rm(f, { force: true });
     return;
   }
-  if (doc.ralentis.length > EVENTS) doc.ralentis = doc.ralentis.sort((a, b) => b.perdu - a.perdu).slice(0, EVENTS);
+  if (doc.ralentis.length > EVENTS) {
+    bilan.non_detailles = (bilan.non_detailles || 0) + doc.ralentis.length - EVENTS;
+    doc.ralentis = doc.ralentis.sort((a, b) => b.perdu - a.perdu).slice(0, EVENTS);
+  }
   doc.ralentis.sort((a, b) => a.t - b.t);
   const meta = { ...doc.meta, image, interrompue: !ended, bilan, occupation: { ...occupation(doc.releves, programs, speed), priorite: rank, ...(mute && !programs.length ? { sans_noms: mute } : {}) } }; // (image: the size of the pictures)
   doc.meta = meta;
@@ -150,7 +194,7 @@ async function list() {
       console.warn('perf', e);
     }
   }
-  await prune();
+  await prune().catch((e) => console.warn('perf', e));
   const out = [];
   for (const id of await ids('.meta.json')) {
     try {
@@ -187,12 +231,14 @@ async function journal() {
   return notes;
 }
 function note(pack) {
+  // (a position in the code only means something with its version)
+  for (const x of [...(pack.gels || []), ...(pack.erreurs || [])]) x.version = app.getVersion();
   noting = noting
     .then(async () => {
       const n = await journal();
       n.gels = n.gels.concat(pack.gels || []).slice(-NOTES);
       for (const e of pack.erreurs || []) {
-        const old = n.erreurs.find((x) => x.texte === e.texte && x.ou === e.ou);
+        const old = n.erreurs.find((x) => x.texte === e.texte && x.ou === e.ou && x.version === e.version);
         if (old) {
           old.n += e.n || 1;
           old.quand = e.quand;
@@ -212,7 +258,9 @@ async function clearJournal() {
   return true;
 }
 const watched = () => (store.getSettings()?.perf || {}).watch !== false;
-const error = (source, texte, ou = '') => watched() && note({ erreurs: [{ quand: new Date().toISOString(), source, ecran: writing.size ? showing : '', texte: String(texte).slice(0, 600), ou: String(ou).slice(0, 300), n: 1 }] });
+// (as it is, long enough: the names are taken out of it when the report is made,
+// see clean.js, which knows these two lengths)
+const error = (source, texte, ou = '') => watched() && note({ erreurs: [{ quand: new Date().toISOString(), source, ecran: writing.size ? showing : '', texte: String(texte).slice(0, 1500), ou: String(ou).slice(0, 300), n: 1 }] });
 
 // ------------------------------------------- how busy the computer is ---
 const STEP = 50; // the clock of the main process is looked at every 50 ms…
@@ -221,6 +269,16 @@ let clock = null, last = 0, worst = 0;
 let blocks = []; // { at, ms, canal }
 let slowCalls = []; // the requests that kept the main process busy
 let cpus = null, limit = 100;
+let asleep = 0, sleeps = []; // the computer sleeps since…; { at, ms }
+
+// The computer is awake again: told by the system, or seen by the clock below
+// (a sleep can be given up without a word).
+function awake() {
+  if (!asleep) return;
+  sleeps = sleeps.concat({ at: asleep, ms: Date.now() - asleep }).slice(-10);
+  asleep = 0;
+  last = performance.now(); // (it was not a delay)
+}
 
 function sample(on) {
   if (on && !clock) {
@@ -228,7 +286,11 @@ function sample(on) {
     cpus = os.cpus();
     app.getAppMetrics(); // (its percentages count from the previous call)
     clock = setInterval(() => {
-      const t = performance.now(), late = t - last - STEP;
+      // (a sleep that was not announced: a clock is never that late otherwise)
+      const gone = performance.now() - last;
+      if (!asleep && gone > 30000) asleep = Date.now() - gone;
+      if (asleep && Date.now() - asleep > 10000) awake();
+      const t = performance.now(), late = asleep ? 0 : t - last - STEP;
       last = t;
       if (late > worst) worst = late;
       if (late > LATE) {
@@ -247,13 +309,13 @@ function sample(on) {
 
 // Answers a request of the renderer, noting the time it holds the main process.
 function timed(canal, fn, args) {
-  if (!clock) return fn(...args);
   const at = Date.now(), t = performance.now();
   try {
     return fn(...args);
   } finally {
     const ms = performance.now() - t;
-    if (ms > 25) slowCalls.push({ at, ms, canal });
+    screens.busy(canal, ms);
+    if (clock && ms > 25) slowCalls.push({ at, ms, canal });
   }
 }
 
@@ -280,6 +342,7 @@ function pulse() {
   const ours = Object.values(proc).reduce((s, p) => s + p.cpu, 0);
   const out = {
     blocages: blocks,
+    veilles: asleep ? sleeps.concat({ at: asleep, ms: Date.now() - asleep }) : sleeps,
     retard_ms: Math.round(worst),
     charge, // of the whole computer…
     autres: Math.max(0, Math.round(charge - ours)), // …and the part of the other programs (%)
@@ -289,10 +352,14 @@ function pulse() {
     limite: limit, // Chromium's guess: it falls as soon as the processor is busy, whatever its speed
   };
   blocks = [];
+  sleeps = [];
   worst = 0;
-  greedy.reading(out.autres, (answer) => [...writing.keys()].forEach((id) => more(id, answer)));
+  if (writing.size) greedy.reading(out.autres, (answer) => [...writing.keys()].forEach((id) => more(id, answer)));
   return out;
 }
+
+// The same outside the rides, when the watch of the screens asks for it.
+const look = () => ({ ...pulse(), coeurs: os.cpus().length, hz: display().hz, appels: screens.taken() });
 
 function onBattery() {
   try {
@@ -368,6 +435,19 @@ function words() {
   return [user, os.hostname(), path.basename(os.homedir())].filter(Boolean);
 }
 
+// The code of this version around some positions, "app.js:12345" (characters) or
+// "app.js:1:12345" (line and column). The file is minified: without this, the
+// one who reads the report would have to build the same version again.
+async function code(places) {
+  const text = await fsp.readFile(path.join(__dirname, '../../dist/renderer/app.js'), 'utf8'), lines = [0], extraits = {};
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) lines.push(i + 1);
+  for (const p of places.slice(0, 80)) {
+    const m = /^app\.js:(\d+)(?::(\d+))?$/.exec(p), at = m ? (m[2] ? lines[m[1] - 1] + +m[2] - 1 : +m[1]) : -1;
+    if (at >= 0 && at < text.length) extraits[p] = `${text.slice(Math.max(0, at - 140), at)}/*ICI*/${text.slice(at, at + 220)}`;
+  }
+  return { version: app.getVersion(), fichier: 'dist/renderer/app.js', caracteres: text.length, sha1: crypto.createHash('sha1').update(text).digest('hex').slice(0, 12), extraits };
+}
+
 // ---------------------------------------------------------------- wiring ---
 function register(handle, getWin) {
   handle('perf:hello', (ms) => {
@@ -375,7 +455,7 @@ function register(handle, getWin) {
     sample(false);
     boot = Math.round(ms) || 0;
     win = getWin();
-    return true;
+    return { version: app.getVersion(), hz: display().hz, depart: screens.begun() };
   });
   handle('perf:start', start);
   handle('perf:append', append);
@@ -389,7 +469,10 @@ function register(handle, getWin) {
   handle('perf:journal', journal);
   handle('perf:clearJournal', clearJournal);
   handle('perf:words', words);
+  handle('perf:look', look);
+  for (const k of ['screen', 'day', 'saveDay', 'days', 'clearDays']) handle('perf:' + k, screens[k]);
   handle('perf:programs', programs);
+  handle('perf:code', code);
 }
 
 // What the page cannot tell by itself: that nobody sees it (it is never slowed
@@ -397,12 +480,24 @@ function register(handle, getWin) {
 // graphics process, the errors of the 3D engine.
 function watchWindow(w) {
   win = w;
-  const c = w.webContents;
+  screens.windowMade();
+  const c = w.webContents, away = new Set();
   let shown = true;
-  for (const k of ['minimize', 'restore', 'hide', 'show']) {
-    w.on(k, () => {
-      const on = w.isVisible() && !w.isMinimized();
-      if (on !== shown && !c.isDestroyed()) c.send('perf:shown', (shown = on));
+  const tell = () => {
+    if (w.isDestroyed() || c.isDestroyed()) return;
+    const on = w.isVisible() && !w.isMinimized() && !away.size;
+    if (on !== shown) c.send('perf:shown', (shown = on));
+  };
+  for (const k of ['minimize', 'restore', 'hide', 'show']) w.on(k, tell);
+  // (the computer asleep, the session locked: the clock goes on, nobody looks)
+  for (const [gone, back] of [['suspend', 'resume'], ['lock-screen', 'unlock-screen']]) {
+    powerMonitor.on(gone, () => {
+      away.add(gone);
+      tell();
+    });
+    powerMonitor.on(back, () => {
+      away.delete(gone);
+      tell();
     });
   }
   c.on('render-process-gone', (_e, d) => error('application', `Page arrêtée : ${d.reason} (${d.exitCode})`));
@@ -412,6 +507,7 @@ function watchWindow(w) {
     const lv = e && e.level !== undefined ? e.level : level, text = e && e.message !== undefined ? e.message : message;
     if (lv !== 'error' && lv !== 3) return;
     if (/^Uncaught/.test(text)) return; // (the page notes these itself, with their stack)
+    if (/^Document policy violation: js-profiling/.test(text)) return; // (see stacks.js: the recorder does without)
     const src = String((e && e.sourceId) || source || '').split(/[\\/]/).pop();
     error('console', text, `${src}:${(e && e.lineNumber) || line || 0}`);
   });
@@ -422,6 +518,8 @@ app.on('child-process-gone', (_e, d) => {
 app.whenReady().then(() => {
   try {
     powerMonitor.on('speed-limit-change', (e) => (limit = Math.round((e && e.limit) || 100)));
+    powerMonitor.on('suspend', () => (asleep = Date.now()));
+    powerMonitor.on('resume', awake);
   } catch {
     /* not on this system */
   }

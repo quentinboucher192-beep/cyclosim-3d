@@ -161,7 +161,7 @@ export class RideSession extends EventTarget {
     let g = this.grade * (this.difficulty / 100);
     if (g < 0) g *= this.descentFactor / 100;
     this.trainerGrade = g;
-    d.setSimulation({ grade: g, crr: this.physics.crr });
+    d.setSimulation({ grade: g, crr: this.physics.crr, cw: Math.round(this.physics.cda * 122.5) / 100 });
 
     // virtual speed
     const altBefore = this.path.elevationAt(this.s);

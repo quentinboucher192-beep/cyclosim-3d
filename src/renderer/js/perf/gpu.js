@@ -18,7 +18,13 @@ export class CardTimer {
   }
 
   begin(seq) {
-    if (!this.ext || this.busy || this.n === N) return;
+    if (!this.ext) return;
+    if (this.busy) {
+      // (an error stopped the drawing before end(): this time is not a picture's)
+      this.seq[this.head] = NaN;
+      this.end();
+    }
+    if (this.n === N) return;
     // (one measure at a time on a card: somebody else's comes first)
     if (this.gl.getQuery(this.ext.TIME_ELAPSED_EXT, this.gl.CURRENT_QUERY)) return;
     this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, this.q[this.head]);
@@ -37,13 +43,17 @@ export class CardTimer {
   // sink.card(seq, ms) for every time that is ready
   read(sink) {
     const gl = this.gl;
+    let first = true;
     while (this.n) {
       const i = (this.head - this.n + N) % N, q = this.q[i];
       if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return;
+      // disjoint: the clock of the card jumped, all the times that wait mean
+      // nothing (asked once: the answer is forgotten when it is read)
+      if (first && gl.getParameter(this.ext.GPU_DISJOINT_EXT)) this.seq.fill(NaN);
+      first = false;
       const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
       this.n--;
-      // (disjoint: the clock of the card jumped, the figure means nothing)
-      if (!gl.getParameter(this.ext.GPU_DISJOINT_EXT) && ms > 0 && ms < 6e4) sink.card(this.seq[i], ms);
+      if (ms > 0 && ms < 6e4) sink.card(this.seq[i], ms);
     }
   }
 
@@ -60,18 +70,36 @@ export class CardTimer {
 // by hundreds in each picture, are left alone.
 const CALLS = {
   shaders: ['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation'],
-  textures: ['texImage2D', 'texSubImage2D', 'texStorage2D', 'texImage3D', 'texSubImage3D', 'texStorage3D', 'compressedTexImage2D', 'compressedTexSubImage2D', 'generateMipmap'],
+  textures: ['texImage2D', 'texSubImage2D', 'texStorage2D', 'texImage3D', 'texSubImage3D', 'texStorage3D', 'compressedTexImage2D', 'compressedTexSubImage2D', 'compressedTexImage3D', 'compressedTexSubImage3D', 'generateMipmap'],
   geometrie: ['bufferData', 'bufferSubData'],
   relecture: ['readPixels', 'getBufferSubData'],
 };
 
-// (width, height) are not at the same place in all the forms of these calls
+// (width, height) are not at the same place in all the forms of these calls;
+// without data, room is made but nothing is sent
 function pixels(name, a) {
-  if (name === 'texImage2D') return a.length >= 9 ? a[3] * a[4] : area(a[5]);
-  if (name === 'texSubImage2D') return a.length >= 9 ? a[4] * a[5] : area(a[6]);
-  return 0;
+  switch (name) {
+    case 'texImage2D': return a.length >= 9 ? (a[8] ? sent(a[3], a[4]) : 0) : image(a[5]);
+    case 'texSubImage2D': return a.length >= 9 ? (a[8] ? sent(a[4], a[5]) : 0) : image(a[6]);
+    case 'compressedTexImage2D': return sent(a[3], a[4]);
+    case 'compressedTexSubImage2D': return sent(a[4], a[5]);
+    // (piles of images of the same size)
+    case 'texImage3D': return a[9] ? sent(a[3], a[4], a[5]) : 0;
+    case 'texSubImage3D': return a[10] ? sent(a[5], a[6], a[7]) : 0;
+    case 'compressedTexImage3D': return sent(a[3], a[4], a[5]);
+    case 'compressedTexSubImage3D': return sent(a[5], a[6], a[7]);
+    default: return 0;
+  }
 }
-const area = (src) => (src && (src.width || src.videoWidth || 0) * (src.height || src.videoHeight || 0)) || 0;
+const image = (src) => (src ? sent(src.width || src.videoWidth || 0, src.height || src.videoHeight || 0) : 0);
+// (the size of the largest one tells which image it is)
+function sent(w, h, pile = 1) {
+  if (w * h > perf.sentW * perf.sentH) {
+    perf.sentW = w;
+    perf.sentH = h;
+  }
+  return w * h * pile || 0;
+}
 const bytes = (a, i) => (typeof a[i] === 'number' ? a[i] : (a[i] && a[i].byteLength) || 0);
 
 export function spyGL(gl) {
@@ -84,7 +112,10 @@ export function spyGL(gl) {
         if (!perf.on) return f.apply(gl, arguments);
         if (part === 'textures') {
           const px = pixels(name, arguments);
-          if (px) perf.count('pixelsEnvoyes', px);
+          if (px) {
+            perf.count('pixelsEnvoyes', px);
+            perf.count('imagesEnvoyees', 1);
+          }
         } else if (part === 'geometrie') perf.count('octetsGeometrie', bytes(arguments, name === 'bufferData' ? 1 : 2));
         else if (name === 'linkProgram') perf.count('shadersPrepares', 1);
         perf.begin(part);

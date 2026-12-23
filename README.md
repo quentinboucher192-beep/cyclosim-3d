@@ -38,7 +38,7 @@ Vos données (parcours, séances, sorties, réglages) sont dans `%APPDATA%\Cyclo
   Le relief et les photos restent sur l'ordinateur et servent aussi au replay et aux MP4. Réglages → « Relief réel et photos aériennes » : source des photos, taille du cache, vider le cache.
 - Les sorties déjà faites sur un parcours se mettent à jour avec le nouveau relief (« Corriger poids / relief »), MP4 compris.
 - **Un décor vivant** : les nuages se forment et défilent dans le ciel, leurs ombres glissent sur les montagnes et la route ; les arbres et l'herbe bougent au vent, par rafales ; les rivières coulent et les lacs scintillent au soleil (IGN BD TOPO) ; des rapaces tournent dans les thermiques et des vols de petits oiseaux traversent la route.
-- **Découpage automatique en sections** : chaque parcours est découpé en montées (catégorie 4 à HC), descentes, faux-plats, portions vallonnées et plates, nommées d'après les cols et les lieux traversés (« Montée vers la Joux », « Vallonné vers les Praz de Chamonix »). Le détail du parcours les liste (longueur, pente moyenne, D+ / D−) et les montre sur le profil. Pendant la sortie, une annonce s'affiche à l'entrée de chaque section et un bandeau indique la distance restante avant la suivante.
+- **Portions du parcours** : chaque parcours est découpé là où le terrain change, en montées (du pied au sommet, catégorie 4 à HC), descentes, faux-plats, parties vallonnées et plates, nommées d'après les cols et les lieux traversés (« Montée vers la Joux », « Vallonné vers les Praz de Chamonix »). Dans la fiche du parcours, vous pouvez renommer, déplacer, couper, fusionner, ajouter ou supprimer chaque portion, à la souris sur le profil ou au clavier ; dès le premier changement, le découpage est le vôtre et ne change plus tout seul. Pendant la sortie, un bandeau indique la portion en cours et la distance restante avant la suivante. Avec l'option « Bannière », portion par portion ou pour toutes, la portion est annoncée en grand au milieu de l'écran quand vous en franchissez le début.
 - Route plus réaliste : grain de l'enrobé, traces des roues, rapiéçages, fissures colmatées, peinture usée ; balises blanches à bande noire sur le bord hors des villages.
 
 Sources : relief Terrain Tiles (Mapzen, AWS Open Data : SRTM, EU-DEM Copernicus, GMTED, ETOPO1) ; photos aériennes © IGN – BD ORTHO®, Licence Ouverte Etalab ; bâtiments, rivières et noms de lieux © IGN – BD TOPO®, Licence Ouverte Etalab ; Sentinel-2 cloudless par EOX IT Services GmbH (CC BY 4.0, contient des données Copernicus Sentinel modifiées 2016).
@@ -147,7 +147,9 @@ La musique démarre en même temps que la sortie et s'arrête à l'arrivée. Tou
 - **Parcours (gestion des GPX)** :
   - Recherche, filtres (favoris, mes GPX, Strava, démo) et tri.
   - Favoris ★ et compteur de sorties par parcours.
-  - Fiche détaillée : profil, carte, dénivelés, montées détectées (lançables en boucle en un clic) et vos sorties sur ce parcours.
+  - Dossiers et sous-dossiers : glissez une carte sur un dossier, ou choisissez-le dans le menu de la carte. Un dossier supprimé ne supprime jamais ses parcours. Un dossier entier de fichiers GPX s'importe d'un coup, avec ses sous-dossiers.
+  - Vue satellite sur chaque carte et en grand dans la fiche. Son poids est annoncé avant le téléchargement, qui ne se fait qu'une fois, jamais pendant une sortie. Les grands classiques ont déjà la leur.
+  - Fiche détaillée : profil, carte, dénivelés, portions (modifiables, lançables en boucle en un clic) et vos sorties sur ce parcours.
   - Export en GPX et création du parcours en sens inverse.
 - **Profil** : poids avec historique des pesées et graphique, FTP, FC max, zones de puissance et cardiaques. Estimation de la FTP (95 % du meilleur 20 min).
 - **Statistiques** :
@@ -164,13 +166,14 @@ La musique démarre en même temps que la sortie et s'arrête à l'arrivée. Tou
 | --- | --- | --- |
 | Home trainer connecté | FTMS (Fitness Machine Service) | Puissance, cadence, pente simulée, ERG |
 | Home trainer Tacx | FE-C over BLE | Puissance, cadence, pente simulée, ERG |
+| Home trainer Wahoo d'avant le FTMS (KICKR SNAP, premiers KICKR) | Commandes Wahoo, dans le service de puissance | Puissance, pente simulée, ERG (cadence selon le modèle) |
 | Capteur de puissance | Cycling Power (CPS) | Puissance, cadence |
 | Capteur de cadence | CSC | Cadence |
 | Ceinture cardio ou montre | Heart Rate (HRS) | Fréquence cardiaque |
 
 **Cardio avec une montre** : activez la diffusion de la fréquence cardiaque sur la montre. Sur Garmin, c'est « Diffuser la fréquence cardiaque » (les anciens modèles diffusent seulement en ANT+, que CycloSim ne lit pas). Polar, Coros et Suunto ont aussi un mode de diffusion. La montre apparaît alors dans **Appareils → Ceinture cardio**. L'Apple Watch a besoin d'une application tierce de diffusion.
 
-La plupart des home trainers récents parlent FTMS : Wahoo KICKR/KICKR Core (firmware à jour), Elite, Saris, JetBlack, Van Rysel/Decathlon, Zwift Hub, Tacx récents… Le PC doit avoir le Bluetooth 4.0+ (Bluetooth Low Energy), intégré ou via un dongle USB.
+La plupart des home trainers récents parlent FTMS : Wahoo KICKR/KICKR Core (firmware à jour), Elite, Saris, JetBlack, Van Rysel/Decathlon, Zwift Hub, Tacx récents… Les Wahoo plus anciens, dont le KICKR SNAP, sont pilotés avec les commandes propres à Wahoo. Le PC doit avoir le Bluetooth 4.0+ (Bluetooth Low Energy), intégré ou via un dongle USB.
 
 Sans matériel, le **simulateur** (onglet Appareils) génère une puissance réglable aux flèches ↑/↓.
 
@@ -217,6 +220,8 @@ npm run dist:win   # construit release/CycloSim-3D-Setup-<version>.exe
 ```
 
 Sous Linux ou macOS, `scripts/build-win.cjs` construit l'installateur Windows sans Wine.
+
+`npx electron tools/make-views.mjs` refait les vues satellite livrées avec l'application (`assets/views`) : à relancer quand un grand classique est ajouté. Crédits dans `assets/views/CREDITS.txt`.
 
 ### Publier une mise à jour
 

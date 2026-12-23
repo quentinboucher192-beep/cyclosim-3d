@@ -7,6 +7,7 @@ const collection = (kind) => ({
   get: (id) => invoke(kind + ':get', id),
   save: (doc, meta) => invoke(kind + ':save', doc, meta),
   saveMeta: (meta) => invoke(kind + ':saveMeta', meta),
+  patchMeta: (id, patch) => invoke(kind + ':patchMeta', id, patch),
   remove: (id) => invoke(kind + ':remove', id),
 });
 
@@ -50,7 +51,14 @@ contextBridge.exposeInMainWorld('cyclo', {
       return () => ipcRenderer.removeListener('tiles:progress', h);
     },
   },
+  programs: { list: (quality) => invoke('programs:list', quality) },
+  views: {
+    list: () => invoke('views:list'),
+    read: (id) => invoke('views:read', id),
+    save: (id, info, bytes) => invoke('views:save', id, info, bytes),
+  },
   routes: collection('routes'),
+  folders: { get: () => invoke('folders:get'), set: (tree) => invoke('folders:set', tree) },
   rides: { ...collection('rides'), saveFit: (id, bytes) => invoke('rides:saveFit', id, bytes) },
   workouts: collection('workouts'),
   segments: collection('segments'),
@@ -70,7 +78,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   },
   power: { keepAwake: (on) => invoke('power:keepAwake', on), first: (on) => invoke('power:first', on) },
   perf: {
-    ...Object.fromEntries(['hello', 'start', 'append', 'finish', 'list', 'get', 'remove', 'pulse', 'machine', 'note', 'journal', 'clearJournal', 'words', 'programs'].map((k) => [k, (...a) => invoke('perf:' + k, ...a)])),
+    ...Object.fromEntries(['hello', 'start', 'append', 'finish', 'list', 'get', 'remove', 'pulse', 'machine', 'note', 'journal', 'clearJournal', 'words', 'code', 'screen', 'look', 'day', 'saveDay', 'days', 'clearDays', 'programs'].map((k) => [k, (...a) => invoke('perf:' + k, ...a)])),
     onShown: (cb) => {
       const h = (_e, on) => cb(on);
       ipcRenderer.on('perf:shown', h);

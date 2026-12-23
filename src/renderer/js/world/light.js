@@ -133,6 +133,19 @@ function skyHarmonics() {
   return sh.coefficients;
 }
 
+// What is left, in the shade, of the light on flat ground (each colour): the
+// sky alone. sun: its strength now (a cloud may be passing).
+let above = null;
+export function shadeLeft(sun, out) {
+  if (!above) {
+    const sh = new THREE.SphericalHarmonics3();
+    sh.coefficients = skyHarmonics();
+    above = sh.getIrradianceAt(new THREE.Vector3(0, 1, 0), new THREE.Vector3());
+  }
+  const k = sun * SUN_DIR.y;
+  return out.setRGB(above.x / (above.x + SUN_COLOR.r * k), above.y / (above.y + SUN_COLOR.g * k), above.z / (above.z + SUN_COLOR.b * k));
+}
+
 // The light of the sky: a hemisphere light that three.js sends to every
 // material; its marked ground colour makes the shader use the whole sky.
 export function makeSkyLight() {

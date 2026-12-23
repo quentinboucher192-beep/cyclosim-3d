@@ -95,7 +95,7 @@ export function attachProfileHover(canvas, get) {
     };
     const a5 = ahead(500), a10 = ahead(1000);
     const off = d.offset || 0;
-    const sec = d.sections && d.sections.find((q) => s >= q.start && s < q.end);
+    const sec = d.sections && d.sections.findLast((q) => s >= q.start && s < q.end);
     ensure();
     tip.innerHTML = `<div class="wk-n">km ${num((s + off) / 1000, 2)}${sec ? ` · ${esc(sec.name || '')}` : ''}</div>
       <div class="wk-w"><i class="pf-dot" style="background:${gradeColor(g)}"></i>${num(g)} %<span>${Math.round(ele)} m</span></div>

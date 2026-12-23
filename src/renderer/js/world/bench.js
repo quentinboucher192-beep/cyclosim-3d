@@ -53,6 +53,7 @@ function partsOf(world) {
     for (const c of o.children) walk(c, name);
   };
   walk(world.scene, '');
+  if (world.two && world.two.on) walk(world.two.stage, '');
   return by;
 }
 
@@ -63,7 +64,7 @@ export async function bench(world, version, card, report, over) {
   if (!ext || !pipe || world.exportSize || (SOFT.test(card) && !localStorage.getItem(KEY + '-quand-meme'))) return null;
   const name = [version, card, world.quality, world.canvas.width, world.canvas.height].join('|'), old = kept();
   if (old && old.name === name && Date.now() - old.at < DAYS) return { ...old.table, le: old.at };
-  const parts = partsOf(world), runs = [], t0 = performance.now(), was = pipe.scale;
+  const parts = partsOf(world), runs = [], t0 = performance.now(), was = pipe.scale, two = world.two && world.two.on ? world.two : null, turns = two && two.turns;
   const hide = (list) => list.forEach((o) => ((o.userData.mask = o.layers.mask), (o.layers.mask = 0)));
   const show = (list) => list.forEach((o) => ((o.layers.mask = o.userData.mask), delete o.userData.mask));
   const run = async (what, scale, hidden) => {
@@ -86,15 +87,22 @@ export async function bench(world, version, card, report, over) {
     r.calls = renderer.info.render.calls;
     gl.flush();
     runs.push(r);
-    report(runs.length / (parts.size + 5));
+    report(runs.length / (parts.size + 6));
     await breathe();
   };
   try {
+    if (two) two.turns = 1; // (whole landscapes)
     await run('entiere', 1, []);
     await run('trois_quarts', 0.75, []);
     await run('moitie', 0.5, []);
     for (const [part, list] of parts) await run(part, 0.5, list);
     await run('passes', 0.5, [...parts.values()].flat());
+    if (two) {
+      // (what is drawn at every picture: the rider, and the landscape carried)
+      two.still = true;
+      await run('vue', 0.5, []);
+      two.still = false;
+    }
     // (the card works behind: its times come a little later; the processor may
     // have waited for it: its shortest time is the true one)
     const end = performance.now() + 3000, last = runs.length && runs[runs.length - 1].q[TIMES - 1];
@@ -106,7 +114,7 @@ export async function bench(world, version, card, report, over) {
     }
     const half = out.moitie;
     if (!half) return null;
-    const table = { taille: [world.canvas.width, world.canvas.height], ms: Math.round(performance.now() - t0), entiere: out.entiere, trois_quarts: out.trois_quarts, moitie: half, passes: out.passes, parties: {} };
+    const table = { taille: [world.canvas.width, world.canvas.height], ms: Math.round(performance.now() - t0), entiere: out.entiere, trois_quarts: out.trois_quarts, moitie: half, passes: out.passes, ...(out.vue ? { vue: out.vue } : {}), parties: {} };
     // (what the picture gains without this part)
     for (const part of parts.keys()) if (out[part]) table.parties[part] = [out[part][0] < 0 || half[0] < 0 ? -1 : round(half[0] - out[part][0]), round(half[1] - out[part][1]), half[2] - out[part][2]];
     try {
@@ -116,5 +124,6 @@ export async function bench(world, version, card, report, over) {
   } finally {
     for (const r of runs) for (const q of r.q) gl.deleteQuery(q);
     pipe.setSize(world.canvas.width, world.canvas.height, was);
+    if (two) Object.assign(two, { turns, still: false });
   }
 }

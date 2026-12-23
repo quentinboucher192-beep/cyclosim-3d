@@ -23,10 +23,11 @@ const cache = new Map();
 const loader = new THREE.TextureLoader();
 
 // What a graphics card can afford: how sharp at grazing angles, one or two
-// looks at each material (two hide its repetition), relief on the walls.
+// looks at each material (two hide its repetition), relief on the walls; lite:
+// the ground with few readings (ground.js).
 const LEVELS = {
-  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512 },
-  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024 },
+  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true },
+  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true },
   high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024 },
 };
 let level = LEVELS.medium;
@@ -35,7 +36,7 @@ export const photoLevel = () => level;
 export function setPhotoLevel(name) {
   level = LEVELS[name] || LEVELS.medium;
   for (const t of cache.values()) t.anisotropy = level.aniso;
-  for (const t of packs.values()) t.anisotropy = level.aniso;
+  for (const t of packs.values()) t.anisotropy = t.userData.aniso ? roadAniso() : level.aniso;
 }
 
 // kind: 'col' (sRGB) or 'nrm' (normal map, OpenGL convention)
@@ -69,6 +70,7 @@ export const meanColor = (name) => new THREE.Vector3(...MATS[name].mean);
 const PACK_GAIN = 3;
 const packs = new Map();
 function detailPack(names) {
+  if (names === ROADS) return roadPack(); // (its gravel is there too)
   const size = level.pack, key = names.join('+') + size;
   if (packs.has(key)) return packs.get(key);
   const one = Math.round(255 / PACK_GAIN); // (no detail until the photos are there)
@@ -104,31 +106,52 @@ function detailPack(names) {
   return t;
 }
 
-// Asphalt and gravel photographed, as a detail on the painted road texture
-// (its paint, patches and verge stay): shared by the route and the roads
-// that branch off, so that both wear the same surface. p in metres (along
-// the road: a multiple of 48 m repeats seamlessly), gx / gy its gradients.
-export const roadPhotoHead = () => `
-uniform sampler2D uPhPack; // x: asphalt, y: gravel
-// roadLook reads the photographs with the screen's own gradients (outside
-// any branch), roadLookG with given ones (inside a branch)
-${level.two ? `// (the second look, turned a quarter and smaller, hides the repetition)
-vec2 roadLook(vec2 p) { return (texture2D(uPhPack, p / 2.4).xy + texture2D(uPhPack, vec2(p.y, -p.x) / 1.92 + 0.37).xy) * 0.5; }
-vec2 roadLookG(vec2 p, vec2 gx, vec2 gy) {
-  return (textureGrad(uPhPack, p / 2.4, gx / 2.4, gy / 2.4).xy + textureGrad(uPhPack, vec2(p.y, -p.x) / 1.92 + 0.37, vec2(gx.y, -gx.x) / 1.92, vec2(gy.y, -gy.x) / 1.92).xy) * 0.5;
-}` : `vec2 roadLook(vec2 p) { return texture2D(uPhPack, p / 2.4).xy; }
-vec2 roadLookG(vec2 p, vec2 gx, vec2 gy) { return textureGrad(uPhPack, p / 2.4, gx / 2.4, gy / 2.4).xy; }`}
-// look: read by one of the above; xa: metres from the middle of the road;
-// hw: its half width; rural: a gravel verge
-float roadPhoto(vec2 look, float xa, float hw, float rural, float asphaltAll) {
-  // (the average of two looks is flatter than the photo: restore it)
-  vec2 d = max(1.0 + (look * ${PACK_GAIN.toFixed(1)} - 1.0) * ${level.two ? '1.35' : '1.0'}, vec2(0.2));
-  float onAs = max(1.0 - smoothstep(hw - 0.05, hw + 0.12, xa), asphaltAll);
-  return mix(mix(1.0, d.y, 0.6 * rural), mix(1.0, d.x, 0.75), onAs);
+// The pictures of the roads (assets/materials/road, made from the photographs
+// of asphalt and gravel: scripts/make-road-textures.py): grey sheets of up to
+// four pictures one under the other, each one becomes a channel.
+// from: for each channel [file, which of its pictures, how many it has]
+function sheets(key, w, h, from, blank, aniso) {
+  if (packs.has(key)) return packs.get(key);
+  const t = new THREE.DataTexture(new Uint8Array(blank), 1, 1);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = aniso;
+  t.userData.aniso = aniso;
+  t.needsUpdate = true;
+  packs.set(key, t);
+  const il = new THREE.ImageLoader(), files = [...new Set(from.map((f) => f[0]))];
+  t.userData.ready = Promise.all(files.map((n) => il.loadAsync(`assets/materials/road/${n}.jpg`))).then((imgs) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(w * h * 4);
+    g.imageSmoothingQuality = 'high';
+    from.forEach(([n, i, of], k) => {
+      const im = imgs[files.indexOf(n)], part = im.naturalHeight / of;
+      g.drawImage(im, 0, i * part, im.naturalWidth, part, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h).data;
+      for (let o = 0; o < d.length; o += 4) out[o + k] = d[o];
+    });
+    t.dispose(); // (another size: the texture is created again)
+    t.image = { data: out, width: w, height: h };
+    t.needsUpdate = true;
+    return out;
+  }).catch((e) => console.warn('road pictures', e && e.message));
+  return t;
 }
-`;
+
+// A road is seen at a grazing angle: sharper looks than elsewhere are worth
+// their price there, and nowhere else.
+const roadAniso = () => Math.min(16, level.aniso * 2);
+// On the ground, in all directions: asphalt (3.125 m), gravel, cracks, soft
+// patches (12.5 m).
+const roadPack = () => sheets('road pack ' + level.pack, level.pack, level.pack, [['grain', 0, 1], ['ground', 0, 3], ['ground', 1, 3], ['ground', 2, 3]], [85, 85, 0, 128], roadAniso());
+// Along a road, 6.5 m across and 52 m long: cracks, tone, paint that is left.
+const roadWear = () => sheets('road wear', 1024, 2048, [['wear', 0, 3], ['wear', 1, 3], ['wear', 2, 3]], [0, 128, 180, 0], roadAniso());
 export function roadPhotoUniforms() {
-  return { uPhPack: { value: detailPack(['asphalt_02', 'gravel_floor_02']) } };
+  return { uPhPack: { value: roadPack() }, uWear: { value: roadWear() } };
 }
 
 // The ground near the road, photographed: grass, forest floor, soil, rock,

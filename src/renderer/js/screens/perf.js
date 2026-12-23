@@ -1,28 +1,31 @@
-// "Performances logiciel" screen: how smooth the 3D was, ride by ride, what
+// "Performances logicielles" screen: how smooth the 3D was, ride by ride, what
 // slowed it down, what the rider can do about it, and the file to send so that
-// the rest gets corrected.
+// the rest gets corrected. Written for someone who knows nothing of computers:
+// first the verdict and what to do, then the figures.
 import { api } from '../api.js';
 import { app } from '../ctx.js';
-import { state } from '../state.js';
+import { state, DEFAULT_SETTINGS } from '../state.js';
 import { esc, $, $$, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtNum, fmtTime, fmtDuration } from '../ui/format.js';
-import { CAUSES, VERDICTS, causeName, causesByLoss, verdict } from '../perf/causes.js';
+import { fmtNum, fmtTime } from '../ui/format.js';
+import { CAUSES, CHARGER, TAB, VERDICTS, advice, causeName, causesByLoss, fmtLong, fmtMs, holdsBack, lower, troubles, verdict } from '../perf/causes.js';
 import { busyText, together } from '../perf/programs.js';
-import { describe, warnings, QUALITES } from '../perf/machine.js';
+import { describe, isSoftware, warnings, QUALITES } from '../perf/machine.js';
 import { PaceChart } from '../perf/chart.js';
-import { buildReport, summaryLines, stretches, fmtMs, kindName } from '../perf/report.js';
+import { buildReport, places, summaryLines, stretches, kindName } from '../perf/report.js';
 import { secretWords } from '../perf/clean.js';
+import { shorten } from '../perf/stacks.js';
 import { cardString } from '../perf/gpu.js';
+import { screenDays, clearScreens } from '../perf/pagewatch.js';
+import { drawScreens } from '../perf/screentable.js';
+import { SCREENS } from '../perf/screenreport.js';
 
-const SCREENS = {
-  demarrage: 'Ouverture de l’application', routes: 'Parcours', workouts: 'Séances', devices: 'Appareils', history: 'Historique', stats: 'Statistiques',
-  progress: 'Progression', segments: 'Segments', profile: 'Profil', perf: 'Performances logiciel', settings: 'Réglages', sortie: 'Préparation d’une sortie', replay: 'Préparation d’un replay',
-};
-const LIST = 5, WORST = 8; // lines shown before « Voir les autres »
+export { TAB };
 
-let metas = [], journal = { gels: [], erreurs: [] }, machine = null, card = '';
-let picked = null, doc = null, axis = 'temps', range = 'une', allRows = false, allWorst = false;
+const LIST = 5, WORST = 6; // lines shown before « Voir les autres »
+
+let metas = [], journal = { gels: [], erreurs: [] }, days = [], machine = null, card = '';
+let picked = null, doc = null, axis = 'temps', range = 'une', allRows = false, allWorst = false, allCauses = false;
 let chart = null, visit = 0;
 let who = null, asking = false; // what keeps the computer busy (perf.programs())
 
@@ -30,12 +33,17 @@ const many = (n, one, more = one + 's') => `${n} ${n > 1 ? more : one}`;
 const day = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const near = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const hour = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const lasted = (s) => (s < 90 ? `${Math.round(s)} s` : fmtDuration(s));
+const kms = (m) => `${fmtNum(m / 1000, 1).replace(',0', '')} km`;
+const dots = (list) => list.filter(Boolean).map((x) => `<span>${x}</span>`).join(''); // (in .perf-dots: a point between them)
+const times = (n) => (n > 1 ? `${n} fois` : 'une fois');
+const frozen = (ms) => (ms < 90000 ? fmtMs(ms) : fmtLong(ms / 1000));
+const share = (v) => (v < 0.01 ? 'moins de 1 %' : `${Math.round(v * 100)} %`);
 const badge = (m) => {
   const v = VERDICTS[verdict(m.bilan)];
   return `<span class="badge score ${v.cls}${v.nom.length > 20 ? ' long' : ''}">${v.nom}</span>`;
 };
-const times = (n) => (n > 1 ? `${n} fois` : 'une fois');
+// French signs stay on the line of the word they belong to.
+const put = (el, html) => (el.innerHTML = html.replace(/ ([:;!?%»])/g, '\u00a0$1').replace(/« /g, '«\u00a0'));
 
 export function dispose() {
   visit++;
@@ -46,14 +54,14 @@ export function dispose() {
 export async function render(root) {
   dispose();
   const me = visit;
-  root.innerHTML = `
-    <header class="page-head">
-      <div><h1>Performances logiciel</h1><p class="muted">La fluidité de la 3D pendant vos sorties, et ce qui l’a ralentie. Rien à voir avec vos performances à vélo.</p></div>
-      <label class="check"><input type="checkbox" id="pfWatch"> Surveiller la fluidité pendant les sorties</label>
+  put(root, `
+    <header class="page-head perf-head">
+      <div><h1>${TAB}</h1><p class="muted">La fluidité de la 3D, la rapidité de chaque écran, et ce qui les ralentit.</p></div>
+      <label class="check"><input type="checkbox" id="pfWatch"> Surveiller en permanence</label>
     </header>
     <div id="pfOff"></div>
-    <section class="card pad" id="pfMachine"></section>
-    <div class="pf-grid" id="pfGrid"><div class="spinner"></div></div>`;
+    <section class="card pad perf-pc" id="pfMachine"></section>
+    <div class="perf-grid" id="pfGrid"><div class="spinner"></div></div>`);
   const box = $('#pfWatch', root);
   box.checked = watched();
   box.onchange = async () => {
@@ -63,16 +71,23 @@ export async function render(root) {
   };
   drawOff(root);
   drawMachine(root);
-  [metas, journal] = await Promise.all([api.perf.list(), api.perf.journal()]);
+  // (a folder that cannot be read does not hide what is known of the computer)
+  let trouble = '';
+  const quiet = (p, none) => p.catch((e) => ((trouble = String((e && e.message) || e)), none));
+  [metas, journal, days] = await Promise.all([quiet(api.perf.list(), []), quiet(api.perf.journal(), { gels: [], erreurs: [] }), quiet(screenDays(), [])]);
   if (me !== visit) return;
+  if (trouble) toast('Les enregistrements ne peuvent pas être lus : ' + trouble, 'error', 8000);
   if (!metas.some((m) => m.id === picked)) picked = metas.length ? metas[0].id : null;
   drawGrid(root);
+  drawDays(root);
   await pick(root, picked);
   // (the first answer of the graphics driver can take a few seconds)
   if (!machine) machine = await api.perf.machine();
   else machine = { ...(await api.perf.machine()), programmes: machine.programmes };
   if (!card) card = readCard();
-  if (me === visit) drawMachine(root);
+  if (me !== visit) return;
+  drawMachine(root);
+  drawAdvice(root); // (it can come from what the computer is)
 }
 
 const watched = () => !state.settings.perf || state.settings.perf.watch !== false;
@@ -89,23 +104,19 @@ function readCard() {
 }
 
 function drawOff(root) {
-  $('#pfOff', root).innerHTML = watched() ? '' : `<div class="notice">${icon('info')}<div>La surveillance est arrêtée : vos prochaines sorties n’apparaîtront pas ici.</div></div>`;
+  put($('#pfOff', root), watched() ? '' : `<div class="notice">${icon('info')}<div>La surveillance est arrêtée : ni les écrans ni vos prochaines sorties ne seront mesurés.</div></div>`);
 }
 
 // ------------------------------------------------------- the computer ---
 function drawMachine(root) {
-  const el = $('#pfMachine', root);
-  if (!machine) {
-    el.innerHTML = `<h3>${icon('gear')} Votre ordinateur</h3><div class="pf-machine">${['Carte graphique', 'Processeur', 'Mémoire', 'Écran', 'Qualité 3D', 'Version'].map((l) => `<div><label>${l}</label><b class="muted">…</b></div>`).join('')}</div>`;
-    return;
-  }
-  const S = state.settings;
-  el.innerHTML = `
+  const el = $('#pfMachine', root), S = state.settings;
+  const cells = machine ? describe(machine, card, S) : ['Carte graphique', 'Processeur', 'Mémoire', 'Écran', 'Qualité 3D', 'Version'].map((label) => ({ label }));
+  put(el, `
     <h3>${icon('gear')} Votre ordinateur</h3>
-    <div class="pf-machine">${describe(machine, card, S).map((d) => `<div><label>${d.label}</label><b title="${esc(d.value)}">${esc(d.value)}</b>${d.more ? `<span class="muted small">${esc(d.more)}</span>` : ''}</div>`).join('')}</div>
-    ${warnings(machine, card, S).map((w) => `
-      <div class="notice ${w.level === 'warn' ? 'warn' : ''}">${icon('info')}<div><b>${esc(w.title)}</b><p>${esc(w.text)}</p><p>${esc(w.todo)}</p>${w.act === 'settings' ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : ''}</div></div>`).join('')}
-    ${machine.plateforme === 'win32' ? '<div class="pf-who" id="pfWho"></div>' : ''}`;
+    <div class="perf-machine">${cells.map((d) => (d.value ? `<div><label>${d.label}</label><b title="${esc(d.value)}">${esc(d.value)}</b>${d.more ? `<span class="muted small">${esc(d.more)}</span>` : ''}</div>` : `<div><label>${d.label}</label><b class="muted">…</b></div>`)).join('')}</div>
+    ${machine ? warnings(machine, card, S).map((w) => `
+      <div class="notice ${w.level === 'warn' ? 'warn' : ''}">${icon('info')}<div><b>${esc(w.title)}</b><p>${esc(w.text)}</p><p>${esc(w.todo)}</p>${w.act === 'settings' ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : ''}</div></div>`).join('') : ''}
+    ${machine && machine.plateforme === 'win32' ? '<div class="perf-who" id="pfWho"></div>' : ''}`);
   links(el);
   drawWho(root);
 }
@@ -115,13 +126,13 @@ function drawWho(root) {
   const el = $('#pfWho', root);
   if (!el) return;
   const list = who && who.programmes ? together(who.programmes).filter((p) => p.part >= 0.5 || p.mo >= 200).slice(0, 12) : [], others = list.reduce((s, p) => s + p.part, 0);
-  el.innerHTML = `
+  put(el, `
     <div class="row gap wrap"><button class="btn sm" id="pfAsk"${asking ? ' disabled' : ''}>${icon('chart')} ${asking ? 'Mesure en cours…' : who ? 'Mesurer de nouveau' : 'Voir ce qui occupe l’ordinateur'}</button>
     <span class="muted small">${asking ? 'Windows met de quelques secondes à une minute pour répondre.' : who ? '' : 'Les programmes qui prennent le processeur et la mémoire en ce moment.'}</span></div>
     ${!who ? '' : who.raison ? `<p class="muted">Windows n’a pas répondu : ${esc(who.raison)}</p>` : `
     <p>Processeur occupé à <b>${fmtNum(who.charge)} %</b>, <b>${fmtNum(who.libre_mo / 1024, 1)} Go</b> de mémoire libre sur ${fmtNum(who.memoire_mo / 1024, 1)}. ${others >= 25 ? 'Fermez les programmes dont vous n’avez pas besoin avant de rouler.' : 'Les autres programmes laissent de la place à la 3D.'}</p>
     ${list.length ? `<table class="rec-table"><thead><tr><th>Programme</th><th class="num">Processeur</th><th class="num">Mémoire</th></tr></thead><tbody>${list.map((p) => `<tr title="${esc([...new Set(p.vrais)].join(', '))}"><td>${esc(p.nom)}</td><td class="num">${fmtNum(p.part, p.part < 10 ? 1 : 0)} %</td><td class="num">${p.mo ? `${fmtNum(p.mo)} Mo` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
-    <p class="muted small">CycloSim n’est pas compté. Cette liste est jointe au rapport que vous enregistrez.</p>`}`;
+    <p class="muted small">CycloSim n’est pas compté. Cette liste est jointe au rapport que vous enregistrez.</p>`}`);
   $('#pfAsk', el).onclick = async () => {
     const me = visit;
     asking = true;
@@ -137,18 +148,31 @@ function drawWho(root) {
   };
 }
 
+// ------------------------------------------ the screens of the application ---
+function drawDays(root) {
+  $('#pfGrid', root).insertAdjacentHTML('afterend', '<section class="card pad" id="pfScreens"></section>');
+  drawScreens($('#pfScreens', root), days, {
+    on: watched(),
+    clear: async () => {
+      if (!(await confirmDialog('Effacer les temps de tous les écrans ? Vos sorties et leurs mesures ne sont pas touchées.', { ok: 'Effacer', danger: true }))) return;
+      await clearScreens();
+      app.navigate('perf');
+    },
+  });
+}
+
 function links(el) {
   $$('[data-go]', el).forEach((b) => (b.onclick = () => app.navigate(b.dataset.go)));
 }
 
-// --------------------------------------------- list, report, freezes ---
+// --------------------------------------------- report, list, freezes ---
 function drawGrid(root) {
   const grid = $('#pfGrid', root);
   grid.innerHTML = `
-    <section class="card pad pf-report" id="pfReport"></section>
-    <section class="card pad pf-sessions" id="pfList"></section>
-    <div class="pf-detail" id="pfDetail"></div>
-    <section class="card pad pf-freezes" id="pfFreezes"></section>`;
+    <section class="card pad perf-report" id="pfReport"></section>
+    <section class="card pad perf-sessions" id="pfList"></section>
+    <div class="perf-detail" id="pfDetail"></div>
+    <section class="card pad perf-freezes" id="pfFreezes"></section>`;
   grid.classList.toggle('none', !metas.length);
   drawReport(root);
   drawList(root);
@@ -156,17 +180,21 @@ function drawGrid(root) {
 }
 
 function drawReport(root) {
-  const el = $('#pfReport', root);
+  const el = $('#pfReport', root), one = metas.find((m) => m.id === picked), none = !metas.length, open = !!$('details[open]', el);
   if (metas.length < 2) range = 'une';
-  el.innerHTML = `
+  put(el, `
     <h3>${icon('upload')} Rapport à envoyer</h3>
-    <p>Un fichier à joindre à votre message : il montre au développeur ce qui a ralenti la 3D, sans qu’il voie votre ordinateur.</p>
-    ${metas.length > 1 ? `<div class="seg" id="pfRange"><button data-v="une" class="${range === 'une' ? 'on' : ''}">La sortie choisie</button><button data-v="toutes" class="${range === 'toutes' ? 'on' : ''}">Toutes (${metas.length})</button></div>` : ''}
+    <p>${none ? 'Rien n’est mesuré pour l’instant : le fichier ne contiendrait que la description de votre ordinateur et les erreurs de l’application.' : 'La 3D ralentit ? Joignez ce fichier à votre message : il montre au développeur ce qu’il doit corriger.'}</p>
+    ${metas.length > 1 ? `<div class="seg" id="pfRange"><button data-v="une" class="${range === 'une' ? 'on' : ''}">${one && one.genre === 'replay' ? 'Le replay choisi' : 'La sortie choisie'}</button><button data-v="toutes" class="${range === 'toutes' ? 'on' : ''}">Tout (${metas.length})</button></div>` : ''}
     <div class="row gap wrap">
-      <button class="btn primary" id="pfSave">${icon('download')} Enregistrer le rapport</button>
+      <button class="btn${none ? '' : ' primary'}" id="pfSave">${icon('download')} Enregistrer le rapport</button>
       <button class="btn" id="pfCopy">${icon('copy')} Copier le résumé</button>
     </div>
-    <p class="muted small">Il contient votre matériel, les réglages de la 3D, le détail des ralentissements et les erreurs de l’application. Il ne contient ni nom, ni parcours, ni lieu, ni poids, ni puissance, ni fréquence cardiaque. L’application n’envoie jamais rien d’elle-même : vous seul décidez de le transmettre.</p>`;
+    <p class="muted small">Aucune donnée personnelle. L’application n’envoie jamais rien d’elle-même : c’est à vous de transmettre le fichier.</p>
+    <details class="perf-more"${open ? ' open' : ''}><summary>Ce que contient le fichier</summary>
+      <p><b>Il contient :</b> la description de votre ordinateur (carte graphique, processeur, mémoire, écran, version de Windows), les réglages de la 3D, la date, la durée et la distance des sorties, les ralentissements et leurs causes, les temps de chaque écran, les programmes qui occupaient le processeur, les erreurs de l’application et les lignes de son code qui sont en cause.</p>
+      <p><b>Il ne contient jamais :</b> votre nom, le nom de vos parcours et de vos sorties, les lieux, vos appareils, votre poids, votre puissance, votre fréquence cardiaque, les dossiers de votre ordinateur.</p>
+    </details>`);
   $$('#pfRange button', el).forEach((b) => (b.onclick = () => {
     range = b.dataset.v;
     drawReport(root);
@@ -178,37 +206,37 @@ function drawReport(root) {
 function drawList(root) {
   const el = $('#pfList', root);
   if (!metas.length) {
-    el.innerHTML = `
-      <div class="pf-none">${icon('gauge', 34)}
-        <h2>Aucune sortie enregistrée pour l’instant</h2>
-        <p class="muted">Roulez en 3D ou regardez un replay : la fluidité de l’image sera notée ici, avec ce qui l’a ralentie. Vous n’avez rien à faire, et la sortie n’en est pas ralentie.</p>
+    put(el, `
+      <div class="perf-none">${icon('gauge', 34)}
+        <h2>Aucune sortie mesurée pour l’instant</h2>
+        <p class="muted">Roulez en 3D ou regardez un replay : la fluidité de l’image et la cause de chaque ralentissement s’inscriront ici toutes seules.</p>
         <button class="btn primary" data-go="routes">${icon('bike')} Choisir un parcours</button>
-      </div>`;
+      </div>`);
     links(el);
     return;
   }
   // (the chosen one stays in sight)
   const at = metas.findIndex((m) => m.id === picked), shown = allRows || at >= LIST ? metas : metas.slice(0, LIST);
-  el.innerHTML = `
-    <div class="row between gap"><h3>${icon('clock')} Sorties et replays</h3><button class="btn sm ghost" id="pfClear">Tout effacer</button></div>
-    <div class="pf-rows">${shown.map((m) => {
+  put(el, `
+    <h3>${icon('clock')} Sorties et replays</h3>
+    <div class="perf-rows">${shown.map((m) => {
       const b = m.bilan;
-      return `<button class="pf-row${m.id === picked ? ' on' : ''}" data-id="${esc(m.id)}" aria-pressed="${m.id === picked}">
-        <span class="pf-kind">${icon(m.genre === 'replay' ? 'film' : 'bike')}</span>
+      return `<button class="perf-row${m.id === picked ? ' on' : ''}" data-id="${esc(m.id)}" aria-pressed="${m.id === picked}">
+        <span class="perf-kind">${icon(m.genre === 'replay' ? 'film' : 'bike')}</span>
         <b>${kindName(m)} du ${near(m.debut)} à ${hour(m.debut)}</b>${badge(m)}
-        <span class="muted small">${lasted(b.actif)} · ${fmtNum(b.moyenne)} images/s · ${many(b.ralentissements, 'ralentissement')}</span>
+        <span class="muted small perf-dots">${dots([fmtLong(b.actif), `${fmtNum(b.moyenne)} images/s`, many(b.ralentissements, 'ralentissement')])}</span>
       </button>`;
     }).join('')}</div>
-    ${shown.length < metas.length ? `<button class="btn sm ghost" id="pfAll">Voir les ${metas.length - shown.length} autres</button>` : ''}
-    <p class="muted small">Les 20 dernières sont gardées.</p>`;
-  $$('.pf-row', el).forEach((r) => (r.onclick = () => pick(root, r.dataset.id)));
+    <div class="row gap">${shown.length < metas.length ? `<button class="btn sm" id="pfAll">Voir ${metas.length - shown.length > 1 ? `les ${metas.length - shown.length} autres` : 'l’autre'}</button>` : ''}<button class="btn sm ghost" id="pfClear">Tout effacer</button></div>
+    <p class="muted small">Seules les 20 dernières mesures sont gardées.</p>`);
+  $$('.perf-row', el).forEach((r) => (r.onclick = () => pick(root, r.dataset.id)));
   const all = $('#pfAll', el);
   if (all) all.onclick = () => {
     allRows = true;
     drawList(root);
   };
   $('#pfClear', el).onclick = async () => {
-    if (!(await confirmDialog(`Effacer les ${metas.length > 1 ? `${metas.length} enregistrements` : 'mesures'} et le relevé des blocages ? Vos sorties ne sont pas touchées.`, { ok: 'Tout effacer', danger: true }))) return;
+    if (!(await confirmDialog(`Effacer toutes les mesures de fluidité et le relevé des blocages\u00a0? Vos sorties ne sont pas touchées.`, { ok: 'Tout effacer', danger: true }))) return;
     for (const m of metas) await api.perf.remove(m.id);
     await api.perf.clearJournal();
     app.navigate('perf');
@@ -225,46 +253,99 @@ function drawFreezes(root) {
   const rows = Object.entries(by).sort((a, b) => b[1].worst - a[1].worst).slice(0, 6), errors = journal.erreurs.length;
   el.hidden = !rows.length && !errors;
   if (el.hidden) return;
-  el.innerHTML = `
+  put(el, `
     <h3>${icon('info')} En dehors de la 3D</h3>
     ${rows.length ? `<p class="muted small">Les écrans restés bloqués plus de 0,2 seconde :</p>
     <table class="rec-table"><thead><tr><th>Écran</th><th class="num">Blocages</th><th class="num">Le plus long</th></tr></thead>
     <tbody>${rows.map(([k, o]) => `<tr><td>${esc(SCREENS[k] || k)}</td><td class="num">${o.n}</td><td class="num">${fmtMs(o.worst)}</td></tr>`).join('')}</tbody></table>` : ''}
-    ${errors ? `<p class="muted small">${errors > 1 ? `${errors} erreurs de l’application ont été notées : elles sont` : 'Une erreur de l’application a été notée : elle est'} dans le rapport.</p>` : ''}`;
+    ${errors ? `<p class="muted small">${errors > 1 ? `${errors} erreurs de l’application ont été notées : elles sont` : 'Une erreur de l’application a été notée : elle est'} dans le rapport.</p>` : ''}`);
 }
 
 // ------------------------------------------------- one session ----------
 async function pick(root, id) {
   picked = id;
   doc = null;
-  allWorst = false;
+  allWorst = allCauses = false;
   if (!id) return;
   const me = visit;
-  $$('.pf-row', root).forEach((r) => {
+  $$('.perf-row', root).forEach((r) => {
     r.classList.toggle('on', r.dataset.id === id);
     r.setAttribute('aria-pressed', String(r.dataset.id === id));
   });
+  drawReport(root); // (« La sortie choisie », « Le replay choisi »)
   const d = await api.perf.get(id).catch(() => null);
   if (me !== visit || picked !== id) return;
   doc = d;
   drawDetail(root);
 }
 
-// What the verdict means here, and what to do about the low pace.
+// What the verdict means here.
 function verdictText(m) {
-  const b = m.bilan, n = b.ralentissements, v = verdict(b), min = b.actif / 60;
-  if (v === 'court') return { text: 'Moins de 15 secondes de 3D : c’est trop court pour juger.' };
-  if (v === 'fluide') return { text: n ? `La 3D a suivi du début à la fin : seulement ${many(n, 'petit ralentissement', 'petits ralentissements')}.` : 'La 3D a suivi du début à la fin, sans un seul ralentissement.' };
-  if (v === 'acoups') return { text: `L’image était fluide, mais elle s’est figée ${times(n)}, ${n > 1 ? 'jusqu’à' : 'pendant'} ${fmtMs(b.plus_long)}.` };
-  if (v === 'saccade') return { text: `L’image s’est figée souvent : ${times(n)} en ${lasted(b.actif)}${min >= 2 && n / min >= 1.5 ? `, soit ${Math.round(n / min)} fois par minute` : ''}.` };
-  const q = m.reglages.qualite;
-  return {
-    text: `Votre ordinateur n’a pas suivi : autour de ${many(b.mediane, 'image')} par seconde, alors qu’il en faut au moins ${b.seuil_lent} pour une image fluide.`,
-    advice: q !== 'low'
-      ? `La qualité 3D était « ${QUALITES[q] || q} » : baissez-la d’un cran dans les Réglages, partie Graphismes. Le changement s’applique à la prochaine sortie.`
-      : 'La qualité 3D est déjà au plus bas : réduisez la fenêtre, fermez les autres programmes et, sur un portable, branchez le secteur.',
-    act: q !== 'low',
-  };
+  const b = m.bilan, n = b.ralentissements, v = verdict(b), min = b.actif / 60, long = Math.max(b.plus_long || 0, b.pire);
+  if (v === 'court') return 'Il faut au moins 15 secondes de 3D pour donner un avis.';
+  if (v === 'fluide') {
+    // (one of 0.9 s can be told here, when it is made of many small ones)
+    const light = long < 400;
+    return n ? `La 3D a suivi du début à la fin. ${n > 1 ? `Les ${n} ralentissements sont trop rares${light ? ' et trop légers' : ''} pour gêner` : `Un seul ralentissement${light ? ', très léger' : ''}`} : rien à changer.` : 'La 3D a suivi du début à la fin, sans un seul ralentissement : rien à changer.';
+  }
+  if (v === 'acoups') {
+    // (the same figure as in the box « Le plus long ». Under a tenth of a second
+    // the image stumbles; it freezes when one picture made nearly all of it)
+    const t = troubles(b), why = [];
+    if (n) why.push(long < 100 ? `elle a eu ${many(n, 'petit à-coup', 'petits à-coups')} (${fmtMs(long)} au plus)` : `elle ${b.pire >= long * 0.8 ? 's’est figée' : 'a ralenti'} ${times(n)}, ${n > 1 ? 'jusqu’à' : 'pendant'} ${fmtMs(long)}`);
+    if (t.lent) why.push(`elle est passée sous ${b.seuil_lent} images par seconde pendant ${fmtLong(b.lent)}`);
+    if (t.irregulier) why.push(`son rythme n’était pas régulier : une image sur ${Math.round(1 / t.irregulier)} est arrivée à contretemps`);
+    return why.map((x, i) => (i ? x.charAt(0).toUpperCase() + x.slice(1) : `L’image était fluide, mais ${x}`) + '.').join(' ');
+  }
+  if (v === 'saccade') {
+    const rate = n / min >= 1.5 ? Math.round(n / min) : 0, what = b.pire < 100 ? 'L’image a ralenti' : 'L’image s’est figée';
+    return rate ? `${what} souvent : ${times(n)} en ${fmtLong(b.actif)}${min >= 2 ? `, soit ${rate} fois par minute` : ''}.` : `${what} ${times(n)}, mais longtemps : ${frozen(b.perdu)} en tout.`;
+  }
+  const why = isSoftware(m.carte)
+    ? 'La carte graphique n’était pas utilisée : le processeur faisait tout.'
+    : { 'carte graphique': 'C’est la carte graphique qui limite.', processeur: 'C’est le processeur qui limite.', 'autres programmes': 'D’autres programmes occupaient le processeur.' }[holdsBack(b)] || '';
+  // (the pace itself is on the dial)
+  return `Votre ordinateur n’a pas suivi${b.moyenne < b.seuil_lent ? '' : ` pendant ${share(b.lent / b.actif)} du temps`} : il faut au moins ${b.seuil_lent} images par seconde pour une image fluide. ${why}`;
+}
+
+// The first thing to do about it: { lead, note, text, act }, or nothing.
+function whatToDo(m) {
+  const b = m.bilan, v = verdict(b), was = m.reglages.qualite, now = state.settings.graphics.quality;
+  if (v === 'fluide' || v === 'court') return null;
+  // what is wrong with the computer comes before any setting
+  const top = machine && warnings(machine, card, state.settings).some((w) => w.level === 'warn');
+  if (top) return { lead: 'Commencez par le conseil en haut de cette page', text: 'La carte graphique compte plus que tous les autres réglages.' };
+  if (isSoftware(m.carte)) return { lead: 'Depuis, votre carte graphique est bien utilisée', text: 'Votre prochaine sortie sera sans doute bien plus fluide.' };
+  // (one freeze in an hour is no reason to lose the landscape)
+  const t = troubles(b), few = b.ralentissements / (b.actif / 60) < 0.4 && b.perdu / (b.actif * 1000) < 0.002;
+  // the pace itself, more than the slowdowns
+  if (v === 'lent' || (few && (t.lent || t.irregulier))) {
+    if (m.batterie) return { lead: 'Branchez le chargeur avant de rouler', text: `Votre ordinateur était sur batterie : pour économiser l’énergie, la carte graphique et le processeur vont bien moins vite.${was === 'low' ? '' : ' Si cela ne suffit pas, baissez la qualité 3D d’un cran.'}` };
+    if (holdsBack(b) === 'autres programmes' || (v !== 'lent' && b.occupe_part >= Math.max(0.05, t.lent / 2))) return { lead: 'Fermez les autres programmes avant de rouler', text: 'Navigateur, téléchargements, analyse antivirus… Tant qu’ils tournent, baisser la qualité 3D n’y changera presque rien.' };
+    if (was === 'low') return { lead: 'La qualité 3D était déjà au plus bas', text: 'Réduisez la fenêtre et fermez les autres programmes.' + CHARGER };
+    const { act } = advice('rendu', was, now), had = `Elle était sur « ${QUALITES[was] || was} »`;
+    return act
+      ? { lead: v === 'lent' ? 'Baissez la qualité 3D' : 'Si cela vous gêne, baissez la qualité 3D', text: `${had} : choisissez le cran en dessous dans les Réglages, partie Graphismes. Le changement s’applique à la sortie suivante.`, act }
+      : { lead: 'Vous avez déjà baissé la qualité 3D', text: `${had}, elle est maintenant sur « ${QUALITES[now] || now} » : votre prochaine sortie dira si cela suffit.` };
+  }
+  const [c] = causesByLoss(b.causes, b.perdu);
+  if (!c) return null;
+  const a = advice(c.cause, was, now), rare = few && a.act;
+  let text = rare ? `C’est rare, vous pouvez garder vos réglages. Si cela vous gêne, ${lower(a.text)}` : a.text;
+  if (m.batterie) text = text.replace(CHARGER, '') + ' Votre ordinateur était sur batterie, ce qui le ralentit : branchez aussi le chargeur.';
+  return { lead: `Cause principale : ${lower(causeName(c.cause))}`, note: `${share(c.part)} du temps figé`, text, act: a.act && !rare };
+}
+
+// The pace on a dial, full when the eye cannot ask for more (60 a second, or
+// what the screen can show), with a mark where the image is no longer smooth.
+function dial(m) {
+  const b = m.bilan, hz = (m.ecran && m.ecran.hz) || 60, full = Math.min(60, hz > 20 ? hz : 60), part = Math.min(1, b.moyenne / full);
+  const a = Math.PI * (1 - Math.min(1, b.seuil_lent / full)), at = (r) => `${(60 + r * Math.cos(a)).toFixed(1)} ${(60 - r * Math.sin(a)).toFixed(1)}`;
+  const text = fmtNum(b.moyenne, b.moyenne < 10 ? 1 : 0);
+  return `<svg class="perf-dial" viewBox="0 0 120 80" role="img" aria-label="${text} images par seconde en moyenne">
+    <title>${text} images par seconde en moyenne. Au-dessous de ${b.seuil_lent}, l’image n’est plus fluide.</title>
+    <path d="M12 60a48 48 0 0 1 96 0" pathLength="100"/><path class="on" d="M12 60a48 48 0 0 1 96 0" pathLength="100" stroke-dasharray="${(part * 100).toFixed(1)} 200"/>
+    <path class="mark" d="M${at(40)}L${at(56)}"/><text x="60" y="58">${text}</text><text class="u" x="60" y="75">images/s</text></svg>`;
 }
 
 function drawDetail(root) {
@@ -273,41 +354,40 @@ function drawDetail(root) {
   chart = null;
   if (!el) return;
   if (!doc) {
-    el.innerHTML = '<section class="card pad"><p class="muted">Cet enregistrement ne peut pas être lu.</p></section>';
+    put(el, '<section class="card pad perf-lost"><p class="muted">Ces mesures ne peuvent pas être lues : le fichier est abîmé.</p><button class="btn sm" id="pfDel">Supprimer</button></section>');
+    $('#pfDel', el).onclick = async () => {
+      await api.perf.remove(picked);
+      app.navigate('perf');
+    };
     return;
   }
-  const m = doc.meta, b = m.bilan, v = verdictText(m), causes = causesByLoss(b.causes, b.perdu);
+  const m = doc.meta, b = m.bilan, v = VERDICTS[verdict(b)], causes = causesByLoss(b.causes, b.perdu), n = b.ralentissements, every = b.actif / 60 / n;
+  const longest = doc.ralentis.find((e) => e.ms === b.plus_long);
   const tiles = [
-    ['Images/s', fmtNum(b.moyenne, b.moyenne < 20 ? 1 : 0), 'en moyenne'],
-    ['Ralentissements', String(b.ralentissements), b.ralentissements ? `${fmtMs(b.perdu)} perdues` : ''],
-    ['Le plus long', b.plus_long ? fmtMs(b.plus_long) : '—', ''],
-    ['Durée', lasted(b.actif), b.distance ? `${fmtNum(b.distance / 1000, 1)} km` : ''],
-    ['Qualité 3D', QUALITES[m.reglages.qualite] || m.reglages.qualite, m.reglages.rendu_logiciel ? 'rendu logiciel' : m.image ? `${m.image.pixels[0]} × ${m.image.pixels[1]}` : ''],
+    ['Ralentissements', String(n), n < 2 ? '' : every >= 1.5 ? `un toutes les ${Math.round(every)} min` : `${fmtNum(1 / every)} par minute`],
+    ['Le plus long', n ? fmtMs(b.plus_long) : '—', longest && b.distance ? `au km ${fmtNum(longest.m / 1000, 1).replace(',0', '')}` : ''],
+    verdict(b) === 'lent' ? ['Trop lent pendant', fmtLong(b.lent), `sur ${fmtLong(b.actif)}`] : ['Image figée', n ? frozen(b.perdu) : '—', n ? 'en tout' : ''],
+    ['Qualité 3D', QUALITES[m.reglages.qualite] || m.reglages.qualite, isSoftware(m.carte) || m.reglages.rendu_logiciel ? 'sans carte graphique' : m.image ? `${m.image.pixels[0]} × ${m.image.pixels[1]}` : '', m.image && m.image.taille < 0.97 ? `réduite à ${Math.round(m.image.taille * 100)} %` : ''],
   ];
-  el.innerHTML = `
-    <section class="card pad">
-      <div class="row between gap pf-title">
-        <h2>${kindName(m)} du ${day(m.debut)} à ${hour(m.debut)}</h2>
-        <span class="row gap">${m.interrompue ? '<span class="badge dim">Interrompue</span>' : ''}${badge(m)}<button class="icon-btn" id="pfDel" title="Supprimer cet enregistrement" aria-label="Supprimer cet enregistrement">${icon('trash')}</button></span>
+  put(el, `
+    <section class="card pad perf-main ${v.cls}">
+      <div class="perf-hero">
+        ${dial(m)}
+        <div><p class="muted perf-dots">${dots([`${kindName(m)} du ${day(m.debut)} à ${hour(m.debut)}`, fmtLong(b.actif), b.distance >= 100 ? kms(b.distance) : '', m.interrompue ? (m.genre === 'replay' ? 'interrompu' : 'interrompue') : ''])}</p><h2>${v.nom}</h2><p class="perf-verdict">${esc(verdictText(m))}</p></div>
+        <button class="icon-btn" id="pfDel" title="Supprimer ces mesures" aria-label="Supprimer ces mesures">${icon('trash')}</button>
       </div>
-      <p class="pf-verdict">${esc(v.text)}</p>
-      ${v.advice ? `<div class="notice">${icon('info')}<div><p>${esc(v.advice)}</p>${v.act ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : ''}</div></div>` : ''}
-      ${busyText(m.occupation) ? `<div class="notice">${icon('info')}<div><p>${esc(busyText(m.occupation))}. Fermez ceux dont vous n’avez pas besoin avant de rouler.</p></div></div>` : ''}
-      ${m.interrompue ? '<p class="muted small">L’application s’est arrêtée avant la fin : les dernières secondes manquent.</p>' : ''}
-      <div class="stat-tiles pf-tiles">${tiles.map(([l, x, s]) => `<div class="stat"><label>${l}</label><b>${esc(x)}</b>${s ? `<span class="muted small">${esc(s)}</span>` : ''}</div>`).join('')}</div>
-      <div class="row between gap pf-over"><h3>Au fil de ${m.genre === 'replay' ? 'l’enregistrement' : 'la sortie'}</h3>
+      <div id="pfAdvice"></div>
+      ${busyText(m.occupation) ? `<div class="notice">${icon('chart')}<div><p>${esc(busyText(m.occupation))}. Fermez ceux dont vous n’avez pas besoin avant de rouler.</p></div></div>` : ''}
+      ${m.interrompue ? '<p class="muted small perf-cut">L’application s’est arrêtée avant la fin : les dernières secondes manquent.</p>' : ''}
+      <div class="stat-tiles perf-tiles">${tiles.map(([l, x, ...more]) => `<div class="stat"><label>${l}</label><b>${esc(x)}</b>${more.filter(Boolean).map((t) => `<span class="muted small">${esc(t)}</span>`).join('')}</div>`).join('')}</div>
+      <div class="row between gap perf-over"><div><h3>Au fil ${m.genre === 'replay' ? 'du replay' : 'de la sortie'}</h3><p class="muted small">Passez la souris sur la courbe pour voir le détail de chaque instant.</p></div>
         <div class="seg" id="pfAxis"><button data-v="temps" class="${axis === 'temps' ? 'on' : ''}">Temps</button><button data-v="distance" class="${axis === 'distance' ? 'on' : ''}">Distance</button></div></div>
       <div id="pfChart"></div>
-      <details class="pf-km"><summary>Les chiffres, kilomètre par kilomètre</summary><div class="pf-scroll" id="pfKm"></div></details>
+      <details class="perf-more perf-km"><summary>Les chiffres, kilomètre par kilomètre</summary><div class="perf-scroll" id="pfKm"></div></details>
+      ${b.fonctions ? `<details class="perf-more perf-fns"><summary>Fonctions les plus longues</summary>${functionsHtml(b.fonctions)}</details>` : ''}
     </section>
-    ${causes.length ? `
-    <section class="card pad">
-      <h3>Ce qui a ralenti la 3D</h3>
-      <p class="muted small">Part de chaque cause dans le temps perdu, c’est-à-dire le temps passé à attendre l’image suivante.</p>
-      <div class="pf-causes">${causes.map(causeHtml).join('')}</div>
-    </section>
-    <section class="card pad" id="pfWorst"></section>` : ''}`;
-  links(el);
+    ${causes.length ? '<section class="card pad perf-why" id="pfWhy"></section><section class="card pad perf-list" id="pfWorst"></section>' : ''}`);
+  drawAdvice(root);
   chart = new PaceChart($('#pfChart', el));
   chart.setData(doc, axis);
   $$('#pfAxis button', el).forEach((x) => (x.onclick = () => {
@@ -315,45 +395,87 @@ function drawDetail(root) {
     $$('#pfAxis button', el).forEach((y) => y.classList.toggle('on', y === x));
     chart.setData(doc, axis);
   }));
-  $('.pf-km', el).ontoggle = (e) => {
-    if (e.target.open) $('#pfKm', el).innerHTML = kmHtml(doc);
+  $('.perf-km', el).ontoggle = (e) => {
+    if (e.target.open) put($('#pfKm', el), kmHtml(doc));
   };
   $('#pfDel', el).onclick = async () => {
-    if (!(await confirmDialog('Supprimer les mesures de fluidité de cette sortie ? La sortie elle-même n’est pas touchée.', { ok: 'Supprimer', danger: true }))) return;
+    if (!(await confirmDialog(`Supprimer les mesures de fluidité de ${m.genre === 'replay' ? 'ce replay' : 'cette sortie'}\u00a0? La sortie elle-même n’est pas touchée.`, { ok: 'Supprimer', danger: true }))) return;
     await api.perf.remove(m.id);
     app.navigate('perf');
   };
-  if (causes.length) drawWorst(el);
+  if (!causes.length) return;
+  drawCauses(el);
+  drawWorst(el);
 }
 
-function causeHtml(c) {
+function drawAdvice(root) {
+  const el = $('#pfAdvice', root), a = el && doc ? whatToDo(doc.meta) : null;
+  if (!el) return;
+  put(el, a ? `<div class="notice">${icon('target')}<div><b>${esc(a.lead)}</b>${a.note ? ` <span class="muted small">${esc(a.note)}</span>` : ''}<p>${esc(a.text)}</p>${a.act ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : ''}</div></div>` : '');
+  links(el);
+}
+
+// Those that count, then the small ones on demand.
+function drawCauses(el) {
+  const box = $('#pfWhy', el), m = doc.meta, v = verdict(m.bilan), calm = v === 'fluide' || v === 'court', was = m.reglages.qualite, now = state.settings.graphics.quality;
+  const all = causesByLoss(m.bilan.causes, m.bilan.perdu), main = all.filter((c, i) => !i || (i < 4 && c.part >= 0.1)), list = allCauses || all.length - main.length < 2 ? all : main;
+  put(box, `
+    <h3>${v === 'lent' ? 'Les ralentissements, en plus de la lenteur' : 'Ce qui a ralenti la 3D'}</h3>
+    <p class="muted small">Part de chaque cause dans le temps où l’image est restée figée.${v === 'fluide' ? ' C’est trop peu pour gêner : aucun réglage à changer.' : ''}</p>
+    <div class="perf-causes">${list.map((c) => causeHtml(c, calm ? '' : advice(c.cause, was, now, true).text)).join('')}</div>
+    ${list.length < all.length ? `<button class="btn sm ghost" id="pfWhyAll">Voir les ${all.length - list.length} autres causes</button>` : ''}`);
+  const more = $('#pfWhyAll', box);
+  if (more) more.onclick = () => {
+    allCauses = true;
+    drawCauses(el);
+  };
+}
+
+function causeHtml(c, tip) {
   const k = CAUSES[c.cause] || CAUSES.inconnue, pc = Math.round(c.part * 100);
-  return `<div class="pf-cause">
-    <div class="pf-cause-head"><b>${k.nom}</b><span class="pf-bar"><i style="width:${Math.max(1, pc)}%"></i></span><b class="num">${pc < 1 ? '< 1' : pc} %</b><span class="muted small num">${fmtMs(c.perdu)} en ${times(c.n)}</span></div>
-    <p>${k.quoi}</p>${k.conseil ? `<p class="pf-tip">${icon('check', 14)}<span>${k.conseil}</span></p>` : ''}
+  return `<div class="perf-cause">
+    <div class="perf-cause-head"><b>${k.nom}</b><span class="perf-bar"><i style="width:${Math.max(1, pc)}%"></i></span><b class="num">${pc < 1 ? '< 1' : pc} %</b><span class="muted small num">${frozen(c.perdu)} en ${times(c.n)}</span></div>
+    <p>${k.quoi}</p>${tip ? `<p class="perf-tip"><b>Conseil :</b> ${esc(tip)}</p>` : ''}
   </div>`;
 }
 
 function kmHtml(d) {
   const rows = stretches(d);
-  return `<table class="rec-table"><thead><tr><th>Km</th><th class="num">Images/s</th><th class="num">Image la plus longue</th><th class="num">Ralentissements</th><th class="num">Temps perdu</th><th>Cause principale</th></tr></thead>
+  return `<table class="rec-table perf-road"><thead><tr><th>Km</th><th class="num">Images/s</th><th class="num">Ralentissements</th><th class="num">Image figée</th><th>Cause principale</th></tr></thead>
     <tbody>${rows.map((r) => {
       const top = Object.entries(r.causes || {}).sort((a, b) => b[1] - a[1])[0];
-      return `<tr><td>${r.km} à ${r.km + 1}</td><td class="num">${r.secondes ? r.images_s : '—'}</td><td class="num">${r.pire_ms ? fmtMs(r.pire_ms) : '—'}</td><td class="num">${r.ralentissements || 0}</td><td class="num">${r.perdu_ms ? fmtMs(r.perdu_ms) : '—'}</td><td>${top ? esc(causeName(top[0])) : ''}</td></tr>`;
+      return `<tr><td>${r.km} à ${r.km + 1}</td><td class="num">${r.secondes ? r.images_s : '—'}</td><td class="num">${r.ralentissements || 0}</td><td class="num">${r.perdu_ms ? fmtMs(r.perdu_ms) : '—'}</td><td>${top ? esc(causeName(top[0])) : ''}</td></tr>`;
     }).join('')}</tbody></table>`;
+}
+
+// Where the time of the application goes, function by function.
+function functionsHtml(f) {
+  const pc = (v) => (v ? `${fmtNum(v, 1)}\u00a0%` : '—');
+  const table = (title, x, n) => `<table class="rec-table"><thead><tr><th>${title}</th><th class="num">Seule</th><th class="num">En tout</th></tr></thead>
+    <tbody>${x.propre.slice(0, n).map(([name, own, all]) => `<tr><td>${esc(name)}</td><td class="num">${pc(own)}</td><td class="num">${pc(all)}</td></tr>`).join('')}</tbody></table>`;
+  return `<p class="muted small">Le travail de l’application, en part du temps : chaque fonction seule, puis avec celles qu’elle fait travailler. Pendant ${pc(f.hors_script)} du temps, aucune n’était en cours : l’image suivante, la carte graphique ou Windows étaient attendus.</p>
+    ${table('Pendant la 3D', f, 12)}${f.chargement ? table('Pendant la préparation', f.chargement, 6) : ''}`;
+}
+
+// The functions that were running during a slowdown: the heaviest chain, the
+// others under the pointer.
+function stackHtml(e) {
+  if (!e.pile) return '';
+  const none = ['aucune fonction en cours', e.hors_script], all = [...e.pile, none].filter((x) => x[1] >= 5).sort((a, b) => b[1] - a[1]);
+  const line = ([chain, ms], most) => esc(`${shorten(chain.split(' › '), most).join(' › ')} : ${fmtMs(ms)}`);
+  return all.length ? `<div class="perf-stack" title="${all.map((x) => line(x)).join('\n')}">${all.slice(0, all[0] === none ? 2 : 1).map((x) => line(x, 5)).join(' · ')}</div>` : '';
 }
 
 function drawWorst(el) {
   const box = $('#pfWorst', el), ride = doc.meta.genre !== 'replay';
   const all = doc.ralentis.slice().sort((a, b) => b.perdu - a.perdu), list = allWorst ? all : all.slice(0, WORST);
-  box.innerHTML = `
+  put(box, `
     <h3>Les plus longs ralentissements</h3>
-    <div class="${allWorst ? 'pf-scroll' : ''}"><table class="rec-table pf-worst"><thead><tr><th>Moment</th><th class="num">Km</th><th class="num">Durée</th><th>Cause</th><th>Détail</th></tr></thead>
+    <div class="${allWorst ? 'perf-scroll' : ''}"><table class="rec-table perf-worst"><thead><tr><th>Moment</th><th class="num">Km</th><th class="num">Durée</th><th>Cause et détail</th></tr></thead>
     <tbody>${list.map((e) => `<tr>
       <td class="mono">${fmtTime(ride ? e.temps : e.t)}</td><td class="num">${fmtNum(e.m / 1000, 1)}</td><td class="num"><b>${fmtMs(e.ms)}</b></td>
-      <td>${esc(causeName(e.cause))}${!e.sur && e.cause !== 'inconnue' ? ' <span class="muted small">probable</span>' : ''}</td>
-      <td class="muted">${esc(e.pourquoi) || '—'}</td></tr>`).join('')}</tbody></table></div>
-    ${list.length < all.length ? `<button class="btn sm ghost" id="pfMore">Voir les ${all.length - list.length} autres</button>` : ''}`;
+      <td>${esc(causeName(e.cause))}${!e.sur && e.cause !== 'inconnue' ? ' <span class="muted">(probable)</span>' : ''}${e.pourquoi ? `<span class="muted small">${esc(e.pourquoi)}</span>` : ''}${stackHtml(e)}</td></tr>`).join('')}</tbody></table></div>
+    ${list.length < all.length ? `<button class="btn sm ghost" id="pfMore">Voir ${all.length - list.length > 1 ? `les ${all.length - list.length} autres` : 'l’autre'}</button>` : ''}`);
   const more = $('#pfMore', box);
   if (more) more.onclick = () => {
     allWorst = true;
@@ -365,15 +487,15 @@ function drawWorst(el) {
 // The names that must not be in the file, wherever they come from.
 async function secrets() {
   const S = state.settings, quiet = (p) => p.catch(() => []);
-  const [words, strava, ...lists] = await Promise.all([
-    quiet(api.perf.words()), quiet(api.strava.status()),
+  const [words, strava, tree, ...lists] = await Promise.all([
+    quiet(api.perf.words()), quiet(api.strava.status()), api.folders ? quiet(api.folders.get()) : null,
     ...['routes', 'rides', 'segments', 'workouts'].map((k) => quiet(api[k].list())),
   ]);
-  const a = strava.athlete || {};
+  const a = strava.athlete || {}, own = S.profile.name !== DEFAULT_SETTINGS.profile.name; // (« Cycliste » is nobody's name)
   return secretWords({
-    people: [S.profile.name, a.firstname, a.lastname, ...words],
+    people: [own ? S.profile.name : '', a.firstname, a.lastname, ...words],
     names: [
-      ...lists.flat().flatMap((x) => [x.name, x.routeName]),
+      ...lists.flat().flatMap((x) => [x.name, x.routeName, ...(x.sections || []).map((p) => p.name)]), ...((tree && tree.folders) || []).map((f) => f.name), a.id,
       ...Object.values(app.devices.slots).map((s) => s.name), ...Object.values(S.devices),
       ...(S.music.playlist || []).filter((t) => t.file).flatMap((t) => [t.name, t.title, t.file]),
     ],
@@ -384,7 +506,7 @@ async function collect() {
   if (!machine) machine = await api.perf.machine();
   if (!card) card = readCard();
   const list = range === 'toutes' ? metas : metas.filter((m) => m.id === picked);
-  return { list, opts: { machine, card, settings: state.settings, journal, words: await secrets(), version: machine.version } };
+  return { list, opts: { machine, card, settings: state.settings, journal, ecrans: (days = await screenDays()), words: await secrets(), version: machine.version } };
 }
 
 async function saveReport(button) {
@@ -395,6 +517,8 @@ async function saveReport(button) {
       const d = m.id === picked && doc ? doc : await api.perf.get(m.id).catch(() => null);
       if (d) docs.push(d);
     }
+    // (without it, the report only lacks these pieces of code)
+    opts.code = await api.perf.code(places(docs, journal, opts.version)).catch(() => null);
     const r = buildReport(docs, opts);
     const p = await api.files.save({ title: 'Enregistrer le rapport', defaultName: r.name, filters: [{ name: 'Rapport CycloSim 3D', extensions: ['json'] }] }, r.text);
     if (p) toast('Rapport enregistré : joignez ce fichier à votre message', 'ok', 6000);

@@ -23,6 +23,26 @@ const MOVE = '#include <begin_vertex>\n  transformed = (pieceM * vec4(transforme
 const moved = (src) =>
   HEAD + src.replace('#include <beginnormal_vertex>', PIECE + '  #include <beginnormal_vertex>\n  objectNormal = mat3(pieceM) * objectNormal;').replace('#include <begin_vertex>', MOVE);
 
+// Drawn apart from the landscape (see twospeed.js) it has a shadow map of its
+// own, sharper; its alpha then says where it is (1), not how much light it
+// gets from the sun.
+const OWN_V = 'uniform mat4 uOwnM;\nvarying vec3 vOwn;\n';
+const OWN_AT = '#include <project_vertex>\n  { vec4 o = uOwnM * modelMatrix * vec4(transformed + objectNormal * 0.012, 1.0); vOwn = o.xyz / o.w; }';
+const OWN_F = `uniform highp sampler2DShadow uOwnMap;
+uniform float uOwn;
+varying vec3 vOwn;
+float ownShade() {
+  if (uOwn < 0.5) return 1.0;
+  float s = 0.0;
+  for (int i = 0; i < 4; i++) s += textureLod(uOwnMap, vec3(vOwn.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.0032, vOwn.z + 0.001), 0.0);
+  return s * 0.25;
+}
+`;
+const lit = (src) =>
+  OWN_F + src
+    .replace('#include <lights_fragment_begin>', '  float ownK = ownShade();\n' + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ownK;'))
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  if (uOwn > 0.5) gl_FragColor.a = 1.0;');
+
 // The shadow: nothing but the shape.
 function shadeMaterial(bones) {
   const m = new THREE.MeshDepthMaterial();
@@ -36,31 +56,31 @@ function shadeMaterial(bones) {
 }
 
 // Colour, roughness, metal and varnish of each surface: see the table.
-function tableMaterial(map, coat, bones, table) {
+function tableMaterial(map, coat, bones, table, own) {
   const o = { name: 'fused', map, roughness: 1, metalness: 1 };
   const m = coat ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: 0.1 }) : new THREE.MeshStandardMaterial(o);
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uBones = bones;
-    sh.uniforms.uSurfaces = table;
-    sh.vertexShader = `uniform vec4 uSurfaces[${SURFACES * 2}];\nvarying vec3 vTint;\nvarying vec3 vSurface;\n` + moved(sh.vertexShader).replace('#include <begin_vertex>', '{ int k = int(aPart.y + 0.5) * 2; vTint = uSurfaces[k].rgb; vSurface = vec3(uSurfaces[k].a, uSurfaces[k + 1].xy); }\n  #include <begin_vertex>');
-    sh.fragmentShader = 'varying vec3 vTint;\nvarying vec3 vSurface;\n' + sh.fragmentShader
+    Object.assign(sh.uniforms, own, { uBones: bones, uSurfaces: table });
+    sh.vertexShader = OWN_V + `uniform vec4 uSurfaces[${SURFACES * 2}];\nvarying vec3 vTint;\nvarying vec3 vSurface;\n` + moved(sh.vertexShader).replace('#include <begin_vertex>', '{ int k = int(aPart.y + 0.5) * 2; vTint = uSurfaces[k].rgb; vSurface = vec3(uSurfaces[k].a, uSurfaces[k + 1].xy); }\n  #include <begin_vertex>').replace('#include <project_vertex>', OWN_AT);
+    sh.fragmentShader = 'varying vec3 vTint;\nvarying vec3 vSurface;\n' + lit(sh.fragmentShader)
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vTint;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor *= vSurface.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= vSurface.y;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= vSurface.z;\n#endif');
   };
-  m.customProgramCacheKey = () => 'fused-table';
+  m.customProgramCacheKey = () => 'fused-table2';
   return m;
 }
 
 // A material of its own (with other pictures than its colour).
-function ownMaterial(src, bones) {
+function ownMaterial(src, bones, own) {
   const m = src.clone();
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uBones = bones;
-    sh.vertexShader = moved(sh.vertexShader);
+    Object.assign(sh.uniforms, own, { uBones: bones });
+    sh.vertexShader = OWN_V + moved(sh.vertexShader).replace('#include <project_vertex>', OWN_AT);
+    sh.fragmentShader = lit(sh.fragmentShader);
   };
-  m.customProgramCacheKey = () => 'fused-own';
+  m.customProgramCacheKey = () => 'fused-own2';
   return m;
 }
 
@@ -128,6 +148,7 @@ export class Fused {
     this.materials = [];
     rig.updateMatrixWorld(true);
     const bones = (this.bones = { value: new Float32Array(BONES * 16) });
+    const own = (this.own = { uOwn: { value: 0 }, uOwnMap: { value: null }, uOwnM: { value: new THREE.Matrix4() } });
     const table = { value: new Float32Array(SURFACES * 8) };
     const lines = new Map(); // a material -> its line in the table
     const kinds = new Map(); // what is drawn together: 'table', or a material
@@ -171,11 +192,12 @@ export class Fused {
       if (key === 'table') {
         const s = sheet(pictures);
         this.sheet = s.map;
-        put(list, tableMaterial(s.map, coat && [...lines.keys()].some((m) => m.clearcoat), bones, table), s.place, true).receiveShadow = true;
-      } else put(list, ownMaterial(key, bones), (t, u, v) => [u, v], true).receiveShadow = true;
+        put(list, tableMaterial(s.map, coat && [...lines.keys()].some((m) => m.clearcoat), bones, table, own), s.place, true).receiveShadow = true;
+      } else put(list, ownMaterial(key, bones, own), (t, u, v) => [u, v], true).receiveShadow = true;
     }
+    this.shade = null;
     if (shadows) {
-      const mesh = put([...kinds.values()].flat().filter((p) => p.cast), shadeMaterial(bones), null, false);
+      const mesh = (this.shade = put([...kinds.values()].flat().filter((p) => p.cast), shadeMaterial(bones), null, false));
       mesh.customDepthMaterial = mesh.material;
       mesh.castShadow = true;
       mesh.layers.set(LAYER_SHADE);
@@ -183,6 +205,13 @@ export class Fused {
     // (the pieces keep their places, their shapes are in the new meshes)
     rig.traverse((o) => o.isMesh && o.geometry.dispose());
     this.update();
+  }
+
+  // Drawn apart (map, matrix: its own shadow map), or with the landscape (null).
+  apart(o) {
+    this.own.uOwn.value = o ? 1 : 0;
+    this.own.uOwnMap.value = o && o.map;
+    if (o) this.own.uOwnM.value = o.matrix;
   }
 
   // The pieces have moved.

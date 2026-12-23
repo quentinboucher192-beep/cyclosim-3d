@@ -84,12 +84,14 @@ export function cloudShadowAt(x, z, time) {
 }
 
 export class Sky {
-  constructor(scene) {
+  // behind: drawn after everything else, where there is nothing (with a depth
+  // that goes down to 0 far away)
+  constructor(scene, behind = false) {
     this.scene = scene;
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
+      depthTest: behind,
       fog: false,
       uniforms: { uTime: { value: 0 } },
       // (always around the camera that looks at it: the eye, or a mirror of water)
@@ -131,7 +133,7 @@ export class Sky {
         }`,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), mat);
-    this.dome.renderOrder = -1000;
+    this.dome.renderOrder = behind ? 1000 : -1000;
     this.dome.frustumCulled = false;
     scene.add(this.dome);
     this.uniforms = mat.uniforms;

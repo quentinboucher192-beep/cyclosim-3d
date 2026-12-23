@@ -10,7 +10,8 @@ import { CardTimer, spyGL, cardString } from './gpu.js';
 import { watchWorld } from './worldparts.js';
 import { GenSong } from '../audio/gen.js';
 import { Recorder } from './recorder.js';
-import { longPictures, watching, noteError, flush } from './watch.js';
+import { longPictures, watching, watchMemory, noteError, flush } from './watch.js';
+import { stacks } from './stacks.js';
 
 const FIRST_SAVE = 15000, SAVE = 60000, PULSE = 5000; // ms
 let current = null;
@@ -19,21 +20,25 @@ let current = null;
 export function startPerf(kind, world, info = {}) {
   stopPerf();
   if (!watching()) return;
+  const c = new Session(world);
   try {
-    current = new Session(kind, world, info);
+    c.start(kind, info);
+    current = c;
   } catch (e) {
-    perf.stop();
+    // (the ride goes on without the measures: nothing of them stays in its way)
+    c.release();
     console.warn('perf', e);
+    noteError('mesure', (e && e.message) || e, (e && e.stack) || '');
   }
 }
 
-// (before the 3D world is taken apart)
-export function stopPerf() {
+// (before the 3D world is taken apart; closing: the page is going away)
+export function stopPerf(closing = false) {
   const c = current;
   current = null;
   if (!c) return;
   try {
-    c.stop();
+    c.stop(closing);
   } catch (e) {
     console.warn('perf', e);
   }
@@ -42,34 +47,46 @@ export function stopPerf() {
 const MB = 1048576;
 
 class Session {
-  constructor(kind, world, info) {
+  constructor(world) {
     this.id = 'p' + Date.now().toString(36);
     this.world = world;
     this.undo = [];
     this.pulses = [];
-    this.meter = 0; // time spent here (ms)
-    const gl = world.renderer.getContext(), mem = performance.memory;
-    const rec = (this.rec = new Recorder({ heap: mem ? () => performance.memory.usedJSHeapSize / MB : null }));
+    this.image = null;
+    this.timer = 0;
+    this.weighedAt = -Infinity;
+  }
+
+  start(kind, info) {
+    const { world } = this, gl = world.renderer.getContext();
+    const rec = (this.rec = new Recorder());
+    stacks.figures(true).then((f) => (this.before = f)); // (the functions of the loading)
     rec.info = world.renderer.info;
     rec.timer = new CardTimer(gl);
     const auto = rec.info.autoReset;
     this.undo.push(() => (rec.info.autoReset = auto));
-    this.undo.push(() => rec.timer.dispose());
+    this.undo.push(() => rec.timer && rec.timer.dispose());
     this.undo.push(spyGL(gl));
-    const parts = watchWorld(world);
-    this.undo.push(parts.undo);
+    let parts = watchWorld(world);
+    this.undo.push(() => parts.undo());
     // the timers of the ride, measured from here too
-    for (const [o, method, part, tally] of [
-      [info.session, '_tick', 'physique'],
-      [app.devices, '_controlTick', 'bluetooth'],
-      [app.devices, '_emit', 'bluetooth', 'messages'],
-      [GenSong.prototype, '_step', 'son'],
+    for (const [o, name, method, part, tally] of [
+      [info.session, 'session', '_tick', 'physique'],
+      [app.devices, 'devices', '_controlTick', 'bluetooth'],
+      [app.devices, 'devices', '_emit', 'bluetooth', 'messages'],
+      [GenSong.prototype, 'GenSong', '_step', 'son'],
     ]) {
-      const back = o ? perf.wrap(o, method, part, tally) : null;
+      const back = o ? perf.wrap(o, method, part, tally, `${name}.${method}`) : null;
       if (back) this.undo.push(back);
       else if (o) parts.missing.push(method);
     }
     rec.signs.long = longPictures;
+    rec.signs.stacks = (start, end, ev) => stacks.want(start, end, ev);
+    this.undo.push(watchMemory((t) => {
+      rec.signs.memory.push(t);
+      if (rec.signs.memory.length > 20) rec.signs.memory.shift();
+      this.weigh(500);
+    }));
     rec.hidden = rec.away = document.hidden;
     const on = (target, type, fn) => {
       target.addEventListener(type, fn);
@@ -82,7 +99,7 @@ class Session {
       if (w.length > 40) w.shift();
     };
     // (the application is closed in the middle: this is an end too)
-    on(window, 'pagehide', () => stopPerf());
+    on(window, 'pagehide', () => stopPerf(true));
     on(window, 'resize', moved('taille'));
     on(window, 'blur', moved('quittee'));
     on(window, 'focus', moved('revenue'));
@@ -94,7 +111,24 @@ class Session {
     };
     on(document, 'visibilitychange', () => shown(!document.hidden));
     this.undo.push(api.perf.onShown(shown));
-    on(world.canvas || gl.canvas, 'webglcontextlost', () => perf.on && noteError('3d', 'Contexte WebGL perdu : la carte graphique a arrêté la 3D'));
+    // (a driver that hangs is started again by the system: the 3D then makes
+    // all its objects again, with new counters)
+    const canvas = world.canvas || gl.canvas;
+    on(canvas, 'webglcontextlost', () => {
+      if (!perf.on) return;
+      perf.count('carteArretee', 1);
+      rec.lost(performance.now(), rec.info, null);
+      noteError('3d', 'Contexte WebGL perdu : la carte graphique a arrêté la 3D');
+    });
+    on(canvas, 'webglcontextrestored', () => {
+      try {
+        parts.undo();
+        parts = watchWorld(world);
+        rec.lost(performance.now(), world.renderer.info, new CardTimer(gl));
+      } catch (e) {
+        perf._fail(e);
+      }
+    });
     const S = state.settings, d = app.devices, geo = world.field && world.field.geo;
     this.meta = {
       id: this.id,
@@ -124,7 +158,6 @@ class Session {
       },
     };
     const now = performance.now();
-    this.image = imageSize(world, gl);
     this.pulseAt = now;
     this.savedAt = now - SAVE + FIRST_SAVE;
     perf.start(rec);
@@ -138,7 +171,6 @@ class Session {
     const now = performance.now();
     try {
       const rec = this.rec, first = rec.pending[0];
-      this.image = imageSize(this.world, this.world.renderer.getContext());
       rec.settle(now);
       if (now - this.pulseAt > PULSE || (first && this.pulseAt < first.end)) this.pulse(now);
       if (now - this.savedAt > SAVE) {
@@ -152,40 +184,54 @@ class Session {
     this.rec.toolMs += performance.now() - now;
   }
 
+  // The memory in use. Asked at a quiet moment, and not often: the answer can
+  // take several milliseconds on a busy computer.
+  weigh(timeout) {
+    if (performance.memory) requestIdleCallback(() => this.rec.memory(performance.memory.usedJSHeapSize / MB), { timeout });
+  }
+
   // The state of the computer, asked to the main process.
   async pulse(now) {
     this.pulseAt = now;
+    if (now - this.weighedAt > PULSE - 500) {
+      this.weighedAt = now;
+      this.weigh(2000);
+    }
     try {
       const r = await api.perf.pulse();
       if (!r || !this.world) return;
-      const g = this.rec.signs, i = this.world.renderer.info, t = performance.now();
-      for (const b of r.blocages || []) g.main.push({ at: b.at - performance.timeOrigin, ms: b.ms, canal: b.canal });
+      const g = this.rec.signs, i = this.world.renderer.info, t = performance.now(), zero = Date.now() - t;
+      for (const b of r.blocages || []) g.main.push({ at: b.at - zero, ms: b.ms, canal: b.canal });
       if (g.main.length > 60) g.main.splice(0, g.main.length - 60);
-      g.load.push({ t, load: r.charge, others: r.autres });
-      if (g.load.length > 20) g.load.shift();
+      for (const v of r.veilles || []) g.window.push({ t: v.at - zero, ms: v.ms, what: 'veille' });
+      this.rec.load(r.charge, r.autres);
       this.pulses.push([ // (the columns are RELEVES, in recorder.js)
         Math.round((t - this.rec.t0) / 1000), r.charge, r.libre_mo,
         r.proc.principal.cpu, r.proc.page.cpu, r.proc.graphique.cpu, r.proc.principal.mo, r.proc.page.mo, r.proc.graphique.mo,
         r.retard_ms, r.batterie ? 1 : 0, r.limite, (i.programs || []).length, i.memory.textures, i.memory.geometries, r.autres,
-        Math.round(100 * (this.world.pace ? this.world.pace.scale : 1)),
+        Math.round(100 * (this.world.pace ? this.world.pace.scale : 1)), ...drawnAs(this.world),
       ]);
     } catch (e) {
       console.warn('perf', e);
     }
   }
 
-  write(end = false) {
+  async write(end = false, closing = false) {
     if (this.done) return null;
     this.done = end;
+    if (this.world) this.image = imageSize(this.world);
+    // (and those of the slowdowns; a page that is closing waits for nothing)
+    const fonctions = closing ? stacks.known() : await stacks.figures(end);
     const pack = this.rec.take(end);
+    if (fonctions) pack.bilan.fonctions = { ...fonctions, chargement: this.before };
     pack.releves = this.pulses;
-    pack.image = this.image; // (its size is only known once it is on the screen)
+    pack.image = this.image;
     this.pulses = [];
     return this.begun.then(() => (end ? api.perf.finish(this.id, pack) : api.perf.append(this.id, pack))).catch((e) => console.warn('perf', e));
   }
 
-  stop() {
-    const rec = this.rec, short = rec.sum.actif < 5;
+  // Everything that was measured is put back as it was.
+  release() {
     clearInterval(this.timer);
     perf.stop();
     // (each one on its own: the 3D may already be gone)
@@ -197,22 +243,39 @@ class Session {
       }
     }
     this.world = null;
+  }
+
+  stop(closing) {
+    const rec = this.rec, short = rec.sum.actif < 5;
+    this.undo.push(() => (this.image = imageSize(this.world)));
+    this.release();
+    // (what comes now, the saving and the summary, is no longer the ride)
+    if (this.meta.genre === 'sortie') perf.screen('bilan');
     rec.settle(0, true);
     // opened by mistake, or a replay that was never played: nothing to keep
     if (short) {
       this.done = true;
       this.begun.then(() => api.perf.remove(this.id)).catch(() => {});
-    } else this.write(true);
+    } else this.write(true, closing);
     flush();
   }
 }
 
-function imageSize(world, gl) {
+// Only asked when the figures are written: the size of the window makes the
+// browser lay the page out at once.
+function imageSize(world) {
+  const gl = world.renderer.getContext();
   return {
     pixels: [gl.drawingBufferWidth, gl.drawingBufferHeight],
     fenetre: [window.innerWidth, window.innerHeight],
     echelle: Math.round((window.devicePixelRatio || 1) * 100) / 100,
     plein_ecran: window.innerWidth >= screen.width && window.innerHeight >= screen.height,
     taille: world.pace ? Math.round(world.pace.scale * 100) / 100 : 1, // (of what is drawn, against the screen)
+    images_par_decor: drawnAs(world)[0],
+    allegement: drawnAs(world)[1],
   };
 }
+
+// Pictures of the screen for one drawing of the landscape, and how much lighter
+// it was made (0 to 2) to follow the card.
+const drawnAs = (world) => [world.two && world.two.on ? world.two.turns : 1, world.light || 0];

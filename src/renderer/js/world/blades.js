@@ -8,11 +8,16 @@
 // small picture (its colour, how much grass grows and how tall, and in its
 // depth how high it lies); the blades, the same few patches of them drawn
 // again and again around the camera, read that picture at their root.
+//
+// Blade by blade close to the camera; further on whole tufts, each a small
+// painted picture (grass.js): they hide the ground behind one another, as
+// grass does when it is seen from the road.
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
 import { SUN_DIR } from './light.js';
 import { CAPTURE } from './ground.js';
+import { tuftAtlas, TUFTS, TUFT_GAIN } from './grass.js';
 
 export const LAYER_GROUND = 3; // what lies on the ground: the terrain, the road, the pavements
 
@@ -75,27 +80,37 @@ class GroundMap {
 }
 
 // ------------------------------------------------------------ the blades ---
-// Rings around the camera: up to `far` metres, patches of `size` m with so
-// many blades a square metre, `rows` pieces each, so wide (m).
+// Rings around the camera: up to `far` metres (from the one before, or `from`),
+// patches of `size` m with so many blades a square metre, `rows` pieces each,
+// so wide (m); or so many `tufts`, so many times as large as they are painted.
 const RINGS = {
   high: [
     { far: 8, size: 2, per: 520, rows: 3, wide: 0.0023 },
     { far: 22, size: 5, per: 150, rows: 2, wide: 0.0044 },
-    { far: 60, size: 10, per: 32, rows: 1, wide: 0.0135 },
-    { far: 175, size: 25, per: 5.2, rows: 1, wide: 0.043 },
+    { from: 3, far: 15, size: 4, tufts: 10, wide: 0.9 },
+    { far: 36, size: 8, tufts: 9, wide: 1.15 },
+    { far: 85, size: 18, tufts: 2.1, wide: 1.8 },
+    { far: 200, size: 36, tufts: 0.34, wide: 3.2 },
   ],
   medium: [
     { far: 6, size: 2, per: 300, rows: 3, wide: 0.003 },
-    { far: 17, size: 5, per: 80, rows: 2, wide: 0.006 },
-    { far: 46, size: 10, per: 18, rows: 1, wide: 0.018 },
-    { far: 130, size: 25, per: 2.8, rows: 1, wide: 0.058 },
+    { far: 17, size: 5, per: 70, rows: 2, wide: 0.006 },
+    { from: 2.5, far: 13, size: 4, tufts: 14, wide: 0.9 },
+    { far: 32, size: 8, tufts: 9, wide: 1.15 },
+    { far: 75, size: 16, tufts: 2.1, wide: 1.8 },
+    { far: 165, size: 34, tufts: 0.34, wide: 3.2 },
   ],
   low: [
-    { far: 5, size: 2, per: 130, rows: 2, wide: 0.0046 },
-    { far: 16, size: 5, per: 32, rows: 1, wide: 0.0095 },
-    { far: 60, size: 10, per: 5, rows: 1, wide: 0.032 },
+    { far: 4.5, size: 1.5, per: 110, rows: 2, wide: 0.0046 },
+    { from: 0, far: 9, size: 3, tufts: 24, wide: 0.9 },
+    { far: 24, size: 6, tufts: 10, wide: 1.2 },
+    { far: 64, size: 14, tufts: 2.2, wide: 1.8 },
+    { far: 150, size: 30, tufts: 0.34, wide: 3.2 },
   ],
 };
+// (their soft edges are left to the samples of a pixel; the alpha of the
+// picture says something else, see pipeline.js: it is not written)
+const KEEP_ALPHA = { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 
 function patchGeometry(ring, seed) {
   const { size, per, rows } = ring, n = Math.round(per * size * size), rnd = mulberry32(seed);
@@ -124,10 +139,48 @@ function patchGeometry(ring, seed) {
       else idx.push(s, s + 1, s + 2);
     }
   }
+  return patches(pos, root, more, idx);
+}
+
+// Tufts: one upright picture each, by families of the same kind.
+function tuftGeometry({ size, tufts }, seed) {
+  const n = Math.round(tufts * size * size), rnd = mulberry32(seed), pos = new Float32Array(n * 12), root = new Float32Array(n * 16), more = new Float32Array(n * 16), idx = [];
+  let cx = 0, cz = 0, kin = 0, left = 0;
+  for (let k = 0; k < n; k++) {
+    if (left-- <= 0) {
+      cx = rnd();
+      cz = rnd();
+      kin = rnd();
+      left = 1 + Math.floor(rnd() * 5);
+    }
+    const a = rnd() * 6.2832, r = (0.9 * Math.sqrt(rnd() / tufts)) / size;
+    const at = [(cx + Math.cos(a) * r + 1) % 1, (cz + Math.sin(a) * r + 1) % 1, rnd() * 6.2832, (k + rnd()) / n], m = [rnd(), rnd(), rnd(), kin];
+    for (let v = 0; v < 4; v++) {
+      pos.set([v & 1 ? 1 : -1, v >> 1, 0], (k * 4 + v) * 3);
+      root.set(at, (k * 4 + v) * 4);
+      more.set(m, (k * 4 + v) * 4);
+    }
+    idx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4 + 2, k * 4 + 1, k * 4 + 3);
+  }
+  // (which ones stay where few grow: never those of one family together)
+  for (let k = n - 1; k > 0; k--) {
+    const j = Math.floor(rnd() * (k + 1)), t = root[k * 16 + 3], u = root[j * 16 + 3];
+    for (let v = 0; v < 4; v++) {
+      root[(k * 4 + v) * 4 + 3] = u;
+      root[(j * 4 + v) * 4 + 3] = t;
+    }
+  }
+  return patches(pos, root, more, idx);
+}
+
+function patches(pos, root, more, idx) {
   const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('aRoot', new THREE.BufferAttribute(root, 4));
-  g.setAttribute('aMore', new THREE.BufferAttribute(more, 4));
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  // (three.js lights a geometry without normals by the flat side of each
+  // triangle: black blades. The shader has the real ones, of the ground)
+  g.setAttribute('normal', g.attributes.position);
+  g.setAttribute('aRoot', new THREE.BufferAttribute(new Float32Array(root), 4));
+  g.setAttribute('aMore', new THREE.BufferAttribute(new Float32Array(more), 4));
   g.setIndex(idx);
   const at = new THREE.InstancedBufferAttribute(new Float32Array(512 * 3), 3);
   at.setUsage(THREE.DynamicDrawUsage);
@@ -152,16 +205,7 @@ function leafGeometry({ size, per }, seed) {
     }
     idx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
   }
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aRoot', new THREE.Float32BufferAttribute(root, 4));
-  g.setAttribute('aMore', new THREE.Float32BufferAttribute(more, 4));
-  g.setIndex(idx);
-  const at = new THREE.InstancedBufferAttribute(new Float32Array(512 * 3), 3);
-  at.setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('aPatch', at);
-  g.instanceCount = 0;
-  return g;
+  return patches(pos, root, more, idx);
 }
 
 const VERT = `
@@ -179,6 +223,7 @@ uniform float uWindTime;
 uniform float uSoft; // how soft the colour of the ground is read
 varying vec3 vBlade;
 varying float vThrough;
+varying vec2 vTuft;
 ${windGLSL}
 float gmY(ivec2 p) { return uGmY.x + uGmY.y * texelFetch(uGmZ, p, 0).r; }
 `;
@@ -250,6 +295,88 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
   vThrough = bt * (0.35 + 0.65 * aMore.x);
 `;
 
+// A tuft: its root and what grows there choose which one, how large it is.
+const V2 = (l, k) => l.map((t) => t[k].toFixed(3)).join(', ');
+const TUFT = `${ROOT}
+  const float TW[8] = float[8](${V2(TUFTS, 'w')});
+  const float TH[8] = float[8](${V2(TUFTS, 'h')});
+  // (their own hue, beside the one of the ground)
+  const vec3 TC[8] = vec3[8](vec3(0.8, 1.12, 0.3), vec3(0.78, 1.12, 0.28), vec3(0.92, 1.07, 0.36), vec3(1.16, 1.02, 0.4), vec3(0.68, 1.16, 0.26), vec3(0.66, 1.17, 0.3), vec3(0.74, 1.13, 0.3), vec3(1.5, 0.92, 0.42));
+  float d = distance(cameraPosition.xz - uOrigin, root) + (aMore.x - 0.5) * 0.3 * uRing.x, high = 0.0, broad = 0.0, deep = 1.0, leaves0 = 0.0;
+  int kind = 0;
+  if (d >= uRing.x && d < uRing.y && gu.x > 0.01 && gu.y > 0.01 && gu.x < 0.99 && gu.y < 0.99) {
+    ivec2 gp = ivec2(gu * uGmBox.w);
+    float pack = texelFetch(uGmMap, gp, 0).a, leaves = 0.0;
+    if (pack < 0.0) {
+      leaves0 = leaves = floor(-pack) / 31.0;
+      blades = fract(-pack) / 0.98;
+      tall = 0.35;
+    } else {
+      blades = floor(pack) / 31.0;
+      tall = fract(pack) / 0.98;
+    }
+    float there = max(blades, leaves * mix(0.6, 0.95, smoothstep(12.0, 30.0, d))) * (1.0 - 0.6 * smoothstep(uRing.z * 0.45, uRing.z, d));
+    if (aRoot.w < there) {
+      soil = textureLod(uGmMap, gu, uSoft).rgb;
+      float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w), f = aMore.w;
+      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, step(0.7, objectNormal.y)));
+      P0.y = y - 0.015;
+      // (plants of a kind grow together)
+      vec2 wr = root + uOrigin;
+      float grove = sin(wr.x * 0.31 + 2.1 * sin(wr.y * 0.17)) * sin(wr.y * 0.27 + 1.7 * sin(wr.x * 0.13));
+      f = clamp(f + 0.22 * grove, 0.0, 0.999);
+      if (leaves > blades) kind = grove > 0.22 ? (f < 0.72 ? 6 : 5) : f < 0.56 ? 7 : f < 0.62 ? 6 : 5;
+      else if (tall < 0.32) kind = f < 0.62 ? 0 : f < 0.8 ? 5 : f < 0.93 ? 1 : 4;
+      else if (tall < 0.62) kind = f < 0.24 ? 0 : f < 0.66 ? 1 : f < 0.78 ? 3 : f < 0.9 ? 4 : 5;
+      else kind = f < 0.46 ? 1 : f < 0.78 ? 2 : f < 0.92 ? 3 : 4;
+      if (kind == 0 && soil.r > soil.g && aMore.z < 0.62) kind = 3;
+      if (kind == 2 && uRing.y > 30.0) kind = 1; // (ears: too thin out there)
+      float size = (0.72 + 0.62 * aMore.x) * mix(uRing.x > 20.0 ? 0.84 : 0.66, 1.18, tall) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * (1.0 - smoothstep(uRing.z * 0.8, uRing.z, d));
+      high = TH[kind] * size * sqrt(uBlade.y);
+      // (short ones are narrow too: never flat strips)
+      broad = 0.5 * TW[kind] * (0.8 + 0.4 * aMore.y) * uBlade.y * min(1.0, 0.2 + 0.75 * size) * (TH[kind] < 0.2 ? 0.68 : 1.0) * smoothstep(0.0, 0.2, size);
+      // (it leans over the asphalt, it does not stand on it: back from where
+      // nothing grows, by most of its own width)
+      if (uRing.x < 30.0) {
+        float back = 0.8 * broad;
+        int r = int(back * uGmBox.z * uGmBox.w + 0.5);
+        vec4 bare = step(abs(vec4(texelFetch(uGmMap, gp + ivec2(r, 0), 0).a, texelFetch(uGmMap, gp - ivec2(r, 0), 0).a, texelFetch(uGmMap, gp + ivec2(0, r), 0).a, texelFetch(uGmMap, gp - ivec2(0, r), 0).a)), vec4(0.999));
+        vec2 push = vec2(bare.y - bare.x, bare.z - bare.w);
+        push *= back / max(1.0, length(push));
+        P0 += vec3(push.x, -dot(objectNormal.xz, push) / objectNormal.y, push.y);
+        // (its colour: the ground's there, not the grey of the asphalt)
+        if (bare.x + bare.y + bare.z + bare.w > 0.0) soil = textureLod(uGmMap, gu + vec2(push.x, -push.y) * (1.6 * uGmBox.z), uSoft).rgb;
+      }
+      // (in the woods and on bare soil: dark leaves)
+      deep = leaves > blades ? (kind == 6 ? 0.95 : 0.74) : mix(0.72, 1.0, smoothstep(0.15, 0.6, there));
+    }
+  }
+  // --- how it stands: upright, half turned to the eye, bent by the wind
+  vec2 w0 = root + uOrigin;
+  float gust = windGust(w0), bt = position.y;
+  vec2 sway = windSway(w0 + aMore.xy * 3.0, gust, 2.3) * 0.3, tip = (vec2(cos(lean), sin(lean)) * 0.16 + WIND_DIR * sway.x + vec2(-WIND_DIR.y, WIND_DIR.x) * sway.y) * high;
+  vec3 right = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]), flat3 = vec3(cos(lean), 0.0, sin(lean));
+  flat3 = normalize(flat3 + right * (dot(flat3, right) < 0.0 ? -0.75 : 0.75));
+  // (its foot follows the slope)
+  vec3 bp = P0 + flat3 * (position.x * broad);
+  bp.y += -dot(objectNormal.xz, flat3.xz) / max(objectNormal.y, 0.5) * position.x * broad + high * bt;
+  bp.xz += tip * bt;
+  vTuft = (vec2(float(kind & 1), float(kind >> 1)) + vec2(0.5 + position.x * (aMore.z > 0.5 ? 0.49 : -0.49), 0.996 - 0.99 * bt)) / vec2(2.0, 4.0);
+  // --- its colour: the ground's, and its own green
+  // (green leaves are dark: on pale, dry ground they are darker than it is; far
+  // away only their light and shade are seen, no more their own hue)
+  float sl = dot(soil, vec3(0.2126, 0.7152, 0.0722)), out1 = smoothstep(14.0, 60.0, d);
+  float pale = smoothstep(0.72, 0.98, soil.r / max(soil.g, 1e-3)), straw = step(aMore.z, 0.62) * smoothstep(0.85, 1.05, soil.r / max(soil.g, 1e-3)) * step(leaves0, 0.0);
+  float sg = sl * (1.0 - 0.42 * smoothstep(0.07, 0.26, sl) * pale);
+  vec3 leaf = mix(soil * (sg / max(sl, 1e-3)), TC[kind] * sg, kind == 7 ? 0.35 : kind == 6 ? 0.88 : 0.42 + 0.2 * blades);
+  leaf *= mix(vec3(0.76, 0.86, 0.78), vec3(1.14, 1.03, 0.94), aMore.y) * (0.88 + 0.3 * aMore.z);
+  // (in a dry field most of them are dry too)
+  leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
+  vBlade = mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
+  vThrough = bt;
+`;
+
 const LEAF = `${ROOT}
   float d = distance(cameraPosition.xz - uOrigin, root), lies = 0.0;
   if (d < uRing.y && gu.x > 0.02 && gu.y > 0.02 && gu.x < 0.98 && gu.y < 0.98) {
@@ -296,22 +423,31 @@ export class Meadow {
       return h;
     };
     this.rings = RINGS[quality] || RINGS.medium;
+    this.smooth = quality !== 'low';
     const last = this.rings[this.rings.length - 1].far;
-    // (the far one: a pixel is as wide as the clumps out there)
-    this.maps = [new GroundMap(quality === 'low' ? 44 : 60, 512, 5), new GroundMap(last * 2 + 30, quality === 'high' ? 1024 : 512, 12)];
+    // (what lies ahead: their middle is in front of the camera, as wide as its
+    // view. The far one: a pixel is as wide as the clumps out there)
+    const wide = (far, step) => 2 * (0.8 * far + step), near = Math.max(...this.rings.map((r) => (r.far > 24 ? 0 : r.far)));
+    this.maps = [new GroundMap(wide(near, 5), 512, 5), new GroundMap(wide(last, 12), quality === 'high' ? 1024 : 512, 12)];
+    this.maps[0].ahead = 0.42 * near;
+    this.maps[1].ahead = 0.42 * last;
     this.group = new THREE.Group();
     this.version = 0;
     this._f = new THREE.Frustum();
     this._m = new THREE.Matrix4();
     this._s = new THREE.Sphere();
+    this._near = new Float32Array(512);
     this.list = this.rings.map((r, k) => {
       const map = this.maps[r.far > 24 ? 1 : 0];
-      const mesh = new THREE.Mesh(patchGeometry(r, 5 + k), this._material(r, k ? this.rings[k - 1].far : 0, last, map));
+      // (the first tufts stand among the blades)
+      const from = r.from ?? (k ? this.rings[k - 1].far : 0);
+      const mesh = new THREE.Mesh(r.tufts ? tuftGeometry(r, 5 + k) : patchGeometry(r, 5 + k), r.tufts ? this._material(r, from, last, map, TUFT, 'tufts1') : this._material(r, from, last, map));
       mesh.frustumCulled = false;
       mesh.receiveShadow = shadows;
       mesh.matrixAutoUpdate = false;
+      mesh.renderOrder = 1; // (before the ground: what they hide is not drawn)
       this.group.add(mesh);
-      return { ...r, from: k ? this.rings[k - 1].far : 0, mesh, map };
+      return { ...r, from, mesh, map };
     });
     const L = quality in LEAVES ? LEAVES[quality] : LEAVES.medium;
     if (L) {
@@ -326,25 +462,29 @@ export class Meadow {
   }
 
   _material(ring, from, last, map, body = NORMAL, key = 'blades3') {
-    const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    const tuft = body === TUFT, smooth = tuft && this.smooth, m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...(smooth && KEEP_ALPHA) });
     const u = (m.userData.uniforms = {
       uGmMap: map.uniforms.map, uGmZ: map.uniforms.z, uGmBox: { value: new THREE.Vector4() }, uGmY: { value: new THREE.Vector2() },
       uRing: { value: new THREE.Vector3(from, ring.far, last) }, uBlade: { value: new THREE.Vector2(ring.size, ring.wide) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? 2 : 0.6 }, uWindTime: WEATHER.uWindTime,
     });
+    if (tuft) u.uTufts = { value: tuftAtlas() };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = VERT + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
-      sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + sh.fragmentShader
-        .replace('#include <color_fragment>', 'diffuseColor.rgb = vBlade;')
+      sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec2 vTuft;\nuniform sampler2D uTufts;\n' : '') + sh.fragmentShader
+        .replace('#include <color_fragment>', tuft ? `vec4 tuft = texture2D(uTufts, vTuft);
+  ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= 0.0) discard;' : 'if (tuft.a < 0.5) discard;'}
+  // (its foot melts into the shade of the ground)
+  diffuseColor.rgb = vBlade * mix(vec3(0.5), tuft.rgb * ${TUFT_GAIN.toFixed(1)}, smoothstep(0.0, 0.4, vThrough));` : 'diffuseColor.rgb = vBlade;')
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
         // (against the sun, light shines through them)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   float gl = pow(clamp(dot(-geometryViewDir, normalize((viewMatrix * vec4(${SUN_DIR.x.toFixed(4)}, ${(SUN_DIR.y * 0.6).toFixed(4)}, ${SUN_DIR.z.toFixed(4)}, 0.0)).xyz)), 0.0, 1.0), 4.0);
   reflectedLight.directDiffuse *= 1.0 + 1.3 * gl * vThrough * vec3(1.0, 1.1, 0.5);`)
         // (they shade one another: see pipeline.js)
-        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.95;');
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;'));
     };
-    m.customProgramCacheKey = () => key;
+    m.customProgramCacheKey = () => key + (smooth ? 's' : '');
     return withCloudShadow(m, 'blade');
   }
 
@@ -365,17 +505,16 @@ export class Meadow {
     const ground = this.heightAt(x, z), up = e[13] - ground;
     this.group.visible = up < 60;
     if (up >= 60) return;
-    // (looking ahead: most of the picture is there)
     let drawn = 0;
     for (const m of this.maps) {
-      const k = Math.max(0, m.size / 2 - (m === this.maps[0] ? 24 : m.size / 2 - 10) - m.step), cx = x + (fx / fl) * k * 0.7, cz = z + (fz / fl) * k * 0.7;
+      const cx = x + (fx / fl) * m.ahead, cz = z + (fz / fl) * m.ahead;
       if (!m.stale(cx, cz, this.version) || (drawn && m.at)) continue;
       m.draw(renderer, this.scene, cx, this.heightAt(cx, cz), cz, this.version);
       drawn++;
     }
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._f.setFromProjectionMatrix(this._m, camera.coordinateSystem, camera.reversedDepth);
-    const ox = Math.floor(x / 48) * 48, oz = Math.floor(z / 48) * 48, oy = Math.floor(ground);
+    const near = this._near, ox = Math.floor(x / 48) * 48, oz = Math.floor(z / 48) * 48, oy = Math.floor(ground);
     for (const r of this.list) {
       const { mesh, size, far, from, map } = r, at = mesh.geometry.attributes.aPatch, u = mesh.material.userData.uniforms, S = this._s;
       let n = 0;
@@ -389,7 +528,15 @@ export class Meadow {
           S.center.set(X + size / 2, this.heightAt(X + size / 2, Z + size / 2), Z + size / 2);
           S.radius = size * 0.71 + 0.8;
           if (!this._f.intersectsSphere(S) || n >= 512) continue;
-          at.setXYZ(n++, X - ox, Z - oz, (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 5 & 7);
+          // (the nearest first: they hide the others)
+          const dd = nx * nx + nz * nz, A = at.array;
+          let k = n++;
+          for (; k > 0 && near[k - 1] > dd; k--) {
+            near[k] = near[k - 1];
+            A.copyWithin(k * 3, k * 3 - 3, k * 3);
+          }
+          near[k] = dd;
+          at.setXYZ(k, X - ox, Z - oz, (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 5 & 7);
         }
       }
       at.clearUpdateRanges();

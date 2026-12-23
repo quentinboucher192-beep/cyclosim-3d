@@ -6,15 +6,14 @@ import { BaseChart, SERIES } from '../ui/statcharts.js';
 import { esc } from '../ui/dom.js';
 import { fmtNum, fmtTime } from '../ui/format.js';
 import { ETAT } from './recorder.js';
-import { causeName } from './causes.js';
-import { fmtMs } from './report.js';
+import { causeName, fmtMs } from './causes.js';
 
 const INK2 = '#8f9bb8', GRID = '#26314f', AXIS = '#3a4a74', SURFACE = '#151d33';
 const TOP = 26, PACE = 158, GAP = 34, SLOW = 56, FOOT = 28; // heights (px)
 const PAD = { l: 52, r: 18 };
 export const CHART_HEIGHT = TOP + PACE + GAP + SLOW + FOOT;
 
-const TIMES = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200];
+const TIMES = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200];
 const METRES = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
 const fmtPlace = (m) => `km ${fmtNum(m / 1000, 1)}`;
 
@@ -32,8 +31,10 @@ export class PaceChart extends BaseChart {
     // (a ride has its own time, without the pauses; a replay can be sped up)
     const place = axis === 'distance' ? (r) => r[7] : ride ? (r) => r[8] : (r, i) => i;
     this.rows = [];
+    this.out = []; // the seconds that do not count: { x, cache }
     doc.lignes.forEach((r, i) => {
-      if (!(r[11] & (ETAT.pause | ETAT.cache | ETAT.demarrage))) this.rows.push({ x: place(r, i), t: ride ? r[8] : i, m: r[7], fps: r[0], worst: r[1], card: r[3] });
+      if (r[11] & (ETAT.pause | ETAT.cache)) this.out.push({ x: place(r, i), cache: !!(r[11] & ETAT.cache) });
+      else if (!(r[11] & ETAT.demarrage)) this.rows.push({ x: place(r, i), t: ride ? r[8] : i, m: r[7], fps: r[0], worst: r[1], card: r[3] });
     });
     this.events = doc.ralentis.map((e) => ({ ...e, x: axis === 'distance' ? e.m : ride ? e.temps : e.t }));
     this.hoverIndex = null;
@@ -132,6 +133,14 @@ export class PaceChart extends BaseChart {
       if (p.length === 1) ctx.lineTo(X(p[0].k) + 0.1, Y(mean(p[0])));
       ctx.stroke();
     }
+    // what the holes are
+    ctx.textAlign = 'center';
+    ctx.fillStyle = INK2;
+    parts.slice(1).forEach((p, i) => {
+      const last = parts[i][parts[i].length - 1], a = X(last.k), b = X(p[0].k);
+      const why = this.out.filter((o) => Xv(o.x) >= a && Xv(o.x) <= b), text = why.filter((o) => o.cache).length > why.length / 2 ? 'fenêtre cachée' : 'pause';
+      if (why.length && ctx.measureText(text).width < b - a - 8) ctx.fillText(text, (a + b) / 2, y0 - PACE / 4);
+    });
     // below this line the picture is no longer smooth
     ctx.strokeStyle = INK2;
     ctx.lineWidth = 1.5;
@@ -141,7 +150,9 @@ export class PaceChart extends BaseChart {
     ctx.lineTo(right, Y(this.low));
     ctx.stroke();
     ctx.setLineDash([]);
-    this.note(ctx, `trop lent sous ${this.low}`, right - 4, Y(this.low) + 10);
+    // (its words on the side where the curve is not)
+    const end = run.filter((b) => X(b.k) > right - 120), under = end.length && end.reduce((s, b) => s + mean(b), 0) / end.length < this.low;
+    this.note(ctx, `trop lent sous ${this.low}`, right - 4, Y(this.low) + (under ? -9 : 10));
 
     // ---- the slowdowns
     const s0 = TOP + PACE + GAP + SLOW, longest = this.events.reduce((m, e) => Math.max(m, e.ms), 0);
@@ -150,7 +161,7 @@ export class PaceChart extends BaseChart {
     ctx.textBaseline = 'middle';
     this.grid(ctx, s0, right, '0', true);
     if (longest) {
-      this.grid(ctx, s0 - SLOW, right, fmtMs(top2), false);
+      this.grid(ctx, s0 - SLOW, right, `${String(top2 / 1000).replace('.', ',')} s`, false);
       ctx.fillStyle = SERIES[1];
       const bw = 3;
       for (const b of list) {
@@ -175,7 +186,7 @@ export class PaceChart extends BaseChart {
     for (let v = Math.ceil(x0 / every) * every; v <= x1 + 1e-6; v += every) {
       const text = this.axis === 'distance' ? `${fmtNum(v / 1000, every < 1000 ? (every % 100 ? 2 : 1) : 0)} km` : fmtTime(v);
       const tw = ctx.measureText(text).width / 2;
-      ctx.fillText(text, Math.max(PAD.l + tw - 6, Math.min(right - tw + 6, Xv(v))), h - FOOT + 8);
+      ctx.fillText(text, Math.min(w - tw - 2, Xv(v)), h - FOOT + 8);
     }
 
     // ---- under the mouse
@@ -205,14 +216,15 @@ export class PaceChart extends BaseChart {
     ctx.fillText(text, x, y);
   }
 
-  // A few words in the drawing, readable over the line.
+  // A few words in the drawing, with a thin rim that keeps them readable over a line.
   note(ctx, text, x, y) {
-    const tw = ctx.measureText(text).width;
-    ctx.fillStyle = SURFACE + 'd9';
-    ctx.fillRect(x - tw - 4, y - 8, tw + 8, 16);
-    ctx.fillStyle = INK2;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
+    ctx.strokeStyle = SURFACE;
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = INK2;
     ctx.fillText(text, x, y);
   }
 
@@ -252,7 +264,7 @@ export class PaceChart extends BaseChart {
       this.X(b.k), e.clientY - r.top,
       `<div class="tip-title">${this.axis === 'distance' ? `${fmtPlace(m)} · ${fmtTime(t)}` : `${fmtTime(t)} · ${fmtPlace(m)}`}</div>` +
         (b.n ? row(SERIES[0], Math.round(b.sum / b.n), 'images/s') + `<div class="tip-row"><i class="key"></i><span>image la plus longue : ${fmtMs(b.worst)}</span></div>` : '') +
-        (b.cards ? `<div class="tip-row"><i class="key"></i><span>carte graphique : ${fmtNum(b.card / b.cards, 1)} ms par image</span></div>` : '') +
+        (b.cards && b.n ? `<div class="tip-row"><i class="key"></i><span>carte graphique occupée à ${Math.min(100, Math.round(((b.card / b.cards) * b.sum) / b.n / 10))} %</span></div>` : '') +
         ev.slice(0, 3).map((x) => row(SERIES[1], fmtMs(x.ms), esc(causeName(x.cause)))).join('') +
         (ev.length > 3 ? `<div class="tip-row"><i class="key"></i><span>et ${ev.length - 3} autre${ev.length > 4 ? 's' : ''}</span></div>` : '')
     );

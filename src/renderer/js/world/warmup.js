@@ -11,6 +11,7 @@ import { atOnce } from './slices.js';
 import { boulderJob } from './boulders.js';
 import { bench } from './bench.js';
 import { cardString } from '../perf/gpu.js';
+import { programsUsed } from './programs.js';
 
 const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
 const BREATH = 22; // (ms) of work between two looks at the progress bar
@@ -74,6 +75,12 @@ export function instance(geometry, material, depth = null) {
   return m;
 }
 
+// (it will give a shadow: a program more)
+export function casting(o) {
+  o.castShadow = true;
+  return o;
+}
+
 const lists = (m) => (Array.isArray(m) ? m : m ? [m] : []);
 
 // The pictures these objects need and the graphics card does not have yet.
@@ -118,12 +125,16 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     console.warn('stones', e);
   }
 
+  if (world.q.shadows) shades(scene, extra);
+
   // ---- the programs: all asked for at once
   const old = renderer.getRenderTarget();
   renderer.setRenderTarget(world.pipe ? world.pipe.scene : null); // (the same as for the pictures: the same programs)
   try {
     renderer.compile(scene, camera);
     renderer.compile(extra, camera, scene);
+    if (world.two && world.two.on) world.two.compile();
+    else if (world.pipe) world.pipe.compile();
   } catch (e) {
     console.warn('programs', e);
   }
@@ -132,10 +143,15 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
 
   // ---- they are written while the landscape is built
   const programs = renderer.info.programs, wait = 1.5; // (a program counts more than a tile)
+  const came = new Map(); // (when each was ready)
   water.at = true; // (nothing at once: a piece at a time)
   while (!over()) {
     let ready = 0;
-    for (const x of programs) if (x.isReady()) ready++;
+    for (const x of programs) {
+      if (!x.isReady()) continue;
+      ready++;
+      if (!came.has(x)) came.set(x, Math.round(performance.now() - last));
+    }
     if (ready === programs.length && !took.programmes) took.programmes = Math.round(performance.now() - last);
     const a = programs.length ? ready / programs.length : 1, b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1;
     report(0.72 * ((wait * a + b * (0.9 + 0.1 * c)) / (wait + 1)), a < 1 ? `Préparation des matières ${ready} / ${programs.length}` : `Construction du décor ${Math.round(b * 100)} %`);
@@ -145,6 +161,13 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     await breathe();
   }
   lap('decor');
+  const order = [...came].sort((a, b) => a[1] - b[1]);
+  took.programmes_prets = [0.25, 0.5, 0.75, 1].map((k) => (order[Math.ceil(k * order.length) - 1] || [0, 0])[1]); // (a quarter of them, half…: all at once when they were on the disk)
+  took.programmes_derniers = order.slice(-6).reverse().map(([x, ms]) => {
+    const own = x.cacheKey.split(',').pop(); // (the name given by its material, if it has one)
+    return [(/^onBeforeCompile|^$/.test(own) ? x.name || x.type : own).slice(0, 40), ms];
+  });
+  programsUsed(gl, took);
 
   // ---- their addresses, then the pictures, one by one
   let at = performance.now();
@@ -207,16 +230,62 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   return took;
 }
 
+// What gives a shadow is drawn from the sun with programs of its own, and not
+// all of it is around the start (a sign, further on): one of each kind.
+function shades(scene, extra) {
+  const seen = new Set(), list = [];
+  const kind = (o) => {
+    const m = o.material, g = o.geometry.attributes;
+    return [!!o.isInstancedMesh, !!o.instanceColor, m.side, m.shadowSide, !!m.map, !!m.alphaMap, m.alphaTest > 0, !!g.normal, !!g.color, !!g.tangent].join();
+  };
+  for (const from of [extra, scene]) {
+    from.traverse((o) => {
+      if (!o.isMesh || !o.castShadow || o.customDepthMaterial || Array.isArray(o.material) || seen.has(kind(o))) return;
+      seen.add(kind(o));
+      if (from === scene) list.push(o);
+    });
+  }
+  for (const o of list) {
+    const m = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, o.material, 1) : new THREE.Mesh(o.geometry, o.material);
+    if (m.isInstancedMesh) {
+      m.setMatrixAt(0, new THREE.Matrix4());
+      if (o.instanceColor) m.setColorAt(0, new THREE.Color(1, 1, 1));
+    }
+    m.castShadow = true;
+    m.receiveShadow = o.receiveShadow;
+    extra.add(m);
+  }
+}
+
+// three.js has one shadow material for all plain objects, and looks for its
+// program again only when an object differs in certain ways from the one drawn
+// before it: ask for it at each sample, or one of them would be missing until
+// the ride. Their picture does not matter to it, but would make more programs.
+const bare = new WeakSet();
+function plainShadow(m) {
+  if (!m.isMeshDepthMaterial || m.alphaTest > 0) return;
+  if (!bare.has(m)) {
+    bare.add(m);
+    Object.defineProperty(m, 'map', { get: () => null, set() {} });
+  }
+  m.needsUpdate = true;
+}
+
 // Draws each object of `group` once, very small, three at a time, apart from
 // the scene (its lights only).
 async function drawOnce(world, group, report, over) {
   const { renderer, scene, camera } = world, gl = renderer.getContext(), box = new THREE.Box3(), size = new THREE.Vector3(), mid = new THREE.Vector3();
-  const cam = camera.clone(), hold = new THREE.Group(), all = [], lamps = [];
+  const cam = camera.clone(), hold = new THREE.Group(), all = [], lamps = [], shady = [];
   cam.layers.set(LAYER_WARM);
   cam.aspect = 1;
   cam.updateProjectionMatrix();
-  scene.traverse((o) => o.isLight && !o.layers.isEnabled(LAYER_WARM) && lamps.push(o));
+  scene.traverse((o) => {
+    if (!o.isLight) return;
+    if (!o.layers.isEnabled(LAYER_WARM)) lamps.push(o);
+    if (o.castShadow) shady.push([o, o.shadow.camera.layers.mask]);
+  });
   for (const l of lamps) l.layers.enable(LAYER_WARM);
+  for (const [l] of shady) l.shadow.camera.layers.set(LAYER_WARM); // (it chooses by itself what it sees)
   camera.matrixWorld.decompose(hold.position, hold.quaternion, hold.scale);
   const back = scene.background, auto = renderer.shadowMap.autoUpdate, rt = new THREE.WebGLRenderTarget(64, 64, { type: world.pipe ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: world.pipe ? world.pipe.scene.samples : 0 });
   scene.background = null;
@@ -231,7 +300,12 @@ async function drawOnce(world, group, report, over) {
     g.position.set(-mid.x, -mid.y, -mid.z).multiplyScalar(0.5 / r);
     g.position.z -= 3;
     o.traverse((x) => {
-      x.userData.warm = [x.layers.mask, x.frustumCulled, x.castShadow];
+      const own = Object.hasOwn(x, 'onBeforeShadow') ? x.onBeforeShadow : null;
+      x.userData.warm = [x.layers.mask, x.frustumCulled, x.castShadow, own];
+      x.onBeforeShadow = (...a) => {
+        if (own) own.apply(x, a);
+        if (!x.customDepthMaterial) plainShadow(a[5]);
+      };
       x.layers.set(LAYER_WARM);
       x.frustumCulled = false;
       if (world.q.shadows && x.isMesh && x.customDepthMaterial) x.castShadow = true;
@@ -243,6 +317,7 @@ async function drawOnce(world, group, report, over) {
       const some = all.slice(i, i + 3);
       for (const g of some) hold.add(g);
       renderer.setRenderTarget(rt);
+      for (const [l] of shady) l.shadow.needsUpdate = true; // (their shadows too)
       renderer.render(scene, cam);
       renderer.setRenderTarget(null);
       for (const g of some) hold.remove(g);
@@ -258,12 +333,22 @@ async function drawOnce(world, group, report, over) {
     for (const g of all) {
       const o = g.children[0];
       o.traverse((x) => {
-        [x.layers.mask, x.frustumCulled, x.castShadow] = x.userData.warm;
+        const [mask, culled, cast, own] = x.userData.warm;
+        x.layers.mask = mask;
+        x.frustumCulled = culled;
+        x.castShadow = cast;
+        if (own) x.onBeforeShadow = own;
+        else delete x.onBeforeShadow;
         delete x.userData.warm;
       });
       group.add(o);
     }
     rt.dispose();
-    if (world.sunFar) world.sunFar.shadow.needsUpdate = true;
+    // (and those of the landscape again)
+    for (const [l, mask] of shady) {
+      l.shadow.camera.layers.mask = mask;
+      l.shadow.needsUpdate = true;
+    }
+    if (world.two) world.two.near.set = false;
   }
 }

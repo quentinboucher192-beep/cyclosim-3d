@@ -87,6 +87,47 @@ function setSecrets(obj) {
   fs.writeFileSync(secretsFile(), data);
 }
 
+// ---- Folders of the routes: one small tree, see renderer route/folders.js --
+function readFolders(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return null; // no folder yet
+    throw e; // in use for a moment: not to be taken for an empty tree and overwritten
+  }
+  try {
+    const tree = parse(text);
+    return tree && Array.isArray(tree.folders) ? tree : undefined;
+  } catch {
+    return undefined; // damaged
+  }
+}
+function getFolders() {
+  const file = path.join(root(), 'folders.json');
+  const tree = readFolders(file);
+  if (tree !== undefined) return tree;
+  // damaged (a power cut…): a copy is kept, and the tree before the last change
+  // is used: a few folders to put right, not the whole library
+  try {
+    fs.copyFileSync(file, file + '.damaged');
+    return readFolders(file + '.bak') || null;
+  } catch {
+    return null;
+  }
+}
+function setFolders(tree) {
+  if (!tree || !Array.isArray(tree.folders)) throw new Error('Dossiers invalides');
+  const file = path.join(root(), 'folders.json');
+  try {
+    if (readFolders(file)) fs.copyFileSync(file, file + '.bak');
+  } catch {
+    /* only a spare copy */
+  }
+  writeJson(file, tree);
+  return true;
+}
+
 // ---- Collections (routes / rides / workouts / segments) ----------------
 // Each item = <id>.json (full document) + <id>.meta.json (light summary for lists)
 function coll(kind) {
@@ -120,6 +161,15 @@ function saveMeta(kind, meta) {
   writeJson(path.join(coll(kind), id + '.meta.json'), meta);
   return true;
 }
+// Changes some fields of a summary (null: taken out) and leaves the others as
+// they are on the disk, whoever has just written them.
+function patchMeta(kind, id, patch) {
+  const now = readJson(path.join(coll(kind), safeId(id) + '.meta.json'), null);
+  if (!now) throw new Error('Résumé illisible'); // (writing the rest without it would lose it)
+  const meta = { ...now, ...patch, id };
+  for (const k in patch) if (patch[k] === null) delete meta[k];
+  return saveMeta(kind, meta);
+}
 function remove(kind, id) {
   const sid = safeId(id);
   for (const f of [sid + '.json', sid + '.meta.json', sid + '.fit']) {
@@ -137,4 +187,4 @@ function saveBinary(kind, id, ext, bytes) {
   return file;
 }
 
-module.exports = { KINDS, root, getSettings, setSettings, getSecrets, setSecrets, list, get, save, saveMeta, remove, saveBinary };
+module.exports = { KINDS, root, getSettings, setSettings, getSecrets, setSecrets, getFolders, setFolders, list, get, save, saveMeta, patchMeta, remove, saveBinary };

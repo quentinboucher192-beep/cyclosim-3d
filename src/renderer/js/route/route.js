@@ -2,6 +2,7 @@
 // fixed spacing, smooths the path and elevation and computes the gradient.
 // World frame: x = east, z = south (north = -z), y = up (metres).
 import { roadAltitude } from './elevation.js';
+import { routeOutline } from './outline.js';
 
 const EARTH_R = 6371008.8;
 const DEG = Math.PI / 180;
@@ -227,7 +228,8 @@ export class Route {
 
 // Raised when the figures of the summaries are computed in another way: the
 // library brings the older ones up to date.
-export const ROUTE_META_VERSION = 2; // 2: altitude without its noise
+// 2: altitude without its noise. 3: outline of the track, for its view from above.
+export const ROUTE_META_VERSION = 3;
 
 export function routeMeta(route, extra = {}) {
   return {
@@ -240,6 +242,7 @@ export function routeMeta(route, extra = {}) {
     minEle: Math.round(route.stats.minEle),
     closed: route.closed,
     hasElevation: route.hasElevation,
+    trk: routeOutline(route),
     ...extra,
   };
 }

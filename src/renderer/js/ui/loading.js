@@ -2,6 +2,7 @@
 // is going on, and a bar that only moves forward. (Its shine is drawn by the
 // compositor: it moves even while the page is busy.)
 import { esc } from './dom.js';
+import { batteryLine } from './battery.js';
 
 export function loadingScreen(host, title, onCancel) {
   const el = document.createElement('div');
@@ -11,9 +12,10 @@ export function loadingScreen(host, title, onCancel) {
     <div class="load-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Préparation"><i></i><s></s></div>
     <div class="load-line"><span class="load-what">Préparation…</span><b class="load-pct">0 %</b></div>
     <button class="btn ghost sm load-back">Annuler</button>
+    <p class="load-note" hidden></p>
   </div>`;
   host.appendChild(el);
-  const $ = (s) => el.querySelector(s);
+  const $ = (s) => el.querySelector(s), offBattery = batteryLine($('.load-note'));
   const bar = $('.load-bar'), fill = $('.load-bar i'), what = $('.load-what'), pct = $('.load-pct');
   let best = 0, stopped = false;
   const cancel = () => {
@@ -61,6 +63,7 @@ export function loadingScreen(host, title, onCancel) {
       });
     },
     close() {
+      offBattery();
       window.removeEventListener('keydown', onKey, true);
       el.classList.add('gone');
       setTimeout(() => el.remove(), 400);

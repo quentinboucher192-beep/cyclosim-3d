@@ -155,7 +155,7 @@ function cutMaterial(antialias) {
 {
   vec2 px = max(fwidth(vM), vec2(1e-5));
   float a = frFill(vM, px, floor(vKind + 0.5), diffuseColor.rgb);
-  ${antialias ? 'if (a < 0.03) discard;\n  diffuseColor.a = a;' : 'if (a < 0.4) discard;'}
+  ${antialias ? 'if (a < (uFine.w > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFine.z, vec2(0.06711056, 0.00583715)))) : 0.03)) discard;\n  diffuseColor.a = a;' : 'if (a < 0.4) discard;'}
 }`
       );
   };

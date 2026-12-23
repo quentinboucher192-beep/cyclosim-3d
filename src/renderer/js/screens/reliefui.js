@@ -9,6 +9,7 @@ import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum } from '../ui/format.js';
 import { placesAlong } from '../route/sections.js';
+import { addTiles, holdDownloads, viewFromDisk, viewMeta, viewTiles } from '../views/manager.js';
 
 export function fmtMB(bytes) {
   const mb = bytes / 1048576;
@@ -22,6 +23,9 @@ async function saveRoute(doc, route) {
   const metas = await api.routes.list();
   const old = metas.find((m) => m.id === doc.id) || {};
   const meta = { ...old, ...routeMeta(route), name: doc.name, prof: miniProfile(route), terrain: doc.terrain || null, reliefFromDem: !!doc.gpxEle };
+  // the rider's portions as they are now: a download takes minutes
+  const now = await api.routes.get(doc.id);
+  if (now) doc.portions = now.portions;
   await api.routes.save(doc, meta);
   return meta;
 }
@@ -42,11 +46,14 @@ export async function openReliefDownload(routeId, { onDone, fromImport = false }
   const hasHd = src.levels.some((L) => L.hd);
   let changed = false, busy = false, jobId = null, offProgress = null;
   const noEle = !route.hasElevation;
+  // the view from above of the route comes with the photos
+  const view = viewMeta(doc, route), seen = await viewTiles(view), letViewsGo = holdDownloads();
   const m = modal({
     title: 'Relief réel et photos aériennes',
     onClose: () => {
       if (jobId) api.tiles.cancel(jobId);
       offProgress && offProgress();
+      letViewsGo();
       onDone && onDone(changed);
     },
     content: `<div class="relief">
@@ -71,7 +78,7 @@ export async function openReliefDownload(routeId, { onDone, fromImport = false }
   let est = null;
 
   const hd = () => !!($('#reHd') && $('#reHd').checked && $('#reImg').checked);
-  const list = () => routeTiles(route, { imagery: $('#reImg').checked, source, hd: hd() });
+  const list = () => addTiles(routeTiles(route, { imagery: $('#reImg').checked, source, hd: hd() }), $('#reImg').checked ? seen : []);
   const estimate = async () => {
     $('#reGo').disabled = true;
     $('#reEst').innerHTML = `${icon('download', 16)} Calcul de la taille du téléchargement…`;
@@ -168,7 +175,7 @@ export async function openReliefDownload(routeId, { onDone, fromImport = false }
     geo.dispose();
     doc.terrain = { at: new Date().toISOString(), imagery: geo.hasImg, source: geo.hasImg ? source : null };
     lines.push(`${icon('check', 16)} Relief réel installé${geo.hasImg ? ` avec les photos (${esc(src.name)})` : ''}${st.bytes ? ` (${fmtMB(st.bytes)} téléchargés)` : ''}.`);
-    const facts = [nb && `${fmtNum(nb)} bâtiments en 3D`, nw && 'rivières et lacs animés', plist.length && `${plist.length} noms de lieux pour nommer les sections`].filter(Boolean);
+    const facts = [nb && `${fmtNum(nb)} bâtiments en 3D`, nw && 'rivières et lacs animés', plist.length && `${plist.length} noms de lieux pour nommer les portions`].filter(Boolean);
     if (facts.length) lines.push(facts.join(' · ') + '.');
     if ($('#reImg').checked && !geo.hasImg) lines.push(`<span class="err">Les photos n’ont pas pu être téléchargées (${st.failedBy?.[source] || 0} tuiles en échec) : le sol garde ses couleurs générées. Réessayez plus tard ou changez de source dans Réglages.</span>`);
     let eleChanged = false;
@@ -186,6 +193,7 @@ export async function openReliefDownload(routeId, { onDone, fromImport = false }
       }
     }
     await saveRoute(doc, route);
+    if (await viewFromDisk(view)) lines.push('Vue satellite ajoutée à la carte du parcours.');
     changed = true;
     if (eleChanged && rides.length) lines.push(`${rides.length} sortie${rides.length > 1 ? 's' : ''} sur ce parcours : dans l’Historique, « Détails » puis « Corriger poids / relief » la recalcule avec ce relief (la vidéo MP4 aussi).`);
     $('#reTxt').textContent = '';

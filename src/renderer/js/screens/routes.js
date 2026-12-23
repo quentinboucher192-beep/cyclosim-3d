@@ -9,43 +9,52 @@ import { newId } from '../workout/workout.js';
 import { esc, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
-import { gradeColor, fillProfile, drawProfile, drawMinimap, fitCanvas } from '../ui/charts.js';
-import { RidePath } from '../route/ridepath.js';
-import { findClimbs } from '../route/climbs.js';
-import { computeSections, catLabel, placeFinder } from '../route/sections.js';
+import { mountPortions } from './portions.js';
+import { reversedExtras } from '../route/portions.js';
 import { toGpx } from '../route/gpx.js';
 import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
 import { openSegmentEditor } from './segmentedit.js';
 import { openReliefDownload, restoreGpxAltitude, offerReliefOnImport } from './reliefui.js';
 import { CREDITS } from '../world/geodata.js';
-import { attachProfileHover, miniToProfile } from '../ui/profilehover.js';
+import { fold } from '../route/folders.js';
+import * as folders from './routefolders.js';
+import { importReport } from './importreport.js';
+import { mountCardView, cardsShown } from '../views/cards.js';
+import { viewsBanner } from '../views/library.js';
+import { holdDownloads, viewAdded } from '../views/manager.js';
+import { bigView } from '../views/bigview.js';
 
 
-export async function saveRouteFromPoints(name, points, source = 'gpx', extra = {}) {
+// into: the folder it goes to in the library (kept in the summary only), or a
+// function that gives it, called once the track is known to be good
+export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, ...extra } = {}) {
   const id = newId('rt');
   const route = new Route({ id, name, points });
+  const folder = typeof into === 'function' ? await into() : into;
   const doc = { id, name, createdAt: new Date().toISOString(), source, points, ...extra };
-  await api.routes.save(doc, { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}) });
+  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}) };
+  await api.routes.save(doc, meta);
+  viewAdded(meta);
   return { doc, route };
 }
 
-export async function seedDemoRoutes() {
+export async function seedDemoRoutes(folder) {
   for (const make of DEMO_ROUTES.slice().reverse()) {
     const r = make();
-    await saveRouteFromPoints(r.name, r.points, 'demo');
+    await saveRouteFromPoints(r.name, r.points, 'demo', { folder });
   }
 }
 
 // The great classic climbs (real roads and altitudes, IGN), added once; the
 // ones already in the library are not added again.
-export async function seedClassicRoutes() {
+export async function seedClassicRoutes(folder) {
   const have = new Set((await api.routes.list()).filter((r) => r.classic).map((r) => r.classic));
   let n = 0;
   for (const c of CLASSICS.slice().reverse()) {
     if (have.has(c.id)) continue;
     const name = `${c.name} ${c.from.replace(/^depuis /, '(depuis ')})`;
-    await saveRouteFromPoints(name, c.points(), 'classic', { classic: c.id });
+    await saveRouteFromPoints(name, c.points(), 'classic', { classic: c.id, folder });
     n++;
   }
   return n;
@@ -62,10 +71,11 @@ async function refreshSummaries(list, onOne) {
     try {
       const route = new Route(await api.routes.get(r.id));
       if (run !== refreshRun) return; // the screen was drawn again: that one goes on
-      const { _rides, _last, ...old } = r;
-      const meta = { ...old, ...routeMeta(route), name: r.name, prof: miniProfile(route) };
-      Object.assign(r, meta);
-      await api.routes.saveMeta(meta);
+      // only what is computed here: a move, a new name or a relief download may
+      // write the rest meanwhile
+      const { id, name, ...made } = { ...routeMeta(route), prof: miniProfile(route) };
+      Object.assign(r, made);
+      await api.routes.patchMeta(r.id, made);
       onOne(r);
     } catch (e) {
       console.warn('summary of a route not refreshed', e);
@@ -75,39 +85,30 @@ async function refreshSummaries(list, onOne) {
   }
 }
 
-async function importFiles(files, onChange) {
+// files: { name, text } or { name, read() }; folderOf: the folder each one goes
+// to (else the one that is open now: another may be opened during the import)
+async function importFiles(files, onChange, folderOf) {
   let ok = 0;
-  const ids = [];
+  const ids = [], here = folders.here();
+  const report = importReport(files.length), letViewsGo = holdDownloads();
   for (const f of files) {
+    if (!(await report.next(f.name))) break;
     try {
-      const parsed = parseTrackFile(f.text, f.name);
-      const { route, doc } = await saveRouteFromPoints(parsed.name, parsed.points, 'gpx');
+      const parsed = parseTrackFile(f.text ?? (await f.read()), f.name);
+      const { route, doc } = await saveRouteFromPoints(parsed.name, parsed.points, 'gpx', { folder: folderOf ? () => folderOf(f) : here });
       ok++;
       ids.push(doc.id);
-      if (!route.hasElevation && !offerReliefOnImport()) toast(`« ${parsed.name} » ne contient pas d’altitude : le parcours sera plat.`, 'warn', 7000);
+      if (!route.hasElevation && !offerReliefOnImport()) report.flat(parsed.name);
     } catch (e) {
-      toast(e.message, 'error', 6000);
+      report.error(f.name, e);
     }
   }
-  if (ok) toast(`${ok} parcours importé${ok > 1 ? 's' : ''}`, 'ok');
+  letViewsGo();
+  report.done(ok);
   // real relief and satellite imagery: offered right away for one file
   if (ids.length === 1 && offerReliefOnImport()) openReliefDownload(ids[0], { fromImport: true, onDone: (ch) => ch && onChange && onChange() });
   else if (ids.length > 1 && offerReliefOnImport()) toast('Relief réel et photos aériennes : bouton « Relief réel » dans la fiche de chaque parcours.', 'info', 7000);
   return ok;
-}
-
-function drawMini(canvas, prof) {
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = canvas.clientWidth * dpr;
-  canvas.height = canvas.clientHeight * dpr;
-  const ctx = canvas.getContext('2d');
-  const { e, g } = prof;
-  let lo = Math.min(...e), hi = Math.max(...e);
-  if (hi - lo < 30) { const c = (hi + lo) / 2; lo = c - 15; hi = c + 15; }
-  const W = canvas.width, H = canvas.height;
-  const X = (i) => (i / (e.length - 1)) * W;
-  const Y = (v) => H - 4 - ((v - lo) / (hi - lo)) * (H - 10);
-  fillProfile(ctx, 0, e.length - 1, X, (i) => Y(e[i]), (i) => g[i], H);
 }
 
 // library view state (kept while the app runs)
@@ -123,13 +124,12 @@ const FILTERS = [
 const SORTS = [
   { id: 'recent', label: 'Ajout le plus récent', fn: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) },
   { id: 'ridden', label: 'Dernière sortie', fn: (a, b) => String(b._last || '').localeCompare(String(a._last || '')) },
-  { id: 'name', label: 'Nom (A → Z)', fn: (a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }) },
+  { id: 'name', label: 'Nom (A → Z)', fn: (a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base', numeric: true }) },
   { id: 'short', label: 'Distance croissante', fn: (a, b) => a.distance - b.distance },
   { id: 'long', label: 'Distance décroissante', fn: (a, b) => b.distance - a.distance },
   { id: 'climb', label: 'Dénivelé décroissant', fn: (a, b) => b.ascent - a.ascent },
 ];
 
-const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const dayFr = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 
 // rides done on each route (by id, or by name for rides saved before v1.1)
@@ -144,10 +144,10 @@ function ridesByRoute(routes, rides) {
 }
 
 function visible(list) {
-  const q = norm(view.q);
+  const q = fold(view.q);
   return list
     .filter((r) => {
-      if (q && !norm(r.name).includes(q)) return false;
+      if (q && !fold(r.name || '').includes(q)) return false;
       if (view.filter === 'fav') return !!r.fav;
       if (view.filter === 'gpx') return r.source === 'gpx' || r.source === 'reverse';
       if (view.filter === 'strava') return r.source === 'strava';
@@ -162,7 +162,7 @@ function cardHtml(r) {
   const n = r._rides.length;
   return `
     <div class="card route-card" data-id="${esc(r.id)}">
-      <div class="prof-wrap"><canvas class="mini-prof"></canvas>
+      <div class="prof-wrap">
         <button class="fav-btn ${r.fav ? 'on' : ''}" title="${r.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${icon(r.fav ? 'starFill' : 'star', 18)}</button></div>
       <div class="card-body">
         <div class="card-title link" title="${esc(r.name)}">${esc(r.name)}</div>
@@ -186,7 +186,7 @@ function cardHtml(r) {
 }
 
 export async function render(root) {
-  const [list, rides] = await Promise.all([api.routes.list(), api.rides.list()]);
+  const [list, rides] = await Promise.all([api.routes.list(), api.rides.list(), folders.load()]);
   const byRoute = ridesByRoute(list, rides);
   for (const r of list) {
     r._rides = byRoute[r.id] || [];
@@ -200,7 +200,7 @@ export async function render(root) {
         <button class="btn primary" id="importGpx">${icon('upload')} Importer GPX / TCX</button>
       </div>
     </header>
-    <div class="dropzone" id="drop">${icon('upload', 22)} Glissez-déposez un ou plusieurs fichiers .gpx / .tcx ici</div>
+    <div class="dropzone" id="drop">${icon('upload', 22)} Glissez-déposez des fichiers .gpx / .tcx ici</div>
     <div class="toolbar">
       <label class="search">${icon('search', 16)}<input class="input" id="q" placeholder="Rechercher un parcours" value="${esc(view.q)}"></label>
       <div class="seg" id="filter">${FILTERS.map((f) => `<button data-v="${f.id}" class="${f.id === view.filter ? 'on' : ''}">${f.label}</button>`).join('')}</div>
@@ -213,15 +213,15 @@ export async function render(root) {
 
   const cardsBox = root.querySelector('#routeCards');
   const paint = () => {
-    const shown = visible(list);
-    root.querySelector('#count').textContent = `${shown.length} / ${list.length} parcours`;
-    cardsBox.innerHTML = list.length
-      ? shown.length
-        ? shown.map(cardHtml).join('')
-        : '<div class="empty">Aucun parcours ne correspond à la recherche.</div>'
-      : '<div class="empty">Aucun parcours. Importez un fichier GPX ou ajoutez les parcours de démonstration.</div>';
+    const shown = visible(folders.scope(list));
+    cardsBox.innerHTML = shown.map(cardHtml).join('') || folders.emptyHtml();
     cardsBox.querySelectorAll('.route-card').forEach((card) => bindCard(card, list.find((r) => r.id === card.dataset.id)));
+    folders.paint(shown);
   };
+  // (not over another screen opened meanwhile; the library itself may have been
+  // drawn again since: a dialog can add several routes)
+  const again = () => root.querySelector('#routeCards') && render(root);
+  folders.mount(root, { list, view, paint, reload: again, importFiles: (files, folderOf) => importFiles(files, again, folderOf) });
   // the card of one route drawn again, the others left alone
   const paintCard = (card, meta) => {
     const box = document.createElement('div');
@@ -231,14 +231,10 @@ export async function render(root) {
     bindCard(fresh, meta);
   };
   const bindCard = (card, meta) => {
-    if (meta.prof) {
-      requestAnimationFrame(() => drawMini(card.querySelector('canvas'), meta.prof));
-      const mp = miniToProfile(meta.prof, meta.distance || 0);
-      if (meta.distance) attachProfileHover(card.querySelector('canvas'), () => ({ prof: mp }));
-    }
+    mountCardView(card, meta, () => routeDetails(meta, again));
     card.querySelector('.ride').onclick = () => openSetup(meta.id);
-    card.querySelector('.info').onclick = () => routeDetails(meta, () => render(root));
-    card.querySelector('.card-title').onclick = () => routeDetails(meta, () => render(root));
+    card.querySelector('.info').onclick = () => routeDetails(meta, again);
+    card.querySelector('.card-title').onclick = () => routeDetails(meta, again);
     card.querySelector('.fav-btn').onclick = async () => {
       meta.fav = !meta.fav;
       const { _rides, _last, ...clean } = meta;
@@ -251,11 +247,16 @@ export async function render(root) {
     card.querySelector('.rename').onclick = async () => {
       if (await renameRoute(meta)) render(root);
     };
+    folders.card(card, meta);
   };
   paint();
+  viewsBanner(cardsBox, root.querySelector('#addDemos').parentElement);
+  cardsShown(list);
   refreshSummaries(list, (r) => {
     const old = [...cardsBox.querySelectorAll('.route-card')].find((c) => c.dataset.id === r.id);
     if (old) paintCard(old, r);
+    folders.summaryDone();
+    viewAdded(r);
   });
 
   root.querySelector('#q').oninput = (e) => {
@@ -271,35 +272,34 @@ export async function render(root) {
     view.sort = e.target.value;
     paint();
   };
-  root.querySelector('#importGpx').onclick = async () => {
-    const files = await api.files.open({ title: 'Importer des parcours', filters: [{ name: 'Traces GPS', extensions: ['gpx', 'tcx'] }] });
-    if (files.length && (await importFiles(files, () => render(root)))) render(root);
+  // one job at a time: a double click would do it twice
+  const job = (id, run) => {
+    const b = root.querySelector(id);
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        if (await run()) again();
+      } finally {
+        b.disabled = false;
+      }
+    };
   };
-  root.querySelector('#addClassics').onclick = async () => {
-    const n = await seedClassicRoutes();
+  job('#importGpx', async () => {
+    const files = await api.files.open({ title: 'Importer des parcours', filters: [{ name: 'Traces GPS', extensions: ['gpx', 'tcx'] }] });
+    return files.length && importFiles(files, again);
+  });
+  job('#addClassics', async () => {
+    const n = await seedClassicRoutes(folders.here());
+    if (!n && cardsBox.isConnected) folders.goTop(); // they may be in any folder
     toast(n ? `${n} grand${n > 1 ? 's' : ''} classique${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} : relief réel et photos dans la fiche de chacun.` : 'Les grands classiques sont déjà dans vos parcours.', n ? 'ok' : 'info', 6000);
     view.filter = 'classic';
-    render(root);
-  };
-  root.querySelector('#addDemos').onclick = async () => {
-    await seedDemoRoutes();
-    render(root);
-  };
-  root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(() => render(root));
-  const drop = root.querySelector('#drop');
-  drop.ondragover = (e) => {
-    e.preventDefault();
-    drop.classList.add('over');
-  };
-  drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = async (e) => {
-    e.preventDefault();
-    drop.classList.remove('over');
-    const files = [];
-    for (const f of e.dataTransfer.files) if (/\.(gpx|tcx)$/i.test(f.name)) files.push({ name: f.name, text: await f.text() });
-    if (!files.length) return toast('Seuls les fichiers .gpx et .tcx sont acceptés', 'warn');
-    if (await importFiles(files, () => render(root))) render(root);
-  };
+    return true;
+  });
+  job('#addDemos', async () => {
+    await seedDemoRoutes(folders.here());
+    return true;
+  });
+  root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
 }
 
 async function renameRoute(meta) {
@@ -329,28 +329,21 @@ async function routeDetails(meta, onChange) {
   } catch (e) {
     return toast(e.message, 'error');
   }
-  const prof = new RidePath(route, { start: 0, end: route.length, mode: 'once', laps: 1 }).profile(700);
-  const finder = placeFinder(doc.places && doc.places.list);
-  const sections = computeSections((d) => route.elevationAt(d), route.length, { placeAt: finder });
-  // climbs: those found on the profile, plus the climbing sections (the same
-  // list as during the ride, never a contradiction between the two)
-  const climbs = findClimbs(route);
-  for (const q of sections) {
-    if (q.kind !== 'climb' || climbs.some((c) => c.start < q.end && c.end > q.start)) continue;
-    climbs.push({ start: q.start, end: q.end, length: q.length, gain: q.gain, avg: q.avg, max: q.max, top: q.top });
-  }
-  climbs.sort((a, b) => a.start - b.start);
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
   const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours' }[meta.source] || meta.source || '—';
-  let changed = false;
+  let changed = false, portions = null, map = null;
   const m = modal({
     title: meta.name,
     wide: true,
-    onClose: () => changed && onChange && onChange(),
+    onClose: () => {
+      if (map) map.destroy();
+      if (portions) portions.destroy();
+      if (changed && onChange) onChange();
+    },
     content: `
       <div class="rd-head">
-        <canvas class="rd-map"></canvas>
+        <div class="rd-view"></div>
         <div class="summary-grid rd-stats">
           <div><label>Distance</label><b>${fmtKm(route.length, 2)}</b></div>
           <div><label>Dénivelé +</label><b>${fmtNum(st.ascent)} m</b></div>
@@ -363,20 +356,8 @@ async function routeDetails(meta, onChange) {
         </div>
       </div>
       ${route.hasElevation ? '' : `<div class="notice warn">${icon('info', 18)} Ce fichier ne contient pas d’altitude : le parcours est plat.</div>`}
-      <canvas class="rd-prof"></canvas>
       ${reliefSection(doc, meta)}
-      <h4>${icon('mountain', 16)} Montées (${climbs.length})</h4>
-      ${climbs.length ? `<table class="rec-table"><thead><tr><th>Départ</th><th class="num">Longueur</th><th class="num">D+</th><th class="num">Pente moy.</th><th class="num">Pente max</th><th class="num">Sommet</th><th></th></tr></thead><tbody>
-        ${climbs.map((c, i) => `<tr data-climb="${i}"><td>km ${fmtNum(c.start / 1000, 1)}</td><td class="num">${fmtKm(c.length, 1)}</td><td class="num">${fmtNum(c.gain)} m</td>
-          <td class="num"><i class="swatch" style="background:${gradeColor(c.avg)}"></i>${fmtNum(c.avg, 1)} %</td><td class="num">${fmtNum(c.max, 1)} %</td><td class="num">${fmtNum(c.top)} m</td>
-          <td class="num"><button class="btn sm" data-seg-climb="${i}" title="Suivre vos meilleurs passages sur cette montée">${icon('flag', 12)} Créer un segment</button> <button class="btn sm" data-ride-climb="${i}">${icon('repeat', 12)} Rouler en boucle</button></td></tr>`).join('')}
-        </tbody></table>` : '<p class="muted small">Pas de montée notable (au moins 25 m de dénivelé à 3 % de moyenne).</p>'}
-      <h4>${icon('flag', 16)} Sections (${sections.length})</h4>
-      <p class="muted small">Découpage automatique : en roulant, chaque nouvelle section est annoncée et un bandeau indique la distance jusqu’à la suivante.${finder ? '' : ' Les noms des lieux (villages, cols) arrivent avec le relief réel, en France.'}</p>
-      ${sections.length ? `<table class="rec-table sec-table"><thead><tr><th>#</th><th>Section</th><th>Départ</th><th class="num">Longueur</th><th class="num">Pente moy.</th><th class="num">D+ / D−</th></tr></thead><tbody>
-        ${sections.map((q) => `<tr><td><span class="sec-k k-${q.kind}">${q.i + 1}</span></td><td><b>${esc(q.name)}</b>${q.cat ? ` <span class="badge">${catLabel(q.cat)}</span>` : ''}</td><td>km ${fmtNum(q.start / 1000, 1)}</td>
-          <td class="num">${fmtKm(q.length, 1)}</td><td class="num"><i class="swatch" style="background:${gradeColor(q.avg)}"></i>${fmtNum(q.avg, 1)} %</td><td class="num">${fmtNum(Math.round(q.gain))} / ${fmtNum(Math.round(q.loss))} m</td></tr>`).join('')}
-        </tbody></table>` : ''}
+      <div id="rdPortions"></div>
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
       ${rides.length ? `<div class="list">${rides.slice(0, 8).map((r) => `<div class="list-row"><div><b>${esc(dayFr(r.createdAt))}</b> <span class="muted small">${esc(r.name)}</span></div>
           <div class="stats-row" style="margin:0"><span>${icon('clock', 14)} ${fmtDuration(r.duration)}</span><span>${icon('map', 14)} ${fmtKm(r.distance)}</span><span>${icon('bolt', 14)} ${fmtNum(r.avgPower)} W</span>
@@ -390,24 +371,20 @@ async function routeDetails(meta, onChange) {
       </div>`,
   });
   const B = m.body;
+  folders.sheet(m, meta);
   requestAnimationFrame(() => {
-    const pc = B.querySelector('.rd-prof');
-    let { w, h } = fitCanvas(pc);
-    drawProfile(pc.getContext('2d'), 0, 0, w, h, prof, null, { labels: true, background: '#0e1526', sections });
-    attachProfileHover(pc, () => ({ prof, sections }));
-    const mc = B.querySelector('.rd-map');
-    ({ w, h } = fitCanvas(mc));
-    drawMinimap(mc.getContext('2d'), 0, 0, w, h, route, 0, { background: '#0e1526' });
+    // (the map goes with the profile of the portions)
+    if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
   });
-  B.querySelectorAll('[data-ride-climb]').forEach((b) => (b.onclick = () => {
-    const c = climbs[+b.dataset.rideClimb];
-    m.close();
-    openSetup(meta.id, { start: c.start, end: c.end, mode: 'loop' });
-  }));
-  B.querySelectorAll('[data-seg-climb]').forEach((b) => (b.onclick = () => {
-    const c = climbs[+b.dataset.segClimb];
-    openSegmentEditor({ routeId: meta.id, start: c.start, end: c.end, onSaved: () => toast('Segment créé : vos meilleurs passages sont dans l’onglet « Segments ».', 'ok', 6000) });
-  }));
+  // profile and list of the portions, with everything that changes them
+  portions = mountPortions(B.querySelector('#rdPortions'), {
+    route, doc, id: meta.id,
+    onLoop: (q) => {
+      m.close();
+      openSetup(meta.id, { start: q.start, end: q.end, mode: 'loop' });
+    },
+    onSegment: (q) => openSegmentEditor({ routeId: meta.id, start: q.start, end: q.end, onSaved: () => toast('Segment créé : vos meilleurs passages sont dans l’onglet « Segments ».', 'ok', 6000) }),
+  });
   B.querySelectorAll('a[data-ride]').forEach((a) => (a.onclick = (e) => {
     e.preventDefault();
     openRideDetails(a.dataset.ride);
@@ -440,7 +417,7 @@ async function routeDetails(meta, onChange) {
   };
   B.querySelector('#rdReverse').onclick = async () => {
     const name = `${meta.name} (sens inverse)`;
-    await saveRouteFromPoints(name, doc.points.slice().reverse(), 'reverse');
+    await saveRouteFromPoints(name, doc.points.slice().reverse(), 'reverse', { ...reversedExtras(route, doc), folder: meta.folder });
     toast(`« ${name} » ajouté à vos parcours`, 'ok');
     changed = true;
   };
@@ -480,13 +457,14 @@ async function stravaRoutesDialog(onDone) {
       .join('')}</div>`;
     m.body.querySelectorAll('button[data-id]').forEach((b) => {
       b.onclick = async () => {
+        const folder = folders.here(); // (another one may be opened before the answer)
         b.disabled = true;
         b.textContent = '…';
         try {
           const gpx = await api.strava.routeGpx(b.dataset.id);
           const parsed = parseTrackFile(gpx, 'strava.gpx');
           const r = routes.find((x) => x.id === b.dataset.id);
-          await saveRouteFromPoints(r.name || parsed.name, parsed.points, 'strava');
+          await saveRouteFromPoints(r.name || parsed.name, parsed.points, 'strava', { folder });
           b.textContent = 'Importé ✓';
           onDone();
         } catch (e) {

@@ -8,8 +8,10 @@ import { PRESET_WORKOUTS, workoutStats } from '../workout/workout.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
-import { drawProfile, drawMinimap, fitCanvas } from '../ui/charts.js';
+import { drawProfile, fitCanvas } from '../ui/charts.js';
 import { attachProfileHover } from '../ui/profilehover.js';
+import { bigView } from '../views/bigview.js';
+import { batteryLine } from '../ui/battery.js';
 
 export async function openSetup(routeId, preset = {}) {
   const doc = await api.routes.get(routeId);
@@ -39,16 +41,21 @@ export async function openSetup(routeId, preset = {}) {
     opts.inf = true;
   }
 
+  let map = null, offBattery = () => {};
   const m = modal({
     title: 'Préparer la sortie',
     wide: true,
+    onClose: () => {
+      offBattery();
+      if (map) map.destroy();
+    },
     content: `
     <div class="setup">
-      <div class="setup-head">
-        <div><h3>${esc(doc.name)}</h3><div class="muted">${fmtKm(route.length)} · ${fmtNum(route.stats.ascent)} m D+ · pente max ${fmtNum(route.stats.maxGrade, 1)} %${route.closed ? ' · circuit fermé' : ''}</div></div>
-        <canvas class="setup-map"></canvas>
+      <div class="setup-top">
+        <div class="setup-side"><h3>${esc(doc.name)}</h3><div class="muted">${fmtKm(route.length)} · ${fmtNum(route.stats.ascent)} m D+ · pente max ${fmtNum(route.stats.maxGrade, 1)} %${route.closed ? ' · circuit fermé' : ''}</div>
+          <div class="setup-profbox"><canvas class="setup-prof"></canvas></div></div>
+        <div class="setup-view"></div>
       </div>
-      <canvas class="setup-prof"></canvas>
       <div class="grid2">
         <section>
           <h4>${icon('map', 16)} Portion du parcours</h4>
@@ -81,6 +88,7 @@ export async function openSetup(routeId, preset = {}) {
           <div class="muted small" id="diffT"></div>
         </section>
       </div>
+      <div class="notice warn setup-battery" hidden></div>
       <div class="row end gap" style="margin-top:18px">
         <div class="muted small grow" id="devWarn"></div>
         <button class="btn ghost" id="cancel">Annuler</button>
@@ -90,20 +98,16 @@ export async function openSetup(routeId, preset = {}) {
   });
   const B = m.body;
   const $ = (s) => B.querySelector(s);
+  offBattery = batteryLine($('.setup-battery'));
   const profCanvas = $('.setup-prof');
-  const mapCanvas = $('.setup-map');
   const fullPath = new RidePath(route, {});
   const fullProf = fullPath.profile(700);
 
   const redraw = () => {
-    let { w, h } = fitCanvas(profCanvas);
-    let ctx = profCanvas.getContext('2d');
+    const { w, h } = fitCanvas(profCanvas), ctx = profCanvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
     drawProfile(ctx, 0, 0, w, h, fullProf, null, { selection: [opts.start, opts.end], labels: true, background: '#0e1526' });
-    ({ w, h } = fitCanvas(mapCanvas));
-    ctx = mapCanvas.getContext('2d');
-    ctx.clearRect(0, 0, w, h);
-    drawMinimap(ctx, 0, 0, w, h, route, opts.start, { range: [opts.start, opts.end], background: '#0e1526' });
+    map.range(opts.start, opts.end);
   };
 
   const update = () => {
@@ -153,13 +157,13 @@ export async function openSetup(routeId, preset = {}) {
   }
 
   const setStart = (km) => {
-    opts.start = Math.max(0, Math.min(km * 1000, opts.end - 200));
+    opts.start = Math.max(0, Math.min(km * 1000, opts.end - 100));
     $('#pStart').value = opts.start / 1000;
     $('#pStartN').value = (opts.start / 1000).toFixed(2);
     update();
   };
   const setEnd = (km) => {
-    opts.end = Math.min(route.length, Math.max(km * 1000, opts.start + 200));
+    opts.end = Math.min(route.length, Math.max(km * 1000, opts.start + 100));
     $('#pEnd').value = opts.end / 1000;
     $('#pEndN').value = (opts.end / 1000).toFixed(2);
     update();
@@ -189,6 +193,8 @@ export async function openSetup(routeId, preset = {}) {
   };
   profCanvas.onpointerup = () => (dragFrom = null);
   attachProfileHover(profCanvas, () => (dragFrom == null ? { prof: fullProf } : null));
+  if (!B.isConnected) return; // (closed meanwhile)
+  map = bigView($('.setup-view'), { doc, route, frame: 'setup', prof: fullProf, canvas: profCanvas, redraw });
 
   B.querySelectorAll('#mode button').forEach((b) => (b.onclick = () => { opts.mode = b.dataset.v; update(); }));
   $('#laps').oninput = (e) => { opts.laps = Math.max(1, Math.min(99, +e.target.value || 1)); update(); };
@@ -239,6 +245,5 @@ export async function openSetup(routeId, preset = {}) {
     if (preset.start != null) setStart(preset.start / 1000);
   }
   if (preset.mode) opts.mode = preset.mode;
-  window.addEventListener('resize', redraw, { once: true });
   requestAnimationFrame(update);
 }

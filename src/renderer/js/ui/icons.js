@@ -35,6 +35,11 @@ const P = {
   repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
   strava: '<path d="M15.4 17.9 13.3 13.8h-3.1L15.4 24l5.1-10.2h-3.1M10.4 0 3.4 13.8h4.1l2.9-5.7 2.9 5.7h4.1z" fill="currentColor" stroke="none"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  folderPlus: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>',
+  folderMove: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8.5 13h6.5M12.7 10.7 15 13l-2.3 2.3"/>',
+  chevron: '<path d="m9 5 7 7-7 7"/>',
+  more: '<circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/>',
+  select: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12.2 2.8 2.8 5.2-6"/>',
   mountain: '<path d="m3 20 6-11 4 6 3-4 5 9z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
   scale: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9a4 4 0 0 1 8 0z"/><path d="M12 9l1.5-2"/>',
@@ -47,6 +52,10 @@ const P = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   check: '<path d="M4 12.5 9.5 18 20 6.5"/>',
   gauge: '<path d="M4.6 18a9 9 0 1 1 14.8 0"/><path d="m12 14 4.2-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M7 13.2h.01M8.7 8.9h.01M12 7.2h.01"/>',
+  undo: '<path d="M8 4 3.5 8.5 8 13"/><path d="M4 8.5h10a5.8 5.8 0 0 1 0 11.5H9"/>',
+  cut: '<circle cx="6" cy="6.5" r="2.7"/><circle cx="6" cy="17.5" r="2.7"/><path d="m8.4 8 12 8.6M8.4 16l12-8.6"/>',
+  merge: '<path d="M12 4v16"/><path d="M2.5 12H9M6.2 8.7 9.5 12l-3.3 3.3"/><path d="M21.5 12H15M17.8 8.7 14.5 12l3.3 3.3"/>',
+  satellite: '<path d="m9.5 9.5 5 5-2.2 2.2-5-5z"/><path d="M8.2 10.8 4 6.6 6.6 4l4.2 4.2M15.8 13.2l4.2 4.2-2.6 2.6-4.2-4.2M13.3 10.7l1.9-1.9M4 15.5A4.5 4.5 0 0 0 8.5 20M4 19.9V20"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
 };
 
