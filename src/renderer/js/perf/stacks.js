@@ -169,9 +169,10 @@ export class Stacks {
     this.reading++;
     try {
       const done = p.stop(), t1 = performance.now();
-      const trace = await Promise.race([done, new Promise((res) => setTimeout(res, 2000))]), t2 = performance.now();
+      const trace = await Promise.race([done, new Promise((res) => setTimeout(res, 2000))]);
       if (!trace) return;
       if (!names) await learn(); // (218 KB: not while a tab opens)
+      const t2 = performance.now();
       this._add(trace, from, to, p.sampleInterval, counts && !calm ? sum : null);
       const ms = t1 - t0 + performance.now() - t2;
       if (calm) {
@@ -231,10 +232,12 @@ export class Stacks {
   // One recording: what the browser gives, between two moments.
   _add(trace, from, to, step, sum) {
     const F = trace.frames.map((f) => this._id(f)), lists = new Map();
+    // (the first look is taken by _start() itself: it says nothing of the application)
+    const [first] = trace.samples, top = first && trace.stacks[first.stackId], samples = top && trace.frames[top.frameId].name === '_start' ? trace.samples.slice(1) : trace.samples;
     const r = {
       from, to, step,
-      at: trace.samples.map((s) => s.timestamp),
-      stack: trace.samples.map((s) => (s.stackId === undefined ? -1 : s.stackId)),
+      at: samples.map((s) => s.timestamp),
+      stack: samples.map((s) => (s.stackId === undefined ? -1 : s.stackId)),
       // the functions of a stack, the innermost first
       list: (k) => {
         let l = lists.get(k);

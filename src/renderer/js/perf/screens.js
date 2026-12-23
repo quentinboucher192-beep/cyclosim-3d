@@ -336,7 +336,7 @@ export class ScreenWatch {
   // What was being done at that moment.
   doing(start, end) {
     const o = this.openings.find((x) => start < (x.end || Infinity) && end > x.from), g = this.gesture;
-    if (o) return { pendant: 'ouverture' };
+    if (o || this.mostly(start, end) === 'demarrage') return { pendant: 'ouverture' };
     if (g && g.at < end && g.at > start - 3000) {
       const after = start - g.at;
       return { pendant: g.key ? 'touche' : 'clic', ...(g.name ? { commande: g.name } : {}), ...(after > 100 ? { apres_ms: Math.round(after) } : {}) };

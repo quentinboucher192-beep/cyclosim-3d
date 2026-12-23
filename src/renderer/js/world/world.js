@@ -258,7 +258,7 @@ export class World {
     this.props = yield* propsJob(scene, path, (x, z) => this.field.height(x, z));
     yield 0.9;
     for (const part of [this.terrain, this.road, this.props]) still(part.group);
-    const rider = new RiderModel(opts.colors || {}, { coat: this.quality !== 'low', shadows: q.shadows || !!(this.pipe && this.pipe.temporal), slowly: true });
+    const rider = new RiderModel(opts.colors || {}, { quality: this.quality, shadows: q.shadows || !!(this.pipe && this.pipe.temporal), slowly: true });
     yield* rider.job;
     scene.add((this.rider = rider));
     yield 0.95;
@@ -362,11 +362,12 @@ export class World {
     this._snap = true;
   }
 
-  setState(s, speed, cadence, power) {
+  setState(s, speed, cadence, power, heart) {
     this.s = s;
     this.speed = speed || 0;
     this.cadence = cadence || 0;
     this.power = power || 0;
+    this.heart = heart || 0;
   }
 
   terrainHeight(x, z) {
@@ -404,7 +405,7 @@ export class World {
     const lean = Math.max(-0.5, Math.min(0.5, Math.atan((this.speed * this._yawRate) / 9.81)));
     this._lean = this._snap ? lean : this._lean + (lean - this._lean) * damp(4, dt);
     r.rotation.z = this._lean;
-    r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power });
+    r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power, heart: this.heart, distance: this.s });
 
     this._updateCamera(span, p, ry, fx, fz);
     // sun + shadow camera follow the rider, and look where the eye looks
