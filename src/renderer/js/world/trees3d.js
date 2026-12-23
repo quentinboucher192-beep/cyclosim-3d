@@ -403,7 +403,7 @@ const MESH_MAP = /* glsl */ `
     // line through the tree
     if (col == 0.0) {
       tWood = smoothstep(1.5, 4.0, vTree.y) * smoothstep(9.0, 20.0, tFar);
-      c = mix(c, vec3(0.045, 0.058, 0.028), 0.9 * tWood);
+      c = mix(c, vec3(0.022, 0.037, 0.022), tWood);
       tThin = 0.45;
     }
     // the foot of the trunk: damp, with moss; the white of the birch gives way
