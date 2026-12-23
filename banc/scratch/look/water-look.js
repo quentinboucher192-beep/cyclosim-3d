@@ -4,6 +4,11 @@ import './bench.js';
 import { waterBox, insideOf } from 'proj/world/waterways.js';
 import { bankAt, sandAt } from 'proj/world/shores.js';
 
+// (the shapes stay in memory: the cameras are set on the ground as it is drawn)
+THREE.BufferAttribute.prototype.onUpload = function () {
+  return this;
+};
+
 // How far the water is (metres, + on it), how high it is, and which one.
 const edge = (x, z) => {
   const S = window.W.water.shores, D = new Float32Array(1), Q = new Int16Array(1);
@@ -119,8 +124,20 @@ window.shot2 = (v) => {
     if (!b) return { img: r0.img, ms: 0, err: 'no such place', stats: {} };
     const [a, l, u, a2, l2, u2] = v.shore, at = (n, t) => new THREE.Vector3(b.x + b.nx * n - b.nz * t, 0, b.z + b.nz * n + b.nx * t);
     const ground = (q) => Math.max(W.torrents ? W.torrents.height(q.x, q.z) : W.field.height(q.x, q.z), b.w && b.w.level != null ? b.w.level : -1e9);
-    // (the ground as it is drawn, along the shore)
+    // (the ground as it is drawn: what a ray meets first, from above)
     const real = (q) => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(q.x, 3000, q.z), new THREE.Vector3(0, -1, 0));
+      ray.layers.enableAll();
+      const L = [];
+      W.terrain.group.traverse((o) => {
+        if (o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position && o.geometry.attributes.position.array && o.material && !o.material.transparent) L.push(o);
+      });
+      let y = -1e9;
+      for (const h of ray.intersectObjects(L, false)) y = Math.max(y, h.point.y);
+      if (y > -1e8) return Math.max(y, b.w && b.w.kind === 'l' ? b.w.level : b.w && W.water.shoreY ? W.water.shoreY(b.w, q.x, q.z) ?? -1e9 : -1e9);
+      return about(q);
+    };
+    const about = (q) => {
       const e = W.water.shores && edge(q.x, q.z), y = b.w && (b.w.kind === 'l' ? b.w.level : W.water.shoreY && W.water.shoreY(b.w, q.x, q.z)), o = [0, 0, 0, 0];
       if (!e || y == null || !bankAt) return ground(q);
       bankAt(o, e.d, W.field.height(q.x, q.z), y, q.x, q.z, e.w);
