@@ -1,0 +1,99 @@
+// The freezes of the loading: node page-load.cjs <project> <gpx|demoN> <km> <quality>
+//   SPAN= km kept around  TASK= ms: tasks listed (thread time)  STEP= ms: steps listed  RATE= slow down  AT= metres  W= H=
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const tiles = require('../tilesrv.cjs');
+const SP = '/tmp/claude-0/s/259764356174/scratchpad', ME = `${SP}/look`;
+const [proj, gpx, km = '0', quality = 'medium'] = process.argv.slice(2);
+fs.mkdirSync(`${ME}/tmp`, { recursive: true });
+const dir = fs.mkdtempSync(`${ME}/tmp/b-`);
+execFileSync(`${proj}/node_modules/.bin/esbuild`, [`${ME}/page-load.js`, '--bundle', '--format=esm', '--target=chrome120', '--log-level=warning', '--sourcemap=inline', `--alias:proj=${proj}/src/renderer/js`, '--loader:.glb=binary', `--outfile=${dir}/bench.js`], { stdio: 'inherit', env: { ...process.env, NODE_PATH: proj + '/node_modules' } });
+// (a line of the bundle -> its file)
+const where = [];
+fs.readFileSync(`${dir}/bench.js`, 'utf8').split('\n').forEach((l, i) => { const m = /^\s*\/\/ (.*\.(js|glb))$/.exec(l); if (m && !/^\s/.test(l)) where.push([i + 1, path.basename(m[1])]); });
+const fileOf = (line) => { let f = ''; for (const [l, n] of where) { if (l > line) break; f = n; } return f; };
+fs.writeFileSync(`${dir}/index.html`, '<!doctype html><meta charset=utf-8><body style="margin:0;background:#222"><div id=box></div><script type=module src=bench.js></script>');
+const types = { '.js': 'text/javascript', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+const srv = http.createServer((q, r) => {
+  if (tiles.handle(q, r)) return;
+  const u = decodeURIComponent(q.url.split('?')[0]);
+  const f = u.startsWith('/assets/') ? proj + u : u.startsWith('/abs/') ? u.slice(4) : path.join(dir, u === '/' ? 'index.html' : u);
+  fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); });
+});
+srv.listen(0, async () => {
+  const browser = await chromium.launch({ env: { ...process.env, LOADKEY: String(process.pid) }, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });
+  const W = +(process.env.W || 320), H = +(process.env.H || 180);
+  const ctx = await browser.newContext({ viewport: { width: W, height: H } });
+  await ctx.addInitScript(`localStorage.setItem('cyclo:tileUrls', JSON.stringify({ dem: '/tiles/dem/{z}/{x}/{y}.png', ign: '/tiles/ign/{z}/{x}/{y}.jpg', s2: '/tiles/s2/{z}/{x}/{y}.jpg', vec: '/tiles/vec/{z}/{x}/{y}.json' }));`);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
+  page.on('console', (m) => { if (m.type() === 'error' || process.env.LOG) console.log('  [' + m.type() + ']', m.text().slice(0, 900)); });
+  await page.goto(`http://localhost:${srv.address().port}/`);
+  await page.waitForFunction(() => window.make);
+  // (the page goes first: its own work is what is measured)
+  try { for (const l of execFileSync('ps', ['-eo', 'pid,ppid,args']).toString().split('\n')) { const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l); if (m && /--type=renderer/.test(m[3]) && m[3].includes('chrom')) { const up = fs.readFileSync(`/proc/${m[1]}/environ`, 'latin1'); if (up.includes('LOADKEY=' + process.pid)) execFileSync('renice', ['-n', '-9', '-p', m[1]]); } } } catch (e) { console.log('renice', e.message); }
+  const src = gpx.startsWith('demo') ? { demo: +gpx.slice(4) } : { gpx: '/abs' + gpx };
+  console.log('data', JSON.stringify(await page.evaluate((s) => window.data(s), { ...src, km: +km, span: +(process.env.SPAN || 60), quality, w: W, h: H })));
+  const cdp = await ctx.newCDPSession(page), events = [];
+  cdp.on('Tracing.dataCollected', (e) => { for (const x of e.value) events.push(x); });
+  if (process.env.RATE) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.RATE });
+  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordContinuously', includedCategories: ['toplevel', 'blink.user_timing', 'disabled-by-default-devtools.timeline', 'devtools.timeline', 'v8'] } });
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 400 });
+  await cdp.send('Profiler.start');
+  const log = await page.evaluate(([at, one]) => { performance.mark('make'); return one ? window.oneByOne(at, one) : window.make(at); }, [+(process.env.AT || 0), +(process.env.ONE || 0)]);
+  const { profile } = await cdp.send('Profiler.stop');
+  const steps = await page.evaluate(() => window.steps);
+  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+  await cdp.send('Tracing.end');
+  await done;
+  console.log('make', JSON.stringify({ made: log.made, warm: log.warm, stats: log.stats, programs: log.programs }));
+  console.log('  ' + log.steps.join('\n  '));
+  // ---- the profile, sample by sample
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  for (const n of profile.nodes) for (const c of n.children || []) byId.get(c).parent = n;
+  const name = (n) => { const c = n.callFrame, f = c.url && c.url.includes('bench.js') ? fileOf(c.lineNumber + 1) : ''; return `${c.functionName || '(anon)'}${f ? ' ' + f + ':' + (c.lineNumber + 1) : ''}`; };
+  const names = new Map(), nm = (n) => { let s = names.get(n.id); if (!s) names.set(n.id, (s = name(n))); return s; };
+  const S = []; { let t = profile.startTime; for (let i = 0; i < profile.samples.length; i++) { t += profile.timeDeltas[i]; S.push([t, byId.get(profile.samples[i])]); } }
+  const look = (a, b, k = 9, from = 0) => {
+    let lo = 0, hi = S.length; while (lo < hi) { const m = (lo + hi) >> 1; if (S[m][0] < a) lo = m + 1; else hi = m; }
+    const incl = new Map(), self = new Map(), add = (m, q, v) => m.set(q, (m.get(q) || 0) + v);
+    for (let i = lo; i < S.length && S[i][0] < b; i++) {
+      const dt = (Math.min(b, i + 1 < S.length ? S[i + 1][0] : b) - S[i][0]) / 1000, seen = new Set();
+      add(self, nm(S[i][1]), dt);
+      for (let p = S[i][1]; p; p = p.parent) { const q = nm(p); if (!seen.has(q) && !/^\(root\)/.test(q)) { seen.add(q); add(incl, q, dt); } }
+    }
+    const top = (m, n) => [...m].sort((x, y) => y[1] - x[1]).slice(0, n).map(([q, v]) => `${q} ${v.toFixed(1)}`).join(' | ');
+    return `with: ${top(incl, k)}\n        own: ${top(self, 6)}`;
+  };
+  // ---- the marks of the page: its clock against the one of the trace
+  const mk = (n) => events.find((e) => e.name === n && e.cat && e.cat.includes('blink.user_timing'));
+  const main = mk('make'), t0 = main.ts, made = mk('made').ts, ready = mk('ready').ts;
+  const tid = main.tid, pid = main.pid;
+  const tasks = events.filter((e) => e.pid === pid && e.tid === tid && e.ph === 'X' && (e.name === 'RunTask' || e.name === 'ThreadControllerImpl::RunTask') && e.ts + e.dur > t0);
+  const uniq = new Map(); for (const e of tasks) if (!uniq.has(e.ts) || uniq.get(e.ts).dur < e.dur) uniq.set(e.ts, e);
+  const T = [...uniq.values()].sort((a, b) => a.ts - b.ts), min = +(process.env.TASK || 25);
+  const thr = (e) => (e.tdur != null ? e.tdur : e.dur) / 1000;
+  const sum = (a, b) => T.filter((e) => e.ts + e.dur > a && e.ts < b).reduce((s, e) => s + thr(e), 0);
+  console.log(`page work: making ${sum(t0, made).toFixed(0)} ms (thread), preparing ${sum(made, ready).toFixed(0)} ms`);
+  for (const [w, a, b] of [['making', t0, made], ['preparing', made, ready]]) {
+    const L = T.filter((e) => e.ts + e.dur > a && e.ts < b), big = [10, 16, 25, 50, 100, 200].map((m) => `>${m}: ${L.filter((e) => thr(e) > m).length}`).join('  ');
+    console.log(`${w}: ${L.length} tasks, longest ${Math.max(0, ...L.map(thr)).toFixed(0)} ms; ${big}`);
+    for (const e of L.slice().sort((x, y) => thr(y) - thr(x)).slice(0, +(process.env.N || 14))) if (thr(e) > min) console.log(`  ${thr(e).toFixed(0)} ms (wall ${(e.dur / 1000).toFixed(0)}) at ${((e.ts - t0) / 1000).toFixed(0)}\n        ${look(e.ts, e.ts + e.dur, +(process.env.K || 12))}`);
+  }
+  if (!process.env.NOMAKE) { console.log('---- the making, function by function'); console.log(look(t0, made, 90).replace(/ \| /g, '\n   ')); }
+  // ---- the steps
+  const off = t0 - (await page.evaluate(() => performance.getEntriesByName('make')[0].startTime)) * 1000;
+  const st = steps.map(([a, b, p, n]) => ({ a: a * 1000 + off, b: b * 1000 + off, ms: b - a, p, n }));
+  if (process.env.ONE) { let k = 0; for (const x of st) { while (k < T.length && T[k].ts + T[k].dur < x.a) k++; if (T[k] && T[k].ts <= x.b) x.ms = Math.min(x.ms, thr(T[k])); } }
+  const lim = +(process.env.STEP || 5);
+  console.log(`---- ${st.length} steps, ${st.reduce((s, x) => s + x.ms, 0).toFixed(0)} ms; ` + [2, 4, 8, 16, 32, 64].map((m) => `>${m}: ${st.filter((x) => x.ms > m).length}`).join('  '));
+  const kinds = new Map(); for (const x of st) { const k = kinds.get(x.p) || { n: 0, ms: 0, worst: 0, over: 0 }; k.n++; k.ms += x.ms; k.worst = Math.max(k.worst, x.ms); if (x.ms > lim) k.over++; kinds.set(x.p, k); }
+  for (const [p, k] of [...kinds].sort((x, y) => y[1].ms - x[1].ms)) console.log(`  ${p}: ${k.n} steps, ${k.ms.toFixed(0)} ms, worst ${k.worst.toFixed(1)}, over ${lim} ms: ${k.over}`);
+  for (const x of st.sort((x, y) => y.ms - x.ms).slice(0, +(process.env.NS || 30))) if (x.ms > lim) console.log(`  ${x.ms.toFixed(1)} ms ${x.p} step ${x.n} at ${((x.a - t0) / 1000).toFixed(0)}\n        ${look(x.a, x.b, 10)}`);
+  if (process.env.SHOT) { const u = await page.evaluate(() => { window.W.render(); return window.shot(); }); fs.writeFileSync(process.env.SHOT, Buffer.from(u.split(',')[1], 'base64')); }
+  await browser.close();
+  srv.close();
+  fs.rmSync(dir, { recursive: true });
+  console.log('END');
+});
