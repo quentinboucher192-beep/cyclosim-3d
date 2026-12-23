@@ -1,3 +1,4 @@
+process.env.QUALITE ??= 'medium';
 // Before a version is published: the built application is opened on a real
 // Windows (GitHub's), as a rider would. It must show something, start a ride
 // without any shader error, and still show something without the graphics card.
@@ -126,57 +127,73 @@ const seen = (name, what) => {
 
 
 
-// ---- are the programs found again at the next launch? ------------------------
-const list = JSON.parse(fs.readFileSync(path.join(path.dirname(process.argv[1]), 'programmes.json'), 'utf8')).map((p) => ({ src: p.src, bind: p.bind }));
-const files = () => {
-  let n = 0, b = 0; const see = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) see(p); else { n++; b += fs.statSync(p).size; } } };
-  const out = {};
-  for (const d of ['GPUCache', 'GPUPersistentCache', 'ShaderCache', 'GrShaderCache']) if (fs.existsSync(path.join(home, d))) { n = 0; b = 0; try { see(path.join(home, d)); } catch {} out[d] = `${n} / ${(b / 1048576).toFixed(1)} Mo`; }
-  return JSON.stringify(out);
-};
-async function histograms(what) {
-  const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(), s = new WebSocket(v.webSocketDebuggerUrl);
-  await new Promise((r) => (s.onopen = r));
-  const r = await new Promise((yes) => { s.onmessage = (e) => { const d = JSON.parse(e.data); if (d.id === 1) yes(d); }; s.send(JSON.stringify({ id: 1, method: 'Browser.getHistograms', params: { query: '' } })); });
-  s.close();
-  return ((r.result || {}).histograms || []).filter((h) => what.test(h.name)).map((h) => `${h.name}: n=${h.count} somme=${h.sum} ${JSON.stringify(h.buckets.slice(0, 6).map((b) => [b.low, b.count]))}`);
-}
-const COMPILE = (first) => `
-  const gl = (window.__lab ||= document.createElement('canvas').getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }));
-  const list = ${JSON.stringify(list)};
-  gl.getExtension('KHR_parallel_shader_compile');
-  const t0 = performance.now(), ps = [], one = [];
+// ---- the programs of the ride itself: found again at the next launch? -------
+const HOOK = `(() => {
+  if (window.__progs) return; window.__progs = []; window.__ext = []; window.__ctx = [];
+  const P = WebGL2RenderingContext.prototype, S = new WeakMap(), A = new WeakMap(), B = new WeakMap(), wait = [];
+  const get = P.getProgramParameter;
+  const wrap = (n, f) => { const o = P[n]; P[n] = function (...a) { return f.call(this, o, a); }; };
+  const gc = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (k, a) { const c = gc.call(this, k, a); if (/webgl/.test(k)) window.__ctx.push({ at: Math.round(performance.now()), k, a: a || null, has: !!c, real: c && c.getContextAttributes() }); return c; };
+  wrap('getExtension', function (o, a) { const r = o.apply(this, a); window.__ext.push([a[0], !!r, Math.round(performance.now())]); return r; });
+  wrap('shaderSource', function (o, a) { S.set(a[0], a[1]); return o.apply(this, a); });
+  wrap('attachShader', function (o, a) { if (!A.has(a[0])) A.set(a[0], []); A.get(a[0]).push(S.get(a[1])); return o.apply(this, a); });
+  wrap('bindAttribLocation', function (o, a) { if (!B.has(a[0])) B.set(a[0], []); B.get(a[0]).push([a[1], a[2]]); return o.apply(this, a); });
+  wrap('linkProgram', function (o, a) { const x = { at: performance.now(), src: A.get(a[0]), bind: B.get(a[0]) || [], ready: 0 }; window.__progs.push(x); const r = o.apply(this, a); wait.push([this, a[0], x]); return r; });
+  const look = () => { for (let i = wait.length - 1; i >= 0; i--) { const [gl, p, x] = wait[i]; if (get.call(gl, p, 0x91b1)) { x.ready = performance.now(); wait.splice(i, 1); } } };
+  setInterval(look, 4);
+  (function each() { look(); requestAnimationFrame(each); })();
+})()`;
+const quality = process.env.QUALITE || 'medium', route = process.env.PARCOURS || 'Plaine';
+const RIDE = `
+  await until(() => $('nav button[data-tab=devices]')); await wait(AVANT); if (!window.__sim) { window.__sim = 1; $('nav button[data-tab=devices]').click(); await until(() => $('button[data-act=sim]')); $('button[data-act=sim]').click(); await wait(400); }
+  $('nav button[data-tab=routes]').click(); await until(() => $('.route-card')); await wait(400);
+  [...document.querySelectorAll('.route-card')].find((e) => e.textContent.includes('${route}')).querySelector('.ride').click();
+  await until(() => $('.setup-prof')); await wait(300); const t = performance.now(), n0 = window.__progs.length;
+  $('#go').click(); await until(() => window.__cycloWorld && window.__cycloWorld !== window.__oldWorld && window.__cycloWorld.loaded && !$('.load-screen'), 900000);
+  const L = window.__progs.slice(n0), first = Math.min(...L.map((x) => x.at));
+  return JSON.stringify({ chargement_ms: Math.round(performance.now() - t), dont: { ...window.__cycloWorld.loaded, mesure: undefined }, programmes: L.length,
+    dernier_pret: Math.round(Math.max(...L.map((x) => x.ready)) - first), en_ms: L.map((x) => Math.round(x.ready - x.at)).sort((a, b) => b - a).slice(0, 14), en_tout: Math.round(L.reduce((s, x) => s + x.ready - x.at, 0)) });
+`;
+const files = () => { let n = 0, b = 0; for (const e of fs.readdirSync(path.join(home, 'GPUCache'))) { n++; b += fs.statSync(path.join(home, 'GPUCache', e)).size; } return `${n} fichiers ${(b / 1048576).toFixed(2)} Mo`; };
+const ride = async (name, wait = 800) => { say(`${name} : ${await run(RIDE.replace('AVANT', wait), 900000)} ; cache ${files()}`); };
+const LAB = (list, ext, attrs, words) => `
+  const list = ${JSON.stringify(list)}, ext = ${JSON.stringify(ext)};
+  const gl = document.createElement('canvas').getContext('webgl2', ${JSON.stringify(attrs)});
+  for (const e of ext) gl.getExtension(e);
+  const one = [], t0 = performance.now();
   for (const x of list) {
     const p = gl.createProgram(), v = gl.createShader(gl.VERTEX_SHADER), f = gl.createShader(gl.FRAGMENT_SHADER), t = performance.now();
     gl.shaderSource(v, x.src[0]); gl.shaderSource(f, x.src[1]); gl.compileShader(v); gl.compileShader(f); gl.attachShader(p, v); gl.attachShader(p, f);
     for (const [i, n] of x.bind) gl.bindAttribLocation(p, i, n);
-    gl.linkProgram(p); const good = gl.getProgramParameter(p, gl.LINK_STATUS); one.push([Math.round(performance.now() - t), good]); ps.push(p);
+    gl.linkProgram(p); gl.getProgramParameter(p, gl.LINK_STATUS); one.push(Math.round(performance.now() - t));
   }
-  return JSON.stringify({ en_tout: Math.round(performance.now() - t0), lents: one.filter((x) => x[0] > 40).length, faux: one.filter((x) => !x[1]).length, extensions: gl.getSupportedExtensions().length });
+  return JSON.stringify({ en_tout: Math.round(performance.now() - t0), lents: one.filter((x) => x > 40).length, plus_lents: [...one].sort((a, b) => b - a).slice(0, 8) });
 `;
-const ways = {
-  'comme aujourd’hui': [],
-  'sans ANGLEPerContextBlobCache': ['--disable-features=ANGLEPerContextBlobCache'],
-  'sans GpuPersistentCache': ['--disable-features=GpuPersistentCache'],
-  'sans les deux': ['--disable-features=ANGLEPerContextBlobCache,GpuPersistentCache'],
-  'avec les deux': ['--enable-features=ANGLEPerContextBlobCache,GpuPersistentCache'],
-  'sans bac à sable': ['--disable-gpu-sandbox'],
-};
-let k = 0;
-for (const [name, args] of Object.entries(ways)) {
-  k++;
-  try {
-    for (const turn of [1, 2, 3]) {
-      await open(`c${k}-${turn}`, turn === 1 ? { quality: 'low' } : null, args);
-      await run(`await until(() => $('.route-card')); await wait(2500);`);
-      const a = await run(COMPILE(), 300000), b = turn === 1 ? await run(COMPILE(), 300000) : '';
-      await wait(turn === 1 ? 9000 : 1500);
-      say(`${name}, ${turn} : ${a}${b ? ' puis ' + b : ''} ; ${files()}`);
-      if (turn === 2) for (const h of await histograms(/ProgramCache|PersistentCache|ShaderCache|BlobCache|ANGLE.*(Shader|Compile|Link)/i)) say('      ' + h);
-    }
-  } catch (e) {
-    say(`${name} ARRET ${e.stack || e}`);
-  }
+try {
+  // the first launch: everything is new
+  await open('a1', { quality });
+  await run(HOOK); await ride('1re ouverture, 1re sortie');
+  const seen = JSON.parse(await run(`return JSON.stringify({ progs: window.__progs.map((x) => ({ src: x.src, bind: x.bind })), ext: window.__ext, ctx: window.__ctx })`));
+  say('contextes : ' + JSON.stringify(seen.ctx)); say('extensions : ' + JSON.stringify(seen.ext));
+  await wait(12000);
+  await open('a2'); await run(HOOK); await ride('2e ouverture, 1re sortie');
+  await wait(3000);
+  await open('a3'); await run(HOOK); await ride('3e ouverture, après 25 s à l’accueil', 25000);
+  await wait(3000);
+  // the same sources in a context of our own, with the same extensions
+  const names = [...new Set(seen.ext.filter((x) => x[1]).map((x) => x[0]))], real = (seen.ctx.find((x) => x.has) || {}).real || {};
+  await open('labo'); await run(`await until(() => $('.route-card')); await wait(3000);`);
+  say('labo, sans rien activer : ' + (await run(LAB(seen.progs, [], { antialias: false }), 300000)));
+  say('labo, mêmes extensions : ' + (await run(LAB(seen.progs, names, { antialias: false }), 300000)));
+  say('labo, mêmes réglages et extensions : ' + (await run(LAB(seen.progs, names, real), 300000)));
+  await wait(9000);
+  await open('labo2'); await run(`await until(() => $('.route-card')); await wait(3000);`);
+  for (let i = 0; i <= names.length; i++) if (i === 0 || i === names.length) say(`labo2, ${i} extensions : ` + (await run(LAB(seen.progs, names.slice(0, i), { antialias: false }), 300000)));
+  await wait(6000);
+  await open('a4'); await run(HOOK); await ride('5e ouverture, après les essais du labo');
+} catch (e) {
+  say('ARRET ' + (e.stack || e));
 }
 await close();
 process.exit(0);
