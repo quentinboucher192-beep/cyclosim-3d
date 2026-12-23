@@ -1,0 +1,6 @@
+[
+ {"id": "c55", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 5.5, "span": 1.0}, "shots": {"chase": {"cam": "chase"}, "left": {"cam": [0, -1, 1.7, 9, -10, 2.2], "rider": false}}},
+ {"id": "c72", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 7.2, "span": 1.0}, "shots": {"chase": {"cam": "chase"}, "left": {"cam": [0, -1, 1.7, 9, -10, 2.2], "rider": false}, "right": {"cam": [0, 1, 1.7, 9, 10, 2.2], "rider": false}}},
+ {"id": "c76", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 7.58, "span": 1.0}, "shots": {"chase": {"cam": "chase"}, "left": {"cam": [0, -1, 1.7, 9, -10, 2.2], "rider": false}}},
+ {"id": "g40", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx", "km": 4.0, "span": 1.0}, "shots": {"chase": {"cam": "chase"}, "left": {"cam": [0, -1, 1.7, 9, -10, 2.2], "rider": false}}}
+]
