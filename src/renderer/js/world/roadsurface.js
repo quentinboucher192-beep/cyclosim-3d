@@ -54,6 +54,7 @@ ${LAPS}
 uniform sampler2D uPhPack; // on the ground: asphalt, gravel, cracks, soft patches
 uniform sampler2D uWear; // along a road: cracks, tone, paint that is left
 uniform float uCapture;
+const float CALM = 0.74; // how much of the contrast of the photographs is kept
 float rsHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 // how much of a pixel (f metres wide) a stripe covers: d metres from its
 // middle, h its half width
@@ -129,13 +130,18 @@ const BODY = `
   }
   // (the tar of a filled crack is smooth)
   grain = mix(1.0, grain, mix(1.0, 0.3 + 0.7 * smoothstep(0.42, 0.66, tone), own));
+  // (a calm surface: less contrast than the photographs have; the paint is worn
+  // where the stones really stand out)
+  float raw = grain;
+  grain = 1.0 + (grain - 1.0) * CALM;
+  tone = 1.0 + (tone - 1.0) * CALM;
   vec3 c = ${v3(ASPHALT)} * tone * grain;
   // the stones of the coat are a little warmer than the tar between them
   c *= mix(vec3(0.95, 0.99, 1.06), vec3(1.035, 1.0, 0.94), clamp(grain * 0.8 - 0.3, 0.0, 1.0));
   // cracks: thin, few, never black (the middle of the line only: its soft
   // border would make it as wide as a finger)
   float crack = mix(smoothstep(0.4, 1.0, g2.b) * smoothstep(0.52, 0.66, g1.a), smoothstep(0.5, 1.0, wr.r) * smoothstep(0.5, 0.64, g2.a), own) * 0.5;
-  c *= 1.0 - 0.68 * clamp(max(crack, seam), 0.0, 1.0);
+  c *= 1.0 - 0.62 * clamp(max(crack, seam), 0.0, 1.0);
   // an iron cover in a street, here and there, set in its ring
   if (town > 0.5) {
     float cell = mod(floor(al / 26.0), 32.0), h = rsHash(cell + 41.0), fr = max(foot, 0.006), on = own * step(rsHash(cell + 83.0), 0.7 * town);
@@ -168,7 +174,7 @@ const BODY = `
   // ---- what is painted on it, worn
   float paint = 0.0;
   if (own > 0.02) {
-    float left = smoothstep(0.3, 0.58, wr.b + (g1.a - 0.5) * 0.7 - (grain - 1.0) * 0.14);
+    float left = smoothstep(0.3, 0.58, wr.b + (g1.a - 0.5) * 0.7 - (raw - 1.0) * 0.14);
     paint = lines * rsStripe(rim + 0.27, 0.07, fe) * rsDash(al, 3.0, 6.5, fl);
     paint = max(paint, axis * rsStripe(lat * hw, 0.055, fe) * rsDash(al + 1.5, 3.0, 13.0, fl));
     paint *= smoothstep(0.75, 0.99, own) * left;
