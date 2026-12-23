@@ -1,0 +1,5 @@
+[
+ {"id": "alf", "at": {"classic": "alpe", "km": 1.4, "span": 1.4, "relief": false}, "shots": {"x": {"cam": "chase"}, "chase2": {"cam": "chase"}, "right": {"cam": [-1, 1.5, 1.6, 10, 6, 0.6]}, "foot": {"cam": [2, 2.2, 1.6, 7, 7.5, 0.4]}, "edge": {"cam": [2, 1.5, 1.7, 9, 8.5, 4.6]}, "twa": {"cam": [45, 0, 1.8, 72, 8, 8]}}},
+ {"id": "dem49", "at": {"demo": 0, "km": 4.9, "span": 2}, "shots": {"x": {"cam": "chase"}, "chase2": {"cam": "chase"}, "foot": {"cam": [2, 2.2, 1.6, 7, 7.5, 0.4]}, "edge": {"cam": [2, 1.5, 1.7, 9, 8.5, 4.6]}}},
+ {"id": "ga71", "at": {"classic": "galibier", "km": 7.16, "span": 1.6, "relief": false}, "shots": {"x": {"cam": "chase"}, "chase2": {"cam": "chase"}, "left": {"cam": [-1, -1.5, 1.6, 10, -6, 0.8]}, "footl": {"cam": [2, -2.2, 1.6, 7, -7.5, 0.4]}}}
+]
