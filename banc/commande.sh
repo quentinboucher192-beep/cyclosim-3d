@@ -1,5 +1,5 @@
 ID='04'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-street'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-houses'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-street' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.0' '7.4' '0.2' 'medium' 'street-fm')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-houses' 'houses-z3med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-houses/z1.json' '1920' '1009')
