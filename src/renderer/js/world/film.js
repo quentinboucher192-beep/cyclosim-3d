@@ -17,6 +17,7 @@ import { reversed } from './temporal.js';
 import { steady } from './twospeed.js';
 import { preloadTrees } from './trees3d.js';
 import { preloadGround } from './ground.js';
+import { preloadRider } from './rider.js';
 import { forgetPhotos, photosThere } from './photomats.js';
 
 const EDGE = 8; // (pixels of the landscape drawn around the picture)
@@ -76,6 +77,22 @@ void main() {
   }
   gl_FragColor = clamp(v, 1.0, 254.0) / 255.0;
 }`;
+
+// With less of its finest details (a file that has to stay small, see
+// export/video.js): each pixel with those around it, uWide pixels away.
+const SOFT = `
+uniform highp sampler2D tSum;
+uniform float uWide;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), most = textureSize(tSum, 0) - 1;
+  vec4 sum = vec4(0.0);
+  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+    float k = exp(-float(x * x + y * y) / (2.0 * uWide * uWide));
+    sum += vec4(texelFetch(tSum, clamp(p + ivec2(x, y), ivec2(0), most), 0).rgb, 1.0) * k;
+  }
+  gl_FragColor = vec4(sum.rgb / sum.a, 1.0);
+}`;
+const WIDE = [0, 0.7, 1.1, 1.7];
 
 // A smaller one, to be looked at meanwhile.
 const LOOK = `
@@ -161,7 +178,9 @@ export class Film {
       add: mat(ADD, { tMap: v(ldr.texture), uAt: v(new THREE.Vector2()), uShare: v(1) }),
       nv12: mat(NV12, { tSum: sum, tOver: over, uSharp: v(0.2), uSize: v([w, h]) }),
       look: mat(LOOK, { tSum: sum, tOver: over }),
+      soft: mat(SOFT, { tSum: sum, uWide: v(1) }),
     };
+    for (const k in this.mats) this.mats[k].name = 'film ' + k;
     Object.assign(this.mats.add, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     this.set(draws);
   }
@@ -178,6 +197,14 @@ export class Film {
     this.grain = samples ? 0 : 1;
   }
 
+  // k: 0 (all the details) to 3
+  soften(k) {
+    if (k && !this.smooth) this.smooth = new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    this.mats.soft.uniforms.uWide.value = WIDE[k] || 1;
+    this.mats.nv12.uniforms.tSum = { value: (k ? this.smooth : this.sum).texture };
+    this.softer = k;
+  }
+
   get pipe() {
     return this.world.pipe;
   }
@@ -192,9 +219,13 @@ export class Film {
   async go(state, { dt, ride = dt, jump = false, time = null }) {
     const W = this.world;
     if (time !== null) W.time = time - Math.min(dt, 0.25);
-    W.setState(state.s, state.speed, state.cadence, state.power);
+    W.setState(state.s, state.speed, state.cadence, state.power, state.hr);
     if (jump) W.snap();
     W.update(dt, { sync: true, ride });
+    if (W.ghosts && state.ghosts) {
+      if (state.opacity != null) W.ghosts.opacity = state.opacity;
+      W.ghosts.move(state.ghosts, dt);
+    }
     await W.terrain.whenDraped();
     if (W.packer) W.packer.update(4); // (the photographs that came, compressed)
   }
@@ -233,6 +264,7 @@ export class Film {
       FINE.value.set(1, 0, 0, 0);
       r.autoClear = false;
       pipe._passes(camera, sunDir, i ? 0 : dt, 0);
+      if (W.ghosts) W.ghosts.over(camera, !i);
       add.uniforms.uAt.value.set(EDGE + m.dx, EDGE + m.dy);
       add.blending = i ? THREE.CustomBlending : THREE.NoBlending;
       pipe._pass(add, this.sum);
@@ -279,6 +311,7 @@ export class Film {
   async bytes() {
     const r = this.world.renderer, auto = r.autoClear;
     r.autoClear = false;
+    if (this.softer) this.pipe._pass(this.mats.soft, this.smooth);
     this.pipe._pass(this.mats.nv12, this.out);
     r.autoClear = auto;
     r.setRenderTarget(null);
@@ -288,6 +321,7 @@ export class Film {
 
   close() {
     for (const t of [this.sum, this.out, this.over, ...Object.values(this.mats)]) t.dispose();
+    if (this.smooth) this.smooth.dispose();
     this.data = null;
     this.sheet.width = this.sheet.height = 0;
     return this.world.release();
@@ -346,10 +380,12 @@ export const LANDS = {
 
 // Its world, ready for the first picture. land: one of LANDS; quality: of the
 // game; first: state of the rider; quick: one drawing for each picture (or as
-// few as it takes); say(k, what), stopped(): as for World.prepare().
-export async function openFilm(box, path, { land, quality, first, w, h, quick, say, stopped, ...opts }) {
+// few as it takes); pace: milliseconds of drawing it may take; ghosts: what those
+// of other passages wear (see ghosts.js); say(k, what), stopped(): as for
+// World.prepare().
+export async function openFilm(box, path, { land, quality, first, w, h, quick, pace = 600, ghosts, say, stopped, ...opts }) {
   const what = LANDS[land](quality);
-  await Promise.all([preloadTrees(), preloadGround(what.quality, path.route)]);
+  await Promise.all([preloadTrees(), preloadGround(what.quality, path.route), preloadRider(what.quality)]);
   forgetPhotos(); // (those of the game)
   const all = { ...opts, ...what, temporal: false, wait: true }, made = World.make ? 0.08 : 0;
   const world = made ? await World.make(box, path, all, (k) => say(made * k, 'Construction du décor'), stopped) : new World(box, path, all);
@@ -362,7 +398,7 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, s
       near.all = { triangles: near.triangles * 1.9, shade: Math.round(near.shade * 1.9), r: [near.r[0] * 1.6, near.r[1], near.r[2] * 1.6] };
       near.thin(1);
     }
-    world.setState(first.s, first.speed, first.cadence, first.power);
+    world.setState(first.s, first.speed, first.cadence, first.power, first.hr);
     await world.prepare((k, what) => say(made + (0.88 - made) * k, what), stopped);
     const lost = () => !world.renderer || world.lost || world.renderer.getContext().isContextLost();
     // all of the landscape, up to where it ends, a slice at a time
@@ -370,17 +406,18 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, s
     for (let k = 0; k < 1 && !stopped() && !lost() && performance.now() < end; ) {
       world.terrain.update(p.x, p.z, 20);
       k = world.terrain.share(p.x, p.z, R);
-      say(0.88 + 0.08 * k, `Construction du décor ${Math.round(k * 100)} %`);
+      say(0.88 + 0.08 * k, `Construction du décor au loin ${Math.round(k * 100)} %`);
       await new Promise((r) => setTimeout(r, 0));
     }
     await photosThere(stopped);
+    if (ghosts && ghosts.length && !stopped()) await world.setGhosts(ghosts);
     if (lost()) throw new Error('graphics card lost');
     const film = world.pipe ? new Film(world, { w, h, draws: 2 }) : new Plain(world, { w, h });
     if (world.pipe && !stopped()) {
-      // how long one drawing takes here: each picture has as many as 0.6 s allows,
+      // how long one drawing takes here: each picture has as many as `pace` (ms) allows,
       // the same number in all of them (four are fine already, and more than
       // eight are not seen once in the video)
-      const [least, most] = world.pipe.scene.samples ? (quick ? [1, 1] : [4, 8]) : quick ? [4, 4] : [8, 12];
+      const [least, most] = world.pipe.scene.samples ? (quick ? [1, 1] : [pace < 300 ? 2 : 4, 8]) : quick ? [4, 4] : [8, 12];
       for (let i = 0; i < 2; i++) {
         say(0.97 + 0.01 * i, 'Premières images');
         await film.go(first, { dt: 0, jump: true });
@@ -389,7 +426,7 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, s
         await film._drawn();
         film.each = (performance.now() - t) / 2;
       }
-      const n = Math.max(least, Math.min(most, Math.floor(600 / film.each)));
+      const n = Math.max(least, Math.min(most, Math.floor(pace / film.each)));
       film.set(n < 4 ? n : n - (n % 4)); // (see SQUARE)
     }
     if (film.lost) throw new Error('graphics card lost');

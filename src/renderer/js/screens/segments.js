@@ -2,6 +2,7 @@
 // their best passages over all the rides: raw W/kg, average speed, average
 // power.
 import { api } from '../api.js';
+import { app } from '../ctx.js';
 import { esc, toast, confirmDialog, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtTime, fmtKg, dateFormat } from '../ui/format.js';
@@ -13,12 +14,17 @@ import { listSegments, renameSegment, removeSegment, refreshRelief, updateEffort
 import { openSegmentEditor } from './segmentedit.js';
 import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
+import { MOST } from '../stats/compare.js';
+import { againHtml, CardCurves, passageOf } from './segmentcurves.js';
 
 const TOP = 5; // passages shown before "all of them"
 let rank = 'wkg';
 const opened = new Set();
+const ticked = new Map(); // id of a segment -> its passages to compare (idOf)
+const idOf = (e) => e.ride + '|' + e.t0;
 let turn = 0; // the scan of the rides stops when the screen changes
 let onResize = null;
+let curves = null; // of the passages shown in the cards
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const dash = '<span class="muted">—</span>';
@@ -28,6 +34,8 @@ export function dispose() {
   turn++;
   if (onResize) window.removeEventListener('resize', onResize);
   onResize = null;
+  if (curves) curves.dispose();
+  curves = null;
 }
 
 export async function render(root) {
@@ -50,6 +58,55 @@ export async function render(root) {
   const say = (t) => live() && (stateEl.textContent = t);
 
   let segs = [], routes = [], rides = new Map();
+  // a passage again in 3D, or its film: the way back is here, where it was. (A
+  // ride may have been corrected there, the relief of a route downloaded.)
+  const lines = (curves = new CardCurves(() => segs, (s, e, film) => app.openReplay(e.ride, { passage: passageOf(s, e), film, back })));
+  const back = async () => {
+    const [all, metas] = await Promise.all([api.routes.list(), loadRideMetas()]);
+    if (!live()) return;
+    routes = all;
+    rides = new Map(metas.map((m) => [m.id, m]));
+    follow();
+  };
+  // The passages ticked in a card, ridden together. The slowest is the one that is
+  // followed: the others are in front of the camera, not behind it.
+  const compare = (s, list, film) => {
+    const [main, ...others] = list.slice().sort((a, b) => b.sec - a.sec);
+    app.openReplay(main.ride, { passage: passageOf(s, main), others: others.map((e) => ({ ...passageOf(s, e), ride: e.ride })), film, back });
+  };
+  const ticks = (card, s, list) => {
+    const bar = card.querySelector('.sg-cmp'), boxes = [...card.querySelectorAll('.sg-tick input')];
+    if (!bar) return void ticked.delete(s.id);
+    // (some may have gone since: a ride deleted or corrected)
+    const ids = new Set(list.map(idOf)), on = new Set([...(ticked.get(s.id) || [])].filter((id) => ids.has(id)));
+    ticked.set(s.id, on);
+    const show = () => {
+      for (const b of boxes) b.checked = on.has(b.value);
+      bar.hidden = !on.size;
+      bar.innerHTML = `<b>${plural(on.size, 'passage coché', 'passages cochés')}</b>${on.size > 1
+        ? `<button class="btn primary sm" data-go="see">${icon('play', 13)} Comparer en 3D</button><button class="btn sm" data-go="film">${icon('film', 13)} Comparer en MP4</button>`
+        : '<span class="muted small">Cochez-en un autre pour les comparer.</span>'}<button class="btn ghost sm" data-go="none">Tout décocher</button>`;
+      bar.querySelectorAll('button').forEach((b) => (b.onclick = () => {
+        if (b.dataset.go !== 'none') return compare(s, list.filter((e) => on.has(idOf(e))), b.dataset.go === 'film');
+        on.clear();
+        show();
+      }));
+    };
+    card.querySelectorAll('.sg-tick').forEach((td) => (td.onclick = (e) => {
+      const box = td.querySelector('input');
+      e.stopPropagation(); // (the line does not open)
+      if (!box) return;
+      if (e.target !== box) box.checked = !box.checked;
+      if (box.checked && on.size >= MOST) {
+        box.checked = false;
+        return toast(`${MOST} passages au maximum : décochez-en un pour choisir celui-ci.`, 'info');
+      }
+      if (box.checked) on.add(box.value);
+      else on.delete(box.value);
+      show();
+    }));
+    show();
+  };
   const reload = (meta) => {
     // a segment was created or its limits were changed
     const i = segs.findIndex((s) => s.id === meta.id);
@@ -120,6 +177,7 @@ export async function render(root) {
       await removeSegment(s.id);
       segs = segs.filter((x) => x !== s);
       opened.delete(s.id);
+      lines.forget(s.id);
       paint();
       toast('Segment supprimé', 'ok');
     });
@@ -133,6 +191,9 @@ export async function render(root) {
       const t0 = +a.dataset.t0, sec = +a.dataset.sec;
       openRideDetails(a.dataset.ride, null, { portion: { t0, sec, name: s.name, watts: Math.round(+a.dataset.w) } });
     }));
+    const list = rankEfforts(withRides(s, rides), rank);
+    lines.attach(card, s, list, rank);
+    ticks(card, s, list);
   };
 
   root.querySelectorAll('#sgRank button').forEach((b) => (b.onclick = () => {
@@ -170,6 +231,11 @@ export async function render(root) {
   if (!live()) return;
   rides = new Map(metas.map((m) => [m.id, m]));
   paint();
+  // (asked for from the sheet of a ride: the card of a segment, or a new one)
+  const { id, routeId } = app.segment || {}, asked = id && box.querySelector(`[data-id="${id}"]`);
+  app.segment = null;
+  if (asked) asked.scrollIntoView();
+  if (routeId !== undefined) openSegmentEditor({ routeId, onSaved: reload });
   // The page is there: what is new since the last visit comes in its place.
   if (segs.length) follow();
   async function follow() {
@@ -195,6 +261,7 @@ function cardHtml(s, rides, routes) {
   const shown = all ? list : list.slice(0, TOP);
   const outs = new Set(list.map((e) => e.ride)).size;
   const th = (k, t, tip = '') => `<th class="num${rank === k ? ' on' : ''}"${tip ? ` title="${tip}"` : ''}>${t}</th>`;
+  const some = list.length > 1, mean = '<span class="sg-long"> moy.</span>'; // (two passages can be compared)
   return `
     <section class="card sg-card" data-id="${esc(s.id)}">
       <div class="sg-head">
@@ -213,9 +280,10 @@ function cardHtml(s, rides, routes) {
         <div><label>Meilleure vitesse moyenne</label><b>${fmtNum(v.kmh, 1)}<small>km/h</small></b><span>${fmtTime(v.sec)} · ${day(v.date)}</span></div>
         <div><label>Meilleure puissance moyenne</label><b>${fmtNum(w.w)}<small>W</small></b><span>${w.wkg ? fmtNum(w.wkg, 2) + ' W/kg · ' : ''}${day(w.date)}</span></div>
       </div>
+      <div class="sg-curves"></div>
       <table class="rec-table sg-table">
-        <thead><tr><th>#</th>${th('wkg', 'W/kg', 'Puissance moyenne réelle ÷ votre poids ce jour-là')}${th('kmh', 'Vitesse moy.')}${th('w', 'Puissance moy.')}<th class="num">Temps</th><th class="num">FC moy.</th><th>Date</th><th>Sortie</th></tr></thead>
-        <tbody>${shown.map((e, i) => `<tr>
+        <thead><tr>${some ? '<th class="sg-tick" title="Cochez plusieurs passages pour les comparer en 3D"></th>' : ''}<th>#</th>${th('wkg', 'W/kg', 'Puissance moyenne réelle ÷ votre poids ce jour-là')}${th('kmh', 'Vitesse' + mean, 'Vitesse moyenne du passage')}${th('w', 'Puissance' + mean, 'Puissance moyenne du passage')}<th class="num">Temps</th><th class="num">FC moy.</th><th>Date</th><th>Sortie</th><th></th></tr></thead>
+        <tbody>${shown.map((e, i) => `<tr data-k="${i}">${some ? `<td class="sg-tick"><input type="checkbox" value="${esc(idOf(e))}" title="Comparer ce passage avec d’autres" aria-label="Comparer le passage du ${day(e.date)}, ${fmtTime(e.sec)}"></td>` : ''}
           <td>${i === 0 ? `<span class="badge" title="Votre meilleur passage">${icon('trophy', 12)}</span>` : i + 1}</td>
           <td class="num${rank === 'wkg' ? ' on' : ''}">${e.wkg ? fmtNum(e.wkg, 2) : dash}</td>
           <td class="num${rank === 'kmh' ? ' on' : ''}">${fmtNum(e.kmh, 1)} km/h</td>
@@ -224,12 +292,13 @@ function cardHtml(s, rides, routes) {
           <td class="num">${e.hr ? `${e.hr} bpm` : dash}</td>
           <td>${day(e.date)}</td>
           <td><a href="#" data-ride="${esc(e.ride)}" data-t0="${e.t0}" data-sec="${e.sec}" data-w="${e.w}" title="Voir ce passage dans la sortie">${esc(e.name)}</a></td>
+          <td>${againHtml(false)}<button class="icon-btn crv-chev" aria-expanded="false" title="Voir les courbes de ce passage">${icon('chevron', 15)}</button></td>
         </tr>`).join('')}</tbody>
-      </table>` : `<p class="muted sg-none">Aucun passage complet dans vos sorties pour l’instant. Roulez ce segment du début à la fin et il apparaîtra ici.</p>`}
+      </table>${some ? '<div class="sg-cmp" hidden></div>' : ''}` : `<p class="muted sg-none">Aucun passage complet dans vos sorties pour l’instant. Roulez ce segment du début à la fin et il apparaîtra ici.</p>`}
       <div class="sg-foot">
         <button class="btn primary sm ride"${has ? '' : ' disabled title="Le GPX de ce segment n’est plus dans vos parcours"'}>${icon('play', 13)} Rouler ce segment</button>
         ${list.length > TOP ? `<button class="btn sm more">${all ? 'Réduire' : `Voir les ${list.length} passages`}</button>` : ''}
-        <span class="muted small grow">${list.length ? `${plural(list.length, 'passage')} dans ${plural(outs, 'sortie')}` : ''}</span>
+        <span class="muted small grow">${list.length ? `${plural(list.length, 'passage')} dans ${plural(outs, 'sortie')} · ${some ? 'cochez-en plusieurs pour les comparer' : 'refaites ce segment pour comparer deux passages'}` : ''}</span>
         <button class="icon-btn limits" title="${has ? 'Changer le début et la fin' : 'Le GPX de ce segment n’est plus dans vos parcours'}"${has ? '' : ' disabled'}>${icon('target', 16)}</button>
         <button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>
@@ -254,7 +323,7 @@ function drawCard(card, s, prof) {
   return [
     drawing('.sg-prof', (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
-      drawProfile(ctx, 0, 0, w, h, prof, null, { labels: true, background: '#0e1526', minRange: 30 });
+      drawProfile(ctx, 0, 0, w, h, prof, null, { labels: true, labelSize: Math.round(h / 7), background: '#0e1526', minRange: 30 });
     }),
     drawing('.sg-map', (ctx, w, h, dpr) => {
       ctx.fillStyle = '#0e1526';

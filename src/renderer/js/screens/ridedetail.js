@@ -13,6 +13,7 @@ import { LineChart, SERIES, legendHtml } from '../ui/statcharts.js';
 import { RideChart } from '../ui/ridechart.js';
 import { uploadToStrava, exportFit, exportAnalysis, defaultStravaDescription } from './history.js';
 import { openCorrectRide } from './correctride.js';
+import { curvesUnder, rideSegments } from './ridecurves.js';
 import { reviewRide } from '../stats/review.js';
 
 export async function openRideDetails(id, onClose, extra = {}) {
@@ -22,16 +23,19 @@ export async function openRideDetails(id, onClose, extra = {}) {
   if (!doc) return toast('Sortie introuvable', 'error');
   showRideDetails(doc, {
     metas,
-    onReplay: () => app.openReplay(doc.id),
+    onReplay: (how) => app.openReplay(doc.id, how),
     onClose,
     ...extra,
   });
 }
 
-// opts: { endOfRide, onReplay, onClose, portion }
+// opts: { endOfRide, onReplay, onClose, portion, back }
 //   portion: { t0, sec, name, watts } a part of the ride to frame (a segment)
+//   back: { top, whole, fix } the sheet as it was before a replay: how far it was
+//     scrolled, whether all the passages were shown, its last correction
 export async function showRideDetails(doc, opts = {}) {
-  const s = doc.summary;
+  const s = doc.summary, { back } = opts;
+  if (back && back.fix !== doc.corrected?.at) opts.portion = null; // (its passages have moved)
   const kg = doc.profile?.weightKg || state.settings.profile.weightKg;
   const { curve, at } = powerCurve(doc.samples?.power || []);
   const metas = await (opts.metas || loadRideMetas());
@@ -40,7 +44,7 @@ export async function showRideDetails(doc, opts = {}) {
   const best = recordsOf(metas.some((m) => m.id === doc.id) ? metas : [...others, { curve, weightKg: kg, id: doc.id, name: doc.name, createdAt: doc.createdAt }]);
   const prs = RECORD_DURATIONS.filter((d) => curve[d] != null && prev[d] && curve[d] > prev[d].w);
 
-  let chart = null, rideChart = null, next = opts.onClose;
+  let chart = null, rideChart = null, rows = null, segments = null, next = opts.onClose;
   const m = modal({
     title: opts.endOfRide ? 'Bravo ! Sortie terminée' : doc.name,
     wide: true,
@@ -48,6 +52,8 @@ export async function showRideDetails(doc, opts = {}) {
     onClose: () => {
       chart && chart.dispose();
       rideChart && rideChart.dispose();
+      rows && rows.dispose();
+      segments && segments.dispose();
       next && next();
     },
     content: `
@@ -71,8 +77,9 @@ export async function showRideDetails(doc, opts = {}) {
       ${reviewHtml(reviewRide(doc))}
 
       <div class="row between wrap gap" style="margin-top:18px"><h3 style="margin:0">${icon('chart')} Déroulé de la sortie</h3>
-        <span class="muted small" id="rdHint">${prs.length ? 'Les balises encadrent la portion de chaque record battu. Cliquez sur une durée plus bas pour en afficher d’autres.' : 'Cliquez sur une durée plus bas pour encadrer la portion correspondante.'}</span></div>
-      <div class="ride-chart-box" id="rdRide"></div>
+        <span class="muted small" id="rdHint">${prs.length ? 'Les balises encadrent la portion de chaque record battu. Cliquez sur une durée plus bas pour en afficher d’autres.' : 'Cliquez sur une durée plus bas pour encadrer la portion correspondante.'}</span><div id="rdAxis"></div></div>
+      <div class="rd-curves"><div id="rdPower"></div><div class="ride-chart-box" id="rdRide"></div><div id="rdRows"></div></div>
+      <section class="rs" id="rdSegs"></section>
 
       <div class="row between wrap gap" style="margin-top:18px"><h3 style="margin:0">${icon('bolt')} Meilleures puissances${prs.length ? ` <span class="badge">${icon('trophy', 12)} ${prs.length} record${prs.length > 1 ? 's' : ''} battu${prs.length > 1 ? 's' : ''}</span>` : ''}</h3>
         ${legendHtml([{ name: 'Cette sortie', color: SERIES[0] }, { name: 'Vos records', color: SERIES[1] }])}</div>
@@ -112,6 +119,7 @@ export async function showRideDetails(doc, opts = {}) {
   const mark = (d) => ({ d, start: at[d], watts: curve[d], pr: prs.includes(d) });
   let marks = prs.map(mark);
   let focus = null;
+  const hint = m.body.querySelector('#rdHint'), usual = hint.textContent;
   if (opts.portion) {
     // the passage over a segment, alone: the records come back on click
     const T = doc.samples.t || [], p = opts.portion;
@@ -120,11 +128,44 @@ export async function showRideDetails(doc, opts = {}) {
     marks = [{ id: 'portion', d: Math.max(2, Math.round(p.sec)), start: i0, watts: p.watts, name: p.name }];
     focus = 'portion';
     m.body.querySelectorAll('.best.sel').forEach((t) => t.classList.remove('sel'));
-    m.body.querySelector('#rdHint').textContent = `Les balises encadrent votre passage sur le segment « ${p.name} ». Cliquez sur une durée plus bas pour encadrer aussi un record.`;
+    hint.textContent = `Les balises encadrent votre passage sur le segment « ${p.name} ». Cliquez sur une durée plus bas pour encadrer aussi un record.`;
   }
   rideChart = new RideChart(m.body.querySelector('#rdRide'), doc.samples);
   rideChart.setMarks(marks, focus);
-  if (opts.portion) requestAnimationFrame(() => m.body.querySelector('#rdRide').scrollIntoView({ block: 'center' }));
+  rows = curvesUnder(m.body, doc, rideChart);
+  segments = rideSegments(m.body.querySelector('#rdSegs'), doc, {
+    metas,
+    portion: opts.portion,
+    // the passage that is open, framed on the power of the ride
+    frame: (p) => {
+      const T = doc.samples.t || [];
+      marks = marks.filter((x) => x.id !== 'portion');
+      if (p) marks.push({ ...p, id: 'portion', start: Math.max(0, T.findIndex((t) => t >= p.t0)) });
+      focus = p ? 'portion' : null;
+      hint.textContent = usual;
+      m.body.querySelectorAll('.best.focus').forEach((t) => t.classList.remove('focus'));
+      rideChart.setMarks(marks, focus);
+    },
+    leave: (fn) => close(() => {
+      opts.onClose && opts.onClose();
+      fn();
+    }),
+    // (the way back is this sheet, where it was; at the end of a ride, over the history)
+    again: (passage, film, { portion, whole }) => {
+      const extra = { portion, back: { top: m.body.scrollTop, whole, fix: doc.corrected?.at } };
+      close(() => opts.onReplay({
+        passage,
+        film,
+        back: () => {
+          if (opts.endOfRide) app.navigate('history');
+          openRideDetails(doc.id, opts.endOfRide ? null : opts.onClose, extra);
+        },
+      }));
+    },
+    whole: back ? back.whole : !!opts.portion,
+    painted: () => back && (m.body.scrollTop = back.top),
+  });
+  if (opts.portion && !back) requestAnimationFrame(() => m.body.querySelector('#rdRide').scrollIntoView({ block: 'center' }));
   const toggle = (tile) => {
     const d = +tile.dataset.d;
     const has = marks.some((x) => !x.id && x.d === d);

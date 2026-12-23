@@ -160,7 +160,7 @@ function* sending(renderer, t) {
 // report(k, what): 0 to 1, and what is going on. stopped(): the rider went back.
 // Returns how long each part took (ms).
 export async function warmUp(world, report = () => {}, stopped = () => false, version = '') {
-  const { renderer, scene, camera, terrain, water, packer } = world, gl = renderer.getContext();
+  const { renderer, scene, camera, terrain, water, packer, first } = world, gl = renderer.getContext();
   const t0 = performance.now(), end = t0 + LONGEST, took = {};
   const over = () => stopped() || gl.isContextLost() || performance.now() > end;
   let last = t0;
@@ -251,6 +251,14 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   }
   built = true;
   await early;
+  // (what is made around the rider from all this: the first picture would do it
+  // at once)
+  for (const limit = Math.min(end, performance.now() + 8000); !over() && performance.now() < limit; ) {
+    water.update(0, 1, p.x, p.z);
+    if (water.busy) terrain.update(p.x, p.z, BREATH);
+    if (!world.openSky.step(p.x, p.z) && !water.busy) break;
+    await rest();
+  }
   lap('decor');
   const order = [...came].sort((a, b) => a[1] - b[1]);
   took.programmes_prets = [0.25, 0.5, 0.75, 1].map((k) => (order[Math.ceil(k * order.length) - 1] || [0, 0])[1]); // (a quarter of them, half…: all at once when they were on the disk)
@@ -259,8 +267,11 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     return [(/^onBeforeCompile|^$/.test(own) ? x.name || x.type : own).slice(0, 40), ms];
   });
   took.avance = preparedFor(gl); // (what was ready before it started)
+  first.start(scene); // (a card that refuses something: what, see firstdraw.js)
+  first.step('programmes et décor');
   try {
     if (!over()) world.reflections();
+    first.step('reflets');
   } catch (e) {
     console.warn('environment map unavailable', e);
   }
@@ -296,19 +307,23 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   // drawing), then whole pictures
   world.warming = true;
   try {
+    first.step('envoi des images');
     if (!over()) {
       world.update(0);
+      first.step('mise à jour du décor');
       await drawOnce(world, extra, (k) => report(0.86 + 0.08 * k, 'Premières images'), over);
     }
     for (let i = 0; i < 4 && !over(); i++) {
       report(0.94 + 0.002 * i, 'Premières images');
       world.update(0);
       world.render();
+      first.step('image entière');
       await cardDone(gl);
     }
   } catch (e) {
     console.warn('first pictures', e);
   }
+  first.step('premières images');
   lap('dessin');
   // ---- what each part of the picture costs here, once for each version
   if (version && !over()) {
@@ -318,7 +333,9 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     } catch (e) {
       console.warn('measure', e);
     }
+    first.step('mesure');
   }
+  first.stop();
   world.warming = false;
   // (the materials stay: their programs too)
   world.kept = extra;

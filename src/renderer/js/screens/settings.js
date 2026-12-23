@@ -1,5 +1,6 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
 import { api } from '../api.js';
+import { forgetLight } from '../world/losses.js';
 import { state } from '../state.js';
 import { app } from '../ctx.js';
 import { CDA_PRESETS } from '../ride/session.js';
@@ -33,7 +34,7 @@ export async function render(root) {
         <div class="form">
           <label>Ressenti des montées (%)<input class="input" type="number" min="0" max="100" step="5" data-p="sim.difficulty"></label>
           <label>Descentes, en plus (%)<input class="input" type="number" min="0" max="100" step="5" data-p="sim.descentFactor"></label>
-          <label>Position sur le vélo<select class="input" data-p="sim.position">${Object.entries(CDA_PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)} (CdA ${v.cda})</option>`).join('')}</select></label>
+          <label>Position sur le vélo<select class="input" data-p="sim.position">${Object.entries(CDA_PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)} (CdA ${String(v.cda).replace('.', ',')})</option>`).join('')}</select></label>
           <label>Revêtement<select class="input" data-p="sim.crr" data-num="1">
             <option value="0.003">Route lisse (Crr 0,003)</option><option value="0.004">Route normale (Crr 0,004)</option>
             <option value="0.006">Route granuleuse (Crr 0,006)</option><option value="0.01">Pavés / chemin (Crr 0,010)</option></select></label>
@@ -101,6 +102,7 @@ export async function render(root) {
         inp.value = v;
       }
       set(inp.dataset.p, v);
+      if (inp.dataset.p === 'graphics.quality') forgetLight(); // (see world/losses.js)
       state.save();
     };
   });

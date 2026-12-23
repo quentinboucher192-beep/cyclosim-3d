@@ -1,7 +1,15 @@
 // Bridge between the (sandboxed) UI and the main process.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const invoke = (ch, ...args) => ipcRenderer.invoke(ch, ...args);
+// What went wrong is read by the rider: without the name of the call, nor the
+// usual words in English (the code stays: it is looked at, see screens/replay.js).
+const SAID = { ENOSPC: 'plus de place sur le disque', EACCES: 'accès refusé', EPERM: 'accès refusé', EBUSY: 'fichier utilisé par un autre programme', ENOENT: 'fichier introuvable' };
+const said = (e) => {
+  const s = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, ''), code = (/^(E[A-Z]+): /.exec(s) || [])[1];
+  if (SAID[code]) return `${SAID[code]} (${code})`;
+  return /^fetch failed|net::ERR_/.test(s) ? 'Pas de réponse d’internet : vérifiez votre connexion.' : s;
+};
+const invoke = (ch, ...args) => ipcRenderer.invoke(ch, ...args).catch((e) => Promise.reject(new Error(said(e))));
 const collection = (kind) => ({
   list: () => invoke(kind + ':list'),
   get: (id) => invoke(kind + ':get', id),
@@ -16,6 +24,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   app: {
     info: () => invoke('app:info'),
     openDataDir: () => invoke('app:openDataDir'),
+    restart: () => invoke('app:restart'),
     setSoftwareRendering: (on) => invoke('app:softwareRendering', !!on),
     softwareAnswer: (seen) => invoke('app:softwareAnswer', !!seen),
     toggleFullscreen: () => invoke('win:fullscreen'),

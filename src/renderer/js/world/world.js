@@ -16,7 +16,7 @@ import { Torrents } from './torrents.js';
 import { askEnvironment } from './envmap.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, installAir, installSkyLight, makeSkyLight } from './light.js';
 import { LAND } from './landlight.js';
-import { LandShade, shadeMap } from './landshade.js';
+import { LandShade, shadeMap, toGrid } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
@@ -25,10 +25,12 @@ import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.
 import { follow } from '../ride/motion.js';
 import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
+import { FirstDraws } from './firstdraw.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
+import { Ghosts } from './ghosts.js';
 import { Packer } from './packed.js';
-import { spareScreen } from './programs.js';
+import { firstCorner, spareScreen } from './programs.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -94,21 +96,25 @@ export class World {
     const q = (this.q = { ...(QUALITY[opts.quality] || QUALITY.medium), ...opts.film }); // (film: what one asks for beyond, see film.js)
     this.quality = QUALITY[opts.quality] ? opts.quality : 'medium';
     setPhotoLevel(this.quality);
-    LAND.on = !q.shadows; // (still shadows in place of those that are drawn all the time)
+    LAND.on = !q.shadows && !opts.light; // (still shadows in place of those that are drawn all the time; opts.light: the least a card can be asked for)
 
     // (depth: reversed, in floats, or logarithmic on older graphics cards)
-    const spare = spareScreen(); // (its programs are already there)
+    const spare = opts.light ? null : spareScreen(); // (its programs are already there)
     this.renderer = new THREE.WebGLRenderer({ ...spare, antialias: false, reversedDepthBuffer: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (spare) this.renderer.setClearAlpha(1); // (as in a picture of its own)
+    firstCorner(this.renderer.getContext());
     yield;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
-    this.packer = new Packer(this.renderer, { on: opts.packed !== false, force: opts.packed === 'force' }); // (pictures compressed on the card)
+    // (pictures compressed on the card: only when a test asks for it. It had never
+    // run on a real driver before 1.6, and there the card may let go of the 3D)
+    this.packer = new Packer(this.renderer, { on: opts.packed === 'force', force: true });
     installAir();
     installSkyLight();
     installLightShare();
+    this.first = new FirstDraws(this.renderer); // (what the card refuses is left out)
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
@@ -219,6 +225,7 @@ export class World {
       radius: q.radius,
       shadows: q.shadows,
       treeDensity: q.trees,
+      quality: this.quality,
       grass: q.grass,
       blades: !!this.pipe,
       antialias: q.antialias && !!this.pipe,
@@ -243,7 +250,9 @@ export class World {
     yield;
     this.birds = new Birds(scene, (x, z) => this.field.height(x, z));
     yield;
-    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices });
+    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices, slowly: true });
+    yield 0.62;
+    yield* this.water.job;
     yield 0.65;
     let junc = null;
     try {
@@ -256,7 +265,7 @@ export class World {
     this.props = yield* propsJob(scene, path, (x, z) => this.field.height(x, z));
     yield 0.9;
     for (const part of [this.terrain, this.road, this.props]) still(part.group);
-    const rider = new RiderModel(opts.colors || {}, { coat: this.quality !== 'low', shadows: q.shadows || !!(this.pipe && this.pipe.temporal), slowly: true });
+    const rider = new RiderModel(opts.colors || {}, { quality: this.quality, shadows: q.shadows || !!(this.pipe && this.pipe.temporal), slowly: true });
     yield* rider.job;
     scene.add((this.rider = rider));
     yield 0.95;
@@ -295,18 +304,26 @@ export class World {
     this._lookTo = new THREE.Vector3();
     this._snap = true;
     this.exportSize = null;
+    this.ghosts = null; // see setGhosts
     this._took = 16; // time of a picture, lately (ms)
     this.light = 0; // see lighten()
+    this.fine = false; // see finest
 
     // (wait: the landscape is left to prepare(), behind a progress bar)
     const p = path.sample(0);
     if (!opts.wait) this.terrain.ensure(p.x, p.z, Math.min(700, q.radius));
     // A graphics card that lost everything (its driver restarted) gets a whole
     // new 3D from the screen: what the page gave back cannot be sent again.
-    this.canvas.addEventListener('webglcontextrestored', () => {
+    // (It does not always come back: a card that fell three times is given up by
+    // the browser, until the application is opened again.)
+    const back = () => {
+      if (this.lost) return;
       this.lost = true;
       if (!this._gone && this.onLost) this.onLost();
-    });
+    };
+    this.born = performance.now();
+    this.canvas.addEventListener('webglcontextrestored', back);
+    this.canvas.addEventListener('webglcontextlost', () => setTimeout(back, 6000));
     // (it also speaks when it begins, and nothing has changed)
     const now = () => [container.clientWidth, container.clientHeight, window.devicePixelRatio].join();
     let size = now();
@@ -344,7 +361,7 @@ export class World {
     const all = Math.max(1, window.devicePixelRatio || 1);
     this.renderer.setPixelRatio(Math.min(all, Math.max(1, Math.sqrt(this.q.pixels / (w * h)))));
     this.renderer.setSize(w, h, true);
-    if (this.pipe) this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace ? this.pace.scale : 1);
+    if (this.pipe) this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace && !this.fine ? this.pace.scale : 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -359,11 +376,12 @@ export class World {
     this._snap = true;
   }
 
-  setState(s, speed, cadence, power) {
+  setState(s, speed, cadence, power, heart) {
     this.s = s;
     this.speed = speed || 0;
     this.cadence = cadence || 0;
     this.power = power || 0;
+    this.heart = heart || 0;
   }
 
   terrainHeight(x, z) {
@@ -378,7 +396,8 @@ export class World {
     this._turn = Math.min(dt, 3);
     dt = Math.min(dt, 0.25);
     this.time += dt;
-    this._dt = this._snap ? null : (this._dt || 0) + dt;
+    // (null: a jump. One that no picture has shown yet is still one.)
+    this._dt = this._snap || this._dt === null ? null : (this._dt || 0) + dt;
     const p = this.path.sample(this.s, this._p);
     const targetHeading = Math.atan2(p.tz, p.tx);
     if (this._heading === null || this._snap) this._heading = targetHeading;
@@ -401,23 +420,24 @@ export class World {
     const lean = Math.max(-0.5, Math.min(0.5, Math.atan((this.speed * this._yawRate) / 9.81)));
     this._lean = this._snap ? lean : this._lean + (lean - this._lean) * damp(4, dt);
     r.rotation.z = this._lean;
-    r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power });
+    r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power, heart: this.heart, distance: this.s });
 
     this._updateCamera(span, p, ry, fx, fz);
     // sun + shadow camera follow the rider, and look where the eye looks
     {
       const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
-      this.sun.position.set(x + this.sunDir.x * 200, ry + this.sunDir.y * 200, z + this.sunDir.z * 200);
-      this.sun.target.position.set(x, ry, z);
+      const c = this.sun.target.position.set(x, ry, z);
+      if (this.q.shadows) toGrid(c, (2 * this.sun.shadow.camera.right) / this.q.shadowSize);
+      this.sun.position.copy(c).addScaledVector(this.sunDir, 200);
     }
     this._snap = false;
 
     if (sync) this.terrain.ensure(p.x, p.z);
     else {
       // the landscape is made a little in each picture: a quarter of the time of
-      // a picture at most while riding, more before the start
+      // a picture at most while riding (a third when it is late), more before the start
       this._took += (Math.min(60, span * 1000) - this._took) * 0.05;
-      this.terrain.update(p.x, p.z, this.speed > 0.5 ? Math.max(1.5, Math.min(8, this._took * 0.25)) : 12);
+      this.terrain.update(p.x, p.z, this.speed > 0.5 ? Math.max(1.5, Math.min(8, this._took * 0.25)) : 12, this._took * 0.35);
     }
     this.sky.update(this.camera, this.time);
     // clouds passing over the rider dim the sun (their shadows move on the ground)
@@ -441,6 +461,7 @@ export class World {
         this.autoTimer = 0;
         this.autoIndex = (this.autoIndex + 1) % seq.length;
         this._snap = true;
+        this._dt = null; // (nor is anything of the last picture right in this one)
       }
       mode = seq[this.autoIndex];
     }
@@ -506,9 +527,26 @@ export class World {
 
   _fit() {
     if (!this.pipe || this.exportSize) return;
-    if (this.two) this.two.turns = (this.pace && this.pace.turns) || 1;
-    this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace ? this.pace.scale : 1);
-    this.lighten(this.pace ? this.pace.light : 0);
+    const p = this.fine ? null : this.pace;
+    if (this.two) this.two.turns = (p && p.turns) || 1;
+    this.pipe.setSize(this.canvas.width, this.canvas.height, p ? p.scale : 1);
+    this.lighten(p ? p.light : 0);
+  }
+
+  // Nothing moves (a replay on pause): nothing has to be quick, the whole of the
+  // landscape is drawn, in every pixel.
+  set finest(on) {
+    if (on === this.fine) return;
+    this.fine = on;
+    this._drawn = 0;
+    this._fit();
+  }
+
+  // What is really on the screen: the quality, and what is taken from it to keep
+  // the pace (see ui/quality.js).
+  get shown() {
+    const p = this.fine ? null : this.pace;
+    return { quality: this.quality, size: p ? p.scale : 1, turns: (p && p.turns) || 1, light: this.light };
   }
 
   // A lighter landscape for a graphics card that cannot follow: fewer blades of
@@ -524,7 +562,7 @@ export class World {
   }
 
   render() {
-    if (this.pace && this.pipe && !this.exportSize && !this.warming) {
+    if (this.pace && this.pipe && !this.fine && !this.exportSize && !this.warming) {
       const now = performance.now(), change = this.pace.next(now - (this._drawn || now));
       this._drawn = now;
       if (change) this._fit();
@@ -537,7 +575,7 @@ export class World {
       this._light(this.camera, true);
       this._shades();
       this._around(this.camera);
-      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt);
+      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt, this.ghosts && (() => this.ghosts.over(this.camera, true)));
       else this.renderer.render(this.scene, this.camera);
     }
     this._dt = 0;
@@ -566,6 +604,27 @@ export class World {
     if (!terrain.crowd || !this.q.shadows) return;
     const near = sun.target.position;
     if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, sun.shadow.camera.right, 10);
+  }
+
+  // Riders of other passages beside this one, seen through (a comparison): looks:
+  // [{ jersey: '#…' }, …], none any more: null. A little at a time, report(0 to 1);
+  // false: this graphics card cannot. Then, for each picture, ghosts.move() after
+  // update(): see ghosts.js.
+  async setGhosts(looks, report = () => {}) {
+    const all = looks || [], ask = (this._ghostsAsked = (this._ghostsAsked || 0) + 1), over = () => ask !== this._ghostsAsked || !!this._gone;
+    if (!all.length) {
+      if (this.ghosts) this.ghosts.dispose();
+      this.ghosts = null;
+      return true;
+    }
+    if (!this.pipe) return false;
+    const g = this.ghosts || new Ghosts(this);
+    if (!(await g.set(all, report, over))) {
+      if (g !== this.ghosts) g.dispose();
+      return false;
+    }
+    this.ghosts = g;
+    return true;
   }
 
   // Each picture whole, on its own (a film), or the landscape and the rider each
@@ -649,12 +708,12 @@ export class World {
     if (this._ro) this._ro.disconnect();
     if (this.pace && this.pace.found) keepPace(this.quality, this.canvas.width, this.canvas.height, this.pace);
     if (this.landShade) this.landShade.dispose();
-    this.openSky.dispose();
+    if (this.openSky) this.openSky.dispose(); // (given up while it was being built)
     if (this.kept) this.kept.traverse((o) => o.isInstancedMesh && o.dispose());
     if (this.env) this.env.dispose();
     yield;
     if (this.terrain) yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe, this.packer]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe, this.packer]) {
       if (part) part.dispose();
       yield;
     }
