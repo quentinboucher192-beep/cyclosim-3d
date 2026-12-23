@@ -129,7 +129,7 @@ export class RiderPreview {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.1;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
     r.domElement.className = 'preview-canvas';
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
     this._drags(r.domElement);

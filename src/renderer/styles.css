@@ -94,6 +94,7 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .badge.strava { background: #fc4c0222; color: #fc6c2a; }
 .notice { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); padding: 14px; border-radius: var(--radius); margin: 14px 0; }
 .notice.warn { border-color: #78350f; background: #2a1d0b; color: #fde68a; }
+.empty + .stat-tiles { margin-top: 16px; }
 .empty { color: var(--muted); padding: 30px; text-align: center; border: 1px dashed var(--line); border-radius: var(--radius); grid-column: 1 / -1; }
 .spinner { width: 34px; height: 34px; border: 3px solid #ffffff22; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; margin: 20px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -125,6 +126,11 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .list-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; background: var(--card2); border-radius: 10px; }
 .modal .list { max-height: 55vh; overflow: auto; }
 .ride-row { flex-direction: row; align-items: center; gap: 16px; padding: 14px 18px; content-visibility: auto; contain-intrinsic-size: auto 96px; }
+/* (a narrow window: the buttons of a ride stay on one line) */
+@media (max-width: 1240px) {
+  .ride-row .btn { padding: 8px 9px; gap: 6px; font-size: 13px; }
+  .ride-row .row.gap { gap: 6px; }
+}
 .device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
 .device { padding: 16px; gap: 10px; }
 .device-head { display: flex; gap: 12px; align-items: center; }
@@ -137,6 +143,8 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
 .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .form.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* (« Route normale (Crr 0,004) » in full) */
+.settings .form { grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); }
 .form label { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; color: var(--muted); }
 .howto { padding-left: 18px; line-height: 1.6; color: var(--muted); }
 .howto b { color: var(--text); }
@@ -318,6 +326,28 @@ button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
 .timeline { flex: 1; height: 44px; cursor: pointer; border-radius: 6px; background: #0006; min-width: 0; }
 .replay-panel { flex: none; width: 340px; background: var(--bg2); border-left: 1px solid var(--line); padding: 18px; overflow: auto; }
 .replay-panel h3 { margin-bottom: 4px; }
+.rp-pass { margin-bottom: 4px; color: var(--muted); }
+.rp-pass b { font-size: 20px; color: var(--text); font-variant-numeric: tabular-nums; }
+/* the passages compared: shown or not, and which one is followed */
+.cmp { display: flex; flex-direction: column; gap: 3px; margin: 8px -6px 0; }
+.cmp-row { display: flex; align-items: center; gap: 4px; padding-left: 6px; border-radius: 9px; }
+.cmp-row:hover { background: #ffffff0a; }
+.cmp-row.me { background: #ffffff14; }
+.cmp-row input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.cmp-row button { flex: 1; min-width: 0; display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 5px 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.cmp-row i { width: 6px; height: 26px; border-radius: 3px; }
+.cmp-row span { font-size: 13px; }
+.cmp-row small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-row b { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.cmp-row b small { font-weight: 400; }
+.cmp-row.me b small { color: var(--accent); font-weight: 600; }
+.cmp-row:has(input:not(:checked)) button { opacity: .45; }
+.cmp-op { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.cmp-op input { min-width: 0; }
+.cmp-op b { min-width: 44px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+/* (asked for a film: here is the button) */
+.rp-lit { animation: rp-lit 1.2s ease-out .3s 3; }
+@keyframes rp-lit { from { box-shadow: 0 0 0 0 #ff6a2bcc; } to { box-shadow: 0 0 0 14px #ff6a2b00; } }
 .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; font-size: 13px; }
 .export-preview { width: 100%; border-radius: 8px; background: #000; display: block; }
 
@@ -686,6 +716,10 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .ter-url .input { width: 100%; margin-top: 4px; }
 .rp-relief { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; padding: 9px 11px; border-radius: 10px; background: #ffffff0a; border: 1px solid #ffffff14; }
 .rp-relief[hidden] { display: none; }
+.rp-cut { display: flex; margin-bottom: 10px; }
+.rp-cut button { flex: 1; padding: 7px 6px; }
+.rp-part { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.rp-part[hidden], .rp-part > select[hidden] { display: none; }
 .rp-relief .btn { align-self: flex-start; }
 .badge.classic { background: #a78bfa22; color: #c4b5fd; }
 .pf-tip .wk-w { display: flex; align-items: center; gap: 6px; }
@@ -718,6 +752,18 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .sg-table td.on { font-weight: 700; font-size: 14px; }
 .sg-table td:last-child { max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sg-none { padding: 4px 16px 6px; margin: 0; }
+.sg-table .sg-tick { width: 34px; padding: 0 0 0 10px; }
+.sg-table td.sg-tick { cursor: default; }
+.sg-tick input { display: block; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.sg-table .sg-tick + * { padding-left: 4px; }
+/* (it stays in view, at the bottom of the window, while the lines above are ticked: a
+   card that hides what sticks out would hold it back, one that clips it does not; the
+   60 px of #main under the last card do not count) */
+.sg-card { overflow: clip; }
+.sg-cmp { position: sticky; bottom: -46px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 8px 16px 4px; padding: 8px 8px 8px 14px; background: #202b4a; border: 1px solid #3a4a74; border-radius: 12px; box-shadow: 0 8px 24px #0006; }
+.sg-cmp[hidden] { display: none; }
+.sg-cmp b { margin-right: 6px; }
+.sg-cmp .ghost { margin-left: auto; }
 .sg-foot { display: flex; gap: 10px; align-items: center; padding: 8px 16px 14px; }
 .sg-foot .icon-btn:disabled { opacity: .35; cursor: default; }
 #sgNote { margin-top: 16px; max-width: 900px; line-height: 1.5; }
@@ -755,6 +801,8 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .crv-axis { flex: none; margin-left: auto; padding: 2px; border-radius: 9px; }
 .crv-axis button { padding: 3px 11px; border-radius: 7px; font-size: 12px; }
 .crv-axis button.on { background: #ffffff1c; color: var(--text); }
+.crv-again { flex: none; display: inline-flex; gap: 6px; }
+.crv-again i { font-style: normal; }
 .crv-rows { position: relative; cursor: crosshair; touch-action: pan-y; user-select: none; border-radius: 10px; }
 .crv-rows:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
 .crv-rows > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -778,13 +826,23 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .crv-at b { font-weight: 600; color: #fff; }
 .crv-none { margin: 0; padding: 12px 14px; }
 @container (max-width: 760px) { .crv-val span { display: none; } }
+@container (max-width: 820px) { .crv-again i { display: none; } .crv-top { column-gap: 14px; } }
 .sg-table tr[data-k] { cursor: pointer; }
 .sg-table td:nth-last-child(2) { max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sg-table tr[data-k] td:last-child, .rs-table tr[data-k] td:last-child { width: 40px; padding: 0 6px 0 0; text-align: right; }
+.sg-table tr[data-k] td:last-child, .rs-table tr[data-k] td:last-child { width: 96px; padding: 0 6px 0 0; text-align: right; white-space: nowrap; }
 .crv-chev .ic { transition: transform .15s; }
 tr.open .crv-chev .ic { transform: rotate(90deg); }
 tr.open td { background: #ffffff08; border-bottom-color: transparent; }
 .sg-table .sg-opened td, .sg-table .sg-opened:hover td { max-width: none; padding: 4px 10px 14px; background: #ffffff08; }
+.sg-opened .crv-title { flex: none; }
+/* (the smallest windows: the chevron takes its room from the margins of the others) */
+@media (max-width: 1280px) {
+  .sg-table th, .sg-table tr[data-k] td { padding-left: 7px; padding-right: 7px; white-space: nowrap; }
+  .sg-table tr[data-k] td:nth-last-child(2) { max-width: 134px; }
+  .sg-table tr[data-k] td:last-child { padding: 0 6px 0 0; }
+  .sg-table .sg-tick, .sg-table tr[data-k] .sg-tick { width: 26px; padding: 0 0 0 7px; }
+  .sg-long { display: none; }
+}
 .sg-card { scroll-margin-top: 14px; }
 .rd-curves { margin-top: 8px; padding-top: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .rd-curves .ride-chart-box { margin: 0; }

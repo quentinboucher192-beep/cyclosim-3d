@@ -17,6 +17,7 @@ import { NOISE_GLSL } from './sky.js';
 import { withCloudShadow } from './weather.js';
 import { photoTex, photoLevel } from './photomats.js';
 import { atOnce } from './slices.js';
+import { lastingMaterials } from './lent.js';
 
 // ----------------------------------------------------------------- noise ---
 // Gradient noise in space (Perlin), about -0.7..0.7.
@@ -757,6 +758,7 @@ const change = (glsl, parts) => {
 };
 
 let MATERIAL = null, MATERIAL_KEY = '', DEPTH = null, SHADE = null;
+lastingMaterials(() => [MATERIAL, DEPTH, SHADE]);
 const uniforms = { uStCol: { value: null }, uStNrm: { value: null }, uStShape: { value: null }, uStMesh: { value: null }, uStEye: { value: new THREE.Vector4() }, uStPull: { value: 0 } };
 
 function shapeTextures() {
@@ -1123,7 +1125,7 @@ export function* boulderJob(list, { shadows = false, wet = null, ground = null, 
     }
     if (!G) continue;
     const old = rnd(), moss = rnd(), vein = rnd(), own = rnd();
-    const dull = aged || big, lichen = dull ? (0.25 + 0.75 * old) ** 2 : 0.06 * old, green = !dull ? 0 : Math.max(0, land ? moss * 1.6 - 0.6 : moss * 2 - 1);
+    const dull = aged || big, lichen = dull ? (0.25 + 0.75 * old) ** 2 * (b.fresh ?? 1) : 0.06 * old, green = !dull ? 0 : Math.max(0, land ? moss * 1.6 - 0.6 : moss * 2 - 1) * (b.fresh ?? 1);
     // (only on a ground known for sure, and without a step there: or one would
     // see under it)
     const pile = drawn && (wet || lift) && falls(drawn, G, x, z) < 0.035 ? Math.min(0.02 + 0.05 * s, 0.09) : 0;

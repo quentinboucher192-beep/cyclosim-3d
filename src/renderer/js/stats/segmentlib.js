@@ -7,7 +7,7 @@ import { rideBox } from '../ride/session.js';
 import { Route } from '../route/route.js';
 import { boxOf, boxHolds, effortsOf, segmentFacts, segmentLine, segmentPoints, segmentProfile } from './segments.js';
 
-const RULES = 1; // raise it when the passages are found another way: every ride is read again
+const RULES = 2; // raise it when the passages are found another way: every ride is read again
 
 // What in a ride can change its efforts: another weight, another relief...
 const stamp = (m) => [RULES, m.duration, Math.round(m.distance || 0), m.avgPower, m.ascent, m.weightKg].join('|');
@@ -196,6 +196,22 @@ export async function updateRide(segs, doc) {
     if (s.efforts.some((e) => e.ride === doc.id)) went.push(s);
   }
   return went;
+}
+
+// Passages [{ id of the segment, t0 }] over one segment, of a ride that has just been
+// computed again (another weight, another relief): for each of them the one that has
+// the same place among those of this ride, or null when there is none any more.
+export async function samePassages(doc, list) {
+  const s = (await listSegments()).find((x) => x.id === list[0].id);
+  if (!s) return list.map(() => null);
+  const mine = () => (s.efforts || []).filter((e) => e.ride === doc.id).sort((a, b) => a.t0 - b.t0);
+  const was = mine(), place = list.map((p) => was.findIndex((e) => Math.abs(e.t0 - p.t0) < 0.5));
+  await updateRide([s], doc);
+  const now = mine();
+  return list.map((p, i) => {
+    const e = now[place[i]];
+    return e ? { ...p, t0: e.t0, sec: e.sec } : null;
+  });
 }
 
 // Are there rides that may hold this segment and were not read yet?

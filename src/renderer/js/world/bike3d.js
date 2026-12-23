@@ -585,7 +585,7 @@ varying vec3 vOwn;
 float bikeOwn() {
   if (uOwn < 0.5) return 1.0;
   float s = 0.0;
-  for (int i = 0; i < 4; i++) s += textureLod(uOwnMap, vec3(vOwn.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.0032, vOwn.z + 0.001), 0.0);
+  for (int i = 0; i < 4; i++) s += textureGrad(uOwnMap, vec3(vOwn.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.0032, vOwn.z + 0.001), vec2(0.0), vec2(0.0));
   return s * 0.25;
 }
 `;
@@ -1110,7 +1110,7 @@ export class Bike3D extends THREE.Group {
     this.cassette.rotation.x = ((phi * c.ring) / c.cog) % TAU;
     this.jockeys[0].rotation.x = -((phi * c.ring) / c.jockey) % TAU;
     this.jockeys[1].rotation.x = ((phi * c.ring) / c.jockey) % TAU;
-    if (phi !== this._chainAt) this._links(phi);
+    if (phi !== this._chainAt && this.chain.visible) this._links(phi);
   }
 
   // One exposure for everything that turns with the wheels, as long as a
