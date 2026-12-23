@@ -58,19 +58,18 @@ float gBack(float c) {
   return 4.0 * one / (1.0 + 3.0 * one);
 }
 // What a pane mirrors. p: metres along the wall and above the street; R: the
-// ray it sends back; N, T: the way the wall faces, and runs; of: its building;
-// town: 1 where a house stands opposite, 0: grass, trees, then the sky
-vec3 gMirror(vec2 p, vec3 R, vec3 N, vec3 T, float eye, float foot, float of, float town) {
+// ray it sends back; N, T: the way the wall faces, and runs; of: its building
+vec3 gMirror(vec2 p, vec3 R, vec3 N, vec3 T, float eye, float foot, float of) {
   const vec3 sunC = ${SUN_C};
-  float over = 8.5 + 3.0 * gHash(vec2(of * 91.0, 4.0)) + 10.0 * (1.0 - town); // (across the street, m)
+  float over = 8.5 + 3.0 * gHash(vec2(of * 91.0, 4.0)); // (across the street, m)
   float rz = max(dot(R, N), 0.03), t = over / rz, y = p.y + R.y * t, sh = dot(N, SUN_AT) / SUN_AT.y;
   if (y < 0.0) {
     // the pavement and the road, in the shadow of the houses
-    float z = rz * p.y / max(-R.y, 1e-3), lit = sh < 0.0 ? smoothstep(-0.3, 0.3, z + 7.0 * sh) : smoothstep(-0.3, 0.3, over - z - 7.0 * sh * town);
-    return mix(vec3(0.075, 0.09, 0.04), mix(vec3(0.24, 0.23, 0.215), vec3(0.085), smoothstep(1.5, 1.6, z) * smoothstep(over - 1.5, over - 1.6, z)), town) * (sunC * SUN_AT.y * lit + ${v3(SKY_E * 0.88, SKY_E, SKY_E * 1.14)}) * 0.3183;
+    float z = rz * p.y / max(-R.y, 1e-3), lit = sh < 0.0 ? smoothstep(-0.3, 0.3, z + 7.0 * sh) : smoothstep(-0.3, 0.3, over - z - 7.0 * sh);
+    return mix(vec3(0.24, 0.23, 0.215), vec3(0.085), smoothstep(1.5, 1.6, z) * smoothstep(over - 1.5, over - 1.6, z)) * (sunC * SUN_AT.y * lit + ${v3(SKY_E * 0.88, SKY_E, SKY_E * 1.14)}) * 0.3183;
   }
-  vec4 row = y > 16.0 || town < 0.5 ? vec4(0.0) : textureLod(uRow, vec2((p.x + of * 640.0 + dot(R, T) * t) / 64.0, min(y / 16.0, 0.996)), max(log2((eye + t) * foot / max(rz, 0.15) * 32.0) + uFine.y, 0.0) + 0.7);
-  float low = 7.0 - over / max(-sh, 0.05), open = (1.0 - row.a) * (town > 0.5 ? smoothstep(3.0, 7.0, y) : smoothstep(2.0, 3.4, y + 1.7 * sin((p.x + dot(R, T) * t) * 0.62 + 40.0 * of) * sin((p.x + dot(R, T) * t) * 0.23))); // (the shadow of this side of the street; the sky)
+  vec4 row = y > 16.0 ? vec4(0.0) : textureLod(uRow, vec2((p.x + of * 640.0 + dot(R, T) * t) / 64.0, min(y / 16.0, 0.996)), max(log2((eye + t) * foot / max(rz, 0.15) * 32.0) + uFine.y, 0.0) + 0.7);
+  float low = 7.0 - over / max(-sh, 0.05), open = (1.0 - row.a) * smoothstep(3.0, 7.0, y); // (the shadow of this side of the street; the sky)
   // (between the houses, near the ground: hedges, not the sky)
   row.rgb += vec3(0.1, 0.12, 0.06) * (1.0 - row.a - open);
   vec3 c = row.rgb * (sunC * 0.85 * max(-dot(N, SUN_AT), 0.0) * smoothstep(low - 0.3, low + 0.3, y) + ${v3(SKY_E * 0.62, SKY_E * 0.66, SKY_E * 0.7)}) * 0.3183;
@@ -97,7 +96,7 @@ if (fcGlass > 0.0) {
     + (vec2(fcNoise(vec2(fcMU, fcMV) * 1.6 + fcWid), fcNoise(vec2(fcMU, fcMV) * 1.6 + fcWid + 9.0)) - 0.5) * 0.014;
   vec3 Np = normalize(Nw + Tw * tl.x + vec3(0.0, tl.y, 0.0)), R = reflect(-Vw, Np);
   float F = gBack(dot(Np, Vw));
-  vec3 mir = gMirror(vec2(fcMU, fcMV), R, Nw, Tw, eye, pa, vBld.y, step(7.5, mod(vBld.w, 16.0)));
+  vec3 mir = gMirror(vec2(fcMU, fcMV), R, Nw, Tw, eye, pa, vBld.y);
   {
     // (near its edges, the sides of its own opening)
     vec2 e = vec2(fcMU, fcMV) + vec2(dot(R, Tw), R.y) / max(dot(R, Nw), 0.03) * fcDeep;
@@ -123,16 +122,14 @@ if (fcGlass > 0.0) {
     if (mod(m, 2.0) > 0.5) { o.x = bw - o.x; r.x = -r.x; S.x = -S.x; O.x = bw - O.x - O.z; }
     vec2 ks = S.xy / S.z;
     // ---- what hangs or stands behind it, 12 cm further in
-    float back = (uFStyle.w > 5.0 ? 3.0 : 0.12), tall = step(1.75, O.w), n = tall > 0.5 ? (k < 8.0 ? k : k < 28.0 ? (k < 14.0 ? 1.0 : 5.0 + mod(k, 3.0)) : 16.0) : k < 16.0 ? k : k < 32.0 ? floor(k * 0.5 - 8.0) : 16.0;
-    // (half of them have nothing, most others are open in the middle)
-    if (tall < 0.5 && k >= 16.0 && k < 32.0) n = n < 1.0 ? 1.0 : n < 4.0 ? n + 4.0 : n < 5.0 ? 9.0 : n + 8.0;
+    float back = (uFStyle.w > 5.0 ? 3.0 : 0.12), tall = step(1.75, O.w), n = mod(k, tall > 0.5 ? 9.0 : 18.0);
     vec2 q = (o.xy + r.xy / r.z * back - O.xy) / O.zw;
     vec4 drape = vec4(0.0);
     if (n < 16.0 && uFStyle.w < 5.0) {
       float up = floor(n / 8.0);
       drape = gPic(vec2((n - up * 8.0) * 256.0, 1600.0 + up * 224.0), vec2(256.0, 224.0), q, log2(max((eye + 0.2) * pa * 256.0 / O.z, 1.0)));
       vec2 e = o.xy + r.xy / r.z * back + ks * (back + fcDeep);
-      drape.rgb *= 0.17 + lit * 0.62 * step(O.x, e.x) * step(e.x, O.x + O.z) * step(O.y, e.y) * step(e.y, O.y + O.w);
+      drape.rgb *= 0.25 + lit * 1.3 * step(O.x, e.x) * step(e.x, O.x + O.z) * step(O.y, e.y) * step(e.y, O.y + O.w);
     }
     // ---- the room (two neighbours never have the same)
     if (drape.a < 0.98) {
