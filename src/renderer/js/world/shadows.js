@@ -43,4 +43,25 @@ export function installShadowCascades() {
 ` +
     c.slice(e + 1);
   THREE.ShaderChunk.lights_fragment_begin = c;
+  // Pictures that complete one another (uFine.w: see weather.js): three
+  // readings, turned otherwise in each picture, are softer in the end than five
+  // that are always the same.
+  const p = THREE.ShaderChunk.shadowmap_pars_fragment, from = p.indexOf('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;'), five = p.indexOf('shadow = (', from), to = p.indexOf(') * 0.2;', five);
+  if (from < 0 || five < 0 || to < 0) {
+    console.warn('shadow cascades: shadow chunk not as expected');
+    return;
+  }
+  const tap = (i) => `texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( ${i}, 3, phi ) * radius, shadowCoord.z ) )`;
+  THREE.ShaderChunk.shadowmap_pars_fragment =
+    p.slice(0, from) +
+    `float phi;
+				#ifdef FINE_GRAIN
+				if ( uFine.w > 0.5 ) {
+					phi = interleavedGradientNoise( gl_FragCoord.xy + uFine.z ) * PI2;
+					return mix( 1.0, ( ${tap(0)} + ${tap(1)} + ${tap(2)} ) / 3.0, shadowIntensity );
+				}
+				#endif
+				phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
+				` +
+    p.slice(five);
 }
