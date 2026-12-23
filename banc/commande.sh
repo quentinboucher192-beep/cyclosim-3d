@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-join/m7p'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-light/w2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-join/m7p' 'pv1' '/tmp/claude-0/s/259764356174/scratchpad/night/w-join/j4.json' '1280' '720')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/w2' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '3.4' '4.6' '0.2' 'low' 'light-w2mon' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/f3.json')

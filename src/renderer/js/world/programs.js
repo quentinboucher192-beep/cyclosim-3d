@@ -68,20 +68,11 @@ function hash(s) {
 }
 const nameOf = (vertex, fragment, bind) => `${hash(vertex)}|${hash(fragment)}|${bind.join()}`;
 
-// The flat values of a triangle are read at its last corner; Direct3D only knows
-// the first one, and pays for the other with a stage more at each draw. Ours are
-// the same at the three corners: the first one will do. (Before any program.)
-export function firstCorner(gl) {
-  const e = gl.getExtension('WEBGL_provoking_vertex');
-  if (e) e.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL);
-}
-
 function open() {
   const canvas = document.createElement('canvas');
   // (exactly as three.js would open it)
   const gl = canvas.getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false });
   if (!gl) return null;
-  firstCorner(gl);
   let par = null;
   for (const e of EXTENSIONS) par = gl.getExtension(e);
   if (!par) return null; // (each one would hold up the page)
