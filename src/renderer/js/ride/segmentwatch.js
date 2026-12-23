@@ -19,7 +19,6 @@ export function segmentsOnPath(path, list) {
   const n = Math.floor(L / STEP) + 1;
   if (n < 5) return [];
   const S = { t: new Array(n), dist: new Array(n), speed: new Array(n).fill(STEP), lat: new Array(n), lon: new Array(n) };
-  S.speed[0] = 0; // (a ride begins from a standstill: nothing was ridden before)
   const p = {}, loc = {};
   for (let i = 0; i < n; i++) {
     const s = Math.min(L, i * STEP);

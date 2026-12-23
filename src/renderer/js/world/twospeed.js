@@ -142,8 +142,12 @@ export class TwoSpeeds {
       this._shadow(rider);
       shown = this._rider(rider);
     }
+    // ---- those of other passages, laid over it (see ghosts.js)
+    const { ghosts } = this.world;
+    if (ghosts) ghosts.draw(camera, ...pipe.out);
     map.autoUpdate = auto;
     pipe.view(camera, shown);
+    if (ghosts) ghosts.lay(camera, null, shown);
   }
 
   // the next go of the landscape (the whole of it after a jump, or when it is
