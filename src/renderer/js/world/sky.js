@@ -102,7 +102,6 @@ export class Sky {
     this.scene = scene;
     layAir(scene);
     const mat = new THREE.ShaderMaterial({
-      name: 'sky',
       side: THREE.BackSide,
       depthWrite: false,
       depthTest: behind,

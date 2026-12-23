@@ -34,52 +34,21 @@ export class Skyline {
     this.busy = false;
   }
 
-  // Open water near the rider, whose level is y: seen from the road, the bank
-  // on which he stands (12 m over a lake) would hide the whole sky.
-  *_afloat(x, y, z) {
-    const f = this.field, geo = f.geo, wet = (X, Z) => geo.waterAt(X, Z) > 0.6 && Math.abs(f.height(X, Z, null, true) - y) < 2.5;
-    if (geo) for (const r of [0, 30, 60, 100, 150, 220, 320]) {
-      let best = null, most = 5;
-      yield;
-      for (let k = 0; k < (r ? 16 : 1); k++) {
-        const X = x + r * Math.cos((k * Math.PI) / 8), Z = z + r * Math.sin((k * Math.PI) / 8);
-        if (!wet(X, Z)) continue;
-        let n = 0;
-        for (let q = 0; q < 8; q++) if (wet(X + 35 * Math.cos((q * Math.PI) / 4), Z + 35 * Math.sin((q * Math.PI) / 4))) n++;
-        if (n > most) {
-          most = n;
-          best = [X, Z];
-        }
-      }
-      if (best) return best;
-    }
-    return [x, z];
-  }
-
   // (a job, see slices.js)
   *_draw(x, y, z) {
-    [x, z] = yield* this._afloat(x, y, z);
-    this.to = new THREE.Vector3(x, y, z);
     const f = this.field, geo = f.geo, px = this.next, rgb = [0, 0, 0], col = [0, 0, 0], H = [HORIZON.r, HORIZON.g, HORIZON.b];
     const own = [0, 0, 0], plain = [58, 74, 42];
     for (let i = 0; i < AZ; i++) {
       if (i % 2 === 0) yield;
       const a = ((i + 0.5) / AZ) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-      let row = 0, top = 0, afloat = false;
-      for (let v = 0; v < EL; v++) px[(v * AZ + i) * 4 + 3] = 0;
+      let row = 0, top = 0;
       for (let t = 10; t < FAR; t = t * 1.1 + 3) {
-        const X = x + c * t, Z = z + s * t, water = geo ? geo.waterAt(X, Z) : 0;
+        const X = x + c * t, Z = z + s * t;
         let h = f.height(X, Z, null, true) - y;
-        // (a river too narrow for that: what comes before it does not count)
-        if (!afloat && water > 0.5 && h < 2.5 && t < 400) {
-          afloat = true;
-          for (let v = 0; v <= Math.min(EL - 1, row + 1); v++) px[(v * AZ + i) * 4 + 3] = 0;
-          row = top = 0;
-        }
         const [r, g, b] = geo && geo.color(X, Z, rgb) ? rgb : plain;
         // (dark and green: a forest stands there)
         const l = 0.3 * r + 0.59 * g + 0.11 * b, wood = b > g + 6 ? 0 : Math.max(0, Math.min(1, (92 - l) / 30));
-        if (geo && water < 0.3) h += 1.2 + 12 * wood;
+        if (geo && geo.waterAt(X, Z) < 0.3) h += 1.2 + 12 * wood;
         const e = h / Math.hypot(t, h);
         if (e <= top) continue;
         top = e;
@@ -123,15 +92,15 @@ export class Skyline {
       this.tex.needsUpdate = true;
     }
     if (this.busy || (this.c && Math.hypot(x - this.c[0], z - this.c[1]) < AGAIN)) return;
-    if (typeof y === 'function') y = y(); // (the level of the water, only when it is needed)
     const first = !this.c;
     this.c = [x, z];
     this.busy = true;
     const done = () => {
       this.busy = false;
+      this.to = new THREE.Vector3(x, y, z);
       this.left = first ? 1 : STEPS;
     }, job = this._draw(x, y, z);
-    if (sync || !this.slices) {
+    if (sync || first || !this.slices) {
       while (!job.next().done);
       done();
       if (first) this.update(x, y, z);
