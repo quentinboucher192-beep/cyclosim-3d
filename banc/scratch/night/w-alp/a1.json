@@ -1,0 +1,1 @@
+[{"id": "gal", "at": {"classic": "galibier", "km": 17.2, "span": 1.6, "relief": true}, "shots": {"x": {"cam": "chase"}, "chase": {"cam": "chase"}, "left": {"cam": [-2, -2, 2.2, 30, -60, 4], "rider": false}, "right": {"cam": [-2, 2, 2.2, 30, 60, 4], "rider": false}}}]
