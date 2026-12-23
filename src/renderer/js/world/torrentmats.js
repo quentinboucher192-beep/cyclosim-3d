@@ -260,11 +260,18 @@ const SHADE = `
 #define SHADE
 uniform highp sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
 #endif
+// (Direct3D has no such reading with a level at the corners of a mesh: the
+// program would not compile there, and the graphics card lets go of everything)
+#ifdef AT_CORNERS
+#define LIT(map, at) texture(map, at)
+#else
+#define LIT(map, at) textureLod(map, at, 0.0)
+#endif
 float inSun(vec3 p, vec3 q) {
   #ifdef SHADE
   vec2 a = min(p.xy, 1.0 - p.xy), b = min(q.xy, 1.0 - q.xy);
-  if (min(a.x, a.y) > 0.05 && p.z < 1.0) return textureLod(directionalShadowMap[0], p, 0.0);
-  if (min(b.x, b.y) > 0.0 && q.z < 1.0) return textureLod(directionalShadowMap[NUM_DIR_LIGHT_SHADOWS - 1], q, 0.0);
+  if (min(a.x, a.y) > 0.05 && p.z < 1.0) return LIT(directionalShadowMap[0], p);
+  if (min(b.x, b.y) > 0.0 && q.z < 1.0) return LIT(directionalShadowMap[NUM_DIR_LIGHT_SHADOWS - 1], q);
   #endif
   return 1.0;
 }
@@ -335,6 +342,7 @@ const END = `
   #include <fog_fragment>
 }`;
 const VERT = (head, body, more = '') => `
+#define AT_CORNERS
 #include <common>
 #include <fog_pars_vertex>
 #include <logdepthbuf_pars_vertex>

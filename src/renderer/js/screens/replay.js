@@ -265,7 +265,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     const [w, h] = RESOLUTIONS[$('#vRes').value], look = $('#vQual').value;
     // (how long the last one took on this computer, for a picture)
     const took = vs.took && vs.took[look], long = took ? ` Export : environ ${longFor((dur * fps * took.ms * ((w * h) / took.size) ** 0.8) / 1000 + 60)} sur cet ordinateur.` : '';
-    $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${fmtTime(inT)} → ${fmtTime(outT)} de la sortie. Fichier : jusqu’à ${megabytes((bitrateOf(look, w, h, fps, sp) * dur) / 8e6)}.${long}`;
+    const rate = bitrateOf(look, w, h, fps, sp, dur), tight = w * h > 2073600 && rate < bitrateOf(look, w, h, fps, sp) * 0.5;
+    // (every picture is drawn again: a whole ride in real time takes hours)
+    const hint = tight ? ' Pour un film aussi long, le Full HD 1080p sera plus net et bien plus rapide.' : dur * fps > 27000 && sp < 10 ? ' Film long : l’export peut durer plusieurs heures. En ×10, il en prend dix fois moins.' : '';
+    $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${fmtTime(inT)} → ${fmtTime(outT)} de la sortie. Fichier : jusqu’à ${megabytes((rate * dur) / 8e6)}.${long}${hint}`;
   };
   const saveVideoSettings = () => {
     vs.resolution = $('#vRes').value;

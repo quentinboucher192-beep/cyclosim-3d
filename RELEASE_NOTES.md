@@ -1,10 +1,7 @@
-## CycloSim 3D 1.6.2 — correctif : la 3D ne redémarre plus sans fin
+## CycloSim 3D 1.6.3 — la 3D ne s’arrête plus près des cascades, et des vidéos MP4 d’une taille normale
 
-Sur certains ordinateurs, la 3D atteignait 100 %, puis recommençait encore et encore, jusqu’à un écran noir.
-
-- **Le décor est envoyé à la carte graphique comme dans la 1.5.1** : les nouveautés de la 1.6 les plus exigeantes pour elle (images compressées, format des ombres) sont retirées.
-- **Si la carte refuse un élément du décor, CycloSim le repère**, le laisse de côté et continue avec le reste.
-- **Plus jamais de boucle** : après trois arrêts, votre sortie continue sans la 3D et s’enregistre normalement, avec un bouton pour réessayer.
-- Le message jaune de « Performances logicielles » ne vous demande plus d’installer un pilote qui est déjà là : il propose de relancer CycloSim.
-- Le rapport note ce que la carte dessinait au moment de l’arrêt.
-- Quitter une sortie ou un replay pendant que la 3D redémarre n’affiche plus de message d’erreur.
+- **La vraie cause des arrêts de la 3D est corrigée.** Sous Windows, l’eau des cascades et leur brume demandaient à la carte graphique une opération qu’elle refuse dès que les ombres sont actives (qualités moyenne et haute, vidéos). La carte lâchait alors toute la 3D. Les cascades sont de retour, avec leurs ombres.
+- **Vidéos MP4 : 1 Go maximum jusqu’à une heure de film.** L’export pouvait annoncer plus de 100 Go pour une sortie de 50 minutes. CycloSim pèse maintenant ce qui est réellement écrit et corrige le débit pour tenir la limite.
+- **La taille annoncée est plus juste** : elle ne se base plus sur les premières images, bien plus lourdes que les autres.
+- **Films longs plus rapides à faire** : chaque image y est redessinée moins de fois. Avant l’export, CycloSim prévient quand un film sera long et propose un réglage plus adapté.
+- Quand la carte graphique ne tient pas la qualité maximale, la fenêtre d’export le dit clairement.
