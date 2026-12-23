@@ -251,6 +251,14 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   }
   built = true;
   await early;
+  // (what is made around the rider from all this: the first picture would do it
+  // at once)
+  for (const limit = Math.min(end, performance.now() + 8000); !over() && performance.now() < limit; ) {
+    water.update(0, 1, p.x, p.z);
+    if (water.busy) terrain.update(p.x, p.z, BREATH);
+    if (!world.openSky.step(p.x, p.z) && !water.busy) break;
+    await rest();
+  }
   lap('decor');
   const order = [...came].sort((a, b) => a[1] - b[1]);
   took.programmes_prets = [0.25, 0.5, 0.75, 1].map((k) => (order[Math.ceil(k * order.length) - 1] || [0, 0])[1]); // (a quarter of them, half…: all at once when they were on the disk)
