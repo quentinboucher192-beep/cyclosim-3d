@@ -196,11 +196,27 @@ const LIST = (q, k, many) => `
   rows.sort((a, b) => b[0] - a[0]);
   return JSON.stringify({ nombre: list.length, un_par_un_ms: Math.round(performance.now() - t0), milieu_ms: rows[rows.length >> 1][0], les_plus_longs: rows.slice(0, 12) });
 `;
+// each program of the list, alone, twice (the second time with another mark: new again)
+const EACH = (q, k) => `
+  const list = await window.cyclo.programs.list('${q}');
+  const gl = (window.__lab ||= document.createElement('canvas').getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }));
+  for (const e of gl.getSupportedExtensions()) gl.getExtension(e);
+  const mark = (s, i) => s.replace('\\n', '\\n#define NONCE_${k}' + i + ' 1\\n'), rows = [];
+  for (const [i, [v, f, bind]] of list.entries()) {
+    const t = performance.now(), p = gl.createProgram(); let why = '';
+    for (const [kind, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(kind); gl.shaderSource(s, mark(text, i)); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) why += gl.getShaderInfoLog(s).slice(0, 160); gl.attachShader(p, s); gl.deleteShader(s); }
+    for (const [j, n] of bind) gl.bindAttribLocation(p, j, n);
+    gl.linkProgram(p); const good = gl.getProgramParameter(p, gl.LINK_STATUS), ms = Math.round(performance.now() - t);
+    rows.push([ms, (/#define VARIANT_(\\S+)/.exec(f) || [0, '?'])[1], good ? '' : 'FAUTE ' + why + gl.getProgramInfoLog(p).slice(0, 160)]);
+    gl.deleteProgram(p); await wait(0);
+  }
+  return JSON.stringify(rows);
+`;
 try {
   await open('l1', { quality: 'medium' });
   await run(`await until(() => $('.route-card')); await wait(1500); return 1;`);
-  for (const [q, k] of [['low', 'a'], ['medium', 'b'], ['high', 'c'], ['low', 'd'], ['medium', 'e'], ['high', 'f']]) say(q + ' un par un : ' + (await run(LIST(q, k, false), 400000)));
-  for (const [q, k] of [['low', 'g'], ['medium', 'h'], ['high', 'i']]) { say(q + ' ensemble : ' + (await run(LIST(q, k, true), 400000))); say(q + ' ensemble, encore : ' + (await run(LIST(q, k, true), 400000))); }
+  const a = JSON.parse(await run(EACH('low', 'a'), 1500000));
+  for (const r of a) say(r.join(' | '));
 } catch (e) {
   say('ARRET ' + (e.stack || e));
 }
