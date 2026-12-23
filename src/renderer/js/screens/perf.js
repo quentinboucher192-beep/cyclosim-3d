@@ -7,7 +7,7 @@ import { app } from '../ctx.js';
 import { state, DEFAULT_SETTINGS } from '../state.js';
 import { esc, $, $$, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtNum, fmtTime } from '../ui/format.js';
+import { fmtNum, fmtTime, dateFormat } from '../ui/format.js';
 import { CAUSES, CHARGER, TAB, VERDICTS, advice, causeName, causesByLoss, fmtLong, fmtMs, holdsBack, lower, troubles, verdict } from '../perf/causes.js';
 import { busyText, together } from '../perf/programs.js';
 import { describe, isSoftware, warnings, QUALITES } from '../perf/machine.js';
@@ -30,9 +30,9 @@ let chart = null, visit = 0;
 let who = null, asking = false; // what keeps the computer busy (perf.programs())
 
 const many = (n, one, more = one + 's') => `${n} ${n > 1 ? more : one}`;
-const day = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-const near = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-const hour = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const day = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' });
+const near = dateFormat({ day: 'numeric', month: 'short' });
+const hour = dateFormat({ hour: '2-digit', minute: '2-digit' });
 const kms = (m) => `${fmtNum(m / 1000, 1).replace(',0', '')} km`;
 const dots = (list) => list.filter(Boolean).map((x) => `<span>${x}</span>`).join(''); // (in .perf-dots: a point between them)
 const times = (n) => (n > 1 ? `${n} fois` : 'une fois');
@@ -84,7 +84,7 @@ export async function render(root) {
   // (the first answer of the graphics driver can take a few seconds)
   if (!machine) machine = await api.perf.machine();
   else machine = { ...(await api.perf.machine()), programmes: machine.programmes };
-  if (!card) card = readCard();
+  if (!card) card = cardOf(machine);
   if (me !== visit) return;
   drawMachine(root);
   drawAdvice(root); // (it can come from what the computer is)
@@ -92,7 +92,9 @@ export async function render(root) {
 
 const watched = () => !state.settings.perf || state.settings.perf.watch !== false;
 
-// The graphics card as the 3D world gets it.
+// The graphics card as the 3D world gets it. With a single one the main process
+// knows its name; else a 3D canvas has to be made to know which one it is.
+const cardOf = (m) => (m.rendu && m.cartes.filter((c) => c.vendeur !== 0x1414).length < 2 ? m.rendu : readCard());
 function readCard() {
   const cv = document.createElement('canvas');
   const gl = cv.getContext('webgl2', { powerPreference: 'high-performance' });
@@ -504,7 +506,7 @@ async function secrets() {
 
 async function collect() {
   if (!machine) machine = await api.perf.machine();
-  if (!card) card = readCard();
+  if (!card) card = cardOf(machine);
   const list = range === 'toutes' ? metas : metas.filter((m) => m.id === picked);
   return { list, opts: { machine, card, settings: state.settings, journal, ecrans: (days = await screenDays()), words: await secrets(), version: machine.version } };
 }

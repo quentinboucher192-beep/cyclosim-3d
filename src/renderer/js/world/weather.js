@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { cloudShadowGLSL, cloudShadowAt, WIND } from './sky.js';
 import { SUN_DIR } from './light.js';
+import { LAND, landWay, landVertHead, landVert, landFragHead } from './landlight.js';
+import { OPEN, openHead } from './opensky.js';
 
 // One set of uniforms for the whole scene, updated once per frame.
 export const WEATHER = {
@@ -18,6 +20,7 @@ export const WEATHER = {
 // picture, w: 1), not over the samples of a pixel.
 export const FINE = { value: new THREE.Vector4(1, 0, 0, 0) };
 const FINE_GLSL = `uniform vec4 uFine;
+#define FINE_GRAIN
 #define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
 #undef texture2D
 #define texture2D(s, p) texture(s, p, uFine.y)
@@ -40,9 +43,28 @@ const VERT_BODY = `
   #ifdef USE_INSTANCING
   cwp = instanceMatrix * cwp;
   #endif
-  vCloudS = cloudShadow((modelMatrix * cwp).xyz) / max(uShadowRef, 0.3); }`;
+  vec3 cwp3 = (modelMatrix * cwp).xyz;
+  vCloudS = cloudShadow(cwp3) / max(uShadowRef, 0.3);/*more*/ }`;
+// The grass is one surface to the eye, not a row of strips: each of its points
+// takes the sun where the line from the eye goes through the top of the grass
+// (0.7 of its height). So the edge of a shade goes over a meadow as it goes over
+// the road, and not by steps, from one strip to the next. What is moved away from
+// the eye is moved toward the sun too: a wall right behind the grass gives it no
+// shade. (Not what is as tall as a man: maize has the shade on its front.)
+const BEHIND = `
+vec3 behind = (modelMatrix * vec4(transformed, 1.0)).xyz;
+{ vec3 e1 = behind - cameraPosition;
+  float b1 = dot((modelMatrix * vec4(P0, 1.0)).xyz - cameraPosition, objectNormal);
+  if (b1 < 0.0) {
+    float k1 = clamp((b1 + 0.7 * high * objectNormal.y) / min(dot(e1, objectNormal), -0.05) - 1.0, -0.25, 0.25) * (1.0 - smoothstep(0.6, 1.2, high));
+    behind += e1 * k1 + vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.toFixed(5)}) * (1.5 * max(k1, 0.0) * length(e1));
+  } }`;
+const OUTSIDE = new Set(['far', 'farm']); // (what is beyond the houses and trees: under the whole sky)
+const HOUSE = /^(w\d|r|rk|frs|frc\d)$/;
+const SOLID = /^(w\d|r|rk|frs|frc\d|street|post)$/; // (no light goes through it: on its side away from the sun, the shade is not asked for)
 
 export function withCloudShadow(material, tag = '') {
+  material.userData.tag = tag; // (landshade.js looks for the stones)
   const prev = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (sh, r) => {
@@ -51,12 +73,19 @@ export function withCloudShadow(material, tag = '') {
     sh.uniforms.uShadowRef = WEATHER.uShadowRef;
     sh.uniforms.uSunSlant = WEATHER.uSunSlant;
     sh.uniforms.uFine = FINE;
-    sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + VERT_BODY);
+    // (the still shadows of the landscape, in the qualities that have them)
+    const land = landWay(tag), open = !OUTSIDE.has(tag), grass = tag === 'blade' && /float high\b/.test(sh.vertexShader);
+    if (land) Object.assign(sh.uniforms, LAND.uniforms);
+    if (land) land.strip = grass;
+    if (open) sh.uniforms.uOpen = OPEN;
+    const more = (land ? `\n  ${landVert(land, grass ? 'behind' : 'cwp3', 'vCloudS', HOUSE.test(tag) ? 'normalize(mat3(modelMatrix) * objectNormal)' : '')}` : '') + (open ? `\n  vOpenSky = openSky(cwp3, ${HOUSE.test(tag) ? '(mat3(modelMatrix) * objectNormal).xz' : 'vec2(0.0)'});` : '');
+    sh.vertexShader = VERT_HEAD + (land ? landVertHead(land) : '') + (open ? openHead() : '') + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + (grass ? BEHIND : '') + VERT_BODY.replace('/*more*/', more));
+    if (grass) sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', '#ifdef USE_SHADOWMAP\n  worldPosition.xyz = behind;\n#endif\n#include <shadowmap_vertex>');
     sh.fragmentShader =
-      FINE_GLSL + 'varying float vCloudS;\n' +
-      sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vCloudS; reflectedLight.directSpecular *= vCloudS;');
+      (grass ? '#define ON_GRASS\n' : SOLID.test(tag) ? '#define SUN_SIDE\n' : '') + FINE_GLSL + 'varying float vCloudS;\n' + (open ? 'varying vec3 vOpenSky;\n' : '') + (land ? landFragHead(land) : '') +
+      sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float sunK = vCloudS;${land && !land.point ? (land.soft ? '' : ' if (dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, vec3(1.0)) > 0.0)') + ' sunK *= landSun();' : ''} reflectedLight.directDiffuse *= sunK; reflectedLight.directSpecular *= sunK; }${open ? '\nreflectedLight.indirectDiffuse *= vOpenSky;' : ''}`);
   };
-  material.customProgramCacheKey = () => key + '|cloudsv' + tag;
+  material.customProgramCacheKey = () => key + '|cloudsv' + tag + (LAND.on ? 'L' : '');
   material.needsUpdate = true;
   return material;
 }
