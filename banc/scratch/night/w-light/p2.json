@@ -1,0 +1,8 @@
+[
+ {"id":"mon3","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx","km":3,"span":1.2},
+  "shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}},
+ {"id":"mon55","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx","km":5.5,"span":1.2},
+  "shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}},
+ {"id":"ann34","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx","km":3.4,"span":1.2},
+  "shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}}
+]
