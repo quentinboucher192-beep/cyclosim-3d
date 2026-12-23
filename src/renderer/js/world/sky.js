@@ -1,11 +1,10 @@
-// Sky (its colours: light.js) and its clouds: a field of cumulus up to 70 km away,
-// drawn once in volume under this very sun (bright heads, grey bases, more and more
-// haze) into one picture of the whole turn, that drifts slowly. The shadows that pass
-// on the ground are a layer of their own (see cloudShadowGLSL / cloudShadowAt).
+// Sky (its colours: light.js) and real moving clouds: a layer of cumulus
+// computed in the shader, drifting with the wind, lit by the sun (bright
+// edges, grey bases), that thins out into the haze far away. The same clouds cast moving shadows
+// on the ground (see cloudShadowGLSL / cloudShadowAt).
 import * as THREE from 'three';
 
 import { HORIZON, SKY_MID, SKY_TOP, SUN_DIR, skyGLSL } from './light.js';
-import { pack } from './packed.js';
 export { HORIZON, SKY_MID, SKY_TOP };
 
 // Wind (m/s, direction) shared by the clouds, their shadows and the trees.
@@ -94,18 +93,6 @@ function layAir(scene) {
   if (scene.fog && scene.fog.isFog) scene.fog = new THREE.FogExp2(HORIZON.clone(), AIR);
 }
 
-// The clouds: red their light, green how much of the sky they hide. Across: the whole
-// turn; up: the sine of the height. (made by scripts/clouds.cpp)
-function cumulus() {
-  const t = new THREE.TextureLoader().load('assets/materials/sky/cumulus.jpg');
-  t.format = THREE.RGFormat;
-  t.wrapS = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearFilter; // (as many points as the screen has)
-  t.generateMipmaps = false;
-  t.name = 'sky/cumulus';
-  return pack(t, 'pair');
-}
-
 export class Sky {
   // behind: drawn after everything else, where there is nothing (with a depth
   // that goes down to 0 far away)
@@ -117,26 +104,40 @@ export class Sky {
       depthWrite: false,
       depthTest: behind,
       fog: false,
-      // uDrift: how far the wind has taken them (x, z: in heights of their base), how much they have turned
-      uniforms: { uClouds: { value: cumulus() }, uDrift: { value: new THREE.Vector3() } },
+      uniforms: { uTime: { value: 0 } },
       // (always around the camera that looks at it: the eye, or a mirror of water)
       vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = vec4(p.xy, 0.0, p.w); }`,
-      fragmentShader: `uniform sampler2D uClouds; uniform vec3 uDrift; varying vec3 vDir;
+      fragmentShader: `uniform float uTime; varying vec3 vDir;
+        ${CLOUD_GLSL}
         ${skyGLSL()}
         void main(){
           vec3 d = normalize(vDir);
-          float s = max(dot(d, SUN_AT), 0.0), up = max(d.y, 0.0);
+          float h = d.y, s = max(dot(d, SUN_AT), 0.0);
           vec3 c = skyColor(d);
-          // where they were when they were drawn
-          vec3 q = normalize(vec3(d.xz - uDrift.xy * up, up));
-          vec2 cloud = texture(uClouds, vec2(atan(q.y, q.x) * 0.1591549 + uDrift.z, q.z)).rg;
-          float a = cloud.y * smoothstep(0.0, 0.012, d.y);
-          vec3 cc = mix(vec3(0.3, 0.35, 0.43), vec3(1.3, 1.22, 1.08), cloud.x);
-          // (thin edges let the sun through)
-          cc += vec3(1.6, 1.35, 1.0) * pow(s, 14.0) * (1.0 - a);
-          c = mix(c, cc, a);
           // the sun itself, far brighter than a screen can show
-          c += vec3(1.0, 0.88, 0.7) * (smoothstep(0.99994, 0.99998, s) * 60.0 + pow(s, 900.0) * 3.0) * (1.0 - a);
+          float veil = 1.0;
+          // ---- clouds on a layer ${CLOUD_H} m above the rider
+          if (h > 0.012) {
+            float t = (${CLOUD_H.toFixed(1)}) / h;
+            vec2 km = (cameraPosition.xz + d.xz * t) / 1000.0 - vec2(${WIND.x.toFixed(3)}, ${WIND.z.toFixed(3)}) * uTime * ${(WIND.speed / 1000).toFixed(5)};
+            float far = clamp(t / 45000.0, 0.0, 1.0);
+            int oct = far > 0.5 ? 3 : 5;
+            float den = cloudDensity(km, ${COVER.toFixed(3)}, oct);
+            if (den > 0.002) {
+              // light: less cloud toward the sun = bright edge; thick = grey base
+              float toward = cloudDensity(km + SUN_AT.xz * 0.2, ${COVER.toFixed(3)}, 3);
+              float lit = clamp(0.55 + (den - toward) * 1.8 - 0.25 * den, 0.0, 1.0);
+              vec3 cc = mix(vec3(0.3, 0.35, 0.43), vec3(1.3, 1.22, 1.08), lit);
+              // (thin edges let the sun through)
+              cc += vec3(1.6, 1.35, 1.0) * pow(s, 14.0) * (1.0 - den);
+              // far clouds melt into the haze of the horizon
+              cc = mix(cc, skyColor(vec3(d.x, 0.0, d.z)), far * 0.85);
+              float a = clamp(den * 1.35, 0.0, 1.0) * (1.0 - smoothstep(0.55, 1.0, far));
+              c = mix(c, cc, a);
+              veil = 1.0 - a;
+            }
+          }
+          c += vec3(1.0, 0.88, 0.7) * (smoothstep(0.99994, 0.99998, s) * 60.0 + pow(s, 900.0) * 3.0) * veil;
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -149,17 +150,13 @@ export class Sky {
     this.uniforms = mat.uniforms;
   }
 
-  // There and back, too slowly for the eye to see them turn round: 700 m each way at
-  // 3 m/s at most, for clouds 1500 m up and more.
   update(camera, time) {
-    const go = 0.46 * Math.sin(time / 230);
-    this.uniforms.uDrift.value.set(WIND.x * go, WIND.z * go, 0.012 * Math.sin(time / 610));
+    this.uniforms.uTime.value = time;
   }
 
   dispose() {
     this.scene.remove(this.dome);
     this.dome.geometry.dispose();
     this.dome.material.dispose();
-    this.uniforms.uClouds.value.dispose();
   }
 }
