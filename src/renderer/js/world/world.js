@@ -27,6 +27,8 @@ import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
+import { Packer } from './packed.js';
+import { spareScreen } from './programs.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -89,18 +91,21 @@ export class World {
     this.container = container;
     this.path = path;
     this.route = path.route;
-    const q = (this.q = QUALITY[opts.quality] || QUALITY.medium);
+    const q = (this.q = { ...(QUALITY[opts.quality] || QUALITY.medium), ...opts.film }); // (film: what one asks for beyond, see film.js)
     this.quality = QUALITY[opts.quality] ? opts.quality : 'medium';
     setPhotoLevel(this.quality);
     LAND.on = !q.shadows; // (still shadows in place of those that are drawn all the time)
 
     // (depth: reversed, in floats, or logarithmic on older graphics cards)
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, reversedDepthBuffer: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    const spare = spareScreen(); // (its programs are already there)
+    this.renderer = new THREE.WebGLRenderer({ ...spare, antialias: false, reversedDepthBuffer: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    if (spare) this.renderer.setClearAlpha(1); // (as in a picture of its own)
     yield;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
+    this.packer = new Packer(this.renderer, { on: opts.packed !== false, force: opts.packed === 'force' }); // (pictures compressed on the card)
     installAir();
     installSkyLight();
     installLightShare();
@@ -365,9 +370,12 @@ export class World {
     return this.field.height(x, z);
   }
 
-  update(dt, { sync = false } = {}) {
+  // ride: seconds of the ride since the last picture, more than dt when a replay
+  // goes faster (the camera stays as close to the rider, who leans as he did).
+  update(dt, { sync = false, ride = dt } = {}) {
     // the camera makes up for all of a slow picture, the animations do not
-    const span = Math.min(dt, 3);
+    const span = Math.min(ride, 3);
+    this._turn = Math.min(dt, 3);
     dt = Math.min(dt, 0.25);
     this.time += dt;
     this._dt = this._snap ? null : (this._dt || 0) + dt;
@@ -427,7 +435,7 @@ export class World {
   _updateCamera(dt, p, ry, fx, fz) {
     let mode = this.cameraMode;
     if (mode === 'auto') {
-      this.autoTimer += dt;
+      this.autoTimer += this._turn;
       const seq = ['chase', 'side', 'drone', 'front', 'close', 'fpv'];
       if (this.autoTimer > 12) {
         this.autoTimer = 0;
@@ -437,7 +445,7 @@ export class World {
       mode = seq[this.autoIndex];
     }
     if (this._camHeading === null || this._snap) this._camHeading = this._heading;
-    else this._camHeading += wrapAngle(this._heading - this._camHeading) * damp(2.8, dt);
+    else this._camHeading += wrapAngle(this._heading - this._camHeading) * damp(2.8, this._turn);
     const cx = Math.cos(this._camHeading), cz = Math.sin(this._camHeading);
     const rx = -cz, rz = cx; // right vector
     const target = new THREE.Vector3();
@@ -472,6 +480,7 @@ export class World {
         target.set(p.x - cx * 6.2, ry + 2.3, p.z - cz * 6.2);
         look.set(p.x + fx * 3, ry + 1.0, p.z + fz * 3);
     }
+    if (this.field.cuts) this.field.cuts.free(target); // (nor in the rock beside the road)
     // never below the ground
     const gh = this.field.height(target.x, target.z) + 0.8;
     if (target.y < gh) target.y = gh;
@@ -520,6 +529,7 @@ export class World {
       this._drawn = now;
       if (change) this._fit();
     }
+    this.packer.update();
     this.renderer.info.reset();
     if (this.two && this.two.on) this.two.render(this._dt);
     else {
@@ -539,7 +549,7 @@ export class World {
       this.meadow.version = this.terrain.version;
       this.meadow.update(this.renderer, camera);
     }
-    if (this.q.mirror) this.water.reflect(this.renderer, camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], this.canvas.width * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
+    if (this.q.mirror) this.water.reflect(this.renderer, camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], (this.exportSize ? this.exportSize[0] : this.canvas.width) * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
   }
 
   // The light that is left in each place, before the landscape is drawn from
@@ -644,7 +654,7 @@ export class World {
     if (this.env) this.env.dispose();
     yield;
     if (this.terrain) yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe, this.packer]) {
       if (part) part.dispose();
       yield;
     }

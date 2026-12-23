@@ -22,6 +22,7 @@ export function suggestions(route, doc) {
     .sort((a, b) => b.climb - a.climb || a.start - b.start);
 }
 
+const byName = new Intl.Collator('fr', { sensitivity: 'base' }).compare;
 // "Alpe d’Huez (depuis Le Bourg-d’Oisans)" -> "Alpe d’Huez"
 const shortName = (t) => String(t || '').replace(/\s*\([^)]*\)\s*$/, '').trim() || String(t || '');
 
@@ -31,7 +32,7 @@ const shortName = (t) => String(t || '').replace(/\s*\([^)]*\)\s*$/, '').trim() 
  */
 export async function openSegmentEditor(opts = {}) {
   const { old = null, onSaved = null } = opts;
-  const routes = (await api.routes.list()).sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+  const routes = (await api.routes.list()).sort((a, b) => byName(a.name, b.name));
   if (!routes.length) return toast('Importez d’abord un GPX dans « Parcours » : les segments se choisissent dessus.', 'warn', 6000);
   // your own GPX first, then the classics and the demos
   const own = routes.filter((r) => r.source !== 'classic' && r.source !== 'demo'), rest = routes.filter((r) => !own.includes(r));

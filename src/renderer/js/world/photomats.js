@@ -4,6 +4,7 @@
 import { photos, expect, bands } from './decoded.js';
 import { spread } from './slices.js';
 import * as THREE from 'three';
+import { pack } from './packed.js';
 
 export const MATS = {
   painted_plaster_wall: { m: 2.0, mean: [0.4167, 0.3722, 0.3591] },
@@ -47,7 +48,7 @@ export function photoTex(name, kind = 'col') {
   t.anisotropy = level.aniso;
   if (kind === 'col') t.colorSpace = THREE.SRGBColorSpace;
   cache.set(key, t);
-  return t;
+  return pack(t, kind === 'col' ? 'colour' : 'normal');
 }
 
 // Twelve photographed rooms (facades.js): seen through the windows.
@@ -57,7 +58,7 @@ export function roomsTex() {
   t.colorSpace = THREE.SRGBColorSpace;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   cache.set('rooms', t);
-  return t;
+  return pack(t);
 }
 
 export const meanColor = (name) => new THREE.Vector3(...MATS[name].mean);
@@ -220,4 +221,19 @@ function slopes(...two) {
     t.needsUpdate = true;
   }));
   return t;
+}
+
+// Until all of those that were asked for are there (a film does not start before).
+export async function photosThere(over = () => false) {
+  const end = performance.now() + 20000, there = (t) => (t.image ? t.image.width > 1 : t.version > 0);
+  while (!over() && performance.now() < end && ![...cache.values(), ...packs.values()].every(there)) await new Promise((r) => setTimeout(r, 30));
+}
+
+// (after a change of quality: the pictures made for the others are not kept)
+export function forgetPhotos() {
+  for (const [k, t] of packs) {
+    if (k === 'road wear' || k.endsWith(String(level.pack))) continue;
+    t.dispose();
+    packs.delete(k);
+  }
 }

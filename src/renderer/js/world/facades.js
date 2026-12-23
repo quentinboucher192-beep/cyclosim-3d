@@ -1,12 +1,9 @@
-// The fronts of the buildings: one material for all the walls, with their
-// windows, their doors and their shutters (walls.js), one for the shops at
-// their foot (shops.js); behind the panes of both, the rooms, and on them the
-// houses across the street (rooms.js).
-import { makeWallMaterial, rowTex } from './walls.js';
+// The materials of the fronts of the houses: every wall (walls.js), and the
+// shops at their foot (shops.js), with the same rooms behind their panes and the
+// same street mirrored in them (rooms.js).
 import { GLASS_HEAD, WINDOW_GLASS, glassUniforms } from './rooms.js';
 import { shopMaterial } from './shops.js';
-
-export const SHOP_BAY = 3.2; // how wide a shop is, about (m)
+import { makeWallMaterial, rowTex } from './walls.js';
 
 export function makeFacadeMaterials(withCloudShadow) {
   const row = rowTex();

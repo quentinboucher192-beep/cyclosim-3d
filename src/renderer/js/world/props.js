@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF } from './terrain.js';
+import { walkLevels } from './pavement.js';
 import { ROAD_SURFACE, ROAD_VERGE } from './road.js';
 import { mulberry32 } from './noise.js';
 import { shapeOnceSent } from './sent.js';
@@ -259,7 +260,13 @@ export function* propsJob(scene, path, groundAt = null) {
   vauban.dispose();
 
   for (const { s, text } of signs) {
-    const p = path.sample(s, {}), off = ROAD_HALF + 1.6;
+    // (on a pavement: in the middle of it, not in the wall behind)
+    const p = path.sample(s, {}), r = path.route, W = r && walkLevels(r), i = W ? Math.min(r.n - 2, Math.floor(s / r.ds)) : 0, up = W ? Math.min(W.right[i], W.right[i + 1]) : 0;
+    let off = ROAD_HALF + (up > 0.02 ? Math.min(1.6, W.wideRight[i] * 0.58) : 1.6), n = 0;
+    // (nor on the asphalt of another road beside)
+    while (W && W.roads && W.roads.edgeAt(p.x - p.tz * off, p.z + p.tx * off, off - ROAD_HALF) < 0.3 && n++ < 14) off += 0.6;
+    if (n > 14) continue;
+    p.y = n ? ground(p.x - p.tz * off, p.z + p.tx * off, p.y) : p.y + 0.2 * up;
     const parts = [
       sheet.put(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 6).translate(0, 0.8, 0), paint.post),
       sheet.put(new THREE.PlaneGeometry(1.1, 0.55), text).translate(0, 1.75, 0),

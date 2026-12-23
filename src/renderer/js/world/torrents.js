@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mulberry32, Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { waterBox, crossings, riverWidth, NARROW } from './waterways.js';
+import { fineBanks } from './shores.js';
 
 const GRID = 5; // squares of the ground (m)
 const FINE = 8; // those crossed by a bed are cut 8 x 8 (4 x 4 away from the route)
@@ -243,7 +244,7 @@ class Reach {
     [this.tx, this.tz] = tangents(x, z, 2);
     this.len = n - 1;
     // ---- the ground across it, and how steep its sides are
-    const T = new Float32Array(n), sl = [new Float32Array(n), new Float32Array(n)], fill = new Uint8Array(n);
+    const T = new Float32Array(n), sl = [new Float32Array(n), new Float32Array(n)], fill = new Uint8Array(n), cap = new Float32Array(n).fill(Infinity);
     for (let i = 0; i < n; i++) {
       const nx = -this.tz[i], nzz = this.tx[i], a = hw[i];
       const g = (t) => this.ground(x[i] + nx * t, z[i] + nzz * t);
@@ -255,6 +256,8 @@ class Reach {
       if (field.routeDistance(x[i], z[i]) < 60) {
         const q = field.roadQuery(x[i], z[i], 26);
         if (q && q.d < a + 9) fill[i] = 1;
+        // (and never over it, wherever the GPS put it)
+        if (q) cap[i] = q.y - 0.75 + Math.max(0, q.d - a - 5) * 0.35;
       }
     }
     for (let i = 0; i < n; i++) {
@@ -276,7 +279,7 @@ class Reach {
       m = Math.max(m, y[i]);
       y[i] = Math.max(y[i], m - DEEP);
     }
-    for (let i = 1; i < n; i++) y[i] = Math.min(y[i], y[i - 1] - 0.002);
+    for (let i = 0; i < n; i++) y[i] = Math.min(y[i], cap[i], i ? y[i - 1] - 0.002 : Infinity);
     this.y = y;
     this.rnd = mulberry32(seed);
     this._pools();
@@ -643,7 +646,8 @@ export class Torrents {
         yield* this.add(w);
       }
     }
-    return yield* this.refine(x0, z0, N, sp, hs, W);
+    // (and the banks of the lakes and of the wide rivers)
+    return yield* fineBanks(this.field, x0, z0, N, sp, hs, W, yield* this.refine(x0, z0, N, sp, hs, W));
   }
 
   // How finely a square is cut: the same answer from both of its sides.

@@ -13,6 +13,7 @@ import { boulderJob } from './boulders.js';
 import { coming, pixelsOf, withPixels } from './decoded.js';
 import { bench } from './bench.js';
 import { cardString } from '../perf/gpu.js';
+import { preparedFor } from './programs.js';
 
 const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
 const BREATH = 8; // (ms) of work between two turns of the page
@@ -159,7 +160,7 @@ function* sending(renderer, t) {
 // report(k, what): 0 to 1, and what is going on. stopped(): the rider went back.
 // Returns how long each part took (ms).
 export async function warmUp(world, report = () => {}, stopped = () => false, version = '') {
-  const { renderer, scene, camera, terrain, water } = world, gl = renderer.getContext();
+  const { renderer, scene, camera, terrain, water, packer } = world, gl = renderer.getContext();
   const t0 = performance.now(), end = t0 + LONGEST, took = {};
   const over = () => stopped() || gl.isContextLost() || performance.now() > end;
   let last = t0;
@@ -194,6 +195,7 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   // ---- the programs: all asked for, one after the other
   const target = world.pipe ? world.pipe.scene : null; // (the same as for the pictures: the same programs)
   try {
+    packer.compile(); // (first: the photos of the tiles are packed as they come)
     if (world.q.shadows) await drawOnce(world, extra, () => {}, over, true);
     for (const job of [asking(renderer, scene, camera, scene, target, toPaint), asking(renderer, extra, camera, scene, target, toPaint), world.two && world.two.on ? world.two.compile() : world.pipe ? world.pipe.compile() : []]) {
       for (const _ of job) {
@@ -209,6 +211,7 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
 
   // ---- they are written while the landscape is built, and the pictures sent
   const send = (t, pixels) => withPixels(t, async () => {
+    if (t.userData.pack && (await packer.send(t, over))) return; // (packed on the card)
     for (const _ of sending(renderer, t)) await rest(4);
   }, pixels);
   let built = false, sent = 0;
@@ -222,13 +225,18 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     }
   })().catch((e) => console.warn('pictures', e));
   const programs = renderer.info.programs, wait = 1.5; // (a program counts more than a tile)
+  const came = new Map(); // (when each was ready)
   water.at = true; // (nothing at once: a piece at a time)
   for (let looked = -1, done = 0; !over(); ) {
     const now = performance.now();
     if (now - looked > 40) {
       looked = now;
       let ready = 0;
-      for (const x of programs) if (x.isReady()) ready++;
+      for (const x of programs) {
+        if (!x.isReady()) continue;
+        ready++;
+        if (!came.has(x)) came.set(x, Math.round(now - last));
+      }
       if (ready === programs.length && !took.programmes) took.programmes = Math.round(now - last);
       const a = programs.length ? ready / programs.length : 1, b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1;
       report(0.72 * ((wait * a + b * (0.9 + 0.1 * c)) / (wait + 1)), a < 1 ? `Préparation des matières ${ready} / ${programs.length}` : `Construction du décor ${Math.round(b * 100)} %`);
@@ -237,12 +245,20 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     }
     terrain.update(p.x, p.z, BREATH);
     water.update(0, 1, p.x, p.z);
+    packer.update(4);
     // (nothing to do but wait for the card, or for files: until the next picture)
     await (performance.now() - now < 2 ? breathe() : turn());
   }
   built = true;
   await early;
   lap('decor');
+  const order = [...came].sort((a, b) => a[1] - b[1]);
+  took.programmes_prets = [0.25, 0.5, 0.75, 1].map((k) => (order[Math.ceil(k * order.length) - 1] || [0, 0])[1]); // (a quarter of them, half…: all at once when they were on the disk)
+  took.programmes_derniers = order.slice(-6).reverse().map(([x, ms]) => {
+    const own = x.cacheKey.split(',').pop(); // (the name given by its material, if it has one)
+    return [(/^onBeforeCompile|^$/.test(own) ? x.name || x.type : own).slice(0, 40), ms];
+  });
+  took.avance = preparedFor(gl); // (what was ready before it started)
   try {
     if (!over()) world.reflections();
   } catch (e) {
@@ -269,8 +285,11 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     next[i] = null;
     await rest();
   }
+  await packer.all(over);
+  packer.rest();
   for (const p of next) if (p) p.then((x) => x && x.b.close()); // (the rider went back)
   took.images = sent + todo.length;
+  took.compression = packer.summary;
   lap('images_ms');
 
   // ---- a little of each material (the driver does its last work at the first

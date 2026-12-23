@@ -355,6 +355,22 @@ vec4 wlPiece(int i, vec2 f, vec2 s) {
   return textureGrad(uWlP, vec3(r.xy + clamp(f, 0.0, 1.0) * r.zw, uWlQ[i].w), fcGX * s * r.zw, fcGY * s * r.zw);
 }
 #define WL_A(v, at) ((v >> at) & 31)
+// The shade the balconies throw on their wall, for the qualities without a
+// shadow map. p: where; k: how much the light goes along and up for a metre out
+// of the wall; deck: which balconies (the sizes: dressFront in buildings.js)
+float wlDeck(vec2 p, vec2 k, int deck, float bw, float fh, float len, float eaves) {
+  float D = deck == 1 || deck == 4 ? 1.1 : deck == 2 ? 1.25 : deck == 3 ? 0.55 : 1.15, wide = deck == 3 ? 0.95 : deck == 4 ? 1.35 : 99.0, lit = 1.0;
+  for (int i = 0; i < 2; i++) {
+    // the slab over the point, then the railing of the one it stands on
+    float y = (floor(p.y / fh) + float(1 - i)) * fh;
+    if (y < 1.0 || y + 2.2 > eaves) continue;
+    // (how far out the light of the sun passes under the slab)
+    float s = i == 0 ? max(y - 0.18 - p.y, 0.0) / max(k.y, 0.05) : D, x = p.x + k.x * min(s, D);
+    float on = smoothstep(0.08, 0.12, x) * smoothstep(0.08, 0.12, len - x) * smoothstep(wide + 0.02, wide - 0.02, abs(mod(x + 0.5 * bw, 2.0 * bw) - bw));
+    lit *= 1.0 - on * (i == 0 ? smoothstep(D + 0.02, D - 0.02, s) : (deck < 3 ? 0.8 : 0.3) * smoothstep(0.02, -0.02, p.y + k.y * D - y - 0.95));
+  }
+  return lit;
+}
 `;
 
 const L = (n) => layerOf(n), T = (n) => thing(n), P = (n) => paint(n);
@@ -373,7 +389,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   int c0 = int(vWal.x + 0.5), c1 = int(vWal.y + 0.5), c2 = int(vWal.z + 0.5), c3 = int(vWal.w + 0.5);
   int lA = WL_A(c0, 0), lB = WL_A(c0, 5), shut = (c0 >> 10) & 7, shCol = WL_A(c0, 13), frCol = WL_A(c0, 18), surr = (c1 >> 20) & 7;
   bool quoin = ((c2 >> 20) & 1) == 1, flaky = ((c2 >> 21) & 1) == 1, meter = ((c2 >> 22) & 1) == 1;
-  float fh = vBld.x, rnd = vBld.y, eaveRel = vBld.z, split = vWaB.x, bw = max(vWaB.y, 0.1), len = max(vWaB.z, 0.1), age = vWaB.w;
+  float fh = vBld.x, rnd = vBld.y, eaveRel = vBld.z, split = vWaB.x, bw = max(vWaB.y, 0.1), len = max(vWaB.z, 0.1), age = mod(vWaB.w, 2.0);
   float wkey = fract(vBld.w), balc = step(3.5, vBld.w), gableSide = step(1.5, vBld.w - 4.0 * balc);
   float mu0 = vFUv.x, mv0 = vFUv.y;
   bool holy = fh > 9.0;
@@ -723,6 +739,9 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
     sunAll = mix(sunAll, max(dot(fcN, sunL), 0.02), rl);
     skyAll = mix(skyAll, 1.0, rl);
   }
+#ifndef USE_SHADOWMAP
+  if (balc > 0.5) sunAll *= wlDeck(vec2(mu0, mv0), ks, int(vWaB.w * 0.5), bw, fh, len, eaveRel);
+#endif
   sunAll = min(sunAll / max(dot(fcN, sunL), 0.02), 3.0);
   fcSun = sunAll;
   fcSky = skyAll;

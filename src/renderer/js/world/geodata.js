@@ -236,10 +236,11 @@ export class GeoData {
     this._waterIds = new Set();
     this.roads = []; // { kind (see main/vectiles.js), width (m), level, pts: Float32Array x,z }
     this._roadIds = new Set();
+    this.parcels = []; // { crop (a letter, see main/vectiles.js), pts: Float32Array x,z }
   }
   // IGN BD TOPO tile (see main/vectiles.js) -> local coordinates
   addVec(d) {
-    if (!d || !(d.v >= 1 && d.v <= 2)) return;
+    if (!d || !(d.v >= 1 && d.v <= 3)) return;
     if (d.v < 2) this.vecOld = (this.vecOld || 0) + 1; // without the roads: an update brings them
     const r = this.route;
     const [w, nth] = d.o;
@@ -274,6 +275,9 @@ export class GeoData {
         pts[k * 2] = X(w + wt[2 + k * 2] / 1e6);
         pts[k * 2 + 1] = Z(nth - wt[3 + k * 2] / 1e6);
       }
+      // (the map has the glaciers among its rivers: they are snow, not water)
+      const up = Array.from({ length: 9 }, (_, k) => this.elevation(pts[((k * m) / 9 | 0) * 2], pts[((k * m) / 9 | 0) * 2 + 1]) || 0).sort((a, b) => a - b);
+      if (wt[1] === 'r' && up[4] > 2300) continue;
       this.water.push({ kind: wt[1], pts });
       this._wg = null;
     }
@@ -288,6 +292,14 @@ export class GeoData {
         pts[k * 2 + 1] = Z(nth - rd[5 + k * 2] / 1e6);
       }
       this.roads.push({ kind: rd[1], width: rd[2] / 10, level: rd[3], pts });
+    }
+    for (const f of d.f || []) {
+      const pts = new Float32Array(f.length - 1);
+      for (let k = 1; k + 1 < f.length; k += 2) {
+        pts[k - 1] = X(w + f[k] / 1e6);
+        pts[k] = Z(nth - f[k + 1] / 1e6);
+      }
+      if (pts.length >= 6) this.parcels.push({ crop: f[0], pts });
     }
     for (const [name, lat, lon, imp] of d.n || []) this.places.push({ x: X(lon), z: Z(lat), name, kind: 'lieu', imp });
     for (const [name, lat, lon] of d.c || []) this.places.push({ x: X(lon), z: Z(lat), name, kind: 'col', imp: 1 });

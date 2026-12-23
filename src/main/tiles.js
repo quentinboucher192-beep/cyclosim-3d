@@ -104,14 +104,13 @@ async function fetchWithTimeout(url, opts = {}, ms = 30000) {
 // estimate of the size of the others (a few HEAD requests per source).
 async function estimate(list) {
   const res = { total: 0, cached: 0, missing: 0, bytes: 0, sources: {} };
-  const by = {};
-  for (const raw of list || []) {
+  const by = {}, had = await hasTiles(list);
+  for (const [i, raw] of (list || []).entries()) {
     const t = check(raw);
-    const src = source(t.s);
     res.total++;
     const r = (res.sources[t.s] = res.sources[t.s] || { total: 0, missing: 0, bytes: 0, avg: AVG[t.s] });
     r.total++;
-    if (has(src, t)) res.cached++;
+    if (had[i]) res.cached++;
     else {
       res.missing++;
       r.missing++;
@@ -214,6 +213,7 @@ async function download(jobId, list, send) {
             const tmp = f + '.part';
             fs.writeFileSync(tmp, buf);
             fs.renameSync(tmp, f);
+            sized = null;
             st.bytes += nb;
             ok = true;
           } catch (e) {
@@ -279,36 +279,37 @@ async function read(list) {
   );
 }
 
-function dirSize(d) {
-  let n = 0, files = 0;
-  let entries = [];
-  try {
-    entries = fs.readdirSync(d, { withFileTypes: true });
-  } catch {
-    return { bytes: 0, files: 0 };
-  }
-  for (const e of entries) {
-    const p = path.join(d, e.name);
-    if (e.isDirectory()) {
-      const s = dirSize(p);
-      n += s.bytes;
-      files += s.files;
-    } else {
-      try {
-        n += fs.statSync(p).size;
-        files++;
-      } catch {}
+// (tens of thousands of files: a few at a time, the other calls go in between)
+async function dirSize(d) {
+  let bytes = 0, files = 0;
+  const entries = await fs.promises.readdir(d, { withFileTypes: true }).catch(() => []), plain = entries.filter((e) => !e.isDirectory());
+  for (let i = 0; i < plain.length; i += 32) {
+    for (const s of await Promise.all(plain.slice(i, i + 32).map((e) => fs.promises.stat(path.join(d, e.name)).catch(() => null)))) {
+      if (!s) continue;
+      bytes += s.size;
+      files++;
     }
   }
-  return { bytes: n, files };
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const s = await dirSize(path.join(d, e.name));
+    bytes += s.bytes;
+    files += s.files;
+  }
+  return { bytes, files };
 }
 
-function cacheInfo() {
-  return { ...dirSize(root()), customUrl: customUrl(), imageryDefault: IMG_DEFAULT, demUrl: DEM_URL };
+// Counted once, then again after a download or a clearing.
+let sized = null;
+async function cacheInfo() {
+  const mine = (sized = sized || dirSize(root()));
+  return { ...(await mine), customUrl: customUrl(), imageryDefault: IMG_DEFAULT, demUrl: DEM_URL };
 }
 
-function clearCache() {
-  fs.rmSync(root(), { recursive: true, force: true });
+async function clearCache() {
+  sized = null;
+  await fs.promises.rm(root(), { recursive: true, force: true });
+  sized = null;
   return cacheInfo();
 }
 

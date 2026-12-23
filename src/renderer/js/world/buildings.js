@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow } from './weather.js';
-import { makeFacadeMaterials, SHOP_BAY } from './facades.js';
+import { makeFacadeMaterials } from './facades.js';
 import { makeRoofMaterial, forgetWalls, opening, thing, sizeOf } from './walls.js';
 import { photoLevel } from './photomats.js';
 import { country, houseLook, roofLook, PLAIN, layerOf } from './houselook.js';
@@ -21,7 +21,13 @@ export function makeBuildingMaterials(antialias = false) {
 }
 
 export function disposeBuildingMaterials(m) {
-  for (const w of m.walls) w.dispose();
+  for (const w of m.walls) {
+    if (w.userData.arrays) {
+      w.userData.arrays.colour.dispose();
+      w.userData.arrays.info.dispose();
+    }
+    w.dispose();
+  }
   forgetWalls();
   m.roof.dispose();
   disposeFrontMaterials(m.fronts);
@@ -279,7 +285,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       const meter = door < 31 && style === 0 && bw > 2.7 && ((brnd * 5.7) % 1 < 0.55) && foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5)) / nb > foot - 0.5 ? 4194304 : 0;
       wall.cur[0] = [fh, brnd, eaveRel, key / 4096 + (gable ? 2 : 0) + (balc ? 4 : 0)];
       wall.cur[1] = [look.c0, look.c1, look.c2 + meter + door + 32 * (door < 31 ? thing(look.door) : 31) + 1024 * garage + 32768 * (garage < 31 ? thing(look.garage) : 31), look.c3 + 32768 * w.blank + 524288 * w.closed];
-      wall.cur[2] = [look.split, bw, len, look.age];
+      wall.cur[2] = [look.split, bw, len, Math.min(look.age, 1.99) + 2 * (balc ? deckOf(style, look, own) : 0)];
       wall.cur[3] = [w.g0, w.g1, peakAt, attic];
       if (open) {
         fronts.on(ax, az, bx, bz, nrm);
@@ -302,7 +308,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         // shops on the ground floor, the flats above
         y0 = gMin + SHOP_H;
         if (open) fronts.on(ax, az, bx, bz, nrm);
-        shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb: Math.round(len / SHOP_BAY), y: gMin, cx, cz, field, tint: wallCol.clone().multiplyScalar(0.72), plaster: (brnd * 11.3) % 1 > 0.5, seed: (brnd + k * 0.0137) % 1, open: !seen || open });
+        shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, cx, cz, field, tint: wallCol, plaster: (brnd * 11.3) % 1 > 0.5, seed: (brnd + k * 0.0137) % 1, open: !seen || open });
       }
       const lo = [ax, y0, az], hi = [bx, yb, bz], uLo = [0, y0 - foot], uHi = [len, yb - foot];
       wall.tri(lo, [bx, y0, bz], hi, nrm, uLo, [len, y0 - foot], uHi, wallCol);
@@ -382,10 +388,15 @@ function faced(mates, ax, az, bx, bz, n) {
   return false;
 }
 
+// What goes for the whole house: flowers or not, balconies all along or not.
+const houseOf = (own, style) => own.house || (own.house = { garden: own() < (style === 1 ? 0.4 : style === 0 || style === 6 ? 0.24 : 0.08), whole: own() < 0.5 });
+// Which balconies stand out of a wall (their shade: wlDeck in walls.js).
+const deckOf = (style, look, own) => (style === 1 ? 1 : style === 6 ? 2 : style === 2 && look.kind !== 'modern' ? 3 : style === 0 || !houseOf(own, style).whole ? 4 : 5);
+
 // Balconies and flowers on one wall, at the windows the shader draws there:
 // the same sizes, the same ones left out.
 function dressFront(fr, w, { style, look, nb, len, floors, own, foot, near }) {
-  const house = own.house || (own.house = { garden: own() < (style === 1 ? 0.4 : style === 0 || style === 6 ? 0.24 : 0.08), whole: own() < 0.5 });
+  const house = houseOf(own, style);
   const garden = near && house.garden;
   for (let f = 0; f < floors; f++) {
     let whole = null, doors = [];
