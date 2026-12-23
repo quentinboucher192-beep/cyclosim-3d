@@ -30,7 +30,6 @@ const TABLE = [
   [/^road/, 'route', 'route'],
   [/^fused/, 'cycliste', 'cycliste et vélo'],
   [/^bike3d-blur/, 'cycliste', 'rayons des roues en mouvement'],
-  [/^bike3d-shadow/, 'cycliste', 'ombre du vélo'],
   [/^bike3d/, 'cycliste', 'vélo'],
   [/^body3d-shadow/, 'cycliste', 'ombres du cycliste'],
   [/^body3d-fabric/, 'cycliste', 'vêtements du cycliste'],

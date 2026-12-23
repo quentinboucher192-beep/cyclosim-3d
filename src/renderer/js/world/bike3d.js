@@ -1,9 +1,8 @@
 // The bike: an aero road bike modelled in Blender (tools/blender/bike), in
 // the frame of rider.js (+Z forward, +Y up, -X = drive side, metres, origin
-// on the ground). Two draw calls: all that is solid, then the veils of the fast
-// wheels. A single shader for all its materials and all its moving parts: every
-// vertex carries the number of its material, the one of its part (a table says
-// where each of them is) and the ambient occlusion baked in Blender.
+// on the ground). One draw call per moving part and a single shader for all
+// its materials: every vertex carries the number of its material and the
+// ambient occlusion baked in Blender.
 //
 //   await preloadBike();            // once, before the first `new Bike3D`
 //   const bike = new Bike3D({ color: '#b5121b' });
@@ -60,21 +59,8 @@ const MATERIAL_OF = (node, name) => {
   return name in ID ? name : 'plastic';
 };
 
-// What moves against the rest, in the order of the table of their places; after
-// them come the links of the chain, one by one.
-const PARTS = ['frame', 'steer', 'crank', 'pedal_right', 'pedal_left', 'cassette', 'jockey_up', 'jockey_low', 'wheel_rear', 'wheel_front'];
-const [FRAME, STEER, CRANK, PEDAL, , CASSETTE, JOCKEY, , WHEEL] = PARTS.keys();
-const LINK = PARTS.length;
-const BACK = 128; // (added to the number of a part: the back of a single sheet)
-// In what order its triangles are, in each of its lighter versions: what the
-// blur of a fast wheel replaces, then what a bike far away can do without, and
-// the chain last (it casts no shadow: at 8 mm, finer than the pixels of the
-// game's shadow map, it would only flicker).
-const FADES = 0, MAIN = 1, PEDALS = 2, SMALL = 3, CHAIN = 4;
-const GROUP = { pedal_right: PEDALS, pedal_left: PEDALS, cassette: SMALL, jockey_up: SMALL, jockey_low: SMALL, chain_link: CHAIN };
-
 let loading = null; // promise of the kit
-let kit = null; // { at: {name: where its axle is}, geometry, data, textures }
+let kit = null; // { nodes: {name: {origin, geometry}}, data, textures }
 
 export function preloadBike() {
   if (!loading) {
@@ -102,171 +88,106 @@ async function load() {
     t.anisotropy = 8;
     t.flipY = false;
   }
-  const data = gltf.scene.userData, at = Object.fromEntries(gltf.scene.children.map((o) => [o.name, o.position.clone()]));
-  return { at, data, geometry: await merge(gltf.scene, gltf.parser, data.chain.links), textures: { atlas, detail, bump } };
+  const nodes = {};
+  const data = gltf.scene.userData;
+  for (const pivot of gltf.scene.children) nodes[pivot.name] = { origin: pivot.position.clone(), geometry: await merge(pivot, gltf.parser) };
+  return { nodes, data, textures: { atlas, detail, bump } };
 }
 
-// The whole bike in one geometry, each part around its own axle, and its lighter
-// versions: the same vertices, fewer triangles (tools/models/lighter.mjs), one
-// list after the other.
-// geometry.userData.levels: [{ start, ends: where each group ends }, …]
-async function merge(scene, parser, links) {
-  const all = [], at = new THREE.Matrix4();
-  scene.updateMatrixWorld(true);
-  for (const node of scene.children) {
-    const { name } = node, chain = name === 'chain_link';
-    at.copy(node.matrixWorld).invert();
-    node.traverse((o) => {
-      if (!o.isMesh) return;
-      // (single sheets, seen from both sides: the links are open inside and the
-      // cogs have no back)
-      all.push({ g: o.geometry, m: at.clone().multiply(o.matrixWorld), id: ID[MATERIAL_OF(name, o.material.name)], part: chain ? LINK : PARTS.indexOf(name), group: GROUP[name] ?? MAIN, wheel: name.startsWith('wheel'), times: chain ? links : 1, sides: chain || name === 'cassette' ? 2 : 1 });
-    });
-  }
-  for (const p of all) {
-    p.lists = await Promise.all([p.g.index, ...(p.g.userData.lods || []).map((i) => parser.getDependency('accessor', i))]);
-    p.n = p.g.attributes.position.count;
-  }
-  const count = all.reduce((s, p) => s + p.n * p.times * p.sides, 0);
-  const position = new Float32Array(count * 3), normal = new Int16Array(count * 4), uv = new Float32Array(count * 2), info = new Uint8Array(count * 4);
+// All the primitives of a node in one geometry, and its lighter versions: the
+// same vertices, fewer triangles (tools/models/lighter.mjs), one list after the
+// other. In each, what the blur of a fast wheel replaces comes last.
+// geometry.userData.levels: [{ start, steady: all but that, all }, …]
+async function merge(pivot, parser) {
+  const parts = [];
+  pivot.updateMatrixWorld(true);
+  const inv = pivot.matrixWorld.clone().invert();
+  pivot.traverse((o) => {
+    if (o.isMesh) parts.push({ g: o.geometry, m: inv.clone().multiply(o.matrixWorld), id: ID[MATERIAL_OF(pivot.name, o.material.name)] });
+  });
+  const count = parts.reduce((s, p) => s + p.g.attributes.position.count, 0);
+  const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), uv = new Float32Array(count * 2), info = new Float32Array(count * 3);
+  const lists = await Promise.all(parts.map(({ g }) => Promise.all([g.index, ...(g.userData.lods || []).map((i) => parser.getDependency('accessor', i))])));
+  const steady = lists[0].map(() => []), fading = lists[0].map(() => []);
   const v = new THREE.Vector3();
+  const wheel = pivot.name.startsWith('wheel');
   let k = 0;
-  for (const p of all) {
-    const { position: at, normal: n, uv: t, color: c } = p.g.attributes, { uvRange } = p.g.userData;
-    p.k = k;
-    for (let i = 0; i < p.n; i++, k++) {
-      v.fromBufferAttribute(at, i).applyMatrix4(p.m).toArray(position, k * 3);
-      v.fromBufferAttribute(n, i).normalize().multiplyScalar(32767).round().toArray(normal, k * 4);
-      uv[k * 2] = t.getX(i) * uvRange;
-      uv[k * 2 + 1] = t.getY(i) * uvRange;
-      info[k * 4] = Math.round(c.getX(i) * 255);
-      info[k * 4 + 1] = Math.round(c.getW(i) * 255);
-      info[k * 4 + 2] = p.id;
-      info[k * 4 + 3] = p.part;
+  for (const [part, { g, m, id }] of parts.entries()) {
+    const { position: p, normal: n, uv: t, color: c } = g.attributes;
+    const { uvRange } = g.userData;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(position, (k + i) * 3);
+      v.fromBufferAttribute(n, i).normalize().toArray(normal, (k + i) * 3);
+      uv[(k + i) * 2] = t.getX(i) * uvRange;
+      uv[(k + i) * 2 + 1] = t.getY(i) * uvRange;
+      info[(k + i) * 3] = c.getX(i);
+      info[(k + i) * 3 + 1] = c.getW(i);
+      info[(k + i) * 3 + 2] = id;
     }
-    for (let j = 1; j < p.times * p.sides; j++, k += p.n) {
-      for (const [a, m] of [[position, 3], [normal, 4], [uv, 2], [info, 4]]) a.copyWithin(k * m, p.k * m, (p.k + p.n) * m);
-      const part = p.part + Math.floor(j / p.sides) + (j % p.sides ? BACK : 0);
-      for (let i = 0; i < p.n; i++) info[(k + i) * 4 + 3] = part;
-    }
-    p.fades = p.wheel && Uint8Array.from({ length: p.n }, (_, i) => +(c.getW(i) > 0.02));
-  }
-  // (how many indices of each group there are, then the lists)
-  const group = (p, a) => (p.fades && p.fades[a] ? FADES : p.group);
-  let start = 0;
-  const levels = all[0].lists.map((_, l) => {
-    const n = [0, 0, 0, 0, 0];
-    for (const p of all) {
-      const ix = p.lists[l];
-      if (!p.fades) n[p.group] += ix.count * p.times * p.sides;
-      else for (let i = 0; i < ix.count; i += 3) n[group(p, ix.getX(i))] += 3;
-    }
-    const from = start, ends = n.map((x) => (start += x));
-    return { start: from, ends };
-  });
-  const index = new Uint32Array(start);
-  levels.forEach(({ start, ends }, l) => {
-    const to = [start, ...ends];
-    for (const p of all) {
-      const ix = p.lists[l];
-      for (let j = 0; j < p.times * p.sides; j++) {
-        const k = p.k + j * p.n, turned = j % p.sides;
-        for (let i = 0; i < ix.count; i += 3) {
-          const a = ix.getX(i), g = group(p, a), o = to[g];
-          to[g] = o + 3;
-          index[o] = k + a;
-          index[o + 1] = k + ix.getX(i + 1 + turned);
-          index[o + 2] = k + ix.getX(i + 2 - turned);
-        }
+    lists[part].forEach((ix, l) => {
+      for (let i = 0; i < ix.count; i += 3) {
+        const a = ix.getX(i), to = wheel && c.getW(a) > 0.02 ? fading[l] : steady[l];
+        to.push(k + a, k + ix.getX(i + 1), k + ix.getX(i + 2));
       }
-    }
-  });
-  for (const p of all) p.g.dispose();
+    });
+    k += p.count;
+    g.dispose();
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setAttribute('aInfo', new THREE.BufferAttribute(info, 4, true));
-  geo.setIndex(new THREE.BufferAttribute(index, 1));
-  geo.userData = { levels };
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0.09), 1.05); // (once its parts are in their places)
+  geo.setAttribute('aInfo', new THREE.BufferAttribute(info, 3));
+  let start = 0;
+  geo.userData = {
+    levels: steady.map((s, l) => {
+      const from = start, all = s.length + fading[l].length;
+      start += all;
+      return { start: from, steady: s.length, all };
+    }),
+  };
+  geo.setIndex(steady.flatMap((s, l) => s.concat(fading[l])));
+  geo.computeBoundingSphere();
   return geo;
 }
 
-// The same numbers, on the graphics card of another landscape (one that goes away
-// takes its own ones with it). names: of what is needed, or all of it.
-function own(g, names = Object.keys(g.attributes)) {
-  const o = new THREE.BufferGeometry();
-  for (const k of names) o.setAttribute(k, new THREE.BufferAttribute(g.attributes[k].array, g.attributes[k].itemSize, g.attributes[k].normalized));
-  o.setIndex(new THREE.BufferAttribute(g.index.array, 1));
-  o.userData = g.userData;
-  o.boundingSphere = g.boundingSphere;
-  return o;
-}
-
 // ------------------------------------------------------------------- shader
-// Where the part of this vertex is, in the frame of the bike: bikeTurn and
-// bikeMove. (Every value that a triangle needs whole is the same at its three
-// corners, and rounded where it is read: a flat one costs a stage more on
-// the cards of Windows.)
-const PART = `
-attribute vec4 aInfo; // how open it is to the light, a second value, its material, its part (all of them over 255)
-uniform highp mat4 uParts[${PARTS.length}];
-`;
-const PLACE = `
-float bikePart = floor(aInfo.w * 255.0 + 0.5), bikeBack = step(${BACK}.0, bikePart);
-bikePart -= ${BACK}.0 * bikeBack;
-mat3 bikeTurn;
-vec3 bikeMove;
-`;
-const VERT_HEAD = PART + `
-uniform vec4 uLinks[LINKS]; // of the chain: y, z, and which way they lie
-uniform float uChainX;
+const VERT_HEAD = `
+attribute vec3 aInfo;
+uniform vec4 uMatA[${NAMES.length}];
+uniform vec4 uMatB[${NAMES.length}];
+uniform vec4 uMatC[${NAMES.length}];
 uniform vec3 uDown; // of a wheel: which way the road is (y, z), and how far
 varying vec3 vObj;
 varying vec3 vNObj;
 varying vec2 vBikeUv;
 varying vec2 vInfo;
-varying vec3 vIds; // material, part, 1: the back of a sheet
-`;
-
-const VERT_NORMAL = PLACE + `
-vIds = vec3(aInfo.z * 255.0, bikePart, bikeBack);
-vInfo = aInfo.xy;
-if (bikePart < ${LINK - 0.5}) {
-  mat4 m = uParts[int(bikePart)];
-  bikeTurn = mat3(m);
-  bikeMove = m[3].xyz;
-  objectNormal = bikeTurn * objectNormal;
-} else {
-  // (outer and inner links alternate: the same shape, narrower; the inner ones
-  // sit between the outer ones)
-  int i = int(bikePart) - ${LINK};
-  vec4 q = uLinks[i];
-  float thin = 1.0;
-  if ((i & 1) == 1) {
-    thin = 0.62;
-    vInfo = vec2(vInfo.x * 0.75, 1.0);
-  }
-  bikeTurn = mat3(thin, 0.0, 0.0, 0.0, q.z, -q.w, 0.0, q.w, q.z);
-  bikeMove = vec3(uChainX, q.xy);
-  objectNormal = bikeTurn * vec3(objectNormal.x / (thin * thin), objectNormal.yz);
-}
+flat varying float vMat;
+flat varying vec4 vMatA;
+flat varying vec4 vMatB;
+flat varying vec4 vMatC;
 `;
 
 const VERT_BODY = `
+int bikeId = int(aInfo.z + 0.5);
+vMat = aInfo.z;
+vMatA = uMatA[bikeId];
+vMatB = uMatB[bikeId];
+vMatC = uMatC[bikeId];
+vInfo = aInfo.xy;
 vBikeUv = uv;
-vNObj = normal;
+vNObj = objectNormal;
 vObj = position;
-if (bikePart > ${WHEEL - 0.5} && bikePart < ${LINK - 0.5}) {
-  // the tyre gives way under the rider: a flat of 6 cm, and bulging sides
-  float bikeSink = dot(transformed.yz, uDown.xy) - uDown.z;
-  if (bikeSink > 0.0) {
-    transformed.yz -= uDown.xy * bikeSink;
-    transformed.x *= 1.0 + 40.0 * bikeSink;
-  }
+#ifdef USE_INSTANCING
+if (instanceMatrix[0][0] < 0.9) vInfo = vec2(vInfo.x * 0.75, 1.0); // the inner links sit between the outer ones
+#else
+// the tyre gives way under the rider: a flat of 6 cm, and bulging sides
+float bikeSink = dot(transformed.yz, uDown.xy) - uDown.z;
+if (bikeSink > 0.0) {
+  transformed.yz -= uDown.xy * bikeSink;
+  transformed.x *= 1.0 + 40.0 * bikeSink;
 }
-transformed = bikeTurn * transformed + bikeMove;
+#endif
 `;
 
 // How long a mark passes over a point while the shutter is open: marks of
@@ -314,19 +235,18 @@ uniform vec3 uPaint;
 uniform vec3 uShade;
 uniform vec3 uInk;
 uniform vec3 uAccent;
-uniform vec4 uMatA[${NAMES.length}];
-uniform vec4 uMatB[${NAMES.length}];
-uniform vec4 uMatC[${NAMES.length}];
-uniform float uArc; // how far a wheel turns while the shutter is open
+uniform float uArc; // how far the wheel turns while the shutter is open
 uniform vec3 uSplit[2];
 uniform vec3 uSplitN;
 uniform mat3 normalMatrix;
-uniform highp mat4 uParts[${PARTS.length}];
 varying vec3 vObj;
 varying vec3 vNObj;
 varying vec2 vBikeUv;
 varying vec2 vInfo;
-varying vec3 vIds;
+flat varying float vMat;
+flat varying vec4 vMatA;
+flat varying vec4 vMatB;
+flat varying vec4 vMatC;
 float bikeAo, bikeCoat, bikeCoatRough, bikeSpec;
 vec3 bikeEnvNormal; // what the environment sees of brushed metal
 ${SMEAR}
@@ -393,29 +313,25 @@ float bikeWide(float rough, vec3 n) {
 const id = (n) => `${ID[n]}.0`;
 const FRAG_BODY = `
 {
-  float mat = floor(vIds.x + 0.5), part = floor(vIds.y + 0.5);
-  int bikeId = int(mat);
-  vec4 matA = uMatA[bikeId], matB = uMatB[bikeId], matC = uMatC[bikeId];
-  float spun = part > ${WHEEL - 0.5} && part < ${LINK - 0.5} ? uArc : 0.0; // (of a wheel)
-  mat3 axes = normalMatrix * mat3(uParts[int(min(part, ${LINK - 1}.0))]);
+  float mat = floor(vMat + 0.5);
   vec3 P = vObj, No = normalize(vNObj), Na = abs(No);
   vec3 V = normalize(vViewPosition), H = V;
 #if NUM_DIR_LIGHTS > 0
   H = normalize(directionalLights[0].direction + V);
 #endif
   float px = length(fwidth(P)); // metres per pixel
-  vec3 base = matA.rgb;
-  float rough = matA.a;
-  metalnessFactor = matB.x;
-  bikeCoat = matB.y;
-  bikeCoatRough = matB.z;
-  bikeSpec = matB.w;
+  vec3 base = vMatA.rgb;
+  float rough = vMatA.a;
+  metalnessFactor = vMatB.x;
+  bikeCoat = vMatB.y;
+  bikeCoatRough = vMatB.z;
+  bikeSpec = vMatB.w;
   bikeAo = vInfo.x;
   bool isRim = mat == ${id('rim')}, isTyre = mat == ${id('tyre')};
   // --- wear: photographs projected from the side and from above (what turns
   // too fast to be seen melts into its mean)
   vec3 wear = mix(texture2D(uDetail, P.zx * 3.3).rgb, texture2D(uDetail, P.zy * 3.3).rgb, smoothstep(0.3, 0.7, Na.x));
-  float still = 1.0 - smoothstep(0.01, 0.08, spun);
+  float still = 1.0 - smoothstep(0.01, 0.08, uArc);
   bool isCog = mat == ${id('cog')};
   wear = mix(vec3(0.3, 0.1, 0.25), wear, isCog ? 0.35 : still);
   // --- printed matter
@@ -429,17 +345,17 @@ const FRAG_BODY = `
       vec2 t = vec2(-P.z, P.y) / (rad * rad) * (P.x < 0.0 ? 1.0 : -1.0), o = P.yz / rad;
       vec2 k = vec2(0.292 / 0.35 * 0.5, -96.0 / 1024.0 / 0.0328);
       vec2 dx = vec2(dot(t, dFdx(P.yz)), dot(o, dFdx(P.yz))) * k, dy = vec2(dot(t, dFdy(P.yz)), dot(o, dFdy(P.yz))) * k;
-      if (spun < 0.002) print = bikeLabel(a, down, dx, dy);
+      if (uArc < 0.002) print = bikeLabel(a, down, dx, dy);
       else {
         // smeared over the arc it turns while the shutter is open; once the
         // letters are gone, the pale band that the eye keeps of them
-        if (spun < 0.14) {
-          vec2 wide = dx + vec2(sign(dx.x + 1e-9) * spun * 0.05, 0.0);
-          for (int i = 0; i < 8; i++) print += bikeLabel(a + spun * (float(i) * 0.125 - 0.4375), down, wide, dy) * 0.125;
+        if (uArc < 0.14) {
+          vec2 wide = dx + vec2(sign(dx.x + 1e-9) * uArc * 0.05, 0.0);
+          for (int i = 0; i < 8; i++) print += bikeLabel(a + uArc * (float(i) * 0.125 - 0.4375), down, wide, dy) * 0.125;
         }
-        float arc = mix(spun, 6.2831853, smoothstep(0.10, 0.42, spun));
+        float arc = mix(uArc, 6.2831853, smoothstep(0.10, 0.42, uArc));
         vec3 mean = vec3(0.27, 0.035, 0.0) * smoothstep(0.02, 0.24, down) * smoothstep(0.98, 0.76, down);
-        print = mix(print, mean * bikeSmear(a, 6.2831853, 1.19, arc), smoothstep(0.05, 0.14, spun));
+        print = mix(print, mean * bikeSmear(a, 6.2831853, 1.19, arc), smoothstep(0.05, 0.14, uArc));
       }
     }
   } else if (!isTyre) print = bikeInk(vBikeUv, atx, aty);
@@ -476,7 +392,7 @@ const FRAG_BODY = `
     c = mix(c, vec3(0.72, 0.72, 0.74), inlay);
     metalnessFactor = mix(metalnessFactor, 1.0, inlay);
     rough = mix(rough, 0.24, inlay);
-    normal = normalize(normal + axes * tilt * 0.45 * spark * (1.0 - max(k, inlay)) * (1.0 - carbonK));
+    normal = normalize(normal + normalMatrix * tilt * 0.45 * spark * (1.0 - max(k, inlay)) * (1.0 - carbonK));
     base = c;
   }
   if (carbonK > 0.0) {
@@ -486,7 +402,7 @@ const FRAG_BODY = `
       vec3 w = Na * Na * Na;
       w *= w;
       w /= w.x + w.y + w.z;
-      vec3 X = axes[0], Y = axes[1], Z = axes[2];
+      vec3 X = normalMatrix[0], Y = normalMatrix[1], Z = normalMatrix[2];
       float s = 0.0;
       if (w.x > 0.02) s += w.x * bikeWeave(P.zy, Z, Y, normal, V, H);
       if (w.y > 0.02) s += w.y * bikeWeave(P.zx, Z, X, normal, V, H);
@@ -507,9 +423,9 @@ const FRAG_BODY = `
   }
   if (mat == ${id('saddle')}) base = mix(base, vec3(0.4), print.r * 0.9);
   // --- relief of tape, tread, leather
-  if (matC.w > 0.0) {
+  if (vMatC.w > 0.0) {
     vec3 h = vec3(dot(textureGrad(uBump, bu, bx, by).rgb, pick), dot(textureGrad(uBump, bu + bx, bx, by).rgb, pick), dot(textureGrad(uBump, bu + by, bx, by).rgb, pick));
-    vec3 rise = h * matC.w * 0.001;
+    vec3 rise = h * vMatC.w * 0.001;
     if (mat == ${id('hood')} && Na.x > 0.45) {
       float k = smoothstep(0.45, 0.75, Na.x) * (1.0 - smoothstep(0.0006, 0.0014, px));
       vec3 g = vec3(bikeGrip(P), bikeGrip(P + dFdx(P)), bikeGrip(P + dFdy(P))) * k;
@@ -532,7 +448,7 @@ const FRAG_BODY = `
     base = mix(base * 0.72, vec3(0.074, 0.071, 0.066), smoothstep(0.46, 0.12, s) * (0.6 + 0.6 * wear.r));
   }
   if (mat == ${id('turned')} || mat == ${id('cog')} || mat == ${id('chain')} || mat == ${id('metal')} || mat == ${id('steel')}) {
-    rough += (wear.b - 0.25) * matC.z;
+    rough += (wear.b - 0.25) * vMatC.z;
     base *= 1.0 - 0.18 * wear.r;
   }
   if (mat == ${id('chain')} && Na.x > 0.7) {
@@ -548,7 +464,7 @@ const FRAG_BODY = `
   if ((isCog || mat == ${id('turned')}) && Na.x > 0.5) {
     // turned on a lathe: the sun spreads into two fans
     float rad = length(P.yz);
-    vec3 T = normalize(axes * vec3(0.0, -P.z, P.y));
+    vec3 T = normalize(normalMatrix * vec3(0.0, -P.z, P.y));
     if (isCog) {
       // pockets pressed into some of the teeth lift the chain to the next
       // cog: slanted, and only near the root of the teeth
@@ -560,17 +476,17 @@ const FRAG_BODY = `
       q = mat2(0.86, -0.51, 0.51, 0.86) * q;
       float d = length(max(abs(q) - vec2(0.32, 0.05), 0.0)) - 0.10;
       float e = max(fwidth(d), 0.02), pit = lift * smoothstep(e, -e, d) * (1.0 - smoothstep(0.0005, 0.0014, px));
-      vec3 O = normalize(axes * vec3(0.0, P.y, P.z));
+      vec3 O = normalize(normalMatrix * vec3(0.0, P.y, P.z));
       normal = normalize(normal + (O * 0.07 + T * 0.05) * pit);
       base *= (1.0 - 0.16 * pit) * (1.0 - 0.35 * lift * smoothstep(0.05, 0.0, abs(d)) * (1.0 - smoothstep(0.0004, 0.0010, px)));
     }
     float ring = texture2D(uDetail, vec2(0.13, rad * 21.0)).b - 0.3;
-    vec3 grain = axes * vec3(0.0, P.y, P.z) / max(rad, 1e-3) * ring * 0.06;
+    vec3 grain = normalMatrix * vec3(0.0, P.y, P.z) / max(rad, 1e-3) * ring * 0.06;
     bikeEnvNormal = normalize(mix(normal, normalize(V - T * dot(V, T)), 0.22) + grain);
     normal = normalize(mix(normal, normalize(H - T * dot(H, T)), 0.5 * smoothstep(0.0, 0.3, dot(H, normal))) + grain);
     if (isCog) {
       // in the shade of the next cog, 3.6 mm in front of it
-      if (No.x < -0.5) bikeAo *= vIds.z < 0.5 ? mix(0.55, 1.0, smoothstep(-0.0040, 0.0048, rad - vInfo.y * 0.1)) : 0.6;
+      if (No.x < -0.5) bikeAo *= gl_FrontFacing ? mix(0.55, 1.0, smoothstep(-0.0040, 0.0048, rad - vInfo.y * 0.1)) : 0.6;
       // each cog came out of its own bath; oil and dust at the bottom
       base *= 0.88 + 0.24 * fract(sin(floor(P.x / 0.00356 + 0.5) * 78.233) * 43758.5453);
       base *= mix(vec3(0.55, 0.53, 0.50), vec3(1.0), smoothstep(0.15, 0.6, bikeAo));
@@ -587,9 +503,9 @@ const FRAG_BODY = `
     totalEmissiveRadiance += base * 0.16;
   }
   // --- wear over everything: fingers, water, dust
-  rough = clamp(rough + (wear.r - 0.3) * matC.x, 0.05, 1.0);
+  rough = clamp(rough + (wear.r - 0.3) * vMatC.x, 0.05, 1.0);
   bikeCoatRough = clamp(bikeCoatRough + (wear.r * 0.35 + wear.g) * 0.05, 0.03, 1.0);
-  float dust = clamp(wear.g * matC.y * (1.0 - 0.6 * metalnessFactor) + (1.0 - bikeAo) * matC.y * 0.25, 0.0, 0.5);
+  float dust = clamp(wear.g * vMatC.y * (1.0 - 0.6 * metalnessFactor) + (1.0 - bikeAo) * vMatC.y * 0.25, 0.0, 0.5);
   base = mix(base, vec3(0.13, 0.12, 0.105), dust * 0.5);
   diffuseColor.rgb = base;
   roughnessFactor = mix(rough, 0.85, dust * 0.4);
@@ -654,7 +570,11 @@ varying vec3 vOwn;
 `;
 const OWN_VERT_BODY = `
 {
-  vec4 q = uOwnM * modelMatrix * vec4(transformed + bikeTurn * normal * 0.012, 1.0); // (two of its pixels: no speckles)
+  vec4 q = vec4(transformed + objectNormal * 0.012, 1.0); // (two of its pixels: no speckles)
+#ifdef USE_INSTANCING
+  q = instanceMatrix * q;
+#endif
+  q = uOwnM * modelMatrix * q;
   vOwn = q.xyz / q.w;
 }
 `;
@@ -671,24 +591,27 @@ float bikeOwn() {
 `;
 const landAt = (land) => `
 {
-  ${land.at('(modelMatrix * vec4(transformed, 1.0)).xyz')}
+  vec4 q = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  q = instanceMatrix * q;
+#endif
+  ${land.at('(modelMatrix * q).xyz')}
 }
 `;
 const OWN_LAMP = 'getDirectionalLightInfo( directionalLight, directLight );';
 
 // land: what the landscape lets through of the sun and of the sky (see rider.js).
-function bikeMaterial(uniforms, land = null) {
-  const m = new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.9 });
-  m.defines.LINKS = uniforms.uLinks.value.length / 4;
+function bikeMaterial(uniforms, side = THREE.FrontSide, land = null) {
+  // (the sun's shadow is cast by the faces it sees: from the back faces it
+  // would start a tyre's width away from the tyre)
+  const m = new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.9, side, shadowSide: side });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, land && land.uniforms);
     sh.vertexShader = VERT_HEAD + OWN_VERT_HEAD + sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + (land ? land.vertex : ''))
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + VERT_NORMAL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>' + VERT_BODY)
       .replace('#include <project_vertex>', '#include <project_vertex>' + OWN_VERT_BODY + (land ? landAt(land) : ''));
     const put = (after, code) => (sh.fragmentShader = sh.fragmentShader.replace(after, after + '\n' + code));
-    put('#include <normal_fragment_begin>', 'if (vIds.z > 0.5) nonPerturbedNormal = normal = -normal;');
     put('#include <normal_fragment_maps>', FRAG_BODY);
     put('#include <clearcoat_normal_fragment_maps>', FRAG_EDGE);
     put('#include <lights_physical_fragment>', FRAG_MATERIAL);
@@ -703,19 +626,6 @@ function bikeMaterial(uniforms, land = null) {
   return m;
 }
 
-// Its shape as the sun sees it, for a shadow map. (The faces the sun sees: from
-// the back ones the shadow would start a tyre's width away from the tyre.)
-function shadeMaterial({ uParts }) {
-  const m = new THREE.MeshDepthMaterial({ shadowSide: THREE.FrontSide, colorWrite: false });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uParts = uParts;
-    sh.vertexShader = PART + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-transformed = (uParts[int(mod(floor(aInfo.w * 255.0 + 0.5), ${BACK}.0))] * vec4(transformed, 1.0)).xyz;`);
-  };
-  m.customProgramCacheKey = () => 'bike3d-shadow';
-  return m;
-}
-
 // ----------------------------------------------- blurred wheels, their feet
 // Above walking pace the spokes and the brake rotor are not drawn any more:
 // two cones where the spokes were and two rings do it for them. These do not
@@ -723,38 +633,18 @@ transformed = (uParts[int(mod(floor(aInfo.w * 255.0 + 0.5), ${BACK}.0))] * vec4(
 // the shutter is open: thin lines at first, then streaks that widen with the
 // speed, and from about 25 km/h an even veil, denser towards the hub. (the
 // shutter stays open from one picture to the next: nothing can strobe)
-// The soft dark patches under the tyres belong to the same draw call.
-// list: of both wheels, what is known of their spokes and of their rotor
-function blurGeometry(list) {
-  const pos = [], nor = [], par = [], patch = [], veils = [], spokes = [], track = [];
-  list.forEach((l, i) => {
-    const [n, hole, cross, , , , disc] = l;
-    // the patches on the road come first: they are drawn at any speed
-    const at = pos.length / 3;
-    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      pos.push(x * 0.13, -R, z * 0.3);
-      nor.push(0, 1, 0);
-      par.push(3, 1, i);
-    }
-    for (const k of [0, 2, 1, 1, 2, 3]) patch.push(at + k);
-    veils.push(veil(l, i, pos, nor, par));
-    spokes.push(new THREE.Vector4(n / 2, hole, (cross * Math.PI) / 180, 0.2705));
-    track.push(new THREE.Vector2(disc - 0.0147, disc + 0.0002));
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('aKind', new THREE.Float32BufferAttribute(par, 3));
-  // (twice: the front wheel over the other one, or under it)
-  const [rear, front] = veils;
-  g.setIndex([...patch, ...rear, ...front, ...patch, ...front, ...rear]);
-  g.userData = { patch: patch.length, all: g.index.count / 2 };
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.34, 0.09), 0.9); // (once they are in their places)
-  return { geometry: g, spokes, track };
-}
-// The cones and the rings of the wheel number i: more points, their triangles.
-function veil([, , , fl0, fl1, rotor, disc], i, pos, nor, par) {
-  const idx = [], rows = [
+// The soft dark patch under the tyre belongs to the same draw call.
+function blurGeometry([n, hole, cross, fl0, fl1, rotor, disc]) {
+  const pos = [], nor = [], par = [], idx = [];
+  // the patch on the road comes first: it is drawn at any speed
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    pos.push(x * 0.13, -R, z * 0.3);
+    nor.push(0, 1, 0);
+    par.push(3, 1);
+  }
+  idx.push(0, 2, 1, 1, 2, 3);
+  const patch = idx.length;
+  const rows = [
     // radius, x of both ends; kind: 0 spokes, 1 rotor arms, 2 rotor track
     // (the cones have few sides and end inside the rim)
     [0.0215, fl0, 0.27, -0.0022, 0, -1],
@@ -769,11 +659,11 @@ function veil([, , , fl0, fl1, rotor, disc], i, pos, nor, par) {
     const nx = (s * (r1 - r0)) / l, nr = (-s * (x1 - x0)) / l;
     const at = pos.length / 3;
     for (const [r, x] of [[r0, x0], [r1, x1]]) {
-      for (let k = 0; k <= seg; k++) {
-        const a = (k / seg) * TAU;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * TAU;
         pos.push(x, Math.cos(a) * r, Math.sin(a) * r);
         nor.push(nx, Math.cos(a) * nr, Math.sin(a) * nr);
-        par.push(kind, s, i);
+        par.push(kind, s);
       }
     }
     for (let p = at; p < at + seg; p++) {
@@ -782,20 +672,21 @@ function veil([, , , fl0, fl1, rotor, disc], i, pos, nor, par) {
       else idx.push(p, p + 1, q, p + 1, q + 1, q);
     }
   }
-  return idx;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aKind', new THREE.Float32BufferAttribute(par, 2));
+  g.setIndex(idx);
+  g.userData = { patch, all: idx.length };
+  return { geometry: g, spokes: new THREE.Vector4(n / 2, hole, (cross * Math.PI) / 180, 0.2705), track: [disc - 0.0147, disc + 0.0002] };
 }
 
 const VEIL_VERT_HEAD = `
-attribute vec3 aKind;
-uniform highp mat4 uHubs[2]; // where the two wheels are
-varying vec3 vKind; // what it is, which side, which wheel
+attribute vec2 aKind;
+varying vec2 vKind;
 varying vec3 vObj;
 `;
 
-const VEIL_VERT_NORMAL = `
-mat4 veilHub = uHubs[int(aKind.z + 0.5)];
-objectNormal = mat3(veilHub) * objectNormal;
-`;
 const VEIL_VERT_BODY = `
 vKind = aKind;
 vObj = position;
@@ -804,17 +695,15 @@ if (aKind.x > 2.5) {
   vec2 up = normalize(vec2(modelMatrix[0].y, modelMatrix[1].y));
   transformed.xy = vec2(0.0, -${R.toFixed(3)}) + vec2(up.y, -up.x) * position.x + up * 0.003;
 }
-transformed = (veilHub * vec4(transformed, 1.0)).xyz;
 `;
 
 const VEIL_HEAD = `
-varying vec3 vKind;
+varying vec2 vKind;
 varying vec3 vObj;
 uniform mat3 normalMatrix;
-uniform highp mat4 uHubs[2];
-uniform vec4 uSpokes[2]; // per flange, radius of the holes, crossing, radius of the rim
-uniform vec2 uTurn; // angle of the wheels, and how far they turn while the shutter is open
-uniform vec2 uTrack[2]; // radii of the track of the rotor
+uniform vec4 uSpokes; // per flange, radius of the holes, crossing, radius of the rim
+uniform vec2 uTurn; // angle of the wheel, and how far it turns while the shutter is open
+uniform vec2 uTrack; // radii of the track of the rotor
 uniform float uOwn;
 float veilK; // how much spokes hide one another, seen from here
 ${SMEAR}
@@ -827,9 +716,6 @@ float veilArc(float period, float fine, float even) {
 `;
 
 const VEIL_BODY = `
-int wheel = int(vKind.z + 0.5);
-vec4 spokes = uSpokes[wheel];
-vec2 track = uTrack[wheel];
 float r = length(vObj.yz), th = atan(vObj.z, vObj.y);
 float fine = 1.3 * length(fwidth(vObj.yz)) / max(r, 0.01); // (no line is finer than the pixels)
 float even = smoothstep(0.1, 0.35, uTurn.y);
@@ -838,10 +724,10 @@ veilK = 0.0;
 diffuseColor.rgb = vec3(0.03, 0.031, 0.034);
 if (vKind.x < 0.5) {
   // the spokes are straight lines from the holes of the hub to the rim
-  float R1 = spokes.w, r0 = spokes.y, cr = spokes.z;
+  float R1 = uSpokes.w, r0 = uSpokes.y, cr = uSpokes.z;
   float d0 = r0 * R1 * sin(cr) / sqrt(r0 * r0 + R1 * R1 - 2.0 * r0 * R1 * cos(cr));
   float turn = acos(min(d0 / R1, 1.0)) - acos(min(d0 / max(r, d0 + 1e-4), 1.0));
-  float period = 12.5663706 / spokes.x, w = 0.0024 / r, arc = veilArc(period, fine, even);
+  float period = 12.5663706 / uSpokes.x, w = 0.0024 / r, arc = veilArc(period, fine, even);
   float lead = turn - (vKind.y > 0.0 ? period * 0.25 : 0.0), trail = -turn - (vKind.y > 0.0 ? period * 0.75 : period * 0.5);
   vec2 c = vec2(bikeSmear(th - uTurn.x + lead, period, w, arc), bikeSmear(th - uTurn.x + trail, period, w, arc));
   // (the eye keeps more of a blade that flashes past than a camera does)
@@ -850,11 +736,11 @@ if (vKind.x < 0.5) {
   veilK = 1.0;
 } else if (vKind.x < 1.5) {
   // the six swept arms of the rotor
-  float bend = 0.34 * pow(clamp((r - 0.0205) / (track.x - 0.0187), 0.0, 1.2), 1.15);
+  float bend = 0.34 * pow(clamp((r - 0.0205) / (uTrack.x - 0.0187), 0.0, 1.2), 1.15);
   cover = bikeSmear(th - uTurn.x - bend, 1.0471976, 2.0 * mix(0.0062, 0.0036, smoothstep(0.022, 0.036, r)) / r, veilArc(1.0471976, fine, even));
 } else if (vKind.x < 2.5) {
   // its slots leave a ring of light grey
-  float t = clamp((r - track.x) / (track.y - track.x), 0.0, 1.0);
+  float t = clamp((r - uTrack.x) / (uTrack.y - uTrack.x), 0.0, 1.0);
   cover = 0.62 - 0.20 * smoothstep(0.18, 0.32, t) * smoothstep(0.82, 0.68, t);
   diffuseColor.rgb = vec3(0.40, 0.40, 0.41);
 } else {
@@ -878,12 +764,12 @@ const VEIL_NORMAL = `
     float c = clamp(abs(dot(normal, V)), 0.1, 1.0);
     diffuseColor.a = 1.0 - pow(1.0 - min(diffuseColor.a, 0.98), sqrt(1.0 + 0.14 * (1.0 / (c * c) - 1.0)));
     // blades shine where they lie across the light: one soft bow tie
-    vec3 T = normalize(normalMatrix * mat3(uHubs[wheel]) * vec3(0.0, vObj.y, vObj.z));
+    vec3 T = normalize(normalMatrix * vec3(0.0, vObj.y, vObj.z));
     float s = dot(T, H);
     diffuseColor.rgb += 0.055 * exp(-9.0 * s * s);
   } else if (vKind.x > 1.5 && vKind.x < 2.5) {
     // the fans of a turned disc stay where they are while it spins
-    vec3 T = normalize(normalMatrix * mat3(uHubs[wheel]) * vec3(0.0, -vObj.z, vObj.y));
+    vec3 T = normalize(normalMatrix * vec3(0.0, -vObj.z, vObj.y));
     float s = dot(T, H);
     diffuseColor.rgb *= 0.75 + 0.9 * exp(-18.0 * s * s);
   }
@@ -900,9 +786,7 @@ function blurMaterial(uniforms, land = null) {
   const m = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, land && land.uniforms);
-    sh.vertexShader = VEIL_VERT_HEAD + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + VEIL_VERT_NORMAL)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>' + VEIL_VERT_BODY);
+    sh.vertexShader = VEIL_VERT_HEAD + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + VEIL_VERT_BODY);
     if (land) {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + land.vertex).replace('#include <project_vertex>', '#include <project_vertex>' + landAt(land));
       sh.fragmentShader = sh.fragmentShader
@@ -1011,17 +895,17 @@ const smooth = (a, b, x) => {
 };
 
 export class Bike3D extends THREE.Group {
-  // shadeLayer: a mesh of its own casts the shadow, on this layer, for an app
-  // that keeps what moves out of its wide shadow map (else there is no shadow)
+  // shadeLayer: the shadow is cast by meshes of their own on this layer, for an
+  // app that keeps what moves out of its wide shadow map (else by the bike)
   constructor({ color = '#1e2a3a', shadeLayer, land = null } = {}) {
     super();
     if (!kit) throw new Error('Bike3D: preloadBike() has not finished');
-    const { at, data } = kit;
+    const { nodes, data } = kit;
     this.name = 'bike';
+    this.geometries = [];
     this.textures = [];
-    this.level = 0; // of detail, and what is left out: see detail()
-    this.less = 0;
-    this.blurred = false;
+    this.level = 0; // of detail: see detail()
+    this.parts = []; // [geometry, does it turn with the wheels, is it only for the shadow]
     // (own copies: a WebGL renderer that goes away takes its part with it)
     const tex = {};
     for (const [k, t] of Object.entries(kit.textures)) {
@@ -1031,11 +915,7 @@ export class Bike3D extends THREE.Group {
     }
     this.screen = new Screen();
     this.textures.push(this.screen.texture);
-    const table = (f) => Float32Array.from(NAMES.flatMap((n) => f(LOOK[n])));
-    // where its parts are, in its own frame: one matrix each
-    this.places = new Float32Array(16 * PARTS.length);
-    this.hubs = new Float32Array(32); // and those of the wheels, which do not turn
-    for (const m of [this.places, this.hubs]) for (let i = 0; i < m.length; i += 16) m[i] = m[i + 5] = m[i + 10] = m[i + 15] = 1;
+    const table = (f) => NAMES.map((n) => new THREE.Vector4(...f(LOOK[n])));
     const u = (this.uniforms = {
       uMatA: { value: table((l) => [...l[0], l[1]]) },
       uMatB: { value: table((l) => [l[2], l[3], l[4], l[5]]) },
@@ -1051,57 +931,100 @@ export class Bike3D extends THREE.Group {
       uRide: { value: new THREE.Vector4(0, 1, 0, 1) },
       uSplit: { value: data.split.at.map((a) => new THREE.Vector3(...a)) },
       uSplitN: { value: new THREE.Vector3(...data.split.normal) },
-      uParts: { value: this.places },
-      uLinks: { value: new Float32Array(4 * data.chain.links) },
-      uChainX: { value: data.chain.x },
       uArc: { value: 0 },
-      uDown: { value: new THREE.Vector3(-1, 0, R) },
+      uDown: { value: new THREE.Vector3(0, 0, 1) },
       uOwn: { value: 0 },
       uOwnMap: { value: null },
       uOwnM: { value: new THREE.Matrix4() },
     });
-    this.solid = new THREE.Mesh(own(kit.geometry), bikeMaterial(u, land));
-    this.solid.name = 'solid';
-    this.solid.receiveShadow = true;
-    this.add(this.solid);
-    if (shadeLayer !== undefined) {
-      const { attributes: a, index, userData, boundingSphere } = this.solid.geometry, g = new THREE.BufferGeometry(), m = shadeMaterial(u);
-      g.setAttribute('position', a.position).setAttribute('aInfo', a.aInfo).setIndex(index);
-      Object.assign(g, { userData, boundingSphere });
-      this.caster = new THREE.Mesh(g, m);
-      this.caster.customDepthMaterial = m;
-      this.caster.castShadow = true;
-      this.caster.layers.set(shadeLayer);
-      this.add(this.caster);
-    }
+    this.blur = { uArc: { value: 0 }, uDown: { value: new THREE.Vector3(-1, 0, R) }, uTurn: { value: new THREE.Vector2(0, 0) } };
+    const body = bikeMaterial(u, THREE.FrontSide, land);
+    const rolling = bikeMaterial({ ...u, uArc: this.blur.uArc, uDown: this.blur.uDown }, THREE.FrontSide, land);
+    // single sheets, drawn from both sides: the links are open inside and the
+    // cogs have no back
+    const sheets = bikeMaterial(u, THREE.DoubleSide, land);
+    this.materials = [body, rolling, sheets];
+    // (what casts the shadow on a layer of its own is drawn for its depth alone)
+    const dark = (side) => new THREE.MeshBasicMaterial({ colorWrite: false, side, shadowSide: side });
+    const solid = shadeLayer !== undefined && dark(THREE.FrontSide), thin = solid && dark(THREE.DoubleSide);
+    if (solid) this.materials.push(solid, thin);
+
+    const add = (name, material, parent = this) => {
+      const { origin, geometry } = nodes[name];
+      const g = geometry.clone(), turns = material === rolling;
+      this.geometries.push(g);
+      this.parts.push([g, turns, false]);
+      const pivot = new THREE.Group();
+      pivot.name = name;
+      pivot.position.copy(origin);
+      // (one instance of the cassette: it uses the same program as the chain)
+      const mesh = material === sheets ? new THREE.InstancedMesh(g, material, 1) : new THREE.Mesh(g, material);
+      mesh.receiveShadow = true;
+      pivot.add(mesh);
+      pivot.mesh = mesh;
+      let caster = mesh;
+      if (shadeLayer !== undefined) {
+        const s = new THREE.BufferGeometry().setAttribute('position', g.attributes.position).setIndex(g.index);
+        s.userData = g.userData;
+        s.boundingSphere = g.boundingSphere;
+        this.geometries.push(s);
+        this.parts.push([s, turns, true]);
+        pivot.add((caster = new THREE.Mesh(s, material === sheets ? thin : solid)));
+        caster.layers.set(shadeLayer);
+      }
+      caster.castShadow = true;
+      parent.add(pivot);
+      return pivot;
+    };
+    this.frame = add('frame', body);
+    this.steer = add('steer', body);
+    this.steerAxis = new THREE.Vector3(...data.steerAxis);
+    this.crank = add('crank', body);
+    this.pedals = [add('pedal_right', body), add('pedal_left', body)]; // right (drive side) first
+    this.cassette = add('cassette', sheets);
+    this.jockeys = [add('jockey_up', body), add('jockey_low', body)];
+    this.wheels = [add('wheel_rear', rolling), add('wheel_front', rolling, this.steer)];
+    this.wheels[1].position.sub(nodes.steer.origin);
 
     // veils of the blurred wheels: they do not turn, their shader does
-    const { geometry, spokes, track } = blurGeometry([data.spokes.rear, data.spokes.front]);
-    const turning = (this.turning = { value: new THREE.Vector2(0, 0) });
-    this.veils = new THREE.Mesh(geometry, blurMaterial({ uOwn: u.uOwn, uTurn: turning, uSpokes: { value: spokes }, uTrack: { value: track }, uHubs: { value: this.hubs } }, land));
-    this.veils.name = 'veils';
-    this.veils.receiveShadow = true;
-    this.veils.renderOrder = 2;
-    this.add(this.veils);
-    // (the wheel that is further from the eye comes first)
-    this.veils.onBeforeRender = (r, scene, { matrixWorld: { elements: c } }) => {
-      const e = this.matrixWorld.elements, { patch, all } = geometry.userData;
-      geometry.setDrawRange(e[8] * c[8] + e[9] * c[9] + e[10] * c[10] < 0 ? all : 0, this.blurred ? all : patch);
-    };
+    this.veils = ['rear', 'front'].map((k, i) => {
+      const { geometry, spokes, track } = blurGeometry(data.spokes[k]);
+      this.geometries.push(geometry);
+      const m = blurMaterial({ uOwn: u.uOwn, uTurn: this.blur.uTurn, uSpokes: { value: spokes }, uTrack: { value: new THREE.Vector2(...track) } }, land);
+      this.materials.push(m);
+      const veil = new THREE.Mesh(geometry, m);
+      veil.name = 'veil';
+      veil.position.copy(this.wheels[i].position);
+      veil.receiveShadow = true;
+      veil.renderOrder = 2;
+      this.wheels[i].parent.add(veil);
+      return veil;
+    });
+
+    // the chain: one instance per link
+    const c = (this.chainData = data.chain);
+    const link = nodes.chain_link.geometry.clone();
+    this.geometries.push(link);
+    this.parts.push([link, false, false]);
+    this.chain = new THREE.InstancedMesh(link, sheets, c.links);
+    this.chain.name = 'chain';
+    // (it casts no shadow: at 8 mm, finer than the pixels of the game's shadow
+    // map, it would only flicker)
+    this.chain.receiveShadow = true;
+    this.chain.frustumCulled = false;
+    this.add(this.chain);
 
     // the direction of travel, for the scenery in the reflections
-    this.solid.onBeforeRender = () => {
+    this.frame.mesh.onBeforeRender = () => {
       const e = this.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1;
       u.uRide.value.x = e[8] / l;
       u.uRide.value.y = e[10] / l;
     };
-    this.at = at;
-    this.chain = data.chain;
-    this.steerAxis = new THREE.Vector3(...data.steerAxis);
-    this.steer = null;
+    this.crankRadius = this.pedals[0].position.y - this.crank.position.y;
     this.crankAngle = 0;
     this.wheelAngle = 0;
     this.shutter = 1 / 60;
+    this.blurred = false;
     this._chainAt = null;
     this.setColor(color);
     this.detail(0);
@@ -1110,19 +1033,13 @@ export class Bike3D extends THREE.Group {
 
   // How much is drawn of the shape: 0 all of it, 1 to 3 fewer and fewer
   // triangles, for a bike that is small on the screen (its shadow, which has
-  // few points, is never cast by more than the second). less: 1 without the
-  // chain, the cassette and the jockey wheels, 2 without the pedals either.
-  detail(level, less = this.less) {
+  // few points, is never cast by more than the second).
+  detail(level) {
     this.level = level;
-    this.less = less;
-    if (!less && this._chainAt !== this.crankAngle) this._links(this.crankAngle);
-    const { levels } = this.solid.geometry.userData;
-    const show = (g, l, last) => {
-      const { start, ends } = levels[Math.min(levels.length - 1, l)], from = this.blurred ? ends[FADES] : start;
-      g.setDrawRange(from, ends[last] - from);
-    };
-    show(this.solid.geometry, level, less ? (less > 1 ? MAIN : PEDALS) : CHAIN);
-    if (this.caster) show(this.caster.geometry, Math.max(2, level), SMALL);
+    for (const [g, turns, dark] of this.parts) {
+      const { levels } = g.userData, l = levels[Math.min(levels.length - 1, dark ? Math.max(2, level) : level)];
+      g.setDrawRange(l.start, turns && this.blurred ? l.steady : l.all);
+    }
   }
 
   // The colour of the paint; the inks follow (white on dark paints).
@@ -1149,10 +1066,12 @@ export class Bike3D extends THREE.Group {
   }
 
   setEnvironment(tex, intensity = 0.9) {
-    const m = this.solid.material;
-    m.envMap = tex;
-    m.envMapIntensity = intensity;
-    m.needsUpdate = true;
+    for (const m of this.materials) {
+      if (!m.isMeshPhysicalMaterial) continue;
+      m.envMap = tex;
+      m.envMapIntensity = intensity;
+      m.needsUpdate = true;
+    }
   }
 
   // Drawn apart from the landscape, with a shadow map of the rider's own
@@ -1171,52 +1090,27 @@ export class Bike3D extends THREE.Group {
   update(dt, { speed = 0, cadence = 0, crankAngle, wheelAngle, steer = 0, toe, power, heart, distance } = {}) {
     this.crankAngle = crankAngle ?? this.crankAngle + (cadence / 60) * TAU * dt;
     this.wheelAngle = wheelAngle ?? this.wheelAngle + (speed / R) * dt;
-    const phi = this.crankAngle, { at, chain: c } = this, bb = at.crank, long = at.pedal_right.y - bb.y;
-    this._turn(CRANK, phi, bb.x, bb.y, bb.z);
-    for (const i of [0, 1]) {
-      const a = phi + i * Math.PI;
-      this._turn(PEDAL + i, toe ? toe[i] : 0.1745 - 0.1745 * Math.cos(a - 0.5236), (i ? at.pedal_left : at.pedal_right).x, bb.y + Math.cos(a) * long, bb.z + Math.sin(a) * long);
-    }
+    const phi = this.crankAngle;
+    this.crank.rotation.x = phi;
+    this.pedals.forEach((p, i) => {
+      const a = phi + i * Math.PI, bb = this.crank.position;
+      p.position.y = bb.y + Math.cos(a) * this.crankRadius;
+      p.position.z = bb.z + Math.sin(a) * this.crankRadius;
+      p.rotation.x = toe ? toe[i] : 0.1745 - 0.1745 * Math.cos(a - 0.5236);
+    });
     const turn = this.wheelAngle % TAU;
-    this._turn(WHEEL, turn, ...at.wheel_rear);
-    this._turn(WHEEL + 1, turn, ...at.wheel_front);
-    this.uniforms.uDown.value.set(-Math.cos(turn), Math.sin(turn), R);
-    this._bar(steer);
+    for (const w of this.wheels) w.rotation.x = turn;
+    this.blur.uDown.value.set(-Math.cos(turn), Math.sin(turn), R);
+    this.steer.quaternion.setFromAxisAngle(this.steerAxis, steer);
     this.uniforms.uRide.value.z = (this.wheelAngle * R) % 4096;
     this._blur(Math.abs(speed), turn, dt);
     this.screen.update(dt, Math.abs(speed), { cadence, power, heart, distance });
     // the chain drives everything it touches, and stops when coasting
-    this._turn(CASSETTE, ((phi * c.ring) / c.cog) % TAU, ...at.cassette);
-    this._turn(JOCKEY, -((phi * c.ring) / c.jockey) % TAU, ...at.jockey_up);
-    this._turn(JOCKEY + 1, ((phi * c.ring) / c.jockey) % TAU, ...at.jockey_low);
-    if (phi !== this._chainAt && !this.less) this._links(phi);
-  }
-
-  // The part i, turned by a around its axle, which is there.
-  _turn(i, a, x, y, z) {
-    const m = this.places, o = i * 16, c = Math.cos(a), s = Math.sin(a);
-    m[o] = 1;
-    m[o + 1] = m[o + 2] = m[o + 4] = m[o + 8] = 0;
-    m[o + 5] = m[o + 10] = c;
-    m[o + 6] = s;
-    m[o + 9] = -s;
-    m[o + 12] = x;
-    m[o + 13] = y;
-    m[o + 14] = z;
-  }
-
-  // The bar, and all that it turns.
-  _bar(steer) {
-    const { at } = this;
-    if (steer !== this.steer) {
-      this.steer = steer;
-      const m = (this.turned = new THREE.Matrix4().makeRotationAxis(this.steerAxis, steer)), o = at.steer;
-      m.setPosition(o.clone().sub(o.clone().applyMatrix4(m)));
-      m.clone().multiply(new THREE.Matrix4().setPosition(o)).toArray(this.places, STEER * 16);
-      m.clone().multiply(new THREE.Matrix4().setPosition(at.wheel_front)).toArray(this.hubs, 16);
-      new THREE.Matrix4().setPosition(at.wheel_rear).toArray(this.hubs, 0);
-    }
-    if (steer) new THREE.Matrix4().fromArray(this.places, (WHEEL + 1) * 16).premultiply(this.turned).toArray(this.places, (WHEEL + 1) * 16);
+    const c = this.chainData;
+    this.cassette.rotation.x = ((phi * c.ring) / c.cog) % TAU;
+    this.jockeys[0].rotation.x = -((phi * c.ring) / c.jockey) % TAU;
+    this.jockeys[1].rotation.x = ((phi * c.ring) / c.jockey) % TAU;
+    if (phi !== this._chainAt) this._links(phi);
   }
 
   // One exposure for everything that turns with the wheels, as long as a
@@ -1224,19 +1118,20 @@ export class Bike3D extends THREE.Group {
   _blur(speed, turn, dt) {
     if (dt > 0) this.shutter += (clamp(dt, 1 / 60, 1 / 24) - this.shutter) * 0.1;
     const arc = (speed / R) * this.shutter;
-    this.uniforms.uArc.value = arc;
-    this.turning.value.set(turn, arc);
+    this.blur.uArc.value = arc;
+    this.blur.uTurn.value.set(turn, arc);
     // (at 5 km/h a spoke moves by less than its own shadow between two
     // pictures: nobody sees the lines take over from the blades)
     const blurred = this.blurred;
     this.blurred = speed > (blurred ? 1.15 : 1.4);
+    for (const v of this.veils) v.geometry.setDrawRange(0, this.blurred ? v.geometry.userData.all : v.geometry.userData.patch);
     if (blurred !== this.blurred) this.detail(this.level);
   }
 
   // Walk the links along the path of the chain (see drivetrain.py).
   _links(phi) {
     this._chainAt = phi;
-    const { links, pitch, path, ring } = this.chain;
+    const { links, pitch, path, ring, x } = this.chainData;
     // pins, from the first one after the start of the path. (counted in whole
     // links and what is left of one: a level crank is a whole number of teeth,
     // where any other way of rounding can throw the chain off its path)
@@ -1261,22 +1156,32 @@ export class Bike3D extends THREE.Group {
     }
     pins[links * 2] = pins[0]; // (the last link closes the loop)
     pins[links * 2 + 1] = pins[1];
-    const at = this.uniforms.uLinks.value;
+    const arr = this.chain.instanceMatrix.array;
     for (let k = 0; k < links; k++) {
-      const o = ((first + k) % links) * 4, z = pins[k * 2], y = pins[k * 2 + 1];
+      const i = (first + k) % links;
+      const z = pins[k * 2], y = pins[k * 2 + 1];
       const dz = pins[k * 2 + 2] - z, dy = pins[k * 2 + 3] - y, l = Math.hypot(dz, dy) || 1;
-      at[o] = y;
-      at[o + 1] = z;
-      at[o + 2] = dz / l;
-      at[o + 3] = dy / l;
+      const cz = dz / l, cy = dy / l;
+      const o = i * 16;
+      // (outer and inner links alternate: the same mesh, narrower)
+      arr[o] = i % 2 ? 0.62 : 1;
+      arr[o + 5] = cz;
+      arr[o + 6] = -cy;
+      arr[o + 9] = cy;
+      arr[o + 10] = cz;
+      arr[o + 12] = x;
+      arr[o + 13] = y;
+      arr[o + 14] = z;
+      arr[o + 15] = 1;
     }
+    this.chain.instanceMatrix.needsUpdate = true;
   }
 
   dispose() {
-    for (const o of this.children) {
-      o.geometry.dispose();
-      o.material.dispose();
-    }
+    for (const g of this.geometries) g.dispose();
+    for (const m of this.materials) m.dispose();
     for (const t of this.textures) t.dispose();
+    this.chain.dispose();
+    this.cassette.mesh.dispose();
   }
 }
