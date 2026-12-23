@@ -11,7 +11,6 @@ import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
 import { FarTerrain, landMaterial, farWoods } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
-import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
@@ -32,6 +31,7 @@ import { streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disp
 import { perf } from '../perf/perf.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
+import { stonesAlong } from './footing.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
 // layers of the scene: what the lakes mirror depends on the quality
@@ -742,8 +742,6 @@ function shoulder(field, x0, z0, S) {
     const tx = route.tx[i], tz = route.tz[i], X = route.x[i], Y = route.y[i], Z = route.z[i];
     for (const e of [-1, 1]) {
       const pt = SIDE.map(([d, y]) => [X - tz * d * e, y == null ? 0 : Y + y, Z + tx * d * e]);
-      // (it ends in the ground, before a roundabout)
-      if (atRing(route, i)) for (let c = 0; c < 3; c++) pt[c][1] = Math.min(pt[c][1], field.height(pt[c][0], pt[c][2]) - 0.02);
       // (the terrain there: never more than a gentle bank above or below)
       const far = field.height(pt[4][0], pt[4][2]) - 0.22, mid = field.height(pt[3][0], pt[3][2]);
       pt[4][1] = Math.min(far, Y - 0.35);
@@ -763,30 +761,8 @@ function shoulder(field, x0, z0, S) {
     }
     return P.length / 6 - 2 * Q;
   };
-  // (a half-turn on the spot: along its last metres and round the end of the
-  // road, from one side to the other)
-  const round = (i) => {
-    const { ahead: end, y } = turningPlace(route, i), tx = route.tx[i], tz = route.tz[i], N = 12;
-    let was = -1;
-    for (let q = -1; q <= N + 1; q++) {
-      const ahead = q < 0 || q > N ? 0 : end, x = route.x[i] + tx * ahead, z = route.z[i] + tz * ahead, a = (Math.max(0, Math.min(N, q)) / N - 0.5) * Math.PI, dx = tx * Math.cos(a) - tz * Math.sin(a), dz = tz * Math.cos(a) + tx * Math.sin(a), first = P.length / 6;
-      const pt = SIDE.map(([d, up]) => [x + dx * d, up == null ? 0 : y(ahead + d * Math.cos(a)) + up, z + dz * d]), Y = y(ahead + 3 * Math.cos(a));
-      pt[4][1] = Math.min(field.height(pt[4][0], pt[4][2]) - 0.22, Y - 0.35);
-      pt[3][1] = Math.min((pt[2][1] + pt[4][1]) / 2 + 0.04, field.height(pt[3][0], pt[3][2]) + 0.12);
-      for (let c = 0; c < Q; c++) {
-        const e = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], sl = (b[1] - e[1]) / (Math.hypot(b[0] - e[0], b[2] - e[2]) || 1), l = Math.hypot(sl, 1);
-        P.push(pt[c][0], pt[c][1], pt[c][2], (-dx * sl) / l, 1 / l, (-dz * sl) / l);
-      }
-      if (was >= 0) for (let c = 0; c + 1 < Q; c++) I.push(was + c, first + c, was + c + 1, was + c + 1, first + c, first + c + 1);
-      was = first;
-    }
-  };
   for (let i = 0; i + 1 < route.n; i++) {
     if (!inside(i)) continue;
-    if (turnsBack(route, i)) {
-      round(i);
-      continue;
-    }
     const a = last === i ? base : section(i), b = section(i + 1);
     last = i + 1;
     base = b;
@@ -1573,6 +1549,11 @@ export class TerrainTiles {
         }
       }
     }
+    // (a few at the foot of the houses: footing.js)
+    for (const b of (geo && geo.buildingsIn(t.i, t.j)) || []) if (b.feet && f.routeDistance(b.cx, b.cz) < 40) for (const [x, z, s] of stonesAlong(b, rnd)) if (x > t.x0 && z > t.z0 && x < t.x0 + S && z < t.z0 + S) {
+      const y = f.height(x, z, info) + (t.lift ? t.lift(x, z) : 0);
+      if (info.d > near + 0.3) list.push({ x, y, z, s, seed: (rnd() * 1e9) | 0 });
+    }
     const lots = [];
     if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift }));
     // (those that have fallen from the rock beside the road: sharp)
@@ -1614,7 +1595,8 @@ export class TerrainTiles {
       for (let q = 0; q < list.length; q++) {
         if (q % 8 === 0) yield;
         const b = list[q];
-        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2]);
+        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2, b]);
+        if (b.steps) t.houses.push([b.steps, 0.8]);
       }
     } catch (e) {
       console.warn('buildings', e);
@@ -1625,6 +1607,8 @@ export class TerrainTiles {
   *_street(t) {
     // (without a photo: not planned yet)
     if (!t.yards && !t.photo && t.dRoad < 45 && this.bmats) t.yards = yield* streetPlan(this.field, t, this.size);
+    // (no garden here: what lies along the houses all the same)
+    if (!t.yards && t.dRoad < 45 && t.houses && t.houses.length) t.yards = { fronts: [], sides: [] };
     if (!t.yards) return;
     const { solid, cut, marks } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
@@ -1783,7 +1767,7 @@ export class TerrainTiles {
     if (!c || !c.d || (to.fed || (to.fed = new Set())).has(key)) return;
     to.fed.add(key);
     let n = 0;
-    for (const [pts, high] of from.houses || []) {
+    for (const [pts, high, b0] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
         a = Math.min(a, pts[q]);
@@ -1793,8 +1777,8 @@ export class TerrainTiles {
       }
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
-      c.house(pts, high, !this.casts);
-      footShade(c, pts);
+      c.house(pts, high, !this.casts, b0);
+      footShade(c, pts, high);
       n++;
       yield;
     }

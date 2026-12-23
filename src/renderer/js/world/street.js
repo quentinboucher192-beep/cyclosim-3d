@@ -12,6 +12,8 @@ import { TileNoise } from './noise.js';
 import { walkLevels } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
 import { ROAD_HALF } from './terrain.js';
+import { footAt, uneven, PLANTS } from './footing.js';
+import { streetAt } from './shops.js';
 
 // ------------------------------------------------------------- the picture ---
 // Bands, one above the other; each repeats along x (4 m). [first row, rows]
@@ -800,14 +802,14 @@ export function* streetBuild(plan, field, t, S) {
   };
 
   // ---- weeds at the foot of something (side: -1 on the road's side)
-  const weeds = (P, o, k, side = -1, seed = 0) => {
+  const weeds = (P, o, k, side = -1, seed = 0, tall1 = 1) => {
     const T = tall('weeds');
     if (plain) return;
     C.small = true;
     for (let q = 0; q + 1 < P.length; q++) {
       const a = P[q], b = P[q + 1], r = hash(Math.round(a.x * 2), Math.round(a.z * 2), seed);
       if (!a.in || r > k) continue;
-      const size = 0.55 + 0.55 * hash(Math.round(a.x * 2), Math.round(a.z * 2), seed + 1), c = times([1, 1, 1], 0.85 + 0.35 * r / k), u = r * 3.7 + a.s, id = [];
+      const size = (0.55 + 0.55 * hash(Math.round(a.x * 2), Math.round(a.z * 2), seed + 1)) * tall1, c = times([1, 1, 1], 0.85 + 0.35 * r / k), u = r * 3.7 + a.s, id = [];
       for (const [p, s] of side < 0 ? [[a, 0], [b, 1]] : [[b, 0], [a, 1]]) for (const up of [0, 1]) {
         const oo = o + side * (0.02 + up * 0.09 * size);
         id.push(C.put(X(p.x + p.nx * oo), p.y - 0.03 + up * T * size, Z(p.z + p.nz * oo), p.nx * side * 0.35, 0.95, p.nz * side * 0.35, p.dx * -side, 0, p.dz * -side, 1, (u + s * (b.s - a.s) / size) / BAND, at('weeds', up * T), c, 0.72 + 0.36 * up));
@@ -823,8 +825,8 @@ export function* streetBuild(plan, field, t, S) {
     P = thin(P, plain ? 9 : 6, plain ? 0.15 : 0.03);
     const T = tall(band), a = off, b = off + w, c0 = a - 0.04, c1 = b + 0.04, th = band === 'stone' ? 0.07 : 0.05;
     sweep(A, P, [
-      [[a, -0.3, 0, -1, 0, 0.7], [a, 0.24 * h, 0.24 * T, -1, 0, 1], [a, h, T, -1, 0, 0.92]],
-      [[b, h, T, 1, 0, 0.92], [b, -0.3, 0, 1, 0, 0.72]],
+      [[a, -0.3, 0, -1, 0, 0.36], [a, 0.24 * h, 0.24 * T, -1, 0, 1], [a, h, T, -1, 0, 0.92]],
+      [[b, h, T, 1, 0, 0.92], [b, -0.3, 0, 1, 0, 0.5]],
     ], band, tint, null, u0);
     sweep(A, P, [
       [[c0, h + th, 0.05, -0.12, 1, 1], [c1, h + th, 0.05 + c1 - c0, 0.12, 1, 1]],
@@ -1356,9 +1358,60 @@ export function* streetBuild(plan, field, t, S) {
         const p = foot(chance(h, 230 + i) < 0.5 ? 0.62 : L - 0.62);
         if (p.in && nearRoute(field, p.x, p.z, 14, info2).d > ROAD_HALF + 0.9 && !(field.roads && field.roads.edgeAt(p.x, p.z, info2.d - ROAD_HALF) < 0.8)) things.climber(p, Math.min(h.wall > 0 ? h.wall - 0.6 : 4, 2.3 + 2.6 * chance(h, 260 + i)), 0.5 + 0.3 * c, c < 0.12 ? 'privet' : 'laurel', c < 0.2 ? GREENS[0] : one(GREENS, c * 3.3), c < 0.15 ? one(FLOWERS, c * 6.6) : null);
       }
-      const row = [];
-      for (let q = 0.3; q < L; q += 0.9) row.push(foot(q));
-      weeds(row, -0.01, 0.2, -1, i);
+    }
+    yield;
+  }
+  // before a shop: rows of worn slabs, less and less of them, where no pavement
+  // comes up to it (n: into the house)
+  const slabs = (ax, az, dx, dz, nx, nz, L, id) => {
+    const D = 0.44, N = Math.max(1, Math.round(L)), w = L / N, rows = 2 + Math.floor(3 * hash(id, 3));
+    const high = (q, o) => ground(ax + dx * q - nx * o, az + dz * q - nz * o) + 0.025;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < N; c++) {
+      const k = hash(id + c, r * 7 + 1), q = c * w, o = 0.02 + r * D, x = ax + dx * (q + w / 2) - nx * (o + D / 2), z = az + dz * (q + w / 2) - nz * (o + D / 2);
+      if (!mine(x, z) || k < [0.02, 0.1, 0.3, 0.55][r] || nearRoute(field, x, z, 14, info2).d < ROAD_HALF + 0.35) continue;
+      const y = high(q + w / 2, o + D / 2);
+      if (streetAt(field, x, z, info) > y + 0.03 || (field.roads && field.roads.edgeAt(x, z, info2.d - ROAD_HALF) < 0.3)) continue;
+      // (its far side first: u runs along the wall, v towards it)
+      const y0 = high(q, o + D), y1 = high(q + w, o + D), y2 = high(q, o), tilt = 0.012 * (hash(id + c, r + 40) - 0.5), t = 0.72 + 0.3 * hash(id + c, r + 20);
+      A.face([X(ax + dx * q - nx * (o + D)), y0 + tilt, Z(az + dz * q - nz * (o + D))], [dx * w, y1 - y0, dz * w], [nx * D, y2 - y0 - tilt, nz * D], 'slab', (c * 3 + r) % 4, 0.005, 0.43, [t, t * 0.965, t * 0.9], 0.7 + 0.1 * r, 0.7 + 0.1 * r, 1 / w);
+    }
+  };
+  // along the walls of the houses: weeds and tall grass, in groups, not before
+  // the doors (what lies there: see footing.js)
+  for (const h of walls) {
+    if (!h.feet || field.height(h.cx, h.cz, info) === undefined || info.d > 60) continue;
+    const P = h.pts, n = P.length;
+    let turn = 0;
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) turn += P[j] * P[i + 1] - P[i] * P[j + 1];
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+      const a = turn > 0 ? i : j, b = turn > 0 ? j : i, L = Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1]);
+      if (L < 0.8) continue;
+      // (out of the house: -nx, -nz)
+      const dx = (P[b] - P[a]) / L, dz = (P[b + 1] - P[a + 1]) / L, nx = dz, nz = -dx, [share, tall1] = PLANTS[footAt(h, -nx, -nz)], id = Math.round(P[a] * 3 + P[a + 1] * 7);
+      if (h.shopSides && h.shopSides.some((s) => s[0] * nx + s[1] * nz < -0.9)) {
+        slabs(P[a], P[a + 1], dx, dz, nx, nz, L, id);
+        continue;
+      }
+      let row = [];
+      const done = () => {
+        if (row.length > 1) weeds(row, 0.02, 1, -1, i, tall1);
+        if (row.length > 1 && tall1 > 0.7) weeds(row, -0.14, 0.42, -1, i + 40, tall1 * 0.72);
+        row = [];
+      };
+      for (let q = 0, step = 0.6; q <= L; q += step) {
+        const x = P[a] + dx * q, z = P[a + 1] + dz * q;
+        if (0.5 + 0.5 * uneven(q * 1.3, id + 5) > share + 0.02 || !mine(x, z) || (h.gaps || []).some((g) => Math.hypot(g[0] - x, g[1] - z) < g[2] + 0.35)) {
+          done();
+          continue;
+        }
+        const y = Math.max(ground(x - nx * 0.1, z - nz * 0.1), info.d < 13 ? streetAt(field, x - nx * 0.3, z - nz * 0.3, info2) : -1e9);
+        if (info.d < ROAD_HALF + 0.5) {
+          done();
+          continue;
+        }
+        row.push({ x, z, y, dx, dz, nx, nz, s: q, in: true });
+      }
+      done();
     }
     yield;
   }
