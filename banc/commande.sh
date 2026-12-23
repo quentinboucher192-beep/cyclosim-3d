@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-street'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m6'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-street' 'street-Z1m' '/tmp/claude-0/s/259764356174/scratchpad/night/w-street/z1.json' '1280' '720')
+ENVS=('H=618' 'W=1100')
+CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m6' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/ride.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/rideb-pl.json')
