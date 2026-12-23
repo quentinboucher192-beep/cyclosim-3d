@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t5'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t5' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '3' '7' '0.2' 'high' 'wpage-montee-high-t5' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '1.4' '2.6' '0.2' 'low' 'trees-latel2')
