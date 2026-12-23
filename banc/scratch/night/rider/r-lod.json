@@ -1,0 +1,5 @@
+[{"id":"lod","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.3,"span":1.2},
+"shots":{"x":{"cam":"chase"},
+"chase0":{"cam":"chase","detail":0},"chase1":{"cam":"chase","detail":1},"chase2":{"cam":"chase","detail":2},"chase3":{"cam":"chase","detail":3},
+"side0":{"cam":"side","detail":0},"side1":{"cam":"side","detail":1},"side2":{"cam":"side","detail":2},"side3":{"cam":"side","detail":3},
+"near0":{"cam":[2.6,1.9,1.5,0,0,0.85],"detail":0},"near1":{"cam":[2.6,1.9,1.5,0,0,0.85],"detail":1},"near2":{"cam":[2.6,1.9,1.5,0,0,0.85],"detail":2}}}]
