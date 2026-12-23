@@ -1,22 +1,27 @@
 // 3D world: renderer, scene, cameras and the rider following a RidePath.
 import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
+import { atOnce, spread, painting, paintWith } from './slices.js';
+import { still } from './still.js';
 import { TerrainField, TerrainTiles, ROAD_HALF, LAYER_GRASS, LAYER_TALL } from './terrain.js';
 import { setPhotoLevel } from './photomats.js';
-import { buildProps } from './props.js';
-import { buildRoad, ROAD_SURFACE, sharedRoadTexture, ROAD_VERGE, ROAD_TEX_LEN } from './road.js';
+import { propsJob } from './props.js';
+import { roadJob, ROAD_SURFACE, sharedRoadTexture, ROAD_VERGE, ROAD_TEX_LEN } from './road.js';
 import { RiderModel } from './rider.js';
 import { Sky, HORIZON } from './sky.js';
 import { updateWeather } from './weather.js';
 import { Birds } from './birds.js';
 import { Water } from './water.js';
 import { Torrents } from './torrents.js';
-import { makeEnvironment } from './envmap.js';
+import { askEnvironment } from './envmap.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, installAir, installSkyLight, makeSkyLight } from './light.js';
+import { LAND } from './landlight.js';
+import { LandShade, shadeMap } from './landshade.js';
+import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
 import { BLADES, forgetGround } from './ground.js';
-import { findRoundabouts, snapRouteToRoundabouts } from './sideroads.js';
+import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.js';
 import { follow } from '../ride/motion.js';
 import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
@@ -60,16 +65,38 @@ let leaving = Promise.resolve();
 export const worldsGone = () => leaving;
 
 export class World {
+  // Everything at once. (slowly: see make below)
   constructor(container, path, opts = {}) {
+    const job = this._build(container, path, opts);
+    if (opts.slowly) this._job = job;
+    else atOnce(job);
+  }
+
+  // The same a few milliseconds at a time: the page is never held up, whatever
+  // the length of the route. report(0 to 1); stopped(): the rider went back
+  // (what is made so far is to be released). The pictures that the page paints
+  // come with the landscape, see prepare().
+  static async make(container, path, opts, report = () => {}, stopped = () => false) {
+    const world = new World(container, path, { ...opts, slowly: true }), job = world._job, list = [];
+    world._job = null;
+    await spread({ next: () => (stopped() ? { done: true } : painting.on(list, () => job.next())) }, report);
+    if (!stopped()) paintWith(world.terrain.slices, list);
+    return world;
+  }
+
+  // (a job, see slices.js: a number says how far it is)
+  *_build(container, path, opts) {
     this.container = container;
     this.path = path;
     this.route = path.route;
     const q = (this.q = QUALITY[opts.quality] || QUALITY.medium);
     this.quality = QUALITY[opts.quality] ? opts.quality : 'medium';
     setPhotoLevel(this.quality);
+    LAND.on = !q.shadows; // (still shadows in place of those that are drawn all the time)
 
     // (depth: reversed, in floats, or logarithmic on older graphics cards)
     this.renderer = new THREE.WebGLRenderer({ antialias: false, reversedDepthBuffer: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    yield;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
@@ -78,6 +105,7 @@ export class World {
     installSkyLight();
     installLightShare();
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
+    yield;
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = this.renderer.domElement;
@@ -106,8 +134,12 @@ export class World {
       // around the rider; the photo already has the shadows further away)
       const R = q.shadowSize >= 4096 ? 40 : 28;
       sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 400;
-      sun.shadow.bias = -0.0005;
+      sun.shadow.bias = -0.0001; // (4 cm)
       sun.shadow.normalBias = 0.04;
+      // (made here: a third of the memory that three.js takes for it)
+      sc._reversedDepth = this.renderer.capabilities.reversedDepthBuffer;
+      sc.updateProjectionMatrix();
+      sun.shadow.map = shadeMap(this.renderer, q.shadowSize, q.shadowSize);
     }
     // (what a shadow map draws: what the camera sees, and what is only there to
     // cast a shadow on it)
@@ -120,8 +152,9 @@ export class World {
     casts(sun, LAYER_SHADE);
     light(sun); // (the same lights everywhere: the same shaders)
     scene.add(sun, sun.target);
-    // the far cascade: the same sun, a wide shadow box, drawn again only when
-    // the rider has moved on (or new houses and trees were built)
+    // the far cascade: the same sun, a wide shadow box, drawn a little in each
+    // picture when the eye has moved on or new houses and trees were built (see
+    // landshade.js)
     if (q.shadows) {
       installShadowCascades();
       const far = (this.sunFar = new THREE.DirectionalLight(SUN_COLOR, SUN_E));
@@ -131,32 +164,50 @@ export class World {
       const R2 = q.shadowSize >= 4096 ? 300 : 220;
       const fc = far.shadow.camera;
       fc.left = -R2; fc.right = R2; fc.top = R2; fc.bottom = -R2; fc.near = 1; fc.far = 1200;
-      far.shadow.bias = -0.0008;
-      far.shadow.normalBias = 0.25;
+      // (the shadows start at the feet of what gives them)
+      far.shadow.bias = -0.00005;
+      far.shadow.normalBias = 0.3;
       far.shadow.radius = 1.5;
       far.shadow.autoUpdate = false;
-      this._farAt = null;
-      this._farT = 0;
-      sun.shadow.radius = 2;
+      far.position.copy(sunDir).multiplyScalar(600);
+      sun.shadow.radius = 1.6;
       casts(far, LAYER_SHADE_FAR);
       light(far);
       scene.add(far, far.target);
     }
 
+    yield 0.1;
     this.sky = new Sky(scene, this.renderer.capabilities.reversedDepthBuffer);
+    yield;
     // roundabouts (IGN roads): the route goes round the ring
     if (opts.geo && opts.geo.roads && opts.geo.roads.length) {
       try {
-        opts.geo.rounds = findRoundabouts(opts.geo.roads);
+        opts.geo.rounds = yield* findRoundabouts(opts.geo.roads);
         this.roundabouts = snapRouteToRoundabouts(this.route, opts.geo.rounds, ROAD_HALF + ROAD_VERGE);
       } catch (e) {
         console.warn('roundabouts', e);
       }
     }
-    this.field = new TerrainField(this.route, 1234, opts.geo || null);
-    const water = this.field.geo && this.field.geo.water;
+    yield;
+    this.field = new TerrainField(this.route, 1234, opts.geo || null, true);
+    yield* this.field.job;
+    const geo = this.field.geo, water = geo && geo.water;
     this.torrents = water && water.length ? new Torrents(this.field) : null; // (their beds are dug in the ground)
-    this.terrain = new TerrainTiles(scene, this.field, {
+    yield 0.3;
+    let side = null; // (the other roads)
+    if (geo && geo.roads && geo.roads.length) {
+      try {
+        side = new SideRoads(geo.roads, this.field, ROAD_HALF, geo.rounds || [], true);
+        yield* side.job;
+      } catch (e) {
+        console.warn('side roads', e);
+        side = null;
+      }
+    }
+    yield 0.5;
+    const terrain = new TerrainTiles(scene, this.field, {
+      slowly: true,
+      sideRoads: side,
       torrents: this.torrents,
       stones: q.trees,
       bumps: q.bumps,
@@ -172,38 +223,56 @@ export class World {
       roadVerge: ROAD_VERGE,
       roadTexLen: ROAD_TEX_LEN,
     });
-    this.meadow = this.pipe ? new Meadow(scene, { quality: this.quality, shadows: q.shadows, height: (x, z) => this.field.height(x, z) }) : null;
+    yield* terrain.job;
+    this.terrain = terrain;
+    yield 0.6;
+    const meadow = this.pipe ? new Meadow(scene, { quality: this.quality, shadows: q.shadows, height: (x, z) => this.field.height(x, z), slowly: true }) : null;
+    if (meadow) yield* meadow.job;
+    this.meadow = meadow;
     BLADES.value = this.meadow ? 1 : 0;
     if (this.meadow) this.meadow.group.traverse((o) => o.layers.set(LAYER_GRASS));
     if (this.field.geo) {
       // real relief: the air itself (see fog_fragment in sky.js)
       scene.fog = new THREE.FogExp2(HORIZON.clone(), 6.8e-5);
     }
+    yield;
     this.birds = new Birds(scene, (x, z) => this.field.height(x, z));
+    yield;
     this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices });
+    yield 0.65;
     let junc = null;
     try {
       if (this.terrain.sideRoads) junc = this.terrain.sideRoads.junctionsAlong(this.route);
     } catch (e) {
       console.warn('junctions', e);
     }
-    this.road = buildRoad(scene, this.route, this.field.geo, junc);
-    this.props = buildProps(scene, path, (x, z) => this.field.height(x, z));
-    this.rider = new RiderModel(opts.colors || {}, { coat: this.quality !== 'low', shadows: q.shadows || !!(this.pipe && this.pipe.temporal) });
-    scene.add(this.rider);
+    this.road = yield* roadJob(scene, this.route, this.field.geo, junc);
+    yield 0.85;
+    this.props = yield* propsJob(scene, path, (x, z) => this.field.height(x, z));
+    yield 0.9;
+    for (const part of [this.terrain, this.road, this.props]) still(part.group);
+    const rider = new RiderModel(opts.colors || {}, { coat: this.quality !== 'low', shadows: q.shadows || !!(this.pipe && this.pipe.temporal), slowly: true });
+    yield* rider.job;
+    scene.add((this.rider = rider));
+    yield 0.95;
     try {
-      this.envRT = makeEnvironment(this.renderer, sunDir);
-      this.rider.setEnvironment(this.envRT.texture);
+      // (its programs with the others, see finish and warmup.js)
+      this.env = askEnvironment(this.renderer, sunDir, !!opts.slowly);
+      if (opts.slowly) this.rider.setEnvironment(this.env.texture);
+      else this.reflections();
     } catch (e) {
       console.warn('environment map unavailable', e);
     }
 
+    yield;
     this.two = this.pipe && this.pipe.temporal ? new TwoSpeeds(this) : null;
     if (this.two) this.two.enter();
 
     this.cameraMode = opts.cameraMode || 'chase';
     this.autoTimer = 0;
     this.autoIndex = 0;
+    this.landShade = LAND.on || this.sunFar ? new LandShade(this, this.sunFar) : null;
+    this.openSky = new OpenSky(this.terrain);
     this.time = 0;
     this.s = 0;
     this.speed = 0;
@@ -233,9 +302,21 @@ export class World {
       this.lost = true;
       if (!this._gone && this.onLost) this.onLost();
     });
-    this._ro = new ResizeObserver(() => this.resize());
+    // (it also speaks when it begins, and nothing has changed)
+    const now = () => [container.clientWidth, container.clientHeight, window.devicePixelRatio].join();
+    let size = now();
+    this._ro = new ResizeObserver(() => size !== (size = now()) && this.resize());
     this._ro.observe(container);
     this.resize();
+  }
+
+  // What shines mirrors the sky: drawn once its programs are ready.
+  reflections() {
+    const o = this.env;
+    this.env = null;
+    if (!o) return;
+    this.envRT = o.draw();
+    this.rider.setEnvironment(this.envRT.texture);
   }
 
   // Before the start: all that would freeze a picture on the road (see
@@ -314,11 +395,13 @@ export class World {
     r.rotation.z = this._lean;
     r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power });
 
-    // sun + shadow camera follow the rider
-    this.sun.position.set(p.x + this.sunDir.x * 200, ry + this.sunDir.y * 200, p.z + this.sunDir.z * 200);
-    this.sun.target.position.set(p.x, ry, p.z);
-
     this._updateCamera(span, p, ry, fx, fz);
+    // sun + shadow camera follow the rider, and look where the eye looks
+    {
+      const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
+      this.sun.position.set(x + this.sunDir.x * 200, ry + this.sunDir.y * 200, z + this.sunDir.z * 200);
+      this.sun.target.position.set(x, ry, z);
+    }
     this._snap = false;
 
     if (sync) this.terrain.ensure(p.x, p.z);
@@ -335,18 +418,6 @@ export class World {
     if (this.sunFar) {
       const far = this.sunFar;
       far.intensity = this.sun.intensity;
-      this._farT += dt;
-      if (!this._farAt || Math.hypot(p.x - this._farAt.x, p.z - this._farAt.z) > 40 || (this._farT > 4 && this._farV !== this.terrain.version)) {
-        this._farAt = { x: p.x, z: p.z };
-        this._farT = 0;
-        this._farV = this.terrain.version;
-        far.position.set(p.x + this.sunDir.x * 600, ry + this.sunDir.y * 600, p.z + this.sunDir.z * 600);
-        far.target.position.set(p.x, ry, p.z);
-        steady(far, this.sunDir);
-        far.target.updateMatrixWorld();
-        far.updateMatrixWorld();
-        far.shadow.needsUpdate = true;
-      }
     }
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
@@ -453,6 +524,7 @@ export class World {
     if (this.two && this.two.on) this.two.render(this._dt);
     else {
       this.terrain.lod(this.camera);
+      this._light(this.camera, true);
       this._shades();
       this._around(this.camera);
       if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt);
@@ -470,16 +542,20 @@ export class World {
     if (this.q.mirror) this.water.reflect(this.renderer, camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], this.canvas.width * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
   }
 
-  // The trees that give a shadow on the maps about to be drawn.
+  // The light that is left in each place, before the landscape is drawn from
+  // there: a little of the work at each picture, or all of it.
+  _light(camera, all) {
+    if (this.landShade) this.landShade.step(camera, all);
+    this.openSky.step(camera.position.x, camera.position.z, all);
+    this.openSky.rider(this.rider.position.x, this.rider.position.z, all);
+  }
+
+  // The trees that give a shadow on the map about to be drawn.
   _shades() {
-    const { terrain, sun, sunFar } = this;
+    const { terrain, sun } = this;
     if (!terrain.crowd || !this.q.shadows) return;
-    const near = sun.target.position, R = sun.shadow.camera.right;
-    if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, R, 10);
-    if (sunFar.shadow.needsUpdate) {
-      const at = sunFar.target.position;
-      terrain.crowd.shade(1, at.x, at.y, at.z, sunFar.shadow.camera.right);
-    }
+    const near = sun.target.position;
+    if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, sun.shadow.camera.right, 10);
   }
 
   // Each picture whole, on its own (a film), or the landscape and the rider each
@@ -560,11 +636,14 @@ export class World {
   // One part after the other. (The materials of `kept` go with the parts they
   // belong to.)
   *_ending() {
-    this._ro.disconnect();
+    if (this._ro) this._ro.disconnect();
     if (this.pace && this.pace.found) keepPace(this.quality, this.canvas.width, this.canvas.height, this.pace);
+    if (this.landShade) this.landShade.dispose();
+    this.openSky.dispose();
     if (this.kept) this.kept.traverse((o) => o.isInstancedMesh && o.dispose());
+    if (this.env) this.env.dispose();
     yield;
-    yield* this.terrain.ending();
+    if (this.terrain) yield* this.terrain.ending();
     for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe]) {
       if (part) part.dispose();
       yield;

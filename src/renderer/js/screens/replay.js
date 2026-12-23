@@ -145,11 +145,11 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   await worldsGone();
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
-  const world = createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave);
+  const world = await createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave, load.part(0.15, 0.18), () => load.stopped);
   if (!world) return load.close();
   // The graphics card lost everything (its driver restarted, for instance): the
   // replay opens once more, a video being made is given up.
@@ -159,7 +159,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (stopExport) stopExport();
     else if (reopen) reopen();
   };
-  await world.prepare(load.part(0.18, 1), () => load.stopped);
+  if (!load.stopped) await world.prepare(load.part(0.18, 1), () => load.stopped);
   if (load.stopped) {
     world.release();
     return leave();
@@ -259,11 +259,14 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
 
   // timeline: power area + altitude line, in/out range, cursor
   const tl = $('#rTimeline');
+  let tlKey = ''; // (what it shows: drawn again only when that changes)
   const drawTimeline = () => {
     const { w, h } = fitCanvas(tl);
+    const Sm = replay.S, n = replay.n, D = Math.max(1, replay.duration), key = [w, h, Math.round((t / D) * w * 2), inT, outT].join();
+    if (key === tlKey) return;
+    tlKey = key;
     const ctx = tl.getContext('2d');
     ctx.clearRect(0, 0, w, h);
-    const Sm = replay.S, n = replay.n, D = Math.max(1, replay.duration);
     let pmax = 1, amin = Infinity, amax = -Infinity;
     for (let i = 0; i < n; i++) {
       pmax = Math.max(pmax, Sm.power[i]);
