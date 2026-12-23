@@ -288,7 +288,7 @@ export class RockCuts {
         // (here and there it stands back: that is where the stones gather)
         const niche = smoothstep(0.12, 0.42, this._n(j, e, 58, 9)) * smoothstep(2, 5, near);
         S.F[j] = 5.8 + 0.6 * this._n(j, e, 47, 7) + 0.3 * this._n(j, e, 14, 8) + 1.1 * sign + 1.9 * niche;
-        S.P[j] = S.W[j] * clamp(0.22 + 0.5 * this._n(j, e, 19, 10) + 0.95 * niche, 0, 1.5);
+        S.P[j] = S.W[j] * clamp(0.22 + 0.5 * this._n(j, e, 19, 10) + 0.95 * niche, 0, 1.5) * smoothstep(0.8, 3.6, S.rise[j]);
         S.G[j] = S.F[j] + 1.25 + 0.2 * Math.min(S.C[j], S.rise[j]);
       }
     }
