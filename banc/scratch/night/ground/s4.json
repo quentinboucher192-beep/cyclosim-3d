@@ -1,9 +1,0 @@
-[{"id":"cr","at":{"demo":2,"km":3.8,"span":99},"shots":{"x":{"cam":"chase"},
-"wheat":{"at":3800,"cam":[0,3.5,1.7,12,20,0.6],"rider":false},
-"vine":{"at":6900,"cam":[0,3.5,1.7,12,20,0.6],"rider":false},
-"maize":{"at":4300,"cam":[0,-3.5,1.7,12,-20,0.6],"rider":false},
-"sunflower":{"at":10420,"cam":[0,3.5,1.7,12,20,0.6],"rider":false},
-"ploughed":{"at":8260,"cam":[0,3.5,1.7,12,20,0.2],"rider":false},
-"hay":{"at":9340,"cam":[0,3.5,1.7,12,20,0.2],"rider":false},
-"stubble":{"at":10060,"cam":[0,3.5,1.7,12,20,0.2],"rider":false},
-"drone":{"at":3700,"cam":[-20,6,25,40,30,0],"rider":false}}}]
