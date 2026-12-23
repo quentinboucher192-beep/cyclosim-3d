@@ -649,10 +649,12 @@ void main() {
     // dissolve behind them and along the banks
     float amount = 0.5 * white + 0.36 * run * rough * (1.0 - 0.6 * white) + 0.14 * run * (1.0 - smoothstep(0.05, 0.3, h)) + 0.9 * wake;
     if (amount > 0.02 && dist < 500.0) {
-      const vec2 LA = vec2(2.4, 4.6), LW = vec2(0.9, 1.3);
+      const vec2 LA = vec2(2.6, 2.7), LW = vec2(0.9, 0.8);
       vec4 A = textureGrad(uLace, vRun / LA - vec2(0.0, fract(1.25 * uTime / LA.y)), rx / LA, ry / LA);
       vec4 E = textureGrad(uWaves, vRun / LW - vec2(0.0, fract(1.6 * uTime / LW.y)), rx / LW, ry / LW);
-      float crest = 0.5 * ripple + 0.45 * cur.w + 0.35 * E.w, c = clamp(amount + 0.32 * crest * smoothstep(0.02, 0.4, amount), 0.0, 1.0);
+      // (in patches: the waves that stand on the bed break, green water
+      // slides between them)
+      float crest = 0.6 * ripple + 0.55 * cur.w + 0.25 * E.w, c = clamp(amount + (0.3 + 0.2 * white) * crest * smoothstep(0.02, 0.4, amount), 0.0, 1.0);
       foam = smoothstep(1.02 - c, 1.5 - c, A.r * 0.72 + 0.2 * A.a + 0.1 * E.w + 0.1) * min(1.0, 0.35 + 1.2 * c);
       foam = max(foam, smoothstep(0.72, 1.1, c) * (0.45 + 0.45 * A.a));
       froth = vec3(0.80, 0.85, 0.86) * lit * (0.62 + 0.3 * A.r + 0.09 * E.w);

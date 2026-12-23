@@ -370,11 +370,12 @@ function* shapeOf(field, w) {
     if (!down) v.reverse();
     let Y = evenOut(v, 8);
     // (the relief has bumps and hollows of its own: not a trench through the
-    // ones, nor a dam across the others)
-    const lo = evenOut(raw, 5), hi = evenOut(under(edge, 3), 4);
-    for (let i = 0; i < N; i++) Y[i] = Math.min(hi[i] + 0.4, Math.max(lo[i] - 2.4, Y[i]));
+    // ones, nor a dam across the others. It shows a wide river well: that one
+    // stays close to it, under its banks)
+    const lo = evenOut(raw, 5), hi = evenOut(under(edge, 3), 4), big = Math.max(0, Math.min(1, (width - 20) / 30)), up = 0.4 - 0.9 * big, dip = 2.4 - 1.6 * big;
+    for (let i = 0; i < N; i++) Y[i] = Math.min(hi[i] + up, Math.max(lo[i] - dip, Y[i]));
     Y = evenOut(Y, 4);
-    for (let i = 0; i < N; i++) Y[i] = Math.min(Y[i], hi[i] + 0.5);
+    for (let i = 0; i < N; i++) Y[i] = Math.min(Y[i], hi[i] + up + 0.1);
     if (y0 != null) for (let i = 0; i < N; i++) {
       const y = down ? Math.min(Y[i], y0) : Math.max(Y[i], y0), t = Math.min(1, (i * STEP) / 60);
       Y[i] = y0 + (y - y0) * t * t * (3 - 2 * t);

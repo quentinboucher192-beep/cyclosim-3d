@@ -35,11 +35,11 @@ export function* sowStones(field, shores, w) {
     const a = T[t], b = T[t + 1], c = T[t + 2], ax = p[a * 2], az = p[a * 2 + 1], ux = p[b * 2] - ax, uz = p[b * 2 + 1] - az, vx = p[c * 2] - ax, vz = p[c * 2 + 1] - az;
     if (field.routeDistance(ax + (ux + vx) / 3, az + (uz + vz) / 3) > BESIDE) continue;
     const fast = smooth(0.005, 0.03, (slope[a] + slope[b] + slope[c]) / 3), area = Math.abs(ux * vz - uz * vx) / 2;
-    for (let n = area * (0.006 + 0.034 * fast) + rnd(); n >= 1; n--) {
+    for (let n = area * (0.005 + 0.055 * fast) + rnd(); n >= 1; n--) {
       let e = rnd(), f = rnd();
       if (e + f > 1) (e = 1 - e), (f = 1 - f);
       const big = rnd();
-      put(ax + ux * e + vx * f, az + uz * e + vz * f, 0.55 + 0.6 * rnd() + 1.2 * big ** 4, 0.05 + 0.3 * rnd(), [a, b, c][Math.floor(rnd() * 3)]);
+      put(ax + ux * e + vx * f, az + uz * e + vz * f, 0.42 + 0.55 * rnd() + 1.3 * big ** 5, 0.08 + 0.3 * rnd(), [a, b, c][Math.floor(rnd() * 3)]);
     }
   }
   // along the banks
@@ -67,16 +67,17 @@ export class RiverStones {
   }
 
   *_build(waters, x, z) {
-    const list = [], wet = new Map(), least = this.few ? 0.55 : 0.34;
+    const list = [], wet = new Map(), least = this.few ? 0.42 : 0.32;
     for (const w of waters) for (const b of w.stones || []) {
       if (b.s < least || (b.x - x) ** 2 + (b.z - z) ** 2 > NEAR * NEAR) continue;
       list.push(b);
       wet.set(b.x, b.water);
     }
     yield;
-    // (the first ones are kept when it is seen from far away)
-    list.sort((a, b) => b.s - a.s);
-    const g = list.length ? yield* boulderJob(list.slice(0, this.few ? 160 : 320), { shadows: this.shadows, wet: (q) => wet.get(q), one: true, most: this.few ? 1 : 2 }) : null;
+    // (those that look the largest from here)
+    const look = (b) => b.s / (25 + Math.hypot(b.x - x, b.z - z));
+    list.sort((a, b) => look(b) - look(a));
+    const g = list.length ? yield* boulderJob(list.slice(0, this.few ? 120 : 300), { shadows: this.shadows, wet: (q) => wet.get(q), one: true, most: this.few ? 1 : 2 }) : null;
     if (this.group) disposeBoulders(this.group);
     if (g) this.scene.add(g);
     this.group = g;
