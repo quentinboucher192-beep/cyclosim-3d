@@ -6,7 +6,7 @@
 const OWN = new Set(['hello', 'start', 'append', 'finish', 'pulse', 'note', 'screen', 'look', 'day', 'saveDay'].map((k) => 'perf:' + k));
 // These wait for the rider (a window of the system), for the internet or for
 // Windows (the list of the programs, up to a minute).
-export const waits = (name) => /^(?:files:(?:open|save)|video:choose|music:import|strava:(?!status)|updates:(?!state)|tiles:(?:estimate|download)|app:setSoftwareRendering|perf:programs)/.test(name);
+export const waits = (name) => /^(?:files:(?:open|save)|video:choose|music:import|strava:(?!status)|updates:(?!state)|tiles:(?:estimate|download)|app:(?:setSoftwareRendering|restart)|perf:programs)/.test(name);
 
 // done(name, start, end): told of each answer; idle(): then. awaited: those
 // whose answer has not come, without the ones of waits(); since(t): is there
