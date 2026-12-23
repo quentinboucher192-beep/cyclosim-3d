@@ -405,7 +405,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   fcGX = dFdx(vFUv);
   fcGY = dFdy(vFUv);
   fcFW = abs(fcGX.x) + abs(fcGY.x);
-  float gt = clamp(mu0 / len, 0.0, 1.0), gA = floor(vGnd.x) * 0.01, gnd = mix(gA, vGnd.y, gt) + (fract(vGnd.x) - 0.5) * 6.6667 * gt * (1.0 - gt);
+  float gt = clamp(mu0 / len, 0.0, 1.0), gA = floor(vGnd.x) * 0.01, swell = (fract(vGnd.x) - 0.5) * 6.6667 * gt * (1.0 - gt), gnd = mix(gA, vGnd.y, gt) + swell;
   // ---- the wall seen from the eye and from the sun, in its own frame
   wlNw = normalize(inverseTransformDirection(vNormal, viewMatrix));
   wlTw = normalize(cross(wlNw, vec3(0.0, 1.0, 0.0)));
@@ -627,7 +627,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       vec3 lay = vec3(0.0);
       float g = mv - gnd, ee = min(mu, len - mu), dO = max(tO.x - mu, mu - tO.z), joint = 1e3, tone = 1.0, be = eaveRel - mv, mortar = 0.45;
       bool worn = split > 0.0 && lA <= ${L('ancien')} && lB > ${L('ancien')};
-      float sp = worn ? split * (0.2 + 1.1 * wr.z) + 0.4 * (wr.x - 0.5) + 0.16 * (wr.w - 0.5) : split;
+      float sp = worn ? split * (0.2 + 1.1 * wr.z) + 0.4 * (wr.x - 0.5) + 0.16 * (wr.w - 0.5) : split - swell; // (what was built is straight)
       bool up = split < 0.0 && mv > -split, foot = split > 0.0 && g < sp, side = part == FC_PART_SIDE, own = true;
       if (up || foot) {
         l = lB;
@@ -748,7 +748,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       if (split > 0.0 && !worn && !side && part == FC_PART_WALL) {
         // a foot that was built stands out: light on its edge, a thin shade
         // under it, dust above; under planks or beams it lies in their shade
-        float d = g - split, w = max(fcFW, 0.006);
+        float d = g - sp, w = max(fcFW, 0.006);
         if (lA <= ${L('ancien')}) {
           float lip = fcBand(d, w, -0.035, 0.0);
           col *= (1.0 + 0.3 * lip * (1.0 - 0.7 * wr.w)) * (1.0 - 0.34 * fcBand(d, w, -0.065, -0.035)) * (1.0 - 0.34 * wr.w * step(0.0, d) * exp(-max(d, 0.0) / 0.07));
