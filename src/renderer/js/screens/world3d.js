@@ -24,9 +24,10 @@ export function goFirst() {
   };
 }
 
-export function createWorld(container, path, opts, onBack) {
+// (report, stopped: see World.make)
+export async function createWorld(container, path, opts, onBack, report, stopped) {
   try {
-    const w = new World(container, path, { ...opts, temporal: state.settings.graphics.twoSpeed !== false });
+    const w = await World.make(container, path, { ...opts, temporal: state.settings.graphics.twoSpeed !== false, packed: state.settings.graphics.packed }, report, stopped);
     w.auto = true; // (the size of the picture follows the graphics card)
     window.__cycloWorld = w; // inspected by the automated tests
     return w;

@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('TMP=/tmp')
-CMD=('node' 'ta2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls' 'walls-ta' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7.2' 'low' '[["c7","ta2",0.6,60,8,30,"chase",{}],["c7l","ta2",0.6,60,8,30,"left",{}]]' '1920' '1009')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m2' 'm2-medium' '/tmp/claude-0/s/259764356174/scratchpad/night/m1a.json' '1280' '720')

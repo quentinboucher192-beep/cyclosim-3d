@@ -2,18 +2,23 @@
 // - The graphics card writes the programs of every material the route may show,
 //   several at once, on threads of their own (on Windows one of them can take
 //   more than a second).
-// - Meanwhile the landscape around the start is built, a slice at a time.
-// - The large pictures are sent to the card, one after the other.
+// - Meanwhile the landscape around the start is built, a slice at a time, and the
+//   pictures that are there already are sent to the card, one after the other.
+// - Then the other pictures.
 // - Each material is drawn once, then a few whole pictures.
 // The page is never held up for long: a progress bar can move.
 import * as THREE from 'three';
-import { atOnce } from './slices.js';
+import { painting, paintWith, spread, turn } from './slices.js';
 import { boulderJob } from './boulders.js';
+import { coming, pixelsOf, withPixels } from './decoded.js';
 import { bench } from './bench.js';
 import { cardString } from '../perf/gpu.js';
+import { preparedFor } from './programs.js';
 
 const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
-const BREATH = 22; // (ms) of work between two looks at the progress bar
+const BREATH = 8; // (ms) of work between two turns of the page
+const PART = 4 << 20; // (bytes) sent to the graphics card in one go
+const AHEAD = 3; // pictures being decoded while another one is sent
 export const LAYER_WARM = 9; // (only what is drawn here to be drawn once)
 
 // The next picture of the page (or a little later when it is not shown).
@@ -102,10 +107,60 @@ function pictures(renderer, roots) {
   return [...out];
 }
 
+// Asks for the programs of all that is in `root` (a job, see slices.js). target:
+// what it will be drawn in (another one: other programs). list: of the pictures
+// they need and that are still to be painted.
+function* asking(renderer, root, camera, scene, target, list) {
+  const all = [], seen = new Set();
+  root.traverse((o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && all.push(o));
+  let some = [], fresh = 0;
+  for (const o of all) {
+    some.push(o);
+    for (const m of lists(o.material)) {
+      if (!seen.has(m)) fresh++;
+      seen.add(m);
+    }
+    if (fresh < 2 && some.length < 60 && o !== all[all.length - 1]) continue;
+    const old = renderer.getRenderTarget(), part = some;
+    renderer.setRenderTarget(target);
+    painting.on(list, () => renderer.compile({ traverse: (f) => part.forEach(f), traverseVisible() {} }, camera, scene)); // (all it asks of a scene)
+    renderer.setRenderTarget(old);
+    some = [];
+    fresh = 0;
+    yield;
+  }
+}
+
+// Sends a picture to the graphics card (a job): the large ones a part at a
+// time, each call holds the page while it copies.
+function* sending(renderer, t) {
+  const im = t.image, data = im && im.data, depth = (im && im.depth) || 1;
+  if (!data || t.userData.pack || data.byteLength <= PART * 1.5 || !(t.isDataTexture || t.isDataArrayTexture) || t.mipmaps.length || renderer.properties.get(t).__webglTexture) return renderer.initTexture(t);
+  const told = t.onUpdate, rows = Math.max(1, Math.floor(PART / (data.byteLength / depth / im.height)));
+  t.onUpdate = null;
+  t.source.dataReady = false;
+  renderer.initTexture(t); // (its place, empty)
+  t.source.dataReady = true;
+  t.mipmapsAutoUpdate = false;
+  const from = new THREE.DataTexture(data, im.width, im.height, t.format, t.type), box = new THREE.Box3(), to = new THREE.Vector3();
+  for (let z = 0; z < depth; z++) {
+    for (let y = 0; y < im.height; y += rows) {
+      yield;
+      const end = Math.min(im.height, y + rows);
+      if (z === depth - 1 && end === im.height) t.mipmapsAutoUpdate = true; // (its smaller sizes at the end)
+      box.min.set(0, y, z);
+      box.max.set(im.width, end, z + 1);
+      renderer.copyTextureToTexture(from, t, box, to.set(0, y, z));
+    }
+  }
+  t.onUpdate = told;
+  if (told) told(t);
+}
+
 // report(k, what): 0 to 1, and what is going on. stopped(): the rider went back.
 // Returns how long each part took (ms).
 export async function warmUp(world, report = () => {}, stopped = () => false, version = '') {
-  const { renderer, scene, camera, terrain, water } = world, gl = renderer.getContext();
+  const { renderer, scene, camera, terrain, water, packer } = world, gl = renderer.getContext();
   const t0 = performance.now(), end = t0 + LONGEST, took = {};
   const over = () => stopped() || gl.isContextLost() || performance.now() > end;
   let last = t0;
@@ -115,13 +170,20 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     last = t;
   };
   const p = world.path.sample(world.s || 0), near = Math.min(700, world.q.radius);
+  let at = t0;
+  // (between two pieces of work, `ms` after the last one)
+  const rest = async (ms = BREATH) => {
+    if (performance.now() - at < ms) return;
+    await turn();
+    at = performance.now();
+  };
 
   // ---- an object of each kind that may come later
-  const extra = new THREE.Group(), stones = [];
-  for (const o of [...terrain.samples(), ...(water.samples ? water.samples() : [])]) extra.add(o);
+  const extra = new THREE.Group(), stones = [], toPaint = [];
+  for (const o of painting.on(toPaint, () => [...terrain.samples(), ...(water.samples ? water.samples() : [])])) extra.add(o);
   try {
     // (they come in two sizes, each with its shade on the ground)
-    const g = atOnce(boulderJob([0.2, 1.3].map((s, i) => ({ x: i * 3, y: 0, z: 0, s, seed: 7 + i })), { shadows: world.q.shadows, ground: () => 0 }));
+    const g = await spread(boulderJob([0.2, 1.3].map((s, i) => ({ x: i * 3, y: 0, z: 0, s, seed: 7 + i })), { shadows: world.q.shadows, ground: () => 0 }));
     stones.push(g);
     extra.add(g);
   } catch (e) {
@@ -130,59 +192,104 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
 
   if (world.q.shadows) shades(scene, extra);
 
-  // ---- the programs: all asked for at once
-  const old = renderer.getRenderTarget();
-  renderer.setRenderTarget(world.pipe ? world.pipe.scene : null); // (the same as for the pictures: the same programs)
+  // ---- the programs: all asked for, one after the other
+  const target = world.pipe ? world.pipe.scene : null; // (the same as for the pictures: the same programs)
   try {
-    renderer.compile(scene, camera);
-    renderer.compile(extra, camera, scene);
-    if (world.two && world.two.on) world.two.compile();
-    else if (world.pipe) world.pipe.compile();
+    packer.compile(); // (first: the photos of the tiles are packed as they come)
+    if (world.q.shadows) await drawOnce(world, extra, () => {}, over, true);
+    for (const job of [asking(renderer, scene, camera, scene, target, toPaint), asking(renderer, extra, camera, scene, target, toPaint), world.two && world.two.on ? world.two.compile() : world.pipe ? world.pipe.compile() : []]) {
+      for (const _ of job) {
+        await rest();
+        if (over()) break;
+      }
+    }
   } catch (e) {
     console.warn('programs', e);
   }
-  renderer.setRenderTarget(old);
+  paintWith(terrain.slices, toPaint);
   lap('demande');
 
-  // ---- they are written while the landscape is built
+  // ---- they are written while the landscape is built, and the pictures sent
+  const send = (t, pixels) => withPixels(t, async () => {
+    if (t.userData.pack && (await packer.send(t, over))) return; // (packed on the card)
+    for (const _ of sending(renderer, t)) await rest(4);
+  }, pixels);
+  let built = false, sent = 0;
+  const early = (async () => {
+    for (const t of pictures(renderer, [scene, extra])) {
+      if (t.userData.pack) continue; // (packed on the card: it needs a program for that)
+      if (built || over()) return;
+      await send(t);
+      sent++;
+      await rest(4);
+    }
+  })().catch((e) => console.warn('pictures', e));
   const programs = renderer.info.programs, wait = 1.5; // (a program counts more than a tile)
+  const came = new Map(); // (when each was ready)
   water.at = true; // (nothing at once: a piece at a time)
-  while (!over()) {
-    let ready = 0;
-    for (const x of programs) if (x.isReady()) ready++;
-    if (ready === programs.length && !took.programmes) took.programmes = Math.round(performance.now() - last);
-    const a = programs.length ? ready / programs.length : 1, b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1;
-    report(0.72 * ((wait * a + b * (0.9 + 0.1 * c)) / (wait + 1)), a < 1 ? `Préparation des matières ${ready} / ${programs.length}` : `Construction du décor ${Math.round(b * 100)} %`);
-    if (a >= 1 && b >= 1 && c) break;
+  for (let looked = -1, done = 0; !over(); ) {
+    const now = performance.now();
+    if (now - looked > 40) {
+      looked = now;
+      let ready = 0;
+      for (const x of programs) {
+        if (!x.isReady()) continue;
+        ready++;
+        if (!came.has(x)) came.set(x, Math.round(now - last));
+      }
+      if (ready === programs.length && !took.programmes) took.programmes = Math.round(now - last);
+      const a = programs.length ? ready / programs.length : 1, b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1;
+      report(0.72 * ((wait * a + b * (0.9 + 0.1 * c)) / (wait + 1)), a < 1 ? `Préparation des matières ${ready} / ${programs.length}` : `Construction du décor ${Math.round(b * 100)} %`);
+      // (and the photographs are there, or something is wrong with them)
+      if (a >= 1 && b >= 1 && c && (!coming() || now > (done ||= now) + 15000)) break;
+    }
     terrain.update(p.x, p.z, BREATH);
     water.update(0, 1, p.x, p.z);
-    await breathe();
+    packer.update(4);
+    // (nothing to do but wait for the card, or for files: until the next picture)
+    await (performance.now() - now < 2 ? breathe() : turn());
   }
+  built = true;
+  await early;
   lap('decor');
+  const order = [...came].sort((a, b) => a[1] - b[1]);
+  took.programmes_prets = [0.25, 0.5, 0.75, 1].map((k) => (order[Math.ceil(k * order.length) - 1] || [0, 0])[1]); // (a quarter of them, half…: all at once when they were on the disk)
+  took.programmes_derniers = order.slice(-6).reverse().map(([x, ms]) => {
+    const own = x.cacheKey.split(',').pop(); // (the name given by its material, if it has one)
+    return [(/^onBeforeCompile|^$/.test(own) ? x.name || x.type : own).slice(0, 40), ms];
+  });
+  took.avance = preparedFor(gl); // (what was ready before it started)
+  try {
+    if (!over()) world.reflections();
+  } catch (e) {
+    console.warn('environment map unavailable', e);
+  }
+  await breathe();
 
   // ---- their addresses, then the pictures, one by one
-  let at = performance.now();
-  const rest = async () => {
-    if (performance.now() - at < 12) return;
-    await breathe();
-    at = performance.now();
-  };
+  at = performance.now();
   for (const x of [...programs]) {
     if (over()) break;
     x.getUniforms();
     await rest();
   }
-  const todo = pictures(renderer, [scene, extra]);
+  const todo = pictures(renderer, [scene, extra]), next = [];
   for (let i = 0; i < todo.length && !over(); i++) {
     report(0.72 + (0.14 * i) / todo.length, `Envoi des images à la carte graphique ${i + 1} / ${todo.length}`);
+    for (let j = i; j < Math.min(todo.length, i + 1 + AHEAD); j++) next[j] ||= pixelsOf(todo[j]);
     try {
-      renderer.initTexture(todo[i]);
+      await send(todo[i], next[i]);
     } catch (e) {
       console.warn('picture', e);
     }
+    next[i] = null;
     await rest();
   }
-  took.images = todo.length;
+  await packer.all(over);
+  packer.rest();
+  for (const p of next) if (p) p.then((x) => x && x.b.close()); // (the rider went back)
+  took.images = sent + todo.length;
+  took.compression = packer.summary;
   lap('images_ms');
 
   // ---- a little of each material (the driver does its last work at the first
@@ -262,16 +369,33 @@ function plainShadow(m) {
   m.needsUpdate = true;
 }
 
+// The programs of the shadows are chosen by the engine while it draws them: one
+// that is written at that moment stops the page for up to a second. The same
+// pass here, which asks for them with the others and draws nothing.
+function askShades(renderer, suns, scene, camera) {
+  const draw = renderer.renderBufferDirect, lights = { traverseVisible: (f) => suns.at.forEach(f) };
+  renderer.renderBufferDirect = (c, none, geometry, material, object) => {
+    renderer.compile({ traverse: (f) => f(Object.create(object, { material: { value: material } })), traverseVisible() {} }, camera, lights);
+  };
+  try {
+    renderer.shadowMap.render(suns.cast, scene, camera);
+  } finally {
+    renderer.renderBufferDirect = draw;
+  }
+}
+
 // Draws each object of `group` once, very small, three at a time, apart from
-// the scene (its lights only).
-async function drawOnce(world, group, report, over) {
+// the scene (its lights only). ask: only asks for the programs of its shadows
+async function drawOnce(world, group, report, over, ask = false) {
   const { renderer, scene, camera } = world, gl = renderer.getContext(), box = new THREE.Box3(), size = new THREE.Vector3(), mid = new THREE.Vector3();
-  const cam = camera.clone(), hold = new THREE.Group(), all = [], lamps = [], shady = [];
+  const cam = camera.clone(), hold = new THREE.Group(), all = [], lamps = [], shady = [], suns = { at: [], cast: [] };
   cam.layers.set(LAYER_WARM);
   cam.aspect = 1;
   cam.updateProjectionMatrix();
   scene.traverse((o) => {
     if (!o.isLight) return;
+    suns.at.push(o);
+    if (o.castShadow) suns.cast.push(o);
     if (!o.layers.isEnabled(LAYER_WARM)) lamps.push(o);
     if (o.castShadow) shady.push([o, o.shadow.camera.layers.mask]);
   });
@@ -309,11 +433,12 @@ async function drawOnce(world, group, report, over) {
       for (const g of some) hold.add(g);
       renderer.setRenderTarget(rt);
       for (const [l] of shady) l.shadow.needsUpdate = true; // (their shadows too)
-      renderer.render(scene, cam);
+      if (ask) askShades(renderer, suns, scene, cam);
+      else renderer.render(scene, cam);
       renderer.setRenderTarget(null);
       for (const g of some) hold.remove(g);
       report(i / all.length);
-      await cardDone(gl);
+      await (ask ? turn() : cardDone(gl));
     }
   } finally {
     renderer.setRenderTarget(null);
