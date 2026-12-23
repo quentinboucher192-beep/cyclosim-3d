@@ -112,10 +112,10 @@ export function* parcelMap(x0, z0, geo, road, noise) {
   for (const w of geo.water || []) {
     if (w.kind !== 'l') continue;
     if (!w.box) known(w);
-    if (Math.max(w.box[2] - w.box[0], w.box[3] - w.box[1]) < 90 || !meets(w.box, 9)) continue;
+    if (Math.max(w.box[2] - w.box[0], w.box[3] - w.box[1]) < 90 || !meets(w.box, 11)) continue;
     begin();
     const near = new Map();
-    yield* along(w.pts, x0, z0, 9, (o, m) => {
+    yield* along(w.pts, x0, z0, 11, (o, m) => {
       if (!(near.get(o) <= m)) near.set(o, m);
     });
     const wet = new Set();
@@ -123,12 +123,14 @@ export function* parcelMap(x0, z0, geo, road, noise) {
       for (let o = a; o <= b; o++) if (near.has(o)) wet.add(o);
     });
     for (const [o, m] of near) {
-      const x = x0 + (o % R) * STEP, z = z0 + Math.floor(o / R) * STEP, wide = 8.5 * Math.min(1, Math.max(0, 0.35 + 2.4 * noise.fbm(x / 95 + 7, z / 95, 2)));
-      if (wide < 1.5 || (!wet.has(o) && m > wide)) continue;
+      const x = x0 + (o % R) * STEP, z = z0 + Math.floor(o / R) * STEP, wide = 11 * Math.min(1, Math.max(0, 0.35 + 2.4 * noise.fbm(x / 95 + 7, z / 95, 2)));
+      if (wide < 2 || (!wet.has(o) && m > wide)) continue;
       d[o * 4] = sand;
       d[o * 4 + 1] = 0;
       d[o * 4 + 3] = 128;
-      E[o] = wet.has(o) ? FAR : wide - m;
+      // (not cut along the road with a ruler either)
+      const r = road(x, z);
+      E[o] = Math.min(wet.has(o) ? FAR : wide - m, r < 14 ? r - 7.5 - 9 * Math.max(0, noise.fbm(x / 17, z / 17, 2)) : FAR);
     }
     yield;
   }

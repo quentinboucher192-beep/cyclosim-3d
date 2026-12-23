@@ -176,12 +176,15 @@ export const LAND_GLSL = `
     vec2 lu = clamp(vTileXZ / 250.0 + 0.5, 0.0, 1.0) * vec2(ls);
     vec4 ld = texelFetch(uLand, ivec2(lu + 0.5), 0);
     int crop = int(ld.r * 255.0 + 0.5) - 1;
-    if (crop >= 0 && paved < 0.5) {
+    bool sand1 = crop == ${cropOf('sand')};
+    if (crop >= 0 && (paved < 0.5 || sand1)) {
       float edge = textureLod(uLand, (lu + 0.5) / vec2(ls + 1), 0.0).b * ${F(FAR)} + (n0.r - 0.5) * 1.1 + (n1.r - 0.5) * 0.8;
       #ifdef ROADS
       edge = min(edge, rdE - 1.2);
       #endif
-      ldIn = smoothstep(0.9, 1.5, edge) * (1.0 - paved);
+      // (a beach goes into the grass little by little)
+      ldIn = sand1 ? smoothstep(1.0, 2.9, edge + (n0.b - 0.5) * 0.4) : smoothstep(0.9, 1.5, edge) * (1.0 - paved);
+      if (sand1) paved *= 1.0 - ldIn;
       #ifdef ROADS
       ldIn *= 1.0 - rdTrack;
       #endif
@@ -209,7 +212,7 @@ export const LAND_GLSL = `
       float pass1 = fract(sin(floor(b / 3.0) * 12.9898 + code) * 43758.5453) - 0.5, band = exp(-2.0 * fb * fb / 9.0);
       float out1 = 1.0 - ldIn;
       wGrass *= out1; wDry *= out1; wSprout *= out1; wSoil *= out1; wGravel *= out1; wScree *= out1; wLeaves *= out1; wNeedles *= out1; wAsphalt *= out1;
-      if (crop == ${cropOf('sand')}) {
+      if (sand1) {
         wSand = ldIn;
         gdMacro = mix(gdMacro, vec3(0.4, 0.335, 0.235), 0.7 * ldIn);
         gdL = max(dot(gdMacro, GD_LUMA), 0.004);
