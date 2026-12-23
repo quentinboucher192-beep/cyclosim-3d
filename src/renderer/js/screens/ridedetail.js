@@ -23,16 +23,19 @@ export async function openRideDetails(id, onClose, extra = {}) {
   if (!doc) return toast('Sortie introuvable', 'error');
   showRideDetails(doc, {
     metas,
-    onReplay: () => app.openReplay(doc.id),
+    onReplay: (how) => app.openReplay(doc.id, how),
     onClose,
     ...extra,
   });
 }
 
-// opts: { endOfRide, onReplay, onClose, portion }
+// opts: { endOfRide, onReplay, onClose, portion, back }
 //   portion: { t0, sec, name, watts } a part of the ride to frame (a segment)
+//   back: { top, whole, fix } the sheet as it was before a replay: how far it was
+//     scrolled, whether all the passages were shown, its last correction
 export async function showRideDetails(doc, opts = {}) {
-  const s = doc.summary;
+  const s = doc.summary, { back } = opts;
+  if (back && back.fix !== doc.corrected?.at) opts.portion = null; // (its passages have moved)
   const kg = doc.profile?.weightKg || state.settings.profile.weightKg;
   const { curve, at } = powerCurve(doc.samples?.power || []);
   const metas = await (opts.metas || loadRideMetas());
@@ -147,8 +150,22 @@ export async function showRideDetails(doc, opts = {}) {
       opts.onClose && opts.onClose();
       fn();
     }),
+    // (the way back is this sheet, where it was; at the end of a ride, over the history)
+    again: (passage, film, { portion, whole }) => {
+      const extra = { portion, back: { top: m.body.scrollTop, whole, fix: doc.corrected?.at } };
+      close(() => opts.onReplay({
+        passage,
+        film,
+        back: () => {
+          if (opts.endOfRide) app.navigate('history');
+          openRideDetails(doc.id, opts.endOfRide ? null : opts.onClose, extra);
+        },
+      }));
+    },
+    whole: back ? back.whole : !!opts.portion,
+    painted: () => back && (m.body.scrollTop = back.top),
   });
-  if (opts.portion) requestAnimationFrame(() => m.body.querySelector('#rdRide').scrollIntoView({ block: 'center' }));
+  if (opts.portion && !back) requestAnimationFrame(() => m.body.querySelector('#rdRide').scrollIntoView({ block: 'center' }));
   const toggle = (tile) => {
     const d = +tile.dataset.d;
     const has = marks.some((x) => !x.id && x.d === d);
