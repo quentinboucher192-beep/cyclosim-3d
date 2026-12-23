@@ -67,6 +67,7 @@ export class TerrainField {
     const r = this.route;
     const C = (this.cell = 40);
     const idx = (this.idx = new Map());
+    this._near = { cx: NaN, cz: NaN, m: 0, list: null, all: new Map() };
     const key = (ix, iz) => (ix + 40000) * 80000 + (iz + 40000);
     this.key = key;
     const put = (k, i) => {
@@ -82,6 +83,29 @@ export class TerrainField {
     }
   }
 
+  // The pieces of the route in the squares around this one, m on each side, row by
+  // row. Kept: the next question comes from the same square, thousands of times.
+  around(cx, cz, m) {
+    const N = this._near;
+    if (cx === N.cx && cz === N.cz && m === N.m) return N.list;
+    const k = this.key(cx, cz) * 64 + m;
+    let l = N.all.get(k);
+    if (!l) {
+      l = [];
+      for (let b = -m; b <= m; b++) for (let a = -m; a <= m; a++) {
+        const some = this.idx.get(this.key(cx + a, cz + b));
+        if (some) for (let i = 0; i < some.length; i++) l.push(some[i]);
+      }
+      l = new Int32Array(l);
+      if (N.all.size > 4000) N.all.clear();
+      N.all.set(k, l);
+    }
+    N.cx = cx;
+    N.cz = cz;
+    N.m = m;
+    return (N.list = l);
+  }
+
   // Nearest point of the road centre line within maxR -> {d, y} or null.
   // When another part of the route (e.g. the next hairpin) is also close, the
   // road elevations are blended so the slope between both is smooth.
@@ -94,30 +118,25 @@ export class TerrainField {
     const ci = this._ci || (this._ci = new Int32Array(4096));
     const cy = this._cy || (this._cy = new Float64Array(4096));
     let nc = 0, best = max2, bk = -1;
-    for (let dz = -rr; dz <= rr; dz++) {
-      for (let dx = -rr; dx <= rr; dx++) {
-        const arr = this.idx.get(this.key(cx + dx, cz + dz));
-        if (!arr) continue;
-        for (let k = 0; k < arr.length; k++) {
-          const i = arr[k];
-          const ax = X[i], az = Z[i];
-          const vx = X[i + 1] - ax, vz = Z[i + 1] - az;
-          const l2 = vx * vx + vz * vz || 1e-9;
-          let t = ((x - ax) * vx + (z - az) * vz) / l2;
-          t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const px = ax + vx * t - x, pz = az + vz * t - z;
-          const d2 = px * px + pz * pz;
-          if (d2 >= max2 || nc >= 4096) continue;
-          cd[nc] = d2;
-          ci[nc] = i;
-          cy[nc] = Y[i] + (Y[i + 1] - Y[i]) * t;
-          if (d2 < best) {
-            best = d2;
-            bk = nc;
-          }
-          nc++;
-        }
+    const arr = this.around(cx, cz, rr);
+    for (let k = 0; k < arr.length; k++) {
+      const i = arr[k];
+      const ax = X[i], az = Z[i];
+      const vx = X[i + 1] - ax, vz = Z[i + 1] - az;
+      const l2 = vx * vx + vz * vz || 1e-9;
+      let t = ((x - ax) * vx + (z - az) * vz) / l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = ax + vx * t - x, pz = az + vz * t - z;
+      const d2 = px * px + pz * pz;
+      if (d2 >= max2 || nc >= 4096) continue;
+      cd[nc] = d2;
+      ci[nc] = i;
+      cy[nc] = Y[i] + (Y[i + 1] - Y[i]) * t;
+      if (d2 < best) {
+        best = d2;
+        bk = nc;
       }
+      nc++;
     }
     if (bk < 0) return null;
     // closest candidate belonging to another part of the route
@@ -728,7 +747,8 @@ function newCanvas(w, h) {
 // gap along its edge). Points per section and side: metres from the middle
 // of the road, height above it; the last two lie on the terrain.
 const SIDE = [[ROAD_HALF - 0.45, 0.035], [ROAD_HALF + 0.35, 0.035], [ROAD_HALF + 1.05, -0.05], [ROAD_HALF + 2.2, null], [ROAD_HALF + 4.2, null]];
-function shoulder(field, x0, z0, S) {
+// (a job)
+function* shoulder(field, x0, z0, S) {
   const route = field.route, walks = walkLevels(route), Q = SIDE.length, P = [], I = [];
   const R = SIDE[Q - 1][0] + route.ds;
   const inside = (i) => {
@@ -760,8 +780,10 @@ function shoulder(field, x0, z0, S) {
     }
     return P.length / 6 - 2 * Q;
   };
+  let done = 0;
   for (let i = 0; i + 1 < route.n; i++) {
     if (!inside(i)) continue;
+    if (++done % 16 === 0) yield;
     const a = last === i ? base : section(i), b = section(i + 1);
     last = i + 1;
     base = b;
@@ -773,6 +795,7 @@ function shoulder(field, x0, z0, S) {
       }
     }
   }
+  yield;
   return cutToTile(P, I, x0, z0, S);
 }
 
@@ -1167,7 +1190,7 @@ export class TerrainTiles {
       cuts += q.F * q.F;
     }
     yield;
-    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? shoulder(f, x0, z0, S) : null;
+    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? yield* shoulder(f, x0, z0, S) : null;
     yield;
     if (sides) extra += sides.P.length / 6;
     // + a skirt hanging 25 m under the edges: no crack with the coarser
@@ -1310,6 +1333,7 @@ export class TerrainTiles {
     if (dMin < (this.casts ? 60 : UNDER)) {
       yield 'routes';
       tile.cover = new Cover(x0, z0, S, dMin < 60 ? 512 : 256);
+      yield;
       yield* tile.cover.route(f.route, ROAD_HALF);
       yield;
       this._walks(tile);

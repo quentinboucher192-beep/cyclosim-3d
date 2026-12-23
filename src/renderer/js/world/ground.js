@@ -352,7 +352,7 @@ export class Cover {
     Object.assign(this, { x0: x0 - h, z0: z0 - h, S: S + 2 * h, C });
     this.across = null;
     this.d = new Uint8Array(C * C * 4);
-    for (let i = 2; i < this.d.length; i += 4) this.d[i] = 255;
+    new Uint32Array(this.d.buffer).fill(0x00ff0000); // (0, 0, 255, 0)
     this.tex = new THREE.DataTexture(this.d, C, C);
     this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.tex.magFilter = THREE.LinearFilter;
@@ -374,7 +374,7 @@ export class Cover {
     for (let i = 0; i + 1 < route.n; i++) {
       const ax = X[i], az = Z[i], bx = X[i + 1], bz = Z[i + 1];
       if (Math.max(ax, bx) < x0 - m || Math.min(ax, bx) > x0 + S + m || Math.max(az, bz) < z0 - m || Math.min(az, bz) > z0 + S + m) continue;
-      if (++done % 10 === 0) yield;
+      if (++done % 5 === 0) yield;
       const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1e-9;
       const u0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / k)), u1 = Math.min(C - 1, Math.ceil((Math.max(ax, bx) + m - x0) / k));
       const v0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / k)), v1 = Math.min(C - 1, Math.ceil((Math.max(az, bz) + m - z0) / k));
@@ -402,7 +402,7 @@ export class Cover {
     const { C, d } = this, wide = Math.abs(AWAY[0]) > Math.abs(AWAY[1]), [m, n] = wide ? AWAY : [AWAY[1], AWAY[0]], F = new Uint8Array(C * C).fill(255), a = (E0 / (E0 - E1)) * 255 - 4;
     let any = false;
     for (let i = 0; i < C; i++) {
-      if (i % 128 === 127) yield;
+      if (i % 48 === 47) yield;
       const p = m > 0 ? i : C - 1 - i, q = m > 0 ? p - 1 : p + 1, by = Math.floor(((i - 1) * n) / Math.abs(m)) - Math.floor((i * n) / Math.abs(m));
       for (let r = 0; r < C; r++) {
         const o = wide ? r * C + p : p * C + r, r2 = r + by;
@@ -875,7 +875,7 @@ export const GROUND_GLSL = `
     wSoil += raw2 * (1.0 - cliff) * (1.0 - stone);
     grow *= k;
     // (a beach of sand rather than pebbles, see sandAt in shores.js)
-    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4) * smoothstep(0.95, 1.25, vBed.x + vBed.y);
+    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4);
     wPebbles -= beach;
     ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
   }
