@@ -280,6 +280,7 @@ const fallback = {
   music: mockMusic(),
   tiles: browserTiles(),
   views: browserViews(),
+  programs: { list: async () => (window.__programs ? window.__programs() : []) }, // (tests)
   routes: memCollection('routes'),
   folders: {
     get: async () => {

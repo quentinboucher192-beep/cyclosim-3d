@@ -460,6 +460,8 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .update-banner { margin: auto 4px 0; padding: 10px; border-radius: 10px; background: linear-gradient(180deg, #ff6a2b22, #ff6a2b10); border: 1px solid #ff6a2b55; display: flex; flex-direction: column; gap: 8px; }
 .update-banner[hidden] { display: none; }
 .update-banner:not([hidden]) + .side-devices { margin-top: 0; }
+.side-prep { display: flex; flex-direction: column; gap: 6px; padding: 8px; font-size: 11px; color: var(--muted); }
+.side-prep[hidden] { display: none; }
 .ub-title { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; color: var(--text); }
 .ub-sub { font-size: 11px; color: var(--muted); }
 .ub-bar { height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }

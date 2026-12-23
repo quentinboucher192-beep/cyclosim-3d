@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('cyclo', {
       return () => ipcRenderer.removeListener('tiles:progress', h);
     },
   },
+  programs: { list: (quality) => invoke('programs:list', quality) },
   views: {
     list: () => invoke('views:list'),
     read: (id) => invoke('views:read', id),

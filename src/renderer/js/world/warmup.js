@@ -11,6 +11,7 @@ import { atOnce } from './slices.js';
 import { boulderJob } from './boulders.js';
 import { bench } from './bench.js';
 import { cardString } from '../perf/gpu.js';
+import { programsUsed } from './programs.js';
 
 const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
 const BREATH = 22; // (ms) of work between two looks at the progress bar
@@ -142,10 +143,15 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
 
   // ---- they are written while the landscape is built
   const programs = renderer.info.programs, wait = 1.5; // (a program counts more than a tile)
+  const came = new Map(); // (when each was ready)
   water.at = true; // (nothing at once: a piece at a time)
   while (!over()) {
     let ready = 0;
-    for (const x of programs) if (x.isReady()) ready++;
+    for (const x of programs) {
+      if (!x.isReady()) continue;
+      ready++;
+      if (!came.has(x)) came.set(x, Math.round(performance.now() - last));
+    }
     if (ready === programs.length && !took.programmes) took.programmes = Math.round(performance.now() - last);
     const a = programs.length ? ready / programs.length : 1, b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1;
     report(0.72 * ((wait * a + b * (0.9 + 0.1 * c)) / (wait + 1)), a < 1 ? `Préparation des matières ${ready} / ${programs.length}` : `Construction du décor ${Math.round(b * 100)} %`);
@@ -155,6 +161,10 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     await breathe();
   }
   lap('decor');
+  const order = [...came].sort((a, b) => a[1] - b[1]);
+  took.programmes_prets = [0.25, 0.5, 0.75, 1].map((k) => (order[Math.ceil(k * order.length) - 1] || [0, 0])[1]); // (a quarter of them, half…: all at once when they were on the disk)
+  took.programmes_derniers = order.slice(-6).reverse().map(([x, ms]) => [(x.cacheKey.split(',').pop() || x.name).slice(0, 40), ms]);
+  programsUsed(gl, took);
 
   // ---- their addresses, then the pictures, one by one
   let at = performance.now();

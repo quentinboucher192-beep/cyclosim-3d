@@ -11,6 +11,7 @@ const perf = require('./perf');
 const views = require('./views');
 const priority = require('./priority');
 const stacks = require('./stacks');
+const programs = require('./programs');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -26,6 +27,11 @@ app.commandLine.appendSwitch('force_high_performance_gpu');
 // not fit was compiled again before every ride.
 app.commandLine.appendSwitch('gpu-program-cache-size-kb', '65536');
 app.commandLine.appendSwitch('gpu-disk-cache-size-kb', '131072');
+// Those that are written several at once never reached the disk: Chromium only
+// keeps what is finished under the eyes of the page that asked. With one cache
+// for each context they are all kept (measured on Windows: found again at the
+// next launch, 4.2 s of work in 0.2 s).
+app.commandLine.appendSwitch('enable-features', 'ANGLEPerContextBlobCache');
 // Ride music starts with the ride, not with a click on a media control.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const first = app.requestSingleInstanceLock();
@@ -233,6 +239,8 @@ handle('tiles:read', (list) => tiles.read(list));
 handle('tiles:has', (list) => tiles.has(list));
 handle('tiles:cacheInfo', () => tiles.cacheInfo());
 handle('tiles:clearCache', () => tiles.clearCache());
+
+handle('programs:list', (quality) => programs.list(String(quality)));
 
 handle('views:list', () => views.list());
 handle('views:read', (id) => views.read(id));

@@ -22,6 +22,7 @@ import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
 import { startWatch } from './perf/watch.js';
 import { viewsRest } from './views/manager.js';
+import { planPrograms, programsAway } from './world/programs.js';
 
 const TABS = [
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
@@ -47,6 +48,7 @@ function shell() {
         <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')}</nav>
         <div class="update-banner" id="updateBanner" hidden aria-live="polite"></div>
         <div class="side-devices" id="sideDevices"></div>
+        <div class="side-prep" id="sidePrep" title="Une seule fois après chaque mise à jour, en arrière-plan. Une sortie peut démarrer sans attendre." hidden><span></span><div class="ub-bar"><i></i></div></div>
         <div class="side-foot" id="sideFoot"></div>
       </aside>
       <main id="main"></main>
@@ -72,6 +74,7 @@ async function navigate(tab) {
     main.innerHTML = `<div class="notice warn">Erreur : ${esc(e.message)}</div>`;
   }
   perf.ready(t.id, ticket);
+  planPrograms();
 }
 
 function refreshSidebar() {
@@ -88,6 +91,7 @@ function refreshSidebar() {
 
 function showFull(on) {
   viewsRest(on); // (nothing is downloaded during a ride)
+  programsAway(on);
   document.getElementById('shell').style.display = on ? 'none' : '';
   document.getElementById('full').style.display = on ? '' : 'none';
 }
