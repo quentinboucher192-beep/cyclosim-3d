@@ -659,8 +659,9 @@ export const GROUND_GLSL = `
   gTwo = n1.b + (rag - 0.5) * 0.5 > 0.5;
   // (rock: laid along the slope, never stretched: the nearest of twelve ways it
   // may face and of three slopes, whose repeats meet at the edges of the tiles;
-  // near, a bank narrower than the grid is steeper than its normals say)
-  vec3 lie = normalize(cross(gPx, gPy) + vec3(0.0, 1e-9, 0.0));
+  // near, a bank narrower than the grid is steeper than its normals say; from
+  // the camera: precise)
+  vec3 lie = normalize((vec4(cross(dFdx(vViewPosition), dFdy(vViewPosition)), 0.0) * viewMatrix).xyz + vec3(0.0, 1e-12, 0.0));
   if (vViewDist > 70.0 || lie.y > nat.y - 0.08) lie = nat;
   if (lie.y < 0.95) {
     vec2 h = lie.xz / max(length(lie.xz), 1e-3);
