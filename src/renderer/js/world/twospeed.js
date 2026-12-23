@@ -147,7 +147,7 @@ export class TwoSpeeds {
     if (ghosts) ghosts.draw(camera, ...pipe.out);
     map.autoUpdate = auto;
     pipe.view(camera, shown);
-    if (ghosts) ghosts.lay(camera, null, shown);
+    if (ghosts) ghosts.lay(camera, pipe.screen || null, shown);
   }
 
   // the next go of the landscape (the whole of it after a jump, or when it is
