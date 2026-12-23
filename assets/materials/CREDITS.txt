@@ -40,3 +40,6 @@ stone_wall, worn_mossy_plasterwall, white_plaster_rough_01, weathered_planks,
 asphalt_04 (street_c.webp, street_n.jpg); the paving of the pavements from
 concrete_pavement and cobblestone_floor_08 (walk_c.jpg, walk_h.jpg). The
 leaves of the hedges, the weeds and the wire are drawn for this application.
+
+The mountains: the wall of rock (assets/materials/ground/cliff.jpg) is drawn for this
+application by scripts/make-far.py: no photograph.
