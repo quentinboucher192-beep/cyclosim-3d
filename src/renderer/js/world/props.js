@@ -8,6 +8,7 @@ import { ROAD_HALF } from './terrain.js';
 import { ROAD_SURFACE, ROAD_VERGE } from './road.js';
 import { mulberry32 } from './noise.js';
 import { shapeOnceSent } from './sent.js';
+import { atOnce } from './slices.js';
 
 const COLORS = { post: '#20242c', metal: '#b8bdc4', ballast: '#6d6e6a', barrier: '#a9aeb4', back: '#7d8280' };
 const SIGN_SEEN = 1500, LINE_SEEN = 300; // (m) further away they are smaller than a pixel
@@ -46,7 +47,7 @@ class Sheet {
     });
   }
 
-  done() {
+  *done() {
     let x = 0, y = 0, row = 0;
     for (const c of this.cells) {
       if (x + c.w + 2 * PAD > WIDTH) {
@@ -63,6 +64,7 @@ class Sheet {
     can.width = WIDTH;
     can.height = this.height = y + row;
     for (const c of this.cells) {
+      yield;
       g.save();
       g.translate(c.x, c.y);
       g.beginPath();
@@ -159,7 +161,9 @@ function barrierGeometry() {
  * Start / finish arches, crowd barriers, km signs.
  * @param {Function} groundAt (x, z) -> height of the ground (the arches stand on it)
  */
-export function buildProps(scene, path, groundAt = null) {
+export const buildProps = (...a) => atOnce(propsJob(...a));
+// (a job, see slices.js)
+export function* propsJob(scene, path, groundAt = null) {
   const group = new THREE.Group(), sheet = new Sheet(), arches = [], signs = [];
   const paint = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, sheet.color(c)]));
   const ground = (x, z, fallback) => {
@@ -183,7 +187,8 @@ export function buildProps(scene, path, groundAt = null) {
   }
 
   // ---- one material for all of it (and one for the lines on the road)
-  const map = sheet.done(), mat = new THREE.MeshLambertMaterial({ map }), lineMat = new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  yield;
+  const map = yield* sheet.done(), mat = new THREE.MeshLambertMaterial({ map }), lineMat = new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const m4 = new THREE.Matrix4(), seen = [];
   const add = (parts, material, p, turn, far) => {
     const g = parts.length > 1 ? mergeGeometries(parts.map((x) => (x.index ? x.toNonIndexed() : x))) : parts[0];
@@ -202,9 +207,11 @@ export function buildProps(scene, path, groundAt = null) {
 
   const vauban = barrierGeometry();
   for (const { s, text, line, finish } of arches) {
+    yield;
     const p = path.sample(s, {}), turn = Math.atan2(p.tx, p.tz), parts = [];
     const rx = -p.tz, rz = p.tx, span = ROAD_HALF + ROAD_VERGE + 0.75, top = 6.4;
     for (const side of [-1, 1]) {
+      yield;
       // the foot: a ballast block sitting on the ground, whatever its slope
       const wx = p.x + rx * side * span, wz = p.z + rz * side * span;
       let hmin = Infinity, hmax = -Infinity;
@@ -219,6 +226,7 @@ export function buildProps(scene, path, groundAt = null) {
       parts.push(sheet.put(trussGeometry(top - b1), paint.metal).translate(side * span, b1, 0));
     }
     // the top truss, lying across the road, and the banner under it
+    yield;
     parts.push(sheet.put(trussGeometry(span * 2 + 0.38), paint.metal).rotateZ(-Math.PI / 2).translate(-span - 0.19, top + 0.19, 0));
     const banner = sheet.put(new THREE.BoxGeometry(span * 2 - 0.4, 1.35, 0.08), paint.post, 0, 16);
     parts.push(sheet.put(banner, text, 16).translate(0, top - 0.75, 0));
@@ -229,6 +237,7 @@ export function buildProps(scene, path, groundAt = null) {
     for (let d = -26; d <= 10; d += 2.25) {
       const sb = s + d;
       if (sb < 1.2 || sb > path.cycleLength - 1.2) continue;
+      yield;
       const a = path.sample(sb - 1.1, {}), b = path.sample(sb + 1.1, {});
       for (const side of [-1, 1]) {
         const off = (ROAD_HALF + 0.62) * side;
@@ -240,6 +249,7 @@ export function buildProps(scene, path, groundAt = null) {
         parts.push(sheet.put(vauban.clone(), paint.barrier).applyMatrix4(m4));
       }
     }
+    yield;
     add(parts, mat, p, turn, 0).castShadow = true;
     // the line painted across the road under the arch
     const flat = sheet.put(new THREE.PlaneGeometry(ROAD_HALF * 2 - 0.3, finish ? 0.5 : 0.3), line).rotateX(-Math.PI / 2 - Math.atan((p.grade || 0) / 100)).translate(0, ROAD_SURFACE + 0.02, 0);
@@ -249,6 +259,7 @@ export function buildProps(scene, path, groundAt = null) {
   vauban.dispose();
 
   for (const { s, text } of signs) {
+    yield;
     const p = path.sample(s, {}), off = ROAD_HALF + 1.6;
     const parts = [
       sheet.put(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 6).translate(0, 0.8, 0), paint.post),
