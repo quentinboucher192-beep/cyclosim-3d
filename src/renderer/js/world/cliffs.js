@@ -24,17 +24,15 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 // ------------------------------------------------------------- the strips ---
 // tone: how much light the rock sends back (albedo); hue: how much of the
-// colours of the scan is kept; tint: over it; grain: metres of the picture of
-// its grain, along and up; how much it shows, how strong the light and dark of
-// the scan are; beds: broken in beds and blocks (layer CLIFF), or grained (ROCK).
+// colours of the scan is kept.
 const KINDS = {
-  lime: { tone: 0.25, hue: 0.6, tint: [0.98, 1, 1.03], grain: [4.2, 3.4, 0.55, 0.78], beds: 1 }, // (pale, beige and grey)
-  gran: { tone: 0.2, hue: 0.12, tint: [0.98, 1, 1.03], grain: [1.4, 1.4, 0.75, 0.85] }, // (grey, grained)
-  schi: { tone: 0.125, hue: 0.3, tint: [0.92, 1, 1.12], grain: [3.4, 1.3, 0.65, 0.85], beds: 1 }, // (dark sheets)
-  wall: { tone: 0.2, hue: 0.7, tint: [1, 1, 1], grain: [1.25, 1.25, 0.25, 0.66] }, // (built of stones)
+  lime: { tone: 0.275, hue: 0.5, grain: [2.5, 0.42] },
+  gran: { tone: 0.215, hue: 0.2, grain: [2.5, 0.5] },
+  schi: { tone: 0.165, hue: 0.4 },
+  wall: { tone: 0.2, hue: 0.6, grain: [1.25, 0.35] }, // (built of stones)
 };
 const STONES = { lime: 2, gran: 0, schi: 3 }; // (which of the rocks of boulders.js)
-const tint = (c, K) => c.map((v, k) => mix(1, v, K.hue) * K.tint[k] * K.tone);
+const tint = (c, K) => c.map((v) => mix(1, v, K.hue) * K.tone);
 
 // Their shapes: points (along, up, out: metres; how much they face up) and
 // triangles, at two levels of detail; and a coarse map of the relief, for the
@@ -110,9 +108,8 @@ export class RockCuts {
     this.seen = new Uint8Array(n);
     // on each side: the rise of the hillside 8 m from the road; whether it is
     // free; how much of a cut (0 to 1), where its foot is, where the ground
-    // behind it begins to rise and up to where; what has fallen at its foot;
-    // how much of a bank of earth
-    this.sides = [0, 1].map(() => ({ rise: new Float32Array(n), free: new Uint8Array(n), T: new Uint8Array(n), R: new Float32Array(n), W: new Float32Array(n), F: new Float32Array(n), G: new Float32Array(n), C: new Float32Array(n), K: new Float32Array(n), P: new Float32Array(n), B: new Float32Array(n) }));
+    // behind it begins to rise and up to where; what has fallen at its foot
+    this.sides = [0, 1].map(() => ({ rise: new Float32Array(n), free: new Uint8Array(n), T: new Uint8Array(n), R: new Float32Array(n), W: new Float32Array(n), F: new Float32Array(n), G: new Float32Array(n), C: new Float32Array(n), K: new Float32Array(n), P: new Float32Array(n) }));
     this.runs = new Map();
     const m = n >> 1, ll = r.latLon ? r.latLon(r.x[m], r.z[m]) : null;
     this.kind = r.rock || (ll ? rockAt(ll.lat ?? ll[0], ll.lon ?? ll[1]) : 'lime');
@@ -168,11 +165,9 @@ export class RockCuts {
     f.cuts = this;
     if (this.knolls) {
       // (none in front of a side that is high by itself)
-      const high = this.sides.map((S) => smoothstep(1, 3.5, S.rise[i])), lean = f.hill ? f.hill.lean(i) : 0, climbs = f.hill ? f.hill.climbs(i) : 1;
-      let way = this._n(i, 0, 260, 3);
-      way = mix(way, Math.abs(way) * Math.sign(lean), Math.min(1, 1.6 * Math.abs(lean)));
+      const high = this.sides.map((S) => smoothstep(1, 3.5, S.rise[i]));
       for (let e = 0; e < 2; e++) {
-        const K = Math.max(0, (e ? 1.3 : -1.3) * way + 0.35 * this._n(i, e, 61, 4) - 0.16) * climbs * smoothstep(-2.5, 0, this.sides[e].rise[i]);
+        const K = Math.max(0, (e ? 1.3 : -1.3) * this._n(i, 0, 260, 3) + 0.35 * this._n(i, e, 61, 4) - 0.16);
         this.sides[e].rise[i] += this.sides[e].K[i] = 10.5 * Math.tanh(1.25 * K) * (1 - high[1 - e]);
       }
     }
@@ -228,8 +223,8 @@ export class RockCuts {
     S.R[i] = r;
     // (rock on the steep ones, now and then on the others; here and there a wall)
     const built = this.walls ? this._n(i, e, 230, 13) : -1;
-    if (r > Math.min(5.6, 3 + 2.4 * this._n(i, e, 130, 1)) && !(r < 5 && built > 0.32)) return 1;
-    return r > 1.05 + 0.3 * this._n(i, e, 40, 12) && built > 0.2 ? 2 : 0;
+    if (r > Math.min(5.6, 3 + 2.4 * this._n(i, e, 130, 1)) && !(r < 7 && built > 0.22)) return 1;
+    return r > 1.05 + 0.3 * this._n(i, e, 40, 12) && built > -0.1 ? 2 : 0;
   }
 
   // The cuts of a tile, looked for in small steps before its ground is made.
@@ -279,25 +274,21 @@ export class RockCuts {
       long(2, 6, 0);
       for (let j = i0; j < i1; j++) {
         const o = j - a0;
-        let near = 6, bank = 0;
-        for (let k = -3; k <= 3; k++) if (want[o + k] !== undefined && S.free[j + k]) bank += smoothstep(0.35, 1.3, Math.max(S.R[j + k], S.rise[j + k] - S.K[j + k])) / 7;
-        S.B[j] = Math.min(1, 1.25 * bank);
+        let near = 6;
         const kind = (S.T[j] = want[o]);
         if (!kind) continue;
         for (let k = -5; k <= 5; k++) if (want[o + k] !== kind) near = Math.min(near, Math.abs(k));
         const s = j * this.route.ds, sign = e ? Math.exp(-(((((s + 500) % 1000) - 500) / 7) ** 2)) : 0;
         if (kind === 2) {
           S.W[j] = smoothstep(0, 3, near);
-          S.C[j] = (clamp(0.35 + 0.6 * S.R[j], 0.9, 1.8) + 0.25 * this._n(j, e, 45, 14)) * (0.55 + 0.45 * smoothstep(0, 5, near));
+          S.C[j] = clamp(0.3 + 0.8 * S.R[j], 1, 2.3) + 0.15 * this._n(j, e, 60, 14);
           S.F[j] = 5 + 0.12 * this._n(j, e, 50, 7) + 1.1 * sign;
           S.G[j] = S.F[j] + 1.1;
           S.P[j] = S.W[j] * clamp(0.12 + 0.3 * this._n(j, e, 17, 10), 0, 0.3);
           continue;
         }
         S.W[j] = smoothstep(0, 4, near);
-        S.C[j] = 2.9 + 2.6 * (this._n(j, e, 74, 5) + 0.5) + 1.7 * this._n(j, e, 23, 6) + 1.2 * smoothstep(4, 6, S.rise[j]);
-        // (gullies, where the slope comes down to the road; it is lower at both ends)
-        S.C[j] = Math.max(1.3, S.C[j] * (1 - 0.55 * smoothstep(0.42, 0.78, this._n(j, e, 41, 21))) * (0.5 + 0.5 * smoothstep(0, 6, near)));
+        S.C[j] = 3.1 + 2.4 * (this._n(j, e, 74, 5) + 0.55) + 1.1 * this._n(j, e, 21, 6) + (S.rise[j] > 5 ? 1.2 : 0);
         // (here and there it stands back: that is where the stones gather)
         const niche = smoothstep(0.12, 0.42, this._n(j, e, 58, 9)) * smoothstep(2, 5, near);
         S.F[j] = 5.8 + 0.6 * this._n(j, e, 47, 7) + 0.3 * this._n(j, e, 14, 8) + 1.1 * sign + 1.9 * niche;
@@ -316,26 +307,13 @@ export class RockCuts {
     const S = this.sides[(z - az) * vx - (x - ax) * vz > 0 ? 1 : 0], t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
     this._need(i);
     this._need(i + 1);
-    const w = mix(S.W[i], S.W[i + 1], t) * smoothstep(60, 46, d), b = d < 30 ? mix(S.B[i], S.B[i + 1], t) * smoothstep(30, 20, d) : 0;
-    if (b > 0 && w < 1) h = mix(h, this._bank(x, z, h, natural, road.y - 0.3, d, i + t), b);
+    const w = mix(S.W[i], S.W[i + 1], t) * smoothstep(60, 46, d);
     if (w <= 0) return h;
     const G = mix(S.G[i], S.G[i + 1], t), C = mix(S.C[i], S.C[i + 1], t), K = mix(S.K[i], S.K[i + 1], t);
     const ry = road.y - 0.3 + 0.2 * smoothstep(3.8, 6.7, d), up = Math.max(0, natural + K * smoothstep(60, 14, d) - ry);
     const built = S.T[i] === 2 || S.T[i + 1] === 2, wide = built ? 0.8 : 2; // (straight up behind a wall)
     const cut = ry + Math.min(up, C + Math.max(0, d - G - wide) * (built ? 0.6 : 1.25)) * smoothstep(G, G + wide, d);
     return h + (cut - h) * w;
-  }
-
-  // Where the hillside only rises a little: the road is cut into the earth, a
-  // bank as steep as earth stands, worn and uneven, up to the slope above it.
-  _bank(x, z, h, natural, ry, d, q) {
-    const N = this.noise, s = q * this.route.ds, up = natural - ry;
-    if (up <= 0.15) return h;
-    const foot = 5.1 + 0.55 * N.noise(s / 17, 3.1) + 0.4 * N.noise(s / 5.3, 8.7), k = 0.86 + 0.3 * N.noise(s / 23, 5.5), a = d - foot;
-    if (a <= 0) return h;
-    const rise = k * a * (0.55 + 0.45 * smoothstep(0, 1.4, a)) + (0.3 * N.noise(x / 3.1, z / 3.1) + 0.16 * N.noise(x / 1.35 + 7, z / 1.35)) * smoothstep(0.2, 1.3, a), c = up - rise, r = 0.5 + 0.25 * up;
-    // (its edge is rounded, and goes back here and there)
-    return Math.max(h, ry + 0.2 + (up + rise - Math.sqrt(c * c + r * r)) / 2 + 0.12 * r);
   }
 
   // The heap at the foot of the rock, d metres from the middle of the road, at
@@ -454,8 +432,7 @@ export class RockCuts {
         const r = this.route, i = road.i, x = x0 + (a + 0.5) * sp, z = z0 + (b + 0.5) * sp, S = this.sides[(z - r.z[i]) * (r.x[i + 1] - r.x[i]) - (x - r.x[i]) * (r.z[i + 1] - r.z[i]) > 0 ? 1 : 0];
         this._need(i);
         this._need(i + 1);
-        const cut = S.W[i] + S.W[i + 1] > 0 && road.d <= S.G[i] + 2 + 3.7 && road.d >= S.F[i] - 3.7;
-        if (!cut && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6)) continue;
+        if (S.W[i] + S.W[i + 1] <= 0 || road.d > S.G[i] + 2 + 3.7 || road.d < S.F[i] - 3.7) continue;
         if (a >= 0 && b >= 0 && a < N && b < N && skip[b * N + a]) continue;
         fine[(b + 1) * M + a + 1] = 1;
         any = true;
@@ -907,14 +884,7 @@ function point(R, s, v, rel, up, out, { shadows, tone, noise }) {
   const { S, size, v0, off, dir, lean, wall } = R, U = dir > 0 ? s - off : off - s, p = along(R, U);
   // (its top goes up and down)
   let h = p.h;
-  if (v > h - 1.6) {
-    if (wall) h += 0.05 * noise.noise(U / 1.3, R.a);
-    else if (h > 0.5) {
-      // (blocks stand above the ground behind; it is never seen in front of them)
-      const o = 0.36 * noise.noise(U / 2.7, R.a) + 0.7 * noise.noise(U / 7.3, R.a + 7) + 0.4 * noise.noise(U / 16, R.a + 13);
-      h += Math.min(1, h / 3.2) * (o > 0 ? 1.45 * o : 0.75 * o);
-    }
-  }
+  if (v > h - 1.1) h += wall ? 0.05 * noise.noise(U / 1.3, R.a) : h > 0.5 ? 0.34 * noise.noise(U / 3.3, R.a) + 0.5 * noise.noise(U / 9.1, R.a + 7) : 0;
   const back = Math.max(0, v - h), q = Math.min(1.3, back / p.d);
   // (never on the road)
   let a = wall ? rel : rel * 0.85;
@@ -931,7 +901,7 @@ function point(R, s, v, rel, up, out, { shadows, tone, noise }) {
     y = v;
   } else {
     d = lean * h + back - a * (1 - q) * 0.6;
-    y = wall ? h + (p.e - h) * smoothstep(0.3, 1, q) + 0.4 * a * (1 - q) : h + (p.e - h) * (q < 1 ? q ** 1.7 : q) + 0.24 * Math.sin(Math.min(1, q) * Math.PI) + a * (1 - q) * 0.55;
+    y = wall ? h + (p.e - h) * smoothstep(0.3, 1, q) + 0.4 * a * (1 - q) : h + (p.e - h) * q + 0.3 * Math.sin(Math.min(1, q) * Math.PI) + a * (1 - q) * 0.55;
   }
   const x = p.x - p.ox * d, z = p.z - p.oz * d, w = p.y + y;
   // (along the strip, in the world)
@@ -1071,8 +1041,7 @@ varying vec3 vRkO, vRkP;
 uniform sampler2D uRkPic, uNz;
 uniform mediump sampler2DArray uGC;
 uniform vec3 uRkCold, uRkWarm, uRkSize; // (size: metres of a strip; how bright its picture may be)
-uniform vec4 uRkGrain; // (the grain of the stone: its picture, per metre; how much it shows; how strong the light and dark of the strip are)
-uniform float uRkBeds; // (1: broken in beds)
+uniform vec2 uRkGrain; // (the grain of the stone: metres of its picture, how much it shows)
 uniform float uCapture;
 const vec3 RK_SUN = ${f3(SUN)};
 vec3 rkN = vec3(0.0, 1.0, 0.0);
@@ -1092,17 +1061,14 @@ const FRAG_BODY = (at) => `
   vec3 side = cross(dFdx(vViewPosition), dFdy(vViewPosition));
   side = (vec4(dot(side, vViewPosition) < 0.0 ? -side : side, 0.0) * viewMatrix).xyz;
   vec3 b = vec3(dot(side, T), dot(side, U), dot(side, O)), c = abs(b);
-  vec2 at = vRkUv * uRkSize.xy, sx = vec2(0.0);
+  vec2 at = vRkUv * uRkSize.xy, q = at;
   float r = vRkT.w * 2.5;
-  if (c.x > c.z && c.x > c.y) sx.x = b.x < 0.0 ? 1.0 : -1.0;
-  else if (c.y > c.z) sx.y = b.y < 0.0 ? 1.0 : -1.0;
-  // (how fast it goes from pixel to pixel: known before any choice, or the pixels
-  // beside each other would read it blurred and sharp in turn)
-  vec2 q = (at + sx * r) * uRkGrain.xy, gx = (dFdx(at) + sx * dFdx(r)) * uRkGrain.xy, gy = (dFdy(at) + sx * dFdy(r)) * uRkGrain.xy, wx = dFdx(vRkP.xz), wy = dFdy(vRkP.xz);
-  if (scree > 0.5) { q = vRkUv; gx = wx / 1.5625; gy = wy / 1.5625; }
+  if (c.x > c.z && c.x > c.y) q.x += b.x < 0.0 ? r : -r;
+  else if (c.y > c.z) q.y += b.y < 0.0 ? r : -r;
+  q = scree > 0.5 ? vRkUv : q / uRkGrain.x;
   // (where it is stretched, its blurred version)
   float lean = max(c.x, c.y) / max(c.z, 1e-6);
-  vec4 pic = texture(uRkPic, vRkUv, scree > 0.5 ? 0.0 : -0.3 + 2.4 * smoothstep(1.5, 4.0, lean)), z1 = texture2D(uNz, scree > 0.5 ? vRkP.xz * 0.27 : at * vec2(0.19, 0.031) + 0.3), z2 = vRkZ;
+  vec4 pic = texture(uRkPic, vRkUv, scree > 0.5 ? 0.0 : -0.4 + 3.2 * smoothstep(1.3, 3.5, lean)), z1 = texture2D(uNz, scree > 0.5 ? vRkP.xz * 0.27 : at * vec2(0.19, 0.031) + 0.3), z2 = vRkZ;
   vec2 a = (pic.xy * 2.0 - 1.00392) * (1.0 - scree);
   rkN = normalize(T * a.x + U * a.y + O * sqrt(max(1.0 - dot(a, a), 0.04)));
   // grass: on the ledges, over the edge, and around what has fallen
@@ -1110,35 +1076,26 @@ const FRAG_BODY = (at) => `
   float lawn = step(0.5, scree > 0.5 ? vRkA.z * 1.2 + (z1.b - 0.5) * 0.8 + (z1.a - 0.5) * 0.3 + (pic.b - 0.6) * 1.1 - 0.12 : up * 0.5 + vRkA.z * 0.8 + (z1.a - 0.5) * 0.3 - 0.12);
   if (vRkC.a > 0.3) lawn = 0.0; // (snow instead)
   float bare = (1.0 - lawn) * (1.0 - scree);
-  if (scree < 0.5 && lawn > 0.5) { q = vRkP.xz / 1.5625; gx = wx / 1.5625; gy = wy / 1.5625; rkN = normalize(mix(rkN, O, 0.7)); }
-  // (what has fallen: small stones, and larger ones that stick out of them,
-  // more of them here, fewer there)
-  vec4 g2 = vec4(0.0);
-  if (bare + lawn < 0.5) {
-    g2 = textureGrad(uGC, vec3(q * 0.8, ${at('SCREE')}), gx * 0.65, gy * 0.65);
-    if (g2.a > 0.56 + (z1.r - 0.5) * 0.7 + (z2.a - 0.5) * 0.7) { q *= 0.8; gx *= 0.8; gy *= 0.8; }
-    else { q = q.yx * 2.1 + 0.37; gx = gx.yx * 2.1; gy = gy.yx * 2.1; }
-  }
+  if (scree < 0.5 && lawn > 0.5) { q = vRkP.xz / 1.5625; rkN = normalize(mix(rkN, O, 0.7)); }
+  // (what has fallen: small stones here, larger ones there)
+  if (bare + lawn < 0.5) q = z1.r + (z2.a - 0.5) * 0.8 > 0.5 ? q.yx * 2.3 + 0.37 : q * 0.93;
   // the grain of the stone, the stones that fell, or the grass
-  float layer = lawn > 0.5 ? ${at('GRASS')} : scree > 0.5 ? ${at('SCREE')} : uRkBeds > 0.5 ? ${at('CLIFF')} : ${at('ROCK')};
-  vec4 g = textureGrad(uGC, vec3(q, layer), gx * 0.8, gy * 0.8);
-  float grain = dot(g.rgb, vec3(0.2126, 0.7152, 0.0722)) / (lawn > 0.5 ? ${layerLight('GRASS').toFixed(4)} : scree > 0.5 ? ${layerLight('SCREE').toFixed(4)} : uRkBeds > 0.5 ? ${layerLight('CLIFF').toFixed(4)} : ${layerLight('ROCK').toFixed(4)});
-  // (the scan was taken in a hard light: its white and its black are softened)
-  float light = mix(pow(pic.b * pic.b * uRkSize.z + 0.02, uRkGrain.w), 0.62, scree);
+  float layer = lawn > 0.5 ? ${at('GRASS')} : scree > 0.5 ? ${at('SCREE')} : ${at('ROCK')};
+  vec4 g = texture(uGC, vec3(q, layer), -0.5);
+  float grain = dot(g.rgb, vec3(0.2126, 0.7152, 0.0722)) / (lawn > 0.5 ? ${layerLight('GRASS').toFixed(4)} : scree > 0.5 ? ${layerLight('SCREE').toFixed(4)} : ${layerLight('ROCK').toFixed(4)});
+  float light = mix(pic.b * pic.b * uRkSize.z, 0.62, scree);
   float near = 1.0 - smoothstep(9.0, 26.0, far);
-  light *= mix(1.0, clamp(grain, 0.2, 1.8), mix(uRkGrain.z + 0.25 * near, 1.0, scree));
+  light *= mix(1.0, clamp(grain, 0.2, 2.0), mix(uRkGrain.y + 0.3 * near, 0.85, scree));
   // seen from near: the sides of its grain that face the sun
   if (near > 0.0) {
     vec2 sd = bare < 0.5 ? RK_SUN.xz : vec2(dot(RK_SUN, T), dot(RK_SUN, U));
-    float h = textureGrad(uGC, vec3(q + sd * (0.012 + 0.0006 * far), layer), gx * 0.8, gy * 0.8).a;
-    rkSun *= clamp(1.0 + near * mix(4.5, 3.2, bare) * (g.a - h), 0.3, 1.6);
+    float h = texture(uGC, vec3(q + sd * (0.012 + 0.0006 * far), layer), -0.5).a;
+    rkSun *= clamp(1.0 + near * mix(4.5, 3.3, bare) * (g.a - h), 0.25, 1.8);
     rkSky *= mix(1.0, 0.5 + 0.85 * g.a, near * 0.8);
   }
-  // (loose stones: deep shade between them)
-  light *= mix(1.0, 0.45 + 0.95 * smoothstep(0.18, 0.62, g.a), scree * (1.0 - lawn));
   // water has run down it, iron has rusted; paler and darker stretches
   // (less on a wall)
-  float wild = step(3.0, uRkSize.y), worn = (1.0 - scree) * (0.1 + 0.9 * wild);
+  float worn = (1.0 - scree) * step(2.0, uRkGrain.x) * 0.9 + (1.0 - scree) * 0.1;
   float hue = clamp(pic.a + (z2.r - 0.5) * 0.5, 0.0, 1.0), run = smoothstep(0.48, 0.7, z1.r) * worn, rust = smoothstep(0.56, 0.76, z1.g + (grain - 1.0) * 0.08) * worn;
   light *= (0.74 + 0.52 * z2.g) * (1.0 - 0.42 * run);
   vec3 col = mix(uRkCold, uRkWarm, hue) * mix(vec3(1.0), vec3(1.2, 0.9, 0.62), 0.5 * rust) * light;
@@ -1147,11 +1104,9 @@ const FRAG_BODY = (at) => `
   // (between the fallen stones: earth, more or less)
   float low = (z2.b - 0.5) * 0.9 + 0.12;
   col = mix(col, vec3(0.095, 0.078, 0.055) * (0.5 + 0.5 * grain), scree * (1.0 - lawn) * (1.0 - smoothstep(0.2 + low, 0.36 + low, g.a)));
-  // earth and small plants in its cracks
-  col = mix(col, mix(vec3(0.05, 0.043, 0.03), vRkC.rgb * vRkC.rgb * 0.62, smoothstep(0.45, 0.6, z2.r)) * (0.5 + 0.5 * grain), 0.75 * wild * bare * smoothstep(0.46, 0.27, pic.b) * smoothstep(0.4, 0.58, z2.b + (z1.a - 0.5) * 0.3) * smoothstep(-0.35, 0.05, rkN.y));
   // moss on what looks up
   col = mix(col, vec3(0.07, 0.078, 0.028) * (0.4 + 0.6 * grain), 0.6 * smoothstep(0.52, 0.8, up) * smoothstep(0.5, 0.66, z2.b) * bare);
-  col = mix(col, vRkC.rgb * vRkC.rgb * mix(0.8, 1.2, smoothstep(0.94, 1.1, vRkC.g / max(vRkC.r, 0.01))) * (0.4 + 0.6 * grain) * (0.75 + 0.5 * z1.g), lawn);
+  col = mix(col, vRkC.rgb * vRkC.rgb * (0.34 + 0.5 * grain) * (0.72 + 0.4 * z2.r), lawn);
   // snow stays on what is flat enough
   // (the stones stick out of it; it is old)
   float snow = min(1.0, 1.4 * vRkC.a) * smoothstep(0.36, 0.5, z2.g + (z1.b - 0.5) * 0.5 + (vRkC.a - 0.7) * 0.5) * smoothstep(0.66, 0.82, rkN.y - scree * (0.12 + 0.7 * (g.a - 0.45)) + (g.a - 0.5) * 0.25 * bare + (z1.b - 0.5) * 0.45);
@@ -1176,7 +1131,7 @@ export function rockMaterial(kind) {
   const m = new THREE.MeshLambertMaterial();
   m.name = 'rock';
   m.shadowSide = THREE.DoubleSide;
-  const own = { uRkPic: { value: picture(kind) }, uRkCold: { value: new THREE.Vector3(...tint(S.cold, K)) }, uRkWarm: { value: new THREE.Vector3(...tint(S.warm, K)) }, uRkSize: { value: new THREE.Vector3(S.L, S.H, S.top) }, uRkGrain: { value: new THREE.Vector4(1 / K.grain[0], 1 / K.grain[1], K.grain[2], K.grain[3]) }, uRkBeds: { value: K.beds || 0 } };
+  const own = { uRkPic: { value: picture(kind) }, uRkCold: { value: new THREE.Vector3(...tint(S.cold, K)) }, uRkWarm: { value: new THREE.Vector3(...tint(S.warm, K)) }, uRkSize: { value: new THREE.Vector3(S.L, S.H, S.top) }, uRkGrain: { value: new THREE.Vector2(...(K.grain || [2.5, 0.6])) } };
   m.onBeforeCompile = (sh) => {
     const g = groundUniforms(), moved = g.uGL; // (when only the layers that a route needs are kept)
     Object.assign(sh.uniforms, own, { uGC: g.uGC, uNz: g.uNz, uCapture: g.uCapture }, moved && { uGL: moved });
@@ -1187,7 +1142,7 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * vec3(1.06, 1.0, 0.9);');
   };
-  m.customProgramCacheKey = () => 'rock3';
+  m.customProgramCacheKey = () => 'rock1';
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }

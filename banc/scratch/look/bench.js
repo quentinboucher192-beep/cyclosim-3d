@@ -11,6 +11,7 @@ import { api } from 'proj/api.js';
 import * as trees from 'proj/world/trees3d.js';
 import * as ground from 'proj/world/ground.js';
 import * as pave from 'proj/world/pavement.js';
+import * as riders from 'proj/world/rider.js';
 
 window.THREE = THREE;
 const R = 6371000, D = Math.PI / 180;
@@ -51,6 +52,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
   }
   if (trees.preloadTrees) log.trees = await trees.preloadTrees();
   if (ground.preloadGround) await ground.preloadGround(quality);
+  if (riders.preloadRider) await riders.preloadRider(quality);
   const box = document.getElementById('box');
   box.style.width = w + 'px';
   box.style.height = h + 'px';
@@ -77,6 +79,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
   try {
     // (until they are all there: they come in small pieces since the night of 22 December)
     const { coming } = await import('proj/world/decoded.js');
+    W.render(); // (some pictures are asked for by the first drawing only: the sheets of the roads)
     for (let i = 0, calm = 0; i < 900 && calm < 10; i++) {
       calm = coming() ? 0 : calm + 1;
       await new Promise((r) => setTimeout(r, 50));
