@@ -207,7 +207,8 @@ export function bankAt(out, d, G, y, x, z, w) {
     out[2] = cut * (1 - stones) * smooth(-0.35, 0.25, nz.noise(x / 6.1 + 31, z / 6.1) + 0.25) * (1 - smooth(4.5, 8, e));
   } else {
     // (the ground falls away on this side: a rim of stones holds the water)
-    out[0] = Math.max(G, y + 0.02 + 0.1 * Math.min(e, 1.6) - Math.max(0, e - 2.2) * 0.5);
+    // (as steep as it takes to be down where the bank ends: no wall there)
+    out[0] = Math.max(G, y + 0.02 + 0.1 * Math.min(e, 1.6) - Math.max(0, e - 2.2) * Math.max(0.5, (y + 0.2 - G) / (SHORE_R - 4)));
     out[1] = 1 - smooth(0.5, 1.6 + 1.2 * wide, e);
     out[2] = 0;
   }
