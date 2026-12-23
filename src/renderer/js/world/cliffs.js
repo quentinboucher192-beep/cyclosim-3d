@@ -9,7 +9,7 @@
 //   yield* cuts.faces(tile, opts)         the rock itself: a mesh, or null
 import * as THREE from 'three';
 import { Noise2D, mulberry32, smoothstep } from './noise.js';
-import { groundUniforms, groundLite, layerOf, layerLight, ROCK_TONE } from './ground.js';
+import { groundUniforms, groundLite, layerOf, layerLight, ROCK_TONE, FALLEN } from './ground.js';
 import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
@@ -434,8 +434,7 @@ export class RockCuts {
 
   // The ground at the foot of the rock: earth, stones that have rolled into the
   // grass, and its shade (all of it when nothing else draws the shadows).
-  // cover: see ground.js (more than 0.6 of bare soil under full litter: stones.
-  // The litter stops a little before the soil: no dead leaves around them).
+  // cover: see ground.js (more than 0.6 of bare soil where the litter says FALLEN)
   *foots(t, size, shadows) {
     const r = this.route, { d, C } = t.cover, k = C / t.cover.S, fell = new Set();
     let work = 0;
@@ -463,12 +462,8 @@ export class RockCuts {
         }
       }
     }
-    for (const o of fell) {
-      const u = o % C;
-      let all = true;
-      for (let v = -C; v <= C && all; v += C) for (let h = -1; h < 2 && all; h++) all = u + h < 0 || u + h >= C || o + v < 0 || o + v >= C * C || fell.has(o + v + h);
-      if (all) d[o * 4] = 255;
-    }
+    // (one texel further too, so that the mark is whole where the soil thins out)
+    for (const o of fell) for (let v = -C; v <= C; v += C) for (let h = -1; h < 2; h++) if ((o % C) + h >= 0 && (o % C) + h < C && o + v >= 0 && o + v < C * C) d[(o + v + h) * 4] = FALLEN;
   }
 
   // The stones that have come down on a tile: [{ x, z, y, s, seed }], the
