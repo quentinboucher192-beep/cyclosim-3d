@@ -147,7 +147,7 @@ export class TerrainField {
     }
     if (bk < 0) return null;
     // closest candidate belonging to another part of the route
-    const sep = 50 / r.ds;
+    const sep = 120 / r.ds;
     let b2 = max2, k2 = -1;
     for (let k = 0; k < nc; k++) {
       if (cd[k] < b2 && Math.abs(ci[k] - ci[bk]) > sep) {
@@ -160,8 +160,7 @@ export class TerrainField {
       const w1 = 1 / (best * best + 1e-6), w2 = 1 / (b2 * b2 + 1e-6); // 1/d^4
       y = (cy[bk] * w1 + cy[k2] * w2) / (w1 + w2);
     }
-    // (own: its height there; d2, y2: the other leg)
-    return { d: Math.sqrt(best), y, own: cy[bk], i: ci[bk], d2: k2 >= 0 ? Math.sqrt(b2) : maxR, y2: k2 >= 0 ? cy[k2] : 0 };
+    return { d: Math.sqrt(best), y, i: ci[bk] };
   }
 
   *_buildCoarse() {
