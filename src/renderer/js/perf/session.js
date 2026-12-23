@@ -12,8 +12,6 @@ import { GenSong } from '../audio/gen.js';
 import { Recorder } from './recorder.js';
 import { longPictures, watching, watchMemory, noteError, flush } from './watch.js';
 import { stacks } from './stacks.js';
-import { AutoChanges } from './autochanges.js';
-import { HeavyPictures } from './heavy.js';
 
 const FIRST_SAVE = 15000, SAVE = 60000, PULSE = 5000; // ms
 let current = null;
@@ -46,10 +44,6 @@ export function stopPerf(closing = false) {
   }
 }
 
-// What the application changed by itself in the picture since the beginning, for
-// who wants to show it: [{ t, de, a, ms, raison }], see autochanges.js.
-export const changesNow = () => (current ? current.auto.list : []);
-
 const MB = 1048576;
 
 class Session {
@@ -61,7 +55,6 @@ class Session {
     this.image = null;
     this.timer = 0;
     this.weighedAt = -Infinity;
-    this.auto = new AutoChanges(() => (this.rec.t0 ? (performance.now() - this.rec.t0) / 1000 : 0));
   }
 
   start(kind, info) {
@@ -76,10 +69,6 @@ class Session {
     this.undo.push(spyGL(gl));
     let parts = watchWorld(world);
     this.undo.push(() => parts.undo());
-    this.auto.follow(world.pace);
-    this.undo.push(() => this.auto.follow(null));
-    this.heavy = new HeavyPictures(world, () => rec.seq, () => rec.timer);
-    this.undo.push(() => this.heavy.stop());
     // the timers of the ride, measured from here too
     for (const [o, name, method, part, tally] of [
       [info.session, 'session', '_tick', 'physique'],
@@ -183,9 +172,6 @@ class Session {
     try {
       const rec = this.rec, first = rec.pending[0];
       rec.settle(now);
-      this.auto.follow(this.world.pace); // (a new one once the 3D was built again)
-      const s = rec.lastSecond();
-      if (s) this.heavy.second(s);
       if (now - this.pulseAt > PULSE || (first && this.pulseAt < first.end)) this.pulse(now);
       if (now - this.savedAt > SAVE) {
         this.savedAt = now;
@@ -238,8 +224,6 @@ class Session {
     const fonctions = closing ? stacks.known() : await stacks.figures(end);
     const pack = this.rec.take(end);
     if (fonctions) pack.bilan.fonctions = { ...fonctions, chargement: this.before };
-    if (this.auto.list.length) pack.bilan.reglages_automatiques = this.auto.list;
-    if (this.heavy.list.length) pack.bilan.images_lourdes = this.heavy.figures();
     pack.releves = this.pulses;
     pack.image = this.image;
     this.pulses = [];
