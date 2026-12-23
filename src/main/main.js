@@ -122,18 +122,7 @@ function createWindow() {
   win.once('ready-to-show', show);
   // whatever happens to the pictures: a window, never a hidden process
   setTimeout(show, 10000);
-  const page = path.join(__dirname, '../../dist/renderer/index.html');
-  win.loadFile(page);
-  // The page stopped (out of memory…): it starts again by itself instead of an
-  // empty window, and tells the rider (ui/software.js). Not twice in a minute.
-  let goneAt = -1e9;
-  win.webContents.on('render-process-gone', (_e, d) => {
-    if (d.reason === 'clean-exit' || !win || win.isDestroyed() || performance.now() - goneAt < 60000) return;
-    goneAt = performance.now();
-    if (keepAwakeId !== null) powerSaveBlocker.stop(keepAwakeId);
-    keepAwakeId = null;
-    setTimeout(() => win && !win.isDestroyed() && win.loadFile(page, { hash: 'relance' }), 300);
-  });
+  win.loadFile(path.join(__dirname, '../../dist/renderer/index.html'));
 
   // Bluetooth device chooser: forward the discovered devices to our own UI.
   win.webContents.on('select-bluetooth-device', (event, deviceList, callback) => {
@@ -205,6 +194,16 @@ const handle = (ch, fn) =>
 
 handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root(), electron: process.versions.electron, softwareTrial: trial }));
 handle('app:openDataDir', () => shell.openPath(store.root()));
+handle('app:restart', async () => {
+  try {
+    win.webContents.session.flushStorageData();
+  } catch {
+    /* the window is gone */
+  }
+  await new Promise((r) => setTimeout(r, 400));
+  app.relaunch();
+  app.exit(0);
+});
 handle('app:softwareRendering', (on) => {
   const s = store.getSettings() || {};
   s.graphics = { ...(s.graphics || {}), softwareGL: !!on };

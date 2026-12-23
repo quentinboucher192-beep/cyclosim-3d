@@ -269,6 +269,7 @@ let clock = null, last = 0, worst = 0;
 let blocks = []; // { at, ms, canal }
 let slowCalls = []; // the requests that kept the main process busy
 let cpus = null, limit = 100;
+let held = { mo: 0, at: Date.now() }; // the memory of the graphics process, last time
 let asleep = 0, sleeps = []; // the computer sleeps since…; { at, ms }
 
 // The computer is awake again: told by the system, or seen by the clock below
@@ -342,6 +343,7 @@ function pulse() {
     p.cpu += Math.round(m.cpu.percentCPUUsage * 10) / 10;
     p.mo += Math.round(m.memory.workingSetSize / 1024);
   }
+  held = { mo: proc.graphique.mo, at: Date.now() };
   const charge = total > 0 ? Math.round((1 - idle / total) * 100) : 0;
   const ours = Object.values(proc).reduce((s, p) => s + p.cpu, 0);
   const out = {
@@ -533,15 +535,20 @@ function watchWindow(w) {
   c.on('console-message', (e, level, message, line, source) => {
     // (two forms of this event, by version of Electron)
     const lv = e && e.level !== undefined ? e.level : level, text = e && e.message !== undefined ? e.message : message;
-    if (lv !== 'error' && lv !== 3) return;
+    // (a warning too when it says why the graphics card was lost)
+    if (lv !== 'error' && lv !== 3 && !/Internal D3D11|removal reason|GL_OUT_OF_MEMORY|CONTEXT_LOST/.test(text)) return;
     if (/^Uncaught/.test(text)) return; // (the page notes these itself, with their stack)
     if (/^Document policy violation: js-profiling/.test(text)) return; // (see stacks.js: the recorder does without)
     const src = String((e && e.sourceId) || source || '').split(/[\\/]/).pop();
     error('console', text, `${src}:${(e && e.lineNumber) || line || 0}`);
   });
 }
+let leaving = false;
+app.on('before-quit', () => (leaving = true));
 app.on('child-process-gone', (_e, d) => {
-  if (d.reason !== 'clean-exit' && d.reason !== 'killed') error('application', `Processus arrêté : ${d.type} ${d.reason} (${d.exitCode})`);
+  const gpu = d.type === 'GPU'; // (its end is never wanted while the application is open)
+  if (leaving || (!gpu && (d.reason === 'clean-exit' || d.reason === 'killed'))) return;
+  error('application', `Processus arrêté : ${d.type} ${d.reason} (${d.exitCode})`, gpu ? `il tenait ${held.mo} Mo ${Math.round((Date.now() - held.at) / 1000)} s plus tôt ; mémoire libre ${Math.round(os.freemem() / 1048576)} Mo` : '');
 });
 app.whenReady().then(() => {
   try {

@@ -2,6 +2,7 @@
 // slowed it down, what the rider can do about it, and the file to send so that
 // the rest gets corrected. Written for someone who knows nothing of computers:
 // first the verdict and what to do, then the figures.
+import { refused, lightSince, forgetLosses } from '../world/losses.js';
 import { api } from '../api.js';
 import { app } from '../ctx.js';
 import { state, DEFAULT_SETTINGS } from '../state.js';
@@ -24,7 +25,7 @@ export { TAB };
 const LIST = 5, WORST = 6; // lines shown before « Voir les autres »
 
 let metas = [], journal = { gels: [], erreurs: [] }, days = [], machine = null, card = '';
-let picked = null, newest = null, doc = null, axis = 'temps', only = false, allRows = false, allWorst = false, allCauses = false;
+let picked = null, doc = null, axis = 'temps', only = false, allRows = false, allWorst = false, allCauses = false;
 // (only: the report holds nothing but the chosen ride; else everything)
 let chart = null, visit = 0;
 let who = null, asking = false; // what keeps the computer busy (perf.programs())
@@ -77,10 +78,7 @@ export async function render(root) {
   [metas, journal, days] = await Promise.all([quiet(api.perf.list(), []), quiet(api.perf.journal(), { gels: [], erreurs: [] }), quiet(screenDays(), [])]);
   if (me !== visit) return;
   if (trouble) toast('Les enregistrements ne peuvent pas être lus : ' + trouble, 'error', 8000);
-  // (the choice stays, unless a ride or a replay was made since: that one)
-  const last = metas.length ? metas[0].id : null;
-  if (last !== newest || !metas.some((m) => m.id === picked)) picked = last;
-  newest = last;
+  if (!metas.some((m) => m.id === picked)) picked = metas.length ? metas[0].id : null;
   drawGrid(root);
   drawDays(root);
   await pick(root, picked);
@@ -120,7 +118,8 @@ function drawMachine(root) {
     <h3>${icon('gear')} Votre ordinateur</h3>
     <div class="perf-machine">${cells.map((d) => (d.value ? `<div><label>${d.label}</label><b title="${esc(d.value)}">${esc(d.value)}</b>${d.more ? `<span class="muted small">${esc(d.more)}</span>` : ''}</div>` : `<div><label>${d.label}</label><b class="muted">…</b></div>`)).join('')}</div>
     ${machine ? warnings(machine, card, S).map((w) => `
-      <div class="notice ${w.level === 'warn' ? 'warn' : ''}">${icon('info')}<div><b>${esc(w.title)}</b><p>${esc(w.text)}</p><p>${esc(w.todo)}</p>${w.act === 'settings' ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : ''}</div></div>`).join('') : ''}
+      <div class="notice ${w.level === 'warn' ? 'warn' : ''}">${icon('info')}<div><b>${esc(w.title)}</b><p>${esc(w.text)}</p><p>${esc(w.todo)}</p>${w.act === 'settings' ? '<button class="btn sm" data-go="settings">Ouvrir les Réglages</button>' : w.act === 'restart' ? '<button class="btn sm primary" data-restart>Relancer CycloSim</button>' : ''}</div></div>`).join('') : ''}
+    ${held()}
     ${machine && machine.plateforme === 'win32' ? '<div class="perf-who" id="pfWho"></div>' : ''}`);
   links(el);
   drawWho(root);
@@ -166,8 +165,23 @@ function drawDays(root) {
   });
 }
 
+// What the graphics card did not hold (world/losses.js).
+function held() {
+  const out = [...refused()], light = lightSince();
+  if (!out.length && !light) return '';
+  return `<div class="notice">${icon('info')}<div><b>${out.length ? 'Une partie du décor est laissée de côté' : 'La 3D est allégée'}</b>
+    <p>${out.length ? `Votre carte graphique a arrêté la 3D en dessinant : ${esc(out.join(', '))}. CycloSim dessine le reste.` : 'Votre carte graphique a arrêté la 3D : elle est dessinée en qualité basse.'}</p>
+    <p>Envoyez le rapport : il dit ce qu’il faut corriger.</p>
+    <button class="btn sm" data-whole>${out.length ? 'Réessayer avec tout le décor' : 'Revenir à la qualité choisie'}</button></div></div>`;
+}
+
 function links(el) {
   $$('[data-go]', el).forEach((b) => (b.onclick = () => app.navigate(b.dataset.go)));
+  $$('[data-restart]', el).forEach((b) => (b.onclick = () => api.app.restart()));
+  $$('[data-whole]', el).forEach((b) => (b.onclick = () => {
+    forgetLosses();
+    app.navigate('perf');
+  }));
 }
 
 // --------------------------------------------- report, list, freezes ---

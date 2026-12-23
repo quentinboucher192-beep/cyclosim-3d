@@ -8,6 +8,8 @@ import { api } from '../api.js';
 import { modal } from '../ui/dom.js';
 import { batteryLine } from '../ui/battery.js';
 import { nameOf } from '../ui/quality.js';
+import { noteError } from '../perf/watch.js';
+import { fellInFilm } from '../world/losses.js';
 
 // « 45 s », « 12 min », « 1 h 05 »
 export function longFor(s) {
@@ -90,6 +92,7 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
       } catch (e) {
         if (stopped()) return;
         console.warn('film', lands[land], e);
+        noteError('3d', `Film, préparation du paysage ${lands[land]} : ${e.message}`, /lost/.test(e.message) ? fellInFilm() : '');
       }
     }
     window.__film = film; // (looked at by the automated tests)
@@ -131,6 +134,7 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
         while (!stopped()) {
           if (!film || film.lost) {
             // (twice in a few pictures: too much for it)
+            if (film) noteError('3d', `La carte graphique a lâché la 3D : film, image ${i}, paysage ${lands[land]}`, fellInFilm());
             if (film && i - lostAt < 300) land++;
             lostAt = i;
             await close();

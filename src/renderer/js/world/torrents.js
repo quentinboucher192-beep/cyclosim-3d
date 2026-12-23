@@ -434,16 +434,9 @@ class Reach {
       out[2] = cut - q;
     } else {
       // (the ground falls away on this side: a rim of stones holds the water)
-      // (as steep as it takes to be down where the bed ends: no wall there)
-      out[0] = Math.max(G, y + 0.16 + rough - Math.max(0, e - 0.7) * Math.max(0.75, (y + 0.4 - G) / Math.max(3, FAR - Math.abs(c) - a - 1.6)));
+      out[0] = Math.max(G, y + 0.16 + rough - Math.max(0, e - 0.7) * 0.75);
       out[1] = 0.75 * (1 - smooth(0.6, 2.4, e));
       out[2] = 0;
-    }
-    // (what is beside a fall never dries)
-    for (const p of (this.falls ??= this.pools.filter((q) => q.fall))) {
-      const u = s - p.s0, h = Math.min(p.h, 14);
-      if (u < -0.6 || u > 3 + 0.35 * h || p.h < 0.8) continue;
-      out[1] = Math.max(out[1], (1 - smooth(0.4 + 0.08 * h, 1.3 + 0.2 * h, e + rough * 5)) * (1 - smooth(1.4 + 0.2 * h, 3 + 0.35 * h, u)));
     }
   }
 }
@@ -517,15 +510,10 @@ export function roadsNear(roads, x0, z0, x1, z1) {
 
 // How far (x, z) is from the edge of the nearest of them.
 export function roadGap(near, x, z) {
-  // (asked for thousands of times: nothing thrown away, the root only for those
-  // that can be nearer)
   let d = 99;
-  for (let i = 0; i < near.length; i++) {
-    const r = near[i], hw = r[4], wx = x - r[0], wz = z - r[1], dx = r[2] - r[0], dz = r[3] - r[1];
-    let t = (wx * dx + wz * dz) / Math.max(1e-9, dx * dx + dz * dz);
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const px = wx - t * dx, pz = wz - t * dz, m = d + hw + 0.01;
-    if (px * px + pz * pz < m * m) d = Math.min(d, Math.hypot(px, pz) - hw);
+  for (const [ax, az, bx, bz, hw] of near) {
+    const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / Math.max(1e-9, dx * dx + dz * dz), 0, 1);
+    d = Math.min(d, Math.hypot(x - ax - t * dx, z - az - t * dz) - hw);
   }
   return d;
 }
@@ -898,13 +886,12 @@ export function* dress(T, r, piece = 0) {
   // ---- the surface of the water (measured from the middle of the piece:
   // exact however far from the start of the route)
   const O = P((s0 + s1) / 2, 0).map(Math.round), pos = [], uv = [], flow = [], wat = [], idx = [], m = COLS.length;
-  let w0 = 0, after = null; // (the last fall)
+  let w0 = 0;
   for (let i = i0; i <= i1; i++) {
     if ((i - i0) % 12 === 0) yield;
     const s = S[i], d = D[i], p = r.poolAt(s), o = pos.length / 3, tx = r.at(r.tx, s), tz = r.at(r.tz, s);
     const wl = r.at(r.wide[0], s) + 0.3, wr = r.at(r.wide[1], s) + 0.3, c = r.at(r.off, s);
     while (w0 < wet.length && wet[w0][0] < s - 2.2) w0++;
-    if (d && d.fall && s > d.s0) after = d;
     for (const f of COLS) {
       const t = c + (f < 0 ? f * wl : f * wr), [x, z] = P(s, t);
       let y, steep = 0;
@@ -919,12 +906,9 @@ export function* dress(T, r, piece = 0) {
         const [ws, wt, size] = wet[k], ds = s - ws, dt = (t - wt) / (0.55 * size + 0.25);
         foam += 0.55 * Math.min(1, size) * (0.4 + Math.min(1, p.slope * 4)) * Math.exp(-dt * dt - (ds > 0 ? ds / (0.4 + size) : (ds * ds) / 0.08));
       }
-      // (what falls from high stays white over the next steps)
-      if (after && s > after.s0 && s < after.s0 + 9) foam = Math.max(foam, Math.min(1, 0.55 + 0.09 * after.h) * Math.exp(-Math.max(0, s - after.s0 - 0.8) / (0.8 + 0.22 * after.h)) * (1.05 - 0.45 * q * q));
       pos.push(x - O[0], y, z - O[1]);
       flow.push(tx, 0, tz);
-      const rush = after && s > after.s0 && s < after.s0 + 1.2 + 0.35 * after.h ? 3.4 : 0.4; // (see torrentmats.js)
-      wat.push(depth, Math.min(1, foam), clamp(0.5 + 3.4 * Math.sqrt(p.slope), rush, 4), steep || p.tilt || p.slope);
+      wat.push(depth, Math.min(1, foam), clamp(0.5 + 3.4 * Math.sqrt(p.slope), 0.4, 4), steep || p.tilt || p.slope);
       uv.push(t, V[i]);
     }
     if (i === i0) continue;
@@ -953,8 +937,7 @@ export function* dress(T, r, piece = 0) {
       yield;
       const out0 = [0.05, 0.12, 0.3][layer], v0 = [0.25, 0.9, 1.35][layer], o = vp.length / 3;
       for (let j = 0; j <= lines; j++) {
-        // (it goes on under the pool: its foot is a ragged edge of foam, not a line)
-        const h = (j / lines) ** 1.25 * (H + (layer ? 0.45 : 0)), tau = Math.sqrt((2 * h) / 9.81);
+        const h = (j / lines) ** 1.25 * H, tau = Math.sqrt((2 * h) / 9.81);
         for (let i = 0; i <= cols; i++) {
           const e = (i / cols) * 2 - 1, t = c + (e < 0 ? e * wl : e * wr) * (1 + 0.05 * h * [0.4, 0.8, 1.3][layer]);
           const go = Math.min(out0 * Math.min(1, h * 2) + v0 * tau * (0.8 + 0.25 * nz.noise(t * 0.7, id * 50)), Math.max(0.6, (p.s1 - p.s0) * 0.75)) - 0.12;

@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { RiderModel, preloadRider } from './rider.js';
 import { makeEnvironment } from './envmap.js';
 import { LAYER_SHADE } from './fuse.js';
+import { firstCorner } from './programs.js';
 
 function floorTexture() {
   const c = document.createElement('canvas');
@@ -122,12 +123,13 @@ export class RiderPreview {
 
   _open() {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }));
+    firstCorner(r.getContext());
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.1;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.domElement.className = 'preview-canvas';
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
     this._drags(r.domElement);
