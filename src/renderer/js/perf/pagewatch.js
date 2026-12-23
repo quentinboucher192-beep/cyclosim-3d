@@ -135,7 +135,7 @@ let content = null;
 function watchContent(id) {
   stopContent();
   const main = document.getElementById('main'), old = main && main.firstElementChild;
-  if (!main || /^(?:sortie|replay|bilan)$/.test(id)) return;
+  if (!main || /^(?:sortie|replay|apercu|bilan)$/.test(id)) return;
   // (only until the first content is there; the screen that is still shown may
   // go on changing until then)
   content = new MutationObserver(safe(() => {
