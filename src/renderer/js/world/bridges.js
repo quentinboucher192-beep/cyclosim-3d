@@ -10,6 +10,7 @@ import { routeMaterial } from './roadsurface.js';
 import { waterBox, crossings, lakeLevel, riverShape, riverY, riverWidth, NARROW } from './waterways.js';
 import { mulberry32 } from './noise.js';
 import { atOnce } from './slices.js';
+import { lastingMaterials } from './lent.js';
 
 const REACH = 700; // the bridges of the other roads, that far from the route (m)
 
@@ -434,6 +435,7 @@ function asphalt(O, st, L, bands) {
 }
 
 let shared = null;
+lastingMaterials(() => [shared]);
 // (the very same material as the posts of the road: nothing more to compile)
 export const postMaterial = () => (shared ??= withCloudShadow(new THREE.MeshLambertMaterial({ vertexColors: true }), 'post'));
 const one = (g) => {

@@ -17,6 +17,7 @@ import { NOISE_GLSL } from './sky.js';
 import { withCloudShadow } from './weather.js';
 import { photoTex, photoLevel } from './photomats.js';
 import { atOnce } from './slices.js';
+import { lastingMaterials } from './lent.js';
 
 // ----------------------------------------------------------------- noise ---
 // Gradient noise in space (Perlin), about -0.7..0.7.
@@ -757,6 +758,7 @@ const change = (glsl, parts) => {
 };
 
 let MATERIAL = null, MATERIAL_KEY = '', DEPTH = null, SHADE = null;
+lastingMaterials(() => [MATERIAL, DEPTH, SHADE]);
 const uniforms = { uStCol: { value: null }, uStNrm: { value: null }, uStShape: { value: null }, uStMesh: { value: null }, uStEye: { value: new THREE.Vector4() }, uStPull: { value: 0 } };
 
 function shapeTextures() {
