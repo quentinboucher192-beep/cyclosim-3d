@@ -1,9 +1,9 @@
 // "Statistiques" screen: totals per period, volume per week / month and
 // personal power records (best 5 s … 2 h) with the power curve.
 import { state } from '../state.js';
-import { esc, soon, toast } from '../ui/dom.js';
+import { esc, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtKm, fmtNum, fmtDuration, dateFormat } from '../ui/format.js';
+import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
 import { RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick, ftpFrom20min } from '../stats/power.js';
 import { loadRideMetas, PERIODS, inPeriod, recordsOf, totals, buckets } from '../stats/records.js';
 import { LineChart, ColumnChart, SERIES, legendHtml } from '../ui/statcharts.js';
@@ -20,32 +20,25 @@ const METRICS = [
   { id: 'tss', label: 'Charge (TSS)', fmt: (v) => fmtNum(v), axis: (v) => fmtNum(v) },
 ];
 
-const shortDate = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
-const monthShort = dateFormat({ month: 'short' }), monthYear = dateFormat({ month: 'short', year: '2-digit' }), monthLong = dateFormat({ month: 'long', year: 'numeric' });
-const weekShort = dateFormat({ day: 'numeric', month: 'short' }), weekLong = dateFormat({ day: 'numeric', month: 'long' });
+const shortDate = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 
-let visit = 0; // what is still awaited is for nobody when the screen changes
 export function dispose() {
-  visit++;
-  clear();
-}
-function clear() {
   charts.forEach((c) => c.dispose());
   charts = [];
 }
 
 export async function render(root) {
   dispose();
-  const mine = visit;
-  const all = await soon(loadRideMetas, root, () => mine === visit, {
-    page: `<header class="page-head"><div><h1>Statistiques</h1><p class="muted">Vos records de puissance et votre volume d’entraînement.</p></div></header><div class="spinner"></div><p class="muted center-text" id="upg"></p>`,
-    say: (i, n) => `Calcul des statistiques des anciennes sorties… ${i} / ${n}`,
+  root.innerHTML = `<header class="page-head"><div><h1>Statistiques</h1><p class="muted">Vos records de puissance et votre volume d’entraînement.</p></div></header><div class="spinner"></div><p class="muted center-text" id="upg"></p>`;
+  const all = await loadRideMetas((i, n) => {
+    const el = root.querySelector('#upg');
+    if (el) el.textContent = `Calcul des statistiques des anciennes sorties… ${i} / ${n}`;
   });
-  if (mine === visit) draw(root, all);
+  draw(root, all);
 }
 
 function draw(root, all) {
-  clear();
+  dispose();
   const S = state.settings;
   const list = inPeriod(all, period);
   const rec = recordsOf(list);
@@ -139,11 +132,11 @@ function draw(root, all) {
   vol.setData(
     bs.map((b) => {
       const label = b.kind === 'month'
-        ? (bs.length > 12 ? monthYear : monthShort)(b.start)
-        : weekShort(b.start);
+        ? b.start.toLocaleDateString('fr-FR', { month: 'short', year: bs.length > 12 ? '2-digit' : undefined })
+        : b.start.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
       const title = b.kind === 'month'
-        ? monthLong(b.start)
-        : `Semaine du ${weekLong(b.start)}`;
+        ? b.start.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+        : `Semaine du ${b.start.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
       return { label, value: b.value, tip: `<div class="tip-title">${esc(title)}</div><div class="tip-row"><b>${esc(M.fmt(b.value))}</b><span>${b.rides} sortie${b.rides > 1 ? 's' : ''}</span></div>` };
     })
   );
