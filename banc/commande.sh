@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-light'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ONLY=a3' 'QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls' 'walls-p1' '/tmp/claude-0/s/259764356174/scratchpad/night/walls/pub.json' '1920' '1009')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-light' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.4' '7.8' '0.2' 'medium' 'light-late2')
