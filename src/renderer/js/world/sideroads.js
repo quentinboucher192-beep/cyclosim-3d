@@ -40,10 +40,8 @@ const ASPHALT = new Set([1, 2, 3, 4, 5, 8]);
 // is drawn on a grid of 5 m: under a steep bank its triangles came through the
 // edge of the asphalt. It stays low for a few metres, the bank rises behind.
 export function bankTop(road) {
-  const q = road.d - ROAD_HALF - 0.6, top = q < 7 ? (road.own ?? road.y) - 0.3 + 1.7 / (7.1 - Math.max(0, q)) : Infinity;
-  // (another leg of the road, below: as far from it, and no nearer to this one)
-  const q2 = road.d2 - ROAD_HALF - 0.6;
-  return q2 < 7 && road.y2 < road.own ? Math.min(top, road.y2 - 0.3 + 1.7 / (7.1 - Math.max(0, q2)) + 60 * Math.max(0, 6 - road.d)) : top;
+  const q = road.d - ROAD_HALF - 0.6;
+  return q < 7 ? road.y - 0.3 + 1.7 / (7.1 - Math.max(0, q)) : Infinity;
 }
 
 // Roundabouts: the BD TOPO ring segments, joined, as circles.
