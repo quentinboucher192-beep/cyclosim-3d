@@ -149,12 +149,14 @@ async function compose(plan, tiles, stop, holes = 0) {
 
 // Plan (zoom of the view, or a neighbour) whose tiles are all on the disk.
 async function onDisk(track, source) {
-  const plan = viewPlan(track, source);
-  for (const dz of [0, 1, -1]) {
-    const p = otherZoom(plan, dz);
-    // (one tile of the middle says most of the time that there is nothing)
-    if (p && every(await api.tiles.has([p.tiles[p.tiles.length >> 1]])) && every(await api.tiles.has(p.tiles))) return p;
-  }
+  const plans = plansFor(track, source), there = await api.tiles.has(plans.map(middle));
+  return wholeOne(plans, there);
+}
+const plansFor = (track, source, plan = viewPlan(track, source)) => [0, 1, -1].map((dz) => otherZoom(plan, dz)).filter(Boolean);
+// (one tile of the middle says most of the time that there is nothing)
+const middle = (p) => p.tiles[p.tiles.length >> 1];
+async function wholeOne(plans, there) {
+  for (let i = 0; i < plans.length; i++) if (there[i] && every(await api.tiles.has(plans[i].tiles))) return plans[i];
   return null;
 }
 
@@ -398,8 +400,10 @@ async function weigh(meta, noDisk = false) {
   const track = trackOf(meta);
   if (!track || meta.source === 'demo' || pictureOf(meta, track)) return void jobs.delete(meta.id);
   const sources = sourcesFor(track), was = jobs.get(meta.id);
-  if (!noDisk) for (const s of sources) if (await onDisk(track, s)) return void jobs.set(meta.id, { meta, how: 'disk', bytes: 0 });
-  const plan = viewPlan(track, sources[0]), has = await api.tiles.has(plan.tiles);
+  // (everything in one question to the disk)
+  const plan = viewPlan(track, sources[0]), plans = noDisk ? [] : sources.flatMap((s, i) => plansFor(track, s, i ? undefined : plan));
+  const all = await api.tiles.has([...plan.tiles, ...plans.map(middle)]), has = all.slice(0, plan.tiles.length);
+  if (await wholeOne(plans, all.slice(plan.tiles.length))) return void jobs.set(meta.id, { meta, how: 'disk', bytes: 0 });
   jobs.set(meta.id, { meta, how: 'net', bytes: Math.max(1, has.filter((h) => !h).length) * tileWeight(sources[0], plan.z), ok: !!(was && was.ok), fail: was && was.fail, miss: was && was.miss });
 }
 
