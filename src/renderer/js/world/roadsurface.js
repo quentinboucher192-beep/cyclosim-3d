@@ -24,33 +24,7 @@ export const GRAIN = `
   // a snow of grey dots ten metres away)
   float grain = max(1.0 + (g1.r * 3.0 - 1.0) * (0.72 + 0.36 * smoothstep(0.006, 0.02, foot)) + (g2.r * 3.0 - 1.0) * (0.2 * smoothstep(0.004, 0.016, foot) + 0.14 * smoothstep(0.016, 0.07, foot) + 0.12 * smoothstep(0.07, 0.3, foot)), 0.12)
     + 0.9 * smoothstep(0.6, 0.88, g2.r); // (white stones, here and there)`;
-// Where grass meets a stone it is never a line: soil and grass come over it in
-// tongues, metres long and a hand wide, first in its hollows. lap: metres
-// inside of the tongue; low: 0..1, how deep the stone is there; f: metres of a
-// pixel; tone, soft: 0..1, small and large patches; p: metres on the ground.
-export const LAPS = `
-float lpHash(vec2 k) { return fract(sin(dot(mod(k, 509.0), vec2(12.9898, 78.233))) * 43758.5453); }
-float lpOver(float lap, float low, float f) { return smoothstep(-0.012 - 0.5 * f, 0.03 + 0.5 * f, lap + (low - 0.5) * 0.06); }
-vec3 lpMatter(float lap, float tone, float soft) {
-  return mix(vec3(0.1, 0.086, 0.058) * (0.45 + 1.1 * tone), mix(vec3(0.072, 0.1, 0.027), vec3(0.12, 0.118, 0.042), smoothstep(0.35, 0.7, soft)) * (0.45 + 1.8 * tone), smoothstep(0.015, 0.1, lap));
-}
-// (seen from above, for the plants: how many, how tall; not from far)
-float lpPlants(float lap, float over, float tall, float f) { return over > 0.5 && f < 0.2 ? floor(24.0 * smoothstep(0.02, 0.09, lap) + 0.5) + 0.98 * clamp(tall, 0.0, 1.0) : 0.0; }
-// dead leaves, a few of them; most: 0..1
-vec3 lpLeaves(vec3 c, vec2 p, float most, float f) {
-  if (most < 0.03) return c;
-  vec2 q = p / 0.19, k = floor(q);
-  float h = lpHash(k), on = step(h, 0.3 * most) * (1.0 - smoothstep(0.03, 0.07, f));
-  if (on <= 0.0) return c;
-  float a = 6.2832 * lpHash(k + 17.0), g = lpHash(k + 41.0);
-  vec2 d = q - k - 0.3 - 0.4 * vec2(lpHash(k + 5.0), lpHash(k + 29.0));
-  d = vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a));
-  float r = length(d * vec2(1.0, 1.7 + 0.8 * g)) + 0.03 * sin(9.0 * atan(d.y, d.x));
-  return mix(c, mix(vec3(0.08, 0.058, 0.032), vec3(0.165, 0.13, 0.055), g) * (0.75 + 1.6 * abs(d.y)), on * (1.0 - smoothstep(0.17, 0.17 + 0.05 + 3.0 * f, r)));
-}
-`;
 const HEAD = `
-${LAPS}
 uniform sampler2D uPhPack; // on the ground: asphalt, gravel, cracks, soft patches
 uniform sampler2D uWear; // along a road: cracks, tone, paint that is left
 uniform float uCapture;
@@ -98,9 +72,9 @@ const BODY = `
   vec4 g1 = texture2D(uPhPack, p / 3.125), g2 = texture2D(uPhPack, vec2(0.6 * p.x - 0.8 * p.y, 0.8 * p.x + 0.6 * p.y) / 12.5);
   vec4 wr = WEAR_READ;
   // ---- its edge: eaten here, with a tongue left there; grit beyond (in a
-  // village it is held by a row of stones, flush with it)
-  float held = smoothstep(0.2, 0.42, town), rag = (g1.a - 0.5) * 0.5 + (g2.a - 0.5) * 0.55, er = e + (rag + 0.03) * (1.0 - held), stone = g1.g * 3.0;
-  if (er > mix(0.16 * (stone - 0.8), 0.22, held)) discard;
+  // town it is held by a row of stones, flush with it)
+  float held = smoothstep(0.55, 0.8, town), rag = (g1.a - 0.5) * 0.5 + (g2.a - 0.5) * 0.55, er = e + (rag + 0.03) * (1.0 - held), stone = g1.g * 3.0;
+  if (er > mix(0.16 * (stone - 0.8), 0.15, held)) discard;
   // ---- the asphalt
   ${GRAIN}
   // (where roads meet: the wheels turn along the edges, whatever the road; wide
@@ -121,21 +95,19 @@ const BODY = `
     float cell = floor(al / 26.0), n = mod(cell, 32.0), h1 = rsHash(n + 3.0), h2 = rsHash(n + 37.0), h3 = rsHash(n + 71.0);
     float half1 = 0.9 + 3.6 * h2 * h2, wide = hw * (h3 < 0.45 ? 0.46 : 0.24 + 0.12 * h2);
     vec2 q = vec2(abs(al - (cell + 0.5) * 26.0 + (h3 - 0.5) * 12.0) - half1, abs(lat * hw - (h1 < 0.28 ? -1.0 : 1.0) * (hw * 0.5 + (h3 < 0.45 ? 0.0 : 0.5 * (h2 - 0.4)))) - wide);
-    // (cut by hand, its border crumbles: the stones of one in the other)
-    float r = max(q.x, q.y) + (g1.a - 0.5) * 0.12 + (g2.a - 0.5) * 0.1, on = own * step(h1, 0.56);
-    float fr = max(foot, 0.012), into = r + (g1.r - 0.33) * 0.055;
-    tone *= 1.0 + (h3 < 0.3 ? 0.13 : -0.12 - 0.17 * h3) * on * (1.0 - smoothstep(-0.012 - 0.5 * fr, 0.012 + 0.5 * fr, into));
-    seam = on * rsStripe(r, 0.007, fr) * 0.5 * smoothstep(0.42, 0.62, g1.a);
+    float r = max(q.x, q.y) + (g1.a - 0.5) * 0.06, on = own * step(h1, 0.56);
+    float fr = max(foot, 0.012);
+    tone *= 1.0 + (h3 < 0.3 ? 0.15 : -0.13 - 0.2 * h3) * on * (1.0 - smoothstep(-0.5 * fr, 0.5 * fr, r));
+    seam = on * rsStripe(r, 0.008, fr) * 0.62 * smoothstep(0.35, 0.6, g1.a);
   }
   // (the tar of a filled crack is smooth)
   grain = mix(1.0, grain, mix(1.0, 0.3 + 0.7 * smoothstep(0.42, 0.66, tone), own));
   vec3 c = ${v3(ASPHALT)} * tone * grain;
   // the stones of the coat are a little warmer than the tar between them
   c *= mix(vec3(0.95, 0.99, 1.06), vec3(1.035, 1.0, 0.94), clamp(grain * 0.8 - 0.3, 0.0, 1.0));
-  // cracks: thin, few, never black (the middle of the line only: its soft
-  // border would make it as wide as a finger)
-  float crack = mix(smoothstep(0.4, 1.0, g2.b) * smoothstep(0.52, 0.66, g1.a), smoothstep(0.5, 1.0, wr.r) * smoothstep(0.5, 0.64, g2.a), own) * 0.5;
-  c *= 1.0 - 0.68 * clamp(max(crack, seam), 0.0, 1.0);
+  // cracks: thin, here and there
+  float crack = mix(g2.b * 0.62 * smoothstep(0.42, 0.56, g1.a), wr.r * 0.67 * smoothstep(0.24, 0.5, g2.a), own);
+  c *= 1.0 - 0.78 * clamp(max(crack, seam), 0.0, 1.0);
   // an iron cover in a street, here and there, set in its ring
   if (town > 0.5) {
     float cell = mod(floor(al / 26.0), 32.0), h = rsHash(cell + 41.0), fr = max(foot, 0.006), on = own * step(rsHash(cell + 83.0), 0.7 * town);
@@ -156,15 +128,6 @@ const BODY = `
     c = mix(c, vec3(0.186, 0.18, 0.166) * (0.5 + 0.5 * stone) * (0.72 + 0.4 * rsHash(mod(floor(al * 2.0), 97.0))) * (0.62 + 0.76 * g2.a) * (1.0 - 0.6 * st), row);
     c *= 1.0 - 0.5 * held * rsStripe(er, 0.007, fe);
   }
-  // (its far side under the soil and the grass; less of it in a town)
-  float lap = er - 0.185 + (g1.a - 0.5) * 0.16, over = 0.0;
-  if (held > 0.0 && er > -0.95) {
-    float wild = 1.0 - 0.6 * smoothstep(0.55, 0.9, town);
-    lap = max(lap, er - 0.105 - 0.09 * (1.0 - wild) + ((g2.a - 0.5) * 0.66 + (g1.a - 0.5) * 0.32) * wild);
-    over = held * smoothstep(-0.04, 0.0, er) * lpOver(lap, 1.0 - clamp(g1.r, 0.0, 1.0), fe);
-    c = lpLeaves(c, p, held * smoothstep(-0.55, -0.02, lap) * smoothstep(0.4, 0.62, g2.a), foot);
-    c = mix(c, lpMatter(lap, g1.g, g1.a), over);
-  }
   // ---- what is painted on it, worn
   float paint = 0.0;
   if (own > 0.02) {
@@ -178,7 +141,7 @@ const BODY = `
   // (at a grazing angle one sees the tops of the stones and the sky in them)
   float gz = 1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
   diffuseColor.rgb = c * (1.0 + 0.2 * gz * gz * gz * gz * gz);
-  if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.1 + 0.4 * g1.a, foot)); return; }
+  if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, 0.0); return; }
 `;
 
 function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms, mark = '' }) {
