@@ -8,7 +8,6 @@ import { app } from '../ctx.js';
 import { perf } from './perf.js';
 import { clean, cut, secretWords } from './clean.js';
 import { startScreens, longPicture, longTask } from './pagewatch.js';
-import { stacks } from './stacks.js';
 
 const FREEZE = 200; // ms
 
@@ -64,16 +63,6 @@ function onTasks(list) {
     const f = { quand: new Date(performance.timeOrigin + e.startTime).toISOString(), ecran: perf.screenName, depuis_s: Math.round(Math.max(0, e.startTime - perf.screenAt) / 100) / 10, ms: Math.round(e.duration) };
     freezes.push(f);
     scriptsOf(f, e.startTime, e.startTime + e.duration, 6);
-    // (the functions that were running: known a moment later)
-    looking++;
-    let known = false;
-    const told = () => {
-      if (!known) looking--;
-      known = true;
-      if (f.pile && f.pile.length > 3) f.pile.length = 3; // (a small file)
-    };
-    stacks.want(e.startTime, e.startTime + e.duration, f, told);
-    setTimeout(told, 30000);
   }
 }
 

@@ -7,7 +7,7 @@ import { rideBox } from '../ride/session.js';
 import { Route } from '../route/route.js';
 import { boxOf, boxHolds, effortsOf, segmentFacts, segmentLine, segmentPoints, segmentProfile } from './segments.js';
 
-const RULES = 2; // raise it when the passages are found another way: every ride is read again
+const RULES = 1; // raise it when the passages are found another way: every ride is read again
 
 // What in a ride can change its efforts: another weight, another relief...
 const stamp = (m) => [RULES, m.duration, Math.round(m.distance || 0), m.avgPower, m.ascent, m.weightKg].join('|');
@@ -162,46 +162,6 @@ export async function updateEfforts(segs, rides, onProgress = null, stop = () =>
     }
   }
   return changed;
-}
-
-// What the segments need to know of a ride that is open, as its summary has it.
-export const rideFacts = (doc) => ({
-  id: doc.id,
-  name: doc.name,
-  createdAt: doc.createdAt,
-  duration: doc.summary.duration,
-  distance: doc.summary.distance,
-  avgPower: doc.summary.avgPower,
-  ascent: doc.summary.ascent,
-  weightKg: (doc.profile && doc.profile.weightKg) || null,
-  box: rideBox(doc),
-});
-
-// One ride alone, that is open (its sheet): its passages over all the segments
-// are brought up to date, those of the other rides stay as they are. Returns the
-// segments that it went over.
-export async function updateRide(segs, doc) {
-  const ride = rideFacts(doc), st = stamp(ride), went = [];
-  for (const s of segs) {
-    if (!boxHolds(ride.box, s.box)) continue;
-    s.efforts = s.efforts || [];
-    s.seen = s.seen || {};
-    if (s.seen[doc.id] !== st) {
-      const line = await api.segments.get(s.id);
-      const found = line && line.points && line.points.length > 1 ? effortsOf(segmentLine(line.points), s.length, doc) : [];
-      s.efforts = s.efforts.filter((e) => e.ride !== doc.id).concat(found);
-      s.seen[doc.id] = st;
-      api.segments.saveMeta(s).catch((e) => console.warn('segment', s.id, e));
-    }
-    if (s.efforts.some((e) => e.ride === doc.id)) went.push(s);
-  }
-  return went;
-}
-
-// Are there rides that may hold this segment and were not read yet?
-export function unread(s, rides) {
-  for (const r of rides) if ((s.seen || {})[r.id] !== stamp(r) && (r.box === undefined || boxHolds(r.box, s.box))) return true;
-  return false;
 }
 
 // The efforts of a segment with what their ride is called and its date.

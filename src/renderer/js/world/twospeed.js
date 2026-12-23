@@ -112,7 +112,6 @@ export class TwoSpeeds {
     this.on = false;
     scene.add(rider);
     rider.apart(null);
-    rider.sized(Infinity);
     sun.shadow.autoUpdate = true;
   }
 
@@ -167,9 +166,9 @@ export class TwoSpeeds {
     const { renderer, rider, pipe } = this.world, old = renderer.getRenderTarget();
     if (this.world.landShade) this.world.landShade.compile();
     renderer.setRenderTarget(this.picture);
-    renderer.compile({ traverse: (f) => this.stage.traverse((o) => !rider.casters.includes(o) && f(o)), traverseVisible() {} }, this.eye, this.stage);
+    renderer.compile({ traverse: (f) => this.stage.traverse((o) => o !== rider.shade && f(o)), traverseVisible() {} }, this.eye, this.stage);
     renderer.setRenderTarget(this.shade);
-    renderer.compile({ traverse: (f) => rider.casters.forEach(f), traverseVisible() {} }, this.sunEye);
+    renderer.compile(rider.shade, this.sunEye);
     renderer.setRenderTarget(old);
     yield* pipe.compile();
   }
@@ -328,7 +327,7 @@ export class TwoSpeeds {
 
   // the rider seen from the sun
   _shadow(rider) {
-    const { renderer, sunDir } = this.world, c = this.sunEye;
+    const { renderer, sunDir } = this.world, c = this.sunEye, m = rider.shade;
     rider.updateMatrixWorld(true);
     const at = this._v.set(0, 0.97, 0.1).applyMatrix4(rider.matrixWorld);
     c.position.copy(at).addScaledVector(sunDir, 4);
@@ -339,8 +338,9 @@ export class TwoSpeeds {
     const s = this.shown, on = (p, z) => p.set(0, 0, z).applyMatrix4(rider.matrixWorld).applyMatrix4(this.toShade).multiply(FELT);
     on(s.foot, -0.408);
     on(s.wheels, 0.588).sub(s.foot);
+    m.material.side = THREE.BackSide; // (as in every shadow map)
     renderer.setRenderTarget(this.shade);
-    renderer.render(rider, c); // (its casters: all there is on that layer)
+    renderer.render(m, c);
   }
 
   // the rider, in its part of the screen
@@ -366,7 +366,6 @@ export class TwoSpeeds {
     const px = (k, n) => Math.max(0, Math.min(n, k)), X = px(Math.floor((x0 * 0.5 + 0.5) * w) - 2, w), Y = px(Math.floor((y0 * 0.5 + 0.5) * h) - 2, h), DX = px(Math.ceil((x1 * 0.5 + 0.5) * w) + 2, w) - X, DY = px(Math.ceil((y1 * 0.5 + 0.5) * h) + 2, h) - Y;
     s.place.set(X, Y, DX, DY);
     near = Math.max(camera.near, near - 0.1);
-    rider.sized((h * P[5]) / 2 / near);
     s.ahead = (P[14] - P[10] * near) / near;
     // the shade on the ground: what the sky alone gives
     const { sun } = W;
