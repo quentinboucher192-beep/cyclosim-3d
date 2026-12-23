@@ -1,5 +1,5 @@
 ID='08'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-water'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-page'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=low')
-CMD=('node' 'water-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-water' 'water-e1' '/tmp/claude-0/s/259764356174/scratchpad/night/water/w-st1.json' '960' '504')
+ENVS=()
+CMD=('node' 'page-bands.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-page')
