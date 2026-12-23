@@ -8,7 +8,7 @@ import { ROAD_HALF } from './terrain.js';
 import { bankTop } from './sideroads.js';
 import { waterBox, crossings, insideOf, riverWidth, riverShape, riverY, lakeLevel, NARROW } from './waterways.js';
 import { roadsNear, roadGap, split } from './torrents.js';
-import { bridgesOf, roadBeside, axisGap, deckAt } from './bridges.js';
+import { bridgesOf, roadBeside, sideGap, deckAt } from './bridges.js';
 
 const CELL = 32; // where to look for the sides of the outlines (m)
 export const SHORE_R = 22; // farther from the edge than that, it no longer matters (m)
@@ -25,6 +25,7 @@ const smooth = (a, b, v) => {
 export class Shores {
   constructor(waters) {
     this.list = waters.filter((w) => w.kind === 'l' || riverWidth(w) >= NARROW);
+    this.lakes = this.list.some((w) => w.kind === 'l');
     this.all = waters;
     this.cells = new Map();
     this.sides = []; // ax, az, bx, bz, the water it belongs to
@@ -167,8 +168,10 @@ export function shoresOf(geo) {
 export function depthAt(d, w, x, z) {
   if (d <= 0) return 0.12 * Math.max(d, -8);
   if (w.kind === 'l') {
-    const s = d > 20 ? 1 : 0.95 + 0.75 * nz.noise(x / 41 + 5, z / 41);
-    return Math.min(3.6, s * (0.09 * d + 0.024 * d * d));
+    // (a shelf of stones, then of pale silt, narrow here, wide there; at its
+    // end the bed plunges)
+    const s = 1 + 0.55 * nz.noise(x / 41 + 5, z / 41), wide = 24 + 19 * clamp(1.4 * nz.noise(x / 130 - 9, z / 130 + 2), -1, 1);
+    return Math.min(8, s * (0.1 * d + 0.0012 * d * d) + 0.32 * Math.max(0, d - wide));
   }
   // (a river: knee deep over the shoals, deeper in the pools between them; a
   // wide one, in the plain, is deep)
@@ -204,11 +207,10 @@ export function bankAt(out, d, G, y, x, z, w) {
     const cut = smooth(0, 0.3, G - line);
     out[0] = Math.min(G, line + rough * smooth(0.1, 1, e) * cut);
     out[1] = stones * Math.max(cut, 1 - smooth(0.5, 1.2, e));
-    out[2] = cut * (1 - stones) * smooth(-0.35, 0.25, nz.noise(x / 6.1 + 31, z / 6.1) + 0.25) * (1 - smooth(4.5, 8, e));
+    out[2] = cut * (1 - stones) ** 3 * smooth(-0.35, 0.25, nz.noise(x / 6.1 + 31, z / 6.1) + 0.25) * (1 - smooth(4.5, 8, e));
   } else {
     // (the ground falls away on this side: a rim of stones holds the water)
-    // (as steep as it takes to be down where the bank ends: no wall there)
-    out[0] = Math.max(G, y + 0.02 + 0.1 * Math.min(e, 1.6) - Math.max(0, e - 2.2) * Math.max(0.5, (y + 0.2 - G) / (SHORE_R - 4)));
+    out[0] = Math.max(G, y + 0.02 + 0.1 * Math.min(e, 1.6) - Math.max(0, e - 2.2) * 0.5);
     out[1] = 1 - smooth(0.5, 1.6 + 1.2 * wide, e);
     out[2] = 0;
   }
@@ -282,7 +284,7 @@ function banks(field, x0, z0, x1, z1) {
     }
     // the roads keep their ground, up to the end of their bridge if they have one
     let gap = roads.length ? roadGap(roads, x, z) : 99;
-    if (gap < 3.4 && d > 1.2 && near.some((q) => axisGap(q, x, z) < q.half + 4)) gap = 99;
+    if (gap < 3.4 && d > 1.2 && near.some((q) => sideGap(q, x, z) < q.half + 4)) gap = 99;
     if (route) {
       const r = bridges.length ? roadBeside(field, x, z, 12) : field.roadQuery(x, z, 12);
       if (r) gap = Math.min(gap, r.d - ROAD_HALF - 1.4);
@@ -293,10 +295,16 @@ function banks(field, x0, z0, x1, z1) {
       out[1] *= k;
       out[2] *= k;
     }
+    // (no beach high above the water, on the ground of a road or a house)
+    if (out[0] > y + 0.6) {
+      const k = 1 - smooth(0.6, 1.4, out[0] - y);
+      if (out[1] > 0.3) out[2] *= k;
+      out[1] *= k;
+    }
     // (nothing comes through the deck of a bridge)
     for (const q of near) {
       const h = q.main ? null : deckAt(q, x, z);
-      if (h != null && out[0] > h - 0.4) out[0] = h - 0.4;
+      if (h != null && out[0] > h) out[0] = h;
     }
     return true;
   };
@@ -355,7 +363,7 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
     return under[o] && under[o + 1] && under[o + W] && under[o + W + 1] && edge[o] + edge[o + 1] + edge[o + W] + edge[o + W + 1] > 18.4;
   };
   let tools = null, left = 0;
-  const out = [0, 0, 0], D = new Float32Array(49), who1 = new Int16Array(49);
+  const out = [0, 0, 0], D = new Float32Array(49), who1 = new Int16Array(49), deep = new Uint8Array(49);
   for (let b = 0; b < N; b++) {
     for (let a = 0; a < N; a++) {
       if (skip[b * N + a]) continue;
@@ -370,21 +378,37 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
       if (!S.raster(x0 + qx - d, z0 + qz - d, M, M, d, 14, D, who1).next().value) continue;
       tools ??= banks(field, x0, z0, x0 + N * sp, z0 + N * sp);
       const H = new Float32Array(M * M), B = new Float32Array(M * M), C = new Float32Array(M * M);
+      let level = Infinity; // of the water
       for (let v = 0, k = 0; v < M; v++) {
         for (let u = 0; u < M; u++, k++) {
           const lx = qx + (u - 1) * d, lz = qz + (v - 1) * d, p = clamp(Math.floor(lx / sp), -1, N), q = clamp(Math.floor(lz / sp), -1, N), i = (q + 1) * W + p + 1;
           const G = split(raw[i], raw[i + 1], raw[i + W], raw[i + W + 1], lx / sp - p, lz / sp - q);
           H[k] = G;
+          deep[k] = 0;
           if (who1[k] && tools.at(out, D[k], who1[k], G, x0 + lx, z0 + lz)) {
             H[k] = out[0];
+            // (the water hides what is there: it is opaque, and one does not
+            // see that far under it through its thin edge)
+            deep[k] = D[k] > 3 && out[0] < out[3] - 0.25 && depthAt(D[k], S.list[who1[k] - 1], x0 + lx, z0 + lz) > 0.3 ? 1 : 0;
             B[k] = out[1];
             C[k] = out[2];
+            level = out[3];
           }
         }
       }
       // its corners and, beside a square cut in bigger pieces, its edges: no crack
       const c = [M + 1, M + F + 1, (F + 1) * M + 1, (F + 1) * M + F + 1], h = [hs[o], hs[o + 1], hs[o + W], hs[o + W + 1]];
       c.forEach((k, q) => (H[k] = h[q]));
+      // (too steep for grass or earth: rock comes through)
+      for (let v = 1, k = M + 1; v < M - 1; v++, k += 2) for (let u = 1; u < M - 1; u++, k++) {
+        const s = Math.hypot(H[k + 1] - H[k - 1], H[k + M] - H[k - M]) / (2 * d);
+        // (not at its top edge: the ground beside it keeps its grass)
+        if (s > 0.8 && H[k] > level - 0.4) {
+          const steep = smooth(0.8, 1.25, s) * smooth(0.1, 0.5, (Math.max(H[k + 1], H[k - 1], H[k + M], H[k - M]) - H[k]) / (s * d));
+          if (H[k] > level + 0.15) B[k] *= 1 - steep;
+          C[k] = Math.max(C[k], steep * (1 - Math.min(1, B[k] * 1.5)));
+        }
+      }
       const side = (na, nb, from, step) => {
         const other = (na >= 0 && nb >= 0 && na < N && nb < N && stream && stream[nb * N + na]) || sunk(na, nb) ? F : cut(na, nb), s = other ? F / other : F;
         if (s <= 1) return;
@@ -394,8 +418,19 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
       side(a, b + 1, c[2], 1);
       side(a - 1, b, c[0], M);
       side(a + 1, b, c[1], M);
-      squares.push({ a, b, F, H, B, C });
       skip[b * N + a] = 1;
+      // its pieces well under the water: not drawn either
+      const gone = new Uint8Array(F * F);
+      let all = 0;
+      for (let v = 0, q = 0; v < F; v++) for (let u = 0; u < F; u++, q++) {
+        const k = (v + 1) * M + u + 1;
+        all += gone[q] = deep[k] & deep[k + 1] & deep[k + M] & deep[k + M + 1];
+      }
+      if (all === F * F) {
+        left++;
+        continue;
+      }
+      squares.push({ a, b, F, H, B, C, gone });
       if (squares.length % 6 === 0) yield;
     }
   }

@@ -22,7 +22,6 @@ import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
-import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
@@ -62,7 +61,6 @@ export class TerrainField {
     yield* this._buildIndex();
     if (this.geo) yield* this.geo.readyWater();
     yield* this._buildCoarse();
-    if (!this.geo) yield* (this.hill = new Hillside(this)).build();
   }
 
   *_buildIndex() {
@@ -311,10 +309,9 @@ export class TerrainField {
     const m = this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38;
     const mount = Math.max(m, -0.12) * this.mountAmp * smoothstep(400, 3500, dc);
     let h = base + hills + mount;
-    if (this.hill) h += this.hill.at(x, z);
     if (road) {
       const ry = road.y - 0.3 + 0.2 * smoothstep(ROAD_HALF + 0.6, ROAD_HALF + 3.5, road.d), nat = h;
-      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + (this.hill ? 13 : 26), road.d));
+      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + 26, road.d));
       if (this.cuts) h = this.cuts.level(x, z, h, nat, road);
     }
     if (info) info.d = d;
@@ -1261,6 +1258,7 @@ export class TerrainTiles {
         }
         for (let m = 0; m < F; m++) {
           for (let l = 0; l < F; l++) {
+            if (q.gone && q.gone[m * F + l]) continue; // (well under the water, see shores.js)
             const p = base + m * (F + 1) + l;
             idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
             idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
@@ -1296,7 +1294,7 @@ export class TerrainTiles {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setAttribute('aBed', new THREE.BufferAttribute(bed, 2));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, o), 1));
     shapeOnceSent(g);
     const mesh = new THREE.Mesh(g, this.material);
     mesh.receiveShadow = this.shadows;
