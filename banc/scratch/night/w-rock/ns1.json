@@ -1,0 +1,152 @@
+[
+ {
+  "id": "cal",
+  "at": {
+   "demo": 0,
+   "km": 4.9,
+   "span": 2
+  },
+  "shots": {
+   "calcaire": {
+    "cam": [
+     3.5,
+     2.8,
+     1.6,
+     7.5,
+     8.5,
+     1.9
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "alf",
+  "at": {
+   "classic": "alpe",
+   "km": 1.4,
+   "span": 1.4,
+   "relief": false
+  },
+  "shots": {
+   "chase2": {
+    "cam": "chase"
+   },
+   "granite": {
+    "cam": [
+     -1,
+     2.6,
+     1.6,
+     5,
+     8.5,
+     2.2
+    ],
+    "rider": false
+   },
+   "eboulis": {
+    "cam": [
+     0,
+     2.6,
+     1.6,
+     5.5,
+     7.4,
+     0.7
+    ],
+    "rider": false
+   },
+   "blocs": {
+    "cam": [
+     1,
+     3.0,
+     1.5,
+     5,
+     7.2,
+     0.4
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "ga6",
+  "at": {
+   "classic": "galibier",
+   "km": 6.3,
+   "span": 1.4,
+   "relief": false
+  },
+  "shots": {
+   "schiste2": {
+    "cam": [
+     -3,
+     0,
+     1.7,
+     10,
+     -9,
+     3
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "wa2",
+  "at": {
+   "classic": "alpe",
+   "km": 12.94,
+   "span": 1.4,
+   "relief": false
+  },
+  "shots": {
+   "mur7": {
+    "cam": [
+     4,
+     -1.4,
+     1.6,
+     16,
+     -6,
+     0.9
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "mur",
+  "at": {
+   "demo": 0,
+   "km": 5.73,
+   "span": 20
+  },
+  "shots": {
+   "mur": {
+    "cam": [
+     -4,
+     1.6,
+     1.6,
+     4,
+     6,
+     0.8
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "ga71",
+  "at": {
+   "classic": "galibier",
+   "km": 7.16,
+   "span": 1.6,
+   "relief": false
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "chase2": {
+    "cam": "chase"
+   }
+  }
+ }
+]
