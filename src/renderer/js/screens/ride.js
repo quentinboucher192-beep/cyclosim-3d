@@ -9,6 +9,7 @@ import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { createWorld, goFirst } from './world3d.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
+import { preloadRider } from '../world/rider.js';
 import { zoneColor } from '../workout/workout.js';
 import { esc, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -21,6 +22,7 @@ import { getMusic } from '../audio/player.js';
 import { loadGeoData } from '../world/geodata.js';
 import { catLabel, KIND_LABEL } from '../route/sections.js';
 import { kindMark as secIcon, portionHud } from '../ride/portionhud.js';
+import { figures } from '../ui/figures.js';
 import { attachProfileHover } from '../ui/profilehover.js';
 import { resistanceGauge, paintResistance } from '../ui/resistance.js';
 import { boxHolds, boxOf, segmentLine } from '../stats/segments.js';
@@ -28,6 +30,7 @@ import { listSegments, updateEfforts } from '../stats/segmentlib.js';
 import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } from '../ride/segmentwatch.js';
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
+import { qualityBadge } from '../ui/quality.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 
@@ -56,6 +59,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       </div>
       <canvas class="glass hud-map" id="hMap"></canvas>
       <div class="glass hud-fps" id="hFps" title="Images par seconde — F pour masquer ou afficher" hidden><b id="fpsN">--</b><small>FPS</small><em id="fpsJerk"></em></div>
+      <button class="q-badge hud-q" id="hQ" hidden></button>
       <div class="hud-col left">
         <div class="glass tile"><label>Vitesse</label><b id="hSpeed">0,0</b><small>km/h</small></div>
         <div class="glass tile"><label>Distance</label><b id="hDist">0,00</b><small>km</small></div>
@@ -118,18 +122,18 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // real relief / satellite imagery, when downloaded for this route
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality)]);
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
   let world = null, ready = false, missed = false; // (ready: the 3D can be drawn)
-  const make = async (camera, report, stopped) => {
-    world = createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true }, leave);
-    if (!world) return;
+  const make = async (camera, making, report, stopped) => {
+    world = await createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true }, leave, making, stopped);
+    if (!world || stopped()) return;
     world.onLost = again;
     await world.prepare(report, stopped, app.version);
   };
-  await make(S.graphics.camera, load.part(0.18, 1), () => load.stopped);
+  await make(S.graphics.camera, load.part(0.15, 0.18), load.part(0.18, 1), () => load.stopped);
   if (!world) return load.close();
   if (load.stopped) {
     world.release();
@@ -336,7 +340,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     lastFrame = t;
     const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
     if (!ready) return;
-    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power);
+    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
     world.update(dt);
     perf.draw();
     world.render();
@@ -360,9 +364,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     say(0);
     world.release();
     await worldsGone();
-    await preloadGround(S.graphics.quality);
+    await Promise.all([preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
     if (ended) return;
-    await make(camera, say, () => ended);
+    await make(camera, (k) => say(0.05 * k), (k) => say(0.05 + 0.95 * k), () => ended);
+    if (world && ended) world.release(); // (it comes too late)
     if (!world || ended) return;
     msg('');
     ready = true;
@@ -371,8 +376,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   }
   if (missed) again();
 
+  const quality = qualityBadge($('#hQ'));
+  const shown = figures(root); // (written only when they change)
   const hudTimer = setInterval(() => {
+    const $ = shown;
     if (!started && devices.getPower() > 25) start();
+    if (ready) quality(world.shown);
     perf.begin('chiffres');
     const p3 = Math.round(session.power3s);
     // music follows the effort: ~40 % FTP = calm, ~120 % FTP = full energy
@@ -395,10 +404,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     const loc = path.locate(session.s);
     if (path.infinite) {
       const sc = session.s % path.cycleLength;
-      $('#hProg').style.width = (sc / path.cycleLength) * 100 + '%';
+      $('#hProg').style.width = ((sc / path.cycleLength) * 100).toFixed(1) + '%';
       $('#hProgTxt').textContent = `Tour ${loc.lap} · ${fmtKm(sc)} / ${fmtKm(path.cycleLength)}`;
     } else {
-      $('#hProg').style.width = (session.s / path.total) * 100 + '%';
+      $('#hProg').style.width = ((session.s / path.total) * 100).toFixed(1) + '%';
       $('#hProgTxt').textContent = `${fmtKm(session.s)} / ${fmtKm(path.total)} · reste ${fmtKm(path.total - session.s)}${path.laps > 1 ? ` · Tour ${loc.lap}/${path.laps}` : ''}`;
     }
     if (devices.simulator) $('#cSimV').textContent = `Sim. ${devices.simulator.mode === 'erg' ? 'ERG' : devices.simulator.manualPower + ' W'}`;
@@ -416,7 +425,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       $('#wTarget').textContent = tgt != null ? tgt : cur && cur.from == null ? 'Libre' : '--';
       $('#wTarget').style.color = tgt != null ? zoneColor(tgt, ftp) : '#fff';
       $('#wRemain').textContent = fmtTime(w.stepRemaining);
-      $('#wBar').style.width = cur ? ((w.t - cur.start) / cur.duration) * 100 + '%' : '100%';
+      $('#wBar').style.width = cur ? (((w.t - cur.start) / cur.duration) * 100).toFixed(1) + '%' : '100%';
       $('#wInt').textContent = `Intensité ${w.intensity} %`;
       // ramp test: the skip button stops the test while the ramp is running
       const skipMode = w.inRamp ? 'ramp' : 'skip';
@@ -509,7 +518,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     (seg.efforts = seg.efforts || []).push(e); // to beat on the next lap
   }
   function updateSegment() {
-    const o = watch && watch.current;
+    const o = watch && watch.current, $ = shown;
     $('#hSeg').hidden = !o;
     if (o) {
       const { seg, s0, s1 } = o.place;
@@ -521,7 +530,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   }
 
   // Resistance status under the gradient: ✓ only when the trainer confirmed it.
-  let warnedControl = false;
+  let warnedControl = false, gauge = '';
   function trainerStatus() {
     const ci = devices.controlInfo();
     const el = $('#hTrainer');
@@ -542,16 +551,15 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       cls = 'bad';
     }
     if (el.textContent !== txt) el.textContent = txt;
-    el.className = 'muted small trainer-state ' + cls;
-    el.title = ci.message || '';
+    cls = 'muted small trainer-state ' + cls;
+    if (el.className !== cls) el.className = cls;
+    if (el.title !== (ci.message || '')) el.title = ci.message || '';
     // (no gauge when nothing can brake: the warning above says why)
-    $('#hRes').hidden = ci.type !== 'sim' && ci.state === 'none';
-    paintResistance($('#hRes'), session.trainerGrade, {
-      name: devices.simulator ? '' : devices.slots.trainer.name,
-      kg: S.profile.weightKg + S.profile.bikeKg,
-      crr: S.sim.crr,
-      erg: session.erg && session.target != null ? session.target : null,
-    });
+    shown('#hRes').hidden = ci.type !== 'sim' && ci.state === 'none';
+    const name = devices.simulator ? '' : devices.slots.trainer.name, kg = S.profile.weightKg + S.profile.bikeKg, erg = session.erg && session.target != null ? session.target : null;
+    const now = [session.trainerGrade.toFixed(1), name, kg, erg].join();
+    if (now !== gauge) paintResistance($('#hRes'), session.trainerGrade, { name, kg, crr: S.sim.crr, erg });
+    gauge = now;
     if (!warnedControl && started && session.elapsed > 10 && ci.type !== 'sim' && ci.state !== 'ok') {
       warnedControl = true;
       toast(`Résistance du home trainer ${ci.text}. ${ci.message || ''} Détails dans « Appareils ».`, 'warn', 15000);
@@ -559,21 +567,36 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   }
 
   const actual = [];
+  // (a drawing is made again when the rider has moved by half a pixel on it, or
+  // when its size has changed)
+  const drawnAt = {}, moved = (id, w, h, at) => {
+    const now = `${w} ${h} ${Math.round(at * 2)}`, was = drawnAt[id];
+    drawnAt[id] = now;
+    return now !== was;
+  };
   const chartTimer = setInterval(() => {
     perf.begin('cartes');
-    let { w, h } = fitCanvas($('#hProfile'));
-    let ctx = $('#hProfile').getContext('2d');
-    ctx.clearRect(0, 0, w, h);
+    let ctx, { w, h } = fitCanvas($('#hProfile'));
     const sProf = path.infinite ? session.s % path.cycleLength : session.s;
-    drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, sections: portions.bands, foot: Math.round(h / 24) });
+    if (moved('profile', w, h, (sProf / prof.length) * w)) {
+      ctx = $('#hProfile').getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, sections: portions.bands, foot: Math.round(h / 24) });
+    }
     ({ w, h } = fitCanvas($('#hZoom')));
-    ctx = $('#hZoom').getContext('2d');
-    ctx.clearRect(0, 0, w, h);
-    drawProfile(ctx, 0, 0, w, h, zoomProfile(path, session.s), 0, { minRange: 20 });
+    const zoom = zoomProfile(path, session.s);
+    if (moved('zoom', w, h, (session.s / zoom.length) * w)) {
+      ctx = $('#hZoom').getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      drawProfile(ctx, 0, 0, w, h, zoom, 0, { minRange: 20 });
+    }
     ({ w, h } = fitCanvas($('#hMap')));
-    ctx = $('#hMap').getContext('2d');
-    ctx.clearRect(0, 0, w, h);
-    drawMinimap(ctx, 0, 0, w, h, route, path.locate(session.s).d, { range: [path.start, path.end] });
+    const d = path.locate(session.s).d;
+    if (moved('map', w, h, d * Math.min(w / (route.maxX - route.minX || 1), h / (route.maxZ - route.minZ || 1)))) {
+      ctx = $('#hMap').getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      drawMinimap(ctx, 0, 0, w, h, route, d, { range: [path.start, path.end] });
+    }
     if (session.workout) {
       if (started && !session.paused) actual.push({ t: session.workout.t, p: session.power3s });
       ({ w, h } = fitCanvas($('#wChart')));
@@ -597,7 +620,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     else if (!wasPaused) session.resume();
   }
 
-  let savedDoc = null;
+  let savedDoc = null, kept = false; // (kept: the whole ride is on its way to the disk)
+  // the window closed in the middle of the ride: what was ridden is not lost
+  const onClosed = () => started && !kept && session.elapsed >= 5 && saveRide(true);
+  window.addEventListener('pagehide', onClosed);
   async function saveRide(partial = false) {
     const doc = session.toRideDoc();
     doc.id = rideId;
@@ -632,6 +658,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     session.prs = prs;
     // ramp test stopped with "Terminer": compute the result from what was done
     if (session.workout?.isRamp && !session.rampResult) session.endRamp('end');
+    kept = true;
     savedDoc = await saveRide(false);
     if (session.rampResult) await offerFtp(session.rampResult);
     api.rides.saveFit && api.rides.saveFit(savedDoc.id, (await import('../io/fit.js')).encodeFit(savedDoc)).catch(() => {});
@@ -679,6 +706,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     session.stop();
     stopTimers();
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('pagehide', onClosed);
     music.removeEventListener('change', drawMusic);
     music.removeEventListener('error', onMusicError);
     music.removeEventListener('empty', onMusicEmpty);
