@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { NOISE_GLSL } from './sky.js';
 import { mulberry32 } from './noise.js';
-import { atOnce, paint, painting } from './slices.js';
 
 // ------------------------------------------------------------- pictures ---
 // (made once, in small functions called for every row: the engine compiles
@@ -139,15 +138,13 @@ function write(out, o, N, L, soft, cloud, u, d) {
 // Red: its rank; green, blue: slopes of its relief; alpha: the same, soft.
 const PUSH = [[7, 3, 0.42, 32], [16, 7, 0.4, 64], [38, 17, 0.36, 128]];
 const LACE_N = 256;
-export const lacePixels = () => atOnce(lace());
-function* lace() {
+export function lacePixels() {
   const N = LACE_N, G = 128, W = G + 1, rnd = mulberry32(5), X = new Float32Array(W * W), Y = new Float32Array(W * W), D = new Float32Array(N * N);
   for (let o = 0; o < W * W; o++) {
     X[o] = (o % W) / G;
     Y[o] = Math.floor(o / W) / G;
   }
   for (const [nx, ny, far, M] of PUSH) {
-    yield;
     const { a, b, q } = slopes(rnd, nx, ny, M);
     for (let j = 0; j < W; j++) push(X, Y, j * W, W, a, b, M, (q * far) / nx, (q * far) / ny);
   }
@@ -155,17 +152,8 @@ function* lace() {
     X[o] *= N;
     Y[o] *= N;
   }
-  for (let j = 0; j < G; j++) {
-    if (j % 16 === 0) yield;
-    for (let i = 0, o = j * W; i < G; i++, o++) lay(D, N, X, Y, o, o + 1, o + W, o + W + 1);
-  }
-  yield;
-  const L = rank(smear(D, N, N, 1, 1), N, 4);
-  yield;
-  const soft = smear(L, N, N, 2, 1);
-  yield;
-  const cloud = smear(soft, N, N, 8, 2), out = new Uint8Array(N * N * 4);
-  yield;
+  for (let j = 0; j < G; j++) for (let i = 0, o = j * W; i < G; i++, o++) lay(D, N, X, Y, o, o + 1, o + W, o + W + 1);
+  const L = rank(smear(D, N, N, 1, 1), N, 4), soft = smear(L, N, N, 2, 1), cloud = smear(soft, N, N, 8, 2), out = new Uint8Array(N * N * 4);
   for (let y = 0; y < N; y++) write(out, y * N, N, L, soft, cloud, ((y - 1) & (N - 1)) * N, ((y + 1) & (N - 1)) * N);
   return { data: out, w: N, h: N };
 }
@@ -175,8 +163,7 @@ function* lace() {
 // last and in clumps with a head and a tail torn by the air.
 // Red: how thick; blue: a few drops thrown clear; green, alpha: slopes.
 const FALL_W = 256, FALL_H = 512;
-export const fallPixels = () => atOnce(falls());
-function* falls() {
+export function fallPixels() {
   const W = FALL_W, H = FALL_H, rnd = mulberry32(3), D = new Float32Array(W * H), S = new Float32Array(W * H);
   const bell = () => rnd() + rnd() + rnd() - 1.5;
   const streak = (T, x, y, w, l, a) => {
@@ -192,14 +179,12 @@ function* falls() {
     }
   };
   for (let s = 0; s < 34; s++) {
-    if (s % 6 === 0) yield;
     const x = ((s + rnd()) / 34) * W, w = 1.2 + 3 * rnd() * rnd(), a = 0.08 + 0.2 * rnd(), k = 18 + rnd() * 24;
     for (let q = 0; q < k; q++) streak(D, x + bell() * w * 2, rnd() * H, 0.8 + rnd() * 0.8, 40 + 120 * rnd(), a * (0.5 + rnd()));
   }
   // (each in its own square: no hole that would be noticed at every repeat)
   const CX = 12, CY = 12;
   for (let c = 0; c < CX * CY; c++) {
-    if (c % 24 === 0) yield;
     const big = rnd() ** 2.2, x = (((c % CX) + rnd()) / CX) * W, y = ((((c / CX) | 0) + rnd()) / CY) * H, w = 3 + 11 * big, l = 40 + 120 * big * (0.6 + 0.8 * rnd()), n = 16 + 60 * big;
     for (let q = 0; q < n; q++) {
       const t = rnd() ** 1.7, b = w * (0.35 + 1.1 * Math.sqrt(t)) * (1 - 0.25 * t);
@@ -210,10 +195,8 @@ function* falls() {
     const b = rnd();
     streak(S, rnd() * W, rnd() * H, 0.7 + 0.7 * b * b, 10 + 26 * rnd(), 0.4 + 0.9 * b);
   }
-  yield;
   const soft = smear(D, W, H, 2, 2), out = new Uint8Array(W * H * 4);
   for (let y = 0, o = 0; y < H; y++) {
-    if (y % 128 === 0) yield;
     const u = ((y - 4) & (H - 1)) * W, d = ((y + 4) & (H - 1)) * W;
     for (let x = 0; x < W; x++, o++) {
       out[o * 4] = byte(D[o] * 160);
@@ -225,31 +208,21 @@ function* falls() {
   return { data: out, w: W, h: H };
 }
 
-// (painted a little at a time, see paint() in slices.js; one that was asked for
-// by a 3D the rider has left is not there: again)
 const made = {};
-function* painted(t, pixels) {
-  yield;
-  const { data, w, h } = yield* pixels();
-  t.image = { data, width: w, height: h };
-  t.needsUpdate = true;
-}
 function picture(name, pixels) {
-  const old = made[name];
-  if (old && (old.version || old.userData.asked === painting.for)) return old;
-  const t = new THREE.DataTexture(null, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  if (made[name]) return made[name];
+  const { data, w, h } = pixels(), t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 8;
-  t.userData.asked = painting.for;
-  paint(painted(t, pixels), 'eau');
+  t.needsUpdate = true;
   return (made[name] = t);
 }
 
 // (the foam, for the rivers too: see water.js)
-export const laceTexture = () => picture('lace', lace);
+export const laceTexture = () => picture('lace', lacePixels);
 
 // -------------------------------------------------------------- shaders ---
 // ---- the shadows of the trees and of the stones (see shadows.js: the first
@@ -586,7 +559,8 @@ void main() {
     // (xg: its edges are torn by the air)
     float xg = xo + ((vnoise(vec2(xo * 2.1, left * 4.1)) - 0.5) * 0.55 + (vnoise(vec2(xo * 5.3 + 7.0, left * 11.0)) - 0.5) * 0.3) * min(tf * 1.6 + 0.1, 1.0);
     float s0 = vnoise(vec2(xg * 0.95 + 11.0 * id, 6.0)), s1 = vnoise(vec2(xg * 2.2 + 17.0 * id, 3.0)), s2 = mix(vnoise(vec2(xo * 5.1 + 5.0 * id, 9.0)), 0.5, smoothstep(0.08, 0.25, tiny));
-    float core = under(0.45, 1.0, w + (xg - xo) * 0.5) * under(0.82, 0.97, w);
+    // (its sides fray, more and more on the way down)
+    float core = under(0.35, 1.0, w + (xg - xo) * 0.8 + (s0 - 0.5) * min(tf, 0.7)) * under(0.8, 0.98, w);
     float gap = (s0 - 0.5) * 1.8 + (s1 - 0.5) * 1.8 + (s2 - 0.5) * 0.8 + (core - 0.5) * 0.6 + 0.2 + 0.14 * tf;
     float pulse = 0.5 * vnoise(vec2(xo * 0.6 + 3.0, left * 1.9)) + 0.5 * vnoise(vec2(xo * 1.8 + 13.0, left * 4.3));
     float flow = (0.07 + 0.93 * smoothstep(0.0, 1.0, gap)) * core * (0.45 + 1.1 * pulse);
@@ -602,10 +576,12 @@ void main() {
     // (fine strands here, coarse ones there)
     float d = mix(a.r, b.r, 0.2 + 0.6 * vnoise(vec2(xo * 0.9 + 60.0, 2.0))) * 4.6 * mix(1.0, 0.45 + 2.0 * b.r, smoothstep(0.1, 0.5, tf));
     float air = smoothstep(0.03, 0.34, tf + 0.2 * (s1 - 0.5));
-    float thick = front ? smoothstep(0.55, 1.6, d) * flow * 0.9 * air + a.b * 0.14 * smoothstep(0.2, 0.6, tf) * core : flow * mix(1.0, d, 0.35 + 0.65 * air) * (1.35 + 0.2 * tf);
+    // (the strands break into drops on the way: gaps open between them)
+    float torn = smoothstep(0.3, 1.1, tf);
+    float thick = front ? smoothstep(0.55, 1.6, d) * flow * 0.9 * air + smoothstep(0.12, 0.6, a.b) * 0.6 * smoothstep(0.2, 0.7, tf) * core : flow * mix(1.0, d, 0.35 + 0.65 * air) * (1.35 + 0.2 * tf) * mix(1.0, 0.3 + 1.5 * smoothstep(0.15, 0.75, b.r + 0.5 * a.b), torn);
     // the foot: it boils, in heaps that jump up and fall back
     float hs = clamp(0.13 * H, 0.2, 1.2), up = vnoise(vec2(x * 1.7 + 3.0 * id, uTime * 1.6)) * 0.6 + vnoise(vec2(x * 4.9, uTime * 3.7 + 9.0)) * 0.4;
-    float foot = under(0.0, hs * (0.1 + 1.9 * up), low) * under(0.7, 1.0, w);
+    float foot = under(0.0, hs * (0.1 + 1.9 * up), low) * under(0.75 + 0.5 * (up - 0.5), 1.0, w);
     float op = 1.0 - exp(-1.5 * thick);
     op = max(op, foot * (front ? 0.7 * smoothstep(0.35, 0.75, up) : 0.85));
     // white where it is broken by the air, glassy just after the lip
@@ -626,12 +602,14 @@ void main() {
     vec3 glass = vec3(0.03, 0.055, 0.047) + fr * toLight(mix(vec3(0.03, 0.04, 0.025), skyAt(max(r.y, 0.0)), smoothstep(0.1, 0.4, r.y)));
     // (seen from above it melts into the white of the pool, seen from the
     // front it hides the rock)
-    op *= smoothstep(0.0, 0.02 + hs * (0.1 + 1.1 * up) * smoothstep(0.12, 0.45, V.y), low);
+    // (and it ends in tongues of foam that lie on the pool)
+    float lap = -0.42 * smoothstep(0.2, 0.75, up) * under(0.1, 0.7, V.y);
+    op *= smoothstep(lap, lap + 0.05 + hs * (0.1 + 1.1 * up) * smoothstep(0.12, 0.45, V.y), low);
     S = mix(glass, white, max(air, foot)) * op;
     K = 1.0 - op;
   }
   gl_FragColor = over(S, K, vec3(0.03, 0.029, 0.025));
-  gl_FragColor.a *= smoothstep(0.0, 0.05, low) * near;
+  gl_FragColor.a *= (film ? smoothstep(0.0, 0.05, low) : 1.0) * near;
 ${END}`;
 
 // ---- the mist
@@ -680,7 +658,7 @@ ${END}`;
 
 // ------------------------------------------------------------- materials ---
 export function torrentMaterials(shared, { relief = true } = {}) {
-  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uLace: shared.uLace || { value: laceTexture() }, uFalls: { value: picture('falls', falls) } };
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uLace: { value: picture('lace', lacePixels) }, uFalls: { value: picture('falls', fallPixels) } };
   // (each fades away before the distance at which water.js builds it)
   const make = (name, vertexShader, fragmentShader, from, to) => new THREE.ShaderMaterial({ name, uniforms: { ...uniforms, uFar: { value: new THREE.Vector2(from, to) } }, vertexShader, fragmentShader, defines: relief ? { RELIEF: 1 } : {}, fog: true, lights: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const strip = make('torrent', stripVert, stripFrag, 480, 790), veil = make('torrent-fall', veilVert, veilFrag, 1100, 1680), mist = make('torrent-mist', mistVert, mistFrag, 700, 1200);
@@ -699,7 +677,7 @@ export function torrentMaterials(shared, { relief = true } = {}) {
         foot.push(x - o.x, f.y - o.y, z - o.z, s);
         way.push(f.nx * (0.25 + 0.35 * rnd()) + 0.1, f.nz * (0.25 + 0.35 * rnd()) + 0.08, rnd(), life);
         wall.push(f.nx, f.nz, f.h, 0.9 + out);
-        kind.push(rnd(), low ? 0.1 + 0.06 * f.h * rnd() : (0.4 + 0.16 * f.h) * (0.5 + 0.8 * rnd()), (low ? 2.0 : 0.5) * much, 0.4 + 0.22 * f.h);
+        kind.push(rnd(), low ? 0.1 + 0.06 * f.h * rnd() : (0.4 + 0.16 * f.h) * (0.5 + 0.8 * rnd()), (low ? 1.7 : 0.38) * much, 0.4 + 0.22 * f.h);
         box.expandByPoint(v.set(x - o.x, f.y - o.y, z - o.z));
       }
     }
