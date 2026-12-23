@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
+import { LAND } from './landlight.js';
 import { plantShapes, AFAR, HUES, SORTS, WIDE, CELL_U, CELL_V, afarCell } from './blooms.js';
 
 const KINDS = { 3: 0, 6: 1, 7: 2 }; // (of fronts.js: geraniums, petunias, ivy)
@@ -95,6 +96,8 @@ export class Garden extends THREE.Object3D {
 
   // Which plants are near, each time the eye has moved on.
   update(camera) {
+    // (not from where the water sees them, its head down)
+    if (!camera.isPerspectiveCamera || camera.matrixWorld.elements[5] <= 0) return;
     EYE.setFromMatrixPosition(camera.matrixWorld).sub(AT.setFromMatrixPosition(this.cut.matrixWorld));
     const moved = EYE.distanceTo(this.eye), L = level(), list = this.list;
     if (!this.busy && moved < 0.25) return;
@@ -170,7 +173,7 @@ export class Garden extends THREE.Object3D {
     m.visible = false;
     m.castShadow = cut.castShadow;
     m.receiveShadow = cut.receiveShadow;
-    m.customDepthMaterial = cut.customDepthMaterial;
+    m.customDepthMaterial = LAND.on ? undefined : cut.customDepthMaterial; // (landshade.js leaves out what has one: railings are too thin for it)
     m.layers.mask = cut.layers.mask;
     m.matrixWorld.copy(this.matrixWorld.copy(cut.matrixWorld));
     this.add(m);

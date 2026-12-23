@@ -566,11 +566,12 @@ export class Fronts {
     this.small(true);
     this.box(t0 - 0.008, t1 + 0.008, o, o + 0.172, y + 0.12, y + 0.155, shade(pot, 1.1), PAINT, 'flr');
     this.small(false);
-    for (const p of plantsOf(this.w, t0, t1, o + 0.085, y + 0.13, kind, rnd() * 40)) {
+    const force = (globalThis.TURN = (globalThis.TURN || 0) + 1) % 2 ? 3 : 7;
+    for (const p of plantsOf(this.w, t0, t1, o + 0.085, y + 0.13, force, rnd() * 40)) {
       const c = [];
       fromAfar(p, (at, n, u, v) => c.push([at, n, u, v, p.sun ? 100 : -100]));
-      p.first = this.cut.card(c.slice(0, 4), kind);
-      this.cut.card(c.slice(4), kind);
+      p.first = this.cut.card(c.slice(0, 4), force);
+      this.cut.card(c.slice(4), force);
       this.plants.push(p);
     }
   }

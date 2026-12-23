@@ -395,21 +395,6 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
   for (const mesh of yield* fronts.meshes(mats.fronts, shadows)) group.add(mesh);
     yield* rows.sort(group);
   fronts.grow(group, mats.fronts);
-  if (field.roadQuery && field.route) {
-    const seen = new Map();
-    for (const p of fronts.plants) {
-      const q = field.roadQuery(p.x + cx, p.z + cz);
-      if (!q || q.d > 26) continue;
-      const r = field.route, side = (r.x[q.i + 1] - r.x[q.i]) * (p.z + cz - r.z[q.i]) - (r.z[q.i + 1] - r.z[q.i]) * (p.x + cx - r.x[q.i]) > 0 ? 1 : -1, key = Math.round(q.i * r.ds / 12) + ':' + p.k;
-      const e = seen.get(key) || [0, 99, 0, 0];
-      e[0]++;
-      e[1] = Math.min(e[1], q.d * 1);
-      e[2] = side;
-      e[3] = p.y - r.y[q.i];
-      seen.set(key, e);
-    }
-    for (const [k, e] of seen) console.log('BOX', k, (k.split(':')[0] * 12 / 1000).toFixed(3), 'km kind', k.split(':')[1], 'plants', e[0], 'd', (e[1] * e[2]).toFixed(1), 'h', e[3].toFixed(1), 'ds', field.route.ds);
-  }
   return { group, mask };
 }
 
