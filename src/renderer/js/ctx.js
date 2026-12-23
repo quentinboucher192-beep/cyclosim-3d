@@ -5,6 +5,5 @@ export const app = {
   openRide: null, // (opts) => void
   openReplay: null, // (rideId) => void
   refreshSidebar: null,
-  segment: null, // what the "Segments" screen must show first: { id }, or { routeId } to make a new one
   version: '',
 };
