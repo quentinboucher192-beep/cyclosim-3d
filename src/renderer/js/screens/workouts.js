@@ -4,7 +4,7 @@ import { state } from '../state.js';
 import { PRESET_WORKOUTS, BLOCK_TYPES, workoutStats, parseZwo, parseErgMrc, toZwo, newId } from '../workout/workout.js';
 import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtDuration, fmtTime, parseTime } from '../ui/format.js';
+import { fmtDuration, fmtNum, fmtTime, parseTime } from '../ui/format.js';
 import { drawWorkout, fitCanvas } from '../ui/charts.js';
 import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
 import { buildCustomWorkout, GOALS, LEVELS } from '../workout/builder.js';
@@ -44,7 +44,7 @@ export async function render(root) {
   const all = [...custom, ...PRESET_WORKOUTS];
   root.innerHTML = `
     <header class="page-head">
-      <div><h1>Séances</h1><p class="muted">Intervalles et paliers de puissance (en % de FTP ou en watts). FTP actuelle : <b>${ftp} W</b> — modifiable dans Réglages. Passez la souris sur un graphique pour voir la puissance.</p></div>
+      <div><h1>Séances</h1><p class="muted">Intervalles et paliers de puissance (en % de FTP ou en watts). FTP actuelle : <b>${ftp} W</b> — modifiable dans Profil. Passez la souris sur un graphique pour voir la puissance.</p></div>
       <div class="actions">
         <button class="btn" id="imp">${icon('upload')} Importer .zwo / .erg / .mrc</button>
         <button class="btn" id="new" title="Construire une séance bloc par bloc">${icon('edit')} Éditeur vierge</button>
@@ -60,7 +60,7 @@ export async function render(root) {
             <div class="card-body">
               <div class="card-title">${w.preset ? '' : '<span class="badge">Perso</span> '}${esc(w.name)}</div>
               <div class="muted small clamp2">${esc(w.description || '')}</div>
-              <div class="stats-row"><span>${icon('clock', 14)} ${fmtDuration(st.total)}</span><span>~${Math.round(st.tss)} TSS</span><span>IF ${st.if.toFixed(2)}</span><span>${Math.round(st.avg)} W moy.</span></div>
+              <div class="stats-row"><span>${icon('clock', 14)} ${fmtDuration(st.total)}</span><span>~${Math.round(st.tss)} TSS</span><span>IF ${fmtNum(st.if, 2)}</span><span>${Math.round(st.avg)} W moy.</span></div>
             </div>
             <div class="card-actions">
               <button class="btn primary ride">${icon('play', 14)} Rouler</button>
@@ -191,7 +191,7 @@ function editWorkout(w, onSaved) {
   const refresh = () => {
     drawChart($('.editor-chart'), w);
     const st = workoutStats(w, ftp);
-    $('#wStats').textContent = `Durée ${fmtDuration(st.total)} · TSS ~${Math.round(st.tss)} · IF ${st.if.toFixed(2)} · puissance moyenne ${Math.round(st.avg)} W · NP ${Math.round(st.np)} W`;
+    $('#wStats').textContent = `Durée ${fmtDuration(st.total)} · TSS ~${Math.round(st.tss)} · IF ${fmtNum(st.if, 2)} · puissance moyenne ${Math.round(st.avg)} W · NP ${Math.round(st.np)} W`;
   };
 
   const renderBlocks = () => {
@@ -284,7 +284,7 @@ function customWorkout(onSaved) {
     onClose: hideWorkoutHover,
     content: `
       <div class="custom-wk">
-        <div class="muted">Choisissez un objectif, une durée et un niveau : la séance (échauffement, corps de séance, retour au calme) est construite à partir de votre FTP (<b>${ftp} W</b>).</div>
+        <div class="muted">Choisissez un objectif, une durée et un niveau : la séance (échauffement, corps de séance, retour au calme) est construite à partir de votre FTP (<b>${ftp}&nbsp;W</b>).</div>
         <div class="goal-grid">${GOALS.map((g) => `<button class="goal" data-goal="${g.id}" title="${esc(g.hint)}"><b>${esc(g.name)}</b><span>${esc(g.hint)}</span></button>`).join('')}</div>
         <div class="row gap wrap custom-opts">
           <label class="grow">Durée : <b id="cMinTxt"></b><input type="range" id="cMin" min="20" max="180" step="5"></label>
@@ -313,7 +313,7 @@ function customWorkout(onSaved) {
     $('#cName').value = w.name;
     $('#cDesc').textContent = w.description;
     const st = workoutStats(w, ftp);
-    $('#cStats').textContent = `${fmtDuration(st.total)} · TSS ~${Math.round(st.tss)} · IF ${st.if.toFixed(2)} · ${Math.round(st.avg)} W moy.`;
+    $('#cStats').textContent = `${fmtDuration(st.total)} · TSS ~${Math.round(st.tss)} · IF ${fmtNum(st.if, 2)} · ${Math.round(st.avg)} W moy.`;
     B.querySelectorAll('.goal').forEach((b) => b.classList.toggle('on', b.dataset.goal === opts.goal));
     B.querySelectorAll('[data-lvl]').forEach((b) => b.classList.toggle('on', +b.dataset.lvl === opts.level));
     $('#cMin').value = opts.minutes;
