@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FRAMES=1' 'LIST=1' 'LOG=1' 'ONLY=' 'QUALITY=low')
-CMD=('node' 'rooms-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms' 'rooms-cn2' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/bench/count.json' '320' '168')
+ENVS=()
+CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress' 'compress-wb.js' 'compress-mem.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '2' 'medium')
