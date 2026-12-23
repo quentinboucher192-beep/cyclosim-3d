@@ -7,10 +7,12 @@
 // one timer looks at the memory once a minute at most. The rides and the
 // replays have their own recorder, much finer: nothing is noted meanwhile.
 import { put, tenth } from './dist.js';
-import { newDay, newScreen, joinDays, mend, more, parts, tally, trim } from './days.js';
+import { newDay, newScreen, joinDays, mend, more, parts, tally, trim, hardest } from './days.js';
 import { calls, waits } from './calls.js';
 
 export const SLOW_CLICK = 200; // ms
+export const BLOCK = 100; // a freeze is kept with its functions from here on (ms)
+const LOOK = 4000; // the functions are looked at that long after the last gesture (ms, see stacks.js)
 const NAMED_CLICK = 100; // the control is noted from here on
 const LATE = 10e3; // the browser reports a picture once it is on the screen: a busy machine takes its time
 const REST = 10e3, MINUTE = 60e3;
@@ -99,7 +101,10 @@ export class ScreenWatch {
   // frames(cb): two pictures later; after(ms, cb) and cancel(id); quiet(cb);
   // heap(): MB; nodes(): elements of the page; look() and tell(screen): the main
   // process; animations(): those that run during a second; write(key, text,
-  // last); fail(e). None of its promises fails.
+  // last); fail(e). None of its promises fails. poke(ms): the functions that run
+  // are looked at for that long (stacks.js); explain(start, end, into, done):
+  // which ones ran between two moments; rest(): not looked at any more; price():
+  // what all this has cost since the last time.
   constructor(env) {
     this.env = env;
     this.day = newDay(env.today());
@@ -128,6 +133,14 @@ export class ScreenWatch {
     this.lost = false; // the 3D of the ride, by the graphics card
     this.since = 0; // what began before is not counted
     this.saving = this.beating = this.closing = this.explaining = 0;
+    this.gesture = null; // the last click or key: { at, name, key }
+    this.moved = -Infinity; // the last time that something was scrolled
+    this.blocks = []; // the last freezes: { start, end, b }
+    this.alarm = -Infinity; // the last time that one of them made us look at the functions
+  }
+
+  poke(ms = LOOK) {
+    if (this.live && this.env.poke) this.env.poke(ms);
   }
 
   get live() {
@@ -176,6 +189,7 @@ export class ScreenWatch {
   open(id, from = 0) {
     const now = this.env.now(), ticket = ++this.tickets;
     if (this.riding) this.ride(false); // (nobody told that it was over)
+    this.poke();
     this.leave(now);
     for (const o of this.openings.slice()) if (!o.end && !o.dialog) this.drop(o, now);
     // (a ride is prepared after its click: files to write first)
@@ -286,9 +300,73 @@ export class ScreenWatch {
     if (!s.pire || ms > s.pire.ms) {
       const r = Math.round;
       s.pire = { ms: r(ms), vu: r(o.seen - o.from), premiere: o.first, attente: r(o.wait), fermeture: r(o.close), appels: r(on.appels), calcul: r(on.calcul), dessin: r(on.dessin), travail: Object.entries(work).sort((x, y) => y[1][1] - x[1][1]).slice(0, 5).map(([k, t]) => [k, t[0], r(t[1])]) };
+      o.worst = s.pire;
     }
+    this.opened(o, ms, s);
     if (o.start && this.launch) this.launched(o);
     this.touch();
+  }
+
+  // The functions of an opening, all of it (the loading of a 3D has its own
+  // recorder, see session.js).
+  opened(o, ms, s) {
+    if (!this.env.explain || ms < BLOCK || /^(?:sortie|replay)$/.test(o.id)) return;
+    this.env.explain(o.from, o.end, {}, (f) => {
+      if (!f.pile || f.sans_releve > ms / 2) return;
+      s.releves++;
+      for (const [chain, t] of f.pile) tally(s.piles, chain, t);
+      if (o.worst && s.pire === o.worst) Object.assign(o.worst, f);
+      this.touch();
+    });
+  }
+
+  // What ran during a recording of the looks (stacks.js), screen by screen.
+  ran(r) {
+    if (!this.env.on()) return;
+    const cut = this.riding || this.hidden, from = cut ? r.from : Math.max(r.from, this.since), to = cut ? Math.min(r.to, this.since) : r.to;
+    if (to - from < 1) return;
+    this.changes.forEach((c, i) => {
+      const a = Math.max(from, i ? c.at : -Infinity), b = Math.min(to, i + 1 < this.changes.length ? this.changes[i + 1].at : Infinity);
+      if (b > a) r.add(a, b, this.screen(c.id).fonctions);
+    });
+    this.touch();
+  }
+
+  // ------------------------------------------------------------ freezes ---
+  // What was being done at that moment.
+  doing(start, end) {
+    const o = this.openings.find((x) => start < (x.end || Infinity) && end > x.from), g = this.gesture;
+    if (o) return { pendant: 'ouverture' };
+    if (g && g.at < end && g.at > start - 3000) {
+      const after = start - g.at;
+      return { pendant: g.key ? 'touche' : 'clic', ...(g.name ? { commande: g.name } : {}), ...(after > 100 ? { apres_ms: Math.round(after) } : {}) };
+    }
+    if (this.moved > start - 500 && this.moved < end + 500) return { pendant: 'défilement' };
+    return { pendant: 'sans geste' };
+  }
+
+  // The page was held up between these two moments: kept with its functions.
+  block(start, end, what = this.doing(start, end)) {
+    const id = this.mostly(start, end), s = this.screen(id);
+    const b = { quand: new Date((performance.timeOrigin || 0) + start).toISOString(), ms: Math.round(end - start), ...what };
+    this.blocks.push({ start, end, b });
+    if (this.blocks.length > 40) this.blocks.shift();
+    s.blocages = hardest([...s.blocages, b]);
+    if (this.env.explain && s.blocages.includes(b)) this.env.explain(start, end, b, () => this.touch());
+    // (without a gesture nobody was looking: the next ones, which often follow,
+    // will be explained; not all the time, for something that comes back)
+    const now = this.env.now();
+    if (b.pendant !== 'sans geste' || now - this.alarm > 30e3) {
+      this.alarm = now;
+      this.poke();
+    }
+    this.touch();
+    return b;
+  }
+
+  // The freezes that were kept between two moments, the longest first.
+  frozen(start, end) {
+    return this.blocks.filter((x) => x.start < end && x.end > start).sort((x, y) => y.b.ms - x.b.ms);
   }
 
   // ------------------------------------------------------------ dialogs ---
@@ -299,6 +377,7 @@ export class ScreenWatch {
     this.dialogs.push({ id, key });
     this.front(now);
     if (!this.live) return;
+    this.poke();
     const o = over ? this.openings.find((x) => x.id === id && !x.end) : this.begin(id, at, at, true);
     if (!o) return;
     o.key = key;
@@ -356,6 +435,7 @@ export class ScreenWatch {
     if (!this.mine(t)) return;
     this.tasks.push(t);
     this.later();
+    if (ms >= BLOCK) this.block(t.start, t.end);
   }
 
   later() {
@@ -408,8 +488,9 @@ export class ScreenWatch {
   // -------------------------------------------------- clicks and keys ---
   // At once: only counted, on the screen where it was done, and once for each
   // gesture. again: the click that a key has made, a moment later.
-  touched(at, again = false) {
+  touched(at, again = false, name = '', key = false) {
     const now = this.env.now(), last = this.input;
+    if (!again) this.gesture = { at, name, key };
     this.asked = at;
     this.used = now;
     if (again) this.input = { at, began: now, clics: last && at - last.at < 2000 ? last.clics : null };
@@ -442,7 +523,10 @@ export class ScreenWatch {
       if (g.menu) continue;
       const s = this.screen(this.whose(g.first)).clics;
       put(s.d, g.ms);
-      if (g.ms > SLOW_CLICK) s.lents++;
+      if (g.ms > SLOW_CLICK) {
+        s.lents++;
+        this.late(g);
+      }
       if (g.ms < NAMED_CLICK) continue;
       const name = g.name || 'autre', old = s.commandes[name], t = tally(s.commandes, name, g.ms);
       // (of the slowest one: waiting for its turn, computing, drawing)
@@ -450,6 +534,14 @@ export class ScreenWatch {
     }
     this.groups.clear();
     this.touch();
+  }
+
+  // An answer that was slow: the freeze that made most of it, or its whole time.
+  late(g) {
+    const what = { pendant: g.key ? 'touche' : 'clic', ...(g.name ? { commande: g.name } : {}) }, end = g.first + g.ms, [x] = this.frozen(g.first, end);
+    if (x && x.b.pendant === 'ouverture') return; // (it is told with the screen that it opened)
+    const b = x && x.b.ms >= g.ms / 2 ? Object.assign(x.b, what) : this.block(g.first, end, what);
+    b.reponse_ms = Math.round(g.ms);
   }
 
   // ---------------------------------------------------------- scrolling ---
@@ -460,12 +552,17 @@ export class ScreenWatch {
 
   // One movement: { ms, images, tard, saccades, perdu, pire }
   scrolled(m, at) {
-    this.used = this.env.now();
+    this.used = this.moved = this.env.now();
     if (!this.live || !m.images || at < this.since || m.pire > ASLEEP) return;
     const s = this.screen(this.whose(at)).defile;
     s.fois++;
     for (const k of ['ms', 'images', 'tard', 'saccades', 'perdu']) s[k] = tenth(s[k] + m[k]);
     s.pire = Math.max(s.pire, tenth(m.pire));
+    if (m.pire >= BLOCK && m.long) {
+      const [x] = this.frozen(...m.long);
+      if (!x) this.block(...m.long, { pendant: 'défilement' });
+      else if (x.b.pendant === 'sans geste') x.b.pendant = 'défilement';
+    }
     this.touch();
   }
 
@@ -558,6 +655,11 @@ export class ScreenWatch {
       o[0] += t[0];
       o[1] = tenth(o[1] + t[1]);
       o[2] = Math.max(o[2], tenth(t[2]));
+      // (until their answer was ready, and the longest: the disk, the queue)
+      if (t.length > 4) {
+        o[3] = tenth((o[3] || 0) + t[3]);
+        o[4] = Math.max(o[4] || 0, tenth(t[4]));
+      }
     }
   }
 
@@ -620,6 +722,7 @@ export class ScreenWatch {
     if (on === !this.hidden) return;
     const now = this.env.now();
     if (!on) {
+      if (this.env.rest) this.env.rest();
       this.leave(now);
       for (const o of this.openings.slice()) if (!o.end) this.drop(o); // (nothing is painted: no time to give)
       this.save();
@@ -637,6 +740,15 @@ export class ScreenWatch {
     t.n++;
     t.ms = Math.round((t.ms + ms) * 1000) / 1000;
     if (ms > t.pire) t.pire = tenth(ms);
+  }
+
+  // The same for the looks at the functions: { n, ms, pire, vu_s } since the last time.
+  looked_at(p) {
+    const t = this.day.outil;
+    t.regards += p.n;
+    t.regards_ms = tenth(t.regards_ms + p.ms);
+    t.regards_pire = Math.max(t.regards_pire, tenth(p.pire));
+    t.vu_s = tenth(t.vu_s + p.vu_s);
   }
 
   // What was already written today by this version, if anything.
@@ -660,6 +772,7 @@ export class ScreenWatch {
     this.saving = 0;
     if (!this.dirty || !this.known) return Promise.resolve(false);
     this.dirty = false;
+    if (this.env.price) this.looked_at(this.env.price());
     const day = trim(this.day), today = this.env.today(), text = JSON.stringify(day);
     day.outil.octets += text.length;
     if (today !== day.jour) {
@@ -690,6 +803,7 @@ export class ScreenWatch {
     for (const o of this.openings.slice()) if (o.end) this.drop(o);
     this.tasks = [];
     this.heard = [];
+    this.blocks = [];
     this.groups.clear();
     if (this.visit) this.visit.from = this.env.now();
     this.day = newDay(this.env.today(), version);
