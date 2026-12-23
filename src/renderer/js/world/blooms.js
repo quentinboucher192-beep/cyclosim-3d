@@ -10,7 +10,7 @@ export const CELL_U = 0.15, CELL_V = 0.12; // a cell of a sheet, in the numbers 
 export const SORTS = 4; // plants of each kind
 export const WIDE = 0.27; // (m) the room of a plant in its box
 
-const len = (a) => Math.hypot(a[0], a[1], a[2]) || 1;
+const len = (a) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1;
 const unit = (a) => {
   const l = len(a);
   return [a[0] / l, a[1] / l, a[2] / l];
@@ -18,11 +18,8 @@ const unit = (a) => {
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // a + b k + c m + ...
-const go = (a, ...more) => {
-  const o = [a[0], a[1], a[2]];
-  for (let i = 0; i < more.length; i += 2) for (let k = 0; k < 3; k++) o[k] += more[i][k] * more[i + 1];
-  return o;
-};
+const O = [0, 0, 0];
+const go = (a, b, k, c = O, m = 0, d = O, q = 0, e = O, r = 0) => [a[0] + b[0] * k + c[0] * m + d[0] * q + e[0] * r, a[1] + b[1] * k + c[1] * m + d[1] * q + e[1] * r, a[2] + b[2] * k + c[2] * m + d[2] * q + e[2] * r];
 
 class Model {
   constructor() {
@@ -57,7 +54,7 @@ class Model {
     for (let j = 0; j < rows; j++) for (let i = -1; i <= 1; i++) {
       const v = j / (rows - 1), b = Math.max(0, v - 0.25);
       const p = go(c, S, i * w, T, (v - 0.5) * size, N, fold * Math.abs(i) * w - droop * size * b * b);
-      id.push(this.put(p, cross(go([0, 0, 0], S, 1, N, fold * i), go([0, 0, 0], T, 1, N, -2 * droop * b)), cell, 0.5 + i * half, v, deep));
+      id.push(this.put(p, cross(go(O, S, 1, N, fold * i), go(O, T, 1, N, -2 * droop * b)), cell, 0.5 + i * half, v, deep));
     }
     for (let j = 0; j + 1 < rows; j++) for (let i = 0; i < 2; i++) this.four(this.fine, id[j * 3 + i], id[j * 3 + i + 1], id[j * 3 + i + 4], id[j * 3 + i + 3]);
     for (const [on, list] of [[plain, this.plain], [shade, this.shade]]) if (on) this.four(list, id[0], id[2], id[rows * 3 - 1], id[rows * 3 - 3]);
@@ -85,7 +82,7 @@ class Model {
   star(c, n, size, cell, turn, { deep = 0, hue = 0, fine = true, plain = true, shade = false, round = 0.35 } = {}) {
     const N = unit(n), A = unit(cross(Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], N)), B = cross(N, A), id = [];
     for (let k = 0; k < 4; k++) {
-      const a = turn + (k * Math.PI) / 2, D = go([0, 0, 0], A, Math.cos(a), B, Math.sin(a));
+      const a = turn + (k * Math.PI) / 2, D = go(O, A, Math.cos(a), B, Math.sin(a));
       id.push(this.put(go(c, D, size * 0.7071), go(N, D, round), cell, k === 0 || k === 3 ? 1 : 0, k < 2 ? 1 : 0, deep, hue));
     }
     // (turned round n: k = 0 is the upper right corner of the picture)
@@ -101,7 +98,7 @@ class Model {
   // R: half as wide as the flower
   trumpet(c, n, R, cell, turn, { deep = 0, tube = 12 } = {}) {
     const N = unit(n), A = unit(cross(Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], N)), B = cross(N, A), H = 1, a = [], b = [];
-    const D = (t) => go([0, 0, 0], A, Math.cos(turn + t), B, Math.sin(turn + t));
+    const D = (t) => go(O, A, Math.cos(turn + t), B, Math.sin(turn + t));
     const at = (t, r) => [0.5 + 0.5 * r * Math.sin(t), 0.5 + 0.5 * r * Math.cos(t)];
     const m = this.put(go(c, N, -0.36 * R), N, cell, 0.5, 0.5, deep, H);
     for (let k = 0; k < 10; k++) {
@@ -129,7 +126,7 @@ class Model {
   bud(c, n, long, tube, { deep = 0 } = {}) {
     const N = unit(n), A = unit(cross(Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], N)), B = cross(N, A), lo = [], hi = [], s = 1 / 8;
     for (let k = 0; k < 3; k++) {
-      const a = k * 2.0944, d = go([0, 0, 0], A, Math.cos(a), B, Math.sin(a));
+      const a = k * 2.0944, d = go(O, A, Math.cos(a), B, Math.sin(a));
       lo.push(this.put(go(c, d, 0.06 * long), go(d, N, -0.3), tube, s, 0.02, deep, 0.25));
       hi.push(this.put(go(c, N, 0.66 * long, d, 0.14 * long), go(d, N, 0.2), tube, s, 0.75, deep, 0.25));
     }
@@ -232,13 +229,13 @@ function geranium(rnd, sort) {
     if (foot) M.stalk([foot, go(foot, [H[0] - foot[0], H[1] - foot[1], H[2] - foot[2]], 0.55, [0, 0.02, 0], 1), go(H, U, -r * 0.8)], 0.0036, 7, 1, { both: true, plain: true });
     const n = Math.round(11 + r * 260), S = unit(cross(Math.abs(U[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], U)), W = cross(U, S), t0 = rnd() * 6.3;
     for (let k = 0; k < n; k++) {
-      const y = 1 - ((k + 0.4) / n) * 1.42, e = Math.sqrt(Math.max(0, 1 - y * y)), a = t0 + k * GOLD, d = go([0, 0, 0], U, y, S, e * Math.cos(a), W, e * Math.sin(a));
+      const y = 1 - ((k + 0.4) / n) * 1.42, e = Math.sqrt(Math.max(0, 1 - y * y)), a = t0 + k * GOLD, d = go(O, U, y, S, e * Math.cos(a), W, e * Math.sin(a));
       const under = y < 0.05;
       M.star(go(H, d, r * (0.86 + 0.24 * rnd())), go(d, U, 0.25, around(rnd, 0.5), 1), 0.0255 + 0.007 * rnd(), under ? 10 : rnd() < 0.6 - 0.4 * (1 - y) ? 8 : 9, rnd() * 6.3, { hue: 3, deep: under ? 0.6 : 0, plain: false });
     }
     // (five of them at once: from a few metres, and between the others)
     for (let k = 0; k < 5; k++) {
-      const a = t0 + k * 1.571, d = k > 3 ? U : go([0, 0, 0], U, 0.42, S, 0.9 * Math.cos(a), W, 0.9 * Math.sin(a));
+      const a = t0 + k * 1.571, d = k > 3 ? U : go(O, U, 0.42, S, 0.9 * Math.cos(a), W, 0.9 * Math.sin(a));
       M.star(go(H, d, r * (k > 3 ? 0.72 : 0.62)), d, r * 1.6, 14, a, { hue: 1, deep: 0.3, shade: k > 2 });
     }
     // (what carries them, from below)
