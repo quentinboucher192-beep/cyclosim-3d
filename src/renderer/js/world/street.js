@@ -13,6 +13,7 @@ import { photoLevel } from './photomats.js';
 import { TileNoise } from './noise.js';
 import { walkLevels, drawnGround } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
+import { parkedCar } from './parked.js';
 import { ROAD_HALF } from './terrain.js';
 import { footAt, uneven, PLANTS, HARD } from './footing.js';
 import { streetAt } from './shops.js';
@@ -1387,9 +1388,8 @@ export function* streetBuild(plan, field, t, S) {
       for (const q of parked) if (Math.abs((px - q.x) * q.dx + (pz - q.z) * q.dz) < 2.35 && Math.abs((pz - q.z) * q.dx - (px - q.x) * q.dz) < 1) return false;
       for (const h of near) if (toHouse(h, px, pz) < 0.3) return false;
     }
-    const ox = X(x), oz = Z(z);
     for (const G of [A, C]) for (let q = 0, f = G.f; q < G.n; q++) {
-      const px = f[q * 5] - ox, pz = f[q * 5 + 2] - oz;
+      const px = f[q * 5] - X(x), pz = f[q * 5 + 2] - Z(z);
       if (Math.abs(px) > 2.4 || Math.abs(pz) > 2.4 || Math.abs(px * dx + pz * dz) > 2.25 || Math.abs(pz * dx - px * dz) > 0.9) continue;
       const up = f[q * 5 + 1] - lo;
       if (up > 0.2 && up < 2) return false;
@@ -1399,7 +1399,10 @@ export function* streetBuild(plan, field, t, S) {
   // (a car, its nose towards dx, dz; no tree grows there)
   const car = (x, z, dx, dz, n, c) => {
     if (!mine(x, z) || !room(x, z, dx, dz)) return;
-    parked.push({ x, z, dx, dz, n, c }); // (drawn with those of all the tiles: cars.js)
+    parked.push({ x, z, dx, dz });
+    A.small = false;
+    parkedCar(A, X, Z, (m) => at('paint', m), BAND, { x, z, dx, dz }, top, n, c);
+    A.small = true;
     for (let q = -2; q <= 2; q++) for (const e of [-0.6, 0.6]) {
       const u = Math.floor(x + dx * q - dz * e - t.x0), v = Math.floor(z + dz * q + dx * e - t.z0);
       if (u >= 0 && v >= 0 && u < S && v < S && t.bmask) t.bmask[v * S + u] = 1;
@@ -1717,7 +1720,7 @@ export function* streetBuild(plan, field, t, S) {
       if (p) things.post(p);
     }
   }
-  return { solid: A, cut: C, marks, trees, cars: parked };
+  return { solid: A, cut: C, marks, trees };
 }
 
 // ------------------------------------------------------------- the ground ---
