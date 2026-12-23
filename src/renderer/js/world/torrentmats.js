@@ -3,10 +3,8 @@
 import * as THREE from 'three';
 import { NOISE_GLSL } from './sky.js';
 import { mulberry32 } from './noise.js';
-import { paint, painting } from './slices.js';
 
 // ------------------------------------------------------------- pictures ---
-// (painted a little at a time, see paint() in slices.js)
 const byte = (v) => (v < 0 ? 0 : v > 255 ? 255 : v + 0.5);
 
 // Slopes of a smooth random relief of nx * ny bumps that repeats, on a grid
@@ -57,11 +55,10 @@ function slopes(rnd, nx, ny, M) {
 }
 
 // Mean over 2 r + 1 texels, along x then along y, on a picture that repeats.
-function* smear(src, W, H, r, times) {
+function smear(src, W, H, r, times) {
   const k = 1 / (2 * r + 1), b = new Float32Array(W * H), out = new Float32Array(W * H), S = new Float32Array(W);
   let a = src;
   for (let t = 0; t < times; t++) {
-    yield;
     for (let y = 0; y < H; y++) {
       const o = y * W;
       let s = 0;
@@ -71,7 +68,6 @@ function* smear(src, W, H, r, times) {
         s += a[o + ((x + r + 1) % W)] - a[o + ((x - r + W) % W)];
       }
     }
-    yield;
     S.fill(0);
     for (let i = -r; i <= r; i++) for (let x = 0, o = ((i + H) % H) * W; x < W; x++) S[x] += b[o + x];
     for (let y = 0; y < H; y++) {
@@ -87,8 +83,7 @@ function* smear(src, W, H, r, times) {
 }
 
 // The rank of each value: 0.7 where 70 % of the picture is lower.
-function* rank(D) {
-  yield;
+function rank(D) {
   let a = Infinity, b = -Infinity;
   for (let i = 0; i < D.length; i++) {
     if (D[i] < a) a = D[i];
@@ -97,7 +92,6 @@ function* rank(D) {
   const K = 4096, H = new Float32Array(K + 1), k = (K - 1) / (b - a || 1), o = new Float32Array(D.length);
   for (let i = 0; i < D.length; i++) H[1 + (((D[i] - a) * k) | 0)]++;
   for (let i = 0; i < K; i++) H[i + 1] += H[i];
-  yield;
   for (let i = 0; i < D.length; i++) {
     const t = (D[i] - a) * k, j = t | 0;
     o[i] = (H[j] + (H[j + 1] - H[j]) * (t - j)) / D.length;
@@ -111,7 +105,7 @@ function* rank(D) {
 // Red: its rank; green, blue: slopes of its relief; alpha: the same, soft.
 const PUSH = [[7, 3, 0.42, 64], [16, 7, 0.4, 128], [38, 17, 0.36, 256]];
 const LACE_N = 512;
-export function* lacePixels() {
+export function lacePixels() {
   const N = LACE_N, G = 256, W = G + 1, A = N - 1, rnd = mulberry32(5);
   const X = new Float32Array(W * W), Y = new Float32Array(W * W);
   for (let j = 0, o = 0; j < W; j++) {
@@ -121,7 +115,6 @@ export function* lacePixels() {
     }
   }
   for (const [nx, ny, far, M] of PUSH) {
-    yield;
     const { a, b } = slopes(rnd, nx, ny, M), m = M - 1, kx = far / nx, ky = far / ny;
     for (let o = 0; o < W * W; o++) {
       const x = X[o] * M, y = Y[o] * M, x0 = Math.floor(x), y0 = Math.floor(y), p = x - x0, q = y - y0;
@@ -139,7 +132,6 @@ export function* lacePixels() {
   const D = new Float32Array(N * N);
   const side = (o, p) => Math.hypot(X[o] - X[p], Y[o] - Y[p]);
   for (let j = 0; j < G; j++) {
-    if (j % 16 === 0) yield;
     for (let i = 0; i < G; i++) {
       const o = j * W + i, r = o + W;
       const nu = Math.ceil(Math.max(side(o, o + 1), side(r, r + 1)) + 0.01), nv = Math.ceil(Math.max(side(o, r), side(o + 1, r + 1)) + 0.01), w = 1 / (nu * nv);
@@ -156,9 +148,8 @@ export function* lacePixels() {
       }
     }
   }
-  const L = yield* rank(yield* smear(D, N, N, 1, 1)), soft = yield* smear(L, N, N, 5, 2), cloud = yield* smear(L, N, N, 17, 2), out = new Uint8Array(N * N * 4);
+  const L = rank(smear(D, N, N, 1, 1)), soft = smear(L, N, N, 5, 2), cloud = smear(L, N, N, 17, 2), out = new Uint8Array(N * N * 4);
   for (let y = 0, o = 0; y < N; y++) {
-    if (y % 128 === 0) yield;
     const u = ((y - 1) & A) * N, d = ((y + 1) & A) * N;
     for (let x = 0; x < N; x++, o++) {
       out[o * 4] = byte(L[o] * 255);
@@ -175,7 +166,7 @@ export function* lacePixels() {
 // last and in clumps with a head and a tail torn by the air.
 // Red: how thick; blue: a few drops thrown clear; green, alpha: slopes.
 const FALL_W = 256, FALL_H = 512;
-export function* fallPixels() {
+export function fallPixels() {
   const W = FALL_W, H = FALL_H, rnd = mulberry32(3), D = new Float32Array(W * H), S = new Float32Array(W * H);
   const bell = () => rnd() + rnd() + rnd() - 1.5;
   const streak = (T, x, y, w, l, a) => {
@@ -191,14 +182,12 @@ export function* fallPixels() {
     }
   };
   for (let s = 0; s < 34; s++) {
-    if (s % 8 === 0) yield;
     const x = ((s + rnd()) / 34) * W, w = 1.2 + 3 * rnd() * rnd(), a = 0.08 + 0.2 * rnd(), k = 18 + rnd() * 24;
     for (let q = 0; q < k; q++) streak(D, x + bell() * w * 2, rnd() * H, 0.8 + rnd() * 0.8, 40 + 120 * rnd(), a * (0.5 + rnd()));
   }
   // (each in its own square: no hole that would be noticed at every repeat)
   const CX = 12, CY = 12;
   for (let c = 0; c < CX * CY; c++) {
-    if (c % 16 === 0) yield;
     const big = rnd() ** 2.2, x = (((c % CX) + rnd()) / CX) * W, y = ((((c / CX) | 0) + rnd()) / CY) * H, w = 3 + 11 * big, l = 40 + 120 * big * (0.6 + 0.8 * rnd()), n = 16 + 60 * big;
     for (let q = 0; q < n; q++) {
       const t = rnd() ** 1.7, b = w * (0.35 + 1.1 * Math.sqrt(t)) * (1 - 0.25 * t);
@@ -209,8 +198,7 @@ export function* fallPixels() {
     const b = rnd();
     streak(S, rnd() * W, rnd() * H, 0.7 + 0.9 * b * b, 5 + 12 * rnd(), 0.5 + 1.1 * b);
   }
-  const soft = yield* smear(D, W, H, 2, 2), out = new Uint8Array(W * H * 4);
-  yield;
+  const soft = smear(D, W, H, 2, 2), out = new Uint8Array(W * H * 4);
   for (let y = 0, o = 0; y < H; y++) {
     const u = ((y - 4) & (H - 1)) * W, d = ((y + 4) & (H - 1)) * W;
     for (let x = 0; x < W; x++, o++) {
@@ -225,22 +213,15 @@ export function* fallPixels() {
 
 const made = {};
 function picture(name, pixels) {
-  const old = made[name];
-  if (old && (old.version || old.userData.asked === painting.for)) return old;
-  const t = new THREE.DataTexture(null, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  if (made[name]) return made[name];
+  const { data, w, h } = pixels(), t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 8;
-  t.userData.asked = painting.for;
-  paint(fill(t, pixels), 'eau');
-  return (made[name] = t);
-}
-function* fill(t, pixels) {
-  const { data, w, h } = yield* pixels();
-  t.image = { data, width: w, height: h };
   t.needsUpdate = true;
+  return (made[name] = t);
 }
 
 // -------------------------------------------------------------- shaders ---
