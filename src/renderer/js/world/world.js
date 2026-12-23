@@ -401,6 +401,7 @@ export class World {
         target.set(p.x - cx * 6.2, ry + 2.3, p.z - cz * 6.2);
         look.set(p.x + fx * 3, ry + 1.0, p.z + fz * 3);
     }
+    if (this.field.cuts) this.field.cuts.free(target); // (nor in the rock beside the road)
     // never below the ground
     const gh = this.field.height(target.x, target.z) + 0.8;
     if (target.y < gh) target.y = gh;
