@@ -4,9 +4,9 @@
 //   await preloadBody({ quality });     // each time, before riders are built
 //   const body = new Body3D({ jersey, helmet, skin, bike: 'new', quality });
 //   body.pose({ upper, head, pose, arms: [{ s, shoulder }], legs: [{ s, hip, knee, foot }] });
-// quality: 'low', 'medium' or 'high', the size of its pictures. shadeLayer: the
-// layer of what only casts its shadow (none: it casts none). land: what the
-// landscape lets through of the sun and of the sky (see rider.js).
+// quality: 'low', 'medium' or 'high', the size of its pictures. shadeLayer: a
+// layer for what only casts its shadow. land: what the landscape lets through of
+// the sun and of the sky (see rider.js).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { twoBoneIK } from './shapes.js';
@@ -31,7 +31,7 @@ const LEVELS = {
 };
 const MAPS = ['kit_data.webp', 'kit_normal.jpg', 'kit_aux.jpg', 'skin_color.jpg', 'skin_normal.jpg', 'skin_aux.jpg', 'gear_color.jpg', 'gear_normal.jpg', 'gear_aux.jpg'];
 
-let shape = null; // promise of { rig, geometry: {fabric, skin, gear, lens, shade}, size, fixes }
+let shape = null; // promise of { rig, geometry: {fabric, skin, gear, lens}, size, fixes }
 let model = null; // the same, when it is there
 const sets = {}; // the pictures of each quality: { loading, maps, users, asked }
 let level = null; // the quality asked for last
@@ -124,43 +124,7 @@ async function loadShape() {
     geometry['fix_' + k].dispose();
     delete geometry['fix_' + k];
   }
-  geometry.shade = shadeShape(['fabric', 'skin', 'gear'].map((k) => geometry[k]));
   return { rig: new Rig(rig), geometry, size, fixes };
-}
-
-// What casts its shadow, in one piece: the two lightest versions of each shape,
-// and the points that they need. (In `fix`, FLESH more: a row of the skin.)
-const FLESH = 16384;
-function shadeShape(shapes) {
-  const used = [], list = [], levels = [], seen = shapes.map((g) => new Int32Array(g.attributes.position.count).fill(-1));
-  for (const l of [2, 3]) {
-    const start = list.length;
-    shapes.forEach((g, i) => {
-      const [from, n] = g.userData.levels[l], ix = g.index.array, to = seen[i];
-      for (let j = from; j < from + n; j++) {
-        const v = ix[j];
-        if (to[v] < 0) to[v] = used.push([g.attributes, v, i === 1 ? FLESH : 0]) - 1;
-        list.push(to[v]);
-      }
-    });
-    levels.push([start, list.length - start]);
-  }
-  const g = new THREE.BufferGeometry();
-  for (const [k, from] of Object.entries(shapes[0].attributes)) {
-    if (!['position', 'skinIndex', 'skinWeight', 'fix'].includes(k)) continue;
-    const d = new THREE.BufferAttribute(new from.array.constructor(used.length * from.itemSize), from.itemSize, from.normalized);
-    used.forEach(([a, v, more], i) => {
-      if (!a[k]) return; // (0: no joint moves the gear)
-      for (let c = 0; c < d.itemSize; c++) {
-        const x = a[k].array[v * d.itemSize + c];
-        d.array[i * d.itemSize + c] = k === 'fix' && x ? x + Math.sign(x) * more : x;
-      }
-    });
-    g.setAttribute(k, d);
-  }
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(list), 1));
-  g.userData.levels = [levels[0], levels[0], ...levels];
-  return g;
 }
 
 // Where a joint bends far, skinning alone is not enough: the thigh would go
@@ -810,44 +774,21 @@ function dress(material, name, uniforms, land) {
   return material;
 }
 
-// The same moves for the shadow map, all in one: see shadeShape().
-const SHADE_PARS = /* glsl */ `
-attribute vec2 fix;
-uniform sampler2D kitMap;
-uniform sampler2D skinMap;
-uniform vec2 kitAt;
-uniform vec2 skinAt;
-vec3 shadeFix( float r, float kit, float skin ) {
-  if ( r == 0.0 ) return vec3( 0.0 );
-  int i = int( abs( r ) - 0.5 );
-  bool flesh = i >= ${FLESH};
-  if ( flesh ) i -= ${FLESH};
-  float t = flesh ? skin : kit;
-  int k = int( t ), y = i % ${FIX_H}, x = 2 * ( i / ${FIX_H} * ( flesh ? SKIN_FIX : KIT_FIX ) + k );
-  vec3 a, b;
-  if ( flesh ) {
-    a = texelFetch( skinMap, ivec2( x, y ), 0 ).xyz;
-    b = texelFetch( skinMap, ivec2( x + 2, y ), 0 ).xyz;
-  } else {
-    a = texelFetch( kitMap, ivec2( x, y ), 0 ).xyz;
-    b = texelFetch( kitMap, ivec2( x + 2, y ), 0 ).xyz;
-  }
-  return mix( a, b, t - float( k ) ) * vec3( sign( r ), 1.0, 1.0 );
-}
-`;
-function shadowMaterial({ fabric, skin }, { fix }) {
+// The same moves for the shadow map. (The gear has none.)
+function shadowMaterial(name, uniforms, defines) {
   // The backs, as in every shadow map. (shadowSide has to say so too: where the
   // caster has no other material than this one, three would turn it over at
   // every drawing of the map, and the rider would be speckled by his own shadow.)
-  const m = new THREE.MeshDepthMaterial({ side: THREE.BackSide, shadowSide: THREE.BackSide, colorWrite: false });
-  m.defines = { KIT_FIX: fix.fabric.angles[2], SKIN_FIX: fix.skin.angles[2] };
+  const m = new THREE.MeshDepthMaterial({ side: THREE.BackSide, shadowSide: THREE.BackSide });
+  if (!uniforms) return m;
+  m.defines = defines;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { kitMap: fabric.fixMap, kitAt: fabric.fixAt, skinMap: skin.fixMap, skinAt: skin.fixAt });
+    Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\n' + SHADE_PARS)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += shadeFix( fix.x, kitAt.x, skinAt.x ) + shadeFix( fix.y, kitAt.y, skinAt.y );');
+      .replace('#include <common>', '#include <common>\n' + FIX_PARS)
+      .replace('#include <begin_vertex>', 'bodyFix();\n#include <begin_vertex>\ntransformed += fixMove;');
   };
-  m.customProgramCacheKey = () => 'body3d-shadow';
+  m.customProgramCacheKey = () => 'body3d-shadow-' + name;
   return m;
 }
 
@@ -921,32 +862,35 @@ export class Body3D extends THREE.Group {
     this._f = rig.frames();
     this._hands = new Hands(rig.grips[bike] ? bike : 'new');
     this.shapes = []; // [the shape of a mesh, is it only for the shadow]
-    const add = (k, material) => {
+    const add = (k, material, parent) => {
       // (its own view of the shape, which riders share: how much of it is drawn)
       const g = new THREE.BufferGeometry(), all = geometry[k];
       for (const [name, a] of Object.entries(all.attributes)) g.setAttribute(name, a);
       g.setIndex(all.index);
       g.userData = all.userData;
-      this.shapes.push([g, k === 'shade']);
+      this.shapes.push([g, parent === this.shade]);
       const m = new THREE.SkinnedMesh(g, material);
       m.name = k;
       m.bindMode = THREE.DetachedBindMode;
       m.bind(this.skeleton, new THREE.Matrix4());
       m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0.12), 1.15); // holds every posture
-      this.add(m);
+      parent.add(m);
       return m;
     };
+    this.shade = null; // the casters, where they have a layer of their own
+    if (shadeLayer !== undefined) this.add((this.shade = new THREE.Group()));
+    this.casters = [];
     this.meshes = Object.keys(this.materials).map((k) => {
-      const m = add(k, this.materials[k]);
+      const m = add(k, this.materials[k], this);
       m.receiveShadow = true;
+      if (k === 'lens') return m;
+      const depth = shadowMaterial(k, this._fix[k], this._fix[k] && bend(k)), c = this.shade ? add(k, depth, this.shade) : m;
+      if (this.shade) c.layers.set(shadeLayer);
+      c.castShadow = true;
+      c.customDepthMaterial = depth;
+      this.casters.push(c);
       return m;
     });
-    if (shadeLayer !== undefined) {
-      const c = (this.caster = add('shade', shadowMaterial(this._fix, rig)));
-      c.customDepthMaterial = c.material;
-      c.castShadow = true;
-      c.layers.set(shadeLayer);
-    }
   }
 
   // How much is drawn of the shape: see detail() in bike3d.js.
@@ -1030,7 +974,7 @@ export class Body3D extends THREE.Group {
     // colour in the profile screen) finds the shaders still compiled.
     setTimeout(() => {
       for (const m of Object.values(this.materials)) m.dispose();
-      this.caster?.material.dispose();
+      for (const m of this.casters) m.customDepthMaterial?.dispose();
       release();
     }, 4000);
   }
