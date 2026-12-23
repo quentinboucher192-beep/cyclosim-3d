@@ -5,36 +5,24 @@
 const HOLE = 5; // s: a shorter hole in the measures is bridged by the line
 
 const num = (v) => (v == null || !Number.isFinite(+v) ? NaN : +v);
-const NAMES = ['power', 'hr', 'cad', 'speed'];
+// (a strap that says 0 says nothing; the feet that stop are a real cadence of 0)
+const READ = { power: num, hr: (v) => num(v) || NaN, cad: num, speed: (v) => num(v) * 3.6 };
+const NAMES = Object.keys(READ);
 
 // Did this sensor give something during the ride?
 const measured = (A) => Array.isArray(A) && A.some((v) => v > 0);
 
-// Numbers a to b of a list, NaN where there is none. (A ride has up to 20,000
-// samples: the browser copies them by itself, only the holes are looked at.)
-function numbers(A, a, b) {
-  const part = A.slice(a, b + 1), out = new Float64Array(b - a + 1).fill(NaN);
-  out.set(part);
-  for (let i = part.indexOf(null); i >= 0; i = part.indexOf(null, i + 1)) out[i] = NaN;
-  return out;
-}
-
 // The samples a to b of a quantity, each one averaged with its neighbours (half
 // on each side). No measure: NaN.
 function read(A, k, a, b, half) {
-  const from = Math.max(0, a - half), to = b + half, V = numbers(A, from, to), out = new Float32Array(b - a + 1);
-  if (k === 'speed') for (let i = 0; i < V.length; i++) V[i] *= 3.6;
-  // (a strap that says 0 says nothing; the feet that stop are a real cadence of 0)
-  if (k === 'hr') for (let i = 0; i < V.length; i++) if (V[i] === 0) V[i] = NaN;
+  const at = READ[k], out = new Float32Array(b - a + 1), last = A.length - 1;
   for (let i = a; i <= b; i++) {
-    let v = V[i - from];
-    // (v - v is 0 for a number, and for nothing else)
-    if (v - v !== 0) v = NaN;
-    else if (half) {
+    let v = at(A[i]);
+    if (half && v === v) {
       let sum = 0, n = 0;
-      for (let j = Math.max(from, i - half) - from, z = i + half - from; j <= z; j++) {
-        const w = V[j];
-        if (w - w === 0) (sum += w), n++;
+      for (let j = Math.max(0, i - half); j <= Math.min(last, i + half); j++) {
+        const w = at(A[j]);
+        if (w === w) (sum += w), n++;
       }
       v = sum / n;
     }
@@ -58,8 +46,7 @@ function bridge(V) {
 // out the moments without pedalling, as in the summary of a ride.
 function quantity(V, k, mean = null) {
   let sum = 0, n = 0, max = -Infinity, some = false;
-  for (let i = 0; i < V.length; i++) {
-    const v = V[i];
+  for (const v of V) {
     if (v !== v) continue;
     some = true;
     if (v > max) max = v;
@@ -138,19 +125,17 @@ export function rideCurves(S, s = {}) {
   const n = S && S.t ? S.t.length : 0;
   if (n < 2) return null;
   // (the times as recorded: a second may have been lost here and there)
-  const T = S.t, t = new Float32Array(n), d = new Float32Array(n), own = measured(S.dist);
-  let sound = Number.isFinite(T[0]) && T[n - 1] > T[0];
-  for (let i = 1; i < n && sound; i++) sound = Number.isFinite(T[i]) && T[i] >= T[i - 1];
-  for (let i = 0; i < n; i++) t[i] = sound ? T[i] - T[0] : i;
-  const D = own ? S.dist : S.speed || [], first = D[0];
-  for (let i = 1; i < n; i++) d[i] = Math.max(d[i - 1], own ? D[i] - first || 0 : d[i - 1] + (+D[i] || 0));
+  const T = S.t, sound = T.every((v, i) => Number.isFinite(v) && (!i || v >= T[i - 1])) && T[n - 1] > T[0];
+  const t = Float32Array.from({ length: n }, (_, i) => (sound ? T[i] - T[0] : i)), d = new Float32Array(n);
+  const own = measured(S.dist);
+  for (let i = 1; i < n; i++) d[i] = Math.max(d[i - 1], own ? S.dist[i] - S.dist[0] || 0 : d[i - 1] + (+(S.speed && S.speed[i]) || 0));
   const q = {}, given = { hr: s.avgHr, cad: s.avgCadence, speed: s.avgSpeed ? s.avgSpeed * 3.6 : null };
   for (const k of ['hr', 'cad', 'speed']) {
     if (!measured(S[k])) continue;
     const found = quantity(read(S[k], k, 0, n - 1, k === 'hr' ? 0 : 2), k, given[k] || null);
     if (found) q[k] = found;
   }
-  const line = (A) => (Array.isArray(A) && A.length === n ? new Float32Array(numbers(A, 0, n - 1)) : null);
+  const line = (A) => (Array.isArray(A) && A.length === n ? Float32Array.from(A, num) : null);
   return { n, t, d, alt: line(S.alt), grade: line(S.grade), sec: t[n - 1], length: d[n - 1], q };
 }
 

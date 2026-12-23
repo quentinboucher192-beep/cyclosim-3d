@@ -447,15 +447,6 @@ const TUFT = `${ROOT}
             sort1 = aMore.w > 0.96 - 0.6 * bm.x && uBlade.z < 1.7 ? bm.y : 5.0;
           }
         }
-        // (at the brink of a rock no fern, and no long strip: half of it would stand
-        // out over nothing, black against the sky)
-        bool brink = false;
-        if (kind == FERN || uBlade.y > 1.2) {
-          float reach = max(0.7, 0.6 * uBlade.y);
-          int n = int(reach / s) + 1;
-          brink = y - min(min(gmY(gp + ivec2(n, 0)), gmY(gp - ivec2(n, 0))), min(gmY(gp + ivec2(0, n)), gmY(gp - ivec2(0, n)))) > 0.3 + reach;
-          if (brink && kind == FERN) kind = GRAZED;
-        }
         // (little grass grows between dead leaves)
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
         float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.16, tall) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
@@ -463,10 +454,6 @@ const TUFT = `${ROOT}
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
         broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
-        if (brink && uBlade.y > 1.2) {
-          broad = min(broad, 0.25);
-          objectNormal = vec3(0.0, 1.0, 0.0);
-        }
         // (one whole fern of the two of its strip)
         if (kind == FERN) {
           mag *= 1.35;
@@ -524,10 +511,10 @@ const TUFT = `${ROOT}
   vec3 leaf = mix(soil * (sg / max(sl, 1e-3)), TC[kind] * sg, leaves0 > blades ? (kind == ${PLANTS.litter.at} ? 0.35 : 0.88) : 0.42 + 0.2 * blades);
   // (a fern is green, whatever lies under it)
   bool fern1 = !field && kind == ${PLANTS.fern.at};
-  if (fern1) leaf = TC[kind] * max(sg, 0.075);
+  if (fern1) leaf = TC[kind] * max(0.85 * sg, 0.088);
   // (last year's leaves: grey brown, and no light comes through them)
   bool dead1 = !field && kind == ${PLANTS.litter.at};
-  if (dead1) leaf = vec3(1.08, 0.98, 0.84) * sg;
+  if (dead1) leaf = vec3(1.08, 0.98, 0.84) * (0.85 * sg);
   leaf *= mix(vec3(0.84, 0.92, 0.85), vec3(1.1, 1.02, 0.96), aMore.y) * (0.9 + 0.2 * aMore.z);
   // (in a dry field most of them are dry too)
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
