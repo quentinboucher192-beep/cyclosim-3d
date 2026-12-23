@@ -390,6 +390,9 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   vec3 colAll = vec3(0.0), nAll = vec3(0.0);
   float sunAll = 0.0, skyAll = 0.0;
   vec3 sunL = normalize(S3);
+  // (the side of the sun fades, the other one stays damp)
+  float south = 0.5 + 0.5 * dot(normalize(vec2(SUN_AT.x, SUN_AT.z)), wlNw.xz);
+  bool up0 = split < 0.0 && -split < 1.6;
   vec2 off = vec2(rnd * 17.0, 0.0);
   // ---- what is there: one thing in most pixels, two at an edge
   for (int pass = 0; pass < (FC_RAYS > 1 ? 2 : 1); pass++) {
@@ -434,8 +437,18 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         dirt = 1.0 - 0.5 * smoothstep(0.03, 0.0, (f.y >= 0.0 ? w.y * z.y : 1.0));
       }
       if (tArch) piece = -1;
-    } else if (meter && !tAny && k == ${NONE}) {
-      // the box of the electricity meter, on a bare part of the wall
+    } else if (meter && part == FC_PART_WALL && mv < 1.6 && !up0) {
+      // beside the door: the box of the electricity meter, that of the letters
+      float dc = (float(WL_A(c2, 0)) + 0.5) * bw;
+      int bx = mu > dc ? ${T('meter')} : ${T('letter')};
+      vec4 z = uWlQ[bx];
+      vec2 w = (H.xy - vec2(mu > dc ? dc + 0.72 : dc - 0.72 - z.x, z.z)) / z.xy;
+      if (w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0) {
+        piece = bx;
+        f = w;
+        sf = 1.0 / z.xy;
+        hue = bx == ${T('meter')} ? ${P('pale')} : shCol;
+      }
     }
     if (piece >= 0) {
       vec4 t = wlPiece(piece, f, sf);
@@ -444,7 +457,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       v = mix(v * v, 0.8, smoothstep(0.0, 0.3, gk));
       vec3 pt = uWlC[hue] * (0.86 + 0.26 * fract(rnd * 31.0 + (door ? 0.4 : garage ? 0.7 : 0.0)));
       // (the sun and the rain take the colour away)
-      pt = mix(pt, vec3(dot(pt, vec3(0.3, 0.55, 0.15))) * 1.12, 0.12 + 0.3 * age * wr.x);
+      pt = mix(pt, vec3(dot(pt, vec3(0.3, 0.55, 0.15))) * 1.12, 0.06 + 0.3 * age * wr.x + 0.14 * south);
       vec3 what = t.y < 0.5 ? mix(vec3(0.14, 0.13, 0.12), pt, t.y * 2.0) : mix(pt, vec3(0.37, 0.27, 0.18), t.y * 2.0 - 1.0);
       col = v * what * (0.86 + 0.28 * wr.x) * dirt;
       fcN = vec3(t.zw * 2.0 - 1.0, 0.0);
@@ -572,10 +585,10 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           float d = tO.y - 0.07 - mv, ex = max(tO.x - 0.06 - mu, mu - tO.z - 0.06);
           col *= 1.0 - old * (0.16 + 0.7 * st) * exp(-max(d, 0.0) / 0.45) * smoothstep(0.03, -0.03, ex);
         }
-        float dh = 0.18 + 0.7 * age * wr.z + 0.12 * wr.x, dk = smoothstep(dh, dh - 0.32, g);
+        float damp = 1.25 - 0.55 * south, dh = 0.18 + 0.7 * age * damp * wr.z + 0.12 * wr.x, dk = smoothstep(dh, dh - 0.32, g);
         col *= mix(vec3(1.0), vec3(0.7, 0.69, 0.66), dk * (0.45 + 0.55 * age));
         col *= mix(vec3(1.0), vec3(0.72, 0.66, 0.57), smoothstep(0.32, 0.0, g) * (0.35 + 0.65 * wr.w));
-        float gm = smoothstep(1.0 - 0.42 * age * smoothstep(0.55, 0.0, g), 1.0, wr.w);
+        float gm = smoothstep(1.0 - 0.42 * age * damp * smoothstep(0.55, 0.0, g), 1.0, wr.w);
         col = mix(col, vec3(0.085, 0.095, 0.045), gm * 0.7);
       }
     }

@@ -245,8 +245,10 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       }
       const door = front && front.door.k === k ? front.door.c : 31, garage = front && front.garage && front.garage.k === k ? front.garage.c : 31;
       const w = { look: look.k, key, bNum, door, garage, balc, blank: Math.min(15, look.blank + (gable && style !== 4 ? 6 : 0) + (seen && !open && len > 2.6 ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: shops ? -50 : ground[k] - foot, g1: shops ? -50 : ground[j] - foot };
+      // (the box of the meter and that of the letters, beside the door of a house)
+      const meter = door < 31 && style === 0 && bw > 2.7 && ((brnd * 5.7) % 1 < 0.55) && foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5)) / nb > foot - 0.5 ? 4194304 : 0;
       wall.cur[0] = [fh, brnd, eaveRel, key / 4096 + (gable ? 2 : 0) + (balc ? 4 : 0)];
-      wall.cur[1] = [look.c0, look.c1, look.c2 + door + 32 * (door < 31 ? thing(look.door) : 31) + 1024 * garage + 32768 * (garage < 31 ? thing(look.garage) : 31), look.c3 + 32768 * w.blank + 524288 * w.closed];
+      wall.cur[1] = [look.c0, look.c1, look.c2 + meter + door + 32 * (door < 31 ? thing(look.door) : 31) + 1024 * garage + 32768 * (garage < 31 ? thing(look.garage) : 31), look.c3 + 32768 * w.blank + 524288 * w.closed];
       wall.cur[2] = [look.split, bw, len, look.age];
       wall.cur[3] = [w.g0, w.g1, peakAt, attic];
       if (open) {

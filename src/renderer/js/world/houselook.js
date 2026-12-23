@@ -48,7 +48,8 @@ const pickOf = (rnd) => (a) => {
   return a[0];
 };
 const one = (rnd, a) => a[Math.floor(rnd() * a.length) % a.length];
-const near = (c, rnd, k = 0.07) => c.map((v) => v * (1 + (rnd() - 0.5) * 2 * k));
+// (a little less green than it was measured: the light of the sky adds some)
+const near = (c, rnd, k = 0.07) => c.map((v, i) => v * (1 + (rnd() - 0.5) * 2 * k) * (i === 1 ? 0.975 : 1));
 // (the picture of a stone keeps its own colour, a little lighter or darker)
 const stone = (rnd, warm = 0) => { const k = 0.85 + 0.35 * rnd(); return [k * (1 + 0.05 * warm), k, k * (1 - 0.07 * warm)]; };
 
