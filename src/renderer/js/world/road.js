@@ -4,9 +4,11 @@ import { withCloudShadow } from './weather.js';
 import { routeMaterial, WEAR_LEN, ROAD_CYCLE } from './roadsurface.js';
 import { ROAD_HALF } from './terrain.js';
 import { mulberry32 } from './noise.js';
-import { urbanPoints } from './groundphoto.js';
+import { urbanJob } from './groundphoto.js';
+import { atOnce } from './slices.js';
 import { pavements, walkLevels } from './pavement.js';
 import { LAYER_GROUND } from './blades.js';
+import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VERGE = 0.9;
@@ -46,7 +48,7 @@ function postGeometry(reflector) {
 }
 
 // Posts every 50 m on both sides (25 m in the bends), none in villages.
-function delineators(route, urban, roads, over) {
+function* delineators(route, urban, roads, over) {
   const ds = route.ds, step = Math.max(1, Math.round(25 / ds)), look = Math.max(1, Math.round(15 / ds));
   const sides = [[], []];
   let next = Math.round(30 / ds);
@@ -55,8 +57,9 @@ function delineators(route, urban, roads, over) {
     const a = Math.max(0, i - look), b = Math.min(route.n - 1, i + look);
     const turn = Math.abs(Math.atan2(route.tx[a] * route.tz[b] - route.tz[a] * route.tx[b], route.tx[a] * route.tx[b] + route.tz[a] * route.tz[b]));
     next = i + (turn > 0.2 ? step : step * 2);
-    if (urban[i] || (over && over.same[i])) continue;
+    if (urban[i] || (over && over.same[i]) || (route.bridge && route.bridge[i])) continue; // (a bridge has its railing)
     const rx = -route.tz[i], rz = route.tx[i], off = ROAD_HALF + VERGE + 0.35, rot = Math.atan2(route.tx[i], route.tz[i]);
+    if (sides[0].length % 64 === 0) yield;
     for (let k = 0; k < 2; k++) {
       const sd = k ? -1 : 1, x = route.x[i] + rx * off * sd, z = route.z[i] + rz * off * sd;
       // (none in the mouth of another road, nor on a roundabout)
@@ -97,6 +100,7 @@ function stations(route, i, town, roads, last, over) {
   const wide = (k) => (route.onRing && route.onRing[k] ? route.rings[route.ringId[k]].ringHalf : ROAD_HALF) + BROKEN;
   const joins = roads ? roads.gapAt((ax + bx) / 2, (az + bz) / 2) < ROAD_HALF + 8 : false;
   const turn = Math.abs(Math.atan2(route.tx[i] * route.tz[i + 1] - route.tz[i] * route.tx[i + 1], route.tx[i] * route.tx[i + 1] + route.tz[i] * route.tz[i + 1]));
+  if (turnsBack(route, i)) return deadEnd(route, i, { g: 0, w: wide(i), town: town[i], joins });
   let n = Math.max(1, Math.min(6, Math.ceil(turn / 0.06))), arc = null;
   const beside = over && (over.near[i] >= 0 || over.near[i + 1] >= 0);
   if (joins || beside) n = 10;
@@ -125,6 +129,14 @@ function stations(route, i, town, roads, last, over) {
   return out;
 }
 
+function deadEnd(route, i, common) {
+  const { ahead, y } = turningPlace(route, i), out = [], n = Math.max(1, Math.ceil(ahead)), { w } = common;
+  const put = (d, cap, half) => out.push({ ...common, y: y(d), s: i * route.ds + d, w: half, cap, beside: false, i, f: Math.min(1, d / route.ds), x: route.x[i] + route.tx[i] * d, z: route.z[i] + route.tz[i] * d, tx: route.tx[i], tz: route.tz[i] });
+  for (let q = 0; q <= n; q++) put((ahead * q) / n, 0, w);
+  for (let a = 1; a <= 7; a++) put(ahead + w * Math.sin((a * Math.PI) / 14), w * Math.sin((a * Math.PI) / 14), Math.max(0.02, w * Math.cos((a * Math.PI) / 14)));
+  return out;
+}
+
 // Where the route comes back over itself, at the same height: out and back on
 // one road, laps, a figure of eight. Per point:
 //   same: 1 where it lies on an earlier passage (that one is the road; this
@@ -133,7 +145,7 @@ function stations(route, i, town, roads, last, over) {
 //   side: on which side that one is, 1 right, -1 left
 //   away(i, x, z): metres from there to the edge of the other passage
 const TOUCH = 2 * ROAD_HALF + 1;
-function passages(route) {
+function* passages(route) {
   const { x: X, y: Y, z: Z, tx, tz, n, ds } = route, C = 10, G = new Map(), key = (a, b) => (a + 40000) * 80000 + b + 40000;
   const same = new Uint8Array(n), near = new Int32Array(n).fill(-1), side = new Int8Array(n);
   const dist = (q, x, z) => {
@@ -141,6 +153,7 @@ function passages(route) {
     return Math.hypot(X[q] + vx * u - x, Z[q] + vz * u - z);
   };
   for (let i = 0; i < n; i++) {
+    if (i % 4096 === 0) yield;
     const k = key(Math.floor(X[i] / C), Math.floor(Z[i] / C));
     if (!G.has(k)) G.set(k, []);
     G.get(k).push(i);
@@ -150,13 +163,22 @@ function passages(route) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of G.get(key(cx + a, cz + b)) || []) if (j + 1 < n && Math.abs(Y[i] - Y[j]) < 0.5) f(j);
   };
   let any = false;
-  for (let i = 0; i < n; i++) around(i, (j) => {
-    if ((i - j) * ds < 8 || same[j] || Math.abs(Y[i] - Y[j]) > 0.25) return;
-    const dot = tx[i] * tx[j] + tz[i] * tz[j];
-    if ((dot < -0.9 || (dot > 0.9 && (i - j) * ds > 60)) && Math.min(dist(j, X[i], Z[i]), j ? dist(j - 1, X[i], Z[i]) : 99) < 0.3) same[i] = any = true;
-  });
+  for (let i = 0; i < n; i++) {
+    if (i % 512 === 0) yield;
+    around(i, (j) => {
+      if ((i - j) * ds < 8 || same[j] || Math.abs(Y[i] - Y[j]) > 0.25) return;
+      const dot = tx[i] * tx[j] + tz[i] * tz[j];
+      if ((dot < -0.9 || (dot > 0.9 && (i - j) * ds > 60)) && Math.min(dist(j, X[i], Z[i]), j ? dist(j - 1, X[i], Z[i]) : 99) < 0.3) same[i] = any = true;
+    });
+  }
+  // (just after a half-turn, too close along the route to be seen above)
+  for (let i = 0; i + 1 < n; i++) {
+    if (i % 4096 === 0) yield;
+    if (turnsBack(route, i) && turningPlace(route, i).aside < 0.3) same[i + 1] = any = true;
+  }
   for (let i = 0; i < n; i++) {
     let best = TOUCH;
+    if (i % 512 === 0) yield;
     if (!same[i]) around(i, (j) => {
       const d = Math.abs(i - j) * ds < 60 || same[j] ? 99 : dist(j, X[i], Z[i]);
       if (d < best) {
@@ -179,25 +201,32 @@ function passages(route) {
 // little beyond it.
 const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const ACROSS = [-1, -0.86, -0.5, 0, 0.5, 0.86, 1];
-export function buildRoad(scene, route, geo = null, junc = null) {
-  const group = new THREE.Group(), mat = routeMaterial(ROAD_HALF), urban = urbanPoints(route, geo), roads = (junc && junc.roads) || null;
+export const buildRoad = (...a) => atOnce(roadJob(...a));
+// (a job, see slices.js)
+export function* roadJob(scene, route, geo = null, junc = null) {
+  const group = new THREE.Group(), mat = routeMaterial(ROAD_HALF), urban = yield* urbanJob(route, geo), roads = (junc && junc.roads) || null;
   // how much of a town it is at each point (a hamlet: no lines at the edges; a
   // town: more of it, see roadsurface.js). Once: it goes through the houses around
-  const town = Float32Array.from(urban, (u, k) => Math.max(u * 0.45, roads ? roads.townAt(route.x[k], route.z[k]) : 0));
-  const over = passages(route), walks = pavements(route, geo, junc, over), kerbs = walkLevels(route);
+  const town = Float32Array.from(urban, (u) => u * 0.45);
+  for (let k = 0; roads && k < town.length; k++) {
+    if (k % 64 === 0) yield;
+    town[k] = Math.max(urban[k] * 0.45, roads.townAt(route.x[k], route.z[k]));
+  }
+  const over = yield* passages(route), walks = yield* pavements(route, geo, junc, over), kerbs = walkLevels(route);
   const CH = 300, Q = ACROSS.length;
   for (let s0 = 0, s1; s0 < route.n - 1; s0 = s1) {
     s1 = Math.min(route.n - 1, s0 + CH);
     const ox = route.x[s0], oz = route.z[s0], st = [];
     // (cut: nothing between it and the one before)
     for (let i = s0, cut = true; i < s1; i++) {
+      if (i % 64 === 0) yield;
       if (over && over.same[i] && over.same[i + 1]) {
         cut = true;
         continue;
       }
       const part = stations(route, i, town, roads, i === s1 - 1 || (over && over.same[i + 1] && over.same[Math.min(route.n - 1, i + 2)]), over);
       part[0].cut = cut;
-      cut = false;
+      cut = part[part.length - 1].cap > 0; // (the end of a road)
       for (const p of part) st.push(p);
     }
     if (!st.length) continue;
@@ -206,13 +235,17 @@ export function buildRoad(scene, route, geo = null, junc = null) {
     const cnt = st.length, from = Math.floor((s0 * route.ds) / ROAD_CYCLE) * ROAD_CYCLE, gx = Math.floor(ox / 250) * 250, gz = Math.floor(oz / 250) * 250;
     const pos = new Float32Array(cnt * Q * 3), nor = new Float32Array(cnt * Q * 3), rd = new Float32Array(cnt * Q * 4), gr = new Float32Array(cnt * Q * 2), idx = [];
     for (let k = 0; k < cnt; k++) {
+      if (k % 128 === 0) yield;
       const p = st[k], l = Math.hypot(p.g, 1), by = p.beside ? (over.near[p.i] >= 0 ? p.i : p.i + 1) : -1;
       for (let c = 0; c < Q; c++) {
-        const v = k * Q + c, off = ACROSS[c] * p.w, x = p.x - p.tz * off, z = p.z + p.tx * off, own = Math.abs(off) - ROAD_HALF;
-        const rim = c === 0 || c === Q - 1;
+        const v = k * Q + c, off = ACROSS[c] * p.w, x = p.x - p.tz * off, z = p.z + p.tx * off, own = (p.cap ? Math.hypot(off, p.cap) : Math.abs(off)) - ROAD_HALF;
+        const rim = c === 0 || c === Q - 1 || p.cap > 0.97 * (ROAD_HALF + BROKEN);
         // (two passages side by side are one sheet, the first one on top)
         pos.set([x - ox, p.y + ROAD_SURFACE - (rim ? 0.012 : 0) - (by >= 0 && over.near[by] < by ? 0.014 : 0), z - oz], v * 3);
         nor.set([(-p.g * p.tx) / l, 1 / l, (-p.g * p.tz) / l], v * 3);
+        // (on a roundabout the rim goes down into the ground: no step around it)
+        const low = rim && roads ? atRing(route, p.i) + (atRing(route, p.i + 1) - atRing(route, p.i)) * p.f : 0;
+        if (low) pos[v * 3 + 1] += (roads.field.height(x, z) - 0.02 - pos[v * 3 + 1]) * low;
         let e = p.joins ? roads.edgeAt(x, z, own) : own;
         if (by >= 0) e = Math.min(e, over.away(by, x, z));
         // (along a kerb it goes on under it)
@@ -228,6 +261,7 @@ export function buildRoad(scene, route, geo = null, junc = null) {
         }
       }
     }
+    yield;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -242,12 +276,12 @@ export function buildRoad(scene, route, geo = null, junc = null) {
     m.layers.enable(LAYER_GROUND);
     group.add(m);
   }
-  const posts = delineators(route, urban, roads, over);
+  const posts = yield* delineators(route, urban, roads, over);
   for (const p of posts) group.add(p);
   for (const p of walks) group.add(p);
   // where one gives way, painted on that same asphalt (one mesh per square km)
   const cells = new Map();
-  for (const P of roads ? roads.marks() : []) {
+  for (const P of roads ? yield* roads.marks() : []) {
     const gx = Math.floor(P[0][0] / 1000) * 1000, gz = Math.floor(P[0][2] / 1000) * 1000, k = gx + ',' + gz;
     if (!cells.has(k)) cells.set(k, { gx, gz, pos: [], nor: [], rd: [], gr: [], idx: [] });
     const c = cells.get(k), n = c.pos.length / 3, [a, b, d] = P;

@@ -48,7 +48,7 @@ function shell() {
         <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')}</nav>
         <div class="update-banner" id="updateBanner" hidden aria-live="polite"></div>
         <div class="side-devices" id="sideDevices"></div>
-        <div class="side-prep" id="sidePrep" title="Une seule fois après chaque mise à jour, en arrière-plan. Une sortie peut démarrer sans attendre." hidden><span></span><div class="ub-bar"><i></i></div></div>
+        <div class="side-prep" id="sidePrep" title="En arrière-plan, pour que la prochaine sortie s’ouvre vite. Elle peut démarrer sans attendre." hidden><span></span><div class="ub-bar"><i></i></div></div>
         <div class="side-foot" id="sideFoot"></div>
       </aside>
       <main id="main"></main>
@@ -59,8 +59,9 @@ function shell() {
 
 const mark = (id) => document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
 
+let turn = 0;
 async function navigate(tab) {
-  const t = TABS.find((x) => x.id === tab) || TABS[0];
+  const t = TABS.find((x) => x.id === tab) || TABS[0], mine = ++turn;
   if (current && current.mod.dispose) current.mod.dispose();
   current = t;
   const ticket = perf.screen(t.id);
@@ -71,7 +72,7 @@ async function navigate(tab) {
     await t.mod.render(main);
   } catch (e) {
     console.error(e);
-    main.innerHTML = `<div class="notice warn">Erreur : ${esc(e.message)}</div>`;
+    if (mine === turn) main.innerHTML = `<div class="notice warn">Erreur : ${esc(e.message)}</div>`;
   }
   perf.ready(t.id, ticket);
   planPrograms();
@@ -91,6 +92,7 @@ function refreshSidebar() {
 
 function showFull(on) {
   viewsRest(on); // (nothing is downloaded during a ride)
+  if (on) setTimeout(profile.release);
   programsAway(on);
   document.getElementById('shell').style.display = on ? 'none' : '';
   document.getElementById('full').style.display = on ? '' : 'none';
@@ -98,13 +100,15 @@ function showFull(on) {
 
 async function main() {
   shell();
+  const about = api.app.info(); // (asked for with the settings, not after them)
+  about.catch(() => {});
   await state.load();
   app.devices = new DeviceManager();
   app.navigate = navigate;
   app.refreshSidebar = refreshSidebar;
   app.devices.addEventListener('status', refreshSidebar);
   refreshSidebar();
-  const info = await api.app.info();
+  const info = await about;
   app.version = info.version;
   document.getElementById('sideFoot').textContent = `v${info.version}`;
   initUpdates();

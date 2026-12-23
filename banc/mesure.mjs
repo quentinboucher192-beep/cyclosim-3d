@@ -196,11 +196,52 @@ const LIST = (q, k, many) => `
   rows.sort((a, b) => b[0] - a[0]);
   return JSON.stringify({ nombre: list.length, un_par_un_ms: Math.round(performance.now() - t0), milieu_ms: rows[rows.length >> 1][0], les_plus_longs: rows.slice(0, 12) });
 `;
+// each program of the list, alone, twice (the second time with another mark: new again)
+const EACH = (q, k) => `
+  const list = await window.cyclo.programs.list('${q}');
+  const gl = (window.__lab ||= document.createElement('canvas').getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }));
+  for (const e of gl.getSupportedExtensions()) gl.getExtension(e);
+  const mark = (s, i) => s.replace('\\n', '\\n#define NONCE_${k}' + i + ' 1\\n'), rows = [];
+  for (const [i, [v, f, bind]] of list.entries()) {
+    const t = performance.now(), p = gl.createProgram(); let why = '';
+    for (const [kind, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(kind); gl.shaderSource(s, mark(text, i)); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) why += gl.getShaderInfoLog(s).slice(0, 160); gl.attachShader(p, s); gl.deleteShader(s); }
+    for (const [j, n] of bind) gl.bindAttribLocation(p, j, n);
+    gl.linkProgram(p); const good = gl.getProgramParameter(p, gl.LINK_STATUS), ms = Math.round(performance.now() - t);
+    rows.push([ms, (/#define VARIANT_(\\S+)/.exec(f) || [0, '?'])[1], good ? '' : 'FAUTE ' + why + gl.getProgramInfoLog(p).slice(0, 160)]);
+    gl.deleteProgram(p); await wait(0);
+  }
+  return JSON.stringify(rows);
+`;
+
+// How is a shadow map read once translated for Direct3D? (inside an `if`, and with the programs of the application)
+const ASK = `
+  const gl = document.createElement('canvas').getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+  for (const e of gl.getSupportedExtensions()) gl.getExtension(e);
+  const dbg = gl.getExtension('WEBGL_debug_shaders'), out = {};
+  const V = '#version 300 es\\nin vec2 p; out vec3 q; void main(){ q = vec3(p, .5); gl_Position = vec4(p, 0., 1.); }';
+  const F = (read) => '#version 300 es\\nprecision highp float; precision highp sampler2DShadow; uniform sampler2DShadow a, b; in vec3 q; out vec4 c; void main(){ float s = 1.; if (q.x < .5) { s = ' + read.replaceAll('S', 'a') + '; } else if (q.y > .1) { s = ' + read.replaceAll('S', 'b') + '; } c = vec4(s); }';
+  const make = (v, f, bind = []) => {
+    const p = gl.createProgram(), S = [];
+    for (const [k, x] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(k); gl.shaderSource(s, x); gl.compileShader(s); S.push(s); gl.attachShader(p, s); }
+    for (const [j, n] of bind) gl.bindAttribLocation(p, j, n);
+    const t = performance.now(); gl.linkProgram(p); const good = gl.getProgramParameter(p, gl.LINK_STATUS);
+    return { good, ms: Math.round(performance.now() - t), hlsl: dbg ? dbg.getTranslatedShaderSource(S[1]) : '', log: gl.getProgramInfoLog(p) };
+  };
+  const count = (h) => ({ SampleCmp: (h.match(/\\.SampleCmp\\(/g) || []).length, SampleCmpLevelZero: (h.match(/\\.SampleCmpLevelZero\\(/g) || []).length });
+  for (const [n, read] of [['texture', 'texture(S, q)'], ['textureLod', 'textureLod(S, q, 0.)'], ['textureGrad', 'textureGrad(S, q, vec2(0.), vec2(0.))']]) {
+    const r = make(V, F(read)); out[n] = { good: r.good, ...count(r.hlsl), log: r.log.slice(0, 300), extrait: (r.hlsl.match(/[^\\n]*SampleCmp[^\\n]*/g) || []).slice(0, 3) };
+  }
+  for (const q of ['low', 'medium']) {
+    const list = await window.cyclo.programs.list(q); let a = 0, b = 0, n = 0;
+    for (const [v, f, bind] of list) { if (!/sampler2DShadow/.test(f)) continue; const r = make(v, f, bind), k = count(r.hlsl); n++; a += k.SampleCmp; b += k.SampleCmpLevelZero; }
+    out['programmes ' + q] = { avec_ombres: n, SampleCmp: a, SampleCmpLevelZero: b };
+  }
+  return JSON.stringify(out, null, 1);
+`;
 try {
   await open('l1', { quality: 'medium' });
   await run(`await until(() => $('.route-card')); await wait(1500); return 1;`);
-  for (const [q, k] of [['low', 'a'], ['medium', 'b'], ['high', 'c'], ['low', 'd'], ['medium', 'e'], ['high', 'f']]) say(q + ' un par un : ' + (await run(LIST(q, k, false), 400000)));
-  for (const [q, k] of [['low', 'g'], ['medium', 'h'], ['high', 'i']]) { say(q + ' ensemble : ' + (await run(LIST(q, k, true), 400000))); say(q + ' ensemble, encore : ' + (await run(LIST(q, k, true), 400000))); }
+  say(await run(ASK, 900000));
 } catch (e) {
   say('ARRET ' + (e.stack || e));
 }

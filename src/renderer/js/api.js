@@ -280,7 +280,7 @@ const fallback = {
   music: mockMusic(),
   tiles: browserTiles(),
   views: browserViews(),
-  programs: { list: async () => (window.__programs ? window.__programs() : []) }, // (tests)
+  programs: { list: async (quality, from, count) => (window.__programs ? window.__programs(quality, from, count) : { total: 0, programs: [] }) }, // (tests)
   routes: memCollection('routes'),
   folders: {
     get: async () => {
@@ -307,6 +307,7 @@ const fallback = {
   },
   video: {
     choose: async (name) => name || 'video.mp4',
+    room: async () => ({ memory: null, disk: null }),
     open: async (p) => {
       const id = browserVideoId++;
       browserVideo.set(id, { name: p, parts: [] });

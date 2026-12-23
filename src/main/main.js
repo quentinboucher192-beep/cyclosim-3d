@@ -19,6 +19,8 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimen
 // 3D: allow WebGL on graphics chips Chromium blocklists, and offer a software
 // renderer (slower, but works without a usable GPU driver).
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// (a graphics card that started again may be used again at once)
+app.disableDomainBlockingFor3DAPIs();
 // A computer with two graphics cards: the powerful one (Windows would often
 // give the one of the processor, several times slower).
 app.commandLine.appendSwitch('force_high_performance_gpu');
@@ -174,6 +176,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler(() => true);
   stacks.allow(session.defaultSession);
   createWindow();
+  store.warm(); // (the lists are read while the page gets ready)
   if (trial) setTimeout(() => leaveSoftware('no answer'), 60000); // (the page asks, and counts 25 s)
   updater.init({
     send: (st) => win && !win.isDestroyed() && win.webContents.send('update:status', st),
@@ -240,7 +243,7 @@ handle('tiles:has', (list) => tiles.has(list));
 handle('tiles:cacheInfo', () => tiles.cacheInfo());
 handle('tiles:clearCache', () => tiles.clearCache());
 
-handle('programs:list', (quality) => programs.list(String(quality)));
+handle('programs:list', (quality, from, count) => programs.list(String(quality), from >>> 0, count >>> 0));
 
 handle('views:list', () => views.list());
 handle('views:read', (id) => views.read(id));
@@ -300,11 +303,29 @@ handle('video:choose', async (defaultName) => {
   });
   return r.canceled ? null : r.filePath;
 });
+// Before a film: what is left of the memory, and of the disk it goes to (MB).
+handle('video:room', async (filePath) => {
+  const d = await fs.promises.statfs(path.dirname(String(filePath))).catch(() => null);
+  return { memory: Math.round(require('os').freemem() / 1048576), disk: d ? Math.round((d.bavail * d.bsize) / 1048576) : null };
+});
+// (under another name until it is whole: given up, or cut by a failure, it
+// leaves nothing behind, and a film that had the same name is still there)
 handle('video:open', (filePath) => {
-  const fd = fs.openSync(String(filePath), 'w');
+  const part = `${filePath}.part`;
+  const fd = fs.openSync(part, 'w');
   const id = nextVideoId++;
-  videoFiles.set(id, { fd, path: filePath });
+  videoFiles.set(id, { fd, path: String(filePath), part });
   return id;
+});
+app.on('will-quit', () => {
+  for (const f of videoFiles.values()) {
+    try {
+      fs.closeSync(f.fd);
+      fs.unlinkSync(f.part);
+    } catch {
+      /* ignore */
+    }
+  }
 });
 handle('video:write', (id, position, bytes) => {
   const f = videoFiles.get(id);
@@ -320,13 +341,25 @@ handle('video:close', (id, abort) => {
   videoFiles.delete(id);
   if (abort) {
     try {
-      fs.unlinkSync(f.path);
+      fs.unlinkSync(f.part);
     } catch {
       /* ignore */
     }
     return null;
   }
-  return f.path;
+  const { dir, name, ext } = path.parse(f.path);
+  for (let i = 1; i < 50; i++) {
+    // (the one that is there may be open in a player: « nom (2).mp4 » then)
+    const to = i === 1 ? f.path : path.join(dir, `${name} (${i})${ext}`);
+    if (i > 1 && fs.existsSync(to)) continue;
+    try {
+      fs.renameSync(f.part, to);
+      return to;
+    } catch {
+      /* the next name */
+    }
+  }
+  return f.part;
 });
 
 perf.register(handle, () => win);
