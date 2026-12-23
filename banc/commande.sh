@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-street'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '1.4' '2.6' '0.2' 'low' 'trees-latel2')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-street' 'street-s5' '/tmp/claude-0/s/259764356174/scratchpad/night/w-street/s5.json' '1280' '720')

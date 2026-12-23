@@ -1,0 +1,295 @@
+[
+ {
+  "id": "none",
+  "at": {
+   "km": 8.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx"
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   }
+  }
+ },
+ {
+  "id": "cha45",
+  "at": {
+   "km": 4.5,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "cha56",
+  "at": {
+   "km": 5.6,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "cha82",
+  "at": {
+   "km": 8.2,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "gre56",
+  "at": {
+   "km": 5.6,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "gre86",
+  "at": {
+   "km": 8.6,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "ann60",
+  "at": {
+   "km": 6.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "ann122",
+  "at": {
+   "km": 12.2,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "rou28",
+  "at": {
+   "km": 2.8,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ }
+]
