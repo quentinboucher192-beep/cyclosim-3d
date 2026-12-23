@@ -85,7 +85,7 @@ export class Reeds {
       this.group.add(m);
       return m;
     };
-    this.a = lot(tuft(few ? 8 : 14, few ? 0.0095 : 0.007, few ? 2 : 3, 3), few ? 70 : 220);
+    this.a = lot(tuft(few ? 8 : 14, few ? 0.0095 : 0.007, few ? 1 : 3, 3), few ? 90 : 220);
     this.b = lot(tuft(few ? 4 : 6, few ? 0.028 : 0.02, 0, 8), few ? 500 : 700);
     scene.add(this.group);
   }
@@ -98,18 +98,14 @@ export class Reeds {
       if (!S.isShore(k)) continue;
       const [ax, az, bx, bz, n] = S.sides.slice(k * 5, k * 5 + 5), w = S.list[n], lake = w.kind === 'l';
       if (!lake && riverWidth(w) < 26) continue;
-      const l = Math.hypot(bx - ax, bz - az), rnd = mulberry32(k * 7919 + 11), tx = (bx - ax) / l, tz = (bz - az) / l, m = Math.ceil(l / 0.25);
-      // (none where the water runs fast)
-      const up = lake || !w.flow ? 0 : riverY(w, ax - tx * 12, az - tz * 12), down = up && riverY(w, bx + tx * 12, bz + tz * 12);
-      const still = lake ? 1 : up == null || down == null ? 0 : 1 - step(0.0015, 0.004, Math.abs(up - down) / (l + 24));
-      if (!still) continue;
+      const l = Math.hypot(bx - ax, bz - az), rnd = mulberry32(k * 7919 + 11), tx = (bx - ax) / l, tz = (bz - az) / l, m = Math.ceil(l / 0.42);
       for (let i = 0; i < m; i++) {
         const s = rnd() * l, u = rnd(), r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd(), off = -0.5 + 3.4 * u;
         // (outwards is on the land)
         const x = ax + tx * s - tz * w.turn * off, z = az + tz * s + tx * w.turn * off;
         if (Math.floor(x / CELL) * 1048576 + Math.floor(z / CELL) !== key && Math.floor((ax + tx * s) / CELL) * 1048576 + Math.floor((az + tz * s) / CELL) !== key) continue;
         const bed = nz.noise(x / 31 + 7, z / 31) + 0.35 * nz.noise(x / 8, z / 8 - 5);
-        if (r1 > step(0.3, 0.62, bed) * 0.95 * still) continue;
+        if (r1 > step(0.3, 0.62, bed) * 0.95) continue;
         if (!S.raster(x, z, 1, 1, 1, 8, D, W).next().value || !W[0]) continue;
         const d = D[0], deep = d > 0 ? depthAt(d, w, x, z) : -0.1 * -d;
         if (d < -0.7 || deep > 0.75) continue;
@@ -190,8 +186,9 @@ export class Reeds {
 
   update(t, x, z, sync) {
     if (!this.busy && (!this.seen || Math.abs(x - this.seen[0]) + Math.abs(z - this.seen[1]) > 9)) {
+      const first = !this.seen;
       this.seen = [x, z];
-      if (sync || !this.slices) atOnce(this._look(x, z));
+      if (sync || first || !this.slices) atOnce(this._look(x, z));
       else {
         this.busy = true;
         const end = () => (this.busy = false);
