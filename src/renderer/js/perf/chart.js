@@ -38,7 +38,7 @@ export class PaceChart extends BaseChart {
     });
     this.events = doc.ralentis.map((e) => ({ ...e, x: axis === 'distance' ? e.m : ride ? e.temps : e.t }));
     this.hoverIndex = null;
-    this.draw();
+    this.changed();
   }
 
   // One point every two pixels: the average, the slowest and the fastest second.

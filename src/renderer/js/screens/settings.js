@@ -12,7 +12,9 @@ import { onUpdate, statusText, checkForUpdates, downloadUpdate, installUpdate } 
 import { renderMusicCard, disposeMusicCard } from './musicsettings.js';
 
 let unsubscribe = null;
+let visit = 0; // what is still awaited is for nobody when the screen changes
 export function dispose() {
+  visit++;
   if (unsubscribe) unsubscribe();
   unsubscribe = null;
   disposeMusicCard();
@@ -20,9 +22,9 @@ export function dispose() {
 
 export async function render(root) {
   dispose();
-  const S = state.settings;
-  const info = await api.app.info();
-  const st = await api.strava.status();
+  const S = state.settings, mine = visit;
+  const [info, st] = await Promise.all([api.app.info(), api.strava.status()]);
+  if (mine !== visit) return;
   root.innerHTML = `
     <header class="page-head"><div><h1>Réglages</h1><p class="muted">Les modifications sont enregistrées automatiquement. Poids, FTP et couleurs : onglet <a href="#" id="toProfile">Profil</a>.</p></div></header>
     <div class="settings">
@@ -54,7 +56,7 @@ export async function render(root) {
       <section class="card pad">
         <h3>${icon('mountain')} Relief réel et photos aériennes</h3>
         <label class="check"><input type="checkbox" id="terOffer"${S.terrain.offerOnImport !== false ? ' checked' : ''}> Proposer le téléchargement du relief à l’import d’un GPX</label>
-        <div class="form"><label>Photos du sol<select class="input" data-p="terrain.imagery"><option value="auto">Automatique : IGN en France, Sentinel-2 ailleurs</option><option value="ign">Photos aériennes IGN (France)</option><option value="s2">Sentinel-2 cloudless (monde)</option></select></label></div>
+        <div class="form"><label style="grid-column:1/-1">Photos du sol<select class="input" data-p="terrain.imagery"><option value="auto">Automatique : IGN en France, Sentinel-2 ailleurs</option><option value="ign">Photos aériennes IGN (France)</option><option value="s2">Sentinel-2 cloudless (monde)</option></select></label></div>
         <label class="ter-url">Ou une autre source : modèle d’adresse de tuiles avec {z}, {x} et {y}
           <input class="input" id="terUrl" value="${esc(S.terrain.imageryUrl || '')}" placeholder="Laisser vide pour utiliser le choix ci-dessus"></label>
         <div class="row gap wrap"><button class="btn sm" id="terUrlSave">Enregistrer la source</button><button class="btn sm ghost" id="terUrlReset">Source par défaut</button></div>

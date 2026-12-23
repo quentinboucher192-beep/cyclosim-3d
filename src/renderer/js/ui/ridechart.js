@@ -41,7 +41,13 @@ export class RideChart {
     };
     this.canvas.addEventListener('mousemove', this.onMove);
     this.canvas.addEventListener('mouseleave', this.onLeave);
-    this.ro = new ResizeObserver(() => this.draw());
+    // (it says the size once at the start: that is the first drawing)
+    this.ro = new ResizeObserver(([e]) => {
+      const now = [Math.round(e.contentRect.width), Math.round(e.contentRect.height)].join();
+      if (now === this.seen) return;
+      this.seen = now;
+      this.draw();
+    });
     this.ro.observe(this.canvas);
   }
 
@@ -49,8 +55,9 @@ export class RideChart {
     this.marks = marks;
     this.focus = focus;
     // one label row per marked record: the chart grows with them
-    this.canvas.style.height = 190 + Math.min(marks.length, 13) * 16 + 'px';
-    this.draw();
+    const height = 190 + Math.min(marks.length, 13) * 16 + 'px', same = this.canvas.style.height === height;
+    this.canvas.style.height = height;
+    if (this.seen && same) this.draw(); // (else: with its new size)
   }
 
   draw() {
