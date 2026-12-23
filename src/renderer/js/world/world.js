@@ -383,8 +383,7 @@ export class World {
     this._turn = Math.min(dt, 3);
     dt = Math.min(dt, 0.25);
     this.time += dt;
-    // (null: a jump. One that no picture has shown yet is still one.)
-    this._dt = this._snap || this._dt === null ? null : (this._dt || 0) + dt;
+    this._dt = this._snap ? null : (this._dt || 0) + dt;
     const p = this.path.sample(this.s, this._p);
     const targetHeading = Math.atan2(p.tz, p.tx);
     if (this._heading === null || this._snap) this._heading = targetHeading;
@@ -448,7 +447,6 @@ export class World {
         this.autoTimer = 0;
         this.autoIndex = (this.autoIndex + 1) % seq.length;
         this._snap = true;
-        this._dt = null; // (nor is anything of the last picture right in this one)
       }
       mode = seq[this.autoIndex];
     }
