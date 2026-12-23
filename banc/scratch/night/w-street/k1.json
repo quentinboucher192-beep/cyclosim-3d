@@ -1,3 +1,0 @@
-[{"id":"none","at":{"km":6.0,"span":0.9,"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"},"shots":{"x":{"cam":"chase"}}},
-{"id":"cha73","at":{"km":7.3,"span":1.2,"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"},"shots":{"c":{"cam":"chase"},"close":{"cam":"close"},"back":{"cam":[-2.4,-1.4,1.7,0.3,0,0.9]},"h":{"cam":[-16,0,15,22,0,0],"rider":false},"top":{"cam":[-6,0,26,4,0,0],"rider":false}}},
-{"id":"cha72","at":{"km":7.2,"span":0.9,"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"},"shots":{"c":{"cam":"chase"},"top":{"cam":[-6,0,26,4,0,0]},"back":{"cam":[14,-1.5,3.5,-2,0,0],"rider":false},"l":{"cam":[-3,-1.2,1.7,10,-7,0.5],"rider":false},"r":{"cam":[-3,1.2,1.7,10,7,0.5],"rider":false}}}]
