@@ -1,5 +1,5 @@
 ID='05'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/walls/m'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=low')
-CMD=('node' 'walls-wb.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/walls/m' 'walls-bml' 'walls-board.json' '960' '504')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' 'ground-force.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground' 'ground-z' '/tmp/claude-0/s/259764356174/scratchpad/night/ground/s11.json' '1920' '1009')
