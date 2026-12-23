@@ -106,7 +106,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
 };
 
 // cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
-window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02, jpg = false, light = null, scale = null } = {}) => {
+window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02, jpg = false, light = null, scale = null, detail = null } = {}) => {
   const W = window.W;
   if (scale != null) W.pipe.setSize(W.canvas.width, W.canvas.height, scale);
   if (light != null && W.lighten) W.lighten(light);
@@ -131,6 +131,12 @@ window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02,
     f.updateMatrixWorld();
   }
   W.rider.visible = rider;
+  if (detail != null && W.rider.sized) {
+    // (the lighter shapes of the rider, whatever the size on the screen)
+    W.rider.sized = () => {};
+    W.rider.bike.detail(detail);
+    W.rider.body.detail(detail);
+  }
   const gl = W.renderer.getContext(), t = performance.now(), px = new Uint8Array(4);
   W.render();
   const img = jpg ? W.canvas.toDataURL('image/jpeg', 0.93) : W.canvas.toDataURL('image/png');

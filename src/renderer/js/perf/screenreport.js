@@ -1,11 +1,10 @@
 // The watch of the screens put into words: how fast each screen is, what slows
 // it down, and the same thing for the report and for the short summary.
 import { quantile, tenth } from './dist.js';
-import { joinDays, KEEP, MEMOIRE } from './days.js';
+import { joinDays, MEMOIRE } from './days.js';
 import { waits } from './calls.js';
 import { hide } from './clean.js';
 import { TAB } from './causes.js';
-import { culprit } from './stacks.js';
 import { fmtNum } from '../ui/format.js';
 
 export const SCREENS = {
@@ -62,18 +61,6 @@ const average = ([n, ms]) => (n ? Math.round(ms / n) : 0);
 // The openings that tell what is usual: not the first one since the start of
 // the application, unless there is nothing else.
 const usualOnes = (o) => (o.suivantes.fin.n ? o.suivantes : o.premieres);
-
-// ------------------------------------------- which function took the time ---
-// The chains of calls of one opening, on average: [[chain, ms], …]
-const openingChains = (x) => {
-  const o = x.ouvertures, n = o.releves || 0;
-  return n ? Object.entries(o.piles).map(([k, t]) => [k, Math.round(t[1] / n)]).filter((c) => c[1] >= 5).sort((a, b) => b[1] - a[1]) : [];
-};
-const named = (list, words) => (list || []).map(([k, ...v]) => [hide(k, words), ...v]);
-const worstFirst = (x) => x.blocages.slice().sort((a, b) => b.ms - a.ms);
-// What was being done during a freeze, in words.
-const WHEN = { ouverture: 'pendant l’ouverture', clic: 'après un clic', touche: 'après une touche', 'défilement': 'pendant le défilement', 'sans geste': 'sans que rien soit touché' };
-export const whenOf = (b) => WHEN[b.pendant] || 'on ne sait quand';
 
 // The figures of one screen, as they are shown and judged.
 export function figures(x) {
@@ -156,7 +143,7 @@ function judge(id, x) {
   // (not slow, but worth knowing)
   if (f.repos && f.repos.n >= FEW.repos && (f.repos.images >= 20 || f.repos.processeur >= 20)) notes.push(`Travaille même quand rien ne bouge : ${f.repos.images >= 20 ? `${times(f.repos.images, 'image')} par seconde, ` : ''}${f.repos.processeur} % d’un cœur du processeur.`);
   if (f.garde) notes.push(`Garde environ ${f.garde} Mo de mémoire après chaque visite.`);
-  return { id, nom: screenName(id), ...f, note: why.length ? why[0][0] : 0, over, causes: notes, fonction: culprit(openingChains(x)), blocages: worstFirst(x) };
+  return { id, nom: screenName(id), ...f, note: why.length ? why[0][0] : 0, over, causes: notes };
 }
 
 const STEPS = { programme: 'le lancement du programme', fenetre: 'la création de la fenêtre', code: 'le chargement de l’application', reglages: 'la lecture des réglages', ecran: 'l’affichage du premier écran' };
@@ -166,7 +153,7 @@ function judgeStart(sum) {
   const ms = usual(d.d), note = level(ms, LIMITS.depart), [k, step] = Object.entries(d.etapes).sort((a, b) => b[1] - a[1])[0] || [];
   return {
     id: 'demarrage', nom: SCREENS.demarrage, ouvertures: n, vu: { habituel: ms, pire: Math.round(d.d.pire) }, fin: { habituel: ms, pire: Math.round(d.d.pire) },
-    abandons: { n: 0 }, clics: { n: 0 }, defile: { images: 0 }, memoire: 0, note, over: ms / LIMITS.depart[0], fonction: null, blocages: sum.ecrans.demarrage ? worstFirst(sum.ecrans.demarrage) : [],
+    abandons: { n: 0 }, clics: { n: 0 }, defile: { images: 0 }, memoire: 0, note, over: ms / LIMITS.depart[0],
     causes: note && STEPS[k] ? [`Le plus long est ${STEPS[k]} : ${s(step / n)} en moyenne.`] : [],
   };
 }
@@ -193,14 +180,6 @@ function openingsBlock(set) {
   return { n: set.fin.n, habituel_ms: usual(set.fin), pire_ms: ms(set.fin.pire), contenu_vu_habituel_ms: usual(set.vu), contenu_vu_pire_ms: ms(set.vu.pire), parts_pc: Object.fromEntries(Object.entries(shares(set)).map(([k, v]) => [k, set.fin.n ? ms(v * 100) : 0])) };
 }
 
-// The functions that ran while this screen was in use (stacks.js), in ms.
-function ranBlock(f, words) {
-  if (!(f.ms > 0)) return null;
-  const list = (box, n) => named(Object.entries(box).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => [k, Math.round(f.propre[k] || 0), Math.round(f.total[k] || 0)]).filter((r) => r[1] || r[2]), words);
-  return { releve_s: tenth(f.ms / 1000), sans_fonction_pc: tenth((100 * f.vide) / f.ms), propre: list(f.propre, 25), total: list(f.total, 25) };
-}
-const freezeBlock = ({ pile, commande, ...b }, words) => ({ ...b, ...(commande ? { commande: hide(commande, words) } : {}), ...(pile && pile.length ? { pile: named(pile, words) } : {}) });
-
 function screenBlock(x, row, words) {
   const o = x.ouvertures, n = row.ouvertures || 1, c = x.clics, i = x.images, d = x.defile, m = x.memoire, r = m.repos, ms = (v) => Math.round(v);
   return {
@@ -211,20 +190,15 @@ function screenBlock(x, row, words) {
       n: row.ouvertures, premieres: openingsBlock(o.premieres), suivantes: openingsBlock(o.suivantes), quittees_avant_la_fin: triple(o.abandons),
       avant_en_moyenne: { attente_ms: ms(o.attente / n), fermeture_ms: ms(o.fermeture / n) },
       travail: listed(o.travail, words),
-      ...(o.releves ? { releves: o.releves, pile: named(openingChains(x), words) } : {}),
-      pire: o.pire ? { ...o.pire, ...(o.pire.pile ? { pile: named(o.pire.pile, words) } : {}) } : null,
+      pire: o.pire,
     },
-    blocages: row.blocages.map((b) => freezeBlock(b, words)),
-    fonctions: ranBlock(x.fonctions, words),
     quitter: triple(x.quitter),
     clics: { n: row.clics.n, habituel_ms: row.clics.habituel, lent_ms: row.clics.lent, pire_ms: row.clics.pire, plus_de_200_ms: c.lents, commandes: Object.fromEntries(Object.entries(c.commandes).sort((a, b) => b[1][2] - a[1][2]).map(([k, t]) => [hide(k, words), { ...triple(t), attente_ms: t[3], calcul_ms: t[4], affichage_ms: t[5] }])) },
     images_longues: { n: i.n, bloque_ms: ms(i.bloque), pire_ms: ms(i.pire), fonctions: listed(i.fonctions, words) },
     defilement: { mouvements: d.fois, secondes: tenth(d.ms / 1000), images: ms(d.images), en_retard: ms(d.tard), saccades: ms(d.saccades), perdu_ms: ms(d.perdu), pire_ms: ms(d.pire) },
     appels: Object.fromEntries(Object.entries(x.appels).sort((a, b) => b[1][1] - a[1][1]).map(([k, t]) => {
       const p = x.principal[channel(k)];
-      // (until its answer was ready in the main process: the disk, the queue of the files; the rest: on the way)
-      const whole = p && p.length > 4 && !waits(k) ? { disque_ms: tenth(Math.max(0, p[3] - p[1])), disque_pire_ms: tenth(p[4]), trajet_ms: tenth(Math.max(0, t[1] - p[3])) } : {};
-      return [k, { ...triple(t), ...(p ? { principal_ms: tenth(p[1]), principal_pire_ms: tenth(p[2]) } : {}), ...whole, ...(waits(k) ? { attend: 'l’utilisateur ou internet' } : {}) }];
+      return [k, { ...triple(t), ...(p ? { principal_ms: tenth(p[1]), principal_pire_ms: tenth(p[2]) } : {}), ...(waits(k) ? { attend: 'l’utilisateur ou internet' } : {}) }];
     })),
     memoire: {
       page_mo: ms(quantile(m.page, 0.5)), page_pire_mo: ms(m.page.pire), tas_mo: ms(quantile(m.tas, 0.5)), tas_pire_mo: ms(m.tas.pire), elements: m.elements[0] ? ms(m.elements[1] / m.elements[0]) : 0, elements_max: m.elements[2],
@@ -238,10 +212,7 @@ export const SCREENS_HOW = [
   'ecrans : tous les écrans du logiciel, mesurés tant qu’il est ouvert (les sorties et les replays sont dans sessions). Un bloc par version, sur 14 jours au plus. tableau : par identifiant d’écran, du plus lent au plus rapide ; les fenêtres au-dessus des onglets ont leur propre ligne.',
   'ouvertures : du clic (une fois l’écran d’avant fermé) jusqu’à la deuxième image qui suit la fin de render() ; contenu_vu : jusqu’à ce que le contenu soit à l’écran, sans l’animation d’attente. premieres : la première de cet écran depuis le démarrage du logiciel ; suivantes : les autres. parts_pc : ce que fait la page pendant ce temps, chaque ouverture comptant autant : attendre au moins un appel sans rien faire d’autre, calculer (tâches de 50 ms et plus), mettre en page et dessiner, attendre l’affichage. avant : ce qui a précédé, en plus : le clic qui attend son tour, puis la fermeture de l’écran d’avant. quittees_avant_la_fin : ms = temps attendu. travail : appels et fonctions, « après x:y » = ce qui suit la réponse de cet appel. quitter : du clic sur un autre écran jusqu’au moment où celui-ci peut commencer.',
   'clics : clics et touches, du geste à l’image suivante (moins de 16 ms : comptés 16) ; lent_ms : 95 sur 100 sont plus rapides (75 sur 100 sous 10 clics) ; commandes : celles de 100 ms et plus, nommées par leur code.',
-  'images_longues : plus de 50 ms. fonctions : position dans app.js de cette version, puis ce qui l’a appelée. defilement : pendant les mouvements seulement ; en_retard : plus de 1,5 fois la durée d’une image de l’écran ; saccades : plus de 25 ms, cela se voit. appels : attente vue de la page, sans le temps où elle était elle-même occupée ; principal : temps où cet appel a bloqué le processus principal ; disque : ce qu’il y a attendu ensuite (disque, file des lectures ; disque_pire : le plus long, en tout) ; trajet : le reste de l’attente (file du processus principal, envoi des données, page occupée).',
-  'blocages : les 12 plus longs de chaque écran, à partir de 100 ms, du plus long au plus court : ce que l’utilisateur a senti. pendant : ce qui se passait (ouverture, clic, touche, défilement, sans geste), commande : ce qui a été touché, apres_ms : combien de temps avant, reponse_ms : du geste à l’image suivante. pile : les fonctions en cours, comme ralentis.pile des sorties : [chaîne d’appels, ms], la première appelle la suivante. hors_script = ms sans aucune fonction ; sans_releve = ms où rien n’était regardé.',
-  'ouvertures.pile : les chaînes d’appels d’une ouverture, en ms par ouverture (moyenne sur « releves » ouvertures) ; ouvertures.pire.pile : celles de la plus longue. fonctions : [nom, ms propre, ms en tout] pendant releve_s secondes regardées (l’écran n’est regardé que quand il se passe quelque chose, et quelques secondes après) ; propre = la fonction elle-même, total = avec celles qu’elle appelle ; sans_fonction_pc : part de ce temps sans aucune fonction. Un nom comme routes.js:341 est une fonction sans nom, à cette ligne de src/renderer/js.',
-  'gels_hors_3d : les mêmes blocages à partir de 200 ms, un par un et pour toutes les versions, dans l’ordre où ils sont arrivés (les derniers seulement) : ecran, depuis_s = secondes depuis son ouverture, scripts = ce que le navigateur en dit, pile comme ci-dessus (rien avant la version 1.6.0).',
+  'images_longues : plus de 50 ms. fonctions : position dans app.js de cette version, puis ce qui l’a appelée. defilement : pendant les mouvements seulement ; en_retard : plus de 1,5 fois la durée d’une image de l’écran ; saccades : plus de 25 ms, cela se voit. appels : attente vue de la page, sans le temps où elle était elle-même occupée ; principal : temps où cet appel a bloqué le processus principal.',
   'memoire : processus de la page et tas JavaScript (médianes) ; garde_par_visite : mémoire en plus après avoir quitté l’écran, parlante seulement sur beaucoup de visites. au_repos : sans aucun geste depuis le relevé précédent ; _pc = % d’un cœur ; images_s : images demandées par seconde.',
 ];
 
@@ -251,57 +222,23 @@ export function screensBlock(days, words = []) {
     const { sum } = v, d = sum.demarrage, n = d.d.n, rows = screenRows(sum), started = sum.ecrans.demarrage;
     return {
       version: v.version, du: v.du, au: v.au, jours: v.jours, ouvert_min: Math.round(sum.ouvert_s / 60), ecran_hz: sum.hz,
-      demarrage: n ? { n, habituel_ms: usual(d.d), pire_ms: Math.round(d.d.pire), etapes_moyennes_ms: Object.fromEntries(Object.entries(d.etapes).map(([k, t]) => [k, Math.round(t / n)])), pire: d.pire, ...(started ? { appels: listed(started.appels, words), blocages: worstFirst(started).map((b) => freezeBlock(b, words)), fonctions: ranBlock(started.fonctions, words) } : {}) } : null,
+      demarrage: n ? { n, habituel_ms: usual(d.d), pire_ms: Math.round(d.d.pire), etapes_moyennes_ms: Object.fromEntries(Object.entries(d.etapes).map(([k, t]) => [k, Math.round(t / n)])), pire: d.pire, ...(started ? { appels: listed(started.appels, words) } : {}) } : null,
       tableau: Object.fromEntries(rows.filter((r) => r.id !== 'demarrage').map((r) => [r.id, screenBlock(sum.ecrans[r.id], r, words)])),
       memoire_du_dernier_jour: { colonnes: MEMOIRE, lignes: sum.memoire },
-      outil: {
-        ms: Math.round(sum.outil.ms), appels: sum.outil.n, pire_ms: sum.outil.pire, par_minute_ms: sum.ouvert_s > 60 ? tenth(sum.outil.ms / (sum.ouvert_s / 60)) : null, ecrit_ko: Math.round(sum.outil.octets / 1024),
-        // (reading which functions ran)
-        regards: { lectures: sum.outil.regards, ms: Math.round(sum.outil.regards_ms), pire_ms: sum.outil.regards_pire, vu_s: Math.round(sum.outil.vu_s) },
-      },
+      outil: { ms: Math.round(sum.outil.ms), appels: sum.outil.n, pire_ms: sum.outil.pire, par_minute_ms: sum.ouvert_s > 60 ? tenth(sum.outil.ms / (sum.ouvert_s / 60)) : null, ecrit_ko: Math.round(sum.outil.octets / 1024) },
     };
   });
 }
 
-// The function that took the time of a freeze, or of an opening.
-const inside = (c) => (c && c.ms >= 20 ? `dans ${c.nom} ${fmtNum(c.ms)} ms` : '');
-const FROZEN = 200; // (ms) a screen that froze that long has its line, even if it is fast
-
-// A line for each screen that is slow or that froze, for the short summary.
+// Two or three lines for the short summary.
 export function screensLines(days) {
   const v = byVersion(days)[0];
   if (!v) return [];
   const rows = screenRows(v.sum), slow = rows.filter((r) => r.note), fast = rows.length - slow.length;
   if (!rows.length) return [];
-  const worst = (r) => (r.blocages[0] ? r.blocages[0].ms : 0), told = rows.filter((r) => r.note || worst(r) >= FROZEN), { tabs } = screenCount([v.sum]);
-  const line = (r) => {
-    const cause = (r.causes[0] || '').replace(/\.$/, ''), said = /^S’(?:ouvre|affiche) /.test(cause), b = r.blocages[0], n = r.blocages.length, out = [];
-    if (r.note) out.push(PACE[r.note].nom.toLowerCase());
-    // (the opening: what the cause says of it, or its time)
-    const opened = said ? cause : r.ouvertures ? `ouverture ${s(r.fin.habituel)}` : '';
-    if (opened) out.push(`${opened}${r.fin.pire > r.fin.habituel * 1.3 ? `, au pire ${s(r.fin.pire)}` : ''}${inside(r.fonction) ? ` ; ${inside(r.fonction)}` : ''}`);
-    if (cause && !said) out.push(cause);
-    if (b) out.push(`${n > 1 ? `${n}${n >= KEEP.blocages ? ' blocages ou plus' : ' blocages'}, le plus long` : 'un blocage'} de ${s(b.ms)} ${whenOf(b)}${b.commande ? ` (${b.commande})` : ''}${inside(culprit(b.pile)) ? ` ; ${inside(culprit(b.pile))}` : ''}`);
-    return `- ${r.nom} : ${out.map((x, i) => (i ? x[0].toUpperCase() + x.slice(1) : x)).join('. ')}.`;
-  };
+  const opened = (r) => (r.ouvertures ? `ouverture ${s(r.fin.habituel)}, au pire ${s(r.fin.pire)}` : '');
   return [
-    `Écrans du logiciel, onglets et fenêtres (version ${v.version}, ${times(v.jours, 'jour')}, ${times(tabs, 'onglet')}, ${times(rows.reduce((n, r) => n + (r.id === 'demarrage' ? 0 : r.ouvertures), 0), 'ouverture')}) : ${slow.length ? `${times(slow.length, 'lent ou un peu lent', 'lents ou un peu lents')}, ${times(fast, 'rapide')}` : 'tous rapides'}.`,
-    ...told.slice(0, 14).map(line),
+    `Écrans du logiciel (version ${v.version}, ${times(v.jours, 'jour')}, ${times(rows.reduce((n, r) => n + (r.id === 'demarrage' ? 0 : r.ouvertures), 0), 'ouverture')}) : ${slow.length ? `${times(slow.length, 'écran lent ou un peu lent', 'écrans lents ou un peu lents')}, ${times(fast, 'rapide')}` : 'tous rapides'}.`,
+    ...slow.slice(0, 6).map((r) => `- ${r.nom} : ${PACE[r.note].nom.toLowerCase()}${opened(r) ? ` (${opened(r)})` : ''}. ${r.causes[0] || ''}`.trim()),
   ];
-}
-
-// How many tabs, and how many other screens and dialogs, were measured; the
-// functions seen in them. sums: documents of days.js.
-const TABS = new Set(['routes', 'workouts', 'devices', 'history', 'stats', 'progress', 'segments', 'profile', 'perf', 'settings']);
-export function screenCount(sums) {
-  const ids = new Set(), functions = new Set(), freezes = new Set(); // (freezes: their moments)
-  for (const d of sums) {
-    for (const [id, x] of Object.entries(d.ecrans)) {
-      if (id !== 'demarrage') ids.add(id);
-      for (const b of x.blocages) freezes.add(b.quand);
-      for (const k of [...Object.keys(x.fonctions.propre), ...Object.keys(x.fonctions.total)]) functions.add(k);
-    }
-  }
-  const tabs = [...ids].filter((k) => TABS.has(k)).length;
-  return { tabs, others: ids.size - tabs, freezes, functions };
 }
