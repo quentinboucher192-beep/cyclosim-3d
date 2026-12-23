@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-card'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-card' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/pack/enc.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/pack/q2.cjs')
+ENVS=('OVER=1' 'QUALITY=medium')
+CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'water-rb6m' '/tmp/claude-0/s/259764356174/scratchpad/night/water/s-reads.json' '640' '360')

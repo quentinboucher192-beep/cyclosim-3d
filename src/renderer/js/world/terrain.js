@@ -28,7 +28,6 @@ import { onceSent, shapeOnceSent } from './sent.js';
 import { pack } from './packed.js';
 import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
 import { streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disposeStreet, paintYards } from './street.js';
-import { alongRoad } from './rows.js';
 import { perf } from '../perf/perf.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
@@ -1605,9 +1604,8 @@ export class TerrainTiles {
     const { solid, cut, marks } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
     t.street = [];
-    const along = alongRoad(this.field, t.cx, t.cz, this.size);
     for (const s of [solid, cut]) {
-      const g = yield* s.geometry(along);
+      const g = yield* s.geometry();
       if (!g) continue;
       const m = new THREE.Mesh(shapeOnceSent(g), streetMaterial());
       m.receiveShadow = this.shadows;
