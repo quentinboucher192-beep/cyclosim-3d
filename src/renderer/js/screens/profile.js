@@ -145,7 +145,7 @@ export async function render(root) {
             <div class="inline-label">Teint de peau
               <div class="skin-row" role="radiogroup" aria-label="Teint de peau">${SKIN_TONES.map(([c, n]) => `<button type="button" class="skin-swatch${P.skin === c ? ' on' : ''}" role="radio" aria-checked="${P.skin === c}" data-skin="${c}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${c}"></button>`).join('')}</div>
             </div>
-            <p class="muted small">La posture sur le vélo suit le réglage «&nbsp;Position sur le vélo&nbsp;» (Réglages › Simulation). En course, le cycliste passe en bas du cintre au-delà de 41 km/h et se met en danseuse dans les pentes raides.</p>
+            <p class="muted small">La posture sur le vélo suit le réglage « Position sur le vélo » (Réglages › Simulation). En course, le cycliste passe en bas du cintre au-delà de 41 km/h et se met en danseuse dans les pentes raides.</p>
           </div>
           <div class="preview-box" id="riderPreview"><span class="preview-hint">Glisser pour tourner</span><span class="muted small">Aperçu 3D en préparation…</span></div>
         </div>
