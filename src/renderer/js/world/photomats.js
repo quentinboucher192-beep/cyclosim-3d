@@ -2,17 +2,10 @@
 // assets/materials, loaded once and shared. Each with its size in metres
 // and its mean colour (linear), to use it as a detail on a tinted surface.
 import * as THREE from 'three';
-import { photos, expect, bands } from './decoded.js';
-import { spread } from './slices.js';
 
 export const MATS = {
   painted_plaster_wall: { m: 2.0, mean: [0.4167, 0.3722, 0.3591] },
   grey_plaster_02: { m: 1.0, mean: [0.2823, 0.2305, 0.1589] },
-  plaster_stone_wall_01: { m: 2.3, mean: [0.334, 0.2547, 0.1717] },
-  old_stone_wall: { m: 2.0, mean: [0.2541, 0.193, 0.1307] },
-  clay_roof_tiles_02: { m: 2.5, mean: [0.3152, 0.0848, 0.0234] },
-  ceramic_roof_01: { m: 3.5, mean: [0.3011, 0.196, 0.0947] },
-  grey_roof_tiles: { m: 3.0, mean: [0.1265, 0.1131, 0.0771] },
   asphalt_02: { m: 3.0, mean: [0.1154, 0.1131, 0.101] },
   gravel_floor_02: { m: 2.0, mean: [0.432, 0.4109, 0.3548] },
   leafy_grass: { m: 2.0, mean: [0.3237, 0.2375, 0.1033] },
@@ -21,16 +14,17 @@ export const MATS = {
   mossy_rock: { m: 3.0, mean: [0.1642, 0.1568, 0.0998] },
 };
 
-const cache = new Map();
+export const cache = new Map();
 const loader = new THREE.TextureLoader();
 
 // What a graphics card can afford: how sharp at grazing angles, one or two
 // looks at each material (two hide its repetition), relief on the walls; lite:
-// the ground with few readings (ground.js).
+// the ground with few readings (ground.js); walls: the size of the pictures of
+// the walls and the roofs, rays: how many for each pixel of a front (walls.js).
 const LEVELS = {
-  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true },
-  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true },
-  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024 },
+  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true, walls: 512, rays: 1 },
+  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true, walls: 768, rays: 1 },
+  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024, walls: 768, rays: 4 },
 };
 let level = LEVELS.medium;
 export const photoLevel = () => level;
@@ -84,30 +78,27 @@ function detailPack(names) {
   t.anisotropy = level.aniso;
   t.needsUpdate = true;
   packs.set(key, t);
-  const files = names.map((n) => `assets/materials/${n}_col.jpg`);
-  t.userData.ready = photos(files, (imgs) => spread((function* () {
+  const il = new THREE.ImageLoader();
+  t.userData.ready = Promise.all(names.map((n) => il.loadAsync(`assets/materials/${n}_col.jpg`))).then((imgs) => {
     const c = document.createElement('canvas');
     c.width = c.height = size;
     const g = c.getContext('2d', { willReadFrequently: true });
     const lin = new Float32Array(256);
     for (let i = 0; i < 256; i++) lin[i] = i <= 10 ? i / 255 / 12.92 : Math.pow((i / 255 + 0.055) / 1.055, 2.4);
-    const N = size * size, out = new Uint8Array(N * 4).fill(one), lum = new Float32Array(N), PART = 1 << 17;
-    for (const [k, im] of imgs.entries()) {
+    const N = size * size, out = new Uint8Array(N * 4).fill(one), lum = new Float32Array(N);
+    imgs.forEach((im, k) => {
+      g.drawImage(im, 0, 0, size, size);
+      const d = g.getImageData(0, 0, size, size).data;
       let sum = 0;
-      yield* bands(g, im, 0, im.height, size, size, (d, i) => {
-        for (let j = 0; j < d.length; i++, j += 4) sum += lum[i] = 0.3 * lin[d[j]] + 0.59 * lin[d[j + 1]] + 0.11 * lin[d[j + 2]];
-      });
+      for (let i = 0, j = 0; i < N; i++, j += 4) sum += lum[i] = 0.3 * lin[d[j]] + 0.59 * lin[d[j + 1]] + 0.11 * lin[d[j + 2]];
       const f = 255 / PACK_GAIN / (sum / N);
-      for (let i = 0; i < N; ) {
-        yield;
-        for (const e = i + PART; i < e; i++) out[i * 4 + k] = Math.min(255, lum[i] * f + 0.5);
-      }
-    }
+      for (let i = 0; i < N; i++) out[i * 4 + k] = Math.min(255, lum[i] * f + 0.5);
+    });
     t.dispose(); // (another size: the texture is created again)
     t.image = { data: out, width: size, height: size };
     t.needsUpdate = true;
     return out;
-  })())).catch((e) => console.warn('detail pack', names.join(', '), e && e.message));
+  }).catch((e) => console.warn('detail pack', names.join(', '), e && e.message));
   return t;
 }
 
@@ -126,25 +117,24 @@ function sheets(key, w, h, from, blank, aniso) {
   t.userData.aniso = aniso;
   t.needsUpdate = true;
   packs.set(key, t);
-  const files = [...new Set(from.map((f) => f[0]))];
-  t.userData.ready = photos(files.map((n) => `assets/materials/road/${n}.jpg`), (imgs) => spread((function* () {
+  const il = new THREE.ImageLoader(), files = [...new Set(from.map((f) => f[0]))];
+  t.userData.ready = Promise.all(files.map((n) => il.loadAsync(`assets/materials/road/${n}.jpg`))).then((imgs) => {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(w * h * 4);
     g.imageSmoothingQuality = 'high';
-    for (const [k, [n, i, of]] of from.entries()) {
-      const im = imgs[files.indexOf(n)], part = im.height / of;
-      yield;
-      yield* bands(g, im, i * part, part, w, h, (d, at) => {
-        for (let o = 0; o < d.length; o += 4) out[at * 4 + o + k] = d[o];
-      });
-    }
+    from.forEach(([n, i, of], k) => {
+      const im = imgs[files.indexOf(n)], part = im.naturalHeight / of;
+      g.drawImage(im, 0, i * part, im.naturalWidth, part, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h).data;
+      for (let o = 0; o < d.length; o += 4) out[o + k] = d[o];
+    });
     t.dispose(); // (another size: the texture is created again)
     t.image = { data: out, width: w, height: h };
     t.needsUpdate = true;
     return out;
-  })())).catch((e) => console.warn('road pictures', e && e.message));
+  }).catch((e) => console.warn('road pictures', e && e.message));
   return t;
 }
 
@@ -193,20 +183,15 @@ function slopes(...two) {
   t.needsUpdate = true;
   packs.set(key, t);
   const out = new Uint8Array(n * n * 4).fill(128);
-  expect(Promise.all(two.map(async ([names, ch], k) => {
+  Promise.all(two.map(async ([names, ch], k) => {
     const d = await detailPack(names).userData.ready;
     if (!d) return;
-    await spread((function* () {
     const L = new Float32Array(n * n);
-    for (let j = 0; j < n; j++) {
-      if (j % 64 === 0) yield;
-      for (let i = 0; i < n; i++) {
-        const o = (j * 2 * size + i * 2) * 4 + ch;
-        L[j * n + i] = ((d[o] + d[o + 4] + d[o + size * 4] + d[o + size * 4 + 4]) * PACK_GAIN) / 1020;
-      }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const o = (j * 2 * size + i * 2) * 4 + ch;
+      L[j * n + i] = ((d[o] + d[o + 4] + d[o + size * 4] + d[o + size * 4 + 4]) * PACK_GAIN) / 1020;
     }
     for (let j = 0; j < n; j++) {
-      if (j % 32 === 0) yield;
       const a = ((j + n - 1) % n) * n, b = j * n, c = ((j + 1) % n) * n;
       for (let i = 0; i < n; i++) {
         const l = (i + n - 1) % n, r = (i + 1) % n;
@@ -216,11 +201,10 @@ function slopes(...two) {
         out[(b + i) * 4 + k * 2 + 1] = Math.max(0, Math.min(255, 128 + dv * 64));
       }
     }
-    })());
   })).then(() => {
     t.dispose();
     t.image = { data: out, width: n, height: n };
     t.needsUpdate = true;
-  }));
+  });
   return t;
 }
