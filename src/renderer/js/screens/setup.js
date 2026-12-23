@@ -217,7 +217,7 @@ export async function openSetup(routeId, preset = {}) {
   $('#erg').onchange = (e) => (opts.erg = e.target.checked);
   const feelText = () => {
     const f = opts.difficulty / 100, down = f * (S.sim.descentFactor / 100);
-    $('#diffT').textContent = `Une montée à 8 % se pédale comme du ${fmtNum(8 * f, 1)}\u00a0%, une descente à −8\u00a0% comme du ${down ? '−' : ''}${fmtNum(8 * down, 1)}\u00a0%. La vitesse reste celle de la vraie pente.`;
+    $('#diffT').textContent = `Une montée à 8 % se pédale comme du ${fmtNum(8 * f, 1)} %, une descente à −8 % comme du ${down ? '−' : ''}${fmtNum(8 * down, 1)} %. La vitesse reste celle de la vraie pente.`;
   };
   $('#diff').oninput = (e) => {
     opts.difficulty = +e.target.value;
