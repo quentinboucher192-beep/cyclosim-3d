@@ -246,37 +246,24 @@ function cancel(jobId) {
   return !!j;
 }
 
-// Whether each tile is on the computer. Thousands of them for one route: the
-// list of each folder is read once, and the rest of the application goes on
-// meanwhile. (No tile is written half-way: see download.)
-async function hasTiles(list) {
-  const kinds = {}, folders = new Map();
-  const inFolder = (dir) => {
-    if (!folders.has(dir)) folders.set(dir, fs.promises.readdir(dir).then((names) => new Set(names), () => new Set()));
-    return folders.get(dir);
-  };
-  return Promise.all(
-    (list || []).map(async (raw) => {
-      const t = check(raw), src = kinds[t.s] || (kinds[t.s] = source(t.s)), f = file(src, t);
-      if (!(await inFolder(path.dirname(f))).has(path.basename(f))) return false;
-      return src.vec ? has(src, t) : true; // (few of them)
-    }),
-  );
+// Whether each tile is on the computer.
+function hasTiles(list) {
+  return (list || []).map((raw) => {
+    const t = check(raw);
+    return has(source(t.s), t);
+  });
 }
 
-// Cached tiles as bytes (null when absent), several at a time.
-async function read(list) {
-  const kinds = {};
-  return Promise.all(
-    (list || []).map(async (raw) => {
-      const t = check(raw), src = kinds[t.s] || (kinds[t.s] = source(t.s));
-      try {
-        return new Uint8Array(await fs.promises.readFile(file(src, t)));
-      } catch {
-        return null;
-      }
-    }),
-  );
+// Cached tiles as bytes (null when absent).
+function read(list) {
+  return (list || []).map((raw) => {
+    const t = check(raw);
+    try {
+      return new Uint8Array(fs.readFileSync(file(source(t.s), t)));
+    } catch {
+      return null;
+    }
+  });
 }
 
 function dirSize(d) {

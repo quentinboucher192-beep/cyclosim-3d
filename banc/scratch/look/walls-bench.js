@@ -23,10 +23,13 @@ window.build = async ({ houses, quality = 'low', w = 960, h = 504, lat = 45.3, l
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
   const c = sun.shadow.camera; c.left = c.bottom = -60; c.right = c.top = 60; c.near = 1; c.far = 600; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target); window.SUN = sun;
-  const gm = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), withCloudShadow(new THREE.MeshLambertMaterial({ color: new THREE.Color(0.1, 0.12, 0.05) }), 'gr'));
-  gm.receiveShadow = true; scene.add(gm);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6).rotateX(-Math.PI / 2), withCloudShadow(new THREE.MeshLambertMaterial({ color: new THREE.Color(0.09, 0.09, 0.09) }), 'gr'));
-  road.position.set(0, 0.02, 12); road.receiveShadow = true; scene.add(road);
+  const tile = (f, n) => { const t = new THREE.TextureLoader().load('assets/materials/' + f); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(n, n); t.anisotropy = 8; return t; };
+  const gm = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600, 400, 400).rotateX(-Math.PI / 2), withCloudShadow(new THREE.MeshLambertMaterial({ map: tile('leafy_grass_col.jpg', 640), color: new THREE.Color(0.75, 0.8, 0.55) }), 'gr'));
+  gm.position.x = 300; gm.receiveShadow = true; scene.add(gm);
+  const yard = new THREE.Mesh(new THREE.PlaneGeometry(1600, 6, 400, 2).rotateX(-Math.PI / 2), withCloudShadow(new THREE.MeshLambertMaterial({ map: (() => { const t = tile('gravel_floor_02_col.jpg', 1); t.repeat.set(640, 2.4); return t; })(), color: new THREE.Color(0.9, 0.86, 0.8) }), 'gr'));
+  yard.position.set(300, 0.01, 6.5); yard.receiveShadow = true; scene.add(yard);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(1600, 6, 400, 2).rotateX(-Math.PI / 2), withCloudShadow(new THREE.MeshLambertMaterial({ color: new THREE.Color(0.09, 0.09, 0.09) }), 'gr'));
+  road.position.set(300, 0.02, 12); road.receiveShadow = true; scene.add(road);
   const field = { height: (x, z, i) => { i.d = Math.abs(z - 12); return alt; }, geo: { latLon: () => [lat, lon] } };
   const mats = (window.M = makeBuildingMaterials(true));
   updateWeather(0, 0, 0);
