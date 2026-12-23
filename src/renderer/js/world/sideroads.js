@@ -8,10 +8,12 @@
 // itself put back on the ring (a GPS track cuts across the island).
 import * as THREE from 'three';
 import { onceSent } from './sent.js';
+import { lent, given } from './lent.js';
 import { atOnce } from './slices.js';
 import { wayMaterial, WEAR_LEN, ASPHALT as TONE } from './roadsurface.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
+import { atRing } from './turnback.js';
 
 const MARGIN = 4; // metres of distance field around a road (shoulder, edge)
 const REACH = MARGIN + 1.5; // (measured a little further, for the corners)
@@ -168,6 +170,21 @@ export function snapRouteToRoundabouts(route, rounds, ribbonHalf = 0) {
   return moved;
 }
 
+// How many houses a building stands for: flats, a hotel, a row of shops (1 to 5;
+// a hall and a barn: 1).
+const bulks = new WeakMap();
+function bulk(h) {
+  let w = bulks.get(h);
+  if (w === undefined) {
+    const P = h.pts, n = P.length;
+    let s = 0;
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) s += P[j] * P[i + 1] - P[i] * P[j + 1];
+    w = h.use === 'I' || h.use === 'A' || h.nat === 'i' ? 1 : Math.min(5, 1 + (Math.max(0, Math.abs(s) / 2 - 160) / 260) * (h.wall >= 9 ? 1.4 : 0.8));
+    bulks.set(h, w);
+  }
+  return w;
+}
+
 export class SideRoads {
   /**
    * @param {object[]} roads  geo.roads (local x,z)
@@ -204,7 +221,7 @@ export class SideRoads {
       yield;
       const half = Math.max(1, r.width / 2), asphalt = ASPHALT.has(r.kind);
       const edge = (r.kind <= 2 || r.kind === 4 || r.kind === 5) && r.width >= 5.4 ? 1 : 0;
-      for (const run of this._clip(r.pts, half, roadHalf)) runs.push({ pts: run, half, asphalt, gravel: r.kind === 6, edge });
+      for (const run of this._clip(r.pts, half, roadHalf)) for (const part of this._passable(run)) runs.push({ pts: part, half, asphalt, gravel: r.kind === 6, edge });
     }
     yield* this._lead(runs, nodes);
     yield* this._chain(runs);
@@ -435,7 +452,54 @@ export class SideRoads {
     return runs;
   }
 
+  // A road that passes over or under the route, or that would go straight up
+  // the wall beside it (far steeper than any road: more than 55 %), is not drawn
+  // there, nor what is left of it at the edge of the route. (run: [x, z, half])
+  _passable(run) {
+    const f = this.field, N = run.length;
+    if (!f.geo || N < 4) return [run];
+    // (flat land, nearly always: nothing more to look at)
+    const nat = run.map(([x, z]) => {
+      const g = f._bilinear(f.dist, x, z) < 60 ? f.geo.elevation(x, z) : null;
+      return g == null || Number.isNaN(g) ? null : g + f.shift(x, z);
+    });
+    if (!nat.some((g, k) => g != null && Math.abs(g - f._bilinear(f.base, run[k][0], run[k][1])) > 4)) return [run];
+    // (30 % where the land beside the route is not at the height of the route)
+    let most = 0.55;
+    const h = run.map(([x, z], k) => {
+      const q = nat[k] == null ? null : f.roadQuery(x, z, 45);
+      if (q && q.d < 12 && Math.abs(nat[k] - q.y) > 8) most = 0.3;
+      return q && q.y + (nat[k] - q.y) * smooth(this.roadHalf + 0.9, this.roadHalf + 26, q.d);
+    });
+    const steep = run.map((p, k) => {
+      const a = Math.max(0, k - 2), b = Math.min(N - 1, k + 2);
+      return h[a] != null && h[b] != null && Math.abs(h[b] - h[a]) > most * Math.max(4, Math.hypot(run[b][0] - run[a][0], run[b][1] - run[a][1]));
+    });
+    if (!steep.includes(true)) return [run];
+    const out = [];
+    let first = false, end = false; // (its two ends are still there)
+    for (let a = 0, b; a < N; a = b + 1) {
+      for (b = a; b < N && !steep[b]; b++);
+      if (b - a > 14) {
+        const part = run.slice(a, b), last = part.length - 1;
+        // (it ends in a point)
+        for (let k = 0; k < 4; k++) {
+          if (a > 0) part[k] = [part[k][0], part[k][1], Math.min(part[k][2], 0.05 + 0.24 * k * part[k][2])];
+          if (b < N) part[last - k] = [part[last - k][0], part[last - k][1], Math.min(part[last - k][2], 0.05 + 0.24 * k * part[last - k][2])];
+        }
+        out.push(part);
+        if (a === 0) first = true;
+        if (b === N) end = true;
+      }
+      while (b + 1 < N && steep[b + 1]) b++;
+    }
+    const at = (j, p) => j.x === p[0] && j.z === p[1];
+    this.junctions = this.junctions.filter((j) => (first || !at(j, run[0])) && (end || !at(j, run[N - 1])));
+    return out;
+  }
+
   _add(g) {
+    this._fine = null;
     const C = this.cell, m = Math.max(g.ha, g.hb) + REACH;
     const i0 = Math.floor((Math.min(g.ax, g.bx) - m) / C), i1 = Math.floor((Math.max(g.ax, g.bx) + m) / C);
     const j0 = Math.floor((Math.min(g.az, g.bz) - m) / C), j1 = Math.floor((Math.max(g.az, g.bz) + m) / C);
@@ -456,10 +520,9 @@ export class SideRoads {
   _two(x, z) {
     const O = this._o || (this._o = { d1: 0, d2: 0, g1: 0, inside: false });
     let d1 = 99, d2 = 99, g1 = NONE;
-    const list = this.grid.get(Math.floor(x / this.cell) + ',' + Math.floor(z / this.cell)), n = list ? list.length : 0;
+    const list = this._few(x, z), n = list.length;
     for (let k = 0; k < n; k++) {
       const g = list[k];
-      if (!g.asphalt || g.group === ROUTE) continue;
       const vx = g.bx - g.ax, vz = g.bz - g.az, wx = x - g.ax, wz = z - g.az, u = (wx * vx + wz * vz) / (vx * vx + vz * vz), t = u > 0 ? (u < 1 ? u : 1) : 0;
       const dx = wx - vx * t, dz = wz - vz * t, half = g.ha + (g.hb - g.ha) * t, q = dx * dx + dz * dz, far = d2 + half;
       if (far <= 0 || q >= far * far) continue;
@@ -502,11 +565,9 @@ export class SideRoads {
   // line, metres along it], two by two.
   // (a job, see slices.js)
   *marks() {
-    const R = this.field.route, out = [], W = 0.4;
-    const top = (x, z) => {
-      const n = this._nearest(x, z, 12), q = n && this.field.roadQuery(x, z, 12), y = this.field.height(x, z) + 0.035;
-      return n && n.d < this.roadHalf + 0.6 ? Math.max(y, q.y + 0.07) : y;
-    };
+    const R = this.field.route, out = [], W = 0.4, beside = 0.9; // (all of it off the route)
+    // (on the ground; road.js lays them on the route where it is under them)
+    const top = (x, z) => this.field.height(x, z) + 0.04;
     // from: the place (s metres along the line, r across) -> [x, z]; as long
     // as there is asphalt
     const strip = (at, most) => {
@@ -517,12 +578,15 @@ export class SideRoads {
         end += 0.25;
       }
       if (end < 1.2) return;
-      const P = [];
-      for (let s = 0; s <= end + 1e-6; s += 0.25) for (const r of [-W, W]) {
-        const [x, z] = at(s, r);
-        P.push([x, top(x, z), z, r, s]);
+      // (in two halves: it is bent in its middle)
+      for (const half of [[-W, 0], [0, W]]) {
+        const P = [];
+        for (let s = 0; s <= end + 1e-6; s += 0.25) for (const r of half) {
+          const [x, z] = at(s, r);
+          P.push([x, top(x, z), z, r, s]);
+        }
+        out.push(P);
       }
-      out.push(P);
     };
     for (const rb of this.rounds) {
       if (!rb.onRoute) continue;
@@ -555,17 +619,17 @@ export class SideRoads {
       if (j.half < 2.3 || (!j.dx && !j.dz)) continue;
       yield;
       const i = this._station(j.x, j.z);
-      if (i < 0 || (R.onRing && R.onRing[i])) continue;
+      if (i < 0 || (R.onRing && [-2, -1, 0, 1, 2].some((k) => R.onRing[i + k]))) continue; // (at a roundabout: the lines above)
       // (a road that really comes from there: not the other lane, alongside)
       const bx = j.x - j.dx * 9, bz = j.z - j.dz * 9;
       if (this.edgeAt(bx, bz, 99) > -0.8 || this._nearest(bx, bz, 7)) continue;
       // (which side of the route, and which way is the right of who comes in)
       const tx = R.tx[i], tz = R.tz[i], side = (j.x - R.x[i]) * -tz + (j.z - R.z[i]) * tx > 0 ? 1 : -1, across = Math.abs(j.dx * -tz + j.dz * tx);
       if (across < 0.4) continue;
-      const lat = Math.abs((j.x - R.x[i]) * -tz + (j.z - R.z[i]) * tx), back = (this.roadHalf + 0.3 - lat) / across, way = -j.dz * tx + j.dx * tz > 0 ? 1 : -1;
+      const lat = Math.abs((j.x - R.x[i]) * -tz + (j.z - R.z[i]) * tx), back = (this.roadHalf + beside - lat) / across, way = -j.dz * tx + j.dx * tz > 0 ? 1 : -1;
       const s0 = (j.x - j.dx * back - R.x[i]) * tx + (j.z - j.dz * back - R.z[i]) * tz;
       strip((s, r) => {
-        const f = Math.max(0, Math.min(R.n - 1.001, i + (s0 + way * (s + 0.15)) / R.ds)), k = Math.floor(f), t = f - k, d = (this.roadHalf + 0.3 + r) * side;
+        const f = Math.max(0, Math.min(R.n - 1.001, i + (s0 + way * (s + 0.15)) / R.ds)), k = Math.floor(f), t = f - k, d = (this.roadHalf + beside + r) * side;
         const ax = R.tx[k] + (R.tx[k + 1] - R.tx[k]) * t, az = R.tz[k] + (R.tz[k + 1] - R.tz[k]) * t;
         return [R.x[k] + (R.x[k + 1] - R.x[k]) * t - az * d, R.z[k] + (R.z[k + 1] - R.z[k]) * t + ax * d];
       }, j.half / across + 2);
@@ -587,6 +651,41 @@ export class SideRoads {
     return out;
   }
 
+  // The pieces of road (not the route's) that can be the nearest one to a point of
+  // a small square, or the nearest of the other roads: a few, out of hundreds in
+  // a town. In the same order.
+  _few(x, z) {
+    const c = this.cell / 8, i = Math.floor(x / c), j = Math.floor(z / c), F = this._fine || (this._fine = { i: NaN, j: NaN, list: null, all: new Map() });
+    if (i === F.i && j === F.j) return F.list;
+    const key = (i + 2e6) * 4e6 + j + 2e6;
+    let l = F.all.get(key);
+    if (!l) {
+      // (from the middle of the square; h: no point of it is further)
+      const X = (i + 0.5) * c, Z = (j + 0.5) * c, h = c * 0.7072, some = [], most = new Map();
+      for (const g of this.grid.get(Math.floor(i / 8) + ',' + Math.floor(j / 8)) || []) {
+        if (!g.asphalt || g.group === ROUTE) continue;
+        const vx = g.bx - g.ax, vz = g.bz - g.az, wx = X - g.ax, wz = Z - g.az, t = Math.max(0, Math.min(1, (wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9))), d = Math.hypot(wx - vx * t, wz - vz * t), far = d + h - Math.min(g.ha, g.hb);
+        some.push([g, d - h - Math.max(g.ha, g.hb)]);
+        if (!(most.get(g.group) <= far)) most.set(g.group, far);
+      }
+      // (the second of the roads is nowhere further than this)
+      let a = Infinity, b = Infinity;
+      for (const m of most.values()) {
+        if (m < a) {
+          b = a;
+          a = m;
+        } else if (m < b) b = m;
+      }
+      const end = b < Infinity ? b : a;
+      l = some.filter((s) => s[1] <= end).map((s) => s[0]);
+      if (F.all.size > 6000) F.all.clear();
+      F.all.set(key, l);
+    }
+    F.i = i;
+    F.j = j;
+    return (F.list = l);
+  }
+
   // How much of a town it is at a point, 0..1: the houses within 50 m.
   townAt(x, z) {
     const geo = this.field.geo;
@@ -595,9 +694,34 @@ export class SideRoads {
     let n = 0;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of geo.buildingsIn(ci + a, cj + b) || []) {
       const d = Math.abs(h.cx - x) + Math.abs(h.cz - z);
-      if (d < 70) n += d < 45 ? 1 : (70 - d) / 25;
+      if (d >= 130) continue;
+      // (a large one, in the middle of a town, stands for several houses)
+      const w = bulk(h), c = d - (w - 1) * 12;
+      if (c < 70) n += c < 45 ? w : (w * (70 - c)) / 25;
     }
     return smooth(9, 19, n);
+  }
+
+  // The same on a grid over a tile, K squares a side: house by house, each to the
+  // few nodes near it. (a job)
+  *_towns(x0, z0, S, K) {
+    const W = K + 1, tw = new Float32Array(W * W), n = new Float64Array(W * W), geo = this.field.geo, q = S / K;
+    if (!geo || !geo.nBuildings) return tw;
+    let done = 0;
+    for (let i = Math.floor(x0 / 250) - 1; i <= Math.floor((x0 + S) / 250) + 1; i++) for (let j = Math.floor(z0 / 250) - 1; j <= Math.floor((z0 + S) / 250) + 1; j++) {
+      yield;
+      for (const h of geo.buildingsIn(i, j) || []) {
+        const a0 = Math.max(0, Math.ceil((h.cx - 70 - x0) / q)), a1 = Math.min(K, Math.floor((h.cx + 70 - x0) / q)), b0 = Math.max(0, Math.ceil((h.cz - 70 - z0) / q)), b1 = Math.min(K, Math.floor((h.cz + 70 - z0) / q));
+        if (a0 > a1 || b0 > b1) continue;
+        if (++done % 40 === 0) yield;
+        for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+          const d = Math.abs(h.cx - (x0 + (a * S) / K)) + Math.abs(h.cz - (z0 + (b * S) / K));
+          if (d < 70) n[b * W + a] += d < 45 ? 1 : (70 - d) / 25;
+        }
+      }
+    }
+    for (let o = 0; o < W * W; o++) tw[o] = smooth(9, 19, n[o]);
+    return tw;
   }
 
   // Metres to the nearest asphalt that is not the route's.
@@ -719,7 +843,7 @@ export class SideRoads {
     route.fill(REACH);
     track.fill(MARGIN);
     grav.fill(0);
-    const uv = new Uint8Array(n * 4);
+    const uv = lent(n * 4);
     new Uint32Array(uv.buffer).fill(0x80000000); // (0, 0, 0, 128: far from all roads)
     yield;
     let work = 0;
@@ -756,7 +880,7 @@ export class SideRoads {
         const z = z0 + v * px - g.az, mid = g.ax + z * slope - x0;
         // (on this row, only what is near the line)
         const ua = Math.max(u0, Math.floor((mid - w) / px)), ub = Math.min(u1, Math.ceil((mid + w) / px));
-        if ((work += Math.max(0, ub - ua) + 8) > 12000) {
+        if ((work += Math.max(0, ub - ua) + 8) > 6000) {
           work = 0;
           yield;
         }
@@ -796,11 +920,7 @@ export class SideRoads {
     }
     yield;
     // (the towns, every 12.5 m, the same nodes for two tiles that meet)
-    const K = 20, tw = new Float32Array((K + 1) * (K + 1));
-    for (let b = 0; b <= K; b++) {
-      yield;
-      for (let a = 0; a <= K; a++) tw[b * (K + 1) + a] = this.townAt(x0 + (a * S) / K, z0 + (b * S) / K);
-    }
+    const K = 20, tw = yield* this._towns(x0, z0, S, K);
     // (the same in all of a square, most often: 0 or 255; -1: it changes)
     const flat = new Int16Array(K * K), col = new Uint8Array(C), part = new Float64Array(C), towns = tw.some((k) => k !== 0);
     for (let b = 0; b < K; b++) for (let a = 0; a < K; a++) {
@@ -812,12 +932,12 @@ export class SideRoads {
       col[u] = Math.min(K - 1, fx | 0);
       part[u] = fx - col[u];
     }
-    const data = new Uint8Array(n * 4);
+    const data = lent(n * 4);
     new Uint32Array(data.buffer).fill(0xff00ffff); // (255, 255, 0, 255: no road, no town)
     const M = Math.ceil(S / 2), on = new Uint8Array(M * M), byte = (d) => Math.round(((Math.max(-MARGIN, Math.min(MARGIN, d)) + MARGIN) / (2 * MARGIN)) * 255);
     let any = false;
     for (let v = 0; v < C; v++) {
-      if (v % 16 === 0) yield;
+      if (v % 8 === 0) yield;
       const fz = (v * K) / (C - 1), b = Math.min(K - 1, fz | 0), z = fz - b;
       const town = (u) => {
         const a = col[u], f = flat[b * K + a], t = b * (K + 1) + a, x = part[u];
@@ -865,7 +985,7 @@ export class SideRoads {
       tex.generateMipmaps = true;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.needsUpdate = true;
-      return onceSent(tex);
+      return onceSent(tex, () => given(d));
     };
     return { tex: mk(data), uv: mk(uv), C, on: any ? on : null, M, x0, z0 };
   }
