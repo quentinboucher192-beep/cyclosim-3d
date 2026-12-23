@@ -1297,6 +1297,15 @@ const SNOWY = `vec4 snowRibs(Slope q, vec3 nat, float much, float sunny) {
   vec3 off = vec3(q.T.x * t.x + q.D.x * 0.9 * t.y, -0.43 * t.y, q.T.y * t.x + q.D.y * 0.9 * t.y);
   return vec4(sunny + 0.5 * (q.b.z - 0.5) * face, dot(off, TO_SUN) / max(dot(nat, TO_SUN), 0.3), 1.3 * off.y + 0.5 * much * (q.b.z - 0.5), much);
 }
+// The snow of the gentle ground round a pass, from 260 m to 2 km: the wind has made lips in it,
+// 20 to 60 m apart, crisp, blue where they fall away from the sun. x: how much a place falls
+// away (a lip: over 0.5); y: its grain. off: how far from the eye.
+vec2 snowLips(vec3 P, vec3 nat, vec3 dx, vec3 dy, float off, float b) {
+  const vec2 T = vec2(0.6, 0.8), D = vec2(-0.8, 0.6);
+  vec2 p = vec2(dot(P.xz, T), 1.9 * dot(P.xz, D)) + 14.0 * sin(P.zx * vec2(0.021, 0.027));
+  vec3 w = textureGrad(uAlp, vec3(p / 330.0, 0.0), vec2(dot(dx.xz, T), 1.9 * dot(dx.xz, D)) / 330.0, vec2(dot(dy.xz, T), 1.9 * dot(dy.xz, D)) / 330.0).rgb - 0.5;
+  return vec2(0.5 + 2.6 * (abs(w.x) - 0.25) + 0.9 * (b - 0.5), w.y + 0.12 * w.z);
+}
 // The light of the snow with them (S: that of the picture; r: snowRibs; wide: how much r
 // changes from a pixel to the next). A point of the picture is 7 m, up to 4 or 5 pixels, and
 // its edges are 2 or 3 points wide: here they are as fine as the pixels allow, no finer.
@@ -1399,6 +1408,8 @@ uniform vec3 uFarS;
   float snow = 0.0, sunny = 0.0, away = distance(cameraPosition, vPos);
   vec3 S = vec3(0.0);
   vec4 ribs = vec4(0.0);
+  vec2 lips = vec2(0.0);
+  float much = 0.0;
   if (wood <= 0.02 && vPos.y - uSea > (uPass > 0.5 ? 1900.0 : 2400.0 - 200.0 * (alp.b.z - 0.5))) {
     sunny = smoothstep(0.7, 1.0, c.r / max(c.b, 1e-4));
     // (on rock it shows by its light, on grass by its blue)
@@ -1415,6 +1426,8 @@ uniform vec3 uFarS;
       land.rgb = c;
       l = low;
       // (none beside the road: the snow there has none)
+      much = uPass * smoothstep(0.93, 0.965, nat.y) * smoothstep(2400.0, 1500.0, away);
+      if (much > 0.01) lips = snowLips(vPos, nat, dx, dy, away, alp.b.z);
       ribs = snowRibs(alp, nat, alp.on * smoothstep(300.0, 1300.0, away) * (1.0 - 0.6 * uPass * smoothstep(2500.0, 4200.0, away)), sunny);
     }
   }
@@ -1505,9 +1518,14 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
   // (the edges of the snow: as sharp as the pixel is small; uFine.x: when the pictures complete
   // one another, one sees finer than what each of them draws)
   float cover = snow - 2.4 * snow * (1.0 - snow) * (snow > 0.98 ? 0.0 : gHigh), e = clamp(0.8 * uFine.x * fwidth(cover), 0.04, 0.5);
+  float lip = uFine.x * fwidth(lips.x);
   vec2 wide = 0.82 * uFine.x * fwidth(ribs.xy);
   if (snow > 0.0) {
     S = snowLight(S, ribs, wide, sunny);
+    if (much > 0.01) {
+      lip = clamp(lip, 0.05, 0.4);
+      S *= (1.0 + 1.1 * much * lips.y) * mix(vec3(1.0), vec3(0.55, 0.72, 0.93), smoothstep(0.5 - lip, 0.5 + lip, lips.x) * much * sunny * smoothstep(280.0, 420.0, away));
+    }
     // (in the sun the near ground shows its snow a third less bright than its light alone
     // would: this one too where they meet, and white further away)
     S /= 1.0 + 1.5 * uPass * max(0.0, S.g - 0.28) * (1.0 - smoothstep(400.0, 2200.0, away));
