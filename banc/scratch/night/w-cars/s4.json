@@ -1,0 +1,11 @@
+[
+ {
+  "id": "rou",
+  "at": { "km": 2.72, "span": 1.6, "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx" },
+  "shots": {
+   "near": { "at": 1916, "cam": [1.5, 4.6, 1.6, 6, 9.4, 0.7], "rider": false },
+   "park2": { "at": 1941, "cam": [0, 2.2, 1.7, -9, 9.5, 0.6], "rider": false },
+   "side": { "at": 1920, "cam": [-4.2, 9.0, 1.5, 1.5, 9.4, 0.7], "rider": false }
+  }
+ }
+]
