@@ -124,7 +124,7 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .list { display: flex; flex-direction: column; gap: 10px; }
 .list-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; background: var(--card2); border-radius: 10px; }
 .modal .list { max-height: 55vh; overflow: auto; }
-.ride-row { flex-direction: row; align-items: center; gap: 16px; padding: 14px 18px; content-visibility: auto; contain-intrinsic-size: auto 96px; }
+.ride-row { flex-direction: row; align-items: center; gap: 16px; padding: 14px 18px; }
 .device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
 .device { padding: 16px; gap: 10px; }
 .device-head { display: flex; gap: 12px; align-items: center; }
@@ -143,7 +143,7 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; }
 
 /* ------------------------------------------------------------ modals --- */
-.modal-back { position: fixed; inset: 0; background: #02050cd9; display: grid; place-items: center; z-index: 50; animation: fadein .15s; }
+.modal-back { position: fixed; inset: 0; background: #02050ccc; backdrop-filter: blur(3px); display: grid; place-items: center; z-index: 50; animation: fadein .15s; }
 @keyframes fadein { from { opacity: 0; } }
 .modal { background: var(--bg2); border: 1px solid var(--line); border-radius: 18px; width: min(520px, 94vw); max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 30px 80px #000a; user-select: text; }
 .modal.wide { width: min(1080px, 96vw); }
@@ -460,8 +460,6 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .update-banner { margin: auto 4px 0; padding: 10px; border-radius: 10px; background: linear-gradient(180deg, #ff6a2b22, #ff6a2b10); border: 1px solid #ff6a2b55; display: flex; flex-direction: column; gap: 8px; }
 .update-banner[hidden] { display: none; }
 .update-banner:not([hidden]) + .side-devices { margin-top: 0; }
-.side-prep { display: flex; flex-direction: column; gap: 6px; padding: 8px; font-size: 11px; color: var(--muted); }
-.side-prep[hidden] { display: none; }
 .ub-title { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; color: var(--text); }
 .ub-sub { font-size: 11px; color: var(--muted); }
 .ub-bar { height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
