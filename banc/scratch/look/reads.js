@@ -16,6 +16,7 @@ vec4 rq_t(samplerCube s, vec3 u) { _rd += 1.0; return texture(s, u); }
 float rq_t(mediump sampler2DShadow s, vec3 u) { _rd += 1.0; return texture(s, u); }
 vec4 rq_g(sampler2D s, vec2 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
 vec4 rq_g(mediump sampler2DArray s, vec3 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
+float rq_l(mediump sampler2DShadow s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
 vec4 rq_l(sampler2D s, vec2 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
 vec4 rq_l(mediump sampler2DArray s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
 vec4 rq_l(samplerCube s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
