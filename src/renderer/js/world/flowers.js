@@ -1,14 +1,14 @@
 // The flowers of the window boxes, plant by plant (blooms.js: their shapes).
 // From afar a plant is two small pictures of itself, at a slant one before the
-// other, lit as the round thing they stand for: they belong to the pieces with
-// holes of their tile (fronts.js). Near the eye they give way, one plant after
+// other (the second in two parts: the stems that hang throw no shade), lit as
+// the round thing they stand for: they belong to the pieces with holes of their
+// tile (fronts.js). Near the eye they give way, one plant after
 // the other, to every leaf and every blossom: a shape of its own for the tile,
 // with room for so many plants, where those that come near take the place of
 // those left behind, a few at each picture. Same material: no other program.
 import * as THREE from 'three';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
-import { LAND } from './landlight.js';
 import { plantShapes, AFAR, HUES, SORTS, WIDE, CELL_U, CELL_V, afarCell } from './blooms.js';
 
 const KINDS = { 3: 0, 6: 1, 7: 2 }; // (of fronts.js: geraniums, petunias, ivy)
@@ -16,8 +16,8 @@ const KINDS = { 3: 0, 6: 1, 7: 2 }; // (of fronts.js: geraniums, petunias, ivy)
 // leaf is bent, and for how many plants; how many there is room for, how many
 // are made at a time
 const NEAR = {
-  low: { all: 14, some: 19, fine: 4.5, best: 6, room: 30, slice: 2 },
-  medium: { all: 21, some: 28, fine: 7, best: 12, room: 56, slice: 3 },
+  low: { all: 0.1, some: 0.2, fine: 4.5, best: 6, room: 160, slice: 40 },
+  medium: { all: 0.1, some: 0.2, fine: 7, best: 12, room: 160, slice: 40 },
   high: { all: 27, some: 36, fine: 12, best: 26, room: 100, slice: 4 },
 };
 // What a house has in its boxes: the colours, one plant after the other.
@@ -55,18 +55,20 @@ export function plantsOf(on, t0, t1, o, y, kind, seed, house) {
   return out;
 }
 
-// Its two pictures from afar. put(place, normal, u, v): one corner.
+// Its pictures from afar. put(place, normal, u, v): one corner; four for each.
+const STEMS = -0.16; // (m, from the earth of the box: below it stems only)
 export function fromAfar(p, put) {
   const c = Math.cos(p.turn), s = Math.sin(p.turn);
-  for (let part = 0; part < 2; part++) {
-    const [x0, y0, x1, y1] = AFAR[p.k][part], cell = afarCell(p.k, p.sort, p.hue, part), a = p.turn * 0.6 + (part ? 0.32 : -0.38) * (p.near < 0.5 ? 1 : -1), ca = Math.cos(a), sa = Math.sin(a);
+  for (let q = 0; q < 3; q++) {
+    const part = q ? 1 : 0, [x0, y0, x1, y1] = AFAR[p.k][part], cell = afarCell(p.k, p.sort, p.hue, part), a = p.turn * 0.6 + (part ? 0.32 : -0.38) * (p.near < 0.5 ? 1 : -1), ca = Math.cos(a), sa = Math.sin(a);
+    const f = (STEMS - y0) / (y1 - y0), low = q === 1 ? f : 0, high = q === 2 ? f : 1;
     // (what stands up leans to the light, what hangs is nearer to the wall below)
     const z0 = part ? 0.12 : 0.02, z1 = part ? 0.13 : 0.10;
     for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-      const x = (i ? x1 : x0) * p.size, h = (j ? y1 : y0) * p.size, z = j ? z1 : z0;
-      const X = x * ca + z * s, Z = Math.max(-0.08, z * c - x * sa), q = i ? 0.62 : -0.62, up = part ? (j ? 0.75 : -0.05) : j ? 0.95 : 0.35, l = Math.hypot(q, up, 0.8);
-      const nx = q * ca + 0.8 * sa, nz = 0.8 * ca - q * sa;
-      put([p.x + p.nz * X + p.nx * Z, p.y + h, p.z - p.nx * X + p.nz * Z], [(p.nz * nx + p.nx * nz) / l, up / l, (-p.nx * nx + p.nz * nz) / l], CELL_U * ((cell % 8) + (i ? 0.985 : 0.015)), CELL_V * (3 - (cell >> 3) + (j ? 0.985 : 0.015)));
+      const t = j ? high : low, x = (i ? x1 : x0) * p.size, h = (y0 + (y1 - y0) * t) * p.size, z = z0 + (z1 - z0) * t;
+      const X = x * ca + z * s, Z = Math.max(-0.08, z * c - x * sa), m = i ? 0.62 : -0.62, up = part ? 0.8 * t - 0.05 : 0.35 + 0.6 * t, l = Math.hypot(m, up, 0.8);
+      const nx = m * ca + 0.8 * sa, nz = 0.8 * ca - m * sa;
+      put([p.x + p.nz * X + p.nx * Z, p.y + h, p.z - p.nx * X + p.nz * Z], [(p.nz * nx + p.nx * nz) / l, up / l, (-p.nx * nx + p.nz * nz) / l], CELL_U * ((cell % 8) + (i ? 0.985 : 0.015)), CELL_V * (3 - (cell >> 3) + 0.015 + 0.97 * t));
     }
   }
 }
@@ -75,7 +77,7 @@ const EYE = new THREE.Vector3(), AT = new THREE.Vector3();
 
 /** The plants of a tile near the eye. */
 export class Garden extends THREE.Object3D {
-  // list: its plants, `first`: the first corners of their two pictures in `cut`
+  // list: its plants, `first`: the first corners of their pictures in `cut`
   // (the pieces with holes of the tile); spare: shapes left by other tiles
   constructor(list, cut, spare) {
     super();
@@ -94,7 +96,7 @@ export class Garden extends THREE.Object3D {
     // where the corners of these pictures are, in the list of what is drawn
     // (kept: it is written again when a plant gives way)
     const of = new Map(), I = cut.geometry.index;
-    for (const p of list) for (let q = 0; q < 2; q++) of.set(p.first + q * 4, p);
+    for (const p of list) for (let q = 0; q < 3; q++) of.set(p.first + q * 4, p);
     for (let i = 0; i < I.array.length; i += 6) {
       const p = of.get(I.array[i]);
       if (p) p.corner.push(i, I.array[i]);
@@ -188,7 +190,7 @@ export class Garden extends THREE.Object3D {
     m.visible = false;
     m.castShadow = cut.castShadow;
     m.receiveShadow = cut.receiveShadow;
-    m.customDepthMaterial = LAND.on ? undefined : cut.customDepthMaterial; // (landshade.js leaves out what has one: railings are too thin for it)
+    m.customDepthMaterial = cut.customDepthMaterial;
     m.layers.mask = cut.layers.mask;
     m.matrixWorld.copy(this.matrixWorld.copy(cut.matrixWorld));
     this.add(m);
@@ -260,7 +262,7 @@ export class Garden extends THREE.Object3D {
     ball.radius = Math.max(0, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2) + 0.7;
   }
 
-  // Its two pictures from afar: drawn, or not.
+  // Its pictures from afar: drawn, or not.
   pictures(p, on) {
     const I = this.cut.geometry.index;
     for (let q = 0; q < p.corner.length; q += 2) {

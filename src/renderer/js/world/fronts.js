@@ -574,7 +574,10 @@ export class Fronts {
       const c = [];
       fromAfar(p, (at, n, u, v) => c.push([at, n, u, v, p.sun ? 100 : -100]));
       p.first = this.cut.card(c.slice(0, 4), kind);
-      this.cut.card(c.slice(4), kind);
+      this.cut.card(c.slice(4, 8), kind);
+      this.small(true);
+      this.cut.card(c.slice(8), kind);
+      this.small(false);
       this.plants.push(p);
     }
   }
