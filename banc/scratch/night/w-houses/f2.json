@@ -1,4 +1,0 @@
-[
- {"id": "jardin", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx", "km": 4.0, "span": 1.0}, "shots": {"x": {"cam": "chase"}, "pres": {"cam": [7.6, -8.4, 1.6, 11.8, -12.2, 0.35, 1], "rider": false}, "moyen": {"cam": [0, -1, 1.7, 9, -10, 1.6], "rider": false}, "loin": {"cam": [-45, 0, 2.0, 11, -10, 1.5], "rider": false}}},
- {"id": "longue", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx", "km": 7.2, "span": 1.0}, "shots": {"x": {"cam": "chase"}, "pres": {"cam": [27, 19.5, 1.6, 31, 24.6, 0.45, 1], "rider": false}, "moyen": {"cam": [6, 4, 1.7, 24, 24, 1.2, 1], "rider": false}, "loin": {"cam": [-35, 0, 2.0, 24, 22, 1.5], "rider": false}}}
-]
