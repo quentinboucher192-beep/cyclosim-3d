@@ -4,7 +4,7 @@ module.exports = async ({ page, save, args }) => {
   await page.waitForFunction(() => window.ready2);
   const spec = JSON.parse(fs.readFileSync(args[0], 'utf8')), modes = (args[1] || 'raw,force').split(',');
   for (const s of spec) for (const m of modes) {
-    const log = await page.evaluate((o) => window.look2(o), { ...s, gpx: s.gpx && '/abs' + s.gpx, w: +(process.env.W || 960), h: +(process.env.H || 504), quality: s.quality || 'medium', opts: { ...(s.opts || {}), packed: m === 'raw' ? false : 'force' } });
+    const log = await page.evaluate((o) => window.look2(o), { ...s, gpx: s.gpx && '/abs' + s.gpx, w: +(process.env.W || 960), h: +(process.env.H || 504), quality: s.quality || 'medium', opts: { ...(s.opts || {}), packed: m.startsWith('raw') ? false : 'force' } });
     console.log(s.id, m, JSON.stringify(log));
     for (const [k, v] of Object.entries(s.shots)) {
       const r = await page.evaluate((o) => window.shot(o), { time: 10, ...v });

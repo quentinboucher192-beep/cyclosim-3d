@@ -13,8 +13,6 @@ import { TileNoise, mulberry32 } from './noise.js';
 import { photoLevel, setPhotoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 import { onceSent } from './sent.js';
-import { photos } from './decoded.js';
-import { spread, paint, painting } from './slices.js';
 
 // size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
 // by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
@@ -32,11 +30,12 @@ const LAYERS = {
   SCREE: { file: 'rocks_ground_09', size: 3.125, mean: [0.2425, 0.2088, 0.1774], gain: 0.95, ref: 0.26, like: [0.6, 0.6], bump: 1.8 },
   ROCK: { file: 'rock_face_03', size: 2.5, mean: [0.2346, 0.1469, 0.0845], gain: 1, ref: 0.22, like: [0.5, 0.85], bump: 1.8 },
   CLIFF: { file: 'aerial_rocks_02', size: 50, mean: [0.1764, 0.1249, 0.054], gain: 1.05, ref: 0.22, like: [0.6, 0.7], bump: 1.3 },
-  PEBBLES: { file: 'river_small_rocks', size: 3.125, mean: [0.2011, 0.1593, 0.1132], gain: 0.95, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
+  PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2787, 0.2461, 0.2036], gain: 0.95, ref: 0.25, like: [0.3, 0.3], bump: 1.4 },
   ASPHALT: { file: 'asphalt_02', size: 3.125, mean: [0.1129, 0.1106, 0.099], gain: 0.9, ref: 0.15, like: [0.35, 0.2], bump: 0.7 },
 };
 const NAMES = Object.keys(LAYERS);
 export const layerOf = (n) => NAMES.indexOf(n);
+export const lookOf = (n) => LAYERS[n];
 const layer = layerOf;
 
 // ----------------------------------------------------------- the pictures ---
@@ -51,29 +50,21 @@ let noise = null;
 export const CAPTURE = { value: 0 }, BLADES = { value: 0 };
 
 function noiseTexture() {
-  if (noise && (noise.version || noise.userData.asked === painting.for)) return noise;
-  const t = new THREE.DataTexture(null, 256, 256);
+  if (noise) return noise;
+  const N = 256, d = new Uint8Array(N * N * 4), rnd = mulberry32(77);
+  const f = [new TileNoise(31, 8, 5), new TileNoise(32, 8, 4), new TileNoise(33, 8, 4)];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const o = (j * N + i) * 4;
+    for (let k = 0; k < 3; k++) d[o + k] = Math.max(0, Math.min(255, 127.5 + 127.5 * f[k].fbm(i / N, j / N)));
+    d[o + 3] = rnd() * 255;
+  }
+  const t = new THREE.DataTexture(d, N, N);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.userData.asked = painting.for;
-  paint(paintNoise(t), 'tuile');
-  return (noise = t);
-}
-function* paintNoise(t) {
-  const N = 256, d = new Uint8Array(N * N * 4), rnd = mulberry32(77);
-  const f = [new TileNoise(31, 8, 5), new TileNoise(32, 8, 4), new TileNoise(33, 8, 4)];
-  for (let j = 0; j < N; j++) {
-    if (j % 8 === 0) yield;
-    for (let i = 0; i < N; i++) {
-      const o = (j * N + i) * 4;
-      for (let k = 0; k < 3; k++) d[o + k] = Math.max(0, Math.min(255, 127.5 + 127.5 * f[k].fbm(i / N, j / N)));
-      d[o + 3] = rnd() * 255;
-    }
-  }
-  t.image.data = d;
   t.needsUpdate = true;
+  return (noise = t);
 }
 
 // The ground seen from 5 m on, 12.5 x 12.5 m of it ready made: two photographs
@@ -165,11 +156,11 @@ const sharp = () => Math.max(4, photoLevel().aniso);
 
 // (once: kept for the next rides)
 let clumpsDone = false;
-async function bakeClumps(images) {
+async function bakeClumps({ SPROUT, GRASS }) {
   const c = document.createElement('canvas');
   c.width = c.height = CN;
   const g = c.getContext('2d', { willReadFrequently: true }), px = [], rest = () => new Promise((f) => setTimeout(f));
-  for (const im of images) {
+  for (const im of [...SPROUT, ...GRASS]) {
     g.drawImage(im, 0, 0, CN, CN);
     px.push(g.getImageData(0, 0, CN, CN).data);
     await rest();
@@ -213,7 +204,7 @@ function pictures() {
   const set = { col, nrm, ready: null };
   sets.set(id, set);
   set.ready = (async () => {
-    const C = new Uint8Array(S * S * 4 * n), N = lite ? null : new Uint8Array(S * S * 2 * n);
+    const C = new Uint8Array(S * S * 4 * n), N = lite ? null : new Uint8Array(S * S * 2 * n), il = new THREE.ImageLoader();
     const c = document.createElement('canvas');
     c.width = c.height = S;
     const g = c.getContext('2d', { willReadFrequently: true });
@@ -223,23 +214,19 @@ function pictures() {
     };
     const two = {};
     await Promise.all(NAMES.map(async (k, l) => {
-      const f = 'assets/materials/ground/' + LAYERS[k].file, both = [f + '_c.jpg', f + '_n.jpg'];
-      if (lite && !clumpsDone && (k === 'SPROUT' || k === 'GRASS')) two[k] = both;
+      const f = 'assets/materials/ground/' + LAYERS[k].file, [a, b] = await Promise.all([il.loadAsync(f + '_c.jpg'), il.loadAsync(f + '_n.jpg')]);
+      if (lite && !clumpsDone && (k === 'SPROUT' || k === 'GRASS')) two[k] = [a, b];
       const o4 = l * S * S * 4, o2 = l * S * S * 2;
-      await photos(both, ([a, b]) => spread((function* () {
-        C.set(px(a), o4);
-        yield;
-        const q = px(b);
-        for (let i = 0; i < S * S; i++) {
-          if (i % 131072 === 0) yield;
-          C[o4 + i * 4 + 3] = q[i * 4 + 2]; // (height)
-          if (lite) continue;
-          N[o2 + i * 2] = q[i * 4];
-          N[o2 + i * 2 + 1] = q[i * 4 + 1];
-        }
-      })()));
+      C.set(px(a), o4);
+      const q = px(b);
+      for (let i = 0; i < S * S; i++) {
+        C[o4 + i * 4 + 3] = q[i * 4 + 2]; // (height)
+        if (lite) continue;
+        N[o2 + i * 2] = q[i * 4];
+        N[o2 + i * 2 + 1] = q[i * 4 + 1];
+      }
     }));
-    if (two.SPROUT && two.GRASS) await photos([...two.SPROUT, ...two.GRASS], bakeClumps);
+    if (two.SPROUT && two.GRASS) await bakeClumps(two);
     for (const [t, data] of lite ? [[col, C]] : [[col, C], [nrm, N]]) {
       t.dispose(); // (another size: it is created again)
       t.image = { data, width: S, height: S, depth: n };

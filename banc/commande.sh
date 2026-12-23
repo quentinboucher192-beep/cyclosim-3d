@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-page'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-water'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('K=7' 'N=60' 'NS=20' 'STEP=6' 'TASK=10')
-CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-page' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium')
+ENVS=('QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-water' 'water-c1' '/tmp/claude-0/s/259764356174/scratchpad/night/water/s-cha.json' '960' '504')
