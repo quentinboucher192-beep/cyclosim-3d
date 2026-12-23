@@ -158,8 +158,8 @@ float frFill(vec2 m, vec2 px, float kind, inout vec3 col) {
   if (kind > 8.5) {
     // glass in its frame: the sky in it, more of it from the side
     float c = clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), f = 1.0 - c, f2 = f * f, e = smoothstep(0.03, 0.03 - px.y, m.y) + smoothstep(0.9, 0.9 + px.y, m.y);
-    col = mix(col * 0.5, vec3(0.42, 0.52, 0.55), clamp(0.35 + f2, 0.0, 1.0));
-    return clamp(0.3 + 0.7 * f2 * f + e, 0.0, 1.0);
+    col = mix(col * 0.42, vec3(0.42, 0.52, 0.55), clamp(0.3 + f2, 0.0, 1.0));
+    return clamp(0.42 + 0.58 * f2 * f + e, 0.0, 1.0);
   }
   if (kind > 3.5 && kind < 4.5) {
     // a sheet of painted metal in its frame, a gap at its foot
@@ -183,8 +183,15 @@ function cutMaterial(antialias, cut) {
         `#include <color_fragment>
 {
   vec2 px = max(fwidth(vM), vec2(1e-5));
-  float a = frFill(vM, px, floor(vKind.x + 0.5), diffuseColor.rgb);
-  if (a < (uFine.w > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFine.z, vec2(0.06711056, 0.00583715)))) : ${antialias ? '0.03' : '0.4'})) discard;${antialias ? '\n  diffuseColor.a = a;' : ''}
+  float kd = floor(vKind.x + 0.5), a = frFill(vM, px, kd, diffuseColor.rgb), least = ${antialias ? '0.03' : '0.4'};
+  if (uFine.w > 0.5) {
+    // (the pictures are put together: sharp edges where a bar or a leaf is wider
+    // than a pixel, a grain where it is not; glass: one point in two, in turn)
+    float wide = kd > 1.5 && kd < 4.5 || kd > 5.5 && kd < 7.5 || kd > 9.5 ? 0.035 : 0.016;
+    least = kd == 9.0 ? 0.25 + 0.5 * mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) + floor(uFine.z / 5.588238 + 0.5), 2.0)
+      : mix(0.5, fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFine.z, vec2(0.06711056, 0.00583715)))), smoothstep(0.6, 1.1, max(px.x, px.y) / wide));
+  }
+  if (a < least) discard;${antialias ? '\n  diffuseColor.a = a;' : ''}
 }`
       ).replace('#include <lights_fragment_end>', OWN_SHADE);
   };
