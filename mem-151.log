@@ -1,0 +1,5 @@
+
+
+DevTools listening on ws://127.0.0.1:9401/devtools/browser/90370fcc-da48-4eb9-8dad-25f7dbf5b939
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+[7520:1223/115220.696:INFO:CONSOLE:516] "THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.", source: http://cyclosim/app.js (516)
