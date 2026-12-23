@@ -716,6 +716,10 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .ter-url .input { width: 100%; margin-top: 4px; }
 .rp-relief { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; padding: 9px 11px; border-radius: 10px; background: #ffffff0a; border: 1px solid #ffffff14; }
 .rp-relief[hidden] { display: none; }
+.rp-cut { display: flex; margin-bottom: 10px; }
+.rp-cut button { flex: 1; padding: 7px 6px; }
+.rp-part { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.rp-part[hidden], .rp-part > select[hidden] { display: none; }
 .rp-relief .btn { align-self: flex-start; }
 .badge.classic { background: #a78bfa22; color: #c4b5fd; }
 .pf-tip .wk-w { display: flex; align-items: center; gap: 6px; }
