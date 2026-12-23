@@ -128,28 +128,24 @@ export function* landMap(x0, z0, at, road) {
       d[p + 3] = o.tone * 255;
     }
   }
-  return d && (yield* landTexture(d));
+  return d && landTexture(d);
 }
 
-// (kind, way of the rows, metres to the border, tone: a pixel each 2 m) (a job)
-const AROUND = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
-export function* landTexture(d) {
+// (kind, way of the rows, metres to the border, tone: a pixel each 2 m)
+export function landTexture(d) {
   // (a pixel outside its field still says which field it is: its border is not
   // cut in steps)
   const copy = d.slice();
-  for (let j = 0; j < R; j++) {
-    if (j % 21 === 0) yield;
-    for (let i = 0; i < R; i++) {
-      const p = (j * R + i) * 4;
-      if (copy[p]) continue;
-      for (let k = 0; k < 16; k += 2) {
-        const u = i + AROUND[k], v = j + AROUND[k + 1], q = (v * R + u) * 4;
-        if (u < 0 || v < 0 || u >= R || v >= R || !copy[q]) continue;
-        d[p] = copy[q];
-        d[p + 1] = copy[q + 1];
-        d[p + 3] = copy[q + 3];
-        break;
-      }
+  for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
+    const p = (j * R + i) * 4;
+    if (copy[p]) continue;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const u = i + a, v = j + b, q = (v * R + u) * 4;
+      if (u < 0 || v < 0 || u >= R || v >= R || !copy[q]) continue;
+      d[p] = copy[q];
+      d[p + 1] = copy[q + 1];
+      d[p + 3] = copy[q + 3];
+      break;
     }
   }
   const t = new THREE.DataTexture(d, R, R);
@@ -205,9 +201,9 @@ export const LAND_GLSL = `
       // (the photo knows how ripe, how dry it is)
       ldPlant *= clamp(mix(vec3(1.0), gdMacro / max(gdL, 0.01) * (dot(ldPlant, GD_LUMA) / ldPlant), crop == ${cropOf('wheat')} ? 0.12 : 0.28), 0.6, 1.6) * pow(clamp(gdL / 0.16, 0.5, 2.0), 0.4);
       #else
-      vec3 earthC = mix(vec3(0.135, 0.1, 0.066), vec3(0.17, 0.115, 0.07), tone + 0.5);
+      vec3 earthC = mix(vec3(0.112, 0.088, 0.062), vec3(0.175, 0.138, 0.097), tone + 0.5);
       if (crop != ${cropOf('hay')}) {
-        gdMacro = mix(gdMacro, crop == ${cropOf('stubble')} ? vec3(0.33, 0.25, 0.13) : earthC, ldIn);
+        gdMacro = mix(gdMacro, crop == ${cropOf('stubble')} ? vec3(0.4, 0.315, 0.18) : earthC, ldIn);
         gdL = max(dot(gdMacro, GD_LUMA), 0.004);
       }
       #endif
@@ -221,18 +217,18 @@ export const LAND_GLSL = `
         gdMacro = mix(gdMacro, vec3(0.4, 0.335, 0.235), 0.7 * ldIn);
         gdL = max(dot(gdMacro, GD_LUMA), 0.004);
       } else if (crop == ${cropOf('ploughed')}) {
-        // furrows
+        // furrows: clods turned over in lines, broken down here, sharp there
         wField = ldIn;
-        float k = exp(-4.0 * fb * fb / 0.2);
-        slope = sin(6.2831853 * b / 0.45 + 2.0 * (n0.r - 0.5)) * 0.95 * k;
-        ldTone = vec3((1.0 + 0.22 * pass1 * band) * (0.82 + 0.3 * ldRow(b + 0.35 * (n0.r - 0.5) * 0.14, 0.45, fb)));
+        float k = exp(-4.0 * fb * fb / 0.2) * (0.3 + 0.9 * smoothstep(0.3, 0.7, n0.b));
+        slope = sin(6.2831853 * b / 0.45 + 1.4 * (n0.r - 0.5)) * 0.5 * k;
+        ldTone = vec3((1.0 + 0.24 * pass1 * band) * (0.96 + 0.13 * k * ldRow(b + 0.07 * (n0.r - 0.5), 0.45, fb)));
       } else if (crop == ${cropOf('stubble')}) {
         wStraw = ldIn;
         float r15 = ldRow(b, 0.16, fb);
         // (the wheels of the harvester, the straw it left)
         float w = abs(abs(mod(b, 6.0) - 3.0) - 1.2), swath = smoothstep(0.75, 0.35, abs(mod(b, 6.0) - 3.0) + (n0.g - 0.5) * 0.7) * exp(-fb * fb / 3.0);
-        ldTone = vec3((1.0 + 0.16 * pass1 * band) * (1.0 + 0.22 * r15) * (1.0 - 0.2 * (1.0 - smoothstep(0.2, 0.4 + fb, w)) * min(1.0, 0.5 / max(fb, 0.01)))) * mix(vec3(1.0), vec3(1.22, 1.2, 1.12), swath);
-        slope = -0.35 * sin(6.2831853 * b / 0.16) * exp(-4.0 * fb * fb / 0.0256);
+        ldTone = vec3((1.0 + 0.16 * pass1 * band) * (1.0 + 0.12 * r15) * (1.0 - 0.2 * (1.0 - smoothstep(0.2, 0.4 + fb, w)) * min(1.0, 0.5 / max(fb, 0.01)))) * mix(vec3(1.0), vec3(1.22, 1.2, 1.12), swath);
+        slope = -0.16 * sin(6.2831853 * b / 0.16) * exp(-4.0 * fb * fb / 0.0256);
       } else if (crop == ${cropOf('hay')}) {
         // mown: light and dark bands, as the grass was laid down
         wGrass = mix(wGrass, 0.75, ldIn); wDry = mix(wDry, 0.4, ldIn);
@@ -246,8 +242,12 @@ export const LAND_GLSL = `
           // row beside it, away from the sun
           float alley = step(0.0, sin(3.14159265 * (b - 1.1) / 2.2)), s = b - 0.5 * 2.2 + dot(GD_SUN.xz, side) / GD_SUN.y * 1.1;
           float under = 0.5 + 0.5 * on;
-          wGrass = max(wGrass, ldIn * (1.0 - smoothstep(0.35, 0.75, under + (n0.r - 0.5) * 0.5)) * mix(0.35, 0.95, alley));
-          wField = ldIn * mix(0.75, 0.4, alley);
+          float turf = ldIn * (1.0 - smoothstep(0.35, 0.75, under + (n0.r - 0.5) * 0.5)) * mix(0.35, 0.95, alley);
+          wGrass = max(wGrass, turf);
+          wSoil = ldIn * mix(0.75, 0.4, alley);
+          // (green, not the colour of the soil)
+          gdMacro = mix(gdMacro, vec3(0.098, 0.118, 0.042) * (0.8 + 0.4 * n1.g), turf);
+          gdL = max(dot(gdMacro, GD_LUMA), 0.004);
           ldShade = 1.0 - 0.62 * ldIn * smoothstep(0.35, 0.8, 0.5 + 0.5 * ldRow(s, 2.2, fb));
           ldCover = ldIn * max(mix(0.45, 0.8, low) * smoothstep(90.0, 190.0, vViewDist), top * smoothstep(0.45, 0.72, under + (n0.r - 0.5) * 0.4));
         } else {
@@ -258,7 +258,8 @@ export const LAND_GLSL = `
             track = (1.0 - smoothstep(0.2, 0.26 + fb, w)) * min(1.0, 0.45 / max(fb, 0.01));
           }
           ldShade = 1.0 - 0.5 * ldIn;
-          ldCover = ldIn * (1.0 - track) * mix(crop == ${cropOf('wheat')} ? 0.85 : 0.08, 1.0, max(top, smoothstep(30.0, 130.0, vViewDist * (0.4 + low))));
+          // (between the first stalks one sees the soil, in their shade)
+          ldCover = ldIn * (1.0 - track) * mix(crop == ${cropOf('wheat')} ? 0.85 * smoothstep(1.6, 3.4, edge) : 0.08, 1.0, max(top, smoothstep(30.0, 130.0, vViewDist * (0.4 + low))));
         }
         ldPlant *= (1.0 + 0.1 * pass1 * band) * (1.0 + 0.16 * on);
         if (track < 0.4 && ldIn > 0.6) ldCode = 64.0 + float(crop) * 64.0 + code;
