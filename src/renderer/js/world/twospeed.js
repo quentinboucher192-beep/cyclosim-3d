@@ -206,8 +206,10 @@ export class TwoSpeeds {
         wide = w;
       }
     }
-    let look = ahead, widest = WIDEST;
-    if (!whole) this.fast = wide > WIDEST && this.far > FAST;
+    const Q = this.tune || [1, 0, 0.16, 0.16];
+    let look = ahead, widest = Q[3];
+    if (!whole) this.fast = wide > Q[2] && this.far > FAST;
+    if (!this.fast && wide > 0.004 && wide <= Q[2]) wide = Q[0] * wide + Q[1];
     if (this.fast) {
       // seen from where the eye will be at first (all that comes closer is in
       // it), turned as it will be in the middle of that time
@@ -224,7 +226,7 @@ export class TwoSpeeds {
         look = 0.7;
         wide = this._wide(0, 0, look) + 0.03;
       }
-    } else if (wide > WIDEST) {
+    } else if (wide > Q[3] * 1.6) {
       // (too much would be missing at the edges: at once, for where the eye is)
       this.goes = GOES[1];
       ahead = look = wide = 0;
@@ -237,6 +239,7 @@ export class TwoSpeeds {
     // (a little wider than the screen: what comes in at its edges)
     land.projectionMatrix.copy(camera.projectionMatrix);
     const [w, h] = pipe.out, H = pipe.temporal.both[0], P = land.projectionMatrix.elements, most = 1 / (1 + Math.min(wide, widest));
+    if (!jump) { this.sumWide = (this.sumWide || 0) + Math.min(wide, widest); this.nWide = (this.nWide || 0) + 1; if (this.fast) this.nFast = (this.nFast || 0) + 1; }
     this.fit = [Math.min(w / H.width, most), Math.min(h / H.height, most)];
     P[0] *= this.fit[0];
     P[5] *= this.fit[1];
