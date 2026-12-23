@@ -1,4 +1,3 @@
-import { measure } from './measure.js';
 // 3D world: renderer, scene, cameras and the rider following a RidePath.
 import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
@@ -603,7 +602,7 @@ export class World {
 
   get stats() {
     const i = this.renderer.info;
-    return measure(this, { tiles: this.terrain.loadedCount, calls: i.render.calls, tris: i.render.triangles });
+    return { tiles: this.terrain.loadedCount, calls: i.render.calls, tris: i.render.triangles };
   }
 
   // The last picture as a plain image, in the place of the 3D: it stays behind
