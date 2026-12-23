@@ -1,0 +1,6 @@
+
+
+DevTools listening on ws://127.0.0.1:9401/devtools/browser/0564b470-9493-4870-b7d8-0f3f6c4b4215
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+[6440:1223/115341.591:ERROR:mojo\public\cpp\bindings\lib\interface_endpoint_client.cc:652] Message 2 rejected by interface blink.mojom.Widget
+[6440:1223/115352.418:INFO:CONSOLE:516] "THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.", source: http://cyclosim/app.js (516)
