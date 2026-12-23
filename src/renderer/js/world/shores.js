@@ -25,7 +25,6 @@ const smooth = (a, b, v) => {
 export class Shores {
   constructor(waters) {
     this.list = waters.filter((w) => w.kind === 'l' || riverWidth(w) >= NARROW);
-    this.lakes = this.list.some((w) => w.kind === 'l');
     this.all = waters;
     this.cells = new Map();
     this.sides = []; // ax, az, bx, bz, the water it belongs to
@@ -168,10 +167,8 @@ export function shoresOf(geo) {
 export function depthAt(d, w, x, z) {
   if (d <= 0) return 0.12 * Math.max(d, -8);
   if (w.kind === 'l') {
-    // (a shelf of stones, then of pale silt, narrow here, wide there; at its
-    // end the bed plunges)
-    const s = 1 + 0.55 * nz.noise(x / 41 + 5, z / 41), wide = 24 + 19 * clamp(1.4 * nz.noise(x / 130 - 9, z / 130 + 2), -1, 1);
-    return Math.min(8, s * (0.1 * d + 0.0012 * d * d) + 0.32 * Math.max(0, d - wide));
+    const s = d > 20 ? 1 : 0.95 + 0.75 * nz.noise(x / 41 + 5, z / 41);
+    return Math.min(3.6, s * (0.09 * d + 0.024 * d * d));
   }
   // (a river: knee deep over the shoals, deeper in the pools between them; a
   // wide one, in the plain, is deep)
@@ -295,12 +292,6 @@ function banks(field, x0, z0, x1, z1) {
       out[1] *= k;
       out[2] *= k;
     }
-    // (no beach high above the water, on the ground of a road or a house)
-    if (out[0] > y + 0.6) {
-      const k = 1 - smooth(0.6, 1.4, out[0] - y);
-      if (out[1] > 0.3) out[2] *= k;
-      out[1] *= k;
-    }
     // (nothing comes through the deck of a bridge)
     for (const q of near) {
       const h = q.main ? null : deckAt(q, x, z);
@@ -378,7 +369,6 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
       if (!S.raster(x0 + qx - d, z0 + qz - d, M, M, d, 14, D, who1).next().value) continue;
       tools ??= banks(field, x0, z0, x0 + N * sp, z0 + N * sp);
       const H = new Float32Array(M * M), B = new Float32Array(M * M), C = new Float32Array(M * M);
-      let level = Infinity; // of the water
       for (let v = 0, k = 0; v < M; v++) {
         for (let u = 0; u < M; u++, k++) {
           const lx = qx + (u - 1) * d, lz = qz + (v - 1) * d, p = clamp(Math.floor(lx / sp), -1, N), q = clamp(Math.floor(lz / sp), -1, N), i = (q + 1) * W + p + 1;
@@ -388,19 +378,12 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
             H[k] = out[0];
             B[k] = out[1];
             C[k] = out[2];
-            level = out[3];
           }
         }
       }
       // its corners and, beside a square cut in bigger pieces, its edges: no crack
       const c = [M + 1, M + F + 1, (F + 1) * M + 1, (F + 1) * M + F + 1], h = [hs[o], hs[o + 1], hs[o + W], hs[o + W + 1]];
       c.forEach((k, q) => (H[k] = h[q]));
-      // (too steep for grass or earth: rock comes through)
-      for (let v = 1, k = M + 1; v < M - 1; v++, k += 2) for (let u = 1; u < M - 1; u++, k++) {
-        const s = Math.hypot(H[k + 1] - H[k - 1], H[k + M] - H[k - M]) / (2 * d);
-        // (less at its top edge: the ground beside it keeps its grass)
-        if (s > 0.8 && H[k] > level - 0.4) C[k] = Math.max(C[k], smooth(0.8, 1.25, s) * (0.35 + 0.65 * smooth(0.15, 0.6, (Math.max(H[k + 1], H[k - 1], H[k + M], H[k - M]) - H[k]) / (s * d))));
-      }
       const side = (na, nb, from, step) => {
         const other = (na >= 0 && nb >= 0 && na < N && nb < N && stream && stream[nb * N + na]) || sunk(na, nb) ? F : cut(na, nb), s = other ? F / other : F;
         if (s <= 1) return;
