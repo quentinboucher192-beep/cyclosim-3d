@@ -1,5 +1,5 @@
 ID='11'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t10'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r160b'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t10' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/empty.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/farm-sim.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-base2.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-t10.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-t9.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-t151c.mjs' '--' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '4' 'high' '28' '100' '1200' '3')
+ENVS=('N=45' 'NS=60' 'PREP=50' 'SPAN=6' 'STEP=5' 'TASK=20')
+CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r160b' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')

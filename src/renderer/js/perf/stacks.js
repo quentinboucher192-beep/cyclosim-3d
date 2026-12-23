@@ -11,6 +11,10 @@
 // the slowdowns, which are explained a moment after they happened. When the page
 // has no quiet moment the recording fills up and stops by itself: what follows is
 // not known (sans_releve), and no picture was held up.
+//
+// Outside the 3D the same looks are taken only while something happens (a click,
+// a key, a scrolling, a tab that opens, a freeze) and a few seconds more: see
+// poke(). When nothing happens nothing runs. screens.js keeps what comes out.
 import { perf } from './perf.js';
 
 const STEP = 10; // between two looks (ms; Windows makes it 16)
@@ -22,10 +26,14 @@ const KEEP = 30000; // the looks stay that long, for the slowdowns (ms)
 const FREEZE = 200; // of the loading, explained like a slowdown (ms)
 const PART = 0.1; // a chain of calls goes on while a branch has that part of the time
 const LONGEST = 9; // names in a chain
+const CALM = 10; // between two looks outside the 3D (ms; Windows makes it 16)
+const LONG = 60000; // a tab that opens is looked at that long, at most (ms)
 // (what measures the other functions is not shown between them)
 const TOOL = /^(perf|gpu)\.js:/;
 
 let names = null; // { line: { column: 'World.render' } } (scripts/function-names.mjs)
+let coming = null;
+const learn = () => (coming = coming || import('./functions.js').then((m) => (names = m.default), () => {}));
 
 export class Stacks {
   constructor() {
@@ -38,17 +46,75 @@ export class Stacks {
     this.labels = [];
     this.sum = new Sum(0);
     this.took = 2; // to read a recording (ms)
+    // outside the 3D
+    this.calm = false; // (the recording that is running is one of these)
+    this.until = 0; // looked at until then
+    this.since = 0; // without a stop since then
+    this.turn = 0;
+    this.reading = 0; // recordings that are being read
+    this.refused = 0;
+    this.tell = null; // told of every recording that was read (screens.js)
+    this.busy = null; // is a tab still opening?
+    this.paid = { n: 0, ms: 0, pire: 0, vu_s: 0 }; // what it costs, and the time looked at
+  }
+
+  // Something happens in a tab: the page is looked at for `ms` more.
+  poke(ms = 4000) {
+    if (this.timer || !this.tell || this.refused > 2) return;
+    const now = performance.now();
+    if (now + ms > this.until) this.until = now + ms;
+    if (this.p) return;
+    this.since = now;
+    this._start(true);
+    if (!this.p) {
+      this.refused++; // (not allowed)
+      this.until = 0;
+      return;
+    }
+    this._cost(performance.now() - now, 0);
+    this._wait();
+  }
+
+  // Nobody looks at the window any more: it stops at once.
+  rest() {
+    if (this.timer || !this.p) return;
+    clearTimeout(this.turn);
+    this.until = 0;
+    this.read();
+  }
+
+  _wait() {
+    clearTimeout(this.turn);
+    this.turn = setTimeout(() => this._over(), Math.max(100, Math.min(this.until, this.from + TURN) - performance.now()));
+  }
+
+  // The time has come to read, unless something happened since.
+  _over() {
+    if (this.timer || !this.p) return;
+    const now = performance.now();
+    if (this.busy && now - this.since < LONG && this.busy()) this.until = Math.max(this.until, now + 1000);
+    if (now < Math.min(this.until, this.from + TURN)) return void this._wait();
+    // (at a quiet moment)
+    requestIdleCallback(() => !this.timer && this.p && this.read(), { timeout: 3000 });
+  }
+
+  _cost(ms, seen) {
+    const p = this.paid;
+    p.ms += ms;
+    p.pire = Math.max(p.pire, ms);
+    p.vu_s += seen / 1000;
   }
 
   // A 3D screen opens: its loading is looked at too.
   open() {
+    clearTimeout(this.turn);
+    this.until = 0; // (the looks of the tabs are over)
     if (!perf.on) this.read(true); // (after a video, the same replay goes on)
     if (this.timer) return;
     this._start();
     if (!this.p) return; // (not allowed: nothing here will do anything)
-    this.kept = [];
     this.timer = setInterval(() => this._tick(), 1000);
-    if (!names) import('./functions.js').then((m) => (names = m.default), () => {});
+    learn();
     if ((PerformanceObserver.supportedEntryTypes || []).includes('longtask')) {
       this.tasks = new PerformanceObserver((l) => this._freezes(l.getEntries()));
       this.tasks.observe({ type: 'longtask' });
@@ -65,9 +131,12 @@ export class Stacks {
   }
 
   // The functions between two moments: { pile, hors_script } will be written in
-  // `into`, when the recording is read.
-  want(start, end, into) {
-    if (this.p) this.asked.push({ start, end, into });
+  // `into`, when the recording is read. done: then told, whatever is known.
+  want(start, end, into, done = null) {
+    const q = { start, end, into, done };
+    if (this.p || (done && this.reading)) this.asked.push(q);
+    else if (done && this.kept.length && this.kept[this.kept.length - 1].to > start) this._explain(q);
+    else if (done) done(into);
   }
 
   // The time of each function since the last cut, as the report has it, or null.
@@ -85,34 +154,52 @@ export class Stacks {
 
   // Reads what was recorded until now, and answers what was asked.
   async read(cut = false) {
-    const t0 = performance.now(), { p, from, sum } = this;
+    const t0 = performance.now(), { p, from, sum, calm } = this;
     if (this.tasks) this._freezes(this.tasks.takeRecords());
     const to = performance.now(), counts = !(perf.on && perf.sink.still); // (a pause says nothing)
     if (cut) this.sum = new Sum(to);
     // (the next one first: the thread that looks goes on, its end is not waited for)
     this.p = null;
     if (this.timer) this._start();
+    else if (to < this.until) {
+      this._start(true);
+      this._wait();
+    }
     if (!p) return;
+    this.reading++;
     try {
       const done = p.stop(), t1 = performance.now();
-      const trace = await Promise.race([done, new Promise((res) => setTimeout(res, 2000))]), t2 = performance.now();
+      const trace = await Promise.race([done, new Promise((res) => setTimeout(res, 2000))]);
       if (!trace) return;
-      this._add(trace, from, to, p.sampleInterval, counts ? sum : null);
+      if (!names) await learn(); // (218 KB: not while a tab opens)
+      const t2 = performance.now();
+      this._add(trace, from, to, p.sampleInterval, counts && !calm ? sum : null);
       const ms = t1 - t0 + performance.now() - t2;
+      if (calm) {
+        this.paid.n++;
+        this._cost(ms, to - from);
+        return;
+      }
       this.took += (Math.min(ms, this.took * 2) - this.took) / 3; // (one slow reading on a busy computer is not the rule)
       sum.reads++;
       sum.cost += ms;
       sum.worst = Math.max(sum.worst, ms);
     } catch (e) {
       console.warn('stacks', e);
+      this.refused = 9; // (nor outside the 3D)
       this.close(); // (the ride goes on without it)
+    } finally {
+      this.reading--;
+      // (nothing runs any more: what was asked is answered with what is known)
+      if (!this.p && !this.reading) for (const q of this.asked.splice(0)) if (q.done) this._explain(q);
     }
   }
 
-  _start() {
+  _start(calm = false) {
     this.from = performance.now();
+    this.calm = calm;
     try {
-      this.p = new Profiler({ sampleInterval: STEP, maxBufferSize: FULL });
+      this.p = new Profiler({ sampleInterval: calm ? CALM : STEP, maxBufferSize: FULL });
     } catch {
       this.p = null;
     }
@@ -145,10 +232,12 @@ export class Stacks {
   // One recording: what the browser gives, between two moments.
   _add(trace, from, to, step, sum) {
     const F = trace.frames.map((f) => this._id(f)), lists = new Map();
+    // (the first look is taken by _start() itself: it says nothing of the application)
+    const [first] = trace.samples, top = first && trace.stacks[first.stackId], samples = top && trace.frames[top.frameId].name === '_start' ? trace.samples.slice(1) : trace.samples;
     const r = {
       from, to, step,
-      at: trace.samples.map((s) => s.timestamp),
-      stack: trace.samples.map((s) => (s.stackId === undefined ? -1 : s.stackId)),
+      at: samples.map((s) => s.timestamp),
+      stack: samples.map((s) => (s.stackId === undefined ? -1 : s.stackId)),
       // the functions of a stack, the innermost first
       list: (k) => {
         let l = lists.get(k);
@@ -157,6 +246,18 @@ export class Stacks {
         for (let s = k < 0 ? undefined : trace.stacks[k]; s; s = trace.stacks[s.parentId]) if (F[s.frameId] >= 0) l.push(F[s.frameId]);
         return l;
       },
+      // the functions between two moments, added to { ms, vide, propre, total }
+      // (vide: without any; the two others: { name: ms }, alone and in all)
+      add: (a, b, into) => {
+        const more = (box, f, ms) => (box[this.labels[f]] = (box[this.labels[f]] || 0) + ms);
+        for (const [k, ms] of looks(r, a, b)) {
+          const l = r.list(k);
+          into.ms += ms;
+          if (l.length) more(into.propre, l[0], ms);
+          else into.vide += ms;
+          for (const f of new Set(l)) more(into.total, f, ms);
+        }
+      },
     };
     if (sum) sum.add(r);
     this.kept.push(r);
@@ -164,6 +265,7 @@ export class Stacks {
     const ready = this.asked.filter((q) => q.end <= to);
     this.asked = this.asked.filter((q) => q.end > to);
     for (const q of ready) this._explain(q);
+    if (this.tell) this.tell(r);
   }
 
   _id(f) {
@@ -176,7 +278,7 @@ export class Stacks {
     return k;
   }
 
-  _explain({ start, end, into }) {
+  _explain({ start, end, into, done }) {
     const parts = [];
     let none = 0, lost = end - start;
     for (const r of this.kept) {
@@ -192,6 +294,7 @@ export class Stacks {
     into.pile = chains(parts);
     into.hors_script = Math.round(none);
     if (lost > (end - start) / 10) into.sans_releve = Math.round(lost);
+    if (done) done(into);
   }
 }
 
@@ -274,6 +377,24 @@ export function chains(parts, most = 5) {
   };
   down(top, []);
   return [...out].sort((a, b) => b[1] - a[1]).slice(0, most).map(([chain, ms]) => [chain, Math.round(ms)]);
+}
+
+// The function where the time of these chains went: the last one, going down from
+// call to call, that still has more than half of it. { nom, ms }, or null.
+export function culprit(pile) {
+  const list = pile || [], all = list.reduce((s, x) => s + x[1], 0), by = new Map();
+  for (const [chain, ms] of list) {
+    const names = chain.split(' › ');
+    for (const f of new Set(names)) {
+      const o = by.get(f) || { nom: f, ms: 0, at: 0 };
+      o.ms += ms;
+      o.at = Math.max(o.at, names.lastIndexOf(f));
+      if (f !== '…') by.set(f, o);
+    }
+  }
+  let best = null;
+  for (const o of by.values()) if (o.ms > all / 2 && (!best || o.at > best.at)) best = o;
+  return best && { nom: best.nom, ms: Math.round(best.ms) };
 }
 
 // The first names say where it comes from, the last ones where the time goes. Of
