@@ -76,28 +76,36 @@ const turn = () => new Promise((r) => {
   c.port2.postMessage(0);
 });
 // One picture, decoded beside the page (or by it, where that is not possible).
-async function picture(f) {
-  const src = `assets/materials/walls/${f}.webp`;
+const fileOf = (f) => `assets/materials/walls/${f}.webp`;
+async function picture(f, blob) {
   try {
-    return await createImageBitmap(await (await fetch(src)).blob(), { colorSpaceConversion: 'none' });
+    return await createImageBitmap(await blob, { colorSpaceConversion: 'none' });
   } catch {
-    return new THREE.ImageLoader().loadAsync(src).catch((e) => (console.warn('wall picture', f, e && e.message), null));
+    return new THREE.ImageLoader().loadAsync(fileOf(f)).catch((e) => (console.warn('wall picture', f, e && e.message), null));
   }
 }
-const BAND = 128; // (rows read at once: a millisecond or two)
+const BAND = 128, AHEAD = 3; // (rows read at once: a millisecond or two; pictures decoded before their turn: 9 to 16 MB each)
 async function fill(t, files, size) {
-  const n = files.length, out = new Uint8Array(size * size * 4 * n).fill(128), c = document.createElement('canvas');
+  const n = files.length, out = new Uint8Array(size * size * 4 * n).fill(128), c = document.createElement('canvas'), next = [];
   c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
-  let next = picture(files[0]);
+  const blobs = files.map((f) => fetch(fileOf(f)).then((r) => r.blob()).catch(() => null));
+  let until = 0;
   for (let k = 0; k < n; k++) {
-    const im = await next;
-    next = k + 1 < n ? picture(files[k + 1]) : null; // (only one ahead: decoded, it takes 9 to 16 MB)
+    for (let j = k; j < Math.min(n, k + AHEAD); j++) next[j] ||= picture(files[j], blobs[j]);
+    const im = await next[k];
+    next[k] = blobs[k] = null;
     if (!im) continue;
     const h = im.width >> 1, at = size * size * 4 * k;
     for (let ch = 0; ch < 4; ch++) for (let top = 0; top < size; top += BAND) {
-      await turn();
+      const a = performance.now();
+      if (a > until) {
+        // (while a landscape is being built the page holds its turns for long: then longer pieces too)
+        await turn();
+        const b = performance.now();
+        until = b + Math.min(24, Math.max(2, 0.3 * (b - a)));
+      }
       g.save();
       g.beginPath();
       g.rect(0, top, size, BAND);
@@ -335,28 +343,18 @@ float fcSkyAt(vec4 H) {
   float sky = (0.3 + 0.7 * top / sqrt(top * top + z * z + 1e-5)) * (0.65 + 0.35 * l / sqrt(l * l + z * z * 0.5 + 1e-5)) * (0.8 + 0.2 * b / sqrt(b * b + z * z * 0.5 + 1e-5));
   return part == FC_PART_PANE ? sky : H.w >= 16.0 ? 1.0 - 0.45 * z / D : (1.0 - 0.45 * z / D) * (0.45 + 0.55 * top / sqrt(top * top + z * z + 1e-5));
 }
+// the face of one of the cut stones of the picture, without its joints
+vec2 wlStone(float id, vec2 q) {
+  float i = floor(id * 7.99), r = floor(i * 0.5);
+  vec2 c = r < 0.5 ? vec2(117.0, 4.0) : r < 1.5 ? vec2(27.0, 3.0) : r < 2.5 ? vec2(161.0, 2.0) : vec2(3.0, 0.0);
+  return vec2((c.x + 177.5 * mod(i, 2.0)) * 0.0031667, c.y * 0.38) + 0.025 + q;
+}
 // a piece of joinery; f: from its lower left corner, 0 to 1, s: d f / d metres
 vec4 wlPiece(int i, vec2 f, vec2 s) {
   vec4 r = uWlR[i];
   return textureGrad(uWlP, vec3(r.xy + clamp(f, 0.0, 1.0) * r.zw, uWlQ[i].w), fcGX * s * r.zw, fcGY * s * r.zw);
 }
 #define WL_A(v, at) ((v >> at) & 31)
-// The shade the balconies throw on their wall, for the qualities without a
-// shadow map. p: where; k: how much the light goes along and up for a metre out
-// of the wall; deck: which balconies (the sizes: dressFront in buildings.js)
-float wlDeck(vec2 p, vec2 k, int deck, float bw, float fh, float len, float eaves) {
-  float D = deck == 1 || deck == 4 ? 1.1 : deck == 2 ? 1.25 : deck == 3 ? 0.55 : 1.15, wide = deck == 3 ? 0.95 : deck == 4 ? 1.35 : 99.0, lit = 1.0;
-  for (int i = 0; i < 2; i++) {
-    // the slab over the point, then the railing of the one it stands on
-    float y = (floor(p.y / fh) + float(1 - i)) * fh;
-    if (y < 1.0 || y + 2.2 > eaves) continue;
-    // (how far out the light of the sun passes under the slab)
-    float s = i == 0 ? max(y - 0.18 - p.y, 0.0) / max(k.y, 0.05) : D, x = p.x + k.x * min(s, D);
-    float on = smoothstep(0.08, 0.12, x) * smoothstep(0.08, 0.12, len - x) * smoothstep(wide + 0.02, wide - 0.02, abs(mod(x + 0.5 * bw, 2.0 * bw) - bw));
-    lit *= 1.0 - on * (i == 0 ? smoothstep(D + 0.02, D - 0.02, s) : (deck < 3 ? 0.8 : 0.3) * smoothstep(0.02, -0.02, p.y + k.y * D - y - 0.95));
-  }
-  return lit;
-}
 `;
 
 const L = (n) => layerOf(n), T = (n) => thing(n), P = (n) => paint(n);
@@ -375,7 +373,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   int c0 = int(vWal.x + 0.5), c1 = int(vWal.y + 0.5), c2 = int(vWal.z + 0.5), c3 = int(vWal.w + 0.5);
   int lA = WL_A(c0, 0), lB = WL_A(c0, 5), shut = (c0 >> 10) & 7, shCol = WL_A(c0, 13), frCol = WL_A(c0, 18), surr = (c1 >> 20) & 7;
   bool quoin = ((c2 >> 20) & 1) == 1, flaky = ((c2 >> 21) & 1) == 1, meter = ((c2 >> 22) & 1) == 1;
-  float fh = vBld.x, rnd = vBld.y, eaveRel = vBld.z, split = vWaB.x, bw = max(vWaB.y, 0.1), len = max(vWaB.z, 0.1), age = mod(vWaB.w, 2.0);
+  float fh = vBld.x, rnd = vBld.y, eaveRel = vBld.z, split = vWaB.x, bw = max(vWaB.y, 0.1), len = max(vWaB.z, 0.1), age = vWaB.w;
   float wkey = fract(vBld.w), balc = step(3.5, vBld.w), gableSide = step(1.5, vBld.w - 4.0 * balc);
   float mu0 = vFUv.x, mv0 = vFUv.y;
   bool holy = fh > 9.0;
@@ -403,14 +401,16 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   vec2 cell = vec2(clamp(floor(mu0 / bw), 0.0, max(nb - 1.0, 0.0)), floor(mv0 / fh));
   fcWid = cell.x * 7.13 + cell.y * 3.71 + wkey * 51.3 + rnd * 97.1;
   int key = int(wkey * 4096.0 + 0.5), bn = int(rnd * 65536.0 + 0.5);
-  float wh = fcWh(ivec2(cell), key, bn), h2 = fract(wh * 61.7), h3 = fract(wh * 23.3 + 0.5);
+  // (wc: the same number from the ground to the roof: what is left out, and the
+  // small windows, stand mostly one above the other)
+  float wh = fcWh(ivec2(cell), key, bn), wc = fcWh(ivec2(int(cell.x), 77), key, bn), h2 = fract(wh * 61.7), h3 = fract(wh * 23.3 + 0.5);
   int k = ${NONE};
   bool onBalc = balc > 0.5 && cell.y > 0.5 && (int(cell.x) & 1) == 0, door = false, garage = false;
   float blank = float((c3 >> 15) & 15) / 16.0, cx = (cell.x + 0.5) * bw, y0 = cell.y * fh;
   if (nb > 0.5) {
     door = cell.y == 0.0 && int(cell.x) == WL_A(c2, 0);
     garage = cell.y == 0.0 && int(cell.x) == WL_A(c2, 10);
-    k = door ? WL_A(c2, 5) : garage ? WL_A(c2, 15) : onBalc ? WL_A(c1, 10) : wh < blank ? ${NONE} : wh > 0.9 ? WL_A(c1, 15) : cell.y < 0.5 ? WL_A(c1, 0) : WL_A(c1, 5);
+    k = door ? WL_A(c2, 5) : garage ? WL_A(c2, 15) : onBalc ? WL_A(c1, 10) : wc < blank * 0.85 || wh < blank * 0.15 ? ${NONE} : wc > 0.93 || wh > 0.97 ? WL_A(c1, 15) : cell.y < 0.5 ? WL_A(c1, 0) : WL_A(c1, 5);
     if (k == ${T('patio')} && (bw < 2.85 || cell.y > 0.5)) k = ${T('pvc')};
   }
   bool attic = vGnd.w > 0.0 && abs(mu0 - vGnd.z) < 0.7 && mv0 > vGnd.w - 0.2;
@@ -478,10 +478,18 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   bool up0 = split < 0.0 && -split < 1.6;
   vec2 off = vec2(rnd * 17.0, 0.0);
   // ---- what is there: one thing in most pixels, two at an edge
-  for (int pass = 0; pass < (FC_RAYS > 1 ? 2 : 1); pass++) {
+#if FC_RAYS > 1
+  for (int pass = 0; pass < 2; pass++) {
     vec4 H = pass == 0 ? HA : HB;
     float share2 = (pass == 0 ? wA : wB) / (wA + wB);
     if (share2 <= 0.0) break;
+#else
+  {
+    // (no loop where there is nothing to repeat: shorter to compile)
+    const int pass = 0;
+    const float share2 = 1.0;
+    vec4 H = HA;
+#endif
     float part = mod(H.w, 8.0), mu = H.x, mv = H.y;
     vec3 col = vec3(0.3);
     float glass = 0.0, dirt = 1.0;
@@ -570,8 +578,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       // leaded glass
       fcMU = mu;
       fcMV = mv;
-      glass = 1.0;
-      col = vec3(0.012);
+      glass = 0.45; // (nearly black from outside, behind its lead and its dust)
+      col = vec3(0.016);
       fcN = vec3(0.0, 0.0, 1.0);
     } else {
       // ---- masonry: which one, where in its picture, in what colour
@@ -587,8 +595,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       if (part == FC_PART_OUT && mv <= tO.y + 0.002) {
         // a sill
         bool wood = lA == ${L('planchesh')} || lA == ${L('planchesv')} || up && split < 0.0;
-        l = wood ? ${L('planchesh')} : surr == 1 || surr == 6 ? ${L('taille')} : ${L('lisse')};
-        tint = wood ? uWlC[${P('walnut')}] : surr == 1 || surr == 6 ? vec3(0.95) : uWlC[${P('pale')}];
+        l = wood ? ${L('planchesh')} : ${L('lisse')};
+        tint = wood ? uWlC[${P('walnut')}] : surr == 1 || surr == 6 ? vec3(0.45, 0.41, 0.34) : uWlC[${P('pale')}];
         p = vec2(mu, H.z + mv) + fcWid;
         own = false;
       } else if (tAny && surr > 0 && !garage && !(up && surr != 5)) {
@@ -602,13 +610,13 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           joint = lint ? min(min(dy, 0.24 - dy), 0.2 - dx) : min(min(th, 0.29 - th), side ? 1e3 : wd - dx);
           float id = fcHash(vec2(lint ? 40.0 : row + (mu < cx ? 0.0 : 20.0), fcWid));
           l = ${L('taille')};
-          p = vec2(mu, mv) * 0.8 + id * 37.0;
-          tint = vec3(0.8 + 0.3 * id);
+          p = wlStone(id, lint ? vec2((dx + q0.x) * 0.5 / (q0.x + 0.4), dy) : vec2(mu < cx && !side ? wd - dx : dx, th));
+          tint = vec3(0.9 + 0.16 * fract(id * 13.0));
           own = false;
         } else if ((surr == 2 || surr >= 5) && !side && mv > tO.y - 0.01 && dx < (surr == 2 ? 0.12 : surr == 5 ? 0.07 : 0.15) && dy < (surr == 2 ? 0.12 : surr == 5 ? 0.07 : 0.15)) {
           l = surr == 6 ? ${L('taille')} : ${L('lisse')};
           tint = surr == 6 ? vec3(1.0) : surr == 5 ? uWlC[${P('pale')}] : mix(vColor.rgb, vec3(0.66, 0.63, 0.57), 0.6);
-          if (surr == 6) { p = p * 0.7 + fcHash(vec2(floor(y / 0.62), fcWid)) * 9.0; float th = fract(y / 0.62) * 0.62; joint = dy < 0.0 ? min(th, 0.62 - th) : min(dy, 0.4); mortar = 0.3; }
+          if (surr == 6) { float th = fract(y / 0.62) * 0.62; p = wlStone(fcHash(vec2(floor(y / 0.62), fcWid)), vec2(dx + 0.1, th * 0.53)); joint = dy < 0.0 ? min(th, 0.62 - th) : min(dy, 0.4); }
           own = false;
         } else if (surr == 3 && mv > tO.y - 0.01 && (dy < 0.0 ? dx < 0.13 + 0.1 * step(0.5, fract(y / 0.45)) : dy < 0.23 && dx < 0.16)) {
           // brick, those of the lintel on end
@@ -632,8 +640,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           float th = fract((mv + 40.0) / 0.31) * 0.31, id = fcHash(vec2(row + (mu < e + 0.01 ? 0.0 : 50.0), rnd * 71.0));
           joint = min(min(th, 0.31 - th), wd - e);
           l = ${L('taille')};
-          p = vec2(mu, mv) * 0.8 + id * 41.0;
-          tint = vec3(0.78 + 0.32 * id);
+          p = wlStone(id, vec2(e, th));
+          tint = vec3(0.9 + 0.16 * fract(id * 13.0));
           own = false;
         }
       }
@@ -646,7 +654,11 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         else rim = 0.14 * smoothstep(-0.012, 0.0, dz);
       }
       if (l == ${L('colombage')}) p = vec2(mu / bw * 3.2, mv / fh * 3.0);
-      else if (l == ${L('taille')} && own) p = H.xy;
+      else if (l == ${L('taille')} && own) {
+        // (each course is another one of the picture, begun at another place)
+        float r = floor(H.y / 0.38), id = fcHash(vec2(r, rnd * 71.0));
+        p = H.xy + vec2(id * 13.7, (floor(id * 5.0) - r) * 0.38);
+      }
       // (another place of the picture here and there: it is not seen again)
       if (uWlM[l].z > 0.5 && wr.x + (grain - 0.5) * 0.05 > 0.5) p += vec2(0.43, 0.71) / uWlM[l].xy;
       if (l == ${PLAIN}) { col = tint; fcN = vec3(0.0, 0.0, 1.0); }
@@ -676,6 +688,14 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         col *= mix(vec3(1.0), vec3(0.72, 0.66, 0.57), smoothstep(0.32, 0.0, g) * (0.35 + 0.65 * wr.w));
         float gm = smoothstep(1.0 - 0.42 * age * damp * smoothstep(0.55, 0.0, g), 1.04, wr.w + 0.3 * (0.5 - wlK)) * smoothstep(0.7, 0.4, g);
         col = mix(col, vec3(0.095, 0.1, 0.055), gm * 0.62);
+        if (g < 0.24) {
+          // where it meets the ground: a dark wet line, tufts of grass before it
+          col *= 1.0 - (0.3 + 0.25 * wr.z) * exp(-max(g, 0.0) / 0.05);
+          float bx = mu * 70.0 + g * 60.0 * (wr.x - 0.5), bh = fcHash(vec2(floor(bx), rnd * 91.0)), far = smoothstep(0.004, 0.012, fcFW);
+          float tuft = smoothstep(1.02 - 0.8 * age, 1.3 - 0.8 * age, wr.z), top = tuft * mix(0.03 + 0.17 * bh * (1.0 - abs(fract(bx) - 0.5)), 0.13, far), cov = smoothstep(top, top - mix(0.012, 0.11, far) - fcFW, g) * step(0.01, tuft) * mix(1.0, 0.8, far);
+          col = mix(col, mix(vec3(0.05, 0.062, 0.022), vec3(0.15, 0.165, 0.06), clamp(g / 0.14, 0.0, 1.0)) * (0.7 + 0.6 * mix(bh, 0.5, far)), cov);
+          fcN = mix(fcN, vec3(0.0, 0.5, 0.86), cov);
+        }
       }
     }
     // the sides of what stands out or lies in: they face another way
@@ -703,9 +723,6 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
     sunAll = mix(sunAll, max(dot(fcN, sunL), 0.02), rl);
     skyAll = mix(skyAll, 1.0, rl);
   }
-#ifndef USE_SHADOWMAP
-  if (balc > 0.5) sunAll *= wlDeck(vec2(mu0, mv0), ks, int(vWaB.w * 0.5), bw, fh, len, eaveRel);
-#endif
   sunAll = min(sunAll / max(dot(fcN, sunL), 0.02), 3.0);
   fcSun = sunAll;
   fcSky = skyAll;
@@ -840,10 +857,10 @@ function windowHash(c, f, key, b) {
  * [x0, y0, x1, y1] (from the start of the wall and from the ground floor),
  * down to the floor or not, its shutters closed or not. */
 export function opening(w, c, f) {
-  const h = windowHash(c, f, w.key, w.bNum), k0 = w.look;
+  const h = windowHash(c, f, w.key, w.bNum), col = windowHash(c, 77, w.key, w.bNum), left = w.blank / 16, k0 = w.look;
   if (f === 0 && (c === w.door || c === w.garage)) return null;
   const bal = w.balc && f > 0 && (c & 1) === 0;
-  let k = bal ? k0.floorDoor : h < w.blank / 16 ? NONE : h > 0.9 ? k0.smallOne : f < 1 ? k0.main : k0.above;
+  let k = bal ? k0.floorDoor : col < left * 0.85 || h < left * 0.15 ? NONE : col > 0.93 || h > 0.97 ? k0.smallOne : f < 1 ? k0.main : k0.above;
   if (k === thing('patio') && (w.bw < 2.85 || f > 0)) k = thing('pvc');
   if (k === NONE) return null;
   const s = SIZES[k], cx = (c + 0.5) * w.bw, y0 = f * w.fh + s.y;

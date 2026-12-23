@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow } from './weather.js';
-import { makeFacadeMaterials } from './facades.js';
+import { makeFacadeMaterials, SHOP_BAY } from './facades.js';
 import { makeRoofMaterial, forgetWalls, opening, thing, sizeOf } from './walls.js';
 import { photoLevel } from './photomats.js';
 import { country, houseLook, roofLook, PLAIN, layerOf } from './houselook.js';
@@ -21,13 +21,7 @@ export function makeBuildingMaterials(antialias = false) {
 }
 
 export function disposeBuildingMaterials(m) {
-  for (const w of m.walls) {
-    if (w.userData.arrays) {
-      w.userData.arrays.colour.dispose();
-      w.userData.arrays.info.dispose();
-    }
-    w.dispose();
-  }
+  for (const w of m.walls) w.dispose();
   forgetWalls();
   m.roof.dispose();
   disposeFrontMaterials(m.fronts);
@@ -208,9 +202,11 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     // never on the asphalt (GPS tracks can be a few metres off)
     field.height(b.cx, b.cz, info);
     if (dMin < 4.0 || info.d < 4.0) continue;
-    const base = gMin - 0.4;
+    const base = gMin - 0.4, steep = gMax - gMin;
     const wallH = Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5);
-    const eave = Math.max(gSum / m + wallH, gMax + 2.3);
+    // (the map gives the height of the eaves above the LOWEST ground. The houses of
+    // a steep slope are dug into it: those seen from afar, from below, up to the roof)
+    const eave = Math.max(gMin + wallH, dMin < 230 ? gMax + Math.max(1.2, Math.min(2.3, 2.9 - 0.25 * steep)) : gSum / m + 1.6);
     const style = styleOf(b, gSum / m, rnd);
     // shops at the foot of town buildings (more often along the road)
     const shops = (style === 2 || style === 6) && eave - gMin > SHOP_H + 3 && (b.use === 'C' || rnd() < (dMin < 25 ? 0.7 : 0.25));
@@ -232,8 +228,10 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     const roofShape = box && rect && rise > 0.6 && box.B < 22 ? twoSlopes(box, eave, Math.min(rise, box.B * 1.2)) : null;
     // ---- what it is made of. Its floors start at the highest ground around
     // it (on top of the shops): lower down the slope, a foot of masonry, and
-    // windows of a lower floor where there is room for them
-    const foot = shops ? gMin + SHOP_H : gMax, high = eave - foot;
+    // windows of a lower floor where there is room for them. Where it is steep
+    // they hang from the eaves, as many as there are in truth: below them, a
+    // blind wall of the stone of the country
+    const dug = !shops && (steep > 2.2 || eave - gMax < 2.25), foot = shops ? gMin + SHOP_H : dug ? eave - wallH : gMax, high = eave - foot;
     const [lat, lon] = field.geo && field.geo.latLon ? field.geo.latLon(b.cx, b.cz) : [45.2, 5.7];
     const where = country(lat, lon, gSum / m), rc = roofColour(b, pixels, P, S, x0, z0, style, rnd);
     const look = houseLook({ style, where, h: high, area: Math.abs(area), shops, red: rc.r > rc.b * 1.45 + 0.012, rnd: own, force: b.look });
@@ -281,7 +279,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       const meter = door < 31 && style === 0 && bw > 2.7 && ((brnd * 5.7) % 1 < 0.55) && foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5)) / nb > foot - 0.5 ? 4194304 : 0;
       wall.cur[0] = [fh, brnd, eaveRel, key / 4096 + (gable ? 2 : 0) + (balc ? 4 : 0)];
       wall.cur[1] = [look.c0, look.c1, look.c2 + meter + door + 32 * (door < 31 ? thing(look.door) : 31) + 1024 * garage + 32768 * (garage < 31 ? thing(look.garage) : 31), look.c3 + 32768 * w.blank + 524288 * w.closed];
-      wall.cur[2] = [look.split, bw, len, Math.min(look.age, 1.99) + 2 * (balc ? deckOf(style, look, own) : 0)];
+      wall.cur[2] = [look.split, bw, len, look.age];
       wall.cur[3] = [w.g0, w.g1, peakAt, attic];
       if (open) {
         fronts.on(ax, az, bx, bz, nrm);
@@ -289,11 +287,22 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         if (door < 31 && seen > 1) steps(fronts, (door + 0.5) * bw, foot, foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5) * bw) / len, look, own);
       }
       let y0 = base;
+      if (dug && foot - gMin > 0.7) {
+        y0 = foot;
+        if (Math.min(ground[k], ground[j]) < foot - 0.1) {
+          const cur = [...wall.cur], b0 = [ax, base, az], b1 = [bx, foot, bz], u0 = [0, base - foot], u1 = [len, 0], c = 0.82 + 0.25 * brnd;
+          wall.cur = [[fh, brnd, 99, key / 4096], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], [w.g0, w.g1, -1, 0]];
+          tmpCol.setRGB(c, c * 0.985, c * 0.96);
+          wall.tri(b0, [bx, base, bz], b1, nrm, u0, [len, base - foot], u1, tmpCol);
+          wall.tri(b0, b1, [ax, foot, az], nrm, u0, u1, [0, 0], tmpCol);
+          wall.cur = cur;
+        }
+      }
       if (shops) {
         // shops on the ground floor, the flats above
         y0 = gMin + SHOP_H;
         if (open) fronts.on(ax, az, bx, bz, nrm);
-        shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, cx, cz, field, tint: wallCol, plaster: (brnd * 11.3) % 1 > 0.5, seed: (brnd + k * 0.0137) % 1, open: !seen || open });
+        shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb: Math.round(len / SHOP_BAY), y: gMin, cx, cz, field, tint: wallCol.clone().multiplyScalar(0.72), plaster: (brnd * 11.3) % 1 > 0.5, seed: (brnd + k * 0.0137) % 1, open: !seen || open });
       }
       const lo = [ax, y0, az], hi = [bx, yb, bz], uLo = [0, y0 - foot], uHi = [len, yb - foot];
       wall.tri(lo, [bx, y0, bz], hi, nrm, uLo, [len, y0 - foot], uHi, wallCol);
@@ -347,15 +356,15 @@ function entrance(pts, ground, foot, look, field, info, { cx, cz, mates, box, hi
     }
   }
   const best = (f) => all.reduce((a, q) => (f(q) && (!a || q.s > a.s) ? q : a), null);
-  const door = best((q) => q.drop < 1.3);
+  const door = best((q) => q.drop < 1.3 && q.drop > -0.3);
   if (!door) return null;
   const need = look.garage ? sizeOf(thing(look.garage)).w + 0.35 : 0;
-  const garage = look.garage && high > sizeOf(thing(look.garage)).h + 0.1 ? best((q) => q.bw >= need && q.drop < 0.35 && !(q.k === door.k && q.c === door.c)) : null;
+  const garage = look.garage && high > sizeOf(thing(look.garage)).h + 0.1 ? best((q) => q.bw >= need && q.drop < 0.35 && q.drop > -0.3 && !(q.k === door.k && q.c === door.c)) : null;
   return { door, garage };
 }
 
 // The steps up to a door that is above the ground.
-const STEP = [new THREE.Color(0.36, 0.35, 0.33), new THREE.Color(0.42, 0.39, 0.34), new THREE.Color(0.3, 0.29, 0.27)];
+const STEP = [new THREE.Color(0.47, 0.44, 0.39), new THREE.Color(0.54, 0.49, 0.41), new THREE.Color(0.42, 0.395, 0.355)];
 function steps(fr, at, foot, ground, look, own) {
   const drop = foot - ground, n = Math.min(7, Math.round(drop / 0.17));
   if (n < 1) return;
@@ -373,15 +382,10 @@ function faced(mates, ax, az, bx, bz, n) {
   return false;
 }
 
-// What goes for the whole house: flowers or not, balconies all along or not.
-const houseOf = (own, style) => own.house || (own.house = { garden: own() < (style === 1 ? 0.75 : style === 0 ? 0.4 : style === 6 ? 0.4 : 0.12), whole: own() < 0.5 });
-// Which balconies stand out of a wall (their shade: wlDeck in walls.js).
-const deckOf = (style, look, own) => (style === 1 ? 1 : style === 6 ? 2 : style === 2 && look.kind !== 'modern' ? 3 : style === 0 || !houseOf(own, style).whole ? 4 : 5);
-
 // Balconies and flowers on one wall, at the windows the shader draws there:
 // the same sizes, the same ones left out.
 function dressFront(fr, w, { style, look, nb, len, floors, own, foot, near }) {
-  const house = houseOf(own, style);
+  const house = own.house || (own.house = { garden: own() < (style === 1 ? 0.4 : style === 0 || style === 6 ? 0.24 : 0.08), whole: own() < 0.5 });
   const garden = near && house.garden;
   for (let f = 0; f < floors; f++) {
     let whole = null, doors = [];

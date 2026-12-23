@@ -73,7 +73,6 @@ do('ancien',lambda:scan('ancien','concrete_wall_003',3.0,[.5,.44,.35],flat=0.88,
 do('pierre',lambda:scan('pierre','plaster_stone_wall_02',2.1,[.36,.32,.26],flat=0.6,relief=1.2,keep=True,sat=0.95))
 do('moellon',lambda:scan('moellon','castle_wall_slates',2.5,[.27,.26,.23],flat=0.6,keep=True,sat=0.8))
 do('calcaire',lambda:scan('calcaire','stone_wall',2.0,[.36,.33,.28],flat=0.7,keep=True,sat=0.85))
-do('taille',lambda:scan('taille','sandstone_blocks_08',2.1,[.46,.42,.35],flat=0.6,relief=2.6,contrast=1.5,sat=0.9))
 do('brique',lambda:scan('brique','brick_wall_09',2.0,[.27,.16,.12],flat=0.75,relief=1.6,contrast=1.15))
 do('beton',lambda:scan('beton','concrete_wall_008',2.7,[.36,.355,.34],flat=0.6,relief=2.4,contrast=1.4))
 do('planchesh',lambda:scan('planchesh','weathered_brown_planks',1.8,[.5,.5,.5],flat=0.7,relief=1.8,contrast=1.0,sat=0.7))
@@ -88,6 +87,30 @@ do('romane',lambda:scan('romane','roof_09',3.0,[.255,.165,.12],flat=0.7,relief=0
 do('ardoise',lambda:scan('ardoise','grey_roof_tiles_02',1.5,[.13,.135,.145],flat=0.8,relief=1.4,sat=0.7,contrast=1.2))
 do('plate',lambda:scan('plate','grey_roof_01',8.0,[.13,.125,.12],flat=0.7,relief=1.3,sat=0.6))
 Y,X=np.mgrid[0:N,0:N].astype(np.float32)/N  # (row 0 at the top)
+def taille():
+    # five courses of cut stone: the scan gives the face of the stones, each one
+    # has its own tone, the joints are hollow and dark (their places, out of 600)
+    m=1.9; r=np.random.default_rng(12)
+    c=lin(load(S+'sandstone_blocks_08_Diffuse.jpg')); n=(load(S+'sandstone_blocks_08_nor_gl.jpg')[...,:2]*2-1)*2.2
+    l=(c@LUM); L=np.exp(blur(np.log(l+0.003),0.10*N)); c=c/(L/L.mean())[...,None]**0.8; k=c.reshape(-1,3).mean(0); c=k*np.power(np.maximum(c/k,1e-3),1.5)
+    c=c/c.reshape(-1,3).mean(0)*np.array([.47,.425,.35])
+    yy,xx=np.mgrid[0:N,0:N].astype(np.float32); xx=(xx+0.5)*600/N+noise(26,seed=61)*0.5+noise(5,seed=62)*0.28; yy=(yy+0.5)*600/N+noise(26,seed=63)*0.5+noise(5,seed=64)*0.28
+    e=np.zeros((N,N),np.float32); t=np.ones((N,N,3),np.float32)
+    for j,js in enumerate(((117,295,473),(27,204,381),(104,161,340,520),(68,209,281,434),(3,175,354))):
+        fy0=(yy-j*120+300)%600-300; fy1=(j*120+120-yy+300)%600-300
+        for i,x0 in enumerate(js):
+            w=(js[(i+1)%len(js)]-x0)%600; a=(xx-x0)%600; ins=(fy0>=0)&(fy1>0)&(a<w)
+            d=np.minimum(np.minimum(a,w-a),np.minimum(fy0,fy1)); e[ins]=d[ins]
+            v=r.uniform(0.85,1.13); q=r.uniform(-0.035,0.035); t[ins]=np.array([v*(1+q),v,v*(1-q*1.4)])
+    e=e*m/600 # metres
+    stain=np.clip(1+0.055*noise(34,seed=65)+0.04*noise(9,seed=66),0.7,1.3)
+    # (the edges of the scan are not quite where the courses are)
+    w=np.clip((e-0.005)/0.016,0,1)[...,None]; c=c*w+np.array([.47,.425,.35])*(1-w); n=n*w
+    c=c*t*stain[...,None]*(1-0.2*np.exp(-e/0.016))[...,None]
+    j=np.clip((0.0058-e)/0.0034,0,1)[...,None]; c=c*(1-j)+np.array([.15,.135,.11])*j
+    n=n+slopes(blur(0.0075*np.clip(e/0.011,0,1)**0.6,1.0),m); q=np.sqrt((n*n).sum(-1,keepdims=True)); n=np.where(q>0.92,n*0.92/np.maximum(q,1e-6),n)
+    pack('taille',m,c,n)
+do('taille',taille)
 def lauze():
     m=3.0; H=np.zeros((N,N),np.float32); T=np.zeros((N,N),np.float32); U=np.zeros((N,N),np.float32); V=np.zeros((N,N),np.float32); R=np.zeros((N,N),np.float32)
     rows=11; r=np.random.default_rng(3)

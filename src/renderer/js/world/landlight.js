@@ -64,7 +64,7 @@ export const landWay = (tag) => {
 // light itself.
 export const landVertHead = (w) => (w.point ? HEAD + 'uniform mat4 uLandM;\n' + READ(w.more) : 'uniform mat4 uLandM;\nvarying vec3 vLand;\n');
 export const landVert = (w, at, light, out) => {
-  const off = out || (w.up ? 'vec3(0.0, 1.0, 0.0)' : ''), p = `(uLandM * vec4(${at} + ${SUN} * ${w.near.toFixed(3)}${off ? ` + ${off} * mix(${out ? '0.1' : '0.07'}, 0.3, smoothstep(25.0, 50.0, distance(${at}, cameraPosition)))` : ''}, 1.0)).xyz`;
+  const off = out || (w.up ? 'vec3(0.0, 1.0, 0.0)' : ''), p = `(uLandM * vec4(${at} + ${SUN} * ${w.near.toFixed(3)}${off ? ` + ${off} * mix(${out ? '0.18' : '0.07'}, 0.3, smoothstep(25.0, 50.0, distance(${at}, cameraPosition)))` : ''}, 1.0)).xyz`;
   return w.point ? `${light} *= mix(${w.left.toFixed(2)}, 1.0, landLit(${p}, vec2(0.0), 0.0));` : `vLand = ${p};`;
 };
 // For a fragment shader: landSun(), 1 in the sun, 0 in the shade. Its edge is

@@ -63,7 +63,7 @@ export function mountPortions(box, { route, doc, id, onSegment, onLoop }) {
     canvas.style.height = `${160 + foot()}px`;
     const { w, h, dpr } = fitCanvas(canvas), f = foot() * dpr, ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
-    drawProfile(ctx, 0, 0, w, h - f, prof, null, { labels: route.hasElevation, labelSize: 12 * dpr, background: '#0e1526', sections: state.list });
+    drawProfile(ctx, 0, 0, w, h - f, prof, null, { labels: route.hasElevation, labelSize: 15 * dpr, background: '#0e1526', sections: state.list });
     // the selected portion stands out, the rest steps back
     const q = byId(on), X = (d) => (d / prof.length) * w;
     if (q) {

@@ -56,7 +56,7 @@ function* delineators(route, urban, roads, over) {
     const a = Math.max(0, i - look), b = Math.min(route.n - 1, i + look);
     const turn = Math.abs(Math.atan2(route.tx[a] * route.tz[b] - route.tz[a] * route.tx[b], route.tx[a] * route.tx[b] + route.tz[a] * route.tz[b]));
     next = i + (turn > 0.2 ? step : step * 2);
-    if (urban[i] || (over && over.same[i]) || (route.bridge && route.bridge[i])) continue; // (a bridge has its railing)
+    if (urban[i] || (over && over.same[i])) continue;
     const rx = -route.tz[i], rz = route.tx[i], off = ROAD_HALF + VERGE + 0.35, rot = Math.atan2(route.tx[i], route.tz[i]);
     if (sides[0].length % 64 === 0) yield;
     for (let k = 0; k < 2; k++) {
