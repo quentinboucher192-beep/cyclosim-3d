@@ -72,9 +72,9 @@ const BODY = `
   vec4 g1 = texture2D(uPhPack, p / 3.125), g2 = texture2D(uPhPack, vec2(0.6 * p.x - 0.8 * p.y, 0.8 * p.x + 0.6 * p.y) / 12.5);
   vec4 wr = WEAR_READ;
   // ---- its edge: eaten here, with a tongue left there; grit beyond (in a
-  // town it is held by a row of stones, flush with it)
-  float held = smoothstep(0.55, 0.8, town), rag = (g1.a - 0.5) * 0.5 + (g2.a - 0.5) * 0.55, er = e + (rag + 0.03) * (1.0 - held), stone = g1.g * 3.0;
-  if (er > mix(0.16 * (stone - 0.8), 0.15, held)) discard;
+  // village it is held by a row of stones, flush with it)
+  float held = smoothstep(0.2, 0.42, town), rag = (g1.a - 0.5) * 0.5 + (g2.a - 0.5) * 0.55, er = e + (rag + 0.03) * (1.0 - held), stone = g1.g * 3.0;
+  if (er > mix(0.16 * (stone - 0.8), 0.22, held)) discard;
   // ---- the asphalt
   ${GRAIN}
   // (where roads meet: the wheels turn along the edges, whatever the road; wide
@@ -105,9 +105,10 @@ const BODY = `
   vec3 c = ${v3(ASPHALT)} * tone * grain;
   // the stones of the coat are a little warmer than the tar between them
   c *= mix(vec3(0.95, 0.99, 1.06), vec3(1.035, 1.0, 0.94), clamp(grain * 0.8 - 0.3, 0.0, 1.0));
-  // cracks: thin, here and there
-  float crack = mix(g2.b * 0.62 * smoothstep(0.42, 0.56, g1.a), wr.r * 0.67 * smoothstep(0.24, 0.5, g2.a), own);
-  c *= 1.0 - 0.78 * clamp(max(crack, seam), 0.0, 1.0);
+  // cracks: thin, few, never black (the middle of the line only: its soft
+  // border would make it as wide as a finger)
+  float crack = mix(smoothstep(0.25, 1.0, g2.b) * smoothstep(0.52, 0.66, g1.a), smoothstep(0.3, 1.0, wr.r) * smoothstep(0.46, 0.62, g2.a), own) * 0.62;
+  c *= 1.0 - 0.68 * clamp(max(crack, seam), 0.0, 1.0);
   // an iron cover in a street, here and there, set in its ring
   if (town > 0.5) {
     float cell = mod(floor(al / 26.0), 32.0), h = rsHash(cell + 41.0), fr = max(foot, 0.006), on = own * step(rsHash(cell + 83.0), 0.7 * town);

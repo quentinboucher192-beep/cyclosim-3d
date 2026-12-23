@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
 import { TileNoise } from './noise.js';
-import { walkLevels } from './pavement.js';
+import { walkLevels, drawnGround } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
 import { ROAD_HALF } from './terrain.js';
 
@@ -425,6 +425,8 @@ function* frontLines(field, t, S) {
       p.nx = p.dz;
       p.nz = -p.dx;
       p.gap = 99;
+      nearRoute(field, p.x, p.z, 14, R);
+      p.walk = !!W && R.i >= 0 && (R.side > 0 ? W.right : W.left)[R.i] > 0.3;
       let best = REACH;
       for (const o of housesAt(p.x, p.z)) {
         const d = toHouse(o.b, p.x + p.nx * 0.4, p.z + p.nz * 0.4);
@@ -434,6 +436,7 @@ function* frontLines(field, t, S) {
         if ((o.b.cx - p.x) * p.nx + (o.b.cz - p.z) * p.nz < 0) continue;
         best = d;
         p.house = o.own > 0 ? o : null;
+        p.by = o;
       }
       if (k % 6 === 5) yield;
     }
@@ -519,7 +522,7 @@ export function* streetPlan(field, t, S) {
   if (!field.geo || !field.geo.nBuildings) return null;
   const roads = field.roads, L = yield* frontLines(field, t, S);
   if (!L.length) return null;
-  const fronts = [], sides = [], high = field.height(t.cx, t.cz) > 750, houses = L.houses;
+  const fronts = [], sides = [], bare = [], high = field.height(t.cx, t.cz) > 750, houses = L.houses;
   const track = (x, z) => {
     for (const g of (roads && roads.grid.get(Math.floor(x / roads.cell) + ',' + Math.floor(z / roads.cell))) || []) {
       if (g.asphalt || g.group === -1) continue;
@@ -539,7 +542,7 @@ export function* streetPlan(field, t, S) {
   const plain = (p) => nearRoute(field, p.x, p.z, 50, R).i < 0;
   for (const line of L) {
     const ok = line.map((p) => (p.house && p.gap > 1.5 && !track(p.x, p.z) && !water(p.x, p.z) ? p.house : null));
-    const nobody = (k) => k >= 0 && k < line.length && !ok[k] && line[k].gap > 1.5;
+    const nobody = (k) => k >= 0 && k < line.length && !ok[k] && line[k].gap > 1.5, took = new Uint8Array(line.length);
     yield;
     // (a few metres of somebody else in the middle of a garden: no)
     for (let a = 0; a < ok.length; ) {
@@ -579,12 +582,13 @@ export function* streetPlan(field, t, S) {
             const side = wide / 2 + clamp((len - wide) / 2 - 0.1, 0.9, 2.6);
             if (len > wide + 2 && !bare) gate = clamp(p.s + (chance(o.b, 7) - 0.5) * Math.min(9, len * 0.5), A.s + side, Z.s - side);
             // (its yard: hard, or a lawn)
-            known.push((D = { x: p.x, z: p.z, fence, car, wide, small: o.own !== 2 || (least < 2.6 && chance(o.b, 31) < 0.6), at: gate == null ? null : between(line, a, b, gate) }));
+            known.push((D = { x: p.x, z: p.z, fence, car, wide, small: o.own === 1 ? chance(o.b, 31) < 0.42 : o.own !== 2 || (least < 2.6 && chance(o.b, 31) < 0.6), at: gate == null ? null : between(line, a, b, gate) }));
           } else if (D.at) {
             gate = along(line, a, b, D.at.x, D.at.z);
             if (gate < A.s + D.wide / 2 + 0.3 || gate > Z.s - D.wide / 2 - 0.3) gate = null;
           }
           yield;
+          took.fill(1, a, b + 1);
           fronts.push({ line, a, b, s0: A.s, s1: Z.s, ref: p.s, house: o, fence: D.fence, small: D.small, gate, wide: D.wide, car: D.car, joins: [false, false], plain: plain(A) && plain(p) && plain(Z) });
         }
       }
@@ -609,6 +613,22 @@ export function* streetPlan(field, t, S) {
       a = b + 1;
     }
     yield;
+    // what belongs to no garden: the ground of a shop or of flats, a farmyard,
+    // the foot of a wall that stands by the road, grass
+    const kind = (k) => {
+      const { by, gap, x, z } = line[k];
+      if (took[k]) return null;
+      if (gap <= 1.5) return 'wall';
+      if (track(x, z) || water(x, z)) return null;
+      return !by || gap > 19 ? 'grass' : by.own === 1 || by.own === 3 ? 'court' : by.own > 0 ? 'grass' : by.b.use === 'A' ? 'farm' : 'court';
+    };
+    for (let a = 0; a < line.length; ) {
+      const what = kind(a);
+      let b = a;
+      while (b + 1 < line.length && kind(b + 1) === what) b++;
+      if (what && b > a) bare.push({ line, a, b, kind: what, by: line[(a + b) >> 1].by });
+      a = b + 1;
+    }
   }
   // (one garden after the other: do their fences touch?)
   for (let k = 0; k + 1 < fronts.length; k++) {
@@ -617,7 +637,7 @@ export function* streetPlan(field, t, S) {
     F.joins[1] = G.joins[0] = true;
     F.s1 = G.s0 = (F.s1 + G.s0) / 2;
   }
-  return { fronts, sides };
+  return { fronts, sides, bare };
 }
 
 // ---------------------------------------------------------------- building ---
@@ -727,11 +747,12 @@ export function* streetBuild(plan, field, t, S) {
   };
 
   // ---- a hedge
-  const hedge = (P, { h, w, band, tint, foot = 0, off = 0, both = false, red = false, u0 = 0 }) => {
+  // (wild: 0 clipped last week, 1 not for two years)
+  const hedge = (P, { h, w, band, tint, foot = 0, off = 0, both = false, red = false, u0 = 0, wild = 0.4 }) => {
     if (P.length < 2) return;
     const hi = tall(band) - 0.02, lo = 0.42, r = Math.min(0.14, w * 0.2);
     const raw = plain ? [[0.02, -0.25], [0, h - 0.05, 1], [w, h - 0.05, 1], [w - 0.02, -0.25]] : [[0.05, -0.25], [0, 0.36 * h], [0, h - r, 1], [r, h], [w - r, h], [w, h - r, 1], [w - 0.04, -0.25]];
-    P = thin(P, plain ? 7 : 2.7, plain ? 0.15 : 0.05);
+    P = thin(P, plain ? 7 : 2.7 - 1.3 * wild, plain ? 0.15 : 0.05);
     // (the band is 1.4 m high: beyond, it comes back down)
     const pts = [];
     let m = foot;
@@ -763,12 +784,17 @@ export function* streetBuild(plan, field, t, S) {
     const move = (p, o, y) => {
       const k = plain ? 1 : Math.min(1, p.end / 0.28), e = Math.sqrt(Math.max(0, 1 - (1 - k) * (1 - k))), n = wavy(p.x + p.nx * o * 1.7 + y * 0.8, p.z + p.nz * o * 1.7 - y * 0.6), g = wavy(p.x * 0.31 + 7, p.z * 0.31);
       const side = Math.sign(o - mid) * Math.min(1, Math.abs(o - mid) / (w * 0.4));
-      return [mid + (o - mid) * (0.42 + 0.58 * e) + side * (0.09 * n) * smooth(-0.1, 0.4, y), y > foot + 0.2 ? foot + (y - foot) * (0.87 + 0.13 * e) + (0.09 * n + 0.12 * g) * smooth(0.5, 1, (y - foot) / h) : y, p.end < 0.3 ? (p.s < P[P.length >> 1].s ? -1 : 1) * (1 - k) * 0.9 : 0];
+      const lump = wild * wavy(p.x * 1.9 + 11, p.z * 1.9 + y), up1 = smooth(0.35, 1, (y - foot) / h);
+      return [mid + (o - mid) * (0.42 + 0.58 * e) + side * ((0.06 + 0.1 * wild) * n + 0.13 * lump) * smooth(-0.1, 0.4, y), y > foot + 0.2 ? foot + (y - foot) * (0.87 + 0.13 * e) + ((0.05 + 0.13 * wild) * n + (0.08 + 0.2 * wild) * g + 0.2 * lump) * up1 : y, p.end < 0.3 ? (p.s < P[P.length >> 1].s ? -1 : 1) * (1 - k) * 0.9 : 0];
     };
     const col = red ? (p, y) => {
       const k = smooth(0.5, 1, (y - foot) / h) * (0.7 + 0.5 * wavy(p.x * 1.7, p.z * 1.7));
       return [mix(tint[0], 1.95, k), mix(tint[1], 0.62, k), mix(tint[2], 0.6, k)];
-    } : (p) => times(tint, 0.94 + 0.16 * wavy(p.x * 0.6 + 3, p.z * 0.6));
+    } : (p, y) => {
+      // (each plant its own green; dry places, where one of them is not well)
+      const k = 0.94 + 0.2 * wavy(p.x * 0.6 + 3, p.z * 0.6), dry = smooth(0.42, 0.75, wavy(p.x * 0.9 + 21, p.z * 0.9 - 4 + y * 0.3)) * (0.35 + 0.65 * wild);
+      return [tint[0] * k * (1 + 0.75 * dry), tint[1] * k * (1 + 0.12 * dry), tint[2] * k * (1 - 0.1 * dry)];
+    };
     sweep(A, P, faces, band, col, move, u0);
     // its ends
     for (const k of [0, P.length - 1]) {
@@ -976,6 +1002,37 @@ export function* streetBuild(plan, field, t, S) {
   const things = {
     // a tall one with its arm over the road, or a lantern on a post of iron
     lamp: (p, old) => {
+      if (old === 'globe') {
+        // a white ball on a thin post, as in the housing estates
+        const c = IRON[hash(Math.floor(p.s / 900), 7) < 0.6 ? 1 : 2];
+        turned(p.x, p.y, p.z, [[0.07, -0.2], [0.07, 0.6], [0.045, 0.66], [0.035, 3.3], [0.09, 3.34], [0.09, 3.38]], 8, 'paint', c);
+        turned(p.x, p.y, p.z, [[0.09, 3.38], [0.185, 3.47], [0.225, 3.6], [0.185, 3.74], [0.1, 3.81], [0, 3.83]], 10, 'paint', [1.5, 1.48, 1.38]);
+        return;
+      }
+      if (old === 'wood') {
+        // the pole of the electricity, with its small lamp
+        const H = 7.6, c = [0.62, 0.55, 0.47], tip = (k, y) => [p.x - p.nx * k, p.y + y, p.z - p.nz * k];
+        turned(p.x, p.y, p.z, [[0.135, -0.3], [0.125, 1.5], [0.085, H], [0, H + 0.03]], 8, 'wood', c);
+        bar(tip(0.08, 5.3), tip(0.95, 5.75), 0.04, 0.04, 'paint', IRON[2]);
+        const h = { ...p, x: p.x - p.nx * 1.1, z: p.z - p.nz * 1.1, y: p.y + 5.68 };
+        crate(h, [0.2, 0.42], [0.13, 0.34], 0, 0.12, 'paint', IRON[2]);
+        for (const y of [H - 0.3, H - 0.62]) for (const e of [-1, 1]) turned(p.x + p.dx * e * 0.13, p.y + y, p.z + p.dz * e * 0.13, [[0.035, 0], [0.045, 0.04], [0.03, 0.09], [0, 0.1]], 6, 'paint', [0.5, 0.3, 0.2]);
+        return;
+      }
+      if (old === 'wall' || old === 'wall2') {
+        // on a wall (p: its foot): an arm, and a lantern or a plain head
+        const c = IRON[hash(Math.floor(p.s / 900), 5) < 0.5 ? 0 : 1], H = p.high, tip = (k, y) => [p.x - p.nx * k, p.y + y, p.z - p.nz * k];
+        A.box(X(p.x - p.nx * 0.02), p.y + H - 0.25, Z(p.z - p.nz * 0.02), p.dx, p.dz, 0.09, 0.05, 0.42, 'paint', c);
+        bar(tip(0.02, H), tip(0.75, H + 0.1), 0.035, 0.035, 'paint', c);
+        bar(tip(0.02, H - 0.2), tip(0.45, H + 0.05), 0.025, 0.025, 'paint', c);
+        const g = { ...p, x: p.x - p.nx * 0.78, z: p.z - p.nz * 0.78, y: p.y + H - 0.5 };
+        if (old === 'wall2') crate({ ...g, y: p.y + H + 0.02 }, [0.22, 0.5], [0.14, 0.4], 0, 0.12, 'paint', c);
+        else {
+          crate(g, [0.16, 0.16], [0.28, 0.28], 0, 0.36, 'paint', [1.1, 1.08, 0.98], { foot: 1, under: true });
+          crate(g, [0.36, 0.36], [0.1, 0.1], 0.36, 0.5, 'paint', c, { under: true, foot: 1 });
+        }
+        return;
+      }
       if (old) {
         const c = IRON[hash(Math.floor(p.s / 900), 5) < 0.5 ? 0 : 1];
         turned(p.x, p.y, p.z, [[0.15, -0.2], [0.15, 0.1], [0.1, 0.17], [0.095, 0.7], [0.115, 0.74], [0.06, 0.84], [0.042, 2.95], [0.085, 3.0], [0.085, 3.04], [0.03, 3.12]], 8, 'paint', c);
@@ -1208,13 +1265,13 @@ export function* streetBuild(plan, field, t, S) {
       if (!P.some((p) => p.in)) continue;
       const town = F.house.town;
       if (f.kind === 'hedge') {
-        hedge(P, { h: f.h, w: f.w, band: f.leaf, tint: f.green, red: f.red, u0 });
+        hedge(P, { h: f.h, w: f.w, band: f.leaf, tint: f.green, red: f.red, u0, wild: chance(F.house.b, 71) });
         mark(P, 0.1, f.w - 0.1, f.h);
         weeds(P, 0.05, town ? 0.35 : 0.75);
       } else if (f.kind === 'wallhedge') {
         const coat = f.base === 'stone' ? f.rock : f.coat;
         wall(P, { h: f.low, band: f.base, tint: coat, u0 });
-        hedge(P, { h: f.h - 0.05, w: f.w, band: f.leaf, tint: f.green, red: f.red, off: 0.3, u0 });
+        hedge(P, { h: f.h - 0.05, w: f.w, band: f.leaf, tint: f.green, red: f.red, off: 0.3, u0, wild: 0.8 * chance(F.house.b, 71) });
         mark(P, 0, 0.3 + f.w, f.h);
         weeds(P, 0, 0.4);
       } else if (f.kind === 'render' || f.kind === 'stone') {
@@ -1260,7 +1317,7 @@ export function* streetBuild(plan, field, t, S) {
     const f = D.fence, P = piece(L, 0.15, s, 0, [false, true]);
     if (!P.some((p) => p.in)) continue;
     if (D.pick < 0.62) {
-      hedge(P, { h: clamp((f.h || 1.4) + 0.1, 1.2, 1.8), w: 0.7, band: f.leaf, tint: f.green, red: f.red, off: -0.35, both: true, u0: D.pick * 9 });
+      hedge(P, { h: clamp((f.h || 1.4) + 0.1, 1.2, 1.8), w: 0.7, band: f.leaf, tint: f.green, red: f.red, off: -0.35, both: true, u0: D.pick * 9, wild: 0.3 + 0.7 * D.pick });
       mark(P, -0.25, 0.25, 1.5);
       weeds(P, -0.3, 0.6);
       weeds(P, 0.3, 0.6, 1, 3);
@@ -1275,6 +1332,59 @@ export function* streetBuild(plan, field, t, S) {
   yield;
   plain = A.plain = false;
   A.small = C.small = true;
+  // ---- places for the cars, painted on the hard ground of flats, of shops
+  const top = drawnGround(field), stripe = (x0, z0, x1, z1, w, c) => {
+    const l = Math.hypot(x1 - x0, z1 - z0) || 1, ox = ((z1 - z0) / l) * w * 0.5, oz = (-(x1 - x0) / l) * w * 0.5, n = Math.ceil(l / 2.5);
+    if (!mine((x0 + x1) / 2, (z0 + z1) / 2)) return;
+    for (let q = 0; q < n; q++) {
+      const P = (k, e) => {
+        const x = mix(x0, x1, k) + ox * e, z = mix(z0, z1, k) + oz * e;
+        return [x, top(x, z) + 0.024, z];
+      };
+      four(P(q / n, -1), P((q + 1) / n, -1), P((q + 1) / n, 1), P(q / n, 1), 'paint', c);
+    }
+  };
+  const bays = (L, a, b, id) => {
+    let k = a;
+    while (k < b) {
+      while (k < b && L[k].gap < 6.4) k++;
+      let e = k;
+      while (e < b && L[e + 1].gap >= 6.4) e++;
+      const s0 = L[k].s + 1.4, room = L[e].s - 1.4 - s0, n = Math.min(12, Math.floor(room / 2.45));
+      if (n >= 3) {
+        const from = s0 + (room - n * 2.45) * id, faded = 0.72 + 0.4 * hash(id, 3);
+        for (let q = 0; q <= n; q++) {
+          const p = between(L, k, e, from + q * 2.45);
+          stripe(p.x + p.nx * 0.8, p.z + p.nz * 0.8, p.x + p.nx * 5.5, p.z + p.nz * 5.5, 0.1, times([1, 0.99, 0.95], faded));
+        }
+      }
+      k = e + 1;
+    }
+  };
+  for (const B of plan.bare) if (B.kind === 'court' && B.by && chance(B.by.b, 32) >= 0.5 && !(B.by.b.use === 'E' || B.by.b.nat === 'e')) bays(B.line, B.a, B.b, chance(B.by.b, 61));
+  for (const F of plan.fronts) if (F.small && F.house.own === 1 && F.fence.kind === 'none' && chance(F.house.b, 32) >= 0.55) bays(F.line, F.a, F.b, chance(F.house.b, 61));
+  yield;
+  // ---- beside the doors: a slab, pots, a bench under the window
+  const W1 = walkLevels(field.route);
+  for (const h of field.geo.buildingsIn(t.i, t.j) || []) {
+    const D = h.door, r = chance(h, 81), own = owner(h);
+    if (!D || own < 1 || own === 3 || nearRoute(field, D.x, D.z, 30, info2).i < 0) continue;
+    const p = (d, o) => {
+      const x = D.x + D.nz * d + D.nx * o, z = D.z - D.nx * d + D.nz * o;
+      return { x, z, y: ground(x, z), dx: D.nz, dz: -D.nx, nx: -D.nx, nz: -D.nz, s: h.cx };
+    }, free = (q) => (field.roads ? field.roads.edgeAt(q.x, q.z, nearRoute(field, q.x, q.z, 12, info2).i < 0 ? 99 : info2.d - ROAD_HALF) : 9) > 0.9 && !(W1 && info2.i >= 0 && info2.d < ROAD_HALF + 4 && (info2.side > 0 ? W1.right : W1.left)[info2.i] > 0.3);
+    const foot = p(0, 0.55);
+    if (!free(foot)) continue;
+    if (D.drop < 0.1) A.box(X(foot.x), foot.y - 0.12, Z(foot.z), foot.dx, foot.dz, 1.5, 1.05, 0.17, 'slab', [1, 0.98, 0.92], { u: r * 3 });
+    if (D.drop > 0.9 || own === 1) continue;
+    const e = chance(h, 82) < 0.5 ? -1 : 1;
+    if (r < 0.42) for (const k of r < 0.24 ? [-1, 1] : [e]) things.pot(p(k * 1.02, 0.32), chance(h, 83));
+    if (r > 0.3 && r < 0.55) {
+      const q = p(-e * 2.1, 0.42);
+      if (free(q)) things.bench(q, one(WOODS, chance(h, 84)));
+    }
+    yield;
+  }
   // ---- along the route, in a village: at the same metres each time
   const r = field.route, W = walkLevels(r), urban = urbanPoints(r, field.geo), near = {}, gates = [];
   for (const F of plan.fronts) if (F.gate != null) {
@@ -1313,10 +1423,27 @@ export function* streetBuild(plan, field, t, S) {
     yield;
   };
   const sideOf = (s, seed) => (hash(Math.floor(s / 700), seed) < 0.5 ? -1 : 1);
+  // (of one kind for a street: an arm, a lantern, a ball, a pole of wood in the
+  // hamlets. On a narrow pavement against its far side, or on the wall that
+  // stands there; without one, behind the grass)
   yield* every(34, 11, (s) => {
-    const p = beside(s, sideOf(s, 1), (w) => (w ? 0.42 : 1.25), 0.35);
+    const e = sideOf(s, 1), i = Math.floor(s / r.ds), k = hash(Math.floor(s / 1100), 9), city = field.roads ? field.roads.townAt(r.x[i], r.z[i]) : 0.5;
+    const at0 = W && W.wall[e > 0 ? 1 : 0][i] ? beside(s, e, (w) => (w && w < 3.4 ? w - 0.35 : null), -0.9) : null;
+    if (at0) {
+      const own = walls.find((h) => Math.abs(h.cx - at0.x) < 40 && Math.abs(h.cz - at0.z) < 40 && [-0.4, 0, 0.4].every((q) => toHouse(h, at0.x + at0.dx * q + at0.nx * 0.3, at0.z + at0.dz * q + at0.nz * 0.3) === 0 && toHouse(h, at0.x + at0.dx * q - at0.nx * 0.3, at0.z + at0.dz * q - at0.nz * 0.3) > 0));
+      if (own && (own.wall > 0 ? own.wall : 6.5) > 4.9) {
+        // (the wall itself, to the centimetre)
+        const off = toHouse(own, at0.x - at0.nx * 0.3, at0.z - at0.nz * 0.3) - 0.3;
+        A.small = false;
+        things.lamp({ ...at0, x: at0.x + at0.nx * off, z: at0.z + at0.nz * off, high: Math.min(4.9, (own.wall > 0 ? own.wall : 6.5) - 0.6) }, k < 0.5 ? 'wall' : 'wall2');
+        A.small = true;
+        return;
+      }
+    }
+    const p = beside(s, e, (w) => (w > 2.4 ? 0.6 : w ? w - 0.28 : 2.2), 0.3);
+    if (!p) return;
     A.small = false;
-    if (p) things.lamp(p, hash(Math.floor(s / 1300), 9) < 0.4);
+    things.lamp(p, city > 0.55 ? (k < 0.42 ? 'post' : k < 0.6 ? 'globe' : '') : k < 0.3 ? 'post' : k < 0.72 ? 'wood' : '');
     A.small = true;
   });
   yield* every(46, 23, (s, a, b) => {
@@ -1412,35 +1539,81 @@ export function* paintYards(ctx, C, t, S, hx, plan, field) {
     return field.roads ? field.roads.edgeAt(x, z, own) : own;
   };
   // (in the same order on the tile beside: they overlap)
-  const some = plan.fronts.filter((F) => near(F.line[F.a].x, F.line[F.a].z, 60) || near(F.line[F.b].x, F.line[F.b].z, 60)).sort((F, G) => F.house.b.cx - G.house.b.cx || F.house.b.cz - G.house.b.cz || F.ref - G.ref);
-  for (const F of some) {
-    yield;
-    const L = F.line, small = F.small;
-    if (F.house.own === 3) continue;
-    // the lawn: from the front line to a little behind the front of the house
-    const path = new Path2D(), inner = [];
-    for (let q = F.a; q <= F.b; q++) {
-      // (at a corner: not over the road on the other side)
-      const p = L[q], most = clamp(p.gap + 5, 5, 19), e = edge(p.x, p.z) - 0.4;
-      let d = 0.6;
-      while (d < most && edge(p.x + p.nx * (d + 1.2), p.z + p.nz * (d + 1.2)) > e) d += 1.2;
-      path[q === F.a ? 'moveTo' : 'lineTo'](X(p.x + p.nx * 0.2), Z(p.z + p.nz * 0.2));
-      inner.push([p.x + p.nx * d, p.z + p.nz * d]);
-    }
-    for (const [x, z] of inner.reverse()) path.lineTo(X(x), Z(z));
-    path.closePath();
-    const c = small ? one(chance(F.house.b, 32) < 0.55 ? GRAVELS : HARDS, chance(F.house.b, 33)) : one(LAWNS, chance(F.house.b, 34));
+  const here = (F) => near(F.line[F.a].x, F.line[F.a].z, 60) || near(F.line[F.b].x, F.line[F.b].z, 60);
+  const some = plan.fronts.filter(here).sort((F, G) => F.house.b.cx - G.house.b.cx || F.house.b.cz - G.house.b.cz || F.ref - G.ref);
+  // one ground, with a soft edge; hard: paved
+  const lay = (path, c, hard) => {
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = css(c, 0.94);
     ctx.fill(path);
     ctx.strokeStyle = css(c, 0.5);
     ctx.lineWidth = 1.1 * k;
     ctx.stroke(path);
-    if (small) {
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = 'rgba(0,0,0,0.47)';
-      ctx.fill(path);
+    if (!hard) return;
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.47)';
+    ctx.fill(path);
+  };
+  // from the points a..b of a line inwards, as deep as most(p)
+  const zone = (L, a, b, most) => {
+    const path = new Path2D(), inner = [];
+    for (let q = a; q <= b; q++) {
+      // (at a corner: not over the road on the other side)
+      const p = L[q], far = most(p), e = edge(p.x, p.z) - 0.4;
+      let d = 0.6;
+      while (d < far && edge(p.x + p.nx * (d + 1.2), p.z + p.nz * (d + 1.2)) > e) d += 1.2;
+      path[q === a ? 'moveTo' : 'lineTo'](X(p.x + p.nx * 0.2), Z(p.z + p.nz * 0.2));
+      inner.push([p.x + p.nx * d, p.z + p.nz * d]);
     }
+    for (const [x, z] of inner.reverse()) path.lineTo(X(x), Z(z));
+    path.closePath();
+    return path;
+  };
+  // between the asphalt and the points a..b of a line, where there is no pavement
+  const strip = (L, a, b, c, hard) => {
+    for (let q = a; q < b; ) {
+      while (q < b && L[q].walk) q++;
+      let e = q;
+      while (e < b && !L[e + 1].walk) e++;
+      if (e > q) {
+        const path = new Path2D(), back = [];
+        for (let n = q; n <= e; n++) {
+          const p = L[n], o = Math.min(4.2, edge(p.x, p.z) + 1.2);
+          path[n === q ? 'moveTo' : 'lineTo'](X(p.x - p.nx * o), Z(p.z - p.nz * o));
+          back.push([p.x + p.nx * 0.5, p.z + p.nz * 0.5]);
+        }
+        for (const [x, z] of back.reverse()) path.lineTo(X(x), Z(z));
+        path.closePath();
+        lay(path, c, hard);
+      }
+      q = e + 1;
+    }
+  };
+  // The side of a street: grass most often, gravel, or a hard ground, the same
+  // for a hundred metres or so
+  const verge = (p, b) => {
+    const r = b && chance(b, 51) < 0.25 ? chance(b, 52) : hash(Math.floor(p.x / 110), Math.floor(p.z / 110), 5), n = b ? chance(b, 53) : r;
+    return r < 0.64 ? [one(LAWNS, n), false] : r < 0.86 ? [one(GRAVELS, n), true] : [one(HARDS, n), true];
+  };
+  for (const B of plan.bare.filter(here).sort((F, G) => F.line[F.a].x - G.line[G.a].x || F.line[F.a].z - G.line[G.a].z)) {
+    yield;
+    const { line: L, a, b, kind, by } = B, p = L[(a + b) >> 1], n = by ? chance(by.b, 33) : hash(Math.round(p.x / 40), Math.round(p.z / 40), 6);
+    if (kind === 'grass') {
+      lay(zone(L, a, b, (q) => Math.min(14, q.gap - 1)), one(LAWNS, n), false);
+      strip(L, a, b, ...verge(p, null));
+      continue;
+    }
+    const c = one(kind === 'farm' || (by && chance(by.b, 32) < 0.5) ? GRAVELS : HARDS, n);
+    if (kind !== 'wall') lay(zone(L, a, b, (q) => clamp(q.gap + 1, 3, 20)), c, true);
+    strip(L, a, b, c, true);
+  }
+  for (const F of some) {
+    yield;
+    const L = F.line, small = F.small;
+    strip(L, F.a, F.b, ...verge(L[(F.a + F.b) >> 1], F.house.b));
+    if (F.house.own === 3) continue;
+    // the lawn: from the front line to a little behind the front of the house
+    lay(zone(L, F.a, F.b, (p) => clamp(p.gap + 5, 5, 19)), small ? one(chance(F.house.b, 32) < 0.55 ? GRAVELS : HARDS, chance(F.house.b, 33)) : one(LAWNS, chance(F.house.b, 34)), small);
   }
   yield;
   for (const F of some) {
@@ -1452,9 +1625,9 @@ export function* paintYards(ctx, C, t, S, hx, plan, field) {
     for (let q = 0; q < P.length; q += 2) path[q ? 'lineTo' : 'moveTo'](X(P[q]), Z(P[q + 1]));
     path.closePath();
     stroke(path, r < 0.35 ? 1.6 : 2.6, c, true);
-    if (F.gate == null) continue;
-    // from the road to the gate, to the house
-    const { x, z, nx, nz, mx, mz, bx, bz } = drive(F), way = new Path2D();
+    if (F.gate == null && (F.house.own !== 1 || F.small)) continue;
+    // from the road to the gate, to the house (to the door of flats, over the lawn)
+    const { x, z, nx, nz, mx, mz, bx, bz } = drive(F.gate == null ? { ...F, gate: clamp(F.ref, F.line[F.a].s, F.line[F.b].s) } : F), way = new Path2D();
     way.moveTo(X(x - nx * 4), Z(z - nz * 4));
     way.lineTo(X(x + nx * 0.5), Z(z + nz * 0.5));
     way.quadraticCurveTo(X(mx), Z(mz), X(bx), Z(bz));
