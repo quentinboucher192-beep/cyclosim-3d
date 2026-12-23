@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-card'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-card' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.4' '7.4' '0.2' 'medium' 'card-late')
+ENVS=('QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' 'trees-bolow' '/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/board-low.json' '1280' '720')
