@@ -25,7 +25,6 @@ const smooth = (a, b, v) => {
 export class Shores {
   constructor(waters) {
     this.list = waters.filter((w) => w.kind === 'l' || riverWidth(w) >= NARROW);
-    this.lakes = this.list.some((w) => w.kind === 'l');
     this.all = waters;
     this.cells = new Map();
     this.sides = []; // ax, az, bx, bz, the water it belongs to
@@ -168,10 +167,8 @@ export function shoresOf(geo) {
 export function depthAt(d, w, x, z) {
   if (d <= 0) return 0.12 * Math.max(d, -8);
   if (w.kind === 'l') {
-    // (a shelf of stones, then of pale silt, narrow here, wide there; at its
-    // end the bed plunges)
-    const s = 1 + 0.55 * nz.noise(x / 41 + 5, z / 41), wide = 24 + 19 * clamp(1.4 * nz.noise(x / 130 - 9, z / 130 + 2), -1, 1);
-    return Math.min(8, s * (0.1 * d + 0.0012 * d * d) + 0.32 * Math.max(0, d - wide));
+    const s = d > 20 ? 1 : 0.95 + 0.75 * nz.noise(x / 41 + 5, z / 41);
+    return Math.min(3.6, s * (0.09 * d + 0.024 * d * d));
   }
   // (a river: knee deep over the shoals, deeper in the pools between them; a
   // wide one, in the plain, is deep)
