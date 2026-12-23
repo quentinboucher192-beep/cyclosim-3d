@@ -8,7 +8,8 @@ leafy_grass, brown_mud_leaves_01, forest_leaves_03,
 dry_mud_field_001, rock_ground_02, gray_rocks, rock_boulder_dry,
 cliff_side, ganges_river_pebbles, asphalt_04, farm_soil.
 And from ambientCG (https://ambientcg.com), CC0 (public domain):
-Grass004 (made more even), Ground054 (sand), Snow006.
+Grass004 (made more even); snow_crust: the crystals of Snow014, sand_grain: the
+grains of Ground079L, both over hollows made for them.
 plants.webp (grass, flowers, ferns, wheat, maize, vines, sunflowers) and
 stubble, needles, moss are drawn by scripts/plants.cpp and scripts/make-plants.py.
 
@@ -42,4 +43,5 @@ concrete_pavement and cobblestone_floor_08 (walk_c.jpg, walk_h.jpg). The
 leaves of the hedges, the weeds and the wire are drawn for this application.
 
 The mountains: the wall of rock (assets/materials/ground/cliff.jpg) is drawn for this
-application by scripts/make-far.py: no photograph.
+application by scripts/make-far.py: no photograph. The ground above the trees
+(assets/materials/ground/alp.jpg) is drawn by scripts/make-alp.py: no photograph either.
