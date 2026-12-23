@@ -145,6 +145,14 @@ const scriptsJson = (list, words) => list.map((s) => ({ ...s, quoi: clean(s.quoi
 // (« bird0.450.6125 » is the name of a material, not a place)
 const materialJson = (t, words) => (/ · [a-z][\w|.+-]*$/i.test(t) ? hide(t, words) : clean(t, words));
 
+// The steps of the loading, with the names of the programs in plain words.
+function loading(c) {
+  const plain = (l) => l.filter(Array.isArray).map(([k, ...x]) => [plainMaterial(k), ...x]), o = { ...c };
+  if (Array.isArray(c.programmes_derniers)) o.programmes_derniers = plain(c.programmes_derniers);
+  if (c.avance && Array.isArray(c.avance.pires)) o.avance = { ...c.avance, pires: plain(c.avance.pires) };
+  return o;
+}
+
 // (the names of the other programs, and what Windows answers)
 // (…but not the names of our own functions: « routes.js:341 » is not a file of the rider)
 const CODE = new Set(['pile', 'propre', 'total']);
@@ -172,7 +180,7 @@ function sessionJson(doc, step, events, words) {
     reglages: m.reglages,
     parcours: m.parcours,
     preparation_ms: m.preparation_ms,
-    chargement: m.chargement ? { ...m.chargement, ...(Array.isArray(m.chargement.programmes_derniers) ? { programmes_derniers: m.chargement.programmes_derniers.map(([k, ...x]) => [plainMaterial(k), ...x]) } : {}), ...(before ? { fonctions: ran(before, 12), gels: before.gels } : {}) } : null,
+    chargement: m.chargement ? { ...loading(m.chargement), ...(before ? { fonctions: ran(before, 12), gels: before.gels } : {}) } : null,
     occupation: deep(m.occupation, words) || null,
     demarrage,
     bilan: { ...figures, non_detailles: Math.max(0, b.ralentissements - worst.length) },
@@ -208,6 +216,7 @@ const HOW = [
   'ralentis.sur : true quand la cause a été mesurée, false quand ce n’est qu’un indice. scripts.ou et erreurs.ou : position dans dist/renderer/app.js de la version indiquée (« app.js:caractère » pour un script, « app.js:ligne:colonne » pour une erreur). code.extraits : le code à ces endroits, /*ICI*/ marque la position ; il est réduit, mais les noms des méthodes et des propriétés, ainsi que les textes, sont ceux de src/renderer/js.',
   'contient : ce que ce fichier renferme (choix : tout, ou une seule sortie si l’utilisateur l’a voulu). Rien n’en est retiré, sauf s’il devient trop gros : secondes.pas_s dit alors combien de secondes une ligne des plus anciennes sorties résume, et bilan.non_detailles combien de ralentissements, les plus légers, n’ont pas leur détail.',
   'reglages_automatiques : ce que l’application a changé d’elle-même dans l’image pour suivre l’ordinateur. t = secondes depuis le début ; de → a : taille_pct (part de l’image vraiment dessinée), images_par_decor, allegement ; ms = temps habituel entre deux images à ce moment. images_lourdes : les 5 moments les plus chargés de la sortie (au moins 20 s entre deux), comptés sur un décor complet (« images » : en combien d’images il est dessiné) : passes = [appels de dessin, milliers de triangles] de chaque étape de l’image ; familles = la même chose par sorte d’objet. chargement.programmes_derniers : les derniers matériaux prêts, et le moment (ms).',
+  'chargement.programmes_prets : au bout de combien de ms un quart, la moitié, les trois quarts puis tous les programmes de la carte graphique étaient prêts (quelques ms : ils étaient déjà sur le disque). avance : les programmes écrits derrière les menus avant le départ (programmes = combien, ms = en combien de temps, donnes = combien cette sortie en a trouvé, pires = les plus longs ; null : aucun). compression : photos compressées par la carte à leur arrivée, leur mémoire avant → après ; « carte sans ces formats » : gardées telles quelles.',
   'sessions.parties : pour chaque partie du travail, moyenne par image, pire et temps perdu dans les ralentissements. secondes.etat : 1 pause, 2 fenêtre cachée, 4 démarrage ; secondes.ralentis : images lentes, même celles qui ont été laissées de côté ensuite (voir ecartes).',
   `causes possibles : ${Object.keys(CAUSES).join(', ')}.`,
   'Les parties, et où les trouver dans src/renderer/js :',

@@ -49,7 +49,7 @@ export class HeavyPictures {
       const shown = scene === null ? (Array.isArray(object.material) ? object.material[0] : object.material) : material; // (a shadow is drawn with a material that says nothing)
       let kind = this.kinds.get(shown);
       if (kind === undefined) this.kinds.set(shown, (kind = familyOf(shown)));
-      if (!kind) kind = scene && w.pipe && scene === w.pipe.quad ? 'effets de l’image' : kindOf(object, shown, places);
+      if (!kind) kind = scene && w.pipe && scene === w.pipe.quad ? 'image' : kindOf(object, shown, places);
       for (const [box, name] of [[o.passes, this.pass(camera, scene)], [o.familles, kind]]) {
         const b = box[name] || (box[name] = [0, 0]);
         b[0] += c;
