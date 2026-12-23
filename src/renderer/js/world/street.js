@@ -1371,10 +1371,13 @@ export function* streetBuild(plan, field, t, S) {
       // (tall grass lies between 1.7 and 3.1 m in the picture; lower at the ends)
       const h = (grass ? (0.6 + 1.1 * v * v) * PLANTS[kind][1] : 0.65 + 0.6 * v) * (a.paved ? 0.5 : 1) * (q === 0 || q === n - 1 ? 0.7 : 1), u = grass ? 1.72 + 0.7 * e : 3.15 + 1.6 * e;
       const c = dry ? [shade * 1.24, shade * 1.07, shade * 0.8] : [shade, shade, shade];
+      // (broad leaves: without the flowers above them, whose thin stalks are lost
+      // from some metres away)
+      const H = grass ? T : 0.48 * T;
       // (from a place to another one, its top moved by l)
       const card = (x0, y0, z0, x1, y1, z1, lx, lz, k, u0) => {
         const tx = x1 - x0, tz = z1 - z0, w = Math.hypot(tx, tz), i = [];
-        for (const s of [0, 1]) for (const up of [0, 1]) i.push(C.put(X((s ? x1 : x0) + lx * up), (s ? y1 : y0) - 0.04 + up * T * k, Z((s ? z1 : z0) + lz * up), (-tz / w) * 0.35, 0.95, (tx / w) * 0.35, tx, 0, tz, 1, (u0 + (s * w) / k) / BAND, at('weeds', up * T), c, 0.6 + 0.5 * up));
+        for (const s of [0, 1]) for (const up of [0, 1]) i.push(C.put(X((s ? x1 : x0) + lx * up), (s ? y1 : y0) - 0.04 + up * H * k, Z((s ? z1 : z0) + lz * up), (-tz / w) * 0.35, 0.95, (tx / w) * 0.35, tx, 0, tz, 1, (u0 + (s * w) / k) / BAND, at('weeds', up * H), c, 0.6 + 0.5 * up));
         C.quad(i[0], i[2], i[3], i[1]);
       };
       const { nx, nz, dx, dz } = a, o = -0.03, lean = -0.1 * h;

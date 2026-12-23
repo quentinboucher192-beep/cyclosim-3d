@@ -412,8 +412,11 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   wlTw = normalize(cross(wlNw, vec3(0.0, 1.0, 0.0)));
   vec3 Ve = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, Vw = normalize(Ve);
   // (where it is in the world, in waves: they turn the corners with the wall,
-  // and change little beside an edge: as much dirt on both its sides)
-  vec2 ed = max(1.0 - vec2(mu0, len - mu0) / min(2.4, 0.5 * len), 0.0), wp = cameraPosition.xz - Ve.xz + wlTw.xz * ((len - mu0) * ed.y * ed.y - mu0 * ed.x * ed.x);
+  // and hardly change in the first metre beside an edge: as much dirt on both
+  // its sides)
+  vec2 eb = vec2(mu0, len - mu0), ed = max(1.0 - eb * eb / pow(min(4.0, 0.5 * len), 2.0), 0.0);
+  eb *= ed * ed;
+  vec2 wp = cameraPosition.xz - Ve.xz + wlTw.xz * (eb.y - eb.x);
   float wa = dot(wp, vec2(1.7, 1.3)), wb = dot(wp, vec2(0.6, -0.45));
   vec3 V3 = vec3(dot(Vw, wlTw), Vw.y, max(dot(Vw, wlNw), 0.03)), S3 = vec3(dot(SUN_AT, wlTw), SUN_AT.y, max(dot(SUN_AT, wlNw), 0.03));
   vec2 kv = clamp(-V3.xy / V3.z, -9.0, 9.0), ks = clamp(S3.xy / S3.z, -9.0, 9.0);
@@ -698,7 +701,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       if (uWlM[l].z > 0.5 && wr.x + (grain - 0.5) * 0.05 > 0.5) p += vec2(0.43, 0.71) / uWlM[l].xy;
       // ---- what lies on the ground climbs on its foot: more here, less there,
       // with a ragged edge
-      float wide = sin(0.28 * wa + rnd * 40.0 + 1.7 * sin(mv * 0.7 + rnd * 17.0 + 0.6 * wb)), ends = smoothstep(0.0, 2.4, min(mu, len - mu)), lift = 0.0, bank = 0.0, blade = 0.5, high = 0.0;
+      float wide = sin(0.28 * wa + rnd * 40.0 + 1.7 * sin(mv * 0.7 + rnd * 17.0 + 0.6 * wb)), ends = smoothstep(0.3, 2.6, min(mu, len - mu)), lift = 0.0, bank = 0.0, blade = 0.5, high = 0.0;
       int lies = int(vBld.w * 0.0625);
       bool low1 = part == FC_PART_WALL && g < 1.4;
       if (low1) {
@@ -707,11 +710,11 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         // (how high the dirt goes: over some metres, over some tens of
         // centimetres; more at the corners and under the sills; the same on
         // both sides of an edge)
-        float wz = (wr.z - 0.5) * (0.3 + 0.7 * ends);
+        float wz = (wr.z - 0.5) * (0.2 + 0.8 * ends), wx = mix(0.5, wr.x, 0.3 + 0.7 * ends);
         high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * wz + 0.2 * (wr.w - 0.5) + 0.18 * exp(-min(mu, len - mu) / 0.5);
         if (tSill) high += 0.15 * smoothstep(0.12, -0.12, max(tO.x - mu, mu - tO.z));
         high = clamp(high, 0.05, 0.76);
-        lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wr.x) + 0.2 * wz * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
+        lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wx) + 0.2 * wz * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
         // (not where people walk)
         if (door || garage) lift -= 0.2 * (1.0 - smoothstep(0.05, 0.75, max(tO.x - mu, mu - tO.z)));
         // (grass: its blades)
