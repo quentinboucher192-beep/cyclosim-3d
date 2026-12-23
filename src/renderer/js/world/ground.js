@@ -19,7 +19,7 @@ import { lent, given, forgetLent } from './lent.js';
 import { loadPlants } from './plants.js';
 import { noLand, LAND_HEAD, LAND_GLSL } from './land.js';
 import { pack } from './packed.js';
-import { paintAt, uneven } from './footing.js';
+import { paintAt, throwFor, unevenHere } from './footing.js';
 
 // size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
 // by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
@@ -44,12 +44,9 @@ const LAYERS = {
   // (these only where a route has some, see needed())
   FIELD: { low: 0.6, file: 'farm_soil', size: 2, mean: [0.0974, 0.0507, 0.0214], gain: 1.75, ref: 0.1, like: [0.75, 0.95], bump: 1.4, or: 'SOIL' },
   STRAW: { low: 0.4, file: 'stubble', size: 1.5625, mean: [0.1976, 0.1529, 0.0907], gain: 1.5, ref: 0.24, like: [0.6, 0.35], bump: 1.2, or: 'DRY' },
-  SAND: { low: 0.36, file: 'sand_grain', size: 1.5625, mean: [0.3876, 0.326, 0.2323], gain: 1.05, ref: 0.26, like: [0.35, 0.1], bump: 0.8, or: 'GRAVEL' },
-  SNOW: { low: 0.95, file: 'snow_crust', size: 3.125, mean: [0.7517, 0.7591, 0.7741], gain: 1.055, ref: 0.6, like: [0, 0], bump: 0.7, or: 'GRAVEL' },
+  SAND: { file: 'Ground054', size: 3.125, mean: [0.3301, 0.2568, 0.1557], gain: 1.3, ref: 0.26, like: [0.35, 0.25], bump: 1, or: 'GRAVEL' },
+  SNOW: { low: 0.55, file: 'Snow006', size: 3.125, mean: [0.5716, 0.5792, 0.5844], gain: 1.47, ref: 0.6, like: [0, 0], bump: 0.9, or: 'GRAVEL' },
 };
-// The snow, one and the same on the ground and on the rock (cliffs.js): clean;
-// the dirt of its last metre; in the shade, where the sky alone lights it.
-export const SNOW_TONE = 'vec3(0.793, 0.801, 0.817)', SNOW_DIRT = 'vec3(0.8, 0.755, 0.69)', SNOW_BLUE = 'vec3(0.91, 0.98, 1.09)';
 const NAMES = Object.keys(LAYERS);
 export const layerOf = (n) => NAMES.indexOf(n);
 export const lookOf = (n) => LAYERS[n];
@@ -465,6 +462,16 @@ export class Cover {
     }
   }
 
+  // How much is left of it before the doors [x, z, half as wide], 1 to 0.25.
+  _trodden(doors, x, z) {
+    let free = 1;
+    for (let i = 0; i < doors.length; i++) {
+      const q = doors[i], dx = x - q[0], dz = z - q[1];
+      free = Math.min(free, 0.25 + 0.75 * Math.max(0, Math.sqrt(dx * dx + dz * dz) - q[2] + 0.35));
+    }
+    return free;
+  }
+
   // A house (its outline, so high): what lies along its walls (footing.js), and
   // its shadow if there are no shadow maps.
   house(pts, high, shadow, b0) {
@@ -476,20 +483,34 @@ export class Cover {
     for (let i = 0; i < n; i += 2) {
       const j = (i + 2) % n, ax = P[i], az = P[i + 1], ex = P[j] - ax, ez = P[j + 1] - az, l2 = ex * ex + ez * ez || 1e-9;
       const long = Math.sqrt(l2), to = (turn > 0 ? 1 : -1) / long, [much, wide] = paintAt(b0, ez * to, -ex * to), w = wide * 1.5 * k, id = Math.round(pts[i] * 3 + pts[i + 1] * 7);
+      // (as wide as it can get, and the doors that are near enough)
+      const most = 1.42 * wide, strip = much > 153, reach = strip ? most + 0.21 : most, far = (reach * k) ** 2;
+      let doors = null;
+      if (gaps) for (const q of gaps) {
+        const x = (q[0] - this.x0) * k - ax, z = (q[1] - this.z0) * k - az, t = Math.max(0, Math.min(1, (x * ex + z * ez) / l2));
+        if (Math.hypot(ex * t - x, ez * t - z) / k < reach + q[2] + 0.7) (doors ||= []).push(q);
+      }
+      throwFor(long / k, id);
+      const metres = 1 / k, along = 1 / (long * k), across = 1 / l2, first = unevenHere(0), last = unevenHere(long / k);
       const v1 = Math.min(C - 1, Math.ceil(Math.max(az, az + ez) + w));
       for (let v = Math.max(0, Math.floor(Math.min(az, az + ez) - w)); v <= v1; v++) {
         // (the piece of wall beside this row)
         const y = v + 0.5 - az, t0 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y - w) / ez)) : 0, t1 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y + w) / ez)) : 1;
-        const u1 = Math.min(C - 1, Math.ceil(ax + Math.max(ex * t0, ex * t1) + w));
-        for (let u = Math.max(0, Math.floor(ax + Math.min(ex * t0, ex * t1) - w)); u <= u1; u++) {
-          const x = u + 0.5 - ax, t = Math.max(0, Math.min(1, (x * ex + y * ez) / l2)), o = (v * C + u) * 4 + 1;
+        const u0 = Math.max(0, Math.floor(ax + Math.min(ex * t0, ex * t1) - w)), u1 = Math.min(C - 1, Math.ceil(ax + Math.max(ex * t0, ex * t1) + w));
+        const yz = y * ez, yx = y * ex, y2 = y * y, z2 = (ez - y) * (ez - y);
+        for (let u = u0, o = (v * C + u0) * 4 + 1; u <= u1; u++, o += 4) {
+          // (s: beside the wall, or before its first or its last corner)
+          const x = u + 0.5 - ax, s = x * ex + yz, c = s <= 0 ? x : s >= l2 ? ex - x : x * ez - yx, q2 = s <= 0 ? c * c + y2 : s >= l2 ? c * c + z2 : c * c * across;
+          // (nothing this far away, or as much of it already)
+          if (q2 >= far) continue;
+          const m = Math.sqrt(q2) * metres;
+          if (much * Math.min(1, strip ? (most - m) / 0.6 + 0.35 : 1 - m / most) <= d[o]) continue;
           // (wider here, narrower there; a strip has an edge, soil has none)
-          const m = Math.sqrt((ex * t - x) ** 2 + (ez * t - y) ** 2) / k, un = uneven((t * long) / k, id), at = wide * (1 + 0.42 * un);
-          const g = much * (0.86 + 0.14 * un) * Math.max(0, Math.min(1, much > 153 ? (at - m) / 0.6 + 0.35 : 1 - m / at));
+          const un = s <= 0 ? first : s >= l2 ? last : unevenHere(s * along), at = wide * (1 + 0.42 * un);
+          let g = much * (0.86 + 0.14 * un) * Math.max(0, Math.min(1, strip ? (at - m) / 0.6 + 0.35 : 1 - m / at));
           // (before a door people walk)
-          let free = 1;
-          if (gaps) for (const q of gaps) free = Math.min(free, 0.25 + 0.75 * Math.max(0, Math.hypot((u + 0.5) / k + this.x0 - q[0], (v + 0.5) / k + this.z0 - q[1]) - q[2] + 0.35));
-          if (g * free > d[o]) d[o] = g * free;
+          if (doors) g *= this._trodden(doors, (u + 0.5) * metres + this.x0, (v + 0.5) * metres + this.z0);
+          if (g > d[o]) d[o] = g;
         }
       }
     }
@@ -667,7 +688,6 @@ const vec2 ROCK_NEAR = vec2(13.0, 30.0);
 #endif
 vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
 vec2 gdWay = vec2(1.0, 0.0);
-${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
 ${BLOOM_GLSL}${PETAL_GLSL}
 ${LAND_HEAD}
 ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gain, vec2 like, float bump, float w, bool wall) {
@@ -1035,13 +1055,10 @@ export const GROUND_GLSL = `
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
     paved *= 1.0 - 0.75 * dirt * k;
   }
-  float wet = 0.0, damp = 0.0, tufts = 0.0, bits = 0.0, shore1 = 0.0;
+  float wet = 0.0;
   #ifdef BED
   {
-    // (sand thins out into the grass: tongues, drifts, single tufts)
-    float own1 = smoothstep(0.3, 0.6, -vBed.y / max(vBed.x, 0.02)), line1 = vBed.x - 0.765 + smoothstep(0.72, 0.78, vBed.x) * (0.14 * (n0.g - 0.5) + 0.3 * (n1.b - 0.5));
-    float stone = smoothstep(0.0, 0.5, vBed.x + own1 * smoothstep(0.0, 0.1, vBed.x) * (1.0 - smoothstep(0.4, 0.7, vBed.x)) * (1.1 * (n1.g - 0.5) + 0.6 * (n0.b - 0.5) + 0.3 * (n0.g - 0.5))
-      - 0.8 * own1 * (1.0 - smoothstep(0.35, 0.43, n1.g * 0.65 + n0.b * 0.35)) * (1.0 - smoothstep(0.73, 0.8, vBed.x))), raw2 = clamp(vBed.y + (n0.r - 0.5) * 1.6 * vBed.y * (1.0 - vBed.y), 0.0, step(0.0, vBed.y));
+    float stone = smoothstep(0.0, 0.5, vBed.x), raw2 = clamp(vBed.y + (n0.r - 0.5) * 1.6 * vBed.y * (1.0 - vBed.y), 0.0, step(0.0, vBed.y));
     wet = smoothstep(0.76, 0.95, vBed.x);
     stone = clamp(stone + (n0.g - 0.5) * 2.0 * stone * (1.0 - stone), 0.0, 1.0);
     float k = (1.0 - stone) * (1.0 - raw2), cliff = 1.0 - smoothstep(0.5, 0.78, nat.y);
@@ -1054,12 +1071,6 @@ export const GROUND_GLSL = `
     float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, (n0.b - 0.5) * 0.4 - vBed.y / max(vBed.x, 0.02));
     wPebbles -= beach;
     ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
-    // (as far as the water comes: damp, and little bits left along that line)
-    damp = beach * smoothstep(-0.03, 0.03, line1) * (1.0 - wet);
-    bits = beach * (1.0 - smoothstep(0.015, 0.06, abs(line1 - 0.03))) * mix(0.35, smoothstep(0.55, 0.66, n0.a * 0.5 + n0.r * 0.5), 1.0 - smoothstep(12.0, 40.0, vViewDist));
-    tufts = beach * (1.0 - 0.8 * smoothstep(0.12, 0.7, vBed.x)) * (1.0 - damp) * smoothstep(0.54, 0.64, n0.b * 0.6 + n1.r * 0.4);
-    grow = max(grow, tufts);
-    shore1 = beach;
   }
   #endif
   {
@@ -1082,61 +1093,41 @@ export const GROUND_GLSL = `
   // --- snow: what the summer has left of it, in the hollows and on the north
   // faces from 2300 m on, nearly everywhere above 3000 m; and where the photo
   // shows some ---
-  float dust = 0.0, melt = 0.0, snowD = -99.0; // (metres to its border, inside of it)
-  // (the strip along the road leans in its own way: there its lie counts for nothing)
-  float off1 = smoothstep(4.3, 9.0, e), high1 = vWorldY + mix(300.0, -900.0 * min(nat.z, 0.0), off1), det1 = wdx.x * wdy.y - wdx.y * wdy.x, long1 = 0.0;
-  vec2 highG = vec2(dFdx(high1), dFdy(high1));
-  // (not on what hangs down between two tiles, seen through the crack)
-  highG = abs(det1) < 0.06 * length(wdx) * length(wdy) + 1e-10 ? -nat.xz / max(nat.y, 0.3)
-    : vec2(highG.x * wdy.y - highG.y * wdx.y, highG.y * wdx.x - highG.x * wdy.x) / det1;
-  float hold0 = 9.0, d9 = 9.0;
+  float dust = 0.0, melt = 0.0;
   if (vWorldY > 1900.0) {
     // (smooth banks, tens of metres long, read only where they can change what
     // is there; and near their border twice more: which way they lie, and so how
     // many metres it is to it)
     vec2 sp = vWorldXZ / 170.0 + 0.2, to = vec2(0.0, 1.0);
-    float left = high1 - 3010.0 + 760.0 * (n2.g - 0.5) + 50.0 * (n1.r - 0.5), s0 = 0.5, gl1 = 14.0, wide1 = max(0.14, 0.6 * max(length(wdx), length(wdy)));
+    float left = vWorldY - 3010.0 - 900.0 * min(nat.z, 0.0) + 760.0 * (n2.g - 0.5) + 50.0 * (n1.r - 0.5), s0 = 0.5, gl1 = 14.0, wide1 = max(0.14, 0.6 * max(length(wdx), length(wdy)));
     if (abs(left) < 260.0) s0 = textureLod(uNz, sp, 0.7).r;
     left += 500.0 * (s0 - 0.5);
-    if (abs(left) < 110.0 + 20.0 * wide1 + 5.0 * min(length(highG), 200.0) && wide1 < 6.0) {
-      to = 490.0 * vec2(textureLod(uNz, sp + vec2(0.006, 0.0), 0.7).r - s0, textureLod(uNz, sp + vec2(0.0, 0.006), 0.7).r - s0) + highG;
-      gl1 = clamp(length(to), 6.0, 200.0);
-      // (its holes and its patches are longer down the slope)
-      vec2 run = abs(nat.xz) * off1 + 0.02, l1 = vec2(26.0, 8.0);
-      long1 = dot(run / (run.x + run.y), vec2(textureGrad(uNz, vWorldXZ / l1, wdx / l1, wdy / l1).g, textureGrad(uNz, vWorldXZ / l1.yx + 0.4, wdx / l1.yx, wdy / l1.yx).g)) - 0.5;
+    if (abs(left) < 110.0 + 20.0 * wide1 && wide1 < 6.0) {
+      to = 490.0 * vec2(textureLod(uNz, sp + vec2(0.006, 0.0), 0.7).r - s0, textureLod(uNz, sp + vec2(0.0, 0.006), 0.7).r - s0) - nat.xz / max(nat.y, 0.3);
+      gl1 = max(length(to), 6.0);
     }
     // (its border wanders; what is left of it lies in smaller patches around it,
     // and the ground comes through where it is thin)
-    float d0 = left / gl1, d1 = d0 + 3.4 * (n0.b * 0.55 + n0.g * 0.45 - 0.5) + 4.0 * (n1.g - 0.5) + 8.0 * long1, thin1 = max(wide1, SNOW_THIN);
-    float white = smoothstep(0.38, 0.62, gdL) * (1.0 - smoothstep(0.25, 0.5, (mx - mn) / mx)) * smoothstep(1900.0, 2150.0, vWorldY);
-    d1 = max(d1, (white - 0.5) * 3.0 - 40.0 * max(0.2 - white, 0.0));
-    // (single patches beyond it, fewer and fewer)
-    d1 = max(d1, max(5.5 * (n0.r * 0.6 + n0.b * 0.4 - 0.62), 9.0 * long1 - 1.1 + 1.6 * (n0.g - 0.5)) + 0.25 * min(d1, 0.0));
-    // (a bank holds it too; far away rock shows through on the steep faces. Near
-    // the road it has melted, but for some crumbs; none on the asphalt)
-    float steep1 = 0.16 * (1.0 - smoothstep(40.0, 160.0, vViewDist)), hold = mix(3.0, (nat.y + (n0.g - 0.5) * 0.14 - 0.58 + steep1) * 14.0, off1);
-    float road = 0.9 * (e - 1.6) + 3.6 * (n1.g - 0.5) + 2.2 * (n0.b - 0.5);
-    d0 = min(d1, hold);
-    hold0 = hold; d9 = d1;
-    d1 = min(d0, road);
-    d1 = min(max(d1, min(d0 * 0.2, 0.3 * (n0.a - 0.7) + 0.12 * min(road, 0.0))), (e - 0.1) * 3.0) - 9.0 * paved;
-    snowD = d1;
-    wSnow = smoothstep(-thin1, thin1, d1);
-    // (clean but for its last metre; around it the ground is soaked, its grass
-    // yellow and still lying flat)
-    dust = wSnow * (0.08 * smoothstep(0.5, 0.8, n1.g) + 0.6 * (1.0 - smoothstep(0.05, 1.1, d1 + 0.9 * (n0.g - 0.5))));
-    melt = (1.0 - wSnow) * smoothstep(-1.7, -0.25, d1 + 1.8 * (n0.b - 0.5) + 1.4 * (n1.g - 0.5)) * smoothstep(0.0, 1.0, hold) * smoothstep(0.0, 0.4, e) * (1.0 - paved);
+    float d1 = left / gl1 + 6.0 * (n0.b * 0.55 + n0.g * 0.45 - 0.5) + 1.8 * (n1.g - 0.5), thin1 = max(wide1, 0.6);
+    float white = smoothstep(0.38, 0.62, gdL) * smoothstep(0.5, 0.25, (mx - mn) / mx) * smoothstep(1900.0, 2150.0, vWorldY);
+    // (a bank holds it too; far away rock shows through on the steep faces)
+    float steep1 = 0.16 * (1.0 - smoothstep(40.0, 160.0, vViewDist));
+    float lies = smoothstep(0.5 - steep1, 0.66 - steep1, nat.y + (n0.g - 0.5) * 0.14) * smoothstep(0.4, 3.0, e + (n1.g - 0.5) * 4.5 + (n0.b - 0.5) * 1.5) * smoothstep(-0.1, 0.8, e) * (1.0 - paved);
+    // (it thins out: single stones and blades come through its last metre)
+    wSnow = max(smoothstep(-thin1, thin1, d1 + (n0.r - 0.5) * 0.9), white) * lies;
+    // (rounded at its border, clean but for that last metre; around it the
+    // ground is wet and its grass still lies flat)
+    reliefN.xz -= to / gl1 * (0.35 * wSnow * (1.0 - smoothstep(0.2, 1.6, d1)) * (1.0 - smoothstep(0.1, 0.5, wide1)));
+    dust = wSnow * (0.1 * smoothstep(0.5, 0.8, n1.g) + 0.75 * (1.0 - smoothstep(0.1, 1.3, d1 + 0.8 * (n0.g - 0.5))));
+    melt = lies * (1.0 - wSnow) * smoothstep(-3.5, -0.3, d1 + 1.5 * (n0.b - 0.5));
     wDry += 0.5 * melt * wGrass;
     wGrass *= 1.0 - 0.6 * melt;
-    wSoil += 0.3 * melt;
-    grow *= 1.0 - 0.4 * melt;
+    wSoil += 0.55 * melt;
+    grow *= 1.0 - 0.8 * melt;
     float k = 1.0 - wSnow;
     wGrass *= k; wDry *= k; wSprout *= k; wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wScree *= k; wRock *= k; wMoss *= k;
     grow *= k * k;
   }
-
-  vec2 snowG = vec2(dFdx(snowD), dFdy(snowD)); // (which way it lies)
-  snowG = vec2(snowG.x * wdy.y - snowG.y * wdx.y, snowG.y * wdx.x - snowG.x * wdy.x) * sign(det1);
 
   // --- the matter ---
   #ifdef GROUND_LITE
@@ -1153,89 +1144,39 @@ export const GROUND_GLSL = `
   if (gW2 > 0.0) gc = mix(gc, GD_A[gK2].rgb * t2, gW2 * gW2 / max(gW1 * gW1 + gW2 * gW2, 1e-9));
   #ifdef GROUND_NEAR
   // (not a cliff: its picture is as wide as a house)
-  bool snowy = gK1 == ${layer('SNOW')} || gK2 == ${layer('SNOW')} && gW2 > 0.0, sandy = !snowy && (gK1 == ${layer('SAND')} || gK2 == ${layer('SAND')} && gW2 > 0.0);
-  float grain = gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? 1.0 : 1.0 - (snowy || sandy ? smoothstep(80.0, 120.0, vd) : smoothstep(30.0, 46.0, vd));
+  float grain = gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? 1.0 : 1.0 - smoothstep(30.0, 46.0, vd);
   if (grain > 0.0) {
     vec3 u, u2;
     vec2 dx, dy, dx2, dy2, sun, sun2;
-    int top1 = gK1;
     vec4 c = gdRead(gK1, u, dx, dy, sun);
     gBestH = c.a;
     vec3 fine = c.rgb * t1;
     // (where two of them meet the higher one shows; loose stones on asphalt,
     // stones through thin snow: fewer and fewer of them, down to single ones)
-    float loose1 = gK1 == ${layer('ASPHALT')} || gK2 == ${layer('ASPHALT')} || snowy || sandy ? 0.1 : 0.22;
+    float loose1 = gK1 == ${layer('ASPHALT')} || gK2 == ${layer('ASPHALT')} || gK1 == ${layer('SNOW')} || gK2 == ${layer('SNOW')} ? 0.1 : 0.22;
     if (gW2 > (loose1 < 0.2 ? 0.04 : 0.2) * gW1) {
       vec4 q = gdRead(gK2, u2, dx2, dy2, sun2);
       // (one or the other, with a thin border: half of each is a blur. A wider
       // one further on, where the stones are no longer seen one by one)
       // (grains of the one lie on the other)
-      float over = q.a - c.a + loose1 * log2(gW2 / gW1) + 0.3 * (n0.a - 0.5), rim2 = 0.1 + 0.35 * smoothstep(5.0, 28.0, vd), lip = 9.0;
-      if (snowy) {
-        // (snow: cut sharp, in metres; stones and stalks come through where it is thin)
-        lip = snowD + 0.25 * ((gK1 == ${layer('SNOW')} ? c.a : q.a) - 0.5) - 0.6 * ((gK1 == ${layer('SNOW')} ? q.a : c.a) - 0.5) + 0.32 * (n0.a - 0.5);
-        over = gK1 == ${layer('SNOW')} ? -lip : lip;
-        rim2 = max(0.012, 0.35 * (length(wdx) + length(wdy)));
-      } else if (sandy) {
-        // (sand: it lies between the others and fills their hollows, in drifts)
-        over = 0.3 * log2(gW2 / gW1) + 0.9 * (gK1 == ${layer('SAND')} ? q.a - 0.5 : 0.5 - c.a) + (gK1 == ${layer('SAND')} ? -1.0 : 1.0) * (0.9 * (n0.g - 0.5) + 0.4 * (n0.a - 0.5));
-        rim2 = 0.07 + 0.35 * smoothstep(6.0, 40.0, vd);
-      }
+      float over = q.a - c.a + loose1 * log2(gW2 / gW1) + 0.3 * (n0.a - 0.5), rim2 = 0.1 + 0.35 * smoothstep(5.0, 28.0, vd);
       // (the grains change at once, the tone little by little: dust and earth of
       // the one lie on the other; not on snow)
       vec3 m1 = GD_A[gK1].rgb * t1, m2 = GD_A[gK2].rgb * t2, m = mix(m1, m2, 0.5 * smoothstep(0.167, 0.5, gW2 / (gW1 + gW2)));
-      float dusty = snowy ? 0.0 : 0.65;
+      float dusty = gK1 == ${layer('SNOW')} || gK2 == ${layer('SNOW')} ? 0.0 : 0.65;
       fine = mix(fine * mix(vec3(1.0), m / max(m1, vec3(1e-3)), dusty), q.rgb * t2 * mix(vec3(1.0), m / max(m2, vec3(1e-3)), dusty), smoothstep(-rim2, rim2, over));
-      if (over > 0.0) { u = u2; dx = dx2; dy = dy2; sun = sun2; gBestH = q.a; top1 = gK2; }
-      // (thin sand is damp and darker)
-      if (sandy && top1 == ${layer('SAND')}) fine *= 0.76 + 0.24 * smoothstep(0.0, 0.6, abs(over));
-      if (snowy) {
-        // (a few centimetres thick: the lip grey and icy, in the light on one
-        // side, its fine shade on the ground on the other)
-        vec2 to1 = normalize(snowG + 1e-6);
-        float close1 = 1.0 - smoothstep(12.0, 40.0, vd), lip1 = smoothstep(-0.01, 0.015, lip) * (1.0 - smoothstep(0.03, 0.15, lip)) * close1;
-        reliefN.xz -= to1 * (1.1 * lip1);
-        vec3 soak = mix(vec3(1.0), vec3(0.5, 0.465, 0.42), smoothstep(-0.5, -0.05, lip + 0.35 * (n0.g - 0.5))), grey = mix(vec3(0.6, 0.605, 0.61), vec3(1.0), smoothstep(0.0, 0.32, lip + 0.2 * (n0.b - 0.5)));
-        fine *= mix(soak, grey, smoothstep(-rim2, rim2, lip)) * (1.0 - 0.4 * close1 * smoothstep(-0.14, -0.02, lip) * (1.0 - smoothstep(-0.01, 0.01, lip)) * smoothstep(-0.2, 0.5, dot(to1, normalize(GD_SUN.xz))));
-      }
-    }
-    // snow and sand are read once more, smaller near the eye (crystals and
-    // crumbs; coloured grains), wider further on (the hollows, the long ripples)
-    // (smooth where the water comes)
-    if (top1 == ${layer('SAND')} && damp > 0.0) fine = mix(fine, GD_A[${layer('SAND')}].rgb * (gK1 == ${layer('SAND')} ? t1 : t2), 0.45 * damp);
-    vec4 q9 = vec4(0.5);
-    vec3 u9 = u;
-    float s9 = vd > 9.0 ? 0.26 : 4.7, big9 = 0.0;
-    bool loose9 = top1 == ${layer('SNOW')} || top1 == ${layer('SAND')};
-    if (loose9) {
-      bool grit = top1 == ${layer('SAND')} && vd <= 9.0;
-      u9 = vec3(u.xy * s9 + 0.21, grit ? uGL[${layer('GRAVEL')}] : u.z);
-      q9 = textureGrad(uGC, u9, dx * s9, dy * s9);
-      big9 = smoothstep(9.0, 17.0, vd);
-      float a9 = vd > 9.0 ? (top1 == ${layer('SAND')} ? 0.3 : 0.65) * big9 : 1.0 - smoothstep(3.5, 9.0, vd);
-      fine *= mix(vec3(1.0), q9.rgb / (grit ? GD_A[${layer('GRAVEL')}].rgb : GD_A[top1].rgb), a9) * (1.0 + (vd > 9.0 ? 0.35 : 0.8) * a9 * (q9.a - 0.5));
+      if (over > 0.0) { u = u2; dx = dx2; dy = dy2; sun = sun2; gBestH = q.a; }
     }
     gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
     // its relief: the sides that face the sun are bright, the others and the
     // bottom dark: one more reading, a little way toward the sun
-    float near = 1.0 - (gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? smoothstep(ROCK_NEAR.x, ROCK_NEAR.y, vd) : top1 == ${layer('SAND')} ? smoothstep(16.0, 40.0, vd) : loose9 ? smoothstep(11.0, 24.0, vd) : smoothstep(13.0, 30.0, vd));
+    float near = 1.0 - (gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? smoothstep(ROCK_NEAR.x, ROCK_NEAR.y, vd) : smoothstep(13.0, 30.0, vd));
     if (near > 0.0) {
       float step1 = 0.03 + 0.0011 * vd, h = textureGrad(uGC, vec3(u.xy + sun * step1, u.z), dx, dy).a;
       // (asphalt is almost flat)
-      near *= GD_H[loose9 ? top1 : gK1];
-      near *= 1.0 - 0.7 * damp;
-      bool clear1 = top1 == ${layer('SNOW')};
-      gdSun *= clamp(1.0 + near * 3.4 * (gBestH - h), clear1 ? 0.5 : 0.22, 1.75);
-      gdSky = mix(1.0, clear1 ? 0.8 + 0.28 * gBestH : 0.5 + 0.62 * gBestH, near);
-    }
-    big9 *= 1.0 - smoothstep(60.0, 120.0, vd);
-    if (top1 == ${layer('SNOW')} && big9 > 0.0) {
-      float h = textureGrad(uGC, vec3(u9.xy + sun * (s9 * (0.09 + 0.002 * vd)), u9.z), dx * s9, dy * s9).a;
-      big9 *= GD_H[top1];
-      gdSun *= clamp(1.0 + big9 * 3.4 * (q9.a - h), 0.3, 1.6);
-      gdSky *= mix(1.0, 0.6 + 0.5 * q9.a, big9);
-      gdSun = max(gdSun, 0.5);
-      gdSky = max(gdSky, 0.85);
+      near *= GD_H[gK1];
+      gdSun *= clamp(1.0 + near * 3.4 * (gBestH - h), 0.22, 1.75);
+      gdSky = mix(1.0, 0.5 + 0.62 * gBestH, near);
     }
   }
   #endif
@@ -1248,8 +1189,6 @@ export const GROUND_GLSL = `
     // none, its plants stand up)
     float open1 = smoothstep(0.12, 0.5, min(l1, l2) / max(max(l1, l2), 1e-6)) * (1.0 - wSnow);
     if (beds > 1.0) ka = kb = 0.0; // (nor has a face of rock)
-    ka *= 1.0 - 0.6 * max(wSnow, wSand);
-    kb *= 1.0 - 0.5 * wSand;
     ka *= 1.0 - 0.7 * ldIn;
     kb *= 1.0 - 0.7 * ldIn;
     // (their plants' tints: on dead leaves and earth they would turn orange)
@@ -1325,26 +1264,9 @@ export const GROUND_GLSL = `
   }
   #endif
   #endif
-  // ripples on sand: in patches a few metres wide, the crests sharp and short, no
-  // two patches the same way; none where the water comes. (Drawn, not read)
-  if (wSand > 0.5 && vViewDist < 90.0) {
-    float patch1 = smoothstep(0.52, 0.64, n1.r * 0.75 + n1.b * 0.25) * smoothstep(0.5, 0.85, wSand) * (1.0 - max(damp, wet)) * smoothstep(0.3, 0.5, n0.b + 0.12);
-    if (patch1 > 0.0) {
-      vec2 p = vWorldXZ, s1 = sin(p * vec2(0.37, 0.29)), c1 = cos(p * vec2(0.37, 0.29)), a1 = p.yx * vec2(0.83, 0.71) + 1.7 * s1, w1 = sin(a1), k1 = cos(a1);
-      // (metres across them, bent; which way that runs)
-      float at1 = dot(p, vec2(0.8, 0.6)) + 0.6 * (w1.x + w1.y) + 0.3 * (n0.g - 0.5) + 0.16 * (n0.r - 0.5);
-      vec2 g1 = vec2(0.8, 0.6) + 0.6 * vec2(k1.x * 0.629 * c1.x + k1.y * 0.71, k1.x * 0.83 + k1.y * 0.493 * c1.y);
-      patch1 *= 1.0 - smoothstep(0.035, 0.085, abs(dot(g1, wdx)) + abs(dot(g1, wdy)));
-      vec2 h1 = 1.0 - 2.0 * abs(fract(vec2(at1, at1 + 0.014 * dot(g1, normalize(GD_SUN.xz))) / 0.115) - 0.5);
-      h1 *= sqrt(h1);
-      patch1 *= 0.35 + 0.65 * shore1;
-      gdSun *= 1.0 + 0.9 * patch1 * clamp(h1.x - h1.y, -0.4, 0.4);
-      gc *= 1.0 + 0.15 * patch1 * (h1.x - 0.4);
-    }
-  }
-  gc *= mix(vec3(1.0), ${SNOW_DIRT}, min(dust, 1.0)) * mix(vec3(1.0), vec3(0.76, 0.71, 0.55), melt);
+  gc *= mix(vec3(1.0), vec3(0.8, 0.755, 0.69), min(dust, 1.0)) * (1.0 - 0.3 * melt);
   // (snow in the shade is lit by the sky alone: blue)
-  gc *= mix(vec3(1.0), ${SNOW_BLUE}, wSnow * (1.0 - smoothstep(0.25, 0.85, dot(normalize(nat + 0.6 * reliefN), GD_SUN))));
+  gc *= mix(vec3(1.0), vec3(0.91, 0.98, 1.09), wSnow * (1.0 - smoothstep(0.25, 0.85, dot(normalize(nat + 0.6 * reliefN), GD_SUN))));
   // (a yard is not one tone either)
   gc *= 1.0 + paved * ((n1.r - 0.5) * 0.36 + (n0.b - 0.5) * 0.22);
   // the fields: their rows, their shade, and the plants when one sees no more between them
@@ -1360,7 +1282,6 @@ export const GROUND_GLSL = `
   #endif
   // (bare soil is never bare: weeds, in patches)
   gdBlades = max(gdBlades, (0.05 + 0.4 * smoothstep(0.45, 0.75, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
-  gdBlades = max(gdBlades, 0.8 * tufts);
   gdBlades *= grow * (1.0 - paved * (1.0 - 0.7 * weedy)) * (1.0 - wet);
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
   // (mown near the asphalt and in the villages, left alone at the foot of the
@@ -1396,15 +1317,9 @@ export const GROUND_GLSL = `
   #else
   gc *= (1.0 - 0.5 * shade) * (1.0 - (0.25 - 0.1 * strip) * foot);
   #endif
-  gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.42, 0.34, 0.25), 0.85 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
+  gc *= 1.0 - 0.45 * wet;
   // (the plants take the colour of the ground: on stones and in a yard, their own)
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
-  #ifndef GROUND_NEAR
-  gc = vec3(1.0, 0.0, 0.0);
-  #else
-  if (abs(det1) < 0.06 * length(wdx) * length(wdy) + 1e-10) gc = vec3(0.0, 1.0, 0.0);
-  else if (wSnow < 0.5 && snowD > -900.0) gc = e < 9.0 ? vec3(0.0, 0.0, 1.0) : hold0 < 0.0 ? vec3(1.0, 1.0, 0.0) : d9 < 0.0 ? vec3(1.0, 0.0, 1.0) : vec3(0.0, 1.0, 1.0);
-  #endif
   diffuseColor.rgb = gc;
 }
 `;
