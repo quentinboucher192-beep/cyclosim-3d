@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-light'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=low' 'TIMES=9')
-CMD=('node' 'light-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'light-bflow' '/tmp/claude-0/s/259764356174/scratchpad/night/light/ba.json' '1920' '1009')
+ENVS=('ALL=1' 'KEEP=2' 'TMP=/tmp')
+CMD=('node' 'light-ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-light' 'light-r5low' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '3' 'low' '[["ride","ta2",0.6,24,9,30,"chase",{}]]' '960' '504')
