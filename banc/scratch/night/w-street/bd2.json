@@ -1,0 +1,230 @@
+[
+ {
+  "id": "none",
+  "at": {
+   "km": 3.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   }
+  }
+ },
+ {
+  "id": "cour-gravier",
+  "at": {
+   "km": 3.405,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "close": {
+    "cam": [
+     4,
+     -5.2,
+     1.2,
+     5.6,
+     -7.4,
+     0
+    ],
+    "rider": false
+   },
+   "grazing": {
+    "cam": [
+     0,
+     -1,
+     1.7,
+     9,
+     -8,
+     0.3
+    ],
+    "rider": false
+   },
+   "far": {
+    "cam": [
+     -14,
+     0,
+     6,
+     10,
+     -9,
+     0
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "cour-enrobe",
+  "at": {
+   "km": 1.99,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "close": {
+    "cam": [
+     4,
+     -5.2,
+     1.2,
+     5.6,
+     -7.4,
+     0
+    ],
+    "rider": false
+   },
+   "grazing": {
+    "cam": [
+     0,
+     -1,
+     1.7,
+     9,
+     -8,
+     0.3
+    ],
+    "rider": false
+   },
+   "far": {
+    "cam": [
+     -14,
+     0,
+     6,
+     10,
+     -9,
+     0
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "voiture",
+  "at": {
+   "km": 1.99,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "close": {
+    "cam": [
+     7.6,
+     -3.8,
+     1.4,
+     4.6,
+     -9.6,
+     0.55
+    ],
+    "rider": false
+   },
+   "grazing": {
+    "cam": [
+     -1.5,
+     -1,
+     1.7,
+     5,
+     -9,
+     0.6
+    ],
+    "rider": false
+   },
+   "far": {
+    "cam": [
+     -14,
+     0,
+     6,
+     6,
+     -9,
+     0
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "haie",
+  "at": {
+   "km": 4.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "close": {
+    "cam": [
+     3,
+     -3,
+     1.5,
+     6,
+     -6.2,
+     0.9
+    ],
+    "rider": false
+   },
+   "grazing": {
+    "cam": [
+     0,
+     -1,
+     1.7,
+     12,
+     -6.2,
+     0.8
+    ],
+    "rider": false
+   },
+   "far": {
+    "cam": [
+     -14,
+     0,
+     5,
+     10,
+     -7,
+     0
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "accotement",
+  "at": {
+   "km": 4.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "close": {
+    "cam": [
+     3,
+     2.2,
+     1.2,
+     4.8,
+     4.3,
+     0
+    ],
+    "rider": false
+   },
+   "grazing": {
+    "cam": [
+     0,
+     1,
+     1.7,
+     9,
+     4.6,
+     0
+    ],
+    "rider": false
+   },
+   "far": {
+    "cam": [
+     -14,
+     0,
+     5,
+     10,
+     6,
+     0
+    ],
+    "rider": false
+   }
+  }
+ }
+]
