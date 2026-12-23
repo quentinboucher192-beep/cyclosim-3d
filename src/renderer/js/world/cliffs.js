@@ -1154,7 +1154,7 @@ function* apron(R, j0, j1, out, { shadows, tone, noise, ds }, marks) {
       const y = 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + heapAt(q, d, wide) * lumps(noise, x, z) + (0.3 + 0.35 * Math.min(1, q)) * end * smoothstep(0.55, 0, l) * Math.max(-0.4, noise.noise(U / 1.15, R.a + 71) + 0.6 * noise.noise(U / 3.7, R.a + 73)) + 0.03 - 0.13 * smoothstep(0.8, 1.04, l);
       // (in the shade of the rock, when the sun is behind it)
       const sun = shadows || so >= 0 ? 1 : smoothstep(p.h - 0.4, p.h + 0.6, y + (Math.max(0, d) / Math.max(0.05, -so)) * SUN[1]);
-      out.add(x, p.y + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q + 0.9 * (1 - end)), 1, tone ? tone(x, z, p.y) : GROUND);
+      out.add(x, p.y + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q + (p.y > 1900 ? 0.9 * smoothstep(0.3, 0.03, q) : 0)), 1, tone ? tone(x, z, p.y) : GROUND);
     }
     const m = Math.floor((k * 0.75) / 2);
     if (m > bin) {
@@ -1487,7 +1487,7 @@ const FRAG_BODY = (at, lite) => `
       d += crumb;
       e += crumb;
       // (a hard cut, as wide as a pixel or two)
-      float cut = clamp(3.5 * px, 0.03, 0.3), thick = smoothstep(0.02, 0.34, d + 0.2 * (z3.g - 0.5)), h1 = 1.0 - clamp(d / 0.4, 0.0, 1.0), h2 = 1.0 - clamp(e / 0.4, 0.0, 1.0);
+      float cut = clamp(3.5 * px, 0.03, 0.3), thick = smoothstep(0.0, 0.7, d + 0.5 * (z3.g - 0.5)), h1 = 1.0 - clamp(d / 0.6, 0.0, 1.0), h2 = 1.0 - clamp(e / 0.6, 0.0, 1.0);
       snow = smoothstep(-cut, cut, d);
       // its rim is round: bright toward the sun, a line of shade on the other side
       float lip = 1.6 * near * (h2 * h2 - h1 * h1);
