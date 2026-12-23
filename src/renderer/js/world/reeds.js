@@ -190,9 +190,8 @@ export class Reeds {
 
   update(t, x, z, sync) {
     if (!this.busy && (!this.seen || Math.abs(x - this.seen[0]) + Math.abs(z - this.seen[1]) > 9)) {
-      const first = !this.seen;
       this.seen = [x, z];
-      if (sync || first || !this.slices) atOnce(this._look(x, z));
+      if (sync || !this.slices) atOnce(this._look(x, z));
       else {
         this.busy = true;
         const end = () => (this.busy = false);

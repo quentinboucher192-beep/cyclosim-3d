@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { HORIZON, SKY_TOP, SKY_MID, WIND, NOISE_GLSL } from './sky.js';
 import { LAYER_TALL } from './terrain.js';
 import { NARROW, waterBox, lakeLevel, riverShape, riverWidth, riverY } from './waterways.js';
-import { shoresOf, depthAt, sandAt, routeFoot, SHORE_R } from './shores.js';
+import { shoresOf, depthAt, sandAt, SHORE_R } from './shores.js';
 import { layBridges, bridgeSample } from './bridges.js';
 import { Skyline, LAND_TOP, LAND_ROWS } from './skyline.js';
 import { Reeds } from './reeds.js';
@@ -130,9 +130,8 @@ const FAR_N = 256, FAR_CELL = 12;
 // river). And, for the lakes, one of 3 km, coarser: the shelf along the shores
 // that are farther away.
 export class DepthMap {
-  constructor(shores, slices, { n = SHORE_N, cell = SHORE_CELL, far = false, field = null } = {}) {
+  constructor(shores, slices, { n = SHORE_N, cell = SHORE_CELL, far = false } = {}) {
     this.shores = shores;
-    this.field = field; // (where the route goes: near it only)
     this.slices = slices;
     this.n = n;
     this.cell = cell;
@@ -175,18 +174,14 @@ export class DepthMap {
     this.W ??= new Int16Array(N * N);
     const { D, W, data } = this;
     if (!(yield* S1.raster(x0 + C / 2, z0 + C / 2, N, N, C, S1.lakes ? SHELF : SHORE_R, D, W))) return void this.at.set(1e9, 1e9, 1 / S);
-    const half = THREE.DataUtils.toHalfFloat, wakes = !far && this.rivers && this.rivers.length > 0;
+    const half = THREE.DataUtils.toHalfFloat, dry = half(-1), wakes = !far && this.rivers && this.rivers.length > 0;
     if (wakes) yield* this._wakes(x0, z0);
-    const F = this.F, foot = this.field && routeFoot(this.field, x0, z0, x0 + S, z0 + S), close = [];
+    const F = this.F;
     for (let r = 0, o = 0; r < N; r++) {
       if (r % 12 === 11) yield;
-      if (foot && r % 8 === 0) for (let c = 0; c < N; c += 8) close[c >> 3] = this.field.roadQuery(x0 + (c + 4) * C, z0 + (r + 4) * C, 22);
       for (let c = 0; c < N; c++, o++) {
         const w = W[o] && S1.list[W[o] - 1], px = x0 + (c + 0.5) * C, pz = z0 + (r + 0.5) * C;
-        let h = w ? depthAt(D[o], w, px, pz) : far ? 8 : -1;
-        if (far) h = Math.max(0.3, h);
-        else if (foot && w && h > 0 && close[c >> 3]) h = foot(px, pz, w, h);
-        data[o * 2] = half(h);
+        data[o * 2] = w ? half(far ? Math.max(0.3, depthAt(D[o], w, px, pz)) : depthAt(D[o], w, px, pz)) : far ? half(8) : dry;
         data[o * 2 + 1] = wakes && F[o] > 0.02 ? half(-F[o]) : w && !far && D[o] < 16 ? half(sandAt(w, px, pz)) : 0;
       }
     }
@@ -196,9 +191,8 @@ export class DepthMap {
 
   update(x, z, sync) {
     if (this.busy || !this.shores || (this.c && Math.abs(x - this.c[0]) < 48 && Math.abs(z - this.c[1]) < 48)) return;
-    const first = !this.c;
     this.c = [x, z];
-    if (sync || first || !this.slices) return void atOnce(this._draw(x, z));
+    if (sync || !this.slices) return void atOnce(this._draw(x, z));
     this.busy = true;
     const end = () => (this.busy = false);
     this.slices.do(this._draw(x, z), 'eau').then(end, end);
@@ -715,7 +709,8 @@ const NEAR_STREAM = 800, NEAR_FALL = 1700, NEAR_STONES = 260; // the same for a 
 export class Water {
   // mirror: 0 (the sky and a line of hills), 1 (the relief), 2 (and the
   // trees and houses)
-  constructor(scene, field, list, sunDir, { mirror = 0, anisotropy = 8, torrents = null, shadows = false, slices = null } = {}) {
+  constructor(scene, field, list, sunDir, { mirror = 0, anisotropy = 8, torrents = null, shadows = false, slices = null, slowly = false } = {}) {
+    this.job = []; // (slowly: what is left to do, a job)
     this.scene = scene;
     this.slices = slices; // (the long work, a little in each picture)
     this.making = null; // what is being built
@@ -733,11 +728,14 @@ export class Water {
     }
     this.pieces = []; // of the torrents that are ready
     this.shores = shoresOf(field.geo);
-    this.shore = new DepthMap(this.shores, slices, { field });
+    this.shore = new DepthMap(this.shores, slices);
     this.shelf = new DepthMap(this.shores, slices, { n: FAR_N, cell: FAR_CELL, far: true });
     this.waves = waveTexture(anisotropy);
     this.land = new Skyline(field, slices);
-    this.bridges = layBridges(scene, field);
+    scene.add((this.bridges = new THREE.Group()));
+    const bridges = layBridges(this.bridges, field);
+    if (slowly) this.job = bridges;
+    else atOnce(bridges);
     this.reeds = this.shores ? new Reeds(scene, field, this.shores, slices, !mirror) : null;
     this.stones = new RiverStones(scene, slices, { shadows, few: !mirror });
     this.shore.rivers = this.rivers = []; // the wide ones that are built
@@ -767,6 +765,8 @@ export class Water {
     this.mirror = lakes && mirror ? new Mirror(mirror > 1) : null;
     this.uMirror = { uMirror: { value: this.mirror ? this.mirror.rt.texture : null }, uMirrorM: { value: this.mirror ? this.mirror.matrix : new THREE.Matrix4() }, uMirrorK: { value: new THREE.Vector4(-1e9, 0, 0, 0) } };
     this.lakeMat = material(this.mirror ? { LAKE: 1, MIRROR: 1 } : { LAKE: 1, ...lite }, this.mirror ? this.uMirror : {});
+    this.riverMat.name = 'river';
+    this.lakeMat.name = 'lake';
     this._fr = new THREE.Frustum();
     this._m = new THREE.Matrix4();
     this.eye = null; // the camera of the picture
@@ -837,6 +837,10 @@ export class Water {
       if (!sync) return;
       this.slices.run(Infinity); // (what was begun)
     }
+    // (looked at again after a few metres, or once something is finished)
+    const A = this.looked;
+    if (!sync && A && Math.abs(x - A[0]) < 3 && Math.abs(z - A[1]) < 3) return;
+    this.looked = [x, z];
     let best = null, bd = Infinity;
     for (const o of this.todo) {
       const b = o.box, d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]));
@@ -871,6 +875,7 @@ export class Water {
   }
 
   _later(o, job) {
+    this.looked = null;
     if (!this.slices) return void atOnce(job);
     this.making = o;
     const end = () => (this.making = null);
@@ -916,7 +921,7 @@ export class Water {
     if (o.narrow) {
       for (const r of yield* this.torrents.add(o.w)) {
         yield;
-        this.pieces.push(...piecesOf(r));
+        this.pieces.push(...(yield* piecesOf(r)));
       }
       return;
     }
@@ -948,8 +953,9 @@ export class Water {
 
   update(time, sunK = 1, x = 0, z = 0, sync = false) {
     if (!this.todo.length) return;
-    this._load(x, z, sync || !this.at);
-    this.at = true; // (all of it the first time)
+    sync ||= !this.at; // (all of it the first time)
+    this._load(x, z, sync);
+    this.at = true;
     if (!this.mesh && !this.pieces.length) return;
     this.uniforms.uTime.value = time;
     this.uniforms.uSunK.value = sunK;
@@ -957,9 +963,14 @@ export class Water {
     const at = this.shelf.c;
     if (this.lakes.length && !(at && Math.abs(x - at[0]) < 300 && Math.abs(z - at[1]) < 300)) this.shelf.update(x, z, sync);
     this.shore.update(x, z, sync);
-    this.land.update(x, this._level(x, z), z, sync);
+    this.land.update(x, () => this._level(x, z), z, sync);
     if (this.reeds) this.reeds.update(time, x, z, sync);
     this.stones.update(this.rivers, x, z, sync);
+  }
+
+  // (something around the rider is still being made)
+  get busy() {
+    return !!this.making || (!!this.mesh && (this.shore.busy || this.shelf.busy || this.land.busy || (!!this.reeds && this.reeds.busy)));
   }
 
   // How high the water w is at (x, z), once it is built (or null).
