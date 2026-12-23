@@ -1,9 +1,0 @@
-[
- {
-  "id": "demo",
-  "at": { "demo": 0, "km": 4.9, "span": 0.5, "relief": false },
-  "shots": {
-   "cost": { "join": { "rounds": 40, "n": 6 } }
-  }
- }
-]

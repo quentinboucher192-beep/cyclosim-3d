@@ -521,7 +521,7 @@ export class SideRoads {
   _two(x, z) {
     const O = this._o || (this._o = { d1: 0, d2: 0, g1: 0, inside: false });
     let d1 = 99, d2 = 99, g1 = NONE;
-    const list = this._few(x, z), n = list.length;
+    const { list, rounds } = this._few(x, z), n = list.length;
     for (let k = 0; k < n; k++) {
       const g = list[k];
       const vx = g.bx - g.ax, vz = g.bz - g.az, wx = x - g.ax, wz = z - g.az, u = (wx * vx + wz * vz) / (vx * vx + vz * vz), t = u > 0 ? (u < 1 ? u : 1) : 0;
@@ -536,7 +536,8 @@ export class SideRoads {
       } else d2 = d;
     }
     O.inside = false;
-    for (const rb of this.rounds) {
+    for (let k = 0; k < rounds.length; k++) {
+      const rb = rounds[k];
       const dx = x - rb.x, dz = z - rb.z, far = rb.R + 20;
       if (dx > far || dx < -far || dz > far || dz < -far) continue;
       const q = Math.sqrt(dx * dx + dz * dz), d = q - rb.R - rb.hw;
@@ -654,10 +655,10 @@ export class SideRoads {
 
   // The pieces of road (not the route's) that can be the nearest one to a point of
   // a small square, or the nearest of the other roads: a few, out of hundreds in
-  // a town. In the same order.
+  // a town. In the same order. And the rings that are not too far from it.
   _few(x, z) {
-    const c = this.cell / 8, i = Math.floor(x / c), j = Math.floor(z / c), F = this._fine || (this._fine = { i: NaN, j: NaN, list: null, all: new Map() });
-    if (i === F.i && j === F.j) return F.list;
+    const c = this.cell / 8, i = Math.floor(x / c), j = Math.floor(z / c), F = this._fine || (this._fine = { i: NaN, j: NaN, here: null, all: new Map() });
+    if (i === F.i && j === F.j) return F.here;
     const key = (i + 2e6) * 4e6 + j + 2e6;
     let l = F.all.get(key);
     if (!l) {
@@ -678,13 +679,14 @@ export class SideRoads {
         } else if (m < b) b = m;
       }
       const end = b < Infinity ? b : a;
-      l = some.filter((s) => s[1] <= end).map((s) => s[0]);
+      const ring = (rb) => Math.abs(X - rb.x) < rb.R + 21 + c / 2 && Math.abs(Z - rb.z) < rb.R + 21 + c / 2;
+      l = { list: some.filter((s) => s[1] <= end).map((s) => s[0]), rounds: this.rounds.filter(ring) };
       if (F.all.size > 6000) F.all.clear();
       F.all.set(key, l);
     }
     F.i = i;
     F.j = j;
-    return (F.list = l);
+    return (F.here = l);
   }
 
   // How much of a town it is at a point, 0..1: the houses within 50 m.
