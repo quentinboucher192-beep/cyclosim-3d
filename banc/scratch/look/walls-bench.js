@@ -49,7 +49,7 @@ window.build = async ({ houses, quality = 'low', w = 960, h = 504, lat = 45.3, l
 };
 // the pictures that the application puts together: each one looks elsewhere in the pixel
 const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) r += (f /= b) * (i % b); return r; };
-window.snap = ({ from, to, fov = 62, n = 12, fine = 0.6 }) => {
+window.snap = ({ from, to, fov = 62, n = 8, fine = 0.6 }) => {
   C.fov = fov; C.updateProjectionMatrix();
   C.position.set(...from); C.lookAt(...to); C.updateMatrixWorld();
   SUN.target.position.set(...to); SUN.position.set(...to).addScaledVector(SUN_DIR, 200); SUN.target.updateMatrixWorld();

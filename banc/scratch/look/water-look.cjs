@@ -56,7 +56,7 @@ srv.listen(0, async () => {
           continue;
         }
         const r = await page.evaluate((v) => window.shot2(v), v);
-        fs.writeFileSync(`${out}/${prefix}-${sc.id}-${k}.png`, Buffer.from(r.img.split(',')[1], 'base64'));
+        if (!v.js) fs.writeFileSync(`${out}/${prefix}-${sc.id}-${k}.png`, Buffer.from(r.img.split(',')[1], 'base64'));
         console.log('  ', k, r.ms, 'ms', r.err ? 'GLERR ' + r.err : '', JSON.stringify(r.stats), r.info ? JSON.stringify(r.info) : '');
       }
     } catch (e) { console.log('FAIL', sc.id, e.message.slice(0, 600)); }

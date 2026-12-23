@@ -118,6 +118,24 @@ window.streamSpot = (kind, ds = 0, skip = 0) => {
   return list[Math.min(skip * 12, list.length - 1)] || null;
 };
 
+// What the last picture is made of: [what, objects, triangles], the most first.
+window.tally = () => {
+  const W = window.W, c = W.camera, by = {};
+  c.updateMatrixWorld();
+  const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem, c.reversedDepth);
+  W.scene.traverseVisible((o) => {
+    if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.layers.test(c.layers) || !o.geometry) return;
+    if (o.frustumCulled && !f.intersectsObject(o)) return;
+    const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count, k = o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1;
+    let nm = o.name;
+    for (let q = o.parent; !nm && q && q !== W.scene; q = q.parent) nm = q.name;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material, key = nm + ' ' + (m.name || (m.customProgramCacheKey && String(m.customProgramCacheKey()).slice(0, 26)) || '') + ' ' + m.type.replace('Material', ''), e = (by[key] ??= [0, 0]);
+    e[0]++;
+    e[1] += (Math.min(n, g.drawRange.count) / 3) * k;
+  });
+  return Object.entries(by).map(([k, v]) => [k, v[0], Math.round(v[1])]).sort((a, b) => b[2] - a[2]).slice(0, 30);
+};
+
 // The ground as it is drawn: what a ray meets first, from above.
 const drawn = (q) => {
   const ray = new THREE.Raycaster(new THREE.Vector3(q.x, 3000, q.z), new THREE.Vector3(0, -1, 0)), L = [];
@@ -133,8 +151,10 @@ const drawn = (q) => {
 // v: { shore: [land, along, up, land, along, up] } metres from the nearest
 // shore; with spot: 'sand'… from such a place; { eye, to }: in the world;
 // anything else: as in look.cjs.
-window.shot2 = (v) => {
+window.shot2 = async (v) => {
   const W = window.W;
+  // (a question about the landscape: no picture)
+  if (v.js) return { img: 'data:,', ms: 0, stats: {}, info: await new Function('W', 'THREE', 'return (async () => {' + v.js + '})()')(W, THREE) };
   if (!v.shore && !v.eye && !v.stream) return window.shot(v);
   const r0 = window.shot({ cam: 'chase', rider: false, dt: v.dt ?? 0.02, time: v.time, scale: v.scale, light: v.light, jpg: true });
   const f = W.camera, E = new THREE.Vector3(), T = new THREE.Vector3();
