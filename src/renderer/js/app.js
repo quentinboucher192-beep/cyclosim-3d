@@ -121,17 +121,12 @@ async function main() {
       navigate('history');
     });
   };
-  app.openReplay = (rideId, { back = null, ...opts } = {}) => {
-    const page = document.getElementById('main'), top = page.scrollTop;
+  app.openReplay = (rideId) => {
     showFull(true);
     openReplay(document.getElementById('full'), rideId, () => {
       showFull(false);
-      if (!back) return navigate('history');
-      // (the screen behind is as it was left)
-      page.scrollTop = top;
-      perf.ready(current.id, perf.screen(current.id));
-      back();
-    }, opts);
+      navigate('history');
+    });
   };
 
   if (state.settings.firstRun) {

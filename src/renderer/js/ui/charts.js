@@ -51,18 +51,6 @@ export function fitCanvas(canvas, size = [canvas.clientWidth, canvas.clientHeigh
   return { w, h, dpr };
 }
 
-// Where another rider of a comparison is, on a profile or a small map
-function otherDot(ctx, x, y, r, color) {
-  ctx.fillStyle = 'rgba(10,14,26,0.85)';
-  ctx.beginPath();
-  ctx.arc(x, y, r * 1.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
 // prof = {s[], e[], g[], length}; sNow = position (m) within the profile
 export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
   const { s, e, g, length } = prof;
@@ -163,23 +151,13 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
     ctx.strokeRect(X(a), y + 1, X(b) - X(a), h - 2);
   }
 
-  const line = (v) => {
-    let k = i0;
-    while (k < i1 && s[k + 1] < v) k++;
-    const t = (v - s[k]) / Math.max(1e-6, s[k + 1] - s[k]);
-    return Y(e[k] + (e[k + 1] - e[k]) * Math.max(0, Math.min(1, t)));
-  };
-  const dots = []; // [x, y, r]
-  // the others of a comparison: [{ s, color }]
-  for (const o of opts.others || []) {
-    if (o.s < from || o.s > to) continue;
-    const r = Math.max(3.5, h / 18);
-    dots.push([X(o.s), line(o.s), r * 1.35]);
-    otherDot(ctx, X(o.s), line(o.s), r, o.color);
-  }
   if (sNow != null && sNow >= from && sNow <= to) {
     // current position marker
-    const px = X(sNow), py = line(sNow);
+    let k = i0;
+    while (k < i1 && s[k + 1] < sNow) k++;
+    const t = (sNow - s[k]) / Math.max(1e-6, s[k + 1] - s[k]);
+    const ev = e[k] + (e[k + 1] - e[k]) * Math.max(0, Math.min(1, t));
+    const px = X(sNow), py = Y(ev);
     ctx.strokeStyle = 'rgba(255,255,255,0.6)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -194,7 +172,6 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
     ctx.arc(px, py, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    dots.push([px, py, r + ctx.lineWidth / 2]);
   }
   if (opts.labels) {
     const fs = opts.labelSize || Math.max(10, Math.round(h / 7));
@@ -202,31 +179,16 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    const most = `${Math.round(hi - pad * 0.6)} m`, least = `${Math.round(lo + pad)} m`;
-    let top = y + 3, foot = y + h - 3;
-    if (opts.labelSize) {
-      // readable over the profile, and beside its line and its dots, not under them
-      // (« 96 m » that begins on the line looks like « −96 m »)
-      const over = [], wide = Math.max(ctx.measureText(most).width, ctx.measureText(least).width) + 8;
-      for (let px = 0; px < wide; px += 2) over.push(line(from + (px / w) * (to - from)));
-      for (const [px, py, r] of dots) {
-        const beside = Math.max(0, px - x - wide), half = beside < r ? Math.sqrt(r * r - beside * beside) : 0;
-        if (half) over.push(py - half, py + half);
-      }
-      const a = Math.min(...over), b = Math.max(...over);
-      if (a < top + fs + 1 && b + 2 * fs + 6 < y + h) top = Math.max(top, b + 1);
-      if (b > foot - fs - 1 && a - 2 * fs - 6 > y) foot = Math.min(foot, a - 1);
-      ctx.strokeStyle = 'rgba(11,16,32,0.6)';
-      ctx.lineWidth = fs / 4;
-      ctx.lineJoin = 'round';
-      ctx.strokeText(most, x + 4, top);
-      ctx.textBaseline = 'bottom';
-      ctx.strokeText(least, x + 4, foot);
-      ctx.textBaseline = 'top';
-    }
-    ctx.fillText(most, x + 4, top);
+    const put = (text, ty) => {
+      if (opts.labelSize) ctx.strokeText(text, x + 4, ty); // readable over the profile
+      ctx.fillText(text, x + 4, ty);
+    };
+    ctx.strokeStyle = 'rgba(11,16,32,0.6)';
+    ctx.lineWidth = fs / 4;
+    ctx.lineJoin = 'round';
+    put(`${Math.round(hi - pad * 0.6)} m`, y + 3);
     ctx.textBaseline = 'bottom';
-    ctx.fillText(least, x + 4, foot);
+    put(`${Math.round(lo + pad)} m`, y + h - 3);
   }
 }
 
@@ -313,11 +275,10 @@ export function drawMinimap(ctx, x, y, w, h, route, dNow, opts = {}) {
     const a = Math.round(opts.range[0] / route.ds), b = Math.round(opts.range[1] / route.ds);
     line(Math.max(0, a), Math.min(route.n - 1, b), opts.color || '#ff6a2b', lw * 1.4);
   }
-  const near = (d) => P(Math.max(0, Math.min(route.n - 1, Math.round(d / route.ds)))), r = Math.max(4, Math.min(w, h) / 22);
-  // the others of a comparison: [{ d, color }]
-  for (const o of opts.others || []) otherDot(ctx, ...near(o.d), r * 0.8, o.color);
   if (dNow != null) {
-    const [px, py] = near(dNow);
+    const i = Math.max(0, Math.min(route.n - 1, Math.round(dNow / route.ds)));
+    const [px, py] = P(i);
+    const r = Math.max(4, Math.min(w, h) / 22);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(px, py, r * 1.35, 0, Math.PI * 2);
