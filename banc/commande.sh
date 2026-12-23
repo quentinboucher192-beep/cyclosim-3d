@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-flowers'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-ghost3d/t8'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-flowers' 'flscan1' '/tmp/claude-0/s/259764356174/scratchpad/night/w-houses/fl/scan1.json' '960' '504')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ghost3d/t8' 'g3d-r2' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ghost3d/s12.json' '1280' '672')
