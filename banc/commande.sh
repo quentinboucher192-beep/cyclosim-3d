@@ -1,5 +1,5 @@
 ID='07'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-light'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-rock'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-light' 'light-w4low' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/p2.json' '1280' '720')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-rock' 'rock-h4' '/tmp/claude-0/s/259764356174/scratchpad/night/w-rock/s3b.json' '1280' '720')
