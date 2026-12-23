@@ -179,13 +179,11 @@ export function mountCardView(card, meta, open) {
   let v = pool.get(meta.id);
   if (v) v.set(meta);
   else pool.set(meta.id, (v = new CardView(meta)));
-  if (v.el.parentElement !== host) host.prepend(v.el);
+  host.prepend(v.el);
   v.hover(false); // (the card that was there went without a word from the mouse)
   if (open) v.el.onclick = () => open();
-  // (said again for a card that has stayed: not once more)
-  card.onmouseenter = () => v.hover(true);
-  card.onmousemove = () => v.view && v.view.stir();
-  card.onmouseleave = () => v.hover(false);
+  card.addEventListener('mouseenter', () => v.hover(true));
+  card.addEventListener('mouseleave', () => v.hover(false));
 }
 
 // The library has been drawn with these routes: the views of others go, the

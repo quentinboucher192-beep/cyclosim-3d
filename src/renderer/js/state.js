@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS = {
   // difficulty: share of the slope of a climb sent to the trainer; descentFactor:
   // of that, what is left in a descent (as the well-known applications do)
   sim: { difficulty: 50, descentFactor: 50, feel: 1, position: 'hoods', crr: 0.004 },
-  graphics: { quality: 'medium', camera: 'chase', softwareGL: false, fps: true, twoSpeed: true, packed: true },
+  graphics: { quality: 'medium', camera: 'chase', softwareGL: false, fps: true, twoSpeed: true },
   terrain: { imagery: 'auto', imageryUrl: '', offerOnImport: true },
   devices: { trainer: '', power: '', hr: '', cadence: '' },
   overlay: {
@@ -44,8 +44,7 @@ export const DEFAULT_SETTINGS = {
     title: true,
     scale: 100,
   },
-  // look: best (as fine as can be, whatever the quality of the game) or quick
-  video: { resolution: '1080', fps: 30, speed: 10, look: 'best' },
+  video: { resolution: '1080', fps: 30, speed: 10, bitrate: 'high' },
   strava: { autoUpload: false },
   updates: { auto: true },
   perf: { watch: true }, // the recorder of the slowdowns
