@@ -3,8 +3,6 @@
 import * as THREE from 'three';
 import { cloudShadowGLSL, cloudShadowAt, WIND } from './sky.js';
 import { SUN_DIR } from './light.js';
-import { LAND, landWay, landVertHead, landVert, landFragHead } from './landlight.js';
-import { OPEN, openHead } from './opensky.js';
 
 // One set of uniforms for the whole scene, updated once per frame.
 export const WEATHER = {
@@ -20,7 +18,6 @@ export const WEATHER = {
 // picture, w: 1), not over the samples of a pixel.
 export const FINE = { value: new THREE.Vector4(1, 0, 0, 0) };
 const FINE_GLSL = `uniform vec4 uFine;
-#define FINE_GRAIN
 #define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
 #undef texture2D
 #define texture2D(s, p) texture(s, p, uFine.y)
@@ -43,13 +40,9 @@ const VERT_BODY = `
   #ifdef USE_INSTANCING
   cwp = instanceMatrix * cwp;
   #endif
-  vec3 cwp3 = (modelMatrix * cwp).xyz;
-  vCloudS = cloudShadow(cwp3) / max(uShadowRef, 0.3);/*more*/ }`;
-const OUTSIDE = new Set(['far', 'farm']); // (what is beyond the houses and trees: under the whole sky)
-const HOUSE = /^(w\d|r|frs|frc\d)$/;
+  vCloudS = cloudShadow((modelMatrix * cwp).xyz) / max(uShadowRef, 0.3); }`;
 
 export function withCloudShadow(material, tag = '') {
-  material.userData.tag = tag; // (landshade.js looks for the stones)
   const prev = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (sh, r) => {
@@ -58,17 +51,12 @@ export function withCloudShadow(material, tag = '') {
     sh.uniforms.uShadowRef = WEATHER.uShadowRef;
     sh.uniforms.uSunSlant = WEATHER.uSunSlant;
     sh.uniforms.uFine = FINE;
-    // (the still shadows of the landscape, in the qualities that have them)
-    const land = landWay(tag), open = !OUTSIDE.has(tag);
-    if (land) Object.assign(sh.uniforms, LAND.uniforms);
-    if (open) sh.uniforms.uOpen = OPEN;
-    const more = (land ? `\n  ${landVert(land, 'cwp3', 'vCloudS', HOUSE.test(tag) ? 'normalize(mat3(modelMatrix) * objectNormal)' : '')}` : '') + (open ? `\n  vOpenSky = openSky(cwp3, ${HOUSE.test(tag) ? '(mat3(modelMatrix) * objectNormal).xz' : 'vec2(0.0)'});` : '');
-    sh.vertexShader = VERT_HEAD + (land ? landVertHead(land) : '') + (open ? openHead() : '') + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + VERT_BODY.replace('/*more*/', more));
+    sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + VERT_BODY);
     sh.fragmentShader =
-      FINE_GLSL + 'varying float vCloudS;\n' + (open ? 'varying vec3 vOpenSky;\n' : '') + (land ? landFragHead(land) : '') +
-      sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float sunK = vCloudS${land && !land.point ? ' * landSun()' : ''}; reflectedLight.directDiffuse *= sunK; reflectedLight.directSpecular *= sunK; }${open ? '\nreflectedLight.indirectDiffuse *= vOpenSky;' : ''}`);
+      FINE_GLSL + 'varying float vCloudS;\n' +
+      sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vCloudS; reflectedLight.directSpecular *= vCloudS;');
   };
-  material.customProgramCacheKey = () => key + '|cloudsv' + tag + (LAND.on ? 'L' : '');
+  material.customProgramCacheKey = () => key + '|cloudsv' + tag;
   material.needsUpdate = true;
   return material;
 }
