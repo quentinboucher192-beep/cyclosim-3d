@@ -386,6 +386,14 @@ export class Recorder {
     this.covered = this.cardSum = this.cardN = 0;
   }
 
+  // The last second that is over, or null in a pause or at the start.
+  // { t (s), m (distance), card (ms, -1: not known), calls, tris (thousands) }
+  lastSecond() {
+    const i = this.nRows - 1, o = i * NC, R = this.rows;
+    if (i < 0 || this.nRows > this.maxRows || R[o + 11]) return null;
+    return { t: i, m: Math.round(R[o + 7]), card: R[o + 3], calls: R[o + 4], tris: R[o + 5] };
+  }
+
   // ------------------------------------- once a second, between pictures ---
   // Explains the slowdowns whose late figures are in. all: at the end.
   settle(now, all = false) {

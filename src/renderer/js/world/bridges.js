@@ -54,7 +54,9 @@ function over(waters, at, len, half) {
 
 // All of them, once: field.bridges = [{ a, b, half, at, y, main }]; route.bridge
 // says, for each side of the route, whether it lies on one.
-export function bridgesOf(field) {
+// (a job, see slices.js)
+export const bridgesOf = (field) => field.bridges || atOnce(bridgesJob(field));
+function* bridgesJob(field) {
   if (field.bridges) return field.bridges;
   const geo = field.geo, route = field.route, list = (field.bridges = []);
   const waters = ((geo && geo.water) || []).filter(wide);
@@ -65,6 +67,7 @@ export function bridgesOf(field) {
     return [route.x[i] + (route.x[i + 1] - route.x[i]) * t, route.z[i] + (route.z[i + 1] - route.z[i]) * t, route.tx[i], route.tz[i], route.y[i] + (route.y[i + 1] - route.y[i]) * t];
   };
   for (const w of waters) {
+    yield;
     const b = waterBox(w);
     let i0 = -1;
     for (let i = 0; i <= n; i++) {
@@ -91,13 +94,16 @@ export function bridgesOf(field) {
   }
   for (const q of list) q.box = boxOf(q);
   // ---- the other roads
+  let seen = 0;
   for (const r of geo.roads || []) {
+    if (++seen % 100 === 0) yield;
     if (r.level < 0 || r.pts.length < 4 || !(r.width > 2.4)) continue;
     const b = waterBox(r), ws = waters.filter((w) => {
       const c = waterBox(w);
       return c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1];
     });
     if (!ws.length || field.routeDistance((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) > REACH + Math.hypot(b[2] - b[0], b[3] - b[1]) / 2) continue;
+    yield;
     const p = r.pts, m = p.length / 2, cum = [0];
     for (let k = 1; k < m; k++) cum.push(cum[k - 1] + Math.hypot(p[k * 2] - p[k * 2 - 2], p[k * 2 + 1] - p[k * 2 - 1]));
     const at = (s) => {
@@ -343,15 +349,17 @@ const one = (g) => {
   return m;
 };
 
-// All the bridges, laid in the scene.
-export function layBridges(scene, field) {
-  const list = bridgesOf(field), group = new THREE.Group();
+// All the bridges, laid in this group. (a job)
+export function* layBridges(group, field) {
+  const list = yield* bridgesJob(field);
   let road = null;
   for (const q of list) {
+    yield;
     // (the water passes under those of the other roads too)
     if (!q.main) {
       const [x, z] = q.at((q.a + q.b) / 2), w = q.water;
-      if (w.kind !== 'l') atOnce(riverShape(field, w));
+      if (w.kind !== 'l') yield* riverShape(field, w);
+      yield;
       const y = w.kind === 'l' ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null;
       if (y != null) q.up = Math.max(0, y + 1.5 - q.at((q.a + q.b) / 2)[4]);
     }
@@ -366,8 +374,6 @@ export function layBridges(scene, field) {
       group.add(t);
     }
   }
-  scene.add(group);
-  return group;
 }
 
 export function bridgeSample() {
