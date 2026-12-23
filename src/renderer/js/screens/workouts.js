@@ -9,9 +9,9 @@ import { drawWorkout, fitCanvas } from '../ui/charts.js';
 import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
 import { buildCustomWorkout, GOALS, LEVELS } from '../workout/builder.js';
 
-const hoverData = (w) => () => ({ workout: w, ftp: state.settings.profile.ftp, weight: state.settings.profile.weightKg });
+export const hoverData = (w) => () => ({ workout: w, ftp: state.settings.profile.ftp, weight: state.settings.profile.weightKg });
 
-function drawChart(canvas, w, size) {
+export function drawChart(canvas, w, size) {
   const { w: W, h: H } = fitCanvas(canvas, size);
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, W, H);
@@ -133,7 +133,7 @@ export async function render(root) {
   };
 }
 
-async function chooseRouteThenRide(w) {
+export async function chooseRouteThenRide(w) {
   const routes = await api.routes.list();
   if (!routes.length) return toast('Importez d’abord un parcours.', 'warn');
   const m = modal({
@@ -144,7 +144,7 @@ async function chooseRouteThenRide(w) {
     b.onclick = async () => {
       m.close();
       const { openSetup } = await import('./setup.js');
-      openSetup(b.dataset.id, { workoutId: w.id });
+      openSetup(b.dataset.id, { workoutId: w.id, workout: w });
     };
   });
 }

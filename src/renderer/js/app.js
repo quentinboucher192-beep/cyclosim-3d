@@ -7,6 +7,7 @@ import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
 import * as routes from './screens/routes.js';
 import * as workouts from './screens/workouts.js';
+import * as plan from './screens/plan.js';
 import * as devicesScreen from './screens/devices.js';
 import * as history from './screens/history.js';
 import * as settings from './screens/settings.js';
@@ -28,6 +29,7 @@ import { planPrograms, programsAway } from './world/programs.js';
 const TABS = [
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
+  { id: 'plan', label: 'Plan FTP', icon: 'target', mod: plan },
   { id: 'devices', label: 'Appareils', icon: 'bt', mod: devicesScreen },
   { id: 'history', label: 'Historique', icon: 'clock', mod: history },
   { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },

@@ -22,6 +22,9 @@ export async function openSetup(routeId, preset = {}) {
   } catch (e) {
     return toast(e.message, 'error');
   }
+  // (a session of the plan is neither a preset nor saved: it comes with its blocks)
+  const extra = preset.workout && ![...PRESET_WORKOUTS, ...custom].some((w) => w.id === preset.workout.id) ? preset.workout : null;
+  if (extra) custom.unshift(extra);
   const workouts = [...PRESET_WORKOUTS.map((w) => ({ id: w.id, name: w.name, preset: true })), ...custom];
   const S = state.settings;
   const L = route.length / 1000;
@@ -147,6 +150,7 @@ export async function openSetup(routeId, preset = {}) {
   const loadWorkoutDoc = async (id) => {
     const p = PRESET_WORKOUTS.find((w) => w.id === id);
     if (p) return p;
+    if (extra && extra.id === id) return extra;
     if (!customDocs[id]) customDocs[id] = await api.workouts.get(id);
     return customDocs[id];
   };
@@ -158,7 +162,7 @@ export async function openSetup(routeId, preset = {}) {
     Object.assign(c, d);
     if (c.id === opts.workoutId && map && B.isConnected) update();
   };
-  custom.forEach((c) => void segments(c).catch((e) => console.warn('workout not read', c.id, e)));
+  custom.filter((c) => c !== extra).forEach((c) => void segments(c).catch((e) => console.warn('workout not read', c.id, e)));
 
   const setStart = (km) => {
     opts.start = Math.max(0, Math.min(km * 1000, opts.end - 100));
