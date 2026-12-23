@@ -126,8 +126,7 @@ void main() {
   // little.)
   vec3 e = was - mean.rgb, u = abs(e) / (dev * mix(1.6, 0.8, hidden) + 0.008);
   float k = max(max(u.x, u.y), u.z);
-  // (in the open sky nothing is thin: what is left of a roof that went by goes at once)
-  if (k > 1.0) was = mix(was, mean.rgb + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
+  if (k > 1.0) was = mix(was, mean.rgb + e / k, mix(uClip, 1.0, hidden));
   n *= 1.0 - 0.95 * hidden;
   float alone = max(smoothstep(3.0, 0.5, n), edge ? 0.0 : quick);
   vec3 now = mix(fine.rgb / max(fine.a, 1e-6), sharp, alone);
