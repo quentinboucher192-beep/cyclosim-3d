@@ -1,0 +1,8 @@
+[
+ {"id":"cha72","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.2,"span":1.2},
+  "shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}},
+ {"id":"cha74","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.47,"span":1.2},
+  "shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}},
+ {"id":"gre7","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":7,"span":1.2},
+  "shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.6]},"right":{"cam":[-1,1.5,1.6,10,6,0.6]}}}
+]
