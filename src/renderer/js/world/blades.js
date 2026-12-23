@@ -14,6 +14,7 @@
 // they hide the ground behind one another, as grass does when it is seen from
 // the road. The crops of the fields (crops.js) are such strips too, in rows.
 import * as THREE from 'three';
+import { atOnce } from './slices.js';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
 import { SUN_DIR } from './light.js';
@@ -465,12 +466,15 @@ const TUFT = `${ROOT}
   float pale = smoothstep(0.72, 0.98, soil.r / max(soil.g, 1e-3)), straw = step(aMore.z, 0.62) * smoothstep(0.85, 1.05, soil.r / max(soil.g, 1e-3)) * step(leaves0, 0.0);
   float sg = sl * (1.0 - 0.42 * smoothstep(0.07, 0.26, sl) * pale);
   vec3 leaf = mix(soil * (sg / max(sl, 1e-3)), TC[kind] * sg, leaves0 > blades ? (kind == ${PLANTS.litter.at} ? 0.35 : 0.88) : 0.42 + 0.2 * blades);
+  // (a fern is green, whatever lies under it)
+  bool fern1 = !field && kind == ${PLANTS.fern.at};
+  if (fern1) leaf = TC[kind] * max(sg, 0.075);
   leaf *= mix(vec3(0.84, 0.92, 0.85), vec3(1.1, 1.02, 0.96), aMore.y) * (0.9 + 0.2 * aMore.z);
   // (in a dry field most of them are dry too)
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
   vBlade = field ? soil * (0.88 + 0.24 * aMore.y) : 0.93 * mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
   // (from above they are the ground itself)
-  if (!field) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over));
+  if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over));
   vThrough = up;
 `;
 
@@ -507,7 +511,13 @@ const LEAF = `${ROOT}
 `;
 
 export class Meadow {
-  constructor(scene, { quality = 'medium', shadows = false, height }) {
+  // (slowly: the work is left to who asked for it, see `job` and slices.js)
+  constructor(scene, opts) {
+    this.job = this._build(scene, opts);
+    if (!opts.slowly) atOnce(this.job);
+  }
+
+  *_build(scene, { quality = 'medium', shadows = false, height }) {
     this.scene = scene;
     const known = new Map();
     this.heightAt = (x, z) => {
@@ -535,11 +545,17 @@ export class Meadow {
     this._m = new THREE.Matrix4();
     this._s = new THREE.Sphere();
     this._near = new Float32Array(512);
+    const shapes = [];
+    for (const [k, r] of this.rings.entries()) {
+      yield;
+      shapes.push(r.tufts ? tuftGeometry(r, 5 + k) : patchGeometry(r, 5 + k));
+    }
+    yield;
     this.list = this.rings.map((r, k) => {
       const map = this.maps[r.far > 24 ? 1 : 0];
       // (the first tufts stand among the blades)
       const from = r.from ?? (k ? this.rings[k - 1].far : 0);
-      const mesh = new THREE.Mesh(r.tufts ? tuftGeometry(r, 5 + k) : patchGeometry(r, 5 + k), r.tufts ? this._material(r, from, last, map, TUFT, 'tufts2') : this._material(r, from, last, map));
+      const mesh = new THREE.Mesh(shapes[k], r.tufts ? this._material(r, from, last, map, TUFT, 'tufts2') : this._material(r, from, last, map));
       mesh.frustumCulled = false;
       mesh.receiveShadow = shadows;
       mesh.matrixAutoUpdate = false;
@@ -548,6 +564,7 @@ export class Meadow {
       return { ...r, from, mesh, map };
     });
     const L = quality in LEAVES ? LEAVES[quality] : LEAVES.medium;
+    yield;
     if (L) {
       const mesh = new THREE.Mesh(leafGeometry(L, 9), this._material({ ...L, wide: 0 }, 0, L.far, this.maps[0], LEAF, 'leaves1'));
       mesh.frustumCulled = false;

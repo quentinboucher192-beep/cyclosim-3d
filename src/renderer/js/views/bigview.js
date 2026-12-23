@@ -68,6 +68,7 @@ export function bigView(host, { doc, route, frame, canvas, redraw = null, prof =
   host.addEventListener('pointermove', (e) => {
     const h = host.getBoundingClientRect(), d = view.nearest(e.clientX - h.left, e.clientY - h.top, 16);
     view.quiet = d != null;
+    view.stir();
     if (d == null) leave();
     else view.point(d, gradeAt(d));
     onProfile(d);
