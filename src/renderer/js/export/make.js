@@ -19,7 +19,7 @@ export const weight = (mb) => (mb < 995 ? `${Math.max(1, Math.round(mb))} Mo` : 
 
 // name: of the file; size: [w, h]; video: the settings (fps, speed, look);
 // from, to: part of the ride (s); stateAt(t): where the rider is, how fast…;
-// write(ctx, w, h, state): the figures over the picture; path(): a new one;
+// write(ctx, w, h, state, world): the figures over the picture; path(): a new one;
 // quality: of the game; world: what the landscape needs (colours, relief,
 // camera); still: the picture shown meanwhile; leave(): the replay gives its
 // place; onStop(f): how to stop it from outside.
@@ -142,7 +142,7 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
             if (i !== next) await roll(i);
             cranks[i] = film.world.rider.crankAngle;
             await go(i); // (no jump: `roll` has just been there)
-            film.write((ctx) => write(ctx, w, h, st));
+            film.write((ctx) => write(ctx, w, h, st, film.world));
             const bytes = (await film.picture(fresh ? null : dt, stopped)) && (await film.bytes());
             if (!bytes || film.lost) continue;
             fresh = false;

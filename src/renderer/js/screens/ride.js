@@ -584,7 +584,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     if (moved('profile', w, h, (sProf / prof.length) * w)) {
       ctx = $('#hProfile').getContext('2d');
       ctx.clearRect(0, 0, w, h);
-      drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, sections: portions.bands, foot: Math.round(h / 24) });
+      drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, labelSize: Math.max(10, Math.round(h / 7)), sections: portions.bands, foot: Math.round(h / 24) });
     }
     ({ w, h } = fitCanvas($('#hZoom')));
     const zoom = zoomProfile(path, session.s);
@@ -689,9 +689,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   function showSummary(doc) {
     showRideDetails(doc, {
       endOfRide: true,
-      onReplay: () => {
+      onReplay: (how) => {
         cleanup(false);
-        app.openReplay(doc.id);
+        app.openReplay(doc.id, how);
       },
       onClose: () => cleanup(true),
     });
