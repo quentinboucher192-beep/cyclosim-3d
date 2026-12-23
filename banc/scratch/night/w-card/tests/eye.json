@@ -1,0 +1,28 @@
+[
+ {
+  "id": "montee",
+  "look": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx",
+   "km": 2,
+   "span": 1.8,
+   "quality": "medium",
+   "w": 960,
+   "h": 504
+  },
+  "runs": [
+   {
+    "from": 100,
+    "to": 3500,
+    "v": 9,
+    "fps": 30
+   },
+   {
+    "from": 100,
+    "to": 3500,
+    "v": 4,
+    "fps": 30,
+    "show": 1
+   }
+  ]
+ }
+]

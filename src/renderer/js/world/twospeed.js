@@ -31,6 +31,7 @@ const CLOSER = 1.5; // the most what the screen shows may have come closer, or g
 // (off for now, FAST was 0.8: the posts and the front of the road were smeared)
 const FAST = Infinity, FASTER = 6, WIDER = 0.5, SECOND = 2, BEND = 8; // (BEND: pictures)
 const STILL = 3, LEAVES = 0.1; // the shadows around the rider are drawn again after so many metres, or seconds
+const QUICK = 0.8; // (so many metres at each picture, a replay at x4: nobody sees their leaves move)
 
 // Moves a shadow map by whole pixels only: the edges of the shadows stay where
 // they are from one drawing to the next.
@@ -111,7 +112,6 @@ export class TwoSpeeds {
     this.on = false;
     scene.add(rider);
     rider.apart(null);
-    rider.sized(Infinity);
     sun.shadow.autoUpdate = true;
   }
 
@@ -124,12 +124,25 @@ export class TwoSpeeds {
     this.since += dt || 0;
     if (this.rest) this.rest--;
     if (this.bend) this.bend--;
+    if ((globalThis.SET || {}).OLD) {
     if (jump || !this.still) this._landscape(jump, false, scene, pipe, sunDir, map);
-    if (!jump && !this.still && this.rest < SECOND && !this._fills()) {
+    if (!jump && !this.still && this.rest < SECOND && !this._fills(pipe.temporal.view)) {
       // (a picture that took long: the eye is further than was thought)
       this.go = 0;
       if (this.fast) this.bend = BEND;
       this._landscape(false, true, scene, pipe, sunDir, map);
+    }
+    } else {
+    // Would something be missing in what this picture shows (the last landscape,
+    // or the one that this go ends)? One that took long: the eye is further than
+    // was thought. Then all of it at once, instead of this go.
+    const { land } = this, ends = this.go > 0 && this.go === this.goes.length - 1;
+    const short = !jump && !this.still && this.rest < SECOND && !this._fills(ends ? this._m.multiplyMatrices(land.projectionMatrix, land.matrixWorldInverse) : pipe.temporal.view);
+    if (short) {
+      this.go = 0;
+      if (this.fast) this.bend = BEND;
+    }
+    if (jump || !this.still) this._landscape(jump, short, scene, pipe, sunDir, map);
     }
     // ---- the rider, now
     map.autoUpdate = false;
@@ -163,9 +176,9 @@ export class TwoSpeeds {
     const { renderer, rider, pipe } = this.world, old = renderer.getRenderTarget();
     if (this.world.landShade) this.world.landShade.compile();
     renderer.setRenderTarget(this.picture);
-    renderer.compile({ traverse: (f) => this.stage.traverse((o) => !rider.casters.includes(o) && f(o)), traverseVisible() {} }, this.eye, this.stage);
+    renderer.compile({ traverse: (f) => this.stage.traverse((o) => o !== rider.shade && f(o)), traverseVisible() {} }, this.eye, this.stage);
     renderer.setRenderTarget(this.shade);
-    renderer.compile({ traverse: (f) => rider.casters.forEach(f), traverseVisible() {} }, this.sunEye);
+    renderer.compile(rider.shade, this.sunEye);
     renderer.setRenderTarget(old);
     yield* pipe.compile();
   }
@@ -195,7 +208,11 @@ export class TwoSpeeds {
   // (false: not at this picture)
   _start(jump, whole) {
     const W = this.world, land = this.land, { camera, terrain, pipe } = W;
-    this.goes = GOES[jump || whole ? 1 : this.turns];
+    let turns = jump || whole ? 1 : this.turns;
+    // (a replay at x4: in two goes rather than all at once, if that is enough:
+    // the slower the pictures, the further the eye goes from one to the next)
+    if (!(globalThis.SET || {}).OLD && turns > 2 && Math.min(...[2, 3, 4].map((a) => this._wide(a, 2))) > WIDEST) turns = 2;
+    this.goes = GOES[turns];
     // where the eye will be while this picture is shown: it goes on as it does.
     // Drawn for the beginning of that time, or later when more comes in at the
     // edges than goes out (an eye that goes backwards).
@@ -280,10 +297,10 @@ export class TwoSpeeds {
     return most;
   }
 
-  // Is what the screen shows in the landscape that was drawn, all of it, even
+  // Is what the screen shows in the landscape seen so (view), all of it, even
   // what is close to the eye at its edges? (almost, between two in a bend)
-  _fills() {
-    const { camera, field, pipe } = this.world, P = camera.projectionMatrix.elements, e = pipe.temporal.view.elements, v = this._v, o = camera.position;
+  _fills(view) {
+    const { camera, field } = this.world, P = camera.projectionMatrix.elements, e = view.elements, v = this._v, o = camera.position;
     const up = Math.max(0.4, o.y - field.height(o.x, o.z)), most = this.rest ? 1.1 : 1.03, closer = this.fast ? 1.5 * FASTER : CLOSER;
     for (const [x, y] of EDGES) {
       const far = this._edge(x, y, P, camera.quaternion, up);
@@ -310,7 +327,7 @@ export class TwoSpeeds {
     const W = this.world, { sun, time } = W, n = this.near, at = sun.target.position;
     W._light(this.land, jump);
     if (!W.q.shadows) return;
-    if (jump || !n.set || Math.hypot(at.x - n.x, at.z - n.z) > STILL || Math.abs(time - n.t) > LEAVES) {
+    if (jump || !n.set || Math.hypot(at.x - n.x, at.z - n.z) > STILL || (this.far < QUICK && Math.abs(time - n.t) > LEAVES)) {
       Object.assign(n, { x: at.x, z: at.z, t: time, set: true });
       steady(sun, W.sunDir);
       sun.shadow.needsUpdate = true;
@@ -320,7 +337,7 @@ export class TwoSpeeds {
 
   // the rider seen from the sun
   _shadow(rider) {
-    const { renderer, sunDir } = this.world, c = this.sunEye;
+    const { renderer, sunDir } = this.world, c = this.sunEye, m = rider.shade;
     rider.updateMatrixWorld(true);
     const at = this._v.set(0, 0.97, 0.1).applyMatrix4(rider.matrixWorld);
     c.position.copy(at).addScaledVector(sunDir, 4);
@@ -331,8 +348,9 @@ export class TwoSpeeds {
     const s = this.shown, on = (p, z) => p.set(0, 0, z).applyMatrix4(rider.matrixWorld).applyMatrix4(this.toShade).multiply(FELT);
     on(s.foot, -0.408);
     on(s.wheels, 0.588).sub(s.foot);
+    m.material.side = THREE.BackSide; // (as in every shadow map)
     renderer.setRenderTarget(this.shade);
-    renderer.render(rider, c); // (its casters: all there is on that layer)
+    renderer.render(m, c);
   }
 
   // the rider, in its part of the screen
@@ -358,7 +376,6 @@ export class TwoSpeeds {
     const px = (k, n) => Math.max(0, Math.min(n, k)), X = px(Math.floor((x0 * 0.5 + 0.5) * w) - 2, w), Y = px(Math.floor((y0 * 0.5 + 0.5) * h) - 2, h), DX = px(Math.ceil((x1 * 0.5 + 0.5) * w) + 2, w) - X, DY = px(Math.ceil((y1 * 0.5 + 0.5) * h) + 2, h) - Y;
     s.place.set(X, Y, DX, DY);
     near = Math.max(camera.near, near - 0.1);
-    rider.sized((h * P[5]) / 2 / near);
     s.ahead = (P[14] - P[10] * near) / near;
     // the shade on the ground: what the sky alone gives
     const { sun } = W;
