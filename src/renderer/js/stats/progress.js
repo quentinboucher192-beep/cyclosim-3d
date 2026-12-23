@@ -3,7 +3,14 @@
 import { RECORD_DURATIONS } from './power.js';
 
 const DAY = 86400000;
-export const dayIndex = (date) => Math.floor((+new Date(date) - new Date(date).getTimezoneOffset() * 60000) / DAY);
+const indexOf = (date) => Math.floor((+new Date(date) - new Date(date).getTimezoneOffset() * 60000) / DAY);
+const days = new Map(); // date of a ride -> its day (asked for thousands of times by the tables below)
+export function dayIndex(date) {
+  if (typeof date !== 'string') return indexOf(date);
+  let d = days.get(date);
+  if (d === undefined) days.set(date, (d = indexOf(date)));
+  return d;
+}
 export const dayDate = (i) => new Date(i * DAY + new Date(i * DAY).getTimezoneOffset() * 60000);
 
 export const PROGRESS_PERIODS = [
@@ -14,8 +21,14 @@ export const PROGRESS_PERIODS = [
 ];
 export const WINDOW = 42; // days compared: the last 6 weeks with the 6 before
 
+const orders = new WeakMap(); // list of rides -> the same, oldest first
 function sorted(list) {
-  return list.filter((m) => m && m.createdAt).slice().sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+  let out = orders.get(list);
+  if (out && out.of === list.length) return out;
+  out = list.filter((m) => m && m.createdAt).map((m) => [+new Date(m.createdAt), m]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  out.of = list.length;
+  orders.set(list, out);
+  return out;
 }
 
 // Best power (and W/kg) over `d` seconds among the rides of [from, to) days.

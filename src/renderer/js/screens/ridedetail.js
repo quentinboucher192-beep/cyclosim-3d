@@ -16,9 +16,12 @@ import { openCorrectRide } from './correctride.js';
 import { reviewRide } from '../stats/review.js';
 
 export async function openRideDetails(id, onClose, extra = {}) {
+  const metas = loadRideMetas(); // (asked for with the ride, not after it)
+  metas.catch(() => {});
   const doc = await api.rides.get(id);
   if (!doc) return toast('Sortie introuvable', 'error');
   showRideDetails(doc, {
+    metas,
     onReplay: () => app.openReplay(doc.id),
     onClose,
     ...extra,
@@ -31,7 +34,7 @@ export async function showRideDetails(doc, opts = {}) {
   const s = doc.summary;
   const kg = doc.profile?.weightKg || state.settings.profile.weightKg;
   const { curve, at } = powerCurve(doc.samples?.power || []);
-  const metas = await loadRideMetas();
+  const metas = await (opts.metas || loadRideMetas());
   const others = metas.filter((m) => m.id !== doc.id);
   const prev = recordsOf(others);
   const best = recordsOf(metas.some((m) => m.id === doc.id) ? metas : [...others, { curve, weightKg: kg, id: doc.id, name: doc.name, createdAt: doc.createdAt }]);

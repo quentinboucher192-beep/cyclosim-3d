@@ -37,6 +37,7 @@
       "assets/**/*",
       "!assets/materials/**",
       "!assets/views/**",
+      "!assets/programs/**",
       "package.json"
     ],
     "asar": true,
