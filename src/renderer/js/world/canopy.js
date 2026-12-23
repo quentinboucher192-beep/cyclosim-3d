@@ -5,13 +5,25 @@
 // each tree. Used at several sizes: trees, clumps, folds of the ground.
 import * as THREE from 'three';
 import { mulberry32, TileNoise } from './noise.js';
+import { paint, painting } from './slices.js';
 
 const N = 256, SIZE = 96, GRID = 17; // points a side, metres, trees a side
 
 let tex = null;
 
 export function canopyTexture(anisotropy = 8) {
-  if (tex) return tex;
+  if (tex && (tex.version || tex.userData.asked === painting.for)) return tex;
+  tex = new THREE.DataTexture(null, N, N, THREE.RGBAFormat);
+  tex.userData.asked = painting.for;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = anisotropy;
+  paint(paintCanopy(tex), 'horizon');
+  return tex;
+}
+function* paintCanopy(tex) {
   const rnd = mulberry32(2207), trees = [], S = SIZE / GRID;
   for (let k = 0; k < GRID * GRID; k++) {
     const fir = rnd() < 0.62;
@@ -19,6 +31,7 @@ export function canopyTexture(anisotropy = 8) {
   }
   const H = new Float32Array(N * N), T = new Uint8Array(N * N), lumps = new TileNoise(9, 24, 3);
   for (let j = 0; j < N; j++) {
+    if (j % 8 === 0) yield;
     const z = ((j + 0.5) / N) * GRID, cj = Math.floor(z);
     for (let i = 0; i < N; i++) {
       const x = ((i + 0.5) / N) * GRID, ci = Math.floor(x);
@@ -43,6 +56,7 @@ export function canopyTexture(anisotropy = 8) {
   }
   const data = new Uint8Array(N * N * 4), k = N / SIZE / 2;
   for (let j = 0; j < N; j++) {
+    if (j % 64 === 0) yield;
     for (let i = 0; i < N; i++) {
       const o = j * N + i, l = H[j * N + ((i + N - 1) % N)], r = H[j * N + ((i + 1) % N)], u = H[((j + N - 1) % N) * N + i], d = H[((j + 1) % N) * N + i];
       const nx = (l - r) * k, nz = (u - d) * k, len = Math.hypot(nx, 1, nz);
@@ -53,14 +67,8 @@ export function canopyTexture(anisotropy = 8) {
       data[o * 4 + 3] = T[o];
     }
   }
-  tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = anisotropy;
+  tex.image.data = data;
   tex.needsUpdate = true;
-  return tex;
 }
 
 export const CANOPY_HEAD = `
