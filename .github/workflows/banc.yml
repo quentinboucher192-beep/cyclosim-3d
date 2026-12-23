@@ -1,0 +1,45 @@
+# Images de contrôle du décor, dessinées sans carte graphique (branches temporaires « banc/… »).
+name: Banc d'images
+on:
+  push:
+    branches: ['banc/**']
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  banc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/pw
+            ~/.cache/ms-playwright
+          key: outils-2-${{ hashFiles('package-lock.json') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: /tmp/claude-0/s/259764356174/scratchpad/tiles-cache
+          key: tuiles-rien
+          restore-keys: tuiles-
+      - name: Banc
+        id: banc
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash banc/run.sh
+      - uses: actions/cache/save@v4
+        if: steps.banc.outputs.tuiles != ''
+        continue-on-error: true
+        with:
+          path: /tmp/claude-0/s/259764356174/scratchpad/tiles-cache
+          key: tuiles-${{ steps.banc.outputs.tuiles }}

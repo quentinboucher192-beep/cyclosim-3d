@@ -1,0 +1,128 @@
+// Bench: a landscape loaded directly (no interface), pictures at given places.
+import * as THREE from 'three';
+import { World } from 'proj/world/world.js';
+import { Route } from 'proj/route/route.js';
+import { RidePath } from 'proj/route/ridepath.js';
+import { parseTrackFile } from 'proj/route/gpx.js';
+import { CLASSICS } from 'proj/route/classics.js';
+import { DEMO_ROUTES } from 'proj/route/demo.js';
+import { routeTiles, loadGeoData, imagerySource } from 'proj/world/geodata.js';
+import { api } from 'proj/api.js';
+import * as trees from 'proj/world/trees3d.js';
+import * as ground from 'proj/world/ground.js';
+import * as pave from 'proj/world/pavement.js';
+
+window.THREE = THREE;
+const R = 6371000, D = Math.PI / 180;
+const dist = (a, b) => Math.hypot((a[1] - b[1]) * D * Math.cos(a[0] * D), (a[0] - b[0]) * D) * R;
+
+window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, quality = 'high', w = 1280, h = 720, opts = {}, warm = false }) => {
+  const t0 = performance.now(), log = {};
+  let pts, name = 'bench';
+  if (gpx) pts = parseTrackFile(await (await fetch(gpx)).text(), 'x.gpx').points;
+  else if (classic) pts = CLASSICS.find((c) => c.id.includes(classic)).points();
+  else {
+    const r = DEMO_ROUTES[demo || 0]();
+    pts = r.points;
+    relief = false;
+  }
+  // only the part of the route around the place
+  let s = 0, s0 = null, part = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (i) s += dist(pts[i - 1], pts[i]);
+    if (s < (km - span) * 1000 || s > (km + span) * 1000) continue;
+    if (s0 === null) s0 = s;
+    part.push(pts[i]);
+  }
+  const route = new Route({ id: 'bench', name, points: part });
+  let geo = null;
+  if (relief) {
+    const list = routeTiles(route, { imagery: true, source: imagerySource(route, {}), hd: true });
+    log.tiles = list.length;
+    const st = await api.tiles.download('b', list);
+    log.failed = st.failed;
+    geo = await loadGeoData(route, { settings: {} });
+    log.geo = !!geo;
+  }
+  log.loadMs = Math.round(performance.now() - t0);
+  if (window.W) {
+    (window.W.dispose ? window.W.dispose() : await window.W.release());
+    window.W = null;
+  }
+  if (trees.preloadTrees) log.trees = await trees.preloadTrees();
+  if (ground.preloadGround) await ground.preloadGround(quality);
+  const box = document.getElementById('box');
+  box.style.width = w + 'px';
+  box.style.height = h + 'px';
+  const path = new RidePath(route, { start: 0, end: route.length, mode: 'once', laps: 1 });
+  const W = (window.W = new World(box, path, { quality, geo, colors: {}, cameraMode: 'chase', ...opts, ...(warm ? { wait: true } : {}) }));
+  W.setState(Math.max(0, km * 1000 - s0), 8, 85, 220);
+  if (warm) {
+    log.steps = [];
+    const t = performance.now();
+    let last = '';
+    log.made = Math.round(t - t0) - log.loadMs;
+    log.warm = await W.prepare((k, what) => {
+      if (what !== last) log.steps.push(Math.round(performance.now() - t) + ' ' + Math.round(k * 100) + ' ' + what);
+      last = what;
+    });
+    log.ms = Math.round(performance.now() - t0);
+    log.stats = W.stats;
+    return log;
+  }
+  W.update(0.016, { sync: true });
+  await W.terrain.whenDraped(120000);
+  for (let i = 0; i < 40; i++) W.update(0.05, { sync: true });
+  await new Promise((r) => setTimeout(r, 1500)); // (the photographs of the materials)
+  if (W.ready) await W.ready;
+  W.update(0.05, { sync: true });
+  W.render();
+  log.ms = Math.round(performance.now() - t0);
+  log.stats = W.stats;
+  if (pave.walkLevels && pave.walkLevels(route)) {
+    // where there are pavements (km of the whole route)
+    const L = pave.walkLevels(route), out = [];
+    for (const k of ['left', 'right']) for (let i = 0; i < route.n; i++) if (L[k][i]) {
+      const a = i;
+      while (i + 1 < route.n && L[k][i + 1]) i++;
+      out.push(k[0] + ((s0 + a * route.ds) / 1000).toFixed(3) + '-' + ((s0 + i * route.ds) / 1000).toFixed(3));
+    }
+    log.walks = out.join(' ');
+  }
+  return log;
+};
+
+// cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
+window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02, jpg = false, light = null, scale = null } = {}) => {
+  const W = window.W;
+  if (scale != null) W.pipe.setSize(W.canvas.width, W.canvas.height, scale);
+  if (light != null && W.lighten) W.lighten(light);
+  if (time != null) W.time = time;
+  if (at != null) {
+    W.setState(at, 8, 85, 220);
+    W.snap();
+  }
+  if (typeof cam === 'string') {
+    W.setCameraMode(cam);
+    W.update(dt, { sync: true });
+    if (!jpg) for (let i = 0; i < 6; i++) W.update(0.02, { sync: true });
+  } else {
+    W.update(dt, { sync: true });
+    const p = W.path.sample(W.s, {}), f = W.camera;
+    const at2 = (a, r, u) => new THREE.Vector3(p.x + p.tx * a - p.tz * r, u, p.z + p.tz * a + p.tx * r);
+    const a = at2(cam[0], cam[1], 0), b = at2(cam[3], cam[4], 0);
+    a.y = Math.max(p.y, W.field.height(a.x, a.z)) + cam[2];
+    b.y = (cam[6] ? W.field.height(b.x, b.z) : p.y) + cam[5];
+    f.position.copy(a);
+    f.lookAt(b);
+    f.updateMatrixWorld();
+  }
+  W.rider.visible = rider;
+  const gl = W.renderer.getContext(), t = performance.now(), px = new Uint8Array(4);
+  W.render();
+  const img = jpg ? W.canvas.toDataURL('image/jpeg', 0.93) : W.canvas.toDataURL('image/png');
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: W.stats };
+};
+
+window.frame = window.shot;
