@@ -229,6 +229,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#vQual').value = vs.look === 'quick' ? 'quick' : 'best';
 
   const overlayOpts = () => ({ fields: ov.fields, layout: ov.layout, profile: ov.profile, minimap: ov.minimap, title: ov.title, scale: ov.scale });
+  const dated = `${fmtDate(doc.startedAt)} · CycloSim 3D`; // (once: writing a date is slow)
   const overlayData = (st) => ({
     power: st.power,
     wkg: st.power / weight,
@@ -243,7 +244,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     target: doc.workout ? st.target : null,
     ftp,
     title: doc.name,
-    subtitle: `${fmtDate(doc.startedAt)} · CycloSim 3D`,
+    subtitle: dated,
     profile: prof,
     sProfile: path.infinite ? st.s % path.cycleLength : st.s,
     route,
