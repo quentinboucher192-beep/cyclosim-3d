@@ -1,1 +1,0 @@
-[{"id": "mur", "at": {"demo": 0, "km": 5.73, "span": 20}, "shots": {"x": {"cam": "chase"}, "mur": {"cam": [-4, 1.6, 1.6, 4, 6, 0.8], "rider": false}, "mur2": {"cam": [0, 2.6, 1.55, 2.0, 5.6, 0.9], "rider": false}, "mur4": {"cam": [-7, 1.2, 1.7, 3, 5.8, 1.0], "rider": false}}}]
