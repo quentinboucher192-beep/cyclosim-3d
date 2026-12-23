@@ -106,7 +106,7 @@ export function spyGL(gl) {
   const back = [];
   for (const [part, names] of Object.entries(CALLS)) {
     for (const name of names) {
-      const f = gl[name], own = Object.prototype.hasOwnProperty.call(gl, name);
+      const f = gl[name];
       if (typeof f !== 'function') continue;
       gl[name] = function () {
         if (!perf.on) return f.apply(gl, arguments);
@@ -125,7 +125,7 @@ export function spyGL(gl) {
           perf.end(part);
         }
       };
-      back.push(() => (own ? (gl[name] = f) : delete gl[name])); // (see world/programs.js)
+      back.push(() => delete gl[name]);
     }
   }
   return () => back.forEach((f) => f());
