@@ -282,27 +282,6 @@ void main() {
   gl_FragColor = vec4(o + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
 }`;
 
-// (two pieces of the next one that ghosts.js needs too: how far the landscape is
-// at a point of it, and which point of it is here)
-const DEEP = `float deep(vec2 s) { return texelFetch(tDepth, clamp(ivec2(floor(s * uLow + uJit)), ivec2(0), ivec2(uLow) - 1), 0).r; }`;
-const SEARCH = `  // which point of the landscape is here now? Followed along its depth, from
-  // what is in front around (its edges move with it)
-  vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
-  float d = deep(s);
-  if (uMoves > 0.5) {
-    float n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
-    for (int i = 0; i < 3; i++) {
-      vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
-      // (what is closer now goes by faster than its place in the landscape does:
-      // by the distance then over the one now, twice that for the ground)
-      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * pow(clamp(q.w, 0.1, 4.0), 1.5);
-      if (n == d && max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.1) break; // (found, to a tenth of a pixel)
-      s += o;
-      d = n = deep(s);
-    }
-  }`;
-export const GLSL = { IGN, LUM, FILM, DEEP, SEARCH };
-
 // The landscape carried to where the eye is now (it was drawn a little before,
 // see twospeed.js), sharpened, with the shadow of the rider and the rider.
 const VIEW = `
@@ -343,7 +322,7 @@ vec3 unfilm(vec3 y) {
   vec3 x = mix(m * pow(y / m, vec3(0.833)), y, smoothstep(0.0, m, y));
   return mix(x, S0 - log(max((1.0 - y) / (1.0 - S0), 1e-3)) * (1.0 - S0), step(S0, y));
 }
-${DEEP}
+float deep(vec2 s) { return texelFetch(tDepth, clamp(ivec2(floor(s * uLow + uJit)), ivec2(0), ivec2(uLow) - 1), 0).r; }
 // (n: the light one pixel away on each side, all four together, from the same
 // readings; lo, hi: the darkest and the brightest)
 vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
@@ -360,7 +339,22 @@ vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
   return e;
 }
 void main() {
-${SEARCH}
+  // which point of the landscape is here now? Followed along its depth, from
+  // what is in front around (its edges move with it)
+  vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
+  float d = deep(s);
+  if (uMoves > 0.5) {
+    float n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
+    for (int i = 0; i < 3; i++) {
+      vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
+      // (what is closer now goes by faster than its place in the landscape does:
+      // by the distance then over the one now, twice that for the ground)
+      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * pow(clamp(q.w, 0.1, 4.0), 1.5);
+      if (n == d && max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.1) break; // (found, to a tenth of a pixel)
+      s += o;
+      d = n = deep(s);
+    }
+  }
   vec2 f;
   vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
   // (between two pixels it is a little softer: the more helped)
@@ -579,14 +573,13 @@ export class Pipeline {
   }
 
   // One picture, whole. dt: seconds since the last one (null: a jump, the eye
-  // is used to it at once); over(): what is laid on it, see ghosts.js
-  render(scene, camera, sunDir, dt = null, over = null) {
+  // is used to it at once)
+  render(scene, camera, sunDir, dt = null) {
     const r = this.renderer, auto = r.autoClear;
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
     r.autoClear = false;
     this._passes(camera, sunDir, dt, 0);
-    if (over) over();
     this.mats.sharp.uniforms.uSharp.value = this.sharp;
     this._pass(this.mats.sharp, null);
     r.autoClear = auto;
