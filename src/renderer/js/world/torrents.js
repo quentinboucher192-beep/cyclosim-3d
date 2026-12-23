@@ -7,7 +7,6 @@ import { mulberry32, Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { waterBox, crossings, riverWidth, NARROW } from './waterways.js';
 import { fineBanks } from './shores.js';
-import { atOnce } from './slices.js';
 
 const GRID = 5; // squares of the ground (m)
 const FINE = 8; // those crossed by a bed are cut 8 x 8 (4 x 4 away from the route)
@@ -22,10 +21,6 @@ const smooth = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 const mix = (a, b, t) => a + (b - a) * t;
-
-// The ground a road keeps beside the water does not end on a line drawn with a
-// ruler: how far its edge is from there (m).
-export const wander = (x, z) => clamp(0.15 + 0.75 * nz.noise(x / 5.3 + 17, z / 5.3) + 0.4 * nz.noise(x / 2.1, z / 2.1 - 23), -0.45, 0.8);
 
 // Mean over a sliding window of 2 r + 1 values, three times over (nearly a
 // Gaussian).
@@ -55,7 +50,7 @@ function* cellsOf(field, w, c) {
   const p = w.pts, bb = waterBox(w), xs = [], X = [], Z = [], at = new Map();
   let rows = 0;
   for (let j = Math.floor(bb[1] / c); j <= Math.ceil(bb[3] / c); j++) {
-    if (++rows % 8 === 0) yield;
+    if (++rows % 24 === 0) yield;
     crossings(p, (j + 0.5) * c, xs);
     for (let q = 0; q + 1 < xs.length; q += 2) {
       for (let i = Math.ceil(xs[q] / c - 0.5); (i + 0.5) * c < xs[q + 1]; i++) {
@@ -68,7 +63,7 @@ function* cellsOf(field, w, c) {
   }
   const n = X.length, nb = new Int32Array(n * 8).fill(-1);
   for (let k = 0; k < n; k++) {
-    if (k % 1000 === 0) yield;
+    if (k % 1500 === 0) yield;
     for (let q = 0; q < 8; q++) {
       const o = at.get(key(X[k] + STEP8[q * 2], Z[k] + STEP8[q * 2 + 1]));
       if (o != null) nb[k * 8 + q] = o;
@@ -79,18 +74,17 @@ function* cellsOf(field, w, c) {
 
 // How far each cell is from one of them, going through the water (tenths of
 // a cell); returns the farthest.
-function* spread(C, alive, from, D) {
+function spread(C, alive, from, D) {
   D.fill(1e9);
   const B = Array.from({ length: 16 }, () => []);
   D[from] = 0;
   B[0].push(from);
-  let left = 1, last = from, seen = 0;
+  let left = 1, last = from;
   for (let d = 0; left; d++) {
     const b = B[d & 15];
     while (b.length) {
       const k = b.pop();
       left--;
-      if (++seen % 4000 === 0) yield;
       if (D[k] !== d) continue;
       last = k;
       for (let q = 0; q < 8; q++) {
@@ -148,9 +142,9 @@ function* axesOf(field, w) {
   for (let seed = 0; seed < C.n; seed++) {
     if (!alive[seed]) continue;
     yield;
-    const a = yield* spread(C, alive, seed, D);
+    const a = spread(C, alive, seed, D);
     yield;
-    const b = yield* spread(C, alive, a, D), comp = [];
+    const b = spread(C, alive, a, D), comp = [];
     yield;
     for (let k = 0; k < C.n; k++) if (alive[k] && D[k] < 1e9) comp.push(k);
     const len = (D[b] / 10) * c;
@@ -159,7 +153,6 @@ function* axesOf(field, w) {
       continue;
     }
     // the shortest way through the water from one end to the other...
-    yield;
     let x = [], z = [];
     for (let k = b; ; ) {
       x.push((C.X[k] + 0.5) * c);
@@ -174,17 +167,11 @@ function* axesOf(field, w) {
     }
     // ... brought to the middle
     let hw = null;
-    yield;
     [x, z] = resample(x, z, 1);
     for (let pass = 0; pass < 3; pass++) {
       yield;
       const r = pass < 2 ? 3 : 2;
-      x = blur(x, r);
-      yield;
-      z = blur(z, r);
-      yield;
-      [x, z] = resample(x, z, 1);
-      yield;
+      [x, z] = resample(blur(x, r), blur(z, r), 1);
       const n = x.length, [tx, tz] = tangents(x, z, 3);
       hw = new Float32Array(n);
       for (let i = 0; i < n; i++) {
@@ -235,22 +222,15 @@ class Reach {
       if (i % 24 === 0) yield;
       for (const t of [-hw[i] - 6, -hw[i], 0, hw[i], hw[i] + 6]) meshHeight(field, nodes, x[i] - tz[i] * t, z[i] + tx[i] * t);
     }
-    const r = new Reach(field, seed, nodes);
-    yield* r._shape(axis);
-    return r;
+    return new Reach(field, axis, seed, nodes);
   }
 
-  constructor(field, seed, nodes) {
+  constructor(field, axis, seed, nodes = new Map()) {
     this.field = field;
     this.seed = seed;
-    this.ground = (px, pz) => meshHeight(field, nodes, px, pz);
-  }
-
-  *_shape(axis) {
-    const { field, seed } = this;
     let { x, z, hw } = axis;
     const n = (this.n = x.length);
-    yield;
+    this.ground = (px, pz) => meshHeight(field, nodes, px, pz);
     let up = 0;
     for (let i = 0; i < n >> 2; i++) up += this.ground(x[i], z[i]) - this.ground(x[n - 1 - i], z[n - 1 - i]);
     if (up < 0) {
@@ -266,7 +246,6 @@ class Reach {
     // ---- the ground across it, and how steep its sides are
     const T = new Float32Array(n), sl = [new Float32Array(n), new Float32Array(n)], fill = new Uint8Array(n), cap = new Float32Array(n).fill(Infinity);
     for (let i = 0; i < n; i++) {
-      if (i % 200 === 0) yield;
       const nx = -this.tz[i], nzz = this.tx[i], a = hw[i];
       const g = (t) => this.ground(x[i] + nx * t, z[i] + nzz * t);
       const l = g(-a), r = g(a);
@@ -292,9 +271,7 @@ class Reach {
       }
       i = j;
     }
-    yield;
     this.bank = [blur(sl[0], 4), blur(sl[1], 4)];
-    yield;
     // ---- the water always goes down: the hollows of the relief are filled so
     // that no bed is dug deeper than DEEP
     const y = blur(T, 2);
@@ -305,14 +282,12 @@ class Reach {
     for (let i = 0; i < n; i++) y[i] = Math.min(y[i], cap[i], i ? y[i - 1] - 0.002 : Infinity);
     this.y = y;
     this.rnd = mulberry32(seed);
-    yield;
-    yield* this._pools();
+    this._pools();
     // ---- how much of the bed the water fills, and where
     this.wide = [new Float32Array(n), new Float32Array(n)];
     this.bar = [new Float32Array(n), new Float32Array(n)];
     this.off = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      if (i % 300 === 0) yield;
       const a = hw[i], q = seed % 977;
       this.off[i] = a * 0.24 * nz.noise(i / 19, q + 0.5);
       for (const k of [0, 1]) {
@@ -343,11 +318,10 @@ class Reach {
 
   // The stream as a staircase: pools, nearly level, joined by small steps,
   // or by falls where it is steep. Where it is gentle it just runs.
-  *_pools() {
+  _pools() {
     const P = (this.pools = []), R = this.rnd, L = this.len;
-    let s = 0, prev = this._y(0), turns = 0;
+    let s = 0, prev = this._y(0);
     while (s < L - 0.01) {
-      if (++turns % 150 === 0) yield;
       const near = (this._y(s) - this._y(s + 5)) / 5, sg = (this._y(s) - this._y(s + 9)) / Math.min(9, Math.max(1, L - s));
       const y0 = this._y(s);
       if (sg < 0.028 && near < 0.05) {
@@ -428,8 +402,7 @@ class Reach {
       out[2] = 0;
       return;
     }
-    // (in small scallops: no edge of the grass is a straight line)
-    const bar = Math.max(0.05, this.at(this.bar[k], s) + 0.5 * nz.noise(x / 2.9 + 9, z / 2.9) + 0.25 * nz.noise(x / 1.3, z / 1.3 + 5)), m = this.at(this.bank[k], s);
+    const bar = this.at(this.bar[k], s), m = this.at(this.bank[k], s);
     const line = y + 0.03 + Math.min(e, bar) * 0.2 + Math.max(0, e - bar) * m;
     if (G > line) {
       const cut = smooth(0, 0.5, G - line);
@@ -439,16 +412,9 @@ class Reach {
       out[2] = cut - q;
     } else {
       // (the ground falls away on this side: a rim of stones holds the water)
-      // (as steep as it takes to be down where the bed ends: no wall there)
-      out[0] = Math.max(G, y + 0.16 + rough - Math.max(0, e - 0.7) * Math.max(0.75, (y + 0.4 - G) / Math.max(3, FAR - Math.abs(c) - a - 1.6)));
+      out[0] = Math.max(G, y + 0.16 + rough - Math.max(0, e - 0.7) * 0.75);
       out[1] = 0.75 * (1 - smooth(0.6, 2.4, e));
       out[2] = 0;
-    }
-    // (what is beside a fall never dries)
-    for (const p of (this.falls ??= this.pools.filter((q) => q.fall))) {
-      const u = s - p.s0, h = Math.min(p.h, 14);
-      if (u < -0.6 || u > 3 + 0.35 * h || p.h < 0.8) continue;
-      out[1] = Math.max(out[1], (1 - smooth(0.4 + 0.08 * h, 1.3 + 0.2 * h, e + rough * 5)) * (1 - smooth(1.4 + 0.2 * h, 3 + 0.35 * h, u)));
     }
   }
 }
@@ -522,15 +488,10 @@ export function roadsNear(roads, x0, z0, x1, z1) {
 
 // How far (x, z) is from the edge of the nearest of them.
 export function roadGap(near, x, z) {
-  // (asked for thousands of times: nothing thrown away, the root only for those
-  // that can be nearer)
   let d = 99;
-  for (let i = 0; i < near.length; i++) {
-    const r = near[i], hw = r[4], wx = x - r[0], wz = z - r[1], dx = r[2] - r[0], dz = r[3] - r[1];
-    let t = (wx * dx + wz * dz) / Math.max(1e-9, dx * dx + dz * dz);
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const px = wx - t * dx, pz = wz - t * dz, m = d + hw + 0.01;
-    if (px * px + pz * pz < m * m) d = Math.min(d, Math.hypot(px, pz) - hw);
+  for (const [ax, az, bx, bz, hw] of near) {
+    const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / Math.max(1e-9, dx * dx + dz * dz), 0, 1);
+    d = Math.min(d, Math.hypot(x - ax - t * dx, z - az - t * dz) - hw);
   }
   return d;
 }
@@ -556,7 +517,7 @@ export class Torrents {
     for (const r of made) {
       this.reaches.push(r);
       for (let i = 0; i < r.n; i++) {
-        if (i % 300 === 299) yield;
+        if (i % 1000 === 999) yield;
         const c = key(Math.floor(r.x[i] / CELL), Math.floor(r.z[i] / CELL));
         let l = this.near.get(c);
         if (!l) this.near.set(c, (l = []));
@@ -626,7 +587,7 @@ export class Torrents {
     }
     if (!any) return false;
     if (roads.length || roads.route) {
-      const gap = this._road(roads, x, z), k = gap > 4.5 ? 1 : smooth(0.6, 3.4, gap - wander(x, z));
+      const k = smooth(0.6, 3.4, this._road(roads, x, z));
       if (k === 0) return false;
       h = G + (h - G) * k;
       bed *= k;
@@ -703,12 +664,10 @@ export class Torrents {
     const skip = new Uint8Array(N * N), squares = [], out = [0, 0, 0];
     // (which squares can be touched at all)
     const cand = new Set();
-    let n = 0;
     for (let i = Math.floor((x0 - FAR) / CELL); i <= Math.floor((x0 + N * sp + FAR) / CELL); i++) {
       for (let j = Math.floor((z0 - FAR) / CELL); j <= Math.floor((z0 + N * sp + FAR) / CELL); j++) {
         const l = this.near.get(key(i, j));
         if (!l) continue;
-        if (++n % 12 === 0) yield;
         for (let k = 0; k < l.length; k += 4) {
           const r = l[k], q = l[k + 1], R = Math.min(FAR, r.hw[q] + 8);
           for (let a = Math.max(0, Math.floor((r.x[q] - R - x0) / sp)); a <= Math.min(N - 1, Math.floor((r.x[q] + R - x0) / sp)); a++) {
@@ -722,7 +681,6 @@ export class Torrents {
       return split(hs[i], hs[i + 1], hs[i + W], hs[i + W + 1], x / sp - a, z / sp - b);
     };
     for (const c of cand) {
-      if (++n % 3 === 0) yield;
       const a = c % N, b = (c / N) | 0, qx = a * sp, qz = b * sp, mx = x0 + qx + sp / 2, mz = z0 + qz + sp / 2;
       const list = this._sorted(this._around(x0 + qx, z0 + qz, x0 + qx + sp, z0 + qz + sp));
       if (!list.length) continue;
@@ -756,6 +714,7 @@ export class Torrents {
       }
       skip[c] = 1;
       squares.push({ a, b, F, H, B, C });
+      if (squares.length % 4 === 0) yield;
     }
     return squares.length ? { skip, squares } : null;
   }
@@ -767,8 +726,7 @@ const PIECE = 110; // a reach is built in pieces of that length (m)
 
 // Where the surface of a reach is cut across (closer together at the steps),
 // how far each cut is along the water, and the pieces to build it in.
-const rowsOf = (r) => r.rows || atOnce(rowsJob(r));
-function* rowsJob(r) {
+function rowsOf(r) {
   if (r.rows) return r.rows;
   const n = r.len, at = [];
   r.pools.forEach((p, i) => {
@@ -778,14 +736,11 @@ function* rowsJob(r) {
     const b = p.s1 - (next && next.h > 0.02 ? 0.9 : 0);
     for (let s = p.s0 + (step ? (p.fall ? 0.6 : 1.3) : 0); s < b; s += 0.9) at.push(s);
   });
-  yield;
   at.push(0, n);
   at.sort((a, b) => a - b);
-  yield;
   const drops = r.pools.filter((p, i) => i > 0 && p.h > 0.02), S = [], V = [], D = [], cut = [];
-  let di = 0, v = 0, py = 0, seen = 0;
+  let di = 0, v = 0, py = 0;
   for (const s of at) {
-    if (++seen % 500 === 0) yield;
     if (s < 0 || s > n || (S.length && s - S[S.length - 1] < 0.045)) continue;
     while (di < drops.length && drops[di].s0 + 1 < s) di++;
     // the step this row belongs to (it goes down from one pool to the next)
@@ -825,10 +780,9 @@ function boil(p, s) {
   return clamp(((0.3 + 0.8 * Math.min(1, h / 0.6)) * Math.exp(-d / (0.35 + 1.5 * Math.min(1.8, h))) + 0.18 * Math.min(1, p.slope)) * lip + 0.04, 0, 1);
 }
 
-// The pieces of a reach: [{ r, k, box, fall }]. (a job)
-export function* piecesOf(r) {
-  const { S, pieces, drops } = yield* rowsJob(r);
-  yield;
+// The pieces of a reach: [{ r, k, box, fall }].
+export function piecesOf(r) {
+  const { S, pieces, drops } = rowsOf(r);
   return pieces.map(([i, j], k) => {
     const box = [Infinity, Infinity, -Infinity, -Infinity];
     for (let s = S[i]; ; s = Math.min(S[j], s + 5)) {
@@ -903,13 +857,12 @@ export function* dress(T, r, piece = 0) {
   // ---- the surface of the water (measured from the middle of the piece:
   // exact however far from the start of the route)
   const O = P((s0 + s1) / 2, 0).map(Math.round), pos = [], uv = [], flow = [], wat = [], idx = [], m = COLS.length;
-  let w0 = 0, after = null; // (the last fall)
+  let w0 = 0;
   for (let i = i0; i <= i1; i++) {
     if ((i - i0) % 12 === 0) yield;
     const s = S[i], d = D[i], p = r.poolAt(s), o = pos.length / 3, tx = r.at(r.tx, s), tz = r.at(r.tz, s);
     const wl = r.at(r.wide[0], s) + 0.3, wr = r.at(r.wide[1], s) + 0.3, c = r.at(r.off, s);
     while (w0 < wet.length && wet[w0][0] < s - 2.2) w0++;
-    if (d && d.fall && s > d.s0) after = d;
     for (const f of COLS) {
       const t = c + (f < 0 ? f * wl : f * wr), [x, z] = P(s, t);
       let y, steep = 0;
@@ -924,12 +877,9 @@ export function* dress(T, r, piece = 0) {
         const [ws, wt, size] = wet[k], ds = s - ws, dt = (t - wt) / (0.55 * size + 0.25);
         foam += 0.55 * Math.min(1, size) * (0.4 + Math.min(1, p.slope * 4)) * Math.exp(-dt * dt - (ds > 0 ? ds / (0.4 + size) : (ds * ds) / 0.08));
       }
-      // (what falls from high stays white over the next steps)
-      if (after && s > after.s0 && s < after.s0 + 9) foam = Math.max(foam, Math.min(1, 0.55 + 0.09 * after.h) * Math.exp(-Math.max(0, s - after.s0 - 0.8) / (0.8 + 0.22 * after.h)) * (1.05 - 0.45 * q * q));
       pos.push(x - O[0], y, z - O[1]);
       flow.push(tx, 0, tz);
-      const rush = after && s > after.s0 && s < after.s0 + 1.2 + 0.35 * after.h ? 3.4 : 0.4; // (see torrentmats.js)
-      wat.push(depth, Math.min(1, foam), clamp(0.5 + 3.4 * Math.sqrt(p.slope), rush, 4), steep || p.tilt || p.slope);
+      wat.push(depth, Math.min(1, foam), clamp(0.5 + 3.4 * Math.sqrt(p.slope), 0.4, 4), steep || p.tilt || p.slope);
       uv.push(t, V[i]);
     }
     if (i === i0) continue;
@@ -958,8 +908,7 @@ export function* dress(T, r, piece = 0) {
       yield;
       const out0 = [0.05, 0.12, 0.3][layer], v0 = [0.25, 0.9, 1.35][layer], o = vp.length / 3;
       for (let j = 0; j <= lines; j++) {
-        // (it goes on under the pool: its foot is a ragged edge of foam, not a line)
-        const h = (j / lines) ** 1.25 * (H + (layer ? 0.45 : 0)), tau = Math.sqrt((2 * h) / 9.81);
+        const h = (j / lines) ** 1.25 * H, tau = Math.sqrt((2 * h) / 9.81);
         for (let i = 0; i <= cols; i++) {
           const e = (i / cols) * 2 - 1, t = c + (e < 0 ? e * wl : e * wr) * (1 + 0.05 * h * [0.4, 0.8, 1.3][layer]);
           const go = Math.min(out0 * Math.min(1, h * 2) + v0 * tau * (0.8 + 0.25 * nz.noise(t * 0.7, id * 50)), Math.max(0.6, (p.s1 - p.s0) * 0.75)) - 0.12;
