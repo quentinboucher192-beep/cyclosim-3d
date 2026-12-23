@@ -1,0 +1,4 @@
+[
+ { "id": "alpe", "at": { "classic": "alpe", "km": 1.4, "span": 1.4, "relief": false }, "shots": { "x": { "cam": "chase" }, "c": { "cam": "chase", "time": 4006, "scale": 0.5 } } },
+ { "id": "alpe2", "at": { "classic": "alpe", "km": 2.6, "span": 1.4, "relief": false }, "shots": { "x": { "cam": "chase" }, "c": { "cam": "chase", "time": 4006, "scale": 0.5 } } }
+]
