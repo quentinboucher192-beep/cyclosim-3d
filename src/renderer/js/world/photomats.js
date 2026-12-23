@@ -2,6 +2,7 @@
 // assets/materials, loaded once and shared. Each with its size in metres
 // and its mean colour (linear), to use it as a detail on a tinted surface.
 import * as THREE from 'three';
+import { pack } from './packed.js';
 
 export const MATS = {
   painted_plaster_wall: { m: 2.0, mean: [0.4167, 0.3722, 0.3591] },
@@ -48,7 +49,7 @@ export function photoTex(name, kind = 'col') {
   t.anisotropy = level.aniso;
   if (kind === 'col') t.colorSpace = THREE.SRGBColorSpace;
   cache.set(key, t);
-  return t;
+  return pack(t, kind === 'col' ? 'colour' : 'normal');
 }
 
 // Twelve photographed rooms (facades.js): seen through the windows.
@@ -58,7 +59,7 @@ export function roomsTex() {
   t.colorSpace = THREE.SRGBColorSpace;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   cache.set('rooms', t);
-  return t;
+  return pack(t);
 }
 
 export const meanColor = (name) => new THREE.Vector3(...MATS[name].mean);
