@@ -141,7 +141,7 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
           try {
             if (i !== next) await roll(i);
             cranks[i] = film.world.rider.crankAngle;
-            await go(i, i === 0);
+            await go(i); // (no jump: `roll` has just been there)
             film.write((ctx) => write(ctx, w, h, st));
             const bytes = (await film.picture(fresh ? null : dt, stopped)) && (await film.bytes());
             if (!bytes || film.lost) continue;
