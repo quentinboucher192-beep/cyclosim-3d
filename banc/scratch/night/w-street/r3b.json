@@ -1,0 +1,177 @@
+[
+ {
+  "id": "none",
+  "at": {
+   "km": 2.6,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   }
+  }
+ },
+ {
+  "id": "gre26",
+  "at": {
+   "km": 2.6,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "t": {
+    "cam": [
+     -14,
+     0,
+     24,
+     12,
+     0,
+     0
+    ],
+    "rider": false
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "gre40",
+  "at": {
+   "km": 4.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "gre72",
+  "at": {
+   "km": 7.2,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "t": {
+    "cam": [
+     -14,
+     0,
+     24,
+     12,
+     0,
+     0
+    ],
+    "rider": false
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "ann10",
+  "at": {
+   "km": 1.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ }
+]

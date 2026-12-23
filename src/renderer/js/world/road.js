@@ -197,7 +197,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
     if (k % 64 === 0) yield;
     town[k] = Math.max(urban[k] * 0.45, roads.townAt(route.x[k], route.z[k]));
   }
-  const over = yield* passages(route), walks = yield* pavements(route, geo, junc, over), kerbs = walkLevels(route);
+  const over = yield* passages(route), walks = yield* pavements(route, geo, junc, over, roads && town), kerbs = walkLevels(route);
   const CH = 300, Q = ACROSS.length;
   for (let s0 = 0, s1; s0 < route.n - 1; s0 = s1) {
     s1 = Math.min(route.n - 1, s0 + CH);
