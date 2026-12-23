@@ -225,12 +225,10 @@ export function findPasses(line, S) {
         }
       }
       // the same passage by this end, seen twice (GPS noise, waiting on the
-      // line): the closest one, and the last of those that are as close. At the
-      // end of the segment, the first one if the rider only stands there since.
+      // line): the closest one, and the last of those that are as close
       const p = out[out.length - 1];
       if (p && bD - p.D < 40) {
-        const stands = !entering && bd >= p.min - 5 && bD - p.D < bt - p.t;
-        if (bd <= p.min + 5 && !stands) {
+        if (bd <= p.min + 5) {
           p.t = bt;
           p.D = bD;
           p.i = i;

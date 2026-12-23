@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m7'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-ghost3d/t6'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ONLY=tuiles-plates' 'QUALITY=medium')
-CMD=('node' 'walls-wb.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m7' 'pl2' '/tmp/claude-0/s/259764356174/scratchpad/look/walls-board.json' '1920' '1009')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ghost3d/t6' 'g3d-c3' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ghost3d/s7.json' '480' '252')
