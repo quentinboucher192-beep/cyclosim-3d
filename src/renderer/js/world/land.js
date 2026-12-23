@@ -169,7 +169,7 @@ float ldRow(float b, float gap, float fb) { return cos(6.2831853 * b / gap) * ex
 // In GROUND_GLSL, once it is known what the photo shows. Changes the weights of
 // the matters, and what is drawn over them.
 export const LAND_GLSL = `
-  float ldIn = 0.0, ldCover = 0.0, ldShade = 1.0;
+  float ldIn = 0.0, ldCover = 0.0, ldShade = 1.0, ldWorn = 0.0;
   vec3 ldTone = vec3(1.0);
   ivec2 ls = textureSize(uLand, 0) - 1;
   if (ls.x > 0) {
@@ -178,16 +178,23 @@ export const LAND_GLSL = `
     int crop = int(ld.r * 255.0 + 0.5) - 1;
     bool sand1 = crop == ${cropOf('sand')};
     if (crop >= 0 && (paved < 0.5 || sand1)) {
-      float edge = textureLod(uLand, (lu + 0.5) / vec2(ls + 1), 0.0).b * ${F(FAR)} + (n0.r - 0.5) * 1.1 + (n1.r - 0.5) * 0.8;
+      bool hay1 = crop == ${cropOf('hay')}, bare1 = sand1 || crop == ${cropOf('ploughed')} || crop == ${cropOf('stubble')};
+      float ed = textureLod(uLand, (lu + 0.5) / vec2(ls + 1), 0.0).b * ${F(FAR)}, edge = ed + (n0.r - 0.5) * 1.1 + (n1.r - 0.5) * 1.5;
       #ifdef ROADS
       edge = min(edge, rdE - 1.2);
       #endif
       // (a beach goes into the grass little by little)
-      ldIn = sand1 ? smoothstep(1.0, 2.9, edge + (n0.b - 0.5) * 0.4) : smoothstep(0.9, 1.5, edge) * (1.0 - paved);
+      ldIn = (sand1 ? smoothstep(0.7, 3.2, edge + (n0.b - 0.5) * 1.2) : smoothstep(0.9, bare1 ? 2.0 : 1.5, edge) * (1.0 - paved)) * smoothstep(0.0, 0.5, ed);
       if (sand1) paved *= 1.0 - ldIn;
       #ifdef ROADS
       ldIn *= 1.0 - rdTrack;
       #endif
+      // (no line where it ends: the last grass is shorter and thinner and the
+      // earth shows through it; tufts of it stand further in, fewer and fewer)
+      float weed = bare1 ? ldIn * (1.0 - smoothstep(4.5, 6.5, edge)) * smoothstep(0.0, 0.06, n0.b * 0.55 + n0.g * 0.45 - 0.49 - 0.045 * max(edge - 1.0, 0.0)) : 0.0;
+      // (further on they have no more blades: a tint, not flat green spots)
+      if (uCapture < 0.5) weed *= 1.0 - 0.6 * smoothstep(18.0, 60.0, vViewDist);
+      ldWorn = hay1 ? 0.0 : smoothstep(-0.1, 1.2, edge) * smoothstep(0.0, 0.5, ed) * (1.0 - ldIn) * (1.0 - paved);
       float code = floor(ld.g * 255.0 + 0.5), tone = ld.a - 0.5;
       vec2 way = LD_W[int(code) & 63], side = vec2(-way.y, way.x);
       gdWay = way;
@@ -201,9 +208,9 @@ export const LAND_GLSL = `
       // (the photo knows how ripe, how dry it is)
       ldPlant *= clamp(mix(vec3(1.0), gdMacro / max(gdL, 0.01) * (dot(ldPlant, GD_LUMA) / ldPlant), crop == ${cropOf('wheat')} ? 0.12 : 0.28), 0.6, 1.6) * pow(clamp(gdL / 0.16, 0.5, 2.0), 0.4);
       #else
-      vec3 earthC = mix(vec3(0.135, 0.1, 0.066), vec3(0.17, 0.115, 0.07), tone + 0.5);
+      vec3 earthC = mix(vec3(0.112, 0.088, 0.062), vec3(0.175, 0.138, 0.097), tone + 0.5);
       if (crop != ${cropOf('hay')}) {
-        gdMacro = mix(gdMacro, crop == ${cropOf('stubble')} ? vec3(0.33, 0.25, 0.13) : earthC, ldIn);
+        gdMacro = mix(gdMacro, crop == ${cropOf('stubble')} ? vec3(0.4, 0.315, 0.18) : earthC, ldIn);
         gdL = max(dot(gdMacro, GD_LUMA), 0.004);
       }
       #endif
@@ -217,18 +224,21 @@ export const LAND_GLSL = `
         gdMacro = mix(gdMacro, vec3(0.4, 0.335, 0.235), 0.7 * ldIn);
         gdL = max(dot(gdMacro, GD_LUMA), 0.004);
       } else if (crop == ${cropOf('ploughed')}) {
-        // furrows
+        // furrows: clods turned over in lines, broken down here, sharp there
         wField = ldIn;
-        float k = exp(-4.0 * fb * fb / 0.2);
-        slope = sin(6.2831853 * b / 0.45 + 2.0 * (n0.r - 0.5)) * 0.95 * k;
-        ldTone = vec3((1.0 + 0.22 * pass1 * band) * (0.82 + 0.3 * ldRow(b + 0.35 * (n0.r - 0.5) * 0.14, 0.45, fb)));
+        // (at the end of the field they are trodden down)
+        float ends = smoothstep(0.8, 3.4, edge), k = exp(-4.0 * fb * fb / 0.2) * (0.4 + 0.8 * smoothstep(0.3, 0.7, n0.b)) * ends;
+        // (one in four is deeper: these are still seen far across the field)
+        float b4 = b + 0.3 * (n1.g - 0.5) + 0.16 * (n0.r - 0.5), k4 = exp(-4.0 * fb * fb / 3.24) * (0.45 + 0.55 * smoothstep(0.35, 0.65, n1.b)) * ends;
+        slope = sin(6.2831853 * b / 0.45 + 1.4 * (n0.r - 0.5)) * 0.6 * k + sin(6.2831853 * b4 / 1.8) * 0.22 * k4;
+        ldTone = vec3((1.0 + 0.24 * pass1 * band) * (0.96 + 0.19 * k * ldRow(b + 0.07 * (n0.r - 0.5), 0.45, fb) + 0.17 * k4 * cos(6.2831853 * b4 / 1.8)));
       } else if (crop == ${cropOf('stubble')}) {
         wStraw = ldIn;
         float r15 = ldRow(b, 0.16, fb);
         // (the wheels of the harvester, the straw it left)
         float w = abs(abs(mod(b, 6.0) - 3.0) - 1.2), swath = smoothstep(0.75, 0.35, abs(mod(b, 6.0) - 3.0) + (n0.g - 0.5) * 0.7) * exp(-fb * fb / 3.0);
-        ldTone = vec3((1.0 + 0.16 * pass1 * band) * (1.0 + 0.22 * r15) * (1.0 - 0.2 * (1.0 - smoothstep(0.2, 0.4 + fb, w)) * min(1.0, 0.5 / max(fb, 0.01)))) * mix(vec3(1.0), vec3(1.22, 1.2, 1.12), swath);
-        slope = -0.35 * sin(6.2831853 * b / 0.16) * exp(-4.0 * fb * fb / 0.0256);
+        ldTone = vec3((1.0 + 0.16 * pass1 * band) * (1.0 + 0.12 * r15) * (1.0 - 0.2 * (1.0 - smoothstep(0.2, 0.4 + fb, w)) * min(1.0, 0.5 / max(fb, 0.01)))) * mix(vec3(1.0), vec3(1.22, 1.2, 1.12), swath);
+        slope = -0.16 * sin(6.2831853 * b / 0.16) * exp(-4.0 * fb * fb / 0.0256);
       } else if (crop == ${cropOf('hay')}) {
         // mown: light and dark bands, as the grass was laid down
         wGrass = mix(wGrass, 0.75, ldIn); wDry = mix(wDry, 0.4, ldIn);
@@ -242,8 +252,12 @@ export const LAND_GLSL = `
           // row beside it, away from the sun
           float alley = step(0.0, sin(3.14159265 * (b - 1.1) / 2.2)), s = b - 0.5 * 2.2 + dot(GD_SUN.xz, side) / GD_SUN.y * 1.1;
           float under = 0.5 + 0.5 * on;
-          wGrass = max(wGrass, ldIn * (1.0 - smoothstep(0.35, 0.75, under + (n0.r - 0.5) * 0.5)) * mix(0.35, 0.95, alley));
-          wField = ldIn * mix(0.75, 0.4, alley);
+          float turf = ldIn * (1.0 - smoothstep(0.35, 0.75, under + (n0.r - 0.5) * 0.5)) * mix(0.35, 0.95, alley);
+          wGrass = max(wGrass, turf);
+          wSoil += ldIn * mix(0.75, 0.4, alley);
+          // (green, not the colour of the soil)
+          gdMacro = mix(gdMacro, vec3(0.098, 0.118, 0.042) * (0.8 + 0.4 * n1.g), turf);
+          gdL = max(dot(gdMacro, GD_LUMA), 0.004);
           ldShade = 1.0 - 0.62 * ldIn * smoothstep(0.35, 0.8, 0.5 + 0.5 * ldRow(s, 2.2, fb));
           ldCover = ldIn * max(mix(0.45, 0.8, low) * smoothstep(90.0, 190.0, vViewDist), top * smoothstep(0.45, 0.72, under + (n0.r - 0.5) * 0.4));
         } else {
@@ -254,15 +268,29 @@ export const LAND_GLSL = `
             track = (1.0 - smoothstep(0.2, 0.26 + fb, w)) * min(1.0, 0.45 / max(fb, 0.01));
           }
           ldShade = 1.0 - 0.5 * ldIn;
-          ldCover = ldIn * (1.0 - track) * mix(crop == ${cropOf('wheat')} ? 0.85 : 0.08, 1.0, max(top, smoothstep(30.0, 130.0, vViewDist * (0.4 + low))));
+          // (between the first stalks one sees the soil, in their shade)
+          ldCover = ldIn * (1.0 - track) * mix(crop == ${cropOf('wheat')} ? 0.85 * smoothstep(1.6, 3.4, edge) : 0.08, 1.0, max(top, smoothstep(30.0, 130.0, vViewDist * (0.4 + low))));
         }
         ldPlant *= (1.0 + 0.1 * pass1 * band) * (1.0 + 0.16 * on);
         if (track < 0.4 && ldIn > 0.6) ldCode = 64.0 + float(crop) * 64.0 + code;
       }
+      if (weed + ldWorn > 0.0) {
+        float k = 1.0 - weed;
+        wField *= k; wStraw *= k; wSand *= k; slope *= k;
+        wGrass = wGrass * (1.0 - 0.6 * ldWorn) + 0.75 * weed;
+        wDry += 0.35 * ldWorn + 0.3 * weed;
+        wSprout += 0.35 * ldWorn;
+        if (sand1) wSand += 0.6 * ldWorn;
+        else wSoil += 0.75 * ldWorn;
+        gdMacro = mix(gdMacro, (sand1 ? vec3(0.27, 0.225, 0.145) : vec3(0.175, 0.14, 0.088)) * (0.8 + 0.4 * n1.g), 0.6 * ldWorn);
+        gdMacro = mix(gdMacro, (sand1 ? vec3(0.165, 0.15, 0.068) : vec3(0.112, 0.133, 0.045)) * (0.8 + 0.4 * n1.r), weed);
+        gdL = max(dot(gdMacro, GD_LUMA), 0.004);
+        ldTone = mix(ldTone, vec3(1.0), weed);
+      }
       reliefN.xz += side * (slope * ldIn);
       ldTone = mix(vec3(1.0), ldTone, ldIn);
       // (nothing else grows there)
-      if (crop != ${cropOf('hay')}) grow *= 1.0 - ldIn * (crop == ${cropOf('vine')} ? 0.45 : crop == ${cropOf('stubble')} ? 0.75 : 1.0);
+      if (!hay1) grow *= (1.0 - ldIn * (1.0 - weed) * (crop == ${cropOf('vine')} ? 0.45 : crop == ${cropOf('stubble')} ? 0.75 : 1.0)) * (1.0 - 0.5 * ldWorn);
       else mown = ldIn;
     }
   }
