@@ -4,6 +4,11 @@ import './bench.js';
 import { waterBox, insideOf } from 'proj/world/waterways.js';
 import { bankAt, sandAt } from 'proj/world/shores.js';
 
+// (the shapes stay in memory: the cameras are set on the ground as it is drawn)
+THREE.BufferAttribute.prototype.onUpload = function () {
+  return this;
+};
+
 // How far the water is (metres, + on it), how high it is, and which one.
 const edge = (x, z) => {
   const S = window.W.water.shores, D = new Float32Array(1), Q = new Int16Array(1);
@@ -89,46 +94,72 @@ window.shoreAt = (kind = null, ds = 0, skip = 0) => {
   return { ...b, nx, nz };
 };
 
-// Where the water of a torrent or a river falls, or simply runs (kind
-// 'fall', 'stream'): the nearest to the rider. (to the land: across)
-window.streamAt = (fall, ds = 0, skip = 0) => {
-  const W = window.W, p = W.path.sample(W.s + ds, {}), list = [];
-  for (const o of W.water.pieces) {
-    if (!!o.fall !== !!fall && fall != null) continue;
-    const b = o.box, x = (b[0] + b[2]) / 2, z = (b[1] + b[3]) / 2;
-    list.push({ x, z, s: Math.hypot(x - p.x, z - p.z), box: b });
+// A place in a stream, the nearest to the rider (+ ds metres): 'run' (gentle),
+// 'steps' (a torrent), 'fall' (its foot). nx, nz: across, to the right of who
+// looks downstream; tx, tz: downstream.
+window.streamSpot = (kind, ds = 0, skip = 0) => {
+  const W = window.W, T = W.torrents, p = W.path.sample(W.s + ds, {}), list = [];
+  if (!T) return null;
+  for (const r of T.reaches) {
+    if (!r.pools) r._pools && r._pools();
+    for (let i = 3; i < r.n - 3; i++) {
+      const d = Math.hypot(r.x[i] - p.x, r.z[i] - p.z);
+      if (d > 300) continue;
+      const q = r.poolAt(i), slope = (r._y(i - 3) - r._y(i + 3)) / 6;
+      let bad;
+      if (kind === 'fall') bad = q.fall && i - q.s0 < 1 ? -4 * q.h : 900;
+      else if (kind === 'steps') bad = slope > 0.07 && slope < 0.5 && !q.fall ? 0 : 900;
+      else bad = slope < 0.05 ? 0 : 900;
+      const l = Math.hypot(r.x[i + 1] - r.x[i - 1], r.z[i + 1] - r.z[i - 1]) || 1, tx = (r.x[i + 1] - r.x[i - 1]) / l, tz = (r.z[i + 1] - r.z[i - 1]) / l;
+      list.push({ x: r.x[i], z: r.z[i], s: d + bad, tx, tz, nx: -tz, nz: tx, r, i, slope, h: q.h || 0, wide: r.hw[i] });
+    }
   }
   list.sort((a, b) => a.s - b.s);
-  return list[skip] || null;
+  return list[Math.min(skip * 12, list.length - 1)] || null;
+};
+
+// The ground as it is drawn: what a ray meets first, from above.
+const drawn = (q) => {
+  const ray = new THREE.Raycaster(new THREE.Vector3(q.x, 3000, q.z), new THREE.Vector3(0, -1, 0)), L = [];
+  ray.layers.enableAll();
+  window.W.terrain.group.traverse((o) => {
+    if (o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position && o.geometry.attributes.position.array && o.material && !o.material.transparent) L.push(o);
+  });
+  let y = -1e9;
+  for (const h of ray.intersectObjects(L, false)) y = Math.max(y, h.point.y);
+  return y;
 };
 
 // v: { shore: [land, along, up, land, along, up] } metres from the nearest
 // shore; with spot: 'sand'… from such a place; { eye, to }: in the world;
 // anything else: as in look.cjs.
-window.shot2 = (v) => {
+window.shot2 = async (v) => {
   const W = window.W;
-  if (!v.shore && !v.eye) return window.shot(v);
+  // (a question about the landscape: no picture)
+  if (v.js) return { img: 'data:,', ms: 0, stats: {}, info: await new Function('W', 'THREE', 'return (async () => {' + v.js + '})()')(W, THREE) };
+  if (!v.shore && !v.eye && !v.stream) return window.shot(v);
   const r0 = window.shot({ cam: 'chase', rider: false, dt: v.dt ?? 0.02, time: v.time, scale: v.scale, light: v.light, jpg: true });
   const f = W.camera, E = new THREE.Vector3(), T = new THREE.Vector3();
   let b = null;
   if (v.eye) {
     E.fromArray(v.eye);
     T.fromArray(v.to);
+  } else if (v.stream) {
+    b = window.streamSpot(v.kind || 'run', v.ds || 0, v.skip || 0);
+    if (!b) return { img: r0.img, ms: 0, err: 'no such stream', stats: {} };
+    const [a, l, u, a2, l2, u2] = v.stream, at = (n, t) => new THREE.Vector3(b.x + b.nx * n + b.tx * t, 0, b.z + b.nz * n + b.tz * t);
+    E.copy(at(a, l));
+    T.copy(at(a2, l2));
+    const lev = (l) => b.r.level(b.i + l, 0);
+    E.y = Math.max(drawn(E), lev(l)) + u;
+    T.y = (v.flat ? E.y - u : v.fall ? lev(l2) : Math.max(drawn(T), lev(l2))) + u2;
   } else {
     b = v.spot ? window.spot(v.spot, v.ds || 0, v.skip || 0, v.kind) : window.shoreAt(v.kind || null, v.ds || 0, v.skip || 0);
     if (!b) return { img: r0.img, ms: 0, err: 'no such place', stats: {} };
     const [a, l, u, a2, l2, u2] = v.shore, at = (n, t) => new THREE.Vector3(b.x + b.nx * n - b.nz * t, 0, b.z + b.nz * n + b.nx * t);
     const ground = (q) => Math.max(W.torrents ? W.torrents.height(q.x, q.z) : W.field.height(q.x, q.z), b.w && b.w.level != null ? b.w.level : -1e9);
-    // (the ground as it is drawn: what a ray meets first, from above)
     const real = (q) => {
-      const ray = new THREE.Raycaster(new THREE.Vector3(q.x, 3000, q.z), new THREE.Vector3(0, -1, 0));
-      ray.layers.enableAll();
-      const L = [];
-      W.terrain.group.traverse((o) => {
-        if (o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position && o.material && !o.material.transparent) L.push(o);
-      });
-      let y = -1e9;
-      for (const h of ray.intersectObjects(L, false)) y = Math.max(y, h.point.y);
+      const y = drawn(q);
       if (y > -1e8) return Math.max(y, b.w && b.w.kind === 'l' ? b.w.level : b.w && W.water.shoreY ? W.water.shoreY(b.w, q.x, q.z) ?? -1e9 : -1e9);
       return about(q);
     };
@@ -156,7 +187,7 @@ window.shot2 = (v) => {
   if (v.fov) (f.fov = 62), f.updateProjectionMatrix();
   const n2 = (a) => a.toArray().map((q) => +q.toFixed(2));
   const info = { eye: n2(E), to: n2(T) };
-  if (b) for (const k of ['s', 'sand', 'stones', 'raw', 'far', 'up']) if (b[k] != null) info[k] = +(+b[k]).toFixed(2);
+  if (b) for (const k of ['s', 'sand', 'stones', 'raw', 'far', 'up', 'slope', 'h', 'wide']) if (b[k] != null) info[k] = +(+b[k]).toFixed(2);
   if (b && b.w) info.w = b.w.kind + (b.w.width ? b.w.width.toFixed(0) : '');
   return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: W.stats, info };
 };
