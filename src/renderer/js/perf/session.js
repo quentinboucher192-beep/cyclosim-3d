@@ -78,7 +78,7 @@ class Session {
     this.undo.push(() => parts.undo());
     this.auto.follow(world.pace);
     this.undo.push(() => this.auto.follow(null));
-    this.heavy = new HeavyPictures(world, () => rec.seq, () => rec.timer);
+    this.heavy = new HeavyPictures(world, () => rec.seq);
     this.undo.push(() => this.heavy.stop());
     // the timers of the ride, measured from here too
     for (const [o, name, method, part, tally] of [
