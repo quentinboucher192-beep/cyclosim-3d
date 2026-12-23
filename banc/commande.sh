@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-far'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m6'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-far' 'chamonix' '3.4' '3.8' '0.2' 'medium' 'far-late-f1-cha-medium')
+ENVS=('KEEP=12' 'TMP=/tmp')
+CMD=('node' 'light-ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m6' 'light-v1med' 'demo0' '4.9' 'medium' '[["still","ta2",1,24,0,30,[0,-40],{}],["ride","ta2",0.6,40,8,30,[0,-40],{}]]' '1280' '720')

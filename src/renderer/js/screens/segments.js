@@ -2,6 +2,7 @@
 // their best passages over all the rides: raw W/kg, average speed, average
 // power.
 import { api } from '../api.js';
+import { app } from '../ctx.js';
 import { esc, toast, confirmDialog, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtTime, fmtKg, dateFormat } from '../ui/format.js';
@@ -13,12 +14,14 @@ import { listSegments, renameSegment, removeSegment, refreshRelief, updateEffort
 import { openSegmentEditor } from './segmentedit.js';
 import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
+import { CardCurves } from './segmentcurves.js';
 
 const TOP = 5; // passages shown before "all of them"
 let rank = 'wkg';
 const opened = new Set();
 let turn = 0; // the scan of the rides stops when the screen changes
 let onResize = null;
+let curves = null; // of the passages shown in the cards
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const dash = '<span class="muted">—</span>';
@@ -28,6 +31,8 @@ export function dispose() {
   turn++;
   if (onResize) window.removeEventListener('resize', onResize);
   onResize = null;
+  if (curves) curves.dispose();
+  curves = null;
 }
 
 export async function render(root) {
@@ -50,6 +55,7 @@ export async function render(root) {
   const say = (t) => live() && (stateEl.textContent = t);
 
   let segs = [], routes = [], rides = new Map();
+  const lines = (curves = new CardCurves(() => segs));
   const reload = (meta) => {
     // a segment was created or its limits were changed
     const i = segs.findIndex((s) => s.id === meta.id);
@@ -120,6 +126,7 @@ export async function render(root) {
       await removeSegment(s.id);
       segs = segs.filter((x) => x !== s);
       opened.delete(s.id);
+      lines.forget(s.id);
       paint();
       toast('Segment supprimé', 'ok');
     });
@@ -133,6 +140,7 @@ export async function render(root) {
       const t0 = +a.dataset.t0, sec = +a.dataset.sec;
       openRideDetails(a.dataset.ride, null, { portion: { t0, sec, name: s.name, watts: Math.round(+a.dataset.w) } });
     }));
+    lines.attach(card, s, rankEfforts(withRides(s, rides), rank), rank);
   };
 
   root.querySelectorAll('#sgRank button').forEach((b) => (b.onclick = () => {
@@ -170,6 +178,11 @@ export async function render(root) {
   if (!live()) return;
   rides = new Map(metas.map((m) => [m.id, m]));
   paint();
+  // (asked for from the sheet of a ride: the card of a segment, or a new one)
+  const { id, routeId } = app.segment || {}, asked = id && box.querySelector(`[data-id="${id}"]`);
+  app.segment = null;
+  if (asked) asked.scrollIntoView();
+  if (routeId !== undefined) openSegmentEditor({ routeId, onSaved: reload });
   // The page is there: what is new since the last visit comes in its place.
   if (segs.length) follow();
   async function follow() {
@@ -213,9 +226,10 @@ function cardHtml(s, rides, routes) {
         <div><label>Meilleure vitesse moyenne</label><b>${fmtNum(v.kmh, 1)}<small>km/h</small></b><span>${fmtTime(v.sec)} · ${day(v.date)}</span></div>
         <div><label>Meilleure puissance moyenne</label><b>${fmtNum(w.w)}<small>W</small></b><span>${w.wkg ? fmtNum(w.wkg, 2) + ' W/kg · ' : ''}${day(w.date)}</span></div>
       </div>
+      <div class="sg-curves"></div>
       <table class="rec-table sg-table">
-        <thead><tr><th>#</th>${th('wkg', 'W/kg', 'Puissance moyenne réelle ÷ votre poids ce jour-là')}${th('kmh', 'Vitesse moy.')}${th('w', 'Puissance moy.')}<th class="num">Temps</th><th class="num">FC moy.</th><th>Date</th><th>Sortie</th></tr></thead>
-        <tbody>${shown.map((e, i) => `<tr>
+        <thead><tr><th>#</th>${th('wkg', 'W/kg', 'Puissance moyenne réelle ÷ votre poids ce jour-là')}${th('kmh', 'Vitesse moy.')}${th('w', 'Puissance moy.')}<th class="num">Temps</th><th class="num">FC moy.</th><th>Date</th><th>Sortie</th><th></th></tr></thead>
+        <tbody>${shown.map((e, i) => `<tr data-k="${i}">
           <td>${i === 0 ? `<span class="badge" title="Votre meilleur passage">${icon('trophy', 12)}</span>` : i + 1}</td>
           <td class="num${rank === 'wkg' ? ' on' : ''}">${e.wkg ? fmtNum(e.wkg, 2) : dash}</td>
           <td class="num${rank === 'kmh' ? ' on' : ''}">${fmtNum(e.kmh, 1)} km/h</td>
@@ -224,6 +238,7 @@ function cardHtml(s, rides, routes) {
           <td class="num">${e.hr ? `${e.hr} bpm` : dash}</td>
           <td>${day(e.date)}</td>
           <td><a href="#" data-ride="${esc(e.ride)}" data-t0="${e.t0}" data-sec="${e.sec}" data-w="${e.w}" title="Voir ce passage dans la sortie">${esc(e.name)}</a></td>
+          <td><button class="icon-btn crv-chev" aria-expanded="false" title="Voir les courbes de ce passage">${icon('chevron', 15)}</button></td>
         </tr>`).join('')}</tbody>
       </table>` : `<p class="muted sg-none">Aucun passage complet dans vos sorties pour l’instant. Roulez ce segment du début à la fin et il apparaîtra ici.</p>`}
       <div class="sg-foot">
