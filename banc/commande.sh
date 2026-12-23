@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-houses'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m10'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-houses' 'houses-z1low' '/tmp/claude-0/s/259764356174/scratchpad/night/w-houses/z1.json' '1920' '1009')
+ENVS=('H=360' 'W=640')
+CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m10' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/hops.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/hops.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/hops.json')
