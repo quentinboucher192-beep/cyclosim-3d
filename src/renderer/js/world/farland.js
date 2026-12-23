@@ -8,6 +8,7 @@ import { mulberry32, TileNoise, smoothstep } from './noise.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js';
 import { cloudShadowGLSL } from './sky.js';
 import { FINE, WEATHER } from './weather.js';
+import * as GROUND from './ground.js';
 import { canopyTexture, frontTexture, CLIFF, drawMatter, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
@@ -1287,6 +1288,8 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   return mix(grass, stone, s) * deep * mix(1.0 + 1.4 * off.y + 0.5 * (ha * fine + hb * gully), 0.22 + 0.78 * sun, lit);
 }
 `;
+// (the folds that the wind has laid in the snow near the road, if this ground has them)
+const { SNOW_FOLDS = '', SNOW_SHADE = 'vec3(0.8, 0.95, 1.15)' } = GROUND;
 // The ribs and the gullies of the slope (q: see slopeAt) on the snow of the picture. x: is it
 // in the sun, the edge moved by them; y: how much they turn toward the sun; z: how much
 // they look up; w: how much of them there is.
@@ -1383,7 +1386,7 @@ varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
 uniform vec3 uFarS;
-` + FRONT + ALPINE + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
+` + FRONT + ALPINE + SNOW_FOLDS + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
 {
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
@@ -1508,7 +1511,15 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
   vec2 wide = 0.82 * uFine.x * fwidth(ribs.xy);
   if (snow > 0.0) {
     S = snowLight(S, ribs, wide, sunny);
-    // (in the sun the near ground shows its snow a third less bright than its light alone
+${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 km from the eye)
+    float much = uPass * smoothstep(1400.0, 700.0, away) * smoothstep(0.52, 0.78, nat.y);
+    if (much > 0.01) {
+      vec4 f = snowFolds(vPos.xz, 1.18 * uFine.x * max(length(dx), length(dy)), 0.5);
+      f.xyz *= much;
+      float t = -dot(f.xy, vec2(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.z.toFixed(5)})), turned = t / max(dot(nat, ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])}), 0.3), part = 0.72 * sunny;
+      S *= ((1.0 - part) * (1.0 + 0.4 * t * (1.0 - sunny)) + part * max(0.0, 1.0 + turned) * (1.0 - 0.6 * f.z)) * mix(vec3(1.0), ${SNOW_SHADE}, f.z);
+    }
+`}    // (in the sun the near ground shows its snow a third less bright than its light alone
     // would: this one too where they meet, and white further away)
     S /= 1.0 + 1.5 * uPass * max(0.0, S.g - 0.28) * (1.0 - smoothstep(400.0, 2200.0, away));
     snow = smoothstep(0.5 - e, 0.5 + e, cover);
