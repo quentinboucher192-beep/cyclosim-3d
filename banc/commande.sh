@@ -1,5 +1,5 @@
 ID='09'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'rock-s1l' '/tmp/claude-0/s/259764356174/scratchpad/night/w-rock/s1a.json' '1280' '720')
+ENVS=('N=45' 'NS=60' 'PREP=50' 'SPAN=6' 'STEP=5' 'TASK=20')
+CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium')
