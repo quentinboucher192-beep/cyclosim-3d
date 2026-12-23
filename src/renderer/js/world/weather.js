@@ -46,8 +46,7 @@ const VERT_BODY = `
   vec3 cwp3 = (modelMatrix * cwp).xyz;
   vCloudS = cloudShadow(cwp3) / max(uShadowRef, 0.3);/*more*/ }`;
 const OUTSIDE = new Set(['far', 'farm']); // (what is beyond the houses and trees: under the whole sky)
-const HOUSE = /^(w\d|r|rk|frs|frc\d)$/;
-const SOLID = /^(w\d|r|rk|frs|frc\d|street|post)$/; // (no light goes through it: on its side away from the sun, the shade is not asked for)
+const HOUSE = /^(w\d|r|frs|frc\d)$/;
 
 export function withCloudShadow(material, tag = '') {
   material.userData.tag = tag; // (landshade.js looks for the stones)
