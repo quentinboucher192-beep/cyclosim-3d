@@ -808,8 +808,6 @@ export const GROUND_GLSL = `
   #else
   gdFine = 0.0;
   #endif
-  // (snow in the photo, before that: see the snow below)
-  float pale1 = smoothstep(0.38, 0.62, dot(gdMacro, GD_LUMA)) * (1.0 - smoothstep(0.25, 0.5, 1.0 - min(gdMacro.r, min(gdMacro.g, gdMacro.b)) / max(max(gdMacro.r, max(gdMacro.g, gdMacro.b)), 1e-3)));
   // (what is seen from above is drawn out on a face that stands upright: rock, there)
   #ifdef USE_MAP
   gdMacro = mix(gdMacro, mix(vec3(0.2, 0.187, 0.165), vec3(0.105, 0.115, 0.043), ledge), max(0.9 - 0.9 * smoothstep(0.48, 0.76, stand), 0.6 * ledge));
@@ -1096,7 +1094,7 @@ export const GROUND_GLSL = `
     // is there; and near their border twice more: which way they lie, and so how
     // many metres it is to it)
     vec2 sp = vWorldXZ / 170.0 + 0.2, to = vec2(0.0, 1.0);
-    float left = high1 - 3010.0 + 760.0 * (n2.g - 0.5) + 50.0 * (n1.r - 0.5), s0 = 0.5, gl1 = 14.0, wide1 = max(0.14, 0.6 * max(length(wdx), length(wdy)));
+    float left = high1 - 3010.0 + 760.0 * (n2.g - 0.5) + 50.0 * (n1.r - 0.5), s0 = 0.5, gl1 = 14.0, wide1 = clamp(0.6 * max(length(wdx), length(wdy)), 0.14, 1.0 + 0.03 * vViewDist); // (not wider on a facet seen from its side: a line of brown points)
     if (abs(left) < 260.0) s0 = textureLod(uNz, sp, 0.7).r;
     left += 500.0 * (s0 - 0.5);
     if (abs(left) < 110.0 + 20.0 * wide1 + 5.0 * min(length(highG), 200.0) && wide1 < 6.0) {
@@ -1110,9 +1108,6 @@ export const GROUND_GLSL = `
     // and the ground comes through where it is thin)
     float d0 = left / gl1, d1 = d0 + 3.4 * (n0.b * 0.55 + n0.g * 0.45 - 0.5) + 4.0 * (n1.g - 0.5) + 8.0 * long1, thin1 = max(wide1, SNOW_THIN);
     float white = smoothstep(0.38, 0.62, gdL) * (1.0 - smoothstep(0.25, 0.5, (mx - mn) / mx)) * smoothstep(1900.0, 2150.0, vWorldY);
-    // (the strip along the road ends in an edge less than a pixel thick: it stands
-    // upright, and must look like the snow around it)
-    white = max(white, pale1 * (1.0 - off1));
     d1 = max(d1, (white - 0.5) * 3.0 - 40.0 * max(0.2 - white, 0.0));
     // (single patches beyond it, fewer and fewer)
     d1 = max(d1, max(5.5 * (n0.r * 0.6 + n0.b * 0.4 - 0.62), 9.0 * long1 - 1.1 + 1.6 * (n0.g - 0.5)) + 0.25 * min(d1, 0.0));
@@ -1178,7 +1173,7 @@ export const GROUND_GLSL = `
         // (snow: cut sharp, in metres; stones and stalks come through where it is thin)
         lip = snowD + 0.25 * ((gK1 == ${layer('SNOW')} ? c.a : q.a) - 0.5) - 0.6 * ((gK1 == ${layer('SNOW')} ? q.a : c.a) - 0.5) + 0.32 * (n0.a - 0.5);
         over = gK1 == ${layer('SNOW')} ? -lip : lip;
-        rim2 = max(0.012, 0.35 * (length(wdx) + length(wdy)));
+        rim2 = clamp(0.35 * (length(wdx) + length(wdy)), 0.012, 0.05 + 0.01 * vd);
       } else if (sandy) {
         // (sand: it lies between the others and fills their hollows, in drifts)
         over = 0.3 * log2(gW2 / gW1) + 0.9 * (gK1 == ${layer('SAND')} ? q.a - 0.5 : 0.5 - c.a) + (gK1 == ${layer('SAND')} ? -1.0 : 1.0) * (0.9 * (n0.g - 0.5) + 0.4 * (n0.a - 0.5));
