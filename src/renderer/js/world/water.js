@@ -666,6 +666,8 @@ export class Water {
     this.mirror = lakes && mirror ? new Mirror(mirror > 1) : null;
     this.uMirror = { uMirror: { value: this.mirror ? this.mirror.rt.texture : null }, uMirrorM: { value: this.mirror ? this.mirror.matrix : new THREE.Matrix4() }, uMirrorK: { value: new THREE.Vector4(-1e9, 0, 0, 0) } };
     this.lakeMat = material(this.mirror ? { LAKE: 1, MIRROR: 1 } : { LAKE: 1, ...lite }, this.mirror ? this.uMirror : {});
+    this.riverMat.name = 'river';
+    this.lakeMat.name = 'lake';
     this._fr = new THREE.Frustum();
     this._m = new THREE.Matrix4();
     this.eye = null; // the camera of the picture
@@ -732,6 +734,10 @@ export class Water {
       if (!sync) return;
       this.slices.run(Infinity); // (what was begun)
     }
+    // (looked at again after a few metres, or once something is finished)
+    const A = this.looked;
+    if (!sync && A && Math.abs(x - A[0]) < 3 && Math.abs(z - A[1]) < 3) return;
+    this.looked = [x, z];
     let best = null, bd = Infinity;
     for (const o of this.todo) {
       const b = o.box, d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]));
@@ -766,6 +772,7 @@ export class Water {
   }
 
   _later(o, job) {
+    this.looked = null;
     if (!this.slices) return void atOnce(job);
     this.making = o;
     const end = () => (this.making = null);
@@ -845,7 +852,7 @@ export class Water {
     this.uniforms.uSunK.value = sunK;
     if (!this.mesh) return;
     this.shore.update(x, z, sync);
-    this.land.update(x, this._level(x, z), z, sync);
+    this.land.update(x, () => this._level(x, z), z, sync);
     if (this.reeds) this.reeds.update(time, x, z, sync);
   }
 
