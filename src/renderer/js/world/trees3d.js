@@ -12,7 +12,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { withWind, withCloudShadow } from './weather.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TREE, kindOf, tintOf, outlines, POOL_GLSL } from './treepool.js';
-import { pack } from './packed.js';
 import TREES_GLB from '../../../../assets/models/trees/trees.glb';
 
 const DIR = 'assets/models/trees/';
@@ -38,7 +37,7 @@ function texture(file, { srgb = false, format = THREE.RGBAFormat, repeat = false
     t.anisotropy = anisotropy;
     if (repeat) t.wrapT = THREE.RepeatWrapping;
     t.name = 'trees/' + file;
-    return pack(t, format === THREE.RGFormat ? 'pair' : file.endsWith('.webp') ? 'both' : srgb ? 'colour' : 'normal');
+    return t;
   });
 }
 

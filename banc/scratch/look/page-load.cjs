@@ -55,6 +55,16 @@ srv.listen(0, async () => {
     });
     const top = (m, k) => [...m].filter(([q]) => !/^\((idle|program|root)|readPixels|nap|ride/.test(q)).sort((a, b) => b[1] - a[1]).slice(0, k).map(([q, v]) => `  ${(v / n).toFixed(3)} ms ${q}`).join('\n');
     console.log('own time per picture\n' + top(self, 60) + '\nwith what they call\n' + top(incl, 70));
+    if (process.env.MEMORY) {
+      const parts = [];
+      cdp.on('HeapProfiler.addHeapSnapshotChunk', (m) => parts.push(m.chunk));
+      await cdp.send('HeapProfiler.collectGarbage');
+      await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+      await browser.close();
+      require('./page-heap.cjs').analyse(parts.join(''));
+      srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
+      return;
+    }
     await browser.close(); srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
     return;
   }
