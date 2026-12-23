@@ -197,7 +197,7 @@ export class LandShade {
       if (tile ? tile.disposed : !o.parent) continue;
       this._add(o, houses.has(o.material) ? this.house : this.plain);
       const g = o.geometry;
-      n += (g.index ? g.index.count : g.attributes.position.count) * (o.isInstancedMesh ? o.count : 1);
+      n += Math.max(0, Math.min(g.drawRange.count, (g.index || g.attributes.position).count)) * (o.isInstancedMesh ? o.count : 1);
       if (n < CORNERS && this.used < MESHES) continue;
       this._go(false);
       n = 0;
