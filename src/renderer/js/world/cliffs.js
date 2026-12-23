@@ -26,11 +26,12 @@ const mix = (a, b, t) => a + (b - a) * t;
 // tone: how much light the rock sends back (albedo); hue: how much of the
 // colours of the scan is kept; tint: over it; grain: metres of the picture of
 // its grain, along and up; how much it shows, how strong the light and dark of
-// the scan are; beds: broken in beds and blocks (layer CLIFF), or grained (ROCK).
+// the scan are; beds: broken in beds and blocks (layer CLIFF), or grained (ROCK);
+// fine: metres of that grain on the ones in beds, from near.
 const KINDS = {
-  lime: { tone: 0.225, hue: 0.6, tint: [0.98, 1, 1.03], grain: [4.2, 3.4, 0.5, 0.68], beds: 1, fine: [3, 1.9] }, // (pale, beige and grey)
+  lime: { tone: 0.225, hue: 0.6, tint: [0.98, 1, 1.03], grain: [4.2, 3.4, 0.5, 0.68], beds: 1, fine: [1.5, 1.5] }, // (pale, beige and grey)
   gran: { tone: 0.2, hue: 0.12, tint: [0.98, 1, 1.03], grain: [1.4, 1.4, 0.75, 0.85] }, // (grey, grained)
-  schi: { tone: 0.125, hue: 0.3, tint: [0.92, 1, 1.12], grain: [3.4, 1.3, 0.65, 0.85], beds: 1, fine: [2.5, 1.2] }, // (dark sheets)
+  schi: { tone: 0.125, hue: 0.3, tint: [0.92, 1, 1.12], grain: [3.4, 1.3, 0.65, 0.85], beds: 1, fine: [1.7, 0.95] }, // (dark sheets)
   wall: { tone: 0.19, hue: 0.8, tint: [1, 1, 1], grain: [1.25, 1.25, 0.25, 0.85] }, // (built of stones)
 };
 const STONES = { lime: 2, gran: 0, schi: 3 }; // (which of the rocks of boulders.js)
@@ -51,15 +52,23 @@ function strips() {
   STRIPS = {};
   for (const [name, q] of Object.entries(J.extras.strips)) {
     const lods = q.lods.map(([p, i]) => {
-      const P = read(p), I = read(i), V = new Float32Array(P.length), nt = I.length / 3, mid = new Float32Array(nt), lo = new Float32Array(nt), hi = new Float32Array(nt);
+      // (W: how much its picture, taken from the front, is drawn out at a point)
+      const P = read(p), I = read(i), V = new Float32Array(P.length), W = new Float32Array(P.length / 4), sum = new Float32Array(P.length / 4), nt = I.length / 3, mid = new Float32Array(nt), lo = new Float32Array(nt), hi = new Float32Array(nt);
       for (let k = 0; k < P.length; k++) V[k] = k % 4 === 3 ? P[k] / 1000 : P[k] / J.extras.unit;
       for (let t = 0; t < nt; t++) {
         const [a, c, d] = [I[t * 3] * 4, I[t * 3 + 1] * 4, I[t * 3 + 2] * 4];
         mid[t] = (V[a] + V[c] + V[d]) / 3;
         lo[t] = Math.min(V[a + 1], V[c + 1], V[d + 1]);
         hi[t] = Math.max(V[a + 1], V[c + 1], V[d + 1]);
+        const x = V[c] - V[a], y = V[c + 1] - V[a + 1], z = V[c + 2] - V[a + 2], u = V[d] - V[a], v = V[d + 1] - V[a + 1], w = V[d + 2] - V[a + 2];
+        const front = Math.abs(x * v - y * u), all = Math.sqrt(front * front + (y * w - z * v) ** 2 + (z * u - x * w) ** 2), out = all > 0 ? all * Math.min(1, Math.log2(all / Math.max(front, 0.06 * all)) / 2.5) : 0;
+        for (const p of [a, c, d]) {
+          W[p / 4] += out;
+          sum[p / 4] += all;
+        }
       }
-      return { V, I, mid, lo, hi, n: P.length / 4, nt };
+      for (let k = 0; k < W.length; k++) W[k] /= sum[k] || 1;
+      return { V, W, I, mid, lo, hi, n: P.length / 4, nt };
     });
     STRIPS[name] = { name, L: q.L, H: q.H, lods, map: read(q.map[0]), mw: q.map[1], mh: q.map[2], cold: q.cold, warm: q.warm, top: q.top };
   }
@@ -990,8 +999,8 @@ function* lay(R, U0, U1, lod, out, opts, marks) {
   marks.way = dir * size;
   let work = 0, bin = -Infinity;
   for (let k = Math.floor(s0 / L) - 1; k <= Math.floor(s1 / L); k++) {
-    const at = new Int32Array(n0).fill(-1), k0 = k * L, more = [], made = [], halves = new Map();
-    const of = (o, c) => (o < n0 ? V[o * 4 + c] : more[(o - n0) * 4 + c]), at0 = (o) => point(R, k0 + of(o, 0) * size, of(o, 1) * size + v0, of(o, 2) * size, of(o, 3), out, opts);
+    const at = new Int32Array(n0).fill(-1), k0 = k * L, more = [], wide = [], made = [], halves = new Map();
+    const of = (o, c) => (o < n0 ? V[o * 4 + c] : more[(o - n0) * 4 + c]), wideAt = (o) => (o < n0 ? q.W[o] : wide[o - n0]), at0 = (o) => point(R, k0 + of(o, 0) * size, of(o, 1) * size + v0, of(o, 2) * size, of(o, 3), wideAt(o), out, opts);
     const get = (o) => (o < n0 ? (at[o] >= 0 ? at[o] : (at[o] = at0(o))) : (made[o - n0] ??= at0(o)));
     // (the point in the middle of a side that is to be cut, or -1)
     const half = (a, b) => {
@@ -1004,6 +1013,7 @@ function* lay(R, U0, U1, lod, out, opts, marks) {
       if (o === undefined) {
         halves.set(key, (o = n0 + more.length / 4));
         more.push(s2, v2, (of(a, 2) + of(b, 2)) / 2, (of(a, 3) + of(b, 3)) / 2);
+        wide.push((wideAt(a) + wideAt(b)) / 2);
       }
       return o;
     };
@@ -1084,7 +1094,7 @@ function outAt(R, U, s, v, h, a, f, noise) {
   return a > most * 0.5 ? most * (1 - 0.5 * Math.exp(1 - a / (most * 0.5))) : a;
 }
 
-function point(R, s, v, rel, up, out, { shadows, tone, noise }) {
+function point(R, s, v, rel, up, wide, out, { shadows, tone, noise }) {
   const { S, size, v0, off, dir, lean, wall } = R, U = dir > 0 ? s - off : off - s, p = along(R, U);
   TOP = 0;
   const h = v > p.h - 1.6 ? crest(R, U, p.h, noise) : p.h, back = Math.max(0, v - h), q = Math.min(1.3, back / p.d);
@@ -1127,7 +1137,7 @@ function point(R, s, v, rel, up, out, { shadows, tone, noise }) {
     if (wall && back > 0) plants = Math.max(plants, smoothstep(0.2, 0.36, q + 0.12 * noise.noise(U / 1.1, back + 50)));
   }
   if (!wall && up > 0.42) plants = Math.max(plants, 0.62 * smoothstep(0.42, 0.8, up) * (0.5 + 0.5 * noise.noise(x / 2.3, z / 2.3 + w)));
-  return out.add(x, w, z, p.ox * co, si, p.oz * co, s / (S.L * size), (v - v0) / (S.H * size), tx, tz, o, rel / size / 2.5, sun, 0.62 + 0.38 * smoothstep(0.25, 1.65, v), plants, 0, tone ? tone(x, z, w) : GROUND);
+  return out.add(x, w, z, p.ox * co, si, p.oz * co, s / (S.L * size), (v - v0) / (S.H * size), tx, tz, o * (1 - 0.5 * wide), rel / size / 2.5, sun, 0.62 + 0.38 * smoothstep(0.25, 1.65, v), plants, 0, tone ? tone(x, z, w) : GROUND);
 }
 
 // What has fallen: gravel and stones heaped against its foot. (Its edge is
@@ -1279,7 +1289,7 @@ function picture(kind) {
 
 const f3 = (a) => `vec3(${a.map((v) => (+v).toFixed(5)).join(', ')})`;
 const VERT_HEAD = `
-attribute vec4 aTurn; // the way along the strip (x, z); which hand it is; how far out (2.5 m)
+attribute vec4 aTurn; // the way along the strip (x, z); which hand it is, and how much its picture is drawn out there (1: not, 0.5: a lot); how far out (2.5 m)
 attribute vec4 aSide; // sun, light of the sky, plants, 1: fallen stones (0.3: one of them, a pebble; 0.1: grass that hangs)
 attribute vec4 aTone; // the ground around (square roots), snow
 varying vec2 vRkUv;
@@ -1311,7 +1321,7 @@ uniform mediump sampler2DArray uGC;
 uniform vec3 uRkCold, uRkWarm, uRkSize; // (size: metres of a strip; how bright its picture may be)
 uniform vec4 uRkGrain; // (the grain of the stone: its picture, per metre; how much it shows; how strong the light and dark of the strip are)
 uniform float uRkBeds; // (1: broken in beds)
-uniform vec2 uRkFine; // (from near: so many times smaller, along and up)
+uniform vec2 uRkFine; // (the stone of these from near, per metre)
 uniform float uCapture;
 const vec3 RK_SUN = ${f3(SUN)};
 vec3 rkN = vec3(0.0, 1.0, 0.0);
@@ -1329,20 +1339,12 @@ const FRAG_BODY = (at, lite) => `
   T = normalize(T - O * dot(T, O));
   vec3 U = cross(O, T) * sign(vRkT.z);
   // The picture was taken from the front. The grain of the stone is not: on the
-  // sides of the blocks, on the ledges and under them, it goes on inward. Where
-  // there are beds each face is unfolded along them, by its own slope (a side
-  // chosen for each would show its triangles); they stay level.
-  vec3 b = vec3(dot(side, T), dot(side, U), dot(side, O));
-  b /= max(length(b), 1e-20);
-  vec3 c = abs(b);
-  vec2 at = vRkUv * uRkSize.xy, sx = -b.xy / max(c.z, 0.06), s2 = sx * sx + 1e-4;
-  float r = vRkT.w * 2.5, blur = 1.25 * log2(1.0 + s2.x + s2.y);
-  if (uRkBeds > 0.5) sx *= (sqrt(1.0 + s2) - 1.0) / s2 * vec2(1.0, smoothstep(0.55, 0.9, c.y));
-  else {
-    sx = c.x > c.z && c.x > c.y ? vec2(b.x < 0.0 ? 1.0 : -1.0, 0.0) : c.y > c.z ? vec2(0.0, b.y < 0.0 ? 1.0 : -1.0) : vec2(0.0);
-    blur = 2.4 * smoothstep(1.5, 4.0, max(c.x, c.y) / max(c.z, 1e-6));
-  }
-  // (the more it is stretched, the more blurred its version: no hair on the sides)
+  // sides of the blocks, on the ledges and under them, it goes on inward.
+  vec3 b = vec3(dot(side, T), dot(side, U), dot(side, O)), c = abs(b);
+  vec2 at = vRkUv * uRkSize.xy, sx = c.x > c.z && c.x > c.y ? vec2(b.x < 0.0 ? 1.0 : -1.0, 0.0) : c.y > c.z ? vec2(0.0, b.y < 0.0 ? 1.0 : -1.0) : vec2(0.0);
+  // (where it is stretched, its blurred version; in beds: as much as it is, the
+  // same from one triangle to the next)
+  float r = vRkT.w * 2.5, blur = uRkBeds > 0.5 ? 12.5 * (1.0 - abs(vRkT.z)) : 2.4 * smoothstep(1.5, 4.0, max(c.x, c.y) / max(c.z, 1e-6));
   vec4 pic = texture(uRkPic, vRkUv, scree > 0.5 ? 0.0 : blur - 0.3), z2 = vRkZ;
   vec2 a = (pic.xy * 2.0 - 1.00392) * (1.0 - scree);
   vec4 z1 = texture2D(uNz, scree > 0.5 ? vRkP.xz * 0.27 : at * vec2(0.19, 0.031) + 0.3);
@@ -1380,26 +1382,24 @@ const FRAG_BODY = (at, lite) => `
   vec4 g = textureGrad(uGC, vec3(q, layer), gx * 0.8, gy * 0.8);
   float grain = dot(g.rgb, vec3(0.2126, 0.7152, 0.0722)) / (lawn > 0.5 ? ${layerLight('GRASS').toFixed(4)} : scree > 0.5 ? ${layerLight('SCREE').toFixed(4)} : uRkBeds > 0.5 ? ${layerLight('CLIFF').toFixed(4)} : ${layerLight('ROCK').toFixed(4)});
   float near = 1.0 - smoothstep(9.0, 26.0, far);
-  // from very near the same picture again, smaller: the picture of the whole is
-  // soft there. Its cracks are thin (moved a little here and there: it comes back)
-  // (granite is fine enough as it is; with large pictures, only from nearer)
-  float reach = 3500.0 / float(textureSize(uGC, 0).x), close = bare * uRkBeds * (1.0 - smoothstep(reach, 2.0 * reach, far)), dark = pic.b;
+  // from near the rock in beds has the fine grain of the stone too: the picture
+  // of its beds is soft there, and drawn with a brush
+  float close = bare * uRkBeds * (1.0 - smoothstep(8.0, 16.0, far)), dark = pic.b;
   vec4 fine = vec4(1.0, 1.0, 1.0, 0.5);
-  vec2 of = uRkFine, qf = q * of + 0.08 * sin(at.yx * vec2(1.9, 1.3) + z2.rb * 20.0) + 0.37;
+  vec2 qf = (at + sx * r) * uRkFine + 0.37, fx = (dFdx(at) + sx * rd.x) * uRkFine * 0.8, fy = (dFdy(at) + sx * rd.y) * uRkFine * 0.8;
   if (close > 0.02) {
-    fine = textureGrad(uGC, vec3(qf, layer), gx * of * 0.8, gy * of * 0.8);
-    fine.r = clamp(dot(fine.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('CLIFF').toFixed(4)}, 0.35, 1.7);
-    dark = clamp(dark + close * (fine.a - 0.5) * (1.0 - dark), 0.03, 1.0);
+    fine = textureGrad(uGC, vec3(qf, ${at('ROCK')}), fx, fy);
+    fine.r = clamp(dot(fine.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('ROCK').toFixed(4)}, 0.3, 1.6);
   }
   // (the scan was taken in a hard light: its white and its black are softened)
   float light = mix(pow(dark * dark * uRkSize.z + 0.02, uRkGrain.w), 0.74, scree);
-  light *= mix(1.0, fine.r, (0.45 + 0.25 * z1.g) * close) * (1.0 - 0.45 * close * smoothstep(0.3, 0.14, fine.a));
-  light *= mix(1.0, clamp(grain, 0.3, 1.6), mix(uRkGrain.z + 0.12 * near, 0.6, scree));
+  light *= mix(1.0, fine.r, 0.85 * close);
+  light *= mix(1.0, clamp(grain, 0.3, 1.6), mix((uRkGrain.z + 0.12 * near) * (1.0 - 0.4 * close), 0.6, scree));
   // seen from near: the sides of its grain that face the sun
   if (near > 0.0) {
     float loose = scree * (1.0 - lawn), rough = 0.0;
     if (close < 0.98) rough = (1.0 - close) * mix(3.2, 1.7 + 1.3 * uRkBeds, bare) * (g.a - textureGrad(uGC, vec3(q + sd * (0.012 + 0.0006 * far), layer), gx * 0.8, gy * 0.8).a);
-    if (close > 0.02) rough += close * 2.6 * (fine.a - textureGrad(uGC, vec3(qf + sd * 0.018, layer), gx * of * 0.8, gy * of * 0.8).a);
+    if (close > 0.02) rough += close * 1.7 * (fine.a - textureGrad(uGC, vec3(qf + sd * (0.012 + 0.0006 * far), ${at('ROCK')}), fx, fy).a);
     rkSun *= clamp(1.0 + near * rough, 0.42, 1.5);
     // (each of the loose stones throws its shadow on the next)
     if (loose > 0.5) rkSun *= 1.0 - 0.38 * near * smoothstep(0.0, 0.12, max(textureGrad(uGC, vec3(q + sd * 0.04, layer), gx * 0.8, gy * 0.8).a - 0.2, textureGrad(uGC, vec3(q + sd * 0.09, layer), gx * 0.8, gy * 0.8).a - 0.4) - g.a);
@@ -1466,7 +1466,7 @@ export function rockMaterial(kind) {
   const m = new THREE.MeshLambertMaterial();
   m.name = 'rock';
   m.shadowSide = THREE.DoubleSide;
-  const own = { uRkPic: { value: picture(kind) }, uRkCold: { value: new THREE.Vector3(...tint(S.cold, K)) }, uRkWarm: { value: new THREE.Vector3(...tint(S.warm, K)) }, uRkSize: { value: new THREE.Vector3(S.L, S.H, S.top) }, uRkGrain: { value: new THREE.Vector4(1 / K.grain[0], 1 / K.grain[1], K.grain[2], K.grain[3]) }, uRkBeds: { value: K.beds || 0 }, uRkFine: { value: new THREE.Vector2(...(K.fine || [2.7, 2.7])) } };
+  const own = { uRkPic: { value: picture(kind) }, uRkCold: { value: new THREE.Vector3(...tint(S.cold, K)) }, uRkWarm: { value: new THREE.Vector3(...tint(S.warm, K)) }, uRkSize: { value: new THREE.Vector3(S.L, S.H, S.top) }, uRkGrain: { value: new THREE.Vector4(1 / K.grain[0], 1 / K.grain[1], K.grain[2], K.grain[3]) }, uRkBeds: { value: K.beds || 0 }, uRkFine: { value: new THREE.Vector2(...(K.fine || [1, 1]).map((v) => 1 / v)) } };
   m.onBeforeCompile = (sh) => {
     const g = groundUniforms(), moved = g.uGL; // (when only the layers that a route needs are kept)
     Object.assign(sh.uniforms, own, { uGC: g.uGC, uNz: g.uNz, uClumps: g.uClumps, uCapture: g.uCapture }, moved && { uGL: moved });
@@ -1477,7 +1477,7 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * vec3(1.06, 1.0, 0.9);');
   };
-  m.customProgramCacheKey = () => 'rock10' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock11' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }
