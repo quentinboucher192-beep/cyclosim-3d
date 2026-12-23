@@ -4,7 +4,7 @@ import { app } from '../ctx.js';
 import { encodeFit } from '../io/fit.js';
 import { analysisCsv } from '../io/analysis.js';
 import { rideMeta } from '../ride/session.js';
-import { esc, place, toast, confirmDialog } from '../ui/dom.js';
+import { esc, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtDuration, fmtDate, fmtNum } from '../ui/format.js';
 import { powerCurve, durLabel } from '../stats/power.js';
@@ -88,14 +88,16 @@ export async function exportAnalysis(doc) {
   }
 }
 
-let visit = 0; // the rows that are still to be written stop when the screen changes
-let rows = new Map(); // id of a ride -> { html, el }: its row on the screen
-export function dispose() {
-  visit++;
-  rows = new Map();
-}
-
-const rowHtml = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
+export async function render(root) {
+  const list = await loadRideMetas();
+  root.innerHTML = `
+    <header class="page-head"><div><h1>Historique</h1><p class="muted">Vos sorties : revoyez-les en 3D, exportez une vidéo MP4, envoyez-les sur Strava.</p></div>
+      <div class="actions"><button class="btn" id="stravaImport" title="Sorties enregistrées avec un capteur de puissance, avec leur parcours">${icon('strava')} Importer depuis Strava</button></div></header>
+    <div class="list rides">
+      ${list.length ? '' : '<div class="empty">Aucune sortie pour l’instant. Allez dans Parcours et cliquez sur « Rouler ».</div>'}
+      ${list
+        .map(
+          (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
         <div class="grow">
           <div class="card-title">${esc(r.name)}</div>
           <div class="muted small">${fmtDate(r.createdAt)}</div>
@@ -116,78 +118,39 @@ const rowHtml = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
           <button class="btn" data-act="csv" title="Fichier seconde par seconde (puissance, vitesse, pente, pilotage du home trainer…) pour Excel ou pour une analyse">${icon('chart', 16)} Analyse</button>
           <button class="icon-btn" data-act="del" title="Supprimer">${icon('trash', 16)}</button>
         </div>
-      </div>`;
-
-function rowOf(r) {
-  const html = rowHtml(r);
-  let row = rows.get(r.id);
-  if (!row || row.html !== html) {
-    const t = document.createElement('template');
-    t.innerHTML = html;
-    rows.set(r.id, (row = { html, el: t.content.firstElementChild }));
-  }
-  return row.el;
-}
-
-const ROWS = 24; // written at a time: the screen is full with the first ones
-
-export async function render(root) {
-  const mine = ++visit;
-  const list = await loadRideMetas();
-  if (mine !== visit) return;
-  // (drawn again after a dialog: only the rows that have changed are, and never
-  // over another screen opened meanwhile)
-  const again = () => root.querySelector('.list.rides') && render(root);
-  let box = rows.size ? root.querySelector('.list.rides') : null;
-  const first = Math.max(ROWS, box ? box.children.length : 0);
-  if (!box) {
-    root.innerHTML = `
-    <header class="page-head"><div><h1>Historique</h1><p class="muted">Vos sorties : revoyez-les en 3D, exportez une vidéo MP4, envoyez-les sur Strava.</p></div>
-      <div class="actions"><button class="btn" id="stravaImport" title="Sorties enregistrées avec un capteur de puissance, avec leur parcours">${icon('strava')} Importer depuis Strava</button></div></header>
-    <div class="list rides"></div>`;
-    root.querySelector('#stravaImport').onclick = () => openStravaImport(again);
-    box = root.querySelector('.list.rides');
-  }
-  if (list.length) place(box, list.slice(0, first).map(rowOf));
-  else box.innerHTML = '<div class="empty">Aucune sortie pour l’instant. Allez dans Parcours et cliquez sur « Rouler ».</div>';
-  box.onclick = async (e) => {
-    const link = e.target.closest('a[data-url]');
-    if (link) {
-      e.preventDefault();
-      return api.shell.open(link.dataset.url);
-    }
-    const b = e.target.closest('[data-act]');
-    if (!b) return;
-    const a = b.dataset.act, id = b.closest('.ride-row').dataset.id, meta = list.find((r) => r.id === id);
-    if (a === 'replay') return app.openReplay(id);
-    if (a === 'details') return openRideDetails(id, again);
-    if (a === 'del') {
-      if (await confirmDialog(`Supprimer la sortie « ${meta.name} » ?`, { ok: 'Supprimer', danger: true })) {
-        await api.rides.remove(id);
-        again();
-      }
-      return;
-    }
-    const doc = await api.rides.get(id);
-    if (!doc) return toast('Sortie introuvable', 'error');
-    if (a === 'fit') await exportFit(doc);
-    if (a === 'csv') await exportAnalysis(doc);
-    if (a === 'strava') {
-      if (doc.strava && !(await confirmDialog('Cette sortie est déjà sur Strava. L’ouvrir ?', { ok: 'Ouvrir' }))) return;
-      if (doc.strava) return api.shell.open(doc.strava.url);
-      // let the rider review the title / description before sending
-      return openRideDetails(id, again);
-    }
-  };
-  more(list, first, box, mine);
-}
-
-// The other rows, a few at a time, once the first ones are on the screen.
-function more(list, from, box, mine) {
-  if (from >= list.length) return;
-  setTimeout(() => {
-    if (mine !== visit) return;
-    box.append(...list.slice(from, from + ROWS).map(rowOf));
-    more(list, from + ROWS, box, mine);
+      </div>`
+        )
+        .join('')}
+    </div>`;
+  root.querySelector('#stravaImport').onclick = () => openStravaImport(() => render(root));
+  root.querySelectorAll('.ride-row').forEach((row) => {
+    const id = row.dataset.id;
+    const meta = list.find((r) => r.id === id);
+    const link = row.querySelector('a[data-url]');
+    if (link) link.onclick = (e) => { e.preventDefault(); api.shell.open(link.dataset.url); };
+    row.querySelectorAll('[data-act]').forEach((b) => {
+      b.onclick = async () => {
+        const a = b.dataset.act;
+        if (a === 'replay') return app.openReplay(id);
+        if (a === 'details') return openRideDetails(id, () => render(root));
+        if (a === 'del') {
+          if (await confirmDialog(`Supprimer la sortie « ${meta.name} » ?`, { ok: 'Supprimer', danger: true })) {
+            await api.rides.remove(id);
+            render(root);
+          }
+          return;
+        }
+        const doc = await api.rides.get(id);
+        if (!doc) return toast('Sortie introuvable', 'error');
+        if (a === 'fit') await exportFit(doc);
+        if (a === 'csv') await exportAnalysis(doc);
+        if (a === 'strava') {
+          if (doc.strava && !(await confirmDialog('Cette sortie est déjà sur Strava. L’ouvrir ?', { ok: 'Ouvrir' }))) return;
+          if (doc.strava) return api.shell.open(doc.strava.url);
+          // let the rider review the title / description before sending
+          return openRideDetails(id, () => render(root));
+        }
+      };
+    });
   });
 }
