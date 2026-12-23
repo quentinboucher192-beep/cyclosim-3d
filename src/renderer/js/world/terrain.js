@@ -23,8 +23,6 @@ import { Slices, atOnce } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
 import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
 import { perf } from '../perf/perf.js';
-import { LAND } from './landlight.js';
-import { footShade } from './contact.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
 // layers of the scene: what the lakes mirror depends on the quality
@@ -658,8 +656,8 @@ function groundMaterial({ map = null, C = 0, roads = null, cover = null, far = f
     fs = fs.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 normal = normalize(normal + (viewMatrix * vec4(reliefN${extra && map ? ' + canopyN' : ''}, 0.0)).xyz);`);
     if (!far || lite) fs = fs.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-reflectedLight.directDiffuse *= gdSun * (1.0 - 0.12 * gdShade);
-reflectedLight.indirectDiffuse *= gdSky * (1.0 - 0.45 * gdShade);${lite ? `
+reflectedLight.directDiffuse *= gdSun * (1.0 - 0.7 * gdShade);
+reflectedLight.indirectDiffuse *= gdSky * (1.0 - 0.12 * gdShade);${lite ? `
 #if NUM_DIR_LIGHTS > 0
 // (plants let the light through: the far side of a hummock is not black)
 reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothstep(0.0, 0.5, dot(normal, directionalLights[0].direction)));
@@ -796,7 +794,6 @@ export class TerrainTiles {
     this.bumpCuts = opts.bumps || 4; // in how many parts the squares along the road are cut
     this.treeDensity = opts.treeDensity ?? 1;
     this.shadows = !!opts.shadows;
-    this.casts = this.shadows || LAND.on; // (one kind of shadow map or the other)
     this.tiles = new Map();
     this.detail = detailTexture();
     this.material = groundMaterial({ key: 'near' });
@@ -1253,7 +1250,7 @@ export class TerrainTiles {
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
     // (without shadow maps the shade of the trees is laid there too: further)
-    if (dMin < (this.casts ? 60 : UNDER)) {
+    if (dMin < (this.shadows ? 60 : UNDER)) {
       yield 'routes';
       tile.cover = new Cover(x0, z0, S, dMin < 60 ? 512 : 256);
       yield* tile.cover.route(f.route, ROAD_HALF);
@@ -1458,7 +1455,7 @@ export class TerrainTiles {
       }
     }
     if (!list.length) return;
-    const g = yield* boulderJob(list, { shadows: this.casts, ground: (x, z) => f.height(x, z) + (t.lift ? t.lift(x, z) : 0) });
+    const g = yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z) + (t.lift ? t.lift(x, z) : 0) });
     g.position.x -= t.cx; // (in the tile)
     g.position.z -= t.cz;
     g.visible = Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 330;
@@ -1472,7 +1469,7 @@ export class TerrainTiles {
     const list = this.field.geo.buildingsIn(t.i, t.j);
     if (!list || !list.length) return;
     try {
-      const { group, mask } = yield* buildTileBuildings(list, this.field, this.bmats, { cx: t.cx, cz: t.cz, x0: t.x0, z0: t.z0, S: this.size, pixels, P, shadows: this.casts && t.dRoad < 250 });
+      const { group, mask } = yield* buildTileBuildings(list, this.field, this.bmats, { cx: t.cx, cz: t.cz, x0: t.x0, z0: t.z0, S: this.size, pixels, P, shadows: this.shadows && t.dRoad < 250 });
       group.traverse((o) => {
         o.layers.set(LAYER_TALL);
         if (o.isMesh && !o.isInstancedMesh) shapeOnceSent(o.geometry);
@@ -1611,7 +1608,7 @@ export class TerrainTiles {
       list.push(look(v, tint.r, tint.g, tint.b));
     }
     yield;
-    const trees = packTrees(list, cx, cz, S, this.casts && t.dRoad < 250);
+    const trees = packTrees(list, cx, cz, S, this.shadows && t.dRoad < 250);
     yield;
     if (this.crowd) {
       this.crowd.addTile(t, trees);
@@ -1644,17 +1641,16 @@ export class TerrainTiles {
       }
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
-      c.house(pts, high, !this.casts);
-      footShade(c, pts);
+      c.house(pts, high, !this.shadows);
       n++;
       yield;
     }
     for (const p of from.marks) {
-      const R = Math.max(p.crown * 1.3, this.casts ? 0 : p.high * 1.5 + p.crown);
+      const R = Math.max(p.crown * 1.3, this.shadows ? 0 : p.high * 1.5 + p.crown);
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
-      c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
-      if (!this.casts) c.cast(x, z, { crown: crown * 0.92, lo: p.bush ? 0 : p.high * (p.cone ? 0.1 : 0.28), hi: p.high * 0.97, cone: p.cone, k: 0.92 * k });
+      c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.shadows ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
+      if (!this.shadows) c.cast(x, z, { crown: crown * 0.92, lo: p.bush ? 0 : p.high * (p.cone ? 0.1 : 0.28), hi: p.high * 0.97, cone: p.cone, k: 0.92 * k });
       if (++n % 12 === 0) yield;
     }
     // (1 MB for the graphics card: not each time)
