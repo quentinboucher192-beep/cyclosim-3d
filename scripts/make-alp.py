@@ -97,7 +97,7 @@ def slope():
 # -------------------------------------------------------------- 2. a pasture ---
 def pasture():
     bu, bv = U + 0.02 * fbm(5, 4, 111, 3), V + 0.030 * fbm(4, 3, 121, 1) + 0.006 * fbm(13, 9, 125, 2)
-    H = 1.1 * fbm(6, 3, 131, 3, bu, bv) + 0.16 * fbm(60, 50, 141, 3)
+    H = 1.1 * fbm(6, 3, 131, 3, bu, bv) + 0.20 * fbm(46, 38, 141, 4, None, None, 0.7)
     # the paths of the cows: a flat tread and a steep front, not everywhere, never whole
     w = bv * 34 + 1.7 * fbm(3, 3, 151, 2)
     part = w - np.floor(w)
@@ -116,7 +116,7 @@ def pasture():
         for _ in range(int(rng.integers(3, 14))):
             stamp(stone, x + rng.normal(0, 14), y + rng.normal(0, 24), 1.0 + 2.6 * rng.random() ** 2, 0.8 + 0.2 * rng.random(), rng.uniform(0, 3.1), rng.uniform(1, 1.5), 0.45)
     stone *= bush < 0.2
-    B = level(less_wide(1.0 * H + 0.5 * fbm(30, 26, 181, 2) + 0.35 * noise(90, 80, 191), 60), 0.30)
+    B = level(less_wide(0.9 * H + 0.5 * fbm(26, 20, 181, 3, None, None, 0.75) + 0.4 * noise(110, 90, 191), 50), 0.32)
     # (in the shade of a bush, below it)
     shade = np.maximum(np.roll(bush, 2, 0), np.roll(bush, 4, 0) * 0.6) * (1 - bush)
     B = (B - 0.16 * shade) * (1 - stone) + stone
@@ -153,8 +153,9 @@ def rock():
     rib = fbm(11, 3, 291, 3, ju)
     H += 1.5 * rib
     rubble = fbm(70, 60, 301, 3)
-    H += 0.34 * rubble * (1.15 - 0.6 * much) + 0.12 * noise(180, 170, 311)
-    B = level(less_wide(H + 0.9 * (hard[b] - 0.4) * much, 90) + 0.22 * rubble, 0.36)
+    trail = fbm(34, 5, 321, 3, ju)
+    H += (0.42 * rubble + 0.75 * trail) * (1.2 - 0.7 * much) + 0.14 * noise(180, 170, 311)
+    B = level(less_wide(H + 0.7 * (hard[b] - 0.4) * much, 90) + 0.34 * rubble + 0.55 * trail * (1.2 - 0.8 * much), 0.36)
     return layer(H, B, 150, 0.95)
 
 
@@ -162,4 +163,4 @@ A = np.concatenate([slope(), pasture(), rock()])
 for i, name in enumerate(('slope', 'pasture', 'rock')):
     a = A[i * N:(i + 1) * N]
     print(name, 'mean', a.mean((0, 1)).round(3), 'spread', a.std((0, 1)).round(3))
-Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype(np.uint8)).save(sys.argv[1], quality=int(sys.argv[2]) if len(sys.argv) > 2 else 72, subsampling=0, optimize=True)
+Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype(np.uint8)).save(sys.argv[1], quality=int(sys.argv[2]) if len(sys.argv) > 2 else 63, subsampling=0, optimize=True)

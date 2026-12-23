@@ -1056,8 +1056,8 @@ const ALPINE = `uniform mediump sampler2DArray uAlp;
 uniform float uSea;
 // The slope at a place (on: 0 where there is none of this ground), as seen from the front,
 // whichever way it faces: 8 of them (k). T: along it, D: down it; p: the place on it (m);
-// b: its shape there; to: how far aside the land is read (m).
-struct Slope { float on, k; vec2 D, T, p, px, py, to; vec3 b; };
+// b: its shape there; to: how far aside the land is read (m); plain: a pasture without gullies.
+struct Slope { float on, k, plain; vec2 D, T, p, px, py, to; vec3 b; };
 mat3x2 onSlope(float k) {
   float c = cos(k * ${(Math.PI / 4).toFixed(6)}), s = sin(k * ${(Math.PI / 4).toFixed(6)});
   return mat3x2(-s, 0.9 * c, 0.0, -0.43, c, 0.9 * s);
@@ -1067,7 +1067,7 @@ vec3 shapeAt(float k, vec3 P, vec3 dx, vec3 dy) {
   return textureGrad(uAlp, vec3(M * P / 437.0 + vec2(0.61 * k, 0.0), 0.0), M * dx / 437.0, M * dy / 437.0).rgb;
 }
 Slope slopeAt(vec3 P, vec3 nat, vec3 dx, vec3 dy) {
-  Slope q = Slope(0.0, 0.0, vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0), vec3(0.5));
+  Slope q = Slope(0.0, 0.0, 0.0, vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0), vec3(0.5));
   // (cliffs have their own rock)
   if (nat.y > 0.66) q.on = smoothstep(1500.0, 1700.0, P.y - uSea);
   if (q.on > 0.0) {
@@ -1083,6 +1083,8 @@ Slope slopeAt(vec3 P, vec3 nat, vec3 dx, vec3 dy) {
     q.py = M * dy;
     q.D = nat.xz / max(length(nat.xz), 1e-4);
     q.T = vec2(-q.D.y, q.D.x);
+    // (here and there, for 50 to 150 m)
+    q.plain = smoothstep(0.35, -0.25, sin(P.x * 0.021 + 1.6 * sin(P.z * 0.013)) * sin(P.z * 0.023 + 1.6 * sin(P.x * 0.011)));
     q.to = q.on * (q.T * (36.0 * (q.b.x - 0.5)) - q.D * (44.0 * (q.b.z - 0.5)));
   }
   return q;
@@ -1096,7 +1098,8 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   vec3 a = textureGrad(uAlp, vec3(q.p * A + vec2((stony ? 0.37 : 0.23) * q.k, 0.0), stony ? 2.0 : 1.0), q.px * A, q.py * A).rgb;
   // Where the photo is half rock, half grass, it is one or the other here: rock where
   // the ground stands high (e: as soft as the pixel is large)
-  float ha = a.z - 0.5, h = 0.9 * ha + hb, e = min(0.05 + 0.05 * sqrt(max(dot(dx, dx), dot(dy, dy))), 0.5);
+  float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb;
+  float e = min(0.05 + 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0)), 0.5);
   float s = max(smoothstep(0.5 - e, 0.5 + e, bare + h), 0.85 * smoothstep(0.86, 0.95, a.z));
   // the edge of the shade is as broken
   float at = l / mix(0.13, 0.27, rock), f = clamp(at * 4.0 - 1.2, 0.0, 1.0);
@@ -1105,17 +1108,18 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   lit = smoothstep(0.16, 0.42, at * edge);
   const vec3 STONE = vec3(2.05, 1.92, 3.5); // (against grass)
   vec3 grass = c / mix(vec3(1.0), STONE, bare), stone = mix(dot(grass, vec3(0.63, 1.24, 0.23)) * vec3(1.05, 1.0, 0.86), grass * STONE, max(bare, 1.0 - lit));
+  float gully = stony ? 1.0 : 1.0 - 0.85 * q.plain;
   // (junipers are dark; the grass is greener in the hollows, dry above them)
-  grass *= mix(vec3(1.0), vec3(0.42, 0.5, 0.42), smoothstep(0.17, 0.08, a.z)) * mix(vec3(0.88, 1.05, 0.82), vec3(1.13, 0.95, 1.18), clamp(0.5 + 0.6 * hb + ha, 0.0, 1.0));
+  grass *= mix(vec3(1.0), vec3(0.42, 0.5, 0.42), smoothstep(0.16, 0.08, a.z)) * mix(vec3(0.88, 1.05, 0.82), vec3(1.13, 0.95, 1.18), clamp(0.5 + 0.8 * hb * gully + 0.6 * ha, 0.0, 1.0));
   // the relief in the light: beds and rubble; tufts, and where it is steep the paths of
   // the cows. (In the shade it is the sky that shows them.)
-  vec2 t = (a.xy - 0.5) * (stony ? vec2(2.0) : vec2(1.6, 0.5 + 1.1 * smoothstep(0.97, 0.86, nat.y))) + (q.b.xy - 0.5) * vec2(2.2, 1.6);
+  vec2 t = (a.xy - 0.5) * (stony ? vec2(2.0) : vec2(1.4, 0.5 + 1.1 * smoothstep(0.97, 0.86, nat.y))) + (q.b.xy - 0.5) * vec2(2.0, 1.6) * gully;
   t *= near;
   vec3 off = vec3(q.T.x * t.x + q.D.x * 0.9 * t.y, -0.43 * t.y, q.T.y * t.x + q.D.y * 0.9 * t.y);
   const vec3 TO_SUN = ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
   float turned = dot(off, TO_SUN) / max(dot(nat, TO_SUN), 0.3), sun = turned > 0.0 ? 1.0 + turned / (1.0 + 0.25 * turned) : exp(1.35 * turned);
-  float deep = 1.0 + near * dot(stony ? vec2(0.95, 0.65) : vec2(0.8, 0.45), vec2(ha, hb));
-  return mix(grass, stone, s) * deep * mix(1.0 + 1.4 * off.y + 0.5 * near * (ha + hb), 0.22 + 0.78 * sun, lit);
+  float deep = 1.0 + near * dot(stony ? vec2(0.85, 0.6) : vec2(0.6, 0.45), vec2(ha, hb * gully));
+  return mix(grass, stone, s) * deep * mix(1.0 + 1.4 * off.y + 0.5 * near * (ha + hb * gully), 0.22 + 0.78 * sun, lit);
 }
 `;
 const LAND = `uniform sampler2D uFar;
