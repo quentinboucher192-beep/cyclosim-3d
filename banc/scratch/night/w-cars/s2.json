@@ -1,0 +1,12 @@
+[
+ {
+  "id": "gre",
+  "at": { "km": 1.99, "span": 0.9, "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx" },
+  "shots": {
+   "close": { "cam": [7.6, -3.8, 1.4, 4.6, -9.6, 0.55], "rider": false },
+   "grazing": { "cam": [-1.5, -1, 1.7, 5, -9, 0.6], "rider": false },
+   "road": { "cam": [-4.5, 0.6, 1.7, 5.5, -9.5, 0.5], "rider": false },
+   "far": { "cam": [-14, 0, 6, 6, -9, 0], "rider": false }
+  }
+ }
+]
