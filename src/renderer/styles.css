@@ -254,6 +254,20 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .hud-fps small { color: #cbd5e1; font-size: 11px; }
 .hud-fps em { font-style: normal; font-size: 11px; color: #fca5a5; }
 .hud-fps em:empty { display: none; }
+/* the quality that is really on the screen (ui/quality.js) */
+.q-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #ffffff1f; border-radius: 999px; background: rgba(10, 14, 28, 0.75); color: #fff; font: inherit; font-size: 12px; line-height: 1.2; white-space: nowrap; }
+.q-badge[hidden] { display: none; }
+button.q-badge { cursor: pointer; }
+button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
+.q-badge i { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }
+.q-badge b { font-weight: 600; }
+.q-badge span { color: #cbd5e1; }
+.q-badge.q1 i { background: #fbbf24; }
+.q-badge.q1 span { color: #fcd34d; }
+.q-badge.q2 i { background: #fb923c; }
+.q-badge.q2 span { color: #fdba74; }
+.hud-q { position: absolute; right: 218px; top: 58px; }
+.hud-fps[hidden] ~ .hud-q { top: 18px; }
 .hud-col { position: absolute; top: 160px; display: flex; flex-direction: column; gap: 10px; width: 170px; }
 .hud-col.left { left: 18px; top: 204px; }
 .hud-col.right { right: 18px; top: 222px; }
@@ -313,6 +327,14 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
   .seg-ann.tall { top: 34%; padding-top: 11px; padding-bottom: 12px; }
   .seg-ann.tall .sb-name:not(.long) { font-size: 28px; }
   .seg-ann.tall .sb-facts b { font-size: 25px; }
+}
+/* (the smallest window: the last figures are not behind the profile) */
+@media (max-height: 740px) {
+  .hud-col { gap: 4px; }
+  .hud-col .tile { padding: 5px 14px; }
+  .hud-map { width: 170px; height: 170px; }
+  .hud-fps, .hud-q { right: 198px; }
+  .hud-col.right { top: 192px; }
 }
 
 /* --------------------------------------------------- route library --- */
