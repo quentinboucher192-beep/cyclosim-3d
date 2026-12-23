@@ -6,6 +6,7 @@ import { esc } from './dom.js';
 
 let tip = null;
 let line = null;
+let said = '', shape = '', tw = 0, th = 0; // what the tip says, without its figures, and its size then
 
 function ensure() {
   if (tip && document.body.contains(tip)) return;
@@ -14,6 +15,7 @@ function ensure() {
   line = document.createElement('div');
   line.className = 'wk-line';
   document.body.append(line, tip);
+  said = shape = '';
 }
 
 export function hideProfileHover() {
@@ -38,14 +40,24 @@ function at(prof, arr, s) {
   return arr[lo] + (arr[hi] - arr[lo]) * t;
 }
 
-function place(r, e) {
+// (r: where the canvas is, read before anything is written. The size of the tip
+// is asked for when it says something of another shape only: each time, the page
+// has to lay itself out at once, in the middle of a picture)
+function place(r, e, html) {
+  ensure();
+  if (html !== said) tip.innerHTML = said = html;
   tip.style.display = 'block';
   line.style.display = 'block';
+  const now = html.replace(/<[^>]*>|\d/g, (c) => (c[0] === '<' ? '' : '0'));
+  if (now !== shape) {
+    shape = now;
+    tw = tip.offsetWidth;
+    th = tip.offsetHeight;
+  }
   const x = e.clientX;
   line.style.left = Math.round(x) + 'px';
   line.style.top = Math.round(r.top) + 'px';
   line.style.height = Math.round(r.height) + 'px';
-  const tw = tip.offsetWidth, th = tip.offsetHeight;
   let tx = x + 14;
   if (tx + tw > window.innerWidth - 8) tx = x - 14 - tw;
   let ty = e.clientY - th - 12;
@@ -56,9 +68,7 @@ function place(r, e) {
 
 // the same tooltip, with any content (replay timeline)
 export function showHoverTip(canvas, e, html) {
-  ensure();
-  tip.innerHTML = html;
-  place(canvas.getBoundingClientRect(), e);
+  place(canvas.getBoundingClientRect(), e, html);
 }
 
 export const gradeTxt = (g) => `<b style="color:${gradeColor(g)}">${num(g)} %</b>`;
@@ -96,11 +106,9 @@ export function attachProfileHover(canvas, get) {
     const a5 = ahead(500), a10 = ahead(1000);
     const off = d.offset || 0;
     const sec = d.sections && d.sections.findLast((q) => s >= q.start && s < q.end);
-    ensure();
-    tip.innerHTML = `<div class="wk-n">km ${num((s + off) / 1000, 2)}${sec ? ` · ${esc(sec.name || '')}` : ''}</div>
+    place(r, e, `<div class="wk-n">km ${num((s + off) / 1000, 2)}${sec ? ` · ${esc(sec.name || '')}` : ''}</div>
       <div class="wk-w"><i class="pf-dot" style="background:${gradeColor(g)}"></i>${num(g)} %<span>${Math.round(ele)} m</span></div>
-      ${a5 != null ? `<div class="muted">500 m suivants : <b style="color:${gradeColor(a5)}">${num(a5)} %</b>${a10 != null ? ` · 1 km : <b style="color:${gradeColor(a10)}">${num(a10)} %</b>` : ''}</div>` : ''}`;
-    place(r, e);
+      ${a5 != null ? `<div class="muted">500 m suivants : <b style="color:${gradeColor(a5)}">${num(a5)} %</b>${a10 != null ? ` · 1 km : <b style="color:${gradeColor(a10)}">${num(a10)} %</b>` : ''}</div>` : ''}`);
   };
   canvas.addEventListener('mousemove', move);
   canvas.addEventListener('mouseleave', hideProfileHover);

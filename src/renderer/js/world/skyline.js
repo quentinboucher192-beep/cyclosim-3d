@@ -123,6 +123,7 @@ export class Skyline {
       this.tex.needsUpdate = true;
     }
     if (this.busy || (this.c && Math.hypot(x - this.c[0], z - this.c[1]) < AGAIN)) return;
+    if (typeof y === 'function') y = y(); // (the level of the water, only when it is needed)
     const first = !this.c;
     this.c = [x, z];
     this.busy = true;
@@ -130,7 +131,7 @@ export class Skyline {
       this.busy = false;
       this.left = first ? 1 : STEPS;
     }, job = this._draw(x, y, z);
-    if (sync || first || !this.slices) {
+    if (sync || !this.slices) {
       while (!job.next().done);
       done();
       if (first) this.update(x, y, z);

@@ -33,6 +33,7 @@ uniform vec2 uJit1;       // and the last one
 uniform mat4 uBack;       // from this view (-1 to 1) to the last one
 uniform mat4 uForth;      // and the other way
 uniform float uKeep;      // 0: a jump, nothing of the pictures before is right
+uniform float uStill;     // 1: the eye has not moved since the last one (a pause)
 uniform float uSeed;
 uniform float uClip;
 uniform vec4 uQuick;
@@ -83,29 +84,31 @@ void main() {
   // the colours there are
   vec4 fine = vec4(0.0), mean = vec4(0.0);
   vec3 more = vec3(0.0), sharp = vec3(0.0);
-  vec2 a0 = 0.5 * f * (f - 1.0), a1 = 1.0 - f * f, a2 = 0.5 * f * (f + 1.0); // (a curve through three points)
-  float best = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec3 s = ycc(texelFetch(tMap, clamp(I + ivec2(x, y), O, M), 0).rgb);
-    vec2 d = vec2(x, y) - f, e = d * grow;
-    float a = exp(-2.6 * dot(e, e)), g = exp(-0.9 * dot(d, d));
-    fine += vec4(s, 1.0) * a;
-    sharp += s * (x < 0 ? a0.x : x > 0 ? a2.x : a1.x) * (y < 0 ? a0.y : y > 0 ? a2.y : a1.y);
-    mean += vec4(s, 1.0) * g;
-    more += s * s * g;
-    best = max(best, a);
+  // (how much each of the nine counts: along x times along y)
+  const vec3 STEP = vec3(-1.0, 0.0, 1.0);
+  vec3 dx = STEP - f.x, dy = STEP - f.y;
+  vec3 ax = exp(dx * dx * (-2.6 * grow.x * grow.x)), ay = exp(dy * dy * (-2.6 * grow.y * grow.y)), gx = exp(-0.9 * dx * dx), gy = exp(-0.9 * dy * dy);
+  vec3 cx = vec3(0.5 * f.x * (f.x - 1.0), 1.0 - f.x * f.x, 0.5 * f.x * (f.x + 1.0)), cy = vec3(0.5 * f.y * (f.y - 1.0), 1.0 - f.y * f.y, 0.5 * f.y * (f.y + 1.0)); // (a curve through three points)
+  float best = max(ax.x, max(ax.y, ax.z)) * max(ay.x, max(ay.y, ay.z));
+  for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) {
+    vec4 s = vec4(ycc(texelFetch(tMap, clamp(I + ivec2(x, y) - 1, O, M), 0).rgb), 1.0);
+    vec4 g = s * (gx[x] * gy[y]);
+    fine += s * (ax[x] * ay[y]);
+    sharp += s.rgb * (cx[x] * cy[y]);
+    mean += g;
+    more += s.rgb * g.rgb;
   }
   mean.rgb /= mean.a;
   vec3 dev = sqrt(max(more / mean.a - mean.rgb * mean.rgb, 0.0));
 
-  vec4 h = before(old);
+  vec4 h = uStill > 0.5 ? texelFetch(tLast, ivec2(gl_FragCoord.xy), 0) : before(old);
   vec3 was = ycc(h.rgb);
   float n = h.a * MOST * uKeep * step(0.0, old.x) * step(old.x, 1.0) * step(0.0, old.y) * step(old.y, 1.0);
   // was it hidden then? (by something in front of it in the last picture, that
   // went by at another speed: a blade of grass that moves with it hides nothing)
   ivec2 J = ivec2(floor((here + move) * uSize1 + uJit1));
   float gap = 0.0;
-  for (int k = 0; k < 5; k++) {
+  if (uStill < 0.5) for (int k = 0; k < 5; k++) {
     ivec2 o = J + (k == 0 ? O : k == 1 ? ivec2(1, 0) : k == 2 ? ivec2(-1, 0) : k == 3 ? ivec2(0, 1) : ivec2(0, -1));
     float z1 = texelFetch(tDepth1, clamp(o, O, M1), 0).r;
     if (z1 < was3.z * uHide.x + 1e-7) continue;
@@ -149,11 +152,13 @@ export function reversed(camera) {
 export class Temporal {
   constructor() {
     const v = (x) => ({ value: x }), v2 = () => v(new THREE.Vector2());
-    const flat = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+    // (what is not in it, at the edges of the screen: as in a mirror)
+    const flat = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     this.both = [flat(), flat()];
     this.mat = new THREE.ShaderMaterial({
+      name: 'picture temporal',
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
-      uniforms: { tMap: v(null), tLast: v(null), tDepth: v(null), tDepth1: v(null), uSize: v2(), uSize1: v2(), uOut: v2(), uJit: v2(), uJit1: v2(), uBack: v(new THREE.Matrix4()), uKeep: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.7)), uSoft: v(new THREE.Vector3(5, 0.7, -0.68)), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)), uForth: v(new THREE.Matrix4()) },
+      uniforms: { tMap: v(null), tLast: v(null), tDepth: v(null), tDepth1: v(null), uSize: v2(), uSize1: v2(), uOut: v2(), uJit: v2(), uJit1: v2(), uBack: v(new THREE.Matrix4()), uKeep: v(0), uStill: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.7)), uSoft: v(new THREE.Vector3(5, 0.7, -0.68)), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)), uForth: v(new THREE.Matrix4()) },
     });
     this.n = 0;
     this.fresh = true;
@@ -206,6 +211,7 @@ export class Temporal {
     u.uKeep.value = this.fresh || jump ? 0 : 1;
     u.uBack.value.copy(view).invert().premultiply(this.view);
     u.uForth.value.copy(u.uBack.value).invert();
+    u.uStill.value = u.uBack.value.elements.every((x, i) => Math.abs(x - (i % 5 ? 0 : 1)) < 1e-6) ? 1 : 0;
     pass(this.mat, to);
     this.view.copy(view);
     this.fresh = false;
