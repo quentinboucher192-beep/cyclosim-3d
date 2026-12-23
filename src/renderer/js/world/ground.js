@@ -1089,7 +1089,6 @@ export const GROUND_GLSL = `
   // (not on what hangs down between two tiles, seen through the crack)
   highG = abs(det1) < 0.08 * length(wdx) * length(wdy) + 1e-10 || (stand < 0.2 && nat.y > 0.4) ? -nat.xz / max(nat.y, 0.3)
     : vec2(highG.x * wdy.y - highG.y * wdx.y, highG.y * wdx.x - highG.x * wdy.x) / det1;
-  float hold0 = 9.0, d9 = 9.0, w9 = 0.0, g9 = 0.0, l9 = 0.0;
   if (vWorldY > 1900.0) {
     // (smooth banks, tens of metres long, read only where they can change what
     // is there; and near their border twice more: which way they lie, and so how
@@ -1117,7 +1116,6 @@ export const GROUND_GLSL = `
     float steep1 = 0.16 * (1.0 - smoothstep(40.0, 160.0, vViewDist)), hold = mix(3.0, (nat.y + (n0.g - 0.5) * 0.14 - 0.58 + steep1) * 14.0, off1);
     float road = 0.9 * (e - 1.6) + 3.6 * (n1.g - 0.5) + 2.2 * (n0.b - 0.5);
     d0 = min(d1, hold);
-    hold0 = hold; d9 = d1; w9 = white; g9 = gl1; l9 = left;
     d1 = min(d0, road);
     d1 = min(max(d1, min(d0 * 0.2, 0.3 * (n0.a - 0.7) + 0.12 * min(road, 0.0))), (e - 0.1) * 3.0) - 9.0 * paved;
     snowD = d1;
@@ -1399,17 +1397,6 @@ export const GROUND_GLSL = `
   gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.4, 0.36, 0.3), 0.85 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
   // (the plants take the colour of the ground: on stones and in a yard, their own)
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
-  if (uCapture < 0.5 && wSnow < 0.5 && vWorldY > 1900.0 && vViewDist < 40.0) {
-    int bd = int(mod(floor(gl_FragCoord.x / 3.0), 6.0));
-    vec3 vv = bd == 0 ? vec3(e / 14.0, nat.y, stand)
-      : bd == 1 ? vec3(paved, gdL, w9)
-      : bd == 2 ? vec3(d9 / 20.0 + 0.5, hold0 / 20.0 + 0.5, snowD / 20.0 + 0.5)
-      : bd == 3 ? vec3(off1, nat.z * 0.5 + 0.5, abs(det1) / max(length(wdx) * length(wdy), 1e-12))
-      : bd == 4 ? vec3(l9 / 1000.0 + 0.5, g9 / 200.0, long1 + 0.5)
-      : vec3(gl_FrontFacing ? 1.0 : 0.0, length(vNat), (125.0 - max(abs(vTileXZ.x), abs(vTileXZ.y))) / 10.0);
-    gl_FragColor = vec4(clamp(vv, 0.0, 1.0), 1.0);
-    return;
-  }
   diffuseColor.rgb = gc;
 }
 `;
