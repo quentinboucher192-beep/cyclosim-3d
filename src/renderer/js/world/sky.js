@@ -29,23 +29,6 @@ float cloudDensity(vec2 km, float cover, int oct){
 }
 `;
 
-// The same clouds for the eye, with finer edges: more of their small noise, that adds no
-// cloud and takes none away, and one more turn of it where an edge is. fine: 0 low on the
-// horizon (it would be too small to see, and sparkle): cloudDensity then.
-const EDGE_GLSL = `
-float cloudSeen(vec2 km, float cover, bool away, float fine){
-  const mat2 M = mat2(1.6, 1.2, -1.2, 1.6);
-  float lo = 1.0 - cover - 0.06, hi = 1.0 - cover + 0.32;
-  vec2 p = km * 0.55;
-  float s = 0.5 * vnoise(p); p = M * p + 7.3;
-  s += 0.25 * vnoise(p); p = M * p + 7.3;
-  s += 0.125 * vnoise(p); p = M * p + 7.3;
-  if (!away) { s += (0.0625 + 0.0095 * fine) * vnoise(p); p = M * p + 7.3; s += (0.03125 + 0.0207 * fine) * vnoise(p) - 0.0151 * fine; p = M * p + 7.3; }
-  if (fine > 0.0 && s > lo - 0.02 && s < hi + 0.02) s += ((away ? 0.05 : 0.034) * (vnoise(p) - 0.5) + 0.004) * fine;
-  return smoothstep(lo + 0.012 * fine, hi - 0.012 * fine, s);
-}
-`;
-
 // For the ground: shadow of the clouds at a world position (1 = sun, ~0.6 = shade).
 export const cloudShadowGLSL = `${CLOUD_GLSL}
 uniform float uCloudTime;
@@ -117,6 +100,7 @@ export class Sky {
     this.scene = scene;
     layAir(scene);
     const mat = new THREE.ShaderMaterial({
+      name: 'sky',
       side: THREE.BackSide,
       depthWrite: false,
       depthTest: behind,
@@ -126,7 +110,6 @@ export class Sky {
       vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = vec4(p.xy, 0.0, p.w); }`,
       fragmentShader: `uniform float uTime; varying vec3 vDir;
         ${CLOUD_GLSL}
-        ${EDGE_GLSL}
         ${skyGLSL()}
         void main(){
           vec3 d = normalize(vDir);
@@ -139,7 +122,8 @@ export class Sky {
             float t = (${CLOUD_H.toFixed(1)}) / h;
             vec2 km = (cameraPosition.xz + d.xz * t) / 1000.0 - vec2(${WIND.x.toFixed(3)}, ${WIND.z.toFixed(3)}) * uTime * ${(WIND.speed / 1000).toFixed(5)};
             float far = clamp(t / 45000.0, 0.0, 1.0);
-            float den = cloudSeen(km, ${COVER.toFixed(3)}, far > 0.5, smoothstep(0.05, 0.25, h));
+            int oct = far > 0.5 ? 3 : 5;
+            float den = cloudDensity(km, ${COVER.toFixed(3)}, oct);
             if (den > 0.002) {
               // light: less cloud toward the sun = bright edge; thick = grey base
               float toward = cloudDensity(km + SUN_AT.xz * 0.2, ${COVER.toFixed(3)}, 3);
