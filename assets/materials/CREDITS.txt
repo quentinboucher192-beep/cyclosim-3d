@@ -42,4 +42,5 @@ concrete_pavement and cobblestone_floor_08 (walk_c.jpg, walk_h.jpg). The
 leaves of the hedges, the weeds and the wire are drawn for this application.
 
 The mountains: the wall of rock (assets/materials/ground/cliff.jpg) is drawn for this
-application by scripts/make-far.py: no photograph.
+application by scripts/make-far.py: no photograph. The ground above the trees
+(assets/materials/ground/alp.jpg) is drawn by scripts/make-alp.py: no photograph either.
