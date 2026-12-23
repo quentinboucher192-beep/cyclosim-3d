@@ -1,0 +1,29 @@
+[
+ {
+  "id": "rou71",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx",
+   "km": 7.1,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "chase": {
+    "cam": "chase"
+   },
+   "right": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ }
+]
