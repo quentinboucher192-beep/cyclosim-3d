@@ -75,24 +75,38 @@ const turn = () => new Promise((r) => {
   c.port1.onmessage = () => (c.port1.close(), r());
   c.port2.postMessage(0);
 });
-const bitmap = (im) => (window.createImageBitmap ? createImageBitmap(im).catch(() => im) : im); // (decoded, and not by the page)
+// One picture, decoded beside the page (or by it, where that is not possible).
+async function picture(f) {
+  const src = `assets/materials/walls/${f}.webp`;
+  try {
+    return await createImageBitmap(await (await fetch(src)).blob(), { colorSpaceConversion: 'none' });
+  } catch {
+    return new THREE.ImageLoader().loadAsync(src).catch((e) => (console.warn('wall picture', f, e && e.message), null));
+  }
+}
+const BAND = 128; // (rows read at once: a millisecond or two)
 async function fill(t, files, size) {
-  const n = files.length, out = new Uint8Array(size * size * 4 * n).fill(128), il = new THREE.ImageLoader();
-  const c = document.createElement('canvas');
+  const n = files.length, out = new Uint8Array(size * size * 4 * n).fill(128), c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
-  const imgs = files.map((f) => il.loadAsync(`assets/materials/walls/${f}.webp`).then(bitmap).catch((e) => (console.warn('wall picture', f, e && e.message), null)));
+  let next = picture(files[0]);
   for (let k = 0; k < n; k++) {
-    const im = await imgs[k];
+    const im = await next;
+    next = k + 1 < n ? picture(files[k + 1]) : null; // (only one ahead: decoded, it takes 9 to 16 MB)
     if (!im) continue;
     const h = im.width >> 1, at = size * size * 4 * k;
-    for (let ch = 0; ch < 4; ch++) {
+    for (let ch = 0; ch < 4; ch++) for (let top = 0; top < size; top += BAND) {
       await turn();
+      g.save();
+      g.beginPath();
+      g.rect(0, top, size, BAND);
+      g.clip();
       g.drawImage(im, (ch & 1) * h, (ch >> 1) * h, h, h, 0, 0, size, size);
-      const d = g.getImageData(0, 0, size, size).data;
+      g.restore();
+      const d = g.getImageData(0, top, size, BAND).data;
       // (the first row of a picture is its top, the first of a texture its foot)
-      for (let y = 0; y < size; y++) for (let i = (size - 1 - y) * size * 4, o = at + y * size * 4 + ch, e = i + size * 4; i < e; i += 4, o += 4) out[o] = d[i];
+      for (let y = 0; y < BAND; y++) for (let i = y * size * 4, o = at + (size - 1 - top - y) * size * 4 + ch, e = i + size * 4; i < e; i += 4, o += 4) out[o] = d[i];
     }
     if (im.close) im.close();
   }
