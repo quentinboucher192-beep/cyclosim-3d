@@ -1359,7 +1359,7 @@ export const GROUND_GLSL = `
     // (from the side their light and shade would be long streaks: a meadow has
     // none, its plants stand up)
     float open1 = smoothstep(0.12, 0.5, min(l1, l2) / max(max(l1, l2), 1e-6)) * (1.0 - wSnow);
-    if (beds > 1.0) ka = kb = 0.0; // (nor has a face of rock)
+    if (beds > 1.0 || gCrag > 0.3) ka = kb = 0.0; // (nor has a face of rock)
     ka *= (1.0 - 0.6 * max(wSnow, wSand)) * mix(1.0, smoothstep(0.22, 0.85, folds.w), wSnow);
     kb *= 1.0 - 0.6 * wSnow;
     kb *= 1.0 - 0.5 * wSand;
@@ -1407,7 +1407,7 @@ export const GROUND_GLSL = `
   ${add('CLIFF', 'wRock * (0.9 - 0.45 * n1.b) * beds + gCrag', true)}
   vec3 gc = gSumC / max(gSum, 1e-4);
   gc = mix(gc, ${SNOW_TONE}, 0.7 * wSnow * (1.0 - folds.w));
-  float soft = (1.0 - paved * 0.7) * (1.0 - wSnow); // (no plant's tint on snow)
+  float soft = (1.0 - paved * 0.7) * (1.0 - wSnow) * (1.0 - min(1.0, 1.2 * gCrag)); // (no plant's tint on snow)
   // large patches, lighter and darker, as the ground has at every scale
   gc *= 1.0 + soft * ((n1.r - 0.5) * 0.3 + (n2.b - 0.5) * 0.25);
   // seen from further away the small matter melts into one smooth tone:
