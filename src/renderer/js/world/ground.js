@@ -875,7 +875,7 @@ export const GROUND_GLSL = `
     wSoil += raw2 * (1.0 - cliff) * (1.0 - stone);
     grow *= k;
     // (a beach of sand rather than pebbles, see sandAt in shores.js)
-    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4);
+    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4) * smoothstep(0.95, 1.25, vBed.x + vBed.y);
     wPebbles -= beach;
     ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
   }
