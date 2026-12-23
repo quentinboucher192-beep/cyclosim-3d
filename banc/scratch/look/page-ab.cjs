@@ -19,7 +19,7 @@ fs.copyFileSync(`${dir}/index.html`, `${dir}/b/index.html`);
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => {
   if (tiles.handle(q, r)) return;
-  const u = decodeURIComponent(q.url.split('?')[0]);
+  const u = decodeURIComponent(q.url.split('?')[0]).replace(/^\/b\/assets\//, '/assets/');
   const f = u.startsWith('/assets/') ? proj + u : u.startsWith('/abs/') ? u.slice(4) : path.join(dir, u.endsWith('/') ? u + 'index.html' : u);
   fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); });
 });
