@@ -59,24 +59,24 @@ export const SNOW_TONE = 'vec3(0.793, 0.801, 0.817)', SNOW_DIRT = 'vec3(0.8, 0.7
 // (z, 0 to 1), how much of its grain shows (w: it is calm on the windward side).
 export const SNOW_SHADE = 'vec3(0.8, 0.95, 1.15)', SNOW_FOLDS = `
 vec4 snowFolds(vec2 p, float px, float rag) {
-  const vec2 W = vec2(0.8, 0.6), V = vec2(-0.6, 0.8);
-  float s = dot(p, W), c = dot(p, V);
-  // (the crests wander, end and begin again)
-  float u1 = s * 0.013 + 0.6, a1 = c * 0.041 + 1.7 * sin(u1), a2 = c * 0.019 - s * 0.007 + 2.1, u3 = s * 0.07 + 1.0, a3 = c * 0.11 + 0.9 * sin(u3), a4 = c * 0.23 + s * 0.03;
-  vec4 sn = sin(vec4(a1, a2, a3, a4)), cs = cos(vec4(a1, a2, a3, a4));
-  vec2 cu = cos(vec2(u1, u3));
-  vec2 f = vec2(s / 35.0 + 0.3 * sn.x + 0.55 * sn.y, s / 8.0 + 0.5 * sn.z + 0.35 * sn.w + 0.9 * sn.x + (rag - 0.5) * 0.1);
-  // (which way they run: across, along the wind and beside it)
-  vec2 ds = vec2(0.02857 + 0.00663 * cs.x * cu.x - 0.00385 * cs.y, 0.125 + 0.0315 * cs.z * cu.y + 0.0105 * cs.w + 0.0199 * cs.x * cu.x);
-  vec2 dc = vec2(0.0123 * cs.x + 0.01045 * cs.y, 0.055 * cs.z + 0.0805 * cs.w + 0.0369 * cs.x);
-  // (how high: the small ones in places only; none that a pixel cannot show)
-  vec2 high = vec2(1.7 * (0.68 + 0.32 * cs.y * cu.x), 0.3 * smoothstep(-0.5, 0.8, sn.y * 0.6 + cs.x * sn.w * 0.8)) * (1.0 - smoothstep(vec2(4.0, 1.0), vec2(14.0, 3.2), vec2(px)));
-  // (0.74 of the way up, the rest down: steep at once, then into the hollow)
-  vec2 q = fract(f), soft = max(vec2(0.012), px * vec2(0.03, 0.125)), lee = smoothstep(0.74 - soft, 0.74 + soft, q), v = clamp(q / 0.74, 0.0, 1.0), u = clamp((q - 0.74) / 0.26, 0.0, 1.0);
-  vec2 g = high * mix(1.68 * smoothstep(0.0, 0.35, v) * (1.15 - 0.3 * v), -11.5 * (1.0 - u) * (1.0 - u), lee);
-  vec2 dark = lee * (1.0 - smoothstep(0.1, 0.95, u)) * high / vec2(1.7, 0.3);
+  float s = dot(p, vec2(0.8, 0.6)), c = dot(p, vec2(-0.6, 0.8));
+  // (the crests wander, end and begin again, never at the same distance)
+  vec3 u = vec3(s * 0.013 + 0.6, s * 0.047 + 1.0, s * 0.13 + 2.0), cu = cos(u), su = sin(u);
+  vec4 a = vec4(c * 0.041 + 1.7 * su.x, c * 0.019 - s * 0.007 + 2.1, c * 0.083 + 0.9 * su.y, c * 0.057 + s * 0.031 + 0.4), sn = sin(a), cs = cos(a);
+  vec2 f = vec2(s / 35.0 + 0.3 * sn.x + 0.55 * sn.y + 0.3 * su.y, s / 8.0 + 0.45 * sn.z + 0.9 * sn.x + 0.5 * su.z + (rag - 0.5) * 0.3);
+  // (which way they rise: along the wind and beside it)
+  vec2 ds = vec2(0.02857 + 0.00663 * cs.x * cu.x - 0.00385 * cs.y + 0.0141 * cu.y, 0.125 + 0.019 * cs.z * cu.y + 0.0199 * cs.x * cu.x + 0.065 * cu.z);
+  vec2 dc = vec2(0.0123 * cs.x + 0.01045 * cs.y, 0.0374 * cs.z + 0.0369 * cs.x);
+  // (how sharp: here and there only; the small ones in a few places)
+  vec2 q = fract(f), no = fract(sin(floor(f) * vec2(12.9898, 39.346)) * 437.585);
+  vec2 sharp = vec2(smoothstep(-0.35, 0.85, sn.w * 0.7 + cs.y * cu.x * 0.5), smoothstep(0.2, 0.75, cs.w * 0.75 + sn.z * cu.z * 0.45) * smoothstep(0.25, 0.6, no.y));
+  // (none that a pixel cannot show)
+  vec2 high = vec2(1.6 * (0.4 + 0.6 * sharp.x) * (0.7 + 0.3 * no.x), 0.34 * sharp.y) * (1.0 - smoothstep(vec2(5.0, 1.0), vec2(16.0, 3.2), vec2(px)));
+  // (0.72 of the way up, the rest down: steep at once, then into the hollow)
+  vec2 soft = max(vec2(0.13, 0.06) * (1.0 - sharp) + 0.012, px * vec2(0.03, 0.125)), lee = smoothstep(0.72 - soft, 0.72 + soft, q), v = clamp(q / 0.72, 0.0, 1.0), e1 = clamp((q - 0.72) / 0.28, 0.0, 1.0);
+  vec2 g = high * mix(1.72 * smoothstep(0.0, 0.35, v) * (1.15 - 0.3 * v), -10.7 * (1.0 - e1) * (1.0 - e1), lee), dark = lee * (1.0 - smoothstep(0.05, 0.9, e1)) * sharp * sqrt(sharp) * smoothstep(0.0, 0.3, high);
   float along = dot(g, ds), beside = dot(g, dc);
-  return vec4(W * along + V * beside, min(1.0, dark.x + 0.8 * dark.y), clamp(0.3 + 0.7 * smoothstep(0.45, 0.0, v.x) + 0.7 * lee.x + 0.35 * sn.w * cs.x, 0.25, 1.0));
+  return vec4(vec2(0.8, 0.6) * along + vec2(-0.6, 0.8) * beside, min(1.0, 0.9 * (dark.x + dark.y)), clamp(0.3 + 0.5 * (1.0 - smoothstep(0.0, 0.35, v.x)) + 0.7 * lee.x + 0.6 * sharp.y + 0.3 * sn.x * cs.w, 0.25, 1.0));
 }
 `;
 const NAMES = Object.keys(LAYERS);
