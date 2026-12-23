@@ -194,9 +194,10 @@ function openingsBlock(set) {
 }
 
 // The functions that ran while this screen was in use (stacks.js), in ms.
+// (only the longest of each kind are kept: one can be missing in the other list)
 function ranBlock(f, words) {
   if (!(f.ms > 0)) return null;
-  const list = (box, n) => named(Object.entries(box).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => [k, Math.round(f.propre[k] || 0), Math.round(f.total[k] || 0)]).filter((r) => r[1] || r[2]), words);
+  const list = (box, n) => named(Object.entries(box).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => [k, Math.round(f.propre[k] || 0), Math.round(Math.max(f.total[k] || 0, f.propre[k] || 0))]).filter((r) => r[1] || r[2]), words);
   return { releve_s: tenth(f.ms / 1000), sans_fonction_pc: tenth((100 * f.vide) / f.ms), propre: list(f.propre, 25), total: list(f.total, 25) };
 }
 const freezeBlock = ({ pile, commande, ...b }, words) => ({ ...b, ...(commande ? { commande: hide(commande, words) } : {}), ...(pile && pile.length ? { pile: named(pile, words) } : {}) });
