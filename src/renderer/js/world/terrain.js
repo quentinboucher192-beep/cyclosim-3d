@@ -689,7 +689,7 @@ function sownAt(fields) {
   };
 }
 // beyond DETAIL_END, a tile is made of what lies beyond the tiles (farland.js)
-const DETAIL_END = 260;
+const DETAIL_END = -1000;
 const GROUND_VARS = 'varying vec2 vWorldXZ;\nvarying vec2 vTileXZ;\nvarying float vViewDist;\nvarying float vWorldY;\nvarying vec3 vNat;\n';
 function groundMaterial({ map = null, C = 0, roads = null, cover = null, land = null, far = false, woods = null, key = '' } = {}) {
   const m = new THREE.MeshLambertMaterial(map ? { map } : { vertexColors: true });
