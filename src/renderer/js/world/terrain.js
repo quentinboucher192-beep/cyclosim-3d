@@ -28,7 +28,7 @@ import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
 import { pack } from './packed.js';
 import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
-import { isBuilt, streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disposeStreet, paintYards } from './street.js';
+import { streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disposeStreet, paintYards } from './street.js';
 import { perf } from '../perf/perf.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
@@ -1478,7 +1478,7 @@ export class TerrainTiles {
       pixels = read.getImageData(0, 0, P, P).data;
       if (streets) {
         yield 'rues';
-        yield* cleanStreets(ctx, C, geo, t, S, hx, streets, (x, z) => this.field.routeDistance(x, z), (h) => isBuilt(h, this.field));
+        yield* cleanStreets(ctx, C, geo, t, S, hx, streets, (x, z) => this.field.routeDistance(x, z));
       }
       if (t.dRoad < 45 && this.bmats) {
         yield 'jardins';
@@ -1626,9 +1626,8 @@ export class TerrainTiles {
     // (without a photo: not planned yet)
     if (!t.yards && !t.photo && t.dRoad < 45 && this.bmats) t.yards = yield* streetPlan(this.field, t, this.size);
     if (!t.yards) return;
-    const { solid, cut, marks, trees } = yield* streetBuild(t.yards, this.field, t, this.size);
+    const { solid, cut, marks } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
-    t.planted = trees;
     t.street = [];
     for (const s of [solid, cut]) {
       const g = yield* s.geometry();
@@ -1759,13 +1758,6 @@ export class TerrainTiles {
         tint.b *= 0.55 + 0.45 * k2(pb, ref[2]);
       }
       list.push(look(v, tint.r, tint.g, tint.b));
-    }
-    // (and those of the gardens and of the squares, see street.js)
-    for (const [x, z, v, sc, r] of t.planted || []) {
-      const h = f.height(x, z, info), crown = kinds[v] ? kinds[v].width * 0.5 * sc : 0;
-      if (!crown || info.d < ROAD_HALF + 0.6 + crown) continue;
-      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - 0.18, z - cz, r > 0.5 ? -sc : sc, sc * (0.9 + r * 0.25), look(v, 1, 1, 1));
-      marks.push({ x, z, r4: r, bush: false, crown, foot: 0.6, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc, k: 1 });
     }
     yield;
     const trees = packTrees(list, cx, cz, S, this.casts && t.dRoad < 250);
