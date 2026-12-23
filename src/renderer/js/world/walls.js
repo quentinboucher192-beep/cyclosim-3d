@@ -141,7 +141,7 @@ export function rowTex() {
   return t;
 }
 
-const SOFT = { taille: 0.6, moellon: 0.66, pierre: 0.85, calcaire: 0.8 }, RELIEF = { ancien: 0.45, pise: 0.7, beton: 0.7, moellon: 0.85 };
+const SOFT = { taille: 0.6, moellon: 0.66, pierre: 0.85, calcaire: 0.8, beton: 0.55, lisse: 0.75 }, RELIEF = { ancien: 0.45, pise: 0.7, beton: 0.7, moellon: 0.85 };
 // (the stones of the scans were taken in a warm light)
 const COOL = { pierre: 1, moellon: 1, calcaire: 1, taille: 0.6 };
 /** The mean colour of a material (its square root). */
@@ -698,8 +698,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         float a = 0.5 + 0.5 * sin(mu * 2.1 + rnd * 57.0 + 1.9 * sin(mu * 0.73 + wkey * 30.0)), near = 1.0 - smoothstep(0.004, 0.014, fcFW);
         float a1 = 0.5 + 0.5 * sin(mu * 0.47 + rnd * 23.0 + 1.6 * sin(mu * 0.19 + wkey * 40.0));
         // (how high the dirt goes: over some metres, over some tens of
-        // centimetres, in runs; more at the corners and under the sills)
-        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * (wr.z - 0.5) + 0.2 * (wr.w - 0.5) + 0.9 * wr.y + 0.22 * exp(-min(mu, len - mu) / 0.4);
+        // centimetres; more at the corners and under the sills)
+        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * (wr.z - 0.5) + 0.2 * (wr.w - 0.5) + 0.22 * exp(-min(mu, len - mu) / 0.4);
         if (tSill) high += 0.15 * smoothstep(0.12, -0.12, max(tO.x - mu, mu - tO.z));
         high = clamp(high, 0.05, 0.76);
         lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wr.x) + 0.2 * (wr.z - 0.5) * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
@@ -754,12 +754,17 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           col *= mix(vec3(1.0), vec3(0.68, 0.67, 0.64), smoothstep(0.0, 0.8, q) * (0.5 + 0.4 * age));
           float gm = smoothstep(1.0 - 0.42 * age * damp * smoothstep(0.6, 0.0, g), 1.04, wr.w + 0.3 * (0.5 - wlK)) * smoothstep(0.75, 0.4, g);
           col = mix(col, vec3(0.095, 0.1, 0.055), gm * 0.62);
+          // (some runs: two or three together, long or short, thinner and paler
+          // at their top; hardly seen on a pale wall)
+          float hr = fcHash(vec2(floor(mu * 11.0), rnd * 53.0)), rise = g / (0.12 + 0.95 * hr * hr);
+          float run = smoothstep(0.6, 0.97, 0.5 + 0.5 * sin(mu * 2.3 + rnd * 31.0 + 2.4 * sin(mu * 0.91 + wkey * 19.0))) * smoothstep(0.06 + 0.16 * rise, 0.26 + 0.16 * rise, wr.y) * (1.0 - smoothstep(0.1, 1.0, rise));
+          col = mix(col, vec3(0.095, 0.088, 0.074), run * 0.5 * (1.0 - 0.5 * smoothstep(0.54, 0.66, dot(vColor.rgb, vec3(0.3, 0.6, 0.1)))));
           float up = max(g - lift, 0.0), dust = (0.4 + 0.5 * wr.w) * (1.5 - wlK) * exp(-up / (0.04 + 0.3 * high)) + 0.5 * q * q * (0.6 + 0.8 * wr.w);
           col = mix(col, lies == 0 ? uWlF[1] * 0.6 : soil, min(dust, 0.9) * (1.0 - bank));
           col = mix(col, soil, lies > 0 && fcFW < 0.03 && bank > 0.5 ? 0.35 : bank);
           // (it sees half of the sky only, less and less of it down there)
           col *= 1.0 - 0.32 * exp(-max(g, 0.0) / 0.55) - 0.16 * exp(-max(g, 0.0) / 0.09);
-          fcN = mix(fcN, vec3(0.0, 0.55, 0.83), 0.85 * bank);
+          fcN = mix(fcN, vec3(0.0, 0.55, 0.83), 0.85 * smoothstep(0.6, 1.0, bank));
         }
       }
     }

@@ -259,7 +259,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       }
       trade &&= nb >= 1 && bw >= 1.75; // (shops at the foot of this wall)
       const door = front && front.door.k === k ? front.door.c : 31, garage = front && front.garage && front.garage.k === k ? front.garage.c : 31;
-      const w = { look: look.k, key, bNum, door, garage, balc, blank: Math.min(15, look.blank + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: trade ? -50 : ground[k] - foot, g1: trade ? -50 : ground[j] - foot };
+      const w = { look: look.k, key, bNum, door, garage, balc, blank: Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: trade ? -50 : ground[k] - foot, g1: trade ? -50 : ground[j] - foot };
       // (the ground between its corners, higher or lower than from one to the other)
       let sag = 0;
       if (seen > 1 && len > 5) {
@@ -269,7 +269,6 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       const lies0 = ground[k] - foot + sag, lies1 = ground[j] - foot + sag;
       if (!trade) { w.g0 = lies0; w.g1 = lies1; }
       // (what stands before it leaves its doors free, see street.js)
-      if (trade) b.shopSides.push([nrm[0], nrm[2]]);
       for (const c of [door, garage]) if (c < 31) b.gaps.push([ax + ((bx - ax) * (c + 0.5)) / nb + cx, az + ((bz - az) * (c + 0.5)) / nb + cz, c === garage ? 1.6 : 0.9]);
       if (door < 31 && seen > 1) b.door = { x: ax + cx + ((bx - ax) / nb) * (door + 0.5), z: az + cz + ((bz - az) / nb) * (door + 0.5), nx: nrm[0], nz: nrm[2], w: bw, drop: -w.g0 - ((w.g1 - w.g0) * (door + 0.5)) / nb }; // (what stands beside it: street.js)
       const lies = 16 * footAt(b, nrm[0], nrm[2]);
@@ -305,6 +304,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         y0 = gMin + CORNICE;
         if (open) fronts.on(ax, az, bx, bz, nrm);
         const bare = shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, cx, cz, field, seed: (brnd + k * 0.0137) % 1 });
+        if (bare.reduce((s, [a, b]) => s + b - a, 0) < 0.5 * len) b.shopSides.push([nrm[0], nrm[2]]);
         wall.cur[3] = [lies0, lies1, -1, 0];
         for (const [a, b] of bare) wall.quad(at(a / len, base), at(b / len, base), at(b / len, y0), at(a / len, y0), nrm, [a, base - foot], [b, base - foot], [b, y0 - foot], [a, y0 - foot], wallCol);
         wall.cur[3] = [lies0, lies1, peakAt, attic]; // (the same dirt on both: no line between them)
