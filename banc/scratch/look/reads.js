@@ -6,21 +6,23 @@ import * as THREE from 'three';
 const WORDS = ['texture2DGradEXT', 'textureGrad', 'texture2DLodEXT', 'textureLod', 'texture2D', 'textureCube', 'texelFetch', 'texture'];
 const HEAD = `
 float _rd = 0.0;
-vec4 c_t(sampler2D s, vec2 u) { _rd += 1.0; return texture(s, u); }
-vec4 c_t(sampler2D s, vec2 u, float b) { _rd += 1.0; return texture(s, u, b); }
-vec4 c_t(mediump sampler2DArray s, vec3 u) { _rd += 1.0; return texture(s, u); }
-vec4 c_t(mediump sampler2DArray s, vec3 u, float b) { _rd += 1.0; return texture(s, u, b); }
-vec4 c_t(samplerCube s, vec3 u) { _rd += 1.0; return texture(s, u); }
-float c_t(mediump sampler2DShadow s, vec3 u) { _rd += 1.0; return texture(s, u); }
-vec4 c_g(sampler2D s, vec2 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
-vec4 c_g(mediump sampler2DArray s, vec3 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
-vec4 c_l(sampler2D s, vec2 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
-vec4 c_l(mediump sampler2DArray s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
-vec4 c_l(samplerCube s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
-vec4 c_f(highp sampler2D s, ivec2 u, int l) { _rd += 1.0; return texelFetch(s, u, l); }
-vec4 c_f(mediump sampler2DArray s, ivec3 u, int l) { _rd += 1.0; return texelFetch(s, u, l); }
+vec4 rq_t(sampler2D s, vec2 u) { _rd += 1.0; return texture(s, u); }
+vec4 rq_2(sampler2D s, vec2 u) { _rd += 1.0; return texture(s, u); }
+vec4 rq_2(sampler2D s, vec2 u, float b) { _rd += 1.0; return texture(s, u, b); }
+vec4 rq_t(sampler2D s, vec2 u, float b) { _rd += 1.0; return texture(s, u, b); }
+vec4 rq_t(mediump sampler2DArray s, vec3 u) { _rd += 1.0; return texture(s, u); }
+vec4 rq_t(mediump sampler2DArray s, vec3 u, float b) { _rd += 1.0; return texture(s, u, b); }
+vec4 rq_t(samplerCube s, vec3 u) { _rd += 1.0; return texture(s, u); }
+float rq_t(mediump sampler2DShadow s, vec3 u) { _rd += 1.0; return texture(s, u); }
+vec4 rq_g(sampler2D s, vec2 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
+vec4 rq_g(mediump sampler2DArray s, vec3 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
+vec4 rq_l(sampler2D s, vec2 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
+vec4 rq_l(mediump sampler2DArray s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
+vec4 rq_l(samplerCube s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
+vec4 rq_f(highp sampler2D s, ivec2 u, int l) { _rd += 1.0; return texelFetch(s, u, l); }
+vec4 rq_f(mediump sampler2DArray s, ivec3 u, int l) { _rd += 1.0; return texelFetch(s, u, l); }
 `;
-const NAME = { texture2DGradEXT: 'c_g', textureGrad: 'c_g', texture2DLodEXT: 'c_l', textureLod: 'c_l', texture2D: 'c_t', textureCube: 'c_t', texelFetch: 'c_f', texture: 'c_t' };
+const NAME = { texture2DGradEXT: 'rq_g', textureGrad: 'rq_g', texture2DLodEXT: 'rq_l', textureLod: 'rq_l', texture2D: 'rq_2', textureCube: 'rq_t', texelFetch: 'rq_f', texture: 'rq_t' };
 
 // over: every surface drawn counts, those hidden afterwards by a nearer one too
 window.reads = (shotSpec) => {
@@ -46,6 +48,12 @@ window.reads = (shotSpec) => {
     m.alphaToCoverage = false;
     m.needsUpdate = true;
   }
+  let said = window.said || 0;
+  R.debug.onShaderError = (gl, p, vs, fs) => {
+    const why = gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || gl.getProgramInfoLog(p) || '';
+    if (said++ < 2) console.error('BAD ' + why.slice(0, 200) + '\n' + gl.getShaderSource(fs).split('\n').slice(0, 95).map((l, i) => (i + 1) + ' ' + l.slice(0, 110)).join('\n').slice(-3600));
+    window.said = said;
+  };
   const w = W.pipe ? W.pipe.w : W.canvas.width, h = W.pipe ? W.pipe.h : W.canvas.height;
   const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
   const bg = W.scene.background;
@@ -72,5 +80,5 @@ window.reads = (shotSpec) => {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   c.getContext('2d').putImageData(new ImageData(map, w, h), 0, 0);
-  return { mean: +(sum / n).toFixed(2), share: +(n / w / h).toFixed(3), hist: hist.map((x) => +(x / n).toFixed(3)), img: c.toDataURL('image/png') };
+  return { bad: window.said || 0, mean: +(sum / n).toFixed(2), share: +(n / w / h).toFixed(3), hist: hist.map((x) => +(x / n).toFixed(3)), img: c.toDataURL('image/png') };
 };

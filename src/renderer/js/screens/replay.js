@@ -7,7 +7,6 @@ import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { createWorld, goFirst } from './world3d.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
-import { preloadRider } from '../world/rider.js';
 import { forgetPhotos } from '../world/photomats.js';
 import { loadGeoData } from '../world/geodata.js';
 import { drawOverlay } from '../ui/overlay.js';
@@ -190,7 +189,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   await worldsGone();
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
@@ -415,7 +414,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     }
     const st = replay.stateAt(t), still = isStill(now), calmFor = now - calm;
     world.finest = still;
-    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power, st.hr);
+    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power);
     world.update(still ? 0 : dt * Math.min(speed, 3), { ride: still ? 0 : dt * speed });
     // (a still picture gets finer and finer for a while; then what is left to come
     // are the photographs of the ground)
@@ -469,7 +468,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       return false;
     };
     await worldsGone();
-    await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+    await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
     forgetPhotos(); // (those of the film)
     await load.painted();
     if (load.stopped) return away();
@@ -480,7 +479,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     lost = false;
     world = w;
     world.onLost = onLost;
-    world.setState(st.s, st.speed, 0, 0, st.hr);
+    world.setState(st.s, st.speed, 0, 0);
     await world.prepare(load.part(0.05, 1), () => load.stopped);
     if (load.stopped) return away();
     load.close();

@@ -9,7 +9,6 @@ import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { createWorld, goFirst } from './world3d.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
-import { preloadRider } from '../world/rider.js';
 import { zoneColor } from '../workout/workout.js';
 import { esc, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -122,7 +121,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // real relief / satellite imagery, when downloaded for this route
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
@@ -340,7 +339,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     lastFrame = t;
     const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
     if (!ready) return;
-    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
+    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power);
     world.update(dt);
     perf.draw();
     world.render();
@@ -364,7 +363,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     say(0);
     world.release();
     await worldsGone();
-    await Promise.all([preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+    await preloadGround(S.graphics.quality, route);
     if (ended) return;
     await make(camera, (k) => say(0.05 * k), (k) => say(0.05 + 0.95 * k), () => ended);
     if (world && ended) world.release(); // (it comes too late)

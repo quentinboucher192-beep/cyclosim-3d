@@ -58,17 +58,17 @@ export async function makeFilm({ name, size: [w, h], video, from, to, stateAt, w
   $('#eCancel').onclick = stop;
   onStop(stop);
 
-  const { fps, speed } = video, dt = Math.min(speed, 3) / fps, ride = speed / fps, at = (i) => stateAt(from + (i / fps) * speed);
+  const { fps, speed } = video, dt = Math.min(speed, 3) / fps, ride = speed / fps, at = (i) => stateAt(Math.max(0, from + (i / fps) * speed));
   const lands = Object.keys(LANDS);
   let film = null, land = 0, fresh = true, shownAt = 0, left = false, next = 0, lostAt = -1e9;
   // The rider and the eye at picture i (the wind and the clouds too: the same
   // ones however often a picture is made).
   const go = (i, jump) => film.go(at(i), { dt, ride, jump, time: 20 + i * dt });
   const cranks = []; // (where the pedals were in each picture)
-  // (not the one after the last: the camera comes from where it was)
+  // (not the one after the last, or the first of all: the two seconds before it
+  // go by, not drawn, so that the camera is where a longer film would have it)
   const roll = async (i) => {
-    const from = Math.max(0, i - 2 * fps);
-    for (let j = from; j < i && !stopped(); j++) await go(j, j === from);
+    for (let j = i - 2 * fps; j < i && !stopped(); j++) await go(j, j === i - 2 * fps);
     if (i in cranks) film.world.rider.crankAngle = cranks[i];
     fresh = true;
     next = i;

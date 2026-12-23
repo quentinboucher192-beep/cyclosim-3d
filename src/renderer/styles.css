@@ -373,6 +373,13 @@ button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
 .perf-screens .perf-has > * { border-bottom: 0; padding-bottom: 3px; }
 .perf-screens .perf-why td { padding: 0 10px 9px; color: var(--muted); }
 .perf-screens .perf-why:hover td { background: none; }
+.perf-screens .perf-can { cursor: pointer; }
+.perf-fold { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted #ffffff55; text-underline-offset: 4px; }
+.perf-fold:hover, .perf-fold[aria-expanded=true] { text-decoration-color: var(--accent); }
+.perf-blocks p { margin: 0 0 6px; }
+.perf-block { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 5px 0; color: var(--text); }
+.perf-block b { white-space: nowrap; text-align: right; }
+.perf-block .small { display: inline; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
 
 /* --------------------------------------------------- views from above --- */
@@ -749,6 +756,8 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .perf-grid > .spinner { grid-column: 1 / -1; justify-self: center; }
 .perf-report { grid-area: report; gap: 11px; }
 .perf-report h3, .perf-report p { margin: 0; line-height: 1.5; }
+.perf-report .big { padding: 12px 10px; }
+.perf-inside { font-size: 12.5px; color: var(--muted); }
 .perf-report .seg button { padding: 6px 12px; flex: auto; }
 .perf-report .btn { flex: 1 1 auto; padding: 9px 10px; }
 .perf-more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
