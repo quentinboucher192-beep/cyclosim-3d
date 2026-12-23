@@ -8,6 +8,7 @@
 // itself put back on the ring (a GPS track cuts across the island).
 import * as THREE from 'three';
 import { onceSent } from './sent.js';
+import { lent, given } from './lent.js';
 import { atOnce } from './slices.js';
 import { wayMaterial, WEAR_LEN, ASPHALT as TONE } from './roadsurface.js';
 import { LAYER_GROUND } from './blades.js';
@@ -436,6 +437,7 @@ export class SideRoads {
   }
 
   _add(g) {
+    this._fine = null;
     const C = this.cell, m = Math.max(g.ha, g.hb) + REACH;
     const i0 = Math.floor((Math.min(g.ax, g.bx) - m) / C), i1 = Math.floor((Math.max(g.ax, g.bx) + m) / C);
     const j0 = Math.floor((Math.min(g.az, g.bz) - m) / C), j1 = Math.floor((Math.max(g.az, g.bz) + m) / C);
@@ -456,10 +458,9 @@ export class SideRoads {
   _two(x, z) {
     const O = this._o || (this._o = { d1: 0, d2: 0, g1: 0, inside: false });
     let d1 = 99, d2 = 99, g1 = NONE;
-    const list = this.grid.get(Math.floor(x / this.cell) + ',' + Math.floor(z / this.cell)), n = list ? list.length : 0;
+    const list = this._few(x, z), n = list.length;
     for (let k = 0; k < n; k++) {
       const g = list[k];
-      if (!g.asphalt || g.group === ROUTE) continue;
       const vx = g.bx - g.ax, vz = g.bz - g.az, wx = x - g.ax, wz = z - g.az, u = (wx * vx + wz * vz) / (vx * vx + vz * vz), t = u > 0 ? (u < 1 ? u : 1) : 0;
       const dx = wx - vx * t, dz = wz - vz * t, half = g.ha + (g.hb - g.ha) * t, q = dx * dx + dz * dz, far = d2 + half;
       if (far <= 0 || q >= far * far) continue;
@@ -587,6 +588,41 @@ export class SideRoads {
     return out;
   }
 
+  // The pieces of road (not the route's) that can be the nearest one to a point of
+  // a small square, or the nearest of the other roads: a few, out of hundreds in
+  // a town. In the same order.
+  _few(x, z) {
+    const c = this.cell / 8, i = Math.floor(x / c), j = Math.floor(z / c), F = this._fine || (this._fine = { i: NaN, j: NaN, list: null, all: new Map() });
+    if (i === F.i && j === F.j) return F.list;
+    const key = (i + 2e6) * 4e6 + j + 2e6;
+    let l = F.all.get(key);
+    if (!l) {
+      // (from the middle of the square; h: no point of it is further)
+      const X = (i + 0.5) * c, Z = (j + 0.5) * c, h = c * 0.7072, some = [], most = new Map();
+      for (const g of this.grid.get(Math.floor(i / 8) + ',' + Math.floor(j / 8)) || []) {
+        if (!g.asphalt || g.group === ROUTE) continue;
+        const vx = g.bx - g.ax, vz = g.bz - g.az, wx = X - g.ax, wz = Z - g.az, t = Math.max(0, Math.min(1, (wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9))), d = Math.hypot(wx - vx * t, wz - vz * t), far = d + h - Math.min(g.ha, g.hb);
+        some.push([g, d - h - Math.max(g.ha, g.hb)]);
+        if (!(most.get(g.group) <= far)) most.set(g.group, far);
+      }
+      // (the second of the roads is nowhere further than this)
+      let a = Infinity, b = Infinity;
+      for (const m of most.values()) {
+        if (m < a) {
+          b = a;
+          a = m;
+        } else if (m < b) b = m;
+      }
+      const end = b < Infinity ? b : a;
+      l = some.filter((s) => s[1] <= end).map((s) => s[0]);
+      if (F.all.size > 6000) F.all.clear();
+      F.all.set(key, l);
+    }
+    F.i = i;
+    F.j = j;
+    return (F.list = l);
+  }
+
   // How much of a town it is at a point, 0..1: the houses within 50 m.
   townAt(x, z) {
     const geo = this.field.geo;
@@ -598,6 +634,28 @@ export class SideRoads {
       if (d < 70) n += d < 45 ? 1 : (70 - d) / 25;
     }
     return smooth(9, 19, n);
+  }
+
+  // The same on a grid over a tile, K squares a side: house by house, each to the
+  // few nodes near it. (a job)
+  *_towns(x0, z0, S, K) {
+    const W = K + 1, tw = new Float32Array(W * W), n = new Float64Array(W * W), geo = this.field.geo, q = S / K;
+    if (!geo || !geo.nBuildings) return tw;
+    let done = 0;
+    for (let i = Math.floor(x0 / 250) - 1; i <= Math.floor((x0 + S) / 250) + 1; i++) for (let j = Math.floor(z0 / 250) - 1; j <= Math.floor((z0 + S) / 250) + 1; j++) {
+      yield;
+      for (const h of geo.buildingsIn(i, j) || []) {
+        const a0 = Math.max(0, Math.ceil((h.cx - 70 - x0) / q)), a1 = Math.min(K, Math.floor((h.cx + 70 - x0) / q)), b0 = Math.max(0, Math.ceil((h.cz - 70 - z0) / q)), b1 = Math.min(K, Math.floor((h.cz + 70 - z0) / q));
+        if (a0 > a1 || b0 > b1) continue;
+        if (++done % 40 === 0) yield;
+        for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+          const d = Math.abs(h.cx - (x0 + (a * S) / K)) + Math.abs(h.cz - (z0 + (b * S) / K));
+          if (d < 70) n[b * W + a] += d < 45 ? 1 : (70 - d) / 25;
+        }
+      }
+    }
+    for (let o = 0; o < W * W; o++) tw[o] = smooth(9, 19, n[o]);
+    return tw;
   }
 
   // Metres to the nearest asphalt that is not the route's.
@@ -719,7 +777,7 @@ export class SideRoads {
     route.fill(REACH);
     track.fill(MARGIN);
     grav.fill(0);
-    const uv = new Uint8Array(n * 4);
+    const uv = lent(n * 4);
     new Uint32Array(uv.buffer).fill(0x80000000); // (0, 0, 0, 128: far from all roads)
     yield;
     let work = 0;
@@ -756,7 +814,7 @@ export class SideRoads {
         const z = z0 + v * px - g.az, mid = g.ax + z * slope - x0;
         // (on this row, only what is near the line)
         const ua = Math.max(u0, Math.floor((mid - w) / px)), ub = Math.min(u1, Math.ceil((mid + w) / px));
-        if ((work += Math.max(0, ub - ua) + 8) > 12000) {
+        if ((work += Math.max(0, ub - ua) + 8) > 6000) {
           work = 0;
           yield;
         }
@@ -796,11 +854,7 @@ export class SideRoads {
     }
     yield;
     // (the towns, every 12.5 m, the same nodes for two tiles that meet)
-    const K = 20, tw = new Float32Array((K + 1) * (K + 1));
-    for (let b = 0; b <= K; b++) {
-      yield;
-      for (let a = 0; a <= K; a++) tw[b * (K + 1) + a] = this.townAt(x0 + (a * S) / K, z0 + (b * S) / K);
-    }
+    const K = 20, tw = yield* this._towns(x0, z0, S, K);
     // (the same in all of a square, most often: 0 or 255; -1: it changes)
     const flat = new Int16Array(K * K), col = new Uint8Array(C), part = new Float64Array(C), towns = tw.some((k) => k !== 0);
     for (let b = 0; b < K; b++) for (let a = 0; a < K; a++) {
@@ -812,12 +866,12 @@ export class SideRoads {
       col[u] = Math.min(K - 1, fx | 0);
       part[u] = fx - col[u];
     }
-    const data = new Uint8Array(n * 4);
+    const data = lent(n * 4);
     new Uint32Array(data.buffer).fill(0xff00ffff); // (255, 255, 0, 255: no road, no town)
     const M = Math.ceil(S / 2), on = new Uint8Array(M * M), byte = (d) => Math.round(((Math.max(-MARGIN, Math.min(MARGIN, d)) + MARGIN) / (2 * MARGIN)) * 255);
     let any = false;
     for (let v = 0; v < C; v++) {
-      if (v % 16 === 0) yield;
+      if (v % 8 === 0) yield;
       const fz = (v * K) / (C - 1), b = Math.min(K - 1, fz | 0), z = fz - b;
       const town = (u) => {
         const a = col[u], f = flat[b * K + a], t = b * (K + 1) + a, x = part[u];
@@ -865,7 +919,7 @@ export class SideRoads {
       tex.generateMipmaps = true;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.needsUpdate = true;
-      return onceSent(tex);
+      return onceSent(tex, () => given(d));
     };
     return { tex: mk(data), uv: mk(uv), C, on: any ? on : null, M, x0, z0 };
   }
