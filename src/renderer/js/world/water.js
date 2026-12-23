@@ -723,7 +723,7 @@ void main() {
   // (the wet ground under it is darkest at the very edge: a thin line there, and
   // it dries on both sides)
   float line = smoothstep(-0.05 * low - 0.002, 0.004 - 0.03 * low, hs), body = mix(1.0 - (1.0 - F) * see, 1.0, foam) * line;
-  float wetK = (0.42 * (hs < 0.0 ? smoothstep(-0.034, 0.0, hs) : 1.0 - smoothstep(0.0, 0.16, hs)) + 0.14 * (1.0 - smoothstep(0.0015, 0.005, abs(hs + 0.001))) * (1.0 - smoothstep(0.02, 0.1, px))) * (1.0 - low);
+  float wetK = (0.5 * (hs < 0.0 ? smoothstep(-0.045, 0.0, hs) : 1.0 - smoothstep(0.0, 0.16, hs)) + 0.14 * (1.0 - smoothstep(0.0015, 0.005, abs(hs + 0.001))) * (1.0 - smoothstep(0.02, 0.1, px))) * (1.0 - low);
   // (and the sun plays on the sand, through the ripples)
   float play = 0.4 * smoothstep(0.35, 1.9, ripple) * smoothstep(0.008, 0.08, hs) * see * uSunK * (1.0 - smoothstep(0.012, 0.05, px));
   col = mix(col, bed.rgb * lit, play);
@@ -732,7 +732,6 @@ void main() {
   col *= line / max(a, 1e-3);
   // (its picture ends where the ground comes out of it, and so must its depth:
   // a step there would be shaded as a hollow)
-  if (hs < -0.09) discard;
   a = max(a, 0.004);
   #else
   float low = 1.0 - smoothstep(0.07, 0.2, V.y);
