@@ -51,7 +51,11 @@ export function square() {
   set('uv1', 2, [0, 0, 1, 0, 1, 1, 0, 1]);
   set('color', 3, each([0.4, 0.4, 0.4]));
   set('aBed', 2, each([0, 0])); // ground
-  set('aBld', 4, each([0, 0, 9, 0])); // walls
+  set('aBld', 4, each([3, 0, 9, 0])); // walls
+  set('aWal', 4, each([0, 0, 1048575, 0]));
+  set('aWaB', 4, each([0, 3, 3, 0]));
+  set('aGnd', 4, each([0, 0, 0, 0]));
+  set('aRoof', 4, each([0, 0, 0, 0])); // roofs
   set('aKind', 1, each([2])); // fronts
   set('aBank', 2, each([0.2, 0])); // rivers
   set('aFlow', 2, each([1, 0]));

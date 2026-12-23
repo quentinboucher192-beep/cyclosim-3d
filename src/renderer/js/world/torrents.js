@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { mulberry32, Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { waterBox, crossings, riverWidth, NARROW } from './waterways.js';
-import { fineBanks } from './shores.js';
 
 const GRID = 5; // squares of the ground (m)
 const FINE = 8; // those crossed by a bed are cut 8 x 8 (4 x 4 away from the route)
@@ -641,8 +640,7 @@ export class Torrents {
         yield* this.add(w);
       }
     }
-    // (and the banks of the lakes and of the wide rivers)
-    return yield* fineBanks(this.field, x0, z0, N, sp, hs, W, yield* this.refine(x0, z0, N, sp, hs, W));
+    return yield* this.refine(x0, z0, N, sp, hs, W);
   }
 
   // How finely a square is cut: the same answer from both of its sides.
