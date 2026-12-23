@@ -9,7 +9,7 @@
 //   yield* cuts.faces(tile, opts)         the rock itself: a mesh, or null
 import * as THREE from 'three';
 import { Noise2D, mulberry32, smoothstep } from './noise.js';
-import { groundUniforms, groundLite, layerOf, layerLight, ROCK_TONE } from './ground.js';
+import { groundUniforms, groundLite, layerOf, layerLight, ROCK_TONE, FALLEN } from './ground.js';
 import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
@@ -434,8 +434,7 @@ export class RockCuts {
 
   // The ground at the foot of the rock: earth, stones that have rolled into the
   // grass, and its shade (all of it when nothing else draws the shadows).
-  // cover: see ground.js (more than 0.6 of bare soil under full litter: stones.
-  // The litter stops a little before the soil: no dead leaves around them).
+  // cover: see ground.js (more than 0.6 of bare soil where the litter says FALLEN)
   *foots(t, size, shadows) {
     const r = this.route, { d, C } = t.cover, k = C / t.cover.S, fell = new Set();
     let work = 0;
@@ -463,12 +462,8 @@ export class RockCuts {
         }
       }
     }
-    for (const o of fell) {
-      const u = o % C;
-      let all = true;
-      for (let v = -C; v <= C && all; v += C) for (let h = -1; h < 2 && all; h++) all = u + h < 0 || u + h >= C || o + v < 0 || o + v >= C * C || fell.has(o + v + h);
-      if (all) d[o * 4] = 255;
-    }
+    // (one texel further too, so that the mark is whole where the soil thins out)
+    for (const o of fell) for (let v = -C; v <= C; v += C) for (let h = -1; h < 2; h++) if ((o % C) + h >= 0 && (o % C) + h < C && o + v >= 0 && o + v < C * C) d[(o + v + h) * 4] = FALLEN;
   }
 
   // The stones that have come down on a tile: [{ x, z, y, s, seed }], the
@@ -1202,7 +1197,8 @@ function* border(R, U0, U1, out, opts, marks) {
       yield;
     }
     const p = along(R, U);
-    if (p.h > 0.9) hang(R, U, p, out, opts, a, b, c, g, k % 4 === 0);
+    // (not from a wall of stones: too neat an edge, the tufts look cut out of paper)
+    if (p.h > 0.9 && !R.wall) hang(R, U, p, out, opts, a, b, c, g, k % 4 === 0);
     if (!R.wall && !R.free && g < 0.3 + 0.4 * Math.min(1, 1.5 * p.p)) pebble(R, p, out, opts, a, b, c, g);
   }
 }
@@ -1220,6 +1216,9 @@ function hang(R, U, p, out, { shadows, tone, noise }, a, b, c, g, far) {
   const s = dir > 0 ? U + off : off - U, long = 0.07 + 0.17 * a * a + 0.3 * Math.max(0, -t) * b, face = (v) => outAt(R, U, s, v, h, relief(S, s / size, (v - v0) / size) * size * (wall ? 1 : 0.85), p.f, noise) - lean * v;
   // (how far out from the foot of the rock: at the edge, half way down, at the tip)
   const x0 = face(h), x2 = Math.max(x0 - 0.02, face(h - long) + 0.03, 2 * face(h - 0.5 * long) - x0);
+  // (none out of the snow, nor from bare ground high up)
+  const under = tone ? tone(p.x + p.ox * x0, p.z + p.oz * x0, p.y + h) : GROUND;
+  if (under[3] > 0.1 || (under[1] < under[0] && p.y + h > 1900)) return;
   const so = SUN[0] * p.ox + SUN[2] * p.oz, sun = (shadows || so > 0 ? 1 : 0.45) * (0.7 + 0.3 * c), side = (c - 0.5) * 0.9;
   // (three tips, from one tuft)
   const tuft = (l, w) => {
