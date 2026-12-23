@@ -19,14 +19,16 @@ import { shadeMap } from './landshade.js';
 import { GLSL } from './pipeline.js';
 import { spread, turn } from './slices.js';
 
-const BOX = [new THREE.Vector3(-0.62, 0, -1.1), new THREE.Vector3(0.62, 1.98, 1.3)]; // around a rider and the shade under the wheels
 const FOOT = [-0.408, 0.588]; // where the wheels touch the ground
+const BODY = new THREE.Box3(new THREE.Vector3(-0.46, -0.02, -0.84), new THREE.Vector3(0.46, 2, 1.04)); // around one of them
+const SHADE = new THREE.Box3(new THREE.Vector3(-0.62, 0, FOOT[0] - 0.62), new THREE.Vector3(0.62, 0, FOOT[1] + 0.62)); // and its shade on the road
 const LOW = new THREE.Vector3(0, 0.45, 0), HIGH = new THREE.Vector3(0, 1.6, 0.15); // from the hub to the head
 const LABEL = new THREE.Vector3(0, 1.95, 0.2); // over the helmet
 const NEAR = 0.3; // (m from the eye)
 // closer than the first of these (m from the eye) one fades, at the second it is
 // gone: behind the rider; from his own eyes (they ride beside him)
 const FADES = [2.7, 1.15], BESIDE = [0.95, 0.45];
+const MOST = 0.2; // (of the screen: the picture of one. Closer to the eye it has fewer points than the screen has there)
 const LIGHTER = 0.4; // the shapes of a ghost: those of a rider so many times as large on the screen
 const SMALL = 70, TINY = 32; // (pixels for a metre) from there on without the chain; without the pedals either
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
@@ -45,8 +47,8 @@ void main() { vUv = (uPlace.xy + position.xy * uPlace.zw) / uWhole; gl_Position 
 // rider in it, each point has its depth; else see VIEW in pipeline.js.
 const FRAG = `varying vec2 vUv;
 uniform sampler2D tGhost;       // all of them, each in its own corner
-uniform vec4 uPlace;            // of this one, on the screen: corner, size (pixels)
-uniform vec2 uCorner;           // its own one
+uniform vec4 uBody;             // the place of this one on the screen: corner, size (pixels)
+uniform vec4 uCorner;           // its own one, in tGhost
 uniform float uOpacity;
 uniform highp sampler2D tDepth; // how far the landscape is (1: close, 0: far away)
 uniform vec2 uCam;              // (projection: 10, 14)
@@ -78,14 +80,17 @@ uniform float uBehind;          // 1: that one is in front
 ${GLSL.DEEP}
 #endif
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy), at = p - ivec2(uPlace.xy) + ivec2(uCorner);
-  vec4 t = texelFetch(tGhost, at, 0);
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec2 at = (gl_FragCoord.xy - uBody.xy) / uBody.zw;
+  bool inside = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))); // (else only its shade)
+  at = uCorner.xy + clamp(at * uCorner.zw, vec2(0.5), uCorner.zw - 0.5);
+  vec4 t = inside ? textureLod(tGhost, at / vec2(textureSize(tGhost, 0)), 0.0) : vec4(0.0);
   float free = 1.0; // (of the rider)
   #ifdef WHOLE
   vec2 s = vUv;
   float land = texelFetch(tDepth, p, 0).r, own = 0.0;
   // (at its edges: as far as what is beside)
-  if (t.a > 0.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) own = max(own, texelFetch(tOwn, clamp(at + ivec2(i, j), ivec2(uCorner), ivec2(uCorner + uPlace.zw) - 1), 0).r);
+  if (t.a > 0.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) own = max(own, texelFetch(tOwn, ivec2(clamp(at + vec2(i, j), uCorner.xy, uCorner.xy + uCorner.zw - 0.5)), 0).r);
   float k = own * uSlack >= land ? 1.0 : 0.0;
   #else
 ${GLSL.SEARCH}
@@ -105,7 +110,7 @@ ${GLSL.SEARCH}
     g.y -= clamp(g.y, ${FOOT[0].toFixed(3)}, ${FOOT[1].toFixed(3)});
     float r2 = dot(g, g);
     // (the road there, and nothing that stands on it)
-    dark = (0.4 * exp(-r2 * 90.0) + 0.45 * exp(-r2 * 8.0)) * smoothstep(0.62, 0.3, sqrt(r2)) * smoothstep(1.0, 0.5, abs(z - far) / (0.25 + 0.06 * far));
+    dark = (0.3 * exp(-r2 * 90.0) + 0.36 * exp(-r2 * 8.0)) * smoothstep(0.62, 0.3, sqrt(r2)) * smoothstep(1.0, 0.5, abs(z - far) / (0.25 + 0.06 * far));
     dark = (1.0 - pow(1.0 - dark, 0.4545)) * free * uOpacity;
   }
   float a = k + dark * (1.0 - k);
@@ -170,9 +175,9 @@ export class Ghosts {
     const { pipe } = this.world, old = this.picture;
     if (old && old.width === w && old.height === h) return;
     if (old) return old.setSize(w, h);
-    const N = THREE.NearestFilter, depth = this.whole && new THREE.DepthTexture(w, h, THREE.FloatType);
-    if (depth) depth.minFilter = depth.magFilter = N;
-    this.picture = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.whole ? pipe.scene.samples : 4, generateMipmaps: false, minFilter: N, magFilter: N, ...(depth ? { depthTexture: depth } : {}) });
+    const depth = this.whole && new THREE.DepthTexture(w, h, THREE.FloatType);
+    if (depth) depth.minFilter = depth.magFilter = THREE.NearestFilter;
+    this.picture = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.whole ? pipe.scene.samples : 4, generateMipmaps: false, ...(depth ? { depthTexture: depth } : {}) });
     this.picture.scissorTest = true;
   }
 
@@ -185,7 +190,7 @@ export class Ghosts {
       fragmentShader: FRAG,
       defines: this.whole ? { WHOLE: '' } : {},
       uniforms: {
-        tGhost: v(this.picture.texture), uPlace: v(new THREE.Vector4()), uWhole: v(new THREE.Vector2()), uCorner: v(new THREE.Vector2()), uOpacity: v(1), uCam: v(new THREE.Vector2()), uRay: v(new THREE.Matrix3()), uEye: v(new THREE.Vector3()),
+        tGhost: v(this.picture.texture), uPlace: v(new THREE.Vector4()), uWhole: v(new THREE.Vector2()), uBody: v(new THREE.Vector4()), uCorner: v(new THREE.Vector4()), uOpacity: v(1), uCam: v(new THREE.Vector2()), uRay: v(new THREE.Matrix3()), uEye: v(new THREE.Vector3()),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
         ...(V
           ? { tDepth: V.tDepth, uSize: V.uSize, uLow: V.uLow, uJit: V.uJit, uFit: V.uFit, uTo: V.uTo, uMoves: V.uMoves, uAhead: v(0), tRider: v(null), uRider: v(new THREE.Vector4()), uBehind: v(0) }
@@ -341,12 +346,12 @@ export class Ghosts {
     return (g.fade = g.shown * smooth(none, all, v.distanceTo(e)));
   }
 
-  // The place of one on the screen: corner, size, how close it comes; or null.
-  _place(g, camera, w, h) {
-    const P = camera.projectionMatrix.elements, m = this._m.multiplyMatrices(camera.matrixWorldInverse, g.road), c = this._corners || (this._corners = Array.from({ length: 8 }, () => new THREE.Vector3()));
+  // Where a box is on the screen: [corner, size, how close it comes], or null.
+  _place(box, at, camera, w, h) {
+    const P = camera.projectionMatrix.elements, m = this._m.multiplyMatrices(camera.matrixWorldInverse, at), c = this._corners || (this._corners = Array.from({ length: 8 }, () => new THREE.Vector3()));
     let x0 = 9, y0 = 9, x1 = -9, y1 = -9, near = 1e9;
     c.forEach((v, i) => {
-      v.set(BOX[i & 1].x, BOX[(i >> 1) & 1].y, BOX[i >> 2].z).applyMatrix4(m);
+      v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(m);
       near = Math.min(near, -v.z);
     });
     const see = (x, y, z) => {
@@ -356,7 +361,7 @@ export class Ghosts {
       y0 = Math.min(y0, t);
       y1 = Math.max(y1, t);
     };
-    // (the twelve edges of the box, as far as they are before the eye)
+    // (its twelve edges, as far as they are before the eye)
     for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) {
       if (i & b) continue;
       const a = c[i], e = c[i | b], za = -a.z, ze = -e.z;
@@ -368,7 +373,7 @@ export class Ghosts {
     }
     if (x1 < x0) return null;
     const px = (k, n) => Math.max(0, Math.min(n, k)), X = px(Math.floor((x0 * 0.5 + 0.5) * w) - 1, w), Y = px(Math.floor((y0 * 0.5 + 0.5) * h) - 1, h), DX = px(Math.ceil((x1 * 0.5 + 0.5) * w) + 1, w) - X, DY = px(Math.ceil((y1 * 0.5 + 0.5) * h) + 1, h) - Y;
-    return DX > 2 && DY > 2 ? { X, Y, DX, DY, near: Math.max(near, camera.near) } : null;
+    return DX > 2 && DY > 2 ? [X, Y, DX, DY, Math.max(near, camera.near)] : null;
   }
 
   // Each of them solid, in its own corner of the picture. w, h: of the screen.
@@ -377,17 +382,19 @@ export class Ghosts {
     if (!(this.opacity > 0)) return;
     for (const g of this.list) {
       g.rider.visible = false;
-      if (!g.set || !(this._near(g, camera) > 0.01) || !(g.at = this._place(g, camera, w, h))) continue;
+      if (!g.set || !(this._near(g, camera) > 0.01) || !(g.at = this._place(BODY, g.rider.matrixWorld, camera, w, h))) continue;
+      const [, , DX, DY] = g.at, k = Math.min(1, Math.sqrt((MOST * w * h) / (DX * DY)));
+      g.size = [Math.ceil(DX * k), Math.ceil(DY * k)];
       g.order = this._v.set(0, 0.9, 0.1).distanceTo(g.eye);
       seen.push(g);
     }
     if (!seen.length) return;
     seen.sort((a, b) => b.order - a.order);
     // ---- their corners: in rows, the highest ones first
-    const rows = [...seen].sort((a, b) => b.at.DY - a.at.DY), area = seen.reduce((n, g) => n + g.at.DX * g.at.DY, 0), wide = Math.max(rows.reduce((n, g) => Math.max(n, g.at.DX), 0), Math.min(w, Math.ceil(Math.sqrt(area * 1.5))));
+    const rows = [...seen].sort((a, b) => b.size[1] - a.size[1]), area = seen.reduce((n, g) => n + g.size[0] * g.size[1], 0), wide = Math.max(...seen.map((g) => g.size[0]), Math.min(w, Math.ceil(Math.sqrt(area * 1.5))));
     let x = 0, y = 0, high = 0, W1 = 0;
     for (const g of rows) {
-      const { DX, DY } = g.at;
+      const [DX, DY] = g.size;
       if (x + DX > wide) {
         x = 0;
         y += high;
@@ -401,7 +408,7 @@ export class Ghosts {
     y += high;
     // ---- their eyes: each looks at its part of the screen
     for (const g of seen) {
-      const { X, Y, DX, DY, near } = g.at, c = g.cam, E = c.projectionMatrix.copy(camera.projectionMatrix).elements, px = (h * P[5]) / 2 / near;
+      const [X, Y, DX, DY, near] = g.at, c = g.cam, E = c.projectionMatrix.copy(camera.projectionMatrix).elements, px = ((h * P[5]) / 2 / near) * (g.size[1] / DY);
       E[0] *= w / DX;
       E[5] *= h / DY;
       E[8] = (w / DX) * (E[8] + (2 * X + DX) / w - 1);
@@ -471,9 +478,10 @@ export class Ghosts {
     renderer.autoClear = false;
     renderer.setRenderTarget(target);
     for (const g of this.seen) {
-      const { X, Y, DX, DY, near } = g.at;
-      u.uPlace.value.set(X, Y, DX, DY);
-      u.uCorner.value.set(g.cam.viewport.x, g.cam.viewport.y);
+      const [X, Y, DX, DY, near] = g.at, s = this._place(SHADE, g.road, camera, w, h) || [X, Y, 0, 0], x = Math.min(X, s[0]), y = Math.min(Y, s[1]);
+      u.uBody.value.set(X, Y, DX, DY);
+      u.uCorner.value.copy(g.cam.viewport);
+      u.uPlace.value.set(x, y, Math.max(X + DX, s[0] + s[2]) - x, Math.max(Y + DY, s[1] + s[3]) - y);
       u.uOpacity.value = Math.min(1, this.opacity * g.fade);
       // (from the screen to the road under it)
       const l = L.copy(g.road).invert().multiply(camera.matrixWorld).elements;

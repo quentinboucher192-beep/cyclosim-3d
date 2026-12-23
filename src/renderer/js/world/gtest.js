@@ -45,6 +45,61 @@ const movie = async (v) => {
   box.remove();
   return { img: c.toDataURL('image/png'), ms: log.ms, err, stats: log };
 };
+// Is anything of a ghost cut off by its box? Points at the border of its picture, where the screen does not end.
+const cut = () => {
+  const { renderer, ghosts, canvas } = window.W, half = window.THREE.DataUtils.fromHalfFloat, out = [];
+  for (const g of ghosts.seen) {
+    const { x, y, z: w, w: h } = g.cam.viewport, px = new Uint16Array(w * h * 4), [X, Y, DX, DY] = g.at;
+    renderer.readRenderTargetPixels(ghosts.picture, x, y, w, h, px);
+    let n = 0, all = 0;
+    const a = (i, j) => (half(px[(j * w + i) * 4 + 3]) > 0.02 ? 1 : 0);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) all += a(i, j);
+    for (let i = 0; i < w; i++) n += (Y > 0 ? a(i, 0) : 0) + (Y + DY < canvas.height ? a(i, h - 1) : 0);
+    for (let j = 0; j < h; j++) n += (X > 0 ? a(0, j) : 0) + (X + DX < canvas.width ? a(w - 1, j) : 0);
+    out.push([n, Math.round((100 * all) / (w * h))]);
+  }
+  return out;
+};
+// all the postures: leaning, standing, in the drops, seen by each camera
+const poses = async (v) => {
+  const W = window.W, G = v.poses, c = document.createElement('canvas'), x = c.getContext('2d'), log = { bad: [], fill: [], seen: 0 }, cams = ['chase', 'close', 'side', 'front', 'drone', 'fpv'];
+  await W.setGhosts(G.looks);
+  looks = JSON.stringify(G.looks);
+  W.ghosts.opacity = 1;
+  W.time = 2000;
+  c.width = 640 * 3;
+  c.height = 336 * cams.length;
+  for (const [ci, cam] of cams.entries()) {
+    W.setCameraMode(cam);
+    for (let i = 0; i < 6; i++) W.update(0.02, { sync: true });
+    let col = 0;
+    for (const lean of [-0.5, 0, 0.5]) for (const [k, st] of [{ speed: 14, power: 200, grade: 0 }, { speed: 4, power: 380, grade: 9 }].entries()) {
+      const states = () => G.at.map((a, j) => ({ cadence: 70 + 9 * j, shown: 1, ...st, ...a, s: W.s + (a.ds || 0) }));
+      for (const g of W.ghosts.list) g.set = false;
+      W.ghosts.move(states(), 0);
+      for (const g of W.ghosts.list) { g.rider._standTimer = 0; g.rider.standing = !!k; }
+      for (let i = 0; i < 40; i++) {
+        for (const g of W.ghosts.list) g.rider._standTimer = 9;
+        W.ghosts.move(states(), 0.05);
+      }
+      for (let p = 0; p < 8; p++) {
+        for (const g of W.ghosts.list) g.lean = lean;
+        for (const [j, g] of W.ghosts.list.entries()) g.rider.crankAngle = (p * Math.PI) / 4 + j;
+        W.ghosts.move(states(), 0);
+        W.ghosts.draw(W.camera, W.canvas.width, W.canvas.height);
+        for (const [n, all] of cut()) { log.seen++; log.fill.push(all); if (n) log.bad.push([cam, lean, k, p, n]); }
+      }
+      if (!k) continue;
+      W.render();
+      x.drawImage(W.canvas, 0, 0, W.canvas.width, W.canvas.height, 640 * col++, 336 * ci, 640, 336);
+    }
+  }
+  log.fill = Math.round(log.fill.reduce((a, b) => a + b, 0) / log.fill.length);
+  log.nbad = log.bad.length;
+  log.bad = log.bad.slice(0, 20);
+  log.size = [W.ghosts.picture.width, W.ghosts.picture.height];
+  return { img: c.toDataURL('image/png'), ms: 0, err: W.renderer.getContext().getError(), stats: log };
+};
 // what the making costs: bytes sent, longest stop of the page; then a ride without and with them, page time
 const cost = async (v) => {
   const W = window.W, G = v.cost, gl = W.renderer.getContext(), P = Object.getPrototypeOf(gl), log = {}, n = { buffers: 0, bufferCalls: 0, texUploads: 0, texBytes: 0, targets: 0 }, size = (a) => (a && a.byteLength) || 0;
@@ -189,6 +244,7 @@ wrap('shot', (old) => async (v) => {
   if (v.movie) return movie(v);
   if (v.trip) return trip(v);
   if (v.cost) return cost(v);
+  if (v.poses) return poses(v);
   if (!G) {
     if (W.ghosts) await W.setGhosts(null);
     looks = '';
@@ -237,6 +293,7 @@ wrap('shot', (old) => async (v) => {
   }
   log.move = +(moved / n / (G.moves ?? 24)).toFixed(3);
   log.drawn = drawn;
+  log.cut = cut();
   log.picture = [W.ghosts.picture.width, W.ghosts.picture.height];
   log.places = W.ghosts.places().map((p) => ({ x: +p.x.toFixed(3), y: +p.y.toFixed(3), shown: p.shown, far: +p.far.toFixed(1) }));
   r.stats = { ...r.stats, ghosts: log };
