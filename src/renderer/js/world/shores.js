@@ -378,6 +378,7 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
       if (!S.raster(x0 + qx - d, z0 + qz - d, M, M, d, 14, D, who1).next().value) continue;
       tools ??= banks(field, x0, z0, x0 + N * sp, z0 + N * sp);
       const H = new Float32Array(M * M), B = new Float32Array(M * M), C = new Float32Array(M * M);
+      let level = Infinity; // of the water
       for (let v = 0, k = 0; v < M; v++) {
         for (let u = 0; u < M; u++, k++) {
           const lx = qx + (u - 1) * d, lz = qz + (v - 1) * d, p = clamp(Math.floor(lx / sp), -1, N), q = clamp(Math.floor(lz / sp), -1, N), i = (q + 1) * W + p + 1;
@@ -387,6 +388,7 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
             H[k] = out[0];
             B[k] = out[1];
             C[k] = out[2];
+            level = out[3];
           }
         }
       }
@@ -397,7 +399,7 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
       for (let v = 1, k = M + 1; v < M - 1; v++, k += 2) for (let u = 1; u < M - 1; u++, k++) {
         const s = Math.hypot(H[k + 1] - H[k - 1], H[k + M] - H[k - M]) / (2 * d);
         // (less at its top edge: the ground beside it keeps its grass)
-        if (s > 0.8 && D[k] < 0.5) C[k] = Math.max(C[k], smooth(0.8, 1.25, s) * (0.35 + 0.65 * smooth(0.15, 0.6, (Math.max(H[k + 1], H[k - 1], H[k + M], H[k - M]) - H[k]) / (s * d))));
+        if (s > 0.8 && H[k] > level - 0.4) C[k] = Math.max(C[k], smooth(0.8, 1.25, s) * (0.35 + 0.65 * smooth(0.15, 0.6, (Math.max(H[k + 1], H[k - 1], H[k + M], H[k - M]) - H[k]) / (s * d))));
       }
       const side = (na, nb, from, step) => {
         const other = (na >= 0 && nb >= 0 && na < N && nb < N && stream && stream[nb * N + na]) || sunk(na, nb) ? F : cut(na, nb), s = other ? F / other : F;
