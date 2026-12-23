@@ -54,9 +54,7 @@ function over(waters, at, len, half) {
 
 // All of them, once: field.bridges = [{ a, b, half, at, y, main }]; route.bridge
 // says, for each side of the route, whether it lies on one.
-// (a job, see slices.js)
-export const bridgesOf = (field) => field.bridges || atOnce(bridgesJob(field));
-function* bridgesJob(field) {
+export function bridgesOf(field) {
   if (field.bridges) return field.bridges;
   const geo = field.geo, route = field.route, list = (field.bridges = []);
   const waters = ((geo && geo.water) || []).filter(wide);
@@ -67,7 +65,6 @@ function* bridgesJob(field) {
     return [route.x[i] + (route.x[i + 1] - route.x[i]) * t, route.z[i] + (route.z[i + 1] - route.z[i]) * t, route.tx[i], route.tz[i], route.y[i] + (route.y[i + 1] - route.y[i]) * t];
   };
   for (const w of waters) {
-    yield;
     const b = waterBox(w);
     let i0 = -1;
     for (let i = 0; i <= n; i++) {
@@ -94,16 +91,13 @@ function* bridgesJob(field) {
   }
   for (const q of list) q.box = boxOf(q);
   // ---- the other roads
-  let seen = 0;
   for (const r of geo.roads || []) {
-    if (++seen % 100 === 0) yield;
     if (r.level < 0 || r.pts.length < 4 || !(r.width > 2.4)) continue;
     const b = waterBox(r), ws = waters.filter((w) => {
       const c = waterBox(w);
       return c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1];
     });
     if (!ws.length || field.routeDistance((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) > REACH + Math.hypot(b[2] - b[0], b[3] - b[1]) / 2) continue;
-    yield;
     const p = r.pts, m = p.length / 2, cum = [0];
     for (let k = 1; k < m; k++) cum.push(cum[k - 1] + Math.hypot(p[k * 2] - p[k * 2 - 2], p[k * 2 + 1] - p[k * 2 - 1]));
     const at = (s) => {
@@ -244,14 +238,31 @@ export function axisGap(q, x, z) {
   return d;
 }
 
-// How high its deck is over (x, z), or null beside it.
+// The same, beside it only: 99 beyond its ends, where its road lies on the
+// ground again.
+export function sideGap(q, x, z) {
+  const b = q.box;
+  let d = 99, by = 0;
+  if (x < b[0] - 9 || x > b[2] + 9 || z < b[1] - 9 || z > b[3] + 9) return d;
+  for (let s = q.a + 1; s < q.b - 1; s += 1.5) {
+    const v = q.at(s), dx = x - v[0], dz = z - v[1], e = Math.hypot(dx, dz);
+    if (e < d) (d = e), (by = Math.abs(dx * v[2] + dz * v[3]));
+  }
+  return by > 1.1 ? 99 : d;
+}
+
+// How high the ground may come under its deck at (x, z), or null beside it:
+// 40 cm lower, but near the ends, where it comes up to the road.
 export function deckAt(q, x, z) {
   const b = q.box, r = q.half + 0.9;
   if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) return null;
   let d = r, y = null;
-  for (let s = q.a + 0.9; s < q.b - 0.9; s += 0.8) {
-    const v = q.at(s), e = Math.hypot(v[0] - x, v[1] - z);
-    if (e < d) (d = e), (y = v[4]);
+  for (let s = q.a; s < q.b + 0.4; s += 0.8) {
+    const v = q.at(s), dx = x - v[0], dz = z - v[1], e = Math.hypot(dx, dz);
+    if (e >= d) continue;
+    d = e;
+    const t = Math.max(0, Math.min(1, Math.min(s - q.a, q.b - s) / 3));
+    y = Math.abs(dx * v[2] + dz * v[3]) > 0.6 ? null : v[4] - 0.4 * t * t * (3 - 2 * t);
   }
   return y;
 }
@@ -349,17 +360,15 @@ const one = (g) => {
   return m;
 };
 
-// All the bridges, laid in this group. (a job)
-export function* layBridges(group, field) {
-  const list = yield* bridgesJob(field);
+// All the bridges, laid in the scene.
+export function layBridges(scene, field) {
+  const list = bridgesOf(field), group = new THREE.Group();
   let road = null;
   for (const q of list) {
-    yield;
     // (the water passes under those of the other roads too)
     if (!q.main) {
       const [x, z] = q.at((q.a + q.b) / 2), w = q.water;
-      if (w.kind !== 'l') yield* riverShape(field, w);
-      yield;
+      if (w.kind !== 'l') atOnce(riverShape(field, w));
       const y = w.kind === 'l' ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null;
       if (y != null) q.up = Math.max(0, y + 1.5 - q.at((q.a + q.b) / 2)[4]);
     }
@@ -374,6 +383,8 @@ export function* layBridges(group, field) {
       group.add(t);
     }
   }
+  scene.add(group);
+  return group;
 }
 
 export function bridgeSample() {
