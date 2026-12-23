@@ -13,7 +13,6 @@ import { TileNoise, mulberry32 } from './noise.js';
 import { photoLevel, setPhotoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 import { onceSent } from './sent.js';
-import { pack } from './packed.js';
 
 // size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
 // by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
@@ -201,7 +200,6 @@ function pictures() {
   col.colorSpace = THREE.SRGBColorSpace;
   nrm.format = THREE.RGFormat;
   col.needsUpdate = nrm.needsUpdate = true;
-  pack(col, 'both'), pack(nrm, 'pair');
   const set = { col, nrm, ready: null };
   sets.set(id, set);
   set.ready = (async () => {

@@ -57,7 +57,7 @@ window.look2 = async ({ gpx, demo, km = 1, span = 2.5, quality = 'medium', w = 9
     log.packer = W.packer.summary;
   }
   W.render();
-  if (W.packer) await W.packer.all();
+  if (W.packer) { await W.packer.all(); W.packer.rest(); }
   log.ms = Math.round(performance.now() - t0);
   log.stats = W.stats;
   return log;
