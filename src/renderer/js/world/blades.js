@@ -427,7 +427,7 @@ const TUFT = `${ROOT}
   vec3 right = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]), flat3 = vec3(way.x, 0.0, way.y);
   flat3 = normalize(flat3 + right * (dot(flat3, right) < 0.0 ? -eye : eye));
   // (seen from above it leans away from the eye: its side is seen, not its edge)
-  vec3 look = P0 - (cameraPosition - vec3(uOrigin.x, 0.0, uOrigin.y));
+  vec3 look = P0 - (cameraPosition - modelMatrix[3].xyz);
   over = clamp(-look.y / max(length(look), 0.1), 0.0, 1.0);
   if (field) high *= 1.0 - smoothstep(0.4, 0.65, over); // (then the ground shows them)
   else tip += normalize(look.xz + 1e-4) * (high * 0.75 * smoothstep(0.08, 0.6, over));
@@ -449,7 +449,7 @@ const TUFT = `${ROOT}
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
   vBlade = field ? soil * (0.88 + 0.24 * aMore.y) : 0.93 * mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
   // (from above they are the ground itself)
-  if (!field) vBlade = mix(vBlade, soil, 0.55 * smoothstep(0.2, 0.55, over));
+  if (!field) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over));
   vThrough = bt;
 `;
 
