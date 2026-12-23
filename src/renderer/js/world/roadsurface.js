@@ -196,8 +196,8 @@ function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms
     Object.assign(sh.uniforms, roadPhotoUniforms(), { uCapture: CAPTURE }, uniforms);
     sh.vertexShader = vertHead + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vert);
     sh.fragmentShader = fragHead + HEAD + sh.fragmentShader.replace('#include <map_fragment>', `{\n${frame}\n${BODY.replace('WEAR_READ', wear).replace('FOOT_ALONG', foot).replace('MARK', mark)}\n}`);
-    // (told to the last pass by the alpha: below 0, seven degrees)
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5) gl_FragColor.a = -(floor(7.0 * rsBare + 0.5) + 0.05 + clamp(gl_FragColor.a, 0.0, 0.9));');
+    // (seven degrees)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5) gl_FragColor.a = fineTell(0, int(7.0 * rsBare + 0.5), gl_FragColor.a);');
   };
   m.customProgramCacheKey = () => key;
   return withCloudShadow(m, key);

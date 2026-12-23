@@ -20,6 +20,15 @@ export const WEATHER = {
 // picture, w: 1), not over the samples of a pixel.
 export const FINE = { value: new THREE.Vector4(1, 0, 0, 0) };
 const FINE_GLSL = `uniform vec4 uFine;
+// What lies here, told to the last pass by the alpha, below 0 (it lays the
+// grain that a small picture cannot hold, at the size of the screen: see
+// pipeline.js). kind: 0 a road, else 1 + the layer of the ground; bits: 0 to
+// 15, how much of it (for the ground, over 7: the second look); share: of the
+// light that comes from the sun. Each kind is a power of two, small ones: what
+// is laid over it by halves hides it.
+float fineTell(int kind, int bits, float share) {
+  return -uintBitsToFloat(uint(113 + kind) << 23 | uint(bits) << 19 | uint(clamp(share, 0.0, 0.9) * 70.0) << 13);
+}
 #define FINE_GRAIN
 #define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
 #undef texture2D
