@@ -20,6 +20,8 @@ export class RideChart {
     this.marks = []; // [{ d, start, watts, pr }] or, for a named portion, [{ id, name, d, start, watts }]
     this.focus = null;
     this.hover = null;
+    this.axis = null; // shared with the curves below (see curves.js); without it, one sample a second
+    this.onPoint = null; // (place) => the mouse is there, 0 to 1, or null
     container.innerHTML = '<canvas class="ride-chart"></canvas><div class="ride-chart-tip" hidden></div>';
     this.canvas = container.querySelector('canvas');
     this.tip = container.querySelector('.ride-chart-tip');
@@ -34,10 +36,13 @@ export class RideChart {
       const r = this.canvas.getBoundingClientRect();
       this.hover = (e.clientX - r.left) / r.width;
       this.draw();
+      const f = (e.clientX - r.left - 40) / (r.width - 50);
+      if (this.onPoint) this.onPoint(f < 0 || f > 1 ? null : f);
     };
     this.onLeave = () => {
       this.hover = null;
       this.draw();
+      if (this.onPoint) this.onPoint(null);
     };
     this.canvas.addEventListener('mousemove', this.onMove);
     this.canvas.addEventListener('mouseleave', this.onLeave);
@@ -49,6 +54,24 @@ export class RideChart {
       this.draw();
     });
     this.ro.observe(this.canvas);
+  }
+
+  // distance or time along the width
+  setAxis(axis) {
+    this.axis = axis;
+    if (this.seen) this.draw();
+  }
+
+  // the mouse is on the curves below, at this place
+  point(f) {
+    const w = this.canvas.clientWidth;
+    this.hover = f == null ? null : (40 + f * (w - 50)) / w;
+    this.draw();
+  }
+
+  // the marks that hold a sample
+  within(i) {
+    return this.marks.filter((m) => i >= m.start && i < m.start + m.d).map(nameOf);
   }
 
   setMarks(marks, focus = null) {
@@ -69,11 +92,11 @@ export class RideChart {
     const P = this.smooth, A = this.S.alt || [];
     const n = P.length;
     if (n < 2) return;
-    const padL = 40 * dpr, padR = 10 * dpr, padB = 18 * dpr;
+    const padL = 40 * dpr, padR = 10 * dpr, padB = (this.axis ? 6 : 18) * dpr;
     const rows = Math.min(this.marks.length, 13);
     const padT = (10 + rows * 16) * dpr;
     const W = w - padL - padR, H = h - padT - padB;
-    const X = (i) => padL + (i / (n - 1)) * W;
+    const X = (i) => padL + (this.axis ? this.axis.at(i) : i / (n - 1)) * W;
     let pMax = 100;
     for (const v of P) pMax = Math.max(pMax, v);
     pMax = Math.ceil((pMax * 1.08) / 50) * 50;
@@ -113,7 +136,11 @@ export class RideChart {
     ctx.textBaseline = 'top';
     const total = n - 1;
     const tick = [60, 300, 600, 900, 1800, 3600, 7200].find((t) => total / t <= 8) || 7200;
-    for (let t = 0; t <= total; t += tick) ctx.fillText(fmtTime(t), X(t), padT + H + 4 * dpr);
+    if (this.axis) {
+      // (written once, under the last of the curves)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+      for (const [f] of this.axis.ticks(W / dpr)) if (f) ctx.fillRect(Math.round(padL + f * W), padT, 1, H);
+    } else for (let t = 0; t <= total; t += tick) ctx.fillText(fmtTime(t), X(t), padT + H + 4 * dpr);
 
     // shaded band behind the power line: the selected record only
     const order = [...this.marks].sort((a, b) => b.d - a.d).slice(0, 13);
@@ -172,16 +199,25 @@ export class RideChart {
 
     // hover read-out
     if (this.hover != null && this.hover * c.clientWidth * dpr >= padL) {
-      const i = Math.max(0, Math.min(n - 1, Math.round(((this.hover * c.clientWidth * dpr - padL) / W) * (n - 1))));
+      const f = (this.hover * c.clientWidth * dpr - padL) / W, i = this.axis ? this.axis.index(Math.min(1, f)) : Math.max(0, Math.min(n - 1, Math.round(f * (n - 1))));
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(X(i), padT);
       ctx.lineTo(X(i), padT + H);
       ctx.stroke();
+      if (this.axis) {
+        ctx.beginPath();
+        ctx.arc(X(i), Y(P[i]), 4 * dpr, 0, Math.PI * 2);
+        ctx.fillStyle = POWER;
+        ctx.fill();
+        ctx.lineWidth = 2 * dpr;
+        ctx.strokeStyle = '#151d33';
+        ctx.stroke();
+      }
       const S = this.S;
-      const inMarks = this.marks.filter((m) => i >= m.start && i < m.start + m.d).map(nameOf);
-      this.tip.hidden = false;
+      const inMarks = this.within(i);
+      this.tip.hidden = !!this.axis; // (the curves below say it)
       this.tip.innerHTML = `<b>${fmtTime(S.t ? S.t[i] : i)}</b> · ${Math.round((S.power || [])[i] || 0)} W${S.hr && S.hr[i] ? ` · ${S.hr[i]} bpm` : ''}${S.cad && S.cad[i] != null ? ` · ${S.cad[i]} rpm` : ''}${A[i] != null ? ` · ${Math.round(A[i])} m` : ''}${S.grade && S.grade[i] != null ? ` · pente ${String(S.grade[i]).replace('.', ',').replace('-', '−')} %` : ''}${inMarks.length ? ` · dans : ${inMarks.join(', ')}` : ''}`;
       const left = Math.min(c.clientWidth - this.tip.offsetWidth - 4, Math.max(0, X(i) / dpr + 10));
       this.tip.style.left = left + 'px';
