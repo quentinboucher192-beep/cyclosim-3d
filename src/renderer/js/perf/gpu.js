@@ -2,7 +2,6 @@
 import { perf } from './perf.js';
 
 const N = 8; // pictures measured at the same time
-const CUTS = 40; // steps of one picture, at most
 
 // The card works a few pictures behind: its times are read when they are
 // ready, and given back with the number of their picture. Never waited for.
@@ -15,9 +14,6 @@ export class CardTimer {
     this.head = 0; // next one to use
     this.n = 0; // waiting
     this.busy = false;
-    this.cuts = new Array(N).fill(null); // a picture measured step by step: [[its query, the step], …]
-    this.spare = []; // (their queries, to use again)
-    this.told = null; // told(seq, [[step, ms], …])
     if (this.ext) for (let i = 0; i < N; i++) this.q[i] = gl.createQuery();
   }
 
@@ -36,22 +32,6 @@ export class CardTimer {
     this.busy = true;
   }
 
-  // Another step of the picture in progress begins (heavy.js, for a few pictures of a
-  // ride). The time of the picture is then the sum. False: this one is not measured.
-  step(name) {
-    if (!this.busy) return false;
-    const gl = this.gl, T = this.ext.TIME_ELAPSED_EXT, l = this.cuts[this.head];
-    if (!l) this.cuts[this.head] = [[this.q[this.head], name]]; // (with what came before)
-    else if (l.length < CUTS) {
-      const q = this.spare.pop() || gl.createQuery();
-      if (!q) return true; // (the card is lost)
-      gl.endQuery(T);
-      gl.beginQuery(T, q);
-      l.push([q, name]);
-    }
-    return true;
-  }
-
   end() {
     if (!this.busy) return;
     this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
@@ -65,34 +45,21 @@ export class CardTimer {
     const gl = this.gl;
     let first = true;
     while (this.n) {
-      const i = (this.head - this.n + N) % N, q = this.q[i], cuts = this.cuts[i];
+      const i = (this.head - this.n + N) % N, q = this.q[i];
       if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return;
-      if (cuts && !cuts.every((c) => gl.getQueryParameter(c[0], gl.QUERY_RESULT_AVAILABLE))) return;
       // disjoint: the clock of the card jumped, all the times that wait mean
       // nothing (asked once: the answer is forgotten when it is read)
       if (first && gl.getParameter(this.ext.GPU_DISJOINT_EXT)) this.seq.fill(NaN);
       first = false;
-      const ms = cuts ? this._sum(i, cuts) : gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+      const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
       this.n--;
       if (ms > 0 && ms < 6e4) sink.card(this.seq[i], ms);
     }
   }
 
-  _sum(i, cuts) {
-    const gl = this.gl, steps = cuts.map(([q, name]) => [name, gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6]);
-    this.cuts[i] = null;
-    for (const [q] of cuts.slice(1)) this.spare.push(q);
-    const ms = steps.reduce((s, x) => s + x[1], 0);
-    if (this.told && this.seq[i] >= 0 && ms > 0 && ms < 6e4) this.told(this.seq[i], steps);
-    return ms;
-  }
-
   dispose() {
     this.end();
-    this.told = null;
-    if (this.ext) for (const q of [...this.q, ...this.spare, ...this.cuts.flatMap((l) => (l ? l.slice(1).map((c) => c[0]) : []))]) this.gl.deleteQuery(q);
-    this.cuts.fill(null);
-    this.spare = [];
+    if (this.ext) for (const q of this.q) this.gl.deleteQuery(q);
     this.ext = null;
     this.n = 0;
   }
