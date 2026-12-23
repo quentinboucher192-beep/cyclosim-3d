@@ -452,9 +452,6 @@ void main() {
     box.material = this.house;
     this.house.side = THREE.BackSide;
     r.compile(this.scene, this.views[0].cam);
-    // (compile leaves this out: the first drawing would then look at `side` again
-    // and write a program more, late, where the first house is met in the sharp view)
-    r.properties.get(this.house).__version = this.house.version;
     if (this.soft) {
       box.material = this.sifts[0];
       r.setRenderTarget(this.soft);
