@@ -45,7 +45,7 @@ def pack(name,m,col,nrm,mv=None):
     Image.fromarray((out*255+0.5).astype(np.uint8)).save(f'{O}{name}.png')
     META[name]={'m':[m,mv or m],'mean':[round(float(x),4) for x in mean],'a':[round(float(x*ra),4) for x in a],'b':[round(float(x*rb),4) for x in b]}
     print(name,'mean albedo',np.round(col.reshape(-1,3).mean(0),3),'sat',round(float(1-col.reshape(-1,3).mean(0).min()/col.reshape(-1,3).mean(0).max()),2),'nstd',round(float(nrm.std()),3))
-def scan(name,src,m,mean=None,flat=0.7,relief=1.0,ao=1.0,sat=1.0,contrast=1.0,sig=0.12,folder=S,tail=('_Diffuse.jpg','_nor_gl.jpg','_AO.jpg'),keep=False,mv=None):
+def scan(name,src,m,mean=None,flat=0.7,relief=1.0,ao=1.0,sat=1.0,contrast=1.0,sig=0.12,folder=S,tail=('_Diffuse.jpg','_nor_gl.jpg','_AO.jpg'),keep=False):
     c=lin(load(f'{folder}{src}{tail[0]}'))
     n=load(f'{folder}{src}{tail[1]}')[...,:2]*2-1
     f=f'{folder}{src}{tail[2]}' if tail[2] else ''
@@ -60,7 +60,7 @@ def scan(name,src,m,mean=None,flat=0.7,relief=1.0,ao=1.0,sat=1.0,contrast=1.0,si
     if mean is not None:
         mean=np.array(mean); c=c*(mean/c.reshape(-1,3).mean(0)) if not keep else c*(mean@LUM)/(c@LUM).mean()
     n=n-n.reshape(-1,2).mean(0); n=n*relief; q=np.sqrt((n*n).sum(-1,keepdims=True)); n=np.where(q>0.95,n*0.95/np.maximum(q,1e-6),n)
-    pack(name,m,c.astype(np.float32),n.astype(np.float32),mv)
+    pack(name,m,c.astype(np.float32),n.astype(np.float32))
     return c,n
 only=sys.argv[1:]
 def do(name,f):
@@ -85,8 +85,7 @@ do('canal',lambda:scan('canal','clay_roof_tiles_02',2.5,[.30,.17,.115],flat=0.6,
 do('losange',lambda:scan('losange','clay_roof_tiles_03',2.6,[.27,.13,.085],flat=0.6,relief=1.6,sat=0.8,contrast=1.1))
 do('romane',lambda:scan('romane','roof_09',3.0,[.255,.165,.12],flat=0.7,relief=0.95,sat=0.95,ao=0.7,sig=0.08))
 do('ardoise',lambda:scan('ardoise','grey_roof_tiles_02',1.5,[.13,.135,.145],flat=0.8,relief=1.4,sat=0.7,contrast=1.2))
-# (half of the scan, twice as fine: see piece.py)
-do('plate',lambda:scan('plate','grey_roof_01_piece',3.9375,[.13,.125,.12],flat=0.7,relief=1.15,sat=0.6,sig=0.2,tail=('_Diffuse.png','_nor_gl.png','_AO.png'),mv=4.1602))
+do('plate',lambda:scan('plate','grey_roof_01',8.0,[.13,.125,.12],flat=0.7,relief=1.3,sat=0.6))
 Y,X=np.mgrid[0:N,0:N].astype(np.float32)/N  # (row 0 at the top)
 def taille():
     # five courses of cut stone: the scan gives the face of the stones, each one
