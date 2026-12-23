@@ -464,27 +464,20 @@ let SHAPES = null;
 
 // The six shapes, their longest side 1: two meshes each, and the picture of
 // their relief: normals (of the shape itself) and hollows.
-// (a job, see slices.js)
-function* makeShapes() {
+function makeShapes() {
   if (SHAPES) return SHAPES;
   const N = MAP, D = new Float64Array(N * N * 3), P = new Float64Array(N * N * 3), n = new Float64Array(N * N * 3), r = new Float64Array(N * N), W = N + 2 * WIDE, mean = new Float64Array(W * W), tmp = new Float64Array(W * W);
   for (let k = 0; k < N * N; k++) unfold((2 * (k % N)) / (N - 1) - 1, (2 * Math.floor(k / N)) / (N - 1) - 1, D, k);
   const data = new Uint8Array(N * N * 4 * RECIPES.length), simplify = simplifier(GRID * GRID + 2, GRID * GRID * 2);
-  const list = [];
-  for (const [s, o] of RECIPES.entries()) {
-    yield;
+  const list = RECIPES.map((o, s) => {
     const R = makeRecipe(o);
     for (let j = 0; j < N; j++) cutLine(R, D, j * N, r, P);
-    yield;
     for (let j = 1; j < N - 1; j++) normalLine(P, j, n);
     foldSides(n);
-    yield;
     for (let j = 0; j < W; j++) wideLine(r, j, mean);
     for (let j = 0; j < W; j++) meanLine(mean, tmp, j, W);
     for (let j = 0; j < W; j++) meanLine(tmp, mean, j, W);
-    yield;
     for (let j = 0; j < N; j++) paintLine(n, r, mean, j, data, s * N * N * 4);
-    yield;
     const lods = simplify(gridMesh(R, GRID), [FINE, LIGHT]);
     let size = 0;
     for (const { pos } of lods) {
@@ -508,8 +501,8 @@ function* makeShapes() {
         size = Math.max(size, hi - lo);
       }
     }
-    list.push({ fine: meshOf(lods[0], size), light: meshOf(lods[1], size) });
-  }
+    return { fine: meshOf(lods[0], size), light: meshOf(lods[1], size) };
+  });
   SHAPES = { list, data };
   return SHAPES;
 }
@@ -774,7 +767,7 @@ export function boulderMaterial() {
   if (MATERIAL && MATERIAL_KEY === key) return MATERIAL;
   if (MATERIAL) MATERIAL.dispose();
   if (!RELIEF) {
-    RELIEF = new THREE.DataArrayTexture(atOnce(makeShapes()).data, MAP, MAP, RECIPES.length);
+    RELIEF = new THREE.DataArrayTexture(makeShapes().data, MAP, MAP, RECIPES.length);
     RELIEF.magFilter = THREE.LinearFilter;
     RELIEF.minFilter = THREE.LinearMipmapLinearFilter;
     RELIEF.generateMipmaps = true;
@@ -842,7 +835,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 export const boulderMesh = (list, opts) => atOnce(boulderJob(list, opts));
 // (the same, a job: see slices.js)
 export function* boulderJob(list, { shadows = false, wet = null, ground = null, worn = null } = {}) {
-  const shapes = (yield* makeShapes()).list, material = boulderMaterial(), group = new THREE.Group();
+  const shapes = makeShapes().list, material = boulderMaterial(), group = new THREE.Group();
   group.name = 'boulders';
   if (!list.length) return group;
   // (measured from the middle of the lot: precise far from the origin)
