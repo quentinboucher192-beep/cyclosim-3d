@@ -61,22 +61,42 @@ const WEEKS = [
   week('Récolter', 'Fraîcheur, puis le test final', { mar: wake(), jeu: test(), sam: easy(45), dim: endu(60) }),
 ];
 
-let tests = 0;
-export const PLAN = WEEKS.map((w, i) => ({
-  title: w.title,
-  goal: w.goal,
-  sessions: Object.entries(w.days).map(([day, s], k) => ({
-    id: `p2-s${i + 1}-${k + 1}`,
-    week: i,
-    day: D[day],
-    kind: s.kind,
-    title: s.name + (s.kind === 'test' ? ` n° ${++tests}` : ''),
-    // (its name in the history says which one it was)
-    workout: { id: `p2-s${i + 1}-${k + 1}`, preset: true, name: `Plan S${i + 1}.${k + 1} · ${s.name}`, description: s.text, segments: s.segments },
-  })),
-}));
-export const SESSIONS = PLAN.flatMap((w) => w.sessions);
-export const TESTS = SESSIONS.filter((s) => s.kind === 'test');
+// The long ride can wait for a better wind: one week, or two. What comes before
+// it does not change until the day itself, so that it can be put off the evening
+// before; the week that is added keeps the legs fresh, with a test the first time.
+export const WAITS = 2;
+const WAITING = [
+  { title: 'On attend le vent', goal: 'Rester frais, et mesurer', days: { sam: test(), dim: long(3, 63, `Garder l’habitude des longues heures, sans se fatiguer. ${EAT}`) } },
+  { title: 'On attend encore', goal: 'Rester frais', days: { sam: tempo(3, 12, 90), dim: long(3, 63, `Garder l’habitude des longues heures, sans se fatiguer. ${EAT}`) } },
+];
+const plans = [];
+// { weeks: [{ title, goal, label, sessions }], sessions, tests }, the ride put off by `wait` weeks
+export function planOf({ wait = 0 }) {
+  if (plans[wait]) return plans[wait];
+  const last = WEEKS[GOAL_WEEK], list = WEEKS.map((w, i) => ({ ...w, tag: `${i + 1}`, label: `Semaine ${i + 1}` }));
+  const turns = Array.from({ length: wait + 1 }, (_, k) => {
+    const more = ['', ' bis', ' ter'][k], w = k < wait ? { ...WAITING[k], days: { ...last.days, ...WAITING[k].days } } : last;
+    return { ...w, tag: `${GOAL_WEEK + 1}${['', 'b', 't'][k]}`, label: `Semaine ${GOAL_WEEK + 1}${more}` };
+  });
+  list.splice(GOAL_WEEK, 1, ...turns);
+  let tests = 0;
+  const weeks = list.map((w, i) => ({
+    title: w.title,
+    goal: w.goal,
+    label: w.label,
+    sessions: Object.entries(w.days).map(([day, s], k) => ({
+      id: `p2-s${w.tag}-${k + 1}`,
+      week: i,
+      day: D[day],
+      kind: s.kind,
+      title: s.name + (s.kind === 'test' ? ` n° ${++tests}` : ''),
+      // (its name in the history says which one it was)
+      workout: { id: `p2-s${w.tag}-${k + 1}`, preset: true, name: `Plan S${w.tag}.${k + 1} · ${s.name}`, description: s.text, segments: s.segments },
+    })),
+  }));
+  const sessions = weeks.flatMap((w) => w.sessions);
+  return (plans[wait] = { weeks, sessions, tests: sessions.filter((s) => s.kind === 'test') });
+}
 
 // ------------------------------------------------------------------ dates ---
 const pad = (n) => String(n).padStart(2, '0');
@@ -93,18 +113,20 @@ export const mondayOf = (key) => addDays(key, -((fromKey(key).getDay() + 6) % 7)
 export const startOf = (event) => addDays(mondayOf(addDays(event, -3)), -7 * GOAL_WEEK);
 // The date proposed first: mid-January 2027, then a Saturday in four weeks.
 export const firstEvent = (today) => (today <= '2027-01-09' ? '2027-01-16' : addDays(mondayOf(today), 26));
+// The day of the ride: the first possible date (plan.event), or one put off
+export const rideDay = (plan) => addDays(plan.event, 7 * (plan.wait || 0));
 export const dateOf = (event, s) => addDays(startOf(event), s.week * 7 + s.day);
 
 // Which sessions are done: those ticked by hand, and those found in the history
 // (ridden for most of their length, since the plan began or the week before).
 export function doneOf(plan, rides, ftp) {
   const done = {}, from = addDays(startOf(plan.event), -7);
-  for (const s of SESSIONS) {
+  for (const s of planOf(plan).sessions) {
     const long = workoutStats(s.workout, ftp).total * (s.kind === 'test' ? 0.8 : 0.7);
     const r = rides.find((x) => x.workout === s.workout.name && x.duration >= long && dayKey(new Date(x.createdAt)) >= from);
     if (r) done[s.id] = { ride: r };
   }
-  const day = rides.find((x) => x.distance >= plan.km * 900 && Math.abs(new Date(x.createdAt) - fromKey(plan.event)) < 2 * 864e5);
+  const day = rides.find((x) => x.distance >= plan.km * 900 && Math.abs(new Date(x.createdAt) - fromKey(rideDay(plan))) < 2 * 864e5);
   if (day) done.event = { ride: day };
   for (const [id, v] of Object.entries(plan.marks || {})) {
     if (v) done[id] = done[id] || {};
@@ -116,6 +138,7 @@ export function doneOf(plan, rides, ftp) {
 // The evolution: the best 20 minutes of the six weeks before the first test (what
 // the rider starts from), then each test. { title, date, w, ftp, session }
 export function evolution(plan, rides, done) {
+  const TESTS = planOf(plan).tests;
   const w20 = (r) => (r && r.curve && r.curve[1200]) || 0, begin = dateOf(plan.event, TESTS[0]), first = done[TESTS[0].id];
   const limit = first && first.ride ? dayKey(new Date(first.ride.createdAt)) : begin;
   let before = null;

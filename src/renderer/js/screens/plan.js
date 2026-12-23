@@ -3,7 +3,7 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { workoutStats } from '../workout/workout.js';
-import { PLAN, SESSIONS, TESTS, KINDS, dayKey, addDays, startOf, firstEvent, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
+import { planOf, rideDay, WAITS, KINDS, dayKey, addDays, startOf, firstEvent, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
 import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtDuration, fmtNum } from '../ui/format.js';
@@ -27,7 +27,7 @@ export async function render(root) {
     state.settings.ftpPlan = { event: firstEvent(today), km: 280, marks: {} };
     state.save();
   }
-  const plan = state.settings.ftpPlan, start = startOf(plan.event), { ftp, weightKg } = state.settings.profile;
+  const plan = state.settings.ftpPlan, { weeks: PLAN, sessions: SESSIONS, tests: TESTS } = planOf(plan), day = rideDay(plan), start = startOf(plan.event), { ftp, weightKg } = state.settings.profile;
   const rides = await api.rides.list();
   if (mine !== visit) return;
   const done = doneOf(plan, rides, ftp), count = SESSIONS.filter((s) => done[s.id]).length;
@@ -36,12 +36,12 @@ export async function render(root) {
   const missed = TESTS.filter((s) => dateOf(plan.event, s) < today).pop(), due = missed && !done[missed.id] ? missed : null;
   const next = due || SESSIONS.find((s) => !done[s.id] && dateOf(plan.event, s) >= today) || null;
   const points = evolution(plan, rides, done), last = points.filter((p) => p.w && p.session).pop();
-  const left = Math.round((at(plan.event) - at(today)) / 864e5);
+  const left = Math.round((at(day) - at(today)) / 864e5);
   const when = (s) => (dateOf(plan.event, s) === today ? 'aujourd’hui' : long(at(dateOf(plan.event, s))));
 
   const cell = (w, wi, d) => {
     const key = addDays(start, wi * 7 + d), s = w.sessions.find((x) => x.day === d), now = key === today ? ' today' : '';
-    if (key === plan.event) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span><span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b><span class="fp-num">Voir la stratégie</span></button>`;
+    if (key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span><span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b><span class="fp-num">Voir la stratégie</span></button>`;
     if (!s) return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">Repos</span></div>`;
     const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today;
     return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}" data-id="${s.id}" style="--k:${k.color}">
@@ -52,7 +52,7 @@ export async function render(root) {
   root.innerHTML = `
     <header class="page-head">
       <div><h1>Mon plan : ${plan.km} km, puis la FTP en côte</h1><p class="muted">${PLAN.length} semaines, ${SESSIONS.length} séances prêtes à rouler, ${TESTS.length} tests obligatoires. Puissances réglées sur votre FTP : <b>${ftp} W</b> (${fmtNum(ftp / weightKg, 2)} W/kg).</p></div>
-      <div class="actions"><label class="fp-start">Date de la grande sortie<input class="input" type="date" id="fpEvent" value="${plan.event}"></label><label class="fp-start">Distance (km)<input class="input" type="number" id="fpKm" min="50" max="600" step="10" value="${plan.km}"></label>${left > 0 ? `<div class="fp-left"><b>J − ${left}</b><span>${plan.km} km</span></div>` : ''}</div>
+      <div class="actions"><label class="fp-start">Première date possible<input class="input" type="date" id="fpEvent" value="${plan.event}"></label><label class="fp-start">Distance (km)<input class="input" type="number" id="fpKm" min="50" max="600" step="10" value="${plan.km}"></label><div class="fp-start">Départ retenu, selon le vent<div class="seg" id="fpWait">${Array.from({ length: WAITS + 1 }, (_, k) => `<button data-k="${k}"${k === (plan.wait || 0) ? ' class="on"' : ''}>${esc(short(at(addDays(plan.event, 7 * k))))}</button>`).join('')}</div></div>${left > 0 ? `<div class="fp-left"><b>J − ${left}</b><span>${plan.km} km</span></div>` : ''}</div>
     </header>
     ${next ? `<div class="card fp-next">
       <div class="fp-next-text"><span class="${next === due ? 'fp-due' : 'muted'}">${next === due ? `Test obligatoire en retard (${esc(when(next))}) : à passer avant de continuer` : `Prochaine séance · ${esc(when(next))}`}</span><h2>${esc(next.title)}</h2>
@@ -66,7 +66,7 @@ export async function render(root) {
       <div class="fp-head"></div>${DAYS.map((d) => `<div class="fp-head">${d}</div>`).join('')}
       ${PLAN.map((w, i) => {
         const sum = w.sessions.reduce((a, s) => [a[0] + stats.get(s.id).total, a[1] + stats.get(s.id).tss], [0, 0]);
-        return `<div class="fp-week"><span class="muted">Semaine ${i + 1}</span><b>${esc(w.title)}</b><small>${esc(w.goal)}</small><small class="muted">${fmtDuration(sum[0])} · ${Math.round(sum[1])} TSS</small></div>${DAYS.map((_, d) => cell(w, i, d)).join('')}`;
+        return `<div class="fp-week"><span class="muted">${w.label}</span><b>${esc(w.title)}</b><small>${esc(w.goal)}</small><small class="muted">${fmtDuration(sum[0])} · ${Math.round(sum[1])} TSS</small></div>${DAYS.map((_, d) => cell(w, i, d)).join('')}`;
       }).join('')}
     </div>
     <div class="notice"><div><b>Pour que ça marche</b><br>Gardez au moins un jour facile entre deux séances dures. Mangez des glucides avant et pendant. Si les jambes sont vides deux séances de suite, remplacez la suivante par de la récupération. Dehors ou sur le home trainer, c’est pareil : cochez la séance à la main si elle n’a pas été roulée ici. En cas de douleur ou de malaise, arrêtez et voyez un médecin.</div></div>`;
@@ -75,9 +75,15 @@ export async function render(root) {
   $('#fpEvent').onchange = (e) => {
     if (!/^20\d\d-\d\d-\d\d$/.test(e.target.value)) return void (e.target.value = plan.event);
     plan.event = e.target.value;
+    plan.wait = 0;
     state.save();
     render(root);
   };
+  root.querySelectorAll('#fpWait button').forEach((b) => (b.onclick = () => {
+    plan.wait = +b.dataset.k;
+    state.save();
+    render(root);
+  }));
   $('#fpKm').onchange = (e) => {
     plan.km = Math.max(50, Math.min(600, Math.round(+e.target.value) || plan.km));
     state.save();
@@ -115,7 +121,7 @@ export async function render(root) {
 
   function strategy() {
     const w = (p) => Math.round((p / 100) * ftp), h = plan.km / 28, m = modal({
-      title: `${plan.km} km · ${long(at(plan.event))}`,
+      title: `${plan.km} km · ${long(at(day))}`,
       wide: true,
       content: `<div class="fp-detail"><div class="fp-steps tall">
         <div><span>Allure sur le plat</span><b>${w(58)} à ${w(68)} W</b></div>
@@ -125,7 +131,8 @@ export async function render(root) {
         <div><span>À boire</span><b>500 à 750 ml par heure, avec du sel</b></div>
         <div><span>Arrêts</span><b>5 à 10 min toutes les 2 h, sans traîner</b></div>
         <div><span>Durée à 28 km/h de moyenne</span><b>environ ${fmtNum(h, 0)} h, arrêts en plus</b></div></div>
-        <p>En janvier, le jour est court et le froid fatigue : éclairage avant et arrière chargés, gants et coupe-vent de rechange, téléphone, chambre à air. Prévoyez un parcours avec des raccourcis ou une gare, et reportez la sortie en cas de verglas.</p>
+        <p><b>Vent :</b> décidez le jeudi ou le vendredi soir, les prévisions sont fiables à ce moment-là. Rien ne change avant : si vous reportez, choisissez la date suivante en haut de l’écran et le planning s’adapte. En boucle, partez face au vent pour rentrer avec lui ; en ligne, prenez le jour où il pousse.</p>
+        <p>En hiver, le jour est court et le froid fatigue : éclairage avant et arrière chargés, gants et coupe-vent de rechange, téléphone, chambre à air. Prévoyez un parcours avec des raccourcis ou une gare, et reportez la sortie en cas de verglas.</p>
         <p>Repère honnête : si votre sortie de 5 h s’est mal finie, raccourcissez la distance ou décalez la date. Le plan suit la date choisie.</p>
         <div class="row end gap"><button class="btn" id="fpMark">${icon('check', 14)} ${done.event ? 'Marquer comme non faite' : 'Marquer comme faite'}</button></div></div>`,
     });

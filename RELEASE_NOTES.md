@@ -1,6 +1,5 @@
-## CycloSim 3D 1.8.1 — le plan prépare une très longue sortie, puis la FTP
+## CycloSim 3D 1.8.2 — la grande sortie attend le bon vent
 
-- **« Mon plan »** (l’onglet « Plan FTP » de la 1.8.0) : 12 semaines et 44 séances. D’abord la préparation d’une grande sortie, 280 km par défaut, puis 7 semaines pour la FTP en côte.
-- La **date** et la **distance** de la grande sortie se règlent en haut : tout le planning suit. Un clic sur le grand jour montre la stratégie d’allure, de nourriture et d’équipement.
-- **4 tests obligatoires, toujours le même** : 20 min à fond sur la même montée. Un test manqué passe devant toutes les autres séances.
-- **Évolution de la FTP** : le résultat de chaque test, en watts et en W/kg, et l’écart avec le précédent. Un bouton règle toutes les séances sur la nouvelle FTP.
+- Dans « Mon plan », la grande sortie a maintenant **trois dates possibles**, à une semaine d’écart : choisissez en haut de l’écran celle où le vent est bon.
+- Rien ne change dans le planning avant le grand jour : on peut décider **la veille au soir**.
+- Si la sortie est reportée, une semaine s’ajoute pour **rester frais** (avec un test la première fois) et toute la suite se décale. Les séances déjà faites restent cochées.
