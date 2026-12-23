@@ -1774,7 +1774,7 @@ export class TerrainTiles {
       yield;
     }
     for (const p of from.marks) {
-      const R = Math.max(p.crown * 1.3, this.casts ? 0 : p.high * 1.5 + p.crown);
+      const R = Math.max(p.crown * 1.3 + 1, this.casts ? 0 : p.high * 1.5 + p.crown);
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
       c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
