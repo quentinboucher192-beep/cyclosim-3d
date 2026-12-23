@@ -4,7 +4,6 @@
 // the Terrarium encoding: metres = R * 256 + G + B / 256 - 32768.
 import { api } from '../api.js';
 import { perf } from '../perf/perf.js';
-import { atOnce } from './slices.js';
 
 const DEG = Math.PI / 180;
 
@@ -294,14 +293,9 @@ export class GeoData {
   }
   // 0..1: how much (x, z) is water (rivers, lakes), softened over ~20 m,
   // so the terrain can lie flat under them.
-  // (its grid is made before that, a little at a time, see slices.js)
-  *readyWater() {
-    if (this.water.length && !this._wg) this._wg = yield* waterGrid(this.water, 10);
-  }
-
   waterAt(x, z) {
     if (!this.water.length) return 0;
-    if (!this._wg) this._wg = atOnce(waterGrid(this.water, 10));
+    if (!this._wg) this._wg = waterGrid(this.water, 10);
     const g = this._wg;
     const fx = (x - g.x0) / g.cs - 0.5, fz = (z - g.z0) / g.cs - 0.5;
     if (!(fx >= 0 && fz >= 0 && fx < g.nx - 1 && fz < g.nz - 1)) return 0;
@@ -346,7 +340,7 @@ export class GeoData {
     if (L.pending.has(k)) return L.pending.get(k);
     const p = (async () => {
       try {
-        const bytes = await this._bytes({ s: this.source, z: L.z, x, y });
+        const [bytes] = await api.tiles.read([{ s: this.source, z: L.z, x, y }]);
         if (!bytes) return null;
         const bmp = await bitmapOf(bytes);
         L.bitmaps.set(k, bmp);
@@ -368,27 +362,6 @@ export class GeoData {
     })();
     L.pending.set(k, p);
     return p;
-  }
-
-  // The file of a tile. (All those asked for at the same moment are read in one
-  // go, not one after the other.)
-  _bytes(t) {
-    return new Promise((res, rej) => {
-      if (!this._asked) {
-        this._asked = [];
-        queueMicrotask(async () => {
-          const all = this._asked;
-          this._asked = null;
-          try {
-            const got = await api.tiles.read(all.map((a) => a.t));
-            all.forEach((a, i) => a.res(got[i]));
-          } catch (e) {
-            for (const a of all) a.rej(e);
-          }
-        });
-      }
-      this._asked.push({ t, res, rej });
-    });
   }
 
   // (a picture taken off the list may still be waiting to be drawn)
@@ -413,16 +386,14 @@ export class GeoData {
     const [latN, lonW] = this.latLon(x0, z0);
     const [latS, lonE] = this.latLon(x0 + S, z0 + S);
     let drawn = false;
-    // (all the levels asked for at once, then drawn one over the other)
-    const plan = this.photo.filter((L) => L.z <= maxZ).map((L) => {
-      const a = mercator(latN, lonW, L.z), b = mercator(latS, lonE, L.z), jobs = [];
+    for (const L of this.photo) {
+      if (L.z > maxZ) continue;
+      const a = mercator(latN, lonW, L.z), b = mercator(latS, lonE, L.z);
+      const sx = C / (b.x - a.x), sy = C / (b.y - a.y);
+      const jobs = [];
       for (let tx = Math.floor(a.x); tx <= Math.floor(b.x - 1e-9); tx++) {
         for (let ty = Math.floor(a.y); ty <= Math.floor(b.y - 1e-9); ty++) jobs.push([tx, ty, this.bitmap(L, tx, ty)]);
       }
-      return [a, b, jobs];
-    });
-    for (const [a, b, jobs] of plan) {
-      const sx = C / (b.x - a.x), sy = C / (b.y - a.y);
       for (const [tx, ty, pb] of jobs) {
         const bmp = await pb;
         if (signal && signal.aborted) return drawn;
@@ -646,7 +617,7 @@ export function demProfile(points, geo) {
 // widened by one cell and blurred: 1 on the water, fading to 0 around it.
 // (in 81sts: two blurs of 3 x 3 cells)
 const WET = 81;
-function* waterGrid(list, cs) {
+function waterGrid(list, cs) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const w of list) {
     for (let k = 0; k < w.pts.length; k += 2) {
@@ -660,17 +631,15 @@ function* waterGrid(list, cs) {
   z0 -= 4 * cs;
   const nx = Math.min(4000, Math.ceil((x1 - x0) / cs) + 5), nz = Math.min(4000, Math.ceil((z1 - z0) / cs) + 5);
   const raw = new Uint8Array(nx * nz);
-  const xs = [], some = Math.max(1, Math.round(5e5 / nx)); // (rows at a time)
+  const xs = [];
   for (const w of list) {
-    yield;
     const p = w.pts, m = p.length / 2;
     let wz0 = Infinity, wz1 = -Infinity;
     for (let k = 1; k < p.length; k += 2) {
       wz0 = Math.min(wz0, p[k]);
       wz1 = Math.max(wz1, p[k]);
     }
-    for (let r = Math.max(0, Math.floor((wz0 - z0) / cs)), work = 0; r < Math.min(nz, Math.ceil((wz1 - z0) / cs) + 1); r++) {
-      if ((work += m) > 2e5) yield (work = 0);
+    for (let r = Math.max(0, Math.floor((wz0 - z0) / cs)); r < Math.min(nz, Math.ceil((wz1 - z0) / cs) + 1); r++) {
       const z = z0 + (r + 0.5) * cs;
       xs.length = 0;
       for (let k = 0; k < m; k++) {
@@ -688,9 +657,8 @@ function* waterGrid(list, cs) {
   // widen by one cell, then two box blurs
   const n = nx * nz, row = new Uint8Array(n), v = new Uint8Array(n);
   // the sum of the 3 x 3 cells around each one (nothing outside)
-  const around = function* (a) {
+  const around = (a) => {
     for (let r = 0; r < nz; r++) {
-      if (r % some === 0) yield;
       const o = r * nx, e = o + nx - 1;
       row[o] = a[o] + a[o + 1];
       for (let k = o + 1; k < e; k++) row[k] = a[k - 1] + a[k] + a[k + 1];
@@ -700,17 +668,12 @@ function* waterGrid(list, cs) {
       v[k] = row[k] + row[k + nx];
       v[n - nx + k] = row[n - nx + k] + row[n - 2 * nx + k];
     }
-    for (let r = 1; r < nz - 1; r++) {
-      if (r % some === 0) yield;
-      for (let k = r * nx, e = k + nx; k < e; k++) v[k] = row[k - nx] + row[k] + row[k + nx];
-    }
+    for (let k = nx; k < n - nx; k++) v[k] = row[k - nx] + row[k] + row[k + nx];
   };
-  yield* around(raw);
-  yield;
+  around(raw);
   for (let k = 0; k < n; k++) v[k] = v[k] ? 1 : 0;
-  yield* around(v);
-  yield* around(v);
-  yield;
+  around(v);
+  around(v);
   // full strength on the water itself
   for (let k = 0; k < n; k++) if (raw[k]) v[k] = WET;
   return { x0, z0, cs, nx, nz, v };
