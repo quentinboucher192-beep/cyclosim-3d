@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/trial-dbt'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/yards-page.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/same-page-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium' '42' '3' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'water-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/../night/w-ground/trial-dbt' 'ground-dbt' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/SAB.json' '1280' '720')
