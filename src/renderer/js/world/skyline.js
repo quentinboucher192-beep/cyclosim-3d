@@ -100,7 +100,7 @@ export class Skyline {
       this.to = new THREE.Vector3(x, y, z);
       this.left = first ? 1 : STEPS;
     }, job = this._draw(x, y, z);
-    if (sync || !this.slices) {
+    if (sync || first || !this.slices) {
       while (!job.next().done);
       done();
       if (first) this.update(x, y, z);

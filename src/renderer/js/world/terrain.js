@@ -11,7 +11,6 @@ import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
 import { FarTerrain, landMaterial, farWoods } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
-import { turnsBack, turningPlace } from './turnback.js';
 import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
@@ -761,29 +760,8 @@ function shoulder(field, x0, z0, S) {
     }
     return P.length / 6 - 2 * Q;
   };
-  // (a half-turn on the spot: round the end of the road, from one side to the other)
-  const round = (i) => {
-    const { ahead, y } = turningPlace(route, i), tx = route.tx[i], tz = route.tz[i], x = route.x[i] + tx * ahead, z = route.z[i] + tz * ahead, N = 12;
-    let was = -1;
-    for (let q = 0; q <= N; q++) {
-      const a = ((q / N - 0.5) * Math.PI), dx = tx * Math.cos(a) - tz * Math.sin(a), dz = tz * Math.cos(a) + tx * Math.sin(a), first = P.length / 6;
-      const pt = SIDE.map(([d, up]) => [x + dx * d, up == null ? 0 : y(ahead + d * Math.cos(a)) + up, z + dz * d]), Y = y(ahead + 3 * Math.cos(a));
-      pt[4][1] = Math.min(field.height(pt[4][0], pt[4][2]) - 0.22, Y - 0.35);
-      pt[3][1] = Math.min((pt[2][1] + pt[4][1]) / 2 + 0.04, field.height(pt[3][0], pt[3][2]) + 0.12);
-      for (let c = 0; c < Q; c++) {
-        const e = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], sl = (b[1] - e[1]) / (Math.hypot(b[0] - e[0], b[2] - e[2]) || 1), l = Math.hypot(sl, 1);
-        P.push(pt[c][0], pt[c][1], pt[c][2], (-dx * sl) / l, 1 / l, (-dz * sl) / l);
-      }
-      if (was >= 0) for (let c = 0; c + 1 < Q; c++) I.push(was + c, was + c + 1, first + c, was + c + 1, first + c + 1, first + c);
-      was = first;
-    }
-  };
   for (let i = 0; i + 1 < route.n; i++) {
     if (!inside(i)) continue;
-    if (turnsBack(route, i)) {
-      round(i);
-      continue;
-    }
     const a = last === i ? base : section(i), b = section(i + 1);
     last = i + 1;
     base = b;
