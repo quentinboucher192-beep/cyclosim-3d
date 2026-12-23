@@ -102,7 +102,7 @@ window.make = async (at = 0) => {
   // (the programs as they are asked for)
   const P = W.renderer.info.programs, push = P.push;
   window.asked = P.map((p) => ['0', p.name || p.type]);
-  P.push = (...a) => { for (const p of a) window.asked.push([Math.round(performance.now() - t), (p.name || p.type) + ' ' + (new Error().stack.split('\n').slice(2, 30).map((l) => (/at (\S+)/.exec(l) || [])[1]).filter((x) => /Once|asking|compile|render$|refl|_shad|warmUp|update/i.test(x || '')).slice(0, 5).join('<'))]); return push.apply(P, a); };
+  P.push = (...a) => {  Error.stackTraceLimit = 30; for (const p of a) window.asked.push([Math.round(performance.now() - t), (p.name || p.type) + ' ' + (new Error().stack.split('\n').slice(2, 30).map((l) => (/at (\S+)/.exec(l) || [])[1]).filter((x) => /Once|asking|compile|render$|refl|_shad|warmUp|update/i.test(x || '')).slice(0, 5).join('<'))]); return push.apply(P, a); };
   const t = performance.now();
   window.steps.length = 0;
   log.warm = await W.prepare((k, what) => {
@@ -114,6 +114,7 @@ window.make = async (at = 0) => {
   log.stats = W.stats;
   log.programs = W.renderer.info.programs.length;
   log.asked = window.asked;
+  log.keys = W.renderer.info.programs.map((p) => [p.name || p.type, p.cacheKey]);
   log.sent = window.sent.sort((a, b) => parseFloat(b) - parseFloat(a)).slice(0, 60);
   log.end = performance.now();
   return log;
