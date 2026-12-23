@@ -22,7 +22,6 @@ import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
-import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
@@ -62,7 +61,6 @@ export class TerrainField {
     yield* this._buildIndex();
     if (this.geo) yield* this.geo.readyWater();
     yield* this._buildCoarse();
-    if (!this.geo) yield* (this.hill = new Hillside(this)).build();
   }
 
   *_buildIndex() {
@@ -311,10 +309,9 @@ export class TerrainField {
     const m = this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38;
     const mount = Math.max(m, -0.12) * this.mountAmp * smoothstep(400, 3500, dc);
     let h = base + hills + mount;
-    if (this.hill) h += this.hill.at(x, z);
     if (road) {
       const ry = road.y - 0.3 + 0.2 * smoothstep(ROAD_HALF + 0.6, ROAD_HALF + 3.5, road.d), nat = h;
-      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + (this.hill ? 13 : 26), road.d));
+      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + 26, road.d));
       if (this.cuts) h = this.cuts.level(x, z, h, nat, road);
     }
     if (info) info.d = d;
@@ -386,7 +383,7 @@ function terrainColor(field, x, z, h, ny, d, out) {
   out.lerp(C_FOREST, forest * 0.6);
   const alpine = smoothstep(field.treeLine - 150, field.treeLine + 250, h);
   out.lerp(C_ROCK, alpine * 0.35);
-  const rock = smoothstep(0.7, 0.54, ny + n.noise(x / 23, z / 23) * 0.1); // (grass holds on to 50 degrees, as in ground.js)
+  const rock = smoothstep(0.78, 0.6, ny + n.noise(x / 23, z / 23) * 0.1); // (grass holds on to 45 degrees)
   out.lerp(C_ROCK, rock);
   const snow = smoothstep(field.snowLine - 80 + n.noise(x / 300, z / 300) * 120, field.snowLine + 120, h) * smoothstep(0.55, 0.75, ny);
   out.lerp(C_SNOW, snow);
@@ -1777,7 +1774,7 @@ export class TerrainTiles {
       yield;
     }
     for (const p of from.marks) {
-      const R = Math.max(p.crown * 1.3, this.casts ? 0 : p.high * 1.5 + p.crown);
+      const R = Math.max(p.crown * 1.3 + 1, this.casts ? 0 : p.high * 1.5 + p.crown);
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
       c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
