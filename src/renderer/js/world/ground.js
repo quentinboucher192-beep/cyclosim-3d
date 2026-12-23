@@ -1161,7 +1161,7 @@ export const GROUND_GLSL = `
       px1 = min(px1, 0.2 + 0.03 * vViewDist);
       folds = snowFolds(vWorldXZ, px1, n0.g * 0.7 + n0.r * 0.3);
       folds.xyz *= lies1;
-      folds.w = mix(1.0, folds.w, in1 * smoothstep(5.0, 16.0, vViewDist));
+      folds.w = mix(1.0, folds.w * smoothstep(0.5, 0.72, nat.y), in1 * smoothstep(5.0, 16.0, vViewDist));
       reliefN.xz -= folds.xy * wSnow;
     }
     dust = wSnow * (0.08 * smoothstep(0.5, 0.8, n1.g) + 0.6 * (1.0 - smoothstep(0.05, 1.1, d1 + 0.9 * (n0.g - 0.5))));
@@ -1258,8 +1258,8 @@ export const GROUND_GLSL = `
     }
     if (top1 == ${layer('SNOW')} && rough1 < 1.0 && vd > 9.0 && vd < 90.0) {
       // (there only the fine lines that the wind draws on it, along its way)
-      const mat2 to9 = mat2(vec2(-0.6, 0.8) / 2.3, vec2(0.8, 0.6) / 11.0);
-      line9 = 0.42 * (1.0 - rough1) * smoothstep(9.0, 16.0, vd) * (1.0 - smoothstep(50.0, 90.0, vd)) * (textureGrad(uGC, vec3(vWorldXZ * to9, u.z), wdx * to9, wdy * to9).a - 0.5);
+      const mat2 to9 = mat2(vec2(-0.6, 0.8) / 1.3, vec2(0.8, 0.6) / 5.2);
+      line9 = 0.17 * (1.0 - rough1) * smoothstep(0.5, 0.75, nat.y) * smoothstep(9.0, 16.0, vd) * (1.0 - smoothstep(50.0, 90.0, vd)) * (smoothstep(0.36, 0.64, textureGrad(uGC, vec3(vWorldXZ * to9, u.z), wdx * to9, wdy * to9).a) - 0.5);
     }
     if (top1 == ${layer('SNOW')}) fine = (1.0 + line9) * mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
     gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
