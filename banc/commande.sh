@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-water'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-light'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-water' '/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx' '2.4' '3.4' '0.2' 'medium' 'water-rou2-med')
+ENVS=('QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-light' 'light-w7med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/g1.json' '1280' '720')
