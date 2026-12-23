@@ -1,5 +1,5 @@
 ID='11'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('OVER=1' 'QUALITY=medium')
-CMD=('node' 'walls-reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-walls' 'walls-rd-n-walls-medium' '/tmp/claude-0/s/259764356174/scratchpad/night/walls/cost.json' '640' '360')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' 'ground-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground' 'ground-a9' '/tmp/claude-0/s/259764356174/scratchpad/night/ground/s9.json' '1920' '1009' '/tmp/claude-0/s/259764356174/scratchpad/night/ground/rpg/gres.json')
