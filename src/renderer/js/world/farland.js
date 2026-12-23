@@ -1354,8 +1354,10 @@ export class FarTerrain {
       for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) {
         const o = b * sub * G.W + a * sub, out = G.H[o] - G.A[o];
         let y = G.H[o];
-        // (a crest passes between two points of the mesh: not below it, away from the tiles)
-        if (out > 2 && a && b && a < n && b < n && !this._tiled(cx - h + a * sp, cz - h + b * sp)) {
+        // (a crest passes between two points of the mesh: not below it, away from the tiles;
+        // as it is where two squares meet, on both sides: no slit between them)
+        const x = a * sp - h, z = b * sp - h;
+        if (out > 2 && a && b && a < n && b < n && (Math.abs(x) > hole || Math.abs(z) > hole) && !this._tiled(cx + x, cz + z)) {
           let top = y;
           for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) top = Math.max(top, G.H[o + v * G.W + u]);
           y += clamp01((out - 2) / 6) * (top - y);
