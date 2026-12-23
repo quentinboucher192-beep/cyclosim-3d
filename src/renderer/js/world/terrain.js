@@ -844,7 +844,7 @@ export class TerrainTiles {
     this.trees = makeTreeSet({ antialias: opts.antialias }) || makeTrees(opts.antialias);
     yield;
     // the trees around the camera are real meshes
-    this.near = this.trees.fine ? new NearTrees(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
+    this.near = this.trees.fine ? new NearTrees(this.trees, { quality: opts.quality, shadows: this.shadows, layer: LAYER_TALL }) : null;
     if (this.near) scene.add(this.near.group);
     this.crowd = this.trees.fine ? new TreePool(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
     if (this.crowd) scene.add(this.crowd.group);
@@ -948,7 +948,7 @@ export class TerrainTiles {
   // ground only on the tiles where it can be seen from there.
   lod(camera) {
     const cam = camera.position;
-    if (this.near) this.near.update(camera);
+    if (this.near && this.near.update(camera)) this.crowd.fresh = true; // (trees turned round, see trees3d.js)
     if (this.crowd) this.crowd.update(camera);
     if (this.nearMask.dirty) this._updateMask(this._pos.x, this._pos.z);
     const h = this.size / 2;
@@ -1246,7 +1246,7 @@ export class TerrainTiles {
             for (let c = 0; c < 3; c++) {
               const u = l / F, w = m / F, e = (i) => col[i * 3 + c];
               const g = (e(at) * (1 - u) + e(at + 1) * u) * (1 - w) + (e(at + N + 1) * (1 - u) + e(at + N + 2) * u) * w;
-              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + Math.abs(q.C[k]));
+              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + q.C[k]);
             }
             uv[v * 2] = (x0 + a * sp) / 14;
             uv[v * 2 + 1] = (z0 + b * sp) / 14;
@@ -1258,7 +1258,6 @@ export class TerrainTiles {
         }
         for (let m = 0; m < F; m++) {
           for (let l = 0; l < F; l++) {
-            if (q.gone && q.gone[m * F + l]) continue; // (well under the water, see shores.js)
             const p = base + m * (F + 1) + l;
             idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
             idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
@@ -1294,7 +1293,7 @@ export class TerrainTiles {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setAttribute('aBed', new THREE.BufferAttribute(bed, 2));
-    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, o), 1));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     shapeOnceSent(g);
     const mesh = new THREE.Mesh(g, this.material);
     mesh.receiveShadow = this.shadows;
@@ -1303,7 +1302,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
@@ -1632,7 +1631,7 @@ export class TerrainTiles {
         for (let m = 0; m < sp; m++) {
           for (let l = 0; l < sp; l++) {
             const k = (Math.round(((m + 0.5) / sp) * q.F) + 1) * (q.F + 3) + Math.round(((l + 0.5) / sp) * q.F) + 1;
-            if (q.B[k] + Math.abs(q.C[k]) > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
+            if (q.B[k] + q.C[k] > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
           }
         }
       }
@@ -1707,19 +1706,21 @@ export class TerrainTiles {
       if (t.bmask && t.bmask[Math.min(S - 1, (z - z0) | 0) * S + Math.min(S - 1, (x - x0) | 0)]) continue;
       const h = f.height(x, z, info);
       if (info.d < 24 && f.cuts && f.cuts.inside(x, z)) continue; // (rock)
-      const sc = 0.75 + r3 * 0.55;
+      const sc = 0.75 + r3 * 0.55, sy = sc * (0.85 + r5 * 0.35);
       let v = (r6 < (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) ? 0 : 2) + (r7 < 0.5 ? 0 : 1);
-      // the crown stays off the road (and out of the camera's way); where
-      // it has no room, and here and there under the trees, a shrub
-      const tight = info.d < ROAD_HALF + 2.5 + kinds[v].width * 0.36 * sc;
+      // the trunk stays off the road, and so do the leaves that hang low (out
+      // of the way of the camera beside the rider: roadGap in trees3d.js);
+      // where it has no room, and here and there under the trees, a shrub
+      const gap = (k) => (this.trees.roadGap ? this.trees.roadGap(k, sc, sy) : ROAD_HALF + 2.5 + kinds[k].width * 0.36 * sc);
+      const tight = info.d < gap(v);
       if (tight || (shrubs.length && info.d < 60 && r7 * 7.3 % 1 < 0.12)) {
         if (!shrubs.length || (tight && r5 < 0.35)) continue;
         v = shrubs[(r6 * 5.7) % 1 < (h > 1300 ? 0.2 : 0.6) ? 0 : 1];
-        if (info.d < ROAD_HALF + 1.2 + kinds[v].width * 0.5 * sc) continue;
+        if (info.d < gap(v)) continue;
       }
       if (h > f.treeLine + (r2 - 0.5) * 120) continue;
       const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * sc;
-      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sc * (0.85 + r5 * 0.35));
+      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sy);
       // what lies under it: dead leaves, bare soil at its foot, its shade
       if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, foot: 0.5 + 0.5 * r2, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc * (0.85 + r5 * 0.35), k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
       // colour: a little of the photo's own colour, so that the trees blend
