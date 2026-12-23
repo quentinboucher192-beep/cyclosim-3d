@@ -54,8 +54,8 @@ export class TwoSpeeds {
     this.land = world.camera.clone(); // the eye of the landscape
     this.eye = world.camera.clone(); // the one of the rider: its part of the screen
     this.since = 0; // since the last landscape (s)
-    this.rest = 0; // pictures to come without any landscape to draw: the last one was drawn at once
-    this.fast = false; // (the eye goes fast)
+    this.rest = 0; // pictures before another one can be drawn at once
+    this.fast = false; // the eye goes fast: see FASTER
     this.steps = []; // the last times between two pictures of the screen (s)
     this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), set: false };
     this.ahead = 0; // how far ahead the landscape is drawn (in pictures of the screen)
@@ -117,10 +117,9 @@ export class TwoSpeeds {
     camera.updateMatrixWorld();
     this._follow(dt);
     this.since += dt || 0;
-    const wait = !jump && !this.go && this.rest > 0; // (one landscape for so many pictures, however it is drawn)
     if (this.rest > 0) this.rest--;
-    if (jump || !(this.still || wait)) this._landscape(jump, false, scene, pipe, sunDir, map);
-    if (!jump && !this.still && !(this.rest > 0) && !this._fills()) {
+    if (jump || !this.still) this._landscape(jump, false, scene, pipe, sunDir, map);
+    if (!jump && !this.still && !this.rest && !this._fills()) {
       // (a picture that took long: the eye is further than was thought)
       this.go = 0;
       this._landscape(false, true, scene, pipe, sunDir, map);
@@ -140,10 +139,7 @@ export class TwoSpeeds {
   // needed at once)
   _landscape(jump, whole, scene, pipe, sunDir, map) {
     if (jump) this.go = 0;
-    if (!this.go) {
-      this._start(jump, whole);
-      this.rest = jump || this.goes.length > 1 ? 0 : this.turns; // (this picture, and those without any)
-    }
+    if (!this.go && !this._start(jump, whole)) return;
     this.land.layers.mask = this.goes[this.go].reduce((m, l) => m | (1 << l), 0);
     map.autoUpdate = !this.go; // (the shadows: with the first go)
     pipe.part(scene, this.land, !this.go);
@@ -186,6 +182,7 @@ export class TwoSpeeds {
     l.set = true;
   }
 
+  // (false: not at this picture)
   _start(jump, whole) {
     const W = this.world, land = this.land, { camera, terrain, pipe } = W;
     this.goes = GOES[jump || whole ? 1 : this.turns];
@@ -202,8 +199,8 @@ export class TwoSpeeds {
       }
     }
     let look = ahead, widest = WIDEST;
-    this.fast = wide > WIDEST;
-    if (this.fast) {
+    if (!whole) this.fast = wide > WIDEST;
+    if (this.fast && n) {
       // seen from where the eye will be at first (all that comes closer is in
       // it), turned as it will be in the middle of that time
       ahead = n;
@@ -211,11 +208,15 @@ export class TwoSpeeds {
       wide = this._wide(n, n, look);
       widest = WIDER;
       if (wide >= 1) {
-        // (too much would be missing: at once, for where the eye is)
+        // (too much would be missing: at once, for where the eye is, but one
+        // landscape for as many pictures)
+        if (this.rest) return false;
         this.goes = GOES[1];
         ahead = look = wide = 0;
       }
     }
+    if (jump) this.rest = 0;
+    else if (this.goes.length < 2) this.rest = this.turns;
     this._pose(ahead, land.position, land.quaternion, look);
     land.fov = camera.fov;
     land.aspect = camera.aspect;
@@ -232,6 +233,7 @@ export class TwoSpeeds {
     terrain.lod(land);
     this._shadows(jump);
     W._around(land);
+    return true;
   }
 
   // where the eye will be in f pictures of the screen (and in g, how it is turned)
