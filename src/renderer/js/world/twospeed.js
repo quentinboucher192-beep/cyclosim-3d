@@ -56,6 +56,7 @@ export class TwoSpeeds {
     this.eye = world.camera.clone(); // the one of the rider: its part of the screen
     this.since = 0; // since the last landscape (s)
     this.fast = false; // the rider goes fast: see FASTER
+    this.usual = 0; // how long a picture lasts (s)
     this.rest = 0; // pictures before another landscape can be drawn at once
     this.bend = 0; // pictures to come in a bend
     this.steps = []; // the last times between two pictures of the screen (s)
@@ -178,7 +179,8 @@ export class TwoSpeeds {
       const a = this.steps;
       a.push(Math.min(dt, 0.5));
       if (a.length > 5) a.shift();
-      this.k = Math.min(2, [...a].sort((x, y) => x - y)[a.length >> 1] / dt);
+      this.usual = [...a].sort((x, y) => x - y)[a.length >> 1];
+      this.k = Math.min(2, this.usual / dt);
     }
     this.was = this.was || { p: new THREE.Vector3(), q: new THREE.Quaternion() };
     this.was.p.copy(l.p);
@@ -208,7 +210,8 @@ export class TwoSpeeds {
       }
     }
     let look = ahead, widest = WIDEST;
-    if (!whole) this.fast = wide > WIDEST && this.far > FAST;
+    // (two or three pictures a second: that is not going fast, all is drawn anew)
+    if (!whole) this.fast = wide > WIDEST && this.far > FAST && this.usual < 0.3;
     if (this.fast) {
       // seen from where the eye will be at first (all that comes closer is in
       // it), turned as it will be in the middle of that time
