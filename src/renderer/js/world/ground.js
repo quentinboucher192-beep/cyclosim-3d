@@ -608,10 +608,8 @@ vec3 gdTint(int k) {
 vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
   if (k == ${layer('ROCK')} || k == ${layer('CLIFF')} || (gSteep && k >= SIDEWAYS && k <= ${layer('PEBBLES')})) { T = gTwo ? -gWT : gWT; B = gWB; }
-  else if (gTwo && k != ${layer('SAND')}) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
+  else if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
   vec3 P = gP;
-  // (the ripples of the sand bend)
-  if (k == ${layer('SAND')}) P.xz += 0.42 * sin(P.zx * vec2(0.70372, 0.52779) + 5.0 * n2.rg);
   // (in a field: along its rows, wherever it lies)
   if (k == ${layer('STRAW')}) { P = vec3(vWorldXZ.x, 0.0, vWorldXZ.y); T = vec3(gdWay.x, 0.0, gdWay.y); B = vec3(-gdWay.y, 0.0, gdWay.x); }
   float s = 1.0 / GD_A[k].w;
@@ -621,7 +619,7 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   dy = vec2(dot(gPy, T), dot(gPy, B)) * (0.75 * s);
   // (toward the sun, 3 cm of the ground, more when a pixel is wider)
   sun = normalize(vec2(dot(GD_SUN, T), dot(GD_SUN, B))) * s;
-  u = vec3(vec2(dot(P, T), dot(P, B)) * s + (gTwo && k != ${layer('SAND')} ? 0.37 : 0.0), uGL[k]);
+  u = vec3(vec2(dot(P, T), dot(P, B)) * s + (gTwo ? 0.37 : 0.0), uGL[k]);
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (k == ${layer('LEAVES')}) c.rgb = ${DULL};
   return c;
@@ -1037,11 +1035,11 @@ export const GROUND_GLSL = `
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
     paved *= 1.0 - 0.75 * dirt * k;
   }
-  float wet = 0.0, damp = 0.0, tufts = 0.0, bits = 0.0;
+  float wet = 0.0, damp = 0.0, tufts = 0.0, bits = 0.0, shore1 = 0.0;
   #ifdef BED
   {
     // (sand thins out into the grass: tongues, drifts, single tufts)
-    float own1 = smoothstep(0.3, 0.6, -vBed.y / max(vBed.x, 0.02)), line1 = vBed.x - 0.8 + 0.12 * (n0.g - 0.5) + 0.2 * (n1.b - 0.5);
+    float own1 = smoothstep(0.3, 0.6, -vBed.y / max(vBed.x, 0.02)), line1 = vBed.x - 0.765 + smoothstep(0.72, 0.78, vBed.x) * (0.14 * (n0.g - 0.5) + 0.3 * (n1.b - 0.5));
     float stone = smoothstep(0.0, 0.5, vBed.x + own1 * smoothstep(0.0, 0.1, vBed.x) * (1.0 - smoothstep(0.4, 0.7, vBed.x)) * (1.1 * (n1.g - 0.5) + 0.6 * (n0.b - 0.5) + 0.3 * (n0.g - 0.5))), raw2 = clamp(vBed.y + (n0.r - 0.5) * 1.6 * vBed.y * (1.0 - vBed.y), 0.0, step(0.0, vBed.y));
     wet = smoothstep(0.76, 0.95, vBed.x);
     stone = clamp(stone + (n0.g - 0.5) * 2.0 * stone * (1.0 - stone), 0.0, 1.0);
@@ -1057,9 +1055,10 @@ export const GROUND_GLSL = `
     ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
     // (as far as the water comes: damp, and little bits left along that line)
     damp = beach * smoothstep(-0.03, 0.03, line1) * (1.0 - wet);
-    bits = beach * (1.0 - smoothstep(0.015, 0.06, abs(line1 + 0.02))) * mix(0.35, smoothstep(0.55, 0.66, n0.a * 0.5 + n0.r * 0.5), 1.0 - smoothstep(12.0, 40.0, vViewDist));
+    bits = beach * (1.0 - smoothstep(0.015, 0.06, abs(line1 - 0.03))) * mix(0.35, smoothstep(0.55, 0.66, n0.a * 0.5 + n0.r * 0.5), 1.0 - smoothstep(12.0, 40.0, vViewDist));
     tufts = beach * (1.0 - smoothstep(0.12, 0.7, vBed.x)) * smoothstep(0.5, 0.62, n0.b * 0.6 + n1.r * 0.4);
     grow = max(grow, tufts);
+    shore1 = beach;
   }
   #endif
   {
@@ -1199,9 +1198,8 @@ export const GROUND_GLSL = `
     }
     // snow and sand are read once more, smaller near the eye (crystals and
     // crumbs; coloured grains), wider further on (the hollows, the long ripples)
-    // (sand: ripples here, trodden flat there)
-    float ripple = top1 == ${layer('SAND')} ? smoothstep(0.36, 0.6, n1.r + (n0.g - 0.5) * 0.3) : 1.0;
-    if (ripple < 1.0) fine = mix(GD_A[${layer('SAND')}].rgb * (gK1 == ${layer('SAND')} ? t1 : t2), fine, 0.45 + 0.55 * ripple);
+    // (smooth where the water comes)
+    if (top1 == ${layer('SAND')} && damp > 0.0) fine = mix(fine, GD_A[${layer('SAND')}].rgb * (gK1 == ${layer('SAND')} ? t1 : t2), 0.45 * damp);
     vec4 q9 = vec4(0.5);
     vec3 u9 = u;
     float s9 = vd > 9.0 ? 0.26 : 4.7, big9 = 0.0;
@@ -1217,12 +1215,12 @@ export const GROUND_GLSL = `
     gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
     // its relief: the sides that face the sun are bright, the others and the
     // bottom dark: one more reading, a little way toward the sun
-    float near = 1.0 - (gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? smoothstep(ROCK_NEAR.x, ROCK_NEAR.y, vd) : top1 == ${layer('SAND')} ? smoothstep(26.0, 56.0, vd) : loose9 ? smoothstep(11.0, 24.0, vd) : smoothstep(13.0, 30.0, vd));
+    float near = 1.0 - (gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? smoothstep(ROCK_NEAR.x, ROCK_NEAR.y, vd) : top1 == ${layer('SAND')} ? smoothstep(16.0, 40.0, vd) : loose9 ? smoothstep(11.0, 24.0, vd) : smoothstep(13.0, 30.0, vd));
     if (near > 0.0) {
       float step1 = 0.03 + 0.0011 * vd, h = textureGrad(uGC, vec3(u.xy + sun * step1, u.z), dx, dy).a;
       // (asphalt is almost flat)
       near *= GD_H[loose9 ? top1 : gK1];
-      near *= 0.35 + 0.65 * ripple;
+      near *= 1.0 - 0.7 * damp;
       bool clear1 = top1 == ${layer('SNOW')};
       gdSun *= clamp(1.0 + near * 3.4 * (gBestH - h), clear1 ? 0.5 : 0.22, 1.75);
       gdSky = mix(1.0, clear1 ? 0.8 + 0.28 * gBestH : 0.5 + 0.62 * gBestH, near);
@@ -1324,6 +1322,23 @@ export const GROUND_GLSL = `
   }
   #endif
   #endif
+  // ripples on sand: in patches a few metres wide, the crests sharp and short, no
+  // two patches the same way; none where the water comes. (Drawn, not read)
+  if (wSand > 0.5 && vViewDist < 90.0) {
+    float patch1 = smoothstep(0.52, 0.64, n1.r * 0.75 + n1.b * 0.25) * smoothstep(0.5, 0.85, wSand) * (1.0 - max(damp, wet)) * smoothstep(0.3, 0.5, n0.b + 0.12);
+    if (patch1 > 0.0) {
+      vec2 p = vWorldXZ, s1 = sin(p * vec2(0.37, 0.29)), c1 = cos(p * vec2(0.37, 0.29)), a1 = p.yx * vec2(0.83, 0.71) + 1.7 * s1, w1 = sin(a1), k1 = cos(a1);
+      // (metres across them, bent; which way that runs)
+      float at1 = dot(p, vec2(0.8, 0.6)) + 0.6 * (w1.x + w1.y) + 0.3 * (n0.g - 0.5) + 0.16 * (n0.r - 0.5);
+      vec2 g1 = vec2(0.8, 0.6) + 0.6 * vec2(k1.x * 0.629 * c1.x + k1.y * 0.71, k1.x * 0.83 + k1.y * 0.493 * c1.y);
+      patch1 *= 1.0 - smoothstep(0.035, 0.085, abs(dot(g1, wdx)) + abs(dot(g1, wdy)));
+      vec2 h1 = 1.0 - 2.0 * abs(fract(vec2(at1, at1 + 0.014 * dot(g1, normalize(GD_SUN.xz))) / 0.115) - 0.5);
+      h1 *= sqrt(h1);
+      patch1 *= 0.35 + 0.65 * shore1;
+      gdSun *= 1.0 + 1.5 * patch1 * clamp(h1.x - h1.y, -0.4, 0.4);
+      gc *= 1.0 + 0.2 * patch1 * (h1.x - 0.4);
+    }
+  }
   gc *= mix(vec3(1.0), ${SNOW_DIRT}, min(dust, 1.0)) * mix(vec3(1.0), vec3(0.76, 0.71, 0.55), melt);
   // (snow in the shade is lit by the sky alone: blue)
   gc *= mix(vec3(1.0), ${SNOW_BLUE}, wSnow * (1.0 - smoothstep(0.25, 0.85, dot(normalize(nat + 0.6 * reliefN), GD_SUN))));
