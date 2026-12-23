@@ -9,7 +9,7 @@
 // (houselook.js chooses them).
 import * as THREE from 'three';
 import { onceSent } from './sent.js';
-import { photoLevel } from './photomats.js';
+import { photoLevel, cache } from './photomats.js';
 import { LAYERS, PIECES, SHEETS } from './wallkit.js';
 
 const NAMES = Object.keys(LAYERS);
@@ -62,6 +62,7 @@ function pictures(key, files, size, repeat) {
   t.anisotropy = photoLevel().aniso;
   t.needsUpdate = true;
   kept.set(key, t);
+  cache.set(key, t); // (a film waits for them with the other photographs)
   t.userData.ready = fill(t, files, size).catch((e) => console.warn('wall pictures', e && e.message));
   return t;
 }
@@ -470,7 +471,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       pt = mix(pt, vec3(dot(pt, vec3(0.3, 0.55, 0.15))) * 1.12, 0.06 + 0.3 * age * wr.x + 0.14 * south);
       // (old paint comes off by places, that of a new house does not)
       t.y -= max(t.y - 0.5, 0.0) * (1.0 - smoothstep(0.0, 0.3, wr.z + 0.9 * age - 0.95));
-      vec3 what = t.y < 0.5 ? mix(vec3(0.14, 0.13, 0.12), pt, t.y * 2.0) : mix(pt, vec3(0.37, 0.27, 0.18), t.y * 2.0 - 1.0);
+      vec3 what = t.y < 0.5 ? mix(vec3(0.14, 0.13, 0.12), pt, t.y * 2.0) : mix(pt, 0.25 * pt + vec3(0.185, 0.152, 0.115), t.y * 2.0 - 1.0);
       col = v * what * (0.86 + 0.28 * wr.x) * dirt;
       fcN = vec3(t.zw * 2.0 - 1.0, 0.0);
       if (sf.x < 0.0) fcN.x = -fcN.x;
@@ -735,7 +736,10 @@ export function makeRoofMaterial(withCloudShadow) {
 
 /** Gives the pictures back (they are loaded again for the next landscape). */
 export function forgetWalls() {
-  for (const t of kept.values()) t.dispose();
+  for (const [k, t] of kept) {
+    t.dispose();
+    cache.delete(k);
+  }
   kept.clear();
 }
 
