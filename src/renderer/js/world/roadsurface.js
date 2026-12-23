@@ -28,7 +28,7 @@ const HEAD = `
 uniform sampler2D uPhPack; // on the ground: asphalt, gravel, cracks, soft patches
 uniform sampler2D uWear; // along a road: cracks, tone, paint that is left
 uniform float uCapture;
-const float CALM = 0.58; // how much of the contrast of the photographs is kept
+const float CALM = 0.74; // how much of the contrast of the photographs is kept
 float rsHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 // how much of a pixel (f metres wide) a stripe covers: d metres from its
 // middle, h its half width
@@ -107,13 +107,13 @@ const BODY = `
   // where the stones really stand out)
   float raw = grain;
   grain = 1.0 + (grain - 1.0) * CALM;
-  tone = 1.0 + (tone - 1.0) * (CALM + 0.1);
+  tone = 1.0 + (tone - 1.0) * CALM;
   vec3 c = ${v3(ASPHALT)} * tone * grain;
   // the stones of the coat are a little warmer than the tar between them
   c *= mix(vec3(0.95, 0.99, 1.06), vec3(1.035, 1.0, 0.94), clamp(grain * 0.8 - 0.3, 0.0, 1.0));
   // cracks: thin, here and there
   float crack = mix(g2.b * 0.62 * smoothstep(0.42, 0.56, g1.a), wr.r * 0.67 * smoothstep(0.24, 0.5, g2.a), own);
-  c *= 1.0 - 0.56 * clamp(max(crack, seam), 0.0, 1.0);
+  c *= 1.0 - 0.62 * clamp(max(crack, seam), 0.0, 1.0);
   // an iron cover in a street, here and there, set in its ring
   if (town > 0.5) {
     float cell = mod(floor(al / 26.0), 32.0), h = rsHash(cell + 41.0), fr = max(foot, 0.006), on = own * step(rsHash(cell + 83.0), 0.7 * town);
