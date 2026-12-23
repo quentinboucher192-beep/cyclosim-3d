@@ -16,7 +16,7 @@ import { Torrents } from './torrents.js';
 import { askEnvironment } from './envmap.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, installAir, installSkyLight, makeSkyLight } from './light.js';
 import { LAND } from './landlight.js';
-import { LandShade, shadeMap } from './landshade.js';
+import { LandShade, shadeMap, toGrid } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
@@ -219,6 +219,7 @@ export class World {
       radius: q.radius,
       shadows: q.shadows,
       treeDensity: q.trees,
+      quality: this.quality,
       grass: q.grass,
       blades: !!this.pipe,
       antialias: q.antialias && !!this.pipe,
@@ -258,7 +259,7 @@ export class World {
     this.props = yield* propsJob(scene, path, (x, z) => this.field.height(x, z));
     yield 0.9;
     for (const part of [this.terrain, this.road, this.props]) still(part.group);
-    const rider = new RiderModel(opts.colors || {}, { coat: this.quality !== 'low', shadows: q.shadows || !!(this.pipe && this.pipe.temporal), slowly: true });
+    const rider = new RiderModel(opts.colors || {}, { quality: this.quality, shadows: q.shadows || !!(this.pipe && this.pipe.temporal), slowly: true });
     yield* rider.job;
     scene.add((this.rider = rider));
     yield 0.95;
@@ -299,6 +300,7 @@ export class World {
     this.exportSize = null;
     this._took = 16; // time of a picture, lately (ms)
     this.light = 0; // see lighten()
+    this.fine = false; // see finest
 
     // (wait: the landscape is left to prepare(), behind a progress bar)
     const p = path.sample(0);
@@ -346,7 +348,7 @@ export class World {
     const all = Math.max(1, window.devicePixelRatio || 1);
     this.renderer.setPixelRatio(Math.min(all, Math.max(1, Math.sqrt(this.q.pixels / (w * h)))));
     this.renderer.setSize(w, h, true);
-    if (this.pipe) this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace ? this.pace.scale : 1);
+    if (this.pipe) this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace && !this.fine ? this.pace.scale : 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -361,11 +363,12 @@ export class World {
     this._snap = true;
   }
 
-  setState(s, speed, cadence, power) {
+  setState(s, speed, cadence, power, heart) {
     this.s = s;
     this.speed = speed || 0;
     this.cadence = cadence || 0;
     this.power = power || 0;
+    this.heart = heart || 0;
   }
 
   terrainHeight(x, z) {
@@ -403,14 +406,15 @@ export class World {
     const lean = Math.max(-0.5, Math.min(0.5, Math.atan((this.speed * this._yawRate) / 9.81)));
     this._lean = this._snap ? lean : this._lean + (lean - this._lean) * damp(4, dt);
     r.rotation.z = this._lean;
-    r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power });
+    r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power, heart: this.heart, distance: this.s });
 
     this._updateCamera(span, p, ry, fx, fz);
     // sun + shadow camera follow the rider, and look where the eye looks
     {
       const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
-      this.sun.position.set(x + this.sunDir.x * 200, ry + this.sunDir.y * 200, z + this.sunDir.z * 200);
-      this.sun.target.position.set(x, ry, z);
+      const c = this.sun.target.position.set(x, ry, z);
+      if (this.q.shadows) toGrid(c, (2 * this.sun.shadow.camera.right) / this.q.shadowSize);
+      this.sun.position.copy(c).addScaledVector(this.sunDir, 200);
     }
     this._snap = false;
 
@@ -508,9 +512,26 @@ export class World {
 
   _fit() {
     if (!this.pipe || this.exportSize) return;
-    if (this.two) this.two.turns = (this.pace && this.pace.turns) || 1;
-    this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace ? this.pace.scale : 1);
-    this.lighten(this.pace ? this.pace.light : 0);
+    const p = this.fine ? null : this.pace;
+    if (this.two) this.two.turns = (p && p.turns) || 1;
+    this.pipe.setSize(this.canvas.width, this.canvas.height, p ? p.scale : 1);
+    this.lighten(p ? p.light : 0);
+  }
+
+  // Nothing moves (a replay on pause): nothing has to be quick, the whole of the
+  // landscape is drawn, in every pixel.
+  set finest(on) {
+    if (on === this.fine) return;
+    this.fine = on;
+    this._drawn = 0;
+    this._fit();
+  }
+
+  // What is really on the screen: the quality, and what is taken from it to keep
+  // the pace (see ui/quality.js).
+  get shown() {
+    const p = this.fine ? null : this.pace;
+    return { quality: this.quality, size: p ? p.scale : 1, turns: (p && p.turns) || 1, light: this.light };
   }
 
   // A lighter landscape for a graphics card that cannot follow: fewer blades of
@@ -526,7 +547,7 @@ export class World {
   }
 
   render() {
-    if (this.pace && this.pipe && !this.exportSize && !this.warming) {
+    if (this.pace && this.pipe && !this.fine && !this.exportSize && !this.warming) {
       const now = performance.now(), change = this.pace.next(now - (this._drawn || now));
       this._drawn = now;
       if (change) this._fit();
@@ -651,7 +672,7 @@ export class World {
     if (this._ro) this._ro.disconnect();
     if (this.pace && this.pace.found) keepPace(this.quality, this.canvas.width, this.canvas.height, this.pace);
     if (this.landShade) this.landShade.dispose();
-    this.openSky.dispose();
+    if (this.openSky) this.openSky.dispose(); // (given up while it was being built)
     if (this.kept) this.kept.traverse((o) => o.isInstancedMesh && o.dispose());
     if (this.env) this.env.dispose();
     yield;

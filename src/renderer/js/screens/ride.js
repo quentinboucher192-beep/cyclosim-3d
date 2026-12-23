@@ -9,6 +9,7 @@ import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { createWorld, goFirst } from './world3d.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
+import { preloadRider } from '../world/rider.js';
 import { zoneColor } from '../workout/workout.js';
 import { esc, toast, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -29,6 +30,7 @@ import { listSegments, updateEfforts } from '../stats/segmentlib.js';
 import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } from '../ride/segmentwatch.js';
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
+import { qualityBadge } from '../ui/quality.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 
@@ -57,6 +59,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       </div>
       <canvas class="glass hud-map" id="hMap"></canvas>
       <div class="glass hud-fps" id="hFps" title="Images par seconde — F pour masquer ou afficher" hidden><b id="fpsN">--</b><small>FPS</small><em id="fpsJerk"></em></div>
+      <button class="q-badge hud-q" id="hQ" hidden></button>
       <div class="hud-col left">
         <div class="glass tile"><label>Vitesse</label><b id="hSpeed">0,0</b><small>km/h</small></div>
         <div class="glass tile"><label>Distance</label><b id="hDist">0,00</b><small>km</small></div>
@@ -122,7 +125,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // real relief / satellite imagery, when downloaded for this route
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
@@ -340,7 +343,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     lastFrame = t;
     const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
     if (!ready) return;
-    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power);
+    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
     world.update(dt);
     perf.draw();
     world.render();
@@ -364,7 +367,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     say(0);
     world.release();
     await worldsGone();
-    await preloadGround(S.graphics.quality, route);
+    await Promise.all([preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
     if (ended) return;
     await make(camera, (k) => say(0.05 * k), (k) => say(0.05 + 0.95 * k), () => ended);
     if (world && ended) world.release(); // (it comes too late)
@@ -376,10 +379,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   }
   if (missed) again();
 
+  const quality = qualityBadge($('#hQ'));
   const shown = figures(root); // (written only when they change)
   const hudTimer = setInterval(() => {
     const $ = shown;
     if (!started && devices.getPower() > 25) start();
+    if (ready) quality(world.shown);
     perf.begin('chiffres');
     const p3 = Math.round(session.power3s);
     // music follows the effort: ~40 % FTP = calm, ~120 % FTP = full energy
@@ -618,7 +623,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     else if (!wasPaused) session.resume();
   }
 
-  let savedDoc = null;
+  let savedDoc = null, kept = false; // (kept: the whole ride is on its way to the disk)
+  // the window closed in the middle of the ride: what was ridden is not lost
+  const onClosed = () => started && !kept && session.elapsed >= 5 && saveRide(true);
+  window.addEventListener('pagehide', onClosed);
   async function saveRide(partial = false) {
     const doc = session.toRideDoc();
     doc.id = rideId;
@@ -653,6 +661,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     session.prs = prs;
     // ramp test stopped with "Terminer": compute the result from what was done
     if (session.workout?.isRamp && !session.rampResult) session.endRamp('end');
+    kept = true;
     savedDoc = await saveRide(false);
     if (session.rampResult) await offerFtp(session.rampResult);
     api.rides.saveFit && api.rides.saveFit(savedDoc.id, (await import('../io/fit.js')).encodeFit(savedDoc)).catch(() => {});
@@ -700,6 +709,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     session.stop();
     stopTimers();
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('pagehide', onClosed);
     music.removeEventListener('change', drawMusic);
     music.removeEventListener('error', onMusicError);
     music.removeEventListener('empty', onMusicEmpty);
