@@ -178,29 +178,21 @@ void main() {
 // the shade; after H. Uchimura)
 const FILM = `
 vec3 film(vec3 x) {
-  const float m = 0.2, l = 0.2, c = 1.25;
+  const float m = 0.22, l = 0.4, c = 1.25;
   const float S0 = m + (1.0 - m) * l, C = 1.0 / (1.0 - S0);
   vec3 w0 = 1.0 - smoothstep(vec3(0.0), vec3(m), x), w2 = step(vec3(S0), x), w1 = 1.0 - w0 - w2;
   return m * pow(max(x, 0.0) / m, vec3(c)) * w0 + x * w1 + (1.0 - (1.0 - S0) * exp(-C * (x - S0))) * w2;
 }
 // what the screen shows of this light (linear): glow, soft: see below
 vec3 shown(vec3 c, vec3 glow, float soft, float exposure, float uGlow, float uClear) {
-  // (what is bright over a wide part of the picture, the sky, is held back, and
-  // what is dark comes forward, as the eye does; small things keep their
-  // contrast, and gain some)
-  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear) * pow(clamp(0.2 / (soft * exposure + 0.02), 0.3, 3.0), 0.16);
+  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear);
   c = mix(c, glow, uGlow) * exposure;
   // (each colour on its own turns bright ones pale, the brightness alone
   // keeps them garish: a mix, like film)
   float L = max(lum(c), 1e-4);
   vec3 a = film(c), b = c / L * film(vec3(L)).r;
   c = mix(a, min(b, vec3(1.0)), 0.35);
-  // (measured on photographs of roads at the same hour: the more a colour is
-  // vivid, the less of it a camera keeps, and leaves are darker and greyer
-  // than one thinks)
-  float hi = max(max(c.r, c.g), c.b), leaf = clamp((c.g - max(c.r * 0.92, c.b)) / max(hi, 1e-3) * 3.0, 0.0, 1.0);
-  float vivid = (hi - min(min(c.r, c.g), c.b)) / max(hi, 1e-3);
-  return clamp(mix(vec3(lum(c)), c, 1.08 - 0.16 * vivid - 0.12 * leaf) * (1.0 - 0.12 * leaf), 0.0, 1.0);
+  return clamp(mix(vec3(lum(c)), c, 1.06), 0.0, 1.0);
 }`;
 
 const SHOW = `
@@ -310,7 +302,7 @@ ${LUM}
 ${FILM}
 // (and back: the light behind what the screen shows)
 vec3 unfilm(vec3 y) {
-  const float m = 0.2, S0 = m + (1.0 - m) * 0.2;
+  const float m = 0.22, S0 = m + (1.0 - m) * 0.4;
   vec3 x = mix(m * pow(y / m, vec3(0.8)), y, smoothstep(0.04, m, y));
   return mix(x, S0 - log(max((1.0 - y) / (1.0 - S0), 1e-3)) * (1.0 - S0), step(S0, y));
 }
