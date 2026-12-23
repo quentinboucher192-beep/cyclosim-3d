@@ -1,0 +1,506 @@
+[
+ {
+  "id": "town",
+  "at": {
+   "kind": "town",
+   "alt": 100
+  },
+  "shots": {
+   "vitrine-eclairee-close": {
+    "cam": [
+     3.5,
+     1.65,
+     9.2
+    ],
+    "at": [
+     5.8,
+     1.35,
+     8.0
+    ],
+    "fov": 50
+   },
+   "vitrine-eclairee-grazing": {
+    "cam": [
+     4.3,
+     1.7,
+     22
+    ],
+    "at": [
+     5.7,
+     1.5,
+     8.1
+    ],
+    "fov": 50
+   },
+   "vitrine-eclairee-far": {
+    "cam": [
+     0,
+     1.9,
+     95
+    ],
+    "at": [
+     5.6,
+     1.8,
+     8.1
+    ],
+    "fov": 50
+   },
+   "vitrine-contre-jour-close": {
+    "cam": [
+     -3.5,
+     1.65,
+     34.4
+    ],
+    "at": [
+     -5.8,
+     1.35,
+     35.6
+    ],
+    "fov": 50
+   },
+   "vitrine-contre-jour-grazing": {
+    "cam": [
+     -4.2,
+     1.7,
+     42.4
+    ],
+    "at": [
+     -5.7,
+     1.5,
+     35.0
+    ],
+    "fov": 50
+   },
+   "vitrine-contre-jour-far": {
+    "cam": [
+     0,
+     1.9,
+     -55
+    ],
+    "at": [
+     -5.6,
+     1.8,
+     35.6
+    ],
+    "fov": 50
+   },
+   "interieur-boutique-close": {
+    "cam": [
+     4.2,
+     1.65,
+     -2.9
+    ],
+    "at": [
+     8.2,
+     1.35,
+     0.3
+    ],
+    "fov": 50
+   },
+   "interieur-boutique-grazing": {
+    "cam": [
+     3.3,
+     1.7,
+     -9
+    ],
+    "at": [
+     6.8,
+     1.5,
+     -0.4
+    ],
+    "fov": 50
+   },
+   "interieur-boutique-far": {
+    "cam": [
+     0,
+     1.9,
+     -72
+    ],
+    "at": [
+     5.6,
+     1.8,
+     0.0
+    ],
+    "fov": 50
+   },
+   "rideaux-close": {
+    "cam": [
+     4.2,
+     5.25,
+     -32.3
+    ],
+    "at": [
+     5.7,
+     5.0,
+     -31.3
+    ],
+    "fov": 50
+   },
+   "rideaux-grazing": {
+    "cam": [
+     4.2,
+     5.2,
+     -22
+    ],
+    "at": [
+     5.7,
+     5.0,
+     -31.3
+    ],
+    "fov": 50
+   },
+   "rideaux-far": {
+    "cam": [
+     -1,
+     1.9,
+     45
+    ],
+    "at": [
+     5.6,
+     5.0,
+     -31.3
+    ],
+    "fov": 50
+   },
+   "store-banne-close": {
+    "cam": [
+     3.1,
+     1.75,
+     9.0
+    ],
+    "at": [
+     5.2,
+     2.5,
+     11.7
+    ],
+    "fov": 50
+   },
+   "store-banne-grazing": {
+    "cam": [
+     1.0,
+     1.8,
+     26
+    ],
+    "at": [
+     5.0,
+     2.4,
+     13
+    ],
+    "fov": 50
+   },
+   "store-banne-far": {
+    "cam": [
+     0,
+     1.9,
+     95
+    ],
+    "at": [
+     5.0,
+     2.4,
+     13
+    ],
+    "fov": 50
+   },
+   "enseigne-sans-texte-close": {
+    "cam": [
+     4.0,
+     1.9,
+     5.3
+    ],
+    "at": [
+     5.1,
+     2.6,
+     3.35
+    ],
+    "fov": 50
+   },
+   "enseigne-sans-texte-grazing": {
+    "cam": [
+     3.4,
+     1.8,
+     -8
+    ],
+    "at": [
+     5.1,
+     2.6,
+     3.35
+    ],
+    "fov": 50
+   },
+   "enseigne-sans-texte-far": {
+    "cam": [
+     1,
+     1.9,
+     70
+    ],
+    "at": [
+     5.1,
+     2.6,
+     3.35
+    ],
+    "fov": 50
+   },
+   "balcon-beton-close": {
+    "cam": [
+     3.1,
+     7.7,
+     -32.2
+    ],
+    "at": [
+     5.1,
+     6.8,
+     -34.3
+    ],
+    "fov": 50
+   },
+   "balcon-beton-grazing": {
+    "cam": [
+     2.0,
+     1.8,
+     -20
+    ],
+    "at": [
+     5.2,
+     5.8,
+     -34.5
+    ],
+    "fov": 50
+   },
+   "balcon-beton-far": {
+    "cam": [
+     -1,
+     1.9,
+     45
+    ],
+    "at": [
+     5.0,
+     5.0,
+     -34.5
+    ],
+    "fov": 50
+   },
+   "balcon-fer-forge-close": {
+    "cam": [
+     3.3,
+     7.6,
+     20.4
+    ],
+    "at": [
+     5.0,
+     7.0,
+     22.0
+    ],
+    "fov": 50
+   },
+   "balcon-fer-forge-grazing": {
+    "cam": [
+     1.5,
+     1.8,
+     35
+    ],
+    "at": [
+     5.2,
+     6.4,
+     23
+    ],
+    "fov": 50
+   },
+   "balcon-fer-forge-far": {
+    "cam": [
+     -1,
+     1.9,
+     -60
+    ],
+    "at": [
+     5.0,
+     5.0,
+     22
+    ],
+    "fov": 50
+   }
+  }
+ },
+ {
+  "id": "flats",
+  "at": {
+   "kind": "flats",
+   "alt": 100
+  },
+  "shots": {
+   "interieur-maison-close": {
+    "cam": [
+     4.35,
+     1.9,
+     35.5
+    ],
+    "at": [
+     6.9,
+     1.62,
+     36.75
+    ],
+    "fov": 50
+   },
+   "interieur-maison-grazing": {
+    "cam": [
+     3.9,
+     1.8,
+     29
+    ],
+    "at": [
+     5.9,
+     1.75,
+     36.4
+    ],
+    "fov": 50
+   },
+   "interieur-maison-far": {
+    "cam": [
+     -1,
+     1.9,
+     -45
+    ],
+    "at": [
+     5.6,
+     1.85,
+     36.4
+    ],
+    "fov": 50
+   },
+   "vitre-de-fenetre-close": {
+    "cam": [
+     -4.0,
+     8.4,
+     4.8
+    ],
+    "at": [
+     -5.7,
+     8.3,
+     5.8
+    ],
+    "fov": 50
+   },
+   "vitre-de-fenetre-grazing": {
+    "cam": [
+     -4.2,
+     8.3,
+     14.5
+    ],
+    "at": [
+     -5.7,
+     8.3,
+     5.8
+    ],
+    "fov": 50
+   },
+   "vitre-de-fenetre-far": {
+    "cam": [
+     0,
+     1.9,
+     -75
+    ],
+    "at": [
+     -5.2,
+     6.0,
+     5.8
+    ],
+    "fov": 50
+   }
+  }
+ },
+ {
+  "id": "alps",
+  "at": {
+   "kind": "alps",
+   "alt": 900
+  },
+  "shots": {
+   "garde-corps-vitre-close": {
+    "cam": [
+     -2.8,
+     5.0,
+     21.0
+    ],
+    "at": [
+     -4.6,
+     4.2,
+     19.0
+    ],
+    "fov": 50
+   },
+   "garde-corps-vitre-grazing": {
+    "cam": [
+     0.5,
+     1.8,
+     32
+    ],
+    "at": [
+     -4.6,
+     4.3,
+     19
+    ],
+    "fov": 50
+   },
+   "garde-corps-vitre-far": {
+    "cam": [
+     1,
+     1.9,
+     95
+    ],
+    "at": [
+     -4.6,
+     4.0,
+     19
+    ],
+    "fov": 50
+   }
+  }
+ },
+ {
+  "id": "vil",
+  "at": {
+   "kind": "village",
+   "alt": 900
+  },
+  "shots": {
+   "jardiniere-fleurie-close": {
+    "cam": [
+     4.1,
+     1.75,
+     -26.1
+    ],
+    "at": [
+     5.6,
+     1.35,
+     -27.2
+    ],
+    "fov": 50
+   },
+   "jardiniere-fleurie-grazing": {
+    "cam": [
+     4.0,
+     1.7,
+     -17
+    ],
+    "at": [
+     5.6,
+     1.6,
+     -27.2
+    ],
+    "fov": 50
+   },
+   "jardiniere-fleurie-far": {
+    "cam": [
+     -1,
+     1.9,
+     50
+    ],
+    "at": [
+     5.0,
+     2.2,
+     -27.2
+    ],
+    "fov": 50
+   }
+  }
+ }
+]
