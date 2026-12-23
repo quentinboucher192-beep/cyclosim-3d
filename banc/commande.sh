@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t10'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base3'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t10' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/empty.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/farm-sim.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-m7.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-r160b.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-t9.mjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/sim-t151c.mjs' '--' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '4' 'high' '28' '100' '1200' '3')
+ENVS=('OVER=1' 'QUALITY=medium')
+CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base3' 'flrdb_med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-houses/r1.json' '640' '360')
