@@ -1,0 +1,87 @@
+[
+ {
+  "id": "none",
+  "at": {
+   "km": 5.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   }
+  }
+ },
+ {
+  "id": "cha72",
+  "at": {
+   "km": 7.2,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "gre130",
+  "at": {
+   "km": 13.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "gre26",
+  "at": {
+   "km": 2.6,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ }
+]
