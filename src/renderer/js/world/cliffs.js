@@ -1197,7 +1197,8 @@ function* border(R, U0, U1, out, opts, marks) {
       yield;
     }
     const p = along(R, U);
-    if (p.h > 0.9) hang(R, U, p, out, opts, a, b, c, g, k % 4 === 0);
+    // (not from a wall of stones: too neat an edge, the tufts look cut out of paper)
+    if (p.h > 0.9 && !R.wall) hang(R, U, p, out, opts, a, b, c, g, k % 4 === 0);
     if (!R.wall && !R.free && g < 0.3 + 0.4 * Math.min(1, 1.5 * p.p)) pebble(R, p, out, opts, a, b, c, g);
   }
 }
@@ -1215,6 +1216,9 @@ function hang(R, U, p, out, { shadows, tone, noise }, a, b, c, g, far) {
   const s = dir > 0 ? U + off : off - U, long = 0.07 + 0.17 * a * a + 0.3 * Math.max(0, -t) * b, face = (v) => outAt(R, U, s, v, h, relief(S, s / size, (v - v0) / size) * size * (wall ? 1 : 0.85), p.f, noise) - lean * v;
   // (how far out from the foot of the rock: at the edge, half way down, at the tip)
   const x0 = face(h), x2 = Math.max(x0 - 0.02, face(h - long) + 0.03, 2 * face(h - 0.5 * long) - x0);
+  // (none out of the snow, nor from bare ground high up)
+  const under = tone ? tone(p.x + p.ox * x0, p.z + p.oz * x0, p.y + h) : GROUND;
+  if (under[3] > 0.1 || (under[1] < under[0] && p.y + h > 1900)) return;
   const so = SUN[0] * p.ox + SUN[2] * p.oz, sun = (shadows || so > 0 ? 1 : 0.45) * (0.7 + 0.3 * c), side = (c - 0.5) * 0.9;
   // (three tips, from one tuft)
   const tuft = (l, w) => {
