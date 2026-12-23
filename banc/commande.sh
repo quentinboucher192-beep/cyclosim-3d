@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m10'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('H=360' 'W=640')
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m10' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/hops.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/hops.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/tests/hops.json')
+ENVS=('QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' 'trees-fin2med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/final-medium.json' '1280' '720')
