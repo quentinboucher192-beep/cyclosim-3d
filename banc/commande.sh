@@ -1,5 +1,5 @@
 ID='08'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-flowers'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-rocksnow'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'cpu.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-flowers' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '1.14' 'low')
+ENVS=('OVER=1' 'QUALITY=low')
+CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-rocksnow' 'rock-rp9l' '/tmp/claude-0/s/259764356174/scratchpad/night/w-rock/readsn2.json' '640' '360')
