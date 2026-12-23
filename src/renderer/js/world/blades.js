@@ -18,7 +18,7 @@ import { atOnce } from './slices.js';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
 import { SUN_DIR } from './light.js';
-import { CAPTURE } from './ground.js';
+import { CAPTURE, BLOOM_GLSL, PETAL_GLSL } from './ground.js';
 import { plantAtlas, PLANTS, PLANT_GAIN } from './plants.js';
 import { CROPS, WAYS } from './crops.js';
 
@@ -228,6 +228,12 @@ varying float vThrough;
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
 ${windGLSL}
 float gmY(ivec2 p) { return uGmY.x + uGmY.y * texelFetch(uGmZ, p, 0).r; }
+// which way the ground faces there (y: its height). At a brink, as on its gentler
+// side: a plant leans out over nothing otherwise, black against the sky
+vec3 gmN(ivec2 p, float y, float s) {
+  float a = gmY(p + ivec2(2, 0)) - y, b = y - gmY(p - ivec2(2, 0)), c = gmY(p + ivec2(0, 2)) - y, e = y - gmY(p - ivec2(0, 2));
+  return normalize(vec3(abs(a) < abs(b) ? -a : -b, 2.0 * s, abs(c) < abs(e) ? c : e));
+}
 `;
 // where the root of the blade (of the leaf) is
 const ROOT = `
@@ -250,7 +256,7 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
     if (pack > 63.5) pack = 0.0; // (a field: see TUFT)
     if (pack < 0.0) {
       blades = fract(-pack) / 0.98;
-      tall = 0.5;
+      tall = 0.28;
     } else {
       blades = floor(pack) / 31.0;
       tall = fract(pack) / 0.98;
@@ -260,9 +266,9 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
     if (aRoot.w < blades) {
       soil = textureLod(uGmMap, gu, uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w);
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      // (a cut in the ground, the edge of a pavement: no slope there)
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
+      objectNormal = gmN(gp, y, s);
+      // (a cut in the ground, the edge of a pavement, the brink of a rock: no slope there)
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0.y = y - 0.012;
     }
   }
@@ -312,8 +318,10 @@ const TUFT = `${ROOT}
   // (the crops: how long a strip, metres between two rows, along the row or turned to the eye, which plant)
   const vec4 CR[${CROPS.length}] = vec4[${CROPS.length}](${CROPS.map((c) => `vec4(${(c.along || 0).toFixed(2)}, ${(c.gap || 1).toFixed(2)}, ${(c.row || 0).toFixed(1)}, ${c.plant ? PLANTS[c.plant].at : 0}.0)`).join(', ')});
   float high = 0.0, broad = 0.0, deep = 1.0, tops = 0.0, last1 = 0.0, leaves0 = 0.0, there = 0.0, mag = 1.0, taper = 1.0, bends = 1.0, eye = 0.9, d = 0.0, over = 0.0;
+  float sort1 = 0.0; // (which flowers)
   int kind = 0;
-  bool field = false;
+  ivec2 gi = ivec2(-1);
+  bool field = false, turf = false;
   vec2 way = vec2(cos(lean), sin(lean));
   if (gu.x > 0.01 && gu.y > 0.01 && gu.x < 0.99 && gu.y < 0.99) {
     ivec2 gp = ivec2(gu * uGmBox.w);
@@ -338,35 +346,57 @@ const TUFT = `${ROOT}
         gu = vec2(gu.x + 0.5, 0.5 - gu.y);
         gp = ivec2(gu * uGmBox.w);
         ivec2 e2 = ivec2(vec2(way.x, -way.y) * (0.46 * pace.x * uGmBox.z * uGmBox.w));
-        // (at the border of the field, half of it)
         bool a1 = texelFetch(uGmMap, gp + e2, 0).a == pack, b1 = texelFetch(uGmMap, gp - e2, 0).a == pack;
-        if (max(off.x, off.y) <= 0.5 * sq && texelFetch(uGmMap, gp, 0).a == pack && (a1 || b1)) {
+        if (max(off.x, off.y) <= 0.5 * sq && (a1 || b1)) {
           there = 1.0;
           kind = int(C.w);
           mag = 0.92 + 0.14 * aMore.x;
           broad = (kind == ${PLANTS.wheat.at} ? 0.57 : 0.52) * pace.x;
           taper = C.z > 0.5 ? 0.0 : 0.1;
           if (a1 != b1) {
-            broad *= 0.5;
+            // (it goes as far as its field does, not one step less)
             last1 = a1 ? -1.0 : 1.0;
-            root -= way * (last1 * broad);
+            float to1 = -0.8;
+            for (int i = 1; i < 5; i++) {
+              if (texelFetch(uGmMap, gp + ivec2(vec2(e2) * (last1 * (0.4 * float(i) - 1.0))), 0).a != pack) break;
+              to1 += 0.4;
+            }
+            root += way * (last1 * 0.5 * (to1 - 1.0) * broad);
+            broad *= 0.5 * (to1 + 1.0);
+            // (its colour: that of the field, not of the grass beside it)
+            gi = a1 ? gp + e2 : gp - e2;
             taper = kind == ${PLANTS.wheat.at} ? 0.14 : 0.5;
           }
           eye = C.z > 0.5 ? 0.36 : 2.2;
           bends = C.z > 0.5 ? 0.25 : 0.8;
+          // (the border of a wheat field is no wall: thinner there, uneven, some
+          // of it lower, some of it leaning out)
+          if (C.z < 0.5) {
+            ivec2 e3 = ivec2(vec2(side.x, -side.y) * (0.75 * uGmBox.z * uGmBox.w));
+            if (a1 != b1 || texelFetch(uGmMap, gp + e3, 0).a != pack || texelFetch(uGmMap, gp - e3, 0).a != pack) {
+              mag *= 0.82 + 0.24 * aMore.y;
+              root += side * (0.4 * (aMore.w - 0.5));
+              bends = 1.5;
+              if (aRoot.w > 0.9) there = 0.0;
+            }
+          }
           // (wheat behind wheat: only its top is seen, over the row before it)
           vec2 to = normalize(cameraPosition.xz - uOrigin - root + 1e-4) * (1.2 * pace.x * uGmBox.z * uGmBox.w);
           if (C.z < 0.5 && texelFetch(uGmMap, gp + ivec2(vec2(to.x, -to.y)), 0).a == pack) tops = pace.y;
         } else if (C.z > 1.5 && sin(3.14159265 * (dot(base + uOrigin, side) / C.y - 0.5)) > 0.25) {
           // (grass in one alley of two)
           field = false;
+          turf = true;
           root = base;
           gu = (root - uGmBox.xy) * uGmBox.z;
           gu = vec2(gu.x + 0.5, 0.5 - gu.y);
           gp = ivec2(gu * uGmBox.w);
           way = vec2(cos(lean), sin(lean));
-          blades = 0.7;
-          tall = 0.16;
+          blades = 1.0;
+          tall = 0.14;
+          // (in the shade of the row beside it, as the ground: see land.js)
+          float s1 = dot(base + uOrigin, side) - 0.5 * C.y + ${(SUN_DIR.x / SUN_DIR.y * 1.1).toFixed(4)} * side.x + ${(SUN_DIR.z / SUN_DIR.y * 1.1).toFixed(4)} * side.y;
+          deep = 1.0 - 0.62 * smoothstep(0.35, 0.8, 0.5 + 0.5 * cos(6.2831853 * s1 / C.y));
         }
       }
     } else if (pack < 0.0) {
@@ -385,27 +415,40 @@ const TUFT = `${ROOT}
     // (a slow graphics card: fewer tufts, but no row of a field goes)
     if (!field && float(gl_VertexID >> 2) >= uUp.y * uRing.w * uRing.w) there = 0.0;
     if (there > 0.0) {
-      soil = textureLod(uGmMap, gu, field ? 0.0 : uSoft).rgb;
+      soil = turf ? vec3(0.085, 0.108, 0.036) * deep : gi.x >= 0 ? texelFetch(uGmMap, gi, 0).rgb : textureLod(uGmMap, gu, field ? 0.0 : uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w), f = aMore.w;
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
+      objectNormal = gmN(gp, y, s);
+      // (at the brink of a rock it stands on what is level behind it)
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0 = vec3(root.x, y - 0.012 - 0.004 * uBlade.y, root.y);
       float last = 1.0 - smoothstep(uRing.z * 0.8, uRing.z, d);
       if (field) high = TS[kind].y * mag * last;
       else {
         // (plants of a kind grow together)
         vec2 wr = root + uOrigin;
-        float grove = sin(wr.x * 0.31 + 2.1 * sin(wr.y * 0.17)) * sin(wr.y * 0.27 + 1.7 * sin(wr.x * 0.13)), bloom = sin(wr.x * 0.071 + 1.3 * sin(wr.y * 0.043)) * sin(wr.y * 0.063 + 2.0 * sin(wr.x * 0.029));
+        float grove = sin(wr.x * 0.31 + 2.1 * sin(wr.y * 0.17)) * sin(wr.y * 0.27 + 1.7 * sin(wr.x * 0.13));
         f = clamp(f + 0.22 * grove, 0.0, 0.999);
         const int GRAZED = ${PLANTS.pasture.at}, MEADOW = ${PLANTS.meadow.at}, EARS = ${PLANTS.ears.at}, DRY = ${PLANTS.dry.at}, BLOOM = ${PLANTS.flowers.at}, FERN = ${PLANTS.fern.at}, FALLEN = ${PLANTS.litter.at}, HEATH = ${PLANTS.heath.at};
-        if (leaves > blades) kind = grove > 0.22 ? (f < 0.55 ? FERN : GRAZED) : f < 0.6 ? FALLEN : f < 0.68 ? FERN : GRAZED;
+        vec2 bm = gdBloom(wr, 0.2 * sin(wr.x * 0.61 + 1.7 * sin(wr.y * 0.23)) * sin(wr.y * 0.53 + 1.1 * sin(wr.x * 0.31)));
+        if (leaves > blades) kind = grove > 0.22 ? (f < 0.55 ? FERN : GRAZED) : f < 0.46 ? FALLEN : f < 0.54 ? FERN : GRAZED;
         else {
-          kind = tall < 0.32 ? (f < 0.86 ? GRAZED : MEADOW) : tall < 0.62 ? (f < 0.4 ? GRAZED : f < 0.84 ? MEADOW : f < 0.92 ? DRY : EARS) : f < 0.45 ? MEADOW : f < 0.8 ? EARS : f < 0.88 ? DRY : MEADOW;
-          if (bloom > 0.12 && tall > 0.25 && aMore.z > 0.42 && dot(objectNormal, vec3(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.y.toFixed(4)}, ${SUN_DIR.z.toFixed(4)})) > 0.36) kind = BLOOM;
+          kind = tall < 0.32 ? (f < 0.8 ? GRAZED : f < 0.93 ? MEADOW : f < 0.97 ? DRY : EARS) : tall < 0.62 ? (f < 0.4 ? GRAZED : f < 0.84 ? MEADOW : f < 0.92 ? DRY : EARS) : f < 0.45 ? MEADOW : f < 0.8 ? EARS : f < 0.88 ? DRY : MEADOW;
+          // (flowers: together in a few places, and one here and there; none so
+          // far away that the strips are twice as large, theirs would be too)
+          if (aMore.z > 0.985 - 0.5 * bm.x && tall > 0.25 && uBlade.z < 1.7 && dot(objectNormal, vec3(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.y.toFixed(4)}, ${SUN_DIR.z.toFixed(4)})) > 0.36) {
+            kind = BLOOM;
+            sort1 = bm.y;
+          }
           if (soil.r > soil.g && kind == GRAZED && aMore.z < 0.5) kind = DRY;
-          // (the high pastures: coarse, with low bushes)
-          if (uUp.x + 240.0 * (aMore.z - 0.5) + 90.0 * grove > 1800.0) kind = HEATH;
+          // (the high pastures: coarse, with low bushes; most of them have no
+          // flowers: 5)
+          if (uUp.x + 240.0 * (aMore.z - 0.5) + 90.0 * grove > 1800.0) {
+            kind = HEATH;
+            sort1 = aMore.w > 0.96 - 0.6 * bm.x && uBlade.z < 1.7 ? bm.y : 5.0;
+          }
         }
+        // (little grass grows between dead leaves)
+        if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
         float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.16, tall) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
         mag = size * uBlade.z;
@@ -427,7 +470,7 @@ const TUFT = `${ROOT}
         push *= back / max(1.0, length(push));
         P0 += vec3(push.x, -dot(objectNormal.xz, push) / objectNormal.y, push.y);
         // (its colour: the ground's there, not the grey of the asphalt)
-        if (bare.x + bare.y + bare.z + bare.w > 0.0) soil = textureLod(uGmMap, gu + vec2(push.x, -push.y) * (1.6 * uGmBox.z), uSoft).rgb;
+        if (!turf && bare.x + bare.y + bare.z + bare.w > 0.0) soil = textureLod(uGmMap, gu + vec2(push.x, -push.y) * (1.6 * uGmBox.z), uSoft).rgb;
         // (in the woods and on bare soil: dark leaves)
         deep = leaves > blades ? (kind == FERN ? 0.95 : 0.8) : mix(0.78, 1.0, smoothstep(0.15, 0.6, there));
       }
@@ -458,7 +501,7 @@ const TUFT = `${ROOT}
   vec3 bp = P0 + flat3 * (position.x * broad * mix(1.0, mix(0.84, 1.2, bt), taper));
   bp.y += -dot(objectNormal.xz, flat3.xz) / max(objectNormal.y, 0.5) * position.x * broad + high * up * (1.0 - 0.3 * taper * smoothstep(0.15, 0.7, over));
   bp.xz += tip * up;
-  vTuft = vec4((!field && kind == ${PLANTS.fern.at} ? floor(aMore.w * 7.0) * 0.5 + 0.25 : aMore.w * 7.0) + position.x * (aMore.z > 0.5 ? 1.0 : -1.0) * broad / (TS[kind].x * max(mag, 0.05)), TR[kind].x + TR[kind].y * (0.996 - 0.992 * up), last1 != 0.0 ? 0.5 + 0.5 * last1 * position.x : position.x, taper * TR[kind].y * (!field && (kind == ${PLANTS.flowers.at} || kind == ${PLANTS.heath.at}) ? 0.22 : 1.0) + (field ? 1.0 : 0.0));
+  vTuft = vec4((!field && kind == ${PLANTS.fern.at} ? floor(aMore.w * 7.0) * 0.5 + 0.25 : aMore.w * 7.0) + position.x * (aMore.z > 0.5 ? 1.0 : -1.0) * broad / (TS[kind].x * max(mag, 0.05)), TR[kind].x + TR[kind].y * (0.996 - 0.992 * up), last1 != 0.0 ? 0.5 + 0.5 * last1 * position.x : position.x, taper * TR[kind].y * (!field && (kind == ${PLANTS.flowers.at} || kind == ${PLANTS.heath.at}) ? 0.22 : 1.0) + (field ? 1.0 : 0.0) + 0.1 * sort1);
   // --- its colour: the ground's, and its own green
   // (green leaves are dark: on pale, dry ground they are darker than it is; far
   // away only their light and shade are seen, no more their own hue)
@@ -468,14 +511,17 @@ const TUFT = `${ROOT}
   vec3 leaf = mix(soil * (sg / max(sl, 1e-3)), TC[kind] * sg, leaves0 > blades ? (kind == ${PLANTS.litter.at} ? 0.35 : 0.88) : 0.42 + 0.2 * blades);
   // (a fern is green, whatever lies under it)
   bool fern1 = !field && kind == ${PLANTS.fern.at};
-  if (fern1) leaf = TC[kind] * max(sg, 0.075);
+  if (fern1) leaf = TC[kind] * max(0.85 * sg, 0.088);
+  // (last year's leaves: grey brown, and no light comes through them)
+  bool dead1 = !field && kind == ${PLANTS.litter.at};
+  if (dead1) leaf = vec3(1.08, 0.98, 0.84) * (0.85 * sg);
   leaf *= mix(vec3(0.84, 0.92, 0.85), vec3(1.1, 1.02, 0.96), aMore.y) * (0.9 + 0.2 * aMore.z);
   // (in a dry field most of them are dry too)
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
   vBlade = field ? soil * (0.88 + 0.24 * aMore.y) : 0.93 * mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
   // (from above they are the ground itself)
-  if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over));
-  vThrough = up;
+  if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
+  vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
 const LEAF = `${ROOT}
@@ -491,7 +537,7 @@ const LEAF = `${ROOT}
     if (aRoot.w < lies) {
       soil = textureLod(uGmMap, vec2(gq) / uGmBox.w, 2.0).rgb;
       float s = 1.0 / (uGmBox.z * uGmBox.w);
-      objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
+      objectNormal = gmN(gp, gmY(gp), s);
       objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, step(0.7, objectNormal.y)));
       P0.y = gmY(gp) + 0.004 + 0.014 * aMore.w;
     }
@@ -505,8 +551,8 @@ const LEAF = `${ROOT}
   float curl = (aMore.w - 0.35) * 0.8;
   vec3 bp = P0 + (along * position.x + across * position.y + up3 * (position.z * curl)) * len;
   objectNormal = normalize(objectNormal + 0.9 * (up3 - vec3(0.0, 1.0, 0.0)) - across * (sign(position.y) * curl * 0.7));
-  vec3 tone = aMore.y < 0.45 ? vec3(1.15, 1.02, 0.85) : aMore.y < 0.8 ? vec3(1.35, 0.95, 0.6) : vec3(1.2, 1.15, 0.6);
-  vBlade = soil * tone * mix(0.6, 2.1, aMore.z * aMore.z);
+  vec3 tone = aMore.y < 0.45 ? vec3(1.02, 1.0, 0.94) : aMore.y < 0.85 ? vec3(1.15, 0.97, 0.8) : vec3(1.08, 1.04, 0.72);
+  vBlade = soil * tone * mix(0.6, 1.6, aMore.z * aMore.z);
   vThrough = 0.25;
 `;
 
@@ -545,6 +591,8 @@ export class Meadow {
     this._m = new THREE.Matrix4();
     this._s = new THREE.Sphere();
     this._near = new Float32Array(512);
+    this._order = new Uint16Array(512);
+    this._spot = new Float32Array(512 * 3);
     const shapes = [];
     for (const [k, r] of this.rings.entries()) {
       yield;
@@ -588,16 +636,23 @@ export class Meadow {
     }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = VERT + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
-      sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' : '') + sh.fragmentShader
-        .replace('#include <color_fragment>', tuft ? `float end1 = vTuft.z * vTuft.z, crop1 = step(0.9, vTuft.w), low1 = vTuft.w - crop1, rows1 = vTuft.y > ${(PLANTS.maize.y / 2048).toFixed(4)} ? 8.0 : 16.0;
+      sh.vertexShader = VERT + (tuft ? BLOOM_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
+      sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
+        .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
+  bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;
+  // (vTuft.w: which flowers too, in tenths)
+  float end1 = vTuft.z * vTuft.z, crop1 = step(0.9, vTuft.w), sort1 = petals1 ? floor((vTuft.w - crop1) * 10.0 + 0.5) : 0.0, low1 = vTuft.w - crop1 - 0.1 * sort1, rows1 = vTuft.y > ${(PLANTS.maize.y / 2048).toFixed(4)} ? 8.0 : 16.0;
   // (lower toward its two ends, as if it went into the ground there, and never
   // level: two or three humps; flowers hardly, their petals would be drawn out)
-  end1 = low1 * (0.85 * end1 * end1 + 0.34 * (0.5 + 0.5 * sin(vTuft.x * 23.0)) * (0.5 + 0.5 * sin(vTuft.x * 9.0 + 1.3)));
-  vec4 tuft = texture2D(uTufts, vec2(vTuft.x, max(vTuft.y - end1, floor(vTuft.y * rows1) / rows1 + 0.0002)));
-  float strip1 = floor(vTuft.y * 16.0);
+  float hump1 = (0.5 + 0.5 * sin(vTuft.x * 21.0 + 2.8 * sin(vTuft.x * 6.1 + 0.7))) * (0.5 + 0.5 * sin(vTuft.x * 9.0 + 1.3));
+  // (one end of a strip goes down sooner than the other: no row of domes)
+  end1 = low1 * (0.85 * end1 * end1 * (1.0 + 0.5 * vTuft.z * sin(vTuft.x * 3.1)) + 0.34 * hump1);
+  // (its top ends below the strip above it in the picture: what stands there
+  // would be a level line, one pixel high)
   vec2 dx1 = dFdx(vTuft.xy), dy1 = dFdy(vTuft.xy);
-  bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;
+  float foot1 = max(abs(dx1.y), abs(dy1.y)), top1 = floor(vTuft.y * rows1) / rows1, y1 = vTuft.y - end1;
+  vec4 tuft = texture2D(uTufts, vec2(vTuft.x, max(y1, top1 + max(0.0003, 0.5 * foot1))));
+  tuft.a *= smoothstep(top1, top1 + max(0.0003, foot1), y1);
   // (wheat close to the eye: the grain of its stalks and of its ears is finer
   // than the picture)
   float near1 = wheat1 ? 1.0 - smoothstep(3.0, 10.0, length(vViewPosition)) : 0.0;
@@ -610,16 +665,36 @@ export class Meadow {
   }
   // (the last plant of a row is not cut straight, nor are wheat and flowers)
   tuft.a *= 1.0 - (both1 ? 1.0 : step(rows1, 9.0)) * step(1e-4, low1) * step((wheat1 ? 0.96 : 0.88) + (wheat1 ? 0.3 : 1.0) * (0.07 * sin(vTuft.y * 351.0) + 0.05 * sin(vTuft.y * 880.0 + 1.0)), both1 ? abs(vTuft.z) : vTuft.z);
+  // (wheat ends stalk by stalk, lower and lower where its field ends)
+  if (wheat1) {
+    float s1 = fract(sin(floor(vTuft.x * 210.0 + 1.2 * vThrough) * 12.9898) * 43758.5453);
+    float t1 = low1 > ${((0.12 * PLANTS.wheat.r) / 2048).toFixed(5)} ? max(smoothstep(0.3, 1.0, vTuft.z), 0.75 * (1.0 - smoothstep(0.0, 0.3, vTuft.z))) : 0.75 * smoothstep(0.76, 1.0, abs(vTuft.z));
+    tuft.a *= step(t1 * (0.3 + 0.7 * vThrough), 0.12 + s1);
+  }
   // (nor is the foot of a clump of grass: it is round, its blades start here and
   // there)
   tuft.a *= smoothstep(-0.02, 0.02, vThrough + crop1 - step(1e-4, low1) * (0.2 * vTuft.z * vTuft.z + 0.05 + 0.04 * sin(vTuft.x * 71.0) + 0.03 * sin(vTuft.x * 163.0)));
-  ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= 0.0) discard;' : 'if (tuft.a < 0.5) discard;'}
+  // (pictures that complete one another have one sample in a pixel, not several:
+  // a blade that takes all it touches would be twice as wide there, and a meadow
+  // of them has no more depth)
+  ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= (uFine.w > 0.5 ? 0.4999 : 0.0)) discard;' : 'if (tuft.a < 0.5) discard;'}
+  vec3 own0 = tuft.rgb * ${PLANT_GAIN.toFixed(1)};
+  if (crop1 < 0.5) {
+    // (the smaller the picture, the less light and shade is left in it: here it
+    // comes back, else a meadow is a smear from ten metres on; but no blade
+    // shines alone, it would be a dot that twinkles)
+    float far1 = clamp(log2(max(foot1 * 2048.0, 1.0)), 0.0, 5.0), l1 = max(dot(own0, vec3(0.3, 0.6, 0.1)), 0.05);
+    own0 *= clamp(1.0 + (min(l1, 1.35) - 1.0) * (1.0 + 0.42 * far1), 0.3, 1.7) / l1;
+    // (the high clumps are in the light, the hollows between them are not)
+    own0 *= mix(1.0, mix(1.09, 0.83, hump1), 1.0 - 0.17 * max(far1 - 1.5, 0.0));
+  }
   // (its foot melts into the shade of the ground)
-  diffuseColor.rgb = vBlade * mix(vec3(0.8), tuft.rgb * ${PLANT_GAIN.toFixed(1)}, max(crop1, smoothstep(0.0, 0.3, vThrough)));
+  diffuseColor.rgb = vBlade * mix(vec3(0.76), own0, max(crop1, smoothstep(0.0, 0.35, vThrough)));
   // (petals: much more vivid than any leaf, they have a colour of their own)
   if (petals1) {
     float hi1 = max(tuft.r, max(tuft.g, tuft.b)), lo1 = min(tuft.r, min(tuft.g, tuft.b));
-    diffuseColor.rgb = mix(diffuseColor.rgb, tuft.rgb * 0.5, max(smoothstep(0.3, 0.42, hi1 - lo1), smoothstep(0.74, 0.86, lo1)) * (1.0 - 0.7 * smoothstep(20.0, 70.0, length(vViewPosition))));
+    vec3 own1 = sort1 < 0.5 ? tuft.rgb * vec3(0.44, 0.41, 0.36) : sort1 > 4.5 ? vBlade * 0.9 : gdPetal(sort1) * (0.35 + 0.85 * hi1);
+    diffuseColor.rgb = mix(diffuseColor.rgb, own1, max(smoothstep(0.3, 0.42, hi1 - lo1), smoothstep(0.74, 0.86, lo1)) * (sort1 > 4.5 ? 1.0 : 1.0 - 0.8 * smoothstep(12.0, 48.0, length(vViewPosition))));
   }` : 'diffuseColor.rgb = vBlade;')
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
         // (against the sun, light shines through them)
@@ -661,31 +736,44 @@ export class Meadow {
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._f.setFromProjectionMatrix(this._m, camera.coordinateSystem, camera.reversedDepth);
     this.up.value.x = e[13];
-    const near = this._near, ox = Math.floor(x / 48) * 48, oz = Math.floor(z / 48) * 48, oy = Math.floor(ground);
+    const near = this._near, order = this._order, spot = this._spot, ox = Math.floor(x / 48) * 48, oz = Math.floor(z / 48) * 48, oy = Math.floor(ground);
     for (const r of this.list) {
       const { mesh, size, far, from, map } = r, at = mesh.geometry.attributes.aPatch, u = mesh.material.userData.uniforms, S = this._s;
       let n = 0;
+      const { tag, high } = (r.known ??= { tag: new Int32Array(2048).fill(0x7fffffff), high: new Float64Array(1024) }), over = far * far, under = (from * 0.88) ** 2;
       const reach = Math.sqrt(Math.max(0, far * far)), a0 = Math.floor((x - reach) / size), a1 = Math.floor((x + reach) / size), b0 = Math.floor((z - reach) / size), b1 = Math.floor((z + reach) / size);
       for (let b = b0; b <= b1; b++) {
         for (let a = a0; a <= a1; a++) {
           const X = a * size, Z = b * size;
           // (the nearest and the farthest point of the patch)
           const nx = Math.max(0, X - x, x - X - size), nz = Math.max(0, Z - z, z - Z - size), gx = Math.max(Math.abs(X - x), Math.abs(X + size - x)), gz = Math.max(Math.abs(Z - z), Math.abs(Z + size - z));
-          if (nx * nx + nz * nz > far * far || Math.hypot(gx, gz) < from * 0.88) continue;
-          S.center.set(X + size / 2, this.heightAt(X + size / 2, Z + size / 2), Z + size / 2);
+          const dd = nx * nx + nz * nz;
+          if (dd > over || gx * gx + gz * gz < under) continue;
+          // (the height there: asked once for each patch around)
+          const q = ((b & 31) << 5) | (a & 31);
+          if (tag[q * 2] !== a || tag[q * 2 + 1] !== b) {
+            tag[q * 2] = a;
+            tag[q * 2 + 1] = b;
+            high[q] = this.heightAt(X + size / 2, Z + size / 2);
+          }
+          S.center.set(X + size / 2, high[q], Z + size / 2);
           S.radius = size * 0.71 + 0.8;
           if (!this._f.intersectsSphere(S) || n >= 512) continue;
           // (the nearest first: they hide the others)
-          const dd = nx * nx + nz * nz, A = at.array;
-          let k = n++;
+          let k = n;
           for (; k > 0 && near[k - 1] > dd; k--) {
             near[k] = near[k - 1];
-            A.copyWithin(k * 3, k * 3 - 3, k * 3);
+            order[k] = order[k - 1];
           }
           near[k] = dd;
-          at.setXYZ(k, X - ox, Z - oz, (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 5 & 7);
+          order[k] = n;
+          spot[n * 3] = X - ox;
+          spot[n * 3 + 1] = Z - oz;
+          spot[n * 3 + 2] = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 5 & 7;
+          n++;
         }
       }
+      for (let k = 0, A = at.array; k < n; k++) for (let c = 0, o = order[k] * 3; c < 3; c++) A[k * 3 + c] = spot[o + c];
       at.clearUpdateRanges();
       at.addUpdateRange(0, n * 3);
       at.needsUpdate = true;
