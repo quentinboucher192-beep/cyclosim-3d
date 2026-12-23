@@ -1,33 +1,8 @@
 // What the rider sees while a ride or a replay is being prepared: its name, what
-// is going on, and a bar that only moves forward, over a slow film of landscapes
-// of the application. (All that moves is drawn by the compositor: it goes on
-// even while the page is busy.)
+// is going on, and a bar that only moves forward. (Its shine is drawn by the
+// compositor: it moves even while the page is busy.)
 import { esc } from './dom.js';
 import { batteryLine } from './battery.js';
-
-const VIEWS = 8, SHOWN = 5; // (assets/cine; not all of them each time: they weigh in the memory of the card)
-let turn = Math.floor(Math.random() * VIEWS); // (another beginning each time)
-
-function film(el) {
-  const box = document.createElement('div');
-  box.className = 'load-film';
-  for (let i = 0; i < SHOWN; i++) {
-    const im = new Image();
-    im.alt = '';
-    im.decoding = 'async';
-    im.className = `m${(turn + i) % 4}`;
-    im.style.animationDelay = `${i * 7 - 1.4}s`; // (the first one is there at once: see styles.css)
-    im.onerror = () => {
-      im.remove();
-      if (!box.children.length) el.classList.remove('cine');
-    };
-    im.src = `assets/cine/${((turn + i) % VIEWS) + 1}.webp`;
-    box.appendChild(im);
-  }
-  turn = (turn + SHOWN) % VIEWS;
-  el.classList.add('cine');
-  el.prepend(box);
-}
 
 export function loadingScreen(host, title, onCancel) {
   const el = document.createElement('div');
@@ -39,7 +14,6 @@ export function loadingScreen(host, title, onCancel) {
     <button class="btn ghost sm load-back">Annuler</button>
     <p class="load-note" hidden></p>
   </div>`;
-  film(el);
   host.appendChild(el);
   const $ = (s) => el.querySelector(s), offBattery = batteryLine($('.load-note'));
   const bar = $('.load-bar'), fill = $('.load-bar i'), what = $('.load-what'), pct = $('.load-pct');

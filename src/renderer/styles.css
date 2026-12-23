@@ -1286,26 +1286,6 @@ body:has(.modal.wide) .toasts:has(.has-act) { bottom: calc(4vh + 76px); }
 .load-screen { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 20%, #1b2a4d 0%, #0d1428 55%, #0a0f1f 100%); transition: opacity .35s; }
 .load-screen.gone { opacity: 0; pointer-events: none; }
 .load-card { width: min(520px, 86%); text-align: center; }
-/* the film: five views of 7 s, each one comes over the last (35 s in all) */
-.load-screen.cine { place-items: end center; padding-bottom: 5.5vh; overflow: hidden; background: #070b16; }
-.load-film { position: absolute; inset: 0; overflow: hidden; }
-.load-film img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: transform, opacity; animation: 35s linear infinite; }
-.load-film .m0 { animation-name: load-view, load-in; }
-.load-film .m1 { animation-name: load-view, load-left; }
-.load-film .m2 { animation-name: load-view, load-out; }
-.load-film .m3 { animation-name: load-view, load-right; }
-.load-film::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, #050810f2 0%, #050810b8 20%, #05081000 52%); }
-.load-screen.cine .load-card { position: relative; width: min(760px, 86%); }
-.load-screen.cine .load-title { font-size: 34px; text-shadow: 0 2px 14px #000c; }
-.load-screen.cine .load-line { color: #e2e8f5; margin-bottom: 14px; }
-.load-screen.cine .load-bar { background: #ffffff38; }
-.load-screen.cine .load-back { background: #0a0e1c99; color: #fff; border-color: #ffffff33; }
-@keyframes load-view { 0% { opacity: 0; } 4% { opacity: 1; } 24% { opacity: 1; } 28% { opacity: 0; } 100% { opacity: 0; } }
-@keyframes load-in { from { transform: scale(1.03); } 28% { transform: scale(1.17); } to { transform: scale(1.17); } }
-@keyframes load-out { from { transform: scale(1.17); } 28% { transform: scale(1.04); } to { transform: scale(1.04); } }
-@keyframes load-left { from { transform: scale(1.14) translateX(3.6%); } 28% { transform: scale(1.14) translateX(-3.6%); } to { transform: scale(1.14) translateX(-3.6%); } }
-@keyframes load-right { from { transform: scale(1.14) translateX(-3.6%) translateY(1.5%); } 28% { transform: scale(1.14) translateX(3.6%) translateY(-1.5%); } to { transform: scale(1.14) translateX(3.6%) translateY(-1.5%); } }
-@media (prefers-reduced-motion: reduce) { .load-film img { animation: none; } .load-film img:first-child { opacity: 1; } }
 .load-title { font-size: 26px; font-weight: 800; margin-bottom: 18px; overflow-wrap: anywhere; }
 .load-bar { position: relative; height: 12px; border-radius: 6px; overflow: hidden; background: #ffffff1a; }
 .load-bar i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--accent), #ffb347); transform: scaleX(0); transform-origin: left; transition: transform .3s; }

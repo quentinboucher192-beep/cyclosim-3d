@@ -1,5 +1,4 @@
-## CycloSim 3D 1.7.3 — une cinématique pendant les chargements
+## CycloSim 3D 1.7.4 — retour à l’écran de chargement d’avant
 
-- **Pendant la préparation de la 3D**, de vrais paysages du jeu défilent en plein écran, en mouvement lent et en fondu, à la place du fond bleu : sorties, replays, aperçus et retours après un export.
-- Le nom du parcours, la barre de progression, l’étape en cours et « Annuler » restent toujours visibles, en bas de l’écran.
-- La suite d’images change d’un chargement à l’autre.
+- La cinématique des chargements (1.7.3) est retirée : l’écran bleu et sa barre de progression reviennent.
+- Tout le reste est identique à la 1.7.2.
