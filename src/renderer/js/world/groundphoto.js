@@ -205,6 +205,12 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
     if (open[3]) e = Math.min(e, step(M, M + 25, N - 1 - r));
     return e;
   };
+  // (paved up to some 8 m from the walls: beyond, what is not a road is grass,
+  // or the whole town would lie on one car park. Its hue changes slowly)
+  const lawn = (x, z) => {
+    const q = 0.5 + 0.25 * Math.sin(x * 0.061 + 1.3 * Math.sin(z * 0.037)) + 0.25 * Math.sin(z * 0.053 - 1.1 * Math.sin(x * 0.041));
+    return [92 + 26 * q, 111 + 8 * q, 60 + 10 * q];
+  };
   for (let r = 0; r < N; r++) {
     yield;
     const fj = Math.min(G - 1.001, (r + 0.5) / STEP), j = fj | 0, v = fj - j;
@@ -213,21 +219,30 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
       const a = (j * G + i) * 3, b = a + 3, d = a + G * 3, e = d + 3;
       if (!ok[j * G + i] || !ok[j * G + i + 1] || !ok[(j + 1) * G + i] || !ok[(j + 1) * G + i + 1]) continue;
       const mixc = (k) => (col[a + k] * (1 - u) + col[b + k] * u) * (1 - v) + (col[d + k] * (1 - u) + col[e + k] * u) * v;
-      const R = mixc(0), V = mixc(1), B = mixc(2), l = 0.3 * R + 0.59 * V + 0.11 * B;
+      let R = mixc(0), V = mixc(1), B = mixc(2);
+      const l = 0.3 * R + 0.59 * V + 0.11 * B;
       const pr = px[q], pv = px[q + 1], pb = px[q + 2], ps = pr + pv + pb + 1, s = R + V + B + 1;
       const k = (L[o] + 4) / (l + 4);
       const green = pv > pr * 1.03 && pv > pb * 1.08;
       const hue = Math.abs(pr / ps - R / s) + Math.abs(pb / ps - B / s);
       const by = near(r, c, 1) ? 1 : near(r, c, 3) ? 0.8 : 0;
       A[o] = Math.max(by, green ? 1 - step(0.4, 0.62, k) : Math.max(1 - step(0.6, 0.8, k), step(1.25, 1.55, k), step(0.03, 0.07, hue)), odd[o]);
+      const built = near(r, c, 13) / 729, town1 = edge(c, r)
+        * ((road[j * G + i] * (1 - u) + road[j * G + i + 1] * u) * (1 - v) + (road[(j + 1) * G + i] * (1 - u) + road[(j + 1) * G + i + 1] * u) * v), hard = step(0.1, 0.24, built);
+      if (town1 * (1 - hard) > 0.01) {
+        const w = town1 * (1 - hard), g3 = lawn(t.x0 - M + c, t.z0 - M + r);
+        R += (g3[0] - R) * w;
+        V += (g3[1] - V) * w;
+        B += (g3[2] - B) * w;
+        A[o] = Math.max(A[o], 0.6 * w);
+      }
       // a garden keeps its green, the rest takes the hue of the ground here
       const garden = lush(pr, pv, pb), w = A[o];
       tp[q] = R;
       tp[q + 1] = V;
       tp[q + 2] = B;
       tp[q + 3] = Math.round(255 * (1 - garden));
-      P[o] = (1 - lush(pr + (R - pr) * w, pv + (V - pv) * w, pb + (B - pb) * w)) * step(0.015, 0.09, near(r, c, 13) / 729) * edge(c, r)
-        * ((road[j * G + i] * (1 - u) + road[j * G + i + 1] * u) * (1 - v) + (road[(j + 1) * G + i] * (1 - u) + road[(j + 1) * G + i + 1] * u) * v);
+      P[o] = (1 - lush(pr + (R - pr) * w, pv + (V - pv) * w, pb + (B - pb) * w)) * hard * town1;
       px[q] = R;
       px[q + 1] = V;
       px[q + 2] = B;
