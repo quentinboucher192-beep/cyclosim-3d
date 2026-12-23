@@ -14,7 +14,7 @@ import { bigView } from '../views/bigview.js';
 import { batteryLine } from '../ui/battery.js';
 
 export async function openSetup(routeId, preset = {}) {
-  const [doc, custom] = await Promise.all([api.routes.get(routeId), api.workouts.list()]);
+  const doc = await api.routes.get(routeId);
   if (!doc) return toast('Parcours introuvable', 'error');
   let route;
   try {
@@ -22,6 +22,7 @@ export async function openSetup(routeId, preset = {}) {
   } catch (e) {
     return toast(e.message, 'error');
   }
+  const custom = await api.workouts.list();
   const workouts = [...PRESET_WORKOUTS.map((w) => ({ id: w.id, name: w.name, preset: true })), ...custom];
   const S = state.settings;
   const L = route.length / 1000;
@@ -103,9 +104,9 @@ export async function openSetup(routeId, preset = {}) {
   const fullProf = fullPath.profile(700);
 
   const redraw = () => {
-    const { w, h, dpr } = fitCanvas(profCanvas), ctx = profCanvas.getContext('2d');
+    const { w, h } = fitCanvas(profCanvas), ctx = profCanvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
-    drawProfile(ctx, 0, 0, w, h, fullProf, null, { selection: [opts.start, opts.end], labels: true, labelSize: 12 * dpr, background: '#0e1526' });
+    drawProfile(ctx, 0, 0, w, h, fullProf, null, { selection: [opts.start, opts.end], labels: true, background: '#0e1526' });
     map.range(opts.start, opts.end);
   };
 
@@ -125,8 +126,7 @@ export async function openSetup(routeId, preset = {}) {
     info += path.infinite ? ' Distance illimitée.' : ` Distance totale : ${fmtKm(path.total)}.`;
     $('#modeInfo').textContent = opts.mode === 'once' ? '' : info;
     const w = opts.workoutId ? findWorkout(opts.workoutId) : null;
-    if (w && !w.segments) $('#wInfo').textContent = ''; // (on its way)
-    else if (w) {
+    if (w) {
       const st = workoutStats(w, S.profile.ftp);
       $('#wInfo').textContent = `${fmtDuration(st.total)} · ~${Math.round(st.tss)} TSS · moyenne ${Math.round(st.avg)} W (FTP ${S.profile.ftp} W)`;
     } else $('#wInfo').textContent = 'Roulez librement : la résistance suit les pentes du parcours.';
@@ -150,15 +150,11 @@ export async function openSetup(routeId, preset = {}) {
     if (!customDocs[id]) customDocs[id] = await api.workouts.get(id);
     return customDocs[id];
   };
-  // custom metas don't contain segments: loaded for the info line while the
-  // window is already in use
-  const segments = async (c) => {
+  // custom metas don't contain segments: load them for the info line
+  for (const c of custom) {
     const d = await api.workouts.get(c.id);
-    if (!d) return;
-    Object.assign(c, d);
-    if (c.id === opts.workoutId && map && B.isConnected) update();
-  };
-  custom.forEach((c) => void segments(c).catch((e) => console.warn('workout not read', c.id, e)));
+    if (d) Object.assign(c, d);
+  }
 
   const setStart = (km) => {
     opts.start = Math.max(0, Math.min(km * 1000, opts.end - 100));
