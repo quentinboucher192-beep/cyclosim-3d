@@ -17,7 +17,6 @@ import * as profile from './screens/profile.js';
 import * as perfScreen from './screens/perf.js';
 import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
-import { openPreview } from './screens/preview.js';
 import { initUpdates } from './ui/updates.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
@@ -133,17 +132,6 @@ async function main() {
       perf.ready(current.id, perf.screen(current.id));
       back();
     }, opts);
-  };
-  app.openPreview = (routeId, back) => {
-    const page = document.getElementById('main'), top = page.scrollTop;
-    showFull(true);
-    openPreview(document.getElementById('full'), routeId, (then) => {
-      showFull(false);
-      page.scrollTop = top;
-      perf.ready(current.id, perf.screen(current.id));
-      if (back) back();
-      if (then) then();
-    });
   };
 
   if (state.settings.firstRun) {

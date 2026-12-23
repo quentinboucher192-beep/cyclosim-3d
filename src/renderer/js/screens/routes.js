@@ -182,7 +182,6 @@ function cardHtml(r) {
       </div>
       <div class="card-actions">
         <button class="btn primary ride">${icon('play', 14)} Rouler</button>
-        <button class="btn look" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye', 15)} Aperçu</button>
         <button class="icon-btn info" title="Détails, montées, export GPX">${icon('info', 16)}</button>
         <button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>
@@ -216,7 +215,6 @@ function cardOf(meta) {
 function bindCard(c) {
   const on = (sel, run) => (c.el.querySelector(sel).onclick = run);
   on('.ride', () => openSetup(c.meta.id));
-  on('.look', () => app.openPreview(c.meta.id, act.again));
   on('.info', () => routeDetails(c.meta, act.again));
   on('.card-title', () => routeDetails(c.meta, act.again));
   // (on the screen first, then on the disk)
@@ -407,7 +405,6 @@ async function routeDetails(meta, onChange) {
         <button class="btn" id="rdRename">${icon('edit')} Renommer</button>
         <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
         <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
-        <button class="btn" id="rdLook" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye')} Aperçu 3D</button>
         <button class="btn primary" id="rdRide">${icon('play')} Rouler</button>
       </div>`,
   });
@@ -433,10 +430,6 @@ async function routeDetails(meta, onChange) {
   B.querySelector('#rdRide').onclick = () => {
     m.close();
     openSetup(meta.id);
-  };
-  B.querySelector('#rdLook').onclick = () => {
-    m.close();
-    app.openPreview(meta.id, () => act && act.again());
   };
   B.querySelector('#rdGpx').onclick = async () => {
     const safe = meta.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'parcours';

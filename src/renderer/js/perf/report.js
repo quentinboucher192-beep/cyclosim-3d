@@ -21,16 +21,13 @@ const day = (iso) => {
 };
 const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
 const pct = (v) => `${Math.round(v * 100)} %`;
-export const kindName = (m) => ({ replay: 'Replay', apercu: 'Aperçu' })[m.genre] || 'Sortie';
-// (in a sentence: this one, the one, of the one, the one that was chosen)
-const RIDE = ['cette sortie', 'la sortie', 'de la sortie', 'la sortie choisie'];
-export const kindWords = (m) => ({ replay: ['ce replay', 'le replay', 'du replay', 'le replay choisi'], apercu: ['cet aperçu', 'l’aperçu', 'de l’aperçu', 'l’aperçu choisi'] })[m && m.genre] || RIDE;
+export const kindName = (m) => (m.genre === 'replay' ? 'Replay' : 'Sortie');
 
 // What a report holds, counted: metas (rides and replays), ecrans (documents of
 // the tabs), journal; seule: one ride and nothing of the tabs. The functions:
 // how many different ones have their time in it.
 export function contents(metas, { ecrans = [], journal = {}, seule = false } = {}) {
-  const c = screenCount(seule ? [] : ecrans), gels = seule ? [] : journal.gels || [], names = new Set(c.functions), replays = metas.filter((m) => m.genre !== 'sortie').length; // (previews of a route too)
+  const c = screenCount(seule ? [] : ecrans), gels = seule ? [] : journal.gels || [], names = new Set(c.functions), replays = metas.filter((m) => m.genre === 'replay').length;
   for (const m of metas) {
     const f = m.bilan.fonctions;
     for (const g of [f, f && f.chargement]) for (const l of g ? [g.propre, g.total] : []) for (const [name] of l || []) names.add(name);
@@ -58,7 +55,7 @@ export function sessionText(m, words = []) {
   // (the parts that took at least a twentieth of the lost time)
   const main = Object.entries(b.parties || {}).filter(([, p]) => p.perdu >= Math.max(10, b.perdu * 0.05)).sort((x, y) => y[1].perdu - x[1].perdu).slice(0, 3);
   return (
-    `${kindName(m)} du ${day(m.debut)}${m.interrompue ? (m.genre !== 'sortie' ? ' (interrompu)' : ' (interrompue)') : ''}, qualité 3D ${lower(QUALITES[m.reglages.qualite] || m.reglages.qualite)} : « ${VERDICTS[v].nom} ». ` +
+    `${kindName(m)} du ${day(m.debut)}${m.interrompue ? (m.genre === 'replay' ? ' (interrompu)' : ' (interrompue)') : ''}, qualité 3D ${lower(QUALITES[m.reglages.qualite] || m.reglages.qualite)} : « ${VERDICTS[v].nom} ». ` +
     `${fmtLong(b.actif)} de 3D, ${fmtNum(b.moyenne, 1)} images par seconde en moyenne, ${plural(b.ralentissements, 'ralentissement')}` +
     (b.ralentissements ? ` (image figée ${fmtMs(b.perdu)} en tout, ${fmtMs(b.plus_long)} au plus). Causes : ${top.map((c) => `${lower(causeName(c.cause))} ${pct(c.part)}`).join(', ')}` : '') +
     (main.length ? `. Travail en cause : ${main.map(([k, p]) => `${partName(k)} ${fmtMs(p.perdu)}`).join(', ')}` : '') +
