@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { pack } from './packed.js';
 
 export const MATS = {
+  painted_plaster_wall: { m: 2.0, mean: [0.4167, 0.3722, 0.3591] },
+  grey_plaster_02: { m: 1.0, mean: [0.2823, 0.2305, 0.1589] },
   asphalt_02: { m: 3.0, mean: [0.1154, 0.1131, 0.101] },
   gravel_floor_02: { m: 2.0, mean: [0.432, 0.4109, 0.3548] },
   leafy_grass: { m: 2.0, mean: [0.3237, 0.2375, 0.1033] },
