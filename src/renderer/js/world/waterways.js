@@ -116,11 +116,10 @@ export function* sortWaters(field) {
   const geo = field.geo, keep = [], xs = [];
   if (geo.sorted) return;
   geo.sorted = true;
-  let n = 0;
   for (const w of geo.water) {
     keep.push(w);
     if (w.kind !== 'l') continue;
-    if (++n % 8 === 0) yield;
+    yield;
     const p = w.pts, bb = waterBox(w), long = Math.hypot(bb[2] - bb[0], bb[3] - bb[1]), step = Math.max(4, Math.sqrt(((bb[2] - bb[0]) * (bb[3] - bb[1])) / 150));
     const X = [], Z = [], raw = [];
     const see = (x, z) => {

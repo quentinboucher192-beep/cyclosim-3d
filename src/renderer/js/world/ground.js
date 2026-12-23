@@ -811,7 +811,7 @@ export const GROUND_GLSL = `
   // (the paint of a yard ends softly: there it is the yard still, worn at its
   // border, not a ribbon of gravel around it)
   paved = smoothstep(0.04, 0.42, paved + (n0.a - 0.5) * 0.3 * step(0.02, paved));
-  float rural = 1.0 - paved, slim = 0.0;
+  float rural = 1.0 - paved, slim = 0.0, weedy = 0.0;
   #ifdef ROADS
   if (uTownRoads > 0.5) rural = 0.0;
   // (slim: a strip of ground between two roads)
@@ -929,8 +929,15 @@ export const GROUND_GLSL = `
     // (the yards are painted, see street.js: grey: asphalt; pale brown: gravel;
     // the one ends in the other once, not in a hundred islands)
     float court = smoothstep(0.28, 0.72, 0.5 + 0.3 * (n1.g - 0.5) + (n0.r - 0.5) * 0.12 + (0.5 - grey) * 0.9);
-    wAsphalt = paved * (1.0 - court);
-    wFine = paved * court; // (a yard: small gravel, trodden down)
+    // (weeds in it, in patches, most of them in the gravel)
+    weedy = paved * mix(0.3, 1.0, court) * smoothstep(0.55, 0.7, n1.g + (n0.g - 0.5) * 0.7);
+    wAsphalt = paved * (1.0 - court) * (1.0 - 0.6 * weedy);
+    wFine = paved * court * (1.0 - 0.8 * weedy); // (a yard: small gravel, trodden down)
+    wSprout += 0.4 * weedy;
+    wGrass += 0.55 * weedy;
+    // (green: their colour is not that of the gravel on the photo)
+    gdMacro = mix(gdMacro, vergeC, 0.85 * weedy);
+    gdL = max(dot(gdMacro, GD_LUMA), 0.004);
   }
   // --- along a house (footing.js): soil and dead leaves over what is paved too,
   // or a strip of gravel, or of old concrete; no border is straight ---
@@ -982,7 +989,7 @@ export const GROUND_GLSL = `
     wGrass *= 1.0 - m; wDry *= 1.0 - m; wSprout *= 1.0 - m;
     grow *= 1.0 - m;
     reliefN.xz += d / r * (0.8 * m);
-    gdMacro = mix(gdMacro, vec3(0.135, 0.102, 0.07), m);
+    gdMacro = mix(gdMacro, vec3(0.1, 0.074, 0.05), m);
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
   }
   // --- snow: what the summer has left of it, in the hollows and on the north

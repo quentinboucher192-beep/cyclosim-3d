@@ -280,7 +280,7 @@ export function* makeRelief(field, cx, cz, levels, reach, ribs = [260, 115]) {
 // eight degrees lower (flat ground gets the same, a slope that faces it more, the others less,
 // and a ridge throws its shade further), warmer; the shade darker and bluer. The air in
 // between takes most of it back.
-const LATE = 0.72, WARM = [1.1, 1.03, 0.9], COLD = [0.7, 0.82, 1];
+const LATE = 0.68, WARM = [1.1, 1.03, 0.9], COLD = [0.72, 0.84, 1];
 // red, green, blue light, share of the sun, slope (1: flat), height, more sun on the
 // trees, slope with its ribs, height above the land around
 const NF = 9;
@@ -332,7 +332,7 @@ function* lightOn(G, Out) {
       // (and what the sunlit land around sends back: less blue)
       const back = 0.12 + 0.75 * (1 - ny), grey = 0.35 * (0.3 * sky[0] + 0.59 * sky[1] + 0.11 * sky[2]);
       for (let e = 0; e < 3; e++) sky[e] = (0.65 * sky[e] + grey) * lerp(1, COLD[e], v);
-      const less = 1 - 0.4 * v;
+      const less = 1 - 0.15 * v;
       F[0][o] = (SUN[0] * (sun * lerp(1, WARM[0], v) + 0.06 * back * less) + sky[0] * open) / FULL;
       F[1][o] = (SUN[1] * (sun * lerp(1, WARM[1], v) + 0.066 * back * less) + sky[1] * open) / FULL;
       F[2][o] = (SUN[2] * (sun * lerp(1, WARM[2], v) + 0.03 * back * less) + sky[2] * open) / FULL;
@@ -468,9 +468,10 @@ function photoRow(px, o, C, veil, lit, ny, cut, rise, H, wt, r, g, b, k, wa, gr,
     const sat = (G - 0.5 * (R + B)) / (G + 12e-3);
     // (still water: flat and blue)
     const wet = Math.max(wt ? wt[c] * clamp01((y - 0.975) * 80) : 0, y > 0.985 ? clamp01((blue - 0.86) * 8) * clamp01((-red - 0.16) * 9) : 0);
-    let w = clamp01((0.074 - dark - 0.02 * clamp01((sat - 0.26) * 9)) / 0.024 + n * 0.7) * clamp01((0.12 + 0.7 * sh - red) * 8) * (1 - top) * (1 - wet);
+    let w = clamp01((0.074 - dark - 0.02 * clamp01((sat - 0.26) * 9)) / 0.024 + n * 0.7) * clamp01((0.12 + 0.7 * sh + blind - red) * 8) * (1 - top) * (1 - wet);
     // (a steep face that is dark, and not green: rock)
-    // (in a deep shade the photo cannot tell: a wood, unless it is a real cliff)
+    // (in a deep shade the photo cannot tell, its colours are noise (blind): a wood, unless
+    // it is a real cliff)
     const wall = clamp01((0.72 - y + n * 0.12) * 6) * (1 - Math.max(sh, blind) * clamp01((y - 0.42) * 7));
     if (wall > 0) w *= 1 - wall * clamp01((0.24 - sat) * 9);
     // bare rock: grey, and not flat (a road, a village); or too steep for a tree
@@ -1172,7 +1173,7 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
 // with a real relief. Without it, one of them does it all, up to 11 km.
 const KINDS = {
   mid: { levels: [{ h: 7500, sp: 62.5, sub: 3 }], drop: 3, recenter: 1500, step: 750 },
-  far: { levels: [{ h: 12000, sp: 125, sub: 3 }, { h: 22000, sp: 250, sub: 4 }], drop: 12, recenter: 2500, step: 1000, ribs: [430, 190] },
+  far: { levels: [{ h: 12000, sp: 125, sub: 3 }, { h: 22000, sp: 250, sub: 2 }], drop: 12, recenter: 2500, step: 1000, ribs: [430, 190] },
   all: { levels: [{ h: 2500, sp: 62.5, sub: 4 }, { h: 7500, sp: 125, sub: 3 }, { h: 11000, sp: 250, sub: 4 }], drop: 6, recenter: 1250, step: 500, knots: INVENTED },
 };
 

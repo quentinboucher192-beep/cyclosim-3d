@@ -565,7 +565,7 @@ export class SideRoads {
   // line, metres along it], two by two.
   // (a job, see slices.js)
   *marks() {
-    const R = this.field.route, out = [], W = 0.4, beside = 0.8; // (all of it off the route)
+    const R = this.field.route, out = [], W = 0.4, beside = 0.9; // (all of it off the route)
     // (on the ground; road.js lays them on the route where it is under them)
     const top = (x, z) => this.field.height(x, z) + 0.04;
     // from: the place (s metres along the line, r across) -> [x, z]; as long
@@ -619,7 +619,7 @@ export class SideRoads {
       if (j.half < 2.3 || (!j.dx && !j.dz)) continue;
       yield;
       const i = this._station(j.x, j.z);
-      if (i < 0 || (R.onRing && R.onRing[i])) continue;
+      if (i < 0 || (R.onRing && [-2, -1, 0, 1, 2].some((k) => R.onRing[i + k]))) continue; // (at a roundabout: the lines above)
       // (a road that really comes from there: not the other lane, alongside)
       const bx = j.x - j.dx * 9, bz = j.z - j.dz * 9;
       if (this.edgeAt(bx, bz, 99) > -0.8 || this._nearest(bx, bz, 7)) continue;

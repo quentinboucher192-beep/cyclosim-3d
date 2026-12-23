@@ -1324,7 +1324,14 @@ const FRAG_BODY = (at, lite) => `
   vec3 b = vec3(dot(side, T), dot(side, U), dot(side, O)), c = abs(b);
   vec2 at = vRkUv * uRkSize.xy, sx = vec2(0.0);
   float r = vRkT.w * 2.5;
-  // (their limit wanders: a facet just between the two would hesitate, pixel by pixel)
+  // (where it is stretched, its blurred version)
+  float lean = max(c.x, c.y) / max(c.z, 1e-6);
+  vec4 pic = texture(uRkPic, vRkUv, scree > 0.5 ? 0.0 : -0.3 + 2.4 * smoothstep(1.5, 4.0, lean)), z2 = vRkZ;
+  vec2 a = (pic.xy * 2.0 - 1.00392) * (1.0 - scree);
+  // (its relief has its say too, or a small facet on a flat face would be a
+  // triangle of another stone; and their limit wanders)
+  b = mix(b, vec3(a, sqrt(max(1.0 - dot(a, a), 0.04))), 0.6 * (1.0 - scree));
+  c = abs(b);
   vec4 z1 = texture2D(uNz, scree > 0.5 ? vRkP.xz * 0.27 : at * vec2(0.19, 0.031) + 0.3);
   float limit = 0.7 + 0.6 * z1.b;
   if (c.x > c.z * limit && c.x > c.y * (0.4 + 1.2 * z1.a)) sx.x = b.x < 0.0 ? 1.0 : -1.0;
@@ -1333,10 +1340,6 @@ const FRAG_BODY = (at, lite) => `
   // beside each other would read it blurred and sharp in turn)
   vec2 q = (at + sx * r) * uRkGrain.xy, gx = (dFdx(at) + sx * dFdx(r)) * uRkGrain.xy, gy = (dFdy(at) + sx * dFdy(r)) * uRkGrain.xy, wx = dFdx(vRkP.xz), wy = dFdy(vRkP.xz);
   if (scree > 0.5) { q = vRkUv; gx = wx / 1.5625; gy = wy / 1.5625; }
-  // (where it is stretched, its blurred version)
-  float lean = max(c.x, c.y) / max(c.z, 1e-6);
-  vec4 pic = texture(uRkPic, vRkUv, scree > 0.5 ? 0.0 : -0.3 + 2.4 * smoothstep(1.5, 4.0, lean)), z2 = vRkZ;
-  vec2 a = (pic.xy * 2.0 - 1.00392) * (1.0 - scree);
   rkN = normalize(T * a.x + U * a.y + O * sqrt(max(1.0 - dot(a, a), 0.04)));
   // grass: on the ledges, over the edge, in the cracks there; and around what
   // has fallen (the higher stones stick out of it, fewer and fewer)
@@ -1359,17 +1362,30 @@ const FRAG_BODY = (at, lite) => `
   float layer = lawn > 0.5 ? ${at('GRASS')} : scree > 0.5 ? ${at('SCREE')} : uRkBeds > 0.5 ? ${at('CLIFF')} : ${at('ROCK')};
   vec4 g = textureGrad(uGC, vec3(q, layer), gx * 0.8, gy * 0.8);
   float grain = dot(g.rgb, vec3(0.2126, 0.7152, 0.0722)) / (lawn > 0.5 ? ${layerLight('GRASS').toFixed(4)} : scree > 0.5 ? ${layerLight('SCREE').toFixed(4)} : uRkBeds > 0.5 ? ${layerLight('CLIFF').toFixed(4)} : ${layerLight('ROCK').toFixed(4)});
-  // (the scan was taken in a hard light: its white and its black are softened)
-  float light = mix(pow(pic.b * pic.b * uRkSize.z + 0.02, uRkGrain.w), 0.74, scree);
   float near = 1.0 - smoothstep(9.0, 26.0, far);
+  // from very near the same picture again, smaller: the picture of the whole is
+  // soft there. Its cracks are thin (moved a little here and there: it comes back)
+  float close = bare * (1.0 - smoothstep(6.5, 13.0, far)), dark = pic.b;
+  vec4 fine = vec4(1.0, 1.0, 1.0, 0.5);
+  vec2 qf = q * 2.7 + 0.08 * sin(at.yx * vec2(1.9, 1.3) + z2.rb * 20.0) + 0.37;
+  if (close > 0.02) {
+    fine = textureGrad(uGC, vec3(qf, layer), gx * 2.2, gy * 2.2);
+    fine.r = clamp(dot(fine.rgb, vec3(0.2126, 0.7152, 0.0722)) / (uRkBeds > 0.5 ? ${layerLight('CLIFF').toFixed(4)} : ${layerLight('ROCK').toFixed(4)}), 0.35, 1.7);
+    dark = clamp(dark + close * (fine.a - 0.5) * (1.0 - dark), 0.03, 1.0);
+  }
+  // (the scan was taken in a hard light: its white and its black are softened)
+  float light = mix(pow(dark * dark * uRkSize.z + 0.02, uRkGrain.w), 0.74, scree);
+  light *= mix(1.0, fine.r, (0.45 + 0.25 * z1.g) * close) * (1.0 - 0.45 * close * smoothstep(0.3, 0.14, fine.a));
   light *= mix(1.0, clamp(grain, 0.3, 1.6), mix(uRkGrain.z + 0.12 * near, 0.6, scree));
   // seen from near: the sides of its grain that face the sun
   if (near > 0.0) {
-    float h = textureGrad(uGC, vec3(q + sd * (0.012 + 0.0006 * far), layer), gx * 0.8, gy * 0.8).a, loose = scree * (1.0 - lawn);
-    rkSun *= clamp(1.0 + near * mix(3.2, 1.7 + 1.3 * uRkBeds, bare) * (g.a - h), 0.42, 1.5);
+    float loose = scree * (1.0 - lawn), rough = 0.0;
+    if (close < 0.98) rough = (1.0 - close) * mix(3.2, 1.7 + 1.3 * uRkBeds, bare) * (g.a - textureGrad(uGC, vec3(q + sd * (0.012 + 0.0006 * far), layer), gx * 0.8, gy * 0.8).a);
+    if (close > 0.02) rough += close * 2.6 * (fine.a - textureGrad(uGC, vec3(qf + sd * 0.018, layer), gx * 2.2, gy * 2.2).a);
+    rkSun *= clamp(1.0 + near * rough, 0.42, 1.5);
     // (each of the loose stones throws its shadow on the next)
     if (loose > 0.5) rkSun *= 1.0 - 0.38 * near * smoothstep(0.0, 0.12, max(textureGrad(uGC, vec3(q + sd * 0.04, layer), gx * 0.8, gy * 0.8).a - 0.2, textureGrad(uGC, vec3(q + sd * 0.09, layer), gx * 0.8, gy * 0.8).a - 0.4) - g.a);
-    rkSky *= mix(1.0, 0.62 + 0.65 * g.a, near * 0.8);
+    rkSky *= mix(1.0, 0.62 + 0.65 * mix(g.a, 0.5 * (g.a + fine.a), close), near * 0.8);
   }
   // (loose stones: deep shade between them)
   light *= mix(1.0, (0.76 + 0.32 * smoothstep(0.15, 0.62, g.a)) * (0.74 + 0.52 * z1.g), scree * (1.0 - lawn));
@@ -1443,7 +1459,7 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * vec3(1.06, 1.0, 0.9);');
   };
-  m.customProgramCacheKey = () => 'rock6' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock7' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }

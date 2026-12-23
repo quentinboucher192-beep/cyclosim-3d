@@ -399,9 +399,10 @@ const MESH_MAP = /* glsl */ `
     // young wood: orange for the pine (greyer at its foot), plain brown for
     // the others
     c = col == 1.0 ? c * mix(vec3(1.60, 1.28, 0.96), vec3(0.80, 1.00, 1.10), vTree.w) : mix(vec3(0.095, 0.068, 0.052), c, vTree.w);
-    // the trunk of a spruce goes up among its needles: no line through the tree
+    // the trunk of a spruce goes up among its needles: from some distance, no
+    // line through the tree
     if (col == 0.0) {
-      tWood = smoothstep(1.5, 4.0, vTree.y);
+      tWood = smoothstep(1.5, 4.0, vTree.y) * smoothstep(9.0, 20.0, tFar);
       c = mix(c, vec3(0.052, 0.058, 0.030), 0.8 * tWood);
     }
     // the foot of the trunk: damp, with moss; the white of the birch gives way

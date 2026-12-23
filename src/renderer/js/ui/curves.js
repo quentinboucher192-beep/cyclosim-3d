@@ -136,13 +136,12 @@ export class Curves {
    *   kind: 'segment' | 'ride'
    *   data, ghost: see stats/passage.js (ghost: the passage to compare with)
    *   title: html, on the left above the curves; names: [of the passage, of the ghost]
-   *   onAxis(axis): called when the axis changes; onPoint(place | null): the mouse
    *   choice: false when the choice of the axis is elsewhere (see axisChoice)
-   *   above: { el, v, within(i) } the head of the power, when its chart is another
-   *     one, its values, and the marks that hold the sample i
+   *   above: { el, chart } the chart of the power of a ride (a RideChart) when it is
+   *     above these curves, and its head (see powerHead): same axis, same line
    */
-  constructor(box, { kind = 'segment', data, ghost = null, title = '', names = null, onAxis = null, onPoint = null, choice = true, above = null }) {
-    Object.assign(this, { box, kind, data, ghost, names, onAxis, onPoint, above });
+  constructor(box, { kind = 'segment', data, ghost = null, title = '', names = null, choice = true, above = null }) {
+    Object.assign(this, { box, kind, data, ghost, names, above });
     this.rows = QUANTITIES.filter((q) => data.q[q.id]);
     const n = kind === 'ride' ? 5 : 3;
     const tip = (q) => (q.id === 'hr' ? 'Mesure de votre ceinture, telle quelle' : `Courbe lissée sur ${n}${nb}secondes${q.id === 'cad' ? ' ; moyenne sans les moments où vous ne pédalez pas' : ''}`);
@@ -169,14 +168,14 @@ export class Curves {
 
     this.area.addEventListener('pointermove', (e) => {
       const r = this.area.getBoundingClientRect(), f = (e.clientX - r.left - PAD_L) / (r.width - PAD_L - PAD_R);
-      this.tell(f < -0.01 || f > 1.01 ? null : Math.max(0, Math.min(1, f)));
+      this.point(f < -0.01 || f > 1.01 ? null : Math.max(0, Math.min(1, f)));
     });
-    for (const ev of ['pointerleave', 'blur']) this.area.addEventListener(ev, () => this.tell(null));
+    for (const ev of ['pointerleave', 'blur']) this.area.addEventListener(ev, () => this.point(null));
     this.area.addEventListener('keydown', (e) => {
       const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
       if (!dir) return;
       e.preventDefault();
-      this.tell(this.place == null ? (dir > 0 ? 0 : 1) : Math.max(0, Math.min(1, this.place + dir * (e.shiftKey ? 0.05 : 0.005))));
+      this.point(this.place == null ? (dir > 0 ? 0 : 1) : Math.max(0, Math.min(1, this.place + dir * (e.shiftKey ? 0.05 : 0.005))));
     });
     // (it says the size once at the start: that is the first drawing, if in view)
     this.ro = new ResizeObserver(([e]) => {
@@ -223,7 +222,7 @@ export class Curves {
     });
     this.point(null);
     this.changed();
-    if (this.onAxis) this.onAxis(this.axis);
+    if (this.above) this.above.chart.setAxis(this.axis);
   }
 
   changed() {
@@ -312,13 +311,6 @@ export class Curves {
     return path;
   }
 
-  // the mouse is here: this chart, and those that go with it
-  tell(f) {
-    if (f === this.place) return;
-    this.point(f);
-    if (this.onPoint) this.onPoint(f);
-  }
-
   // The line, the dots and the values at a place (0 to 1), or nothing.
   point(f) {
     this.place = f;
@@ -326,6 +318,7 @@ export class Curves {
     for (const el of this.above ? [this.area, this.above.el] : [this.area]) el.classList.toggle('crv-on', f != null && !!w);
     if (f == null || !w) {
       for (const m of this.ticks) m.el.style.visibility = '';
+      if (this.above) this.above.chart.point(null);
       return;
     }
     const W = w - PAD_L - PAD_R, last = axis.at(data.n - 1), i = axis.index(Math.min(f, last)), out = f > last + 0.002; // (after the end, in time)
@@ -341,8 +334,9 @@ export class Curves {
     });
     if (this.above) {
       const el = this.above.el.querySelector('.crv-val');
-      el.innerHTML = `<b>${written(QUANTITIES[0], this.above.v[i] || 0)}</b>`;
+      el.innerHTML = `<b>${written(QUANTITIES[0], this.above.chart.smooth[i] || 0)}</b>`;
       el.style.transform = side;
+      this.above.chart.point(i);
     }
     this.line.style.transform = `translateX(${Math.round(x)}px)`;
     // once for all: time, distance, altitude, gradient, and the time on the record
@@ -357,7 +351,7 @@ export class Curves {
         const late = Math.round(t - timeAt(ghost, d));
         parts.push(late ? `${Math.abs(late)}${nb}s ${late > 0 ? 'derrière' : 'devant'} votre record` : 'à égalité avec votre record');
       }
-      const inside = this.above ? this.above.within(i) : [];
+      const inside = this.above ? this.above.chart.within(i) : [];
       if (inside.length) parts.push(`dans : ${inside.map(esc).join(', ')}`);
     }
     // under the line, whole, in the place of the marks of the axis that it touches

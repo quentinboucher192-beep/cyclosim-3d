@@ -574,7 +574,7 @@ void main() {
       g += w * (px < 0.3 ? waves(p, r, 2.1, 1.5, 0.11) : vec3(0.0, 0.0, 0.0121));
     }
   }
-  float ripple = wH, amp = (mix(0.4 - 0.2 * broad, 1.35 - 0.5 * broad, rough) + 0.6 * white + 0.5 * wake) * mix(0.5, 1.0, smoothstep(0.0, 0.25, h));
+  float ripple = wH, amp = (mix(0.4 - 0.08 * broad, 1.35 - 0.63 * broad, rough) + 0.6 * white + 0.5 * wake) * mix(0.5, 1.0, smoothstep(0.0, 0.25, h));
   g.xy *= amp;
   g.z *= amp * amp;
   g.xy += (vec2(-fr.y, fr.x) * cur.x + fr * cur.y * 0.2) * (0.035 + 0.05 * run) * (1.0 - 0.8 * broad);

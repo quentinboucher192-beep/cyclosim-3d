@@ -13,12 +13,13 @@ import { FarTerrain, landMaterial, farWoods, roundTop } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
 import { atRing, turnsBack, turningPlace } from './turnback.js';
-import { waterBox, crossings, digWater, sortWaters } from './waterways.js';
+import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
 import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover } from './ground.js';
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
+import { sortWaters } from './waterways.js';
 import { parcelMap } from './parcels.js';
 import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
@@ -65,8 +66,6 @@ export class TerrainField {
   *_build() {
     yield* this._buildIndex();
     yield* this._buildCoarse();
-    if (this.geo) yield* sortWaters(this);
-    if (this.geo) yield* this.geo.readyWater();
     if (!this.geo) yield* (this.hill = new Hillside(this)).build();
   }
 
@@ -292,6 +291,8 @@ export class TerrainField {
     }
     this.base = base;
     this.dist = dist;
+    if (this.geo) yield* sortWaters(this);
+    if (this.geo) yield* this.geo.readyWater();
   }
 
   _bilinear(arr, x, z) {

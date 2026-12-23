@@ -117,7 +117,6 @@ export async function showRideDetails(doc, opts = {}) {
   let marks = prs.map(mark);
   let focus = null;
   const hint = m.body.querySelector('#rdHint'), usual = hint.textContent;
-  const about = (name) => `Les balises encadrent votre passage sur le segment « ${name} ». Cliquez sur une durée plus bas pour encadrer aussi un record.`;
   if (opts.portion) {
     // the passage over a segment, alone: the records come back on click
     const T = doc.samples.t || [], p = opts.portion;
@@ -126,7 +125,7 @@ export async function showRideDetails(doc, opts = {}) {
     marks = [{ id: 'portion', d: Math.max(2, Math.round(p.sec)), start: i0, watts: p.watts, name: p.name }];
     focus = 'portion';
     m.body.querySelectorAll('.best.sel').forEach((t) => t.classList.remove('sel'));
-    hint.textContent = about(p.name);
+    hint.textContent = `Les balises encadrent votre passage sur le segment « ${p.name} ». Cliquez sur une durée plus bas pour encadrer aussi un record.`;
   }
   rideChart = new RideChart(m.body.querySelector('#rdRide'), doc.samples);
   rideChart.setMarks(marks, focus);
@@ -136,11 +135,11 @@ export async function showRideDetails(doc, opts = {}) {
     portion: opts.portion,
     // the passage that is open, framed on the power of the ride
     frame: (p) => {
-      const T = doc.samples.t;
+      const T = doc.samples.t || [];
       marks = marks.filter((x) => x.id !== 'portion');
       if (p) marks.push({ ...p, id: 'portion', start: Math.max(0, T.findIndex((t) => t >= p.t0)) });
       focus = p ? 'portion' : null;
-      hint.textContent = p ? about(p.name) : usual;
+      hint.textContent = usual;
       m.body.querySelectorAll('.best.focus').forEach((t) => t.classList.remove('focus'));
       rideChart.setMarks(marks, focus);
     },
