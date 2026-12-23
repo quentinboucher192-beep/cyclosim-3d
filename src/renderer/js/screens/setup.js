@@ -1,0 +1,244 @@
+// Ride setup: portion of the route, loops / out-and-back, workout, ERG, difficulty.
+import { api } from '../api.js';
+import { app } from '../ctx.js';
+import { state } from '../state.js';
+import { Route } from '../route/route.js';
+import { RidePath } from '../route/ridepath.js';
+import { PRESET_WORKOUTS, workoutStats } from '../workout/workout.js';
+import { esc, modal, toast } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
+import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
+import { drawProfile, drawMinimap, fitCanvas } from '../ui/charts.js';
+import { attachProfileHover } from '../ui/profilehover.js';
+
+export async function openSetup(routeId, preset = {}) {
+  const doc = await api.routes.get(routeId);
+  if (!doc) return toast('Parcours introuvable', 'error');
+  let route;
+  try {
+    route = new Route(doc);
+  } catch (e) {
+    return toast(e.message, 'error');
+  }
+  const custom = await api.workouts.list();
+  const workouts = [...PRESET_WORKOUTS.map((w) => ({ id: w.id, name: w.name, preset: true })), ...custom];
+  const S = state.settings;
+  const L = route.length / 1000;
+  const opts = {
+    start: 0,
+    end: route.length,
+    mode: route.closed ? 'loop' : 'once',
+    laps: 1,
+    inf: false,
+    workoutId: preset.workoutId || '',
+    erg: true,
+    difficulty: S.sim.difficulty,
+  };
+  if (opts.workoutId) {
+    opts.mode = route.closed ? 'loop' : 'outback';
+    opts.inf = true;
+  }
+
+  const m = modal({
+    title: 'Préparer la sortie',
+    wide: true,
+    content: `
+    <div class="setup">
+      <div class="setup-head">
+        <div><h3>${esc(doc.name)}</h3><div class="muted">${fmtKm(route.length)} · ${fmtNum(route.stats.ascent)} m D+ · pente max ${fmtNum(route.stats.maxGrade, 1)} %${route.closed ? ' · circuit fermé' : ''}</div></div>
+        <canvas class="setup-map"></canvas>
+      </div>
+      <canvas class="setup-prof"></canvas>
+      <div class="grid2">
+        <section>
+          <h4>${icon('map', 16)} Portion du parcours</h4>
+          <div class="range-row"><label>Début</label><input type="range" id="pStart" min="0" max="${L}" step="0.05" value="0"><input class="input num" id="pStartN" type="number" min="0" max="${L.toFixed(2)}" step="0.1" value="0"> km</div>
+          <div class="range-row"><label>Fin</label><input type="range" id="pEnd" min="0" max="${L}" step="0.05" value="${L}"><input class="input num" id="pEndN" type="number" min="0" max="${L.toFixed(2)}" step="0.1" value="${L.toFixed(2)}"> km</div>
+          <div class="muted small" id="portionInfo"></div>
+          <h4 style="margin-top:16px">${icon('repeat', 16)} Répétition</h4>
+          <div class="seg" id="mode">
+            <button data-v="once">Une fois</button>
+            <button data-v="loop">En boucle</button>
+            <button data-v="outback">Aller-retour</button>
+          </div>
+          <div class="row gap center" id="lapsRow" style="margin-top:10px">
+            <label>Nombre de tours</label>
+            <input class="input num" id="laps" type="number" min="1" max="99" value="1">
+            <label class="check"><input type="checkbox" id="inf"> Illimité (j’arrête quand je veux)</label>
+          </div>
+          <div class="muted small" id="modeInfo"></div>
+        </section>
+        <section>
+          <h4>${icon('chart', 16)} Séance d’entraînement</h4>
+          <select class="input" id="workout" style="width:100%">
+            <option value="">Sortie libre (pas de séance)</option>
+            ${workouts.map((w) => `<option value="${esc(w.id)}">${w.preset ? '' : '★ '}${esc(w.name)}</option>`).join('')}
+          </select>
+          <div class="muted small" id="wInfo"></div>
+          <label class="check" style="margin-top:8px"><input type="checkbox" id="erg" checked> Mode ERG : le home trainer impose la puissance de la séance</label>
+          <h4 style="margin-top:16px">${icon('mountain', 16)} Ressenti des pentes</h4>
+          <div class="range-row"><label>Ressenti</label><input type="range" id="diff" min="0" max="100" step="5" value="${opts.difficulty}"><b id="diffV">${opts.difficulty} %</b></div>
+          <div class="muted small" id="diffT"></div>
+        </section>
+      </div>
+      <div class="row end gap" style="margin-top:18px">
+        <div class="muted small grow" id="devWarn"></div>
+        <button class="btn ghost" id="cancel">Annuler</button>
+        <button class="btn primary big" id="go">${icon('play', 16)} C’est parti !</button>
+      </div>
+    </div>`,
+  });
+  const B = m.body;
+  const $ = (s) => B.querySelector(s);
+  const profCanvas = $('.setup-prof');
+  const mapCanvas = $('.setup-map');
+  const fullPath = new RidePath(route, {});
+  const fullProf = fullPath.profile(700);
+
+  const redraw = () => {
+    let { w, h } = fitCanvas(profCanvas);
+    let ctx = profCanvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    drawProfile(ctx, 0, 0, w, h, fullProf, null, { selection: [opts.start, opts.end], labels: true, background: '#0e1526' });
+    ({ w, h } = fitCanvas(mapCanvas));
+    ctx = mapCanvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    drawMinimap(ctx, 0, 0, w, h, route, opts.start, { range: [opts.start, opts.end], background: '#0e1526' });
+  };
+
+  const update = () => {
+    const path = new RidePath(route, { start: opts.start, end: opts.end, mode: opts.mode, laps: opts.inf ? Infinity : opts.laps });
+    const seg = opts.end - opts.start;
+    $('#portionInfo').textContent = `Portion : ${fmtKm(seg)} · ${fmtNum(route.ascentBetween(opts.start, opts.end))} m D+`;
+    B.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.v === opts.mode));
+    $('#lapsRow').style.display = opts.mode === 'once' ? 'none' : '';
+    $('#laps').disabled = opts.inf;
+    let info = '';
+    if (opts.mode === 'loop') {
+      info = path.teleports
+        ? 'À la fin de la portion, vous repartez instantanément de son début (le début et la fin ne se touchent pas).'
+        : 'Circuit fermé : les tours s’enchaînent sans coupure.';
+    } else if (opts.mode === 'outback') info = 'Demi-tour au bout de la portion puis retour au départ : idéal pour répéter une montée (montée + descente).';
+    info += path.infinite ? ' Distance illimitée.' : ` Distance totale : ${fmtKm(path.total)}.`;
+    $('#modeInfo').textContent = opts.mode === 'once' ? '' : info;
+    const w = opts.workoutId ? findWorkout(opts.workoutId) : null;
+    if (w) {
+      const st = workoutStats(w, S.profile.ftp);
+      $('#wInfo').textContent = `${fmtDuration(st.total)} · ~${Math.round(st.tss)} TSS · moyenne ${Math.round(st.avg)} W (FTP ${S.profile.ftp} W)`;
+    } else $('#wInfo').textContent = 'Roulez librement : la résistance suit les pentes du parcours.';
+    $('#erg').parentElement.style.display = w ? '' : 'none';
+    const d = app.devices;
+    $('#devWarn').innerHTML = d.hasPowerSource
+      ? `${icon('bt', 14)} ${esc(d.slots.trainer.name || d.slots.power.name)}`
+      : `<span class="warn">${icon('bt', 14)} Aucun home trainer ni capteur de puissance connecté.</span> <a href="#" id="goDev">Connecter</a> ou <a href="#" id="useSim">utiliser le simulateur</a>`;
+    const gd = $('#goDev');
+    if (gd) gd.onclick = (e) => { e.preventDefault(); m.close(); app.navigate('devices'); };
+    const us = $('#useSim');
+    if (us) us.onclick = (e) => { e.preventDefault(); d.useSimulator(true); update(); };
+    redraw();
+  };
+
+  const findWorkout = (id) => PRESET_WORKOUTS.find((w) => w.id === id) || custom.find((w) => w.id === id);
+  const customDocs = {};
+  const loadWorkoutDoc = async (id) => {
+    const p = PRESET_WORKOUTS.find((w) => w.id === id);
+    if (p) return p;
+    if (!customDocs[id]) customDocs[id] = await api.workouts.get(id);
+    return customDocs[id];
+  };
+  // custom metas don't contain segments: load them for the info line
+  for (const c of custom) {
+    const d = await api.workouts.get(c.id);
+    if (d) Object.assign(c, d);
+  }
+
+  const setStart = (km) => {
+    opts.start = Math.max(0, Math.min(km * 1000, opts.end - 200));
+    $('#pStart').value = opts.start / 1000;
+    $('#pStartN').value = (opts.start / 1000).toFixed(2);
+    update();
+  };
+  const setEnd = (km) => {
+    opts.end = Math.min(route.length, Math.max(km * 1000, opts.start + 200));
+    $('#pEnd').value = opts.end / 1000;
+    $('#pEndN').value = (opts.end / 1000).toFixed(2);
+    update();
+  };
+  $('#pStart').oninput = (e) => setStart(+e.target.value);
+  $('#pEnd').oninput = (e) => setEnd(+e.target.value);
+  $('#pStartN').onchange = (e) => setStart(+e.target.value);
+  $('#pEndN').onchange = (e) => setEnd(+e.target.value);
+  // drag on the profile to select a portion
+  let dragFrom = null;
+  const kmAt = (e) => {
+    const r = profCanvas.getBoundingClientRect();
+    return (Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * route.length) / 1000;
+  };
+  profCanvas.onpointerdown = (e) => {
+    dragFrom = kmAt(e);
+    profCanvas.setPointerCapture(e.pointerId);
+  };
+  profCanvas.onpointermove = (e) => {
+    if (dragFrom == null) return;
+    const k = kmAt(e);
+    if (Math.abs(k - dragFrom) < 0.2) return;
+    opts.start = Math.min(dragFrom, k) * 1000;
+    opts.end = Math.max(dragFrom, k) * 1000;
+    setStart(opts.start / 1000);
+    setEnd(opts.end / 1000);
+  };
+  profCanvas.onpointerup = () => (dragFrom = null);
+  attachProfileHover(profCanvas, () => (dragFrom == null ? { prof: fullProf } : null));
+
+  B.querySelectorAll('#mode button').forEach((b) => (b.onclick = () => { opts.mode = b.dataset.v; update(); }));
+  $('#laps').oninput = (e) => { opts.laps = Math.max(1, Math.min(99, +e.target.value || 1)); update(); };
+  $('#inf').onchange = (e) => { opts.inf = e.target.checked; update(); };
+  $('#workout').value = opts.workoutId;
+  $('#inf').checked = opts.inf;
+  $('#workout').onchange = (e) => {
+    opts.workoutId = e.target.value;
+    if (opts.workoutId && opts.mode === 'once') {
+      opts.mode = route.closed ? 'loop' : 'outback';
+      opts.inf = true;
+      $('#inf').checked = true;
+    }
+    update();
+  };
+  $('#erg').onchange = (e) => (opts.erg = e.target.checked);
+  const feelText = () => {
+    const f = opts.difficulty / 100, down = f * (S.sim.descentFactor / 100);
+    $('#diffT').textContent = `Une montée à 8 % se pédale comme du ${fmtNum(8 * f, 1)} %, une descente à −8 % comme du ${down ? '−' : ''}${fmtNum(8 * down, 1)} %. La vitesse reste celle de la vraie pente.`;
+  };
+  $('#diff').oninput = (e) => {
+    opts.difficulty = +e.target.value;
+    $('#diffV').textContent = opts.difficulty + ' %';
+    feelText();
+  };
+  feelText();
+  $('#cancel').onclick = () => m.close();
+  $('#go').onclick = async () => {
+    if (!app.devices.hasPowerSource) {
+      toast('Connectez un home trainer / capteur de puissance, ou activez le simulateur.', 'warn', 6000);
+      return;
+    }
+    const workout = opts.workoutId ? await loadWorkoutDoc(opts.workoutId) : null;
+    S.sim.difficulty = opts.difficulty;
+    state.save();
+    m.close();
+    app.openRide({
+      routeDoc: doc,
+      route,
+      pathOpts: { start: opts.start, end: opts.end, mode: opts.mode, laps: opts.inf ? Infinity : opts.laps },
+      workout,
+      erg: opts.erg,
+    });
+  };
+  // portion chosen elsewhere (e.g. a climb from the route details)
+  if (preset.start != null || preset.end != null) {
+    if (preset.end != null) setEnd(preset.end / 1000);
+    if (preset.start != null) setStart(preset.start / 1000);
+  }
+  if (preset.mode) opts.mode = preset.mode;
+  window.addEventListener('resize', redraw, { once: true });
+  requestAnimationFrame(update);
+}

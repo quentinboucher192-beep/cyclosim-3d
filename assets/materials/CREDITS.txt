@@ -1,0 +1,15 @@
+Photographed materials: Poly Haven (https://polyhaven.com), CC0 (public domain).
+asphalt_02, gravel_floor_02, painted_plaster_wall, grey_plaster_02,
+plaster_stone_wall_01, old_stone_wall, clay_roof_tiles_02, ceramic_roof_01,
+grey_roof_tiles, leafy_grass, forest_leaves_02,
+farm_soil, mossy_rock. Resized to 1024 or 2048 px.
+
+The ground (assets/materials/ground), 1024 px, colour, relief and height:
+forrest_ground_01, leafy_grass, brown_mud_leaves_01, forest_leaves_03,
+forest_leaves_04, dry_mud_field_001, rocky_trail, rocks_ground_09,
+rock_face_03, aerial_rocks_02, river_small_rocks, asphalt_02.
+
+The rooms behind the windows (assets/materials/rooms), from panoramas:
+comfy_cafe, warm_bar, witsand_woolshop, decor_shop, cowboy_town_saloon,
+gear_store, artist_workshop, warm_restaurant, reading_room, lythwood_lounge,
+anniversary_lounge, combination_room.

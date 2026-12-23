@@ -1,0 +1,340 @@
+// CycloSim 3D — Electron main process.
+const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const store = require('./store');
+const strava = require('./strava');
+const updater = require('./updater');
+const music = require('./music');
+const tiles = require('./tiles');
+const perf = require('./perf');
+const priority = require('./priority');
+
+// Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
+
+// 3D: allow WebGL on graphics chips Chromium blocklists, and offer a software
+// renderer (slower, but works without a usable GPU driver).
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// A computer with two graphics cards: the powerful one (Windows would often
+// give the one of the processor, several times slower).
+app.commandLine.appendSwitch('force_high_performance_gpu');
+// The shaders, once compiled, are kept from one launch to the next, and while the
+// application runs: 6 MB by default, less than one landscape takes. What did
+// not fit was compiled again before every ride.
+app.commandLine.appendSwitch('gpu-program-cache-size-kb', '65536');
+app.commandLine.appendSwitch('gpu-disk-cache-size-kb', '131072');
+// Ride music starts with the ride, not with a click on a media control.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+const first = app.requestSingleInstanceLock();
+if (!first) app.quit();
+let trial = false; // (drawing without the graphics card, see openSoftware)
+if (first && openSoftware()) {
+  // (Windows: the page is drawn with SwiftShader but its window stays white)
+  app.commandLine.appendSwitch('use-angle', process.platform === 'win32' ? 'd3d11-warp' : 'swiftshader');
+  app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+}
+
+let win = null;
+let btCallback = null;
+let keepAwakeId = null;
+
+// Drawing without the graphics card is on trial until the rider has answered
+// that they see the application: a window that stays white looks fine from here.
+// No answer, or an application closed before it: the option is turned off.
+function trialFile() {
+  return path.join(store.root(), 'sans-carte-graphique.essai');
+}
+function openSoftware() {
+  if (process.env.CYCLOSIM_SOFTWARE_GL === '1') return true;
+  try {
+    const g = store.getSettings()?.graphics;
+    if (!g || !g.softwareGL) return false;
+    if (g.softwareOk === process.versions.electron) return true;
+    if (fs.existsSync(trialFile())) {
+      refuseSoftware();
+      return false;
+    }
+    fs.writeFileSync(trialFile(), '');
+    return (trial = true);
+  } catch (e) {
+    console.warn('software rendering', e);
+    return false;
+  }
+}
+function refuseSoftware() {
+  const s = store.getSettings() || {};
+  // (the renderer tells the rider, see ui/software.js)
+  s.graphics = { ...(s.graphics || {}), softwareGL: false, softwareRefused: new Date().toISOString() };
+  store.setSettings(s);
+  fs.rmSync(trialFile(), { force: true });
+}
+function leaveSoftware(why) {
+  if (!trial) return;
+  trial = false;
+  console.warn('software rendering refused:', why);
+  refuseSoftware();
+  app.relaunch();
+  app.exit(0);
+}
+app.on('child-process-gone', (_e, d) => {
+  if (d.type === 'GPU' && d.reason !== 'clean-exit') leaveSoftware('GPU ' + d.reason);
+});
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1100,
+    minHeight: 680,
+    backgroundColor: '#0b1020',
+    title: 'CycloSim 3D',
+    icon: path.join(__dirname, '../../assets/icon.png'),
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  Menu.setApplicationMenu(null);
+  perf.watchWindow(win);
+  priority.watch(win);
+  const show = () => {
+    if (!win || win.isDestroyed() || win.isVisible()) return;
+    win.maximize();
+    win.show();
+  };
+  win.once('ready-to-show', show);
+  // whatever happens to the pictures: a window, never a hidden process
+  setTimeout(show, 10000);
+  win.loadFile(path.join(__dirname, '../../dist/renderer/index.html'));
+
+  // Bluetooth device chooser: forward the discovered devices to our own UI.
+  win.webContents.on('select-bluetooth-device', (event, deviceList, callback) => {
+    event.preventDefault();
+    btCallback = callback;
+    win.webContents.send(
+      'bt:devices',
+      deviceList.map((d) => ({ id: d.deviceId, name: d.deviceName || '' }))
+    );
+  });
+
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') {
+      win.setFullScreen(!win.isFullScreen());
+      e.preventDefault();
+    } else if (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i')) {
+      win.webContents.toggleDevTools();
+      e.preventDefault();
+    }
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!String(url || e.url).startsWith('file:')) e.preventDefault();
+  });
+  win.on('closed', () => (win = null));
+}
+
+app.on('second-instance', () => {
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    if (!win.isVisible()) win.show();
+    win.focus();
+  }
+});
+
+app.whenReady().then(() => {
+  if (!first) return;
+  // Accept "just works" BLE pairing prompts (Windows / Linux).
+  try {
+    session.defaultSession.setBluetoothPairingHandler((details, callback) => {
+      callback({ confirmed: true });
+    });
+  } catch {
+    /* not available on this platform */
+  }
+  session.defaultSession.setPermissionCheckHandler(() => true);
+  createWindow();
+  if (trial) setTimeout(() => leaveSoftware('no answer'), 60000); // (the page asks, and counts 25 s)
+  updater.init({
+    send: (st) => win && !win.isDestroyed() && win.webContents.send('update:status', st),
+    autoEnabled: () => store.getSettings()?.updates?.auto !== false,
+  });
+});
+
+app.on('window-all-closed', () => app.quit());
+
+// ---------------------------------------------------------------- IPC ----
+const handle = (ch, fn) =>
+  ipcMain.handle(ch, async (_e, ...args) => {
+    return await perf.timed(ch, fn, args);
+  });
+
+handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root(), electron: process.versions.electron, softwareTrial: trial }));
+handle('app:openDataDir', () => shell.openPath(store.root()));
+handle('app:softwareRendering', (on) => {
+  const s = store.getSettings() || {};
+  s.graphics = { ...(s.graphics || {}), softwareGL: !!on };
+  store.setSettings(s);
+  fs.rmSync(trialFile(), { force: true });
+  app.relaunch();
+  app.exit(0);
+});
+handle('app:softwareAnswer', (seen) => {
+  if (!seen) return leaveSoftware('no answer');
+  trial = false;
+  fs.rmSync(trialFile(), { force: true });
+});
+handle('win:fullscreen', () => {
+  if (win) win.setFullScreen(!win.isFullScreen());
+  return win ? win.isFullScreen() : false;
+});
+handle('shell:open', (url) => {
+  if (/^https:\/\//.test(String(url))) shell.openExternal(String(url));
+});
+handle('shell:reveal', (p) => shell.showItemInFolder(String(p)));
+
+handle('update:state', () => updater.getState());
+handle('update:check', () => updater.check(true));
+handle('update:download', () => updater.download());
+handle('update:install', () => updater.install());
+
+handle('music:import', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Ajouter des morceaux à la playlist',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Fichiers audio', extensions: music.EXT }],
+  });
+  if (r.canceled) return { tracks: [], errors: [] };
+  return music.importFiles(r.filePaths);
+});
+handle('music:read', (file) => music.read(file));
+handle('music:remove', (file) => music.remove(file));
+
+handle('tiles:estimate', (list) => tiles.estimate(list));
+handle('tiles:download', (jobId, list) =>
+  tiles.download(String(jobId), list, (st) => win && !win.isDestroyed() && win.webContents.send('tiles:progress', st)),
+);
+handle('tiles:cancel', (jobId) => tiles.cancel(String(jobId)));
+handle('tiles:read', (list) => tiles.read(list));
+handle('tiles:has', (list) => tiles.has(list));
+handle('tiles:cacheInfo', () => tiles.cacheInfo());
+handle('tiles:clearCache', () => tiles.clearCache());
+
+handle('settings:get', () => store.getSettings());
+handle('settings:set', (s) => store.setSettings(s));
+
+for (const kind of store.KINDS) {
+  handle(kind + ':list', () => store.list(kind));
+  handle(kind + ':get', (id) => store.get(kind, id));
+  handle(kind + ':save', (doc, meta) => store.save(kind, doc, meta));
+  handle(kind + ':saveMeta', (meta) => store.saveMeta(kind, meta));
+  handle(kind + ':remove', (id) => store.remove(kind, id));
+}
+handle('rides:saveFit', (id, bytes) => store.saveBinary('rides', id, 'fit', bytes));
+
+handle('files:open', async (opts = {}) => {
+  const r = await dialog.showOpenDialog(win, {
+    title: opts.title || 'Ouvrir',
+    properties: ['openFile', 'multiSelections'],
+    filters: opts.filters || [{ name: 'Tous les fichiers', extensions: ['*'] }],
+  });
+  if (r.canceled) return [];
+  return r.filePaths.map((p) => {
+    const st = fs.statSync(p);
+    if (st.size > 60 * 1024 * 1024) throw new Error('Fichier trop volumineux : ' + path.basename(p));
+    return { name: path.basename(p), text: fs.readFileSync(p, 'utf8') };
+  });
+});
+
+handle('files:save', async (opts = {}, data) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: opts.title || 'Enregistrer',
+    defaultPath: path.join(app.getPath(opts.folder || 'documents'), opts.defaultName || 'fichier'),
+    filters: opts.filters || [],
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, typeof data === 'string' ? data : Buffer.from(data));
+  return r.filePath;
+});
+
+// Streaming video writer (the MP4 muxer may seek back to patch headers).
+const videoFiles = new Map();
+let nextVideoId = 1;
+handle('video:choose', async (defaultName) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Exporter la vidéo',
+    defaultPath: path.join(app.getPath('videos'), defaultName || 'sortie.mp4'),
+    filters: [{ name: 'Vidéo MP4', extensions: ['mp4'] }],
+  });
+  return r.canceled ? null : r.filePath;
+});
+handle('video:open', (filePath) => {
+  const fd = fs.openSync(String(filePath), 'w');
+  const id = nextVideoId++;
+  videoFiles.set(id, { fd, path: filePath });
+  return id;
+});
+handle('video:write', (id, position, bytes) => {
+  const f = videoFiles.get(id);
+  if (!f) throw new Error('Fichier vidéo fermé');
+  const buf = Buffer.from(bytes);
+  fs.writeSync(f.fd, buf, 0, buf.length, position);
+  return true;
+});
+handle('video:close', (id, abort) => {
+  const f = videoFiles.get(id);
+  if (!f) return null;
+  fs.closeSync(f.fd);
+  videoFiles.delete(id);
+  if (abort) {
+    try {
+      fs.unlinkSync(f.path);
+    } catch {
+      /* ignore */
+    }
+    return null;
+  }
+  return f.path;
+});
+
+perf.register(handle, () => win);
+
+handle('power:keepAwake', (on) => {
+  if (on && keepAwakeId === null) keepAwakeId = powerSaveBlocker.start('prevent-display-sleep');
+  if (!on && keepAwakeId !== null) {
+    powerSaveBlocker.stop(keepAwakeId);
+    keepAwakeId = null;
+  }
+  return true;
+});
+
+// The 3D is on screen (or being prepared): before the other programs.
+handle('power:first', (on) => (on ? priority.first(win) : priority.release()));
+
+ipcMain.on('bt:select', (_e, id) => {
+  if (btCallback) {
+    const cb = btCallback;
+    btCallback = null;
+    cb(String(id || ''));
+  }
+});
+
+handle('strava:status', () => strava.status());
+handle('strava:setCredentials', (c) => strava.setCredentials(c));
+handle('strava:connect', () => strava.connect(win));
+handle('strava:disconnect', () => strava.disconnect());
+handle('strava:upload', (p) => strava.upload(p));
+handle('strava:routes', () => strava.routes());
+handle('strava:routeGpx', (id) => strava.routeGpx(id));
+handle('strava:activities', (o) => strava.activities(o || {}));
+handle('strava:activityStreams', (id) => strava.activityStreams(id));
