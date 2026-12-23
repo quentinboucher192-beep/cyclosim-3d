@@ -3,6 +3,7 @@
 // roof, painted facades (house, chalet, block of flats, shed, church) and
 // the roof colour read on the aerial photo.
 import * as THREE from 'three';
+import { Rows } from './rows.js';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow } from './weather.js';
 import { makeFacadeMaterials } from './facades.js';
@@ -11,7 +12,6 @@ import { photoLevel } from './photomats.js';
 import { country, houseLook, roofLook, PLAIN, layerOf } from './houselook.js';
 import { Fronts, makeFrontMaterials, disposeFrontMaterials, ownRandom } from './fronts.js';
 import { shopFronts } from './shops.js';
-import { Numbers } from './numbers.js';
 
 const SHOP_H = 3.6; // ground floor of shops in town
 
@@ -43,8 +43,7 @@ class Builder {
     this.cur = more.map(() => [0, 0, 0, 0]);
   }
   _list(more) {
-    const list = () => new Numbers(Float32Array);
-    return { p: list(), n: list(), uv: list(), c: list(), more: more.map((name) => [name, list()]) };
+    return { p: [], n: [], uv: [], c: [], more: more.map((name) => [name, []]) };
   }
   // from now on, small things? (gutters, ridges, pots...)
   near(on) {
@@ -60,56 +59,43 @@ class Builder {
       [ub, uc] = [uc, ub];
       [colB, colC] = [colC, colB];
     }
-    const to = this.to, o = to.p.room(9), q = to.uv.room(6), P = to.p.a, U = to.uv.a;
-    to.n.room(9);
-    to.c.room(9);
-    const N = to.n.a, C = to.c.a;
-    for (let k = 0; k < 3; k++) {
-      const v = k ? (k > 1 ? c : b) : a, u = k ? (k > 1 ? uc : ub) : ua, t = k ? (k > 1 ? colC : colB) : col, e = o + k * 3;
-      P[e] = v[0];
-      P[e + 1] = v[1];
-      P[e + 2] = v[2];
-      N[e] = nrm[0];
-      N[e + 1] = nrm[1];
-      N[e + 2] = nrm[2];
-      C[e] = t.r;
-      C[e + 1] = t.g;
-      C[e + 2] = t.b;
-      U[q + k * 2] = u[0];
-      U[q + k * 2 + 1] = u[1];
+    const to = this.to;
+    to.p.push(...a, ...b, ...c);
+    for (const k of [col, colB, colC]) {
+      to.n.push(nrm[0], nrm[1], nrm[2]);
+      to.c.push(k.r, k.g, k.b);
     }
-    for (let i = 0; i < to.more.length; i++) {
-      const l = to.more[i][1], s = l.room(12), m = l.a, w = this.cur[i];
-      for (let k = 0; k < 12; k++) m[s + k] = w[k & 3];
-    }
+    to.uv.push(...ua, ...ub, ...uc);
+    for (let i = 0; i < to.more.length; i++) for (let k = 0; k < 3; k++) to.more[i][1].push(...this.cur[i]);
   }
   // a, b at the bottom, c, d at the top; colTop for c and d (shading)
   quad(a, b, c, d, nrm, ua, ub, uc, ud, col, colTop = col) {
     this.tri(a, b, c, nrm, ua, ub, uc, col, col, colTop);
     this.tri(a, c, d, nrm, ua, uc, ud, col, colTop, colTop);
   }
-  // (a job, as the next one)
-  *geometry() {
+  geometry() {
     const { main: a, small: b } = this;
-    if (!a.p.n) return null;
+    if (!a.p.length) return null;
     const g = new THREE.BufferGeometry();
-    const put = (name, u, v, n) => g.setAttribute(name, new THREE.BufferAttribute(u.all(v), n));
+    const put = (name, u, v, n) => {
+      const all = new Float32Array(u.length + v.length);
+      all.set(u);
+      all.set(v, u.length);
+      g.setAttribute(name, new THREE.BufferAttribute(all, n));
+    };
     put('position', a.p, b.p, 3);
     put('normal', a.n, b.n, 3);
-    yield;
     put('uv', a.uv, b.uv, 2);
     put('color', a.c, b.c, 3);
-    yield;
-    for (const [i, [name, v]] of a.more.entries()) put(name, v, b.more[i][1], 4);
-    yield;
+    a.more.forEach(([name, v], i) => put(name, v, b.more[i][1], 4));
     g.computeBoundingSphere();
     return g;
   }
-  *mesh(mat) {
-    const g = yield* this.geometry();
+  mesh(mat) {
+    const g = this.geometry();
     if (!g) return null;
-    const m = new THREE.Mesh(g, mat), n = this.main.p.n / 3;
-    if (this.small.p.n) {
+    const m = new THREE.Mesh(g, mat), n = this.main.p.length / 3;
+    if (this.small.p.length) {
       // (the small things come last: left out from afar, where they are
       // thinner than a point of the picture)
       g.computeBoundingBox();
@@ -185,6 +171,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
   const wall = new Builder(['aBld', 'aWal', 'aWaB', 'aGnd']), shop = new Builder(['aBld']);
   const roof = new Builder(['aRoof']), fronts = new Fronts();
   const mask = new Uint8Array(S * S);
+  const rows = new Rows([wall, mats.walls[0]], [shop, mats.walls[1]], [roof, mats.roof], [fronts.solid, mats.fronts.solid], [fronts.cut, mats.fronts.cut]);
   const rnd = mulberry32((Math.floor(x0) * 73856093) ^ (Math.floor(z0) * 19349663));
   const info = {};
   for (const b of list) {
@@ -303,9 +290,8 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       wall.cur[2] = [look.split, bw, len, Math.min(look.age, 1.99) + 2 * (balc ? deckOf(style, look, own) : 0)];
       wall.cur[3] = [w.g0, w.g1, peakAt, attic];
       if (open) {
-        yield;
         fronts.on(ax, az, bx, bz, nrm);
-        yield* dressFront(fronts, w, { style, look, nb, len, floors, own, foot, near: seen > 1 });
+        dressFront(fronts, w, { style, look, nb, len, floors, own, foot, near: seen > 1 });
         if (door < 31 && seen > 1) steps(fronts, (door + 0.5) * bw, foot, foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5) * bw) / len, look, own);
       }
       let y0 = base;
@@ -323,7 +309,6 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       if (shops) {
         // shops on the ground floor, the flats above
         y0 = gMin + SHOP_H;
-        yield;
         if (open) fronts.on(ax, az, bx, bz, nrm);
         shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, cx, cz, field, tint: wallCol, plaster: (brnd * 11.3) % 1 > 0.5, seed: (brnd + k * 0.0137) % 1, open: !seen || open });
       }
@@ -335,7 +320,6 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       } else wall.tri(lo, hi, [ax, ya, az], nrm, uLo, uHi, [0, ya - foot], wallCol);
     }
     // ---- its roof
-    yield;
     const rl = roofLook({ style, where, rc, flat: !roofShape, wide: Math.abs(area) > 500, rnd: own, force: b.lookRoof });
     if (roofShape) {
       pitchedRoof(roof, roofShape, pts, style === 1 ? 0.9 : style === 6 ? 0.7 : style === 3 ? 0.25 : 0.42, rl, gMin, style, style !== 4 ? own : null, brnd);
@@ -344,16 +328,18 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     } else flatRoof(roof, pts, eave, rl, look, brnd);
     // ---- ground taken (trees stay away)
     markMask(mask, S, b.pts, x0, z0);
+    rows.add(field.roadQuery(b.cx, b.cz));
   }
   const group = new THREE.Group();
   for (const [b, mat] of [[wall, mats.walls[0]], [shop, mats.walls[1]], [roof, mats.roof]]) {
-    const mesh = yield* b.mesh(mat);
+    const mesh = b.mesh(mat);
     if (!mesh) continue;
     mesh.castShadow = mesh.receiveShadow = !!shadows;
     group.add(mesh);
     yield;
   }
-  for (const mesh of yield* fronts.meshes(mats.fronts, shadows)) group.add(mesh);
+  for (const mesh of fronts.meshes(mats.fronts, shadows)) group.add(mesh);
+  yield* rows.sort(group);
   return { group, mask };
 }
 
@@ -413,12 +399,10 @@ const deckOf = (style, look, own) => (style === 1 ? 1 : style === 6 ? 2 : style 
 
 // Balconies and flowers on one wall, at the windows the shader draws there:
 // the same sizes, the same ones left out.
-// (a job)
-function* dressFront(fr, w, { style, look, nb, len, floors, own, foot, near }) {
+function dressFront(fr, w, { style, look, nb, len, floors, own, foot, near }) {
   const house = houseOf(own, style);
   const garden = near && house.garden;
   for (let f = 0; f < floors; f++) {
-    if (f) yield;
     let whole = null, doors = [];
     for (let c = 0; c < nb; c++) {
       const o = opening(w, c, f);

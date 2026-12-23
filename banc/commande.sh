@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t4'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m3'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ALLOC=1' 'RIDE=120' 'SPAN=6')
-CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t4' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'high' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m3' 'card-a38' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/mq8-medium.json' '1920' '1009')

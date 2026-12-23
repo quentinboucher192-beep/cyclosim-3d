@@ -1,3 +1,4 @@
+import { measure } from './measure.js';
 // 3D world: renderer, scene, cameras and the rider following a RidePath.
 import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
@@ -243,9 +244,7 @@ export class World {
     yield;
     this.birds = new Birds(scene, (x, z) => this.field.height(x, z));
     yield;
-    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices, slowly: true });
-    yield 0.62;
-    yield* this.water.job;
+    this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices });
     yield 0.65;
     let junc = null;
     try {
@@ -604,7 +603,7 @@ export class World {
 
   get stats() {
     const i = this.renderer.info;
-    return { tiles: this.terrain.loadedCount, calls: i.render.calls, tris: i.render.triangles };
+    return measure(this, { tiles: this.terrain.loadedCount, calls: i.render.calls, tris: i.render.triangles });
   }
 
   // The last picture as a plain image, in the place of the 3D: it stays behind
