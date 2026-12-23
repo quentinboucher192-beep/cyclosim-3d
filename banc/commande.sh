@@ -1,5 +1,5 @@
 ID='03'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('N=45' 'NS=60' 'PREP=50' 'SPAN=6' 'STEP=5' 'TASK=20')
-CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium')
+ENVS=('SPAN=6')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '13' '17' '0.2' 'low' 'page-cham-low-base2')

@@ -33,7 +33,8 @@ const say = (text, ...how) => toast(fr(text), ...how);
 const many = (n, one, several = one + 's') => `${n} ${n > 1 ? several : one}`;
 const quote = (id) => `« ${tree.label(id)} »`;
 const sorry = (n, done) => say(`${n} parcours n’${n > 1 ? 'ont' : 'a'} pas pu être ${done}${n > 1 ? 's' : ''}.`, 'error', 6000);
-const km = (m) => `${(m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: m < 100000 ? 1 : 0 })} km`;
+const some = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }), whole = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+const km = (m) => `${(m < 100000 ? some : whole).format(m / 1000)} km`;
 const routeOf = (id) => scr.list.find((r) => r.id === id);
 const searching = () => !!scr.view.q.trim() || scr.view.filter !== 'all';
 const onScreen = () => !!scr && scr.bar.isConnected && scr.bar.offsetParent !== null;
@@ -178,42 +179,57 @@ export function paint(shown) {
   paintBar();
   paintTiles();
   const name = esc(tree.label(at)), where = at === null ? 'ici' : `: ils iront dans <b title="${name}">« <i>${name}</i> »</b>`;
-  scr.drop.innerHTML = `${icon('upload', 22)} <span>${fr(`Glissez-déposez des fichiers .gpx / .tcx ou un dossier entier ${where}`)}</span>`;
+  write(scr.drop, `${icon('upload', 22)} <span>${fr(`Glissez-déposez des fichiers .gpx / .tcx ou un dossier entier ${where}`)}</span>`);
   paintPick();
   if (scr.sheet) scr.sheet();
 }
 
-// What the folders add to the card of a route.
+// What the folders add to the card of a route. The card may have stayed from the
+// drawing before: only what has changed since is written.
 export function card(el, meta) {
-  el.draggable = true;
-  const move = document.createElement('button');
-  move.className = 'icon-btn move';
-  move.title = 'Déplacer vers…';
-  move.setAttribute('aria-label', `Déplacer « ${meta.name} » vers un dossier`);
-  move.innerHTML = icon('folderMove', 16);
-  move.onclick = () => askMove([meta.id]);
-  const next = el.querySelector('.card-actions .rename');
-  if (next) next.before(move);
-  else el.querySelector('.card-actions').append(move);
-  if (searching()) {
-    const id = folderOf(tree, meta), path = document.createElement('button');
+  if (!el.draggable) {
+    el.draggable = true;
+    const move = document.createElement('button');
+    move.className = 'icon-btn move';
+    move.title = 'Déplacer vers…';
+    move.setAttribute('aria-label', `Déplacer « ${meta.name} » vers un dossier`);
+    move.innerHTML = icon('folderMove', 16);
+    move.onclick = () => askMove([meta.id]);
+    const next = el.querySelector('.card-actions .rename');
+    if (next) next.before(move);
+    else el.querySelector('.card-actions').append(move);
+  }
+  const id = searching() ? folderOf(tree, meta) : undefined, title = id === undefined ? '' : `Ouvrir ${tree.pathText(id)}`;
+  let path = el.querySelector('.fo-path');
+  if (path && (path.title !== title || path.dataset.go !== (id ?? ''))) {
+    path.remove();
+    path = null;
+  }
+  if (title && !path) {
     const names = id === null ? [TOP_NAME] : tree.path(id).map((f) => f.name);
+    path = document.createElement('button');
     path.className = 'fo-path';
     path.dataset.go = id ?? '';
     path.dataset.show = '1';
-    path.title = `Ouvrir ${tree.pathText(id)}`;
+    path.title = title;
     path.innerHTML = icon(id === null ? 'map' : 'folder', 13) + names.map((n) => `<span>${esc(n)}</span>`).join('<i> › </i>');
     el.querySelector('.card-title').after(path);
   }
-  if (!picking) return;
-  const box = document.createElement('label');
-  box.className = 'fo-check';
-  box.innerHTML = `<input type="checkbox" aria-label="Sélectionner « ${esc(meta.name)} »"${picked.has(meta.id) ? ' checked' : ''}>`;
-  el.prepend(box);
-  el.classList.add('picks');
-  el.classList.toggle('picked', picked.has(meta.id));
+  let box = el.querySelector('.fo-check');
+  if (!picking && !box) return;
+  if (!picking) box.remove();
+  else if (!box) {
+    box = document.createElement('label');
+    box.className = 'fo-check';
+    box.innerHTML = `<input type="checkbox" aria-label="Sélectionner « ${esc(meta.name)} »">`;
+    el.prepend(box);
+  }
+  const on = picking && picked.has(meta.id);
+  if (picking) box.querySelector('input').checked = on;
+  el.classList.toggle('picks', picking);
+  el.classList.toggle('picked', on);
   // the whole card ticks the box: its buttons are out of the way
-  for (const x of el.querySelectorAll('.card-actions, .fav-btn, .fo-path')) x.inert = true;
+  for (const x of el.querySelectorAll('.card-actions, .fav-btn, .fo-path')) x.inert = picking;
 }
 
 // In the details of a route: the folder under its name, and "Déplacer vers…".
@@ -240,6 +256,11 @@ export function sheet(m, meta) {
 
 // ------------------------------------------------------------------- drawing --
 
+// (a letter typed in the search changes nothing here most of the time)
+function write(el, html) {
+  if (el._html !== html) el.innerHTML = el._html = html;
+}
+
 function paintBar() {
   const all = [{ id: null, name: TOP_NAME }, ...tree.path(at)];
   // deep down: the top, "…" (a menu) and the last two
@@ -255,13 +276,13 @@ function paintBar() {
   const parts = all.filter((f) => !hidden.includes(f)).map(crumb);
   if (hidden.length) parts.splice(1, 0, `<button class="fo-crumb fo-dots" data-do="path" data-spread title="${esc(hidden.map((f) => f.name).join(' › '))}" aria-label="Dossiers intermédiaires" aria-haspopup="menu">${icon('more', 16)}</button>`);
   const full = tree.addProblem(at);
-  scr.bar.innerHTML = `
+  write(scr.bar, `
     <div class="fo-crumbs${scr.wide ? ' wide' : ''}" role="navigation" aria-label="Dossier ouvert">${parts.join(sep)}
       ${at === null ? '' : `<button class="icon-btn" data-menu="${esc(at)}" title="Renommer, déplacer ou supprimer ce dossier" aria-label="Actions du dossier ${esc(tree.label(at))}" aria-haspopup="menu">${icon('more', 18)}</button>`}</div>
     <div class="row gap">
       <button class="btn sm${picking ? ' on' : ''}" data-do="pick" aria-pressed="${picking}"${scr.list.length ? '' : ' disabled'}>${icon('select', 15)} Sélectionner</button>
       <button class="btn sm" data-do="new"${full ? ` disabled title="${esc(full)}"` : ''}>${icon('folderPlus', 15)} Nouveau dossier</button>
-    </div>`;
+    </div>`);
 }
 
 function tileHtml(f, found, high) {
@@ -282,7 +303,7 @@ function paintTiles() {
   const list = !found ? tree.children(at) : scr.view.filter === 'all' ? tree.find(at, scr.view.q) : [];
   scr.tiles.hidden = !list.length;
   const high = highest(tree, scr.list, AMONG);
-  scr.tiles.innerHTML = list.map((f) => tileHtml(f, found, high.get(f.id))).join('');
+  write(scr.tiles, list.map((f) => tileHtml(f, found, high.get(f.id))).join(''));
   covers(high);
 }
 
