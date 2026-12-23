@@ -1358,6 +1358,7 @@ uniform float uCapture;
 const vec3 RK_SUN = ${f3(SUN)};
 vec3 rkN = vec3(0.0, 1.0, 0.0);
 float rkSun = 1.0, rkSky = 1.0, rkSnow = 0.0;
+vec3 rkHung = vec3(1.0); // (the snow on its face, where the sun does not come)
 ${SNOW_FOLDS}`;
 // (at: where a layer of ground.js lies in its arrays)
 const FRAG_BODY = (at, lite) => `
@@ -1484,7 +1485,7 @@ const FRAG_BODY = (at, lite) => `
   if (vRkC.a > 0.05 && vRkP.y > ${HIGH}.0 && (scree > 0.5 || vRkA.w < 0.05)) {
     // First where it lies, by the large forms alone: d, how deep, here and a hand
     // further toward the sun (0: its border; from 0.4 on it hides everything)
-    float y3 = O.y, px = length(wx) + length(wy), d = 0.95 * (vRkC.a - 0.5) + 1.3 * (z2.g - 0.5) + 0.35 * (z1.b - 0.5) + 0.25 * (0.6 - dot(O, RK_SUN)), e = d, stick = g.a - 0.5;
+    float y3 = O.y, px = length(wx) + length(wy), d = 0.95 * (vRkC.a - 0.5) + 1.3 * (z2.g - 0.5) + 0.35 * (z1.b - 0.5) + 0.25 * (0.6 - dot(O, RK_SUN)), e = d, stick = g.a - 0.5, hung = 0.0, dent = 0.0;
     if (scree > 0.5) {
       d += 1.6 * (O.y - 0.78) + 0.9 * (z1.r - 0.5) - 1.5 * smoothstep(0.25, 0.8, vRkA.z);
       e = d;
@@ -1503,6 +1504,8 @@ const FRAG_BODY = (at, lite) => `
       vec3 V = (vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz;
       float held = -2.1 - 0.75 * (1.0 - smoothstep(0.05, 0.5, dot(V, T * a1.x + U * a1.y + O * sqrt(max(1.0 - dot(a1, a1), 0.04)))));
       y3 = y1;
+      hung = 1.0 - edge;
+      dent = min(2.0 * (0.55 - p1.b), 0.0);
       e = d + 1.35 * y2 + 1.2 * (0.6 - p2.b) + max(top, 1.3 * y2 + held - 6.0 * max(0.8 - y2, 0.0));
       d += 1.35 * y1 + 1.2 * (0.6 - p1.b) + max(top, 1.3 * y1 + held - 6.0 * max(0.8 - y1, 0.0));
       // (and thin lines of it stay in the cracks)
@@ -1527,6 +1530,8 @@ const FRAG_BODY = (at, lite) => `
       // Then its border, ragged: the grain of the rock sticks out of it, it
       // crumbles. In a narrow band: further in only the highest stones come out.
       float under = smoothstep(-0.07, 0.07, e - d), crumb = (1.25 - 0.25 * under) * (0.8 * (z3.r - 0.5) + 0.22 * (z3.a - 0.5) + 0.5 * grit - stick) * smoothstep(0.55 + 0.3 * scree, 0.05, d) * (0.65 + 0.35 * scree);
+      float eaten = d + dent + (1.6 * (z3.r - 0.5) + 0.7 * (z3.a - 0.5) + 0.6 * grit - 1.2 * stick) * smoothstep(0.95, 0.1, d), crust = s.a;
+      vec3 bare = col * (0.92 * rkSky);
       d += crumb;
       e += crumb;
       // (a hard cut, as wide as a pixel or two)
@@ -1574,6 +1579,13 @@ const FRAG_BODY = (at, lite) => `
       rkSky = mix(rkSky, 0.69 * mix(1.0, max(0.88, 0.62 + 0.62 * s.a), near) * (1.0 + clamp(0.8 * lip, -0.5, 0.16)) * mix(1.0, 0.56 + 0.56 * smoothstep(-0.1, 1.2, d + 0.5 * (y3 - 0.6)), 1.0 - smoothstep(0.7, 1.0, vRkA.z)), snow); // (light goes through it)
       rkN = normalize(mix(rkN, normalize(bent + vec3(-0.8 * folds.x, (0.8 - 0.9 * clamp(-lip, 0.0, 1.0)) * (1.0 - rim), -0.8 * folds.y)), snow * (0.55 + 0.35 * thick)));
       rkSnow = snow;
+      // (in the shade all of it would be one flat blue: its grain, its lower lip,
+      // the stone between its crumbs)
+      if (hung > 0.0) {
+        rkHung = vec3((0.5 + 0.95 * crust) * (0.72 + 0.56 * z3.a) * (1.0 + clamp(1.1 * lip, -0.55, 0.3)));
+        rkHung = mix(bare * vec3(1.06, 1.0, 0.9) / max(col * rkSky * ${SNOW_BLUE}, vec3(1e-3)), rkHung, smoothstep(-cut, cut, eaten - 0.04));
+        rkHung = mix(vec3(1.0), clamp(rkHung, 0.0, 1.6), hung * snow);
+      }
     }
   }
   rkSun *= vRkA.x;
@@ -1607,7 +1619,7 @@ export function rockMaterial(kind) {
       .replace('#include <color_fragment>', FRAG_BODY((n) => (moved ? `uGL[${layerOf(n)}]` : layerOf(n) + '.0'), lite))
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(rkN, 0.0)).xyz), nonPerturbedNormal = normal;')
       .replace('#include <normal_fragment_maps>', '')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
   m.customProgramCacheKey = () => 'rock12' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
