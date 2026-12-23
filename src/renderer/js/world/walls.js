@@ -250,6 +250,7 @@ flat varying vec4 vGnd;
 vec4 tO = vec4(0.0); // the opening: from, to (along, up)
 vec2 tLeaf = vec2(0.0); // 1: an open leaf on this side
 float tGap = 0.0, tRing = 0.0, tRec = 0.0, tHs = 0.0, tFade = 1.0;
+vec4 tS0 = vec4(0.0), tS1 = vec4(0.0), tLe = vec4(0.0), tFr = vec4(0.0); // its open leaves, its sill, its surround
 bool tAny = false, tSill = false, tArch = false;
 void fcBlock(vec2 p, vec2 k, vec4 r, float h, float part, inout vec4 H, inout float best) {
   vec2 a = p - k * h, t1 = (r.xy - a) / k, t2 = (r.zw - a) / k, lo = min(t1, t2), hi = max(t1, t2);
@@ -263,13 +264,9 @@ bool fcHid(vec2 w, vec2 s, vec4 r, float h) {
   vec2 t1 = (r.xy - w) / s, t2 = (r.zw - w) / s, lo = min(t1, t2), hi = max(t1, t2);
   return h > 0.0 && max(max(lo.x, lo.y), 0.0) <= min(min(hi.x, hi.y), h);
 }
+// (how much of a point of width w, at d, lies between a and b)
+float fcBand(float d, float w, float a, float b) { return clamp((min(d + 0.5 * w, b) - max(d - 0.5 * w, a)) / w, 0.0, 1.0); }
 bool fcIn(vec2 p, vec4 r) { return p.x > r.x && p.y > r.y && p.x < r.z && p.y < r.w; }
-vec4 tShut(float side) {
-  float pw = 0.5 * (tO.z - tO.x);
-  return side < 0.0 ? vec4(tO.x - tGap - pw, tO.y - 0.015, tO.x - tGap, tO.w + 0.015) : vec4(tO.z + tGap, tO.y - 0.015, tO.z + tGap + pw, tO.w + 0.015);
-}
-vec4 tLedge() { return vec4(tO.x - 0.07, tO.y - 0.07, tO.z + 0.07, tO.y); }
-vec4 tFrame() { return vec4(tO.x - tRing, tO.y, tO.z + tRing, tO.w + tRing); }
 bool fcOpen(vec2 a) {
   if (tArch && a.y > tO.w) { vec2 q = a - vec2(0.5 * (tO.x + tO.z), tO.w); return dot(q, q) < 0.25 * (tO.z - tO.x) * (tO.z - tO.x); }
   return fcIn(a, tO);
@@ -297,13 +294,13 @@ vec4 fcTrace(vec2 p, vec2 k) {
   vec4 H = vec4(p, 0.0, FC_PART_WALL);
   if (!tAny) return H;
   float best = 1e3;
-  if (tLeaf.x > 0.5) fcBlock(p, k, tShut(-1.0), SHUT_H, FC_PART_SHUT, H, best);
-  if (tLeaf.y > 0.5) fcBlock(p, k, tShut(1.0), SHUT_H, FC_PART_SHUT, H, best);
-  if (tSill) fcBlock(p, k, tLedge(), SILL_H, FC_PART_OUT, H, best);
+  if (tLeaf.x > 0.5) fcBlock(p, k, tS0, SHUT_H, FC_PART_SHUT, H, best);
+  if (tLeaf.y > 0.5) fcBlock(p, k, tS1, SHUT_H, FC_PART_SHUT, H, best);
+  if (tSill) fcBlock(p, k, tLe, SILL_H, FC_PART_OUT, H, best);
   if (best < 0.0) return H;
   vec2 a = p - k * tHs;
   if (fcOpen(a)) return fcInto(a, k, -tHs, tRec);
-  if (tHs > 0.0) fcBlock(p, k, tFrame(), tHs, FC_PART_OUT, H, best);
+  if (tHs > 0.0) fcBlock(p, k, tFr, tHs, FC_PART_OUT, H, best);
   return H;
 }
 float fcLit(vec4 H, vec2 k, vec2 s) {
@@ -318,10 +315,10 @@ float fcLit(vec4 H, vec2 k, vec2 s) {
   } else if (H.w > 0.5) {
     if (H.w >= 8.0 || H.z < -tHs - 1e-3) return 1.0;
     z = tHs;
-  } else if (tHs > 0.0 && !fcOpen(w) && fcHid(w, s, tFrame(), tHs)) return 0.0;
-  if (tLeaf.x > 0.5 && fcHid(w, s, tShut(-1.0), SHUT_H - z)) return 0.0;
-  if (tLeaf.y > 0.5 && fcHid(w, s, tShut(1.0), SHUT_H - z)) return 0.0;
-  if (tSill && fcHid(w, s, tLedge(), SILL_H - z)) return 0.0;
+  } else if (tHs > 0.0 && !fcOpen(w) && fcHid(w, s, tFr, tHs)) return 0.0;
+  if (tLeaf.x > 0.5 && fcHid(w, s, tS0, SHUT_H - z)) return 0.0;
+  if (tLeaf.y > 0.5 && fcHid(w, s, tS1, SHUT_H - z)) return 0.0;
+  if (tSill && fcHid(w, s, tLe, SILL_H - z)) return 0.0;
   return 1.0;
 }
 // the bars of a guard rail in front of a french window (p: in its plane)
@@ -332,6 +329,8 @@ float fcRail(vec2 p, vec2 px) {
   float hz = max(clamp((0.018 - abs(p.y - y1 + 0.018)) / px.y + 0.5, 0.0, 1.0), clamp((0.012 - abs(p.y - y0 - 0.015)) / px.y + 0.5, 0.0, 1.0));
   return e.x * e.y * max(bar, hz);
 }
+// (how near something stands: 1 against it, less at s metres)
+float fcBy(vec2 p, vec4 r, float s) { return exp(-length(max(max(r.xy - p, p - r.zw), 0.0)) / s); }
 // how much of the sky is left at a point (0 to 1)
 float fcSkyAt(vec4 H) {
   if (!tAny) return 1.0;
@@ -339,17 +338,17 @@ float fcSkyAt(vec4 H) {
   if (H.w < 0.5) {
     // next to what stands out
     float a = 1.0;
-    if (tLeaf.x > 0.5) { vec4 r = tShut(-1.0); vec2 d = max(max(r.xy - H.xy, H.xy - r.zw), 0.0); a *= 1.0 - 0.4 * exp(-length(d) / 0.03); }
-    if (tLeaf.y > 0.5) { vec4 r = tShut(1.0); vec2 d = max(max(r.xy - H.xy, H.xy - r.zw), 0.0); a *= 1.0 - 0.4 * exp(-length(d) / 0.03); }
-    if (tSill) { vec4 r = tLedge(); vec2 d = max(max(r.xy - H.xy, H.xy - r.zw), 0.0); a *= 1.0 - (H.y < r.y ? 0.5 : 0.25) * exp(-length(d) / 0.05); }
+    if (tLeaf.x > 0.5) a *= 1.0 - 0.4 * fcBy(H.xy, tS0, 0.03);
+    if (tLeaf.y > 0.5) a *= 1.0 - 0.4 * fcBy(H.xy, tS1, 0.03);
+    if (tSill) a *= 1.0 - (H.y < tLe.y ? 0.5 : 0.25) * fcBy(H.xy, tLe, 0.05);
     return a;
   }
   if (H.z < 1e-4 && part != FC_PART_PANE) return H.w >= 16.0 ? 0.8 : 1.0;
   float D = max(tRec + tHs, 1e-3), z = H.z + tHs;
   vec2 c = clamp(H.xy, tO.xy, vec2(tO.z, 1e6));
-  float top = max(tO.w - c.y, 0.0), l = min(c.x - tO.x, tO.z - c.x), b = c.y - tO.y;
-  float sky = (0.3 + 0.7 * top / sqrt(top * top + z * z + 1e-5)) * (0.65 + 0.35 * l / sqrt(l * l + z * z * 0.5 + 1e-5)) * (0.8 + 0.2 * b / sqrt(b * b + z * z * 0.5 + 1e-5));
-  return part == FC_PART_PANE ? sky : H.w >= 16.0 ? 1.0 - 0.45 * z / D : (1.0 - 0.45 * z / D) * (0.45 + 0.55 * top / sqrt(top * top + z * z + 1e-5));
+  float top = max(tO.w - c.y, 0.0), l = min(c.x - tO.x, tO.z - c.x), b = c.y - tO.y, over = top / sqrt(top * top + z * z + 1e-5);
+  float sky = (0.3 + 0.7 * over) * (0.65 + 0.35 * l / sqrt(l * l + z * z * 0.5 + 1e-5)) * (0.8 + 0.2 * b / sqrt(b * b + z * z * 0.5 + 1e-5));
+  return part == FC_PART_PANE ? sky : H.w >= 16.0 ? 1.0 - 0.45 * z / D : (1.0 - 0.45 * z / D) * (0.45 + 0.55 * over);
 }
 // the face of one of the cut stones of the picture, without its joints
 vec2 wlStone(float id, vec2 q) {
@@ -414,7 +413,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   // (where it is in the world, in waves: they turn the corners with the wall,
   // and hardly change in the first metre beside an edge: as much dirt on both
   // its sides)
-  vec2 eb = vec2(mu0, len - mu0), ed = max(1.0 - eb * eb / pow(min(4.0, 0.5 * len), 2.0), 0.0);
+  float hl = min(4.0, 0.5 * len);
+  vec2 eb = vec2(mu0, len - mu0), ed = max(1.0 - eb * eb / (hl * hl), 0.0);
   eb *= ed * ed;
   vec2 wp = cameraPosition.xz - Ve.xz + wlTw.xz * (eb.y - eb.x);
   float wa = dot(wp, vec2(1.7, 1.3)), wb = dot(wp, vec2(0.6, -0.45));
@@ -474,6 +474,11 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   tRing = surr == 2 ? 0.12 : surr == 5 ? 0.07 : surr == 6 ? 0.15 : 0.0;
   tHs = tRing > 0.0 && !garage ? 0.018 * fade : 0.0;
   if (tHs == 0.0) tRing = 0.0;
+  float pw = 0.5 * (tO.z - tO.x);
+  tS0 = vec4(tO.x - tGap - pw, tO.y - 0.015, tO.x - tGap, tO.w + 0.015);
+  tS1 = vec4(tO.z + tGap, tO.y - 0.015, tO.z + tGap + pw, tO.w + 0.015);
+  tLe = vec4(tO.xy - 0.07, tO.z + 0.07, tO.y);
+  tFr = vec4(tO.x - tRing, tO.y, tO.zw + tRing);
   tRec = (closed ? 0.045 : garage ? 0.12 : holy ? 0.3 : lA == ${L('tole')} ? 0.05 : 0.17 + 0.06 * fract(rnd * 7.31)) * fade;
   float down = roller ? (h3 < 0.7 ? 0.0 : h3 < 0.8 ? 0.18 : h3 < 0.86 ? 0.42 : h3 < 0.9 ? 0.7 : h3 < 0.935 ? 1.0 : 0.1) : 0.0;
   // ---- the rays
@@ -531,7 +536,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
     vec2 f = vec2(0.0), sf = vec2(1.0);
     if (part == FC_PART_SHUT) {
       // an open leaf, folded back on the wall: its inner side
-      vec4 r = mu < cx ? tShut(-1.0) : tShut(1.0);
+      vec4 r = mu < cx ? tS0 : tS1;
       f = (H.xy - r.xy) / (r.zw - r.xy);
       sf = 1.0 / (r.zw - r.xy);
       if (mu < cx) { f.x = 1.0 - f.x; sf.x = -sf.x; }
@@ -620,7 +625,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       vec3 tint = vColor.rgb;
       vec2 p = H.xy + off;
       vec3 lay = vec3(0.0);
-      float g = mv - gnd, joint = 1e3, tone = 1.0, be = eaveRel - mv, mortar = 0.45;
+      float g = mv - gnd, ee = min(mu, len - mu), dO = max(tO.x - mu, mu - tO.z), joint = 1e3, tone = 1.0, be = eaveRel - mv, mortar = 0.45;
       bool worn = split > 0.0 && lA <= ${L('ancien')} && lB > ${L('ancien')};
       float sp = worn ? split * (0.2 + 1.1 * wr.z) + 0.4 * (wr.x - 0.5) + 0.16 * (wr.w - 0.5) : split;
       bool up = split < 0.0 && mv > -split, foot = split > 0.0 && g < sp, side = part == FC_PART_SIDE, own = true;
@@ -638,7 +643,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         own = false;
       } else if (tAny && surr > 0 && !garage && !(up && surr != 5)) {
         // the surround of an opening
-        float dx = max(tO.x - mu, mu - tO.z), y = mv - tO.y, dy = mv - tO.w, hgt = tO.w - tO.y;
+        float dx = dO, y = mv - tO.y, dy = mv - tO.w, hgt = tO.w - tO.y;
         float row = floor(y / 0.29), odd = mod(row, 2.0);
         if (surr == 1 && mv > tO.y - 0.01 && (dy < 0.0 ? dx < 0.15 + 0.1 * odd : dy < 0.24 && dx < 0.2)) {
           // blocks one above the other, long and short in turn, and a lintel
@@ -650,7 +655,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           p = wlStone(id, lint ? vec2((dx + q0.x) * 0.5 / (q0.x + 0.4), dy) : vec2(mu < cx && !side ? wd - dx : dx, th));
           tint = vec3(0.9 + 0.16 * fract(id * 13.0));
           own = false;
-        } else if ((surr == 2 || surr >= 5) && !side && mv > tO.y - 0.01 && dx < (surr == 2 ? 0.12 : surr == 5 ? 0.07 : 0.15) && dy < (surr == 2 ? 0.12 : surr == 5 ? 0.07 : 0.15)) {
+        } else if ((surr == 2 || surr >= 5) && !side && mv > tO.y - 0.01 && max(dx, dy) < (surr == 2 ? 0.12 : surr == 5 ? 0.07 : 0.15)) {
           l = surr == 6 ? ${L('taille')} : ${L('lisse')};
           tint = surr == 6 ? vec3(1.0) : surr == 5 ? uWlC[${P('pale')}] : mix(vColor.rgb, vec3(0.66, 0.63, 0.57), 0.6);
           if (surr == 6) { float th = fract(y / 0.62) * 0.62; p = wlStone(fcHash(vec2(floor(y / 0.62), fcWid)), vec2(dx + 0.1, th * 0.53)); joint = dy < 0.0 ? min(th, 0.62 - th) : min(dy, 0.4); }
@@ -672,7 +677,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       }
       if (own && quoin && !side && !up) {
         // the stones of the corners
-        float e = min(mu, len - mu), row = floor((mv + 40.0) / 0.31), odd = mod(row + (mu < e + 0.01 ? 0.0 : 1.0), 2.0), wd = 0.24 + 0.2 * odd;
+        float e = ee, row = floor((mv + 40.0) / 0.31), odd = mod(row + (mu < e + 0.01 ? 0.0 : 1.0), 2.0), wd = 0.24 + 0.2 * odd;
         if (e < wd && be > 0.0) {
           float th = fract((mv + 40.0) / 0.31) * 0.31, id = fcHash(vec2(row + (mu < e + 0.01 ? 0.0 : 50.0), rnd * 71.0));
           joint = min(min(th, 0.31 - th), wd - e);
@@ -686,7 +691,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       if (own && flaky && !up && l <= ${L('ancien')} && !side) {
         // the plaster has come off near the ground, under the eaves, at the
         // corners, seldom elsewhere: the stones behind it
-        float fa = 1.0 - (0.02 + 0.2 * age) * (1.6 * smoothstep(1.8, 0.1, g) + 0.35 * smoothstep(0.7, 0.0, be) + 0.2 * smoothstep(0.7, 0.0, min(mu, len - mu))), dz = wr.z - fa;
+        float fa = 1.0 - (0.02 + 0.2 * age) * (1.6 * smoothstep(1.8, 0.1, g) + 0.35 * smoothstep(0.7, 0.0, be) + 0.2 * smoothstep(0.7, 0.0, ee)), dz = wr.z - fa;
         if (dz > 0.0) { l = lB; tint = uWlC[WL_A(c3, 10)]; rim = -0.45 * smoothstep(0.022, 0.0, dz); }
         else rim = 0.14 * smoothstep(-0.012, 0.0, dz);
       }
@@ -701,9 +706,9 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       if (uWlM[l].z > 0.5 && wr.x + (grain - 0.5) * 0.05 > 0.5) p += vec2(0.43, 0.71) / uWlM[l].xy;
       // ---- what lies on the ground climbs on its foot: more here, less there,
       // with a ragged edge
-      float wide = sin(0.28 * wa + rnd * 40.0 + 1.7 * sin(mv * 0.7 + rnd * 17.0 + 0.6 * wb)), ends = smoothstep(0.3, 2.6, min(mu, len - mu)), lift = 0.0, bank = 0.0, blade = 0.5, high = 0.0;
+      float wide = sin(0.28 * wa + rnd * 40.0 + 1.7 * sin(mv * 0.7 + rnd * 17.0 + 0.6 * wb)), ends = smoothstep(0.3, 2.6, ee), lift = 0.0, bank = 0.0, blade = 0.5, high = 0.0;
       int lies = int(vBld.w * 0.0625);
-      bool low1 = part == FC_PART_WALL && g < 1.4;
+      bool low1 = part == FC_PART_WALL && g < 1.4, grit = false;
       if (low1) {
         float a = 0.5 + 0.5 * sin(wa + 1.9 * sin(wb)), near = 1.0 - smoothstep(0.004, 0.014, fcFW);
         float a1 = 0.5 + 0.5 * sin(0.22 * wa + 1.6 * sin(0.27 * wb + 2.0));
@@ -711,18 +716,19 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         // centimetres; more at the corners and under the sills; the same on
         // both sides of an edge)
         float wz = (wr.z - 0.5) * (0.2 + 0.8 * ends), wx = mix(0.5, wr.x, 0.3 + 0.7 * ends);
-        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * wz + 0.2 * (wr.w - 0.5) + 0.18 * exp(-min(mu, len - mu) / 0.5);
-        if (tSill) high += 0.15 * smoothstep(0.12, -0.12, max(tO.x - mu, mu - tO.z));
+        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * wz + 0.2 * (wr.w - 0.5) + 0.18 * exp(-ee / 0.5);
+        if (tSill) high += 0.15 * smoothstep(0.12, -0.12, dO);
         high = clamp(high, 0.05, 0.76);
         lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wx) + 0.2 * wz * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
         // (not where people walk)
-        if (door || garage) lift -= 0.2 * (1.0 - smoothstep(0.05, 0.75, max(tO.x - mu, mu - tO.z)));
+        if (door || garage) lift -= 0.2 * (1.0 - smoothstep(0.05, 0.75, dO));
         // (grass: its blades)
         if (lies == 0) { blade = mix(0.5, fcHash(vec2(floor(mu * 70.0 + g * 60.0 * (wr.x - 0.5)), rnd * 91.0)), near * ends); lift += (0.03 + 0.13 * (blade - 0.5)) * ends; }
         bank = smoothstep(0.012 + fcFW, -0.012 - fcFW, g - lift);
         // (its colour, at the edges that of the dust; its grain, from near)
         lay = mix(uWlF[4], uWlF[max(lies, 1)], ends);
-        if (bank > 0.5 && fcFW < 0.03 && lies > 0) { l = ${L('gravier')}; tint = lay * 1.3; p = vec2(mu, mv) + rnd * 7.0; joint = 1e3; rim = 0.0; }
+        grit = bank > 0.5 && fcFW < 0.03 && lies > 0;
+        if (grit) { l = ${L('gravier')}; tint = lay * 1.3; p = vec2(mu, mv) + rnd * 7.0; joint = 1e3; rim = 0.0; }
       }
       if (l == ${PLAIN}) { col = tint; fcN = vec3(0.0, 0.0, 1.0); }
       else {
@@ -739,8 +745,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         // under it, dust above; under planks or beams it lies in their shade
         float d = g - split, w = max(fcFW, 0.006);
         if (lA <= ${L('ancien')}) {
-          float lip = clamp((min(d + 0.5 * w, 0.0) - max(d - 0.5 * w, -0.035)) / w, 0.0, 1.0);
-          col *= (1.0 + 0.3 * lip * (1.0 - 0.7 * wr.w)) * (1.0 - 0.34 * clamp((min(d + 0.5 * w, -0.035) - max(d - 0.5 * w, -0.065)) / w, 0.0, 1.0)) * (1.0 - 0.34 * wr.w * step(0.0, d) * exp(-max(d, 0.0) / 0.07));
+          float lip = fcBand(d, w, -0.035, 0.0);
+          col *= (1.0 + 0.3 * lip * (1.0 - 0.7 * wr.w)) * (1.0 - 0.34 * fcBand(d, w, -0.065, -0.035)) * (1.0 - 0.34 * wr.w * step(0.0, d) * exp(-max(d, 0.0) / 0.07));
           fcN = mix(fcN, vec3(0.0, 0.8, 0.6), 0.9 * lip);
         } else col *= 1.0 - 0.5 * step(d, 0.0) * exp(min(d, 0.0) / 0.1);
       }
@@ -774,7 +780,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           col = mix(col, vec3(0.095, 0.088, 0.074), run * 0.5 * (1.0 - 0.5 * smoothstep(0.54, 0.66, dot(vColor.rgb, vec3(0.3, 0.6, 0.1)))));
           float up = max(g - lift, 0.0), dust = (0.4 + 0.5 * wr.w) * (1.5 - wlK) * exp(-up / (0.04 + 0.3 * high)) + 0.5 * q * q * (0.6 + 0.8 * wr.w);
           col = mix(col, dirt, min(dust, 0.9) * (1.0 - bank));
-          col = mix(col, soil, lies > 0 && fcFW < 0.03 && bank > 0.5 ? 0.35 : bank);
+          col = mix(col, soil, grit ? 0.35 : bank);
           // (it sees half of the sky only, less and less of it down there)
           col *= 1.0 - 0.32 * exp(-max(g, 0.0) / 0.55) - 0.16 * exp(-max(g, 0.0) / 0.09);
           fcN = mix(fcN, vec3(0.0, 0.55, 0.83), 0.85 * smoothstep(0.6, 1.0, bank));
