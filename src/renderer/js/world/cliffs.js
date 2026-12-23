@@ -9,8 +9,7 @@
 //   yield* cuts.faces(tile, opts)         the rock itself: a mesh, or null
 import * as THREE from 'three';
 import { Noise2D, mulberry32, smoothstep } from './noise.js';
-import * as EARTH from './ground.js';
-import { groundUniforms, groundLite, layerOf, lookOf, layerLight, ROCK_TONE, FALLEN } from './ground.js';
+import { groundUniforms, groundLite, layerOf, layerLight, ROCK_TONE, FALLEN } from './ground.js';
 import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
@@ -621,14 +620,6 @@ export class RockCuts {
       if (j) R.U[j] = R.U[j - 1] + Math.hypot(x - R.X[j - 1], z - R.Z[j - 1]);
       tall = Math.max(tall, R.H[j]);
     }
-    // (where it comes out of the ground and where it goes back, along it)
-    const seen = (j, k) => {
-      while (R.H[j] < 0.5 && j + k >= 0 && j + k < m) j += k;
-      const i = j - k;
-      return i < 0 || i >= m ? R.U[j] : R.U[i] + (R.U[j] - R.U[i]) * clamp((0.5 - R.H[i]) / (R.H[j] - R.H[i] || 1), 0, 1);
-    };
-    R.from = seen(0, 1);
-    R.to = seen(m - 1, -1);
     R.size = wall ? 1 : clamp((tall + 2.8) / R.S.H, 0.9, 1.35);
     R.v0 = wall ? -0.1 - 0.4 * h(2) : -0.1 - h(2) * Math.max(0, R.S.H * R.size - tall - 3) * 0.8;
     R.off = h(3) * R.S.L * R.size;
@@ -983,16 +974,6 @@ function groundTone(color) {
   };
 }
 
-// Up where snow stays all summer it stops before the ends of the rock: a small
-// number for the program (see VERT_BODY), 0.04 at an end, 0 four metres before.
-// (Further back from the road it goes on a little longer.)
-const HIGH = 1900;
-function melt(R, U, y, d) {
-  if (R.free || y < HIGH) return 0;
-  const m = Math.min(U - R.from, R.to - U);
-  return clamp(0.04 - 0.01 * (m + 0.6 * clamp(d, 0, 3) * smoothstep(0, 1.5, m)), 0, 0.0432);
-}
-
 // The rock from U0 to U1, bent along the run; over the edge it lies back and
 // goes under the ground.
 function* lay(R, U0, U1, lod, out, opts, marks) {
@@ -1151,7 +1132,7 @@ function point(R, s, v, rel, up, wide, out, { shadows, tone, noise }) {
     if (wall && back > 0) plants = Math.max(plants, smoothstep(0.2, 0.36, q + 0.12 * noise.noise(U / 1.1, back + 50)));
   }
   if (!wall && up > 0.42) plants = Math.max(plants, 0.62 * smoothstep(0.42, 0.8, up) * (0.5 + 0.5 * noise.noise(x / 2.3, z / 2.3 + w)));
-  return out.add(x, w, z, p.ox * co, si, p.oz * co, s / (S.L * size), (v - v0) / (S.H * size), tx, tz, o * (1 - 0.5 * wide), rel / size / 2.5, sun, 0.62 + 0.38 * smoothstep(0.25, 1.65, v), plants, melt(R, U, w, d), tone ? tone(x, z, w) : GROUND);
+  return out.add(x, w, z, p.ox * co, si, p.oz * co, s / (S.L * size), (v - v0) / (S.H * size), tx, tz, o * (1 - 0.5 * wide), rel / size / 2.5, sun, 0.62 + 0.38 * smoothstep(0.25, 1.65, v), plants, 0, tone ? tone(x, z, w) : GROUND);
 }
 
 // What has fallen: gravel and stones heaped against its foot. (Its edge is
@@ -1164,15 +1145,15 @@ function* apron(R, j0, j1, out, { shadows, tone, noise, ds }, marks) {
   let bin = -1;
   for (let k = 0; k <= n; k++) {
     if (k % 24 === 23) yield;
-    const U = U0 + ((U1 - U0) * k) / n, p = along(R, U), q = p.p, here = out.n, end = p.y > HIGH ? smoothstep(0.03, 0.5, q) : 1, wide = spread(noise, q, (R.a + p.q) * ds, R.e) * (0.12 + 0.88 * end), so = SUN[0] * p.ox + SUN[2] * p.oz; // (up there no grass hides its end: it is a point)
+    const U = U0 + ((U1 - U0) * k) / n, p = along(R, U), q = p.p, here = out.n, wide = spread(noise, q, (R.a + p.q) * ds, R.e), so = SUN[0] * p.ox + SUN[2] * p.oz;
     for (const l of HEAP) {
       const bx = p.x + p.ox * wide * l, bz = p.z + p.oz * wide * l, d = l ? Math.min(-0.5 + (wide + 0.5) * l + (0.3 + 0.2 * q) * noise.noise(bx / 0.9 + l * 3, bz / 0.9) * smoothstep(0.3, 0.9, l), p.f - 4.3) : -1.9, x = p.x + p.ox * d, z = p.z + p.oz * d;
       const at = p.f - d, si = 0.62 * (1 - 0.6 * l), up = Math.sqrt(1 - si * si);
       // (the ground there, then the heap over it; under it at its edge)
-      const y = 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + heapAt(q, d, wide) * lumps(noise, x, z) + (0.3 + 0.35 * Math.min(1, q)) * end * smoothstep(0.55, 0, l) * Math.max(-0.4, noise.noise(U / 1.15, R.a + 71) + 0.6 * noise.noise(U / 3.7, R.a + 73)) + 0.03 - 0.13 * smoothstep(0.8, 1.04, l);
+      const y = 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + heapAt(q, d, wide) * lumps(noise, x, z) + (0.3 + 0.35 * Math.min(1, q)) * smoothstep(0.55, 0, l) * Math.max(-0.4, noise.noise(U / 1.15, R.a + 71) + 0.6 * noise.noise(U / 3.7, R.a + 73)) + 0.03 - 0.13 * smoothstep(0.8, 1.04, l);
       // (in the shade of the rock, when the sun is behind it)
       const sun = shadows || so >= 0 ? 1 : smoothstep(p.h - 0.4, p.h + 0.6, y + (Math.max(0, d) / Math.max(0.05, -so)) * SUN[1]);
-      out.add(x, p.y + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q + (p.y > HIGH ? 0.9 * smoothstep(0.3, 0.03, q) : 0)), 1, tone ? tone(x, z, p.y) : GROUND);
+      out.add(x, p.y + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q), 1, tone ? tone(x, z, p.y) : GROUND);
     }
     const m = Math.floor((k * 0.75) / 2);
     if (m > bin) {
@@ -1306,18 +1287,13 @@ function picture(kind) {
 }
 
 const f3 = (a) => `vec3(${a.map((v) => (+v).toFixed(5)).join(', ')})`;
-// The snow that lies on it is the one of the ground: the same picture, the same
-// tones (clean; what the dirt of its border takes away; in the shade; behind a
-// crest), the same folds laid in it by the wind.
-const SNOW = lookOf('SNOW'), { SNOW_TONE = 'vec3(0.83, 0.85, 0.875)', SNOW_DIRT = 'vec3(0.8, 0.755, 0.69)', SNOW_BLUE = 'vec3(0.91, 0.98, 1.09)', SNOW_SHADE = 'vec3(0.8, 0.95, 1.15)', SNOW_FOLDS = '' } = EARTH;
 const VERT_HEAD = `
 attribute vec4 aTurn; // the way along the strip (x, z); which hand it is, and how much its picture is drawn out there (1: not, 0.5: a lot); how far out (2.5 m)
 attribute vec4 aSide; // sun, light of the sky, plants, 1: fallen stones (0.3: one of them, a pebble; 0.1: grass that hangs)
 attribute vec4 aTone; // the ground around (square roots), snow
 varying vec2 vRkUv;
 varying vec4 vRkT, vRkA, vRkC, vRkZ;
-varying vec4 vRkO; // (how it faces; how much snow the end of the rock lets lie)
-varying vec3 vRkP;
+varying vec3 vRkO, vRkP;
 uniform sampler2D uNz;
 `;
 const VERT_BODY = `
@@ -1327,17 +1303,10 @@ vRkA = aSide;
 vRkC = aTone;
 // (what the summer has left of the snow: as on the ground, see ground.js)
 {
-  // (the slope above lies the same way as the rock, some 30 degrees steep)
-  vec3 here = (modelMatrix * vec4(position, 1.0)).xyz;
-  float left = here.y - 3010.0 - 450.0 * min(normal.z / max(length(normal.xz), 0.05), 0.0) + 760.0 * (textureLod(uNz, here.xz / 410.0 + 0.4, 0.0).g - 0.5) + 500.0 * (textureLod(uNz, here.xz / 170.0 + 0.2, 0.7).r - 0.5);
+  float left = position.y + modelMatrix[3].y - 2960.0 + 450.0 * max(-normal.z, 0.0) + 760.0 * (textureLod(uNz, (modelMatrix * vec4(position, 1.0)).xz / 410.0 + 0.4, 0.0).g - 0.5) + 520.0 * (textureLod(uNz, (modelMatrix * vec4(position, 1.0)).xz / 50.0, 0.0).r - 0.5);
   vRkC.a = max(vRkC.a, smoothstep(-60.0, 60.0, left));
-  vRkO.w = 9.0;
-  if (aSide.w > 0.002 && aSide.w < 0.045) {
-    float end = 4.0 - 100.0 * aSide.w; // (m)
-    vRkO.w = 0.85 * (end - 1.25 + 6.0 * smoothstep(3.0, 3.8, end)) + 1.8 * (textureLod(uNz, here.xz / 6.25, 0.0).b - 0.5);
-  }
 }
-vRkO.xyz = normal;
+vRkO = normal;
 vRkP = (modelMatrix * vec4(transformed, 1.0)).xyz;
 // (what changes from one stretch to the next)
 vRkZ = textureLod(uNz, vRkP.xz * 0.031 + vRkP.y * 0.043, 3.0);
@@ -1345,8 +1314,7 @@ vRkZ = textureLod(uNz, vRkP.xz * 0.031 + vRkP.y * 0.043, 3.0);
 const FRAG_HEAD = `
 varying vec2 vRkUv;
 varying vec4 vRkT, vRkA, vRkC, vRkZ;
-varying vec4 vRkO; // (how it faces; how much snow the end of the rock lets lie)
-varying vec3 vRkP;
+varying vec3 vRkO, vRkP;
 uniform sampler2D uRkPic, uNz, uClumps;
 uniform mediump sampler2DArray uGC;
 uniform vec3 uRkCold, uRkWarm, uRkSize; // (size: metres of a strip; how bright its picture may be)
@@ -1356,8 +1324,8 @@ uniform vec2 uRkFine; // (the stone of these from near, per metre)
 uniform float uCapture;
 const vec3 RK_SUN = ${f3(SUN)};
 vec3 rkN = vec3(0.0, 1.0, 0.0);
-float rkSun = 1.0, rkSky = 1.0, rkSnow = 0.0;
-${SNOW_FOLDS}`;
+float rkSun = 1.0, rkSky = 1.0;
+`;
 // (at: where a layer of ground.js lies in its arrays)
 const FRAG_BODY = (at, lite) => `
 {
@@ -1366,7 +1334,7 @@ const FRAG_BODY = (at, lite) => `
   vec3 side = cross(dFdx(vViewPosition), dFdy(vViewPosition));
   side = (vec4(dot(side, vViewPosition) < 0.0 ? -side : side, 0.0) * viewMatrix).xyz;
   // how the surface faces, on the whole (a pebble has flat sides)
-  vec3 O = normalize(vRkA.w > 0.15 && vRkA.w < 0.45 ? side : vRkO.xyz), T = vec3(vRkT.x, 0.0, vRkT.y);
+  vec3 O = normalize(vRkA.w > 0.15 && vRkA.w < 0.45 ? side : vRkO), T = vec3(vRkT.x, 0.0, vRkT.y);
   T = normalize(T - O * dot(T, O));
   vec3 U = cross(O, T) * sign(vRkT.z);
   // The picture was taken from the front. The grain of the stone is not: on the
@@ -1391,8 +1359,6 @@ const FRAG_BODY = (at, lite) => `
   if (scree > 0.5) g2 = textureGrad(uGC, vec3(q * 0.8, ${at('SCREE')}), gx * 0.65, gy * 0.65);
   float turf = scree > 0.5 ? vRkA.z * 1.2 + (z1.b - 0.5) * 0.7 + (z1.a - 0.5) * 0.3 - 0.12 - 0.2 - 0.7 * g2.a : up * 0.5 + vRkA.z * 0.8 + (z1.a - 0.5) * 0.3 + (0.5 - pic.b) * 0.8 - 0.62;
   float lawn = step(0.0, turf), mossy = smoothstep(-0.42, 0.0, turf) * (1.0 - scree);
-  // (up where the snow stays: gravel between the last stones, as on the ground there)
-  float loam = vRkC.a > 0.3 && vRkP.y > ${HIGH}.0 ? lawn * scree : 0.0;
   if (vRkC.a > 0.3) lawn = mossy = 0.0; // (snow instead)
   float bare = (1.0 - lawn) * (1.0 - scree);
   // (unfolded too: laid from above, the turf that hangs would be a striped curtain)
@@ -1406,14 +1372,14 @@ const FRAG_BODY = (at, lite) => `
   // (what has fallen: small stones, and larger ones that stick out of them,
   // more of them here, fewer there)
   vec2 sd = scree > 0.5 ? RK_SUN.xz : vec2(dot(RK_SUN, T), dot(RK_SUN, U));
-  if (bare + lawn + loam < 0.5) {
+  if (bare + lawn < 0.5) {
     if (g2.a > 0.56 + (z1.r - 0.5) * 0.7 + (z2.a - 0.5) * 0.7) { q *= 0.8; gx *= 0.8; gy *= 0.8; }
     else { q = q.yx * 2.1 + 0.37; gx = gx.yx * 2.1; gy = gy.yx * 2.1; sd = sd.yx; }
   }
   // the grain of the stone, the stones that fell, or the grass
-  float layer = lawn > 0.5 ? ${at('GRASS')} : loam > 0.5 ? ${at('GRAVEL')} : scree > 0.5 ? ${at('SCREE')} : uRkBeds > 0.5 ? ${at('CLIFF')} : ${at('ROCK')};
+  float layer = lawn > 0.5 ? ${at('GRASS')} : scree > 0.5 ? ${at('SCREE')} : uRkBeds > 0.5 ? ${at('CLIFF')} : ${at('ROCK')};
   vec4 g = textureGrad(uGC, vec3(q, layer), gx * 0.8, gy * 0.8);
-  float grain = dot(g.rgb, vec3(0.2126, 0.7152, 0.0722)) / (lawn > 0.5 ? ${layerLight('GRASS').toFixed(4)} : loam > 0.5 ? ${layerLight('GRAVEL').toFixed(4)} : scree > 0.5 ? ${layerLight('SCREE').toFixed(4)} : uRkBeds > 0.5 ? ${layerLight('CLIFF').toFixed(4)} : ${layerLight('ROCK').toFixed(4)});
+  float grain = dot(g.rgb, vec3(0.2126, 0.7152, 0.0722)) / (lawn > 0.5 ? ${layerLight('GRASS').toFixed(4)} : scree > 0.5 ? ${layerLight('SCREE').toFixed(4)} : uRkBeds > 0.5 ? ${layerLight('CLIFF').toFixed(4)} : ${layerLight('ROCK').toFixed(4)});
   float near = 1.0 - smoothstep(9.0, 26.0, far);
   // from near the rock in beds has the fine grain of the stone too: the picture
   // of its beds is soft there, and drawn with a brush
@@ -1474,99 +1440,11 @@ const FRAG_BODY = (at, lite) => `
     col *= max(0.3, mix(1.0, 2.0 * k1.b, 0.4 + 0.4 * flat1) * mix(1.0, 2.0 * k2.b, 0.4));
     rkN = normalize(rkN + vec3(k1.r * 2.0 - 1.004, 0.0, k1.g * 2.0 - 1.004) * 0.5);
   }
-  if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
-  // Snow: what the summer has left of it, on the flat tops, on the ledges and in
-  // the hollows, on nothing steeper than 50 degrees; none on a pebble. All that is
-  // read for it is read only where there is some.
-  float snow = 0.0;
-  vec2 tall = vec2(dFdx(vRkP.y), dFdy(vRkP.y));
-  if (vRkC.a > 0.05 && vRkP.y > ${HIGH}.0 && (scree > 0.5 || vRkA.w < 0.05)) {
-    // First where it lies, by the large forms alone: d, how deep, here and a hand
-    // further toward the sun (0: its border; from 0.4 on it hides everything)
-    float px = length(wx) + length(wy), d = 0.95 * (vRkC.a - 0.5) + 1.3 * (z2.g - 0.5) + 0.35 * (z1.b - 0.5) + 0.25 * (0.6 - dot(O, RK_SUN)), e = d, stick = g.a - 0.5;
-    if (scree > 0.5) {
-      d += 1.6 * (O.y - 0.78) + 0.9 * (z1.r - 0.5) - 1.5 * smoothstep(0.25, 0.8, vRkA.z);
-      e = d;
-      stick *= 1.2;
-    } else {
-      // (its picture, 20 cm of it at once)
-      vec2 wide = vec2(max(0.2, px), 0.0), to = vec2(dot(RK_SUN, T), dot(RK_SUN, U)) * (0.22 + px) / uRkSize.xy;
-      vec3 p1 = textureGrad(uRkPic, vRkUv, wide.xy / uRkSize.xy, wide.yx / uRkSize.xy).xyz, p2 = p1;
-      if (far < 90.0) p2 = textureGrad(uRkPic, vRkUv + to, wide.xy / uRkSize.xy, wide.yx / uRkSize.xy).xyz;
-      vec2 a1 = p1.xy * 2.0 - 1.00392, a2 = p2.xy * 2.0 - 1.00392;
-      float y1 = T.y * a1.x + U.y * a1.y + O.y * sqrt(max(1.0 - dot(a1, a1), 0.04)), y2 = T.y * a2.x + U.y * a2.y + O.y * sqrt(max(1.0 - dot(a2, a2), 0.04));
-      // (over the edge of the rock it is one with the snow of the slope; on its
-      // face, only what the ledges hold)
-      float edge = smoothstep(0.5, 0.95, vRkA.z), top = 1.1 * O.y - 1.8 - 6.0 * max(0.66 - 0.22 * edge - O.y, 0.0) + edge * (0.5 + 0.4 * smoothstep(0.6, 0.8, O.y));
-      // (seen from below, a ledge hides most of what lies on it)
-      vec3 V = (vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz;
-      float held = -2.25 - 0.75 * (1.0 - smoothstep(0.05, 0.5, dot(V, T * a1.x + U * a1.y + O * sqrt(max(1.0 - dot(a1, a1), 0.04)))));
-      e = d + 1.35 * y2 + 1.2 * (0.6 - p2.b) + max(top, 1.3 * y2 + held - 5.0 * max(0.64 - y2, 0.0));
-      d += 1.35 * y1 + 1.2 * (0.6 - p1.b) + max(top, 1.3 * y1 + held - 5.0 * max(0.64 - y1, 0.0));
-      // (and thin lines of it stay in the cracks)
-      stick = 0.6 * (mix(g.a, fine.a, 0.5 * close) - 0.5) * smoothstep(0.5, 0.95, abs(vRkT.z)) - 0.5 * smoothstep(0.42, 0.24, pic.b);
-    }
-    // (thinner and thinner toward the ends of the rock)
-    float last = vRkO.w + 1.1 * (z2.g - 0.5) + 0.5 * (z1.b - 0.5);
-    d = min(d, last);
-    e = min(e, last);
-    if (d > -0.8) {
-      const float per = ${(1 / SNOW.size).toFixed(4)};
-      vec4 s = textureGrad(uGC, vec3(vRkP.xz * per, ${at('SNOW')}), wx * per, wy * per), z3 = textureGrad(uNz, (vRkP.xz + vRkP.y * vec2(0.8, 0.6)) * 0.9, (wx + tall.x * vec2(0.8, 0.6)) * 0.9, (wy + tall.y * vec2(0.8, 0.6)) * 0.9);
-      float s2 = far < 30.0 ? textureGrad(uGC, vec3((vRkP.xz + normalize(RK_SUN.xz) * (0.03 + 0.0011 * far)) * per, ${at('SNOW')}), wx * per, wy * per).a : s.a, grit = dot(s.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('SNOW').toFixed(4)} - 1.0;
-      // Then its border, ragged: the grain of the rock sticks out of it, it
-      // crumbles. In a narrow band: further in only the highest stones come out.
-      float under = smoothstep(-0.07, 0.07, e - d), crumb = (1.25 - 0.25 * under) * (0.8 * (z3.r - 0.5) + 0.22 * (z3.a - 0.5) + 0.5 * grit - stick) * smoothstep(0.55 + 0.3 * scree, 0.05, d) * (0.65 + 0.35 * scree);
-      d += crumb;
-      e += crumb;
-      // (a hard cut, as wide as a pixel or two)
-      float cut = clamp(3.5 * px, 0.03, 0.3), thick = smoothstep(0.0, 0.5, d + 0.4 * (z3.g - 0.5)), h1 = 1.0 - clamp(d / 0.6, 0.0, 1.0), h2 = 1.0 - clamp(e / 0.6, 0.0, 1.0);
-      snow = smoothstep(-cut, cut, d);
-      // its rim is round: bright toward the sun, a line of shade on the other side
-      // (in the shade too: there it turns away from the sky, and is blue)
-      float lip = 1.7 * (1.0 - smoothstep(50.0, 90.0, far)) * (h2 * h2 - h1 * h1), turned = clamp(-lip, 0.0, 1.0), deep = turned;
-      // the rock is damp around it, dark and wet right under it, in the shade of the lip
-      col *= (1.0 - (0.18 + 0.14 * under) * smoothstep(-0.8, -0.1, d)) * (1.0 - (0.04 + 0.6 * under) * smoothstep(-0.35, -0.04, d));
-      rkSun *= clamp(1.0 + lip, 0.35, 1.0);
-      rkSky *= 1.0 - 0.35 * under * smoothstep(-0.3, -0.03, d);
-      // the crust of the ground's snow, dirty as there where it is the last of it;
-      // its rim is grey ice, a few centimetres of it
-      // (from further away its long waves, as on the ground)
-      float big = smoothstep(9.0, 17.0, far) * (1.0 - smoothstep(60.0, 120.0, far)), wave = 0.0;
-      if (big > 0.0) {
-        const float per9 = ${(0.26 / SNOW.size).toFixed(4)};
-        vec4 q9 = textureGrad(uGC, vec3(vRkP.xz * per9 + 0.21, ${at('SNOW')}), wx * per9, wy * per9);
-        wave = 2.3 * big * (q9.a - textureGrad(uGC, vec3((vRkP.xz + normalize(RK_SUN.xz) * (0.09 + 0.002 * far)) * per9 + 0.21, ${at('SNOW')}), wx * per9, wy * per9).a);
-        s.rgb *= mix(vec3(1.0), q9.rgb / ${f3(SNOW.mean)}, 0.65 * big) * (1.0 + 0.23 * big * (q9.a - 0.5));
-      }
-      // the folds of the ground's snow run on over the edge of the rock
-      vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
-      ${SNOW_FOLDS && `if (scree < 0.5 && O.y > 0.52) {
-        folds = snowFolds(vRkP.xz, min(max(length(wx), length(wy)), 0.2 + 0.03 * far), z3.g * 0.7 + z3.r * 0.3);
-        folds = mix(vec4(0.0, 0.0, 0.0, 1.0), folds, smoothstep(0.52, 0.78, O.y) * thick * vec4(1.0, 1.0, 1.0, smoothstep(5.0, 16.0, far)));
-      }`}
-      // (round at its border: it bends outward there; blue where it turns away
-      // from the sun)
-      float rim = 1.0 - clamp(d / 0.9, 0.0, 1.0);
-      rim *= rim;
-      // (smooth there, where the snow is calm, and on a side so steep that its
-      // picture, laid from above, would run down it in streaks)
-      float sheer = max(rim, smoothstep(0.62, 0.35, abs(side.y) / max(length(side), 1e-9))), rough = smoothstep(0.22, 0.85, folds.w) * (1.0 - sheer);
-      s = mix(s, vec4(${f3(SNOW.mean)}, 0.5), 1.0 - (0.2 + 0.8 * folds.w) * (1.0 - 0.85 * sheer));
-      wave *= rough;
-      vec3 bent = O + vec3(O.x, -0.35, O.z) * (0.9 * rim) - vec3(folds.x, 0.0, folds.y);
-      turned = max(turned, 1.0 - smoothstep(0.25, 0.85, dot(normalize(bent + vec3(0.0, 0.6 - 0.6 * rim, 0.0)), RK_SUN)));
-      vec3 white = s.rgb * (${SNOW_TONE} / ${f3(SNOW.mean)}) * mix(vec3(1.0), ${SNOW_DIRT}, clamp(0.65 - 0.6 * smoothstep(0.6, 1.0, vRkC.a) + 0.9 * (z2.b - 0.5), 0.0, 1.0));
-      white = mix(vec3(0.46, 0.49, 0.51) * clamp(0.5 + 0.5 * grain, 0.6, 1.05), white, 0.45 + 0.55 * thick);
-      deep = max(0.7 * deep, folds.z);
-      col = mix(col, white * mix(vec3(1.0), ${SNOW_BLUE}, turned) * mix(vec3(1.0), ${SNOW_SHADE}, deep), snow);
-      rkSun = mix(rkSun, clamp(1.0 + lip + 2.3 * (1.0 - smoothstep(13.0, 30.0, far)) * rough * (s.a - s2) + wave, 0.5, 1.5) * (1.0 - 0.6 * folds.z), snow);
-      rkSky = mix(rkSky, 0.69 * mix(1.0, max(0.88, 0.62 + 0.62 * s.a), near) * (1.0 + clamp(0.8 * lip, -0.5, 0.16)), snow); // (light goes through it)
-      rkN = normalize(mix(rkN, normalize(bent + vec3(-0.8 * folds.x, (0.8 - 0.9 * clamp(-lip, 0.0, 1.0)) * (1.0 - rim), -0.8 * folds.y)), snow * (0.55 + 0.35 * thick)));
-      rkSnow = snow;
-    }
-  }
-  rkSun *= vRkA.x;
+  // snow stays on what is flat enough
+  // (the stones stick out of it; it is old)
+  float snow = min(1.0, 1.4 * vRkC.a) * smoothstep(0.36, 0.5, z2.g + (z1.b - 0.5) * 0.5 + (vRkC.a - 0.7) * 0.5) * smoothstep(0.66, 0.82, rkN.y - scree * (0.12 + 0.7 * (g.a - 0.45)) + (g.a - 0.5) * 0.25 * bare + (z1.b - 0.5) * 0.45);
+  col = mix(col, vec3(0.7, 0.735, 0.785) * (0.82 + 0.36 * z1.g), snow);
+  rkSun = mix(rkSun, 1.0, snow) * vRkA.x;
   // (in a cut the light goes from one side to the other: the shade is warm)
   rkSky *= vRkA.y * 1.45;
   diffuseColor.rgb = col;
@@ -1596,9 +1474,9 @@ export function rockMaterial(kind) {
       .replace('#include <color_fragment>', FRAG_BODY((n) => (moved ? `uGL[${layerOf(n)}]` : layerOf(n) + '.0'), lite))
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(rkN, 0.0)).xyz), nonPerturbedNormal = normal;')
       .replace('#include <normal_fragment_maps>', '')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * vec3(1.06, 1.0, 0.9);');
   };
-  m.customProgramCacheKey = () => 'rock12' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock11' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }
