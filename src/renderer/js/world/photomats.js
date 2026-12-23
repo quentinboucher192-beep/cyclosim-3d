@@ -6,11 +6,6 @@ import * as THREE from 'three';
 export const MATS = {
   painted_plaster_wall: { m: 2.0, mean: [0.4167, 0.3722, 0.3591] },
   grey_plaster_02: { m: 1.0, mean: [0.2823, 0.2305, 0.1589] },
-  plaster_stone_wall_01: { m: 2.3, mean: [0.334, 0.2547, 0.1717] },
-  old_stone_wall: { m: 2.0, mean: [0.2541, 0.193, 0.1307] },
-  clay_roof_tiles_02: { m: 2.5, mean: [0.3152, 0.0848, 0.0234] },
-  ceramic_roof_01: { m: 3.5, mean: [0.3011, 0.196, 0.0947] },
-  grey_roof_tiles: { m: 3.0, mean: [0.1265, 0.1131, 0.0771] },
   asphalt_02: { m: 3.0, mean: [0.1154, 0.1131, 0.101] },
   gravel_floor_02: { m: 2.0, mean: [0.432, 0.4109, 0.3548] },
   leafy_grass: { m: 2.0, mean: [0.3237, 0.2375, 0.1033] },
@@ -19,16 +14,17 @@ export const MATS = {
   mossy_rock: { m: 3.0, mean: [0.1642, 0.1568, 0.0998] },
 };
 
-const cache = new Map();
+export const cache = new Map();
 const loader = new THREE.TextureLoader();
 
 // What a graphics card can afford: how sharp at grazing angles, one or two
 // looks at each material (two hide its repetition), relief on the walls; lite:
-// the ground with few readings (ground.js).
+// the ground with few readings (ground.js); walls: the size of the pictures of
+// the walls and the roofs, rays: how many for each pixel of a front (walls.js).
 const LEVELS = {
-  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true },
-  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true },
-  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024 },
+  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true, walls: 512, rays: 1 },
+  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true, walls: 768, rays: 1 },
+  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024, walls: 768, rays: 4 },
 };
 let level = LEVELS.medium;
 export const photoLevel = () => level;
