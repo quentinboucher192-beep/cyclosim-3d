@@ -689,6 +689,12 @@ export const GROUND_GLSL = `
     foot = cv.g;
     e = cv.b > 0.996 ? 99.0 : cv.b * ${F(E1 - E0)} + ${F(E0)};
     shade = cv.a;
+    #ifdef GROUND_LITE
+    // (flecks of sun between the leaves; the road takes no shadow: it fades)
+    // (the shadow of a house has none)
+    float leafy = 1.0 - smoothstep(0.82, 1.0, shade);
+    shade = smoothstep(0.08, 0.85, shade + (n0.b - 0.5) * (0.7 - 0.5 * paved) * smoothstep(0.02, 0.3, shade) * leafy) * (1.0 - 0.34 * smoothstep(0.56, 0.8, n0.r) * leafy) * smoothstep(-0.3, 1.6, e);
+    #endif
   }
   #endif
   float rural = 1.0 - paved;
