@@ -1,4 +1,0 @@
-[
- { "id": "ann83", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx", "km": 3.4, "span": 1.6 }, "shots": { "x": { "cam": "chase" }, "c": { "cam": "chase", "time": 4003, "scale": 0.5 } } },
- { "id": "cha72", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 7.2, "span": 1.6 }, "shots": { "x": { "cam": "chase" }, "c": { "cam": "chase", "time": 4003, "scale": 0.5 } } }
-]
