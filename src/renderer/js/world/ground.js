@@ -1248,7 +1248,7 @@ export const GROUND_GLSL = `
     if (top1 == ${layer('SAND')} && damp > 0.0) fine = mix(fine, GD_A[${layer('SAND')}].rgb * (gK1 == ${layer('SAND')} ? t1 : t2), 0.45 * damp);
     vec4 q9 = vec4(0.5);
     vec3 u9 = u;
-    float s9 = vd > 9.0 ? 0.26 : 4.7, big9 = 0.0, line9 = 0.0;
+    float s9 = vd > 9.0 ? 0.26 : 4.7, big9 = 0.0;
     bool loose9 = top1 == ${layer('SNOW')} || top1 == ${layer('SAND')};
     // (where the snow is calm there is nothing more to read)
     float rough1 = top1 == ${layer('SNOW')} ? smoothstep(0.22, 0.85, folds.w) : 1.0;
@@ -1259,12 +1259,7 @@ export const GROUND_GLSL = `
       float a9 = vd > 9.0 ? (top1 == ${layer('SAND')} ? 0.3 : 0.65 * rough1) * big9 : 1.0 - smoothstep(3.5, 9.0, vd);
       fine *= mix(vec3(1.0), q9.rgb / GD_A[top1].rgb, a9) * (1.0 + (vd > 9.0 ? 0.35 : top1 == ${layer('SAND')} ? 0.25 : 0.8) * a9 * (q9.a - 0.5));
     }
-    if (top1 == ${layer('SNOW')} && rough1 < 1.0 && vd > 9.0 && vd < 90.0) {
-      // (there only the fine lines that the wind draws on it, along its way)
-      const mat2 to9 = mat2(vec2(-0.6, 0.8) / 2.3, vec2(0.8, 0.6) / 11.0);
-      line9 = 0.42 * (1.0 - rough1) * smoothstep(9.0, 16.0, vd) * (1.0 - smoothstep(50.0, 90.0, vd)) * (textureGrad(uGC, vec3(vWorldXZ * to9, u.z), wdx * to9, wdy * to9).a - 0.5);
-    }
-    if (top1 == ${layer('SNOW')}) fine = (1.0 + line9) * mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
+    if (top1 == ${layer('SNOW')}) fine = mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
     gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
     // its relief: the sides that face the sun are bright, the others and the
     // bottom dark: one more reading, a little way toward the sun
