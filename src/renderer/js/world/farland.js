@@ -11,7 +11,6 @@ import { FINE, WEATHER } from './weather.js';
 import { canopyTexture, frontTexture, cliffTexture, drawMatter, rockPhotos, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
-import { pack } from './packed.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
 const PIC = 2048; // points a side of the picture of the land
@@ -586,7 +585,8 @@ function guessRow(X, z, C, cx, cz, field, ny, H, sun, wd, fm, r, g, b, k, gr, L,
       w = Math.max(w, hedge * 0.85 * clamp01(f * 3));
     }
     // rock: where it is steep; screes under it, up there
-    q = clamp01((0.785 + 0.05 * alp - y + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.1) * 8);
+    // (a wood holds on to steeper ground)
+    q = clamp01((0.785 + 0.05 * alp - 0.12 * w - y + (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.14) * 8);
     if (q > 0) w *= 1 - q;
     const scree = clamp01((0.9 - y + (n1 - 0.5) * 0.2) * 7) * alp * (1 - q);
     if (scree > 0) {
@@ -749,7 +749,7 @@ function landTexture(data, anisotropy) {
     t.onUpdate = null;
     t.image = { data: null, width: PIC, height: PIC, depth: 1 };
   };
-  return pack(t, 'both');
+  return t;
 }
 
 // ----------------------------------------------------------- the material ---

@@ -11,7 +11,6 @@ import { groundUniforms, layerOf } from './ground.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 import { onceSent } from './sent.js';
-import { pack } from './packed.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
 
@@ -317,7 +316,7 @@ function paving() {
     t.dispose(); // (another size: it is created again)
     t.image = { data: px, width: S, height: S, depth: 2 };
     t.needsUpdate = true;
-    pack(onceSent(t), 'both');
+    onceSent(t);
   }).catch((e) => console.warn('paving', e && e.message));
   return t;
 }
