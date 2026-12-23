@@ -1,5 +1,0 @@
-[
- { "id": "pass5", "at": { "demo": 1, "km": 5.0, "span": 1.6 }, "shots": { "x": { "cam": "chase" }, "chase": { "cam": "chase" }, "left": { "cam": [-1, -1.5, 1.6, 10, -6, 1.6] }, "right": { "cam": [-1, 1.5, 1.6, 10, 6, 1.6] } } },
- { "id": "plain3", "at": { "demo": 2, "km": 3.0, "span": 1.6 }, "shots": { "x": { "cam": "chase" }, "chase": { "cam": "chase" }, "left": { "cam": [-1, -1.5, 1.6, 10, -6, 1.6] }, "right": { "cam": [-1, 1.5, 1.6, 10, 6, 1.6] } } },
- { "id": "alpe14", "at": { "classic": "alpe", "km": 1.4, "span": 1.4, "relief": false }, "shots": { "x": { "cam": "chase" }, "chase": { "cam": "chase" }, "left": { "cam": [-1, -1.5, 1.6, 10, -6, 1.6] }, "right": { "cam": [-1, 1.5, 1.6, 10, 6, 1.6] } } }
-]
