@@ -11,7 +11,6 @@ import { FINE, WEATHER } from './weather.js';
 import { canopyTexture, frontTexture, cliffTexture, drawMatter, rockPhotos, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
-import { pack } from './packed.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
 const PIC = 2048; // points a side of the picture of the land
@@ -749,7 +748,7 @@ function landTexture(data, anisotropy) {
     t.onUpdate = null;
     t.image = { data: null, width: PIC, height: PIC, depth: 1 };
   };
-  return pack(t, 'both');
+  return t;
 }
 
 // ----------------------------------------------------------- the material ---
