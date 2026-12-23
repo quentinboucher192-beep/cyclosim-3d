@@ -23,14 +23,7 @@ const EDGES = [];
 for (const k of [-1, -1 / 3, 1 / 3, 1]) EDGES.push([k, -1], [k, 1], [-1, k], [1, k]);
 const CLOSE = 6, WIDEST = 0.16;
 const CLOSER = 1.5; // the most what the screen shows may have come closer, or gone further, since the landscape was drawn
-// An eye that goes fast (a replay at x4, a slow computer): what is close goes by
-// too quickly to be looked at. It may come closer than that, and the landscape
-// is drawn wider. In a bend, where nobody knows where the eye will be, all of it
-// at once, but only at every second picture: at each one it would be slower
-// still, and the eye further each time.
-const FASTER = 6, WIDER = 0.5, SECOND = 2, BEND = 8; // (BEND: pictures)
 const STILL = 3, LEAVES = 0.1; // the shadows around the rider are drawn again after so many metres, or seconds
-const QUICK = 1.2, FURTHER = 9; // (m) the eye goes fast: from one landscape to the next; its shadows are drawn again after
 
 // Moves a shadow map by whole pixels only: the edges of the shadows stay where
 // they are from one drawing to the next.
@@ -56,9 +49,6 @@ export class TwoSpeeds {
     this.land = world.camera.clone(); // the eye of the landscape
     this.eye = world.camera.clone(); // the one of the rider: its part of the screen
     this.since = 0; // since the last landscape (s)
-    this.fast = false; // the eye goes fast: see FASTER
-    this.rest = 0; // pictures before another landscape can be drawn at once
-    this.bend = 0; // pictures to come in a bend
     this.steps = []; // the last times between two pictures of the screen (s)
     this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), set: false };
     this.ahead = 0; // how far ahead the landscape is drawn (in pictures of the screen)
@@ -120,13 +110,10 @@ export class TwoSpeeds {
     camera.updateMatrixWorld();
     this._follow(dt);
     this.since += dt || 0;
-    if (this.rest) this.rest--;
-    if (this.bend) this.bend--;
     if (jump || !this.still) this._landscape(jump, false, scene, pipe, sunDir, map);
-    if (!jump && !this.still && !this.rest && !this._fills()) {
+    if (!jump && !this.still && !this._fills()) {
       // (a picture that took long: the eye is further than was thought)
       this.go = 0;
-      if (this.fast) this.bend = BEND;
       this._landscape(false, true, scene, pipe, sunDir, map);
     }
     // ---- the rider, now
@@ -144,7 +131,7 @@ export class TwoSpeeds {
   // needed at once)
   _landscape(jump, whole, scene, pipe, sunDir, map) {
     if (jump) this.go = 0;
-    if (!this.go && !this._start(jump, whole)) return;
+    if (!this.go) this._start(jump, whole);
     this.land.layers.mask = this.goes[this.go].reduce((m, l) => m | (1 << l), 0);
     map.autoUpdate = !this.go; // (the shadows: with the first go)
     pipe.part(scene, this.land, !this.go);
@@ -187,7 +174,6 @@ export class TwoSpeeds {
     l.set = true;
   }
 
-  // (false: not at this picture)
   _start(jump, whole) {
     const W = this.world, land = this.land, { camera, terrain, pipe } = W;
     this.goes = GOES[jump || whole ? 1 : this.turns];
@@ -203,32 +189,18 @@ export class TwoSpeeds {
         wide = w;
       }
     }
-    let look = ahead, widest = WIDEST;
-    if (!whole) this.fast = wide > WIDEST;
-    if (this.fast) {
-      // seen from where the eye will be at first (all that comes closer is in
-      // it), turned as it will be in the middle of that time
-      ahead = n;
-      look = 1.5 * n;
-      widest = WIDER;
-      wide = this.bend || !n ? 1 : this._wide(n, n, look);
-      if (wide >= 1) {
-        // (at once, for where the eye is now and at the next picture)
-        if (this.rest) return false;
-        this.goes = GOES[1];
-        ahead = 0;
-        look = 0.5;
-        wide = this._wide(0, 0, look);
-      }
+    if (wide > WIDEST) {
+      // (too much would be missing at the edges: at once, for where the eye is)
+      this.goes = GOES[1];
+      ahead = wide = 0;
     }
-    this.rest = jump || this.goes.length > 1 ? 0 : Math.min(this.turns, SECOND);
-    this._pose(ahead, land.position, land.quaternion, look);
+    this._pose(ahead, land.position, land.quaternion);
     land.fov = camera.fov;
     land.aspect = camera.aspect;
     land._reversedDepth = camera._reversedDepth;
     // (a little wider than the screen: what comes in at its edges)
     land.projectionMatrix.copy(camera.projectionMatrix);
-    const [w, h] = pipe.out, H = pipe.temporal.both[0], P = land.projectionMatrix.elements, most = 1 / (1 + Math.min(wide, widest));
+    const [w, h] = pipe.out, H = pipe.temporal.both[0], P = land.projectionMatrix.elements, most = 1 / (1 + Math.min(wide, WIDEST));
     this.fit = [Math.min(w / H.width, most), Math.min(h / H.height, most)];
     P[0] *= this.fit[0];
     P[5] *= this.fit[1];
@@ -238,32 +210,30 @@ export class TwoSpeeds {
     terrain.lod(land);
     this._shadows(jump);
     W._around(land);
-    return true;
   }
 
-  // where the eye will be in f pictures of the screen (and in g, how it is turned)
-  _pose(f, p, q, g = f) {
-    const c = this.world.camera;
-    p.copy(c.position).addScaledVector(this._v.copy(c.position).sub(this.was.p), f * this.k);
-    q.slerpQuaternions(this.was.q, c.quaternion, 1 + g * this.k);
+  // where the eye will be in f pictures of the screen
+  _pose(f, p, q) {
+    const c = this.world.camera, k = f * this.k;
+    p.copy(c.position).addScaledVector(this._v.copy(c.position).sub(this.was.p), k);
+    q.slerpQuaternions(this.was.q, c.quaternion, 1 + k);
   }
 
   // By how much a landscape drawn for `ahead` has to be wider than the screen,
   // which shows it from n pictures ahead to 2 n: what is close to the eye, at the
-  // edges of the screen, must still be in it. (n = 0: now and at the next one.)
-  // look: for an eye that goes fast, when it is turned as the landscape is.
-  _wide(ahead, n, look = -1) {
-    const { camera, field } = this.world, P = camera.projectionMatrix.elements, v = this._v, L = this._at, E = this._to, closer = look < 0 ? CLOSER : FASTER;
-    this._pose(ahead, L.p, L.q, look < 0 ? ahead : look);
+  // edges of the screen, must still be in it.
+  _wide(ahead, n) {
+    const { camera, field } = this.world, P = camera.projectionMatrix.elements, v = this._v, L = this._at, E = this._to;
+    this._pose(ahead, L.p, L.q);
     L.q.invert();
     let most = 0;
-    for (const f of [n, 2 * n || 1]) {
+    for (const f of [n, 2 * n]) {
       this._pose(f, E.p, E.q);
       const up = Math.max(0.4, E.p.y - field.height(E.p.x, E.p.z));
       for (const [x, y] of EDGES) {
         const far = this._edge(x, y, P, E.q, up);
         v.add(E.p).sub(L.p).applyQuaternion(L.q);
-        most = Math.max(most, v.z * -CLOSER < far || -v.z > far * closer ? 1 : Math.max(Math.abs(P[0] * v.x + P[8] * v.z), Math.abs(P[5] * v.y + P[9] * v.z)) / -v.z - 1);
+        most = Math.max(most, v.z * -CLOSER < far || -v.z > far * CLOSER ? 1 : Math.max(Math.abs(P[0] * v.x + P[8] * v.z), Math.abs(P[5] * v.y + P[9] * v.z)) / -v.z - 1);
       }
     }
     return most;
@@ -273,12 +243,12 @@ export class TwoSpeeds {
   // what is close to the eye at its edges?
   _fills() {
     const { camera, field, pipe } = this.world, P = camera.projectionMatrix.elements, e = pipe.temporal.view.elements, v = this._v, o = camera.position;
-    const up = Math.max(0.4, o.y - field.height(o.x, o.z)), most = 1.03, closer = this.fast ? 1.5 * FASTER : CLOSER;
+    const up = Math.max(0.4, o.y - field.height(o.x, o.z)), most = 1.03;
     for (const [x, y] of EDGES) {
       const far = this._edge(x, y, P, camera.quaternion, up);
       v.add(o);
       const w = e[3] * v.x + e[7] * v.y + e[11] * v.z + e[15];
-      if (w * closer < far || w > far * closer) return false;
+      if (w * CLOSER < far || w > far * CLOSER) return false;
       if (!(Math.abs(e[0] * v.x + e[4] * v.y + e[8] * v.z + e[12]) <= w * most && Math.abs(e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13]) <= w * most)) return false;
     }
     return true;
@@ -299,10 +269,7 @@ export class TwoSpeeds {
     const W = this.world, { sun, time } = W, n = this.near, at = sun.target.position;
     W._light(this.land, jump);
     if (!W.q.shadows) return;
-    const quick = Math.hypot(at.x - n.wx, at.z - n.wz) > QUICK;
-    n.wx = at.x;
-    n.wz = at.z;
-    if (jump || !n.set || Math.hypot(at.x - n.x, at.z - n.z) > (quick ? FURTHER : STILL) || (!quick && Math.abs(time - n.t) > LEAVES)) {
+    if (jump || !n.set || Math.hypot(at.x - n.x, at.z - n.z) > STILL || Math.abs(time - n.t) > LEAVES) {
       Object.assign(n, { x: at.x, z: at.z, t: time, set: true });
       steady(sun, W.sunDir);
       sun.shadow.needsUpdate = true;

@@ -1,5 +1,5 @@
 ID='07'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-card'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-ground'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-card' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/pack/enc.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/pack/q1.cjs')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' 'ground-force.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-ground' 'ground-g5l' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/N.json' '1280' '720')
