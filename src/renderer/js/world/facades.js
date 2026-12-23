@@ -14,10 +14,9 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { onceSent } from './sent.js';
-import { photoTex, meanColor, photoLevel } from './photomats.js';
-import { GLASS_HEAD, WINDOW_GLASS, glassUniforms } from './rooms.js';
-import { shopMaterial } from './shops.js';
-import { DECK_SHADE } from './fronts.js';
+import { HORIZON } from './sky.js';
+import { photoTex, meanColor, photoLevel, roomsTex } from './photomats.js';
+import { SUN_E, SUN_COLOR, SKY_E } from './light.js';
 
 export const STYLES = ['house', 'chalet', 'block', 'shed', 'church', 'shop', 'ablock'];
 // u: metres / U_M, v: metres / V_M; BAY: the width of one window bay (the
@@ -368,6 +367,76 @@ function paint(si, v) {
       s.rect(g, 'rgba(255,255,255,0.18)', x + 0.05, 0, x + 0.075, 6);
     }
     for (let b = 0; b < 3; b++) windowAt(s, (b + 0.5) * (8 / 3), 4.1, 1.6, 0.5, { mull: 'one', frame: '#5b6166', fw: 0.04, sill: false });
+  } else if (style === 'shop') {
+    // painted wooden shop fronts: a panelled base, a large pane or a door
+    // and two panes, the shop's trade on the fascia above
+    s.render('#d9d3c6', 20, 2000);
+    const paintC = ['#5a1a22', '#1d3f5e', '#24452f', '#2b2d30', '#6b4a1e', '#3d3a52', '#7c2f1f', '#30545a', '#4a4f45'];
+    const names = ['BOULANGERIE', 'CAFÉ', 'PHARMACIE', 'FLEURISTE', 'COIFFEUR', 'ÉPICERIE', 'LIBRAIRIE', 'BOUCHERIE', 'RESTAURANT', 'FROMAGERIE', 'OPTIQUE', 'CYCLES'];
+    const fonts = ['600 {}px Georgia, "Times New Roman", serif', '700 {}px "Trebuchet MS", Arial, sans-serif', '700 {}px Arial, sans-serif'];
+    for (let k = 0; k < 3; k++) {
+      const x0 = k * 3.2 + 0.12, x1 = x0 + 3.2 - 0.24, id = v * 3 + k;
+      const wood = paintC[(id * 4 + 1) % paintC.length];
+      const door = (k + v) % 3 === 1;
+      s.rect(g, wood, x0 - 0.04, 0.02, x1 + 0.04, 3.32);
+      s.rect(s.asm, s.grey(64), x0 - 0.06, 0, x1 + 0.06, 3.34);
+      // the cornice, its shadow; the panels of the base
+      s.rect(g, 'rgba(255,255,255,0.12)', x0 - 0.04, 2.74, x1 + 0.04, 2.77);
+      s.rect(g, 'rgba(0,0,0,0.25)', x0 - 0.04, 2.72, x1 + 0.04, 2.74);
+      const panel = (a, b, c, d) => {
+        s.rect(g, 'rgba(0,0,0,0.3)', a, b, c, d);
+        s.rect(g, 'rgba(255,255,255,0.13)', a + 0.02, b, c, d - 0.02);
+        s.rect(g, wood, a + 0.02, b + 0.02, c - 0.02, d - 0.02);
+      };
+      // the trade, once painted on the fascia: only where it was (the
+      // shader keeps it on very few shops, faded and flaking off)
+      const m = s.mask;
+      m.fillStyle = '#fff';
+      m.textAlign = 'center';
+      m.textBaseline = 'middle';
+      const name = [...names[id % names.length]].join('\u200a');
+      m.font = fonts[id % fonts.length].replace('{}', Math.round(0.25 * s.pxV));
+      const w = m.measureText(name).width, max = 2.3 * s.pxU;
+      // (seen from the street the walls run from right to left: written
+      // backwards; and the picture has fewer pixels per metre along than up)
+      m.save();
+      m.filter = 'blur(1.6px)'; // (as soft as the wall around it)
+      m.translate(s.X((x0 + x1) / 2), s.Y(2.99));
+      m.scale(-Math.min(s.pxU / s.pxV, max / Math.max(1, w)), 1);
+      m.fillText(name, 0, 0);
+      m.restore();
+      // the panes: the shader shows the room behind them and the street in them
+      const pane = (a, b, c, d) => {
+        s.wins.push({ cx: (x0 + x1) / 2, y: 1, open: [a - 0.02, b - 0.02, c + 0.02, d + 0.02], more: [0, 0, 0, 0] });
+        s.rect(g, 'rgba(0,0,0,0.45)', a - 0.02, b - 0.02, c + 0.02, d + 0.02);
+        s.rect(g, '#808080', a, b, c, d);
+        s.rect(s.glass, '#fff', a, b, c, d);
+      };
+      s.vgrad(s.gv, x0, 0.2, x1, 2.65, '#fff', '#000');
+      s.rect(s.asm, s.grey(128), x0 - 0.04, 0.02, x1 + 0.04, 2.69);
+      s.vgrad(s.top, x0 - 0.04, 0.02, x1 + 0.04, 2.69, s.grey(0), s.grey(134));
+      if (door) {
+        const d0 = x0 + 1.02, d1 = x0 + 1.94;
+        for (const [a, b] of [[x0 + 0.08, d0 - 0.08], [d1 + 0.08, x1 - 0.08]]) {
+          panel(a, 0.1, b, 0.5);
+          pane(a, 0.58, b, 2.6);
+        }
+        s.rect(g, 'rgba(0,0,0,0.4)', d0 - 0.03, 0.02, d0, 2.66);
+        s.rect(g, 'rgba(0,0,0,0.4)', d1, 0.02, d1 + 0.03, 2.66);
+        panel(d0 + 0.1, 0.12, d1 - 0.1, 0.5);
+        pane(d0 + 0.1, 0.58, d1 - 0.1, 2.1);
+        pane(d0 + 0.04, 2.24, d1 - 0.04, 2.6);
+        s.rect(g, '#c9c4b6', d1 - 0.08, 1.0, d1 - 0.05, 1.35);
+      } else {
+        const mid = (x0 + x1) / 2;
+        panel(x0 + 0.08, 0.1, mid - 0.04, 0.5);
+        panel(mid + 0.04, 0.1, x1 - 0.08, 0.5);
+        if (v % 2) {
+          pane(x0 + 0.08, 0.58, mid - 0.03, 2.6);
+          pane(mid + 0.03, 0.58, x1 - 0.08, 2.6);
+        } else pane(x0 + 0.08, 0.58, x1 - 0.08, 2.6);
+      }
+    }
   } else {
     // church: stone courses, a tall arched window
     g.fillStyle = '#cfc6b4';
@@ -420,14 +489,10 @@ function paint(si, v) {
 function arrays() {
   const out = [], houses = [];
   for (let si = 0; si < STYLES.length; si++) {
-    if (STYLES[si] === 'shop') {
-      out.push(null); // (they have their own material, see shops.js)
-      continue;
-    }
     const n = VARIANTS[si];
     // the sizes of the windows, in the order the shader looks for them:
-    // layout, floor, bay
-    const NB = Math.round(U_M[si] / BAY[si]), NF = Math.max(1, Math.round(V_M[si] / FLOOR[si]));
+    // layout, floor, bay (shops: layout, bay, pane)
+    const NB = Math.round(U_M[si] / BAY[si]), NF = Math.max(1, Math.round(V_M[si] / FLOOR[si])), PER = si === 5 ? 4 : NF;
     const win = [], more = [];
     for (let k = 0; k < WINS; k++) {
       win.push(new THREE.Vector4(1, 1, 0, 0));
@@ -437,9 +502,10 @@ function arrays() {
     for (let v = 0; v < n; v++) {
       const s = paint(si, v);
       if (si === 0) houses.push(s);
+      const seen = {};
       for (const w of s.wins) {
         const b = Math.min(NB - 1, Math.floor(w.cx / BAY[si])), f = Math.min(NF - 1, Math.floor(w.y / FLOOR[si]));
-        const k = (v * NF + f) * NB + b;
+        const k = si === 5 ? (v * NB + b) * PER + (seen[b] = (seen[b] ?? -1) + 1) : (v * NF + f) * NB + b;
         win[k].set(...w.open);
         more[k].set(...w.more);
       }
@@ -482,7 +548,7 @@ function arrays() {
       tex.format = THREE.RGBAFormat;
       tex.type = THREE.UnsignedByteType;
       tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = si === 1 || si === 4 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      tex.wrapT = si === 1 || si === 4 || si === 5 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
       tex.magFilter = THREE.LinearFilter;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.generateMipmaps = true;
@@ -582,6 +648,10 @@ uniform vec3 uFBase[4];
 uniform sampler2D uPl0, uPl1, uPl2, uPlN0, uPlN1, uPlN2, uSt, uStN;
 uniform vec3 uPlM[3];
 uniform vec3 uStM;
+uniform vec3 uSkyH;
+uniform vec3 uSkyZ;
+uniform sampler2D uRooms; // photographed rooms, laid on the inside of a box
+uniform sampler2D uRow; // the houses across the street
 flat varying vec4 vBld;
 varying vec2 vFUv;
 // (a hash without sin: stable for the large window ids)
@@ -1060,6 +1130,14 @@ float fcDeep = 0.0;
         col *= 1.0 - 0.4 * smoothstep(0.03, 0.0, gv - (1.0 - bf));
         col = col * gk + fcFrame;
         glass = 0.0;
+      } else if (!shopw && !holy && (kind < 0.22 || (kind < 0.38 && gv < 0.55))) {
+        // net curtains behind the glass
+        vec3 fab = fcLin(kind < 0.12 ? vec3(0.93, 0.92, 0.88) : vec3(0.9, 0.86, 0.78));
+        float fold = 0.5 + 0.5 * sin(mu * 26.0 + sin(mv * 3.0) + fcWid);
+        float fw = (fcFW * 26.0);
+        col = fab * (0.84 + 0.16 * mix(fold, 0.5, smoothstep(0.5, 2.0, fw))) * 0.6;
+        col = col * gk + fcFrame;
+        fcCurt = 1.0;
       }
     } else {
       // frames, bars, sills, surrounds: in the building's tint, weathered
@@ -1074,6 +1152,9 @@ float fcDeep = 0.0;
         vec3 dull = mix(col, vec3(dot(col, vec3(0.33))), 0.25 + 0.3 * r1) * (0.8 + 0.4 * worn) * (1.0 + 0.35 * wg * grain);
         float bare = smoothstep(0.72 - 0.12 * r1, 0.8, worn) * wg;
         col = mix(dull, fcLin(vec3(0.5, 0.45, 0.38)) * (0.85 + 0.5 * grain), bare * 0.75);
+        // one shop in nine still shows its trade, a ghost of old letters
+        float own = fcHash(vec2(floor(mu / bay) + 5.0, wkey * 51.3 + rnd * 97.1));
+        if (own < 0.11) col = mix(col, fcLin(vec3(0.74, 0.7, 0.6)) * (0.75 + 0.4 * worn), mk * 0.62 * (1.0 - smoothstep(0.42, 0.66, worn)));
       }
     }
     if (glass == 0.0 && !inOpen) {
@@ -1123,14 +1204,101 @@ float fcDeep = 0.0;
   fcDeep = 0.0;
 #endif
   sunAll = min(sunAll / max(dot(fcN, sunL), 0.02), 3.0);
-#if defined(FC_DECK) && !defined(USE_SHADOWMAP)
-  if (balc > 0.5) sunAll *= fcDeck(vec2(mu0, mv0), ks, int(layer + 0.5), eaveRel);
-#endif
   fcPart = cA + (wB > 0.0 ? 40.0 + wB : 0.0) + (closed ? 0.5 : 0.0);
   fcSun = sunAll;
   fcSky = skyAll;
   diffuseColor.rgb *= colAll;
 }
+`;
+
+// The glass: the room behind it, a photograph laid on the walls, floor and
+// ceiling of a box and seen along the ray that goes on through the pane; and
+// what the pane mirrors: the houses across the street, the road, the sky.
+const v3 = (r, g, b) => `vec3(${r.toFixed(4)}, ${g.toFixed(4)}, ${b.toFixed(4)})`;
+const FACADE_GLASS = `
+if (fcGlass > 0.0) {
+  // (a pane is flat: not the relief of the wall around it)
+  vec3 Nw = normalize(inverseTransformDirection(nonPerturbedNormal, viewMatrix));
+  vec3 Vw = normalize(inverseTransformDirection(vViewPosition, viewMatrix));
+  vec3 Tw = normalize(cross(Nw, vec3(0.0, 1.0, 0.0))); // (along mu)
+  float eye = length(vViewPosition), pa = fcFW * 0.7 * max(dot(Nw, Vw), 0.05) / eye; // (angle of a pixel)
+  // each pane hangs a little differently, and glass is never quite flat
+  vec2 tl = (vec2(fcHash(vec2(fcWid, 2.0)), fcHash(vec2(fcWid, 3.0))) - 0.5) * 0.03
+    + (vec2(fcNoise(vec2(fcMU, fcMV) * 1.6 + fcWid), fcNoise(vec2(fcMU, fcMV) * 1.6 + fcWid + 9.0)) - 0.5) * 0.014;
+  vec3 Np = normalize(Nw + Tw * tl.x + vec3(0.0, tl.y, 0.0));
+  float F = 0.095 + 0.905 * pow(1.0 - clamp(dot(Np, Vw), 0.0, 1.0), 5.0);
+  vec3 R = reflect(-Vw, Np);
+  // ---- what it mirrors
+  const vec3 sunC = ${v3(SUN_COLOR.r * SUN_E, SUN_COLOR.g * SUN_E, SUN_COLOR.b * SUN_E)};
+  const vec3 SUN_F = SUN_AT;
+  float over = 8.5 + 3.0 * fcHash(vec2(vBld.y * 91.0, 4.0)); // (across the street, m)
+  float rz = max(dot(R, Nw), 0.03), t = over / rz, y = fcMV + R.y * t, sh = dot(Nw, SUN_F) / SUN_F.y;
+  vec3 mir;
+  if (y < 0.0) {
+    // the pavement and the road, in the shadow of the houses
+    float z = rz * fcMV / max(-R.y, 1e-3);
+    float lit = sh < 0.0 ? smoothstep(-0.3, 0.3, z + 7.0 * sh) : smoothstep(-0.3, 0.3, over - z - 7.0 * sh);
+    mir = mix(vec3(0.24, 0.23, 0.215), vec3(0.085), smoothstep(1.5, 1.6, z) * smoothstep(over - 1.5, over - 1.6, z)) * (sunC * SUN_F.y * lit + ${v3(SKY_E * 0.88, SKY_E, SKY_E * 1.14)}) * 0.3183;
+  } else {
+    vec3 up = normalize(vec3(R.x, max(R.y, 0.0), R.z));
+    vec3 sky = skyColor(up);
+    vec2 cq = up.xz / (up.y + 0.14) * 1.3 + 3.0;
+    float cl = smoothstep(0.5, 0.76, fcNoise(cq) * 0.55 + fcNoise(cq * 2.3 + 4.0) * 0.3 + fcNoise(cq * 5.1) * 0.15);
+    sky = mix(sky, vec3(0.95, 0.92, 0.87), cl * 0.8 * smoothstep(0.02, 0.2, up.y));
+    float lod = max(log2((eye + t) * pa / max(rz, 0.15) * 32.0), 0.0);
+    vec4 row = textureLod(uRow, vec2((fcMU + vBld.y * 640.0 + dot(R, Tw) * t) / 64.0, min(y / 16.0, 0.996)), lod);
+    float low = 7.0 - over / max(-sh, 0.05); // (the shadow of this side of the street)
+    mir = row.rgb * (sunC * max(-dot(Nw, SUN_F), 0.0) * smoothstep(low - 0.3, low + 0.3, y) + ${v3(SKY_E * 0.62, SKY_E * 0.66, SKY_E * 0.7)}) * 0.3183 + sky * (1.0 - row.a);
+  }
+  {
+    // (near its edges, the sides of its own opening)
+    vec2 e = vec2(fcMU, fcMV) + vec2(dot(R, Tw), R.y) / rz * fcDeep;
+    if (e.x < fcHole.x || e.x > fcHole.z || e.y < fcHole.y || e.y > fcHole.w) mir = vec3(0.1, 0.092, 0.08);
+  }
+  // the sun itself, where it reaches the pane
+  float lit = clamp(reflectedLight.directDiffuse.g / (0.012 * fcGlass * sunC.g * 0.3183 * max(dot(Nw, SUN_F), 0.05)), 0.0, 1.0) * step(fcCurt, 0.5);
+  float gs = max(dot(R, SUN_F), 0.0);
+  mir += vec3(1.0, 0.9, 0.74) * lit * (pow(gs, 1800.0) * 30.0 + pow(gs, 90.0) * 0.35);
+  // ---- the room behind it
+  vec3 room = vec3(0.0);
+  if (uFStyle.z > 5.5) {
+    // leaded glass, nearly black from outside
+    vec2 g = vec2(fcMU, fcMV) / vec2(0.15, 0.19), c = floor(g), f = abs(fract(g) - 0.5);
+    float h = fcHash(c + 3.0), far = smoothstep(0.02, 0.08, fcFW);
+    room = mix(h < 0.3 ? vec3(0.06, 0.012, 0.012) : h < 0.55 ? vec3(0.05, 0.035, 0.012) : h < 0.8 ? vec3(0.014, 0.03, 0.055) : vec3(0.015, 0.036, 0.022), vec3(0.034, 0.027, 0.03), far);
+    float lead = mix(smoothstep(0.41, 0.46, max(f.x, f.y)), 0.2, far);
+    room *= 1.0 - 0.85 * lead;
+    F *= 0.55 * (0.4 + 1.2 * fcHash(c + 11.0)) * (1.0 - lead);
+  } else if (fcCurt < 0.5) {
+    bool shopw = uFOpt.w < 0.4;
+    float bw = uFStyle.z, ht = shopw ? 2.9 : 2.75,  id = floor(fcMU / bw) * 3.1 + vBld.w * 7.0 + floor(fcMV / uFStyle.w) * 1.7;
+    vec3 r = vec3(dot(Vw, Tw), -Vw.y, max(dot(Vw, Nw), 0.03));
+    vec3 o = vec3(bw - mod(fcMU, bw), clamp(mod(fcMV, uFStyle.w), 0.02, ht - 0.02), 0.0);
+    bool flip = fcHash(vec2(id, 8.0)) > 0.5;
+    if (flip) { o.x = bw - o.x; r.x = -r.x; }
+    vec3 sg = vec3(r.x < 0.0 ? -1.0 : 1.0, r.y < 0.0 ? -1.0 : 1.0, 1.0);
+    vec3 tt = (vec3(r.x < 0.0 ? 0.0 : bw, r.y < 0.0 ? 0.0 : ht, 4.5) - o) / (sg * max(abs(r), vec3(1e-3)));
+    float d = min(tt.x, min(tt.y, tt.z));
+    vec3 h = o + r * d;
+    vec2 q; float face, cs;
+    if (d == tt.z) { q = vec2(h.x / bw, h.y / ht); face = 0.0; cs = r.z; }
+    else if (d == tt.x) { q = vec2(h.z / 4.5, h.y / ht); face = r.x < 0.0 ? 1.0 : 2.0; cs = abs(r.x); }
+    else { q = vec2(h.x / bw, h.z / 4.5); face = r.y < 0.0 ? 3.0 : 4.0; cs = abs(r.y); }
+    float lod = clamp(log2((eye + d) * pa / max(cs, 0.2) * 75.0), 0.0, 6.0), m = exp2(ceil(lod)) * 0.5 / 256.0;
+    q = clamp(q, m, 1.0 - m);
+    // (two neighbours never have the same room)
+    float nx = floor(fcMU / bw) * 3.0 + floor(fcHash(vec2(vBld.y * 97.0, vBld.w * 13.0)) * 8.0) + floor(fcMV / uFStyle.w);
+    float k = (shopw ? mod(nx, 8.0) : 8.0 + mod(nx, 4.0)) * 5.0 + face, kr = floor(k / 8.0);
+    room = textureLod(uRooms, vec2(k - kr * 8.0 + q.x, 8.0 - kr - 1.0 + q.y) / 8.0, lod).rgb;
+    // (in full daylight a room looks dark: its lamps stay, its colours fade;
+    // the light of the street comes in a little way)
+    float rl = dot(room, vec3(0.2126, 0.7152, 0.0722));
+    room = mix(vec3(rl) * vec3(1.0, 0.97, 0.92), room, 0.62) * (shopw ? 0.105 * (1.0 + 1.6 * rl * rl) : 0.055) * (0.5 + 1.5 * exp(-h.z * 0.8)) * mix(vec3(1.0), fcGShade, 0.4);
+  }
+  outgoingLight += (room * (1.0 - F) * 0.88 + mir * F) * fcGlass;
+}
+if (!(dot(outgoingLight, vec3(1.0)) < 1e4)) outgoingLight = vec3(0.12, 0.115, 0.1);
+outgoingLight = max(outgoingLight, vec3(0.0));
 `;
 
 // The relief: the normal bent by the slopes of fcH (as a bump map does).
@@ -1171,14 +1339,12 @@ export function windowHash(c, f, key, b) {
   return ((h ^ (h >>> 16)) & 65535) / 65536;
 }
 
-// how far out the balconies go (a block of flats: it depends, see fronts.js)
-const DECKS = { chalet: 1.1, block: -1, ablock: 1.25 };
-
 // The materials of the walls: one per style, every layout in its array.
 export function makeFacadeMaterials(withCloudShadow) {
   const arr = arrays();
+  const skyH = new THREE.Color(HORIZON);
+  const skyZ = new THREE.Color('#6f93c4');
   return STYLES.map((name, si) => {
-    if (name === 'shop') return shopMaterial(arr.row);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const u = {
       uFacade: { value: arr[si].colour },
@@ -1196,20 +1362,22 @@ export function makeFacadeMaterials(withCloudShadow) {
       uSt: { value: photoTex('old_stone_wall') },
       uStN: { value: photoTex('old_stone_wall', 'nrm') },
       uStM: { value: meanColor('old_stone_wall') },
-      ...glassUniforms(arr.row),
+      uRooms: { value: roomsTex() },
+      uRow: { value: arr.row },
       uWin: { value: arr[si].win },
       uWinB: { value: arr[si].more },
+      uSkyH: { value: skyH },
+      uSkyZ: { value: skyZ },
     };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = FACADE_VERT_HEAD + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vBld = aBld;\n  vFUv = uv;');
       const lv = photoLevel();
-      sh.fragmentShader = (lv.two ? '#define FC_TWO\n' : '') + (lv.relief ? '#define FC_RELIEF\n' : '') + `#define FC_NB ${arr[si].NB}\n#define FC_NF ${arr[si].NF}\n#define FC_RAYS ${lv.relief ? 4 : 1}\n#define FC_REC ${name === 'church' ? '0.3' : name === 'shed' ? '0.06' : '0.15'}\n` + (name === 'shop' ? '#define FC_SHOP\n' : name === 'church' ? '#define FC_HOLY\n' : '') + (si === 1 || si === 4 ? '#define FC_ONCE\n' : '') + FACADE_FRAG_HEAD + FACADE_DEPTH + (DECKS[name] ? `#define FC_DECK (${DECKS[name].toFixed(2)})\n` + DECK_SHADE : '') + sh.fragmentShader
-        .replace('void main() {', GLASS_HEAD + 'void main() {')
+      sh.fragmentShader = (lv.two ? '#define FC_TWO\n' : '') + (lv.relief ? '#define FC_RELIEF\n' : '') + `#define FC_NB ${arr[si].NB}\n#define FC_NF ${arr[si].NF}\n#define FC_RAYS ${lv.relief ? 4 : 1}\n#define FC_REC ${name === 'church' ? '0.3' : name === 'shed' ? '0.06' : '0.15'}\n` + (name === 'shop' ? '#define FC_SHOP\n' : name === 'church' ? '#define FC_HOLY\n' : '') + (si === 1 || si === 4 ? '#define FC_ONCE\n' : '') + FACADE_FRAG_HEAD + FACADE_DEPTH + sh.fragmentShader
         .replace('#include <color_fragment>', FACADE_FRAG_BODY)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FACADE_BUMP)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= fcSun;\n  {\n    // (what faces down is lit by the street, and a street is grey)\n    float down = clamp(-inverseTransformDirection(normal, viewMatrix).y, 0.0, 1.0);\n    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.55, 0.15))) * (0.4 + 0.6 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 1e-3)), 0.8 * down) * fcSky;\n  }')
-        .replace('#include <opaque_fragment>', WINDOW_GLASS + '#include <opaque_fragment>');
+        .replace('#include <opaque_fragment>', FACADE_GLASS + '#include <opaque_fragment>');
     };
     mat.customProgramCacheKey = () => 'facade2-' + name;
     mat.userData.arrays = arr[si];
