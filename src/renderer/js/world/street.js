@@ -262,18 +262,20 @@ const hash = (x, z, k = 0) => {
 
 // The point of the route nearest to a place: { d, i, side (1: right) }
 function nearRoute(field, x, z, R, out) {
-  const r = field.route, C = field.cell, m = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C), list = field.around(cx, cz, m), X = r.x, Z = r.z;
+  const r = field.route, C = field.cell, m = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C);
   let best = R * R;
   out.i = -1;
-  for (let k = 0; k < list.length; k++) {
-    const i = list[k], ax = X[i], az = Z[i], vx = X[i + 1] - ax, vz = Z[i + 1] - az, wx = x - ax, wz = z - az;
-    let t = (wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9);
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const px = wx - vx * t, pz = wz - vz * t, d = px * px + pz * pz;
-    if (d < best) {
-      best = d;
-      out.i = i;
-      out.side = vx * wz - vz * wx > 0 ? 1 : -1;
+  for (let b = -m; b <= m; b++) for (let a = -m; a <= m; a++) {
+    const list = field.idx.get(field.key(cx + a, cz + b));
+    if (!list) continue;
+    for (const i of list) {
+      const ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az, wx = x - ax, wz = z - az;
+      const t = clamp((wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9), 0, 1), px = wx - vx * t, pz = wz - vz * t, d = px * px + pz * pz;
+      if (d < best) {
+        best = d;
+        out.i = i;
+        out.side = vx * wz - vz * wx > 0 ? 1 : -1;
+      }
     }
   }
   out.d = Math.sqrt(best);
@@ -1164,7 +1166,7 @@ export function* streetBuild(plan, field, t, S) {
   };
 
   // ---- bushes in a garden, seen over its fence, some of them in flower
-  const garden = function* (F) {
+  const garden = (F) => {
     if (plain) return;
     A.small = C.small = true;
     const L = F.line, b = F.house.b, at0 = Math.max(L[F.a].s, F.s0), end = Math.min(L[F.b].s, F.s1), D = F.gate == null ? null : drive(F);
@@ -1184,7 +1186,6 @@ export function* streetBuild(plan, field, t, S) {
       const R = 0.35 + 0.5 * v, leaf = r < 0.3 ? 'privet' : 'laurel';
       if (way(x, z) < R + (F.car ? 1.8 : 1)) continue;
       bush(x, ground(x, z) - 0.05, z, R, R * (1.5 + 0.8 * r), leaf, times(GREENS[v < 0.5 ? 0 : v < 0.8 ? 1 : 2], 0.85), chance(b, 120 + q) < 0.45 ? one(FLOWERS, chance(b, 121)) : null);
-      yield;
     }
     A.small = C.small = false;
   };
@@ -1196,7 +1197,7 @@ export function* streetBuild(plan, field, t, S) {
     if (++count % 3 === 0) yield;
     plain = A.plain = F.plain;
     if (f.kind === 'none') {
-      if (F.house.own === 2) yield* garden(F);
+      if (F.house.own === 2) garden(F);
       yield;
       continue;
     }
@@ -1234,7 +1235,7 @@ export function* streetBuild(plan, field, t, S) {
       yield;
     }
     if (F.house.own === 2 && (f.kind === 'rails' || f.kind === 'mesh' || (f.h < 1.45 && f.kind !== 'hedge' && f.kind !== 'wallhedge'))) {
-      yield* garden(F);
+      garden(F);
       yield;
     }
     if (F.gate != null && f.gate !== 'none') {
@@ -1308,7 +1309,6 @@ export function* streetBuild(plan, field, t, S) {
       const s = (k + 0.5) * step, i = Math.floor(s / r.ds);
       if (r.x[i] < t.x0 - 30 || r.z[i] < t.z0 - 30 || r.x[i] > t.x0 + S + 30 || r.z[i] > t.z0 + S + 30) continue;
       f(s + (hash(k, seed, 1) - 0.5) * step * 0.25, hash(k, seed, 2), hash(k, seed, 3), k);
-      yield;
     }
     yield;
   };
