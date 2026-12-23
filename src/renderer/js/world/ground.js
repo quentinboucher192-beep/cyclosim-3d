@@ -887,6 +887,7 @@ export const GROUND_GLSL = `
       sideX = wx;
       sideY = wy;
       #ifndef USE_MAP
+      beds = mix(1.04, 1.45, smoothstep(14.0, 40.0, vViewDist));
       // (the edges of its large squares would show: the grass ends where the
       // slope as a whole is too steep)
       stand = min(nat.y, 0.85 * nat.y + 0.15 * lie.y) - 0.045;
@@ -1297,7 +1298,12 @@ export const GROUND_GLSL = `
   #ifdef GROUND_NEAR
   // (not a cliff: its picture is as wide as a house)
   bool snowy = gK1 == ${layer('SNOW')} || gK2 == ${layer('SNOW')} && gW2 > 0.0, sandy = !snowy && (gK1 == ${layer('SAND')} || gK2 == ${layer('SAND')} && gW2 > 0.0);
-  float grain = gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? 1.0 : 1.0 - (snowy || sandy ? smoothstep(80.0, 120.0, vd) : gBank ? smoothstep(90.0, 150.0, vd) : smoothstep(30.0, 46.0, vd));
+  #ifdef USE_MAP
+  const bool foot1 = false;
+  #else
+  bool foot1 = gBank || nat.y < 0.82 && vWorldY < 1750.0 && !snowy && !sandy;
+  #endif
+  float grain = gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? 1.0 : 1.0 - (snowy || sandy ? smoothstep(80.0, 120.0, vd) : foot1 ? smoothstep(90.0, 150.0, vd) : smoothstep(30.0, 46.0, vd));
   if (grain > 0.0) {
     vec3 u, u2;
     vec2 dx, dy, dx2, dy2, sun, sun2;
@@ -1366,10 +1372,11 @@ export const GROUND_GLSL = `
       fine *= mix(1.0, gc9, min(1.0, 1.2 * gCrag));
     }
     if (top1 == ${layer('SNOW')}) fine = mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
+    if (foot1 && top1 < ${layer('SCREE')}) fine *= 0.5 + gBestH;
     gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
     // its relief: the sides that face the sun are bright, the others and the
     // bottom dark: one more reading, a little way toward the sun
-    float near = 1.0 - (gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? (gCrag > 0.0 ? smoothstep(160.0, 320.0, vd) : smoothstep(ROCK_NEAR.x, ROCK_NEAR.y, vd)) : top1 == ${layer('SAND')} ? smoothstep(16.0, 40.0, vd) : loose9 ? smoothstep(11.0, 24.0, vd) : gBank ? smoothstep(50.0, 120.0, vd) : smoothstep(13.0, 30.0, vd));
+    float near = 1.0 - (gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? (gCrag > 0.0 ? smoothstep(160.0, 320.0, vd) : smoothstep(ROCK_NEAR.x, ROCK_NEAR.y, vd)) : top1 == ${layer('SAND')} ? smoothstep(16.0, 40.0, vd) : loose9 ? smoothstep(11.0, 24.0, vd) : foot1 ? smoothstep(50.0, 120.0, vd) : smoothstep(13.0, 30.0, vd));
     if (top1 == ${layer('SNOW')}) near *= rough1;
     if (near > 0.0) {
       float step1 = 0.03 + (gCrag > 0.0 ? 0.0045 : 0.0011) * vd, h = textureGrad(uGC, vec3(u.xy + sun * step1, u.z), dx, dy).a;
