@@ -8,10 +8,9 @@ import { mulberry32, TileNoise, smoothstep } from './noise.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js';
 import { cloudShadowGLSL } from './sky.js';
 import { FINE, WEATHER } from './weather.js';
-import { canopyTexture, frontTexture, cliffTexture, drawMatter, rockPhotos, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
+import { canopyTexture, frontTexture, CLIFF, drawMatter, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
-import { pack } from './packed.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
 const PIC = 2048; // points a side of the picture of the land
@@ -100,6 +99,9 @@ function ranges(n, x, z) {
   return h + Math.min(1, h / 260) * (17 * fold(n.noise(x / 420, z / 420)) + 8 * fold(n.noise(x / 180 + 5, z / 180)) + 3.5 * fold(n.noise(x / 80, z / 80 + 9)));
 }
 
+// The mountains that the tiles raise around the route: more than 1 km from it, their
+// sharp tops are rounded off (they were needles, all alone); the ranges are further.
+export const roundTop = (m, d) => (m > 0.1 ? 0.1 + (m - 0.1) * lerp(1, 0.2, smoothstep(1000, 1600, d)) : Math.max(m, -0.12));
 // Height of the ground far away. The tiles never reach further from the route
 // than `reach`: beyond, the invented mountains are free to rise.
 const AROUND = Array.from({ length: 8 }, (_, q) => [Math.cos(q * 0.785) * (q & 1 ? 1 : 0.55), Math.sin(q * 0.785) * (q & 1 ? 1 : 0.55)]);
@@ -107,15 +109,14 @@ function farHeight(field, x, z, reach) {
   if (field.geo) return field.height(x, z, null, true);
   const d = field.routeDistance(x, z), k = smoothstep(reach, reach + 1600, d);
   if (d < reach) return field.height(x, z, null, true);
-  // (the hills of the tiles, their sharp tops rounded off; no step where the
-  // nearest part of the route is suddenly another, higher one)
+  // (the hills of the tiles; no step where the nearest part of the route is suddenly
+  // another, higher one)
   const A = field.mountAmp, n = field.noise, r = Math.min(3000, (d - reach) * 0.8);
   let base = field._bilinear(field.base, x, z);
   for (let q = 0; q < 8; q++) base += field._bilinear(field.base, x + r * AROUND[q][0], z + r * AROUND[q][1]);
   base /= 9;
   const hills = n.fbm(x / 430, z / 430, 4) * field.hillAmp + n.fbm(x / 1600 + 31.7, z / 1600 - 12.1, 3) * field.hillAmp * 2.4;
-  let m = Math.max(field.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, -0.12);
-  if (m > 0.1) m = 0.1 + (m - 0.1) * lerp(1, 0.2, smoothstep(reach, reach + 500, d));
+  const m = roundTop(field.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, d);
   const h = base + hills + m * A * smoothstep(400, 3500, d);
   if (k <= 0) return h;
   // (the ranges are higher the further they are)
@@ -151,10 +152,93 @@ const SUN = [SUN_E * SUN_COLOR.r, SUN_E * SUN_COLOR.g, SUN_E * SUN_COLOR.b];
 const SUN_H = Math.hypot(SUN_DIR.x, SUN_DIR.z), SUN_T = SUN_DIR.y / SUN_H; // (how steep its rays are)
 const TOX = SUN_DIR.x / SUN_H, TOZ = SUN_DIR.z / SUN_H; // (toward the sun, on the map)
 
+// The mean of the heights around each point (2 R + 1 of them a side).
+function* soft(H, W, R) {
+  const D = 2 * R + 1, last = W - 1, tmp = new Float32Array(W * W), out = new Float32Array(W * W), col = new Float32Array(W);
+  for (let b = 0; b < W; b++) {
+    if (b % 90 === 0) yield;
+    const o = b * W;
+    let sum = 0;
+    for (let a = -R; a <= R; a++) sum += H[o + Math.max(0, Math.min(last, a))];
+    for (let a = 0; a < W; a++) {
+      tmp[o + a] = sum / D;
+      sum += H[o + Math.min(last, a + R + 1)] - H[o + Math.max(0, a - R)];
+    }
+  }
+  for (let a = 0; a < W; a++) col[a] = tmp[a] * (R + 1);
+  for (let b = 1; b <= R; b++) for (let a = 0; a < W; a++) col[a] += tmp[Math.min(last, b) * W + a];
+  for (let b = 0; b < W; b++) {
+    if (b % 90 === 0) yield;
+    const add = Math.min(last, b + R + 1) * W, sub = Math.max(0, b - R) * W;
+    for (let a = 0; a < W; a++) {
+      out[b * W + a] = col[a] / D;
+      col[a] += tmp[add + a] - tmp[sub + a];
+    }
+  }
+  return out;
+}
+
+// The heights as the light sees them. Those that are known are 27 m apart around the
+// route, 108 m further on: too smooth for a gully, and a slope looked flat. So what
+// stands out of the land around does so a little more; and water has run down the
+// slopes: ribs and gullies along the fall line, wherever it is steep (ribs: from one to
+// the next, m; the fine ones run down the sides of the large ones). Waves across the
+// slope, from the middles of the cells of a grid, mixed.
+const WAVE = Float32Array.from({ length: 1024 }, (_, i) => Math.cos((i / 512) * Math.PI));
+function* carve(G, field, cx, cz, ribs) {
+  const { h, s, W, H } = G, A = yield* soft(H, W, Math.max(1, Math.round(50 / s))), B = yield* soft(A, W, Math.max(2, Math.round(190 / s))), D = new Float32Array(W * W), last = W - 1;
+  // (not near the road: the ground there has its own relief)
+  const Q = 12, V = Math.ceil(W / Q) + 1, near = new Float32Array(V * V).fill(1);
+  if (field.routeDistance) for (let b = 0; b < V; b++) {
+    if (b % 8 === 0) yield;
+    for (let a = 0; a < V; a++) near[b * V + a] = smoothstep(350, 1300, field.routeDistance(cx - h + a * Q * s, cz - h + b * Q * s));
+  }
+  let U = A; // (the slope that the water runs down)
+  for (let q = 0; q < ribs.length; q++) {
+    // (not those that the points are too far apart for)
+    if (ribs[q] < 4 * s) continue;
+    const l = ribs[q], c = l * 1.25, k = (1024 * c) / l, R = new Float32Array(W * W);
+    for (let b = 0; b < W; b++) {
+      if (b % 8 === 0) yield;
+      const up = Math.max(0, b - 1) * W, dn = Math.min(last, b + 1) * W, z = cz - h + b * s, pz = z / c, iz = Math.floor(pz), nb = (b / Q) | 0, nt = b / Q - nb;
+      for (let a = 0; a < W; a++) {
+        const o = b * W + a, gx = (U[b * W + Math.min(last, a + 1)] - U[b * W + Math.max(0, a - 1)]) / (2 * s), gz = (U[dn + a] - U[up + a]) / (2 * s), g = Math.sqrt(gx * gx + gz * gz);
+        R[o] = U[o];
+        if (g < 0.12) continue;
+        const na = (a / Q) | 0, u = a / Q - na, n = nb * V + na, m = smoothstep(0.12, 0.55, g) * lerp(lerp(near[n], near[n + 1], u), lerp(near[n + V], near[n + V + 1], u), nt);
+        if (m < 0.01) continue;
+        const px = (cx - h + a * s) / c, ix = Math.floor(px), ex = (-gz / g) * k, ez = (gx / g) * k;
+        let C = 0, S = 0, all = 0, much = 0;
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+          const e = Math.imul((ix + i) * 73856093 ^ (iz + j) * 19349663 ^ (q * 83492791), 0x5bd1e995), dx = px - ix - i - ((e >>> 8) & 255) / 255, dz = pz - iz - j - ((e >>> 16) & 255) / 255, t = 1 - (dx * dx + dz * dz) / 2.25;
+          if (t <= 0) continue;
+          const v = t * t, w = (dx * ex + dz * ez + (e >>> 24) * 4) | 0;
+          C += v * WAVE[w & 1023];
+          S += v * WAVE[(w + 768) & 1023];
+          all += v;
+          much += v * ((e >>> 3) & 31);
+        }
+        // (its two sides are flat, like a roof: one takes the sun, the other does not; no
+        // two gullies have the same depth)
+        R[o] += m * l * (0.045 + 0.0052 * (much / (all + 1e-3))) * (Math.abs(Math.atan2(S, C)) * 0.6366 - 1) * Math.min(1, (C * C + S * S) * 5);
+      }
+    }
+    U = R;
+  }
+  for (let o = 0; o < W * W; o++) {
+    if (o % (W * 90) === 0) yield;
+    const nb = ((o / W) / Q) | 0, n = nb * V + (((o % W) / Q) | 0);
+    D[o] = U[o] + (H[o] - A[o]) + near[n] * (0.7 * (H[o] - A[o]) + 0.45 * (A[o] - B[o]));
+  }
+  G.A = A;
+  G.B = B;
+  return D;
+}
+
 // The relief around (cx, cz), as squares one inside the other, each coarser than
 // the one before, and the light that each of its points receives.
 // levels: [{ h: half its side (m), s: distance between two points }]
-export function* makeRelief(field, cx, cz, levels, reach) {
+export function* makeRelief(field, cx, cz, levels, reach, ribs = [260, 115]) {
   if (!field.geo) yield* wear();
   const L = levels.map(({ h, s }) => {
     const n = Math.round((2 * h) / s), W = n + 1;
@@ -174,6 +258,7 @@ export function* makeRelief(field, cx, cz, levels, reach) {
       }
     }
   }
+  for (const G of L) G.D = yield* carve(G, field, cx, cz, ribs);
   // the light, from the widest square to the finest: the shadows of the
   // mountains come in from outside
   for (let k = L.length - 1; k >= 0; k--) yield* lightOn(L[k], L[k + 1]);
@@ -185,28 +270,7 @@ function* lightOn(G, Out) {
   const { h, s, W, H } = G, F = (G.F = Array.from({ length: NF }, () => new Float32Array(W * W)));
   F[5] = H;
   // how much higher the land around is
-  const R = Math.max(2, Math.round(280 / s)), blur = new Float32Array(W * W), tmp = new Float32Array(W * W), D = 2 * R + 1, last = W - 1;
-  for (let b = 0; b < W; b++) {
-    if (b % 90 === 0) yield;
-    const o = b * W;
-    let sum = 0;
-    for (let a = -R; a <= R; a++) sum += H[o + Math.max(0, Math.min(last, a))];
-    for (let a = 0; a < W; a++) {
-      tmp[o + a] = sum / D;
-      sum += H[o + Math.min(last, a + R + 1)] - H[o + Math.max(0, a - R)];
-    }
-  }
-  const col = new Float32Array(W);
-  for (let a = 0; a < W; a++) col[a] = tmp[a] * (R + 1);
-  for (let b = 1; b <= R; b++) for (let a = 0; a < W; a++) col[a] += tmp[Math.min(last, b) * W + a];
-  for (let b = 0; b < W; b++) {
-    if (b % 90 === 0) yield;
-    const add = Math.min(last, b + R + 1) * W, sub = Math.max(0, b - R) * W;
-    for (let a = 0; a < W; a++) {
-      blur[b * W + a] = col[a] / D;
-      col[a] += tmp[add + a] - tmp[sub + a];
-    }
-  }
+  const blur = yield* soft(H, W, Math.max(2, Math.round(280 / s))), last = W - 1, { D, A, B } = G;
   // the shadows: up to where the ray that grazes the land toward the sun passes
   // (a column after the other, the ones on the side of the sun first)
   const S = (G.S = new Float32Array(W * W)), dz = -TOZ / TOX, step = s / Math.abs(TOX), fall = SUN_T * step;
@@ -224,23 +288,26 @@ function* lightOn(G, Out) {
         continue;
       }
       const j = Math.min(last - 1, q | 0), t = q - j, p = j * W + a - 1;
-      S[o] = Math.max(H[p] * (1 - t) + H[p + W] * t, S[p] * (1 - t) + S[p + W] * t) - fall;
+      S[o] = Math.max(D[p] * (1 - t) + D[p + W] * t, S[p] * (1 - t) + S[p + W] * t) - fall;
     }
   }
-  const sky = [0, 0, 0], { x: LX, y: LY, z: LZ } = SUN_DIR;
+  const sky = [0, 0, 0], { x: LX, y: LY, z: LZ } = SUN_DIR, T = (G.T = new Uint8Array(W * W)); // (T: the sun on its trees)
   for (let b = 0; b < W; b++) {
     if (b % 8 === 0) yield;
     const up = Math.max(0, b - 1), dn = Math.min(last, b + 1);
     for (let a = 0; a < W; a++) {
       const o = b * W + a, l = Math.max(0, a - 1), r = Math.min(last, a + 1);
-      let nx = (H[b * W + l] - H[b * W + r]) / ((r - l) * s), nz = (H[up * W + a] - H[dn * W + a]) / ((dn - up) * s);
-      const ny = 1 / Math.sqrt(1 + nx * nx + nz * nz);
+      let nx = (D[b * W + l] - D[b * W + r]) / ((r - l) * s), nz = (D[up * W + a] - D[dn * W + a]) / ((dn - up) * s);
+      const ny = 1 / Math.sqrt(1 + nx * nx + nz * nz), flat = 1 / Math.sqrt(1 + ((H[b * W + l] - H[b * W + r]) / ((r - l) * s)) ** 2 + ((H[up * W + a] - H[dn * W + a]) / ((dn - up) * s)) ** 2);
       nx *= ny;
       nz *= ny;
-      const sun = Math.max(0, nx * LX + ny * LY + nz * LZ) * clamp01(((H[o] - S[o]) / fall) * 3.5);
-      // (their tops stand up straight, whatever the slope, and 14 m higher)
-      F[6][o] = ((Math.max(0, nx * LX + ny * LY + nz * LZ) * 0.5 + LY * 0.5) * clamp01(((H[o] + 14 - S[o]) / fall) * 3.5) - sun) / FULL;
-      const open = Math.max(0.45, Math.min(1.15, 1 - ((blur[o] - H[o]) / 280) * 1.5));
+      const face = Math.max(0, nx * LX + ny * LY + nz * LZ), rib = 1 + 0.26 * Math.max(-1, Math.min(1, (D[o] - A[o] + 9) / 15)) + 0.16 * Math.max(-1, Math.min(1, (A[o] - B[o]) / 22)), sun = face * rib * clamp01(((D[o] - S[o]) / fall) * 3.5);
+      // (a wood takes the light as its slope does; a little more: its tops stand up
+      // straight, and 14 m higher; rib: less light at the bottom of a gully)
+      const tops = (face * 0.84 + LY * 0.16) * rib * clamp01(((D[o] + 14 - S[o]) / fall) * 3.5);
+      F[6][o] = (tops - sun) / FULL;
+      T[o] = 255 * Math.min(1, tops / LY);
+      const open = Math.max(0.45, Math.min(1.15, 1 - ((blur[o] - H[o]) / 280) * 1.5)) * rib;
       skyAt(nx, ny, nz, sky);
       // (and what the sunlit land around sends back: less blue)
       const back = 0.12 + 0.75 * (1 - ny), grey = 0.35 * (0.3 * sky[0] + 0.59 * sky[1] + 0.11 * sky[2]);
@@ -249,7 +316,7 @@ function* lightOn(G, Out) {
       F[1][o] = (SUN[1] * (sun + 0.066 * back) + sky[1] * open) / FULL;
       F[2][o] = (SUN[2] * (sun + 0.03 * back) + sky[2] * open) / FULL;
       F[3][o] = (SUN[1] * sun) / (SUN[1] * sun + sky[1] * open + 1e-4);
-      F[4][o] = ny;
+      F[4][o] = flat;
     }
   }
 }
@@ -312,6 +379,37 @@ function* grain() {
   return (GRAIN = g);
 }
 
+// The light on the tops of a wood, seen from afar: clumps of 20 to 50 m, one side of
+// each in the sun, the dark between them. About 1; it repeats like the grain.
+let CROWNS = null;
+function* crowns() {
+  if (CROWNS) return CROWNS;
+  const N = 512, y = new Float32Array(N * N), out = new Float32Array(N * N), rnd = mulberry32(977);
+  for (const [cell, r, high] of [[8, 6.2, 3.2], [4, 3.3, 1.9]]) {
+    const n = N / cell, P = Float32Array.from({ length: n * n * 3 }, rnd);
+    for (let j = 0, o = 0; j < N; j++) {
+      if (j % 12 === 0) yield;
+      for (let i = 0; i < N; i++, o++) {
+        const ci = (i / cell) | 0, cj = (j / cell) | 0;
+        let top = 0;
+        for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) {
+          const e = (((cj + q + n) % n) * n + ((ci + p + n) % n)) * 3, dx = i - (ci + p + P[e]) * cell, dz = j - (cj + q + P[e + 1]) * cell, R = r * (0.7 + 0.5 * P[e + 2]), t = 1 - (dx * dx + dz * dz) / (R * R);
+          if (t > 0) top = Math.max(top, Math.sqrt(t) * (0.6 + 0.6 * P[e + 2]));
+        }
+        y[o] += top * high;
+      }
+    }
+  }
+  for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o++) {
+    const gx = y[j * N + ((i + 1) & 511)] - y[j * N + ((i + 511) & 511)], gz = y[((j + 1) & 511) * N + i] - y[((j + 511) & 511) * N + i], ny = 1 / Math.sqrt(1 + 0.09 * (gx * gx + gz * gz));
+    out[o] = 0.3 + 0.78 * Math.max(0, SUN_DIR.y - 0.3 * (gx * SUN_DIR.x + gz * SUN_DIR.z)) * ny / SUN_DIR.y * (0.5 + 0.16 * y[o]);
+  }
+  let mean = 0;
+  for (const v of out) mean += v / (N * N);
+  for (let o = 0; o < N * N; o++) out[o] /= mean;
+  return (CROWNS = out);
+}
+
 // ------------------------------------------------------- what grows there ---
 // Leaves (what they send back of the light): firs, broadleaves.
 const FIR = [0.046, 0.06, 0.0205], LEAF = [0.084, 0.11, 0.024]; // (as the trees near the road are seen)
@@ -348,10 +446,14 @@ function photoRow(px, o, C, veil, lit, ny, H, wt, r, g, b, k, wa, gr, go, gi) {
     // (still water: flat and blue)
     const wet = Math.max(wt ? wt[c] * clamp01((y - 0.975) * 80) : 0, y > 0.985 ? clamp01((blue - 0.86) * 8) * clamp01((-red - 0.16) * 9) : 0);
     let w = clamp01((0.074 - dark - 0.02 * clamp01((sat - 0.26) * 9)) / 0.024 + n * 0.7) * clamp01((0.12 + 0.7 * sh - red) * 8) * (1 - top) * (1 - wet);
+    // (a steep face that is dark, and not green: rock)
+    const wall = clamp01((0.72 - y + n * 0.12) * 6);
+    if (wall > 0) w *= 1 - wall * clamp01((0.24 - sat) * 9);
     // bare rock: grey, and not flat (a road, a village); or too steep for a tree
     let q = clamp01((0.22 - sat) * 7) * clamp01((l - 0.09) * 12) * clamp01((0.95 - y + n * 0.06) * 10) + clamp01((0.62 - y + n * 0.14) * 7) * clamp01((0.34 - sat + 0.4 * top) * 5);
     // (nor does anything grow above 2700 m)
-    q = Math.max(clamp01(q), clamp01((h + n * 300 - 2500) / 400)) * (1 - w);
+    // (where it is green and steep, the rock shows between the grass)
+    q = Math.max(clamp01(q), clamp01((h + n * 300 - 2500) / 400), 0.42 * wall) * (1 - w);
     // a town: flat and grey. From afar, its trees hide half of it
     const town = y > 0.955 && h < 1650 ? clamp01((1650 - h) / 150) * clamp01((y - 0.955) * 40) * clamp01((0.17 - sat) * 8) * clamp01((l - 0.05) * 20) * clamp01((0.2 - red) * 10) * (1 - w) * (1 - q) * (1 - wet) * (1 - top) : 0;
     // snow: bright, up there, neither red nor green
@@ -407,7 +509,7 @@ function photoRow(px, o, C, veil, lit, ny, H, wt, r, g, b, k, wa, gr, go, gi) {
       B *= u;
     }
     // (nothing is black)
-    const up = l < 0.03 ? Math.sqrt(0.03 / (l + 1e-3)) : 1;
+    const up = (l < 0.03 ? Math.sqrt(0.03 / (l + 1e-3)) : 1) * (1 - 0.18 * q * (1 - white));
     r[c] = R * up;
     g[c] = G * up;
     b[c] = B * up;
@@ -585,9 +687,15 @@ function guessRow(X, z, C, cx, cz, field, ny, H, sun, wd, fm, r, g, b, k, gr, L,
       }
       w = Math.max(w, hedge * 0.85 * clamp01(f * 3));
     }
-    // rock: where it is steep; screes under it, up there
-    q = clamp01((0.785 + 0.05 * alp - y + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.1) * 8);
-    if (q > 0) w *= 1 - q;
+    // rock: on the steepest faces only, in ragged pieces, with a tree here and there on
+    // its ledges; screes under it, up there
+    const bed = y < 0.92 ? gr[(Math.round(h / 1.4 + 0.02 * wx) & 511) * 512 + (Math.round((wx + 1.4 * wz) / 16) & 511)] - 0.5 : 0;
+    q = clamp01((0.615 + 0.2 * alp - y + (n1 - 0.5) * 0.24 + (n2 - 0.5) * 0.5 + bed * 0.3) * 22);
+    if (q > 0) {
+      const trees = h < treeL - 100 ? clamp01((gr[(Math.floor(wz / 0.9) & 511) * 512 + (Math.floor((wx + 0.3 * wz) / 0.9) & 511)] - 0.5 + (n1 - 0.5) * 0.35) * 16) : 0;
+      q *= 1 - trees;
+      w = Math.max(w, trees) * (1 - q);
+    }
     const scree = clamp01((0.9 - y + (n1 - 0.5) * 0.2) * 7) * alp * (1 - q);
     if (scree > 0) {
       const v = 0.9 + 0.2 * n2;
@@ -597,9 +705,10 @@ function guessRow(X, z, C, cx, cz, field, ny, H, sun, wd, fm, r, g, b, k, gr, L,
     }
     if (q > 0) {
       const v = 0.78 + 0.44 * n1;
-      R = lerp(R, 0.285 * v, q);
-      G = lerp(G, 0.268 * v, q);
-      B = lerp(B, 0.24 * v, q);
+      // (weathered where trees grow)
+      R = lerp(R, lerp(0.232, 0.272, alp) * v, q);
+      G = lerp(G, lerp(0.236, 0.27, alp) * v, q);
+      B = lerp(B, lerp(0.198, 0.235, alp) * v, q);
     }
     if (w > 0) {
       const u = clamp01((h - 560) / 700 + (n1 - 0.5) * 1.5), v = 0.86 + 0.28 * n2;
@@ -627,7 +736,7 @@ function guessRow(X, z, C, cx, cz, field, ny, H, sun, wd, fm, r, g, b, k, gr, L,
 // Paints the picture of the land (a job, see slices.js). read(y, rows): the
 // photo (RGBA bytes), or null: an invented land.
 export function* paint(field, L, cx, cz, knots, read, sown = null) {
-  const C = PIC, out = new Uint8Array(C * C * 4), cols = columns(L, knots, C), { X, level, at } = cols, gr = yield* grain();
+  const C = PIC, out = new Uint8Array(C * C * 4), cols = columns(L, knots, C), { X, level, at } = cols, gr = yield* grain(), cr = yield* crowns();
   // (the noises go with the ground, not with the picture: when it is made again
   // further on, nothing moves)
   const u = knots === INVENTED ? 4.7 : (2 * L[L.length - 1].h) / C, gi = Int32Array.from(X, (x) => Math.round((cx + x) / u) & 511), gj = Int32Array.from(X, (z) => Math.round((cz + z) / u) & 511);
@@ -658,7 +767,29 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
   const F = Array.from({ length: NF + 2 }, () => new Float32Array(C));
   const geo = field.geo, water = read && geo.water && geo.water.length ? new Float32Array(C) : null;
   // rows ahead: the shadows of the woods, and their small holes (see close)
-  const AH = 5, RW = AH + 3, ring = Array.from({ length: RW }, () => ({ r: new Float32Array(C), g: new Float32Array(C), b: new Float32Array(C), k: new Float32Array(C), w: new Float32Array(C), l: [0, 1, 2, 3, 6].map(() => new Float32Array(C)) }));
+  const AH = 5, RW = AH + 5, ring = Array.from({ length: RW }, () => ({ r: new Float32Array(C), g: new Float32Array(C), b: new Float32Array(C), k: new Float32Array(C), w: new Float32Array(C), y: new Float32Array(C), h: new Float32Array(C), l: [0, 1, 2, 3, 6].map(() => new Float32Array(C)) }));
+  // On a steep face each point of the photo is drawn out into a streak: the rock there
+  // takes the colour of the rock around it, 60 m or so (Q: its sum, row after row, for
+  // every other point), and its own relief from its drawing.
+  const near = Math.min(0.5, u / 62), near2 = Math.min(0.5, u / 31), half = C >> 1, Q = read ? [0, 1, 2, 3].map(() => new Float32Array(half)) : null, T = read ? new Float32Array(half) : null;
+  let still = 0; // (rows since the last rock: what is left of it, then nothing to do)
+  const blend = (O) => {
+    const { k } = O, src = [O.r, O.g, O.b];
+    if (k.some((v) => v < 0)) still = 60;
+    else if (--still < 0) return;
+    for (let q = 0; q < 4; q++) {
+      const A = Q[q], S = src[q];
+      let v = 0;
+      for (let a = 0, c = 0; a < half; a++, c += 2) {
+        const w = k[c] < 0 ? -k[c] : 0;
+        T[a] = v += ((S ? w * S[c] : w) - v) * near2;
+      }
+      for (let a = half - 1; a >= 0; a--) {
+        v += (T[a] - v) * near2;
+        A[a] += (v - A[a]) * near;
+      }
+    }
+  };
   let strip = null, s0 = 0, made = 0;
   const STRIP = 32;
   const make = (y) => {
@@ -671,11 +802,17 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
         T[c] = R[i] + (R[i + 1] - R[i]) * A.t[c];
       }
     }
+    if (field.sea) for (let c = 0; c < C; c++) F[5][c] -= field.sea; // (the true altitude)
     for (let q = 0; q < 4; q++) O.l[q].set(F[q]);
     O.l[4].set(F[6]);
     // (the map also has the glaciers among its rivers: up there the photo knows better)
     if (water) for (let c = 0; c < C; c++) water[c] = F[5][c] > 2300 ? 0 : geo.waterAt(cx + X[c], cz + z);
-    if (read) photoRow(strip, (y - s0) * C * 4, C, veil, F[7], F[4], F[5], water, O.r, O.g, O.b, O.k, O.w, gr, gj[y] * 512, gi);
+    if (read) {
+      photoRow(strip, (y - s0) * C * 4, C, veil, F[7], F[4], F[5], water, O.r, O.g, O.b, O.k, O.w, gr, gj[y] * 512, gi);
+      O.y.set(F[4]);
+      O.h.set(F[5]);
+      blend(O);
+    }
     else guessRow(X, z, C, cx, cz, field, F[4], F[5], F[3], F[7], F[8], O.r, O.g, O.b, O.k, gr, fieldsMap, sown);
   };
   // A hole of a few metres in a wood: from the side only the trees around it are seen.
@@ -705,7 +842,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
     }
     // the shadow of the trees: 15 m high, they darken 20 m of what is behind
     const O = ring[y % RW], m = Math.abs(X[Math.min(C - 1, y + 1)] - X[y]), j1 = Math.min(AH, Math.max(1, Math.round((TOZ * 9) / m))), j2 = Math.min(AH, Math.max(1, Math.round((TOZ * 19) / m)));
-    const K1 = ring[Math.min(C - 1, y + j1) % RW].k, K2 = ring[Math.min(C - 1, y + j2) % RW].k;
+    const K1 = ring[Math.min(C - 1, y + j1) % RW].k, K2 = ring[Math.min(C - 1, y + j2) % RW].k, K0 = ring[Math.max(0, y - Math.min(2, j1)) % RW].k;
     const N0 = gj[y] * 512, N1 = ((gj[y] + 2) & 511) * 512, N2 = ((gj[y] + 211) & 511) * 512;
     let p = y * C * 4;
     for (let c = 0; c < C; c++, p += 4) {
@@ -719,17 +856,31 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       else if (w > 0.4 && i1 >= 0) {
         const open = w - Math.max(0, K1[i1]);
         if (open > 0) e = 1 + 0.55 * open * sunny;
+        // (and the other edge is a dark line)
+        const i0 = Math.min(C - 1, 2 * c - i1), dark = w - Math.max(0, K0[i0]);
+        if (dark > 0) e *= 1 - 0.5 * dark;
       }
       // the folds that the relief is too coarse for: brighter where they go down
       // toward the sun; and no two places have quite the same tone
       const f0 = gi[c];
-      e *= 1 + (gr[N0 + f0] - gr[N1 + ((f0 - 3) & 511)]) * (0.6 + 0.9 * sunny) + (gr[N2 + ((f0 + 177) & 511)] - 0.5) * 0.35;
+      e *= 1 + (gr[N0 + f0] - gr[N1 + ((f0 - 3) & 511)]) * (0.6 + 0.9 * sunny) * (1 - 0.6 * w) + (gr[N2 + ((f0 + 177) & 511)] - 0.5) * 0.35;
+      if (w > 0) e *= 1 + w * (cr[N0 + f0] - 1) * (0.35 + 0.55 * sunny);
       // (snow is lit by the snow around it as well, that is in the sun)
-      const G = O.g[c], back = G > 0.5 ? (G - 0.5) * 0.4 : 0, top = w * O.l[4][c], wet = O.w[c];
+      let R = O.r[c], G = O.g[c], B = O.b[c];
+      if (read && k < 0 && O.y[c] < 0.9 && Q[3][c >> 1] > 0.02) {
+        const a = c >> 1, t = Math.min(0.85, (0.9 - O.y[c]) * 4.5) * Math.min(1, -k * 1.6), v = t / Q[3][a];
+        // (its beds, from 10 to 80 m thick, a little tilted; here and there)
+        const x = cx + X[c], z = cz + X[y], much = Math.max(0.2, Math.min(1, (gr[(Math.round(z / 26) & 511) * 512 + (Math.round(x / 26) & 511)] - 0.36) * 4));
+        const bed = 1 + (gr[(Math.round(O.h[c] / 2.5 + 0.05 * x + 0.03 * z) & 511) * 512 + (Math.round((x + 1.4 * z) / 14) & 511)] - 0.5) * 1.5 * Math.max(0, Math.min(t, (0.84 - O.y[c]) * 4)) * much;
+        R = (R + v * Q[0][a] - t * R) * bed;
+        G = (G + v * Q[1][a] - t * G) * bed;
+        B = (B + v * Q[2][a] - t * B) * bed;
+      }
+      const back = G > 0.5 ? (G - 0.5) * 0.4 : 0, top = w * O.l[4][c], wet = O.w[c];
       // (a river, from afar, shows the sky)
-      out[p] = toByte(lerp(O.r[c] * (O.l[0][c] + back + top * SUN[0]) * e, 0.19, wet));
+      out[p] = toByte(lerp(R * (O.l[0][c] + back + top * SUN[0]) * e, 0.19, wet));
       out[p + 1] = toByte(lerp(G * (O.l[1][c] + back * 0.9 + top * SUN[1]) * e, 0.24, wet));
-      out[p + 2] = toByte(lerp(O.b[c] * (O.l[2][c] + back * 0.5 + top * SUN[2]) * e, 0.295, wet));
+      out[p + 2] = toByte(lerp(B * (O.l[2][c] + back * 0.5 + top * SUN[2]) * e, 0.295, wet));
       out[p + 3] = 127.5 + 127.5 * k * (1 - wet);
     }
   }
@@ -749,7 +900,7 @@ function landTexture(data, anisotropy) {
     t.onUpdate = null;
     t.image = { data: null, width: PIC, height: PIC, depth: 1 };
   };
-  return pack(t, 'both');
+  return t;
 }
 
 // ----------------------------------------------------------- the material ---
@@ -851,7 +1002,7 @@ export function farWoods(sh, u) {
 export function landMaterial(u, { tile = false, map = null, C = 0 } = {}) {
   const m = new THREE.MeshBasicMaterial(map ? { map } : {});
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C } } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: { value: cliffTexture() }, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
+    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C } } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: CLIFF, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
     sh.vertexShader = `uniform vec2 uFarO;
 uniform vec2 uFarK;
 uniform vec3 uFarS;
@@ -893,9 +1044,10 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
   vec3 open = c * mix(vec3(1.0), vec3(2.3, 1.8, 2.2), wood);
 ` : ''}${map ? `  {
     // (what the photo of the tile shows, that the picture is too coarse for;
-    // not in the woods, nor at its very edge: its neighbour would not agree)
+    // not in the woods, nor at its very edge: its neighbour would not agree; nor on a
+    // steep face: there it is only streaks)
     vec2 pu = (vMapUv * (uPhotoC - 1.0) + 0.5) / uPhotoC, ed = min(vMapUv, 1.0 - vMapUv), px = dFdx(pu), py = dFdy(pu);
-    float k = smoothstep(0.0, 0.03, min(ed.x, ed.y)) * smoothstep(1.0, 0.4, wood);
+    float k = smoothstep(0.0, 0.03, min(ed.x, ed.y)) * smoothstep(1.0, 0.4, wood) * smoothstep(0.62, 0.86, nat.y);
     if (k > 0.02) {
       const vec3 W = vec3(0.3, 0.59, 0.11);
       float fine = dot(textureGrad(map, pu, px, py).rgb, W) + 0.02, soft = dot(textureLod(map, pu, log2(uPhotoC / 28.0)).rgb, W) + 0.02;
@@ -921,7 +1073,8 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
       t = mix(t, q, down);
     }
     float cov = smoothstep(0.0, 0.3, wood * 1.3 - (1.0 - t.z));
-    c = mix(${tile && !map ? 'open' : 'c * (1.0 + 0.6 * wood)'}, woodColour(c, l, t, lit) * (1.0 - 0.3 * hid), cov);
+    // (between the trees: bushes, brambles)
+    c = mix(${tile && !map ? 'open' : 'c * (1.0 + 0.6 * wood)'} * (1.0 + (t.z - 0.5) * min(2.0 * wood, 0.7)), woodColour(c, l, t, lit) * (1.0 - 0.3 * hid), cov);
   } else if (rock > 0.02) {
     // (along x or along z, both where the wall turns from one to the other)
     float cs = 1.0 / ${CLIFF_SIZE.toFixed(1)}, ax = smoothstep(0.42, 0.58, abs(nat.x) / (abs(nat.x) + abs(nat.z) + 1e-4));
@@ -941,18 +1094,21 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
       wall = mix(wall, vec3(0.0, s.y, s.x), ax);
     }
     const vec3 SUN = ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
-    float steep = smoothstep(0.985, 0.8, nat.y);
+    // (below 45 degrees it is broken rock and scree, not a wall)
+    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.3, 1.0, smoothstep(0.86, 0.64, nat.y));
+    wall *= bold;
     float sun = max(0.0, 1.0 - 0.5 * dot(wall, wall) + dot(wall, SUN) / max(dot(nat, SUN), 0.3) * 0.8);
     // (in the shade it is the sky that shows the ledges: they look up at it)
-    float deep = 0.3 + 1.4 * t.z, tone = mix(0.2 + 0.8 * deep * max(0.25, 1.0 + 1.5 * wall.y), deep * (0.15 + 0.85 * min(sun, 2.3)), lit);
+    float deep = mix(1.0, 0.3 + 1.4 * t.z, bold), tone = mix(0.14 + 0.6 * deep * max(mix(0.6, 0.25, bold), 1.0 + mix(0.6, 1.5, bold) * wall.y), deep * (0.17 + 0.92 * min(sun, 1.8)), lit);
     // (grass on the ledges, where the land is green)
-    float grass = t.w * clamp((c.g / max(c.r, 1e-3) - 0.92) * 6.0, 0.0, 1.0);
+    float grass = smoothstep(0.3, 0.62, wall.y) * clamp((c.g / max(c.r, 1e-3) - 0.92) * 6.0, 0.0, 1.0) * clamp((0.74 - c.b / max(c.g, 1e-3)) * 5.0, 0.0, 1.0);
     c = mix(c * tone, l * vec3(0.5, 0.66, 0.2) * (0.5 + t.z) * mix(1.0, sun, 0.5 * lit), grass * 0.8 * steep);
-    c = mix(land.rgb, c, smoothstep(0.0, 0.4, rock) * (0.35 + 0.65 * steep));
+    c = mix(land.rgb, c, smoothstep(0.0, 0.2, rock) * (0.35 + 0.65 * steep));
   } else {
-    // (tufts, bushes, the unevenness of a meadow)
+    // (tufts, bushes, the unevenness of a meadow: more of them where it is steep; none on snow)
+    float rough = mix(0.62, 0.16, smoothstep(0.72, 0.95, nat.y)) * smoothstep(0.5, 0.3, l);
     vec4 t = textureGrad(uWood, vec2(vPos.z, -vPos.x) / 113.0 + 0.04 * sin(vPos.xz * vec2(0.023, 0.027)), vec2(dx.z, -dx.x) / 113.0, vec2(dy.z, -dy.x) / 113.0);
-    c *= 1.0 + dot(vec2(1.008 - t.y * 2.008, t.x * 2.008 - 1.008), SLANT) * 0.075 * lit + (t.z - 0.55) * 0.16;
+    c *= 1.0 + dot(vec2(1.008 - t.y * 2.008, t.x * 2.008 - 1.008), SLANT) * 0.075 * lit + (t.z - 0.55) * rough;
   }
   // (a cloud stops the sun, not the sky)
   c *= mix(1.0, vCloud, 0.86 * lit);
@@ -968,7 +1124,7 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
 // with a real relief. Without it, one of them does it all, up to 11 km.
 const KINDS = {
   mid: { levels: [{ h: 7500, sp: 62.5, sub: 3 }], drop: 3, recenter: 1500, step: 750 },
-  far: { levels: [{ h: 12000, sp: 125, sub: 1 }, { h: 22000, sp: 250, sub: 2 }], drop: 12, recenter: 2500, step: 1000 },
+  far: { levels: [{ h: 12000, sp: 125, sub: 3 }, { h: 22000, sp: 250, sub: 4 }], drop: 12, recenter: 2500, step: 1000, ribs: [430, 190] },
   all: { levels: [{ h: 2500, sp: 62.5, sub: 4 }, { h: 7500, sp: 125, sub: 3 }, { h: 11000, sp: 250, sub: 4 }], drop: 6, recenter: 1250, step: 500, knots: INVENTED },
 };
 
@@ -1019,6 +1175,15 @@ export class FarTerrain {
     this.material = landMaterial(this.uniforms);
     this._gen = 0;
     this.mesh = null;
+    this._sun = null;
+  }
+
+  // How much of the sun the mountains leave to a tree at (x, z), 0 to 1.
+  sunAt(x, z) {
+    const G = this._sun;
+    if (!G) return 1;
+    const i = Math.round((x - G.x) / G.s), j = Math.round((z - G.z) / G.s);
+    return i < 0 || j < 0 || i >= G.W || j >= G.W ? 1 : G.T[j * G.W + i] / 255;
   }
 
   // now: at once, not a little in each picture
@@ -1048,15 +1213,18 @@ export class FarTerrain {
 
   async _make(gen, cx, cz, all) {
     const { levels, drop } = this.kind, field = this.field;
-    const L = await this._run(gen, all, makeRelief(field, cx, cz, levels.map(({ h, sp, sub }) => ({ h, s: sp / sub })), this.reach));
+    const L = await this._run(gen, all, makeRelief(field, cx, cz, levels.map(({ h, sp, sub }) => ({ h, s: sp / sub })), this.reach, this.kind.ribs));
     if (gen !== this._gen || !L) return;
-    const g = await this._run(gen, all, this._shape(L, cx, cz, drop));
-    if (gen !== this._gen || !g) return;
-    const rock = await rockPhotos();
-    await this._run(gen, all, drawMatter(rock, this.anisotropy));
+    let g = null;
+    if (!this.mesh) {
+      g = await this._run(gen, all, this._shape(L, cx, cz, drop));
+      if (gen !== this._gen || !g) return;
+    }
+    await rockWall();
+    await this._run(gen, all, drawMatter(this.anisotropy));
     if (gen !== this._gen) return;
     // (the first one: something at once)
-    if (!this.mesh) this._show(g, null, cx, cz);
+    if (g) this._show(g, null, cx, cz);
     let read = null;
     if (field.hasImagery) {
       const geo = field.geo, E = this.extent, cv = document.createElement('canvas');
@@ -1075,6 +1243,9 @@ export class FarTerrain {
     }
     const data = await this._run(gen, all || this.slices.now, paint(field, L, cx, cz, this.knots, read, this.sown));
     if (gen !== this._gen || !data) return;
+    g = await this._run(gen, all || this.slices.now, this._shape(L, cx, cz, drop, data));
+    if (gen !== this._gen || !g) return;
+    this._sun = { T: L[0].T, W: L[0].W, s: L[0].s, x: cx - L[0].h, z: cz - L[0].h };
     this._show(g, landTexture(data, this.anisotropy), cx, cz);
     this._done();
   }
@@ -1107,13 +1278,24 @@ export class FarTerrain {
   }
 
   // Its shape: squares one inside the other, cut in blocks of the size of a tile.
-  *_shape(L, cx, cz, drop) {
+  // (picture: what paint made, for the trees of the crests)
+  *_shape(L, cx, cz, drop, picture = null) {
     const P = [], Nn = [], S = Array.from({ length: SECTORS }, () => []), { levels } = this.kind, first = [], far = new Float32Array(SECTORS * SECTORS).fill(-1e9);
     let base = 0;
     for (let q = 0; q < levels.length; q++) {
       const { h, sp, sub } = levels[q], G = L[q], n = Math.round((2 * h) / sp), W = n + 1, hole = q ? levels[q - 1].h : 0, hs = new Float32Array(W * W);
       yield;
-      for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) hs[b * W + a] = G.H[b * sub * G.W + a * sub] - drop;
+      for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) {
+        const o = b * sub * G.W + a * sub, out = G.H[o] - G.A[o];
+        let y = G.H[o];
+        // (a crest passes between two points of the mesh: not below it, away from the tiles)
+        if (out > 2 && a && b && a < n && b < n && !this._tiled(cx - h + a * sp, cz - h + b * sp)) {
+          let top = y;
+          for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) top = Math.max(top, G.H[o + v * G.W + u]);
+          y += clamp01((out - 2) / 6) * (top - y);
+        }
+        hs[b * W + a] = y - drop;
+      }
       yield* digWater(this.field, hs, null, cx - h, cz - h, W, sp, drop);
       // (where it meets the next square, twice as coarse: on its straight edges)
       if (q + 1 < levels.length) {
@@ -1151,6 +1333,7 @@ export class FarTerrain {
           else I.push(p, f, e, e, f, g);
         }
       }
+      if (picture && sp < 200) yield* this._crests(hs, W, sp, h, hole, cx, cz, picture, P, Nn, S, far);
     }
     yield;
     const g = new THREE.BufferGeometry(), nv = P.length / 3;
@@ -1173,6 +1356,50 @@ export class FarTerrain {
     for (let o = 0; o < at.length; o++) at[o] = from[(sector[o] = first[2 * o])] + first[2 * o + 1];
     g.userData = { all, from, at, sector, far, reach: null, cut: null };
     return g;
+  }
+
+  // Can there be tiles here?
+  _tiled(x, z) {
+    return this.field.routeDistance(x, z) < this.reach + 100;
+  }
+
+  // The trees that stand on a crest, against the sky or the land behind: without them it
+  // is a clean curve. Upright triangles, that face the middle (the rider is never far
+  // from it), where the ground hides what comes after it; small teeth on bare rock.
+  *_crests(hs, W, sp, h, hole, cx, cz, picture, P, Nn, S, far) {
+    const { uFarK: { value: K }, uFarS: { value: Q } } = this.uniforms, n = W - 1, c = Math.round(n / 2), y0 = hs[c * W + c] + 2, N = Math.round(sp / 12.5);
+    const at = (x, z) => {
+      const a = Math.max(0, Math.min(n - 1e-3, (x + h) / sp)), b = Math.max(0, Math.min(n - 1e-3, (z + h) / sp)), i = a | 0, j = b | 0, o = j * W + i;
+      return lerp(lerp(hs[o], hs[o + 1], a - i), lerp(hs[o + W], hs[o + W + 1], a - i), b - j);
+    };
+    const to = (p) => {
+      const a = Math.abs(p);
+      return Math.max(0, Math.min(PIC - 1, Math.floor((0.5 + Math.sign(p) * (Math.min(a, K.x) * Q.x + Math.max(0, Math.min(a, K.y) - K.x) * Q.y + Math.max(0, a - K.y) * Q.z)) * PIC)));
+    };
+    const rnd = mulberry32(31);
+    for (let b = 1; b < n; b++) {
+      if (b % 16 === 0) yield;
+      for (let a = 1; a < n; a++) {
+        const x = -h + a * sp, z = -h + b * sp, r = Math.hypot(x, z);
+        if (r < 1500 || r > 8000 || (Math.abs(x) < hole && Math.abs(z) < hole)) continue;
+        const y = hs[b * W + a], ux = x / r, uz = z / r, front = (y - at(x - ux * sp, z - uz * sp)) / sp, back = (at(x + ux * sp, z + uz * sp) - y) / sp, eye = (y - y0) / r;
+        if (front < eye - 0.05 || back > eye + 0.05 || front - back < 0.08 || this._tiled(cx + x, cz + z)) continue;
+        const from = P.length / 3, kind = [];
+        for (let q = 0; q <= N; q++) {
+          // (a point on the ground, then the top of a tree half way to the next)
+          for (const top of q < N ? [0, 1] : [0]) {
+            const d = ((q + 0.5 * top + (rnd() - 0.5) * 0.5) / N - 0.5) * sp * 1.1, px = x - uz * d, pz = z + ux * d, m = picture[(to(pz) * PIC + to(px)) * 4 + 3] / 127.5 - 1, up = rnd();
+            const tall = m > 0.3 ? 7 + 11 * up : m < -0.4 ? 2 + 7 * up : 0;
+            if (top) kind.push(tall);
+            P.push(px, at(px, pz) + (top ? tall : -3), pz);
+            Nn.push(0, 127, 0, 0);
+          }
+        }
+        const k = Math.floor(Math.atan2(z, x) / STEP + SECTORS) % SECTORS;
+        reach(far, k, x, z, sp);
+        for (let q = 0; q < N; q++) if (kind[q]) S[k].push(from + 2 * q, from + 2 * q + 2, from + 2 * q + 1);
+      }
+    }
   }
 
   // Draws the sectors that this camera can see.
