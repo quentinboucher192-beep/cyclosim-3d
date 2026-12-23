@@ -1369,7 +1369,7 @@ export class TerrainTiles {
         nor[v * 3 + c] = nor[q * 3 + c];
         col[v * 3 + c] = col[q * 3 + c];
       }
-      pos[v * 3 + 1] -= 25;
+      pos[v * 3 + 1] -= 0.0;
       uv[v * 2] = uv[q * 2];
       uv[v * 2 + 1] = uv[q * 2 + 1];
       uv1[v * 2] = uv1[q * 2];
