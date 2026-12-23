@@ -8,7 +8,7 @@ import { urbanJob } from './groundphoto.js';
 import { atOnce } from './slices.js';
 import { pavements, walkLevels } from './pavement.js';
 import { LAYER_GROUND } from './blades.js';
-import { turnsBack, turningPlace } from './turnback.js';
+import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VERGE = 0.9;
@@ -243,6 +243,9 @@ export function* roadJob(scene, route, geo = null, junc = null) {
         // (two passages side by side are one sheet, the first one on top)
         pos.set([x - ox, p.y + ROAD_SURFACE - (rim ? 0.012 : 0) - (by >= 0 && over.near[by] < by ? 0.014 : 0), z - oz], v * 3);
         nor.set([(-p.g * p.tx) / l, 1 / l, (-p.g * p.tz) / l], v * 3);
+        // (on a roundabout the rim goes down into the ground: no step around it)
+        const low = rim && roads ? atRing(route, p.i) + (atRing(route, p.i + 1) - atRing(route, p.i)) * p.f : 0;
+        if (low) pos[v * 3 + 1] += (roads.field.height(x, z) - 0.02 - pos[v * 3 + 1]) * low;
         let e = p.joins ? roads.edgeAt(x, z, own) : own;
         if (by >= 0) e = Math.min(e, over.away(by, x, z));
         // (along a kerb it goes on under it)

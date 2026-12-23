@@ -8,3 +8,6 @@ export function turningPlace(route, i) {
   const vx = route.x[i + 1] - route.x[i], vz = route.z[i + 1] - route.z[i], along = vx * route.tx[i] + vz * route.tz[i], up = route.y[i + 1] - route.y[i];
   return { ahead: Math.max(0, Math.min(route.ds, (route.ds + along) / 2)), along, aside: Math.abs(vx * route.tz[i] - vz * route.tx[i]), y: (d) => route.y[i] + (along > 0.3 ? up * Math.min(1, d / along) : 0) };
 }
+// A roundabout has no shoulders: from the point before it to the one after it,
+// the rims of the road go down into the ground (0 or 1).
+export const atRing = (route, i) => (route.onRing && (route.onRing[i] || route.onRing[i - 1] || route.onRing[i + 1]) ? 1 : 0);
