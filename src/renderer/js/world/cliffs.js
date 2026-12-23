@@ -83,6 +83,7 @@ function heapAt(p, x, w) {
 }
 // (here it comes further, there less; s: metres along the route. Beyond it a
 // few stones lie in the grass, over STRAY metres more or less)
+const BORDER = 4; // (the mark of the last of them in the map of the cover: see foots, and ground.js)
 const STRAY = 3;
 const spread = (noise, p, s, e) => heapWide(p) * (1 + 0.5 * noise.noise(s / 6.3, e * 31.7 + 40) + 0.16 * noise.noise(s / 2.6, e * 31.7 + 60));
 
@@ -435,7 +436,7 @@ export class RockCuts {
   // The ground at the foot of the rock: earth, stones that have rolled into the
   // grass, and its shade (all of it when nothing else draws the shadows).
   // cover: see ground.js (more than 0.6 of bare soil under full litter: stones.
-  // The litter stops a little before the soil: no dead leaves around them).
+  // The litter stops a little before the soil, no dead leaves around them: BORDER)
   *foots(t, size, shadows) {
     const r = this.route, { d, C } = t.cover, k = C / t.cover.S, fell = new Set();
     let work = 0;
@@ -466,8 +467,15 @@ export class RockCuts {
     for (const o of fell) {
       const u = o % C;
       let all = true;
-      for (let v = -C; v <= C && all; v += C) for (let h = -1; h < 2 && all; h++) all = u + h < 0 || u + h >= C || o + v < 0 || o + v >= C * C || fell.has(o + v + h);
-      if (all) d[o * 4] = 255;
+      for (let v = -C; v <= C; v += C) {
+        for (let h = -1; h < 2; h++) {
+          const q = o + v + h;
+          if (u + h < 0 || u + h >= C || q < 0 || q >= C * C || fell.has(q)) continue;
+          all = false;
+          if (d[q * 4] < BORDER) d[q * 4] = BORDER;
+        }
+      }
+      d[o * 4] = all ? 255 : Math.max(d[o * 4], BORDER);
     }
   }
 
