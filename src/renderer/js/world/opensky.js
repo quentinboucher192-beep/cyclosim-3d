@@ -67,7 +67,6 @@ export class OpenSky {
     OPEN.value = t;
   }
 
-  // (true: there is more to do)
   step(x, z, all = false) {
     const { terrain } = this;
     if (this.seen !== terrain.version) {
@@ -77,7 +76,7 @@ export class OpenSky {
     for (;;) {
       if (!this.job) {
         const t = this._next(x, z);
-        if (!t) return false;
+        if (!t) return;
         this.job = this._tile(t);
       }
       const end = performance.now() + 0.7;
@@ -89,7 +88,7 @@ export class OpenSky {
         console.warn('open sky', e);
         this.job = null;
       }
-      if (!all) return true;
+      if (!all) return;
     }
   }
 
