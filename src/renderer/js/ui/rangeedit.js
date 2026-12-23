@@ -80,13 +80,13 @@ export function rangeEditor(box, { min, facts, onChange, bands = null, snaps = n
     let ctx = full.getContext('2d');
     ctx.clearRect(0, 0, w, h);
     const { list = [], on = null } = (bands && bands()) || {}, foot = list.length ? portionRows(list).count * 12 * dpr : 0;
-    drawProfile(ctx, 0, 0, w, h - foot, prof, null, { selection: [start, end], labels: route.hasElevation, labelSize: 12 * dpr, background: '#0e1526' });
+    drawProfile(ctx, 0, 0, w, h - foot, prof, null, { selection: [start, end], labels: route.hasElevation, background: '#0e1526' });
     if (foot) drawPortions(ctx, 0, h - foot, w, foot, list, prof.length, { dpr, background: '#0b1020', on });
     ({ w, h, dpr } = fitCanvas(zoom));
     ctx = zoom.getContext('2d');
     ctx.clearRect(0, 0, w, h);
     const p = fine();
-    drawProfile(ctx, 0, 0, w, h, p, null, { from: win[0] - p.off, to: win[1] - p.off, selection: [start - p.off, end - p.off], labels: route.hasElevation, labelSize: 12 * dpr, background: '#0e1526', minRange: 20 });
+    drawProfile(ctx, 0, 0, w, h, p, null, { from: win[0] - p.off, to: win[1] - p.off, selection: [start - p.off, end - p.off], labels: route.hasElevation, background: '#0e1526', minRange: 20 });
     for (const d of [start, end]) drawHandle(ctx, ((d - win[0]) / (win[1] - win[0])) * w, h, dpr);
     ({ w, h } = fitCanvas(map));
     ctx = map.getContext('2d');

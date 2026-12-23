@@ -39,11 +39,9 @@ export function fillProfile(ctx, i0, i1, X, Y, G, base) {
   ctx.fill();
 }
 
-// size: [width, height] in css pixels when they were read already (several
-// canvases: all the sizes first, then the drawings, for a single layout)
-export function fitCanvas(canvas, size = [canvas.clientWidth, canvas.clientHeight]) {
+export function fitCanvas(canvas) {
   const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(size[0] * dpr)), h = Math.max(1, Math.round(size[1] * dpr));
+  const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;

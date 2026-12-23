@@ -126,8 +126,7 @@ void main() {
   // little.)
   vec3 e = was - mean.rgb, u = abs(e) / (dev * mix(1.6, 0.8, hidden) + 0.008);
   float k = max(max(u.x, u.y), u.z);
-  // (in the open sky nothing is thin: what is left of a roof that went by goes at once)
-  if (k > 1.0) was = mix(was, mean.rgb + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
+  if (k > 1.0) was = mix(was, mean.rgb + e / k, mix(uClip, 1.0, hidden));
   n *= 1.0 - 0.95 * hidden;
   float alone = max(smoothstep(3.0, 0.5, n), edge ? 0.0 : quick);
   vec3 now = mix(fine.rgb / max(fine.a, 1e-6), sharp, alone);
@@ -152,7 +151,6 @@ export class Temporal {
     const flat = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     this.both = [flat(), flat()];
     this.mat = new THREE.ShaderMaterial({
-      name: 'picture temporal',
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
       uniforms: { tMap: v(null), tLast: v(null), tDepth: v(null), tDepth1: v(null), uSize: v2(), uSize1: v2(), uOut: v2(), uJit: v2(), uJit1: v2(), uBack: v(new THREE.Matrix4()), uKeep: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.7)), uSoft: v(new THREE.Vector3(5, 0.7, -0.68)), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)), uForth: v(new THREE.Matrix4()) },
     });
