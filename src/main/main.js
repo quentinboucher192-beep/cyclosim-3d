@@ -194,6 +194,16 @@ const handle = (ch, fn) =>
 
 handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root(), electron: process.versions.electron, softwareTrial: trial }));
 handle('app:openDataDir', () => shell.openPath(store.root()));
+handle('app:restart', async () => {
+  try {
+    win.webContents.session.flushStorageData();
+  } catch {
+    /* the window is gone */
+  }
+  await new Promise((r) => setTimeout(r, 400));
+  app.relaunch();
+  app.exit(0);
+});
 handle('app:softwareRendering', (on) => {
   const s = store.getSettings() || {};
   s.graphics = { ...(s.graphics || {}), softwareGL: !!on };

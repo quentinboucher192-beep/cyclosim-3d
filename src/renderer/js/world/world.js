@@ -25,10 +25,11 @@ import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.
 import { follow } from '../ride/motion.js';
 import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
+import { FirstDraws } from './firstdraw.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
 import { Packer } from './packed.js';
-import { spareScreen } from './programs.js';
+import { firstCorner, spareScreen } from './programs.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -94,21 +95,25 @@ export class World {
     const q = (this.q = { ...(QUALITY[opts.quality] || QUALITY.medium), ...opts.film }); // (film: what one asks for beyond, see film.js)
     this.quality = QUALITY[opts.quality] ? opts.quality : 'medium';
     setPhotoLevel(this.quality);
-    LAND.on = !q.shadows; // (still shadows in place of those that are drawn all the time)
+    LAND.on = !q.shadows && !opts.light; // (still shadows in place of those that are drawn all the time; opts.light: the least a card can be asked for)
 
     // (depth: reversed, in floats, or logarithmic on older graphics cards)
-    const spare = spareScreen(); // (its programs are already there)
+    const spare = opts.light ? null : spareScreen(); // (its programs are already there)
     this.renderer = new THREE.WebGLRenderer({ ...spare, antialias: false, reversedDepthBuffer: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (spare) this.renderer.setClearAlpha(1); // (as in a picture of its own)
+    firstCorner(this.renderer.getContext());
     yield;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
-    this.packer = new Packer(this.renderer, { on: opts.packed !== false, force: opts.packed === 'force' }); // (pictures compressed on the card)
+    // (pictures compressed on the card: only when a test asks for it. It had never
+    // run on a real driver before 1.6, and there the card may let go of the 3D)
+    this.packer = new Packer(this.renderer, { on: opts.packed === 'force', force: true });
     installAir();
     installSkyLight();
     installLightShare();
+    this.first = new FirstDraws(this.renderer); // (what the card refuses is left out)
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
@@ -306,10 +311,16 @@ export class World {
     if (!opts.wait) this.terrain.ensure(p.x, p.z, Math.min(700, q.radius));
     // A graphics card that lost everything (its driver restarted) gets a whole
     // new 3D from the screen: what the page gave back cannot be sent again.
-    this.canvas.addEventListener('webglcontextrestored', () => {
+    // (It does not always come back: a card that fell three times is given up by
+    // the browser, until the application is opened again.)
+    const back = () => {
+      if (this.lost) return;
       this.lost = true;
       if (!this._gone && this.onLost) this.onLost();
-    });
+    };
+    this.born = performance.now();
+    this.canvas.addEventListener('webglcontextrestored', back);
+    this.canvas.addEventListener('webglcontextlost', () => setTimeout(back, 6000));
     // (it also speaks when it begins, and nothing has changed)
     const now = () => [container.clientWidth, container.clientHeight, window.devicePixelRatio].join();
     let size = now();

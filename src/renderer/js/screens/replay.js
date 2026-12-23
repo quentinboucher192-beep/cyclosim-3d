@@ -4,7 +4,8 @@ import { state, OVERLAY_FIELDS, riderLook } from '../state.js';
 import { Route } from '../route/route.js';
 import { RidePath } from '../route/ridepath.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
-import { createWorld, goFirst } from './world3d.js';
+import { createWorld, goFirst, lost as fell, cardGone } from './world3d.js';
+import { qualityNow, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
 import { preloadRider } from '../world/rider.js';
@@ -190,7 +191,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   await worldsGone();
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+  await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
@@ -201,9 +202,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   let lost = false, stopExport = null, reopen = null;
   const onLost = () => {
     lost = true;
-    if (!stopExport && reopen) reopen();
+    if (!stopExport && reopen) reopen(true);
   };
   world.onLost = onLost;
+  if (world.lost) lost = true; // (already)
   if (!load.stopped) await world.prepare(load.part(0.18, 1), () => load.stopped);
   if (load.stopped) {
     world.release();
@@ -469,7 +471,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       return false;
     };
     await worldsGone();
-    await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+    await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))]);
     forgetPhotos(); // (those of the film)
     await load.painted();
     if (load.stopped) return away();
@@ -477,7 +479,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (!w) return false;
     box.replaceChildren(w.canvas);
     const st = replay.stateAt(t);
-    lost = false;
+    lost = !!w.lost;
     world = w;
     world.onLost = onLost;
     world.setState(st.s, st.speed, 0, 0, st.hr);
@@ -539,7 +541,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         info();
         perf.skip();
         world.snap();
-        if (lost) reopen();
+        if (lost) reopen(true);
       }
     }
   };
@@ -555,9 +557,15 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     root.innerHTML = '';
     world.release().then(notFirst);
   };
-  reopen = () => {
+  // down: the card has let go of the 3D (after a few times it does not start
+  // again: world/losses.js)
+  reopen = (down) => {
+    if (closed) return;
+    const todo = down === true ? fell(world, 'replay') : 0;
     cleanup();
-    openReplay(root, rideId, onExit);
+    if (todo !== NONE) return openReplay(root, rideId, onExit);
+    if (onExit) onExit();
+    cardGone();
   };
   $('#rBack').onclick = () => {
     if (exporting) return;
@@ -598,7 +606,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     };
     if (opts.afterRelief && (await updatedRelief(doc))) $('#rFix').onclick();
   })();
-  if (lost) reopen();
+  if (lost) reopen(true);
   return {
     cleanup,
     replay,

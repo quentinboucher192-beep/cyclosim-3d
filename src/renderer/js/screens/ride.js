@@ -6,7 +6,8 @@ import { RidePath } from '../route/ridepath.js';
 import { RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
-import { createWorld, goFirst } from './world3d.js';
+import { createWorld, goFirst, lost, cardThere } from './world3d.js';
+import { lightSince, qualityNow, forgetLight, tryAgain, lastGuilty, refused, SAME, LIGHT, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
 import { preloadRider } from '../world/rider.js';
@@ -30,7 +31,7 @@ import { listSegments, updateEfforts } from '../stats/segmentlib.js';
 import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } from '../ride/segmentwatch.js';
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
-import { qualityBadge } from '../ui/quality.js';
+import { qualityBadge, nameOf } from '../ui/quality.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 
@@ -104,6 +105,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         <button class="ctrl danger" id="cEnd" title="Terminer (Échap)">${icon('flag', 20)} Terminer</button>
       </div>
       <div class="center-msg" id="centerMsg"></div>
+      <div class="glass no-3d" id="no3d" hidden></div>
       <div class="fade" id="fade"></div>
     </div>
   </div>`;
@@ -122,18 +124,27 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // real relief / satellite imagery, when downloaded for this route
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+  const pictures = () => [preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))];
+  const before = lightSince(); // (it did not hold in the last rides)
+  await Promise.all([preloadTrees(), ...pictures()]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
-  let world = null, ready = false, missed = false; // (ready: the 3D can be drawn)
-  const make = async (camera, making, report, stopped) => {
-    world = await createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true }, leave, making, stopped);
+  let world = null, ready = false, missed = false, camera = S.graphics.camera; // (ready: the 3D can be drawn)
+  let started = false, ended = false;
+  const make = async (quiet, making, report, stopped) => {
+    world = await createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true, quiet }, leave, making, stopped);
     if (!world || stopped()) return;
-    world.onLost = again;
+    world.onLost = () => again();
+    if (world.lost) missed = true; // (already)
     await world.prepare(report, stopped, app.version);
   };
-  await make(S.graphics.camera, load.part(0.15, 0.18), load.part(0.18, 1), () => load.stopped);
+  const setCamera = (id) => {
+    camera = id;
+    $('#cCam').value = id;
+    if (ready) world.setCameraMode(id);
+  };
+  await make(false, load.part(0.15, 0.18), load.part(0.18, 1), () => load.stopped);
   if (!world) return load.close();
   if (load.stopped) {
     world.release();
@@ -150,8 +161,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
-  let started = false;
-  let ended = false;
   let raf = 0;
   let lastFrame = performance.now();
   let autosaveAt = performance.now() + 60000;
@@ -164,7 +173,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     el.classList.toggle('show', !!html);
     if (ms) setTimeout(() => el.innerHTML === html && el.classList.remove('show'), ms);
   };
-  msg(`<div class="big-msg">Pédalez pour démarrer</div><div class="muted">ou appuyez sur Espace</div>`);
+  // what stays in the middle of the screen: how to start, the pause, or nothing
+  const standing = () => msg(!started ? '<div class="big-msg">Pédalez pour démarrer</div><div class="muted">ou appuyez sur Espace</div>' : session.paused ? '<div class="big-msg">Pause</div><div class="muted">Espace pour reprendre</div>' : '');
+  standing();
 
   // workout panel
   if (workout) {
@@ -207,8 +218,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   });
   session.addEventListener('pause', (e) => {
     $('#cPause').innerHTML = icon(e.detail ? 'play' : 'pause', 20);
-    if (e.detail) msg('<div class="big-msg">Pause</div><div class="muted">Espace pour reprendre</div>');
-    else msg('');
+    if (ready || !$('#no3d').hidden) standing(); // (otherwise the 3D is being made: how far it is)
     if (!S.music.pauseWithRide || ended) return;
     if (e.detail && music.playing) {
       musicHeldByPause = true;
@@ -285,7 +295,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   $('#cDm').onclick = () => setDiff(session.difficulty - 10);
   $('#cDp').onclick = () => setDiff(session.difficulty + 10);
   $('#cCam').onchange = (e) => {
-    world.setCameraMode(e.target.value);
+    setCamera(e.target.value);
     e.target.blur();
   };
   $('#cPause').onclick = () => (started ? session.togglePause() : start());
@@ -306,10 +316,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       e.preventDefault();
       simAdjust(e.shiftKey ? -50 : -10);
     } else if (k === 'c' || k === 'C') {
-      const i = CAMERA_MODES.findIndex((c) => c.id === world.cameraMode);
-      const next = CAMERA_MODES[(i + 1) % CAMERA_MODES.length].id;
-      world.setCameraMode(next);
-      $('#cCam').value = next;
+      const i = CAMERA_MODES.findIndex((c) => c.id === camera);
+      setCamera(CAMERA_MODES[(i + 1) % CAMERA_MODES.length].id);
     } else if (k === '+' || k === '=') setDiff(session.difficulty + 10);
     else if (k === '-') setDiff(session.difficulty - 10);
     else if ((k === 'n' || k === 'N') && session.workout) skipStep();
@@ -351,30 +359,67 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   raf = requestAnimationFrame(frame);
 
   // The graphics card lost everything (its driver restarted, for instance): the
-  // 3D is built again, and the ride goes on meanwhile.
-  async function again() {
+  // 3D is built again, and the ride goes on meanwhile. When it does not hold, it
+  // comes back lighter, then no more (world/losses.js): the ride goes on without.
+  // asked: the rider wants to see it again.
+  async function again(asked) {
     if (ended) return;
-    if (!ready) {
+    if (!ready && !asked) {
       missed = true;
       return;
     }
     ready = missed = false;
-    const camera = world.cameraMode, say = (k) => msg(`<div class="big-msg">La 3D redémarre… ${Math.round(k * 100)} %</div><div class="muted">La sortie continue pendant ce temps.</div>`);
+    $('#no3d').hidden = true;
     stopPerf();
-    say(0);
-    world.release();
-    await worldsGone();
-    await Promise.all([preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+    const todo = asked ? SAME : lost(world, started ? 'sortie' : 'avant le départ'), light = todo === LIGHT, out = !asked && todo === SAME && lastGuilty() && lastGuilty().leave;
+    const why = out ? 'Votre carte graphique refuse un élément du décor : CycloSim recommence sans lui.' : light ? 'La carte graphique n’a pas tenu : la 3D revient plus légère.' : '';
+    // (a card that falls while the 3D is prepared: not « 100 % », it goes on below)
+    const fell = () => !!world && (missed || world.lost || (!!world.renderer && world.renderer.getContext().isContextLost()));
+    const say = (k) => fell() || msg(`<div class="big-msg">La 3D redémarre… ${Math.round(k * 100)} %</div><div class="muted">${why ? why + '<br>' : ''}${started ? 'La sortie continue pendant ce temps.' : 'Vous pouvez déjà partir.'}</div>`);
+    if (world) {
+      const old = world;
+      world = null;
+      if (todo !== NONE) say(0);
+      old.release();
+      await worldsGone();
+    }
     if (ended) return;
-    await make(camera, (k) => say(0.05 * k), (k) => say(0.05 + 0.95 * k), () => ended);
+    if (todo === NONE) return without();
+    await Promise.all(pictures());
+    if (ended) return;
+    await make(true, (k) => say(0.05 * k), (k) => say(0.05 + 0.95 * k), () => ended);
     if (world && ended) world.release(); // (it comes too late)
-    if (!world || ended) return;
-    msg('');
+    if (ended) return;
+    if (!world) return without();
     ready = true;
+    standing();
+    if (world.cameraMode !== camera) world.setCameraMode(camera);
     measure();
     if (missed) again();
   }
+  // No 3D: the figures, the profile and the trainer go on.
+  function without() {
+    const el = $('#no3d'), there = cardThere();
+    el.innerHTML = `<b>La 3D est arrêtée</b><p>La carte graphique a lâché plusieurs fois. Votre sortie continue et s’enregistre normalement.</p>${there ? '<button class="btn primary" id="again3d">Réessayer la 3D</button>' : '<p class="muted small">La 3D reviendra en relançant CycloSim, une fois la sortie terminée.</p>'}`;
+    el.hidden = false;
+    standing();
+    if (there)
+      $('#again3d').onclick = () => {
+        tryAgain();
+        again(true);
+      };
+  }
   if (missed) again();
+  else if (refused().size)
+    toast('Une partie du décor est laissée de côté : votre carte graphique la refuse. Le détail est dans « Performances logicielles ».', 'warn', 12000);
+  else if (before && S.graphics.quality !== 'low')
+    toast(`Qualité basse pour cette sortie : en ${nameOf(S.graphics.quality)}, la carte graphique n’a pas tenu la dernière fois.`, 'warn', 12000, {
+      label: `Revenir en ${nameOf(S.graphics.quality)}`,
+      run: () => {
+        forgetLight();
+        toast(`Votre prochaine sortie sera en ${nameOf(S.graphics.quality)}.`, 'ok', 5000);
+      },
+    });
 
   const quality = qualityBadge($('#hQ'));
   const shown = figures(root); // (written only when they change)
@@ -646,7 +691,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     // the 3D stops here: its last picture stays behind the summary
     stopTimers();
     if (ready) world.still();
-    world.release().then(notFirst);
+    if (world) world.release().then(notFirst);
+    else notFirst();
     // personal records beaten during this ride (compared with every other ride)
     let prs = [];
     try {
@@ -718,10 +764,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     // (the next screen first, then what the 3D held)
     root.innerHTML = '';
     if (exit) onExit && onExit();
-    world.release().then(notFirst);
+    if (world) world.release().then(notFirst);
+    else notFirst(); // (no 3D any more)
   }
 
-  return { cleanup, session, world };
+  return { cleanup, session, get world() { return world; } };
 }
 
 function zoomProfile(path, s) {

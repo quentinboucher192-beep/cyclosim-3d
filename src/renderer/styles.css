@@ -268,6 +268,11 @@ button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
 .q-badge.q2 span { color: #fdba74; }
 .hud-q { position: absolute; right: 218px; top: 58px; }
 .hud-fps[hidden] ~ .hud-q { top: 18px; }
+/* no 3D any more: the ride goes on without */
+.no-3d { position: absolute; left: 50%; top: 63%; transform: translate(-50%, -50%); width: 460px; padding: 22px 26px; text-align: center; }
+.no-3d[hidden] { display: none; }
+.no-3d b { font-size: 18px; }
+.no-3d p { margin: 8px 0 12px; }
 .hud-col { position: absolute; top: 160px; display: flex; flex-direction: column; gap: 10px; width: 170px; }
 .hud-col.left { left: 18px; top: 204px; }
 .hud-col.right { right: 18px; top: 222px; }

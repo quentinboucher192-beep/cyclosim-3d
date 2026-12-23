@@ -35,14 +35,14 @@ const CALM = 0.6; // (s) new houses and trees: once nothing more has come for so
 const X = new THREE.Vector3(SUN_DIR.z, 0, -SUN_DIR.x).normalize(), Y = new THREE.Vector3().crossVectors(SUN_DIR, X);
 const ONE = new THREE.Matrix4();
 
-// A shadow map: depths in 2 bytes, read with the comparison of the card; its
-// colours, which nothing writes, are the smallest there are. (Those that
-// three.js makes take 8 bytes a pixel.) Nothing in it yet: all in the sun.
+// A shadow map, read with the comparison of the card. Depths in 24 bits and
+// ordinary colours, which nothing writes: depths in 16 bits would take less, but
+// not every driver holds them. Nothing in it yet: all in the sun.
 export function shadeMap(renderer, w, h) {
-  const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedShortType), old = renderer.getRenderTarget();
+  const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType), old = renderer.getRenderTarget();
   depthTexture.compareFunction = renderer.capabilities.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
   depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter;
-  const t = new THREE.WebGLRenderTarget(w, h, { depthTexture, format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const t = new THREE.WebGLRenderTarget(w, h, { depthTexture, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   renderer.setRenderTarget(t);
   renderer.clear(false, true, false);
   renderer.setRenderTarget(old);
