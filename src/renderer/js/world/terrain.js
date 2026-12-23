@@ -1209,6 +1209,14 @@ export class TerrainTiles {
     this._pump();
   }
 
+  // Is all of the ground within r metres of (x, z) there?
+  there(x, z, r) {
+    return this._wanted(x, z, r).every(({ i, j }) => {
+      const key = this._key(i, j), t = this.tiles.get(key);
+      return this.failed.has(key) || (t && t.whole);
+    });
+  }
+
   // How much of the landscape within r metres of (x, z) is there, 0 to 1.
   share(x, z, r) {
     let n = 0, k = 0;
