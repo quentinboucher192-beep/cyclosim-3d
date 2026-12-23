@@ -1,0 +1,29 @@
+ann {"tiles":496,"failed":0,"geo":true,"loadMs":112670,"trees":true,"ms":140340,"stats":{"tiles":87,"calls":243,"tris":1656184},"walks":"l7.414-7.434 l7.449-7.464 l7.479-7.504 r7.464-7.574 r7.594-7.629 r7.664-7.694"}
+   x 15579 ms  {"tiles":87,"calls":72,"tris":704593}
+   chase 3284 ms  {"tiles":87,"calls":67,"tris":445693}
+   shore 6072 ms  {"tiles":87,"calls":156,"tris":1340985}
+   graz 3940 ms  {"tiles":87,"calls":135,"tris":1297648}
+   near 3732 ms  {"tiles":87,"calls":119,"tris":1255093}
+  [error] Failed to load resource: the server responded with a status of 404 (Not Found)
+cha {"tiles":577,"failed":1,"geo":true,"loadMs":129359,"trees":true,"ms":147753,"stats":{"tiles":88,"calls":339,"tris":2074820},"walks":"l3.580-3.600 l3.615-3.645 l3.660-3.850 l3.875-3.900 l4.080-4.105 l4.130-4.165 l4.295-4.340 l4.350-4.380 l4.725-4.755 l4.775-4.805 l5.190-5.255 l5.505-5.525 l5.560-5.585 l5.610-5.630 l5.835-5.850 l5.875-5.920 l5.930-5.955 r3.540-3.575 r3.590-3.690 r3.770-3.810 r3.855-3.920 r5.300-5.325 r5.340-5.475 r5.500-5.765 r5.835-5.915"}
+   x 23071 ms  {"tiles":88,"calls":97,"tris":903850}
+   chase 3618 ms  {"tiles":88,"calls":63,"tris":411997}
+   riv 6567 ms  {"tiles":88,"calls":305,"tris":1739538}
+   up 4930 ms  {"tiles":88,"calls":252,"tris":1610175}
+chr {"tiles":577,"failed":0,"geo":true,"loadMs":11775,"trees":true,"ms":32118,"stats":{"tiles":86,"calls":354,"tris":2024139},"walks":"l3.577-3.602 l3.617-3.642 l3.662-3.847 l3.877-3.897 l4.077-4.102 l4.127-4.167 l4.297-4.342 l4.352-4.377 l4.727-4.752 l4.772-4.807 l5.187-5.252 r3.542-3.572 r3.587-3.692 r3.857-3.922 r5.302-5.322 r5.342-5.467"}
+   x 20793 ms  {"tiles":86,"calls":126,"tris":893033}
+   chase 2574 ms  {"tiles":86,"calls":84,"tris":500164}
+   drone 5613 ms  {"tiles":86,"calls":250,"tris":1603395}
+etg {"tiles":547,"failed":0,"geo":true,"loadMs":87289,"trees":true,"ms":105828,"stats":{"tiles":88,"calls":335,"tris":2083407},"walks":"l9.753-9.778 l9.808-9.848 l9.858-9.883 l9.898-9.928 l9.938-10.003 l11.778-11.808 l11.823-11.873 r9.703-9.723 r9.738-9.763 r9.783-9.843 r9.863-9.888 r9.913-9.933 r9.943-9.968 r10.188-10.213 r10.233-10.288"}
+   x 20331 ms  {"tiles":88,"calls":109,"tris":903962}
+   chase 2585 ms  {"tiles":88,"calls":77,"tris":486990}
+   pond 5156 ms  {"tiles":88,"calls":226,"tris":1647840}
+gif {"tiles":521,"failed":0,"geo":true,"loadMs":94080,"trees":true,"ms":113886,"stats":{"tiles":89,"calls":250,"tris":1327448},"walks":"l3.151-3.176 l3.211-3.231 l3.251-3.296 l3.326-3.361 l4.046-4.061 l4.071-4.151 l4.176-4.196 l4.231-4.266 r3.091-3.116 r3.161-3.216 r3.231-3.261"}
+   x 11971 ms  {"tiles":89,"calls":121,"tris":763525}
+   chase 2532 ms  {"tiles":89,"calls":68,"tris":429485}
+   riv 4463 ms  {"tiles":89,"calls":150,"tris":1184871}
+rou {"tiles":379,"failed":0,"geo":true,"loadMs":36852,"trees":true,"ms":50820,"stats":{"tiles":85,"calls":343,"tris":2488203},"walks":""}
+   x 18870 ms  {"tiles":85,"calls":82,"tris":1084909}
+   chase 2531 ms  {"tiles":85,"calls":104,"tris":695689}
+   fall 12364 ms  {"tiles":85,"calls":223,"tris":2084140}
+END
