@@ -1,7 +1,8 @@
 // The rivers and lakes of the map (IGN BD TOPO outlines) made ready for the
 // relief: the level of each lake, the height, the direction and the slope of
 // each river, and the ground dug under them.
-import { ROAD_HALF } from './terrain.js';
+import { digBanks } from './shores.js';
+import { bridgesOf } from './bridges.js';
 
 // Box around a river or a lake: [x0, z0, x1, z1].
 export function waterBox(w) {
@@ -188,12 +189,47 @@ export function* riverShape(field, w) {
     mid[k * 2] = x + sx + fx * along;
     mid[k * 2 + 1] = z + sz + fz * along;
   }
-  // ---- heights
-  const raw = new Float32Array(m);
+  // ---- heights: a river lies in its bed, lower than the land around (the
+  // relief of the map is too coarse to show it)...
+  const raw = new Float32Array(m), cap = new Float32Array(m).fill(Infinity), low = 0.55 + Math.min(0.6, width * 0.02);
+  const h = (x, z) => field.height(x, z, null, true), over = bridgesOf(field).filter((q) => q.main);
   for (let k = 0; k < m; k++) {
-    if (k % 128 === 0) yield;
-    raw[k] = field.height(mid[k * 2], mid[k * 2 + 1], null, true) + 0.25;
+    if (k % 64 === 0) yield;
+    const x = mid[k * 2], z = mid[k * 2 + 1], nx = -flow[k * 2 + 1] * width * 0.22, nz = flow[k * 2] * width * 0.22;
+    raw[k] = Math.min(h(x, z), h(x + nx, z + nz), h(x - nx, z - nz)) - low;
+    // ... and lower than the route beside it or over it, wherever the GPS put it
+    const px = p[k * 2], pz = p[k * 2 + 1];
+    if (field.routeDistance(px, pz) > field.cs * 1.6 + 60) continue;
+    const q = field.roadQuery(px, pz, 48);
+    if (!q) continue;
+    const under = over.some((o) => px > o.box[0] - 14 && px < o.box[2] + 14 && pz > o.box[1] - 14 && pz < o.box[3] + 14);
+    cap[k] = q.y - (under ? 2.3 : 1.25) + Math.max(0, q.d - 14) * 0.05;
   }
+  // (the same from one bank to the other: the water is level across)
+  const across = function* () {
+    const old = cap.slice();
+    for (let k = 0; k < m; k++) {
+      if (k % 128 === 0) yield;
+      const fx = flow[k * 2], fz = flow[k * 2 + 1];
+      let c = cap[k];
+      around(p[k * 2], p[k * 2 + 1], (j, dx, dz) => {
+        if (old[j] < c) c = Math.min(c, old[j] + 0.03 * Math.abs(dx * fx + dz * fz));
+      });
+      cap[k] = c;
+    }
+  };
+  yield* across();
+  // (it comes back to its height little by little, up the river and down)
+  for (let k = -m; k < 2 * m; k++) {
+    const i = ((k % m) + m) % m, j = (i + m - 1) % m;
+    cap[i] = Math.min(cap[i], cap[j] + 0.006 * Math.hypot(p[i * 2] - p[j * 2], p[i * 2 + 1] - p[j * 2 + 1]));
+  }
+  for (let k = 2 * m; k > -m; k--) {
+    const i = ((k % m) + m) % m, j = (i + 1) % m;
+    cap[i] = Math.min(cap[i], cap[j] + 0.006 * Math.hypot(p[i * 2] - p[j * 2], p[i * 2 + 1] - p[j * 2 + 1]));
+  }
+  yield* across();
+  for (let k = 0; k < m; k++) raw[k] = Math.min(raw[k], cap[k]);
   const ys = new Float32Array(m), slope = new Float32Array(m), sig = 14;
   let down = 0;
   for (let k = 0; k < m; k++) {
@@ -211,7 +247,7 @@ export function* riverShape(field, w) {
       taa += q * a * a;
       tay += q * a * y;
     });
-    ys[k] = raw[k] + (s > 0 ? sy / s : 0);
+    ys[k] = Math.min(cap[k], raw[k] + (s > 0 ? sy / s : 0));
     const cov = tay / t - (ta / t) * (ty / t), va = taa / t - (ta / t) * (ta / t);
     slope[k] = va > 1 ? cov / va : 0;
     down += slope[k] * weight[k];
@@ -228,7 +264,7 @@ export function* riverShape(field, w) {
 }
 
 // Height of a river's surface at (x, z), from the nearest points of its banks.
-function riverY(w, x, z) {
+export function riverY(w, x, z) {
   const p = w.pts, R = w.R, ci = Math.floor(x / R), cj = Math.floor(z / R);
   let s = 0, y = 0;
   for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) {
@@ -248,56 +284,28 @@ function riverY(w, x, z) {
 // the shore, whatever the coarse relief or the embankment of a road next to
 // it say (else the water is torn by patches of ground).
 // `hs`: heights on a grid of W x W points, every `sp` metres from (gx, gz);
-// `ds`: how far the route is from each point (null: a coarse grid, `drop`
-// metres lower, where only the lakes count).
+// `ds`: how far the route is from each point: the banks are shaped too, see
+// shores.js (null: a coarse grid, `drop` metres lower, where only the lakes
+// count).
 export function* digWater(field, hs, ds, gx, gz, W, sp, drop = 0) {
   const geo = field.geo;
   if (!geo || !geo.water || !geo.water.length) return;
-  const B = ds ? 5 : 1, G = W + 2 * B; // (a wider grid: the same distances on both sides of a tile's edge)
-  const ox = gx - sp * B, oz = gz - sp * B, ex = ox + sp * (G - 1), ez = oz + sp * (G - 1);
-  const xs = [];
+  if (ds) return void (yield* digBanks(field, hs, gx, gz, W, sp));
+  const ex = gx + sp * (W - 1), ez = gz + sp * (W - 1), xs = [];
   for (const w of geo.water) {
-    const lake = w.kind === 'l', bb = waterBox(w);
-    if ((!ds && !lake) || bb[2] < ox || bb[0] > ex || bb[3] < oz || bb[1] > ez) continue;
-    if (!lake && riverWidth(w) < NARROW) continue; // (torrents.js digs those)
-    if (!lake) yield* riverShape(field, w);
+    const bb = waterBox(w);
+    if (w.kind !== 'l' || bb[2] < gx || bb[0] > ex || bb[3] < gz || bb[1] > ez) continue;
     yield;
-    // distance to the shore, in steps, inside the outline
-    const d = new Float32Array(G * G);
-    let any = false;
-    for (let r = Math.max(0, Math.ceil((bb[1] - oz) / sp)); r <= Math.min(G - 1, Math.floor((bb[3] - oz) / sp)); r++) {
-      crossings(w.pts, oz + r * sp, xs);
+    const level = lakeLevel(field, w);
+    for (let r = Math.max(0, Math.ceil((bb[1] - gz) / sp)); r <= Math.min(W - 1, Math.floor((bb[3] - gz) / sp)); r++) {
+      crossings(w.pts, gz + r * sp, xs);
       for (let q = 0; q + 1 < xs.length; q += 2) {
-        for (let c = Math.max(0, Math.ceil((xs[q] - ox) / sp)); c <= Math.min(G - 1, Math.floor((xs[q + 1] - ox) / sp)); c++) {
-          d[r * G + c] = 9;
-          any = true;
+        for (let c = Math.max(0, Math.ceil((xs[q] - gx) / sp)); c <= Math.min(W - 1, Math.floor((xs[q + 1] - gx) / sp)); c++) {
+          const i = r * W + c, x = gx + c * sp, z = gz + r * sp;
+          // (an island, well inside the lake, stays)
+          if (hs[i] + drop > level + 1.5 && x - xs[q] > 1.5 * sp && xs[q + 1] - x > 1.5 * sp && geo.elevation(x, z) + field.shift(x, z) > level + 1.5) continue;
+          hs[i] = Math.min(hs[i], level - 2 - drop / 2);
         }
-      }
-    }
-    if (!any) continue;
-    for (let r = 1; r < G; r++) for (let c = 1; c < G - 1; c++) {
-      const o = r * G + c;
-      if (d[o]) d[o] = Math.min(d[o], d[o - 1] + 1, d[o - G] + 1, d[o - G - 1] + 1.4, d[o - G + 1] + 1.4);
-    }
-    for (let r = G - 2; r >= 0; r--) for (let c = G - 2; c > 0; c--) {
-      const o = r * G + c;
-      if (d[o]) d[o] = Math.min(d[o], d[o + 1] + 1, d[o + G] + 1, d[o + G + 1] + 1.4, d[o + G - 1] + 1.4);
-    }
-    const level = lake ? lakeLevel(field, w) : 0;
-    for (let b = 0; b < W; b++) {
-      for (let a = 0; a < W; a++) {
-        const o = (b + B) * G + a + B, i = b * W + a;
-        // (not under the road: it crosses on its embankment)
-        if (ds && ds[i] < ROAD_HALF + 2.5) continue;
-        const bank = !d[o] && ds && (d[o - 1] || d[o + 1] || d[o - G] || d[o + G]);
-        if (!d[o] && !bank) continue;
-        const x = gx + a * sp, z = gz + b * sp;
-        // (an island, well inside the lake, stays)
-        if (lake && d[o] > (ds ? 4 : 1.5) && hs[i] + drop > level + 1.5 && geo.elevation(x, z) + field.shift(x, z) > level + 1.5) continue;
-        const y = lake ? level : riverY(w, x, z);
-        if (y == null) continue;
-        if (bank) hs[i] = Math.max(hs[i], y + 0.12);
-        else hs[i] = Math.min(hs[i], ds ? y - 0.35 - Math.min(3, (d[o] - 1) * (lake ? 0.7 : 0.4)) : y - 2 - drop / 2);
       }
     }
   }
