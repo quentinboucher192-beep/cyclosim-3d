@@ -1,0 +1,42 @@
+{
+ "texture": {
+  "good": true,
+  "SampleCmp": 2,
+  "SampleCmpLevelZero": 0,
+  "log": "",
+  "extrait": [
+   "    return textures2D_comparison[textureIndex].SampleCmp(samplers2D_comparison[samplerArrayIndex], float2(t.x, t.y), t.z);",
+   "    return textures2D_comparison[textureIndex].SampleCmp(samplers2D_comparison[samplerArrayIndex], float2(t.x, t.y), t.z);"
+  ]
+ },
+ "textureLod": {
+  "good": true,
+  "SampleCmp": 2,
+  "SampleCmpLevelZero": 0,
+  "log": "",
+  "extrait": [
+   "    return textures2D_comparison[textureIndex].SampleCmp(samplers2D_comparison[samplerArrayIndex], float2(t.x, t.y), t.z);",
+   "    return textures2D_comparison[textureIndex].SampleCmp(samplers2D_comparison[samplerArrayIndex], float2(t.x, t.y), t.z);"
+  ]
+ },
+ "textureGrad": {
+  "good": true,
+  "SampleCmp": 0,
+  "SampleCmpLevelZero": 2,
+  "log": "",
+  "extrait": [
+   "    return textures2D_comparison[textureIndex].SampleCmpLevelZero(samplers2D_comparison[samplerArrayIndex], float2(t.x, t.y), t.z);",
+   "    return textures2D_comparison[textureIndex].SampleCmpLevelZero(samplers2D_comparison[samplerArrayIndex], float2(t.x, t.y), t.z);"
+  ]
+ },
+ "programmes low": {
+  "avec_ombres": 61,
+  "SampleCmp": 46,
+  "SampleCmpLevelZero": 0
+ },
+ "programmes medium": {
+  "avec_ombres": 70,
+  "SampleCmp": 77,
+  "SampleCmpLevelZero": 0
+ }
+}
