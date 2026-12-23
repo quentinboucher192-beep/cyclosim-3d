@@ -160,7 +160,8 @@ export class TerrainField {
       const w1 = 1 / (best * best + 1e-6), w2 = 1 / (b2 * b2 + 1e-6); // 1/d^4
       y = (cy[bk] * w1 + cy[k2] * w2) / (w1 + w2);
     }
-    return { d: Math.sqrt(best), y, i: ci[bk] };
+    // (own: its height there, whatever other leg of the road goes by)
+    return { d: Math.sqrt(best), y, own: cy[bk], i: ci[bk] };
   }
 
   *_buildCoarse() {
