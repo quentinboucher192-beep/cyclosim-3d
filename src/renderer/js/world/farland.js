@@ -793,11 +793,56 @@ function guessRow(X, z, C, cx, cz, field, ny, H, sun, wd, fm, r, g, b, k, gr, L,
   }
 }
 
+// --------------------------------------------------------------- the snow ---
+// On the road of a high pass, the snow that lies around the rider (ground.js: in the
+// hollows and on the north faces from 2300 m on, nearly everywhere above 3000 m) goes on
+// as far as one sees: the same banks, at the same places. Elsewhere the photo has it.
+const PASS = 2000; // (m: a route that goes higher)
+const SNOW = [0.793, 0.801, 0.817], BLUE = [0.91, 0.98, 1.09], DEEP = [0.78, 0.96, 1.18]; // (as ground.js: the snow; in the shade; in that of a mountain)
+const FOLD = Math.atan2(0.6, 0.8); // (the wind that made its folds: where it blows to, from the east toward the south)
+// The two noises that its banks follow (red and green of noiseTexture in ground.js), and
+// its folds: how much they lean along the wind and across it. They repeat.
+let DRIFT = null;
+function* drifts() {
+  if (DRIFT) return DRIFT;
+  const N = 256, f = new TileNoise(31, 8, 5), g = new TileNoise(32, 8, 4), w = new TileNoise(58, 6, 2), v = new TileNoise(59, 11, 3), red = new Float32Array(N * N), green = new Float32Array(N * N), h = new Float32Array(N * N), along = new Float32Array(N * N), across = new Float32Array(N * N);
+  for (let j = 0, o = 0; j < N; j++) {
+    if (j % 8 === 0) yield;
+    for (let i = 0; i < N; i++, o++) {
+      const x = i / N, y = j / N;
+      red[o] = 0.5 * f.fbm(x, y);
+      green[o] = 0.5 * g.fbm(x, y);
+      // (gentle where the wind comes from, steep behind: the top leans over)
+      const a = w.fbm(x, y), b = w.fbm(x + 0.045 * a, y + 0.01 * a);
+      h[o] = w.fbm(x + 0.05 * b, y) + 0.3 * v.fbm(x + 0.02 * b, y);
+    }
+  }
+  // (the ribs and the gullies of the high faces: sharp crests, 60 to 250 m apart; 8 m a point)
+  const e = new TileNoise(71, 9, 3), d = new TileNoise(72, 21, 3), k = new TileNoise(73, 5, 2), rib = new Float32Array(N * N * 4), ribX = new Float32Array(N * N * 4), ribZ = new Float32Array(N * N * 4), M = 2 * N;
+  for (let j = 0, o = 0; j < M; j++) {
+    if (j % 6 === 0) yield;
+    for (let i = 0; i < M; i++, o++) {
+      const x = i / M, y = j / M, a = 0.05 * k.fbm(x, y), b = 0.05 * k.fbm(x + 0.37, y + 0.61), r1 = 1 - Math.min(1, Math.abs(e.fbm(x + a, y + b)) * 2.6), r2 = 1 - Math.min(1, Math.abs(d.fbm(x + a, y + b)) * 2.6);
+      rib[o] = 0.68 * r1 * r1 + 0.32 * r2 * r2 * (0.4 + 0.6 * r1);
+    }
+  }
+  for (let j = 0, o = 0; j < M; j++) for (let i = 0; i < M; i++, o++) {
+    ribX[o] = rib[j * M + ((i + 1) & (M - 1))] - rib[j * M + ((i - 1) & (M - 1))];
+    ribZ[o] = rib[((j + 1) & (M - 1)) * M + i] - rib[((j - 1) & (M - 1)) * M + i];
+  }
+  const m = N - 1;
+  for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o++) {
+    along[o] = (h[j * N + ((i + 1) & m)] - h[j * N + ((i - 1) & m)]) * 4;
+    across[o] = (h[((j + 1) & m) * N + i] - h[((j - 1) & m) * N + i]) * 4;
+  }
+  return (DRIFT = { red, green, along, across, rib, ribX, ribZ });
+}
+
 // ------------------------------------------------------------ the picture ---
 // Paints the picture of the land (a job, see slices.js). read(y, rows): the
 // photo (RGBA bytes), or null: an invented land.
 export function* paint(field, L, cx, cz, knots, read, sown = null) {
-  const C = PIC, out = new Uint8Array(C * C * 4), cols = columns(L, knots, C), { X, level, at } = cols, gr = yield* grain(), cr = yield* crowns();
+  const C = PIC, out = new Uint8Array(C * C * 4), cols = columns(L, knots, C), { X, level, at } = cols, gr = yield* grain(), cr = yield* crowns(), pass = field.route && field.route.stats.maxEle > PASS, high = !!read, dr = high ? yield* drifts() : null;
   // (the noises go with the ground, not with the picture: when it is made again
   // further on, nothing moves)
   const u = knots === INVENTED ? 4.7 : (2 * L[L.length - 1].h) / C, gi = Int32Array.from(X, (x) => Math.round((cx + x) / u) & 511), gj = Int32Array.from(X, (z) => Math.round((cz + z) / u) & 511);
@@ -824,14 +869,23 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       }
     }
   }
+  if (pass) for (const G of L) {
+    const e = (G.north = new Float32Array(G.W * G.W)), { H, W } = G;
+    for (let b = 0, o = 0; b < W; b++) {
+      if (b % 60 === 0) yield;
+      const dn = Math.min(W - 1, b + 1) * W, up = Math.max(0, b - 1) * W;
+      for (let a = 0; a < W; a++, o++) e[o] = Math.max(0, ((H[dn + a] - H[up + a]) / (2 * G.s)) * G.F[4][o]);
+    }
+  }
   const K = L.map((G) => {
     const src = read ? [...G.F, G.lit] : [...G.F, G.wood, G.farm];
+    if (pass) src.push(G.north);
     return { src, row: src.map(() => new Float32Array(G.W)) };
   });
-  const F = Array.from({ length: NF + 2 }, () => new Float32Array(C));
+  const F = Array.from({ length: NF + 3 }, () => new Float32Array(C));
   const geo = field.geo, water = read && geo.water && geo.water.length ? new Float32Array(C) : null;
   // rows ahead: the shadows of the woods, and their small holes (see close)
-  const AH = 5, RW = AH + 5, ring = Array.from({ length: RW }, () => ({ r: new Float32Array(C), g: new Float32Array(C), b: new Float32Array(C), k: new Float32Array(C), w: new Float32Array(C), y: new Float32Array(C), h: new Float32Array(C), l: [0, 1, 2, 3, 6].map(() => new Float32Array(C)) }));
+  const AH = 5, RW = AH + 5, ring = Array.from({ length: RW }, () => ({ r: new Float32Array(C), g: new Float32Array(C), b: new Float32Array(C), k: new Float32Array(C), w: new Float32Array(C), y: new Float32Array(C), h: new Float32Array(C), s: high ? new Float32Array(C) : null, a: high ? new Float32Array(C) : null, l: [0, 1, 2, 3, 6].map(() => new Float32Array(C)) }));
   // On a steep face each point of the photo is drawn out into a streak: the rock there
   // takes the colour of the rock around it, 60 m or so (Q: its sum, row after row, for
   // every other point), and its own relief from its drawing.
@@ -852,6 +906,55 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
         v += (T[a] - v) * near2;
         A[a] += (v - A[a]) * near;
       }
+    }
+  };
+  // The snow of one row: how much of each point it covers. Near the road the very banks of
+  // ground.js; from 600 m to 1500 m away, more and more, those of the relief: it fills the
+  // hollows and lies on the gentle slopes.
+  const was = high ? new Float32Array(C).fill(-1e4) : null;
+  const whiten = (O, z) => {
+    const { s, r, g, b, k } = O, H = F[5], N = pass ? F[K[0].src.length - 1] : null, sea = field.sea || 0, wz = cz + z, at = (v, m, o) => Math.floor((v / m + o) * 256) & 255;
+    const z1 = at(wz, 410, 0.4) * 256, z2 = at(wz, 50, 0) * 256, z3 = at(wz, 170, 0.2) * 256, gz = (Math.round(wz / 5) & 511) * 512;
+    let before = -1e4;
+    for (let c = 0; c < C; c++) {
+      s[c] = 0;
+      const h = H[c];
+      if (!pass) {
+        // (elsewhere the photo knows where it lies)
+        if (h < 2300) continue;
+        const q = clamp01((Math.min(r[c], g[c], b[c]) - 0.45) * 7) * clamp01((h - 2300) / 150) * (1 - Math.max(0, k[c]));
+        if (q <= 0) continue;
+        s[c] = q;
+        O.a[c] = 1;
+        r[c] = lerp(r[c], SNOW[0], 0.8 * q);
+        g[c] = lerp(g[c], SNOW[1], 0.8 * q);
+        b[c] = lerp(b[c], SNOW[2], 0.8 * q);
+        k[c] *= 1 - q;
+        continue;
+      }
+      if (h < 1850) {
+        was[c] = before = -1e4;
+        continue;
+      }
+      const x = cx + X[c], away = smoothstep(600, 1500, field.routeDistance(x, wz)), out1 = Math.max(-25, Math.min(25, F[8][c])), few = 1 - 0.6 * away;
+      const left = h + sea * (1 - away) - 3010 + 900 * N[c] + few * (760 * dr.green[z1 + at(x, 410, 0.4)] + 500 * dr.red[z3 + at(x, 170, 0.2)]) + 50 * dr.red[z2 + at(x, 50, 0)] + away * (700 * (F[7][c] - 0.8) + 0.9 * Math.max(0, h - 2450) - 12 * out1);
+      const lx = before > -1e4 ? left - before : 0, lz = was[c] > -1e4 ? left - was[c] : 0;
+      was[c] = before = left;
+      // (its border, one point wide; and what the photo has)
+      const white = clamp01((Math.min(r[c], g[c], b[c]) - 0.5) * 8);
+      let q = Math.max(clamp01(0.5 + left / Math.max(30, Math.sqrt(lx * lx + lz * lz))) * clamp01((h - 1900) / 50), white);
+      if (q <= 0) continue;
+      // (rock comes through on the steep ribs, and only there, in thin broken lines)
+      const n = gr[gz + (Math.round(x / 5) & 511)] - 0.5, bed = gr[((Math.round(h / 3 + 0.02 * x) & 511) * 512) + (Math.round((x + 1.4 * wz) / 11) & 511)] - 0.5;
+      const rib = dr.rib[(Math.round(wz / 8) & 511) * 512 + (Math.round(x / 8) & 511)], bare = lerp(0.67 + 0.014 * Math.max(-8, Math.min(14, out1)), 0.5 + 0.02 * Math.max(-8, Math.min(14, out1)) + 0.6 * (rib - 0.45), away);
+      q *= 1 - clamp01((bare - 0.13 * clamp01(left / 350) - F[7][c] + 0.34 * n + 0.34 * bed) * 8);
+      q *= 1 - Math.max(0, k[c]);
+      s[c] = q;
+      O.a[c] = away;
+      r[c] = lerp(r[c], SNOW[0], q);
+      g[c] = lerp(g[c], SNOW[1], q);
+      b[c] = lerp(b[c], SNOW[2], q);
+      k[c] *= 1 - q;
     }
   };
   let strip = null, s0 = 0, made = 0;
@@ -878,6 +981,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       blend(O);
     }
     else guessRow(X, z, C, cx, cz, field, F[4], F[5], F[3], F[NF], F[NF + 1], O.r, O.g, O.b, O.k, gr, fieldsMap, sown);
+    if (high) whiten(O, z);
   };
   // A hole of a few metres in a wood: from the side only the trees around it are seen.
   const close = (y) => {
@@ -890,6 +994,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       for (const q of [O.k, O.r, O.g, O.b]) q[c] = (q[a] + q[b]) / 2;
     }
   };
+  const FX = Math.cos(FOLD), FZ = Math.sin(FOLD), tone = [0, 0, 0];
   for (let y = 0; y < C; y++) {
     // (smaller steps at first: the code is still cold)
     if (y % 5 === 0 || y < 60 || sown) yield;
@@ -942,7 +1047,30 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
         G = (G + v * Q[1][a] - t * G) * bed;
         B = (B + v * Q[2][a] - t * B) * bed;
       }
-      const back = G > 0.5 ? (G - 0.5) * 0.4 : 0, top = w * O.l[4][c], wet = O.w[c];
+      const back = G > 0.5 ? (G - 0.5) * 0.4 : 0, top = w * O.l[4][c], wet = O.w[c], white = high ? O.s[c] * (1 - wet) : 0;
+      if (white > 0.02) {
+        // its folds: 60 to 120 m wide, and smaller ones on them; bright toward the sun,
+        // blue behind (the sky lights them, and the snow around)
+        const x = cx + X[c], z = cz + X[y], a = x * FX + z * FZ, b = z * FX - x * FZ;
+        const i1 = ((Math.round(b / 2.6) & 255) << 8) + (Math.round(a / 1.7) & 255), i2 = ((Math.round(b / 1.1 + 40) & 255) << 8) + (Math.round(a / 0.6 + 90) & 255);
+        // (and on the steep faces the ribs and the gullies)
+        const i3 = ((Math.round(z / 8) & 511) << 9) + (Math.round(x / 8) & 511), steep = smoothstep(0.96, 0.8, O.y[c]), far = O.a[c], calm = far * (1 - 0.6 * steep), torn = 2.1 * far * (0.25 + 0.75 * steep);
+        const da = calm * (0.2 * dr.along[i1] + 0.1 * dr.along[i2]), db = calm * (0.13 * dr.across[i1] + 0.06 * dr.across[i2]);
+        const gx = da * FX - db * FZ + torn * dr.ribX[i3], gz = da * FZ + db * FX + torn * dr.ribZ[i3];
+        // (near the road the light is that of the snow there: no more)
+        const sun = (O.l[3][c] * O.l[1][c] * FULL) / (SUN[1] * WARM[1]), n = Math.max(0, sun - 0.9 * (gx * TOX + gz * TOZ) * Math.min(1, sun * 8)), blue = 1 - smoothstep(0.1, 0.75, n), e1 = 1 + (e - 1) * (1 - white) * (1 - 0.5 * far);
+        // (it looks at the sky, less so in a gully; and at the sunlit snow around)
+        const open = 1 + far * (0.55 * (dr.rib[i3] - 0.45) + 0.4 * back), mid = (SUN[0] * WARM[0] + SUN[1] * WARM[1] + SUN[2] * WARM[2]) / 3;
+        for (let q = 0; q < 3; q++) {
+          const S = (SUN[q] * WARM[q]) / FULL, sky = Math.max(0, O.l[q][c] - S * sun);
+          tone[q] = lerp(O.l[q][c] + back, (sky * open + (lerp(SUN[q] * WARM[q], mid, 0.75 * far) / FULL) * n) * lerp(1, lerp(BLUE[q], DEEP[q], far), blue), white) * e1;
+        }
+        out[p] = toByte(R * tone[0]);
+        out[p + 1] = toByte(G * tone[1]);
+        out[p + 2] = toByte(B * tone[2]);
+        out[p + 3] = 127.5 + 127.5 * k * (1 - wet);
+        continue;
+      }
       // (a river, from afar, shows the sky)
       out[p] = toByte(lerp(R * (O.l[0][c] + back + top * SUN[0]) * e, 0.19, wet));
       out[p + 1] = toByte(lerp(G * (O.l[1][c] + back * 0.9 + top * SUN[1]) * e, 0.24, wet));
@@ -1054,6 +1182,8 @@ function alpGround() {
 ALP.value.needsUpdate = true;
 const ALPINE = `uniform mediump sampler2DArray uAlp;
 uniform float uSea;
+uniform float uPass; // (1: the road goes over a high pass, see whiten)
+float gHigh = 0.0; // how far the ground of a place stands out of what is around it (-0.5 to 0.5)
 // The slope at a place (on: 0 where there is none of this ground), as seen from the front,
 // whichever way it faces: 8 of them (k). T: along it, D: down it; p: the place on it (m);
 // b: its shape there; to: how far aside the land is read (m); plain: a pasture without gullies.
@@ -1101,6 +1231,7 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   // Where the photo is half rock, half grass, it is one or the other here: rock where
   // the ground stands high (e: as soft as the pixel is large)
   float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb;
+  gHigh = h;
   float e = min(0.05 + 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0)), 0.5);
   float s = max(smoothstep(0.5 - e, 0.5 + e, bare + h), 0.85 * smoothstep(0.86, 0.95, a.z));
   // the edge of the shade is as broken
@@ -1121,6 +1252,42 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   float turned = dot(off, TO_SUN) / max(dot(nat, TO_SUN), 0.3), sun = turned > 0.0 ? 1.0 + turned / (1.0 + 0.25 * turned) : exp(1.35 * turned);
   float deep = 1.0 + dot(stony ? vec2(0.85, 0.6) : vec2(0.6, 0.45), vec2(ha * fine, hb * gully));
   return mix(grass, stone, s) * deep * mix(1.0 + 1.4 * off.y + 0.5 * (ha * fine + hb * gully), 0.22 + 0.78 * sun, lit);
+}
+`;
+// The snow of the picture (S) with the folds the wind has laid in it, the very ones it has
+// near the road; sunny: is it in the sun; much: how much of them there is.
+// (snowFolds: 35 m and 8 m from crest to crest, gentle on the side the wind comes from, a sharp
+// crest, a hollow behind it. px: metres a pixel covers there; rag: a noise, the crests are
+// ragged by it. xy: how steeply the snow rises along x and z; z: how deep in the shade of a crest)
+const FOLDS = `vec4 snowFolds(vec2 p, float px, float rag) {
+  float s = dot(p, vec2(0.8, 0.6)), c = dot(p, vec2(-0.6, 0.8));
+  // (the crests wander, end and begin again, never at the same distance)
+  vec3 u = vec3(s * 0.013 + 0.6, s * 0.047 + 1.0, s * 0.13 + 2.0), cu = cos(u), su = sin(u);
+  vec4 a = vec4(c * 0.041 + 1.7 * su.x, c * 0.019 - s * 0.007 + 2.1, c * 0.083 + 0.9 * su.y, c * 0.057 + s * 0.031 + 0.4), sn = sin(a), cs = cos(a);
+  vec2 f = vec2(s / 35.0 + 0.3 * sn.x + 0.55 * sn.y + 0.3 * su.y, s / 8.0 + 0.45 * sn.z + 0.9 * sn.x + 0.5 * su.z + (rag - 0.5) * 0.3);
+  // (which way they rise: along the wind and beside it)
+  vec2 ds = vec2(0.02857 + 0.00663 * cs.x * cu.x - 0.00385 * cs.y + 0.0141 * cu.y, 0.125 + 0.019 * cs.z * cu.y + 0.0199 * cs.x * cu.x + 0.065 * cu.z);
+  vec2 dc = vec2(0.0123 * cs.x + 0.01045 * cs.y, 0.0374 * cs.z + 0.0369 * cs.x);
+  // (how sharp: here and there only; the small ones in a few places)
+  vec2 q = fract(f), no = fract(sin(floor(f) * vec2(12.9898, 39.346)) * 437.585);
+  vec2 sharp = vec2(smoothstep(-0.35, 0.85, sn.w * 0.7 + cs.y * cu.x * 0.5), smoothstep(0.2, 0.75, cs.w * 0.75 + sn.z * cu.z * 0.45) * smoothstep(0.25, 0.6, no.y));
+  // (none that a pixel cannot show)
+  vec2 high = vec2(2.0 * (0.45 + 0.55 * sharp.x) * (0.7 + 0.3 * no.x), 0.1 + 0.26 * sharp.y) * (1.0 - smoothstep(vec2(5.0, 1.0), vec2(16.0, 3.2), vec2(px)));
+  // (0.72 of the way up, the rest down: steep at once, then into the hollow)
+  vec2 soft = max(vec2(0.13, 0.2) * (1.0 - sharp) + 0.012, px * vec2(0.03, 0.125)), lee = smoothstep(0.72 - soft, 0.72 + soft, q), v = clamp(q / 0.72, 0.0, 1.0), e1 = clamp((q - 0.72) / 0.28, 0.0, 1.0);
+  vec2 g = high * mix(1.72 * smoothstep(0.0, 0.35, v) * (1.15 - 0.3 * v), -10.7 * (1.0 - e1) * (1.0 - e1), lee), dark = lee * (1.0 - smoothstep(0.05, 0.9, e1)) * sharp * sqrt(sharp) * smoothstep(vec2(0.0), vec2(0.3, 0.15), high);
+  float along = dot(g, ds), beside = dot(g, dc);
+  // (the side away from the wind lies in a soft shade; its grain shows around the
+  // sharp crests, in the hollows and in a few places more)
+  return vec4(vec2(0.8, 0.6) * along + vec2(-0.6, 0.8) * beside, min(1.0, 0.85 * (dark.x + dark.y) + clamp(-2.4 * along, 0.0, 0.45)), clamp(0.2 + 0.8 * max(sharp.y, lee.x * sharp.x) + 0.7 * smoothstep(0.1, 0.7, sn.x * cs.w + 1.6 * (rag - 0.5)), 0.0, 1.0));
+}
+vec3 snowLight(vec3 S, vec3 P, vec3 nat, float px, float rag, float much, float sunny) {
+  const vec3 TO_SUN = ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
+  vec4 f = snowFolds(P.xz, px, rag);
+  f.xyz *= much * smoothstep(0.52, 0.78, nat.y);
+  float t = -dot(f.xy, TO_SUN.xz), turned = t / max(dot(nat, TO_SUN), 0.3), part = 0.72 * sunny;
+  S *= (1.0 - part) * (1.0 + 0.4 * t * (1.0 - sunny)) + part * max(0.0, 1.0 + turned) * (1.0 - 0.6 * f.z);
+  return S * mix(vec3(1.0), vec3(0.8, 0.95, 1.15), f.z) * mix(vec3(1.0), ${v3(BLUE)}, sunny * smoothstep(0.1, 0.7, -turned));
 }
 `;
 const LAND = `uniform sampler2D uFar;
@@ -1197,7 +1364,7 @@ varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
 uniform vec3 uFarS;
-` + FRONT + ALPINE + sh.fragmentShader.replace('#include <map_fragment>', `
+` + FRONT + ALPINE + FOLDS + sh.fragmentShader.replace('#include <map_fragment>', `
 {
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
@@ -1206,7 +1373,30 @@ uniform vec3 uFarS;
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // is it in the sun: how bright it is, for what it is
-  float l = dot(c, vec3(0.3, 0.59, 0.11)), lit = smoothstep(0.16, 0.42, l / mix(mix(0.13, 0.058, wood), 0.27, rock));
+  float l = dot(c, vec3(0.3, 0.59, 0.11));
+  // The snow of a high pass, white in the sun, blue in the shade. The picture mixes it with
+  // the ground beside it: here a place is one or the other (snow: how much of it the picture
+  // has; S: its colour, and from here on c is the ground's)
+  float snow = 0.0, sunny = 0.0;
+  vec3 S = vec3(0.0);
+  if (uPass > 0.5 && wood <= 0.02 && vPos.y - uSea > 1900.0) {
+    sunny = smoothstep(0.7, 1.0, c.r / max(c.b, 1e-4));
+    // (on rock it shows by its light, on grass by its blue)
+    snow = clamp(mix((c.b - 0.55 * c.g) / mix(0.19, 0.36, sunny), l / (mix(0.15, 0.5, sunny) * (1.0 + 6.0 * max(0.0, 0.88 - c.b / max(c.g, 1e-4)))) - 0.5, min(5.0 * rock, 1.0)), 0.0, 1.0);
+    if (snow > 0.0) {
+      vec3 hue = mix(vec3(0.79, 1.0, 1.33), vec3(1.0), sunny);
+      rock = min(1.0, rock / max(1.0 - snow, 0.1));
+      float k = mix(mix(9.0, 6.0, sunny), mix(4.0, 3.0, sunny), rock), low = l / (1.0 + (k - 1.0) * snow);
+      vec3 under = max(c - snow * k * low * hue, 0.3 * low) / max(1.0 - snow, 0.3);
+      under.b = min(under.b, under.g * mix(0.52 * hue.b, 2.0, min(5.0 * rock, 1.0)));
+      S = mix(k * low * hue, c, snow * snow);
+      c = mix(under, low * hue * mix(vec3(1.1, 1.02, 0.5), vec3(1.07, 0.99, 0.83), rock), smoothstep(0.15, 0.6, snow));
+      land.rgb = c;
+      l = low;
+      S = snowLight(S, vPos, nat, max(length(dx.xz), length(dy.xz)), alp.b.z, smoothstep(0.55, 1.0, snow), sunny);
+    }
+  }
+  float lit = smoothstep(0.16, 0.42, l / mix(mix(0.13, 0.058, wood), 0.27, rock));
 ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not the forest floor)
   vec3 open = c * mix(vec3(1.0), vec3(2.3, 1.8, 2.2), wood);
 ` : ''}${map ? `  {
@@ -1224,7 +1414,9 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
   // (bare rock is the wall below where it is steep, and everywhere when it is far: its beds still show there)
   float away = distance(cameraPosition, vPos), hb = 0.08 * (alp.b.z - 0.5);
   bool beds = rock + 2.5 * hb > 0.28 && nat.y + hb < mix(1.1, 0.68, smoothstep(2000.0, 700.0, away));
-  if (alp.on > 0.0 && !beds && wood <= 0.02 && l < 0.45 && (rock > 0.02 || c.b < 0.92 * c.g)) {
+  if (snow > 0.98) {
+    c = S;
+  } else if (alp.on > 0.0 && !beds && wood <= 0.02 && l < 0.45 && (rock > 0.02 || c.b < 0.92 * c.g)) {
     c = mix(c, alpine(alp, nat, dx, dy, c, rock, l, lit, away), alp.on * smoothstep(0.45, 0.36, l));
   } else if (wood > 0.02) {
     // the forest from the front; from above when we look down on it
@@ -1275,14 +1467,22 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
     float grass = smoothstep(0.3, 0.62, wall.y) * clamp((c.g / max(c.r, 1e-3) - 0.92) * 6.0, 0.0, 1.0) * clamp((0.74 - c.b / max(c.g, 1e-3)) * 5.0, 0.0, 1.0);
     c = mix(c * tone, l * vec3(0.5, 0.66, 0.2) * (0.5 + t.z) * mix(1.0, sun, 0.5 * lit), grass * 0.8 * steep);
     c = mix(land.rgb, c, smoothstep(0.0, 0.2, rock) * (0.35 + 0.65 * steep));
+    // (snow lies on its ledges)
+    gHigh = 0.6 * (t.z - 0.5) - 0.7 * wall.y;
   } else {
     // (tufts, bushes, the unevenness of a meadow: more of them where it is steep; none on snow)
     float rough = mix(0.62, 0.16, smoothstep(0.72, 0.95, nat.y)) * smoothstep(0.5, 0.3, l);
     vec4 t = textureGrad(uWood, vec2(vPos.z, -vPos.x) / 113.0 + 0.04 * sin(vPos.xz * vec2(0.023, 0.027)), vec2(dx.z, -dx.x) / 113.0, vec2(dy.z, -dy.x) / 113.0);
     c *= 1.0 + dot(vec2(1.008 - t.y * 2.008, t.x * 2.008 - 1.008), SLANT) * 0.075 * lit + (t.z - 0.55) * rough;
   }
+  if (snow > 0.0 && snow <= 0.98) {
+    // (its edge: as sharp as the pixel is small)
+    float d1 = dot(dx, dx), d2 = dot(dy, dy), e = min(0.05 + 0.06 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0)), 0.5);
+    snow = smoothstep(0.5 - e, 0.5 + e, snow - 2.4 * snow * (1.0 - snow) * gHigh);
+    c = mix(c, S, snow);
+  }
   // (a cloud stops the sun, not the sky)
-  c *= mix(1.0, vCloud, 0.86 * lit);
+  c *= mix(1.0, vCloud, 0.86 * mix(lit, sunny, snow));
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
 }`);
   };
@@ -1340,6 +1540,7 @@ export class FarTerrain {
     this.uniforms = {
       uFar: { value: dot },
       uSea: { value: field.sea || 0 },
+      uPass: { value: field.route && field.route.stats.maxEle > PASS ? 1 : 0 },
       uFarO: { value: new THREE.Vector2() },
       uFarK: { value: new THREE.Vector2(k[0][0], k[1][0]) },
       uFarS: { value: new THREE.Vector3(k[0][1] / k[0][0], (k[1][1] - k[0][1]) / (k[1][0] - k[0][0]), (k[2][1] - k[1][1]) / (k[2][0] - k[1][0])) },
