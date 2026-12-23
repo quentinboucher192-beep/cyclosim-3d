@@ -119,7 +119,7 @@ window.judge = async (filter, hows = ['photo', 'colour', 'both'], crop = null, m
         const q = new THREE.DataTexture(a, w, h); q.colorSpace = t.colorSpace; q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.generateMipmaps = true; q.needsUpdate = true; pack(q, how);
         await P.send(q); await P.all();
         const got = [0, 1, 2].map((l) => window.readTex(q, l, 0, w >> l, h >> l));
-        row[how] = got.map((g, l) => psnr(ref[l], g, how === 'pair' ? [0, 1] : [0, 1, 2]) + '/' + psnr(ref[l], g, [3])).join(' ');
+        row[how] = got.map((g, l) => (t.colorSpace === 'srgb' ? psnr(ref[l], g, [0, 1, 2]) + '/' + psnr(ref[l], g, [3]) : [0, 1, 2, 3].map((c) => psnr(ref[l], g, [c])).join('/'))).join(' ');
         if (crop) imgs.push([row.name + y + '-' + how, window.png(got[0], w, h, ...crop)]), hi > lo && imgs.push([row.name + y + '-' + how + 'A', window.png(got[0], w, h, ...crop, true)]);
         q.dispose();
       }

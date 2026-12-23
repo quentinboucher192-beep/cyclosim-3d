@@ -385,9 +385,9 @@ export class Fronts {
       this.box(t - e * 0.7, t + e * 0.7, o1 - e * 0.7, o1 + e * 0.7, y0, y1, railCol, railKind, 'flrk');
     }
     // (its posts, for sheets of glass or metal)
-    const n = kind === GLASS || kind === PANEL ? Math.round((t1 - t0) / 1.35) : 0;
-    for (let i = 1; i < n; i++) {
-      const t = t0 + ((t1 - t0) * i) / n;
+    const posts = kind === GLASS || kind === PANEL ? Math.round((t1 - t0) / 1.35) : 0;
+    for (let i = 1; i < posts; i++) {
+      const t = t0 + ((t1 - t0) * i) / posts;
       this.box(t - 0.016, t + 0.016, o1 - 0.03, o1 + 0.012, y0 - 0.02, y1, railCol, railKind, 'flrk');
     }
     this.small(false);
