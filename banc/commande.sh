@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-rocksnow'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/fill2.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/fill-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium' '12' '20' '3' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-rocksnow' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '3.4' '4.6' '0.2' 'medium' 'rock-rsm')
