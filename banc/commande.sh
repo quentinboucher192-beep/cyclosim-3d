@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-light/try'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=('QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/try' 'light-t1med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/f2.json' '1280' '720')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' 'trees-tone2med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/tone.json' '1920' '1009')
