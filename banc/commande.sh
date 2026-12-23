@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-snow2'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-rocksnow2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-snow2' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '6' '7.6' '0.2' 'medium' 'ground-fin1')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-rocksnow2' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '3.4' '4.6' '0.2' 'medium' 'rock-lt3m')
