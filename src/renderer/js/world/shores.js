@@ -186,6 +186,9 @@ export function sandAt(w, x, z) {
   return smooth(0.08, 0.3, nz.noise(x / 87 - 11, z / 87 + 3) + 0.25 * nz.noise(x / 19, z / 19 + 40));
 }
 
+// (more here, less there)
+const beach = (x, z) => nz.noise(x / 53 + 3.1, z / 53 - 8.7) + 0.35 * nz.noise(x / 17 - 5.3, z / 17);
+
 // The ground d metres from the edge, where it is naturally G high and the
 // water y. out: its height, how much it is a bed of stones (from 0.76 on they
 // are wet), how much a raw bank of earth (0..1; less than nothing: how much of
@@ -193,15 +196,18 @@ export function sandAt(w, x, z) {
 export function bankAt(out, d, G, y, x, z, w) {
   const rough = 0.05 * nz.noise(x * 0.8, z * 0.8) + 0.03 * nz.noise(x * 2.3, z * 2.3);
   if (d > 0) {
-    out[0] = Math.min(G, y - depthAt(d, w, x, z) - 0.02 + rough * smooth(0.3, 2, d));
+    // (never far under its edge: one sees the ground there, through thin water)
+    out[0] = Math.min(G, y - depthAt(d, w, x, z) - 0.07 + 0.05 * smooth(0.5, 3, d) + rough * smooth(0.3, 2, d));
     out[1] = 1;
     out[2] = -sandAt(w, x, z);
     return;
   }
-  const e = -d, n = nz.noise(x / 53 + 3.1, z / 53 - 8.7) + 0.35 * nz.noise(x / 17 - 5.3, z / 17);
+  const e = -d, n = beach(x, z);
   // (here a beach, there a bank that drops into the water)
   const sand = sandAt(w, x, z), wide = Math.max(sand, smooth(-0.12, 0.5, n)), bar = w.kind === 'l' ? 0.3 + (2.7 + 2 * sand) * wide : 0.45 + 4.6 * wide;
-  const line = y + 0.02 + 0.1 * Math.min(e, bar) + (1.15 - 0.6 * wide) * Math.max(0, e - bar);
+  // (a little under the water at its edge: the water thins out before the ground
+  // cuts it)
+  const line = y - 0.03 + 0.1 * Math.min(e, bar) + (1.15 - 0.6 * wide) * Math.max(0, e - bar);
   const stones = 1 - smooth(bar * 0.75, bar + 0.55, e);
   if (G > line) {
     const cut = smooth(0, 0.3, G - line);
