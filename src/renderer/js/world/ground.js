@@ -1136,6 +1136,9 @@ export const GROUND_GLSL = `
   #ifdef GROUND_LITE
   gdShade = shade;
   gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - 0.25 * foot);
+  #elif defined(GROUND_NEAR)
+  // (the contact shades say it too: see pipeline.js)
+  gc *= (1.0 - 0.22 * shade) * (1.0 - 0.12 * foot);
   #else
   gc *= (1.0 - 0.5 * shade) * (1.0 - 0.25 * foot);
   #endif
