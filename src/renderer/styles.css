@@ -254,6 +254,20 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .hud-fps small { color: #cbd5e1; font-size: 11px; }
 .hud-fps em { font-style: normal; font-size: 11px; color: #fca5a5; }
 .hud-fps em:empty { display: none; }
+/* the quality that is really on the screen (ui/quality.js) */
+.q-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #ffffff1f; border-radius: 999px; background: rgba(10, 14, 28, 0.75); color: #fff; font: inherit; font-size: 12px; line-height: 1.2; white-space: nowrap; }
+.q-badge[hidden] { display: none; }
+button.q-badge { cursor: pointer; }
+button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
+.q-badge i { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }
+.q-badge b { font-weight: 600; }
+.q-badge span { color: #cbd5e1; }
+.q-badge.q1 i { background: #fbbf24; }
+.q-badge.q1 span { color: #fcd34d; }
+.q-badge.q2 i { background: #fb923c; }
+.q-badge.q2 span { color: #fdba74; }
+.hud-q { position: absolute; right: 218px; top: 58px; }
+.hud-fps[hidden] ~ .hud-q { top: 18px; }
 .hud-col { position: absolute; top: 160px; display: flex; flex-direction: column; gap: 10px; width: 170px; }
 .hud-col.left { left: 18px; top: 204px; }
 .hud-col.right { right: 18px; top: 222px; }
@@ -314,6 +328,14 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
   .seg-ann.tall .sb-name:not(.long) { font-size: 28px; }
   .seg-ann.tall .sb-facts b { font-size: 25px; }
 }
+/* (the smallest window: the last figures are not behind the profile) */
+@media (max-height: 740px) {
+  .hud-col { gap: 4px; }
+  .hud-col .tile { padding: 5px 14px; }
+  .hud-map { width: 170px; height: 170px; }
+  .hud-fps, .hud-q { right: 198px; }
+  .hud-col.right { top: 192px; }
+}
 
 /* --------------------------------------------------- route library --- */
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
@@ -351,6 +373,13 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .perf-screens .perf-has > * { border-bottom: 0; padding-bottom: 3px; }
 .perf-screens .perf-why td { padding: 0 10px 9px; color: var(--muted); }
 .perf-screens .perf-why:hover td { background: none; }
+.perf-screens .perf-can { cursor: pointer; }
+.perf-fold { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted #ffffff55; text-underline-offset: 4px; }
+.perf-fold:hover, .perf-fold[aria-expanded=true] { text-decoration-color: var(--accent); }
+.perf-blocks p { margin: 0 0 6px; }
+.perf-block { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 5px 0; color: var(--text); }
+.perf-block b { white-space: nowrap; text-align: right; }
+.perf-block .small { display: inline; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
 
 /* --------------------------------------------------- views from above --- */
@@ -727,6 +756,8 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .perf-grid > .spinner { grid-column: 1 / -1; justify-self: center; }
 .perf-report { grid-area: report; gap: 11px; }
 .perf-report h3, .perf-report p { margin: 0; line-height: 1.5; }
+.perf-report .btn.big { padding: 10px 6px; font-size: 14.5px; line-height: 1.3; white-space: normal; } /* (in 286 px: the longest text takes two lines) */
+.perf-inside { font-size: 12.5px; color: var(--muted); }
 .perf-report .seg button { padding: 6px 12px; flex: auto; }
 .perf-report .btn { flex: 1 1 auto; padding: 9px 10px; }
 .perf-more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
@@ -829,6 +860,7 @@ nav button[data-tab='perf'] span { white-space: nowrap; font-size: 13.5px; lette
 @media (min-width: 1400px) {
   .perf-machine b { font-size: 16px; }
   .perf-grid { grid-template-columns: 404px minmax(0, 1fr); }
+  .perf-report .btn.big { font-size: 16px; }
   .perf-grid.none { grid-template-columns: minmax(0, 1fr) 404px; }
   .perf-row { grid-template-columns: 18px minmax(0, 1fr) auto; }
   .perf-kind { grid-row: 1 / span 2; }
