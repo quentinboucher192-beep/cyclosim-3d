@@ -7,11 +7,11 @@ import { withCloudShadow } from './weather.js';
 import { urbanJob } from './groundphoto.js';
 import { CAPTURE } from './ground.js';
 import { roadPhotoUniforms } from './photomats.js';
+import { LAPS } from './roadsurface.js';
 import { groundUniforms, layerOf } from './ground.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 import { onceSent } from './sent.js';
-import { pack } from './packed.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
 
@@ -19,6 +19,9 @@ const SURFACE = 0.06; // of the asphalt, above the route
 export const WALK_W = 1.45; // width, kerb included (m)
 const WIDEST = 5.6; // it goes as far as a wall that near
 const REACH = 8.5; // a house further from the asphalt has its garden in between
+// In the middle of a town (see townAt in sideroads.js) there is one all along,
+// however far the houses are, and it goes up to the shops and to the flats.
+const TOWN = 0.6, FAR = 26, BROAD = 10;
 const cache = new WeakMap();
 
 // Per point of the route, on the left and on the right: 0 (no pavement) to 1;
@@ -40,17 +43,23 @@ function stands(h, route, i) {
   return true;
 }
 
-function* findLevels(route, geo, junc, over) {
+function* findLevels(route, geo, junc, over, town) {
   const n = route.n, ds = route.ds, urban = yield* urbanJob(route, geo), raw = [new Uint8Array(n), new Uint8Array(n)];
   const out = [new Float32Array(n), new Float32Array(n)], wide = [new Float32Array(n), new Float32Array(n)], wall = [new Uint8Array(n), new Uint8Array(n)];
   cache.set(route, { left: out[0], right: out[1], wideLeft: wide[0], wideRight: wide[1], wall, roads: junc && junc.roads });
   if (!geo || !geo.nBuildings || !urban.some((u) => u)) return cache.get(route);
   // the walls close to the road, every 2 m along them (2: so close that the
   // ground in between can only be a pavement)
-  const drawn = new Map();
+  const drawn = new Map(), field = junc && junc.roads && junc.roads.field;
+  // (a square as wide as that: is the ground level enough?)
+  const level = (i, lat, d) => [0.6, 1].every((k) => {
+    const o = Math.sign(lat) * (ROAD_HALF + d * k), up = field.height(route.x[i] - route.tz[i] * o, route.z[i] + route.tx[i] * o) - route.y[i];
+    return up > -0.7 && up < 0.45;
+  });
   for (let i = 0; i < n; i++) {
     if (!urban[i]) continue;
     if (i % 32 === 0) yield;
+    const city = town && town[i] > TOWN && field, reach = city ? FAR : REACH;
     const x = route.x[i], z = route.z[i], tx = route.tx[i], tz = route.tz[i], ci = Math.floor(x / 250), cj = Math.floor(z / 250);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of geo.buildingsIn(ci + a, cj + b) || []) {
       if (Math.abs(h.cx - x) > 45 || Math.abs(h.cz - z) > 45) continue;
@@ -61,13 +70,13 @@ function* findLevels(route, geo, junc, over) {
           const dx = ax + ((bx - ax) * k) / c - x, dz = az + ((bz - az) * k) / c - z;
           if (Math.abs(dx * tx + dz * tz) > ds * 0.75 + 1) continue;
           const lat = dz * tx - dx * tz, d = Math.abs(lat) - ROAD_HALF;
-          if (d <= 0 || d >= REACH) continue;
+          if (d <= 0 || d >= reach) continue;
           if (!drawn.has(h)) drawn.set(h, stands(h, route, i));
           if (!drawn.get(h)) continue;
-          const s = lat > 0 ? 1 : 0;
+          const s = lat > 0 ? 1 : 0, w0 = wide[s][i];
           raw[s][i] = Math.max(raw[s][i], d < WIDEST ? 2 : 1);
           // (it goes on a little under the wall)
-          if (d < WIDEST && (!wide[s][i] || d + 0.35 < wide[s][i])) wide[s][i] = Math.max(0.9, d + 0.35);
+          if (d < (city && (h.wall >= 11 || h.use === 'C') ? BROAD : WIDEST) && (!w0 || d + 0.35 < w0) && (d < WIDEST || level(i, lat, d))) wide[s][i] = Math.max(0.9, d + 0.35);
         }
       }
     }
@@ -93,24 +102,30 @@ function* findLevels(route, geo, junc, over) {
       // (nor where the route comes back beside itself)
       if (over && (over.same[i] || (over.near[i] >= 0 && over.side[i] === (side ? 1 : -1)))) on[i] = 0;
     }
+    // (nor where the route turns round to come back)
+    for (let i = 3; i + 3 < n; i++) if (route.tx[i - 2] * route.tx[i + 2] + route.tz[i - 2] * route.tz[i + 2] < -0.2) on.fill(0, i - 1, i + 2);
     const runs = [];
     for (let i = 0; i < n; i++) {
       if (!on[i]) continue;
       let e = i;
       while (e + 1 < n && on[e + 1]) e++;
       if (e - i >= least) {
-        const last = runs[runs.length - 1], one = last && i - last.e <= mouth ? last : { long: 0, close: 0, of: [] };
+        const last = runs[runs.length - 1], one = last && i - last.e <= mouth ? last : { long: 0, close: 0, dense: 0, of: [] };
         if (one !== last) runs.push(one);
         one.e = e;
         one.long += e - i;
         one.of.push([i, e]);
-        for (let k = i; k <= e; k++) one.close += R[k] > 1 ? 1 : 0;
+        for (let k = i; k <= e; k++) {
+          const city = town && town[k] > TOWN;
+          one.close += R[k] > 1 || city ? 1 : 0;
+          one.dense += city ? 1 : 0;
+        }
       }
       i = e;
     }
     // A pavement is that of a street: a row of houses close to the road. None
-    // for a lone house, nor along gardens.
-    for (const r of runs) if (r.long >= street && r.close > r.long * 0.35) for (const [a, b] of r.of) for (let k = a; k <= b; k++) {
+    // for a lone house, nor along gardens. (in the middle of a town, even a short one)
+    for (const r of runs) if ((r.long >= street && r.close > r.long * 0.35) || (r.dense >= 4 && r.dense > r.long * 0.7)) for (const [a, b] of r.of) for (let k = a; k <= b; k++) {
       const t = Math.min(1, (k - a) / slope, (b - k) / slope);
       out[side][k] = Math.max(0.001, t * t * (3 - 2 * t));
     }
@@ -177,7 +192,7 @@ function turned(route, roads, k, dir, e, wide) {
 // The ground as the terrain draws it, in squares of 5 m cut along a diagonal:
 // it does not know the pavements, and comes up through them here and there.
 const SQUARE = 5, grounds = new WeakMap();
-function drawnGround(field) {
+export function drawnGround(field) {
   if (grounds.has(field)) return grounds.get(field);
   const known = new Map(), at = (i, j) => {
     const k = i * 100003 + j;
@@ -217,8 +232,8 @@ const laidAt = (m, route) => LAID[((Math.floor(m / 1300) * 7 + Math.round(route.
 // (one object for both sides of 500 m of street: a street has many pieces)
 const PIECE = 500;
 // (a job, see slices.js)
-export function* pavements(route, geo, junc, over = null) {
-  const levels = yield* findLevels(route, geo, junc, over), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map();
+export function* pavements(route, geo, junc, over = null, town = null) {
+  const levels = yield* findLevels(route, geo, junc, over, town), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map();
   for (const [side, up] of [levels.left, levels.right].entries()) {
     const e = side ? 1 : -1, wide = side ? levels.wideRight : levels.wideLeft;
     for (let i0 = 0, i1; i0 < n - 1; i0 = i1) {
@@ -248,8 +263,8 @@ export function* pavements(route, geo, junc, over = null) {
         ACROSS.forEach(([w0, y0, no, nu, unrolled], c) => {
           w = c < 7 ? Math.min(o.off + w0 * wider, W) : Math.max(w, c === 7 ? W * 0.76 : w0 + W - WALK_W);
           const d = ROAD_HALF + w, l = Math.hypot(no, nu), u = c < 7 ? o.u : 1, v = c < 7 ? o.v : 0, more = o.lift && c > 6 && c < Q - 1 ? o.lift[c - 7] : 0;
-          // (behind its ends the ground is lower)
-          g.pos.push(p.x + rx * d - g.ox, p.y + SURFACE + (c === Q - 1 && o.wall == null ? -0.3 : y0) + more, p.z + rz * d - g.oz);
+          // (behind it the ground may be lower)
+          g.pos.push(p.x + rx * d - g.ox, p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more, p.z + rz * d - g.oz);
           g.nor.push(((rx * u - tx * v) * no) / l, nu / l, ((rz * u - tz * v) * no) / l);
           g.walk.push(c < 7 ? w0 : w - o.off, o.s - from, w, W - o.off);
           g.lies.push(p.x + rx * d - g.gx, p.z + rz * d - g.gz, o.wall || 0, laid);
@@ -317,7 +332,7 @@ function paving() {
     t.dispose(); // (another size: it is created again)
     t.image = { data: px, width: S, height: S, depth: 2 };
     t.needsUpdate = true;
-    pack(onceSent(t), 'both');
+    onceSent(t);
   }).catch((e) => console.warn('paving', e && e.message));
   return t;
 }
@@ -345,6 +360,7 @@ varying vec4 vLies;
 varying vec3 vSun;
 float wkSun = 1.0;
 float wkHash(float n) { return fract(sin(mod(n, 191.0) * 12.9898) * 43758.5453); }
+${LAPS}
 ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec2 p = vLies.xy, q = vWalk.yz, s = vSun.xy;
@@ -401,8 +417,15 @@ float wkHash(float n) { return fract(sin(mod(n, 191.0) * 12.9898) * 43758.5453);
         }
         c = mix(c, vec3(0.098, 0.088, 0.066) * (0.5 + t.a), dirt * (gutter ? 0.6 : kerb ? 0.25 : 0.42));
         c *= 1.0 - 0.4 * smoothstep(0.5, 0.95, vLies.z) * (1.0 - smoothstep(0.0, 0.3, house + (old - 0.5) * 0.5)) * step(0.0, x);
+        // behind it, where no house stands: soil and grass come over it
+        float open = (1.0 - smoothstep(0.05, 0.5, vLies.z)) * step(0.3, x), lap = x - vWalk.w + 0.08 + ((old - 0.5) * 0.9 + (soft4.g - 0.33) * 0.45) * (tar ? 1.0 : 0.6), over = 0.0;
+        c = lpLeaves(c, p, max(open * smoothstep(-0.7, -0.05, lap), gutter ? 0.8 : 0.0) * smoothstep(0.42, 0.62, old), foot);
+        if (open > 0.0) {
+          over = open * lpOver(lap, 1.0 - t.a, foot);
+          c = mix(c, lpMatter(lap, 0.66 * t.a, soft4.g * 1.5), over);
+        }
         diffuseColor.rgb = c;
-        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, 0.0); return; }
+        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
       }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;');
   };
   m.customProgramCacheKey = () => 'pavement9';
