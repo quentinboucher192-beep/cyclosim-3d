@@ -1195,6 +1195,8 @@ export class Bike3D extends THREE.Group {
   // The part i, turned by a around its axle, which is there.
   _turn(i, a, x, y, z) {
     const m = this.places, o = i * 16, c = Math.cos(a), s = Math.sin(a);
+    m[o] = 1;
+    m[o + 1] = m[o + 2] = m[o + 4] = m[o + 8] = 0;
     m[o + 5] = m[o + 10] = c;
     m[o + 6] = s;
     m[o + 9] = -s;
