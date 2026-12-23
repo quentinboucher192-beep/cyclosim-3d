@@ -21,7 +21,6 @@ import { hummocks } from './hummocks.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
-import { pack } from './packed.js';
 import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
 import { perf } from '../perf/perf.js';
 
@@ -698,7 +697,8 @@ function shoulder(field, x0, z0, S) {
   const R = SIDE[Q - 1][0] + route.ds;
   const inside = (i) => {
     const x = (route.x[i] + route.x[i + 1]) / 2 - x0, z = (route.z[i] + route.z[i + 1]) / 2 - z0;
-    return x >= -R && z >= -R && x < S + R && z < S + R && !(route.onRing && (route.onRing[i] || route.onRing[i + 1]));
+    // (nor on a bridge, see bridges.js)
+    return x >= -R && z >= -R && x < S + R && z < S + R && !(route.onRing && (route.onRing[i] || route.onRing[i + 1])) && !(route.bridge && route.bridge[i]);
   };
   let last = -2, base = 0;
   const section = (i) => {
@@ -1382,7 +1382,7 @@ export class TerrainTiles {
       tex.flipY = false;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.anisotropy = this.anisotropy;
-      pack(onceSent(tex), streets ? 'both' : 'photo', true);
+      onceSent(tex);
       const none = noRoadTexture();
       // (in a village: the town's pavements and kerbs, as on the route)
       const town = this.field.geo.nBuildings && (this.field.geo.buildingsIn(t.i, t.j) || []).length > 12;
@@ -1907,7 +1907,7 @@ class FarTerrain {
       tex.channel = 1;
       tex.flipY = false;
       tex.anisotropy = this.anisotropy;
-      pack(onceSent(tex), 'photo', true);
+      onceSent(tex);
     }
     const old = this.photoMat;
     this.photoMat = tex && groundMaterial({ map: tex, far: true, extra: this.discard });

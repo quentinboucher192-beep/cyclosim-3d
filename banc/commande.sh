@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-water'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress' 'compress-wb.js' 'compress-mem.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '2' 'medium')
+ENVS=('QUALITY=low')
+CMD=('node' 'water-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-water' 'water-d1' '/tmp/claude-0/s/259764356174/scratchpad/night/water/w-gif.json' '960' '504')

@@ -14,7 +14,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { onceSent } from './sent.js';
-import { pack } from './packed.js';
 import { HORIZON } from './sky.js';
 import { photoTex, meanColor, photoLevel, roomsTex } from './photomats.js';
 import { SUN_E, SUN_COLOR, SKY_E } from './light.js';
@@ -556,7 +555,7 @@ function arrays() {
       tex.anisotropy = 8;
       if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
       tex.needsUpdate = true;
-      return pack(onceSent(tex), 'both');
+      return onceSent(tex);
     };
     out.push({ colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF });
   }
@@ -631,7 +630,7 @@ function streetRow(houses) {
   t.wrapS = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.anisotropy = 4;
-  return pack(t, 'both');
+  return t;
 }
 
 const FACADE_VERT_HEAD = `attribute vec4 aBld;
