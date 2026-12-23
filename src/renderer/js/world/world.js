@@ -219,6 +219,7 @@ export class World {
       radius: q.radius,
       shadows: q.shadows,
       treeDensity: q.trees,
+      quality: this.quality,
       grass: q.grass,
       blades: !!this.pipe,
       antialias: q.antialias && !!this.pipe,
