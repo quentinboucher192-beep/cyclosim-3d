@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { installShadowCascades } from 'proj/world/shadows.js';
 import { setPhotoLevel } from 'proj/world/photomats.js';
-import { makeBuildingMaterials, buildTileBuildings } from 'proj/world/buildings.js';
+import { makeBuildingMaterials, buildTileBuildings, disposeBuildingMaterials } from 'proj/world/buildings.js';
 import { Fronts } from 'proj/world/fronts.js';
 import { Sky, HORIZON } from 'proj/world/sky.js';
 import { updateWeather } from 'proj/world/weather.js';
@@ -41,6 +41,12 @@ const mb = (a, b, s) => { let h = (a * 374761393 + b * 668265263 + s) | 0; h = M
 window.make = async ({ quality = 'medium', w = 1280, h = 672, alt = 100, slope = 0, scale = 1, seed = 0, use = 'C', temporal = true, kind = 'town' }) => {
   const t0 = performance.now(), q = Q[quality];
   setPhotoLevel(quality);
+  if (S) {
+    // (as the application does when a ride ends)
+    disposeBuildingMaterials(S.mats);
+    S.renderer.dispose();
+    S.renderer.domElement.remove();
+  }
   const renderer = new THREE.WebGLRenderer({ antialias: false, reversedDepthBuffer: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.info.autoReset = false;
