@@ -149,8 +149,9 @@ export function* parcelMap(x0, z0, geo, road, noise) {
   if (!any) return null;
   const kinds = new Uint8Array(R * R);
   for (let o = 0; o < R * R; o++) kinds[o] = d[o * 4] && d[o * 4 + 2] > 40 ? d[o * 4] : 0;
+  const tex = yield* landTexture(d);
   return {
-    tex: landTexture(d),
+    tex,
     // (nothing but its crop grows in the middle of a field)
     sown: (x, z) => kinds[Math.max(0, Math.min(R - 1, Math.round((z - z0) / STEP))) * R + Math.max(0, Math.min(R - 1, Math.round((x - x0) / STEP)))] > 0,
   };

@@ -1,6 +1,6 @@
 // What the heaviest moments of a ride are made of: how many orders the graphics
 // card gets and how many triangles, for each pass of the picture and for each
-// kind of thing. They are counted one by one, for one landscape only (one to
+// kind of thing, and the time of the card for each pass. They are counted one by one, for one landscape only (one to
 // three pictures), just after a second that is among the heaviest so far. The
 // rest of the time nothing is looked at: the renderer has its own method back.
 import { familyOf, kindOf } from './materials.js';
@@ -10,10 +10,11 @@ const APART = 20; // between two of them (s)
 const START = 8; // (s) not while everything is still arriving
 
 export class HeavyPictures {
-  // seq(): the number of the picture in progress
-  constructor(world, seq) {
+  // seq(): the number of the picture in progress. timer(): the CardTimer, or null
+  constructor(world, seq, timer = () => null) {
     this.world = world;
     this.seq = seq;
+    this.timer = timer;
     this.list = []; // { t, m, carte_ms, images, appels, triangles_k, passes, familles }
     this.last = -Infinity;
     this.undo = null;
@@ -32,8 +33,14 @@ export class HeavyPictures {
     const w = this.world, r = w.renderer, draw = r.renderBufferDirect, info = r.info.render, seq = this.seq;
     if (typeof draw !== 'function') return;
     const images = Math.max(1, (w.two && w.two.on && w.two.turns) || 1), from = seq() + 1; // (the next picture, whole)
-    const o = { t, m, score, carte_ms: card > 0 ? Math.round(card * 10) / 10 : -1, images, appels: 0, triangles_k: 0, passes: {}, familles: {} };
+    const o = { t, m, score, carte_ms: card > 0 ? Math.round(card * 10) / 10 : -1, images, appels: 0, triangles_k: 0, passes: {}, familles: {}, steps: {}, timed: 0 };
     this.last = t;
+    let timer = this.timer(), at = -1, step = '';
+    if (timer) timer.told = (n, l) => {
+      if (n < from || n >= from + images) return;
+      for (const [name, ms] of l) o.steps[name] = (o.steps[name] || 0) + ms;
+      o.timed++;
+    };
     const places = [[w.rider, 'cycliste'], [w.road && w.road.group, 'route'], [w.props && w.props.group, 'bord de la route'], [w.birds && w.birds.group, 'oiseaux'], [w.meadow && w.meadow.group, 'herbe'], [w.terrain && w.terrain.group, 'sol']].filter(([g]) => g);
     const own = Object.prototype.hasOwnProperty.call(r, 'renderBufferDirect');
     const mine = (...a) => {
@@ -43,14 +50,22 @@ export class HeavyPictures {
         this.keep(o);
       }
       if (n < from || n >= from + images) return draw.apply(r, a);
-      const calls = info.calls, tris = info.triangles;
+      const calls = info.calls, tris = info.triangles, [camera, scene, , material, object] = a, pass = this.pass(camera, scene);
+      if (timer && (n !== at || pass !== step)) {
+        // (nothing of this may stop the drawing)
+        try {
+          if (timer.step(pass)) [at, step] = [n, pass];
+        } catch {
+          timer = null;
+        }
+      }
       draw.apply(r, a);
-      const c = info.calls - calls, k = (info.triangles - tris) / 1000, [camera, scene, , material, object] = a;
+      const c = info.calls - calls, k = (info.triangles - tris) / 1000;
       const shown = scene === null ? (Array.isArray(object.material) ? object.material[0] : object.material) : material; // (a shadow is drawn with a material that says nothing)
       let kind = this.kinds.get(shown);
       if (kind === undefined) this.kinds.set(shown, (kind = familyOf(shown)));
-      if (!kind) kind = scene && w.pipe && scene === w.pipe.quad ? 'effets de l’image' : kindOf(object, shown, places);
-      for (const [box, name] of [[o.passes, this.pass(camera, scene)], [o.familles, kind]]) {
+      if (!kind) kind = scene && w.pipe && scene === w.pipe.quad ? 'image' : kindOf(object, shown, places);
+      for (const [box, name] of [[o.passes, pass], [o.familles, kind]]) {
         const b = box[name] || (box[name] = [0, 0]);
         b[0] += c;
         b[1] += k;
@@ -90,8 +105,13 @@ export class HeavyPictures {
     this.undo = null;
   }
 
-  // For the report, in the order of the ride.
+  // For the report, in the order of the ride. (The times of the card come a few
+  // pictures later: a third figure for each pass once they are all there; -1: drawn
+  // before the picture itself, not measured)
   figures() {
-    return this.list.map(({ score, ...o }) => o).sort((a, b) => a.t - b.t);
+    return this.list.map(({ score, steps, timed, ...o }) => {
+      if (timed === o.images) o.passes = Object.fromEntries(Object.entries(o.passes).map(([k, x]) => [k, [...x, k in steps ? Math.round(steps[k] * 100) / 100 : -1]]));
+      return o;
+    }).sort((a, b) => a.t - b.t);
   }
 }
