@@ -404,7 +404,6 @@ const MESH_MAP = /* glsl */ `
     if (col == 0.0) {
       tWood = smoothstep(1.5, 4.0, vTree.y) * smoothstep(9.0, 20.0, tFar);
       c = mix(c, vec3(0.045, 0.058, 0.028), 0.9 * tWood);
-      tThin = 0.45;
     }
     // the foot of the trunk: damp, with moss; the white of the birch gives way
     // to the rough, dark bark of an old trunk, first in cracks, then all over
@@ -431,10 +430,10 @@ const MESH_NORMAL = /* glsl */ `
     vec3 T = normalize((tpx * tdy.y - tpy * tdx.y) * s + 1e-7);
     vec3 B = normalize((tpy * tdx.x - tpx * tdy.x) * s + 1e-7);
     normal = normalize(normal * mix(1.0, 0.62, tLeaf) + (T * (tTilt.x * 2.0 - 1.0) + B * (tTilt.y * 2.0 - 1.0)) * mix(1.0, 0.75, tLeaf)); }
-  // (the trunk of a spruce is lit as its needles are, the same all round)
+  // (and that trunk is lit as the needles are, the same all round)
   normal = normalize(mix(normal, vec3(0.0, 0.35, 0.94), tWood));
   // (a leaf is green: the wood of the twigs is not lit from behind)
-  tLeaf = max(tWood, tLeaf * smoothstep(0.1, 0.3, tTilt.z) * smoothstep(-0.02, 0.18, (tCard.g - tCard.r) / max(tCard.g, 1e-3)));
+  tLeaf *= smoothstep(0.1, 0.3, tTilt.z) * smoothstep(-0.02, 0.18, (tCard.g - tCard.r) / max(tCard.g, 1e-3));
   // (at the edge of a triangle a value may come a little under 0, and one
   // pixel that is not a number would make a black hole of the glow)
   tOpen = max(vTree.x, 0.5 * tWood);

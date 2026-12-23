@@ -164,7 +164,7 @@ const BODY = `
   }
   // (its far side under the soil and the grass; less of it in a town)
   float lap = er - 0.185 + (g1.a - 0.5) * 0.16, over = 0.0;
-  if (held > 0.0 && er > -0.95) {
+  if (held > 0.0) {
     float wild = 1.0 - 0.6 * smoothstep(0.55, 0.9, town);
     lap = max(lap, er - 0.105 - 0.09 * (1.0 - wild) + ((g2.a - 0.5) * 0.66 + (g1.a - 0.5) * 0.32) * wild);
     over = held * smoothstep(-0.04, 0.0, er) * lpOver(lap, 1.0 - clamp(g1.r, 0.0, 1.0), fe);

@@ -929,8 +929,6 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       const f0 = gi[c];
       e *= 1 + (gr[N0 + f0] - gr[N1 + ((f0 - 3) & 511)]) * (0.6 + 0.9 * sunny) * (1 - 0.6 * w) + (gr[N2 + ((f0 + 177) & 511)] - 0.5) * 0.35;
       if (w > 0) e *= 1 + w * (cr[N0 + f0] - 1) * (0.35 + 0.55 * sunny);
-      // (pale rock in the shade also gets the light of the sunny slopes across the valley)
-      else if (k < 0) e *= 1 - 0.45 * k * (1 - sunny);
       // (snow is lit by the snow around it as well, that is in the sun)
       let R = O.r[c], G = O.g[c], B = O.b[c];
       if (read && k < 0 && O.y[c] < 0.9 && Q[3][c >> 1] > 0.02) {
@@ -1354,10 +1352,8 @@ export class FarTerrain {
       for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) {
         const o = b * sub * G.W + a * sub, out = G.H[o] - G.A[o];
         let y = G.H[o];
-        // (a crest passes between two points of the mesh: not below it, away from the tiles;
-        // as it is where two squares meet, on both sides: no slit between them)
-        const x = a * sp - h, z = b * sp - h;
-        if (out > 2 && a && b && a < n && b < n && (Math.abs(x) > hole || Math.abs(z) > hole) && !this._tiled(cx + x, cz + z)) {
+        // (a crest passes between two points of the mesh: not below it, away from the tiles)
+        if (out > 2 && a && b && a < n && b < n && !this._tiled(cx - h + a * sp, cz - h + b * sp)) {
           let top = y;
           for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) top = Math.max(top, G.H[o + v * G.W + u]);
           y += clamp01((out - 2) / 6) * (top - y);

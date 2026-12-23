@@ -17,7 +17,6 @@ export class HeavyPictures {
     this.timer = timer;
     this.list = []; // { t, m, carte_ms, images, appels, triangles_k, passes, familles }
     this.last = -Infinity;
-    this.recent = []; // the last ones, kept or not: the times of the card come later
     this.undo = null;
     this.kinds = new Map(); // by material
   }
@@ -34,11 +33,14 @@ export class HeavyPictures {
     const w = this.world, r = w.renderer, draw = r.renderBufferDirect, info = r.info.render, seq = this.seq;
     if (typeof draw !== 'function') return;
     const images = Math.max(1, (w.two && w.two.on && w.two.turns) || 1), from = seq() + 1; // (the next picture, whole)
-    const o = { t, m, score, carte_ms: card > 0 ? Math.round(card * 10) / 10 : -1, images, appels: 0, triangles_k: 0, passes: {}, familles: {}, from, steps: {}, timed: 0 };
+    const o = { t, m, score, carte_ms: card > 0 ? Math.round(card * 10) / 10 : -1, images, appels: 0, triangles_k: 0, passes: {}, familles: {}, steps: {}, timed: 0 };
     this.last = t;
     let timer = this.timer(), at = -1, step = '';
-    this.recent = [...this.recent.slice(-7), o];
-    if (timer) timer.told = (n, l) => this.times(n, l);
+    if (timer) timer.told = (n, l) => {
+      if (n < from || n >= from + images) return;
+      for (const [name, ms] of l) o.steps[name] = (o.steps[name] || 0) + ms;
+      o.timed++;
+    };
     const places = [[w.rider, 'cycliste'], [w.road && w.road.group, 'route'], [w.props && w.props.group, 'bord de la route'], [w.birds && w.birds.group, 'oiseaux'], [w.meadow && w.meadow.group, 'herbe'], [w.terrain && w.terrain.group, 'sol']].filter(([g]) => g);
     const own = Object.prototype.hasOwnProperty.call(r, 'renderBufferDirect');
     const mine = (...a) => {
@@ -98,14 +100,6 @@ export class HeavyPictures {
     this.list.sort((a, b) => b.score - a.score).splice(MOST);
   }
 
-  // How long the card worked on each step of picture n: [[step, ms], …]
-  times(n, l) {
-    const o = this.recent.find((x) => n >= x.from && n < x.from + x.images);
-    if (!o) return;
-    for (const [name, ms] of l) o.steps[name] = (o.steps[name] || 0) + ms;
-    o.timed++;
-  }
-
   stop() {
     if (this.undo) this.undo();
     this.undo = null;
@@ -115,7 +109,7 @@ export class HeavyPictures {
   // pictures later: a third figure for each pass once they are all there; -1: drawn
   // before the picture itself, not measured)
   figures() {
-    return this.list.map(({ score, from, steps, timed, ...o }) => {
+    return this.list.map(({ score, steps, timed, ...o }) => {
       if (timed === o.images) o.passes = Object.fromEntries(Object.entries(o.passes).map(([k, x]) => [k, [...x, k in steps ? Math.round(steps[k] * 100) / 100 : -1]]));
       return o;
     }).sort((a, b) => a.t - b.t);

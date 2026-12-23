@@ -788,13 +788,6 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 tr.open .crv-chev .ic { transform: rotate(90deg); }
 tr.open td { background: #ffffff08; border-bottom-color: transparent; }
 .sg-table .sg-opened td, .sg-table .sg-opened:hover td { max-width: none; padding: 4px 10px 14px; background: #ffffff08; }
-.sg-opened .crv-title { flex: none; }
-/* (the smallest windows: the chevron takes its room from the margins of the others) */
-@media (max-width: 1280px) {
-  .sg-table th, .sg-table tr[data-k] td { padding-left: 7px; padding-right: 7px; white-space: nowrap; }
-  .sg-table tr[data-k] td:nth-last-child(2) { max-width: 190px; }
-  .sg-table tr[data-k] td:last-child { padding: 0 6px 0 0; }
-}
 .sg-card { scroll-margin-top: 14px; }
 .rd-curves { margin-top: 8px; padding-top: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .rd-curves .ride-chart-box { margin: 0; }

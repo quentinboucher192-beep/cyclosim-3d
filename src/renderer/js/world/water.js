@@ -970,7 +970,7 @@ export class Water {
 
   // (something around the rider is still being made)
   get busy() {
-    return !!this.making || (!!this.mesh && (this.shore.busy || this.shelf.busy || this.land.busy || (!!this.reeds && this.reeds.busy)));
+    return !!this.making || (!!this.mesh && (this.shore.busy || this.land.busy || (!!this.reeds && this.reeds.busy)));
   }
 
   // How high the water w is at (x, z), once it is built (or null).
