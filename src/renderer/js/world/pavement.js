@@ -5,7 +5,7 @@
 // slope that wears away: nothing laid on the lawn like a slab.
 import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
-import { urbanPoints } from './groundphoto.js';
+import { urbanJob } from './groundphoto.js';
 import { CAPTURE } from './ground.js';
 import { roadPhotoUniforms } from './photomats.js';
 import { GRAIN } from './roadsurface.js';
@@ -37,8 +37,8 @@ function stands(h, route, i) {
   return true;
 }
 
-function findLevels(route, geo, junc, over) {
-  const n = route.n, ds = route.ds, urban = urbanPoints(route, geo), raw = [new Uint8Array(n), new Uint8Array(n)];
+function* findLevels(route, geo, junc, over) {
+  const n = route.n, ds = route.ds, urban = yield* urbanJob(route, geo), raw = [new Uint8Array(n), new Uint8Array(n)];
   const out = [new Float32Array(n), new Float32Array(n)], wide = [new Float32Array(n), new Float32Array(n)], wall = [new Uint8Array(n), new Uint8Array(n)];
   cache.set(route, { left: out[0], right: out[1], wideLeft: wide[0], wideRight: wide[1], wall });
   if (!geo || !geo.nBuildings || !urban.some((u) => u)) return cache.get(route);
@@ -47,6 +47,7 @@ function findLevels(route, geo, junc, over) {
   const drawn = new Map();
   for (let i = 0; i < n; i++) {
     if (!urban[i]) continue;
+    if (i % 32 === 0) yield;
     const x = route.x[i], z = route.z[i], tx = route.tx[i], tz = route.tz[i], ci = Math.floor(x / 250), cj = Math.floor(z / 250);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of geo.buildingsIn(ci + a, cj + b) || []) {
       if (Math.abs(h.cx - x) > 45 || Math.abs(h.cz - z) > 45) continue;
@@ -69,7 +70,8 @@ function findLevels(route, geo, junc, over) {
     }
   }
   const gap = Math.round(22 / ds), more = Math.round(3 / ds), least = Math.round(12 / ds), slope = Math.max(1, 4 / ds), street = 60 / ds, mouth = 45 / ds;
-  raw.forEach((R, side) => {
+  for (const [side, R] of raw.entries()) {
+    yield;
     // (from one house to the next its far side runs at a slant)
     const w = wide[side], st = 0.7 * ds, near = w.slice();
     for (let i = 0; i < n; i++) w[i] = w[i] || WALK_W;
@@ -109,7 +111,7 @@ function findLevels(route, geo, junc, over) {
       const t = Math.min(1, (k - a) / slope, (b - k) / slope);
       out[side][k] = Math.max(0.001, t * t * (3 - 2 * t));
     }
-  });
+  }
   return cache.get(route);
 }
 
@@ -125,13 +127,15 @@ const wider = (W) => { const t = Math.max(0, Math.min(1, (W - 1.7) / 0.8)); retu
 const at = (w, c, W) => (c < 5 ? w : c === 5 ? W * 0.76 : w + W - WALK_W - (c === 7 ? 0.55 * (1 - wider(W)) : 0));
 // (one object for both sides of 500 m of street: a street has many pieces)
 const PIECE = 500;
-export function pavements(route, geo, junc, over = null) {
-  const levels = findLevels(route, geo, junc, over), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map();
-  [levels.left, levels.right].forEach((up, side) => {
+// (a job, see slices.js)
+export function* pavements(route, geo, junc, over = null) {
+  const levels = yield* findLevels(route, geo, junc, over), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map();
+  for (const [side, up] of [levels.left, levels.right].entries()) {
     const e = side ? 1 : -1, wide = side ? levels.wideRight : levels.wideLeft;
     for (let i0 = 0, i1; i0 < n - 1; i0 = i1) {
       i1 = i0 + 1;
       if (!up[i0]) continue;
+      yield;
       const cell = Math.floor(i0 / most);
       while (i1 < n && up[i1] && i1 <= (cell + 1) * most) i1++;
       i1--;
@@ -162,9 +166,10 @@ export function pavements(route, geo, junc, over = null) {
         }
       }
     }
-  });
+  }
   const out = [], mat = pieces.size ? material() : null;
   for (const p of pieces.values()) {
+    yield;
     const g = new THREE.BufferGeometry(), set = (name, a, k) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, k));
     set('position', p.pos, 3);
     set('normal', p.nor, 3);
