@@ -411,8 +411,10 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   wlNw = normalize(inverseTransformDirection(vNormal, viewMatrix));
   wlTw = normalize(cross(wlNw, vec3(0.0, 1.0, 0.0)));
   vec3 Ve = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, Vw = normalize(Ve);
-  // (where it is in the world, in waves: they turn the corners with the wall)
-  float wa = dot(cameraPosition.xz - Ve.xz, vec2(1.7, 1.3)), wb = dot(cameraPosition.xz - Ve.xz, vec2(0.6, -0.45));
+  // (where it is in the world, in waves: they turn the corners with the wall,
+  // and change little beside an edge: as much dirt on both its sides)
+  vec2 ed = max(1.0 - vec2(mu0, len - mu0) / min(2.4, 0.5 * len), 0.0), wp = cameraPosition.xz - Ve.xz + wlTw.xz * ((len - mu0) * ed.y * ed.y - mu0 * ed.x * ed.x);
+  float wa = dot(wp, vec2(1.7, 1.3)), wb = dot(wp, vec2(0.6, -0.45));
   vec3 V3 = vec3(dot(Vw, wlTw), Vw.y, max(dot(Vw, wlNw), 0.03)), S3 = vec3(dot(SUN_AT, wlTw), SUN_AT.y, max(dot(SUN_AT, wlNw), 0.03));
   vec2 kv = clamp(-V3.xy / V3.z, -9.0, 9.0), ks = clamp(S3.xy / S3.z, -9.0, 9.0);
   kv += vec2(kv.x < 0.0 ? -1e-3 : 1e-3, kv.y < 0.0 ? -1e-3 : 1e-3);
@@ -705,10 +707,11 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         // (how high the dirt goes: over some metres, over some tens of
         // centimetres; more at the corners and under the sills; the same on
         // both sides of an edge)
-        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * (wr.z - 0.5) + 0.2 * (wr.w - 0.5) + 0.18 * exp(-min(mu, len - mu) / 0.5);
+        float wz = (wr.z - 0.5) * (0.3 + 0.7 * ends);
+        high = 0.13 + 0.62 * a1 * (0.3 + 0.7 * a) + 0.34 * wz + 0.2 * (wr.w - 0.5) + 0.18 * exp(-min(mu, len - mu) / 0.5);
         if (tSill) high += 0.15 * smoothstep(0.12, -0.12, max(tO.x - mu, mu - tO.z));
         high = clamp(high, 0.05, 0.76);
-        lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wr.x) + 0.2 * (wr.z - 0.5) * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
+        lift = max(0.015 + 0.2 * a * a * (0.4 + 1.2 * a1) * (0.3 + 1.4 * wr.x) + 0.2 * wz * (0.3 + a) + 0.12 * (wr.w - 0.5) + 0.02 * (grain - 0.5), 0.006 + 0.03 * wr.w);
         // (not where people walk)
         if (door || garage) lift -= 0.2 * (1.0 - smoothstep(0.05, 0.75, max(tO.x - mu, mu - tO.z)));
         // (grass: its blades)

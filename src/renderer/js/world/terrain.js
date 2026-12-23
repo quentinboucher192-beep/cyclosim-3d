@@ -1596,7 +1596,7 @@ export class TerrainTiles {
       for (let q = 0; q < list.length; q++) {
         if (q % 8 === 0) yield;
         const b = list[q];
-        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2, b]);
+        if (built(b) && !b.out) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2, b]);
         if (b.steps) t.houses.push([b.steps, 0.8]);
       }
     } catch (e) {

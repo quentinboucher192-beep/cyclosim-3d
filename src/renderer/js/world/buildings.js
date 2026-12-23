@@ -176,19 +176,28 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     field.height(b.cx, b.cz, info);
     if (dMin < 4.0 || info.d < 4.0) continue;
     const base = gMin - 0.4, steep = gMax - gMin;
+    // (a long building across a steep slope, away from the road: it would look
+    // like a wedge stuck in the mountain. It is left out)
+    b.out = dMin > 150 && steep > (Math.abs(area) < 260 ? 6.5 : 5);
     let wallH = Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5);
     // (something small and very high, alone: the maps took the tree beside it)
     const most = Math.max(5, 2.3 * Math.sqrt(Math.abs(area)));
     if (!holy && wallH > most && Math.abs(area) < 60) wallH = Math.min(wallH, Math.max(most, 1.5 + list.reduce((h, o) => (o !== b && o.wall > h && Math.hypot(o.cx - b.cx, o.cz - b.cz) < 60 && touches(b, o) ? o.wall : h), 0)));
     // (the map gives the height of the eaves above the LOWEST ground. The houses of
     // a steep slope are dug into it: those seen from afar, from below, up to the roof)
-    const eave = Math.max(gMin + wallH, dMin < 230 ? gMax + Math.max(1.2, Math.min(2.3, 2.9 - 0.25 * steep)) : gSum / m + 0.9);
+    const eave = Math.max(gMin + wallH, gMax + (dMin < 230 ? Math.max(1.2, Math.min(2.3, 2.9 - 0.25 * steep)) : 1.2));
     const style = styleOf(b, gSum / m, rnd);
     // shops at the foot of town buildings (more often along the road)
     // (a small tower: a transformer, a stair)
     const tower = style !== 4 && Math.abs(area) < 26 && wallH > 1.5 * Math.sqrt(Math.abs(area));
     const shops = !tower && (style === 2 || style === 6) && eave - gMin > SHOP_H + 3 && (b.use === 'C' || rnd() < (dMin < 25 ? 0.7 : 0.25));
     const bNum = Math.floor(rnd() * 65536), brnd = bNum / 65536;
+    if (b.out) {
+      // (the next ones keep their own numbers all the same)
+      roofColour(b, pixels, P, S, x0, z0, style, rnd);
+      for (let k = 0; k < m; k++) if (Math.hypot(pts[((k + 1) % m) * 2] - pts[k * 2], pts[((k + 1) % m) * 2 + 1] - pts[k * 2 + 1]) >= 0.05) rnd();
+      continue;
+    }
     // what stands out of its fronts (balconies, awnings, flowers): from near
     // the road only; its own row of random numbers
     const seen = dMin < 75 ? 2 : dMin < 230 ? 1 : 0, own = ownRandom(brnd);
@@ -227,7 +236,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     // (all around it, a whole number of the pictures of 8 m)
     let around = 0, ran = 0;
     for (let k = 0; k < m; k++) around += Math.hypot(pts[((k + 1) % m) * 2] - pts[k * 2], pts[((k + 1) % m) * 2 + 1] - pts[k * 2 + 1]);
-    const pace = Math.round(512 * Math.min(1.9, (8 * Math.max(1, Math.round(around / 8))) / around)) / 512;
+    const pace = Math.round(2048 * Math.min(1.9, (8 * Math.max(1, Math.round(around / 8))) / around)) / 2048;
     for (let k = 0; k < m; k++) {
       const j = (k + 1) % m;
       const ax = pts[k * 2], az = pts[k * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1];
