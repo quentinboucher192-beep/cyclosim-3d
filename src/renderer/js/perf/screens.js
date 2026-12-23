@@ -193,7 +193,7 @@ export class ScreenWatch {
     this.leave(now);
     for (const o of this.openings.slice()) if (!o.end && !o.dialog) this.drop(o, now);
     // (a ride is prepared after its click: files to write first)
-    const at = from > 0 && from <= now ? from : id === 'sortie' || id === 'replay' ? this.cause(now) : now;
+    const at = from > 0 && from <= now ? from : id === 'sortie' || id === 'replay' || id === 'apercu' ? this.cause(now) : now;
     const old = this.tab, input = this.input && this.input.at === at ? this.input : null;
     if (at < now) {
       this.spent = at;
@@ -310,7 +310,7 @@ export class ScreenWatch {
   // The functions of an opening, all of it (the loading of a 3D has its own
   // recorder, see session.js).
   opened(o, ms, s) {
-    if (!this.env.explain || ms < BLOCK || /^(?:sortie|replay)$/.test(o.id)) return;
+    if (!this.env.explain || ms < BLOCK || /^(?:sortie|replay|apercu)$/.test(o.id)) return;
     this.env.explain(o.from, o.end, {}, (f) => {
       if (!f.pile || f.sans_releve > ms / 2) return;
       s.releves++;
