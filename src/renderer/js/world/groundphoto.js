@@ -54,21 +54,17 @@ export async function streetsPhoto(geo, t, S, signal) {
 }
 
 // (a job, see slices.js; g: the photo above)
-// stands(house): is it built?
-export function* cleanStreets(ctx, C, geo, t, S, hx, g, far, stands = () => true) {
+export function* cleanStreets(ctx, C, geo, t, S, hx, g, far) {
   const E = S + 2 * M, N = E, cv = g.canvas;
   const img = g.getImageData(0, 0, N, N), px = img.data;
   yield;
   // ---- the houses, 1 on their footprints
-  // (2: on the photo only)
   const house = new Uint8Array(N * N), xs = [];
-  let gone = false;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     yield;
     for (const h of geo.buildingsIn(t.i + a, t.j + b) || []) {
-      const p = h.pts, m = p.length, is = stands(h) ? 1 : 2;
+      const p = h.pts, m = p.length;
       let z0 = Infinity, z1 = -Infinity;
-      if (is === 2) gone = true;
       for (let k = 1; k < m; k += 2) {
         z0 = Math.min(z0, p[k]);
         z1 = Math.max(z1, p[k]);
@@ -82,24 +78,20 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far, stands = () => true
         }
         xs.sort((u, v) => u - v);
         for (let q = 0; q + 1 < xs.length; q += 2) {
-          for (let c = Math.max(0, Math.floor(xs[q])); c < Math.min(N, Math.ceil(xs[q + 1])); c++) house[r * N + c] = is;
+          for (let c = Math.max(0, Math.floor(xs[q])); c < Math.min(N, Math.ceil(xs[q + 1])); c++) house[r * N + c] = 1;
         }
       }
     }
   }
   yield;
   // (how many house pixels in a square around each one)
-  const sums = function* (is) {
-    const sum = new Int32Array((N + 1) * (N + 1));
-    for (let r = 0; r < N; r++) for (let c = 0, s = 0; c < N; c++) {
-      if (c === 0 && r % 24 === 0) yield;
-      s += is[house[r * N + c]];
-      sum[(r + 1) * (N + 1) + c + 1] = sum[r * (N + 1) + c + 1] + s;
-    }
-    return sum;
-  };
-  const all = yield* sums([0, 1, 1]), walls = gone ? yield* sums([0, 1, 0]) : all;
-  const near = (r, c, d, sum = all) => {
+  const sum = new Int32Array((N + 1) * (N + 1));
+  for (let r = 0; r < N; r++) for (let c = 0, s = 0; c < N; c++) {
+    if (c === 0 && r % 24 === 0) yield;
+    s += house[r * N + c];
+    sum[(r + 1) * (N + 1) + c + 1] = sum[r * (N + 1) + c + 1] + s;
+  }
+  const near = (r, c, d) => {
     const a = Math.max(0, r - d), b = Math.min(N, r + d + 1), e = Math.max(0, c - d), f = Math.min(N, c + d + 1);
     return sum[b * (N + 1) + f] - sum[a * (N + 1) + f] - sum[b * (N + 1) + e] + sum[a * (N + 1) + e];
   };
@@ -213,12 +205,6 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far, stands = () => true
     if (open[3]) e = Math.min(e, step(M, M + 25, N - 1 - r));
     return e;
   };
-  // (paved up to some 8 m from the walls: beyond, what is not a road is grass,
-  // or the whole town would lie on one car park. Its hue changes slowly)
-  const slow = (x, z) => 0.5 + 0.25 * Math.sin(x * 0.061 + 1.3 * Math.sin(z * 0.037)) + 0.25 * Math.sin(z * 0.053 - 1.1 * Math.sin(x * 0.041));
-  const lawn = (q) => [92 + 26 * q, 111 + 8 * q, 60 + 10 * q];
-  // (what is paved: old asphalt, paler than that of the road, or gravel)
-  const yard = (q) => (q < 0.45 ? [158, 157, 152] : [178, 168, 149]);
   for (let r = 0; r < N; r++) {
     yield;
     const fj = Math.min(G - 1.001, (r + 0.5) / STEP), j = fj | 0, v = fj - j;
@@ -227,32 +213,21 @@ export function* cleanStreets(ctx, C, geo, t, S, hx, g, far, stands = () => true
       const a = (j * G + i) * 3, b = a + 3, d = a + G * 3, e = d + 3;
       if (!ok[j * G + i] || !ok[j * G + i + 1] || !ok[(j + 1) * G + i] || !ok[(j + 1) * G + i + 1]) continue;
       const mixc = (k) => (col[a + k] * (1 - u) + col[b + k] * u) * (1 - v) + (col[d + k] * (1 - u) + col[e + k] * u) * v;
-      let R = mixc(0), V = mixc(1), B = mixc(2);
-      const l = 0.3 * R + 0.59 * V + 0.11 * B;
+      const R = mixc(0), V = mixc(1), B = mixc(2), l = 0.3 * R + 0.59 * V + 0.11 * B;
       const pr = px[q], pv = px[q + 1], pb = px[q + 2], ps = pr + pv + pb + 1, s = R + V + B + 1;
       const k = (L[o] + 4) / (l + 4);
       const green = pv > pr * 1.03 && pv > pb * 1.08;
       const hue = Math.abs(pr / ps - R / s) + Math.abs(pb / ps - B / s);
       const by = near(r, c, 1) ? 1 : near(r, c, 3) ? 0.8 : 0;
       A[o] = Math.max(by, green ? 1 - step(0.4, 0.62, k) : Math.max(1 - step(0.6, 0.8, k), step(1.25, 1.55, k), step(0.03, 0.07, hue)), odd[o]);
-      const built = near(r, c, 13, walls) / 729, town1 = edge(c, r)
-        * ((road[j * G + i] * (1 - u) + road[j * G + i + 1] * u) * (1 - v) + (road[(j + 1) * G + i] * (1 - u) + road[(j + 1) * G + i + 1] * u) * v), hard = step(0.1, 0.24, built);
-      if (town1 > 0.01) {
-        const q1 = slow(t.x0 - M + c, t.z0 - M + r);
-        for (const [w, to] of [[0.7 * town1 * hard, yard(q1)], [town1 * (1 - hard), lawn(q1)]]) {
-          R += (to[0] - R) * w;
-          V += (to[1] - V) * w;
-          B += (to[2] - B) * w;
-          A[o] = Math.max(A[o], 0.6 * w);
-        }
-      }
       // a garden keeps its green, the rest takes the hue of the ground here
       const garden = lush(pr, pv, pb), w = A[o];
       tp[q] = R;
       tp[q + 1] = V;
       tp[q + 2] = B;
       tp[q + 3] = Math.round(255 * (1 - garden));
-      P[o] = (1 - lush(pr + (R - pr) * w, pv + (V - pv) * w, pb + (B - pb) * w)) * hard * town1;
+      P[o] = (1 - lush(pr + (R - pr) * w, pv + (V - pv) * w, pb + (B - pb) * w)) * step(0.015, 0.09, near(r, c, 13) / 729) * edge(c, r)
+        * ((road[j * G + i] * (1 - u) + road[j * G + i + 1] * u) * (1 - v) + (road[(j + 1) * G + i] * (1 - u) + road[(j + 1) * G + i + 1] * u) * v);
       px[q] = R;
       px[q + 1] = V;
       px[q + 2] = B;

@@ -18,6 +18,7 @@ import { onceSent } from './sent.js';
 import { loadPlants } from './plants.js';
 import { noLand, LAND_HEAD, LAND_GLSL } from './land.js';
 import { pack } from './packed.js';
+import { paintAt, uneven } from './footing.js';
 
 // size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
 // by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
@@ -37,7 +38,7 @@ const LAYERS = {
   ROCK: { file: 'marble_rock_01', size: 2.5, mean: [0.3332, 0.2944, 0.2524], gain: 0.62, ref: 0.22, like: [0.45, 0.15], bump: 1.6 },
   CLIFF: { file: 'marble_cliff_06', size: 10, mean: [0.2786, 0.2328, 0.1951], gain: 0.78, ref: 0.22, like: [0.45, 0.15], bump: 1.4 },
   PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2238, 0.1965, 0.1661], gain: 0.9, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
-  ASPHALT: { file: 'asphalt_04', size: 3.125, mean: [0.2396, 0.2223, 0.2112], gain: 0.5, ref: 0.15, like: [0.5, 0.75], bump: 0.7 }, // (no cracks: they would be drawn again and again)
+  ASPHALT: { file: 'asphalt_04', size: 3.125, mean: [0.2396, 0.2223, 0.2112], gain: 0.44, ref: 0.15, like: [0.35, 0.2], bump: 0.7 }, // (no cracks: they would be drawn again and again)
   // (these only where a route has some, see needed())
   FIELD: { file: 'farm_soil', size: 2, mean: [0.0974, 0.0507, 0.0214], gain: 1.75, ref: 0.1, like: [0.75, 0.85], bump: 1.4, or: 'SOIL' },
   STRAW: { file: 'stubble', size: 1.5625, mean: [0.1976, 0.1529, 0.0907], gain: 1.15, ref: 0.24, like: [0.6, 0.35], bump: 1.2, or: 'DRY' },
@@ -48,8 +49,8 @@ const NAMES = Object.keys(LAYERS);
 export const layerOf = (n) => NAMES.indexOf(n);
 export const lookOf = (n) => LAYERS[n];
 const layer = layerOf;
-// The same picture at another scale: the gravel of a yard, crushed stone.
-const MORE = [{ id: 'FINE', of: 'SCREE', size: 0.390625, gain: 1.05, like: [0.45, 0.6], bump: 0.9 }];
+// The same picture at another scale: the small gravel of a yard.
+const MORE = [{ id: 'FINE', of: 'GRAVEL', size: 0.78125 }];
 // (how bright the picture of a layer is: linear)
 export const layerLight = (n) => 0.2126 * LAYERS[n].mean[0] + 0.7152 * LAYERS[n].mean[1] + 0.0722 * LAYERS[n].mean[2];
 
@@ -423,7 +424,7 @@ export class Cover {
     for (let v = v0; v <= v1; v++) {
       for (let u = u0; u <= u1; u++) {
         const r = Math.sqrt((u - a) * (u - a) + (v - b) * (v - b)) / k, o = (v * C + u) * 4;
-        const f = Math.min(1, Math.max(0, (R - r) / (R * 0.6))), g = 255 * soil * Math.min(1, Math.max(0, (foot - r) / (foot * 0.75))), s = 255 * shade * Math.min(1, Math.max(0, (crown * 1.05 - r) / (crown * 0.55)));
+        const f = Math.min(1, Math.max(0, (R - r) / (R * 0.6))), g = 153 * soil * Math.min(1, Math.max(0, (foot - r) / (foot * 0.75))), s = 255 * shade * Math.min(1, Math.max(0, (crown * 1.05 - r) / (crown * 0.55)));
         d[o] = Math.min(255, d[o] + 255 * litter * f);
         if (g > d[o + 1]) d[o + 1] = g;
         if (s > d[o + 3]) d[o + 3] = Math.min(s, LEAFY);
@@ -453,21 +454,26 @@ export class Cover {
     }
   }
 
-  // A house (its outline, so high): soil and weeds along its walls, and its
-  // shadow if there are no shadow maps.
-  house(pts, high, shadow) {
+  // A house (its outline, so high): what lies along its walls (footing.js), and
+  // its shadow if there are no shadow maps.
+  house(pts, high, shadow, b0) {
     const { d, C, across: F } = this, k = C / this.S, n = pts.length, P = new Float64Array(n);
     for (let i = 0; i < n; i++) P[i] = (pts[i] - (i & 1 ? this.z0 : this.x0)) * k; // (in texels)
-    const w = 1.2 * k;
+    let turn = 0;
+    for (let i = 0; i < n; i += 2) turn += P[i] * P[(i + 3) % n] - P[(i + 2) % n] * P[i + 1];
     for (let i = 0; i < n; i += 2) {
       const j = (i + 2) % n, ax = P[i], az = P[i + 1], ex = P[j] - ax, ez = P[j + 1] - az, l2 = ex * ex + ez * ez || 1e-9;
+      const long = Math.sqrt(l2), to = (turn > 0 ? 1 : -1) / long, [much, wide] = paintAt(b0, ez * to, -ex * to), w = wide * 1.5 * k, id = Math.round(pts[i] * 3 + pts[i + 1] * 7);
       const v1 = Math.min(C - 1, Math.ceil(Math.max(az, az + ez) + w));
       for (let v = Math.max(0, Math.floor(Math.min(az, az + ez) - w)); v <= v1; v++) {
         // (the piece of wall beside this row)
         const y = v + 0.5 - az, t0 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y - w) / ez)) : 0, t1 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y + w) / ez)) : 1;
         const u1 = Math.min(C - 1, Math.ceil(ax + Math.max(ex * t0, ex * t1) + w));
         for (let u = Math.max(0, Math.floor(ax + Math.min(ex * t0, ex * t1) - w)); u <= u1; u++) {
-          const x = u + 0.5 - ax, t = Math.max(0, Math.min(1, (x * ex + y * ez) / l2)), g = 150 * (1 - Math.sqrt((ex * t - x) ** 2 + (ez * t - y) ** 2) / w), o = (v * C + u) * 4 + 1;
+          const x = u + 0.5 - ax, t = Math.max(0, Math.min(1, (x * ex + y * ez) / l2)), o = (v * C + u) * 4 + 1;
+          // (wider here, narrower there; a strip has an edge, soil has none)
+          const m = Math.sqrt((ex * t - x) ** 2 + (ez * t - y) ** 2) / k, un = uneven((t * long) / k, id), at = wide * (1 + 0.42 * un);
+          const g = much * (0.86 + 0.14 * un) * Math.max(0, Math.min(1, much > 153 ? (at - m) / 0.6 + 0.35 : 1 - m / at));
           if (g > d[o]) d[o] = g;
         }
       }
@@ -537,8 +543,8 @@ export class Cover {
 const V3 = (a) => `vec3(${a.map((v) => v.toFixed(4)).join(', ')})`;
 const F = (v) => v.toFixed(4);
 // (a call for one layer; `wall`: projected on the side it faces)
-const add = (n, w, wall = false, size = 0, more = null) => {
-  const L = { ...LAYERS[n], ...more };
+const add = (n, w, wall = false, size = 0) => {
+  const L = LAYERS[n];
   return `gdAdd(uGL[${layer(n)}], ${F(size || L.size)}, ${V3(L.mean)}, ${F(L.ref)}, ${F(L.gain)}, vec2(${F(L.like[0])}, ${F(L.like[1])}), ${F(L.bump)}, ${w}, ${wall});`;
 };
 
@@ -741,7 +747,7 @@ export const GROUND_GLSL = `
   float green = smoothstep(0.88, 1.06, gr) * (1.0 - grey);
   float earth = (1.0 - smoothstep(0.66, 0.84, gr)) * (1.0 - grey);
   float straw = max(1.0 - grey - green - earth, 0.0);
-  float litter = (1.0 - smoothstep(0.018, 0.055, gdL)) * 0.85, foot = 0.0, shade = 0.0, rim = 0.0, e = 99.0;
+  float litter = (1.0 - smoothstep(0.018, 0.055, gdL)) * 0.85, foot = 0.0, lies = 0.0, shade = 0.0, rim = 0.0, e = 99.0;
   #ifdef COVER
   {
     vec2 cs = 0.5 / vec2(textureSize(uCover, 0));
@@ -756,16 +762,16 @@ export const GROUND_GLSL = `
       #endif
       litter = clamp(litter + ((q0.r - 0.5) * 1.7 + (q1.g - 0.5) * 1.1 + (n1.b - 0.5) * 0.9) * smoothstep(0.0, 0.35, litter) * (1.0 - 0.75 * litter), 0.0, 1.0);
     }
-    foot = cv.g;
+    foot = min(cv.g * 1.667, 1.0);
+    lies = cv.g;
     e = cv.b > 0.996 ? 99.0 : cv.b * ${F(E1 - E0)} + ${F(E0)};
     shade = cv.a;
   }
   #endif
-  float rural = 1.0 - paved, slim = 0.0;
+  float rural = 1.0 - paved;
   #ifdef ROADS
   if (uTownRoads > 0.5) rural = 0.0;
-  // (slim: a strip of ground between two roads)
-  if (rdAsphalt) { slim = 1.0 - smoothstep(1.4, 3.4, max(e, rdE)); e = min(e, rdE); }
+  if (rdAsphalt) e = min(e, rdE);
   #endif
 
   // --- the side of the road: the photo shows the real asphalt there, often
@@ -815,7 +821,7 @@ export const GROUND_GLSL = `
   // towns too, where the grass comes up to the road)
   float grow = 1.0, edge = max(rural, 0.75 * (1.0 - paved));
   if (edge > 0.0 && e < 4.0) {
-    float x = e + (n0.r - 0.5) * 0.9 + (n1.g - 0.5) * 1.5 + 0.75 * slim;
+    float x = e + (n0.r - 0.5) * 0.9 + (n1.g - 0.5) * 1.5;
     float g = edge * (1.0 - smoothstep(0.12, 0.62, x)), s = edge * (1.0 - smoothstep(0.35, 1.5, x + (n0.b - 0.5) * 0.8)) * (1.0 - g);
     float k = 1.0 - max(g, s * 0.75);
     wGrass *= k;
@@ -859,9 +865,26 @@ export const GROUND_GLSL = `
     wAsphalt = paved * (1.0 - court);
     wGravel *= k;
     // (the yards are painted, see street.js: grey: asphalt; pale brown: gravel)
-    court = smoothstep(0.42, 0.6, n1.g + (n0.r - 0.5) * 0.3 + (0.5 - grey) * 1.15);
+    court = smoothstep(0.42, 0.6, n1.g + (n0.r - 0.5) * 0.3 + (0.5 - grey) * 0.9);
     wAsphalt = paved * (1.0 - court);
     wFine = paved * court; // (a yard: small gravel, trodden down)
+  }
+  // --- along a house (footing.js): soil and dead leaves over what is paved too,
+  // or a strip of gravel, or of old concrete; no border is straight ---
+  float strip = 0.0;
+  if (foot > 0.01) {
+    float rug = (n0.r - 0.5) * 0.5 + (n0.g - 0.5) * 0.35 + (n0.a - 0.5) * 0.12, dirt = clamp(foot + rug * foot * 2.2 * (1.0 - 0.55 * foot), 0.0, 1.0) * paved;
+    strip = smoothstep(0.6, 0.72, lies + rug * 0.35);
+    float hard = smoothstep(0.83, 0.93, lies + rug * 0.3), k = 1.0 - strip, k2 = k * (1.0 - 0.92 * dirt);
+    wAsphalt *= k2; wFine *= k2; wGravel *= k;
+    wSoil = (wSoil + dirt) * k; wLeaves = (wLeaves + 0.45 * dirt) * k; wSprout = (wSprout + 0.35 * dirt) * k + 0.25 * strip * smoothstep(0.5, 0.7, n0.b);
+    wGrass *= k; wDry *= k; wNeedles *= k; wMoss *= k;
+    wGravel += strip * (1.0 - hard);
+    wAsphalt += strip * hard;
+    gdMacro = mix(gdMacro, vec3(0.15, 0.118, 0.078), 0.8 * dirt * k);
+    gdMacro = mix(gdMacro, mix(vec3(0.27, 0.238, 0.185), vec3(0.235, 0.22, 0.19), hard) * (0.8 + 0.4 * n1.g), 0.9 * strip);
+    gdL = max(dot(gdMacro, GD_LUMA), 0.004);
+    paved *= 1.0 - 0.75 * dirt * k;
   }
   float wet = 0.0;
   #ifdef BED
@@ -978,7 +1001,7 @@ export const GROUND_GLSL = `
   ${add('NEEDLES', 'wNeedles')}
   ${add('SOIL', 'wSoil')}
   ${add('GRAVEL', 'wGravel')}
-  ${add(MORE[0].of, 'wFine', false, MORE[0].size, MORE[0])}
+  ${add('GRAVEL', 'wFine', false, 0.78125)}
   ${add('SCREE', 'wScree')}
   ${add('PEBBLES', 'wPebbles')}
   ${add('ASPHALT', 'wAsphalt')}
@@ -1045,7 +1068,7 @@ export const GROUND_GLSL = `
   #ifdef ROADS
   if (uTownRoads > 0.5) gdTall *= 0.55;
   #endif
-  gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.5, 0.95, foot)));
+  gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.6, 1.0, foot)));
   gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
   // (a meadow in flower, beyond the plants themselves: see blades.js)
   if (uCapture < 0.5 && wGrass > 0.35 && vWorldY < 1900.0) {
@@ -1055,9 +1078,11 @@ export const GROUND_GLSL = `
   }
   #ifdef GROUND_LITE
   gdShade = shade;
-  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - 0.25 * foot);
+  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.34 - 0.16 * strip) * foot);
+  #elif defined(GROUND_NEAR)
+  gc *= (1.0 - 0.22 * shade) * (1.0 - (0.3 - 0.14 * strip) * foot);
   #else
-  gc *= (1.0 - 0.5 * shade) * (1.0 - 0.25 * foot);
+  gc *= (1.0 - 0.5 * shade) * (1.0 - (0.25 - 0.1 * strip) * foot);
   #endif
   gc *= 1.0 - 0.45 * wet;
   diffuseColor.rgb = gc;
