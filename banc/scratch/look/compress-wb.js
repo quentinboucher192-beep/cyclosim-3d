@@ -103,7 +103,7 @@ window.png = (px, w, h, x0, y0, W, H, k, alpha = false) => {
 // each picture (raw on the card), packed in several ways: PSNR of the colours / of the alpha at sizes 0, 1, 2
 window.judge = async (filter, hows = ['photo', 'colour', 'both'], crop = null, most = 3) => {
   const many = {};
-  const W = window.W, P = (window.P2 ||= new Packer(W.renderer, { force: true })), out = [], imgs = [];
+  const W = window.W, P = (window.P2 ||= Object.assign(new Packer(W.renderer, { force: true }), { _look: () => 0 })), out = [], imgs = []; // (it leaves the landscape alone)
   for (const [t, names] of window.pics(W)) {
     const name = [...names].join(' '), im = t.image, w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, d = t.isDataArrayTexture ? im.depth : 1;
     if (!name.match(filter) || !(w >= 128) || t.type !== THREE.UnsignedByteType) continue;
@@ -114,8 +114,9 @@ window.judge = async (filter, hows = ['photo', 'colour', 'both'], crop = null, m
       const ref = [a, ...[1, 2].map((l) => window.readTex(t, l, y, w >> l, h >> l))];
       if (crop) imgs.push([row.name + y + '-raw', window.png(a, w, h, ...crop)]), hi > lo && imgs.push([row.name + y + '-rawA', window.png(a, w, h, ...crop, true)]);
       for (const how of hows) {
-        const q = new THREE.DataTexture(a, w, h); q.colorSpace = t.colorSpace; q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.generateMipmaps = true; q.needsUpdate = true; pack(q, how, true);
-        await P.all();
+        if (how === 'pair' && t.colorSpace === 'srgb') continue;
+        const q = new THREE.DataTexture(a, w, h); q.colorSpace = t.colorSpace; q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.generateMipmaps = true; q.needsUpdate = true; pack(q, how);
+        await P.send(q); await P.all();
         const got = [0, 1, 2].map((l) => window.readTex(q, l, 0, w >> l, h >> l));
         row[how] = got.map((g, l) => psnr(ref[l], g, how === 'pair' ? [0, 1] : [0, 1, 2]) + '/' + psnr(ref[l], g, [3])).join(' ');
         if (crop) imgs.push([row.name + y + '-' + how, window.png(got[0], w, h, ...crop)]), hi > lo && imgs.push([row.name + y + '-' + how + 'A', window.png(got[0], w, h, ...crop, true)]);
