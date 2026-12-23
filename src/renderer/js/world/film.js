@@ -163,7 +163,6 @@ export class Film {
       nv12: mat(NV12, { tSum: sum, tOver: over, uSharp: v(0.2), uSize: v([w, h]) }),
       look: mat(LOOK, { tSum: sum, tOver: over }),
     };
-    for (const k in this.mats) this.mats[k].name = 'film ' + k;
     Object.assign(this.mats.add, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     this.set(draws);
   }
@@ -372,7 +371,7 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, s
     for (let k = 0; k < 1 && !stopped() && !lost() && performance.now() < end; ) {
       world.terrain.update(p.x, p.z, 20);
       k = world.terrain.share(p.x, p.z, R);
-      say(0.88 + 0.08 * k, `Construction du décor au loin ${Math.round(k * 100)} %`);
+      say(0.88 + 0.08 * k, `Construction du décor ${Math.round(k * 100)} %`);
       await new Promise((r) => setTimeout(r, 0));
     }
     await photosThere(stopped);
