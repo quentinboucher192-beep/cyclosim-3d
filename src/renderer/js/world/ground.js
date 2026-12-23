@@ -318,6 +318,9 @@ export function groundUniforms(cover = null, land = null) {
 // to the edge of the route's asphalt (-2 to 14 m), A shade: of leaves up to
 // LEAFY (flecks of sun in it), darker behind a house.
 const E0 = -2, E1 = 14, LEAFY = 204;
+// (so little litter that none is seen: the mark of the stones at the foot of a
+// rock, see foots in cliffs.js. Bare soil without it: a plant, a house)
+export const FALLEN = 4;
 let blank = null;
 const noCover = () => {
   if (!blank) {
@@ -429,7 +432,8 @@ export class Cover {
       for (let u = u0; u <= u1; u++) {
         const r = Math.sqrt((u - a) * (u - a) + (v - b) * (v - b)) / k, o = (v * C + u) * 4;
         const f = Math.min(1, Math.max(0, (R - r) / (R * 0.6))), g = 153 * soil * Math.min(1, Math.max(0, (foot - r) / (foot * 0.75))), s = 255 * shade * Math.min(1, Math.max(0, (crown * 1.05 - r) / (crown * 0.55)));
-        d[o] = Math.min(255, d[o] + 255 * litter * f);
+        // (none on what lies along a house nor on fallen stones, both above 153)
+        if (d[o] !== FALLEN && d[o + 1] <= 153) d[o] = Math.min(255, d[o] + 255 * litter * f);
         if (g > d[o + 1]) d[o + 1] = g;
         if (s > d[o + 3]) d[o + 3] = Math.min(s, LEAFY);
       }
@@ -606,6 +610,8 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   // (in a field: along its rows, wherever it lies)
   if (k == ${layer('STRAW')}) { P = vec3(vWorldXZ.x, 0.0, vWorldXZ.y); T = vec3(gdWay.x, 0.0, gdWay.y); B = vec3(-gdWay.y, 0.0, gdWay.x); }
   float s = 1.0 / GD_A[k].w;
+  // (from afar, beds of a metre or two: small ones look like masonry)
+  if (gSteep && SIDEWAYS == 0 && k == ${layer('CLIFF')} && vViewDist + 16.0 * n0.a > 40.0) s *= 0.4;
   dx = vec2(dot(gPx, T), dot(gPx, B)) * (0.75 * s); // (a little sharper than right)
   dy = vec2(dot(gPy, T), dot(gPy, B)) * (0.75 * s);
   // (toward the sun, 3 cm of the ground, more when a pixel is wider)
@@ -671,6 +677,7 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
   if (wall || (gSteep && l > float(SIDEWAYS) - 0.5 && l < ${layer('PEBBLES')}.0 + 0.5)) { T = gTwo ? -gWT : gWT; B = gWB; }
   else if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
+  if (wall && gSteep && SIDEWAYS == 0 && l > ${layer('CLIFF')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 40.0) size *= 2.5;
   vec2 dx = vec2(dot(gPx, T), dot(gPx, B)) / size, dy = vec2(dot(gPy, T), dot(gPy, B)) / size;
   vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
   vec4 c = textureGrad(uGC, u, dx, dy);
@@ -835,13 +842,15 @@ export const GROUND_GLSL = `
       #endif
       litter = clamp(litter + ((q0.r - 0.5) * 1.7 + (q1.g - 0.5) * 1.1 + (n1.b - 0.5) * 0.9) * smoothstep(0.0, 0.2, litter) * (1.0 - 0.75 * litter), 0.0, 1.0);
     }
-    foot = min(cv.g * 1.667, 1.0);
+    // (the foot of a rock: what has rolled into the grass, FALLEN)
+    float rk = smoothstep(0.004, 0.011, cv.r) * (1.0 - smoothstep(0.019, 0.035, cv.r));
+    foot = min(cv.g * mix(1.667, 1.0, rk), 1.0);
     lies = cv.g;
     home = smoothstep(0.002, 0.018, cv.g);
     // (the foot of a rock, see foots in cliffs.js: what has rolled into the grass)
-    fell = smoothstep(0.6, 0.66, cv.g) * smoothstep(0.5, 0.7, cv.r);
+    fell = smoothstep(0.6, 0.66, cv.g) * rk;
     foot = mix(foot, 0.3, fell);
-    lies *= 1.0 - fell;
+    lies *= 1.0 - rk;
     litter *= 1.0 - smoothstep(0.59, 0.615, cv.g);
     rim *= 1.0 - smoothstep(0.59, 0.615, cv.g);
     fell *= clamp((cv.g - 0.55) / 0.45, 0.0, 1.0);
