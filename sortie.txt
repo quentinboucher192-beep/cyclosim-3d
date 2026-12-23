@@ -1,0 +1,18 @@
+cha {"tiles":371,"failed":0,"geo":true,"loadMs":55571,"trees":true,"ms":74862,"stats":{"tiles":51,"calls":152,"tris":827398},"walks":"l7.646-7.676 l7.706-7.761 r7.411-7.436 r7.446-7.511 r7.551-7.686 r7.696-7.726 r7.736-7.771 r7.781-7.871 r7.906-7.936"}
+   x 10118 ms  {"tiles":51,"calls":87,"tris":404519}
+   chase 3070 ms  {"tiles":51,"calls":51,"tris":388410}
+   left 4109 ms  {"tiles":51,"calls":200,"tris":803558}
+   back 4590 ms  {"tiles":51,"calls":154,"tris":649619}
+hills {"loadMs":14,"trees":true,"ms":4025,"stats":{"tiles":51,"calls":73,"tris":725202},"walks":""}
+   x 4501 ms  {"tiles":51,"calls":11,"tris":157625}
+   chase 1324 ms  {"tiles":51,"calls":49,"tris":363356}
+   side 1680 ms  {"tiles":51,"calls":54,"tris":413180}
+pass {"loadMs":11,"trees":true,"ms":3688,"stats":{"tiles":42,"calls":59,"tris":444016},"walks":""}
+   x 3623 ms  {"tiles":42,"calls":9,"tris":157787}
+   chase 1174 ms  {"tiles":42,"calls":43,"tris":248394}
+   side 1453 ms  {"tiles":42,"calls":51,"tris":324618}
+alpe {"loadMs":8,"trees":true,"ms":3998,"stats":{"tiles":48,"calls":61,"tris":496469},"walks":""}
+   x 4069 ms  {"tiles":48,"calls":11,"tris":156197}
+   chase 1588 ms  {"tiles":48,"calls":41,"tris":271416}
+   slope 1924 ms  {"tiles":48,"calls":54,"tris":415305}
+END
