@@ -3,6 +3,7 @@
 // roof, painted facades (house, chalet, block of flats, shed, church) and
 // the roof colour read on the aerial photo.
 import * as THREE from 'three';
+import { Rows } from './rows.js';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow } from './weather.js';
 import { makeFacadeMaterials } from './facades.js';
@@ -170,6 +171,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
   const wall = new Builder(['aBld', 'aWal', 'aWaB', 'aGnd']), shop = new Builder(['aBld']);
   const roof = new Builder(['aRoof']), fronts = new Fronts();
   const mask = new Uint8Array(S * S);
+  const rows = new Rows([wall, mats.walls[0]], [shop, mats.walls[1]], [roof, mats.roof], [fronts.solid, mats.fronts.solid], [fronts.cut, mats.fronts.cut]);
   const rnd = mulberry32((Math.floor(x0) * 73856093) ^ (Math.floor(z0) * 19349663));
   const info = {};
   for (const b of list) {
@@ -290,7 +292,6 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       if (open) {
         fronts.on(ax, az, bx, bz, nrm);
         dressFront(fronts, w, { style, look, nb, len, floors, own, foot, near: seen > 1 });
-        if (door < 31 && seen > 1) b.door = { x: ax + cx + (bx - ax) / nb * (door + 0.5), z: az + cz + (bz - az) / nb * (door + 0.5), nx: nrm[0], nz: nrm[2], w: bw, drop: -w.g0 - ((w.g1 - w.g0) * (door + 0.5)) / nb }; // (what stands beside it: street.js)
         if (door < 31 && seen > 1) steps(fronts, (door + 0.5) * bw, foot, foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5) * bw) / len, look, own);
       }
       let y0 = base;
@@ -327,6 +328,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     } else flatRoof(roof, pts, eave, rl, look, brnd);
     // ---- ground taken (trees stay away)
     markMask(mask, S, b.pts, x0, z0);
+    rows.add(field.roadQuery(b.cx, b.cz));
   }
   const group = new THREE.Group();
   for (const [b, mat] of [[wall, mats.walls[0]], [shop, mats.walls[1]], [roof, mats.roof]]) {
@@ -337,6 +339,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     yield;
   }
   for (const mesh of fronts.meshes(mats.fronts, shadows)) group.add(mesh);
+  yield* rows.sort(group);
   return { group, mask };
 }
 
