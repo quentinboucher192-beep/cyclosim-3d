@@ -7,6 +7,9 @@
    "span": 1.6
   },
   "shots": {
+   "x": {
+    "cam": "chase"
+   },
    "chase": {
     "cam": "chase"
    },
@@ -23,15 +26,25 @@
   }
  },
  {
-  "id": "d00",
+  "id": "d34",
   "at": {
    "demo": 0,
-   "km": 0.35,
+   "km": 3.4,
    "span": 1.6
   },
   "shots": {
-   "chase": {
+   "x": {
     "cam": "chase"
+   },
+   "left": {
+    "cam": [
+     -1,
+     -1.5,
+     1.6,
+     10,
+     -6,
+     0.6
+    ]
    }
   }
  },
@@ -44,6 +57,9 @@
    "relief": false
   },
   "shots": {
+   "x": {
+    "cam": "chase"
+   },
    "chase": {
     "cam": "chase"
    },
@@ -54,6 +70,30 @@
      1.6,
      10,
      6,
+     0.6
+    ]
+   }
+  }
+ },
+ {
+  "id": "ga6",
+  "at": {
+   "classic": "galibier",
+   "km": 6.3,
+   "span": 1.4,
+   "relief": false
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "left": {
+    "cam": [
+     -1,
+     -1.5,
+     1.6,
+     10,
+     -6,
      0.6
     ]
    }
@@ -68,6 +108,9 @@
    "relief": false
   },
   "shots": {
+   "x": {
+    "cam": "chase"
+   },
    "chase": {
     "cam": "chase"
    },
@@ -80,19 +123,6 @@
      6,
      0.6
     ]
-   }
-  }
- },
- {
-  "id": "mt4",
-  "at": {
-   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx",
-   "km": 4,
-   "span": 1.6
-  },
-  "shots": {
-   "chase": {
-    "cam": "chase"
    }
   }
  }
