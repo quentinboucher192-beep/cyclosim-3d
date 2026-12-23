@@ -13,6 +13,8 @@ import { TileNoise, mulberry32 } from './noise.js';
 import { photoLevel, setPhotoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 import { onceSent } from './sent.js';
+import { photos } from './decoded.js';
+import { spread, paint, painting } from './slices.js';
 
 // size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
 // by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
@@ -49,21 +51,29 @@ let noise = null;
 export const CAPTURE = { value: 0 }, BLADES = { value: 0 };
 
 function noiseTexture() {
-  if (noise) return noise;
-  const N = 256, d = new Uint8Array(N * N * 4), rnd = mulberry32(77);
-  const f = [new TileNoise(31, 8, 5), new TileNoise(32, 8, 4), new TileNoise(33, 8, 4)];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const o = (j * N + i) * 4;
-    for (let k = 0; k < 3; k++) d[o + k] = Math.max(0, Math.min(255, 127.5 + 127.5 * f[k].fbm(i / N, j / N)));
-    d[o + 3] = rnd() * 255;
-  }
-  const t = new THREE.DataTexture(d, N, N);
+  if (noise && (noise.version || noise.userData.asked === painting.for)) return noise;
+  const t = new THREE.DataTexture(null, 256, 256);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.needsUpdate = true;
+  t.userData.asked = painting.for;
+  paint(paintNoise(t), 'tuile');
   return (noise = t);
+}
+function* paintNoise(t) {
+  const N = 256, d = new Uint8Array(N * N * 4), rnd = mulberry32(77);
+  const f = [new TileNoise(31, 8, 5), new TileNoise(32, 8, 4), new TileNoise(33, 8, 4)];
+  for (let j = 0; j < N; j++) {
+    if (j % 8 === 0) yield;
+    for (let i = 0; i < N; i++) {
+      const o = (j * N + i) * 4;
+      for (let k = 0; k < 3; k++) d[o + k] = Math.max(0, Math.min(255, 127.5 + 127.5 * f[k].fbm(i / N, j / N)));
+      d[o + 3] = rnd() * 255;
+    }
+  }
+  t.image.data = d;
+  t.needsUpdate = true;
 }
 
 // The ground seen from 5 m on, 12.5 x 12.5 m of it ready made: two photographs
@@ -155,11 +165,11 @@ const sharp = () => Math.max(4, photoLevel().aniso);
 
 // (once: kept for the next rides)
 let clumpsDone = false;
-async function bakeClumps({ SPROUT, GRASS }) {
+async function bakeClumps(images) {
   const c = document.createElement('canvas');
   c.width = c.height = CN;
   const g = c.getContext('2d', { willReadFrequently: true }), px = [], rest = () => new Promise((f) => setTimeout(f));
-  for (const im of [...SPROUT, ...GRASS]) {
+  for (const im of images) {
     g.drawImage(im, 0, 0, CN, CN);
     px.push(g.getImageData(0, 0, CN, CN).data);
     await rest();
@@ -203,7 +213,7 @@ function pictures() {
   const set = { col, nrm, ready: null };
   sets.set(id, set);
   set.ready = (async () => {
-    const C = new Uint8Array(S * S * 4 * n), N = lite ? null : new Uint8Array(S * S * 2 * n), il = new THREE.ImageLoader();
+    const C = new Uint8Array(S * S * 4 * n), N = lite ? null : new Uint8Array(S * S * 2 * n);
     const c = document.createElement('canvas');
     c.width = c.height = S;
     const g = c.getContext('2d', { willReadFrequently: true });
@@ -213,19 +223,23 @@ function pictures() {
     };
     const two = {};
     await Promise.all(NAMES.map(async (k, l) => {
-      const f = 'assets/materials/ground/' + LAYERS[k].file, [a, b] = await Promise.all([il.loadAsync(f + '_c.jpg'), il.loadAsync(f + '_n.jpg')]);
-      if (lite && !clumpsDone && (k === 'SPROUT' || k === 'GRASS')) two[k] = [a, b];
+      const f = 'assets/materials/ground/' + LAYERS[k].file, both = [f + '_c.jpg', f + '_n.jpg'];
+      if (lite && !clumpsDone && (k === 'SPROUT' || k === 'GRASS')) two[k] = both;
       const o4 = l * S * S * 4, o2 = l * S * S * 2;
-      C.set(px(a), o4);
-      const q = px(b);
-      for (let i = 0; i < S * S; i++) {
-        C[o4 + i * 4 + 3] = q[i * 4 + 2]; // (height)
-        if (lite) continue;
-        N[o2 + i * 2] = q[i * 4];
-        N[o2 + i * 2 + 1] = q[i * 4 + 1];
-      }
+      await photos(both, ([a, b]) => spread((function* () {
+        C.set(px(a), o4);
+        yield;
+        const q = px(b);
+        for (let i = 0; i < S * S; i++) {
+          if (i % 131072 === 0) yield;
+          C[o4 + i * 4 + 3] = q[i * 4 + 2]; // (height)
+          if (lite) continue;
+          N[o2 + i * 2] = q[i * 4];
+          N[o2 + i * 2 + 1] = q[i * 4 + 1];
+        }
+      })()));
     }));
-    if (two.SPROUT && two.GRASS) await bakeClumps(two);
+    if (two.SPROUT && two.GRASS) await photos([...two.SPROUT, ...two.GRASS], bakeClumps);
     for (const [t, data] of lite ? [[col, C]] : [[col, C], [nrm, N]]) {
       t.dispose(); // (another size: it is created again)
       t.image = { data, width: S, height: S, depth: n };
@@ -343,15 +357,16 @@ export class Cover {
     }
     if (!done) return;
     yield;
-    this._across();
+    yield* this._across();
   }
 
   // How many texels away the asphalt of the route is, toward the sun (255: none,
   // or too far). The road shows no shadow: what came over it would be a stain.
-  _across() {
+  *_across() {
     const { C, d } = this, wide = Math.abs(AWAY[0]) > Math.abs(AWAY[1]), [m, n] = wide ? AWAY : [AWAY[1], AWAY[0]], F = new Uint8Array(C * C).fill(255), a = (E0 / (E0 - E1)) * 255 - 4;
     let any = false;
     for (let i = 0; i < C; i++) {
+      if (i % 128 === 127) yield;
       const p = m > 0 ? i : C - 1 - i, q = m > 0 ? p - 1 : p + 1, by = Math.floor(((i - 1) * n) / Math.abs(m)) - Math.floor((i * n) / Math.abs(m));
       for (let r = 0; r < C; r++) {
         const o = wide ? r * C + p : p * C + r, r2 = r + by;
@@ -689,6 +704,12 @@ export const GROUND_GLSL = `
     foot = cv.g;
     e = cv.b > 0.996 ? 99.0 : cv.b * ${F(E1 - E0)} + ${F(E0)};
     shade = cv.a;
+    #ifdef GROUND_LITE
+    // (flecks of sun between the leaves; the road takes no shadow: it fades)
+    // (the shadow of a house has none)
+    float leafy = 1.0 - smoothstep(0.82, 1.0, shade);
+    shade = smoothstep(0.08, 0.85, shade + (n0.b - 0.5) * (0.7 - 0.5 * paved) * smoothstep(0.02, 0.3, shade) * leafy) * (1.0 - 0.34 * smoothstep(0.56, 0.8, n0.r) * leafy) * smoothstep(-0.3, 1.6, e);
+    #endif
   }
   #endif
   float rural = 1.0 - paved;
