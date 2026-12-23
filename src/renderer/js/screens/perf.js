@@ -24,7 +24,7 @@ export { TAB };
 const LIST = 5, WORST = 6; // lines shown before « Voir les autres »
 
 let metas = [], journal = { gels: [], erreurs: [] }, days = [], machine = null, card = '';
-let picked = null, newest = null, doc = null, axis = 'temps', only = false, allRows = false, allWorst = false, allCauses = false;
+let picked = null, doc = null, axis = 'temps', only = false, allRows = false, allWorst = false, allCauses = false;
 // (only: the report holds nothing but the chosen ride; else everything)
 let chart = null, visit = 0;
 let who = null, asking = false; // what keeps the computer busy (perf.programs())
@@ -77,10 +77,7 @@ export async function render(root) {
   [metas, journal, days] = await Promise.all([quiet(api.perf.list(), []), quiet(api.perf.journal(), { gels: [], erreurs: [] }), quiet(screenDays(), [])]);
   if (me !== visit) return;
   if (trouble) toast('Les enregistrements ne peuvent pas être lus : ' + trouble, 'error', 8000);
-  // (the choice stays, unless a ride or a replay was made since: that one)
-  const last = metas.length ? metas[0].id : null;
-  if (last !== newest || !metas.some((m) => m.id === picked)) picked = last;
-  newest = last;
+  if (!metas.some((m) => m.id === picked)) picked = metas.length ? metas[0].id : null;
   drawGrid(root);
   drawDays(root);
   await pick(root, picked);
