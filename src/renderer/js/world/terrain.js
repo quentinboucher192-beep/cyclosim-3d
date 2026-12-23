@@ -15,7 +15,6 @@ import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
 import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover } from './ground.js';
-import { Fields, landMap } from './land.js';
 import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
@@ -615,12 +614,12 @@ function makeTrees(antialias) {
 const UNDER = 140; // (m from the road: the shade of the plants on the ground)
 const DETAIL_END = 260;
 const GROUND_VARS = 'varying vec2 vWorldXZ;\nvarying vec2 vTileXZ;\nvarying float vViewDist;\nvarying float vWorldY;\nvarying vec3 vNat;\n';
-function groundMaterial({ map = null, C = 0, roads = null, cover = null, land = null, far = false, extra = null, key = '' } = {}) {
+function groundMaterial({ map = null, C = 0, roads = null, cover = null, far = false, extra = null, key = '' } = {}) {
   const m = new THREE.MeshLambertMaterial(map ? { map } : { vertexColors: true });
   const bed = !extra; // (the tiles near the rider)
   const lite = !extra && groundLite(); // (few readings: for a modest graphics card)
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, groundUniforms(cover, land), extra && extra.uniforms);
+    Object.assign(sh.uniforms, groundUniforms(cover), extra && extra.uniforms);
     if (C) sh.uniforms.uPhotoC = { value: C };
     if (roads) {
       Object.assign(sh.uniforms, { uRoads: { value: roads.tex }, uRoadsC: { value: roads.C || 1 }, uTownRoads: { value: roads.town ? 1 : 0 } });
@@ -670,7 +669,7 @@ reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothste
       (roads ? '#define ROADS\nuniform sampler2D uRoads;\nuniform float uRoadsC;\nuniform float uTownRoads;\n' : '') +
       groundHead(!far, lite) + (extra && map ? CANOPY_HEAD : '') + (extra ? extra.fragHead : '') + fs;
   };
-  m.customProgramCacheKey = () => 'ground3' + (extra ? extra.key : '') + (map ? 'm' : '') + (roads ? 'r' : '') + (cover ? 'k' : '') + (C ? 'c' : '') + (far ? 'F' : '') + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'ground2' + (extra ? extra.key : '') + (map ? 'm' : '') + (roads ? 'r' : '') + (cover ? 'k' : '') + (C ? 'c' : '') + (far ? 'F' : '') + (lite ? 'L' : '');
   return withCloudShadow(m, key);
 }
 
@@ -814,7 +813,6 @@ export class TerrainTiles {
     this.detail.anisotropy = this.anisotropy;
     // photos draped on the terrain (aerial / satellite), when downloaded
     this.photos = field.hasImagery ? field.geo : null;
-    this.fields = new Fields(field); // (what is sown along an invented route)
     this.drapeQueue = [];
     this.draping = 0;
     this.slices = new Slices(); // (the long work, a little in each picture)
@@ -913,7 +911,7 @@ export class TerrainTiles {
       const k = d < DETAIL_END + 5 ? 0 : 1;
       if (k === t.lod) continue;
       t.lod = k;
-      t.mesh.material = t.photo ? t.photo[k] : k ? t.plainFar || this.materialFar : t.plain || this.material;
+      t.mesh.material = t.photo ? t.photo[k] : k ? this.materialFar : t.plain || this.material;
       if (t.ways) t.ways.visible = !k;
     }
   }
@@ -1263,12 +1261,6 @@ export class TerrainTiles {
     }
     if (this.photos) this.drapeQueue.push(tile);
     else {
-      yield 'champs';
-      tile.land = yield* landMap(x0, z0, (x, z) => this.fields.at(x, z), (x, z) => this._bySpan(ds, W, (x - x0) / sp + 1, (z - z0) / sp + 1));
-      if (tile.land) {
-        mesh.material = tile.plain = groundMaterial({ cover: tile.cover && tile.cover.tex, land: tile.land, key: 'near' });
-        tile.plainFar = groundMaterial({ far: true, land: tile.land, key: 'tile' });
-      }
       yield* this._things(tile, null, 0);
       tile.whole = true;
     }
@@ -1276,12 +1268,6 @@ export class TerrainTiles {
     this.tiles.set(this._key(i, j), tile);
     this.nearMask.dirty = true;
     this._changed(tile);
-  }
-
-  // (between the points of a grid W wide)
-  _bySpan(d, W, a, b) {
-    const i = Math.min(W - 2, Math.floor(a)), j = Math.min(W - 2, Math.floor(b)), u = a - i, v = b - j, o = j * W + i;
-    return (d[o] * (1 - u) + d[o + 1] * u) * (1 - v) + (d[o + W] * (1 - u) + d[o + W + 1] * u) * v;
   }
 
   // What stands on a tile (its photo: P x P pixels, or none).
@@ -1590,7 +1576,6 @@ export class TerrainTiles {
         const forest = f.noise.fbm(x / 650, z / 650, 2);
         if (forest < -0.15 && r1 > 0.08) continue;
         if (forest < 0.1 && r1 > 0.45) continue;
-        if (t.land && this.fields.sown(x, z)) continue;
       }
       if (t.bmask && t.bmask[Math.min(S - 1, (z - z0) | 0) * S + Math.min(S - 1, (x - x0) | 0)]) continue;
       const h = f.height(x, z, info);
@@ -1718,8 +1703,6 @@ export class TerrainTiles {
       for (const m of t.photo) m.dispose();
     }
     if (t.plain) t.plain.dispose();
-    if (t.plainFar) t.plainFar.dispose();
-    if (t.land) t.land.dispose();
     if (t.cover) t.cover.dispose();
     if (t.ways) t.ways.material.dispose();
     if (t.roadTex) {
