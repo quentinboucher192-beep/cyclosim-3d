@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-cars'
-DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-cars' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.4' '7.6' '0.1' 'medium' 'cars-med')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-water/trial-jump'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+ENVS=('QUALITY=low')
+CMD=('node' 'water-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-water/trial-jump' 'water-j5cure' '/tmp/claude-0/s/259764356174/scratchpad/night/w-water/kjump5.json' '1280' '720')
