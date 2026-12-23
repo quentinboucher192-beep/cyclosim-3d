@@ -1,3 +1,4 @@
+import './jtest.js';
 // 3D world: renderer, scene, cameras and the rider following a RidePath.
 import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
@@ -27,6 +28,7 @@ import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
+import { Ghosts } from './ghosts.js';
 import { Packer } from './packed.js';
 import { spareScreen } from './programs.js';
 
@@ -298,6 +300,7 @@ export class World {
     this._lookTo = new THREE.Vector3();
     this._snap = true;
     this.exportSize = null;
+    this.ghosts = null; // see setGhosts
     this._took = 16; // time of a picture, lately (ms)
     this.light = 0; // see lighten()
     this.fine = false; // see finest
@@ -560,7 +563,7 @@ export class World {
       this._light(this.camera, true);
       this._shades();
       this._around(this.camera);
-      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt);
+      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt, this.ghosts && (() => this.ghosts.over(this.camera, true)));
       else this.renderer.render(this.scene, this.camera);
     }
     this._dt = 0;
@@ -589,6 +592,27 @@ export class World {
     if (!terrain.crowd || !this.q.shadows) return;
     const near = sun.target.position;
     if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, sun.shadow.camera.right, 10);
+  }
+
+  // Riders of other passages beside this one, seen through (a comparison): looks:
+  // [{ jersey: '#…' }, …], none any more: null. A little at a time, report(0 to 1);
+  // false: this graphics card cannot. Then, for each picture, ghosts.move() after
+  // update(): see ghosts.js.
+  async setGhosts(looks, report = () => {}) {
+    const all = looks || [], ask = (this._ghostsAsked = (this._ghostsAsked || 0) + 1), over = () => ask !== this._ghostsAsked || !!this._gone;
+    if (!all.length) {
+      if (this.ghosts) this.ghosts.dispose();
+      this.ghosts = null;
+      return true;
+    }
+    if (!this.pipe) return false;
+    const g = this.ghosts || new Ghosts(this);
+    if (!(await g.set(all, report, over))) {
+      if (g !== this.ghosts) g.dispose();
+      return false;
+    }
+    this.ghosts = g;
+    return true;
   }
 
   // Each picture whole, on its own (a film), or the landscape and the rider each
@@ -677,7 +701,7 @@ export class World {
     if (this.env) this.env.dispose();
     yield;
     if (this.terrain) yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe, this.packer]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe, this.packer]) {
       if (part) part.dispose();
       yield;
     }

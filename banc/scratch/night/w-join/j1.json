@@ -1,0 +1,11 @@
+[
+ {
+  "id": "demo",
+  "at": { "demo": 0, "km": 4.9, "span": 1.6 },
+  "shots": {
+   "side-now": { "cam": "side", "at": 4900, "time": 100, "how": "now" },
+   "side-three": { "cam": "side", "at": 4900, "time": 100, "how": "three" },
+   "cost": { "join": { "rounds": 40, "n": 6 } }
+  }
+ }
+]
