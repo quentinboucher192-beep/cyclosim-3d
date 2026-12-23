@@ -239,8 +239,6 @@ void main() {
   float sun = hdr.a > 0.93 ? 0.55 : hdr.a / 0.9;
   // (nor does grass, whose blades shade one another already: 0.95)
   fx = mix(fx, vec2(1.0), 0.7 * smoothstep(0.915, 0.94, hdr.a) * (1.0 - smoothstep(0.96, 0.98, hdr.a)));
-  // (nor do trees, which carry the shade of their own leaves: over 1)
-  fx = mix(fx, vec2(1.0), smoothstep(1.0, 1.1, hdr.a));
   c *= (1.0 - sun) * fx.x + sun * fx.y * mix(1.0, fx.x, 0.35);
   #endif
   float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
