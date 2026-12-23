@@ -10,13 +10,11 @@ import * as THREE from 'three';
 import { makeSkyLight, shadeLeft } from './light.js';
 import { reversed } from './temporal.js';
 import { LAYER_SHADE } from './fuse.js';
-import { RIDER_SKY } from './landlight.js';
 import { LAYER_GRASS, LAYER_TALL } from './terrain.js';
 
 const ALL = [0, LAYER_GRASS, LAYER_TALL];
 const GOES = { 1: [ALL], 2: [[LAYER_TALL, LAYER_GRASS], [0]], 3: [[LAYER_TALL], [LAYER_GRASS], [0]] };
 const SHADE = 512, HALF = 1.5; // the shadow map of the rider: its size, and half the metres it covers
-const FELT = new THREE.Vector3(2 * HALF, 2 * HALF, 7); // (all of it in metres: see VIEW in pipeline.js)
 const BOX = [new THREE.Vector3(-0.5, 0, -1.02), new THREE.Vector3(0.5, 1.98, 1.22)]; // around the rider and the bike
 // places at the edge of the screen (-1 to 1), and how close things can be there (m)
 const EDGES = [];
@@ -75,7 +73,7 @@ export class TwoSpeeds {
     this.sunEye.layers.set(LAYER_SHADE);
     reversed(this.sunEye);
     this.toShade = new THREE.Matrix4();
-    this.shown = { map: this.picture.texture, place: new THREE.Vector4(), ahead: 0, shade: map, matrix: this.toShade, sun: null, dark: new THREE.Color(), foot: new THREE.Vector3(), wheels: new THREE.Vector3() };
+    this.shown = { map: this.picture.texture, place: new THREE.Vector4(), ahead: 0, shade: map, matrix: this.toShade, sun: null, dark: new THREE.Color() };
     this.near = { x: 0, z: 0, t: 0, set: false };
     this.fit = [1, 1]; // the screen in the landscape being drawn
     this._at = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
@@ -143,16 +141,14 @@ export class TwoSpeeds {
   }
 
   // The programs of all this: asked for with the others, before the start.
-  // (a job, see slices.js)
-  *compile() {
+  compile() {
     const { renderer, rider, pipe } = this.world, old = renderer.getRenderTarget();
-    if (this.world.landShade) this.world.landShade.compile();
     renderer.setRenderTarget(this.picture);
-    renderer.compile({ traverse: (f) => this.stage.traverse((o) => o !== rider.shade && f(o)), traverseVisible() {} }, this.eye, this.stage);
+    renderer.compile(this.stage, this.eye);
     renderer.setRenderTarget(this.shade);
     renderer.compile(rider.shade, this.sunEye);
     renderer.setRenderTarget(old);
-    yield* pipe.compile();
+    pipe.compile();
   }
 
   // how the eye moves
@@ -267,7 +263,6 @@ export class TwoSpeeds {
   // the shadows of the landscape around the rider: now and then
   _shadows(jump) {
     const W = this.world, { sun, time } = W, n = this.near, at = sun.target.position;
-    W._light(this.land, jump);
     if (!W.q.shadows) return;
     if (jump || !n.set || Math.hypot(at.x - n.x, at.z - n.z) > STILL || Math.abs(time - n.t) > LEAVES) {
       Object.assign(n, { x: at.x, z: at.z, t: time, set: true });
@@ -286,10 +281,6 @@ export class TwoSpeeds {
     c.lookAt(at);
     c.updateMatrixWorld();
     this.toShade.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
-    // (where the wheels touch the ground, in metres of this map)
-    const s = this.shown, on = (p, z) => p.set(0, 0, z).applyMatrix4(rider.matrixWorld).applyMatrix4(this.toShade).multiply(FELT);
-    on(s.foot, -0.408);
-    on(s.wheels, 0.588).sub(s.foot);
     m.material.side = THREE.BackSide; // (as in every shadow map)
     renderer.setRenderTarget(this.shade);
     renderer.render(m, c);
@@ -322,9 +313,7 @@ export class TwoSpeeds {
     // the shade on the ground: what the sky alone gives
     const { sun } = W;
     shadeLeft(sun.intensity, s.dark);
-    // (less of it in a wood or a street: see opensky.js)
-    for (const [c, k] of [['r', 'x'], ['g', 'y'], ['b', 'z']]) s.dark[c] = (s.dark[c] * RIDER_SKY.value[k]) / (1 - s.dark[c] * (1 - RIDER_SKY.value[k]));
-    s.sun = W.q.shadows ? sun.shadow : W.landShade && W.landShade.ready ? W.landShade.shown : null;
+    s.sun = sun.shadow.map && W.q.shadows ? sun.shadow : null;
     if (DX > 0 && DY > 0) {
       const t = this.picture, up = (k) => Math.ceil(k / 64) * 64;
       if (t.width < DX || t.height < DY || (t.width * t.height > 4 * up(DX) * up(DY) && ++this.large > 120)) {

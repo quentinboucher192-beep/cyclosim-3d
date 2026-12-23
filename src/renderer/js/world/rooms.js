@@ -69,13 +69,15 @@ vec3 gMirror(vec2 p, vec3 R, vec3 N, vec3 T, float eye, float foot, float of) {
     return mix(vec3(0.24, 0.23, 0.215), vec3(0.085), smoothstep(1.5, 1.6, z) * smoothstep(over - 1.5, over - 1.6, z)) * (sunC * SUN_AT.y * lit + ${v3(SKY_E * 0.88, SKY_E, SKY_E * 1.14)}) * 0.3183;
   }
   vec4 row = y > 16.0 ? vec4(0.0) : textureLod(uRow, vec2((p.x + of * 640.0 + dot(R, T) * t) / 64.0, min(y / 16.0, 0.996)), max(log2((eye + t) * foot / max(rz, 0.15) * 32.0) + uFine.y, 0.0) + 0.7);
-  float low = 7.0 - over / max(-sh, 0.05); // (the shadow of this side of the street)
+  float low = 7.0 - over / max(-sh, 0.05), open = (1.0 - row.a) * smoothstep(3.0, 7.0, y); // (the shadow of this side of the street; the sky)
+  // (between the houses, near the ground: hedges, not the sky)
+  row.rgb += vec3(0.1, 0.12, 0.06) * (1.0 - row.a - open);
   vec3 c = row.rgb * (sunC * 0.85 * max(-dot(N, SUN_AT), 0.0) * smoothstep(low - 0.3, low + 0.3, y) + ${v3(SKY_E * 0.62, SKY_E * 0.66, SKY_E * 0.7)}) * 0.3183;
-  if (row.a < 0.99) {
+  if (open > 0.01) {
     vec3 up = normalize(vec3(R.x, max(R.y, 0.0), R.z)), sky = skyColor(up);
     vec2 q = up.xz / (up.y + 0.14) * 1.3 + 3.0;
     sky = mix(sky, vec3(0.95, 0.92, 0.87), 0.8 * smoothstep(0.42, 0.68, gNoise(q) * 0.62 + gNoise(q * 2.7 + 4.0) * 0.38) * smoothstep(0.02, 0.2, up.y));
-    c += sky * (1.0 - row.a);
+    c += sky * open;
   }
   return c;
 }
