@@ -11,13 +11,13 @@ import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
 import { FarTerrain, landMaterial, farWoods } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
-import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
 import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover } from './ground.js';
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
+import { sortWaters } from './waterways.js';
 import { parcelMap } from './parcels.js';
 import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
@@ -60,7 +60,6 @@ export class TerrainField {
   // (a job, see slices.js)
   *_build() {
     yield* this._buildIndex();
-    if (this.geo) yield* this.geo.readyWater();
     yield* this._buildCoarse();
   }
 
@@ -257,6 +256,8 @@ export class TerrainField {
     }
     this.base = base;
     this.dist = dist;
+    if (this.geo) yield* sortWaters(this);
+    if (this.geo) yield* this.geo.readyWater();
   }
 
   _bilinear(arr, x, z) {
@@ -742,8 +743,6 @@ function shoulder(field, x0, z0, S) {
     const tx = route.tx[i], tz = route.tz[i], X = route.x[i], Y = route.y[i], Z = route.z[i];
     for (const e of [-1, 1]) {
       const pt = SIDE.map(([d, y]) => [X - tz * d * e, y == null ? 0 : Y + y, Z + tx * d * e]);
-      // (it ends in the ground, before a roundabout)
-      if (atRing(route, i)) for (let c = 0; c < 3; c++) pt[c][1] = Math.min(pt[c][1], field.height(pt[c][0], pt[c][2]) - 0.02);
       // (the terrain there: never more than a gentle bank above or below)
       const far = field.height(pt[4][0], pt[4][2]) - 0.22, mid = field.height(pt[3][0], pt[3][2]);
       pt[4][1] = Math.min(far, Y - 0.35);
@@ -763,30 +762,8 @@ function shoulder(field, x0, z0, S) {
     }
     return P.length / 6 - 2 * Q;
   };
-  // (a half-turn on the spot: along its last metres and round the end of the
-  // road, from one side to the other)
-  const round = (i) => {
-    const { ahead: end, y } = turningPlace(route, i), tx = route.tx[i], tz = route.tz[i], N = 12;
-    let was = -1;
-    for (let q = -1; q <= N + 1; q++) {
-      const ahead = q < 0 || q > N ? 0 : end, x = route.x[i] + tx * ahead, z = route.z[i] + tz * ahead, a = (Math.max(0, Math.min(N, q)) / N - 0.5) * Math.PI, dx = tx * Math.cos(a) - tz * Math.sin(a), dz = tz * Math.cos(a) + tx * Math.sin(a), first = P.length / 6;
-      const pt = SIDE.map(([d, up]) => [x + dx * d, up == null ? 0 : y(ahead + d * Math.cos(a)) + up, z + dz * d]), Y = y(ahead + 3 * Math.cos(a));
-      pt[4][1] = Math.min(field.height(pt[4][0], pt[4][2]) - 0.22, Y - 0.35);
-      pt[3][1] = Math.min((pt[2][1] + pt[4][1]) / 2 + 0.04, field.height(pt[3][0], pt[3][2]) + 0.12);
-      for (let c = 0; c < Q; c++) {
-        const e = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], sl = (b[1] - e[1]) / (Math.hypot(b[0] - e[0], b[2] - e[2]) || 1), l = Math.hypot(sl, 1);
-        P.push(pt[c][0], pt[c][1], pt[c][2], (-dx * sl) / l, 1 / l, (-dz * sl) / l);
-      }
-      if (was >= 0) for (let c = 0; c + 1 < Q; c++) I.push(was + c, first + c, was + c + 1, was + c + 1, first + c, first + c + 1);
-      was = first;
-    }
-  };
   for (let i = 0; i + 1 < route.n; i++) {
     if (!inside(i)) continue;
-    if (turnsBack(route, i)) {
-      round(i);
-      continue;
-    }
     const a = last === i ? base : section(i), b = section(i + 1);
     last = i + 1;
     base = b;
@@ -1271,7 +1248,7 @@ export class TerrainTiles {
             for (let c = 0; c < 3; c++) {
               const u = l / F, w = m / F, e = (i) => col[i * 3 + c];
               const g = (e(at) * (1 - u) + e(at + 1) * u) * (1 - w) + (e(at + N + 1) * (1 - u) + e(at + N + 2) * u) * w;
-              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + q.C[k]);
+              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + Math.abs(q.C[k]));
             }
             uv[v * 2] = (x0 + a * sp) / 14;
             uv[v * 2 + 1] = (z0 + b * sp) / 14;
@@ -1283,6 +1260,7 @@ export class TerrainTiles {
         }
         for (let m = 0; m < F; m++) {
           for (let l = 0; l < F; l++) {
+            if (q.gone && q.gone[m * F + l]) continue; // (well under the water, see shores.js)
             const p = base + m * (F + 1) + l;
             idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
             idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
@@ -1318,7 +1296,7 @@ export class TerrainTiles {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setAttribute('aBed', new THREE.BufferAttribute(bed, 2));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, o), 1));
     shapeOnceSent(g);
     const mesh = new THREE.Mesh(g, this.material);
     mesh.receiveShadow = this.shadows;
@@ -1327,7 +1305,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
@@ -1656,7 +1634,7 @@ export class TerrainTiles {
         for (let m = 0; m < sp; m++) {
           for (let l = 0; l < sp; l++) {
             const k = (Math.round(((m + 0.5) / sp) * q.F) + 1) * (q.F + 3) + Math.round(((l + 0.5) / sp) * q.F) + 1;
-            if (q.B[k] + q.C[k] > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
+            if (q.B[k] + Math.abs(q.C[k]) > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
           }
         }
       }

@@ -10,9 +10,9 @@ import * as THREE from 'three';
 import { onceSent } from './sent.js';
 import { atOnce } from './slices.js';
 import { wayMaterial, WEAR_LEN, ASPHALT as TONE } from './roadsurface.js';
+import { bankUnder } from './bridges.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
-import { atRing } from './turnback.js';
 
 const MARGIN = 4; // metres of distance field around a road (shoulder, edge)
 const REACH = MARGIN + 1.5; // (measured a little further, for the corners)
@@ -504,15 +504,9 @@ export class SideRoads {
   // (a job, see slices.js)
   *marks() {
     const R = this.field.route, out = [], W = 0.4;
-    // (on the route, then down its rim on a roundabout, down its shoulder
-    // elsewhere, see road.js and terrain.js, then on the ground)
     const top = (x, z) => {
-      const q = this.field.roadQuery(x, z, 12), y = this.field.height(x, z) + 0.04;
-      if (!q) return y;
-      const i = q.i, vx = R.x[i + 1] - R.x[i], vz = R.z[i + 1] - R.z[i], f = Math.max(0, Math.min(1, ((x - R.x[i]) * vx + (z - R.z[i]) * vz) / (vx * vx + vz * vz || 1)));
-      const k = R.onRing ? (R.onRing[i] ? i : R.onRing[i + 1] ? i + 1 : -1) : -1, w = k < 0 ? this.roadHalf : R.rings[R.ringId[k]].ringHalf, low = atRing(R, i) * (1 - f) + atRing(R, i + 1) * f;
-      const down = (a, b) => q.y + 0.075 + (y - q.y - 0.075) * Math.max(0, Math.min(1, (q.d - a) / (b - a)));
-      return Math.max(y, down(w + 0.35, w + 1.05) * (1 - low) + down(0.86 * (w + 0.35), w + 0.25) * low);
+      const n = this._nearest(x, z, 12), q = n && this.field.roadQuery(x, z, 12), y = this.field.height(x, z) + 0.035;
+      return n && n.d < this.roadHalf + 0.6 ? Math.max(y, q.y + 0.07) : y;
     };
     // from: the place (s metres along the line, r across) -> [x, z]; as long
     // as there is asphalt
@@ -524,15 +518,12 @@ export class SideRoads {
         end += 0.25;
       }
       if (end < 1.2) return;
-      // (in two halves: it is bent in its middle)
-      for (const half of [[-W, 0], [0, W]]) {
-        const P = [];
-        for (let s = 0; s <= end + 1e-6; s += 0.25) for (const r of half) {
-          const [x, z] = at(s, r);
-          P.push([x, top(x, z), z, r, s]);
-        }
-        out.push(P);
+      const P = [];
+      for (let s = 0; s <= end + 1e-6; s += 0.25) for (const r of [-W, W]) {
+        const [x, z] = at(s, r);
+        P.push([x, top(x, z), z, r, s]);
       }
+      out.push(P);
     };
     for (const rb of this.rounds) {
       if (!rb.onRoute) continue;
@@ -910,7 +901,7 @@ export class SideRoads {
         const x = f.x0 + ((ax + bx + cx) / 3) * w, z = f.z0 + ((az + bz + cz) / 3) * w, q = this.field.roadQuery(x, z, 12);
         hit = this.edgeAt(x, z, (q ? q.d : 99) - this.roadHalf) < 0.3;
       }
-      if (hit) out.push(I[k], I[k + 1], I[k + 2]);
+      if (hit && !bankUnder(this.field, P, a, b, c, f.x0 + H, f.z0 + H)) out.push(I[k], I[k + 1], I[k + 2]);
     }
     if (!out.length) return null;
     const wg = new THREE.BufferGeometry();

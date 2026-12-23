@@ -7,7 +7,6 @@ import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { createWorld, goFirst } from './world3d.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
-import { preloadRider } from '../world/rider.js';
 import { forgetPhotos } from '../world/photomats.js';
 import { loadGeoData } from '../world/geodata.js';
 import { drawOverlay } from '../ui/overlay.js';
@@ -24,7 +23,6 @@ import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js'
 import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
-import { qualityBadge } from '../ui/quality.js';
 
 // How far the rider has gone, for the eye. The recorder keeps the distance once a
 // second, at whole seconds and to the nearest 10 cm: followed to the letter, the
@@ -143,7 +141,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         <span class="mono" id="rTime">0:00 / 0:00</span>
         <select class="ctrl-select" id="rSpeed">${[1, 2, 4, 8, 16, 32, 64].map((x) => `<option value="${x}" ${x === speed ? 'selected' : ''}>×${x}</option>`).join('')}</select>
         <select class="ctrl-select" id="rCam">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
-        <button class="q-badge" id="rQ" hidden></button>
         <canvas id="rTimeline" class="timeline"></canvas>
         <button class="ctrl" id="rBack">Retour</button>
       </div>
@@ -190,7 +187,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   await worldsGone();
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+  await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
@@ -232,7 +229,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#vQual').value = vs.look === 'quick' ? 'quick' : 'best';
 
   const overlayOpts = () => ({ fields: ov.fields, layout: ov.layout, profile: ov.profile, minimap: ov.minimap, title: ov.title, scale: ov.scale });
-  const dated = `${fmtDate(doc.startedAt)} · CycloSim 3D`; // (once: writing a date is slow)
   const overlayData = (st) => ({
     power: st.power,
     wkg: st.power / weight,
@@ -247,7 +243,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     target: doc.workout ? st.target : null,
     ftp,
     title: doc.name,
-    subtitle: dated,
+    subtitle: `${fmtDate(doc.startedAt)} · CycloSim 3D`,
     profile: prof,
     sProfile: path.infinite ? st.s % path.cycleLength : st.s,
     route,
@@ -388,16 +384,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   };
   window.addEventListener('keydown', onKey);
 
-  // On pause nothing has to be quick any more: after a moment all of the landscape
-  // is drawn, then the picture stays as it is.
-  const quality = qualityBadge($('#rQ'), 'En pause, tout le décor revient. La vidéo MP4, elle, n’est jamais allégée.');
-  let calm = 0, calmKey = '', drawnAt = 0;
-  const isStill = (now) => {
-    const key = [t, $('#rCam').value, world.canvas.width, world.canvas.height].join();
-    if (playing || scrubbing || key !== calmKey) calm = now;
-    calmKey = key;
-    return now - calm > 500;
-  };
   let raf = 0, last = performance.now(), tlAt = 0, exporting = false, ovAt = 0, ovKey = '', ovSaid = '';
   const loop = () => {
     raf = requestAnimationFrame(loop);
@@ -413,18 +399,12 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         setPlaying(false);
       }
     }
-    const st = replay.stateAt(t), still = isStill(now), calmFor = now - calm;
-    world.finest = still;
-    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power, st.hr);
-    world.update(still ? 0 : dt * Math.min(speed, 3), { ride: still ? 0 : dt * speed });
-    // (a still picture gets finer and finer for a while; then what is left to come
-    // are the photographs of the ground)
-    if (!still || calmFor < 4000 || now - drawnAt > (calmFor < 12000 ? 250 : 1500)) {
-      drawnAt = now;
-      perf.draw();
-      world.render();
-      perf.drawEnd();
-    }
+    const st = replay.stateAt(t);
+    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power);
+    world.update(dt * Math.min(speed, 3), { ride: dt * speed });
+    perf.draw();
+    world.render();
+    perf.drawEnd();
     perf.begin('incrustation');
     // (the figures: ten times a second are enough, and only when they change)
     if (now - ovAt >= 95) {
@@ -442,7 +422,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (now - tlAt > 200) {
       tlAt = now;
       drawTimeline();
-      quality(world.shown);
     }
     perf.end('incrustation');
     perf.frameEnd();
@@ -469,7 +448,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       return false;
     };
     await worldsGone();
-    await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route), preloadRider(S.graphics.quality)]);
+    await Promise.all([preloadTrees(), preloadGround(S.graphics.quality, route)]);
     forgetPhotos(); // (those of the film)
     await load.painted();
     if (load.stopped) return away();
@@ -480,7 +459,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     lost = false;
     world = w;
     world.onLost = onLost;
-    world.setState(st.s, st.speed, 0, 0, st.hr);
+    world.setState(st.s, st.speed, 0, 0);
     await world.prepare(load.part(0.05, 1), () => load.stopped);
     if (load.stopped) return away();
     load.close();
