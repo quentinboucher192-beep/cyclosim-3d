@@ -1,5 +1,5 @@
 ID='07'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-trees' 'trees-tonemed' '/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/tone.json' '1920' '1009')
+ENVS=()
+CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7.2' 'low' 'houses-base')
