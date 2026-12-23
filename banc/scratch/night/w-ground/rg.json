@@ -1,7 +1,0 @@
-[
- { "id": "d0", "at": { "demo": 0, "km": 1.2, "span": 0.9 }, "shots": { "chase": { "cam": "chase" }, "right": { "cam": [0, 1.8, 1.65, 9, 11, 0.35], "rider": false } } },
- { "id": "d2", "at": { "demo": 2, "km": 3.8, "span": 0.9 }, "shots": { "chase": { "cam": "chase" }, "right": { "cam": [0, 1.8, 1.65, 9, 11, 0.35], "rider": false } } },
- { "id": "gre", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx", "km": 7.2, "span": 0.9 }, "shots": { "chase": { "cam": "chase" }, "left": { "cam": [0, -1.8, 1.65, 9, -11, 0.35], "rider": false } } },
- { "id": "mon", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx", "km": 6.0, "span": 0.9 }, "shots": { "chase": { "cam": "chase" } } },
- { "id": "gal", "at": { "classic": "galibier", "km": 17.2, "span": 0.9 }, "shots": { "chase": { "cam": "chase" }, "right": { "cam": [0, 1.8, 1.65, 9, 11, 0.35], "rider": false } } }
-]
