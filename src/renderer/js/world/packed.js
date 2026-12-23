@@ -288,6 +288,7 @@ export class Packer {
     const uni = () => ({ uRows: { value: new Int32Array(15) }, uKind: { value: new THREE.Vector2() } });
     this.mats = { bc7: mat(BC7, uni()), look: mat(LOOK) };
     if (this.can.bc5) this.mats.bc5 = mat(BC5, uni());
+    for (const k in this.mats) this.mats[k].name = 'packer ' + k; // (for the reports)
     this.sheet = new THREE.WebGLRenderTarget(WIDE, 180, { format: THREE.RGBAIntegerFormat, type: THREE.UnsignedIntType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
     this.small = new THREE.WebGLRenderTarget(LEAST, LEAST, { depthBuffer: false, generateMipmaps: false });
     this.turn = this.seen = 0; // (see _look)
