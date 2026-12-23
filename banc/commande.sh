@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-far'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('OVER=1' 'QUALITY=medium')
-CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'water-rb6m' '/tmp/claude-0/s/259764356174/scratchpad/night/water/s-reads.json' '640' '360')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-far' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '3.4' '3.8' '0.2' 'medium' 'far-cha-medium')
