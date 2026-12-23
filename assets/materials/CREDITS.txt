@@ -5,9 +5,8 @@ leafy_grass, forest_leaves_02, farm_soil, mossy_rock. Resized to 1024 or
 
 The ground (assets/materials/ground), 1024 px, colour, relief and height:
 leafy_grass, brown_mud_leaves_01, forest_leaves_03,
-dry_mud_field_001, rocky_trail, gray_rocks, marble_rock_01,
-marble_cliff_06, ganges_river_pebbles, asphalt_04, farm_soil,
-aerial_rocks_02.
+dry_mud_field_001, rock_ground_02, gray_rocks, marble_rock_01,
+marble_cliff_06, ganges_river_pebbles, asphalt_04, farm_soil.
 And from ambientCG (https://ambientcg.com), CC0 (public domain):
 Grass004 (made more even), Ground054 (sand), Snow006.
 plants.webp (grass, flowers, ferns, wheat, maize, vines, sunflowers) and
