@@ -12,7 +12,6 @@
 //   render flaked off with the rubble stone showing through.
 // Every texture repeats without a seam (u around the walls, v up the floors).
 import * as THREE from 'three';
-import { paint as painted } from './slices.js';
 import { mulberry32 } from './noise.js';
 import { onceSent } from './sent.js';
 import { HORIZON } from './sky.js';
@@ -46,14 +45,11 @@ const W = 1024, H = 1024, WI = 512;
 const WINS = 36; // windows of all the layouts of a style, at most
 const SHUTTER_GREY = '#8c8c8c'; // shutters are painted grey, tinted per building
 
-// (these pictures are read again by the page: painted by the processor, or each
-// reading waits for the graphics card)
-const READ = { willReadFrequently: true };
 function ctx2d() {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
-  const g = c.getContext('2d', READ);
+  const g = c.getContext('2d');
   g.fillStyle = '#000';
   g.fillRect(0, 0, W, H);
   return g;
@@ -77,7 +73,7 @@ class Sheet {
     c.width = W;
     c.height = H;
     this.c = c;
-    this.g = c.getContext('2d', READ);
+    this.g = c.getContext('2d');
     this.asm = ctx2d();
     this.glass = ctx2d();
     this.top = ctx2d();
@@ -287,14 +283,12 @@ function windowAt(s, cx, y0, w, h, o = {}) {
 }
 
 // ------------------------------------------------------------- layouts ---
-function* paint(si, v) {
+function paint(si, v) {
   const s = new Sheet(si, 101 + si * 31 + v * 7);
-  yield s;
   const g = s.g, rnd = s.rnd;
   const style = STYLES[si];
   if (style === 'house') {
     s.render(BASES[0][v], 24);
-    yield;
     // traditional: render, louvred shutters, french panes
     // stone: dressed stone surrounds, plank shutters
     // modern: wide alu windows, roller shutter boxes
@@ -306,7 +300,6 @@ function* paint(si, v) {
       { g: [0.8, 1.0, 1.15], u: [0.8, 0.95, 4.15], o: { shutters: 'planks', mull: 'two', frame: '#e9e2d2' } },
     ][v];
     for (let b = 0; b < 2; b++) {
-      yield;
       const cx = (b + 0.5) * 3.2;
       if (v === 3 && b === 1) windowAt(s, cx, 0.12, 0.95, 2.05, { ...L.o, sill: false, mull: 'fr' });
       else windowAt(s, cx, L.g[2], L.g[0], L.g[1], L.o);
@@ -318,7 +311,6 @@ function* paint(si, v) {
     }
   } else if (style === 'chalet') {
     s.render('#ddd6c8', 30, 4000);
-    yield;
     const plank = v === 0 ? 3 : 2.7;
     s.rect(g, '#6b4a2e', 0, plank, 6.4, 9);
     for (let y = plank; y < 9; y += 0.2) {
@@ -330,7 +322,6 @@ function* paint(si, v) {
       }
     }
     for (let fl = 0; fl < 3; fl++) {
-      yield;
       for (let b = 0; b < 2; b++) {
         const cx = (b + 0.5) * 3.2;
         if (fl === 1 && b === 0) {
@@ -343,9 +334,7 @@ function* paint(si, v) {
     }
   } else if (style === 'block') {
     s.render(BASES[2][v], 22, 5000);
-    yield;
     for (let fl = 0; fl < 4; fl++) {
-      yield;
       const f0 = fl * 3;
       // the floors' slabs / string courses
       s.rect(g, v === 1 ? '#d9d0bf' : 'rgba(0,0,0,0.1)', 0, f0 - (v === 1 ? 0.08 : 0.03), 6.4, f0 + (v === 1 ? 0.12 : 0.03));
@@ -364,9 +353,7 @@ function* paint(si, v) {
     }
   } else if (style === 'ablock') {
     s.render('#e9e3d7', 20, 5000);
-    yield;
     for (let fl = 0; fl < 4; fl++) {
-      yield;
       const f0 = fl * 3;
       const fwx = v === 0 ? 1.6 : 4.8, wx = v === 0 ? 4.8 : 1.6;
       windowAt(s, fwx, f0 + 0.2, 1.1, 2.1, { frame: '#e4e1da', mull: 'fr', shutters: 'louvre', sill: false, rail: fl > 0, balcony: fl > 0 });
@@ -374,7 +361,6 @@ function* paint(si, v) {
     }
   } else if (style === 'shed') {
     s.render('#b9bcbc', 14, 2000);
-    yield;
     const st = 8 / Math.round(8 / 0.25);
     for (let x = 0; x < 8 - 0.01; x += st) {
       s.rect(g, 'rgba(0,0,0,0.16)', x, 0, x + 0.04, 6);
@@ -385,12 +371,10 @@ function* paint(si, v) {
     // painted wooden shop fronts: a panelled base, a large pane or a door
     // and two panes, the shop's trade on the fascia above
     s.render('#d9d3c6', 20, 2000);
-    yield;
     const paintC = ['#5a1a22', '#1d3f5e', '#24452f', '#2b2d30', '#6b4a1e', '#3d3a52', '#7c2f1f', '#30545a', '#4a4f45'];
     const names = ['BOULANGERIE', 'CAFÉ', 'PHARMACIE', 'FLEURISTE', 'COIFFEUR', 'ÉPICERIE', 'LIBRAIRIE', 'BOUCHERIE', 'RESTAURANT', 'FROMAGERIE', 'OPTIQUE', 'CYCLES'];
     const fonts = ['600 {}px Georgia, "Times New Roman", serif', '700 {}px "Trebuchet MS", Arial, sans-serif', '700 {}px Arial, sans-serif'];
     for (let k = 0; k < 3; k++) {
-      yield;
       const x0 = k * 3.2 + 0.12, x1 = x0 + 3.2 - 0.24, id = v * 3 + k;
       const wood = paintC[(id * 4 + 1) % paintC.length];
       const door = (k + v) % 3 === 1;
@@ -416,9 +400,6 @@ function* paint(si, v) {
       // (seen from the street the walls run from right to left: written
       // backwards; and the picture has fewer pixels per metre along than up)
       m.save();
-      m.beginPath(); // (a blur works on all that it may touch)
-      m.rect(s.X(x0), s.Y(3.36), (x1 - x0) * s.pxU, 0.74 * s.pxV);
-      m.clip();
       m.filter = 'blur(1.6px)'; // (as soft as the wall around it)
       m.translate(s.X((x0 + x1) / 2), s.Y(2.99));
       m.scale(-Math.min(s.pxU / s.pxV, max / Math.max(1, w)), 1);
@@ -462,7 +443,6 @@ function* paint(si, v) {
     g.fillRect(0, 0, W, H);
     const rh = H / Math.round(H / (0.42 * s.pxV));
     for (let y = 0; y < H - 1; y += rh) {
-      yield;
       let x = (Math.round(y / rh) % 2) * 0.45 * s.pxU;
       let t = 0;
       const ws = [];
@@ -480,7 +460,6 @@ function* paint(si, v) {
         x += w;
       }
     }
-    yield;
     // (an arch: as wide as high, though the picture has fewer pixels up)
     const cx = s.X(3), top = s.Y(8.5), bot = s.Y(3.5);
     const arch = (q, style, pad) => {
@@ -503,26 +482,69 @@ function* paint(si, v) {
     s.vgrad(s.top, 2, 3.3, 4, 9.25, s.grey(0), s.grey(255));
     s.wins.push({ cx: 3, y: 5, open: [3 - 0.58, 3.5 - 0.03, 3 + 0.58, 8.5], more: [0, 0, 0.78, 0] });
   }
-  yield;
   return s.finish();
 }
 
 // --------------------------------------------------------------- arrays ---
-// (the textures are there at once, still empty: they are painted one after the
-// other, a little at a time, see paint() in slices.js)
 function arrays() {
-  const out = STYLES.map((_, si) => {
+  const out = [], houses = [];
+  for (let si = 0; si < STYLES.length; si++) {
     const n = VARIANTS[si];
     // the sizes of the windows, in the order the shader looks for them:
     // layout, floor, bay (shops: layout, bay, pane)
-    const NB = Math.round(U_M[si] / BAY[si]), NF = Math.max(1, Math.round(V_M[si] / FLOOR[si]));
+    const NB = Math.round(U_M[si] / BAY[si]), NF = Math.max(1, Math.round(V_M[si] / FLOOR[si])), PER = si === 5 ? 4 : NF;
     const win = [], more = [];
     for (let k = 0; k < WINS; k++) {
       win.push(new THREE.Vector4(1, 1, 0, 0));
       more.push(new THREE.Vector4());
     }
-    const mk = (srgb, size) => {
-      const tex = new THREE.DataArrayTexture(null, size, size, n);
+    const col = new Uint8Array(W * H * 4 * n), inf = new Uint8Array(WI * WI * 4 * n);
+    for (let v = 0; v < n; v++) {
+      const s = paint(si, v);
+      if (si === 0) houses.push(s);
+      const seen = {};
+      for (const w of s.wins) {
+        const b = Math.min(NB - 1, Math.floor(w.cx / BAY[si])), f = Math.min(NF - 1, Math.floor(w.y / FLOOR[si]));
+        const k = si === 5 ? (v * NB + b) * PER + (seen[b] = (seen[b] ?? -1) + 1) : (v * NF + f) * NB + b;
+        win[k].set(...w.open);
+        more[k].set(...w.more);
+      }
+      const get = (g) => g.getImageData(0, 0, W, H).data;
+      // the data at half the size
+      const half = (g) => {
+        const d = document.createElement('canvas');
+        d.width = d.height = WI;
+        const h = d.getContext('2d');
+        h.imageSmoothingQuality = 'high';
+        h.drawImage(g.canvas, 0, 0, WI, WI);
+        return h.getImageData(0, 0, WI, WI).data;
+      };
+      const c = get(s.g), m = get(s.mask);
+      const a = half(s.asm), gl = half(s.glass), t = half(s.top), gv = half(s.gv);
+      // canvas row 0 is the top of the patch: v = 1 (rows flipped)
+      for (let y = 0; y < H; y++) {
+        const src = y * W * 4, dst = W * H * 4 * v + (H - 1 - y) * W * 4;
+        for (let x = 0; x < W * 4; x += 4) {
+          const i = src + x, o = dst + x;
+          col[o] = c[i];
+          col[o + 1] = c[i + 1];
+          col[o + 2] = c[i + 2];
+          col[o + 3] = 255 - m[i];
+        }
+      }
+      for (let y = 0; y < WI; y++) {
+        const src = y * WI * 4, dst = WI * WI * 4 * v + (WI - 1 - y) * WI * 4;
+        for (let x = 0; x < WI * 4; x += 4) {
+          const i = src + x, o = dst + x;
+          inf[o] = a[i];
+          inf[o + 1] = gl[i];
+          inf[o + 2] = t[i];
+          inf[o + 3] = gv[i];
+        }
+      }
+    }
+    const mk = (data, srgb, size) => {
+      const tex = new THREE.DataArrayTexture(data, size, size, n);
       tex.format = THREE.RGBAFormat;
       tex.type = THREE.UnsignedByteType;
       tex.wrapS = THREE.RepeatWrapping;
@@ -532,98 +554,30 @@ function arrays() {
       tex.generateMipmaps = true;
       tex.anisotropy = 8;
       if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
       return onceSent(tex);
     };
-    return { colour: mk(true, W), info: mk(false, WI), win, more, NB, NF };
-  });
-  out.row = { value: null };
-  painted(paintAll(out), 'batiments');
+    out.push({ colour: mk(col, true, W), info: mk(inf, false, WI), win, more, NB, NF });
+  }
+  out.row = streetRow(houses);
   return out;
-}
-// (what is drawn on such a canvas is only painted once it is read: a little each
-// time, or all of it would come at once)
-function* drawn(job) {
-  for (let s = null; ; ) {
-    const r = job.next();
-    if (r.done) return r.value;
-    s = r.value || s;
-    s.g.getImageData(0, 0, 1, 1);
-    s.mask.getImageData(0, 0, 1, 1);
-    yield;
-  }
-}
-function* paintAll(out) {
-  const houses = [];
-  for (let si = 0; si < STYLES.length; si++) {
-    const n = VARIANTS[si], { win, more, NB, NF } = out[si], PER = si === 5 ? 4 : NF;
-    const col = new Uint8Array(W * H * 4 * n), inf = new Uint8Array(WI * WI * 4 * n), col4 = new Uint32Array(col.buffer);
-    for (let v = 0; v < n; v++) {
-      yield;
-      const s = yield* drawn(paint(si, v));
-      if (si === 0) houses.push(s);
-      const seen = {};
-      for (const w of s.wins) {
-        const b = Math.min(NB - 1, Math.floor(w.cx / BAY[si])), f = Math.min(NF - 1, Math.floor(w.y / FLOOR[si]));
-        const k = si === 5 ? (v * NB + b) * PER + (seen[b] = (seen[b] ?? -1) + 1) : (v * NF + f) * NB + b;
-        win[k].set(...w.open);
-        more[k].set(...w.more);
-      }
-      // (canvas row 0 is the top of the patch: v = 1, rows flipped; so many
-      // rows at a time)
-      const m = s.mask, N = 128;
-      for (let y0 = 0; y0 < H; y0 += N) {
-        yield;
-        const c = new Uint32Array(s.g.getImageData(0, y0, W, N).data.buffer), d = new Uint32Array(m.getImageData(0, y0, W, N).data.buffer);
-        for (let y = 0; y < N; y++) {
-          let i = y * W, o = W * H * v + (H - 1 - y0 - y) * W;
-          for (const e = i + W; i < e; i++, o++) col4[o] = (c[i] & 0xffffff) | ((255 - (d[i] & 255)) << 24);
-        }
-      }
-      // the data at half the size
-      const small = document.createElement('canvas');
-      small.width = small.height = WI;
-      const h = small.getContext('2d', READ), data = [s.asm, s.glass, s.top, s.gv];
-      h.imageSmoothingQuality = 'high';
-      for (let k = 0; k < 4; k++) {
-        yield;
-        h.clearRect(0, 0, WI, WI);
-        h.drawImage(data[k].canvas, 0, 0, WI, WI);
-        const a = h.getImageData(0, 0, WI, WI).data;
-        for (let y = 0; y < WI; y++) {
-          const src = y * WI * 4, dst = WI * WI * 4 * v + (WI - 1 - y) * WI * 4 + k;
-          for (let x = 0; x < WI * 4; x += 4) inf[dst + x] = a[src + x];
-        }
-      }
-      // (their memory, 24 MB, at once and not when the page thinks of it; the
-      // houses are painted once more, across the street)
-      for (const g of [s.asm, s.top, s.gv, s.mask, ...(si ? [s.g, s.glass] : [])]) g.canvas.width = g.canvas.height = 0;
-    }
-    out[si].colour.image.data = col;
-    out[si].info.image.data = inf;
-    out[si].colour.needsUpdate = out[si].info.needsUpdate = true;
-  }
-  yield;
-  out.row.value = yield* streetRow(houses);
 }
 
 // What the panes mirror: a row of houses across the street, 64 m long and
 // 16 m high, painted from the same layouts (transparent: the sky).
 const ROW_L = 64, ROW_H = 16;
-function* streetRow(houses) {
+function streetRow(houses) {
   const w = 2048, h = 512, k = w / ROW_L, rnd = mulberry32(77);
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
-  const pics = [];
-  for (const s of houses) {
-    yield;
+  const pics = houses.map((s) => {
     const d = document.createElement('canvas');
     d.width = d.height = 512;
     const q = d.getContext('2d', { willReadFrequently: true });
     q.drawImage(s.glass.canvas, 0, 0, 512, 512);
     const gl = q.getImageData(0, 0, 512, 512).data;
-    yield;
     q.drawImage(s.c, 0, 0, 512, 512);
     const im = q.getImageData(0, 0, 512, 512), p = im.data;
     for (let i = 0; i < p.length; i += 4) {
@@ -633,8 +587,8 @@ function* streetRow(houses) {
       p[i + 2] += (62 - p[i + 2]) * a;
     }
     q.putImageData(im, 0, 0);
-    pics.push(d);
-  }
+    return d;
+  });
   const rect = (x, y0, y1, l, style) => {
     g.fillStyle = style;
     g.fillRect(x * k, h - y1 * k, l * k, (y1 - y0) * k);
@@ -643,7 +597,6 @@ function* streetRow(houses) {
   // (length, floors; 0 floors: a garden)
   let x = 0;
   for (const [l, fl] of [[6.4, 2], [9.6, 3], [6.4, 2], [3.2, 0], [9.6, 2], [6.4, 3], [6.4, 2], [3.2, 0], [12.8, 3]]) {
-    yield;
     if (!fl) {
       for (let i = 0; i < 90; i++) {
         const y = 0.4 + rnd() * 6.4, r = 0.35 + rnd() * 0.8, v = 0.55 + 0.6 * rnd() * (0.5 + y / 9);
@@ -1410,7 +1363,7 @@ export function makeFacadeMaterials(withCloudShadow) {
       uStN: { value: photoTex('old_stone_wall', 'nrm') },
       uStM: { value: meanColor('old_stone_wall') },
       uRooms: { value: roomsTex() },
-      uRow: arr.row,
+      uRow: { value: arr.row },
       uWin: { value: arr[si].win },
       uWinB: { value: arr[si].more },
       uSkyH: { value: skyH },
