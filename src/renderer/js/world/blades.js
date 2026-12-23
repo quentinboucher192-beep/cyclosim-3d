@@ -261,8 +261,8 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
       soil = textureLod(uGmMap, gu, uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w);
       objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      // (a cut in the ground, the edge of a pavement, the brink of a rock: no slope there)
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
+      // (a cut in the ground, the edge of a pavement: no slope there)
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
       P0.y = y - 0.012;
     }
   }
@@ -388,8 +388,7 @@ const TUFT = `${ROOT}
       soil = textureLod(uGmMap, gu, field ? 0.0 : uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w), f = aMore.w;
       objectNormal = normalize(vec3(gmY(gp - ivec2(2, 0)) - gmY(gp + ivec2(2, 0)), 4.0 * s, gmY(gp + ivec2(0, 2)) - gmY(gp - ivec2(0, 2))));
-      // (at the brink of a rock it stands on what is level behind it)
-      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
+      objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72));
       P0 = vec3(root.x, y - 0.012 - 0.004 * uBlade.y, root.y);
       float last = 1.0 - smoothstep(uRing.z * 0.8, uRing.z, d);
       if (field) high = TS[kind].y * mag * last;
