@@ -609,8 +609,9 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       }
       float rim = 0.0;
       if (own && flaky && !up && l <= ${L('ancien')} && !side) {
-        // the plaster has come off here and there: the stones behind it
-        float fa = 1.0 - (0.02 + 0.2 * age) * (0.35 + 1.3 * smoothstep(1.7, 0.1, g) + 0.5 * smoothstep(0.9, 0.0, be)), dz = wr.z - fa;
+        // the plaster has come off near the ground, under the eaves, at the
+        // corners, seldom elsewhere: the stones behind it
+        float fa = 1.0 - (0.02 + 0.2 * age) * (0.08 + 1.5 * smoothstep(2.2, 0.1, g) + 0.5 * smoothstep(0.9, 0.0, be) + 0.35 * smoothstep(0.9, 0.0, min(mu, len - mu))), dz = wr.z - fa;
         if (dz > 0.0) { l = lB; tint = uWlC[WL_A(c3, 10)]; rim = -0.45 * smoothstep(0.022, 0.0, dz); }
         else rim = 0.14 * smoothstep(-0.012, 0.0, dz);
       }
