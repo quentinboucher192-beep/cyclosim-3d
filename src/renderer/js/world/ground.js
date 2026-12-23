@@ -1,0 +1,949 @@
+// The ground: real matter, photographed (grass, dead leaves, needles, soil,
+// gravel, scree, rock, pebbles, asphalt), each with its colour, its relief and
+// its height, mixed as they are outdoors. The aerial photo only says what lies
+// there and gives the large variations of colour; the layers give what the eye
+// sees from the saddle. Where two of them meet the higher one shows: stones
+// stand out of the soil, grass comes through the gravel. No straight cut.
+//
+// A tile near the road also has a "cover" map: how far the asphalt is, and
+// what lies under the trees and the bushes (litter, bare soil at their foot,
+// shade).
+import * as THREE from 'three';
+import { TileNoise, mulberry32 } from './noise.js';
+import { photoLevel, setPhotoLevel } from './photomats.js';
+import { SUN_DIR } from './light.js';
+import { onceSent } from './sent.js';
+
+// size: metres (it divides a tile of 250 m, and 50 m: the second look, turned
+// by the angle of the 3-4-5 triangle, repeats at the edges of the tiles too).
+// mean: of the picture (linear). gain: its brightness outdoors. ref: the light
+// of such a ground in the aerial photos. like: how much it follows the light
+// and the hue of the photo. bump: strength of its relief.
+const LAYERS = {
+  GRASS: { grass: 1, file: 'forrest_ground_01', size: 2, mean: [0.3041, 0.2566, 0.1296], gain: 0.4, ref: 0.13, like: [0.7, 0.95], bump: 1 },
+  DRY: { grass: 0.9, file: 'leafy_grass', size: 2, mean: [0.3248, 0.2395, 0.1087], gain: 0.72, ref: 0.22, like: [0.7, 0.75], bump: 1 },
+  SPROUT: { grass: 0.5, file: 'brown_mud_leaves_01', size: 1.25, mean: [0.1445, 0.1049, 0.0396], gain: 0.95, ref: 0.16, like: [0.5, 0.25], bump: 1.1 },
+  LEAVES: { file: 'forest_leaves_03', size: 2.5, mean: [0.0792, 0.0523, 0.021], gain: 1.15, ref: 0.05, like: [0.15, 0.25], bump: 1.1 },
+  NEEDLES: { file: 'forest_leaves_04', size: 1.5625, mean: [0.2608, 0.1421, 0.0648], gain: 0.5, ref: 0.05, like: [0.15, 0.3], bump: 0.9 }, // (brown, not orange, in a meadow)
+  SOIL: { file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
+  GRAVEL: { file: 'rocky_trail', size: 2, mean: [0.307, 0.2316, 0.158], gain: 0.72, ref: 0.24, like: [0.4, 0.3], bump: 1 },
+  SCREE: { file: 'rocks_ground_09', size: 3.125, mean: [0.2425, 0.2088, 0.1774], gain: 0.95, ref: 0.26, like: [0.6, 0.6], bump: 1.8 },
+  ROCK: { file: 'rock_face_03', size: 2.5, mean: [0.2346, 0.1469, 0.0845], gain: 1, ref: 0.22, like: [0.5, 0.85], bump: 1.8 },
+  CLIFF: { file: 'aerial_rocks_02', size: 50, mean: [0.1764, 0.1249, 0.054], gain: 1.05, ref: 0.22, like: [0.6, 0.7], bump: 1.3 },
+  PEBBLES: { file: 'river_small_rocks', size: 3.125, mean: [0.2011, 0.1593, 0.1132], gain: 0.95, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
+  ASPHALT: { file: 'asphalt_02', size: 3.125, mean: [0.1129, 0.1106, 0.099], gain: 0.9, ref: 0.15, like: [0.35, 0.2], bump: 0.7 },
+};
+const NAMES = Object.keys(LAYERS);
+export const layerOf = (n) => NAMES.indexOf(n);
+const layer = layerOf;
+
+// ----------------------------------------------------------- the pictures ---
+// Two arrays of textures (colour + height, relief), and one of soft noises:
+// one reading each for every layer. Decoded before each ride, and given back
+// once the graphics card has them.
+const sets = new Map();
+let noise = null;
+
+// While the ground is drawn from above for the grass (blades.js): its colour
+// and what grows there, without the light. And whether there is such grass.
+export const CAPTURE = { value: 0 }, BLADES = { value: 0 };
+
+function noiseTexture() {
+  if (noise) return noise;
+  const N = 256, d = new Uint8Array(N * N * 4), rnd = mulberry32(77);
+  const f = [new TileNoise(31, 8, 5), new TileNoise(32, 8, 4), new TileNoise(33, 8, 4)];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const o = (j * N + i) * 4;
+    for (let k = 0; k < 3; k++) d[o + k] = Math.max(0, Math.min(255, 127.5 + 127.5 * f[k].fbm(i / N, j / N)));
+    d[o + 3] = rnd() * 255;
+  }
+  const t = new THREE.DataTexture(d, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return (noise = t);
+}
+
+// The ground seen from 5 m on, 12.5 x 12.5 m of it ready made: two photographs
+// enlarged (their grain is the one of a meadow seen from afar) and the clumps
+// its plants grow in. One reading says how the ground leans there (rg), how
+// much light comes down between the plants (b, as a factor of 2) and which
+// plants grow (a). It repeats without a seam.
+const CLUMPS = 12.5, CN = 512;
+let clumps = null;
+function clumpTexture() {
+  if (clumps) return clumps;
+  // (until the photographs are there: flat)
+  const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return (clumps = t);
+}
+
+// A, B: { c, n }, the pixels of the two photographs (colour; relief and
+// height), CN x CN. A few milliseconds at a time.
+function* clumpJob(A, B) {
+  // the clumps, on a coarse grid: how high, which plants, how much light
+  const N = CN, M = N / 4, G = 14, S = CLUMPS / G, rnd = mulberry32(4711), list = [], soft = new TileNoise(41, 3, 5), rough = new TileNoise(43, 20, 3);
+  for (let k = 0; k < G * G; k++) list.push({ x: rnd(), z: rnd(), r: 0.62 + 0.8 * rnd() * rnd(), h: 0.25 + 0.75 * rnd(), t: rnd(), a: rnd() * 6.28 });
+  const H = new Float32Array(M * M), T = new Float32Array(M * M), Q = new Float32Array(M * M);
+  for (let j = 0; j < M; j++) {
+    if (j % 8 === 0) yield;
+    for (let i = 0; i < M; i++) {
+      const u = (i / M) * G, v = (j / M) * G, ci = Math.floor(u), cj = Math.floor(v), o = j * M + i, w = rough.fbm(i / M, j / M), s = soft.fbm(i / M, j / M);
+      let sum = 1e-3, top = 0, t = 5e-4;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const c = list[((cj + b + G) % G) * G + ((ci + a + G) % G)], x = (u - ci - a - c.x) * S, z = (v - cj - b - c.z) * S;
+        // (round, but ragged; they melt into one another)
+        const q = Math.max(0, Math.hypot(x, z) / c.r + 0.35 * w + 0.12 * Math.sin(3 * Math.atan2(z, x) + c.a));
+        if (q >= 1) continue;
+        const h = c.h * (1 - q * q) ** 1.5, e = h * h * h;
+        sum += e;
+        top += h * e;
+        t += c.t * e;
+      }
+      H[o] = (0.34 * top) / sum + 0.04 * w + 0.3 * s;
+      T[o] = (0.5 * t) / sum + 0.4 * s;
+      Q[o] = (0.55 * top) / sum + 0.12 * s;
+    }
+  }
+  // the light of the photographs, over their mean
+  const linear = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
+  for (const p of [A, B]) {
+    const L = (p.L = new Float32Array(N * N));
+    let m = 0;
+    for (let i = 0; i < N * N; i++) {
+      if (i % 65536 === 0) yield;
+      m += L[i] = 0.2126 * linear[p.c[i * 4]] + 0.7152 * linear[p.c[i * 4 + 1]] + 0.0722 * linear[p.c[i * 4 + 2]];
+    }
+    m /= N * N;
+    for (let i = 0; i < N * N; i++) L[i] = Math.max(0.35, Math.min(2.1, L[i] / m));
+  }
+  const d = new Uint8ClampedArray(N * N * 4), k = M / CLUMPS / 2, W = [0, 0, 0, 0];
+  for (let j = 0; j < N; j++) {
+    if (j % 16 === 0) yield;
+    const y = j / 4, b = Math.floor(y), fy = y - b, rows = [(b + M - 1) % M, b, (b + 1) % M, (b + 2) % M].map((r) => r * M);
+    for (let i = 0; i < N; i++) {
+      const x = i / 4, a = Math.floor(x), fx = x - a, a0 = (a + M - 1) % M, a2 = (a + 1) % M, a3 = (a + 2) % M, o = j * N + i, q = (N - 1 - i) * N + j; // (the second one: a quarter turned)
+      W[0] = (1 - fx) * (1 - fy);
+      W[1] = fx * (1 - fy);
+      W[2] = (1 - fx) * fy;
+      W[3] = fx * fy;
+      const [r0, r1, r2, r3] = rows, at = (F) => F[r1 + a] * W[0] + F[r1 + a2] * W[1] + F[r2 + a] * W[2] + F[r2 + a2] * W[3];
+      const gx = H[r1 + a0] * W[0] + H[r1 + a] * W[1] + H[r2 + a0] * W[2] + H[r2 + a] * W[3] - H[r1 + a2] * W[0] - H[r1 + a3] * W[1] - H[r2 + a2] * W[2] - H[r2 + a3] * W[3];
+      const gz = H[r0 + a] * W[0] + H[r0 + a2] * W[1] + H[r1 + a] * W[2] + H[r1 + a2] * W[3] - H[r2 + a] * W[0] - H[r2 + a2] * W[1] - H[r3 + a] * W[2] - H[r3 + a2] * W[3];
+      d[o * 4] = 128 + 102 * gx * k + 0.44 * (A.n[o * 4] - 128) + 0.32 * (B.n[q * 4 + 1] - 128);
+      d[o * 4 + 1] = 128 + 102 * gz * k - 0.44 * (A.n[o * 4 + 1] - 128) + 0.32 * (B.n[q * 4] - 128);
+      d[o * 4 + 2] = 132 * (0.38 + 0.62 * A.L[o]) * (0.5 + 0.5 * B.L[q]) * (0.74 + at(Q));
+      d[o * 4 + 3] = 255 * (0.22 + at(T) + 0.1 * (A.L[o] - 1));
+    }
+  }
+  return new Uint8Array(d.buffer);
+}
+
+const srgb8 = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+
+// (a modest graphics card: few readings, but sharp ones)
+export const groundLite = () => !!photoLevel().lite;
+const sharp = () => Math.max(4, photoLevel().aniso);
+
+// (once: kept for the next rides)
+let clumpsDone = false;
+async function bakeClumps({ SPROUT, GRASS }) {
+  const c = document.createElement('canvas');
+  c.width = c.height = CN;
+  const g = c.getContext('2d', { willReadFrequently: true }), px = [], rest = () => new Promise((f) => setTimeout(f));
+  for (const im of [...SPROUT, ...GRASS]) {
+    g.drawImage(im, 0, 0, CN, CN);
+    px.push(g.getImageData(0, 0, CN, CN).data);
+    await rest();
+  }
+  const job = clumpJob({ c: px[0], n: px[1] }, { c: px[2], n: px[3] }), t = clumpTexture();
+  for (let last = performance.now(); ; ) {
+    const r = job.next();
+    if (r.done) {
+      t.dispose(); // (another size: it is created again)
+      t.image = { data: r.value, width: CN, height: CN };
+      t.needsUpdate = true;
+      clumpsDone = true;
+      return;
+    }
+    if (performance.now() - last < 3) continue;
+    await rest();
+    last = performance.now();
+  }
+}
+
+function pictures() {
+  // (the light version has no use for the slopes: a set of its own)
+  const S = photoLevel().ground, lite = groundLite(), id = S + (lite ? 'L' : '');
+  if (sets.has(id)) return sets.get(id);
+  const n = NAMES.length, one = (depth, px) => {
+    const t = new THREE.DataArrayTexture(px, 1, 1, depth);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    return t;
+  };
+  // (until they are decoded: plain means)
+  const c1 = new Uint8Array(n * 4), n1 = new Uint8Array(n * 2).fill(128);
+  NAMES.forEach((k, i) => c1.set([...LAYERS[k].mean.map(srgb8), 128], i * 4));
+  const col = one(n, c1), nrm = one(n, n1);
+  col.format = THREE.RGBAFormat;
+  col.colorSpace = THREE.SRGBColorSpace;
+  nrm.format = THREE.RGFormat;
+  col.needsUpdate = nrm.needsUpdate = true;
+  const set = { col, nrm, ready: null };
+  sets.set(id, set);
+  set.ready = (async () => {
+    const C = new Uint8Array(S * S * 4 * n), N = lite ? null : new Uint8Array(S * S * 2 * n), il = new THREE.ImageLoader();
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const px = (im) => {
+      g.drawImage(im, 0, 0, S, S);
+      return g.getImageData(0, 0, S, S).data;
+    };
+    const two = {};
+    await Promise.all(NAMES.map(async (k, l) => {
+      const f = 'assets/materials/ground/' + LAYERS[k].file, [a, b] = await Promise.all([il.loadAsync(f + '_c.jpg'), il.loadAsync(f + '_n.jpg')]);
+      if (lite && !clumpsDone && (k === 'SPROUT' || k === 'GRASS')) two[k] = [a, b];
+      const o4 = l * S * S * 4, o2 = l * S * S * 2;
+      C.set(px(a), o4);
+      const q = px(b);
+      for (let i = 0; i < S * S; i++) {
+        C[o4 + i * 4 + 3] = q[i * 4 + 2]; // (height)
+        if (lite) continue;
+        N[o2 + i * 2] = q[i * 4];
+        N[o2 + i * 2 + 1] = q[i * 4 + 1];
+      }
+    }));
+    if (two.SPROUT && two.GRASS) await bakeClumps(two);
+    for (const [t, data] of lite ? [[col, C]] : [[col, C], [nrm, N]]) {
+      t.dispose(); // (another size: it is created again)
+      t.image = { data, width: S, height: S, depth: n };
+      t.anisotropy = sharp();
+      t.needsUpdate = true;
+      onceSent(t, () => (set.sent = true));
+    }
+  })().catch((e) => console.warn('ground', e && e.message));
+  return set;
+}
+
+// The end of a ride: what was given back is decoded again for the next one.
+export function forgetGround() {
+  for (const [S, set] of sets) {
+    if (!set.sent) continue;
+    set.col.dispose();
+    set.nrm.dispose();
+    sets.delete(S);
+  }
+}
+
+// Before the world is built: the pictures of the ground, decoded.
+export function preloadGround(quality) {
+  setPhotoLevel(quality);
+  return pictures().ready;
+}
+
+export function groundUniforms(cover = null) {
+  const p = pictures();
+  for (const t of [p.col, p.nrm]) t.anisotropy = sharp();
+  return { uGC: { value: p.col }, uGN: { value: p.nrm }, uNz: { value: noiseTexture() }, uClumps: { value: clumpTexture() }, uCover: { value: cover || noCover() }, uCapture: CAPTURE, uBlades: BLADES };
+}
+
+// -------------------------------------------------------------- the cover ---
+// RGBA over a tile: R litter, G bare soil at the foot of a plant, B distance
+// to the edge of the route's asphalt (-2 to 14 m), A shade: of leaves up to
+// LEAFY (flecks of sun in it), darker behind a house.
+const E0 = -2, E1 = 14, LEAFY = 204;
+let blank = null;
+const noCover = () => {
+  if (!blank) {
+    blank = new THREE.DataTexture(new Uint8Array([0, 0, 255, 0]), 1, 1);
+    blank.needsUpdate = true;
+  }
+  return blank;
+};
+
+// (on the ground: which way the shadows go, how long for one metre of height)
+const AWAY = (() => {
+  const l = Math.hypot(SUN_DIR.x, SUN_DIR.z);
+  return [-SUN_DIR.x / l, -SUN_DIR.z / l, l / SUN_DIR.y];
+})();
+
+// How far it is from (x, z) to the outline P, toward the sun.
+function sunward(P, x, z) {
+  const [ux, uz] = AWAY, n = P.length;
+  let near = Infinity, inside = false;
+  for (let i = 0; i < n; i += 2) {
+    const j = (i + 2) % n, ax = P[i] - x, az = P[i + 1] - z, ex = P[j] - P[i], ez = P[j + 1] - P[i + 1], den = ex * uz - ez * ux;
+    if (Math.abs(den) < 1e-9) continue;
+    const s = (ax * uz - az * ux) / -den, t = (ax * ez - az * ex) / den;
+    if (s < 0 || s >= 1 || t < 0) continue;
+    inside = !inside;
+    near = Math.min(near, t);
+  }
+  return inside ? 0 : near;
+}
+
+export class Cover {
+  constructor(x0, z0, S, C) {
+    // (its first and last texels are centred on the edges of the tile, as those
+    // of the tile beside it: no seam)
+    const h = S / (2 * (C - 1));
+    Object.assign(this, { x0: x0 - h, z0: z0 - h, S: S + 2 * h, C });
+    this.across = null;
+    this.d = new Uint8Array(C * C * 4);
+    for (let i = 2; i < this.d.length; i += 4) this.d[i] = 255;
+    this.tex = new THREE.DataTexture(this.d, C, C);
+    this.tex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.tex.magFilter = THREE.LinearFilter;
+    this.tex.generateMipmaps = true;
+    this.tex.needsUpdate = true;
+  }
+
+  _box(x, z, r) {
+    const k = this.C / this.S, a = (x - this.x0) * k - 0.5, b = (z - this.z0) * k - 0.5, q = r * k, C1 = this.C - 1;
+    const u0 = Math.max(0, Math.ceil(a - q)), u1 = Math.min(C1, Math.floor(a + q)), v0 = Math.max(0, Math.ceil(b - q)), v1 = Math.min(C1, Math.floor(b + q));
+    return { a, b, u0, u1, v0, v1, k };
+  }
+
+  // (a job, in small steps)
+  *route(route, half) {
+    const { x0, z0, S, C, d } = this, m = half + E1, k = S / C;
+    const { x: X, z: Z } = route;
+    let done = 0;
+    for (let i = 0; i + 1 < route.n; i++) {
+      const ax = X[i], az = Z[i], bx = X[i + 1], bz = Z[i + 1];
+      if (Math.max(ax, bx) < x0 - m || Math.min(ax, bx) > x0 + S + m || Math.max(az, bz) < z0 - m || Math.min(az, bz) > z0 + S + m) continue;
+      if (++done % 10 === 0) yield;
+      const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1e-9;
+      const u0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / k)), u1 = Math.min(C - 1, Math.ceil((Math.max(ax, bx) + m - x0) / k));
+      const v0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / k)), v1 = Math.min(C - 1, Math.ceil((Math.max(az, bz) + m - z0) / k));
+      for (let v = v0; v <= v1; v++) {
+        const z = z0 + (v + 0.5) * k;
+        for (let u = u0; u <= u1; u++) {
+          const x = x0 + (u + 0.5) * k;
+          let t = ((x - ax) * vx + (z - az) * vz) / l2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const px = ax + vx * t - x, pz = az + vz * t - z, e = Math.sqrt(px * px + pz * pz) - half;
+          if (e >= E1) continue;
+          const q = e <= E0 ? 0 : (((e - E0) / (E1 - E0)) * 255 + 0.5) | 0, o = (v * C + u) * 4 + 2;
+          if (q < d[o]) d[o] = q;
+        }
+      }
+    }
+    if (!done) return;
+    yield;
+    this._across();
+  }
+
+  // How many texels away the asphalt of the route is, toward the sun (255: none,
+  // or too far). The road shows no shadow: what came over it would be a stain.
+  _across() {
+    const { C, d } = this, wide = Math.abs(AWAY[0]) > Math.abs(AWAY[1]), [m, n] = wide ? AWAY : [AWAY[1], AWAY[0]], F = new Uint8Array(C * C).fill(255), a = (E0 / (E0 - E1)) * 255 - 4;
+    let any = false;
+    for (let i = 0; i < C; i++) {
+      const p = m > 0 ? i : C - 1 - i, q = m > 0 ? p - 1 : p + 1, by = Math.floor(((i - 1) * n) / Math.abs(m)) - Math.floor((i * n) / Math.abs(m));
+      for (let r = 0; r < C; r++) {
+        const o = wide ? r * C + p : p * C + r, r2 = r + by;
+        if (d[o * 4 + 2] < a) {
+          F[o] = 0;
+          any = true;
+        } else if (i && r2 >= 0 && r2 < C) F[o] = Math.min(255, F[wide ? r2 * C + q : q * C + r2] + 1);
+      }
+    }
+    this.across = any ? F : null;
+    this.pace = (this.S / C) * Math.hypot(1, n / m); // (one of them, in metres)
+  }
+
+  // what lies round a plant: litter out to the edge of its crown (one tree has
+  // little, a wood much), bare soil at its foot, shade
+  plant(x, z, { crown, litter = 1, foot = 1, soil = 1, shade = 0 }) {
+    const R = crown * 1.2, { a, b, u0, u1, v0, v1, k } = this._box(x, z, Math.max(R, foot)), { d, C } = this;
+    for (let v = v0; v <= v1; v++) {
+      for (let u = u0; u <= u1; u++) {
+        const r = Math.sqrt((u - a) * (u - a) + (v - b) * (v - b)) / k, o = (v * C + u) * 4;
+        const f = Math.min(1, Math.max(0, (R - r) / (R * 0.6))), g = 255 * soil * Math.min(1, Math.max(0, (foot - r) / (foot * 0.75))), s = 255 * shade * Math.min(1, Math.max(0, (crown * 1.05 - r) / (crown * 0.55)));
+        d[o] = Math.min(255, d[o] + 255 * litter * f);
+        if (g > d[o + 1]) d[o + 1] = g;
+        if (s > d[o + 3]) d[o + 3] = Math.min(s, LEAFY);
+      }
+    }
+  }
+
+  // The shadow of a crown (its radius, from which height to which) and of its
+  // trunk, laid on the ground away from the sun: for a picture without shadow
+  // maps.
+  cast(x, z, { crown, lo, hi, cone = false, k = 1 }) {
+    const [ux, uz, l] = AWAY, end = hi * l, s0 = lo * l, mid = (s0 + end) / 2, half = Math.hypot(crown, (end - s0) / 2), { d, C, across: F } = this;
+    const a0 = this._box(x + ux * mid, z + uz * mid, half + 1);
+    for (let v = a0.v0; v <= a0.v1; v++) {
+      for (let u = a0.u0; u <= a0.u1; u++) {
+        const px = (u + 0.5) / a0.k + this.x0 - x, pz = (v + 0.5) / a0.k + this.z0 - z, s = px * ux + pz * uz, c = Math.abs(px * uz - pz * ux);
+        const o = (v * C + u) * 4 + 3;
+        if (F && F[o >> 2] < 255 && F[o >> 2] * this.pace < s - 1) continue;
+        // (a fir: a disc and its point; the others: an egg)
+        const q = !cone ? Math.sqrt(((s - mid) / half) ** 2 + (c / crown) ** 2) : s < s0 ? Math.sqrt((s - s0) ** 2 + c * c) / crown : c / Math.max(0.05, crown * (1 - (s - s0) / (end - s0)));
+        let a = Math.min(1, Math.max(0, (1.12 - q) * 2.6));
+        if (s > 0 && s < mid) a = Math.max(a, 0.85 * Math.min(1, Math.max(0, 1.5 - c * 3)));
+        if (a <= 0) continue;
+        // (never as dark as behind a house: LEAFY)
+        if (d[o] < LEAFY) d[o] = LEAFY - (LEAFY - d[o]) * (1 - a * k);
+      }
+    }
+  }
+
+  // A house (its outline, so high): soil and weeds along its walls, and its
+  // shadow if there are no shadow maps.
+  house(pts, high, shadow) {
+    const { d, C, across: F } = this, k = C / this.S, n = pts.length, P = new Float64Array(n);
+    for (let i = 0; i < n; i++) P[i] = (pts[i] - (i & 1 ? this.z0 : this.x0)) * k; // (in texels)
+    const w = 1.2 * k;
+    for (let i = 0; i < n; i += 2) {
+      const j = (i + 2) % n, ax = P[i], az = P[i + 1], ex = P[j] - ax, ez = P[j + 1] - az, l2 = ex * ex + ez * ez || 1e-9;
+      const v1 = Math.min(C - 1, Math.ceil(Math.max(az, az + ez) + w));
+      for (let v = Math.max(0, Math.floor(Math.min(az, az + ez) - w)); v <= v1; v++) {
+        // (the piece of wall beside this row)
+        const y = v + 0.5 - az, t0 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y - w) / ez)) : 0, t1 = Math.abs(ez) > 0.01 ? Math.max(0, Math.min(1, (y + w) / ez)) : 1;
+        const u1 = Math.min(C - 1, Math.ceil(ax + Math.max(ex * t0, ex * t1) + w));
+        for (let u = Math.max(0, Math.floor(ax + Math.min(ex * t0, ex * t1) - w)); u <= u1; u++) {
+          const x = u + 0.5 - ax, t = Math.max(0, Math.min(1, (x * ex + y * ez) / l2)), g = 150 * (1 - Math.sqrt((ex * t - x) ** 2 + (ez * t - y) ** 2) / w), o = (v * C + u) * 4 + 1;
+          if (g > d[o]) d[o] = g;
+        }
+      }
+    }
+    if (!shadow) return;
+    // its shadow: the outline moved away from the sun, with all it sweeps. Row
+    // by row, each cut in four, from where to where it goes
+    const sx = AWAY[0] * AWAY[2] * high * k, sz = AWAY[1] * AWAY[2] * high * k, row = new Float32Array(C + 1);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 1; i < n; i += 2) {
+      lo = Math.min(lo, P[i], P[i] + sz);
+      hi = Math.max(hi, P[i], P[i] + sz);
+    }
+    for (let v = Math.max(0, Math.floor(lo)), v1 = Math.min(C - 1, Math.floor(hi)); v <= v1; v++) {
+      row.fill(0);
+      for (let q = 0; q < 4; q++) {
+        const y = v + 0.125 + q * 0.25, from = [], at = [];
+        for (let i = 0; i < n; i += 2) {
+          const j = (i + 2) % n, ax = P[i], az = P[i + 1], bx = P[j], bz = P[j + 1];
+          if (y < Math.min(az, bz) + Math.min(0, sz) || y > Math.max(az, bz) + Math.max(0, sz)) continue;
+          let a = Infinity, b = -Infinity;
+          const cut = (x0, z0, x1, z1) => {
+            if (z0 > y === z1 > y) return;
+            const x = x0 + ((x1 - x0) * (y - z0)) / (z1 - z0);
+            a = Math.min(a, x);
+            b = Math.max(b, x);
+          };
+          cut(ax, az, bx, bz);
+          if (b > -Infinity) at.push(b);
+          cut(ax + sx, az + sz, bx + sx, bz + sz);
+          cut(ax, az, ax + sx, az + sz);
+          cut(bx, bz, bx + sx, bz + sz);
+          if (a < b) from.push([a, b]);
+        }
+        at.sort((a, b) => a - b);
+        for (let i = 0; i + 1 < at.length; i += 2) from.push([at[i], at[i + 1]]);
+        from.sort((a, b) => a[0] - b[0]);
+        for (let i = 0, end = 0; i < from.length; i++) {
+          const a = Math.max(end, from[i][0]), b = Math.min(C, from[i][1]);
+          if (b <= a) continue;
+          for (let u = a | 0; u < b; u++) row[u] += Math.min(b, u + 1) - Math.max(a, u);
+          end = b;
+        }
+      }
+      for (let u = 0, o = v * C * 4 + 3; u < C; u++, o += 4) {
+        if (row[u] <= 0) continue;
+        const f = F ? F[o >> 2] : 255;
+        if (f < 255 && f * this.pace * k < Math.hypot(sx, sz) && f * this.pace * k < sunward(P, u + 0.5, v + 0.5)) continue;
+        d[o] = Math.max(d[o], 63.75 * row[u]);
+      }
+    }
+  }
+
+  // Everything is painted: sent once more, then given back.
+  done() {
+    this.tex.needsUpdate = true;
+    onceSent(this.tex);
+    this.d = null;
+  }
+
+  dispose() {
+    this.tex.dispose();
+  }
+}
+
+// -------------------------------------------------------------- the shader ---
+const V3 = (a) => `vec3(${a.map((v) => v.toFixed(4)).join(', ')})`;
+const F = (v) => v.toFixed(4);
+// (a call for one layer; `wall`: projected on the side it faces)
+const add = (n, w, wall = false, size = 0) => {
+  const L = LAYERS[n];
+  return `gdAdd(${layer(n)}.0, ${F(size || L.size)}, ${V3(L.mean)}, ${F(L.ref)}, ${F(L.gain)}, vec2(${F(L.like[0])}, ${F(L.like[1])}), ${F(L.bump)}, ${w}, ${wall});`;
+};
+
+// (for a modest graphics card: the same layers in a table, only the two that
+// weigh most are read; the last line: the gravel of a yard, smaller)
+const TABLE = [...NAMES, 'GRAVEL'].map((n, i) => ({ ...LAYERS[n], at: layer(n), size: i === NAMES.length ? 0.78125 : LAYERS[n].size }));
+const pick = (n, w) => `gdPick(${n === 'FINE' ? NAMES.length : layer(n)}, ${w});`;
+const LITE = `
+const vec4 GD_A[${TABLE.length}] = vec4[${TABLE.length}](${TABLE.map((L) => `vec4(${L.mean.map((v) => v.toFixed(4)).join(', ')}, ${F(L.size)})`).join(', ')});
+const vec4 GD_B[${TABLE.length}] = vec4[${TABLE.length}](${TABLE.map((L) => `vec4(${F(L.ref)}, ${F(L.gain)}, ${F(L.like[0])}, ${F(L.like[1])})`).join(', ')});
+// (how much grass grows on each)
+const float GD_G[${TABLE.length}] = float[${TABLE.length}](${TABLE.map((L) => F(L.grass || 0)).join(', ')});
+const float GD_L[${TABLE.length}] = float[${TABLE.length}](${TABLE.map((L) => L.at + '.0').join(', ')});
+float gW1 = 0.0, gW2 = 0.0;
+int gK1 = 0, gK2 = 0;
+void gdPick(int k, float w) {
+  if (w > gW1) { gW2 = gW1; gK2 = gK1; gW1 = w; gK1 = k; }
+  else if (w > gW2) { gW2 = w; gK2 = k; }
+}
+vec3 gdTint(int k) {
+  vec4 A = GD_A[k], B = GD_B[k];
+  vec3 hue = clamp((gdMacro / gdL) * (dot(A.rgb, GD_LUMA) / A.rgb), 0.5, 1.9);
+  return (B.y * pow(clamp(gdL / B.x, 0.3, 2.4), B.z)) * mix(vec3(1.0), hue, B.w);
+}
+#ifdef GROUND_NEAR
+vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
+  vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
+  if (k == ${layer('ROCK')} || k == ${layer('CLIFF')}) {
+    if (gAxis == 0) { T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
+    if (gAxis == 2) B = vec3(0.0, 1.0, 0.0);
+  }
+  if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
+  float s = 1.0 / GD_A[k].w;
+  dx = vec2(dot(gPx, T), dot(gPx, B)) * (0.75 * s); // (a little sharper than right)
+  dy = vec2(dot(gPy, T), dot(gPy, B)) * (0.75 * s);
+  // (toward the sun, 3 cm of the ground, more when a pixel is wider)
+  sun = normalize(vec2(dot(GD_SUN, T), dot(GD_SUN, B))) * s;
+  u = vec3(vec2(dot(gP, T), dot(gP, B)) * s + (gTwo ? 0.37 : 0.0), GD_L[k]);
+  return textureGrad(uGC, u, dx, dy);
+}
+#endif
+`;
+
+// Goes before main(). Needs the varyings vTileXZ (place in the tile, m),
+// vWorldXZ, vWorldY, vViewDist, vNat (normal of the terrain, in the world);
+// lite: vLarge too (GROUND_LARGE, at the vertices).
+export const GROUND_LARGE = 'vLarge = textureLod(uNz, vWorldXZ / 410.0 + 0.4, 0.0).rgb;';
+export const groundHead = (near, lite = false) => `
+${near ? '#define GROUND_NEAR' : ''}
+${lite ? '#define GROUND_LITE\nvarying vec3 vLarge;\nuniform sampler2D uClumps;' : ''}
+uniform mediump sampler2DArray uGC;
+${lite ? '' : 'uniform mediump sampler2DArray uGN;'}
+uniform sampler2D uNz;
+uniform sampler2D uCover;
+uniform float uCapture;
+uniform float uBlades;
+const vec3 GD_LUMA = vec3(0.2126, 0.7152, 0.0722);
+const vec3 GD_SUN = ${V3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
+vec3 reliefN = vec3(0.0);  // the light on the relief: how the normal turns
+float gdSun = 1.0;         // sun that reaches the bottom of the relief
+float gdSky = 1.0;         // light of the sky there
+float gdShade = 0.0;       // shade of the trees, of the bushes
+float gdBlades = 0.0;      // how much grass grows here, and how tall (0 to 1)
+float gdTall = 0.0;
+float gdLitter = 0.0;      // dead leaves
+vec4 n0 = vec4(0.5), n1 = vec4(0.5), n2 = vec4(0.5); // soft noises
+vec3 gP, gPx, gPy, gdMacro, gSumC = vec3(0.0), gSumN = vec3(0.0), gT0, gB0;
+float gdL, gdFine, gSumH = 0.0, gSum = 0.0, gBest = 0.0, gBestH = 0.5, gS0 = 1.0;
+vec4 gBestU = vec4(0.0);
+bool gTwo = false;
+int gAxis = 1;
+${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gain, vec2 like, float bump, float w, bool wall) {
+  if (w < 0.02) return;
+  vec3 hue = clamp((gdMacro / gdL) * (dot(mean, GD_LUMA) / mean), 0.5, 1.9);
+  vec3 tint = (gain * pow(clamp(gdL / ref, 0.3, 2.4), like.x)) * mix(vec3(1.0), hue, like.y);
+#ifdef GROUND_NEAR
+  vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
+  if (wall && gAxis == 0) { T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
+  if (wall && gAxis == 2) { B = vec3(0.0, 1.0, 0.0); }
+  if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
+  vec2 dx = vec2(dot(gPx, T), dot(gPx, B)) / size, dy = vec2(dot(gPy, T), dot(gPy, B)) / size;
+  vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
+  vec4 c = textureGrad(uGC, u, dx, dy);
+  // the higher one shows
+  float a = w * w * exp2(8.0 * (c.a - 0.5));
+  gSumC += a * c.rgb * tint;
+  if (gdFine > 0.0 && w > 0.08) {
+    vec2 n = (textureGrad(uGN, u, dx, dy).rg - 0.502) * 4.0;
+    gSumN += (a * bump) * (T * n.x - B * n.y);
+  }
+  gSumH += a * c.a;
+  gSum += a;
+  if (a > gBest) { gBest = a; gBestU = vec4(u, 0.0); gBestH = c.a; gT0 = T; gB0 = B; gS0 = size; }
+#else
+  float a = w * w;
+  gSumC += a * mean * tint;
+  gSum += a;
+#endif
+}`}
+`;
+
+// The photo as the eye would see that ground: aerial photos are hazy, their
+// shade is blue, and cars are parked on them. Reads diffuseColor.rgb, \`paved\`
+// (0 to 1: the ground of a town); leaves gdMacro.
+const TONE = `
+  {
+    vec3 c = diffuseColor.rgb;
+    float l0 = dot(c, vec3(0.299, 0.587, 0.114)), sh = 1.0 - smoothstep(0.02, 0.09, l0), low = 1.0 - smoothstep(1900.0, 2300.0, vWorldY);
+    c *= mix(mix(vec3(1.03, 1.04, 0.88), vec3(1.12, 1.08, 0.66), sh), vec3(1.0), paved);
+    // no ground is blue or teal near the road: wet grass, shaded slopes
+    float cold = smoothstep(0.02, 0.3, (c.b - c.r) / max(max(c.g, c.b), 1e-3)) * (1.0 - smoothstep(200.0, 700.0, vViewDist)) * low;
+    c = mix(c, dot(c, vec3(0.299, 0.587, 0.114)) * vec3(1.0, 1.08, 0.55), cold);
+    // (nor is grass mint green)
+    {
+      float gk = smoothstep(0.98, 1.08, c.g / max(c.r, 1e-3)) * low * (1.0 - paved);
+      c.b = mix(c.b, min(c.b, 0.5 * c.g), gk);
+      c.r = mix(c.r, max(c.r, 0.74 * c.g), gk);
+    }
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(l), c, 1.12) * mix(1.12, 0.9, smoothstep(0.18, 0.5, l));
+    // the cars: colours that no ground has
+    float gg = max(c.g, 1e-3), mx = max(c.r, max(c.g, c.b)), rg = max(max(c.r, c.g), 1e-3);
+    float car = max(max(smoothstep(4.5, 8.0, c.r / gg), smoothstep(1.7, 3.0, c.b / rg)), smoothstep(0.02, 0.12, (min(c.r, c.b) - c.g) / max(mx, 1e-3)));
+    car = max(car, max(smoothstep(1.15, 1.6, c.b / rg) * 0.8, smoothstep(1.6, 2.4, c.r / gg) * smoothstep(0.68, 0.88, c.b / gg)));
+    c = mix(c, vec3(l) * vec3(1.02, 1.0, 0.92), car * low);
+    c.g += max(min(c.r, c.b) - c.g, 0.0) * 0.85;
+    gdMacro = max(c, vec3(0.004));
+  }
+`;
+
+// What lies there. ROADS: the other roads of the tile (sideroads.js gives
+// rdE: metres to the edge of their asphalt, rdTrack: gravel or dirt track,
+// rdMid: the strip of grass in its middle, rdIsl: a roundabout's island).
+// BED: the bed of a stream (vBed). COVER: the map of the cover.
+export const GROUND_GLSL = `
+{
+  ${TONE}
+  gdL = max(dot(gdMacro, GD_LUMA), 0.004);
+  vec3 nat = normalize(vNat);
+  #ifndef WARPED
+  n1 = texture2D(uNz, vWorldXZ / 50.0);
+  #endif
+  #ifdef GROUND_LITE
+  n2.rgb = vLarge;
+  vec2 wdx = dFdx(vWorldXZ), wdy = dFdy(vWorldXZ);
+  // (from above, for the grass: as it looks from 25 m)
+  float vd = uCapture > 0.5 ? 25.0 : vViewDist;
+  #else
+  n2 = texture2D(uNz, vWorldXZ / 410.0 + 0.4);
+  float vd = vViewDist;
+  #endif
+  #ifdef GROUND_NEAR
+  gP = vec3(vTileXZ.x, vWorldY, vTileXZ.y);
+  gPx = dFdx(gP);
+  gPy = dFdy(gP);
+  gdFine = 1.0 - smoothstep(70.0, 160.0, vViewDist);
+  #ifndef WARPED
+  n0 = texture2D(uNz, vTileXZ / 6.25);
+  #endif
+  // (which of the two looks, which side of a rock: by patches with ragged
+  // borders, so that only one picture is read)
+  #ifdef GROUND_LITE
+  float rag = n0.g + (n0.a - 0.5) * 0.2;
+  #else
+  float rag = n0.g + (texture2D(uNz, vTileXZ / 0.78125).b - 0.5) * 0.3;
+  #endif
+  gTwo = n1.b + (rag - 0.5) * 0.5 > 0.5;
+  vec3 aw = nat * nat;
+  aw *= aw;
+  aw /= aw.x + aw.y + aw.z;
+  float pick = clamp(rag * 1.6 - 0.3, 0.0, 0.999);
+  gAxis = pick < aw.x ? 0 : pick < aw.x + aw.y ? 1 : 2;
+  #else
+  gdFine = 0.0;
+  #endif
+
+  // --- the photo: what is it? ---
+  float mx = max(gdMacro.r, max(gdMacro.g, gdMacro.b)), mn = min(gdMacro.r, min(gdMacro.g, gdMacro.b));
+  float gr = gdMacro.g / max(gdMacro.r, 1e-3);
+  float grey = 1.0 - smoothstep(0.17, 0.38, (mx - mn) / mx);
+  float green = smoothstep(0.88, 1.06, gr) * (1.0 - grey);
+  float earth = (1.0 - smoothstep(0.66, 0.84, gr)) * (1.0 - grey);
+  float straw = max(1.0 - grey - green - earth, 0.0);
+  float litter = (1.0 - smoothstep(0.018, 0.055, gdL)) * 0.85, foot = 0.0, shade = 0.0, rim = 0.0, e = 99.0;
+  #ifdef COVER
+  {
+    vec2 cs = 0.5 / vec2(textureSize(uCover, 0));
+    vec4 cv = texture2D(uCover, mix(cs, 1.0 - cs, vTileXZ / 250.0 + 0.5));
+    litter = max(litter * 0.7, cv.r);
+    rim = cv.r + (n0.r - 0.5) * 0.3 * step(0.02, cv.r);
+    {
+      #ifdef GROUND_LITE
+      vec4 q0 = n0, q1 = n0.bbbb;
+      #else
+      vec4 q0 = texture2D(uNz, vWorldXZ / 6.25), q1 = texture2D(uNz, vWorldXZ / 1.6);
+      #endif
+      litter = clamp(litter + ((q0.r - 0.5) * 1.7 + (q1.g - 0.5) * 1.1 + (n1.b - 0.5) * 0.9) * smoothstep(0.0, 0.35, litter) * (1.0 - 0.75 * litter), 0.0, 1.0);
+    }
+    foot = cv.g;
+    e = cv.b > 0.996 ? 99.0 : cv.b * ${F(E1 - E0)} + ${F(E0)};
+    shade = cv.a;
+  }
+  #endif
+  float rural = 1.0 - paved;
+  #ifdef ROADS
+  if (uTownRoads > 0.5) rural = 0.0;
+  if (rdAsphalt) e = min(e, rdE);
+  #endif
+
+  // --- the side of the road: the photo shows the real asphalt there, often
+  // wider than ours: grass, with gaps of soil, takes its place ---
+  float side = rural * (1.0 - smoothstep(2.0, 5.0, e + (n1.r - 0.5) * 3.0));
+  float bare0 = side * max(grey, earth * 0.7);
+  vec3 vergeC = mix(vec3(0.112, 0.118, 0.042), vec3(0.165, 0.142, 0.062), smoothstep(0.35, 0.75, n2.r)) * (0.8 + 0.5 * n1.g);
+  gdMacro = mix(gdMacro, vergeC, bare0 * 0.85);
+  gdL = max(dot(gdMacro, GD_LUMA), 0.004);
+  green = mix(green, 0.62 + 0.3 * n1.r, bare0);
+  straw = mix(straw, 0.38 - 0.3 * n1.r, bare0);
+  earth *= 1.0 - bare0;
+  grey *= 1.0 - bare0;
+
+  // --- how much of each ---
+  float open = 1.0 - litter;
+  float gap = smoothstep(0.52, 0.72, n1.g + (n0.g - 0.5) * 0.5);
+  float wGrass = green * open, wDry = (straw + 0.35 * green * smoothstep(0.5, 0.8, n2.g + (n0.r - 0.5) * 0.4)) * open;
+  float wSprout = (0.55 * gap * (green + 0.6 * straw) + 0.25 * earth * smoothstep(0.55, 0.7, n1.r)) * open;
+  float wSoil = earth * open, high = smoothstep(1500.0, 2100.0, vWorldY);
+  float wGravel = grey * open * (1.0 - high) * rural, wScree = grey * open * high, wPebbles = 0.0, wAsphalt = 0.0, wFine = 0.0;
+  float needle = smoothstep(500.0, 1300.0, vWorldY + (n1.b - 0.5) * 1500.0);
+  float wLeaves = litter * (1.0 - needle), wNeedles = litter * max(needle, 0.35 * smoothstep(0.5, 0.8, n0.r));
+  wSprout += litter * 0.45 * smoothstep(0.45, 0.75, n1.r + (n0.b - 0.5) * 0.4);
+  // the foot of a tree, of a bush: soil, a few leaves
+  wSoil += foot * 1.1;
+  wLeaves += foot * 0.6;
+  wGrass *= 1.0 - foot;
+  wDry *= 1.0 - foot;
+  // rock, where it is too steep for anything else
+  float ny = nat.y + (n1.r - 0.5) * 0.12 + (n0.r - 0.5) * 0.08;
+  float wRock = max(1.0 - smoothstep(0.62, 0.78, ny), grey * (1.0 - smoothstep(0.8, 0.93, ny)));
+  // the edge of the asphalt: gravel, then soil, then the grass wins (in the
+  // towns too, where the grass comes up to the road)
+  float grow = 1.0, edge = max(rural, 0.75 * (1.0 - paved));
+  if (edge > 0.0 && e < 4.0) {
+    float x = e + (n0.r - 0.5) * 0.9 + (n1.g - 0.5) * 1.5;
+    float g = edge * (1.0 - smoothstep(0.12, 0.62, x)), s = edge * (1.0 - smoothstep(0.35, 1.5, x + (n0.b - 0.5) * 0.8)) * (1.0 - g);
+    float k = 1.0 - max(g, s * 0.75);
+    wGrass *= k;
+    wDry *= k;
+    wLeaves *= mix(1.0, 0.6, g);
+    wRock *= smoothstep(0.5, 2.0, e);
+    wGravel = wGravel * k + g * 0.9;
+    wSoil = wSoil * k + s * 0.65 + g * 0.35;
+    wSprout += s * 0.55 + 0.3 * (1.0 - k);
+    grow = smoothstep(-0.05, 0.6, x + 0.25) * mix(1.0, 0.55, g);
+  }
+  #ifdef ROADS
+  // tracks: gravel or earth in the ruts, grass in the middle
+  if (rdTrack > 0.0) {
+    float k = 1.0 - rdTrack;
+    wGrass = wGrass * k + rdTrack * rdMid * 0.7;
+    wDry *= k; wLeaves *= mix(1.0, k, 0.7); wNeedles *= k; wRock *= k; wSprout = wSprout * k + 0.4 * rdTrack * rdMid;
+    wGravel = wGravel * k + rdTrack * rdGravel * (1.0 - 0.6 * rdMid);
+    wSoil = wSoil * k + rdTrack * (1.0 - rdGravel) * (1.0 - 0.6 * rdMid);
+    grow *= mix(1.0, rdMid * 0.6, rdTrack);
+  }
+  if (rdIsl > 0.0) {
+    float k = 1.0 - rdIsl;
+    wGrass = wGrass * k + rdIsl; wDry *= k; wSprout *= k; wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wRock *= k; wScree *= k;
+    gdMacro = mix(gdMacro, vec3(0.09, 0.125, 0.04), rdIsl);
+    gdL = max(dot(gdMacro, GD_LUMA), 0.004);
+  }
+  #endif
+  if (paved > 0.0) {
+    float k = 1.0 - paved, court = smoothstep(0.54, 0.72, n1.g + (n0.r - 0.5) * 0.3) * 0.75;
+    wGrass *= k; wDry *= k; wSprout *= k; wSoil *= k; wLeaves *= k; wNeedles *= k; wRock *= k; wScree *= k;
+    wAsphalt = paved * (1.0 - court);
+    wGravel *= k;
+    wFine = paved * court; // (a yard: small gravel, trodden down)
+  }
+  float wet = 0.0;
+  #ifdef BED
+  {
+    float stone = smoothstep(0.0, 0.5, vBed.x), raw2 = clamp(vBed.y + (n0.r - 0.5) * 1.6 * vBed.y * (1.0 - vBed.y), 0.0, 1.0);
+    wet = smoothstep(0.76, 0.95, vBed.x);
+    stone = clamp(stone + (n0.g - 0.5) * 2.0 * stone * (1.0 - stone), 0.0, 1.0);
+    float k = (1.0 - stone) * (1.0 - raw2), cliff = 1.0 - smoothstep(0.5, 0.78, nat.y);
+    wGrass *= k; wDry *= k; wSprout *= k; wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wScree *= k; wRock *= k; wAsphalt *= k;
+    wPebbles += stone * (1.0 - cliff);
+    wRock += max(stone, raw2) * cliff;
+    wSoil += raw2 * (1.0 - cliff) * (1.0 - stone);
+    grow *= k;
+  }
+  #endif
+  {
+    float k = 1.0 - wRock;
+    wGrass *= k; wDry *= k; wSprout *= mix(k, 1.0, 0.3); wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wScree *= k;
+  }
+
+  // --- the matter ---
+  #ifdef GROUND_LITE
+  float soft = 1.0 - paved * 0.7, green1 = clamp(wGrass + wDry + 0.6 * wSprout, 0.0, 1.0);
+  ${['GRASS', 'DRY', 'SPROUT', 'LEAVES', 'NEEDLES', 'SOIL', 'GRAVEL', 'SCREE', 'PEBBLES', 'ASPHALT'].map((n) => pick(n, 'w' + n[0] + n.slice(1).toLowerCase())).join('\n  ')}
+  ${pick('FINE', 'wFine')}
+  ${pick('ROCK', 'wRock * (0.55 + 0.45 * n1.b)')}
+  ${pick('CLIFF', 'wRock * (0.9 - 0.45 * n1.b)')}
+  // (the share of the second, in the eyes of the grass: it grows in patches,
+  // where the ground is green)
+  float gs = gW2 * gW2 * gW2 / max(gW1 * gW1 * gW1 + gW2 * gW2 * gW2, 1e-6), grassy = mix(GD_G[gK1], GD_G[gK2], gs);
+  // (far away a photograph is one plain tone: it is no longer read)
+  vec3 t1 = gdTint(gK1), t2 = gW2 > 0.0 ? gdTint(gK2) : t1, gc = GD_A[gK1].rgb * t1;
+  if (gW2 > 0.0) gc = mix(gc, GD_A[gK2].rgb * t2, gW2 * gW2 / max(gW1 * gW1 + gW2 * gW2, 1e-9));
+  #ifdef GROUND_NEAR
+  // (not a cliff: its picture is as wide as a house)
+  float grain = gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? 1.0 : 1.0 - smoothstep(30.0, 46.0, vd);
+  if (grain > 0.0) {
+    vec3 u, u2;
+    vec2 dx, dy, dx2, dy2, sun, sun2;
+    vec4 c = gdRead(gK1, u, dx, dy, sun);
+    gBestH = c.a;
+    vec3 fine = c.rgb * t1;
+    // (where two of them meet the higher one shows)
+    if (gW2 > 0.14 * gW1) {
+      vec4 q = gdRead(gK2, u2, dx2, dy2, sun2);
+      // (one or the other, with a thin border: half of each is a blur. A wider
+      // one further on, where the stones are no longer seen one by one)
+      float over = q.a - c.a + 0.22 * log2(gW2 / gW1), rim2 = 0.1 + 0.35 * smoothstep(5.0, 28.0, vd);
+      fine = mix(fine, q.rgb * t2, smoothstep(-rim2, rim2, over));
+      if (over > 0.0) { u = u2; dx = dx2; dy = dy2; sun = sun2; gBestH = q.a; }
+    }
+    gc = mix(gc, fine, grain);
+    // its relief: the sides that face the sun are bright, the others and the
+    // bottom dark: one more reading, a little way toward the sun
+    float near = 1.0 - smoothstep(13.0, 30.0, vd);
+    if (near > 0.0) {
+      float step1 = 0.03 + 0.0011 * vd, h = textureGrad(uGC, vec3(u.xy + sun * step1, u.z), dx, dy).a;
+      // (asphalt is almost flat)
+      near *= 1.0 - 0.65 * paved;
+      gdSun *= clamp(1.0 + near * 3.4 * (gBestH - h), 0.22, 1.75);
+      gdSky = mix(1.0, 0.5 + 0.62 * gBestH, near);
+    }
+  }
+  #endif
+  // seen from further away: the clumps, their light, their shade and their
+  // plants; larger patches of them beyond. Each as far as a pixel can show it
+  {
+    float l1 = length(wdx), l2 = length(wdy), fp = max(min(l1, l2), max(l1, l2) * 0.25), kg = soft * mix(0.8, 1.0, green1);
+    float ka = kg * smoothstep(4.0, 14.0, vd) * (1.0 - smoothstep(0.25, 0.6, fp)), kb = kg * smoothstep(20.0, 60.0, vd) * (1.0 - smoothstep(1.4, 3.5, fp)), dim = 1.0;
+    if (ka > 0.0) {
+      vec4 q = textureGrad(uClumps, vWorldXZ * 0.08, wdx * 0.06, wdy * 0.06);
+      reliefN.xz += (q.rg * 2.0 - 1.004) * (0.7 * ka);
+      dim = mix(1.0, 2.0 * q.b, 0.9 * ka);
+      gc *= mix(vec3(1.0), mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, q.a)), 0.7 * ka);
+    }
+    if (kb > 0.0) {
+      vec4 q = textureGrad(uClumps, vec2(vWorldXZ.y, -vWorldXZ.x) * 0.0077 + 0.31, vec2(wdx.y, -wdx.x) * 0.0058, vec2(wdy.y, -wdy.x) * 0.0058);
+      reliefN.xz += vec2(1.004 - q.g * 2.0, q.r * 2.0 - 1.004) * (0.45 * kb);
+      dim *= mix(1.0, 2.0 * q.b, 0.62 * kb);
+      gc *= mix(vec3(1.0), mix(vec3(0.84, 0.98, 0.86), vec3(1.14, 1.03, 0.96), smoothstep(0.28, 0.75, q.a)), 0.75 * kb);
+    }
+    // (both together are never black)
+    gc *= max(dim, 0.25 + 0.75 * dim);
+  }
+  // large patches, drier and greener, lighter and darker
+  gc *= mix(vec3(0.86, 0.97, 0.88), vec3(1.15, 1.04, 0.98), clamp(0.5 + soft * ((n1.r - 0.5) * 1.2 + (n2.b - 0.5) * 1.1), 0.0, 1.0));
+  #else
+  ${add('GRASS', 'wGrass')}
+  ${add('DRY', 'wDry')}
+  ${add('SPROUT', 'wSprout')}
+  ${add('LEAVES', 'wLeaves')}
+  ${add('NEEDLES', 'wNeedles')}
+  ${add('SOIL', 'wSoil')}
+  ${add('GRAVEL', 'wGravel')}
+  ${add('GRAVEL', 'wFine', false, 0.78125)}
+  ${add('SCREE', 'wScree')}
+  ${add('PEBBLES', 'wPebbles')}
+  ${add('ASPHALT', 'wAsphalt')}
+  ${add('ROCK', 'wRock * (0.55 + 0.45 * n1.b)', true)}
+  ${add('CLIFF', 'wRock * (0.9 - 0.45 * n1.b)', true)}
+  vec3 gc = gSumC / max(gSum, 1e-4);
+  float soft = 1.0 - paved * 0.7;
+  // large patches, lighter and darker, as the ground has at every scale
+  gc *= 1.0 + soft * ((n1.r - 0.5) * 0.3 + (n2.b - 0.5) * 0.25);
+  // seen from further away the small matter melts into one smooth tone:
+  // larger clumps take over, each at its distance
+  {
+    float k1 = smoothstep(7.0, 32.0, vViewDist) * (1.0 - smoothstep(260.0, 480.0, vViewDist)), k2 = smoothstep(35.0, 130.0, vViewDist) * (1.0 - smoothstep(1100.0, 2000.0, vViewDist));
+    float c1 = dot(texture(uGC, vec3(vTileXZ / 12.5, ${layer('SPROUT')}.0)).rgb, GD_LUMA) / ${F(0.2126 * LAYERS.SPROUT.mean[0] + 0.7152 * LAYERS.SPROUT.mean[1] + 0.0722 * LAYERS.SPROUT.mean[2])};
+    vec4 g2 = texture(uGC, vec3(vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17, ${layer('GRASS')}.0));
+    float c2 = dot(g2.rgb, GD_LUMA) / ${F(0.2126 * LAYERS.GRASS.mean[0] + 0.7152 * LAYERS.GRASS.mean[1] + 0.0722 * LAYERS.GRASS.mean[2])};
+    gc *= mix(1.0, clamp(c1, 0.4, 1.9), 0.6 * k1 * soft) * mix(1.0, clamp(c2, 0.45, 1.8), 0.7 * k2 * soft);
+    // (drier on the hummocks, greener in the hollows)
+    gc *= mix(vec3(1.0), mix(vec3(0.9, 1.05, 0.85), vec3(1.12, 0.99, 0.95), smoothstep(0.35, 0.65, g2.a)), 0.6 * soft * max(k1, k2));
+  }
+  #ifdef GROUND_NEAR
+  reliefN = gSumN / max(gSum, 1e-4) * gdFine;
+  // it goes up and down: clods and hummocks, seen from further away
+  {
+    float bump = soft * (1.0 - smoothstep(150.0, 260.0, vViewDist));
+    vec2 b1 = texture2D(uGN, vec3(vTileXZ / 12.5, ${layer('SPROUT')}.0)).rg - 0.502, b2 = texture2D(uGN, vec3(vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17, ${layer('GRASS')}.0)).rg - 0.502;
+    reliefN += vec3(b1.x - b2.y, 0.0, -b1.y - b2.x) * vec3(1.0, 1.0, 1.0) * (1.1 * bump);
+  }
+  // the sun does not reach the bottom of the relief
+  float close = 1.0 - smoothstep(12.0, 45.0, vViewDist);
+  if (close > 0.0 && gSum > 0.0) {
+    vec2 sd = vec2(dot(GD_SUN, gT0), dot(GD_SUN, gB0)) / gS0, dx = vec2(dot(gPx, gT0), dot(gPx, gB0)) / gS0, dy = vec2(dot(gPy, gT0), dot(gPy, gB0)) / gS0;
+    float h1 = textureGrad(uGC, vec3(gBestU.xy + sd * 0.014, gBestU.z), dx, dy).a, h2 = textureGrad(uGC, vec3(gBestU.xy + sd * 0.045, gBestU.z), dx, dy).a;
+    gdSun = 1.0 - close * 0.75 * smoothstep(0.02, 0.32, max(h1 - gBestH - 0.06, h2 - gBestH - 0.2));
+    gdSky = mix(1.0, 0.62 + 0.38 * smoothstep(0.05, 0.55, gBestH), close);
+  }
+  #endif
+  #endif
+  gdBlades = clamp(wGrass + 0.85 * wDry + 0.45 * wSprout - 0.25 * wLeaves, 0.0, 1.0);
+  #ifdef GROUND_LITE
+  gdBlades = mix(gdBlades, grassy * smoothstep(0.0, 0.3, gdBlades), 0.7);
+  #endif
+  // (bare soil is never bare: weeds, in patches)
+  gdBlades = max(gdBlades, (0.05 + 0.4 * smoothstep(0.45, 0.75, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
+  gdBlades *= grow * (1.0 - paved) * (1.0 - wet);
+  // (mown near the asphalt and in the villages, left alone at the foot of the
+  // trees and of the bushes)
+  gdTall = mix(0.45, 1.0, green) * (0.35 + 0.75 * smoothstep(0.32, 0.72, n1.g * 0.6 + n2.r * 0.4)) * mix(0.45, 1.0, smoothstep(0.7, 3.8, e + n0.g - 0.5)) * (1.0 - 0.45 * litter);
+  // (in tufts, never like a brush)
+  gdTall *= 0.7 + 0.75 * smoothstep(0.42, 0.72, n0.b * 0.6 + n0.r * 0.4);
+  // (where the mower does not reach: against the asphalt, here and there)
+  gdTall = max(gdTall, 0.62 * rural * smoothstep(-0.1, 0.12, e) * (1.0 - smoothstep(0.35, 0.8, e)) * smoothstep(0.42, 0.6, n1.b + (n0.g - 0.5) * 0.5));
+  gdLitter = (wLeaves + 0.5 * wNeedles) * (1.0 - paved) * (1.0 - wet);
+  #ifdef ROADS
+  if (uTownRoads > 0.5) gdTall *= 0.55;
+  #endif
+  gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.5, 0.95, foot)));
+  gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
+  #ifdef GROUND_LITE
+  gdShade = shade;
+  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - 0.25 * foot);
+  #else
+  gc *= (1.0 - 0.5 * shade) * (1.0 - 0.25 * foot);
+  #endif
+  gc *= 1.0 - 0.45 * wet;
+  diffuseColor.rgb = gc;
+}
+`;
+
+// Last of all: seen from above, that is all there is to say (blades.js reads
+// it: colour, how much grows and how tall in one number); seen from the
+// road, the ground lies in the shade of its grass.
+export const GROUND_OUT = `
+if (uCapture > 0.5) {
+  // (below zero: mostly dead leaves, and a little grass)
+  float gb = clamp(gdBlades, 0.0, 1.0), gl = clamp(gdLitter, 0.0, 1.0);
+  gl_FragColor = vec4(diffuseColor.rgb, gl > gb ? -floor(gl * 31.0 + 0.5) - 0.98 * gb : floor(gb * 31.0 + 0.5) + clamp(gdTall, 0.0, 1.0) * 0.98);
+  return;
+}
+// (the ground between the tufts lies in their shade)
+#ifdef GROUND_LITE
+diffuseColor.rgb *= 1.0 - uBlades * 0.26 * smoothstep(0.0, 0.7, gdBlades) * (0.45 + 0.55 * smoothstep(0.1, 0.5, gdTall)) * (1.0 - smoothstep(70.0, 150.0, vViewDist));
+#else
+diffuseColor.rgb *= 1.0 - uBlades * 0.28 * gdBlades * smoothstep(0.1, 0.6, gdTall) * (1.0 - smoothstep(10.0, 36.0, vViewDist));
+#endif
+`;
