@@ -2,7 +2,6 @@
 // exactly near the asphalt and blends into procedural hills and mountains,
 // streamed as tiles around the rider, plus a coarse far-away horizon mesh.
 import * as THREE from 'three';
-import { alongRoad } from './rows.js';
 import { makeTreeSet, NearTrees } from './trees3d.js';
 import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
 import { forestScore } from './geodata.js';
@@ -68,6 +67,7 @@ export class TerrainField {
     const r = this.route;
     const C = (this.cell = 40);
     const idx = (this.idx = new Map());
+    this._near = { cx: NaN, cz: NaN, m: 0, list: null, all: new Map() };
     const key = (ix, iz) => (ix + 40000) * 80000 + (iz + 40000);
     this.key = key;
     const put = (k, i) => {
@@ -83,6 +83,29 @@ export class TerrainField {
     }
   }
 
+  // The pieces of the route in the squares around this one, m on each side, row by
+  // row. Kept: the next question comes from the same square, thousands of times.
+  around(cx, cz, m) {
+    const N = this._near;
+    if (cx === N.cx && cz === N.cz && m === N.m) return N.list;
+    const k = this.key(cx, cz) * 64 + m;
+    let l = N.all.get(k);
+    if (!l) {
+      l = [];
+      for (let b = -m; b <= m; b++) for (let a = -m; a <= m; a++) {
+        const some = this.idx.get(this.key(cx + a, cz + b));
+        if (some) for (let i = 0; i < some.length; i++) l.push(some[i]);
+      }
+      l = new Int32Array(l);
+      if (N.all.size > 4000) N.all.clear();
+      N.all.set(k, l);
+    }
+    N.cx = cx;
+    N.cz = cz;
+    N.m = m;
+    return (N.list = l);
+  }
+
   // Nearest point of the road centre line within maxR -> {d, y} or null.
   // When another part of the route (e.g. the next hairpin) is also close, the
   // road elevations are blended so the slope between both is smooth.
@@ -95,30 +118,25 @@ export class TerrainField {
     const ci = this._ci || (this._ci = new Int32Array(4096));
     const cy = this._cy || (this._cy = new Float64Array(4096));
     let nc = 0, best = max2, bk = -1;
-    for (let dz = -rr; dz <= rr; dz++) {
-      for (let dx = -rr; dx <= rr; dx++) {
-        const arr = this.idx.get(this.key(cx + dx, cz + dz));
-        if (!arr) continue;
-        for (let k = 0; k < arr.length; k++) {
-          const i = arr[k];
-          const ax = X[i], az = Z[i];
-          const vx = X[i + 1] - ax, vz = Z[i + 1] - az;
-          const l2 = vx * vx + vz * vz || 1e-9;
-          let t = ((x - ax) * vx + (z - az) * vz) / l2;
-          t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const px = ax + vx * t - x, pz = az + vz * t - z;
-          const d2 = px * px + pz * pz;
-          if (d2 >= max2 || nc >= 4096) continue;
-          cd[nc] = d2;
-          ci[nc] = i;
-          cy[nc] = Y[i] + (Y[i + 1] - Y[i]) * t;
-          if (d2 < best) {
-            best = d2;
-            bk = nc;
-          }
-          nc++;
-        }
+    const arr = this.around(cx, cz, rr);
+    for (let k = 0; k < arr.length; k++) {
+      const i = arr[k];
+      const ax = X[i], az = Z[i];
+      const vx = X[i + 1] - ax, vz = Z[i + 1] - az;
+      const l2 = vx * vx + vz * vz || 1e-9;
+      let t = ((x - ax) * vx + (z - az) * vz) / l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = ax + vx * t - x, pz = az + vz * t - z;
+      const d2 = px * px + pz * pz;
+      if (d2 >= max2 || nc >= 4096) continue;
+      cd[nc] = d2;
+      ci[nc] = i;
+      cy[nc] = Y[i] + (Y[i + 1] - Y[i]) * t;
+      if (d2 < best) {
+        best = d2;
+        bk = nc;
       }
+      nc++;
     }
     if (bk < 0) return null;
     // closest candidate belonging to another part of the route
@@ -729,7 +747,8 @@ function newCanvas(w, h) {
 // gap along its edge). Points per section and side: metres from the middle
 // of the road, height above it; the last two lie on the terrain.
 const SIDE = [[ROAD_HALF - 0.45, 0.035], [ROAD_HALF + 0.35, 0.035], [ROAD_HALF + 1.05, -0.05], [ROAD_HALF + 2.2, null], [ROAD_HALF + 4.2, null]];
-function shoulder(field, x0, z0, S) {
+// (a job)
+function* shoulder(field, x0, z0, S) {
   const route = field.route, walks = walkLevels(route), Q = SIDE.length, P = [], I = [];
   const R = SIDE[Q - 1][0] + route.ds;
   const inside = (i) => {
@@ -761,8 +780,10 @@ function shoulder(field, x0, z0, S) {
     }
     return P.length / 6 - 2 * Q;
   };
+  let done = 0;
   for (let i = 0; i + 1 < route.n; i++) {
     if (!inside(i)) continue;
+    if (++done % 16 === 0) yield;
     const a = last === i ? base : section(i), b = section(i + 1);
     last = i + 1;
     base = b;
@@ -774,6 +795,7 @@ function shoulder(field, x0, z0, S) {
       }
     }
   }
+  yield;
   return cutToTile(P, I, x0, z0, S);
 }
 
@@ -819,6 +841,9 @@ function cutToTile(P, I, x0, z0, S) {
 }
 
 // ---------------------------------------------------------------- tiles ---
+// (what a drawing sees of the tiles; things stand that high on them, at most)
+const SIGHT = new THREE.Frustum(), VIEW = new THREE.Matrix4(), BALL = new THREE.Sphere(), HIGH = 60;
+
 export class TerrainTiles {
   // (slowly: the work is left to who asked for it, see `job` and slices.js)
   constructor(scene, field, opts = {}) {
@@ -865,10 +890,18 @@ export class TerrainTiles {
     this.slices = new Slices(); // (the long work, a little in each picture)
     this.failed = new Set(); // tiles that could not be built
     this._asked = null; // where the tiles were last looked up, and which ones
+    this._way = null; // the way one goes
+    this._haste = 1; // less than 1: nothing is missing nearby; up to 2: it is late
+    this._pace = 0; // how far one goes in each picture (m), lately
+    this._later = []; // the tiles whose gardens were put off, when it was late
+    this._film = false; // (nothing is put off in a film)
     this._pos = { x: 0, z: 0 };
     this._waiters = [];
     this.group = new THREE.Group();
     scene.add(this.group);
+    this._hidden = [];
+    scene.onBeforeRender = (renderer, scene, camera) => this._hide(camera);
+    scene.onAfterRender = () => this._unhide();
     // with the real relief: a middle ring for the mountains around
     // where the near tiles are built (32 x 32 tiles around the rider): the
     // coarser terrain is cut out exactly there, and nowhere else (no hole
@@ -980,28 +1013,99 @@ export class TerrainTiles {
 
   // Works on the missing tiles for a few milliseconds, drops the distant ones.
   update(x, z, budgetMs = 4) {
-    const end = performance.now() + budgetMs, A = this._asked;
+    const start = performance.now(), A = this._asked;
+    this._pace += (Math.min(10, Math.hypot(x - this._pos.x, z - this._pos.z)) - this._pace) * 0.1; // (m a picture)
     this._pos.x = x;
     this._pos.z = z;
     // (which ones: looked up every few metres)
     if (!A || Math.hypot(x - A.x, z - A.z) > 8) {
-      this._asked = { x, z, list: this._wanted(x, z, this.radius).filter((w) => !this.failed.has(this._key(w.i, w.j))) };
+      this._ask(x, z, A);
       this._leave(x, z);
     }
-    const list = this._asked.list;
+    // (more of it for each other work that waits)
+    const list = this._asked.list, end = start + budgetMs * Math.max(this._haste, Math.min(1, this._haste + 0.2 * Math.max(0, this.slices.jobs.length - 1)));
     do {
       if (!this.slices.busy) {
         while (list.length && this.tiles.has(this._key(list[0].i, list[0].j))) list.shift();
-        if (!list.length) break;
-        const { i, j } = list.shift();
-        this.slices.do(this._make(i, j), 'tuile').catch((e) => this._broken(i, j, e));
+        if (list.length) {
+          const { i, j } = list.shift();
+          this.slices.do(this._make(i, j), 'tuile').catch((e) => this._broken(i, j, e));
+        } else if (this._haste > 1 || !this._garden()) break;
       }
       this.slices.run(end - performance.now());
     } while (performance.now() < end);
     this._updateMask(x, z);
-    this.far.update(x, z);
-    if (this.mid) this.mid.update(x, z);
+    // (in a fast replay the mountains are made again half as often: they reach 7 km)
+    const often = this.mid && this._pace > 1 && !this._film ? 2 : 1;
+    this.far.update(x, z, false, often);
+    if (this.mid) this.mid.update(x, z, false, often);
     this._pump();
+  }
+
+  // The gardens that were put off: those of the nearest tile. False: none is left.
+  _garden() {
+    const { x, z } = this._pos, list = (this._later = this._later.filter((t) => !t.disposed));
+    if (!list.length) return false;
+    list.sort((a, b) => Math.hypot(b.cx - x, b.cz - z) - Math.hypot(a.cx - x, a.cz - z));
+    const t = list.pop(), end = () => {
+      this._changed(t);
+      this._settled();
+    };
+    this.slices.do(this._street(t), 'jardins', () => t.disposed).catch((e) => console.warn('jardins', e)).then(end);
+    return true;
+  }
+
+  // How soon a tile is needed: as far as it is (m), those ahead before the others,
+  // those along the route before those on its sides, only seen from far.
+  _rank(cx, cz, x, z) {
+    const d = Math.hypot(cx - x, cz - z), w = this._way;
+    return w ? d - 0.35 * ((cx - x) * w.x + (cz - z) * w.z) + 0.6 * Math.max(0, this.field.routeDistance(cx, cz) - this.size) : d;
+  }
+
+  // Which tiles to make, the most needed first. Most often what is missing is a row of
+  // them far ahead, and a small part of each picture is enough: it grows when it comes
+  // near, when much is missing (just after the start), or in a fast replay. Twice the
+  // usual part when it is late: rather a slower picture than a hole in the landscape.
+  _ask(x, z, A) {
+    const l = A ? Math.hypot(x - A.x, z - A.z) : 0;
+    if (l > 60) this._way = null; // (a jump)
+    else if (l) this._way = { x: (x - A.x) / l, z: (z - A.z) / l };
+    let near = Infinity;
+    const S = this.size, list = [];
+    for (const w of this._wanted(x, z, this.radius)) {
+      const k = this._key(w.i, w.j), t = this.tiles.get(k);
+      if (this.failed.has(k) || (t && t.whole)) continue;
+      w.d = this._rank((w.i + 0.5) * S, (w.j + 0.5) * S, x, z);
+      near = Math.min(near, w.d);
+      if (!t) list.push(w);
+    }
+    list.sort((a, b) => a.d - b.d);
+    this._asked = { x, z, list };
+    const need = Math.max(2 - near / (0.3 * this.radius), (list.length * S) / (2 * this.radius) - 1.5, this._pace / 0.6 - 1);
+    this._haste = this._way ? 0.4 + 0.6 * Math.max(0, Math.min(1, need)) + Math.max(0, 1 - near / (0.3 * this.radius)) : 1;
+  }
+
+  // Before a drawing: the tiles that its camera does not see are passed over as a
+  // whole, with all that stands on them. (Those around it stay: their shadows
+  // are seen.)
+  _hide(camera) {
+    this._unhide();
+    const e = camera.matrixWorld.elements, near = this.size / 2 + (this.shadows ? 300 : 0);
+    SIGHT.setFromProjectionMatrix(VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), THREE.WebGLCoordinateSystem, camera.reversedDepth);
+    for (const t of this.tiles.values()) {
+      const b = t.mesh.geometry.boundingSphere;
+      if (!b || !t.group.visible || (Math.abs(e[12] - t.cx) < near && Math.abs(e[14] - t.cz) < near)) continue;
+      BALL.center.set(b.center.x + t.cx, b.center.y, b.center.z + t.cz);
+      BALL.radius = b.radius + HIGH;
+      if (SIGHT.intersectsSphere(BALL)) continue;
+      t.group.visible = false;
+      this._hidden.push(t.group);
+    }
+  }
+
+  _unhide() {
+    for (const g of this._hidden) g.visible = true;
+    this._hidden.length = 0;
   }
 
   // Drops the tiles that are far behind; grass and stones are only worth
@@ -1028,7 +1132,8 @@ export class TerrainTiles {
   ensure(x, z, radius = this.radius) {
     this._pos.x = x;
     this._pos.z = z;
-    this._asked = null;
+    this._asked = this._way = null;
+    this._haste = 1;
     this.slices.run(Infinity); // (what was begun)
     this._leave(x, z);
     for (const { i, j } of this._wanted(x, z, radius)) {
@@ -1091,7 +1196,7 @@ export class TerrainTiles {
   }
 
   get _idle() {
-    return !this.drapeQueue.length && !this.draping && !this.slices.busy && this.far.ready && (!this.mid || this.mid.ready);
+    return !this.drapeQueue.length && !this.draping && !this.slices.busy && !this._later.length && this.far.ready && (!this.mid || this.mid.ready);
   }
 
   _settled() {
@@ -1100,10 +1205,12 @@ export class TerrainTiles {
 
   // Resolves once the photos of the loaded tiles are draped (video export).
   whenDraped(timeoutMs = 20000) {
+    this._film = true;
     if (this._idle) return Promise.resolve();
     // (nothing else to do meanwhile)
     this.slices.now = true;
     this.slices.run(Infinity);
+    while (this._garden());
     this._pump();
     return new Promise((res) => {
       const done = () => {
@@ -1168,7 +1275,7 @@ export class TerrainTiles {
       cuts += q.F * q.F;
     }
     yield;
-    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? shoulder(f, x0, z0, S) : null;
+    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? yield* shoulder(f, x0, z0, S) : null;
     yield;
     if (sides) extra += sides.P.length / 6;
     // + a skirt hanging 25 m under the edges: no crack with the coarser
@@ -1311,6 +1418,7 @@ export class TerrainTiles {
     if (dMin < (this.casts ? 60 : UNDER)) {
       yield 'routes';
       tile.cover = new Cover(x0, z0, S, dMin < 60 ? 512 : 256);
+      yield;
       yield* tile.cover.route(f.route, ROAD_HALF);
       yield;
       this._walks(tile);
@@ -1361,7 +1469,9 @@ export class TerrainTiles {
     yield 'eau';
     yield* this._water(t);
     yield 'jardins';
-    yield* this._street(t);
+    // (late, in a fast replay on a slow computer: once nothing else is missing)
+    if (this._haste > 1 && !this._film) this._later.push(t);
+    else yield* this._street(t);
     yield 'arbres';
     yield* this._trees(t, pixels, P);
     yield 'herbe';
@@ -1394,7 +1504,7 @@ export class TerrainTiles {
       let best = 0, bd = Infinity;
       for (let k = 0; k < this.drapeQueue.length; k++) {
         const t = this.drapeQueue[k];
-        const d = Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z);
+        const d = this._rank(t.cx, t.cz, this._pos.x, this._pos.z);
         if (d < bd) {
           bd = d;
           best = k;
@@ -1605,9 +1715,8 @@ export class TerrainTiles {
     const { solid, cut, marks } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
     t.street = [];
-    const along = alongRoad(this.field, t.cx, t.cz, this.size);
     for (const s of [solid, cut]) {
-      const g = yield* s.geometry(along);
+      const g = yield* s.geometry();
       if (!g) continue;
       const m = new THREE.Mesh(shapeOnceSent(g), streetMaterial());
       m.receiveShadow = this.shadows;

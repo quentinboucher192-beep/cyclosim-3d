@@ -6,8 +6,6 @@
 // same house has the same ones each time, whatever tile is built first.
 // All of it is one or two meshes for each tile, one picture and one program.
 import * as THREE from 'three';
-import { pack } from './packed.js';
-import { inRuns, inSight } from './rows.js';
 import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
 import { TileNoise } from './noise.js';
@@ -52,11 +50,9 @@ function pictures() {
       t.flipY = false;
       t.onUpdate = () => {
         t.onUpdate = null;
-        t.image = { data: null, width: im.width, height: im.height, depth: 1 };
         if (im.close) im.close();
       };
       t.needsUpdate = true;
-      pack(t, srgb ? 'both' : 'normal');
     }).catch((e) => console.warn('street pictures', name, e && e.message));
     return t;
   };
@@ -191,8 +187,8 @@ class Shape {
     if (under) this.face(P(-l, -w, 0), [dx * L, 0, dz * L], [ex * W, 0, ez * W], topBand, u, 0, Math.min(tall(topBand), W), c, 0.45);
   }
 
-  // (a job) along: see inRuns in rows.js
-  *geometry(along) {
+  // (a job)
+  *geometry() {
     const lists = [this.k, this.i, this.j], total = lists.reduce((a, l) => a + l.length, 0), n = this.n;
     if (!total) return null;
     const all = n > 65535 ? new Uint32Array(total) : new Uint16Array(total);
@@ -213,7 +209,6 @@ class Shape {
     g.setIndex(new THREE.BufferAttribute(all, 1));
     g.userData = { near: this.k.length, big: this.i.length, small: this.j.length };
     g.boundingSphere = new THREE.Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
-    g.userData.runs = yield* inRuns(g, lists.map((l) => l.length), along);
     // (once on the graphics card, no need of a second copy)
     for (const x of [f, b]) x.onUpload(function () {
       this.array = null;
@@ -227,7 +222,7 @@ export function streetSeen(meshes, d) {
   for (const m of meshes) {
     const { near, big, small } = m.geometry.userData, close = d < 300;
     m.visible = d < 620 && (close ? big + small : near) > 0;
-    m.geometry.userData.seen = !close ? [0, near] : d < 235 ? [near + big, near + 2 * big + small] : [near, near + big];
+    m.geometry.setDrawRange(close ? near : 0, close ? big + (d < 235 ? small : 0) : near);
   }
 }
 
@@ -235,17 +230,15 @@ export function streetSeen(meshes, d) {
 // map does not reach it, the plain shapes away from the rider, and nothing of
 // what is cut out of the picture (solid: false).
 export function streetShadow(m, cx, cz, S, solid) {
-  const g = m.geometry, I = g.userData, out = (a) => Math.max(0, Math.abs(a) - S / 2);
-  I.seen = [I.near + I.big, I.near + 2 * I.big + I.small];
-  // (while the programs are asked for: all of it, see warmup.js)
-  m.onBeforeRender = (renderer, scene, camera) => (m.frustumCulled ? inSight(m, I.runs, camera, ...I.seen) : g.setDrawRange(0, Infinity));
+  const g = m.geometry, seen = [0, 0], out = (a) => Math.max(0, Math.abs(a) - S / 2);
   m.onBeforeShadow = (renderer, o, camera, sun) => {
+    seen[0] = g.drawRange.start;
+    seen[1] = g.drawRange.count;
     const d = Math.hypot(out(camera.position.x - cx), out(camera.position.z - cz)), near = sun.right < 60;
-    if (!solid) g.setDrawRange(0, -1);
-    else if (near ? d > sun.right * 1.42 + 24 : d > 30) g.setDrawRange(0, near ? -1 : I.near);
-    else if (m.frustumCulled) inSight(m, I.runs, sun, ...(near ? I.seen : [I.near, I.near + I.big])); // (the small things: thinner than a point of the wide map)
-    else g.setDrawRange(0, Infinity);
+    if (!solid) g.setDrawRange(0, 0);
+    else if (near ? d > sun.right * 1.42 + 24 : d > 30) g.setDrawRange(0, near ? 0 : g.userData.near);
   };
+  m.onAfterShadow = () => g.setDrawRange(seen[0], seen[1]);
 }
 
 // ----------------------------------------------------------------- places ---
@@ -269,20 +262,18 @@ const hash = (x, z, k = 0) => {
 
 // The point of the route nearest to a place: { d, i, side (1: right) }
 function nearRoute(field, x, z, R, out) {
-  const r = field.route, C = field.cell, m = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C);
+  const r = field.route, C = field.cell, m = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C), list = field.around(cx, cz, m), X = r.x, Z = r.z;
   let best = R * R;
   out.i = -1;
-  for (let b = -m; b <= m; b++) for (let a = -m; a <= m; a++) {
-    const list = field.idx.get(field.key(cx + a, cz + b));
-    if (!list) continue;
-    for (const i of list) {
-      const ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az, wx = x - ax, wz = z - az;
-      const t = clamp((wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9), 0, 1), px = wx - vx * t, pz = wz - vz * t, d = px * px + pz * pz;
-      if (d < best) {
-        best = d;
-        out.i = i;
-        out.side = vx * wz - vz * wx > 0 ? 1 : -1;
-      }
+  for (let k = 0; k < list.length; k++) {
+    const i = list[k], ax = X[i], az = Z[i], vx = X[i + 1] - ax, vz = Z[i + 1] - az, wx = x - ax, wz = z - az;
+    let t = (wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const px = wx - vx * t, pz = wz - vz * t, d = px * px + pz * pz;
+    if (d < best) {
+      best = d;
+      out.i = i;
+      out.side = vx * wz - vz * wx > 0 ? 1 : -1;
     }
   }
   out.d = Math.sqrt(best);
@@ -1173,7 +1164,7 @@ export function* streetBuild(plan, field, t, S) {
   };
 
   // ---- bushes in a garden, seen over its fence, some of them in flower
-  const garden = (F) => {
+  const garden = function* (F) {
     if (plain) return;
     A.small = C.small = true;
     const L = F.line, b = F.house.b, at0 = Math.max(L[F.a].s, F.s0), end = Math.min(L[F.b].s, F.s1), D = F.gate == null ? null : drive(F);
@@ -1193,6 +1184,7 @@ export function* streetBuild(plan, field, t, S) {
       const R = 0.35 + 0.5 * v, leaf = r < 0.3 ? 'privet' : 'laurel';
       if (way(x, z) < R + (F.car ? 1.8 : 1)) continue;
       bush(x, ground(x, z) - 0.05, z, R, R * (1.5 + 0.8 * r), leaf, times(GREENS[v < 0.5 ? 0 : v < 0.8 ? 1 : 2], 0.85), chance(b, 120 + q) < 0.45 ? one(FLOWERS, chance(b, 121)) : null);
+      yield;
     }
     A.small = C.small = false;
   };
@@ -1204,7 +1196,7 @@ export function* streetBuild(plan, field, t, S) {
     if (++count % 3 === 0) yield;
     plain = A.plain = F.plain;
     if (f.kind === 'none') {
-      if (F.house.own === 2) garden(F);
+      if (F.house.own === 2) yield* garden(F);
       yield;
       continue;
     }
@@ -1242,7 +1234,7 @@ export function* streetBuild(plan, field, t, S) {
       yield;
     }
     if (F.house.own === 2 && (f.kind === 'rails' || f.kind === 'mesh' || (f.h < 1.45 && f.kind !== 'hedge' && f.kind !== 'wallhedge'))) {
-      garden(F);
+      yield* garden(F);
       yield;
     }
     if (F.gate != null && f.gate !== 'none') {
@@ -1316,6 +1308,7 @@ export function* streetBuild(plan, field, t, S) {
       const s = (k + 0.5) * step, i = Math.floor(s / r.ds);
       if (r.x[i] < t.x0 - 30 || r.z[i] < t.z0 - 30 || r.x[i] > t.x0 + S + 30 || r.z[i] > t.z0 + S + 30) continue;
       f(s + (hash(k, seed, 1) - 0.5) * step * 0.25, hash(k, seed, 2), hash(k, seed, 3), k);
+      yield;
     }
     yield;
   };
