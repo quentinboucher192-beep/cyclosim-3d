@@ -642,7 +642,7 @@ void main() {
   float F = clamp(fs / ws, 0.0, 1.0);
   #ifdef LAKE
   // (hardly any sky on the last of it: it would look like a film over the sand)
-  float skin = mix(0.15, 1.0, smoothstep(0.0, 0.28, hs));
+  float skin = mix(0.2, 1.0, smoothstep(0.0, 0.26, hs));
   F *= skin;
   #endif
   vec3 col = F * toLight(sum / fs);
@@ -676,7 +676,7 @@ void main() {
   // (a thin line of it, here and there, where the waves break on the stones)
   // (on sand, a thread of it at the very edge, broken)
   float brk = (1.0 - smoothstep(0.015, 0.06, hs)) * smoothstep(0.45, 0.75, vnoise(p * 0.45 + vec2(0.0, 0.12 * uTime))) * 0.35;
-  float bub = 0.6 * vnoise(p * 23.0) + 0.4 * vnoise(p * 61.0), lip = smoothstep(-0.001, 0.001, hs) * (1.0 - smoothstep(0.001, 0.002 + 0.007 * bub, hs)) * smoothstep(0.45, 0.8, vnoise(p * 0.9 + vec2(0.0, 0.1 * uTime))) * smoothstep(0.4, 0.62, bub) * 0.5;
+  float bub = 0.55 * vnoise(p * 37.0) + 0.45 * vnoise(p * 97.0), lip = smoothstep(-0.001, 0.001, hs) * (1.0 - smoothstep(0.001, 0.002 + 0.007 * bub, hs)) * smoothstep(0.45, 0.8, vnoise(p * 0.9 + vec2(0.0, 0.1 * uTime))) * smoothstep(0.36, 0.66, bub) * 0.45;
   foam = mix(brk, lip, sand) * (1.0 - smoothstep(0.05, 0.25, px));
   froth = vec3(0.8) * lit;
   glint *= skin;
@@ -721,7 +721,11 @@ void main() {
   // (the wet ground under it is darkest at the very edge: a thin line there, and
   // it dries on both sides)
   float line = smoothstep(-0.05 * low - 0.002, 0.004 - 0.03 * low, hs), body = mix(1.0 - (1.0 - F) * see, 1.0, foam) * line;
-  float wetK = (0.42 * (hs < 0.0 ? smoothstep(-0.09, 0.0, hs) : 1.0 - smoothstep(0.0, 0.16, hs)) + 0.22 * (1.0 - smoothstep(0.0015, 0.005, abs(hs + 0.001))) * (1.0 - smoothstep(0.02, 0.1, px))) * (1.0 - low);
+  float wetK = (0.42 * (hs < 0.0 ? smoothstep(-0.034, 0.0, hs) : 1.0 - smoothstep(0.0, 0.16, hs)) + 0.14 * (1.0 - smoothstep(0.0015, 0.005, abs(hs + 0.001))) * (1.0 - smoothstep(0.02, 0.1, px))) * (1.0 - low);
+  // (and the sun plays on the sand, through the ripples)
+  float play = 0.4 * smoothstep(0.35, 1.9, ripple) * smoothstep(0.008, 0.08, hs) * see * uSunK * (1.0 - smoothstep(0.012, 0.05, px));
+  col = mix(col, bed.rgb * lit, play);
+  body = mix(body, 1.0, play);
   float a = body + wetK * (1.0 - body);
   col *= line / max(a, 1e-3);
   #else

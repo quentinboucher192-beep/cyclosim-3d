@@ -374,7 +374,8 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
     const o = (b + 1) * W + a + 1;
     if (!who[o] && !who[o + 1] && !who[o + W] && !who[o + W + 1]) return 0;
     const m = (edge[o] + edge[o + 1] + edge[o + W] + edge[o + W + 1]) / 4;
-    if (m < -9 || m > 4.6) return 0;
+    // (and farther out where a lake stays shallow: that ground is seen too)
+    if (m < -9 || (m > 4.6 && (m > 14 || S.list[(who[o] || who[o + 1] || who[o + W] || who[o + W + 1]) - 1].kind !== 'l'))) return 0;
     const r = field.routeDistance(x0 + (a + 0.5) * sp, z0 + (b + 0.5) * sp);
     return r < 42 ? 4 : r < 240 ? 2 : 0;
   };
