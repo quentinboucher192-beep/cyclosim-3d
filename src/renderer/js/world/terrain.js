@@ -8,7 +8,7 @@ import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
 import { withCloudShadow, withWind } from './weather.js';
 import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
-import { FarTerrain, landMaterial, farWoods } from './farland.js';
+import { FarTerrain, landMaterial, farWoods, roundTop } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
 import { waterBox, crossings, digWater } from './waterways.js';
@@ -50,6 +50,7 @@ export class TerrainField {
     const relief = route.stats.maxEle - route.stats.minEle;
     this.hillAmp = Math.max(10, Math.min(55, relief * 0.22 + 8));
     this.mountAmp = Math.max(160, Math.min(1200, relief * 1.6 + 120));
+    this.sea = 0; // height of the sea in this world (m), see _buildCoarse
     this.snowLine = 2450;
     this.treeLine = 2050;
     this.job = this._build();
@@ -151,14 +152,24 @@ export class TerrainField {
     // with the real relief: gap between the road (GPX) and the relief, so the
     // hillsides next to the road follow it
     const osum = this.geo ? new Float32Array(N) : null;
+    // (a track that is too low or too high all along, or has no altitude at all: the
+    // whole land moves and keeps its shape; only what is left bends it near the road)
+    const gap = (i) => {
+      const g = this.geo.elevation(r.x[i], r.z[i]);
+      return g == null || Number.isNaN(g) ? null : r.y[i] - g;
+    };
+    if (osum) {
+      const all = Array.from({ length: 400 }, (_, k) => gap(Math.floor((k * r.n) / 400))).filter((v) => v !== null).sort((a, b) => a - b);
+      this.sea = all.length ? all[all.length >> 1] : 0;
+    }
     const dist = new Float32Array(N).fill(1e9);
     const step = Math.max(1, Math.round(cs / 3 / r.ds));
     for (let i = 0; i < r.n; i += step) {
       if (i % (512 * step) === 0) yield;
       let offs = 0;
       if (osum) {
-        const g = this.geo.elevation(r.x[i], r.z[i]);
-        offs = g == null || Number.isNaN(g) ? 0 : r.y[i] - g;
+        const v = gap(i);
+        offs = v === null ? 0 : v - this.sea;
       }
       const fx = (r.x[i] - this.gx0) / cs, fz = (r.z[i] - this.gz0) / cs;
       const ix = Math.round(fx), iz = Math.round(fz);
@@ -271,7 +282,7 @@ export class TerrainField {
 
   // Shift of the relief at (x, z), where the GPX altitude differs from it.
   shift(x, z) {
-    return this.off ? this._bilinear(this.off, x, z) * (1 - smoothstep(250, 1500, this._bilinear(this.dist, x, z))) : 0;
+    return this.off ? this.sea + this._bilinear(this.off, x, z) * (1 - smoothstep(250, 1500, this._bilinear(this.dist, x, z))) : 0;
   }
 
   // Roughly how far the route is from (x, z).
@@ -306,8 +317,7 @@ export class TerrainField {
       return h;
     }
     const hills = (n.fbm(x / 430, z / 430, 4) * this.hillAmp + n.fbm(x / 1600 + 31.7, z / 1600 - 12.1, 3) * this.hillAmp * 2.4) * smoothstep(10, 150, d);
-    const m = this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38;
-    const mount = Math.max(m, -0.12) * this.mountAmp * smoothstep(400, 3500, dc);
+    const mount = roundTop(this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, dc) * this.mountAmp * smoothstep(400, 3500, dc);
     let h = base + hills + mount;
     if (road) {
       const ry = road.y - 0.3 + 0.2 * smoothstep(ROAD_HALF + 0.6, ROAD_HALF + 3.5, road.d), nat = h;
@@ -876,7 +886,13 @@ export class TerrainTiles {
     const land = { reach: this.radius + this.size * 1.5 + 20, anisotropy: this.anisotropy, slices: this.slices, sown: sownAt(this.fields) };
     this.mid = field.geo ? new FarTerrain(scene, field, 'mid', { ...land, mask: this.nearMask }) : null;
     this.far = new FarTerrain(scene, field, this.mid ? 'far' : 'all', { ...land, mask: this.mid ? null : this.nearMask, inside: this.mid });
-    if (this.mid) this.mid.onShow = () => this.far.cut();
+    // (the trees of the tiles lie in the shade of the mountains, as the land there does)
+    const land0 = this.mid || this.far;
+    if (this.crowd) this.crowd.sun = (x, z) => land0.sunAt(x, z);
+    land0.onShow = () => {
+      if (this.mid) this.far.cut();
+      if (this.crowd) this.crowd.relight();
+    };
     this.woods = (this.mid || this.far).uniforms;
     for (const f of [this.mid, this.far]) if (f) f.onReady = () => this._settled();
     yield;
@@ -1246,7 +1262,7 @@ export class TerrainTiles {
             for (let c = 0; c < 3; c++) {
               const u = l / F, w = m / F, e = (i) => col[i * 3 + c];
               const g = (e(at) * (1 - u) + e(at + 1) * u) * (1 - w) + (e(at + N + 1) * (1 - u) + e(at + N + 2) * u) * w;
-              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + Math.abs(q.C[k]));
+              col[v * 3 + c] = g + (BED_COL[c] - g) * Math.min(1, q.B[k] + q.C[k]);
             }
             uv[v * 2] = (x0 + a * sp) / 14;
             uv[v * 2 + 1] = (z0 + b * sp) / 14;
@@ -1258,7 +1274,6 @@ export class TerrainTiles {
         }
         for (let m = 0; m < F; m++) {
           for (let l = 0; l < F; l++) {
-            if (q.gone && q.gone[m * F + l]) continue; // (well under the water, see shores.js)
             const p = base + m * (F + 1) + l;
             idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
             idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
@@ -1294,7 +1309,7 @@ export class TerrainTiles {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     g.setAttribute('aBed', new THREE.BufferAttribute(bed, 2));
-    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, o), 1));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     shapeOnceSent(g);
     const mesh = new THREE.Mesh(g, this.material);
     mesh.receiveShadow = this.shadows;
@@ -1632,7 +1647,7 @@ export class TerrainTiles {
         for (let m = 0; m < sp; m++) {
           for (let l = 0; l < sp; l++) {
             const k = (Math.round(((m + 0.5) / sp) * q.F) + 1) * (q.F + 3) + Math.round(((l + 0.5) / sp) * q.F) + 1;
-            if (q.B[k] + Math.abs(q.C[k]) > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
+            if (q.B[k] + q.C[k] > 0.12) mask[(q.b * sp + m) * S + q.a * sp + l] = 1;
           }
         }
       }
