@@ -99,6 +99,9 @@ function ranges(n, x, z) {
   return h + Math.min(1, h / 260) * (17 * fold(n.noise(x / 420, z / 420)) + 8 * fold(n.noise(x / 180 + 5, z / 180)) + 3.5 * fold(n.noise(x / 80, z / 80 + 9)));
 }
 
+// The mountains that the tiles raise around the route: more than 1 km from it, their
+// sharp tops are rounded off (they were needles, all alone); the ranges are further.
+export const roundTop = (m, d) => (m > 0.1 ? 0.1 + (m - 0.1) * lerp(1, 0.2, smoothstep(1000, 1600, d)) : Math.max(m, -0.12));
 // Height of the ground far away. The tiles never reach further from the route
 // than `reach`: beyond, the invented mountains are free to rise.
 const AROUND = Array.from({ length: 8 }, (_, q) => [Math.cos(q * 0.785) * (q & 1 ? 1 : 0.55), Math.sin(q * 0.785) * (q & 1 ? 1 : 0.55)]);
@@ -106,15 +109,14 @@ function farHeight(field, x, z, reach) {
   if (field.geo) return field.height(x, z, null, true);
   const d = field.routeDistance(x, z), k = smoothstep(reach, reach + 1600, d);
   if (d < reach) return field.height(x, z, null, true);
-  // (the hills of the tiles, their sharp tops rounded off; no step where the
-  // nearest part of the route is suddenly another, higher one)
+  // (the hills of the tiles; no step where the nearest part of the route is suddenly
+  // another, higher one)
   const A = field.mountAmp, n = field.noise, r = Math.min(3000, (d - reach) * 0.8);
   let base = field._bilinear(field.base, x, z);
   for (let q = 0; q < 8; q++) base += field._bilinear(field.base, x + r * AROUND[q][0], z + r * AROUND[q][1]);
   base /= 9;
   const hills = n.fbm(x / 430, z / 430, 4) * field.hillAmp + n.fbm(x / 1600 + 31.7, z / 1600 - 12.1, 3) * field.hillAmp * 2.4;
-  let m = Math.max(field.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, -0.12);
-  if (m > 0.1) m = 0.1 + (m - 0.1) * lerp(1, 0.2, smoothstep(reach, reach + 500, d));
+  const m = roundTop(field.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, d);
   const h = base + hills + m * A * smoothstep(400, 3500, d);
   if (k <= 0) return h;
   // (the ranges are higher the further they are)
