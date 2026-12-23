@@ -697,7 +697,8 @@ function shoulder(field, x0, z0, S) {
   const R = SIDE[Q - 1][0] + route.ds;
   const inside = (i) => {
     const x = (route.x[i] + route.x[i + 1]) / 2 - x0, z = (route.z[i] + route.z[i + 1]) / 2 - z0;
-    return x >= -R && z >= -R && x < S + R && z < S + R && !(route.onRing && (route.onRing[i] || route.onRing[i + 1]));
+    // (nor on a bridge, see bridges.js)
+    return x >= -R && z >= -R && x < S + R && z < S + R && !(route.onRing && (route.onRing[i] || route.onRing[i + 1])) && !(route.bridge && route.bridge[i]);
   };
   let last = -2, base = 0;
   const section = (i) => {

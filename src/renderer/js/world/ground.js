@@ -30,11 +30,12 @@ const LAYERS = {
   SCREE: { file: 'rocks_ground_09', size: 3.125, mean: [0.2425, 0.2088, 0.1774], gain: 0.95, ref: 0.26, like: [0.6, 0.6], bump: 1.8 },
   ROCK: { file: 'rock_face_03', size: 2.5, mean: [0.2346, 0.1469, 0.0845], gain: 1, ref: 0.22, like: [0.5, 0.85], bump: 1.8 },
   CLIFF: { file: 'aerial_rocks_02', size: 50, mean: [0.1764, 0.1249, 0.054], gain: 1.05, ref: 0.22, like: [0.6, 0.7], bump: 1.3 },
-  PEBBLES: { file: 'river_small_rocks', size: 3.125, mean: [0.2011, 0.1593, 0.1132], gain: 0.95, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
+  PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2787, 0.2461, 0.2036], gain: 0.95, ref: 0.25, like: [0.3, 0.3], bump: 1.4 },
   ASPHALT: { file: 'asphalt_02', size: 3.125, mean: [0.1129, 0.1106, 0.099], gain: 0.9, ref: 0.15, like: [0.35, 0.2], bump: 0.7 },
 };
 const NAMES = Object.keys(LAYERS);
 export const layerOf = (n) => NAMES.indexOf(n);
+export const lookOf = (n) => LAYERS[n];
 const layer = layerOf;
 
 // ----------------------------------------------------------- the pictures ---
