@@ -1,5 +1,0 @@
-[
- { "id": "annecy", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx", "km": 1.5, "span": 2 }, "shots": { "chase": { "cam": "chase", "time": 100, "flat": 1 } } },
- { "id": "cha55", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 5.5, "span": 2 }, "shots": { "chase": { "cam": "chase", "time": 100, "flat": 1 } } },
- { "id": "mon2", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx", "km": 2, "span": 2 }, "shots": { "chase": { "cam": "chase", "time": 100, "flat": 1 } } }
-]
