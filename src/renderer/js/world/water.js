@@ -162,9 +162,8 @@ class DepthMap {
 
   update(x, z, sync) {
     if (this.busy || !this.shores || (this.c && Math.abs(x - this.c[0]) < 48 && Math.abs(z - this.c[1]) < 48)) return;
-    const first = !this.c;
     this.c = [x, z];
-    if (sync || first || !this.slices) return void atOnce(this._draw(x, z));
+    if (sync || !this.slices) return void atOnce(this._draw(x, z));
     this.busy = true;
     const end = () => (this.busy = false);
     this.slices.do(this._draw(x, z), 'eau').then(end, end);
@@ -616,7 +615,8 @@ const NEAR_STREAM = 800, NEAR_FALL = 1700, NEAR_STONES = 260; // the same for a 
 export class Water {
   // mirror: 0 (the sky and a line of hills), 1 (the relief), 2 (and the
   // trees and houses)
-  constructor(scene, field, list, sunDir, { mirror = 0, anisotropy = 8, torrents = null, shadows = false, slices = null } = {}) {
+  constructor(scene, field, list, sunDir, { mirror = 0, anisotropy = 8, torrents = null, shadows = false, slices = null, slowly = false } = {}) {
+    this.job = []; // (slowly: what is left to do, a job)
     this.scene = scene;
     this.slices = slices; // (the long work, a little in each picture)
     this.making = null; // what is being built
@@ -637,7 +637,10 @@ export class Water {
     this.shore = new DepthMap(this.shores, slices);
     this.waves = waveTexture(anisotropy);
     this.land = new Skyline(field, slices);
-    this.bridges = layBridges(scene, field);
+    scene.add((this.bridges = new THREE.Group()));
+    const bridges = layBridges(this.bridges, field);
+    if (slowly) this.job = bridges;
+    else atOnce(bridges);
     this.reeds = this.shores ? new Reeds(scene, field, this.shores, slices, !mirror) : null;
     this.uniforms = {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
@@ -663,6 +666,8 @@ export class Water {
     this.mirror = lakes && mirror ? new Mirror(mirror > 1) : null;
     this.uMirror = { uMirror: { value: this.mirror ? this.mirror.rt.texture : null }, uMirrorM: { value: this.mirror ? this.mirror.matrix : new THREE.Matrix4() }, uMirrorK: { value: new THREE.Vector4(-1e9, 0, 0, 0) } };
     this.lakeMat = material(this.mirror ? { LAKE: 1, MIRROR: 1 } : { LAKE: 1, ...lite }, this.mirror ? this.uMirror : {});
+    this.riverMat.name = 'river';
+    this.lakeMat.name = 'lake';
     this._fr = new THREE.Frustum();
     this._m = new THREE.Matrix4();
     this.eye = null; // the camera of the picture
@@ -729,6 +734,10 @@ export class Water {
       if (!sync) return;
       this.slices.run(Infinity); // (what was begun)
     }
+    // (looked at again after a few metres, or once something is finished)
+    const A = this.looked;
+    if (!sync && A && Math.abs(x - A[0]) < 3 && Math.abs(z - A[1]) < 3) return;
+    this.looked = [x, z];
     let best = null, bd = Infinity;
     for (const o of this.todo) {
       const b = o.box, d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]));
@@ -763,6 +772,7 @@ export class Water {
   }
 
   _later(o, job) {
+    this.looked = null;
     if (!this.slices) return void atOnce(job);
     this.making = o;
     const end = () => (this.making = null);
@@ -808,7 +818,7 @@ export class Water {
     if (o.narrow) {
       for (const r of yield* this.torrents.add(o.w)) {
         yield;
-        this.pieces.push(...piecesOf(r));
+        this.pieces.push(...(yield* piecesOf(r)));
       }
       return;
     }
@@ -834,15 +844,21 @@ export class Water {
 
   update(time, sunK = 1, x = 0, z = 0, sync = false) {
     if (!this.todo.length) return;
-    this._load(x, z, sync || !this.at);
-    this.at = true; // (all of it the first time)
+    sync ||= !this.at; // (all of it the first time)
+    this._load(x, z, sync);
+    this.at = true;
     if (!this.mesh && !this.pieces.length) return;
     this.uniforms.uTime.value = time;
     this.uniforms.uSunK.value = sunK;
     if (!this.mesh) return;
     this.shore.update(x, z, sync);
-    this.land.update(x, this._level(x, z), z, sync);
+    this.land.update(x, () => this._level(x, z), z, sync);
     if (this.reeds) this.reeds.update(time, x, z, sync);
+  }
+
+  // (something around the rider is still being made)
+  get busy() {
+    return !!this.making || (!!this.mesh && (this.shore.busy || this.land.busy || (!!this.reeds && this.reeds.busy)));
   }
 
   // How high the water w is at (x, z), once it is built (or null).
