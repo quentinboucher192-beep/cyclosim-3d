@@ -54,7 +54,10 @@ async function connect(ms = 45000) {
           socket.onopen = yes;
           socket.onerror = no;
         });
-        return;
+        // (on a fast machine it is still the empty page before ours)
+        const at = await ask('Runtime.evaluate', { expression: 'location.protocol + document.readyState', returnByValue: true }, 5000);
+        if (at.result.value === 'file:complete') return;
+        socket.close();
       }
     } catch {
       /* not yet */
@@ -170,6 +173,7 @@ const tries = {
     say('       la fois suivante : ' + JSON.stringify(again));
   },
   async '2 bis. les programmes qui occupent le processeur'() {
+    await close(); // (the ride would leave nothing to the others)
     const busy = spawn('powershell', ['-NoProfile', '-Command', '$t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 40) { $x = [math]::Sqrt(3) }'], { stdio: 'ignore' });
     await wait(3000);
     const { createRequire } = await import('node:module'), require = createRequire(import.meta.url), Module = require('node:module'), load = Module._load;
