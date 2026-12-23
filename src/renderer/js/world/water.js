@@ -749,7 +749,7 @@ export class Water {
     if (d.stones.length) {
       const wet = new Map(d.stones.map((b) => [b.x, b.water]));
       const xs = d.stones.map((b) => b.x), zs = d.stones.map((b) => b.z);
-      const ground = this.torrents.heights(Math.min(...xs) - 1, Math.min(...zs) - 1, Math.max(...xs) + 1, Math.max(...zs) + 1);
+      const ground = this.torrents.heights(Math.min(...xs) - 3, Math.min(...zs) - 3, Math.max(...xs) + 3, Math.max(...zs) + 3);
       o.stones = yield* boulderJob(d.stones, { shadows: this.shadows, wet: (x) => wet.get(x), ground });
       g.add(o.stones);
     }

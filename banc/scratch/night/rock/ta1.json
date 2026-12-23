@@ -1,0 +1,48 @@
+[
+ {
+  "id": "mt2",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx",
+   "km": 6.5,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "talus-rocheux-close": {
+    "cam": [
+     0,
+     -4.6,
+     1.6,
+     1.6,
+     -7.5,
+     0.9
+    ],
+    "rider": false
+   },
+   "talus-rocheux-grazing": {
+    "cam": [
+     -4,
+     -1.8,
+     1.7,
+     12,
+     -10,
+     2.6
+    ],
+    "rider": false
+   },
+   "talus-rocheux-far": {
+    "cam": [
+     -62,
+     1.4,
+     2.4,
+     10,
+     -12,
+     6
+    ],
+    "rider": false
+   }
+  }
+ }
+]
