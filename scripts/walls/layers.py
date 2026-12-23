@@ -167,8 +167,9 @@ def colombage():
                 SU[ins]=(d+k*0.31)[ins]; SV[ins]=(s*0.5+k*0.77)[ins]
     SU=np.zeros((N,N),np.float32); SV=np.zeros((N,N),np.float32)
     k=1
-    for a in ((0.55,0.2,0.0,1.6),(2.65,0.2,3.2,1.6)): beam(*a,0.15,k); k+=1
-    for a in ((0.55,1.7,0.1,2.8),(2.65,1.7,3.1,2.8)): beam(*a,0.14,k); k+=1
+    # (each end of a brace is hidden by a post or a beam: none stops in the plaster)
+    for a in ((0.609,0.05,0.0,1.6),(2.591,0.05,3.2,1.6)): beam(*a,0.15,k); k+=1
+    for a in ((0.87,0.92,0.1,2.8),(2.33,0.92,3.1,2.8)): beam(*a,0.14,k); k+=1
     beam(0,0.84,3.2,0.84,0.15,k); k+=1
     for q in (0.0,0.85,2.35): beam(q,0,q,3.0,0.18,k); k+=1
     beam(1.6,0.1,1.6,0.84,0.14,k); k+=1
