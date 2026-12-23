@@ -5,35 +5,18 @@ grey_roof_tiles, leafy_grass, forest_leaves_02,
 farm_soil, mossy_rock. Resized to 1024 or 2048 px.
 
 The ground (assets/materials/ground), 1024 px, colour, relief and height:
-forrest_ground_01, leafy_grass, brown_mud_leaves_01, forest_leaves_03,
-forest_leaves_04, dry_mud_field_001, rocky_trail, rocks_ground_09,
-rock_face_03, aerial_rocks_02, river_small_rocks, asphalt_02.
+leafy_grass, brown_mud_leaves_01, forest_leaves_03,
+dry_mud_field_001, rocky_trail, rocks_ground_09, rock_face_03,
+aerial_rocks_02, river_small_rocks, asphalt_04, farm_soil.
+And from ambientCG (https://ambientcg.com), CC0 (public domain):
+Grass004 (made more even), Ground054 (sand), Snow006.
+plants.webp (grass, flowers, ferns, wheat, maize, vines, sunflowers) and
+stubble, needles, moss are drawn by scripts/plants.cpp and scripts/make-plants.py.
 
 The roads (assets/materials/road): grey pictures made from asphalt_02 and
 gravel_floor_02 by scripts/make-road-textures.py.
 
-The rooms behind the windows, the displays of the shops, the curtains, the
-railings and the flowers (assets/materials/rooms): scenes built and rendered in
-Blender for this application, furnished with models and textures of Poly Haven
-(https://polyhaven.com), CC0 (public domain).
-Models: ArmChair_01, BarberShopChair_01, CashRegister_01, Chandelier_02,
-ClassicConsole_01, ClassicNightstand_01, GothicBed_01, GothicCabinet_01,
-WoodenTable_03, bananas, bar_chair_round_01, brass_pot_01, brass_vase_01,
-cardboard_box_01, carrot_cake, ceramic_vase_01, ceramic_vase_02,
-ceramic_vase_03, ceramic_vase_04, coffee_table_round_01, croissant,
-desk_lamp_arm_01, dining_chair_02, electric_stove, fern_02, food_apple_01,
-food_avocado_01, food_lime_01, food_pears_asian_01, lemon, metal_office_desk,
-mid_century_lounge_chair, modern_arm_chair_01, old_bed_frame, ornate_mirror_01,
-painted_wooden_chair_01, painted_wooden_table, planter_box_02,
-planter_pot_clay, pot_enamel_01, potted_plant_01, potted_plant_02,
-potted_plant_04, round_wooden_table_02, sofa_02, sofa_03,
-strawberry_chocolate_cake, throw_pillows_01, vintage_cabinet_01,
-wooden_crate_02, wooden_ladder_02, yellow_onion.
-Textures: american_walnut_veneer, beige_wall_001, checkered_pavement_tiles,
-concrete_floor_worn_001, concrete_wall_008, dark_paneled_wood, denim_fabric,
-distressed_painted_planks, floor_tiles_06, floral_jacquard, gingham_check,
-herringbone_parquet, long_white_tiles, marble_01, medieval_red_brick,
-oak_veneer_01, old_linoleum_flooring_01, old_mosaic_floor,
-patterned_terracotta_tiling, plank_flooring_02, plywood, poly_wool_herringbone,
-rectangular_parquet, rough_linen, terracotta_floor_tiles, velour_velvet,
-white_planks_clean, wool_boucle.
+The rooms behind the windows (assets/materials/rooms), from panoramas:
+comfy_cafe, warm_bar, witsand_woolshop, decor_shop, cowboy_town_saloon,
+gear_store, artist_workshop, warm_restaurant, reading_room, lythwood_lounge,
+anniversary_lounge, combination_room.

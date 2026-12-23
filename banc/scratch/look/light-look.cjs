@@ -62,7 +62,8 @@ srv.listen(0, async () => {
       }
       const img = W.canvas.toDataURL('image/png');
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: W.stats };
+      const L = W.landShade, V = (v) => (v ? [v.x, v.y, v.z].map(Math.round) : 0);
+      return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, cam: V(f.position), rider: V(W.rider.position), land: L ? L.views.map((v) => [V(v.at), v.part, v.version, W.terrain.version, L.faults]) : 0 } };
     };
   }, +(process.env.TIMES || 14));
   for (const sc of scenes) {
