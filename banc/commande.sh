@@ -1,5 +1,5 @@
 ID='08'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=low')
-CMD=('node' 'ground-track.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground' 'ground-b2' '/tmp/claude-0/s/259764356174/scratchpad/night/ground/s18.json' '1920' '1009' '/tmp/claude-0/s/259764356174/scratchpad/night/ground/rpg/gres.json')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'demo2' '1' '1.6' '0.2' 'low' 'zC')
