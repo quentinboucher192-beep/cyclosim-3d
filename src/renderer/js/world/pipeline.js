@@ -675,7 +675,7 @@ export class Pipeline {
       u.uCast.value.set(1, rider.sun ? 1 : 0);
     }
     r.autoClear = false;
-    this._pass(this.mats.view, null);
+    this._pass(this.mats.view, this.screen || null); // (screen: that of a film, see film.js)
     r.autoClear = auto;
   }
 

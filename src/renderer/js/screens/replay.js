@@ -20,7 +20,7 @@ import { icon } from '../ui/icons.js';
 import { fmtTime, fmtDate, fmtNum, parseTime, fmtKg, dateFormat } from '../ui/format.js';
 import { fitCanvas } from '../ui/charts.js';
 import { openCorrectRide, updatedRelief } from './correctride.js';
-import { samePassages } from '../stats/segmentlib.js';
+import { listSegments, samePassages, updateRide } from '../stats/segmentlib.js';
 import { jerseys, Together } from '../stats/compare.js';
 import { openReliefDownload } from './reliefui.js';
 import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js';
@@ -117,6 +117,7 @@ export class Replay {
 }
 
 const AROUND = 3; // s shown before and after a passage
+const HANDLE = 10; // px, those of the portion on the time line
 const SIDES = [0.9, -0.9, 1.8, -1.8, 2.7]; // m to the right of the one that is followed
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 // « 5 min 01 » (a name of a file has no « : »)
@@ -154,7 +155,8 @@ function passageView(path, { s0, length }) {
 //   part of the ride, at its real speed, and plays; others: [{ ride, t0, sec }] more
 //   passages over the same segment, that cross its line at the same moment (their
 //   riders are ghosts: world/ghosts.js); film: it waits instead, with the export in
-//   view; afterRelief: opened again after a download of the relief
+//   view; afterRelief: opened again after a download of the relief; cut [start, end]:
+//   the portion of a whole ride that was chosen for the film; at: where it was
 export async function openReplay(root, rideId, onExit, opts = {}) {
   perf.screen('replay');
   const doc = await api.rides.get(rideId);
@@ -196,7 +198,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   };
   // (a passage: a little before its line, a little after)
   const from = P ? Math.max(0, P.t0 - AROUND) : 0, to = P ? Math.min(many ? Infinity : replay.duration, P.t0 + ranked[ranked.length - 1].sec + AROUND) : replay.duration;
-  let t = from, playing = false, speed = P ? 1 : 4, inT = from, outT = to;
+  let t = Math.max(from, Math.min(to, opts.at ?? from)), playing = false, speed = P ? 1 : 4, inT = from, outT = to;
   // the part of the ride that the time line shows, with what the film takes
   const span = () => [Math.min(from, inT), Math.max(to, outT)];
   const clock = (v) => (P ? Math.max(0, Math.min(runs[who].sec, v - P.t0)) : v);
@@ -242,16 +244,23 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         <label>Taille du texte<select class="input" id="oScale">${[80, 90, 100, 115, 130].map((x) => `<option value="${x}">${x} %</option>`).join('')}</select></label>
       </div>
       <h4>Exporter en MP4</h4>
+      ${P ? '' : `<div class="seg rp-cut" id="vCut"><button data-v="all" class="on">Toute la sortie</button><button data-v="part">Une portion</button></div>`}
+      <div class="rp-part" id="vPart"${P ? '' : ' hidden'}>
+        ${P ? '' : `<select class="input" id="vSeg" aria-label="Portion d’un de mes segments" hidden></select>
+        <div class="muted small">Faites glisser les deux poignées orange de la frise, sous l’image, ou écrivez les temps.</div>`}
+        <div class="form two">
+          <label>Début<input class="input" id="vIn" value="${written(inT)}"></label>
+          <label>Fin<input class="input" id="vOut" value="${written(outT)}"></label>
+        </div>
+        <div class="row gap"><button class="btn sm" id="setIn" title="Le film commence à l’image affichée">Début ici</button><button class="btn sm" id="setOut" title="Le film finit à l’image affichée">Fin ici</button><button class="btn sm" id="vTry" title="Voir ce qui sera dans le film">${icon('play', 13)} Voir</button></div>
+      </div>
       <div class="form two">
-        <label style="grid-column:1/-1">Qualité<select class="input" id="vQual" title="La vidéo est toujours redessinée avec tous les détails du paysage, même si vous roulez en qualité basse ou moyenne."><option value="best">Excellente (plus long)</option><option value="quick">Rapide</option></select></label>
+        <label style="grid-column:1/-1">Qualité<select class="input" id="vQual" title="Express : chaque image est dessinée une fois, comme en jeu. Fine et Excellente : tous les détails du paysage, même si vous roulez en qualité basse ou moyenne, mais bien plus long."><option value="express">Express : comme en jeu, le plus rapide</option><option value="quick">Fine : tous les détails, long</option><option value="best">Excellente : très long</option></select></label>
         <label>Résolution<select class="input" id="vRes"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K 2160p</option><option value="vertical">Vertical (Stories)</option></select></label>
         <label>Images/s<select class="input" id="vFps"><option value="30">30</option><option value="60">60</option></select></label>
         <label style="grid-column:1/-1">Accéléré<select class="input" id="vSpeed">${[1, 2, 4, 5, 10, 15, 20, 30, 60, 120].map((x) => `<option value="${x}">×${x}${x === 1 ? ' (temps réel)' : ''}</option>`).join('')}</select></label>
-        <label>Début<input class="input" id="vIn" value="${written(inT)}"></label>
-        <label>Fin<input class="input" id="vOut" value="${written(outT)}"></label>
       </div>
-      <div class="row gap" style="margin:8px 0"><button class="btn sm" id="setIn">Début = position</button><button class="btn sm" id="setOut">Fin = position</button></div>
-      <div class="muted small" id="vInfo"></div>
+      <div class="muted small" id="vInfo" style="margin-top:8px"></div>
       <button class="btn primary big" id="vExport" style="width:100%;margin-top:12px">${icon('film', 18)} Exporter la vidéo MP4</button>
     </aside>
   </div>`;
@@ -328,7 +337,12 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#vRes').value = vs.resolution;
   $('#vFps').value = String(vs.fps);
   $('#vSpeed').value = String(P ? 1 : vs.speed);
-  $('#vQual').value = vs.look === 'quick' ? 'quick' : 'best';
+  // The quality of the film: what was chosen by hand; else the best one for a few
+  // seconds of film, express for a long one (thousands of pictures to draw).
+  const usualLook = () => {
+    if (!vs.chosen) $('#vQual').value = ((Math.max(0, outT - inT) / +$('#vSpeed').value) * +$('#vFps').value > 1800 ? 'express' : 'best');
+  };
+  $('#vQual').value = vs.chosen || 'best';
 
   const overlayOpts = () => ({ fields: ov.fields, layout: ov.layout, profile: ov.profile, minimap: ov.minimap, title: ov.title, compare: many && ov.compare, scale: ov.scale });
   const dated = `${fmtDate(doc.startedAt)} · CycloSim 3D`; // (once: writing a date is slow)
@@ -411,6 +425,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   }
 
   const info = () => {
+    usualLook();
     const sp = +$('#vSpeed').value, fps = +$('#vFps').value;
     const dur = Math.max(0, outT - inT) / sp;
     const [w, h] = RESOLUTIONS[$('#vRes').value], look = $('#vQual').value;
@@ -418,19 +433,22 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     const took = vs.took && vs.took[look], long = took ? ` Export : environ ${longFor((dur * fps * took.ms * ((w * h) / took.size) ** 0.8) / 1000 + 60)} sur cet ordinateur.` : '';
     const rate = bitrateOf(look, w, h, fps, sp, dur), tight = w * h > 2073600 && rate < bitrateOf(look, w, h, fps, sp) * 0.5;
     // (every picture is drawn again: a whole ride in real time takes hours)
-    const hint = tight ? ' Pour un film aussi long, le Full HD 1080p sera plus net et bien plus rapide.' : dur * fps > 27000 && sp < 10 ? ' Film long : l’export peut durer plusieurs heures. En ×10, il en prend dix fois moins.' : '';
+    const hint = tight ? ' Pour un film aussi long, le Full HD 1080p sera plus net et bien plus rapide.' : look !== 'express' && dur * fps > 3600 ? ' Film long : l’export peut durer des heures dans cette qualité, « Express » est bien plus rapide.' : '';
     $('#vInfo').textContent = `Vidéo de ${fmtTime(dur)} (${Math.round(dur * fps)} images, ${w}×${h}) couvrant ${written(inT)} → ${written(outT)} ${P ? 'du passage' : 'de la sortie'}. Fichier : jusqu’à ${megabytes((rate * dur) / 8e6)}.${long}${hint}`;
   };
   const saveVideoSettings = () => {
     vs.resolution = $('#vRes').value;
     vs.fps = +$('#vFps').value;
     if (!P) vs.speed = +$('#vSpeed').value; // (a passage has its own: the usual one stays)
-    vs.look = $('#vQual').value;
     state.save();
     info();
     layoutStage();
   };
-  ['#vRes', '#vFps', '#vSpeed', '#vQual'].forEach((s) => ($(s).onchange = saveVideoSettings));
+  ['#vRes', '#vFps', '#vSpeed'].forEach((s) => ($(s).onchange = saveVideoSettings));
+  $('#vQual').onchange = () => {
+    vs.chosen = $('#vQual').value;
+    saveVideoSettings();
+  };
   const setIn = (v) => {
     inT = Math.max(0, Math.min(v, outT - 1));
     $('#vIn').value = written(inT);
@@ -441,10 +459,67 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     $('#vOut').value = written(outT);
     info();
   };
-  $('#vIn').onchange = (e) => setIn(typed(e.target.value) ?? inT);
-  $('#vOut').onchange = (e) => setOut(typed(e.target.value) ?? outT);
-  $('#setIn').onclick = () => setIn(t);
-  $('#setOut').onclick = () => setOut(t);
+  // The film of a whole ride can be only a portion of it (cut): chosen with the two
+  // handles of the time line, by its times, or as a passage over a segment.
+  let cut = !!P, chosen = null, name = ''; // (chosen: the last one; name: of its segment)
+  const byHand = (set, v) => {
+    set(v);
+    name = '';
+    if (!P) $('#vSeg').value = '';
+  };
+  $('#vIn').onchange = (e) => byHand(setIn, typed(e.target.value) ?? inT);
+  $('#vOut').onchange = (e) => byHand(setOut, typed(e.target.value) ?? outT);
+  $('#setIn').onclick = () => byHand(setIn, t);
+  $('#setOut').onclick = () => byHand(setOut, t);
+  const take = (a, b) => {
+    // (its start first, then its end: neither holds the other back)
+    inT = 0;
+    setOut(b);
+    setIn(a);
+  };
+  const cutTo = (on) => {
+    if (cut && !on) chosen = [inT, outT, name];
+    cut = on;
+    $('#vPart').hidden = !on;
+    $('#vCut').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'part') === on));
+    if (!on) {
+      name = '';
+      return take(from, to);
+    }
+    // (two minutes from here at first, less on a short ride)
+    const long = Math.min(to, Math.max(20, Math.min(120, to / 4))), a = Math.max(0, Math.min(t, to - long));
+    take(...(chosen || [a, a + long]));
+    name = (chosen && chosen[2]) || '';
+    passages();
+  };
+  // the passages of this ride over the rider's segments, looked for once
+  let looked = false;
+  const passages = async () => {
+    if (looked) return;
+    looked = true;
+    try {
+      const segs = await updateRide(await listSegments(), doc), box = $('#vSeg');
+      const list = segs.flatMap((s) => s.efforts.filter((e) => e.ride === rideId).map((e) => ({ name: s.name, t0: e.t0, sec: e.sec }))).sort((a, b) => a.t0 - b.t0);
+      if (!box || !list.length) return;
+      box.innerHTML = `<option value="">Un de mes segments…</option>${list.map((e, i) => `<option value="${i}">${esc(e.name)} · ${fmtTime(e.sec)}</option>`).join('')}`;
+      box.hidden = false;
+      box.onchange = () => {
+        const e = list[box.value];
+        if (!e) return;
+        take(e.t0 - AROUND, e.t0 + e.sec + AROUND);
+        name = e.name;
+        t = inT;
+        world.snap();
+      };
+    } catch (e) {
+      console.warn('segments of the ride', e);
+    }
+  };
+  if (!P) $('#vCut').querySelectorAll('button').forEach((b) => (b.onclick = () => (b.dataset.v === 'part') !== cut && cutTo(b.dataset.v === 'part')));
+  if (!P && opts.cut) {
+    chosen = opts.cut;
+    cutTo(true);
+  }
   info();
 
   root.querySelectorAll('[data-f]').forEach((c) => (c.onchange = () => { ov.fields[c.dataset.f] = c.checked; state.save(); }));
@@ -453,8 +528,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#oScale').onchange = (e) => { ov.scale = +e.target.value; state.save(); };
   $('#rSpeed').onchange = (e) => { speed = +e.target.value; e.target.blur(); };
   $('#rCam').onchange = (e) => { world.setCameraMode(e.target.value); e.target.blur(); };
-  const setPlaying = (p) => {
+  let stopAt = null; // (only the portion of the film is played)
+  const setPlaying = (p, until = null) => {
     playing = p;
+    stopAt = p ? until : null;
     $('#rPlay').innerHTML = icon(playing ? 'pause' : 'play', 20);
   };
   $('#rPlay').onclick = () => {
@@ -465,6 +542,12 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     setPlaying(!playing);
   };
 
+  $('#vTry').onclick = () => {
+    t = inT;
+    world.snap();
+    setPlaying(true, outT);
+  };
+
   // timeline: power area + altitude line, in/out range, cursor
   const tl = $('#rTimeline');
   let tlKey = ''; // (what it shows: drawn again only when that changes)
@@ -472,7 +555,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     const { w, h } = fitCanvas(tl);
     // (its samples have the times of their own ride)
     const { replay: R, ftp } = runs[who], Sm = R.S, own = P ? P.t0 - runs[who].t0 : 0, T = (i) => Sm.t[i] + own;
-    const [a, b] = span(), D = Math.max(1, b - a), X = (v) => ((v - a) / D) * w, key = [w, h, Math.round(X(t) * 2), inT, outT, who, ...runs.map((r) => r.shown)].join();
+    const [a, b] = span(), D = Math.max(1, b - a), X = (v) => ((v - a) / D) * w, key = [w, h, Math.round(X(t) * 2), inT, outT, cut, who, ...runs.map((r) => r.shown)].join();
     if (key === tlKey) return;
     tlKey = key;
     const ctx = tl.getContext('2d');
@@ -515,8 +598,22 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     }
     ctx.fillStyle = '#ff6a2b';
     ctx.fillRect(X(t) - 1.5, 0, 3, h);
+    // (the handles of the portion, each on its outer side)
+    for (const x of cut ? [Math.max(0, X(inT) - HANDLE), Math.min(w, X(outT) + HANDLE) - HANDLE] : []) {
+      ctx.fillStyle = '#ff6a2b';
+      ctx.fillRect(x, 0, HANDLE, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fillRect(x + HANDLE / 2 - 1, h / 2 - 7, 2, 14);
+    }
   };
-  let scrubbing = false;
+  let scrubbing = false, held = null; // (held: setIn or setOut, the handle in the hand)
+  const handleAt = (e) => {
+    if (!cut) return null;
+    const r = tl.getBoundingClientRect(), [a, b] = span(), x = e.clientX - r.left, X = (v) => ((v - a) / Math.max(1, b - a)) * r.width;
+    // (at the very edge of the line it is on the inner side)
+    const i = Math.max(HANDLE / 2, X(inT) - HANDLE / 2), o = Math.min(r.width - HANDLE / 2, X(outT) + HANDLE / 2), di = Math.abs(x - i), do_ = Math.abs(x - o);
+    return Math.min(di, do_) > HANDLE ? null : di < do_ ? setIn : setOut;
+  };
   // the time under the mouse
   const under = (e) => {
     const r = tl.getBoundingClientRect(), [a, b] = span();
@@ -524,15 +621,23 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   };
   const seek = (e) => {
     t = under(e);
+    stopAt = null;
+    if (held) {
+      byHand(held, t);
+      t = held === setIn ? inT : outT;
+    }
     world.snap();
   };
   tl.onpointerdown = (e) => {
     scrubbing = true;
+    held = handleAt(e);
+    if (held) setPlaying(false);
     tl.setPointerCapture(e.pointerId);
     seek(e);
   };
   tl.onpointermove = (e) => {
     if (scrubbing) seek(e);
+    tl.style.cursor = held || handleAt(e) ? 'ew-resize' : '';
     // read-out under the mouse: time, power, altitude, gradient
     const th = under(e), { replay: R, t0 } = runs[who], own = P ? th - P.t0 + t0 : th, far = (d) => Math.max(0, d - (P ? race.list[who].s : 0));
     const Sm = R.S;
@@ -545,7 +650,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       ${g != null ? `<div class="muted">pente ${gradeTxt(g)}</div>` : ''}`);
   };
   tl.onpointerleave = hideProfileHover;
-  tl.onpointerup = () => (scrubbing = false);
+  tl.onpointerup = tl.onpointercancel = () => {
+    scrubbing = false;
+    held = null;
+  };
 
   const onKey = (e) => {
     if (document.querySelector('.modal-back') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
@@ -582,8 +690,9 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     last = now;
     if (playing) {
       t += dt * speed;
-      if (t >= span()[1]) {
-        t = span()[1];
+      const end = stopAt ?? span()[1];
+      if (t >= end) {
+        t = end;
         setPlaying(false);
       }
     }
@@ -668,8 +777,8 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (exporting) return;
     saveVideoSettings();
     setPlaying(false);
-    const size = RESOLUTIONS[vs.resolution], safe = (many ? `${title.slice(0, 60)} - ${runs.length} passages comparés` : P ? `${title.slice(0, 50)} - ${inWords(P.sec)} - ${runs[0].when}` : title).replace(/[\\/:*?"<>|]/g, '').slice(0, 90);
-    const video = { ...vs, speed: +$('#vSpeed').value };
+    const size = RESOLUTIONS[vs.resolution], safe = (many ? `${title.slice(0, 60)} - ${runs.length} passages comparés` : P ? `${title.slice(0, 50)} - ${inWords(P.sec)} - ${runs[0].when}` : cut ? `${title.slice(0, 45)} - ${name || `${inWords(inT)} à ${inWords(outT)}`}` : title).replace(/[\\/:*?"<>|]/g, '').slice(0, 90);
+    const video = { ...vs, look: $('#vQual').value, speed: +$('#vSpeed').value };
     exporting = true;
     notFirst(); // (a long work in the background: the computer stays usable)
     world.render(); // (its picture stays in the dialog until the first one of the film)
@@ -743,7 +852,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (closed) return;
     const todo = down ? fell(world, 'replay') : 0;
     cleanup();
-    if (todo !== NONE) return openReplay(root, rideId, onExit, { ...opts, passage, others, afterRelief: false });
+    if (todo !== NONE) return openReplay(root, rideId, onExit, { ...opts, passage, others, afterRelief: false, cut: !P && cut ? [inT, outT, name] : null, at: down ? t : undefined });
     if (onExit) onExit();
     cardGone();
   };
@@ -787,7 +896,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         onDone: (changed) => {
           if (!changed) return;
           cleanup();
-          openReplay(root, rideId, onExit, { ...opts, afterRelief: true });
+          openReplay(root, rideId, onExit, { ...opts, afterRelief: true, cut: !P && cut ? [inT, outT, name] : null });
         },
       });
     };
