@@ -21,18 +21,13 @@ export function fmtKm(m, digits = 1) {
   return fmtNum((m || 0) / 1000, digits) + ' km';
 }
 
-// Writes dates in French, in one form (options of Intl.DateTimeFormat). The
-// formatter is made once: making one for each date takes a hundred times longer
-// than writing it, and a tab writes hundreds of them.
-export function dateFormat(options) {
-  let f = null;
-  return (date) => {
-    const d = new Date(date);
-    return Number.isNaN(+d) ? 'Invalid Date' : (f ||= new Intl.DateTimeFormat('fr-FR', options)).format(d);
-  };
+export function fmtDate(iso) {
+  try {
+    return new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+  } catch {
+    return iso;
+  }
 }
-
-export const fmtDate = dateFormat({ dateStyle: 'medium', timeStyle: 'short' });
 
 export function parseTime(str) {
   // "mm:ss" or "h:mm:ss" or seconds

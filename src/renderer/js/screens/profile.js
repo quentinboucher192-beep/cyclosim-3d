@@ -3,7 +3,7 @@
 import { state, riderLook } from '../state.js';
 import { esc, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtNum, dateFormat } from '../ui/format.js';
+import { fmtNum } from '../ui/format.js';
 import { ZONES } from '../workout/workout.js';
 import { LineChart, SERIES } from '../ui/statcharts.js';
 import { loadRideMetas, inPeriod, recordsOf } from '../stats/records.js';
@@ -27,15 +27,13 @@ const HR_ZONES = [
 ];
 
 let chart = null;
-let preview = null; // (kept from one visit to the next)
-let visit = 0; // what is still awaited is for nobody when the screen changes
+let preview = null;
 
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const dayLong = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' }), dayShort = dateFormat({ day: 'numeric', month: 'short' });
-const dateFr = (iso, long = false) => (long ? dayLong : dayShort)(iso + 'T12:00:00');
+const dateFr = (iso, long = false) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', long ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' });
 
 // Adds / replaces the weigh-in of `date` and keeps the profile weight equal
 // to the most recent one.
@@ -49,22 +47,14 @@ export function logWeight(kg, date = today()) {
 }
 
 export function dispose() {
-  visit++;
   if (chart) chart.dispose();
   chart = null;
-  if (preview) preview.detach();
-}
-
-// A ride or a replay starts: the graphics card is for it.
-export function release() {
-  const p = preview;
+  if (preview) preview.dispose();
   preview = null;
-  if (p) p.dispose();
 }
 
 export async function render(root) {
   dispose();
-  const mine = visit;
   const S = state.settings;
   const P = S.profile;
   if (!P.weightLog || !P.weightLog.length) {
@@ -78,7 +68,6 @@ export async function render(root) {
   } catch {
     /* no rides yet */
   }
-  if (mine !== visit) return;
   const log = P.weightLog;
   const first = log[0], last = log[log.length - 1];
   const delta = last.kg - first.kg;
@@ -147,7 +136,7 @@ export async function render(root) {
             </div>
             <p class="muted small">La posture sur le vélo suit le réglage « Position sur le vélo » (Réglages › Simulation). En course, le cycliste passe en bas du cintre au-delà de 41 km/h et se met en danseuse dans les pentes raides.</p>
           </div>
-          <div class="preview-box" id="riderPreview"><span class="preview-hint">Glisser pour tourner</span><span class="muted small">Aperçu 3D en préparation…</span></div>
+          <div class="preview-box" id="riderPreview"><span class="preview-hint">Glisser pour tourner</span></div>
         </div>
       </section>
     </div>`;
@@ -207,20 +196,20 @@ export async function render(root) {
     if (preview) preview.setLook({ ...riderLook(), [inp.dataset.p]: inp.value });
   }));
   const pv = root.querySelector('#riderPreview');
-  preview = preview || new RiderPreview((e) => {
+  try {
+    preview = new RiderPreview(pv, riderLook());
+  } catch (e) {
     console.warn('rider preview unavailable', e);
-    release();
-    document.getElementById('riderPreview').innerHTML = '<span class="muted small">Aperçu 3D indisponible sur cette machine</span>';
-  });
-  preview.attach(pv, riderLook(), pv.querySelector('.muted'));
+    pv.innerHTML = '<span class="muted small">Aperçu 3D indisponible sur cette machine</span>';
+  }
 
   const t = (e) => +new Date(e.date + 'T12:00:00');
   chart = new LineChart(root.querySelector('#wChart'), {
     height: 200,
     zero: false,
     xTicks: log.map(t),
-    xFmt: dayShort,
-    tipTitle: dayLong,
+    xFmt: (x) => new Date(x).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }),
+    tipTitle: (x) => new Date(x).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
     yFmt: (v) => fmtNum(v, Number.isInteger(v) ? 0 : 1),
     yUnit: 'kg',
   });
