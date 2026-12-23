@@ -85,7 +85,7 @@ if (shGlass > 0.0) {
   float pane = floor(vSUv.x / 0.8) + floor(rnd * 90.0) * 7.0;
   vec3 Np = normalize(N + T * ((gHash(vec2(pane, 2.0)) - 0.5) * 0.024 + (gNoise(vSUv * 1.3 + pane) - 0.5) * 0.007) + vec3(0.0, (gHash(vec2(pane, 3.0)) - 0.5) * 0.02, 0.0)), R = reflect(-V, Np);
   float F = gBack(dot(Np, V)), sn = dot(N, SUN_AT), gs = max(dot(R, SUN_AT), 0.0);
-  vec3 mir = gMirror(vec2(vSUv.x + rnd * 7.0, max(vSUv.y - f, 0.05)), R, N, T, eye, foot, rnd);
+  vec3 mir = gMirror(vec2(vSUv.x + rnd * 7.0, max(vSUv.y - f, 0.05)), R, N, T, eye, foot, rnd, 1.0);
   // (how much of the sun reaches it: what it does to the colour under it; and
   // how much comes in: the shade of the canvas and of the board is dealt with below)
   float full = 3.1416 / (diffuseColor.g * ${(SUN_COLOR.g * SUN_E).toFixed(4)} * max(sn, 0.05)), lit = sn > 0.05 ? clamp(reflectedLight.directDiffuse.g * full, 0.0, 1.0) : 0.0, come = shUnder > 0.5 ? clamp(shSun * full, 0.0, 1.0) : 1.0;
