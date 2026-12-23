@@ -22,6 +22,7 @@ import { LAYER_GROUND } from './blades.js';
 import { walkLevels } from './pavement.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
+import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
@@ -31,7 +32,6 @@ import { streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disp
 import { perf } from '../perf/perf.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
-import { stonesAlong } from './footing.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
 // layers of the scene: what the lakes mirror depends on the quality
@@ -62,6 +62,7 @@ export class TerrainField {
     yield* this._buildIndex();
     if (this.geo) yield* this.geo.readyWater();
     yield* this._buildCoarse();
+    if (!this.geo) yield* (this.hill = new Hillside(this)).build();
   }
 
   *_buildIndex() {
@@ -310,9 +311,10 @@ export class TerrainField {
     const m = this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38;
     const mount = Math.max(m, -0.12) * this.mountAmp * smoothstep(400, 3500, dc);
     let h = base + hills + mount;
+    if (this.hill) h += this.hill.at(x, z);
     if (road) {
       const ry = road.y - 0.3 + 0.2 * smoothstep(ROAD_HALF + 0.6, ROAD_HALF + 3.5, road.d), nat = h;
-      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + 26, road.d));
+      h = Math.min(bankTop(road), ry + (h - ry) * smoothstep(ROAD_HALF + 0.9, ROAD_HALF + (this.hill ? 13 : 26), road.d));
       if (this.cuts) h = this.cuts.level(x, z, h, nat, road);
     }
     if (info) info.d = d;
@@ -1549,11 +1551,6 @@ export class TerrainTiles {
         }
       }
     }
-    // (a few at the foot of the houses: footing.js)
-    for (const b of (geo && geo.buildingsIn(t.i, t.j)) || []) if (b.feet && f.routeDistance(b.cx, b.cz) < 40) for (const [x, z, s] of stonesAlong(b, rnd)) if (x > t.x0 && z > t.z0 && x < t.x0 + S && z < t.z0 + S) {
-      const y = f.height(x, z, info) + (t.lift ? t.lift(x, z) : 0);
-      if (info.d > near + 0.3) list.push({ x, y, z, s, seed: (rnd() * 1e9) | 0 });
-    }
     const lots = [];
     if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift }));
     // (those that have fallen from the rock beside the road: sharp)
@@ -1595,7 +1592,7 @@ export class TerrainTiles {
       for (let q = 0; q < list.length; q++) {
         if (q % 8 === 0) yield;
         const b = list[q];
-        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2, b]);
+        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2]);
       }
     } catch (e) {
       console.warn('buildings', e);
@@ -1764,7 +1761,7 @@ export class TerrainTiles {
     if (!c || !c.d || (to.fed || (to.fed = new Set())).has(key)) return;
     to.fed.add(key);
     let n = 0;
-    for (const [pts, high, b0] of from.houses || []) {
+    for (const [pts, high] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
         a = Math.min(a, pts[q]);
@@ -1774,8 +1771,8 @@ export class TerrainTiles {
       }
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
-      c.house(pts, high, !this.casts, b0);
-      footShade(c, pts, high);
+      c.house(pts, high, !this.casts);
+      footShade(c, pts);
       n++;
       yield;
     }

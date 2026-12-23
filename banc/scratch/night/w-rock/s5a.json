@@ -1,0 +1,169 @@
+[
+ {
+  "id": "d49",
+  "at": {
+   "demo": 0,
+   "km": 4.9,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "chase": {
+    "cam": "chase"
+   },
+   "right": {
+    "cam": [
+     -1,
+     1.5,
+     1.6,
+     10,
+     6,
+     0.6
+    ]
+   },
+   "near": {
+    "cam": [
+     2,
+     4.3,
+     1.6,
+     6,
+     8.5,
+     1.9
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "d34",
+  "at": {
+   "demo": 0,
+   "km": 3.4,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "left": {
+    "cam": [
+     -1,
+     -1.5,
+     1.6,
+     10,
+     -6,
+     0.6
+    ]
+   },
+   "near": {
+    "cam": [
+     0,
+     -3.6,
+     1.5,
+     4,
+     -7.5,
+     0.9
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "ve7",
+  "at": {
+   "classic": "ventoux",
+   "km": 7,
+   "span": 1.6,
+   "relief": false
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "right": {
+    "cam": [
+     -1,
+     1.5,
+     1.6,
+     10,
+     6,
+     0.6
+    ]
+   }
+  }
+ },
+ {
+  "id": "ga6",
+  "at": {
+   "classic": "galibier",
+   "km": 6.3,
+   "span": 1.4,
+   "relief": false
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "left": {
+    "cam": [
+     -1,
+     -1.5,
+     1.6,
+     10,
+     -6,
+     0.6
+    ]
+   }
+  }
+ },
+ {
+  "id": "alf",
+  "at": {
+   "classic": "alpe",
+   "km": 1.4,
+   "span": 1.4,
+   "relief": false
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "near": {
+    "cam": [
+     2,
+     4.3,
+     1.6,
+     6,
+     8.5,
+     1.9
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "mt2",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx",
+   "km": 2,
+   "span": 1.6
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "right": {
+    "cam": [
+     -1,
+     1.5,
+     1.6,
+     10,
+     6,
+     0.6
+    ]
+   }
+  }
+ }
+]
