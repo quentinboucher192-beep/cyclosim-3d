@@ -4,7 +4,8 @@
 // between them (scripts/make-plants.py); blades.js stands them up on the ground.
 //
 // The picture tells a colour as a factor of the mean one of its strip (so the
-// ground can give its own to the grass that grows there), and what is covered.
+// ground can give its own to the grass that grows there; a petal has its own),
+// and what is covered.
 // Its smaller versions are made beside it: as much of a strip stays, however
 // small it is seen, and with less contrast.
 import * as THREE from 'three';

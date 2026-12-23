@@ -455,7 +455,7 @@ const TUFT = `${ROOT}
   vec3 bp = P0 + flat3 * (position.x * broad * mix(1.0, mix(0.84, 1.2, bt), taper));
   bp.y += -dot(objectNormal.xz, flat3.xz) / max(objectNormal.y, 0.5) * position.x * broad + high * up * (1.0 - 0.3 * taper * smoothstep(0.15, 0.7, over));
   bp.xz += tip * up;
-  vTuft = vec4((!field && kind == ${PLANTS.fern.at} ? floor(aMore.w * 7.0) * 0.5 + 0.25 : aMore.w * 7.0) + position.x * (aMore.z > 0.5 ? 1.0 : -1.0) * broad / (TS[kind].x * max(mag, 0.05)), TR[kind].x + TR[kind].y * (0.996 - 0.992 * up), last1 != 0.0 ? 0.5 + 0.5 * last1 * position.x : position.x, taper * TR[kind].y + (field ? 1.0 : 0.0));
+  vTuft = vec4((!field && kind == ${PLANTS.fern.at} ? floor(aMore.w * 7.0) * 0.5 + 0.25 : aMore.w * 7.0) + position.x * (aMore.z > 0.5 ? 1.0 : -1.0) * broad / (TS[kind].x * max(mag, 0.05)), TR[kind].x + TR[kind].y * (0.996 - 0.992 * up), last1 != 0.0 ? 0.5 + 0.5 * last1 * position.x : position.x, taper * TR[kind].y * (!field && (kind == ${PLANTS.flowers.at} || kind == ${PLANTS.heath.at}) ? 0.22 : 1.0) + (field ? 1.0 : 0.0));
   // --- its colour: the ground's, and its own green
   // (green leaves are dark: on pale, dry ground they are darker than it is; far
   // away only their light and shade are seen, no more their own hue)
@@ -572,12 +572,14 @@ export class Meadow {
       sh.vertexShader = VERT + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float end1 = vTuft.z * vTuft.z, crop1 = step(0.9, vTuft.w), low1 = vTuft.w - crop1, rows1 = vTuft.y > ${(PLANTS.maize.y / 2048).toFixed(4)} ? 8.0 : 16.0;
-  // (lower toward its two ends, as if it went into the ground there)
-  // (and never level: two or three humps)
+  // (lower toward its two ends, as if it went into the ground there, and never
+  // level: two or three humps; flowers hardly, their petals would be drawn out)
   end1 = low1 * (0.85 * end1 * end1 + 0.34 * (0.5 + 0.5 * sin(vTuft.x * 23.0)) * (0.5 + 0.5 * sin(vTuft.x * 9.0 + 1.3)));
   vec4 tuft = texture2D(uTufts, vec2(vTuft.x, max(vTuft.y - end1, floor(vTuft.y * rows1) / rows1 + 0.0002)));
+  float strip1 = floor(vTuft.y * 16.0);
+  bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0;
   // (the last plant of a row is not cut straight)
-  tuft.a *= 1.0 - step(rows1, 9.0) * step(1e-4, low1) * step(0.88 + 0.07 * sin(vTuft.y * 351.0) + 0.05 * sin(vTuft.y * 880.0 + 1.0), vTuft.z);
+  tuft.a *= 1.0 - max(step(rows1, 9.0), float(petals1)) * step(1e-4, low1) * step(0.88 + 0.07 * sin(vTuft.y * 351.0) + 0.05 * sin(vTuft.y * 880.0 + 1.0), petals1 ? abs(vTuft.z) : vTuft.z);
   // (nor is the foot of a clump of grass: it is round, its blades start here and
   // there)
   tuft.a *= smoothstep(-0.02, 0.02, vThrough + crop1 - step(1e-4, low1) * (0.2 * vTuft.z * vTuft.z + 0.05 + 0.04 * sin(vTuft.x * 71.0) + 0.03 * sin(vTuft.x * 163.0)));
@@ -585,8 +587,7 @@ export class Meadow {
   // (its foot melts into the shade of the ground)
   diffuseColor.rgb = vBlade * mix(vec3(0.8), tuft.rgb * ${PLANT_GAIN.toFixed(1)}, max(crop1, smoothstep(0.0, 0.3, vThrough)));
   // (petals: much more vivid than any leaf, they have a colour of their own)
-  float strip1 = floor(vTuft.y * 16.0);
-  if (strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0) {
+  if (petals1) {
     float hi1 = max(tuft.r, max(tuft.g, tuft.b)), lo1 = min(tuft.r, min(tuft.g, tuft.b));
     diffuseColor.rgb = mix(diffuseColor.rgb, tuft.rgb * 0.5, max(smoothstep(0.3, 0.42, hi1 - lo1), smoothstep(0.74, 0.86, lo1)) * (1.0 - 0.7 * smoothstep(20.0, 70.0, length(vViewPosition))));
   }` : 'diffuseColor.rgb = vBlade;')
