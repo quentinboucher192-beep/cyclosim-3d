@@ -83,11 +83,22 @@ export function cloudShadowAt(x, z, time) {
   return 1 - SHADE * smooth(0.15, 0.75, d);
 }
 
+// The air between us and the mountains (see installAir in light.js), for every
+// material: thicker in the valleys than above them, so that the foot of each
+// range fades before its crest, and each range is paler than the one before it.
+const AIR = 7.2e-5; // of an invented land, about as with a real relief
+function layAir(scene) {
+  const c = THREE.ShaderChunk;
+  c.fog_fragment = c.fog_fragment.replace('float fogX = fogDensity * vFogDepth,', 'float fogH = max(vFogDir.y, -2500.0) / 1400.0, fogX = fogDensity * vFogDepth * 1.15 / (1.0 + fogH * (0.5 + 0.07 * fogH)),');
+  if (scene.fog && scene.fog.isFog) scene.fog = new THREE.FogExp2(HORIZON.clone(), AIR);
+}
+
 export class Sky {
   // behind: drawn after everything else, where there is nothing (with a depth
   // that goes down to 0 far away)
   constructor(scene, behind = false) {
     this.scene = scene;
+    layAir(scene);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,

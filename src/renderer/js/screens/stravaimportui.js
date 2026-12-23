@@ -10,9 +10,9 @@ import { stravaToRide, stravaRideId } from '../io/stravaimport.js';
 import { saveRouteFromPoints } from './routes.js';
 import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtKm, fmtDuration, fmtNum } from '../ui/format.js';
+import { fmtKm, fmtDuration, fmtNum, dateFormat } from '../ui/format.js';
 
-const dayFr = (iso) => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const dayFr = dateFormat({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const SPORT = { Ride: 'Route', VirtualRide: 'Virtuelle', GravelRide: 'Gravel', MountainBikeRide: 'VTT', Velomobile: 'Vélomobile', Handcycle: 'Handbike' };
 
 export async function openStravaImport(onDone) {
