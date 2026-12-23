@@ -1325,3 +1325,28 @@ button.fp-day:hover { background: var(--card2); }
 .fp-day.late { border-style: dashed; border-top-style: solid; }
 .fp-steps { display: grid; gap: 4px; margin: 10px 0 16px; max-height: 250px; overflow: auto; }
 .fp-steps div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 8px; background: #ffffff08; border-radius: 6px; }
+.fp-start input[type=number] { width: 96px; }
+.fp-left { display: grid; align-content: end; padding: 4px 14px 6px; border-radius: 10px; background: #ff6a2b22; text-align: center; color: #ffb08a; font-size: 12px; }
+.fp-left b { font-size: 20px; color: #fff; white-space: nowrap; }
+.fp-due { color: #fca5a5; font-weight: 700; }
+.fp-day.test { background: #a855f71c; border-color: #a855f788; border-top-color: var(--k); }
+.fp-day.event { background: linear-gradient(160deg, #ff6a2b, #c2410c); border-color: #ff6a2b; color: #fff; }
+.fp-day.event b { font-size: 22px; }
+.fp-day.event span { color: #fff; }
+button.fp-day.event:hover { background: linear-gradient(160deg, #ff7d44, #d24a10); }
+.fp-evo { margin-top: 16px; }
+.fp-evo h3 { margin: 0; }
+.fp-curve { position: relative; height: 84px; margin: 14px 0 8px; border-bottom: 1px solid var(--line); }
+.fp-curve svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fp-curve polyline { fill: none; stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.fp-curve i { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; }
+.fp-points { display: grid; gap: 8px; text-align: center; }
+.fp-points > div { display: grid; gap: 2px; align-content: start; justify-items: center; }
+.fp-points span, .fp-points small { color: var(--muted); font-size: 12px; }
+.fp-points b { font-size: 20px; }
+.fp-points em { font-style: normal; font-weight: 700; font-size: 13px; }
+.fp-points .up { color: #86efac; }
+.fp-points .down { color: #fca5a5; }
+.fp-points .todo b { color: #5d6a8a; }
+.fp-use { margin-top: 14px; align-items: center; }
+.fp-steps.tall { max-height: none; }

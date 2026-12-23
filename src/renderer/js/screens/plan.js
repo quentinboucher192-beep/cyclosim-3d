@@ -1,10 +1,10 @@
-// "Plan FTP" screen: eight weeks to climb faster, the calendar and every session
-// ready to ride.
+// "Mon plan" screen: the long ride, then the FTP on climbs. The calendar, every
+// session ready to ride, and what the tests say.
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { workoutStats } from '../workout/workout.js';
-import { PLAN, SESSIONS, KINDS, dayKey, addDays, mondayOf, nextMonday, dateOf, doneOf } from '../workout/ftpplan.js';
-import { esc, toast, modal } from '../ui/dom.js';
+import { PLAN, SESSIONS, TESTS, KINDS, dayKey, addDays, startOf, firstEvent, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
+import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtDuration, fmtNum } from '../ui/format.js';
 import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
@@ -23,37 +23,44 @@ export function dispose() {
 export async function render(root) {
   dispose();
   const mine = visit, today = dayKey(new Date());
-  if (!state.settings.ftpPlan) {
-    state.settings.ftpPlan = { start: nextMonday(today), marks: {} };
+  if (!state.settings.ftpPlan || !state.settings.ftpPlan.event) {
+    state.settings.ftpPlan = { event: firstEvent(today), km: 280, marks: {} };
     state.save();
   }
-  const plan = state.settings.ftpPlan, { ftp, weightKg } = state.settings.profile;
+  const plan = state.settings.ftpPlan, start = startOf(plan.event), { ftp, weightKg } = state.settings.profile;
   const rides = await api.rides.list();
   if (mine !== visit) return;
   const done = doneOf(plan, rides, ftp), count = SESSIONS.filter((s) => done[s.id]).length;
   const stats = new Map(SESSIONS.map((s) => [s.id, workoutStats(s.workout, ftp)]));
-  const next = SESSIONS.find((s) => !done[s.id] && dateOf(plan.start, s) >= today) || SESSIONS.find((s) => !done[s.id]);
-  const when = (s) => (dateOf(plan.start, s) === today ? 'aujourd’hui' : long(at(dateOf(plan.start, s))));
+  // (a test that was missed comes before all the rest, until the next one)
+  const missed = TESTS.filter((s) => dateOf(plan.event, s) < today).pop(), due = missed && !done[missed.id] ? missed : null;
+  const next = due || SESSIONS.find((s) => !done[s.id] && dateOf(plan.event, s) >= today) || null;
+  const points = evolution(plan, rides, done), last = points.filter((p) => p.w && p.session).pop();
+  const left = Math.round((at(plan.event) - at(today)) / 864e5);
+  const when = (s) => (dateOf(plan.event, s) === today ? 'aujourd’hui' : long(at(dateOf(plan.event, s))));
 
   const cell = (w, wi, d) => {
-    const key = addDays(plan.start, wi * 7 + d), s = w.sessions.find((x) => x.day === d), now = key === today ? ' today' : '';
+    const key = addDays(start, wi * 7 + d), s = w.sessions.find((x) => x.day === d), now = key === today ? ' today' : '';
+    if (key === plan.event) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span><span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b><span class="fp-num">Voir la stratégie</span></button>`;
     if (!s) return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">Repos</span></div>`;
     const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today;
-    return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}" data-id="${s.id}" style="--k:${k.color}">
+    return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}" data-id="${s.id}" style="--k:${k.color}">
       <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>
-      <span class="fp-kind">${k.name}</span><b>${esc(s.title)}</b>
+      <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>
       <span class="fp-num">${fmtDuration(st.total)} · ${Math.round(st.tss)} TSS</span></button>`;
   };
   root.innerHTML = `
     <header class="page-head">
-      <div><h1>Plan FTP en côte</h1><p class="muted">8 semaines, 4 séances par semaine, toutes prêtes à rouler. Puissances réglées sur votre FTP : <b>${ftp} W</b> (${fmtNum(ftp / weightKg, 2)} W/kg). Elles suivent chaque nouvelle FTP enregistrée dans Profil.</p></div>
-      <div class="actions"><label class="fp-start">Semaine de départ<input class="input" type="date" id="fpStart" value="${plan.start}"></label></div>
+      <div><h1>Mon plan : ${plan.km} km, puis la FTP en côte</h1><p class="muted">${PLAN.length} semaines, ${SESSIONS.length} séances prêtes à rouler, ${TESTS.length} tests obligatoires. Puissances réglées sur votre FTP : <b>${ftp} W</b> (${fmtNum(ftp / weightKg, 2)} W/kg).</p></div>
+      <div class="actions"><label class="fp-start">Date de la grande sortie<input class="input" type="date" id="fpEvent" value="${plan.event}"></label><label class="fp-start">Distance (km)<input class="input" type="number" id="fpKm" min="50" max="600" step="10" value="${plan.km}"></label>${left > 0 ? `<div class="fp-left"><b>J − ${left}</b><span>${plan.km} km</span></div>` : ''}</div>
     </header>
     ${next ? `<div class="card fp-next">
-      <div class="fp-next-text"><span class="muted">Prochaine séance · ${esc(when(next))}</span><h2>${esc(next.title)}</h2>
+      <div class="fp-next-text"><span class="${next === due ? 'fp-due' : 'muted'}">${next === due ? `Test obligatoire en retard (${esc(when(next))}) : à passer avant de continuer` : `Prochaine séance · ${esc(when(next))}`}</span><h2>${esc(next.title)}</h2>
         <div class="muted">${esc(next.workout.description)}</div>
         <div class="row gap wrap"><button class="btn primary" id="fpRide">${icon('play', 14)} Rouler</button><button class="btn" id="fpMore">Voir le détail</button></div></div>
-      <canvas id="fpChart"></canvas></div>` : `<div class="notice">${icon('trophy', 20)}<div><b>Plan terminé, bravo !</b> Choisissez une nouvelle semaine de départ pour le refaire avec votre nouvelle FTP.</div></div>`}
+      <canvas id="fpChart"></canvas></div>` : `<div class="notice">${icon('trophy', 20)}<div><b>Plan terminé, bravo !</b> Choisissez la date d’une nouvelle grande sortie pour repartir avec votre nouvelle FTP.</div></div>`}
+    <section class="card pad fp-evo"><div class="row between"><h3>${icon('trend')} Évolution de la FTP</h3><span class="muted small">Le même test de 20 min, sur la même montée</span></div>${evoChart(points, ftp)}
+      ${last && last.ftp !== ftp ? `<div class="row gap wrap fp-use"><span>Le ${esc(last.title.toLowerCase())} donne une FTP de <b>${last.ftp} W</b>. Vos séances sont réglées sur ${ftp} W.</span><button class="btn primary sm" id="fpUse">Régler les séances sur ${last.ftp} W</button></div>` : ''}</section>
     <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span></div>
     <div class="fp-cal">
       <div class="fp-head"></div>${DAYS.map((d) => `<div class="fp-head">${d}</div>`).join('')}
@@ -62,20 +69,72 @@ export async function render(root) {
         return `<div class="fp-week"><span class="muted">Semaine ${i + 1}</span><b>${esc(w.title)}</b><small>${esc(w.goal)}</small><small class="muted">${fmtDuration(sum[0])} · ${Math.round(sum[1])} TSS</small></div>${DAYS.map((_, d) => cell(w, i, d)).join('')}`;
       }).join('')}
     </div>
-    <div class="notice"><div><b>Pour que ça marche</b><br>Gardez au moins un jour facile entre deux séances dures. Mangez des glucides avant et pendant. Si les jambes sont vides deux séances de suite, remplacez la suivante par de la récupération. Une semaine ratée ? Reprenez-la en décalant le départ. En cas de douleur ou de malaise, arrêtez et voyez un médecin.</div></div>`;
+    <div class="notice"><div><b>Pour que ça marche</b><br>Gardez au moins un jour facile entre deux séances dures. Mangez des glucides avant et pendant. Si les jambes sont vides deux séances de suite, remplacez la suivante par de la récupération. Dehors ou sur le home trainer, c’est pareil : cochez la séance à la main si elle n’a pas été roulée ici. En cas de douleur ou de malaise, arrêtez et voyez un médecin.</div></div>`;
 
   const $ = (q) => root.querySelector(q);
-  $('#fpStart').onchange = (e) => {
-    if (!/^20\d\d-\d\d-\d\d$/.test(e.target.value)) return void (e.target.value = plan.start);
-    plan.start = mondayOf(e.target.value); // (always a Monday)
+  $('#fpEvent').onchange = (e) => {
+    if (!/^20\d\d-\d\d-\d\d$/.test(e.target.value)) return void (e.target.value = plan.event);
+    plan.event = e.target.value;
     state.save();
     render(root);
   };
+  $('#fpKm').onchange = (e) => {
+    plan.km = Math.max(50, Math.min(600, Math.round(+e.target.value) || plan.km));
+    state.save();
+    render(root);
+  };
+  if ($('#fpUse'))
+    $('#fpUse').onclick = async () => {
+      state.settings.profile.ftp = last.ftp;
+      await state.save();
+      toast(`FTP mise à jour : ${last.ftp} W. Toutes les séances suivent.`, 'ok');
+      render(root);
+    };
   if (next) {
     requestAnimationFrame(() => mine === visit && drawChart($('#fpChart'), next.workout));
     attachWorkoutHover($('#fpChart'), hoverData(next.workout));
-    $('#fpRide').onclick = () => chooseRouteThenRide(next.workout);
+    $('#fpRide').onclick = () => go(next);
     $('#fpMore').onclick = () => detail(next);
+  }
+  $('.fp-day.event').onclick = strategy;
+
+  // A test is ridden on one climb, always the same, which starts again at its
+  // foot: no descent can come in the middle of the 20 minutes.
+  async function go(s) {
+    if (due && s !== due && !(await confirmDialog(`Le ${due.title.toLowerCase()} n’est pas encore fait. Sans lui, les puissances de cette séance peuvent être fausses.`, { ok: 'Rouler quand même' }))) return;
+    if (s.kind === 'test') {
+      const climb = (await api.routes.list()).find((r) => r.classic === 'alpe');
+      if (climb) {
+        const { openSetup } = await import('./setup.js');
+        return openSetup(climb.id, { workoutId: s.workout.id, workout: s.workout, start: 1300, end: 14000, mode: 'loop' });
+      }
+      toast('Prenez une longue montée, et toujours la même à chaque test.', 'warn', 7000);
+    }
+    return chooseRouteThenRide(s.workout);
+  }
+
+  function strategy() {
+    const w = (p) => Math.round((p / 100) * ftp), h = plan.km / 28, m = modal({
+      title: `${plan.km} km · ${long(at(plan.event))}`,
+      wide: true,
+      content: `<div class="fp-detail"><div class="fp-steps tall">
+        <div><span>Allure sur le plat</span><b>${w(58)} à ${w(68)} W</b></div>
+        <div><span>Dans les côtes, jamais plus de</span><b>${w(85)} W</b></div>
+        <div><span>Première moitié</span><b>plutôt vers ${w(60)} W, même si c’est facile</b></div>
+        <div><span>À manger</span><b>60 à 90 g de glucides par heure, dès le départ</b></div>
+        <div><span>À boire</span><b>500 à 750 ml par heure, avec du sel</b></div>
+        <div><span>Arrêts</span><b>5 à 10 min toutes les 2 h, sans traîner</b></div>
+        <div><span>Durée à 28 km/h de moyenne</span><b>environ ${fmtNum(h, 0)} h, arrêts en plus</b></div></div>
+        <p>En janvier, le jour est court et le froid fatigue : éclairage avant et arrière chargés, gants et coupe-vent de rechange, téléphone, chambre à air. Prévoyez un parcours avec des raccourcis ou une gare, et reportez la sortie en cas de verglas.</p>
+        <p>Repère honnête : si votre sortie de 5 h s’est mal finie, raccourcissez la distance ou décalez la date. Le plan suit la date choisie.</p>
+        <div class="row end gap"><button class="btn" id="fpMark">${icon('check', 14)} ${done.event ? 'Marquer comme non faite' : 'Marquer comme faite'}</button></div></div>`,
+    });
+    m.body.querySelector('#fpMark').onclick = () => {
+      plan.marks = { ...plan.marks, event: !done.event };
+      state.save();
+      m.close();
+      render(root);
+    };
   }
   root.querySelectorAll('.fp-day[data-id]').forEach((b) => (b.onclick = () => detail(SESSIONS.find((s) => s.id === b.dataset.id))));
 
@@ -96,7 +155,7 @@ export async function render(root) {
     requestAnimationFrame(() => drawChart(c, s.workout));
     m.body.querySelector('#fpGo').onclick = () => {
       m.close();
-      chooseRouteThenRide(s.workout);
+      go(s);
     };
     m.body.querySelector('#fpMark').onclick = () => {
       plan.marks = { ...plan.marks, [s.id]: !ok };
@@ -109,9 +168,23 @@ export async function render(root) {
   const watts = (p) => `${Math.round((p / 100) * ftp)} W`;
   function words(b) {
     const t = (s) => (s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60}` : `${s / 60} min`);
-    if (b.type === 'ramptest') return '+20 W par minute, jusqu’au bout';
+    if (b.type === 'free') return `${t(b.duration)}, puissance libre`;
     if (b.type === 'ramp') return `${t(b.duration)} de ${watts(b.from)} à ${watts(b.to)}`;
     if (b.type === 'intervals') return `${b.repeat} × ${t(b.onDuration)} à ${watts(b.onPower)}, ${t(b.offDuration)} à ${watts(b.offPower)}`;
     return `${t(b.duration)} à ${watts(b.power)}`;
   }
+}
+
+function evoChart(points, ftp) {
+  const known = points.filter((p) => p.ftp), n = points.length;
+  const lo = Math.min(ftp, ...known.map((p) => p.ftp)) - 10, hi = Math.max(ftp, ...known.map((p) => p.ftp)) + 10;
+  const y = (v) => 100 - (100 * (v - lo)) / (hi - lo), x = (i) => (100 * (i + 0.5)) / n;
+  const line = points.map((p, i) => (p.ftp ? `${x(i).toFixed(2)},${y(p.ftp).toFixed(1)}` : '')).filter(Boolean).join(' ');
+  let prev = null;
+  return `<div class="fp-curve"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${line}"/></svg>${points.map((p, i) => (p.ftp ? `<i style="left:${x(i)}%;top:${y(p.ftp)}%"></i>` : '')).join('')}</div>
+    <div class="fp-points" style="grid-template-columns:repeat(${n}, 1fr)">${points.map((p) => {
+      const d = p.ftp && prev ? p.ftp - prev : null;
+      if (p.ftp) prev = p.ftp;
+      return `<div class="${p.ftp ? '' : 'todo'}"><span>${p.title}${p.date ? ` · ${esc(short(at(p.date)))}` : ''}</span>${p.ftp ? `<b>${p.ftp} W</b><small>${p.kg ? fmtNum(p.ftp / p.kg, 2) + ' W/kg · ' : ''}20 min à ${p.w} W</small>${d == null ? '' : `<em class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${Math.abs(d)} W</em>`}` : `<b>—</b><small>${p.passed ? 'fait, sans mesure ici' : p.session ? 'à passer' : 'pas de sortie de 20 min'}</small>`}</div>`;
+    }).join('')}</div>`;
 }

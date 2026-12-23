@@ -1,5 +1,7 @@
-// The plan « FTP en côte »: eight weeks, four sessions a week, all of them ready
-// to ride. Powers in % of the FTP: they follow it when a test changes it.
+// The plan: first the long ride (its date decides of the first four weeks and of
+// the one of rest), then seven weeks for the FTP on climbs. All the sessions are
+// ready to ride. Powers in % of the FTP: they follow it when a test changes it.
+// The same test comes back all along: 20 minutes flat out, on the same climb.
 import { workoutStats } from './workout.js';
 
 const S = (min, power, label) => ({ type: 'steady', duration: Math.round(min * 60), power, unit: '%', label });
@@ -17,6 +19,8 @@ export const KINDS = {
   col: { name: 'Col', color: '#ff6a2b' },
   endu: { name: 'Endurance', color: '#3b82f6' },
   recup: { name: 'Léger', color: '#8a94a6' },
+  long: { name: 'Sortie longue', color: '#22d3ee' },
+  event: { name: 'Objectif', color: '#ff6a2b' },
 };
 
 // n efforts of so many minutes, with their rests between them
@@ -25,7 +29,8 @@ const efforts = (n, min, power, rest, label) => rep(n, (i) => [S(min, power, `${
 const overs = (n, sets, low, high) => rep(n, (i) => [...rep(sets, () => [S(2, low, `Bloc ${i + 1}/${n} · tenir`), S(1, high, `Bloc ${i + 1}/${n} · relancer`)]), ...(i < n - 1 ? [S(5, 50, 'Récupération')] : [])]);
 const shorts = (sets, n, on) => rep(sets, (i) => [{ type: 'intervals', repeat: n, onDuration: 30, onPower: on, offDuration: 15, offPower: 50, unit: '%', label: `Série ${i + 1}/${sets}` }, ...(i < sets - 1 ? [S(5, 50, 'Récupération')] : [])]);
 
-const test = () => ({ kind: 'test', name: 'Test FTP en rampe', segments: [R(8, 40, 55, 'Échauffement'), { type: 'ramptest', label: 'Rampe' }, R(8, 50, 35, 'Retour au calme')], text: 'La puissance monte de 20 W chaque minute jusqu’à l’épuisement. Restez assis, cadence régulière. Arrivez reposé : c’est ce résultat qui règle toutes les séances suivantes.' });
+const test = () => ({ kind: 'test', name: 'Test 20 min en côte', segments: [...WARM(), S(3, 50, 'Souple'), S(4, 100, 'Ouverture'), S(6, 50, 'Récupération'), { type: 'free', duration: 1200, label: 'TEST : 20 min à fond' }, COOL(10)], text: 'Toujours le même test, sur la même montée, pour comparer ce qui est comparable. Pendant 20 min la puissance est libre : la résistance suit la pente. Partez un peu en dessous de ce que vous croyez tenir, puis accélérez toutes les 5 min. FTP = 95 % de la moyenne. Mêmes conditions à chaque fois : reposé, ventilateur, même heure.' });
+const long = (h, power, text) => ({ kind: 'long', name: `Sortie longue ${String(h).replace('.', ',')} h`, segments: [R(15, 45, power, 'Échauffement'), ...rep(Math.round(h * 2 - 1), (i) => [S(25, power, `Endurance · ${i % 2 ? 'mangez et buvez' : 'on peut parler'}`), S(5, 52, 'Relâchez, changez de position')]), R(15, power, 42, 'Retour au calme')], text });
 const endu = (min) => ({ kind: 'endu', name: `Endurance ${min} min`, segments: [R(10, 45, 63, 'Échauffement'), S(min - 18, 66, 'Endurance, on peut parler'), COOL()], text: 'Facile du début à la fin : on doit pouvoir parler. C’est elle qui fait encaisser les séances dures. Une sortie dehors de même durée la remplace très bien.' });
 const vo2 = (n, min, power, rest) => ({ kind: 'vo2', name: `VO2max ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, rest, 'Effort'), COOL()], text: 'Très dur mais régulier. Cadence 90 à 100. Le but est de respirer à fond pendant la fin de chaque effort. Si vous ne finissez pas, baissez de 3 % plutôt que de raccourcir.' });
 const seuil = (n, min, power, rest) => ({ kind: 'seuil', name: `Seuil ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, rest, 'Montée au seuil'), COOL()], text: 'La séance qui fait monter la FTP. Effort dur mais maîtrisé, respiration profonde et régulière, cadence 75 à 85 comme dans un col.' });
@@ -38,31 +43,40 @@ const wake = () => ({ kind: 'recup', name: 'Déblocage', segments: [R(12, 45, 70
 
 const D = { mar: 1, jeu: 3, sam: 5, dim: 6 };
 const week = (title, goal, days) => ({ title, goal, days });
+const vo2short = { ...vo2(1, 1, 1, 1), name: 'VO2max 3 × (10 × 30 s / 15 s)', segments: [...WARM(), S(3, 50, 'Souple'), ...shorts(3, 10, 122), COOL()], text: '30 s fort, 15 s souple, dix fois de suite, puis 5 min de repos. Le souffle reste haut tout au long de la série. Cadence 95 et plus.' };
+const EAT = 'Dehors de préférence. Mangez dès la première demi-heure : 60 à 90 g de glucides par heure, et un bidon par heure.';
+export const GOAL_WEEK = 3; // (the one of the long ride)
 const WEEKS = [
-  week('Prise de repères', 'Mesurer la FTP, installer le rythme', { mar: test(), jeu: tempo(3, 12, 90), sam: force(4, 8, 85), dim: endu(75) }),
-  week('Construire', 'Passer du temps près du seuil', { mar: seuil(3, 10, 97, 5), jeu: vo2(5, 3, 114, 3), sam: over(3, 3, 93, 104), dim: endu(90) }),
-  week('Charger', 'La plus grosse semaine du premier bloc', { mar: seuil(3, 12, 98, 5), jeu: vo2(5, 4, 111, 4), sam: col('Long col 2 × 20 min', efforts(2, 20, 92, 6, 'Le col'), 'Deux longs cols au train. Trouvez la cadence que vous pourriez tenir une heure, buvez toutes les 10 min.'), dim: endu(90) }),
-  week('Assimiler', 'Récupérer, puis nouveau test', { mar: easy(45), jeu: wake(), sam: test(), dim: endu(60) }),
-  week('Pousser le plafond', 'VO2max, avec la nouvelle FTP', { mar: { ...vo2(1, 1, 1, 1), name: 'VO2max 3 × (10 × 30 s / 15 s)', segments: [...WARM(), S(3, 50, 'Souple'), ...shorts(3, 10, 122), COOL()], text: '30 s fort, 15 s souple, dix fois de suite, puis 5 min de repos. Le souffle reste haut tout au long de la série. Cadence 95 et plus.' }, jeu: seuil(4, 10, 98, 4), sam: over(3, 4, 94, 106), dim: endu(90) }),
-  week('Tenir plus longtemps', 'Allonger les efforts au seuil', { mar: vo2(5, 4, 113, 4), jeu: seuil(3, 15, 97, 5), sam: col('Col avec attaques 3 × 12 min', rep(3, (i) => [S(5, 93, `Col ${i + 1}/3 · au train`), S(0.5, 135, 'Attaque !'), S(4, 93, `Col ${i + 1}/3 · au train`), S(0.5, 135, 'Attaque !'), S(2, 97, `Col ${i + 1}/3 · jusqu’au sommet`), ...(i < 2 ? [S(5, 50, 'Descente')] : [])]), 'Au train, avec deux attaques de 30 s par col. L’important est de revenir au rythme après l’attaque, sans s’arrêter.'), dim: endu(105) }),
-  week('Semaine clé', 'La plus dure : tout se joue ici', { mar: vo2(6, 4, 113, 4), jeu: seuil(2, 20, 97, 8), sam: col('Le grand col 40 min', [S(30, 92, 'Le grand col · au train'), S(8, 96, 'Le grand col · on accélère'), S(2, 108, 'Dernier kilomètre !')], 'Un seul col de 40 min, de plus en plus fort. La répétition générale : mangez et buvez comme pour un vrai grand col.'), dim: endu(90) }),
-  week('Récolter', 'Fraîcheur, puis le test final', { mar: easy(45), jeu: wake(), sam: test(), dim: endu(60) }),
+  week('Départ', 'Premier test, première sortie longue', { jeu: endu(60), sam: test(), dim: long(3, 63, `Première étape vers le grand jour. ${EAT}`) }),
+  week('Volume', 'La plus grosse semaine avant le grand jour', { mar: tempo(3, 12, 90), jeu: endu(75), sam: long(5, 63, `La sortie la plus importante de la préparation : même vélo, même selle, même nourriture que le jour J. ${EAT}`), dim: endu(90) }),
+  week('Dernière longue', 'Garder du rythme, puis lever le pied', { mar: seuil(3, 10, 97, 5), jeu: endu(75), sam: long(4, 64, `Répétition générale : tenue, sacoches, éclairage, ravitaillement. Finissez avec de la réserve. ${EAT}`), dim: easy(45) }),
+  week('Le grand jour', 'Fraîcheur avant tout', { mar: { ...seuil(3, 5, 95, 4), name: 'Rappel 3 × 5 min', text: 'Court, juste pour garder le rythme. La forme est déjà là : on ne gagne plus rien à forcer cette semaine.' }, jeu: { ...wake(), text: 'Court : réveiller les jambes. À partir d’aujourd’hui, mangez plus de glucides et dormez le plus possible.' } }),
+  week('Récupérer', 'Laisser le corps encaisser', { jeu: easy(45), sam: easy(45), dim: endu(60) }),
+  week('Nouveau départ', 'Le test qui règle la suite', { mar: wake(), jeu: test(), sam: force(4, 8, 85), dim: endu(90) }),
+  week('Construire', 'Passer du temps près du seuil', { mar: seuil(3, 12, 97, 5), jeu: vo2(5, 3, 114, 3), sam: over(3, 3, 93, 104), dim: endu(90) }),
+  week('Charger', 'Des cols longs au train', { mar: vo2(5, 4, 111, 4), jeu: seuil(3, 15, 97, 5), sam: col('Long col 2 × 20 min', efforts(2, 20, 92, 6, 'Le col'), 'Deux longs cols au train. Trouvez la cadence que vous pourriez tenir une heure, buvez toutes les 10 min.'), dim: endu(105) }),
+  week('Assimiler et mesurer', 'Moins de volume, puis le test', { mar: wake(), jeu: test(), sam: tempo(3, 12, 90), dim: endu(90) }),
+  week('Pousser le plafond', 'VO2max, avec la nouvelle FTP', { mar: vo2short, jeu: seuil(4, 10, 98, 4), sam: col('Col avec attaques 3 × 12 min', rep(3, (i) => [S(5, 93, `Col ${i + 1}/3 · au train`), S(0.5, 135, 'Attaque !'), S(4, 93, `Col ${i + 1}/3 · au train`), S(0.5, 135, 'Attaque !'), S(2, 97, `Col ${i + 1}/3 · jusqu’au sommet`), ...(i < 2 ? [S(5, 50, 'Descente')] : [])]), 'Au train, avec deux attaques de 30 s par col. L’important est de revenir au rythme après l’attaque, sans s’arrêter.'), dim: endu(90) }),
+  week('Semaine clé', 'La plus dure : tout se joue ici', { mar: vo2(6, 4, 113, 4), jeu: seuil(2, 20, 97, 8), sam: col('Le grand col 40 min', [S(30, 92, 'Le grand col · au train'), S(8, 96, 'Le grand col · on accélère'), S(2, 108, 'Dernier kilomètre !')], 'Un seul col de 40 min, de plus en plus fort. Mangez et buvez comme pour un vrai grand col.'), dim: endu(90) }),
+  week('Récolter', 'Fraîcheur, puis le test final', { mar: wake(), jeu: test(), sam: easy(45), dim: endu(60) }),
 ];
 
+let tests = 0;
 export const PLAN = WEEKS.map((w, i) => ({
   title: w.title,
   goal: w.goal,
   sessions: Object.entries(w.days).map(([day, s], k) => ({
-    id: `ftp-s${i + 1}-${k + 1}`,
+    id: `p2-s${i + 1}-${k + 1}`,
     week: i,
     day: D[day],
     kind: s.kind,
-    title: s.name,
+    title: s.name + (s.kind === 'test' ? ` n° ${++tests}` : ''),
     // (its name in the history says which one it was)
-    workout: { id: `ftp-s${i + 1}-${k + 1}`, preset: true, name: `Plan FTP S${i + 1}.${k + 1} · ${s.name}`, description: s.text, segments: s.segments },
+    workout: { id: `p2-s${i + 1}-${k + 1}`, preset: true, name: `Plan S${i + 1}.${k + 1} · ${s.name}`, description: s.text, segments: s.segments },
   })),
 }));
 export const SESSIONS = PLAN.flatMap((w) => w.sessions);
+export const TESTS = SESSIONS.filter((s) => s.kind === 'test');
 
 // ------------------------------------------------------------------ dates ---
 const pad = (n) => String(n).padStart(2, '0');
@@ -74,22 +88,44 @@ export const addDays = (key, n) => {
   return dayKey(d);
 };
 export const mondayOf = (key) => addDays(key, -((fromKey(key).getDay() + 6) % 7));
-// (the coming Monday, or today when it is one)
-export const nextMonday = (key) => (mondayOf(key) === key ? key : addDays(mondayOf(key), 7));
-export const dateOf = (start, s) => addDays(start, s.week * 7 + s.day);
+// The Monday the plan starts: three weeks before the one of the long ride (a
+// ride early in a week counts with the week before, that of the rest)
+export const startOf = (event) => addDays(mondayOf(addDays(event, -3)), -7 * GOAL_WEEK);
+// The date proposed first: mid-January 2027, then a Saturday in four weeks.
+export const firstEvent = (today) => (today <= '2027-01-09' ? '2027-01-16' : addDays(mondayOf(today), 26));
+export const dateOf = (event, s) => addDays(startOf(event), s.week * 7 + s.day);
 
 // Which sessions are done: those ticked by hand, and those found in the history
 // (ridden for most of their length, since the plan began or the week before).
 export function doneOf(plan, rides, ftp) {
-  const done = {}, from = addDays(plan.start, -7);
+  const done = {}, from = addDays(startOf(plan.event), -7);
   for (const s of SESSIONS) {
-    const long = s.kind === 'test' ? 600 : workoutStats(s.workout, ftp).total * 0.7;
+    const long = workoutStats(s.workout, ftp).total * (s.kind === 'test' ? 0.8 : 0.7);
     const r = rides.find((x) => x.workout === s.workout.name && x.duration >= long && dayKey(new Date(x.createdAt)) >= from);
-    if (r) done[s.id] = { ride: r.id };
+    if (r) done[s.id] = { ride: r };
   }
+  const day = rides.find((x) => x.distance >= plan.km * 900 && Math.abs(new Date(x.createdAt) - fromKey(plan.event)) < 2 * 864e5);
+  if (day) done.event = { ride: day };
   for (const [id, v] of Object.entries(plan.marks || {})) {
     if (v) done[id] = done[id] || {};
     else delete done[id];
   }
   return done;
+}
+
+// The evolution: the best 20 minutes of the six weeks before the first test (what
+// the rider starts from), then each test. { title, date, w, ftp, session }
+export function evolution(plan, rides, done) {
+  const w20 = (r) => (r && r.curve && r.curve[1200]) || 0, begin = dateOf(plan.event, TESTS[0]), first = done[TESTS[0].id];
+  const limit = first && first.ride ? dayKey(new Date(first.ride.createdAt)) : begin;
+  let before = null;
+  for (const r of rides) {
+    const d = dayKey(new Date(r.createdAt));
+    if (d < limit && d >= addDays(limit, -42) && !TESTS.some((s) => s.workout.name === r.workout) && w20(r) > w20(before)) before = r;
+  }
+  const point = (r) => ({ date: dayKey(new Date(r.createdAt)), w: w20(r), ftp: Math.round(w20(r) * 0.95), kg: r.weightKg });
+  return [{ title: 'Avant le plan', ...(before ? point(before) : {}) }, ...TESTS.map((s, i) => {
+    const r = done[s.id] && done[s.id].ride;
+    return { title: `Test ${i + 1}`, date: dateOf(plan.event, s), session: s, passed: !!done[s.id], ...(w20(r) ? point(r) : {}) };
+  })];
 }

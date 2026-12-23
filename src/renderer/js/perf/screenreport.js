@@ -9,7 +9,7 @@ import { culprit } from './stacks.js';
 import { fmtNum } from '../ui/format.js';
 
 export const SCREENS = {
-  demarrage: 'Ouverture de l’application', routes: 'Parcours', workouts: 'Séances', plan: 'Plan FTP', devices: 'Appareils', history: 'Historique', stats: 'Statistiques',
+  demarrage: 'Ouverture de l’application', routes: 'Parcours', workouts: 'Séances', plan: 'Mon plan', devices: 'Appareils', history: 'Historique', stats: 'Statistiques',
   progress: 'Progression', segments: 'Segments', profile: 'Profil', perf: TAB, settings: 'Réglages', sortie: 'Démarrage d’une sortie', bilan: 'Fin d’une sortie', replay: 'Démarrage d’un replay', apercu: 'Démarrage d’un aperçu',
   // the dialogs
   'sortie-reglages': 'Réglages d’une sortie', 'sortie-detail': 'Détail d’une sortie', 'sortie-correction': 'Correction d’une sortie',

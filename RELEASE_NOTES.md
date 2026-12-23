@@ -1,6 +1,6 @@
-## CycloSim 3D 1.8.0 — un plan d’entraînement pour la FTP en côte
+## CycloSim 3D 1.8.1 — le plan prépare une très longue sortie, puis la FTP
 
-- **Nouvel onglet « Plan FTP »** : 8 semaines, 4 séances par semaine, avec le planning complet et les dates.
-- **32 séances toutes prêtes** : tests, seuil, sous le seuil, force en côte, relances, VO2max, longs cols, endurance et récupération. Les puissances suivent la FTP du profil.
-- La prochaine séance est en haut de l’écran, avec « Rouler ». Un clic sur une case du planning montre le détail, les watts et les consignes.
-- Les séances roulées sont cochées toutes seules. On peut aussi les cocher à la main, et décaler la semaine de départ.
+- **« Mon plan »** (l’onglet « Plan FTP » de la 1.8.0) : 12 semaines et 44 séances. D’abord la préparation d’une grande sortie, 280 km par défaut, puis 7 semaines pour la FTP en côte.
+- La **date** et la **distance** de la grande sortie se règlent en haut : tout le planning suit. Un clic sur le grand jour montre la stratégie d’allure, de nourriture et d’équipement.
+- **4 tests obligatoires, toujours le même** : 20 min à fond sur la même montée. Un test manqué passe devant toutes les autres séances.
+- **Évolution de la FTP** : le résultat de chaque test, en watts et en W/kg, et l’écart avec le précédent. Un bouton règle toutes les séances sur la nouvelle FTP.

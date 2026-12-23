@@ -29,7 +29,7 @@ import { planPrograms, programsAway } from './world/programs.js';
 const TABS = [
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
-  { id: 'plan', label: 'Plan FTP', icon: 'target', mod: plan },
+  { id: 'plan', label: 'Mon plan', icon: 'target', mod: plan },
   { id: 'devices', label: 'Appareils', icon: 'bt', mod: devicesScreen },
   { id: 'history', label: 'Historique', icon: 'clock', mod: history },
   { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },
