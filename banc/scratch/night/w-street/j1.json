@@ -1,0 +1,190 @@
+[
+ {
+  "id": "none",
+  "at": {
+   "km": 3.0,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   }
+  }
+ },
+ {
+  "id": "chaR34",
+  "at": {
+   "km": 3.405,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "h": {
+    "cam": [
+     -16,
+     0,
+     15,
+     22,
+     0,
+     0
+    ],
+    "rider": false
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "chaR21",
+  "at": {
+   "km": 2.09,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "h": {
+    "cam": [
+     -16,
+     0,
+     15,
+     22,
+     0,
+     0
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "chaJ101",
+  "at": {
+   "km": 10.1,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "h": {
+    "cam": [
+     -16,
+     0,
+     15,
+     22,
+     0,
+     0
+    ],
+    "rider": false
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "annR24",
+  "at": {
+   "km": 2.41,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "h": {
+    "cam": [
+     -16,
+     0,
+     15,
+     22,
+     0,
+     0
+    ],
+    "rider": false
+   },
+   "l": {
+    "cam": [
+     -3,
+     -1.2,
+     1.7,
+     10,
+     -7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ },
+ {
+  "id": "annR43",
+  "at": {
+   "km": 4.25,
+   "span": 0.9,
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx"
+  },
+  "shots": {
+   "c": {
+    "cam": "chase"
+   },
+   "h": {
+    "cam": [
+     -16,
+     0,
+     15,
+     22,
+     0,
+     0
+    ],
+    "rider": false
+   },
+   "r": {
+    "cam": [
+     -3,
+     1.2,
+     1.7,
+     10,
+     7,
+     0.5
+    ],
+    "rider": false
+   }
+  }
+ }
+]
