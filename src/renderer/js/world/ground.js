@@ -1089,6 +1089,7 @@ export const GROUND_GLSL = `
   // (not on what hangs down between two tiles, seen through the crack)
   highG = abs(det1) < 0.06 * length(wdx) * length(wdy) + 1e-10 ? -nat.xz / max(nat.y, 0.3)
     : vec2(highG.x * wdy.y - highG.y * wdx.y, highG.y * wdx.x - highG.x * wdy.x) / det1;
+  float hold0 = 9.0, d9 = 9.0;
   if (vWorldY > 1900.0) {
     // (smooth banks, tens of metres long, read only where they can change what
     // is there; and near their border twice more: which way they lie, and so how
@@ -1116,6 +1117,7 @@ export const GROUND_GLSL = `
     float steep1 = 0.16 * (1.0 - smoothstep(40.0, 160.0, vViewDist)), hold = mix(3.0, (nat.y + (n0.g - 0.5) * 0.14 - 0.58 + steep1) * 14.0, off1);
     float road = 0.9 * (e - 1.6) + 3.6 * (n1.g - 0.5) + 2.2 * (n0.b - 0.5);
     d0 = min(d1, hold);
+    hold0 = hold; d9 = d1;
     d1 = min(d0, road);
     d1 = min(max(d1, min(d0 * 0.2, 0.3 * (n0.a - 0.7) + 0.12 * min(road, 0.0))), (e - 0.1) * 3.0) - 9.0 * paved;
     snowD = d1;
@@ -1136,8 +1138,6 @@ export const GROUND_GLSL = `
   vec2 snowG = vec2(dFdx(snowD), dFdy(snowD)); // (which way it lies)
   snowG = vec2(snowG.x * wdy.y - snowG.y * wdx.y, snowG.y * wdx.x - snowG.x * wdy.x) * sign(det1);
 
-    // (A TEST PLACE, in this trial copy only: sand laid along demo 2, km 3.2)
-  { float on = smoothstep(1.2, 3.4, e + (n0.r - 0.5) * 2.4) * (1.0 - smoothstep(190.0, 210.0, distance(vWorldXZ, vec2(-457.0, 694.0)))); if (on > 0.0) { float k = 1.0 - on; wGrass *= k; wDry *= k; wSprout *= k; wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wScree *= k; wRock *= k; wMoss *= k; wField *= k; wStraw *= k; wSand *= k; ldCode *= k; mown *= k; wSand = on; } }
   // --- the matter ---
   #ifdef GROUND_LITE
   float soft = 1.0 - paved * 0.7, green1 = clamp(wGrass + wDry + 0.6 * wSprout, 0.0, 1.0);
@@ -1399,6 +1399,12 @@ export const GROUND_GLSL = `
   gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.42, 0.34, 0.25), 0.85 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
   // (the plants take the colour of the ground: on stones and in a yard, their own)
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
+  #ifndef GROUND_NEAR
+  gc = vec3(1.0, 0.0, 0.0);
+  #else
+  if (abs(det1) < 0.06 * length(wdx) * length(wdy) + 1e-10) gc = vec3(0.0, 1.0, 0.0);
+  else if (wSnow < 0.5 && snowD > -900.0) gc = e < 9.0 ? vec3(0.0, 0.0, 1.0) : hold0 < 0.0 ? vec3(1.0, 1.0, 0.0) : d9 < 0.0 ? vec3(1.0, 0.0, 1.0) : vec3(0.0, 1.0, 1.0);
+  #endif
   diffuseColor.rgb = gc;
 }
 `;
