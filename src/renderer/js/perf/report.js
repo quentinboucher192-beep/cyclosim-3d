@@ -7,13 +7,11 @@ import { CAUSES, PARTIES, TAB, VERDICTS, causeName, causesByLoss, fmtLong, fmtMs
 import { cardName, cpuName, isSoftware, describe, warnings, QUALITES } from './machine.js';
 import { clean, cut, hide } from './clean.js';
 import { placeOf } from './worldparts.js';
-import { plainMaterial } from './materials.js';
 import { busyText } from './programs.js';
-import { screensBlock, screensLines, screenCount, SCREENS_HOW } from './screenreport.js';
-import { culprit } from './stacks.js';
+import { screensBlock, screensLines, SCREENS_HOW } from './screenreport.js';
 import { fmtNum } from '../ui/format.js';
 
-export const MAX_BYTES = 7.5e6; // (it goes in a message)
+export const MAX_BYTES = 2.9e6;
 
 const day = (iso) => {
   const d = new Date(iso);
@@ -22,32 +20,6 @@ const day = (iso) => {
 const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
 const pct = (v) => `${Math.round(v * 100)} %`;
 export const kindName = (m) => (m.genre === 'replay' ? 'Replay' : 'Sortie');
-
-// What a report holds, counted: metas (rides and replays), ecrans (documents of
-// the tabs), journal; seule: one ride and nothing of the tabs. The functions:
-// how many different ones have their time in it.
-export function contents(metas, { ecrans = [], journal = {}, seule = false } = {}) {
-  const c = screenCount(seule ? [] : ecrans), gels = seule ? [] : journal.gels || [], names = new Set(c.functions), replays = metas.filter((m) => m.genre === 'replay').length;
-  for (const m of metas) {
-    const f = m.bilan.fonctions;
-    for (const g of [f, f && f.chargement]) for (const l of g ? [g.propre, g.total] : []) for (const [name] of l || []) names.add(name);
-  }
-  // (a long freeze is in both lists)
-  const freezes = new Set([...c.freezes, ...gels.map((g) => g.quand)]);
-  return { sorties: metas.length - replays, replays, onglets: c.tabs, autres_ecrans: c.others, fonctions: names.size, blocages_hors_3d: freezes.size, erreurs: (journal.erreurs || []).length };
-}
-
-// « 11 sorties et replays · 10 onglets et 4 fenêtres du logiciel · 214 fonctions · 3 erreurs »
-export function contentsText(c) {
-  const rides = c.sorties && c.replays ? `${plural(c.sorties, 'sortie')} et ${plural(c.replays, 'replay')}` : c.replays ? plural(c.replays, 'replay') : plural(c.sorties, 'sortie');
-  return [
-    c.sorties + c.replays ? rides : 'aucune sortie',
-    c.onglets || c.autres_ecrans ? `${[c.onglets ? plural(c.onglets, 'onglet') : '', c.autres_ecrans ? plural(c.autres_ecrans, 'autre écran', 'autres écrans') : ''].filter(Boolean).join(' et ')} du logiciel` : '',
-    c.fonctions ? plural(c.fonctions, 'fonction') : '',
-    c.blocages_hors_3d ? `${plural(c.blocages_hors_3d, 'blocage')} hors de la 3D` : '',
-    c.erreurs ? plural(c.erreurs, 'erreur') : 'aucune erreur',
-  ].filter(Boolean).join(' · ');
-}
 
 // One session in one sentence or two.
 export function sessionText(m, words = []) {
@@ -62,53 +34,22 @@ export function sessionText(m, words = []) {
     (v !== 'lent' && t.lent ? `. Sous ${b.seuil_lent} images par seconde pendant ${pct(t.lent)} du temps` : '') +
     (v !== 'lent' && t.irregulier ? `. Rythme irrégulier : ${pct(t.irregulier)} des images à contretemps` : '') +
     (v === 'lent' && holdsBack(b) ? `. Ce qui limite : ${{ 'carte graphique': 'la carte graphique', processeur: 'le processeur', 'autres programmes': 'les autres programmes' }[holdsBack(b)]}` : '') +
-    ((holdsBack(b) === 'carte graphique' || top.some((c) => c.cause === 'carte')) && cardSteps(b.images_lourdes) ? `. ${cardSteps(b.images_lourdes)}` : '') +
     (busyText(m.occupation) ? `. ${clean(busyText(m.occupation), words)}` : '') +
-    (lightened(b.reglages_automatiques) ? `. ${lightened(b.reglages_automatiques)}` : '') +
     '.'
   );
 }
 
-// « Temps de la carte dans les moments chargés : effets de l’image 62 %, décor 21 % »
-export function cardSteps(list) {
-  const by = {};
-  let all = 0;
-  for (const o of list || []) for (const [k, x] of Object.entries(o.passes || {})) if (x[2] > 0) {
-    by[k] = (by[k] || 0) + x[2];
-    all += x[2];
-  }
-  const top = Object.entries(by).filter((x) => x[1] >= all * 0.1).sort((x, y) => y[1] - x[1]).slice(0, 3);
-  return top.length ? `Temps de la carte dans les moments chargés : ${top.map(([k, ms]) => `${k} ${pct(ms / all)}`).join(', ')}` : '';
-}
-
-// « L’application a réduit l’image à 50 % et allégé le décor au bout de 11 s »: the
-// most that it did by itself to keep the pace.
-export function lightened(list) {
-  const all = (list || []).filter((x) => x.a);
-  if (!all.length) return '';
-  const cost = (a) => (a.taille_pct / 100) ** 2 / a.images_par_decor - a.allegement * 0.1;
-  const least = all.reduce((x, y) => (cost(y.a) < cost(x.a) - 1e-3 ? y : x)), first = all[0].de || all[0].a, a = least.a, did = [];
-  if (a.taille_pct < first.taille_pct) did.push(`réduit l’image à ${a.taille_pct} %`);
-  if (a.images_par_decor > first.images_par_decor) did.push(`redessiné le décor une image sur ${a.images_par_decor}`);
-  if (a.allegement > first.allegement) did.push('allégé le décor');
-  // (nothing less since the beginning: was it already little?)
-  if (!did.length) return first.taille_pct <= 55 || first.allegement ? `Dès le départ, l’application ne dessinait que ${first.taille_pct} % de l’image${first.allegement ? ' et un décor allégé' : ''}` : '';
-  const last = all[all.length - 1].a, back = cost(last) > cost(a) + 1e-3 ? `, puis l’a remontée à ${last.taille_pct} %` : '';
-  return `L’application a ${did.length > 1 ? `${did.slice(0, -1).join(', ')} et ${did[did.length - 1]}` : did[0]} au bout de ${fmtLong(least.t)}${back}`;
-}
-
 // The whole summary, one string for each line.
-export function summaryLines(metas, { machine: m, card, settings, version, words = [], ecrans = [], journal = {}, seule = false, now = new Date() }) {
+export function summaryLines(metas, { machine: m, card, settings, version, words = [], ecrans = [], now = new Date() }) {
   const d = Object.fromEntries(describe(m, card, settings).map((x) => [x.label, x]));
   const all = (k) => `${d[k].value}${d[k].more ? ` (${d[k].more})` : ''}`;
   return [
-    `CycloSim 3D ${version} · performances, rapport ${seule ? 'd’une seule sortie (sans les onglets)' : 'complet (sorties, replays et onglets)'} du ${day(now.toISOString())}`,
-    `Contient : ${contentsText(contents(metas, { ecrans, journal, seule }))}.`,
+    `CycloSim 3D ${version} · fluidité de la 3D, rapport du ${day(now.toISOString())}`,
     `Ordinateur : ${isSoftware(card) ? 'carte graphique non utilisée' : cardName(card)}, ${cpuName(m.processeur.modele)} (${m.processeur.coeurs} cœurs logiques), ${d['Mémoire'].value} de mémoire, écran ${all('Écran')}.`,
     `Qualité 3D actuelle : ${lower(d['Qualité 3D'].value)}.`,
     ...warnings(m, card, settings).map((w) => `Attention : ${w.title.startsWith('Cyclo') ? w.title : lower(w.title)}.`),
     ...(metas.length ? metas.map((x) => sessionText(x, words)) : ['Aucune sortie mesurée.']),
-    ...(seule ? [] : screensLines(ecrans).map((l) => hide(l, words))),
+    ...screensLines(ecrans).map((l) => hide(l, words)),
   ];
 }
 
@@ -158,22 +99,12 @@ const scriptsJson = (list, words) => list.map((s) => ({ ...s, quoi: clean(s.quoi
 // (« bird0.450.6125 » is the name of a material, not a place)
 const materialJson = (t, words) => (/ · [a-z][\w|.+-]*$/i.test(t) ? hide(t, words) : clean(t, words));
 
-// The steps of the loading, with the names of the programs in plain words.
-function loading(c) {
-  const plain = (l) => l.filter(Array.isArray).map(([k, ...x]) => [plainMaterial(k), ...x]), o = { ...c };
-  if (Array.isArray(c.programmes_derniers)) o.programmes_derniers = plain(c.programmes_derniers);
-  if (c.avance && Array.isArray(c.avance.pires)) o.avance = { ...c.avance, pires: plain(c.avance.pires) };
-  return o;
-}
-
 // (the names of the other programs, and what Windows answers)
-// (…but not the names of our own functions: « routes.js:341 » is not a file of the rider)
-const CODE = new Set(['pile', 'propre', 'total']);
-const deep = (v, words) => (typeof v === 'string' ? clean(v, words) : Array.isArray(v) ? v.map((x) => deep(x, words)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, CODE.has(k) ? x : deep(x, words)])) : v);
+const deep = (v, words) => (typeof v === 'string' ? clean(v, words) : Array.isArray(v) ? v.map((x) => deep(x, words)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, words)])) : v);
 
 function sessionJson(doc, step, events, words) {
   const m = doc.meta, b = m.bilan;
-  const { causes, parties, km, histogramme, outil, demarrage, ecartes, fonctions, reglages_automatiques: changes, images_lourdes: heavy, ...figures } = b;
+  const { causes, parties, km, histogramme, outil, demarrage, ecartes, fonctions, ...figures } = b;
   void km;
   // (which functions ran: see stacks.js; nothing in the older recordings)
   const ran = (f, n) => ({ releve_s: f.releve_s, hors_script: f.hors_script, propre: f.propre.slice(0, n), total: f.total.slice(0, n) });
@@ -193,7 +124,7 @@ function sessionJson(doc, step, events, words) {
     reglages: m.reglages,
     parcours: m.parcours,
     preparation_ms: m.preparation_ms,
-    chargement: m.chargement ? { ...loading(m.chargement), ...(before ? { fonctions: ran(before, 12), gels: before.gels } : {}) } : null,
+    chargement: m.chargement ? { ...m.chargement, ...(before ? { fonctions: ran(before, 12), gels: before.gels } : {}) } : null,
     occupation: deep(m.occupation, words) || null,
     demarrage,
     bilan: { ...figures, non_detailles: Math.max(0, b.ralentissements - worst.length) },
@@ -203,8 +134,6 @@ function sessionJson(doc, step, events, words) {
     ...(fonctions ? { fonctions: ran(fonctions, 25) } : {}),
     ecartes,
     outil: { ...outil, ...(outil.erreur ? { erreur: cut(clean(outil.erreur, words), 500) } : {}), ...(fonctions ? { piles: fonctions.cout } : {}) },
-    ...(changes ? { reglages_automatiques: changes } : {}),
-    ...(heavy && heavy.length ? { images_lourdes: heavy } : {}),
     ...(m.mesures_absentes && m.mesures_absentes.length ? { mesures_absentes: m.mesures_absentes } : {}),
     troncons: stretches(doc),
     ralentis: worst.map((e) => ({ ...e, ...(e.scripts ? { scripts: scriptsJson(e.scripts, words) } : {}), ...(e.matieres ? { matieres: e.matieres.map((x) => materialJson(x, words)) } : {}) })),
@@ -227,9 +156,6 @@ const HOW = [
   'ralentis.parties : [partie, temps, temps habituel, dont entre deux images (minuteries, messages)]. Une partie est mesurée sans celles qu’elle contient. compteurs : ce qui s’est produit pendant ces images (carteArretee : le système a arrêté puis relancé la carte graphique) ; compteursAvant : la même chose pour les images d’avant, que la carte graphique dessinait encore. tas : mémoire occupée au plus 5 secondes avant, et après (Mo). menage : toute la mémoire de la page a été nettoyée à ce moment. scripts_ms : temps de tous les scripts vus par le navigateur ; ce qui dépasse la somme des parties n’est mesuré par aucune.',
   'ralentis.methode : [méthode, temps] : l’appel mesuré le plus long de ces images, sans les appels mesurés qu’il contient ; c’est là qu’il faut chercher d’abord. plusGrandeImage : [largeur, hauteur] de la plus grande image envoyée à la carte graphique ; compteurs.imagesEnvoyees et pixelsEnvoyes : combien. matieres : les matériaux qui ont été préparés, avec le nom que l’application leur donne (customProgramCacheKey).',
   'ralentis.sur : true quand la cause a été mesurée, false quand ce n’est qu’un indice. scripts.ou et erreurs.ou : position dans dist/renderer/app.js de la version indiquée (« app.js:caractère » pour un script, « app.js:ligne:colonne » pour une erreur). code.extraits : le code à ces endroits, /*ICI*/ marque la position ; il est réduit, mais les noms des méthodes et des propriétés, ainsi que les textes, sont ceux de src/renderer/js.',
-  'contient : ce que ce fichier renferme (choix : tout, ou une seule sortie si l’utilisateur l’a voulu). Rien n’en est retiré, sauf s’il devient trop gros : secondes.pas_s dit alors combien de secondes une ligne des plus anciennes sorties résume, et bilan.non_detailles combien de ralentissements, les plus légers, n’ont pas leur détail.',
-  'reglages_automatiques : ce que l’application a changé d’elle-même dans l’image pour suivre l’ordinateur. t = secondes depuis le début ; de → a : taille_pct (part de l’image vraiment dessinée), images_par_decor, allegement ; ms = temps habituel entre deux images à ce moment. images_lourdes : les 5 moments les plus chargés de la sortie (au moins 20 s entre deux), comptés sur un décor complet (« images » : en combien d’images il est dessiné) : passes = [appels de dessin, milliers de triangles, ms de la carte graphique] de chaque étape de l’image (sans le troisième nombre : la carte n’a pas donné ses temps ; -1 : étape dessinée avant l’image, pas mesurée) ; familles = [appels, milliers de triangles] par sorte d’objet. chargement.programmes_derniers : les derniers matériaux prêts, et le moment (ms).',
-  'chargement.programmes_prets : au bout de combien de ms un quart, la moitié, les trois quarts puis tous les programmes de la carte graphique étaient prêts (quelques ms : ils étaient déjà sur le disque). avance : les programmes écrits derrière les menus avant le départ (programmes = combien, ms = en combien de temps, donnes = combien cette sortie en a trouvé, pires = les plus longs ; null : aucun). compression : photos compressées par la carte à leur arrivée, leur mémoire avant → après ; « carte sans ces formats » : gardées telles quelles.',
   'sessions.parties : pour chaque partie du travail, moyenne par image, pire et temps perdu dans les ralentissements. secondes.etat : 1 pause, 2 fenêtre cachée, 4 démarrage ; secondes.ralentis : images lentes, même celles qui ont été laissées de côté ensuite (voir ecartes).',
   `causes possibles : ${Object.keys(CAUSES).join(', ')}.`,
   'Les parties, et où les trouver dans src/renderer/js :',
@@ -239,39 +165,24 @@ const HOW = [
 // The positions in the code that the report talks about: errors, then the
 // scripts that took the most time. Only those of this version: the others can
 // only be found in the version they come from.
-export function places(docs, journal, version, ecrans = []) {
+export function places(docs, journal, version) {
   const by = new Map();
   const add = (ou, weight) => (String(ou || '').match(/\bapp\.js:\d+(?::\d+)?/g) || []).slice(0, 3).forEach((p, i) => by.set(p, (by.get(p) || 0) + weight / (i + 1)));
   for (const e of journal.erreurs || []) if (e.version === version) add(e.ou, 1e6 * e.n);
   for (const g of journal.gels || []) if (g.version === version) for (const s of g.scripts || []) add(s.ou, s.ms);
   for (const d of docs) if (d.meta.version === version) for (const e of d.ralentis) for (const s of e.scripts || []) add(s.ou, s.ms);
-  for (const d of ecrans) if (d.version === version) for (const x of Object.values(d.ecrans)) for (const box of [x.images.fonctions, x.ouvertures.travail]) for (const [k, t] of Object.entries(box)) add(k, t[1]);
-  return [...by].sort((a, b) => b[1] - a[1]).slice(0, 300).map(([p]) => p);
-}
-
-// The places of the scripts get the name of their function: « app.js:5655536 go »
-// -> « app.js:5655536 Slices.go ». noms: { place: name }, see perf:code in main.
-function withNames(v, noms) {
-  const named = (t) => t.replace(/\bapp\.js:\d+\b(?!:)(?: [\w$.#]+(?= \(|$))?/g, (m) => {
-    const place = m.split(' ')[0];
-    return noms[place] ? `${place} ${noms[place]}` : m;
-  });
-  if (typeof v === 'string') return v.startsWith('app.js:') || v.includes(' app.js:') ? named(v) : v;
-  if (Array.isArray(v)) return v.map((x) => withNames(x, noms));
-  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k.startsWith('app.js:') ? named(k) : k, withNames(x, noms)])) : v;
+  return [...by].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([p]) => p);
 }
 
 // docs: whole sessions; journal: { gels, erreurs }; words: names to take out;
-// code: what the main process says of places(); seule: one ride only, on purpose.
-export function buildReport(docs, { machine, card, settings, journal, ecrans = [], words = [], version, code = null, seule = false, now = new Date() }) {
-  const metas = docs.map((d) => d.meta), noms = (code && code.noms) || {};
+// code: what the main process says of places().
+export function buildReport(docs, { machine, card, settings, journal, ecrans = [], words = [], version, code = null, now = new Date() }) {
   const head = {
     rapport: `CycloSim 3D · ${TAB}`,
-    format: 2, // (2: with the screens; the rest was only added since)
+    format: 2, // (2: with the screens)
     fait_le: now.toISOString(),
-    resume: summaryLines(metas, { machine, card, settings, version, words, ecrans, journal, seule, now }),
-    contient: { choix: seule ? 'une seule sortie' : 'tout', ...contents(metas, { ecrans, journal, seule }) },
-    comment_lire: [...HOW, ...(seule ? [] : SCREENS_HOW)],
+    resume: summaryLines(docs.map((d) => d.meta), { machine, card, settings, version, words, ecrans, now }),
+    comment_lire: [...HOW, ...SCREENS_HOW],
     ordinateur: { ...machine, ...(machine.programmes ? { programmes: deep(machine.programmes, words) } : {}), carte: card, avertissements: warnings(machine, card, settings).map((w) => w.title) },
     reglages: {
       qualite: settings.graphics.quality,
@@ -284,57 +195,30 @@ export function buildReport(docs, { machine, card, settings, journal, ecrans = [
   };
   const notes = {
     ouverture_de_l_application_ms: journal.ouverture_ms || 0,
-    ...(seule ? {} : {
-      gels_hors_3d: withNames((journal.gels || []).map((g) => ({ ...g, ...(g.scripts ? { scripts: scriptsJson(g.scripts, words) } : {}) })), noms),
-      ecrans: deep(withNames(screensBlock(ecrans, words), noms), words),
-    }),
+    gels_hors_3d: (journal.gels || []).map((g) => ({ ...g, ...(g.scripts ? { scripts: scriptsJson(g.scripts, words) } : {}) })),
+    ecrans: deep(screensBlock(ecrans, words), words),
     erreurs: (journal.erreurs || []).map((e) => ({ ...e, texte: cut(clean(e.texte, words), 500), ou: cut(clean(e.ou, words), 900) })),
-    ...(code ? { code: { ...code, noms: undefined } } : {}),
+    ...(code ? { code } : {}),
   };
-  // Everything is kept when it fits. If not, only the rides get shorter, and the
-  // oldest ones first: their lines of figures second by second, then their
-  // lightest slowdowns. The tabs, the functions and the calls stay whole.
-  const some = (o) => Object.entries(o).filter(([, x]) => x !== undefined).map(([k, x]) => ` ${JSON.stringify(k)}: ${pretty(x, ' ')}`).join(',\n');
-  const before = some(head), after = some(notes);
-  let left = MAX_BYTES - size(before) - size(after) - 1000, room = 90000; // (room: lines of figures)
-  const list = docs.map((doc) => ({ doc, step: 1, events: 400 })), old = list.slice().sort((a, b) => String(a.doc.meta.debut).localeCompare(String(b.doc.meta.debut)));
-  for (const x of old.slice().reverse()) {
-    const n = x.doc.lignes.length;
-    x.step = Math.max(1, Math.ceil(n / Math.max(600, room)));
-    room -= n / x.step;
+  const total = docs.reduce((s, d) => s + d.lignes.length, 0);
+  let step = Math.max(1, Math.ceil(total / 40000)), events = docs.length > 4 ? 150 : 400, text;
+  for (;;) {
+    text = pretty({ ...head, sessions: docs.map((d) => sessionJson(d, step, events, words)), ...notes });
+    if (size(text) <= MAX_BYTES || (step > 600 && events < 10)) break;
+    if (events > 60 || step > 60) events = Math.ceil(events / 2);
+    step = Math.ceil(step * 1.6);
   }
-  const write = (x) => {
-    if (x.size) left += x.size;
-    x.text = pretty(sessionJson(x.doc, x.step, x.events, words), '  ');
-    left -= x.size = size(x.text) + 5;
-  };
-  list.forEach(write);
-  // [longest step (s), most slowdowns], for all of them in turn
-  for (const [step, events] of [[5, 400], [15, 400], [60, 400], [60, 150], [60, 60], [300, 25], [900, 10]]) {
-    for (const x of old) {
-      if (left >= 0) break;
-      if (x.step >= step && x.events <= events) continue;
-      x.step = Math.max(x.step, step);
-      x.events = Math.min(x.events, events);
-      write(x);
-    }
-  }
-  const text = `{\n${before},\n "sessions": ${list.length ? `[\n${list.map((x) => '  ' + x.text).join(',\n')}\n ]` : '[]'},\n${after}\n}`;
-  return { name: `cyclosim-performances-${local(now)}${seule ? '-une-sortie' : ''}.json`, text };
+  return { name: `cyclosim-performances-${local(now)}.json`, text };
 }
 
 const size = (t) => new TextEncoder().encode(t).length;
 const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-// More than a line, for sure (seen without writing it: a ride has thousands of
-// lines, and they are in a list, which is in a ride, which is in a list).
-const long = (v) => Array.isArray(v) ? v.length > 64 && typeof v[0] !== 'number' : !!v && typeof v === 'object' && Object.values(v).some((x) => x && typeof x === 'object' && long(x));
-
 // JSON on lines that can be read: what is short stays on one line.
 export function pretty(v, pad = '') {
-  const flat = long(v) ? '' : JSON.stringify(v);
+  const flat = JSON.stringify(v);
   if (flat === undefined) return 'null';
-  if (v === null || typeof v !== 'object' || (flat && flat.length < 130)) return flat;
+  if (v === null || typeof v !== 'object' || flat.length < 130) return flat;
   const more = pad + ' ';
   if (Array.isArray(v)) {
     // (a line of figures is one line, whatever its length)
