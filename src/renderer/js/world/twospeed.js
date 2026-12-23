@@ -148,7 +148,6 @@ export class TwoSpeeds {
     renderer.setRenderTarget(this.shade);
     renderer.compile(rider.shade, this.sunEye);
     renderer.setRenderTarget(old);
-    if (this.world.landShade) this.world.landShade.compile();
     pipe.compile();
   }
 
@@ -264,7 +263,6 @@ export class TwoSpeeds {
   // the shadows of the landscape around the rider: now and then
   _shadows(jump) {
     const W = this.world, { sun, time } = W, n = this.near, at = sun.target.position;
-    W._light(this.land, jump);
     if (!W.q.shadows) return;
     if (jump || !n.set || Math.hypot(at.x - n.x, at.z - n.z) > STILL || Math.abs(time - n.t) > LEAVES) {
       Object.assign(n, { x: at.x, z: at.z, t: time, set: true });
@@ -315,7 +313,7 @@ export class TwoSpeeds {
     // the shade on the ground: what the sky alone gives
     const { sun } = W;
     shadeLeft(sun.intensity, s.dark);
-    s.sun = W.landShade ? (W.landShade.ready ? W.landShade.shown : null) : sun.shadow.map && W.q.shadows ? sun.shadow : null;
+    s.sun = sun.shadow.map && W.q.shadows ? sun.shadow : null;
     if (DX > 0 && DY > 0) {
       const t = this.picture, up = (k) => Math.ceil(k / 64) * 64;
       if (t.width < DX || t.height < DY || (t.width * t.height > 4 * up(DX) * up(DY) && ++this.large > 120)) {
