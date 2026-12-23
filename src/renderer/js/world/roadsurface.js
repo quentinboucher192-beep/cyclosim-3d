@@ -54,7 +54,6 @@ ${LAPS}
 uniform sampler2D uPhPack; // on the ground: asphalt, gravel, cracks, soft patches
 uniform sampler2D uWear; // along a road: cracks, tone, paint that is left
 uniform float uCapture;
-float rsBare; // how much of the asphalt is seen, 0..1
 const float CALM = 0.74; // how much of the contrast of the photographs is kept
 float rsHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 // how much of a pixel (f metres wide) a stripe covers: d metres from its
@@ -97,9 +96,7 @@ vec4 rsWear(vec2 q) {
 const BODY = `
   vec2 pf = fwidth(p);
   float foot = max(max(pf.x, pf.y), 1e-4), fe = max(fwidth(e), 0.004), fl = max(FOOT_ALONG, 0.02);
-  // (its grain, finer than a pixel of a small picture, is laid at the very end,
-  // at the size of the screen: see VIEW in pipeline.js. Here, what is left of it)
-  vec4 g1 = texture(uPhPack, p / 3.125, uFine.w > 1.5 ? 0.0 : uFine.y), g2 = texture2D(uPhPack, vec2(0.6 * p.x - 0.8 * p.y, 0.8 * p.x + 0.6 * p.y) / 12.5);
+  vec4 g1 = texture2D(uPhPack, p / 3.125), g2 = texture2D(uPhPack, vec2(0.6 * p.x - 0.8 * p.y, 0.8 * p.x + 0.6 * p.y) / 12.5);
   vec4 wr = WEAR_READ;
   // ---- its edge: eaten here, with a tongue left there; grit beyond (in a
   // village it is held by a row of stones, flush with it)
@@ -183,7 +180,6 @@ const BODY = `
     paint *= smoothstep(0.75, 0.99, own) * left;
   }
   MARK
-  rsBare = (1.0 - over) * (1.0 - 0.9 * paint) * (1.0 - 0.8 * dirt);
   c = mix(c, vec3(0.56, 0.555, 0.52) * (0.74 + 0.16 * tone + 0.1 * grain), paint * 0.93);
   // (at a grazing angle one sees the tops of the stones and the sky in them)
   float gz = 1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
@@ -196,8 +192,6 @@ function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms
     Object.assign(sh.uniforms, roadPhotoUniforms(), { uCapture: CAPTURE }, uniforms);
     sh.vertexShader = vertHead + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vert);
     sh.fragmentShader = fragHead + HEAD + sh.fragmentShader.replace('#include <map_fragment>', `{\n${frame}\n${BODY.replace('WEAR_READ', wear).replace('FOOT_ALONG', foot).replace('MARK', mark)}\n}`);
-    // (told to the last pass by the alpha: below 0, seven degrees)
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5) gl_FragColor.a = -(floor(7.0 * rsBare + 0.5) + 0.05 + clamp(gl_FragColor.a, 0.0, 0.9));');
   };
   m.customProgramCacheKey = () => key;
   return withCloudShadow(m, key);
