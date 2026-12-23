@@ -1,0 +1,5 @@
+[
+ { "id": "cha", "at": { "km": 7.2, "span": 2.4, "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx" }, "shots": { "x": { "cam": [-4, 1.2, 1.7, 8, 0, 1.2], "rider": false } } },
+ { "id": "rou", "at": { "km": 2.72, "span": 1.6, "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx" }, "shots": { "x": { "cam": [-4, -1.2, 1.7, 8, -8, 0.8], "rider": false } } },
+ { "id": "gre", "at": { "km": 2.3, "span": 1.6, "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx" }, "shots": { "x": { "cam": [-4, -1.2, 1.7, 8, -8, 0.8], "rider": false } } }
+]
