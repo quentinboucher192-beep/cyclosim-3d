@@ -86,7 +86,7 @@ void main() {
       }
       occ += most;
     }
-    occ = clamp(occ / float(DIRS) * 1.75, 0.0, 1.0);
+    occ = clamp(occ / float(DIRS) * 1.35, 0.0, 1.0);
   }
   float ao = (1.0 - occ) * (1.0 - occ * 0.35);
   // ---- shadows of the small things, over a few decimetres
@@ -178,7 +178,7 @@ void main() {
 // the shade; after H. Uchimura)
 const FILM = `
 vec3 film(vec3 x) {
-  const float m = 0.2, l = 0.25, c = 1.35;
+  const float m = 0.2, l = 0.25, c = 1.2;
   const float S0 = m + (1.0 - m) * l, C = 1.0 / (1.0 - S0);
   vec3 w0 = 1.0 - smoothstep(vec3(0.0), vec3(m), x), w2 = step(vec3(S0), x), w1 = 1.0 - w0 - w2;
   return m * pow(max(x, 0.0) / m, vec3(c)) * w0 + x * w1 + (1.0 - (1.0 - S0) * exp(-C * (x - S0))) * w2;
@@ -188,7 +188,7 @@ vec3 shown(vec3 c, vec3 glow, float soft, float exposure, float uGlow, float uCl
   // (what is bright over a wide part of the picture, the sky, is held back a
   // little, and what is dark comes forward, as the eye does; small things gain
   // some contrast)
-  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear) * pow(clamp(0.2 / (soft * exposure + 0.02), 0.3, 3.0), 0.13);
+  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear) * pow(clamp(0.2 / (soft * exposure + 0.02), 0.3, 3.0), 0.16);
   c = mix(c, glow, uGlow) * exposure;
   // (each colour on its own turns bright ones pale, the brightness alone
   // keeps them garish: a mix, like film)
@@ -237,9 +237,9 @@ void main() {
   fx /= w;
   // (leaves and water do not say what they get from the sun)
   float sun = hdr.a > 0.93 ? 0.55 : hdr.a / 0.9;
-  // (nor does grass, whose blades shade one another already: 0.95)
-  fx = mix(fx, vec2(1.0), 0.7 * smoothstep(0.915, 0.94, hdr.a) * (1.0 - smoothstep(0.96, 0.98, hdr.a)));
-  c *= (1.0 - sun) * fx.x + sun * fx.y * mix(1.0, fx.x, 0.35);
+  // (nor does grass, 0.95; both have the shade of their own leaves already)
+  fx = mix(fx, vec2(1.0), 0.7 * smoothstep(0.915, 0.94, hdr.a));
+  c *= (1.0 - sun) * fx.x + sun * fx.y * mix(1.0, fx.x, 0.2);
   #endif
   float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
   c = shown(c, textureLod(tGlow, vUv, 0.0).rgb, lum(textureLod(tSoft, vUv, 0.0).rgb), uExposure * clamp(sqrt(0.24 / eye), 0.75, 3.0), uGlow, uClear);
@@ -314,7 +314,7 @@ ${FILM}
 // (and back: the light behind what the screen shows)
 vec3 unfilm(vec3 y) {
   const float m = 0.2, S0 = m + (1.0 - m) * 0.25;
-  vec3 x = mix(m * pow(y / m, vec3(0.745)), y, smoothstep(0.0, m, y));
+  vec3 x = mix(m * pow(y / m, vec3(0.833)), y, smoothstep(0.0, m, y));
   return mix(x, S0 - log(max((1.0 - y) / (1.0 - S0), 1e-3)) * (1.0 - S0), step(S0, y));
 }
 float deep(vec2 s) { return texelFetch(tDepth, clamp(ivec2(floor(s * uLow + uJit)), ivec2(0), ivec2(uLow) - 1), 0).r; }
@@ -399,7 +399,7 @@ void main() {
 
 export class Pipeline {
   // shade: 0 (none), 0.5 or 1 (size of the shades, of the picture)
-  constructor(renderer, { samples = 4, shade = 0.5, dirs = 6, steps = 4, ray = 8, sharp = 0.16, glow = 0.035, clear = 0.2, exposure = 1.12, thrifty = false, temporal = false } = {}) {
+  constructor(renderer, { samples = 4, shade = 0.5, dirs = 6, steps = 4, ray = 8, sharp = 0.16, glow = 0.035, clear = 0.16, exposure = 1.3, thrifty = false, temporal = false } = {}) {
     this.renderer = renderer;
     this.first = thrifty ? 1 : 0; // (the largest size of the glow: a quarter, or half)
     this.reversed = renderer.capabilities.reversedDepthBuffer;
