@@ -1,4 +1,0 @@
-[
- {"id":"cha36","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":3.6,"span":2},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false},"right":{"cam":[-2,2,2.2,30,60,4],"rider":false},"up":{"cam":[-2,-2,30,60,20,38],"rider":false}}},
- {"id":"cha72","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.2,"span":2},"shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false},"up":{"cam":[-2,-2,30,60,-30,38],"rider":false}}}
-]
