@@ -3,7 +3,8 @@
 // both ways, and single plants with their outline.
 //   plants carpet <kind> <N> <out.bin> [ss]      N x N points
 //   plants tuft <kind> <w px> <h px> <out.bin> [level] [ss]
-// out: int32 w, h, channels; float32 (r g b light-included, height 0..1, cover)
+// out: int32 w, h, channels; float32 (r g b light-included, height 0..1, cover,
+// then what is petals: r g b, cover)
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -115,13 +116,16 @@ static void ear(F x, F z, F top, F lean, F earLen, V stem, V grain, F fat, int k
     }
   }
 }
-static void flower(F x, F z, F top, F size, V c, V heart) {
+// (its petals are marked by a long normal)
+static void flower(F x, F z, F top, F size, V c, V heart, int petals = 8, F wide = .3f) {
   F a = rnd() * 6.2832f;
   V r{x, 0, z}, tip = r + dirA(a) * (top * .15f) + V{0, top, 0};
   ribbon(r, mix(r, tip, .5f), tip, V{1, 0, 0}, .0012f, .0011f, .0009f, DEEP, FRESH, 3);
-  V up = norm(V{rr(-.4f, .4f), 1, rr(-.9f, -.2f)}), s = norm(cross(up, V{0, 0, 1})), q = cross(s, up);
-  for (int i = 0; i < 8; i++) { F b = i * .7854f; leaf(tip, s * cosf(b) + q * sinf(b), up, size, size * .3f, vary(c, .1f), .05f, 0, .4f); }
-  leaf(tip + up * .001f - s * size * .3f, s, q, size * .6f, size * .3f, heart, .3f, 0, 0);
+  V up = norm(V{rr(-.4f, .4f), .8f, rr(-1.2f, -.45f)}), s = norm(cross(up, V{0, 0, 1})), q = cross(s, up);
+  size_t t0 = T.size();
+  for (int i = 0; i < petals; i++) { F b = i * 6.2832f / petals + rr(-.08f, .08f); V d = s * cosf(b) + q * sinf(b); leaf(tip, d, cross(up, d), size * rr(.9f, 1.05f), size * wide, vary(c, .1f), .05f, 0, .4f); }
+  leaf(tip + up * (size * .12f) - s * size * .3f, s, q, size * .6f, size * .26f, heart, .3f, 0, 0);
+  for (size_t i = t0; i < T.size(); i++) { T[i].a.n = T[i].a.n * 10; T[i].b.n = T[i].b.n * 10; T[i].c.n = T[i].c.n * 10; }
 }
 static void clover(F x, F z, F top, F size, V c) {
   V tip{x + rr(-.02f, .02f), top, z + rr(-.02f, .02f)};
@@ -307,8 +311,8 @@ static void build(const string &k) {
   else if (k == "t_vine") { for (auto dummy : {0}) { (void)dummy; vector<Tri> keep; keep.swap(T); vine(W, H); for (auto &t : T) for (Vert *v : {&t.a, &t.b, &t.c}) { v->p.x += W / 2; v->p.z += D / 2; } for (auto &t : keep) T.push_back(t); } }
   else if (k == "t_stubble") { for (int i = 0; i < A * 900; i++) { V c = vary({.4f, .31f, .16f}, .22f); F x = rnd() * W, z = rnd() * D, h = H * rr(.5f, .92f); ribbon({x, 0, z}, {x, h * .5f, z}, {x + rr(-.03f, .03f), h, z}, V{1, 0, .1f}, .0024f, .0022f, .002f, c * .7f, c * 1.1f, 3, .4f, 0); } grass((int)(A * 500), .15f, .5f, .7f, .003f, .2f, .8f, .4f); }
   else if (k == "t_sunflower") { for (int i = 0; i < 13; i++) sunflower((i + rr(.2f, .8f)) * W / 13, D * .5f + rr(-.08f, .08f), H * rr(.78f, .9f)); }
-  else if (k == "t_flowers") { grass((int)(A * 3300), .22f, .62f, .6f, .0046f, .1f, .8f, .35f); for (int i = 0; i < A * 60; i++) ear(rnd() * W, rnd() * D, H * rr(.5f, .9f), rr(.05f, .3f), .06f, vary(HAY, .15f), vary({.27f, .2f, .11f}, .22f), 1.2f, 0); for (int i = 0; i < 26; i++) flower(rnd() * W, rnd() * D, H * rr(.5f, .92f), .013f, {.6f, .6f, .57f}, {.5f, .35f, .03f}); for (int i = 0; i < 22; i++) flower(rnd() * W, rnd() * D, H * rr(.42f, .8f), .0095f, {.6f, .42f, .02f}, {.5f, .3f, .02f}); for (int i = 0; i < 9; i++) flower(rnd() * W, rnd() * D, H * rr(.45f, .8f), .009f, {.22f, .1f, .3f}, {.16f, .08f, .2f}); }
-  else if (k == "t_heath") { grass((int)(A * 6500), .2f, .72f, .8f, .0032f, .34f, .8f, .2f); for (int i = 0; i < A * 60; i++) { F x = rnd() * W, z = rnd() * D, h = H * rr(.45f, .92f); V c = rnd() < .3f ? V{.13f, .055f, .04f} : mix(DEEP, V{.07f, .075f, .03f}, rnd()); for (int j = 0; j < 9; j++) { V d = dirA(rnd() * 6.28f), r{x, 0, z}, t = r + d * (h * .5f) + V{0, h * rr(.6f, 1.f), 0}; ribbon(r, mix(r, t, .5f), t, V{1, 0, 0}, .0014f, .0011f, .0007f, BROWN, BROWN, 3); for (int q = 2; q < 12; q++) leaf(mix(r, t, q / 12.f), dirA(rnd() * 6.28f) + V{0, .5f, 0}, V{1, 0, .2f}, .012f, .004f, vary(c, .25f), .1f); } } for (int i = 0; i < 4; i++) flower(rnd() * W, rnd() * D * .5f, H * rr(.5f, .85f), .007f, {.5f, .38f, .03f}, {.5f, .3f, .02f}); }
+  else if (k == "t_flowers") { grass((int)(A * 3300), .22f, .62f, .6f, .0046f, .1f, .8f, .35f); for (int i = 0; i < A * 60; i++) ear(rnd() * W, rnd() * D, H * rr(.5f, .9f), rr(.05f, .3f), .06f, vary(HAY, .15f), vary({.27f, .2f, .11f}, .22f), 1.2f, 0); for (int i = 0; i < 34; i++) flower((i < 22 ? .3f + .16f * (rnd() + rnd() + rnd() - 1.5f) : rnd()) * W, rnd() * D, H * rr(.52f, .9f), rr(.015f, .02f), {.6f, .6f, .57f}, {.5f, .33f, .02f}, 13, .15f); for (int i = 0; i < 40; i++) flower((i < 24 ? .74f + .2f * (rnd() + rnd() + rnd() - 1.5f) : rnd()) * W, rnd() * D, H * rr(.45f, .82f), rr(.01f, .0135f), {.6f, .41f, .02f}, {.5f, .3f, .02f}, 5, .46f); for (int i = 0; i < 16; i++) flower(rnd() * W, rnd() * D, H * rr(.5f, .88f), rr(.011f, .015f), {.27f, .11f, .34f}, {.24f, .09f, .27f}, 16, .13f); }
+  else if (k == "t_heath") { grass((int)(A * 6500), .2f, .72f, .8f, .0032f, .34f, .8f, .2f); for (int i = 0; i < A * 60; i++) { F x = rnd() * W, z = rnd() * D, h = H * rr(.45f, .92f); V c = rnd() < .3f ? V{.13f, .055f, .04f} : mix(DEEP, V{.07f, .075f, .03f}, rnd()); for (int j = 0; j < 9; j++) { V d = dirA(rnd() * 6.28f), r{x, 0, z}, t = r + d * (h * .5f) + V{0, h * rr(.6f, 1.f), 0}; ribbon(r, mix(r, t, .5f), t, V{1, 0, 0}, .0014f, .0011f, .0007f, BROWN, BROWN, 3); for (int q = 2; q < 12; q++) leaf(mix(r, t, q / 12.f), dirA(rnd() * 6.28f) + V{0, .5f, 0}, V{1, 0, .2f}, .012f, .004f, vary(c, .25f), .1f); } } for (int i = 0; i < 9; i++) flower(rnd() * W, rnd() * D * .5f, H * rr(.45f, .85f), .0085f, i % 3 ? V{.55f, .4f, .03f} : V{.55f, .55f, .52f}, {.5f, .3f, .02f}, 5, .45f); }
   else if (k == "t_reed") { for (int i = 0; i < 60 / FAT; i++) blade(rnd() * W, rnd() * D, H * rr(.5f, 1.f), rr(.1f, .35f), .012f * FAT, vary(mix(FRESH, PALE, rnd()), .2f), .4f, rnd() * .6f, 8); }
   else { fprintf(stderr, "kind? %s\n", k.c_str()); exit(1); }
 }
@@ -414,16 +418,22 @@ int main(int argc, char **argv) {
     total += e;
   }
   // smaller
-  FILE *f = fopen(out.c_str(), "wb"); int hd[3] = {w, h, 5}; fwrite(hd, 4, 3, f);
-  vector<F> line(w * 5);
+  const int CH = 9; FILE *f = fopen(out.c_str(), "wb"); int hd[3] = {w, h, CH}; fwrite(hd, 4, 3, f);
+  vector<F> line(w * CH);
   for (int y = h - 1; y >= 0; y--) { // (its top row first)
     fill(line.begin(), line.end(), 0.f);
     for (int j = 0; j < ss; j++) for (int x = 0; x < X; x++) {
       size_t o = (size_t)(y * ss + j) * X + x; if (!hit[o]) continue;
-      F *l = &line[(x / ss) * 5]; V c = col[o] * (acc[o] * (1 / total) + V{.05f, .05f, .05f});
-      l[0] += c.x; l[1] += c.y; l[2] += c.z; l[3] += clampf(hy[o] / H, 0, 1); l[4] += 1;
+      F *l = &line[(x / ss) * CH]; V c = col[o] * (acc[o] * (1 / total) + V{.05f, .05f, .05f});
+      int p = dot(nor[o], nor[o]) > 20 ? 5 : 0;
+      l[p] += c.x; l[p + 1] += c.y; l[p + 2] += c.z; l[3] += clampf(hy[o] / H, 0, 1); l[4] += 1; if (p) l[8] += 1;
     }
-    for (int x = 0; x < w; x++) { F *l = &line[x * 5], n = l[4]; if (n > 0) { l[0] /= n; l[1] /= n; l[2] /= n; l[3] /= n; } l[4] /= ss * ss; }
+    for (int x = 0; x < w; x++) {
+      F *l = &line[x * CH], n = l[4], b = l[8], g = n - b;
+      for (int i = 0; i < 3; i++) { if (g > 0) l[i] /= g; if (b > 0) l[5 + i] /= b; }
+      if (n > 0) l[3] /= n;
+      l[4] /= ss * ss; l[8] /= ss * ss;
+    }
     fwrite(line.data(), 4, line.size(), f);
   }
   fclose(f);

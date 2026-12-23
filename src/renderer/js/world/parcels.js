@@ -23,7 +23,7 @@ const GROWS = {
   p: (r) => (r < 0.25 ? 'hay' : null),
 };
 
-// What is known of a parcel, from its outline (once).
+// What is known of a parcel, or of a lake, from its outline (once).
 function known(p) {
   const { pts } = p;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, c2 = 0, s2 = 0;
@@ -40,7 +40,7 @@ function known(p) {
   const a = Math.atan2(s2, c2) / 2, r = hash(x0 * 3, z0 * 3), id = GROWS[p.crop] && GROWS[p.crop](r);
   p.box = [x0, z0, x1, z1];
   p.dir = Math.floor((((a < 0 ? a + Math.PI : a) / Math.PI) * 64 + 0.5) % 64);
-  p.kind = id ? cropOf(id) + 1 : 0;
+  p.sows = id ? cropOf(id) + 1 : 0;
   p.tone = hash(x1 * 3, z1 * 3);
 }
 
@@ -93,11 +93,11 @@ export function* parcelMap(x0, z0, geo, road, noise) {
   };
   for (const p of geo.parcels || []) {
     if (!p.box) known(p);
-    if (!p.kind || !meets(p.box, 0)) continue;
+    if (!p.sows || !meets(p.box, 0)) continue;
     begin();
     inside(p.pts, x0, z0, (a, b) => {
       for (let o = a; o <= b; o++) {
-        d[o * 4] = p.kind;
+        d[o * 4] = p.sows;
         d[o * 4 + 1] = p.dir;
         d[o * 4 + 3] = p.tone * 255;
       }

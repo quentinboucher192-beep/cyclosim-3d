@@ -1001,6 +1001,12 @@ export const GROUND_GLSL = `
   #endif
   gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.5, 0.95, foot)));
   gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
+  // (a meadow in flower, beyond the plants themselves: see blades.js)
+  if (uCapture < 0.5 && wGrass > 0.35 && vWorldY < 1900.0) {
+    float bloom = sin(vWorldXZ.x * 0.071 + 1.3 * sin(vWorldXZ.y * 0.043)) * sin(vWorldXZ.y * 0.063 + 2.0 * sin(vWorldXZ.x * 0.029));
+    bloom = smoothstep(0.1, 0.24, bloom) * (1.0 - mown) * smoothstep(0.22, 0.38, gdTall) * min(gdBlades * 1.3, 1.0) * smoothstep(14.0, 32.0, vViewDist);
+    gc += vec3(0.5, 0.47, 0.24) * (bloom * (0.025 + 0.13 * smoothstep(0.5, 0.74, n0.b * 0.7 + n1.r * 0.3)));
+  }
   #ifdef GROUND_LITE
   gdShade = shade;
   gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - 0.25 * foot);

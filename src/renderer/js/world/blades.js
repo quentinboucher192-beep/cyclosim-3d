@@ -576,7 +576,13 @@ export class Meadow {
   tuft.a *= 1.0 - step(rows1, 9.0) * step(1e-4, low1) * step(0.88 + 0.07 * sin(vTuft.y * 351.0) + 0.05 * sin(vTuft.y * 880.0 + 1.0), vTuft.z);
   ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= 0.0) discard;' : 'if (tuft.a < 0.5) discard;'}
   // (its foot melts into the shade of the ground)
-  diffuseColor.rgb = vBlade * mix(vec3(0.8), tuft.rgb * ${PLANT_GAIN.toFixed(1)}, max(crop1, smoothstep(0.0, 0.3, vThrough)));` : 'diffuseColor.rgb = vBlade;')
+  diffuseColor.rgb = vBlade * mix(vec3(0.8), tuft.rgb * ${PLANT_GAIN.toFixed(1)}, max(crop1, smoothstep(0.0, 0.3, vThrough)));
+  // (petals: much more vivid than any leaf, they have a colour of their own)
+  float strip1 = floor(vTuft.y * 16.0);
+  if (strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0) {
+    float hi1 = max(tuft.r, max(tuft.g, tuft.b)), lo1 = min(tuft.r, min(tuft.g, tuft.b));
+    diffuseColor.rgb = mix(diffuseColor.rgb, tuft.rgb * 0.5, max(smoothstep(0.3, 0.42, hi1 - lo1), smoothstep(0.74, 0.86, lo1)));
+  }` : 'diffuseColor.rgb = vBlade;')
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
         // (against the sun, light shines through them)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
