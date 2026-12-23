@@ -59,8 +59,12 @@ def line(x0, y0, x1, y1, w0, w1):
     return np.clip(1 - d / w, 0, 1)
 
 
+KEEP = []  # (the fine pictures, for tuft())
+
+
 def small(rgb, a):
     """From the fine picture (colour as light, filled or not) to a cell."""
+    KEEP[:] = [(rgb, a)]
     a = a.astype(float)
     p = (rgb * a[..., None]).reshape(CELL, FINE, CELL, FINE, 3).mean((1, 3))
     return p, a.reshape(CELL, FINE, CELL, FINE).mean((1, 3))
@@ -133,6 +137,31 @@ def ivy_leaf(seed, green, tone, rim=None):
     return small(rgb * tone, a)
 
 
+def tuft(seed, leaves, n, size, reach=0.74):
+    """Many leaves over one another, the dark ones below: what fills a plant."""
+    r = np.random.default_rng(seed)
+    fine = []
+    for make in leaves:
+        make()
+        fine.append(KEEP[0])
+    rgb, a = np.zeros((N, N, 3)), np.zeros((N, N), bool)
+    for q in range(n):
+        d, t, k = reach * np.sqrt((q * 0.618034 + 0.5 * r.random()) % 1), q * 2.39996 + r.random(), size * (0.85 + 0.3 * r.random())
+        x, y, turn = d * np.cos(t), d * np.sin(t), t + 1.5708 + (r.random() - 0.5) * 1.6
+        u, v = (XX - x) / k, (YY - y) / k
+        u, v = u * np.cos(turn) + v * np.sin(turn), -u * np.sin(turn) + v * np.cos(turn)
+        i, j = ((u + 1) / 2 * N).astype(int), ((1 - v) / 2 * N).astype(int)
+        ok = (i >= 0) & (i < N) & (j >= 0) & (j < N)
+        c, m = fine[q % len(fine)]
+        i, j = np.clip(i, 0, N - 1), np.clip(j, 0, N - 1)
+        near = np.hypot(u + 0.15, v + 0.2)
+        rgb *= np.where(near < 1.25, 0.5 + 0.5 * smooth(0.85, 1.25, near), 1)[..., None]
+        ok &= m[j, i]
+        rgb[ok] = c[j, i][ok] * (0.5 + 0.5 * q / n) * (0.8 + 0.4 * r.random())
+        a |= ok
+    return small(rgb, a)
+
+
 # ---- blossoms ---------------------------------------------------------------
 def petals(seed, colour, tone, n=5, heart=(250, 235, 215), wide=0.36, far=0.50, long=0.43, dark=0.55, at=None):
     """A small flower of n petals side by side. at: where in the cell, how big, how turned (the fine picture)"""
@@ -161,13 +190,13 @@ def petals(seed, colour, tone, n=5, heart=(250, 235, 215), wide=0.36, far=0.50, 
     return (rgb * tone, a) if at else small(rgb * tone, a)
 
 
-def cluster(seed, colour, heart=(250, 235, 215)):
+def cluster(seed, colour, heart=(178, 40, 34)):
     """Part of a head: small flowers over one another, darker between them."""
     r = np.random.default_rng(seed)
     rgb, a = np.zeros((N, N, 3)), np.zeros((N, N), bool)
     spots = [(0.60 * np.cos(q * 1.0472 + 0.3), 0.60 * np.sin(q * 1.0472 + 0.3)) for q in range(6)] + [(0.0, 0.0)]
     for q, (x, y) in enumerate(spots):
-        c, m = petals(seed + q, colour, (0.62, 0.95, 0.74, 0.9, 0.66, 0.84, 1.0)[q], heart=heart, at=(x, y, 0.40 + 0.04 * r.random(), r.random() * 6.3))
+        c, m = petals(seed + q, colour, (0.62, 0.95, 0.74, 0.9, 0.66, 0.84, 1.0)[q], heart=heart, wide=0.42, dark=0.4, at=(x, y, 0.42 + 0.04 * r.random(), r.random() * 6.3))
         near = np.hypot(XX - x, YY - y)
         rgb *= np.where(near < 0.5, 0.45 + 0.55 * smooth(0.30, 0.50, near), 1)[..., None]
         rgb[m] = c[m]
@@ -176,22 +205,23 @@ def cluster(seed, colour, heart=(250, 235, 215)):
 
 
 def trumpet(seed, colour, star, throat, tone):
-    """A petunia, from the front: one round frill in five waves, its deep throat."""
+    """A petunia, from the front: one round frill in five soft lobes, its deep throat."""
     r = np.random.default_rng(seed)
     p = r.random(4) * 6.3
-    edge = 0.88 + 0.055 * np.cos(5 * TH) + 0.02 * np.cos(11 * TH + p[0]) + 0.015 * np.cos(17 * TH + p[1])
+    edge = 0.76 + 0.115 * np.abs(np.cos(2.5 * TH)) ** 0.55 + 0.010 * np.cos(9 * TH + p[0]) + 0.009 * np.cos(16 * TH + p[1])
     a = R0 < edge
     k = R0 / edge
     c = lin(colour)
     fold = np.cos(5 * TH)  # (1: the middle of a lobe)
     rgb = np.ones((N, N, 3)) * c * (0.80 + 0.30 * smooth(0.25, 0.95, k) + 0.10 * fold * smooth(0.3, 0.8, k) + 0.10 * noise(seed, 6))[..., None]
     ray = np.exp(-(wrap(5 * TH) / (0.75 * (1.05 - 0.8 * np.clip(k, 0, 1)))) ** 2) * (1 - smooth(0.55, 0.95, k))
-    rgb = rgb * (1 - 0.6 * ray)[..., None] + lin(star) * (0.6 * ray)[..., None]
+    rgb = rgb * (1 - 0.45 * ray)[..., None] + lin(star) * (0.45 * ray)[..., None]
     fine = np.abs(np.sin(TH * 20 + 0.8 * np.sin(5 * TH))) ** 6 * (1 - smooth(0.5, 0.95, k))
     rgb *= (1 - 0.16 * fine)[..., None]
-    deep = 1 - smooth(0.12, 0.33, R0)
-    rgb = rgb * (1 - deep)[..., None] + lin(throat) * deep[..., None]
-    rgb *= (1 - 0.6 * (1 - smooth(0.0, 0.14, R0)))[..., None]
+    # (soft: from the frill to the dark of the tube)
+    deep = 1 - smooth(0.05, 0.46, R0 + 0.03 * np.cos(5 * TH))
+    rgb = rgb * (1 - 0.92 * deep)[..., None] + lin(throat) * (0.92 * deep)[..., None]
+    rgb *= (1 - 0.55 * (1 - smooth(0.0, 0.20, R0)))[..., None]
     rgb *= (1 - 0.16 * smooth(0.95, 1.0, k))[..., None]
     return small(rgb * tone, a)
 
@@ -206,17 +236,17 @@ def stripes(colours, up=(0.75, 1.1)):
 
 
 # ---- the three layers ---------------------------------------------------------
-RED, PINK = (206, 26, 34), (226, 84, 128)
-G1, G2 = (96, 134, 58), (84, 124, 60)  # geranium
-P1 = (112, 146, 68)  # petunia
+RED, PINK = (200, 30, 36), (220, 88, 128)
+G1, G2 = (90, 128, 56), (80, 118, 58)  # geranium
+P1 = (100, 134, 62)  # petunia
 I1, I2 = (74, 104, 52), (92, 118, 66)  # ivy
-TONES = (1.12, 0.78, 0.46, 0.22)  # (outside ... deep inside)
+TONES = (1.06, 0.76, 0.46, 0.24)  # (outside ... deep inside)
 STALKS = [(118, 150, 76), (98, 130, 62), (78, 106, 52), (122, 112, 70), (140, 160, 92), (92, 84, 58), (70, 96, 48), (110, 72, 60)]
 PET = [  # colour, star, throat
-    ((104, 48, 168), (62, 22, 112), (40, 16, 62)),
-    ((206, 40, 118), (150, 18, 84), (92, 20, 50)),
-    ((244, 242, 238), (226, 230, 196), (188, 196, 110)),
-    ((238, 160, 198), (214, 92, 150), (196, 150, 90)),
+    ((104, 60, 156), (64, 32, 108), (34, 16, 52)),
+    ((196, 48, 116), (146, 24, 84), (84, 20, 48)),
+    ((240, 238, 232), (222, 226, 200), (150, 158, 92)),
+    ((236, 156, 196), (212, 92, 150), (138, 44, 92)),
 ]
 
 
@@ -227,12 +257,16 @@ def singles():
         L[0][4 + i] = geranium_leaf(23, G2, t)
         L[1][i] = oval_leaf(31, P1, t)
         L[2][i] = ivy_leaf(41, I1, t * 1.05)
+    L[0][3] = tuft(101, [lambda: geranium_leaf(11, G1, 0.5), lambda: geranium_leaf(23, G2, 0.42)], 52, 0.27)
+    L[1][3] = tuft(103, [lambda: oval_leaf(31, P1, 0.5), lambda: oval_leaf(39, (92, 124, 60), 0.42, 0.5, 0.8)], 100, 0.24)
+    L[2][12] = tuft(107, [lambda: ivy_leaf(41, I1, 0.6), lambda: ivy_leaf(47, (108, 136, 70), 0.4)], 84, 0.24)
+    L[2][13] = tuft(109, [lambda: ivy_leaf(43, I2, 0.5, (214, 212, 168)), lambda: ivy_leaf(41, I1, 0.5)], 84, 0.24)
     for i, t in enumerate((1.0, 0.68, 0.36)):
-        L[0][8 + i] = petals(51, RED, t)
-        L[0][11 + i] = petals(57, PINK, t, heart=(250, 225, 225))
+        L[0][8 + i] = petals(51, RED, t, heart=(178, 40, 34), wide=0.43, dark=0.4)
+        L[0][11 + i] = petals(57, PINK, t, heart=(240, 170, 190), wide=0.43, dark=0.35)
     L[0][7] = stripes(STALKS)
     L[0][14] = cluster(61, RED)
-    L[0][15] = cluster(61, PINK, heart=(250, 225, 225))
+    L[0][15] = cluster(61, PINK, heart=(240, 170, 190))
     for i, (c, s, th) in enumerate(PET):
         L[1][4 + i] = trumpet(71 + i, c, s, th, 1.0)
         L[1][8 + i] = trumpet(81 + i, c, s, th, 0.6)

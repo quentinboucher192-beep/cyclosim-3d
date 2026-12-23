@@ -570,14 +570,13 @@ export class Fronts {
     this.small(false);
     const own = rnd();
     if (rnd.theme === undefined) rnd.theme = own; // (the same colours for the whole house)
-    const force = (globalThis.TURN = (globalThis.TURN || 0) + 1) % 2 ? 3 : 7;
-    for (const p of plantsOf(this.w, t0, t1, o + 0.085, y + 0.13, force, own * 40, rnd.theme)) {
+    for (const p of plantsOf(this.w, t0, t1, o + 0.085, y + 0.13, kind, own * 40, rnd.theme)) {
       const c = [];
       fromAfar(p, (at, n, u, v) => c.push([at, n, u, v, p.sun ? 100 : -100]));
-      p.first = this.cut.card(c.slice(0, 4), force);
-      this.cut.card(c.slice(4, 8), force);
+      p.first = this.cut.card(c.slice(0, 4), kind);
+      this.cut.card(c.slice(4, 8), kind);
       this.small(true);
-      this.cut.card(c.slice(8), force);
+      this.cut.card(c.slice(8), kind);
       this.small(false);
       this.plants.push(p);
     }
