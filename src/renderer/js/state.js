@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS = {
     profile: true,
     minimap: true,
     title: true,
+    compare: true, // (passages over a segment ridden together: their gaps, and the labels of the ghosts)
+    ghosts: 55, // % how solid the ghosts are
     scale: 100,
   },
   // look: best (as fine as can be, whatever the quality of the game) or quick

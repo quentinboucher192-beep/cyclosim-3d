@@ -24,11 +24,20 @@ export const cpuName = (s) =>
 const integrated = (name) => (/intel/i.test(name) && !/\barc\b/i.test(name)) || /radeon (vega \d+ )?graphics$|radeon \d{3}m( graphics)?$|radeon vega \d+/i.test(name);
 
 // m: from the main process; card: what WebGL says; settings: of the application.
-// [{ level: 'warn' | 'info', title, text, todo, act }]: act: 'settings'
+// [{ level: 'warn' | 'info', title, text, todo, act }]: act: 'settings' | 'restart'
 export function warnings(m, card, settings) {
   const out = [], name = cardName(card);
-  if (isSoftware(card) || /disabled|unavailable/.test(m.webgl || '') || settings.graphics.softwareGL) {
-    const asked = settings.graphics.softwareGL;
+  const off = isSoftware(card) || /disabled|unavailable/.test(m.webgl || ''), asked = settings.graphics.softwareGL, there = (m.cartes || []).find((c) => VENDORS[c.vendeur] && c.pilote);
+  if (off && !asked && there && m.plateforme === 'win32') {
+    // (it is there, with its driver: the 3D made it fall, and the browser has given it up)
+    out.push({
+      level: 'warn',
+      title: 'CycloSim n’utilise plus votre carte graphique',
+      text: `Elle est bien installée (${VENDORS[there.vendeur]}, pilote ${there.pilote}), mais elle a arrêté la 3D plusieurs fois de suite : CycloSim s’en passe jusqu’à ce qu’il soit relancé.`,
+      todo: 'Il n’y a rien à installer : relancez CycloSim.',
+      act: 'restart',
+    });
+  } else if (off || asked) {
     out.push({
       level: 'warn',
       title: 'Votre carte graphique n’est pas utilisée',
