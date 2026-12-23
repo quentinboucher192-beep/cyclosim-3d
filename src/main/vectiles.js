@@ -4,15 +4,14 @@
 //   { v: 2, o: [west, north], b: [[wall, roof, use, nature, dx0, dy0, dx1, dy1, ...], ...],
 //     n: [[name, lat, lon, importance], ...], c: [[name, lat, lon], ...],
 //     w: [[id, kind, dx0, dy0, ...], ...] (rivers, lakes),
-//     r: [[id, kind, width (dm), level, dx0, dy0, ...], ...] (roads, v2),
-//     f: [[crop, dx0, dy0, ...], ...] (what is sown in the fields, v3) }
+//     r: [[id, kind, width (dm), level, dx0, dy0, ...], ...] (roads, v2) }
 // where dx / dy are the offsets of the outline points from the tile's
 // north-west corner in millionths of a degree.
 const WFS = process.env.CYCLOSIM_WFS_URL || 'https://data.geopf.fr/wfs/ows';
 const PAGE = 5000;
 // v2: + roads. A v1 tile is still read (buildings, rivers) but downloaded
-// again by an update of the relief. v3: + the fields.
-const VEC_VERSION = 3;
+// again by an update of the relief.
+const VEC_VERSION = 2;
 
 function tileBBox(z, x, y) {
   const n = 2 ** z;
@@ -105,23 +104,6 @@ function compactRoad(f, bb) {
   return out;
 }
 
-// What the farmers sowed in each field (RPG, the graphic register of the parcels,
-// Licence Ouverte): w wheat, barley and the like, c rape, m maize, s sunflower,
-// v vineyard, g sown meadow, p pasture. The other ones are left out.
-const CROP = { v: 'VRC VRT VRN', m: 'MIS MIE MID', s: 'TRN', c: 'CZH CZP CZA', w: 'BTH BTP BTA BDH BDP BDT BTN ORH ORP ORA TTH TTP TTA SGH SGP SGA AVH AVP AVA EPE MCR MCS', g: 'PTR LUZ TRE LDH LDP MLG SAI RGA', p: 'PPH' };
-const CROP_OF = new Map(Object.entries(CROP).flatMap(([k, l]) => l.split(' ').map((c) => [c, k])));
-
-function compactField(f, bb) {
-  const crop = CROP_OF.get((f.properties || {}).code_cultu), r = crop && outerRing(f.geometry);
-  if (!r || r.length < 4) return null;
-  // (in the one tile that holds its centre)
-  const [cx, cy] = centroid(r);
-  if (cx < bb.w || cx >= bb.e || cy <= bb.s || cy > bb.n) return null;
-  const out = [crop], n = r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r.length - 1 : r.length;
-  for (let i = 0; i < n; i++) out.push(Math.round((r[i][0] - bb.w) * 1e6), Math.round((bb.n - r[i][1]) * 1e6));
-  return out;
-}
-
 // getJson(url) -> { json, bytes } (bytes received from the network)
 async function buildVecTile(z, x, y, getJson) {
   const bb = tileBBox(z, x, y);
@@ -195,25 +177,7 @@ async function buildVecTile(z, x, y, getJson) {
     }
     if (fs.length < PAGE) break;
   }
-  // the fields (without them the tile is still good; an update asks again)
-  const fd = [];
-  let v = VEC_VERSION;
-  try {
-    for (let start = 0; start < 20000; start += PAGE) {
-      const { json, bytes: nb } = await getJson(wfsUrl('RPG.LATEST:parcelles_graphiques', bb, 'code_cultu,geom', start));
-      bytes += nb;
-      const fs = (json && json.features) || [];
-      for (const f of fs) {
-        const c = compactField(f, bb);
-        if (c) fd.push(c);
-      }
-      if (fs.length < PAGE) break;
-    }
-  } catch (e) {
-    console.warn('fields', e && e.message);
-    v = 2;
-  }
-  return { data: { v, o: [bb.w, bb.n], b, n, c, w, r: rd, f: fd }, bytes };
+  return { data: { v: VEC_VERSION, o: [bb.w, bb.n], b, n, c, w, r: rd }, bytes };
 }
 
 // Size to download for a tile, from the number of buildings (WFS "hits").
@@ -223,8 +187,8 @@ async function estimateVecTile(z, x, y, getText) {
   const m = /numberMatched="(\d+)"/.exec(xml || '');
   const nb = m ? +m[1] : 300;
   // ~600 bytes of GeoJSON per building, compressed about 6 times by the
-  // server, the roads (~30 kB a tile) and the fields (~20 kB)
-  return Math.round(nb * 100 + 58000);
+  // server, and the roads (~30 kB a tile)
+  return Math.round(nb * 100 + 38000);
 }
 
 module.exports = { buildVecTile, estimateVecTile, tileBBox, VEC_VERSION };

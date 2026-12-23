@@ -1,5 +1,5 @@
 ID='15'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-rock'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FIND=wMoss,wNeedles,wSoil' 'LOG=1' 'QUALITY=low')
-CMD=('node' 'ground-find.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground' 'ground-fa' '/tmp/claude-0/s/259764356174/scratchpad/night/ground/fa.json' '960' '504')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' 'water-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-rock' 'rock-ga1' '/tmp/claude-0/s/259764356174/scratchpad/night/rock/ga1.json' '1280' '672')
