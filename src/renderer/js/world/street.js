@@ -992,21 +992,6 @@ export function* streetBuild(plan, field, t, S) {
     four(b[0], b[1], b[2], b[3], band, c);
     if (under) four(a[3], a[2], a[1], a[0], band, c, 0.5, 0.5);
   };
-  // A small open flower: five petals round a hollow, facing n; r: its radius.
-  // (seen from the front: the petals bend back, and each of them takes the light its own way)
-  const blossom = (x, y, z, n, r, turn, c) => {
-    const l = Math.hypot(n[0], n[1], n[2]) || 1, N = [n[0] / l, n[1] / l, n[2] / l], q = Math.hypot(N[0], N[2]) || 1, a = [N[2] / q, 0, -N[0] / q], b = [N[1] * a[2], N[2] * a[0] - N[0] * a[2], -N[1] * a[0]];
-    const P = (w, k, h, lean, light) => {
-      const s = Math.sin(w), t = Math.cos(w), D = [a[0] * t + b[0] * s, b[1] * s, a[2] * t + b[2] * s];
-      return A.put(X(x + D[0] * k + N[0] * h), y + D[1] * k + N[1] * h, Z(z + D[2] * k + N[2] * h), N[0] + D[0] * lean, N[1] + D[1] * lean, N[2] + D[2] * lean, a[0], 0, a[2], 1, turn, at('paint', 0.07), times(c, light), 1);
-    };
-    const m = P(0, 0, 0, 0, 0.3);
-    for (let k = 0; k < 5; k++) {
-      const w = turn + k * 1.2566, light = 0.84 + 0.3 * hash(k, turn);
-      const e = [[-0.52, 0.84, 0.26, 0.1, 0.78], [0.06, 1.04, 0.3, 0.8, 1.05], [0.54, 0.82, 0.22, 0.5, 0.9]].map(([d, q0, h, lean, l0]) => P(w + d, r * q0, r * h, lean, light * l0));
-      A.quad(m, e[0], e[1], e[2]);
-    }
-  };
   // a round bush, h high; flowers: their colour
   const bush = (x, y, z, r, h, band, tint, flowers = null) => {
     const n = r > 0.45 ? 10 : 8, F = r > 0.3 ? [-0.4, 0.1, 0.55, 1.0, Math.PI / 2] : [-0.4, 0.2, 0.85, Math.PI / 2], m = F.length - 1, rows = [], T = tall('f' + band), s0 = hash(Math.round(x * 4), Math.round(z * 4)), P = [];
@@ -1033,17 +1018,14 @@ export function* streetBuild(plan, field, t, S) {
       for (const [p, s] of [[a, 0], [b, 1]]) for (const u of [0, 1]) id.push(C.put(X(p[0] + p[3] * (u * e - 0.02)), p[1] - 0.06 + u * up, Z(p[2] + p[5] * (u * e - 0.02)), p[3] * 0.7, 0.75, p[5] * 0.7, b[0] - a[0], 0, b[2] - a[2], 1, ((k + s) * 2 * Math.PI * r) / n / BAND + j * 0.37 + s0, at('f' + band, u * T), times(tint, 0.95), 0.7 + 0.3 * u * smooth(0, 0.7, (p[1] - y) / h)));
       C.quad(id[0], id[1], id[3], id[2]);
     }
-    // (two or three together, more of them where the sun comes)
-    if (flowers) for (let q = 0, N = Math.round(15 * r + 5); q < N; q++) {
-      const j = 1 + Math.floor(hash(q, s0, 1) * (m - 1)), k = Math.floor(hash(q, s0, 2) * n), a = P[j][k], b = j === m - 1 ? [x, a[1], z] : P[j + 1][k + 1], e = hash(q, s0, 3) * (j === m - 1 ? 0.85 : 1), l = Math.hypot(a[3], a[5]) || 1, tx = -a[5] / l, tz = a[3] / l;
-      const cx = mix(a[0], b[0], e) + a[3] * 0.03, cy = mix(a[1], b[1], e) + 0.02, cz = mix(a[2], b[2], e) + a[5] * 0.03, w = 0.75 + 0.5 * hash(q, s0, 5);
-      for (let i = 0, M = 1 + Math.floor(2.6 * hash(q, s0, 7)); i < M; i++) {
-        const turn = 6.3 * hash(q, s0 + i, 6), g = i ? 0.034 + 0.016 * hash(i, q, s0) : 0, u = Math.cos(turn) * g, v = Math.sin(turn) * g, h = (k0) => hash(q, s0 + i, k0) - 0.5;
-        blossom(cx - tx * u + a[3] * 0.02 * i, cy + v, cz - tz * u + a[5] * 0.02 * i, [a[3] + 0.9 * h(8) - tx * u * 9, Math.max(0.1, a[4]) + 0.35 + 0.6 * h(9), a[5] + 0.9 * h(10) - tz * u * 9], 0.021 + 0.013 * hash(q, s0 + i, 4), turn, times(flowers, w + 0.2 * h(11)));
-      }
+    if (flowers) for (let q = 0, N = Math.round(46 * r + 12); q < N; q++) {
+      const j = 1 + Math.floor(hash(q, s0, 1) * (m - 1)), k = Math.floor(hash(q, s0, 2) * n), a = P[j][k], b = P[j + 1][k + 1], e = hash(q, s0, 3), s = 0.014 + 0.013 * hash(q, s0, 4), l = Math.hypot(a[3], a[5]) || 1, tx = -a[5] / l, tz = a[3] / l;
+      const cx = mix(a[0], b[0], e) + a[3] * 0.06, cy = mix(a[1], b[1], e) + 0.05, cz = mix(a[2], b[2], e) + a[5] * 0.06, w = 0.75 + 0.5 * hash(q, s0, 5);
+      const turn = 6.3 * hash(q, s0, 6), ca = Math.cos(turn) * s * 1.3, sa = Math.sin(turn) * s * 1.3, D = (i, j) => [cx - tx * i + a[3] * 0.3 * j, cy + j, cz - tz * i + a[5] * 0.3 * j];
+      four(D(-ca, -sa), D(sa, -ca), D(ca, sa), D(-sa, ca), 'paint', times(flowers, w));
     }
   };
-  const FLOWERS = [[0.86, 0.028, 0.04], [1.15, 0.27, 0.45], [1.4, 1.33, 1.22], [1.3, 0.82, 0.09], [0.44, 0.16, 0.78]];
+  const FLOWERS = [[1.45, 0.1, 0.12], [1.5, 0.5, 0.75], [1.6, 1.5, 1.4], [1.5, 1.05, 0.2], [0.75, 0.35, 1.2]];
   const IRON = [[0.1, 0.11, 0.12], [0.09, 0.15, 0.12], [0.5, 0.52, 0.53]];
 
   const things = {
@@ -1141,8 +1123,8 @@ export function* streetBuild(plan, field, t, S) {
           if (k === 0) L[0].push([...q, u, y]);
           if (k === 4) L[1].push([...q, u, y]);
           if (flowers && j && hash(j * 3 + k, seed, 2) < 0.55) for (let f = 0; f < 3; f++) {
-            const a = (hash(j, k, f) - 0.5) * 0.4, b = (hash(k, j, f + 9) - 0.5) * 0.45, side = (hash(f, k, j + 5) - 0.5) * 1.1;
-            blossom(q[0] + p.dx * a - p.nx * 0.05, q[1] + b, q[2] + p.dz * a - p.nz * 0.05, [p.dx * side - p.nx, 0.35 + 0.5 * hash(f, j, k + 3), p.dz * side - p.nz], 0.024 + 0.014 * hash(f, j, k), 6.3 * hash(k, f, j), times(flowers, 0.75 + 0.5 * hash(f, k, j)));
+            const a = (hash(j, k, f) - 0.5) * 0.4, b = (hash(k, j, f + 9) - 0.5) * 0.45, r = 0.022 + 0.018 * hash(f, j, k), F = (i, h) => [q[0] + p.dx * (a + i * r) - p.nx * 0.04, q[1] + b + h * r, q[2] + p.dz * (a + i * r) - p.nz * 0.04];
+            four(F(-0.4, -1.3), F(1.3, -0.4), F(0.4, 1.3), F(-1.3, 0.4), 'paint', times(flowers, 0.75 + 0.5 * hash(f, k, j)));
           }
         });
         rows.push(row);
