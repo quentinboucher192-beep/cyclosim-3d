@@ -175,9 +175,9 @@ export async function render(root) {
             const remembered = state.settings.devices[role];
             return `<div class="card device ${s.status}" data-role="${role}">
               <div class="device-head"><span class="dev-icon">${role === 'hr' ? icon('heart', 22) : role === 'trainer' ? icon('bike', 22) : role === 'power' ? icon('bolt', 22) : icon('repeat', 22)}</span>
-                <div class="grow"><div class="card-title">${r.label}</div><div class="muted small"><span class="dot"></span>${STATUS_LABEL[s.status]}${s.kind ? ' · ' + KIND_LABEL[s.kind] : ''}</div></div></div>
+                <div class="grow"><div class="card-title">${r.label}</div><div class="muted small"><span class="dot"></span> ${STATUS_LABEL[s.status]}${s.kind ? ' · ' + KIND_LABEL[s.kind] : ''}</div></div></div>
               <div class="device-name">${esc(s.name || (remembered ? 'Dernier : ' + remembered : '—'))}</div>
-${role === 'hr' && s.status !== 'connected' ? `<div class="muted small">Montre Garmin : activez « Diffuser la fréquence cardiaque » sur la montre, ou lancez l’activité « Course virtuelle ». Elle se connecte en plus du home trainer.</div>` : ''}
+${role === 'hr' && s.status !== 'connected' ? `<div class="muted small">Montre Garmin : activez «&nbsp;Diffuser la fréquence cardiaque&nbsp;» sur la montre, ou lancez l’activité « Course virtuelle ». Elle se connecte en plus du home trainer.</div>` : ''}
               <div class="device-values" id="v-${role}"></div>
               ${role === 'trainer' || (role === 'power' && s.controllable) ? `<div id="ctl-${role}"></div>` : ''}
               <div class="row gap wrap">
