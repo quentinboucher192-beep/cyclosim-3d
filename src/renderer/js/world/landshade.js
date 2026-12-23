@@ -16,17 +16,19 @@ import * as THREE from 'three';
 import { SUN_DIR } from './light.js';
 import { WEATHER } from './weather.js';
 import { TREE, sunTrees } from './treepool.js';
-import { LAND, PART, PARTS, WIDE_DEPTH, noLand } from './landlight.js';
+import { LAND, GROUND, PART, PARTS, WIDE_DEPTH, noLand } from './landlight.js';
+import { shadeAt } from './shadows.js';
 
 // The sharp view, then the wide one: half the metres it covers, how far ahead
 // of the eye its middle is, how far that may be from where it should, half its
 // depth.
 const VIEWS = [
-  { half: 36, ahead: 20, late: 8, deep: 170 },
+  { half: 44, ahead: 26, late: 10, deep: 180 },
   { half: 190, ahead: 100, late: 38, deep: WIDE_DEPTH / 2 },
 ];
 const FAR = { ahead: 0.5, late: 40, deep: 600 }; // (the far sun: ahead by a part of what it covers)
 const TREES = 420, CORNERS = 40000, MESHES = 8; // at most in one picture
+const BANDS = 2; // (the sun on the ground: in so many pictures)
 const CROWN = 9, TALL = 27; // (m) no tree is larger
 const STONES = new Set(['st', 'rk', 'street']); // (what gives a shadow without having been told: by the tag of its material)
 const CALM = 0.6; // (s) new houses and trees: once nothing more has come for so long
@@ -34,19 +36,57 @@ const CALM = 0.6; // (s) new houses and trees: once nothing more has come for so
 // the axes of the maps
 const X = new THREE.Vector3(SUN_DIR.z, 0, -SUN_DIR.x).normalize(), Y = new THREE.Vector3().crossVectors(SUN_DIR, X);
 const ONE = new THREE.Matrix4();
+// a place, moved by less than a pixel (cell: its size, m) to the whole pixels
+// of a map seen from the sun: the edges of the shadows do not move
+export function toGrid(v, cell) {
+  for (const a of [X, Y]) {
+    const d = v.dot(a);
+    v.addScaledVector(a, Math.round(d / cell) * cell - d);
+  }
+  return v;
+}
 
 // A shadow map: depths in 2 bytes, read with the comparison of the card; its
-// colours, which nothing writes, are the smallest there are. (Those that
-// three.js makes take 8 bytes a pixel.) Nothing in it yet: all in the sun.
-export function shadeMap(renderer, w, h) {
+// colours, which nothing writes (but see the ground, below), are the smallest
+// there are. (Those that three.js makes take 8 bytes a pixel.) Nothing in it
+// yet: all in the sun.
+export function shadeMap(renderer, w, h, format = THREE.RedFormat, filter = THREE.NearestFilter) {
   const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedShortType), old = renderer.getRenderTarget();
   depthTexture.compareFunction = renderer.capabilities.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
   depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter;
-  const t = new THREE.WebGLRenderTarget(w, h, { depthTexture, format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const t = new THREE.WebGLRenderTarget(w, h, { depthTexture, format, generateMipmaps: false, minFilter: filter, magFilter: filter });
   renderer.setRenderTarget(t);
   renderer.clear(false, true, false);
   renderer.setRenderTarget(old);
   return t;
+}
+
+// Sun between the leaves. In the pictures of the trees a crown is as closed as
+// a wall, and so was its shade. Holes of 20 to 60 cm, a sixth of the leaves,
+// always the same ones for a tree: under one crown there are flecks of sun on
+// the road, under three hardly any. (m: the material that draws the pictures
+// seen from the sun, before its program is made)
+const HOLES = 0.345; // (pictures of trees that are more open need fewer: 0.30)
+function between(m) {
+  if (m.userData.holes) return;
+  m.userData.holes = true;
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    sh.fragmentShader = `varying vec3 vTreeTint;
+float holeAt(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float holeIn(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f *= f * (3.0 - 2.0 * f);
+  return mix(mix(holeAt(i), holeAt(i + vec2(1.0, 0.0)), f.x), mix(holeAt(i + vec2(0.0, 1.0)), holeAt(i + 1.0), f.x), f.y);
+}
+` + sh.fragmentShader.replace('#include <alphatest_fragment>', `if (diffuseColor.g > 1.04 * max(diffuseColor.r, diffuseColor.b)) {
+    vec2 p = vMapUv * vec2(98.0, 39.0) + floor(vTreeTint.xy * 64.0 + 0.5);
+    if (0.6 * holeIn(p) + 0.4 * holeIn(p * 2.3 + 5.0) < ${HOLES}) discard;
+  }
+  #include <alphatest_fragment>`);
+  };
+  m.customProgramCacheKey = () => key + '|holes';
 }
 
 export class LandShade {
@@ -55,7 +95,7 @@ export class LandShade {
     this.light = light;
     const { renderer } = world, rev = renderer.capabilities.reversedDepthBuffer, size = (this.size = light ? light.shadow.mapSize.x : PART);
     // (the parts of one map, or a map for each part)
-    this.maps = light ? [shadeMap(renderer, size, size), shadeMap(renderer, size, size)] : [shadeMap(renderer, PART * PARTS, PART)];
+    this.maps = light ? [shadeMap(renderer, size, size), shadeMap(renderer, size, size)] : [shadeMap(renderer, PART * PARTS, PART, THREE.RGFormat, THREE.LinearFilter)];
     const views = light ? [{ ...FAR, half: light.shadow.camera.right, ahead: FAR.ahead * light.shadow.camera.right }] : VIEWS;
     this.free = views.length; // the part that is not shown
     this.views = views.map((v, k) => {
@@ -84,6 +124,7 @@ export class LandShade {
     this.used = 0;
     this.trees = world.terrain.crowd ? sunTrees(world.terrain.trees, TREES) : null;
     if (this.trees) {
+      between(this.trees.material);
       this.trees.material.colorWrite = false;
       this.trees.matrixAutoUpdate = this.trees.matrixWorldAutoUpdate = false;
       this.scene.add(this.trees);
@@ -102,6 +143,43 @@ export class LandShade {
     this.shown = { map: this.maps[0], matrix: new THREE.Matrix4() }; // (for twospeed.js: like the shadow of a light)
     LAND.toSun = rev ? 1 : -1;
     LAND.uniforms.uLandMap.value = this.maps[0].depthTexture;
+    // How much of the sun gets to the ground: the ground itself, drawn from the
+    // sun, reads the map around each of its points. Kept in the colours of the
+    // map (r: the ground, g: the roads, which pass over it).
+    this.soft = new THREE.WebGLRenderTarget(PART * PARTS, PART, { depthBuffer: false });
+    this.soft.texture.dispose();
+    this.soft.texture = LAND.uniforms.uLandSoft.value = this.maps[0].texture;
+    this.soft.scissorTest = true;
+    const U = (this.sift = { uMap: { value: this.maps[0].depthTexture }, uTo: { value: new THREE.Matrix4() }, uUp: { value: new THREE.Vector2() } });
+    this.sifts = [[0, 1], [1, 0]].map((other) => new THREE.ShaderMaterial({
+      name: 'sun on the ground',
+      uniforms: { ...U, uOther: { value: new THREE.Vector2(...other) } },
+      // (a little above itself: the light does not pass under the walls)
+      vertexShader: `uniform mat4 uTo;
+uniform vec2 uUp;
+varying vec3 vAt;
+void main() {
+  vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * w;
+  w.y += uUp.y;
+  vAt = (uTo * w).xyz;
+}`,
+      fragmentShader: `uniform highp sampler2DShadow uMap;
+uniform vec2 uUp, uOther;
+varying vec3 vAt;
+float lit(vec2 d) { return ${shadeAt('uMap', `vec3(uUp.x + (vAt.x + d.x) * ${(1 / PARTS).toFixed(9)}, vAt.y + d.y, clamp(vAt.z, 0.0, 1.0))`)}; }
+void main() {
+  const vec2 d = vec2(${(0.5 / PART).toFixed(9)}, ${(-0.5 / PART).toFixed(9)});
+  gl_FragColor = vec4(max(vec2(0.25 * (lit(d.xx) + lit(d.xy) + lit(d.yx) + lit(d.yy))), uOther), 1.0, 1.0);
+}`,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.MinEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      depthTest: false,
+      depthWrite: false,
+    }));
+    this._sun(0, PARTS * PART);
     noLand();
   }
 
@@ -160,12 +238,7 @@ export class LandShade {
   *_draw(v, at, version) {
     const { terrain, props, road } = this.world, { cam, half } = v, cell = (2 * half) / this.size, part = this.free;
     v.version = version;
-    // (by whole pixels: the edges of the shadows do not move)
-    const c = at.clone();
-    for (const a of [X, Y]) {
-      const d = c.dot(a);
-      c.addScaledVector(a, Math.round(d / cell) * cell - d);
-    }
+    const c = toGrid(at.clone(), cell);
     cam.position.copy(c).addScaledVector(SUN_DIR, v.deep);
     cam.lookAt(c);
     cam.updateMatrixWorld();
@@ -197,7 +270,7 @@ export class LandShade {
       if (tile ? tile.disposed : !o.parent) continue;
       this._add(o, houses.has(o.material) ? this.house : this.plain);
       const g = o.geometry;
-      n += Math.max(0, Math.min(g.drawRange.count, (g.index || g.attributes.position).count)) * (o.isInstancedMesh ? o.count : 1);
+      n += (g.index ? g.index.count : g.attributes.position.count) * (o.isInstancedMesh ? o.count : 1);
       if (n < CORNERS && this.used < MESHES) continue;
       this._go(false);
       n = 0;
@@ -244,12 +317,61 @@ export class LandShade {
       }
       if (o) send();
     }
+    const matrix = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).premultiply(this.half);
+    // ---- what the ground gets
+    if (this.soft) {
+      const lies = [], lay = (o, tile) => {
+        const g = o.geometry, k = o.isMesh && o.visible && !o.isInstancedMesh && o.material.userData ? GROUND[o.material.userData.tag] : null;
+        if (!k) return;
+        if (!g.boundingSphere) {
+          if (!g.attributes.position.array) return;
+          g.computeBoundingSphere();
+        }
+        o.updateWorldMatrix(true, false);
+        s.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
+        if (inside(s.x, s.y, s.z, g.boundingSphere.radius)) lies.push([o, this.sifts[k === 'r' ? 0 : 1], tile]);
+      };
+      for (const t of terrain.tiles.values()) {
+        if (!inside(t.cx, c.y, t.cz, 260)) continue;
+        lay(t.mesh, t);
+        if (t.ways) lay(t.ways, t);
+      }
+      if (road && road.group) for (const o of road.group.children) lay(o, null);
+      this.sift.uTo.value.copy(matrix);
+      this.sift.uUp.value.set(part / PARTS, v.wide ? 0.3 : 0.07);
+      for (let b = 0; b < BANDS; b++) {
+        yield;
+        this._sun(part * PART, PART, (b * PART) / BANDS, PART / BANDS, lies);
+      }
+    }
     // ---- shown from the next picture on
     this.free = v.part;
     v.part = part;
     v.at = at;
-    v.matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).premultiply(this.half);
+    v.matrix.copy(matrix);
     this._show();
+  }
+
+  // The sun on the ground, in a rectangle of the map: all of it, less the shade
+  // on these pieces of ground.
+  _sun(x, w, y = 0, h = PART, lies = null) {
+    const r = this.world.renderer, old = r.getRenderTarget(), auto = r.autoClear, color = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), to = this.soft;
+    to.viewport.set(x, 0, w, PART);
+    to.scissor.set(x, y, w, h);
+    r.autoClear = false;
+    r.setRenderTarget(to);
+    r.setClearColor(0xffffff, 1);
+    r.clear(true, false, false);
+    r.setClearColor(color, alpha);
+    if (lies) {
+      for (const [o, m, tile] of lies) if (tile ? !tile.disposed : o.parent) this._add(o, m);
+      if (this.used) {
+        r.render(this.scene, this.now[0]);
+        this._free();
+      }
+    }
+    r.setRenderTarget(old);
+    r.autoClear = auto;
   }
 
   _show() {
@@ -308,11 +430,15 @@ export class LandShade {
     r.setRenderTarget(old);
     r.autoClear = auto;
     U.value = t;
+    this._free();
+  }
+
+  _free() {
     while (this.used) {
       const m = this.pool[--this.used], o = m.userData.of;
       m.visible = false;
       m.userData.of = null;
-      o.onAfterShadow(r, o, this.world.camera, cam, o.geometry, m.material, null);
+      o.onAfterShadow(this.world.renderer, o, this.world.camera, this.now[0], o.geometry, m.material, null);
     }
   }
 
@@ -326,6 +452,11 @@ export class LandShade {
     box.material = this.house;
     this.house.side = THREE.BackSide;
     r.compile(this.scene, this.views[0].cam);
+    if (this.soft) {
+      box.material = this.sifts[0];
+      r.setRenderTarget(this.soft);
+      r.compile(this.scene, this.views[0].cam);
+    }
     r.setRenderTarget(old);
     this.scene.remove(box);
     if (this.trees) this.trees.visible = seen;
@@ -338,8 +469,12 @@ export class LandShade {
     if (this.light) this.light.shadow.map = null;
     else if (LAND.uniforms.uLandMap.value === this.maps[0].depthTexture) {
       // (unless another ride has already begun)
-      LAND.uniforms.uLandMap.value = null;
+      LAND.uniforms.uLandMap.value = LAND.uniforms.uLandSoft.value = null;
       noLand();
+    }
+    if (this.soft) {
+      this.soft.dispose();
+      for (const m of this.sifts) m.dispose();
     }
     for (const t of this.maps) {
       t.depthTexture.dispose();
