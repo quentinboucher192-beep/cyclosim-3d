@@ -675,15 +675,17 @@ export class Water {
     if (!lake) yield* riverShape(field, w);
     yield;
     const p = w.pts, m = p.length / 2, contour = [];
-    for (let k = 0; k < m; k++) contour.push(new THREE.Vector2(p[k * 2], p[k * 2 + 1]));
-    let tris;
-    try {
-      tris = THREE.ShapeUtils.triangulateShape(contour, []);
-    } catch {
-      return null;
+    let tris = w.tris;
+    if (lake) {
+      for (let k = 0; k < m; k++) contour.push(new THREE.Vector2(p[k * 2], p[k * 2 + 1]));
+      try {
+        tris = THREE.ShapeUtils.triangulateShape(contour, []).flat();
+      } catch {
+        return null;
+      }
+      yield;
     }
-    if (!tris.length) return null;
-    yield;
+    if (!tris || !tris.length) return null;
     // Beyond its outline the water goes on for 3.4 m, under the bank: it ends
     // where the ground comes out of it. (Not far from the route: there the
     // banks are not shaped.)
@@ -702,7 +704,6 @@ export class Water {
       const y = lakeLevel(field, w);
       for (let k = 0; k < m; k++) pos.push(p[k * 2], y, p[k * 2 + 1]);
       for (let k = 0; k < m; k++) pos.push(out[k * 2], y, out[k * 2 + 1]);
-      for (const [a, b, c] of tris) idx.push(a, c, b);
     } else {
       // how high (sine) the banks, 2 m with their bushes, stand over the water
       const bank = [], flow = [], bk = Math.min(0.42, 2 / Math.max(w.width, 1));
@@ -711,10 +712,10 @@ export class Water {
         bank.push(bk, w.slope[k]);
         flow.push(w.flow[k * 2], w.flow[k * 2 + 1]);
       }
-      for (const [a, b, c] of tris) idx.push(a, c, b);
       g.setAttribute('aBank', new THREE.Float32BufferAttribute(bank, 2));
       g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2));
     }
+    for (let k = 0; k < tris.length; k += 3) idx.push(tris[k], tris[k + 2], tris[k + 1]);
     for (let q = 0; q < brim.length; q += 2) idx.push(brim[q], brim[q + 1], brim[q] + m, brim[q + 1], brim[q + 1] + m, brim[q] + m);
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
