@@ -1,0 +1,48 @@
+[
+ {
+  "id": "st1",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx",
+   "km": 8.88,
+   "span": 0.45
+  },
+  "shots": {
+   "x": {
+    "cam": "chase"
+   },
+   "galets-grazing": {
+    "stream": [
+     2.2,
+     -8,
+     1.6,
+     0,
+     4,
+     0
+    ],
+    "kind": "run"
+   },
+   "galets-close": {
+    "stream": [
+     4.2,
+     -1.4,
+     1.25,
+     2.2,
+     0.8,
+     0
+    ],
+    "kind": "run"
+   },
+   "galets-far": {
+    "stream": [
+     12,
+     -34,
+     8,
+     0,
+     6,
+     0
+    ],
+    "kind": "run"
+   }
+  }
+ }
+]

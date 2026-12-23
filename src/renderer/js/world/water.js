@@ -15,7 +15,7 @@ import { mulberry32 } from './noise.js';
 import { dress, piecesOf } from './torrents.js';
 import { torrentMaterials } from './torrentmats.js';
 import { boulderJob, disposeBoulders } from './boulders.js';
-import { atOnce, paint } from './slices.js';
+import { atOnce } from './slices.js';
 import { patch } from './warmup.js';
 
 // ---------------------------------------------------------------- waves ---
@@ -25,19 +25,8 @@ const WAVE_N = 256;
 // without a seam (whole numbers of waves): slopes along x and y, slopes
 // squared (their mean over a pixel says what the pixel no longer shows) and
 // height; slopes and height have a root mean square of 1.
-// (painted a little at a time, see paint() in slices.js)
 function waveTexture(anisotropy) {
-  const tex = new THREE.DataTexture(null, WAVE_N, WAVE_N, THREE.RGBAFormat, THREE.HalfFloatType);
-  tex.generateMipmaps = false;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.anisotropy = Math.min(8, anisotropy || 1);
-  paint(waves(tex), 'eau');
-  return tex;
-}
-function* waves(tex) {
-  const N = WAVE_N, A = N - 1, sx = new Float32Array(N * N), sy = new Float32Array(N * N), h = new Float32Array(N * N);
+  const N = WAVE_N, sx = new Float32Array(N * N), sy = new Float32Array(N * N), h = new Float32Array(N * N);
   const cos = new Float32Array(N), sin = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     cos[i] = Math.cos((i / N) * Math.PI * 2);
@@ -50,20 +39,18 @@ function* waves(tex) {
     const kx = Math.round(f * Math.cos(turn)), ky = Math.round(f * Math.sin(turn)), k = Math.hypot(kx, ky);
     const ph = Math.floor(rnd() * N);
     if (!k) continue;
-    yield;
     const ux = kx / k, uy = ky / k, uh = 9 / k;
     for (let y = 0, o = 0; y < N; y++) {
-      let a = (ky * y + ph) & A;
+      let a = (((ky * y + ph) % N) + N) % N;
       for (let x = 0; x < N; x++, o++) {
         const c = cos[a];
         sx[o] += ux * c;
         sy[o] += uy * c;
         h[o] += uh * sin[a];
-        a = (a + kx) & A;
+        a = (((a + kx) % N) + N) % N;
       }
     }
   }
-  yield;
   let vh = 0;
   for (let o = 0; o < N * N; o++) vh += h[o] * h[o];
   vh = 1 / Math.sqrt(vh / (N * N));
@@ -77,7 +64,6 @@ function* waves(tex) {
     vs += sx[o] * sx[o] + sy[o] * sy[o];
   }
   vs = 1 / Math.sqrt(vs / (N * N));
-  yield;
   let level = new Float32Array(N * N * 4);
   for (let o = 0; o < N * N; o++) {
     const a = sx[o] * vs, b = sy[o] * vs;
@@ -86,17 +72,14 @@ function* waves(tex) {
     level[o * 4 + 2] = a * a + b * b;
     level[o * 4 + 3] = h[o];
   }
-  const half = function* (v) {
+  const half = (v) => {
     const out = new Uint16Array(v.length);
-    for (let i = 0; i < v.length; i++) {
-      if (i % 32768 === 0) yield;
-      out[i] = THREE.DataUtils.toHalfFloat(v[i]);
-    }
+    for (let i = 0; i < v.length; i++) out[i] = THREE.DataUtils.toHalfFloat(v[i]);
     return out;
   };
   const mipmaps = [];
   for (let n = N; ; n >>= 1) {
-    mipmaps.push({ data: yield* half(level), width: n, height: n });
+    mipmaps.push({ data: half(level), width: n, height: n });
     if (n === 1) break;
     const m = n >> 1, next = new Float32Array(m * m * 4);
     for (let y = 0; y < m; y++) {
@@ -107,9 +90,15 @@ function* waves(tex) {
     }
     level = next;
   }
-  tex.image.data = mipmaps[0].data;
+  const tex = new THREE.DataTexture(mipmaps[0].data, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.mipmaps = mipmaps;
+  tex.generateMipmaps = false;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = Math.min(8, anisotropy || 1);
   tex.needsUpdate = true;
+  return tex;
 }
 
 // ---------------------------------------------------------------- shore ---
@@ -760,7 +749,7 @@ export class Water {
     if (d.stones.length) {
       const wet = new Map(d.stones.map((b) => [b.x, b.water]));
       const xs = d.stones.map((b) => b.x), zs = d.stones.map((b) => b.z);
-      const ground = this.torrents.heights(Math.min(...xs) - 1, Math.min(...zs) - 1, Math.max(...xs) + 1, Math.max(...zs) + 1);
+      const ground = this.torrents.heights(Math.min(...xs) - 3, Math.min(...zs) - 3, Math.max(...xs) + 3, Math.max(...zs) + 3);
       o.stones = yield* boulderJob(d.stones, { shadows: this.shadows, wet: (x) => wet.get(x), ground });
       g.add(o.stones);
     }
