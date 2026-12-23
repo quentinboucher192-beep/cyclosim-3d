@@ -1,0 +1,4 @@
+[
+ { "id": "mon", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx", "km": 3.6, "span": 1.4 },
+  "shots": { "a": { "cam": "chase" }, "b": { "cam": "chase", "at": 700 }, "c": { "cam": "chase", "at": 2100 } } }
+]
