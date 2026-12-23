@@ -5,13 +5,14 @@ grey_roof_tiles, leafy_grass, forest_leaves_02,
 farm_soil, mossy_rock. Resized to 1024 or 2048 px.
 
 The ground (assets/materials/ground), 1024 px, colour, relief and height:
-leafy_grass, brown_mud_leaves_01, forest_leaves_03, forest_leaves_04,
-dry_mud_field_001, rocky_trail, rocks_ground_09, rock_face_03,
-aerial_rocks_02, river_small_rocks, asphalt_04, farm_soil.
-And from ambientCG (https://ambientcg.com), CC0 (public domain):
-Grass004 (made more even), Ground054 (sand), Snow006.
-plants.webp (grass, flowers, ferns, wheat, maize, vines, sunflowers) and
-stubble are drawn by scripts/plants.cpp and scripts/make-plants.py.
+forrest_ground_01, leafy_grass, brown_mud_leaves_01, forest_leaves_03,
+forest_leaves_04, dry_mud_field_001, rocky_trail, gray_rocks,
+marble_rock_01, marble_cliff_06, ganges_river_pebbles, asphalt_02.
+
+The rock beside the road (assets/materials/rock, assets/models/rock), from
+scanned cliffs seen from the front: coastal_cliff_02 (lime),
+namaqualand_cliff_02 (gran), mountainside (schi); a wall of stones:
+broken_wall (wall).
 
 The roads (assets/materials/road): grey pictures made from asphalt_02 and
 gravel_floor_02 by scripts/make-road-textures.py.
