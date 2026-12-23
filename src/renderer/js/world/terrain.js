@@ -2,6 +2,7 @@
 // exactly near the asphalt and blends into procedural hills and mountains,
 // streamed as tiles around the rider, plus a coarse far-away horizon mesh.
 import * as THREE from 'three';
+import { alongRoad } from './rows.js';
 import { makeTreeSet, NearTrees } from './trees3d.js';
 import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
 import { forestScore } from './geodata.js';
@@ -31,7 +32,6 @@ import { streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disp
 import { perf } from '../perf/perf.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
-import { stonesAlong } from './footing.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
 // layers of the scene: what the lakes mirror depends on the quality
@@ -1549,12 +1549,6 @@ export class TerrainTiles {
         }
       }
     }
-    // (a few at the foot of the houses: footing.js)
-    const more = mulberry32((t.i * 19349663) ^ (t.j * 73856093) ^ 0x2b7);
-    for (const b of (geo && geo.buildingsIn(t.i, t.j)) || []) if (b.feet && f.routeDistance(b.cx, b.cz) < 40) for (const [x, z, s] of stonesAlong(b, more)) if (x > t.x0 && z > t.z0 && x < t.x0 + S && z < t.z0 + S) {
-      const y = f.height(x, z, info) + (t.lift ? t.lift(x, z) : 0);
-      if (info.d > near + 0.3) list.push({ x, y, z, s, seed: (more() * 1e9) | 0 });
-    }
     const lots = [];
     if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift }));
     // (those that have fallen from the rock beside the road: sharp)
@@ -1596,8 +1590,7 @@ export class TerrainTiles {
       for (let q = 0; q < list.length; q++) {
         if (q % 8 === 0) yield;
         const b = list[q];
-        if (built(b) && !b.out) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2, b]);
-        if (b.steps) t.houses.push([b.steps, 0.8]);
+        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2]);
       }
     } catch (e) {
       console.warn('buildings', e);
@@ -1608,14 +1601,13 @@ export class TerrainTiles {
   *_street(t) {
     // (without a photo: not planned yet)
     if (!t.yards && !t.photo && t.dRoad < 45 && this.bmats) t.yards = yield* streetPlan(this.field, t, this.size);
-    // (no garden here: what lies along the houses all the same)
-    if (!t.yards && t.dRoad < 45 && t.houses && t.houses.length) t.yards = { fronts: [], sides: [] };
     if (!t.yards) return;
     const { solid, cut, marks } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
     t.street = [];
+    const along = alongRoad(this.field, t.cx, t.cz, this.size);
     for (const s of [solid, cut]) {
-      const g = yield* s.geometry();
+      const g = yield* s.geometry(along);
       if (!g) continue;
       const m = new THREE.Mesh(shapeOnceSent(g), streetMaterial());
       m.receiveShadow = this.shadows;
@@ -1768,7 +1760,7 @@ export class TerrainTiles {
     if (!c || !c.d || (to.fed || (to.fed = new Set())).has(key)) return;
     to.fed.add(key);
     let n = 0;
-    for (const [pts, high, b0] of from.houses || []) {
+    for (const [pts, high] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
         a = Math.min(a, pts[q]);
@@ -1778,8 +1770,8 @@ export class TerrainTiles {
       }
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
-      c.house(pts, high, !this.casts, b0);
-      footShade(c, pts, high);
+      c.house(pts, high, !this.casts);
+      footShade(c, pts);
       n++;
       yield;
     }
