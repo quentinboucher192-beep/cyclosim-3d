@@ -5,8 +5,18 @@
 // [name, family, words]: the first that fits wins
 const TABLE = [
   [/^land\d/, 'terres lointaines', 'terres lointaines'],
+  [/^land shade/, 'ombres du paysage', 'ombres du paysage, gardées d’une image à l’autre'],
+  [/^sun on the ground/, 'ombres du paysage', 'soleil et ombres sur le sol'],
   [/^ground/, 'sol', 'sol et photos aériennes'],
   [/^(?:blade|grass)/, 'herbe', 'herbe'],
+  [/^tuft/, 'herbe', 'touffes d’herbe'],
+  [/^leaves/, 'herbe', 'feuilles mortes au sol'],
+  [/^picture temporal/, 'image', 'image assemblée avec les précédentes'],
+  [/^picture/, 'image', 'finitions de l’image (lumière, ombre des coins, netteté)'],
+  [/^packer/, 'image', 'compression des photos par la carte'],
+  [/^film/, 'film', 'assemblage du film'],
+  [/^sky/, 'ciel', 'ciel'],
+  [/^(?:river|lake|torrent)/, 'eau', 'rivières, lacs et torrents'],
   [/^tree[- ]mesh.*depth/, 'arbres', 'ombres des arbres proches'],
   [/^tree[- ]mesh/, 'arbres', 'arbres proches en 3D'],
   [/^tree[- ]picture.*depth/, 'arbres', 'ombres des arbres lointains'],
@@ -19,6 +29,14 @@ const TABLE = [
   [/^(?:street|pavement)/, 'rues', 'rues et trottoirs'],
   [/^road/, 'route', 'route'],
   [/^fused/, 'cycliste', 'cycliste et vélo'],
+  [/^bike3d-blur/, 'cycliste', 'rayons des roues en mouvement'],
+  [/^bike3d/, 'cycliste', 'vélo'],
+  [/^body3d-shadow/, 'cycliste', 'ombres du cycliste'],
+  [/^body3d-fabric/, 'cycliste', 'vêtements du cycliste'],
+  [/^body3d-skin/, 'cycliste', 'peau et cheveux du cycliste'],
+  [/^body3d-gear/, 'cycliste', 'casque et équipement du cycliste'],
+  [/^body3d-lens/, 'cycliste', 'verres des lunettes du cycliste'],
+  [/^body3d/, 'cycliste', 'cycliste'],
   [/^bird/, 'oiseaux', 'oiseaux'],
 ];
 const find = (name) => TABLE.find(([like]) => like.test(name));
