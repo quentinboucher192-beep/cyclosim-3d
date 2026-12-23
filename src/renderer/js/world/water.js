@@ -616,6 +616,8 @@ void main() {
   // from low down nor from afar, see below)
   float low = 1.0 - smoothstep(0.07, 0.2, V.y);
   float see = (1.0 - smoothstep(0.0, 0.22, hs)) * (1.0 - low) * (1.0 - smoothstep(60.0, 110.0, dist));
+  // (the eye meets it farther out: no ground is drawn where it is deep)
+  if (see > 0.0) see *= 1.0 - smoothstep(0.15, 0.3, textureLod(uShore, (p - V.xz * ((max(hs, 0.0) + 0.2) / V.y) - uShoreAt.xy) * uShoreAt.z, 0.0).r);
   #else
   float hs = h - 0.15 * (bed.a - 0.5) * (1.0 - smoothstep(0.1, 0.45, h));
   #endif
