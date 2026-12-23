@@ -1041,8 +1041,9 @@ export class TerrainTiles {
     return w ? d - 0.35 * ((cx - x) * w.x + (cz - z) * w.z) : d;
   }
 
-  // Which tiles to make, the most needed first. Most often what is missing is far
-  // ahead, and a small part of each picture is enough: it grows when it comes near.
+  // Which tiles to make, the most needed first. Most often what is missing is a row of
+  // them far ahead, and a small part of each picture is enough: it grows when it comes
+  // near, or when much is missing (just after the start).
   _ask(x, z, A) {
     const l = A ? Math.hypot(x - A.x, z - A.z) : 0;
     if (l > 60) this._way = null; // (a jump)
@@ -1058,7 +1059,8 @@ export class TerrainTiles {
     }
     list.sort((a, b) => a.d - b.d);
     this._asked = { x, z, list };
-    this._haste = this._way ? 0.4 + 0.6 * Math.max(0, Math.min(1, 2 - near / (0.3 * this.radius))) : 1;
+    const need = Math.max(2 - near / (0.3 * this.radius), (list.length * S) / (2 * this.radius) - 1.5);
+    this._haste = this._way ? 0.4 + 0.6 * Math.max(0, Math.min(1, need)) : 1;
   }
 
   // Before a drawing: the tiles that its camera does not see are passed over as a
