@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('TMP=/tmp')
-CMD=('node' 'light-ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'light-t0med-ann' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3.4' 'medium' '[["c","ta2",0.6,40,8,30,"chase",{}],["r","ta2",0.6,24,8,30,[0,-40],{}]]' '1920' '1009')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/m2' 'card-r1b' '/tmp/claude-0/s/259764356174/scratchpad/night/w-card/r1.json' '960' '504')
