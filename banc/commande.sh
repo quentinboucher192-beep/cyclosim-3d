@@ -1,5 +1,5 @@
 ID='16'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-page'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress' 'compress-wb.js' 'compress-j1.cjs' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '3' 'medium' '^map Mesh' '[96,96,96,96,4]')
+ENVS=('K=7' 'N=40' 'NOMAKE=1' 'NS=20' 'SPAN=2' 'STEP=6' 'TASK=10')
+CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-page' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium')
