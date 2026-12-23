@@ -16,8 +16,8 @@ const KINDS = { 3: 0, 6: 1, 7: 2 }; // (of fronts.js: geraniums, petunias, ivy)
 // leaf is bent, and for how many plants; how many there is room for, how many
 // are made at a time
 const NEAR = {
-  low: { all: 14, some: 19, fine: 4.5, best: 6, room: 30, slice: 2 },
-  medium: { all: 21, some: 28, fine: 7, best: 12, room: 56, slice: 3 },
+  low: { all: 0.1, some: 0.2, fine: 4.5, best: 6, room: 160, slice: 40 },
+  medium: { all: 0.1, some: 0.2, fine: 7, best: 12, room: 160, slice: 40 },
   high: { all: 27, some: 36, fine: 12, best: 26, room: 100, slice: 4 },
 };
 // What a house has in its boxes: the colours, one plant after the other.
