@@ -8,7 +8,7 @@
 //                               drawn itself); pieces: its objects that move
 //   parent.add(f.group);        …once they have moved: f.update();
 import * as THREE from 'three';
-import { LAND, riderV, riderAt, riderF } from './landlight.js';
+import { atOnce } from './slices.js';
 
 export const LAYER_SHADE = 5; // only drawn in the shadow map around the rider
 export const LAYER_SHADE_FAR = 6; // only drawn in the wide shadow map
@@ -27,8 +27,8 @@ const moved = (src) =>
 // Drawn apart from the landscape (see twospeed.js) it has a shadow map of its
 // own, sharper; its alpha then says where it is (1), not how much light it
 // gets from the sun.
-const OWN_V = () => 'uniform mat4 uOwnM;\nvarying vec3 vOwn;\n' + riderV();
-const OWN_AT = () => `#include <project_vertex>\n  { vec4 o = uOwnM * modelMatrix * vec4(transformed + objectNormal * 0.012, 1.0); vOwn = o.xyz / o.w; ${riderAt('(modelMatrix * vec4(transformed, 1.0)).xyz')} }`;
+const OWN_V = 'uniform mat4 uOwnM;\nvarying vec3 vOwn;\n';
+const OWN_AT = '#include <project_vertex>\n  { vec4 o = uOwnM * modelMatrix * vec4(transformed + objectNormal * 0.012, 1.0); vOwn = o.xyz / o.w; }';
 const OWN_F = `uniform highp sampler2DShadow uOwnMap;
 uniform float uOwn;
 varying vec3 vOwn;
@@ -40,8 +40,8 @@ float ownShade() {
 }
 `;
 const lit = (src) =>
-  riderF() + OWN_F + src
-    .replace('#include <lights_fragment_begin>', `  float ownK = ownShade()${LAND.on ? ' * vLit' : ''};\n` + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ownK;'))
+  OWN_F + src
+    .replace('#include <lights_fragment_begin>', '  float ownK = ownShade();\n' + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ownK;'))
     .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  if (uOwn > 0.5) gl_FragColor.a = 1.0;');
 
 // The shadow: nothing but the shape.
@@ -61,15 +61,15 @@ function tableMaterial(map, coat, bones, table, own) {
   const o = { name: 'fused', map, roughness: 1, metalness: 1 };
   const m = coat ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: 0.1 }) : new THREE.MeshStandardMaterial(o);
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, own, { uBones: bones, uSurfaces: table }, LAND.on && LAND.uniforms);
-    sh.vertexShader = OWN_V() + `uniform vec4 uSurfaces[${SURFACES * 2}];\nvarying vec3 vTint;\nvarying vec3 vSurface;\n` + moved(sh.vertexShader).replace('#include <begin_vertex>', '{ int k = int(aPart.y + 0.5) * 2; vTint = uSurfaces[k].rgb; vSurface = vec3(uSurfaces[k].a, uSurfaces[k + 1].xy); }\n  #include <begin_vertex>').replace('#include <project_vertex>', OWN_AT());
+    Object.assign(sh.uniforms, own, { uBones: bones, uSurfaces: table });
+    sh.vertexShader = OWN_V + `uniform vec4 uSurfaces[${SURFACES * 2}];\nvarying vec3 vTint;\nvarying vec3 vSurface;\n` + moved(sh.vertexShader).replace('#include <begin_vertex>', '{ int k = int(aPart.y + 0.5) * 2; vTint = uSurfaces[k].rgb; vSurface = vec3(uSurfaces[k].a, uSurfaces[k + 1].xy); }\n  #include <begin_vertex>').replace('#include <project_vertex>', OWN_AT);
     sh.fragmentShader = 'varying vec3 vTint;\nvarying vec3 vSurface;\n' + lit(sh.fragmentShader)
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vTint;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor *= vSurface.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= vSurface.y;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= vSurface.z;\n#endif');
   };
-  m.customProgramCacheKey = () => 'fused-table2' + (LAND.on ? 'L' : '');
+  m.customProgramCacheKey = () => 'fused-table2';
   return m;
 }
 
@@ -77,11 +77,11 @@ function tableMaterial(map, coat, bones, table, own) {
 function ownMaterial(src, bones, own) {
   const m = src.clone();
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, own, { uBones: bones }, LAND.on && LAND.uniforms);
-    sh.vertexShader = OWN_V() + moved(sh.vertexShader).replace('#include <project_vertex>', OWN_AT());
+    Object.assign(sh.uniforms, own, { uBones: bones });
+    sh.vertexShader = OWN_V + moved(sh.vertexShader).replace('#include <project_vertex>', OWN_AT);
     sh.fragmentShader = lit(sh.fragmentShader);
   };
-  m.customProgramCacheKey = () => 'fused-own2' + (LAND.on ? 'L' : '');
+  m.customProgramCacheKey = () => 'fused-own2';
   return m;
 }
 
@@ -139,8 +139,14 @@ function sheet(pictures) {
 
 export class Fused {
   // coat: the varnish of the paint is drawn; shadows: it casts one, on the map
-  // around the rider (LAYER_SHADE)
-  constructor(rig, pieces, { coat = true, shadows = true, radius = 1.6, center = new THREE.Vector3(0, 0.9, 0) } = {}) {
+  // around the rider (LAYER_SHADE); slowly: the work is left to who asked for it
+  // (see `job` and slices.js)
+  constructor(rig, pieces, opts = {}) {
+    this.job = this._build(rig, pieces, opts);
+    if (!opts.slowly) atOnce(this.job);
+  }
+
+  *_build(rig, pieces, { coat = true, shadows = true, radius = 1.6, center = new THREE.Vector3(0, 0.9, 0) }) {
     if (pieces.length > BONES) throw new Error('too many pieces');
     this.rig = rig;
     this.pieces = pieces;
@@ -181,24 +187,26 @@ export class Fused {
       }
     });
     const sphere = new THREE.Sphere(center.clone(), radius);
-    const put = (list, mat, uv, normal) => {
-      const mesh = new THREE.Mesh(together(list, uv, normal), mat);
+    const put = function* (list, mat, uv, normal) {
+      const mesh = new THREE.Mesh(yield* together(list, uv, normal), mat);
       mesh.geometry.boundingSphere = sphere;
       this.materials.push(mat);
       this.group.add(mesh);
       return mesh;
-    };
+    }.bind(this);
     this.sheet = null;
     for (const [key, list] of kinds) {
+      yield;
       if (key === 'table') {
         const s = sheet(pictures);
         this.sheet = s.map;
-        put(list, tableMaterial(s.map, coat && [...lines.keys()].some((m) => m.clearcoat), bones, table, own), s.place, true).receiveShadow = true;
-      } else put(list, ownMaterial(key, bones, own), (t, u, v) => [u, v], true).receiveShadow = true;
+        yield;
+        (yield* put(list, tableMaterial(s.map, coat && [...lines.keys()].some((m) => m.clearcoat), bones, table, own), s.place, true)).receiveShadow = true;
+      } else (yield* put(list, ownMaterial(key, bones, own), (t, u, v) => [u, v], true)).receiveShadow = true;
     }
     this.shade = null;
     if (shadows) {
-      const mesh = (this.shade = put([...kinds.values()].flat().filter((p) => p.cast), shadeMaterial(bones), null, false));
+      const mesh = (this.shade = yield* put([...kinds.values()].flat().filter((p) => p.cast), shadeMaterial(bones), null, false));
       mesh.customDepthMaterial = mesh.material;
       mesh.castShadow = true;
       mesh.layers.set(LAYER_SHADE);
@@ -231,9 +239,9 @@ export class Fused {
 
 // The listed parts in one geometry. (What is seen from both sides is there
 // twice: a back needs no other program.)
-function together(list, place, normal) {
+function* together(list, place, normal) {
   const parts = [];
-  let points = 0, corners = 0;
+  let points = 0, corners = 0, done = 0;
   for (const p of list) {
     for (const back of p.both && normal ? [false, true] : [false]) {
       const I = p.g.index, seen = new Map(), idx = [];
@@ -247,13 +255,22 @@ function together(list, place, normal) {
       parts.push([p, seen, idx, back ? -32767 : 32767]);
       points += seen.size;
       corners += idx.length;
+      if (corners - done > 4000) {
+        done = corners;
+        yield;
+      }
     }
   }
   const P = new Float32Array(points * 3), N = normal ? new Int16Array(points * 4) : null, T = place ? new Float32Array(points * 2) : null, A = new Uint8Array(points * 4);
   const index = points > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
   const w = new THREE.Vector3(), turn = new THREE.Matrix3();
   let c = 0;
+  done = 0;
   for (const [p, seen, idx, side] of parts) {
+    if (c - done > 4000) {
+      done = c;
+      yield;
+    }
     const pos = p.g.attributes.position, nor = p.g.attributes.normal, uv = p.g.attributes.uv;
     turn.getNormalMatrix(p.at);
     for (const [v, k] of seen) {

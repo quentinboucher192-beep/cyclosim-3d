@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { installShadowCascades } from 'proj/world/shadows.js';
 import { setPhotoLevel } from 'proj/world/photomats.js';
 import { makeBuildingMaterials, buildTileBuildings } from 'proj/world/buildings.js';
+import { Fronts } from 'proj/world/fronts.js';
 import { Sky, HORIZON } from 'proj/world/sky.js';
 import { updateWeather } from 'proj/world/weather.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, installAir, installSkyLight, makeSkyLight } from 'proj/world/light.js';
@@ -10,6 +11,22 @@ import { Pipeline, installLightShare } from 'proj/world/pipeline.js';
 import { atOnce } from 'proj/world/slices.js';
 import * as terrain from 'proj/world/terrain.js';
 window.THREE = THREE;
+// how many triangles each kind of piece takes (COUNTS)
+let COUNTS = {}, inside = false;
+for (const k of ['balcony', 'awning', 'sign', 'flowers', 'railing', 'console', 'slab', 'box', 'panel']) {
+  const f = Fronts.prototype[k];
+  if (!f) continue;
+  Fronts.prototype[k] = function (...a) {
+    const n = () => (this.solid.p.length + this.cut.p.length) / 3, v = n(), top = !inside;
+    if (top) inside = k;
+    const r = f.apply(this, a);
+    if (top) inside = false;
+    const name = top ? k : inside + '.' + k, q = this.solid.n.length / 4 === this.solid.p.length / 3 ? 2 : 3; // (indexed or not)
+    COUNTS[name] = (COUNTS[name] || 0) + (n() - v) / (q === 2 ? 2 : 3);
+    COUNTS['n.' + name] = (COUNTS['n.' + name] || 0) + 1;
+    return r;
+  };
+}
 let coming = 0;
 { const M = THREE.DefaultLoadingManager, a = M.itemStart, b = M.itemEnd; M.itemStart = (u) => { coming++; a(u); }; M.itemEnd = (u) => { coming--; b(u); }; }
 const LAYER_TALL = terrain.LAYER_TALL;
@@ -97,6 +114,7 @@ window.make = async ({ quality = 'medium', w = 1280, h = 672, alt = 100, slope =
     k++;
   }
   const field = { height: (x, zz, info) => { if (info) info.d = Math.abs(x); return hAt(x, zz) + (Math.abs(x) > 3 ? 0.12 : 0.0); } };
+  COUNTS = {};
   const mats = makeBuildingMaterials(q.antialias);
   let r = buildTileBuildings(list, field, mats, { cx: 0, cz: 0, x0: -125, z0: -125, S: 250, pixels: null, P: 0, shadows: q.shadows });
   if (typeof r.next === 'function') { let s; do s = r.next(); while (!s.done); r = s.value; }
@@ -108,7 +126,7 @@ window.make = async ({ quality = 'medium', w = 1280, h = 672, alt = 100, slope =
   window.S = S;
   for (let n = 0; n < 200 && (n < 5 || coming > 0); n++) await new Promise((ok) => setTimeout(ok, 100));
   await new Promise((ok) => setTimeout(ok, 600));
-  return { ms: Math.round(performance.now() - t0), tris, meshes, KB: Math.round(bytes / 1024), houses: list.length };
+  return { ms: Math.round(performance.now() - t0), tris, meshes, KB: Math.round(bytes / 1024), houses: list.length, COUNTS };
 };
 
 window.shoot = ({ cam, at, fov = 62, frames = 1, only = false }) => {
