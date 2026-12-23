@@ -178,7 +178,7 @@ void main() {
 // the shade; after H. Uchimura)
 const FILM = `
 vec3 film(vec3 x) {
-  const float m = 0.2, l = 0.25, c = 1.45;
+  const float m = 0.2, l = 0.25, c = 1.35;
   const float S0 = m + (1.0 - m) * l, C = 1.0 / (1.0 - S0);
   vec3 w0 = 1.0 - smoothstep(vec3(0.0), vec3(m), x), w2 = step(vec3(S0), x), w1 = 1.0 - w0 - w2;
   return m * pow(max(x, 0.0) / m, vec3(c)) * w0 + x * w1 + (1.0 - (1.0 - S0) * exp(-C * (x - S0))) * w2;
@@ -188,7 +188,7 @@ vec3 shown(vec3 c, vec3 glow, float soft, float exposure, float uGlow, float uCl
   // (what is bright over a wide part of the picture, the sky, is held back a
   // little, and what is dark comes forward, as the eye does; small things gain
   // some contrast)
-  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear) * pow(clamp(0.2 / (soft * exposure + 0.02), 0.3, 3.0), 0.08);
+  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear) * pow(clamp(0.2 / (soft * exposure + 0.02), 0.3, 3.0), 0.1);
   c = mix(c, glow, uGlow) * exposure;
   // (each colour on its own turns bright ones pale, the brightness alone
   // keeps them garish: a mix, like film)
@@ -201,7 +201,7 @@ vec3 shown(vec3 c, vec3 glow, float soft, float exposure, float uGlow, float uCl
   float hi = max(max(c.r, max(c.g, c.b)), 1e-3), leaf = clamp((c.g - max(c.r * 0.92, c.b)) / hi * 3.0, 0.0, 1.0);
   L = lum(c);
   c.r *= 1.0 - 0.14 * leaf;
-  return clamp(mix(vec3(L), c, 1.12 - 0.14 * (hi - min(c.r, min(c.g, c.b))) / hi - 0.08 * leaf) * (1.0 - 0.34 * leaf), 0.0, 1.0);
+  return clamp(mix(vec3(L), c, 1.12 - 0.14 * (hi - min(c.r, min(c.g, c.b))) / hi - 0.08 * leaf) * (1.0 - 0.34 * leaf * min(L * 8.0, 1.0)), 0.0, 1.0);
 }`;
 
 const SHOW = `
@@ -312,7 +312,7 @@ ${FILM}
 // (and back: the light behind what the screen shows)
 vec3 unfilm(vec3 y) {
   const float m = 0.2, S0 = m + (1.0 - m) * 0.25;
-  vec3 x = mix(m * pow(y / m, vec3(0.7)), y, smoothstep(0.0, m, y));
+  vec3 x = mix(m * pow(y / m, vec3(0.745)), y, smoothstep(0.0, m, y));
   return mix(x, S0 - log(max((1.0 - y) / (1.0 - S0), 1e-3)) * (1.0 - S0), step(S0, y));
 }
 float deep(vec2 s) { return texelFetch(tDepth, clamp(ivec2(floor(s * uLow + uJit)), ivec2(0), ivec2(uLow) - 1), 0).r; }

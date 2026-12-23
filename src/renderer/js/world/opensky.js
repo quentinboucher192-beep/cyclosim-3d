@@ -29,7 +29,7 @@ function lost() {
   // (the light of the sky, from its share of the light in the sun)
   const k = shadeLeft(1, new THREE.Color()), sky = [k.r / (1 - k.r) * SUN_COLOR.r, k.g / (1 - k.g) * SUN_COLOR.g, k.b / (1 - k.b) * SUN_COLOR.b].map((x) => x * SUN_DIR.y);
   const less = (c) => `vec3(${c.map((x, i) => (1 - Math.min(1, x / sky[i])).toFixed(3)).join(', ')})`;
-  return (LOST = [less([0.5, 0.42, 0.32]), less([0.1, 0.15, 0.05])]);
+  return (LOST = [less([0.47, 0.44, 0.42]), less([0.22, 0.27, 0.18])]);
 }
 
 // at: the point in the world; out: the way it faces (a wall asks in front of it)
