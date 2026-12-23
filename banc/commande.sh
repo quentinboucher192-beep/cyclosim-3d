@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-water'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-light'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=low')
-CMD=('node' 'water-look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-water' 'water-d1' '/tmp/claude-0/s/259764356174/scratchpad/night/water/w-gif.json' '960' '504')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-light' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '2.4' '3.6' '0.2' 'low' 'light-late3')
