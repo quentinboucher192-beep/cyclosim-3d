@@ -310,12 +310,16 @@ function sample(on) {
 // Answers a request of the renderer, noting the time it holds the main process.
 function timed(canal, fn, args) {
   const at = Date.now(), t = performance.now();
+  let answer;
   try {
-    return fn(...args);
+    return (answer = fn(...args));
   } finally {
-    const ms = performance.now() - t;
-    screens.busy(canal, ms);
+    const ms = performance.now() - t, whole = screens.busy(canal, ms);
     if (clock && ms > 25) slowCalls.push({ at, ms, canal });
+    // (…and how long until its answer is ready)
+    const over = () => whole(performance.now() - t);
+    if (whole && answer && typeof answer.then === 'function') answer.then(over, over);
+    else if (whole) whole(ms);
   }
 }
 
@@ -370,11 +374,12 @@ function onBattery() {
 }
 
 // ------------------------------------------------- what the computer is ---
-let cards = null;
+let cards = null, rendu = '';
 async function machine() {
   if (!cards) {
     const ask = (level) => Promise.race([app.getGPUInfo(level), new Promise((r) => setTimeout(r, 6000))]).catch(() => null);
     const g = (await ask('complete')) || (await ask('basic'));
+    rendu = String((g && g.auxAttributes && g.auxAttributes.glRenderer) || '');
     cards = ((g && g.gpuDevice) || []).filter((d) => d.vendorId).map((d) => ({ vendeur: d.vendorId, modele: d.deviceId, active: !!d.active, pilote: d.driverVersion || '' }));
   }
   const c = os.cpus();
@@ -400,6 +405,7 @@ async function machine() {
     processeur: { modele: ((c[0] && c[0].model) || '').replace(/\s+/g, ' ').trim(), coeurs: c.length, mhz: (c[0] && c[0].speed) || 0 },
     memoire_go: Math.round((os.totalmem() / 2 ** 30) * 10) / 10,
     cartes: cards,
+    rendu,
     webgl: feat.webgl || '',
     composition: feat.gpu_compositing || '',
     ecran: d,
@@ -441,11 +447,33 @@ function words() {
 async function code(places) {
   const text = await fsp.readFile(path.join(__dirname, '../../dist/renderer/app.js'), 'utf8'), lines = [0], extraits = {};
   for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) lines.push(i + 1);
-  for (const p of places.slice(0, 80)) {
+  const names = await functionNames(), noms = {};
+  for (const p of places.slice(0, 400)) {
     const m = /^app\.js:(\d+)(?::(\d+))?$/.exec(p), at = m ? (m[2] ? lines[m[1] - 1] + +m[2] - 1 : +m[1]) : -1;
-    if (at >= 0 && at < text.length) extraits[p] = `${text.slice(Math.max(0, at - 140), at)}/*ICI*/${text.slice(at, at + 220)}`;
+    if (!(at >= 0 && at < text.length)) continue;
+    if (Object.keys(extraits).length < 80) extraits[p] = `${text.slice(Math.max(0, at - 140), at)}/*ICI*/${text.slice(at, at + 220)}`;
+    // (a script is given by the place where its function begins: it has a name there)
+    if (m[2]) continue;
+    let a = 0, b = lines.length;
+    while (b - a > 1) {
+      const k = (a + b) >> 1;
+      if (lines[k] <= at) a = k;
+      else b = k;
+    }
+    const name = names[a + 1] && names[a + 1][at - lines[a] + 1];
+    if (name) noms[p] = name;
   }
-  return { version: app.getVersion(), fichier: 'dist/renderer/app.js', caracteres: text.length, sha1: crypto.createHash('sha1').update(text).digest('hex').slice(0, 12), extraits };
+  return { version: app.getVersion(), fichier: 'dist/renderer/app.js', caracteres: text.length, sha1: crypto.createHash('sha1').update(text).digest('hex').slice(0, 12), noms, extraits };
+}
+
+// { line: { column: 'World.render' } }: see scripts/function-names.mjs
+async function functionNames() {
+  try {
+    const text = await fsp.readFile(path.join(__dirname, '../../dist/renderer/functions.js'), 'utf8');
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  } catch {
+    return {};
+  }
 }
 
 // ---------------------------------------------------------------- wiring ---

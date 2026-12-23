@@ -1,6 +1,11 @@
 // Turntable preview of the rider (Profile screen). Drag to rotate.
+//
+// It is made once, piece by piece when it comes near the visible part of the
+// page, and kept from one visit to the next (out of the page, nothing moves).
+// dispose() gives everything back: when a ride or a replay starts.
 import * as THREE from 'three';
-import { RiderModel } from './rider.js';
+import { api } from '../api.js';
+import { RiderModel, preloadRider } from './rider.js';
 import { makeEnvironment } from './envmap.js';
 import { LAYER_SHADE } from './fuse.js';
 
@@ -19,9 +24,103 @@ function floorTexture() {
   return t;
 }
 
+const PACE = 29; // ms between two pictures, at least: 30 per second
+const breath = () => new Promise((go) => setTimeout(go));
+
 export class RiderPreview {
-  constructor(container, look) {
+  // failed(e): no 3D on this computer
+  constructor(failed) {
+    this.failed = failed;
+    this.steps = [() => preloadRider(), () => this._open(), () => this._light(), () => this._build(), () => this.renderer.compileAsync(this.scene, this.camera), () => this.frame(0)];
+    this.angle = -2.2; // three-quarter view, drive side
+    this.spin = 0.25;
+    this.idle = 3;
+    this.shown = true;
+    this.off = api.perf.onShown((on) => {
+      this.shown = on;
+      this._go();
+    });
+    this._back = () => this._go();
+    document.addEventListener('visibilitychange', this._back);
+  }
+
+  // Goes into the page. waiting: what stands there until the first picture.
+  attach(container, look, waiting) {
+    this.detach();
+    const mine = this.visit;
     this.container = container;
+    this.waiting = waiting;
+    if (this.done >= this.steps.length && !this._lost()) this._put();
+    this.setLook(look);
+    this._ro = new ResizeObserver(() => this.resize());
+    this._ro.observe(container);
+    this._io = new IntersectionObserver((l) => {
+      this.seen = l[l.length - 1].isIntersecting;
+      this._go();
+    });
+    this._io.observe(container);
+    this._near = new IntersectionObserver((l) => {
+      if (!l.some((e) => e.isIntersecting)) return;
+      this._near.disconnect();
+      this._make(mine).catch((e) => {
+        if (mine === this.visit) this.failed(e);
+      });
+    }, { root: document.getElementById('main'), rootMargin: '300px 0px' });
+    this._near.observe(container);
+  }
+
+  // Out of the page: it waits for the next visit.
+  detach() {
+    this.visit = (this.visit || 0) + 1;
+    for (const o of [this._ro, this._io, this._near]) if (o) o.disconnect();
+    cancelAnimationFrame(this._raf);
+    clearTimeout(this._wait);
+    this._raf = this._wait = 0;
+    this.seen = false;
+    this.container = null;
+    if (this.renderer) this.renderer.domElement.remove();
+  }
+
+  // What is left to make, one thing at a time: the page answers in between.
+  async _make(mine) {
+    if (this._lost()) this._free();
+    while (this.done < this.steps.length) {
+      await breath();
+      if (mine !== this.visit) return;
+      const n = this.done;
+      await this.steps[n]();
+      if (this.done === n) this.done++;
+    }
+    if (mine !== this.visit) return;
+    this._put();
+    this.frame(0);
+    this._go();
+  }
+  done = 0;
+  _lost = () => !!this.renderer && this.renderer.getContext().isContextLost();
+  _put() {
+    if (this.waiting) this.waiting.remove();
+    this.waiting = null;
+    if (this.renderer.domElement.parentNode !== this.container) this.container.appendChild(this.renderer.domElement);
+  }
+
+  // Turns only when somebody can see it.
+  _go() {
+    if (this._raf || this._wait || this.done < this.steps.length || !this.container || !this.seen || !this.shown || document.hidden) return;
+    this._raf = requestAnimationFrame((t) => {
+      const dt = t - (this._last || 0);
+      this._raf = 0;
+      if (dt < PACE) return this._go(); // (a fast screen)
+      this._last = t;
+      this.frame(Math.min(0.05, dt / 1000));
+      this._wait = setTimeout(() => {
+        this._wait = 0;
+        this._go();
+      }, PACE - 9);
+    });
+  }
+
+  _open() {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }));
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -30,9 +129,13 @@ export class RiderPreview {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.domElement.className = 'preview-canvas';
-    container.appendChild(r.domElement);
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    this._drags(r.domElement);
+    this.resize();
+  }
 
-    const scene = (this.scene = new THREE.Scene());
+  _light() {
+    const r = this.renderer, scene = (this.scene = new THREE.Scene());
     const sunDir = new THREE.Vector3(-0.5, 0.8, 0.45).normalize();
     scene.add(new THREE.HemisphereLight('#e4eeff', '#3b4255', 1.3));
     const sun = new THREE.DirectionalLight('#fff4e4', 2.6);
@@ -61,15 +164,11 @@ export class RiderPreview {
     } catch {
       this.envRT = null;
     }
+  }
 
-    this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-    this.angle = -2.2; // three-quarter view, drive side
-    this.spin = 0.25;
-    this._build(look);
-
-    // drag to rotate
+  // drag to rotate
+  _drags(el) {
     let drag = null;
-    const el = r.domElement;
     el.onpointerdown = (e) => {
       drag = { x: e.clientX, a: this.angle };
       el.setPointerCapture(e.pointerId);
@@ -81,52 +180,39 @@ export class RiderPreview {
     };
     el.onpointerup = el.onpointercancel = () => (drag = null);
     this._drag = () => drag;
-    this.idle = 3;
-
-    this._ro = new ResizeObserver(() => this.resize());
-    this._ro.observe(container);
-    this.resize();
-    this._last = performance.now();
-    const loop = (t) => {
-      this._raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (t - this._last) / 1000);
-      this._last = t;
-      this.frame(dt);
-    };
-    this._raf = requestAnimationFrame(loop);
   }
 
-  // Rebuilds are coalesced so dragging a colour picker stays fluid.
+  // (other colours: nothing is built again; another position: the hands go there)
   setLook(look) {
-    this._pending = look;
-    if (this._timer) return;
-    this._timer = setTimeout(() => {
-      this._timer = null;
-      this._build(this._pending);
-    }, 90);
+    this.look = look;
+    if (this.rider) this.rider.setLook(look);
   }
 
-  _build(look) {
-    if (this.rider) {
-      this.scene.remove(this.rider);
-      this.rider.dispose();
-    }
-    this.rider = new RiderModel(look);
+  _build() {
+    this.rider = new RiderModel(this.look);
     if (this.envRT) this.rider.setEnvironment(this.envRT.texture);
     this.scene.add(this.rider);
-    this.frame(0);
+    this._pose(0);
   }
 
   resize() {
-    const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
+    const w = this.container ? this.container.clientWidth : 0, h = this.container ? this.container.clientHeight : 0;
+    if (!w || !h || !this.renderer || (w === this.w && h === this.h)) return;
+    this.w = w;
+    this.h = h;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.frame(0);
+    if (this.done >= this.steps.length) this.frame(0);
   }
 
   frame(dt) {
     if (!this.rider) return;
+    this._pose(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  _pose(dt) {
     if (this._drag && !this._drag()) {
       this.idle += dt;
       if (this.idle > 2) this.angle += this.spin * dt;
@@ -136,23 +222,28 @@ export class RiderPreview {
     const d = 4.3;
     this.camera.position.set(0, 1.35, d);
     this.camera.lookAt(0, 0.72, 0);
-    this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
-    clearTimeout(this._timer);
-    cancelAnimationFrame(this._raf);
-    this._ro.disconnect();
-    this.scene.remove(this.rider);
-    this.rider.dispose();
-    this.floor.geometry.dispose();
-    this.floor.material.dispose();
-    this.catcher.geometry.dispose();
-    this.catcher.material.dispose();
-    this.floorTex.dispose();
+    this.detach();
+    this.off();
+    document.removeEventListener('visibilitychange', this._back);
+    this._free();
+  }
+
+  // (it may be half made)
+  _free() {
+    this.rider?.dispose();
+    this.floor?.geometry.dispose();
+    this.floor?.material.dispose();
+    this.catcher?.geometry.dispose();
+    this.catcher?.material.dispose();
+    this.floorTex?.dispose();
     this.envRT?.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.renderer.domElement.remove();
+    this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
+    this.renderer?.domElement.remove();
+    this.rider = this.floor = this.catcher = this.floorTex = this.envRT = this.renderer = null;
+    this.done = this.w = this.h = 0;
   }
 }
