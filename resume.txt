@@ -1,0 +1,17 @@
+paysage : {"extension":true,"longueur":2340,"pret_en_ms":27235,"carte":[1280,720],"formes":{"aWal":26,"aRoof":26,"aStone":8},"erreur":0}
+{"nom":"oisans-route-60","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":790,"ms_premier":783,"triangles":808353,"dessins":165,"erreur":0}
+{"nom":"oisans-droite-60","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":781,"ms_premier":770,"triangles":777400,"dessins":127,"erreur":0}
+{"nom":"oisans-gauche-60","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":821,"ms_premier":825,"triangles":877863,"dessins":156,"erreur":0}
+{"nom":"oisans-route-300","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":740,"ms_premier":740,"triangles":744984,"dessins":144,"erreur":0}
+{"nom":"oisans-droite-300","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":813,"ms_premier":859,"triangles":815609,"dessins":125,"erreur":0}
+{"nom":"oisans-gauche-300","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":698,"ms_premier":707,"triangles":810048,"dessins":152,"erreur":0}
+{"nom":"oisans-route-700","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":826,"ms_premier":821,"triangles":869332,"dessins":155,"erreur":0}
+{"nom":"oisans-droite-700","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":911,"ms_premier":912,"triangles":940873,"dessins":142,"erreur":0}
+{"nom":"oisans-gauche-700","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":816,"ms_premier":811,"triangles":825380,"dessins":138,"erreur":0}
+{"nom":"oisans-route-1200","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":721,"ms_premier":723,"triangles":656546,"dessins":105,"erreur":0}
+{"nom":"oisans-droite-1200","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":702,"ms_premier":700,"triangles":724203,"dessins":105,"erreur":0}
+{"nom":"oisans-gauche-1200","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":818,"ms_premier":816,"triangles":791976,"dessins":117,"erreur":0}
+{"nom":"oisans-route-1800","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":898,"ms_premier":880,"triangles":699302,"dessins":102,"erreur":0}
+{"nom":"oisans-droite-1800","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":965,"ms_premier":961,"triangles":771231,"dessins":91,"erreur":0}
+{"nom":"oisans-gauche-1800","points":921600,"meme_regle":[[0,0],[0,0],[0,0],[0,0]],"une_regle_contre_l_autre":[[0,0],[0,0],[0,0]],"ms_dernier":880,"ms_premier":880,"triangles":807353,"dessins":105,"erreur":0}
+fin : 0 
