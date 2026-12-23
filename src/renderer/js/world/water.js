@@ -611,7 +611,8 @@ void main() {
   // (its edge goes around the stones)
   #ifdef LAKE
   // (on sand it is a calm line: the ridges of the bed would comb it)
-  float hs = h - mix(0.15 * (bed.a - 0.5), 0.014 * (vnoise(p * 1.3) - 0.5) + 0.006 * (vnoise(p * 4.7) - 0.5), sand) * (1.0 - smoothstep(0.1, 0.45, h));
+  float hs = h;
+  if (h < 0.45) hs -= mix(0.15 * (bed.a - 0.5), sand > 0.0 ? 0.014 * (vnoise(p * 1.3) - 0.5) + 0.006 * (vnoise(p * 4.7) - 0.5) : 0.0, sand) * (1.0 - smoothstep(0.1, 0.45, h));
   // How much one sees of the ground itself there, through a hand of water (not
   // from low down nor from afar, see below)
   float low = 1.0 - smoothstep(0.07, 0.2, V.y);
@@ -677,9 +678,15 @@ void main() {
   #ifdef LAKE
   // (a thin line of it, here and there, where the waves break on the stones)
   // (on sand, a thread of it at the very edge, broken)
-  float brk = (1.0 - smoothstep(0.015, 0.06, hs)) * smoothstep(0.45, 0.75, vnoise(p * 0.45 + vec2(0.0, 0.12 * uTime))) * 0.35;
-  float bub = 0.55 * vnoise(p * 37.0) + 0.45 * vnoise(p * 97.0), lip = smoothstep(-0.001, 0.001, hs) * (1.0 - smoothstep(0.001, 0.002 + 0.007 * bub, hs)) * smoothstep(0.45, 0.8, vnoise(p * 0.9 + vec2(0.0, 0.1 * uTime))) * smoothstep(0.36, 0.66, bub) * 0.45;
-  foam = mix(brk, lip, sand) * (1.0 - smoothstep(0.05, 0.25, px));
+  if (hs < 0.06 && px < 0.25) {
+    float brk = 0.0, lip = 0.0;
+    if (sand < 1.0) brk = (1.0 - smoothstep(0.015, 0.06, hs)) * smoothstep(0.45, 0.75, vnoise(p * 0.45 + vec2(0.0, 0.12 * uTime))) * 0.22;
+    if (sand > 0.0 && hs < 0.01) {
+      float bub = 0.55 * vnoise(p * 37.0) + 0.45 * vnoise(p * 97.0);
+      lip = smoothstep(-0.001, 0.001, hs) * (1.0 - smoothstep(0.001, 0.002 + 0.007 * bub, hs)) * smoothstep(0.45, 0.8, vnoise(p * 0.9 + vec2(0.0, 0.1 * uTime))) * smoothstep(0.36, 0.66, bub) * 0.45;
+    }
+    foam = mix(brk, lip, sand) * (1.0 - smoothstep(0.05, 0.25, px));
+  }
   froth = vec3(0.8) * lit;
   glint *= skin;
   #else

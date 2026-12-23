@@ -199,8 +199,10 @@ export function bankAt(out, d, G, y, x, z, w) {
     // (never far under its edge: one sees the ground there, through thin water)
     // (no cliff at the edge of a lake where the relief lies metres under it: the
     // waterline would go from one corner of the ground to the next, in stairs)
-    const top = w.kind === 'l' ? Math.max(G, y - 0.9 * Math.max(0, d - 1) ** 1.5) : G;
-    out[0] = Math.min(top, y - depthAt(d, w, x, z) - 0.07 + 0.05 * smooth(0.5, 3, d) + rough * smooth(0.3, 2, d));
+    // (nor under the shallows: the bed of the lake is seen there, and it must be
+    // as deep as the water says; it plunges only where nothing shows)
+    const deep = depthAt(d, w, x, z), top = w.kind === 'l' ? Math.max(G, y - deep - 6 * Math.max(0, deep - 0.4)) : G;
+    out[0] = Math.min(top, y - deep - 0.07 + 0.05 * smooth(0.5, 3, d) + rough * smooth(0.3, 2, d));
     out[1] = 1;
     out[2] = -sandAt(w, x, z);
     return;
