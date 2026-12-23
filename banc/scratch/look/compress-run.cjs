@@ -19,11 +19,13 @@ srv.listen(0, async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   const ctx = await browser.newContext({ viewport: { width: +(process.env.W || 960), height: +(process.env.H || 504) } });
   await ctx.addInitScript(`localStorage.setItem('cyclo:tileUrls', JSON.stringify({ dem: '/tiles/dem/{z}/{x}/{y}.png', ign: '/tiles/ign/{z}/{x}/{y}.jpg', s2: '/tiles/s2/{z}/{x}/{y}.jpg', vec: '/tiles/vec/{z}/{x}/{y}.json' }));`);
+  const mod = require(path.resolve(script)), run = mod.run || mod;
+  if (mod.init) await ctx.addInitScript(mod.init);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' || process.env.LOG) console.log('  [' + m.type() + ']', m.text().slice(0, 1800)); });
   await page.goto(`http://localhost:${srv.address().port}/`);
   const save = (name, url) => fs.writeFileSync(name.startsWith('/') ? name : `${SP}/night/compress/out/${name}`, Buffer.from(url.split(',')[1], 'base64'));
-  try { await require(path.resolve(script))({ page, save, args: rest, ctx }); } catch (e) { console.log('FAIL', e.message.slice(0, 1500)); }
+  try { await run({ page, save, args: rest, ctx }); } catch (e) { console.log('FAIL', e.message.slice(0, 1500)); }
   await browser.close(); srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
 });

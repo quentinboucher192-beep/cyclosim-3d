@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-compress' 'compress-enc.js' 'compress-q1.cjs' 'N$|grass$')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms' 'rooms-al' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/chb.json' '1280' '672')
