@@ -1,5 +1,5 @@
 ID='04'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/walls/m'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('RIDE=120' 'SPAN=6')
-CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3' 'medium')
+ENVS=('LOG=1' 'ONLY=c7,g4' 'QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/walls/m' 'walls-mx' '/tmp/claude-0/s/259764356174/scratchpad/night/walls/pub.json' '1920' '1009')

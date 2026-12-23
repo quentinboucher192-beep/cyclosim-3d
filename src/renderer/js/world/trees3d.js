@@ -12,7 +12,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { withWind, withCloudShadow } from './weather.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TREE, kindOf, tintOf, outlines, POOL_GLSL } from './treepool.js';
-import TREES_GLB from '../../../../assets/models/trees/trees.glb';
 
 const DIR = 'assets/models/trees/';
 // The plants, by the number of their kind. `group`:
@@ -45,7 +44,8 @@ function texture(file, { srgb = false, format = THREE.RGBAFormat, repeat = false
 // (the caller then keeps its painted trees).
 export function preloadTrees() {
   loading ??= (async () => {
-    const buf = TREES_GLB.buffer.slice(TREES_GLB.byteOffset, TREES_GLB.byteOffset + TREES_GLB.byteLength);
+    // (3 MB: a file of its own, see build-renderer.mjs)
+    const glb = (await import('../../../../assets/models/trees/trees.glb')).default, buf = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength);
     const [gltf, cards, cardsN, bark, barkN, far, farN, farSun] = await Promise.all([
       new GLTFLoader().parseAsync(buf, ''),
       texture('cards_col.webp', { srgb: true, anisotropy: 4 }),
@@ -700,7 +700,7 @@ export class NearTrees {
       z.uNearFade.value.set(Math.min(9, a * 0.5), Math.min(14, Math.max(1, (b - a) * 0.6)));
     };
     zone(this.set.near, Math.min(r0, r1), r1);
-    zone(this.set.nearShade, rs * 0.4, rs);
+    if (this.shadows) zone(this.set.nearShade, rs * 0.4, rs);
 
     const [fine, light] = this.meshes;
     const all = [...fine, ...light, ...this.shades];
