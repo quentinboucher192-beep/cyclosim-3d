@@ -162,6 +162,7 @@ export class Film {
       nv12: mat(NV12, { tSum: sum, tOver: over, uSharp: v(0.2), uSize: v([w, h]) }),
       look: mat(LOOK, { tSum: sum, tOver: over }),
     };
+    for (const k in this.mats) this.mats[k].name = 'film ' + k;
     Object.assign(this.mats.add, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     this.set(draws);
   }

@@ -1,5 +1,5 @@
 ID='13'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t7'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'light-b0med' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/b3.json' '1920' '1009')
+ENVS=('NAME=wpage-gres-high' 'SPAN=3')
+CMD=('node' 'page-ab.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t7' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/tmp/base2-page-load.js' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '5' 'high' '400' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
