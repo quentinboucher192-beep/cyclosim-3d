@@ -101,7 +101,7 @@ function pictures(renderer, roots) {
 // report(k, what): 0 to 1, and what is going on. stopped(): the rider went back.
 // Returns how long each part took (ms).
 export async function warmUp(world, report = () => {}, stopped = () => false, version = '') {
-  const { renderer, scene, camera, terrain, water } = world, gl = renderer.getContext();
+  const { renderer, scene, camera, terrain, water, packer } = world, gl = renderer.getContext();
   const t0 = performance.now(), end = t0 + LONGEST, took = {};
   const over = () => stopped() || gl.isContextLost() || performance.now() > end;
   let last = t0;
@@ -130,6 +130,7 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   const old = renderer.getRenderTarget();
   renderer.setRenderTarget(world.pipe ? world.pipe.scene : null); // (the same as for the pictures: the same programs)
   try {
+    packer.compile(); // (first: the photos of the tiles are packed as they come)
     renderer.compile(scene, camera);
     renderer.compile(extra, camera, scene);
     if (world.two && world.two.on) world.two.compile();
@@ -152,6 +153,7 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     if (a >= 1 && b >= 1 && c) break;
     terrain.update(p.x, p.z, BREATH);
     water.update(0, 1, p.x, p.z);
+    packer.update(4);
     await breathe();
   }
   lap('decor');
@@ -172,13 +174,16 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   for (let i = 0; i < todo.length && !over(); i++) {
     report(0.72 + (0.14 * i) / todo.length, `Envoi des images à la carte graphique ${i + 1} / ${todo.length}`);
     try {
-      renderer.initTexture(todo[i]);
+      if (!(await packer.send(todo[i], over))) renderer.initTexture(todo[i]);
     } catch (e) {
       console.warn('picture', e);
     }
     await rest();
   }
+  await packer.all(over);
+  packer.rest();
   took.images = todo.length;
+  took.compression = packer.summary;
   lap('images_ms');
 
   // ---- a little of each material (the driver does its last work at the first
