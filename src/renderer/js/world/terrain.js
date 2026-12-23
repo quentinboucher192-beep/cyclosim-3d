@@ -1589,7 +1589,7 @@ export class TerrainTiles {
       for (let q = 0; q < list.length; q++) {
         if (q % 8 === 0) yield;
         const b = list[q];
-        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2, b]);
+        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2]);
       }
     } catch (e) {
       console.warn('buildings', e);
@@ -1758,7 +1758,7 @@ export class TerrainTiles {
     if (!c || !c.d || (to.fed || (to.fed = new Set())).has(key)) return;
     to.fed.add(key);
     let n = 0;
-    for (const [pts, high, b0] of from.houses || []) {
+    for (const [pts, high] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
         a = Math.min(a, pts[q]);
@@ -1768,8 +1768,8 @@ export class TerrainTiles {
       }
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
-      c.house(pts, high, !this.casts, b0);
-      footShade(c, pts, high);
+      c.house(pts, high, !this.casts);
+      footShade(c, pts);
       n++;
       yield;
     }
