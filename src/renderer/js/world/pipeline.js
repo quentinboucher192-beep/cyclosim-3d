@@ -478,6 +478,7 @@ export class Pipeline {
       });
     }
     this.mats.depth.uniforms.uStep.value = [1, 1];
+    for (const k in this.mats) this.mats[k].name = 'picture ' + k; // (for the reports)
   }
 
   // size of the screen, in its pixels
