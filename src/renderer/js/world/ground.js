@@ -432,7 +432,8 @@ export class Cover {
       for (let u = u0; u <= u1; u++) {
         const r = Math.sqrt((u - a) * (u - a) + (v - b) * (v - b)) / k, o = (v * C + u) * 4;
         const f = Math.min(1, Math.max(0, (R - r) / (R * 0.6))), g = 153 * soil * Math.min(1, Math.max(0, (foot - r) / (foot * 0.75))), s = 255 * shade * Math.min(1, Math.max(0, (crown * 1.05 - r) / (crown * 0.55)));
-        if (d[o] !== FALLEN) d[o] = Math.min(255, d[o] + 255 * litter * f);
+        // (none on what lies along a house nor on fallen stones, both above 153)
+        if (d[o] !== FALLEN && d[o + 1] <= 153) d[o] = Math.min(255, d[o] + 255 * litter * f);
         if (g > d[o + 1]) d[o + 1] = g;
         if (s > d[o + 3]) d[o + 3] = Math.min(s, LEAFY);
       }
