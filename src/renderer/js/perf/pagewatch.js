@@ -6,6 +6,7 @@ import { calls } from './calls.js';
 import { mend } from './days.js';
 import { perf } from './perf.js';
 import { ScreenWatch } from './screens.js';
+import { stacks } from './stacks.js';
 
 // The dialogs, by something that only they hold (their titles have names in
 // them). The first that fits wins. A new one that is not here has its own line
@@ -67,12 +68,14 @@ function onInput(e) {
   if (!e.isTrusted || e.repeat || (e.type === 'keydown' && ALONE.test(e.key))) return;
   // (somebody is there: it is shown again, even if nobody told)
   if (rec.hidden) rec.visible(true);
+  const name = rec.live ? controlName(e.target) : '';
   if (rec.live) {
-    names.push({ at: e.timeStamp, name: controlName(e.target) });
+    names.push({ at: e.timeStamp, name });
     if (names.length > 12) names.shift();
   }
+  rec.poke(); // (before its answer: the functions that run are looked at)
   // (a button pressed with the keyboard also gives a click, without a count)
-  if (e.type !== 'pointerdown') rec.touched(e.timeStamp, e.type === 'click' && !e.detail);
+  if (e.type !== 'pointerdown') rec.touched(e.timeStamp, e.type === 'click' && !e.detail, name, e.type === 'keydown');
 }
 
 function onTimes(list) {
@@ -80,18 +83,22 @@ function onTimes(list) {
   for (const e of list.getEntries()) {
     if (!e.interactionId) continue;
     const known = names.find((n) => Math.abs(n.at - e.startTime) < 1);
-    own.push({ id: e.interactionId, start: e.startTime, ms: e.duration, wait: e.processingStart - e.startTime, work: e.processingEnd - e.processingStart, name: known ? known.name : controlName(e.target) });
+    own.push({ id: e.interactionId, start: e.startTime, ms: e.duration, wait: e.processingStart - e.startTime, work: e.processingEnd - e.processingStart, name: known ? known.name : controlName(e.target), key: /^key/.test(e.name) });
   }
   if (own.length) rec.answers(own);
 }
 
 // ------------------------------------------------------- scrolling -----
-let moved = 0, last = 0, run = null;
+let moved = 0, looked = 0, last = 0, run = null;
 function onMove(e) {
   if (e.type === 'pointermove' && !e.buttons) return;
   moved = now();
+  if (moved - looked > 500) {
+    looked = moved;
+    rec.poke(2500); // (the functions that run are looked at)
+  }
   if (run || !rec.smooth) return;
-  run = { at: moved, ms: 0, images: 0, tard: 0, saccades: 0, perdu: 0, pire: 0 };
+  run = { at: moved, ms: 0, images: 0, tard: 0, saccades: 0, perdu: 0, pire: 0, long: null };
   last = 0;
   raf.call(window, step);
 }
@@ -103,7 +110,10 @@ const stepped = safe((t) => {
     const d = t - last;
     run.images++;
     run.ms += d;
-    if (d > run.pire) run.pire = d;
+    if (d > run.pire) {
+      run.pire = d;
+      run.long = [last, t];
+    }
     if (d > 1.5 * usual) {
       run.tard++;
       run.perdu += d - usual;
@@ -199,7 +209,17 @@ export function startScreens(on, hello) {
     animations,
     write: (key, text, end) => quiet(api.perf.saveDay(key, text, end)),
     fail,
+    poke: (ms) => stacks.poke(ms),
+    rest: () => stacks.rest(),
+    explain: (a, b, into, done) => stacks.want(a, b, into, safe(done)),
+    price: () => {
+      const p = stacks.paid;
+      stacks.paid = { n: 0, ms: 0, pire: 0, vu_s: 0 };
+      return p;
+    },
   });
+  stacks.tell = safe((r) => rec.ran(r));
+  stacks.busy = () => rec.live && rec.openings.some((o) => !o.end);
   const nav = performance.getEntriesByType('navigation')[0], surveille = now();
   // what was asked before now, by the start of the application
   const premier = calls.early.some((c) => c[0] === 'routes:save');
