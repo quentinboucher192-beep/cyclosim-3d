@@ -1087,7 +1087,7 @@ export const GROUND_GLSL = `
   float off1 = smoothstep(4.3, 9.0, e), high1 = vWorldY + mix(300.0, -900.0 * min(nat.z, 0.0), off1), det1 = wdx.x * wdy.y - wdx.y * wdy.x, long1 = 0.0;
   vec2 highG = vec2(dFdx(high1), dFdy(high1));
   // (not on what hangs down between two tiles, seen through the crack)
-  highG = abs(det1) < 0.06 * length(wdx) * length(wdy) + 1e-10 ? -nat.xz / max(nat.y, 0.3)
+  highG = abs(det1) < 0.08 * length(wdx) * length(wdy) + 1e-10 || (stand < 0.2 && nat.y > 0.4) ? -nat.xz / max(nat.y, 0.3)
     : vec2(highG.x * wdy.y - highG.y * wdx.y, highG.y * wdx.x - highG.x * wdy.x) / det1;
   if (vWorldY > 1900.0) {
     // (smooth banks, tens of metres long, read only where they can change what
