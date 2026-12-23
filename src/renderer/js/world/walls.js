@@ -86,7 +86,7 @@ async function picture(f, blob) {
 }
 const BAND = 128, AHEAD = 3; // (rows read at once: a millisecond or two; pictures decoded before their turn: 9 to 16 MB each)
 async function fill(t, files, size) {
-  const n = files.length, out = new Uint8Array(size * size * 4 * n), c = document.createElement('canvas'), next = [];
+  const n = files.length, out = new Uint8Array(size * size * 4 * n).fill(128), c = document.createElement('canvas'), next = [];
   c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
@@ -96,11 +96,8 @@ async function fill(t, files, size) {
     for (let j = k; j < Math.min(n, k + AHEAD); j++) next[j] ||= picture(files[j], blobs[j]);
     const im = await next[k];
     next[k] = blobs[k] = null;
-    const h = im ? im.width >> 1 : 0, at = size * size * 4 * k;
-    if (!im) {
-      out.fill(128, at, at + size * size * 4);
-      continue;
-    }
+    if (!im) continue;
+    const h = im.width >> 1, at = size * size * 4 * k;
     for (let ch = 0; ch < 4; ch++) for (let top = 0; top < size; top += BAND) {
       const a = performance.now();
       if (a > until) {
