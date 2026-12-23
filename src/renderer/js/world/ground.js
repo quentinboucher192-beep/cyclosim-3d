@@ -639,7 +639,7 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   if (k == ${layer('STRAW')}) { P = vec3(vWorldXZ.x, 0.0, vWorldXZ.y); T = vec3(gdWay.x, 0.0, gdWay.y); B = vec3(-gdWay.y, 0.0, gdWay.x); }
   float s = 1.0 / GD_A[k].w;
   // (from afar, beds of a metre or two: small ones look like masonry)
-  if (gSteep && SIDEWAYS == 0 && k == ${layer('CLIFF')} && vViewDist + 16.0 * n0.a > 40.0) s *= 0.4;
+  if (gSteep && k == ${layer('CLIFF')} && vViewDist + 16.0 * n0.a > 40.0) s *= 0.4;
   dx = vec2(dot(gPx, T), dot(gPx, B)) * (0.75 * s); // (a little sharper than right)
   dy = vec2(dot(gPy, T), dot(gPy, B)) * (0.75 * s);
   // (toward the sun, 3 cm of the ground, more when a pixel is wider)
@@ -685,11 +685,10 @@ bool gTwo = false, gSteep = false;
 // which cannot show such a face, only what is stone on an invented route)
 #ifdef USE_MAP
 const int SIDEWAYS = 0;
-const vec2 ROCK_NEAR = vec2(50.0, 130.0);
 #else
 const int SIDEWAYS = ${layer('SCREE')};
-const vec2 ROCK_NEAR = vec2(13.0, 30.0);
 #endif
+const vec2 ROCK_NEAR = vec2(50.0, 130.0);
 vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
 vec2 gdWay = vec2(1.0, 0.0);
 ${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
@@ -706,7 +705,7 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
   if (wall || (gSteep && l > float(SIDEWAYS) - 0.5 && l < ${layer('PEBBLES')}.0 + 0.5)) { T = gTwo ? -gWT : gWT; B = gWB; }
   else if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
-  if (wall && gSteep && SIDEWAYS == 0 && l > ${layer('CLIFF')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 40.0) size *= 2.5;
+  if (wall && gSteep && l > ${layer('CLIFF')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 40.0) size *= 2.5;
   vec2 dx = vec2(dot(gPx, T), dot(gPx, B)) / size, dy = vec2(dot(gPy, T), dot(gPy, B)) / size;
   vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
   vec4 c = textureGrad(uGC, u, dx, dy);
@@ -768,6 +767,7 @@ export const GROUND_GLSL = `
 {
   ${TONE}
   vec3 nat = normalize(vNat);
+  vec2 sideP = vec2(0.0), sideX = sideP, sideY = sideP; // (metres along a steep face, and down it)
   float stand = nat.y, ledge = 0.0, beds = 1.0; // (1: it lies flat, 0: it stands upright; a ledge on a steep face, its rock)
   #ifndef WARPED
   n1 = texture2D(uNz, vWorldXZ / 50.0);
@@ -815,7 +815,6 @@ export const GROUND_GLSL = `
     vec2 sl = up < 0.316 ? vec2(0.0, 1.0) : up < 0.707 ? vec2(0.6, 0.8) : vec2(0.8, 0.6);
     gWT = vec3(h.y, 0.0, -h.x);
     gWB = vec3(h.x * sl.x, -sl.y, h.y * sl.x);
-    #ifdef USE_MAP
     // (what shares them out too: from above, it runs down the slope in stripes)
     if (gSteep) {
       vec3 w = vec3(vWorldXZ.x, vWorldY, vWorldXZ.y);
@@ -827,8 +826,15 @@ export const GROUND_GLSL = `
       ledge = smoothstep(0.56, 0.68, n1.g + (n0.g - 0.5) * 0.4) * smoothstep(0.34, 0.52, lie.y) * (1.0 - smoothstep(1900.0, 2300.0, vWorldY));
       gTwo = n1.b + (n0.g + (n0.a - 0.5) * 0.2 - 0.5) * 0.5 > 0.5;
       beds = 1.45;
+      sideP = wu;
+      sideX = wx;
+      sideY = wy;
+      #ifndef USE_MAP
+      // (the edges of its large squares would show: the grass ends where the
+      // slope as a whole is too steep)
+      stand = min(nat.y, 0.62 * nat.y + 0.38 * lie.y);
+      #endif
     }
-    #endif
   }
   #else
   gdFine = 0.0;
@@ -837,7 +843,9 @@ export const GROUND_GLSL = `
   #ifdef USE_MAP
   gdMacro = mix(gdMacro, mix(vec3(0.2, 0.187, 0.165), vec3(0.105, 0.115, 0.043), ledge), max(0.9 - 0.9 * smoothstep(0.48, 0.76, stand), 0.6 * ledge));
   #else
-  gdMacro = mix(gdMacro, vec3(0.2, 0.187, 0.165), 0.85 - 0.85 * smoothstep(0.42, 0.66, stand));
+  // (green up to the very border of the rock, drier there)
+  float ribs = stand + (n1.r - 0.5) * 0.34 + (n0.r - 0.5) * 0.12 + 0.22 * ledge, bare1 = 1.0 - smoothstep(0.52, 0.64, ribs), poor = (1.0 - smoothstep(0.64, 0.8, ribs)) * (1.0 - bare1);
+  gdMacro = mix(gdMacro, mix(mix(vec3(0.1, 0.115, 0.04), vec3(0.17, 0.148, 0.066), 0.65 * poor + 0.5 * (n1.b - 0.5)) * (0.7 + 0.6 * n0.g), vec3(0.2, 0.187, 0.165), bare1), 0.85 - 0.85 * smoothstep(0.66, 0.8, stand));
   #endif
   gdL = max(dot(gdMacro, GD_LUMA), 0.004);
 
@@ -957,7 +965,17 @@ export const GROUND_GLSL = `
   }
   // rock, where it is too steep for anything else
   // (grass holds on to 50 degrees; the rock comes through in ribs)
+  #ifdef USE_MAP
   float ny = stand + (n1.r - 0.5) * 0.34 + (n0.r - 0.5) * 0.12 + 0.22 * ledge;
+  #else
+  // (it thins out toward it: dry tufts, bare earth, stones; its edge is ragged)
+  float ny = ribs + (n0.a - 0.5) * 0.12;
+  poor *= 1.0 - smoothstep(0.7, 0.82, nat.y);
+  wGrass *= 1.0 - 0.7 * poor;
+  wDry += 0.5 * poor;
+  wSoil += 0.7 * poor * smoothstep(0.5, 0.66, n0.b);
+  wScree += 1.3 * poor * smoothstep(0.5, 0.62, n0.g + (n0.a - 0.5) * 0.3);
+  #endif
   float wRock = max(1.0 - smoothstep(0.54, 0.66, ny), grey * (1.0 - smoothstep(0.78, 0.92, ny)));
   // (bare earth does not stay on a steep slope: dry grass, and stones)
   {
@@ -1272,6 +1290,15 @@ export const GROUND_GLSL = `
     // (from the side their light and shade would be long streaks: a meadow has
     // none, its plants stand up)
     float open1 = smoothstep(0.12, 0.5, min(l1, l2) / max(max(l1, l2), 1e-6)) * (1.0 - wSnow);
+    #ifndef USE_MAP
+    // (a face of rock: its ribs and its hollows, some metres wide)
+    if (beds > 1.0) {
+      vec4 q = textureGrad(uClumps, sideP * vec2(0.055, 0.032) + 0.13, sideX * vec2(0.04, 0.024), sideY * vec2(0.04, 0.024));
+      float k = smoothstep(6.0, 20.0, vd) * (1.0 - smoothstep(180.0, 400.0, vd));
+      reliefN += (gWT * (q.r * 2.0 - 1.004) + gWB * (q.g * 2.0 - 1.004)) * (0.9 * k * mix(0.5, 1.0, wRock));
+      gc *= mix(1.0, 0.4 + 1.2 * q.b, k * mix(0.35, 0.7, wRock)) * mix(1.0, 0.75 + 0.5 * n0.g, green1 * smoothstep(20.0, 46.0, vd));
+    }
+    #endif
     if (beds > 1.0) ka = kb = 0.0; // (nor has a face of rock)
     ka *= 1.0 - 0.6 * max(wSnow, wSand);
     kb *= 1.0 - 0.5 * wSand;
