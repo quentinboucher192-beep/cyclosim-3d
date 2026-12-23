@@ -178,30 +178,21 @@ void main() {
 // the shade; after H. Uchimura)
 const FILM = `
 vec3 film(vec3 x) {
-  const float m = 0.2, l = 0.25, c = 1.35;
+  const float m = 0.22, l = 0.4, c = 1.25;
   const float S0 = m + (1.0 - m) * l, C = 1.0 / (1.0 - S0);
   vec3 w0 = 1.0 - smoothstep(vec3(0.0), vec3(m), x), w2 = step(vec3(S0), x), w1 = 1.0 - w0 - w2;
   return m * pow(max(x, 0.0) / m, vec3(c)) * w0 + x * w1 + (1.0 - (1.0 - S0) * exp(-C * (x - S0))) * w2;
 }
 // what the screen shows of this light (linear): glow, soft: see below
 vec3 shown(vec3 c, vec3 glow, float soft, float exposure, float uGlow, float uClear) {
-  // (what is bright over a wide part of the picture, the sky, is held back a
-  // little, and what is dark comes forward, as the eye does; small things gain
-  // some contrast)
-  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear) * pow(clamp(0.2 / (soft * exposure + 0.02), 0.3, 3.0), 0.13);
+  c *= pow(clamp((lum(c) + 0.02) / (soft + 0.02), 0.4, 2.5), uClear);
   c = mix(c, glow, uGlow) * exposure;
   // (each colour on its own turns bright ones pale, the brightness alone
   // keeps them garish: a mix, like film)
   float L = max(lum(c), 1e-4);
   vec3 a = film(c), b = c / L * film(vec3(L)).r;
   c = mix(a, min(b, vec3(1.0)), 0.35);
-  // (measured on photographs of roads at the same hour: the more a colour is
-  // vivid, the less of it a camera keeps, and what is green in the sun is
-  // deeper, and less yellow, than one thinks)
-  float hi = max(max(c.r, max(c.g, c.b)), 1e-3), leaf = clamp((c.g - max(c.r * 0.92, c.b)) / hi * 3.0, 0.0, 1.0);
-  L = lum(c);
-  c.r *= 1.0 - 0.14 * leaf;
-  return clamp(mix(vec3(L), c, 1.12 - 0.14 * (hi - min(c.r, min(c.g, c.b))) / hi - 0.08 * leaf) * (1.0 - 0.34 * leaf * min(L * 8.0, 1.0)), 0.0, 1.0);
+  return clamp(mix(vec3(lum(c)), c, 1.06), 0.0, 1.0);
 }`;
 
 const SHOW = `
@@ -242,7 +233,7 @@ void main() {
   c *= (1.0 - sun) * fx.x + sun * fx.y * mix(1.0, fx.x, 0.35);
   #endif
   float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
-  c = shown(c, textureLod(tGlow, vUv, 0.0).rgb, lum(textureLod(tSoft, vUv, 0.0).rgb), uExposure * clamp(sqrt(0.24 / eye), 0.75, 3.0), uGlow, uClear);
+  c = shown(c, textureLod(tGlow, vUv, 0.0).rgb, lum(textureLod(tSoft, vUv, 0.0).rgb), uExposure * clamp(pow(0.24 / eye, 0.45), 0.75, 1.7), uGlow, uClear);
   gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
   gl_FragColor.a = 1.0;
 }`;
@@ -300,8 +291,6 @@ uniform highp sampler2DShadow tSun; // the shadows of the landscape
 uniform mat4 uSun;
 uniform vec2 uCast;             // there is a shadow of the rider; there are others
 uniform vec3 uDark;             // what is left of the light in the shade
-uniform vec3 uFoot;             // where a wheel touches the ground, seen from the sun (m)
-uniform vec3 uWheels;           // from there to the other one
 uniform sampler2D tGlow;
 uniform sampler2D tSoft;
 uniform sampler2D tEye;
@@ -313,25 +302,19 @@ ${LUM}
 ${FILM}
 // (and back: the light behind what the screen shows)
 vec3 unfilm(vec3 y) {
-  const float m = 0.2, S0 = m + (1.0 - m) * 0.25;
-  vec3 x = mix(m * pow(y / m, vec3(0.745)), y, smoothstep(0.0, m, y));
+  const float m = 0.22, S0 = m + (1.0 - m) * 0.4;
+  vec3 x = mix(m * pow(y / m, vec3(0.8)), y, smoothstep(0.04, m, y));
   return mix(x, S0 - log(max((1.0 - y) / (1.0 - S0), 1e-3)) * (1.0 - S0), step(S0, y));
 }
 float deep(vec2 s) { return texelFetch(tDepth, clamp(ivec2(floor(s * uLow + uJit)), ivec2(0), ivec2(uLow) - 1), 0).r; }
-// (n: the light one pixel away on each side, all four together, from the same
-// readings; lo, hi: the darkest and the brightest)
-vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
+vec3 bic(vec2 uv, out vec2 f) {
   vec2 p = uv * uSize, i = floor(p - 0.5) + 0.5;
   f = p - i;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
   vec2 w12 = w1 + w2, p0 = (i - 1.0) / uSize, p3 = (i + 2.0) / uSize, p12 = (i + w2 / w12) / uSize;
   vec3 m = textureLod(tMap, p12, 0.0).rgb, a = textureLod(tMap, vec2(p12.x, p0.y), 0.0).rgb, b = textureLod(tMap, vec2(p0.x, p12.y), 0.0).rgb, c = textureLod(tMap, vec2(p3.x, p12.y), 0.0).rgb, d = textureLod(tMap, vec2(p12.x, p3.y), 0.0).rgb;
   vec4 s = vec4(m, 1.0) * (w12.x * w12.y) + vec4(a, 1.0) * (w12.x * w0.y) + vec4(b, 1.0) * (w0.x * w12.y) + vec4(c, 1.0) * (w3.x * w12.y) + vec4(d, 1.0) * (w12.x * w3.y);
-  lo = min(m, min(min(a, b), min(c, d)));
-  hi = max(m, max(max(a, b), max(c, d)));
-  vec3 e = clamp(s.rgb / s.a, lo, hi);
-  n = 4.0 * e + (a - e) / (1.0 + f.y) + (b - e) / (1.0 + f.x) + (c - e) / (2.0 - f.x) + (d - e) / (2.0 - f.y);
-  return e;
+  return clamp(s.rgb / s.a, min(m, min(min(a, b), min(c, d))), max(m, max(max(a, b), max(c, d))));
 }
 void main() {
   // which point of the landscape is here now? Followed along its depth, from
@@ -345,12 +328,15 @@ void main() {
     s += (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * pow(clamp(q.w, 0.1, 4.0), 1.5);
     d = deep(s);
   }
-  vec2 f;
-  vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
+  vec2 f, px = 1.0 / uSize;
+  vec3 e = bic(s, f);
+  vec3 a0 = textureLod(tMap, s + vec2(0.0, -px.y), 0.0).rgb, b0 = textureLod(tMap, s + vec2(-px.x, 0.0), 0.0).rgb;
+  vec3 c0 = textureLod(tMap, s + vec2(px.x, 0.0), 0.0).rgb, d0 = textureLod(tMap, s + vec2(0.0, px.y), 0.0).rgb;
+  vec3 lo = min(e, min(min(a0, b0), min(c0, d0))), hi = max(e, max(max(a0, b0), max(c0, d0)));
   // (between two pixels it is a little softer: the more helped)
   float more = 1.0 + uMore * (f.x * (1.0 - f.x) + f.y * (1.0 - f.y));
   vec3 k = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0)) * -min(uSharp * more, 0.24);
-  vec3 c = clamp((near4 * k + e) / (1.0 + 4.0 * k), 0.0, 1.0);
+  vec3 c = clamp(((a0 + b0 + c0 + d0) * k + e) / (1.0 + 4.0 * k), 0.0, 1.0);
   // ---- the shadow of the rider, where the sun shines
   if (uCast.x > 0.5) {
     vec4 q = uShade * vec4(s * 2.0 - 1.0, d, 1.0);
@@ -367,19 +353,13 @@ void main() {
         float w = turn + float(i) * 1.5708;
         lit += textureLod(tShade, vec3(m.xy + vec2(cos(w), sin(w)) * ${(1.4 / 512).toFixed(6)} * (i < 2 ? 0.5 : 1.0), clamp(m.z, 0.0, 1.0)), 0.0) * 0.25;
       }
-      // (under the bike the sky is hidden too: it stands on the road, in the
-      // shade as in the sun)
-      m = m * vec3(3.0, 3.0, 7.0) - uFoot;
-      m -= uWheels * clamp(dot(m, uWheels) / dot(uWheels, uWheels), 0.0, 1.0);
-      float r2 = dot(m, m), sky = 1.0 - 0.3 * exp(-r2 * 90.0) - 0.3 * exp(-r2 * 7.0);
-      if (lit * sky < 0.985) {
-        float sun = 1.0;
+      if (lit < 0.99) {
         if (uCast.y > 0.5) {
           q = uSun * vec4(s * 2.0 - 1.0, z, 1.0);
           m = q.xyz / q.w;
-          sun = textureLod(tSun, vec3(m.xy, m.z + 0.0006), 0.0);
+          lit = mix(1.0, lit, textureLod(tSun, vec3(m.xy, m.z + 0.0006), 0.0));
         }
-        vec3 x = unfilm(sRGBTransferEOTF(vec4(c, 1.0)).rgb) * (uDark * sky + (1.0 - uDark) * sun * lit) / (uDark + (1.0 - uDark) * sun);
+        vec3 x = unfilm(sRGBTransferEOTF(vec4(c, 1.0)).rgb) * mix(uDark, vec3(1.0), lit);
         c = sRGBTransferOETF(vec4(film(x), 1.0)).rgb;
       }
     }
@@ -390,7 +370,7 @@ void main() {
     vec4 t = texelFetch(tRider, at, 0), q = uTo * vec4(s * 2.0 - 1.0, d, 1.0);
     if (t.a > 0.003 && q.z / q.w < uAhead) {
       float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
-      vec3 x = shown(t.rgb / t.a, textureLod(tGlow, s, 0.0).rgb, lum(textureLod(tSoft, s, 0.0).rgb), uExposure * clamp(sqrt(0.24 / eye), 0.75, 3.0), uGlow, uClear);
+      vec3 x = shown(t.rgb / t.a, textureLod(tGlow, s, 0.0).rgb, lum(textureLod(tSoft, s, 0.0).rgb), uExposure * clamp(pow(0.24 / eye, 0.45), 0.75, 1.7), uGlow, uClear);
       c = mix(c, sRGBTransferOETF(vec4(x, 1.0)).rgb, min(t.a, 1.0));
     }
   }
@@ -399,7 +379,7 @@ void main() {
 
 export class Pipeline {
   // shade: 0 (none), 0.5 or 1 (size of the shades, of the picture)
-  constructor(renderer, { samples = 4, shade = 0.5, dirs = 6, steps = 4, ray = 8, sharp = 0.16, glow = 0.035, clear = 0.2, exposure = 1.12, thrifty = false, temporal = false } = {}) {
+  constructor(renderer, { samples = 4, shade = 0.5, dirs = 6, steps = 4, ray = 8, sharp = 0.16, glow = 0.035, clear = 0.16, exposure = 1, thrifty = false, temporal = false } = {}) {
     this.renderer = renderer;
     this.first = thrifty ? 1 : 0; // (the largest size of the glow: a quarter, or half)
     this.reversed = renderer.capabilities.reversedDepthBuffer;
@@ -473,7 +453,7 @@ export class Pipeline {
     if (this.temporal) {
       const m4 = () => v(new THREE.Matrix4()), S = this.mats.show.uniforms;
       this.mats.view = mat(VIEW, {
-        tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uSharp: v(sharp), uMore: v(0), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
+        tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uSharp: v(sharp), uMore: v(0), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
       });
     }
@@ -547,10 +527,13 @@ export class Pipeline {
   }
 
   // The programs of all these passes, asked for at once.
-  compile() {
+  // (a job, see slices.js)
+  *compile() {
     const r = this.renderer, M = this.mats, old = r.getRenderTarget(), screen = this.alone ? M.sharp : M.view;
     const list = [M.down, M.up, M.eye, M.show, ...(this.first ? [M.quarter] : []), ...(this.shade ? [M.depth, M.shade, M.blur] : []), ...(this.alone ? [] : [this.temporal.mat])];
     for (const m of [...list, screen]) {
+      r.setRenderTarget(old);
+      yield;
       this.quad.material = m;
       r.setRenderTarget(m === screen ? null : this.ldr);
       r.compile(this.quad, this.cam);
@@ -632,8 +615,6 @@ export class Pipeline {
       u.tShade.value = rider.shade;
       u.uShade.value.multiplyMatrices(rider.matrix, from);
       u.uDark.value.copy(rider.dark);
-      u.uFoot.value.copy(rider.foot);
-      u.uWheels.value.copy(rider.wheels);
       if (rider.sun) {
         u.tSun.value = rider.sun.map.depthTexture;
         u.uSun.value.multiplyMatrices(rider.sun.matrix, from);
