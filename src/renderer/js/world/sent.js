@@ -4,6 +4,7 @@
 // not have. Only for what never changes afterwards.
 // (A graphics card that loses everything: the whole 3D is built again, see
 // screens/ride.js. Nothing here could be sent a second time.)
+import './bounds.js';
 
 // A picture. (then: once it is gone)
 export function onceSent(tex, then = null) {
