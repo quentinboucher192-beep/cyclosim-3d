@@ -1,8 +1,0 @@
-[
- {"id":"mon55","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx","km":5.5,"span":1.2},
-  "shots":{"x":{"cam":"chase"},
-   "a":{"cam":[10,15,1.5,15,11,0.3,1],"rider":false},
-   "b":{"cam":[18,14,1.5,13,11,0.3,1],"rider":false},
-   "c":{"cam":[6,9,2.5,14,11,0.5,1],"rider":false},
-   "d":{"cam":[12,16,1.5,20,12,0.3,1],"rider":false}}}
-]

@@ -168,6 +168,21 @@ export function snapRouteToRoundabouts(route, rounds, ribbonHalf = 0) {
   return moved;
 }
 
+// How many houses a building stands for: flats, a hotel, a row of shops (1 to 5;
+// a hall and a barn: 1).
+const bulks = new WeakMap();
+function bulk(h) {
+  let w = bulks.get(h);
+  if (w === undefined) {
+    const P = h.pts, n = P.length;
+    let s = 0;
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) s += P[j] * P[i + 1] - P[i] * P[j + 1];
+    w = h.use === 'I' || h.use === 'A' || h.nat === 'i' ? 1 : Math.min(5, 1 + (Math.max(0, Math.abs(s) / 2 - 160) / 260) * (h.wall >= 9 ? 1.4 : 0.8));
+    bulks.set(h, w);
+  }
+  return w;
+}
+
 export class SideRoads {
   /**
    * @param {object[]} roads  geo.roads (local x,z)
@@ -595,7 +610,10 @@ export class SideRoads {
     let n = 0;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of geo.buildingsIn(ci + a, cj + b) || []) {
       const d = Math.abs(h.cx - x) + Math.abs(h.cz - z);
-      if (d < 70) n += d < 45 ? 1 : (70 - d) / 25;
+      if (d >= 130) continue;
+      // (a large one, in the middle of a town, stands for several houses)
+      const w = bulk(h), c = d - (w - 1) * 12;
+      if (c < 70) n += c < 45 ? w : (w * (70 - c)) / 25;
     }
     return smooth(9, 19, n);
   }
