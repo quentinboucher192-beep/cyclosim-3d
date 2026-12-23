@@ -929,7 +929,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       e *= 1 + (gr[N0 + f0] - gr[N1 + ((f0 - 3) & 511)]) * (0.6 + 0.9 * sunny) * (1 - 0.6 * w) + (gr[N2 + ((f0 + 177) & 511)] - 0.5) * 0.35;
       if (w > 0) e *= 1 + w * (cr[N0 + f0] - 1) * (0.35 + 0.55 * sunny);
       // (pale rock in the shade also gets the light of the sunny slopes across the valley)
-      else if (k < 0) e *= 1 - 0.25 * k * (1 - sunny);
+      else if (k < 0) e *= 1 - 0.45 * k * (1 - sunny);
       // (snow is lit by the snow around it as well, that is in the sun)
       let R = O.r[c], G = O.g[c], B = O.b[c];
       if (read && k < 0 && O.y[c] < 0.9 && Q[3][c >> 1] > 0.02) {
@@ -1164,7 +1164,7 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
     wall *= bold;
     float sun = max(0.0, 1.0 - 0.5 * dot(wall, wall) + dot(wall, SUN) / max(dot(nat, SUN), 0.3) * 0.8);
     // (in the shade it is the sky that shows the ledges: they look up at it)
-    float deep = mix(1.0, 0.3 + 1.4 * t.z, bold), tone = mix(0.31 + 0.46 * deep * max(mix(0.6, 0.35, bold), 1.0 + mix(0.6, 1.1, bold) * wall.y), deep * (0.17 + 0.92 * min(sun, 1.8)), lit);
+    float deep = mix(1.0, 0.3 + 1.4 * t.z, bold), tone = mix(0.14 + 0.6 * deep * max(mix(0.6, 0.25, bold), 1.0 + mix(0.6, 1.5, bold) * wall.y), deep * (0.17 + 0.92 * min(sun, 1.8)), lit);
     // (grass on the ledges, where the land is green)
     float grass = smoothstep(0.3, 0.62, wall.y) * clamp((c.g / max(c.r, 1e-3) - 0.92) * 6.0, 0.0, 1.0) * clamp((0.74 - c.b / max(c.g, 1e-3)) * 5.0, 0.0, 1.0);
     c = mix(c * tone, l * vec3(0.5, 0.66, 0.2) * (0.5 + t.z) * mix(1.0, sun, 0.5 * lit), grass * 0.8 * steep);
