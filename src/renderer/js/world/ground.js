@@ -865,7 +865,7 @@ export const GROUND_GLSL = `
   float wet = 0.0;
   #ifdef BED
   {
-    float stone = smoothstep(0.0, 0.5, vBed.x), raw2 = clamp(vBed.y + (n0.r - 0.5) * 1.6 * vBed.y * (1.0 - vBed.y), 0.0, step(0.0, vBed.y));
+    float stone = smoothstep(0.0, 0.5, vBed.x), raw2 = clamp(vBed.y + (n0.r - 0.5) * 1.6 * vBed.y * (1.0 - vBed.y), 0.0, 1.0);
     wet = smoothstep(0.76, 0.95, vBed.x);
     stone = clamp(stone + (n0.g - 0.5) * 2.0 * stone * (1.0 - stone), 0.0, 1.0);
     float k = (1.0 - stone) * (1.0 - raw2), cliff = 1.0 - smoothstep(0.5, 0.78, nat.y);
@@ -875,7 +875,7 @@ export const GROUND_GLSL = `
     wSoil += raw2 * (1.0 - cliff) * (1.0 - stone);
     grow *= k;
     // (a beach of sand rather than pebbles, see sandAt in shores.js)
-    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, (n0.b - 0.5) * 0.4 - vBed.y / max(vBed.x, 0.02));
+    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4);
     wPebbles -= beach;
     ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
   }

@@ -10,7 +10,6 @@ import * as THREE from 'three';
 import { onceSent } from './sent.js';
 import { atOnce } from './slices.js';
 import { wayMaterial, WEAR_LEN, ASPHALT as TONE } from './roadsurface.js';
-import { bankUnder } from './bridges.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
 
@@ -901,7 +900,7 @@ export class SideRoads {
         const x = f.x0 + ((ax + bx + cx) / 3) * w, z = f.z0 + ((az + bz + cz) / 3) * w, q = this.field.roadQuery(x, z, 12);
         hit = this.edgeAt(x, z, (q ? q.d : 99) - this.roadHalf) < 0.3;
       }
-      if (hit && !bankUnder(this.field, P, a, b, c, f.x0 + H, f.z0 + H)) out.push(I[k], I[k + 1], I[k + 2]);
+      if (hit) out.push(I[k], I[k + 1], I[k + 2]);
     }
     if (!out.length) return null;
     const wg = new THREE.BufferGeometry();
