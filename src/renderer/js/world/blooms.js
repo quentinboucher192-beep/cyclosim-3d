@@ -82,41 +82,47 @@ class Model {
 
   // A small open flower: one picture, facing n.
   // (fine, plain, shade: in which lists)
-  star(c, n, size, cell, turn, { deep = 0, hue = 0, fine = true, plain = true, shade = false } = {}) {
+  star(c, n, size, cell, turn, { deep = 0, hue = 0, fine = true, plain = true, shade = false, round = 0.35 } = {}) {
     const N = unit(n), A = unit(cross(Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], N)), B = cross(N, A), id = [];
     for (let k = 0; k < 4; k++) {
       const a = turn + (k * Math.PI) / 2, D = go([0, 0, 0], A, Math.cos(a), B, Math.sin(a));
-      id.push(this.put(go(c, D, size * 0.7071), go(N, D, 0.35), cell, k === 0 || k === 3 ? 1 : 0, k < 2 ? 1 : 0, deep, hue));
+      id.push(this.put(go(c, D, size * 0.7071), go(N, D, round), cell, k === 0 || k === 3 ? 1 : 0, k < 2 ? 1 : 0, deep, hue));
     }
     // (turned round n: k = 0 is the upper right corner of the picture)
     for (const [on, list] of [[fine, this.fine], [plain, this.plain], [shade, this.shade]]) if (on) this.four(list, id[0], id[1], id[2], id[3]);
   }
 
+  // What fills it: a tuft of many leaves in one picture, behind the others.
+  tuft(c, n, size, cell, turn, deep = 0.9) {
+    this.star(c, n, size, cell, turn, { deep, shade: true, round: 0.7 });
+  }
+
   // A trumpet: its frill bent back, its throat, the tube behind it.
   trumpet(c, n, R, cell, turn, { deep = 0, tube = 12, green = null } = {}) {
-    const K = 5, N = unit(n), A = unit(cross(Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], N)), B = cross(N, A), H = 1;
+    const K = 6, N = unit(n), A = unit(cross(Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], N)), B = cross(N, A), H = 1;
     const D = (k) => {
       const a = turn + (k * 2 * Math.PI) / K;
       return go([0, 0, 0], A, Math.cos(a), B, Math.sin(a));
     };
-    const at = (d, r) => [0.5 + 0.5 * r * dot(d, A), 0.5 + 0.5 * r * dot(d, B)];
+    const at = (d, r) => [0.5 + 0.49 * r * dot(d, A), 0.5 + 0.49 * r * dot(d, B)];
     const m = this.put(go(c, N, -0.5 * R), N, cell, 0.5, 0.5, deep, H), a = [], b = [];
     for (let k = 0; k < K; k++) {
-      const d = D(k), wave = 0.10 * Math.sin(k * 2.4 + turn * 3);
-      a.push(this.put(go(c, d, 0.52 * R, N, -0.05 * R), go(N, d, -0.5), cell, ...at(d, 0.5), deep, H));
-      b.push(this.put(go(c, d, 1.06 * R, N, (-0.12 + wave) * R), go(N, d, 0.55), cell, ...at(d, 1), deep, H));
+      const d = D(k), wave = 0.12 * Math.sin(k * 2.1 + turn * 3);
+      a.push(this.put(go(c, d, 0.6 * R, N, -0.05 * R), go(N, d, -0.5), cell, ...at(d, 0.5), deep, H));
+      b.push(this.put(go(c, d, 1.2 * R, N, (-0.16 + wave) * R), go(N, d, 0.55), cell, ...at(d, 1), deep, H));
     }
     for (let k = 0; k < K; k++) {
       const q = (k + 1) % K;
       this.fine.push(m, a[k], a[q]);
       this.four(this.fine, a[k], b[k], b[q], a[q]);
     }
-    this.plain.push(b[0], b[1], b[2], b[0], b[2], b[3], b[0], b[3], b[4]);
+    this.four(this.plain, b[0], b[1], b[2], b[3]);
+    this.four(this.plain, b[0], b[3], b[4], b[5]);
     // the tube
     const lo = [], hi = [], s = 1 / 8, end = go(c, N, -1.5 * R, [0, -1, 0], 0.25 * R);
     for (let k = 0; k < 3; k++) {
-      const d = D((k * 5) / 3);
-      hi.push(this.put(go(c, d, 0.36 * R, N, -0.22 * R), go(d, N, -0.3), tube, s, 0.95, deep, 0.25));
+      const d = D(k * 2);
+      hi.push(this.put(go(c, d, 0.3 * R, N, -0.42 * R), go(d, N, -0.3), tube, s, 0.95, deep, 0.25));
       lo.push(this.put(go(end, d, 0.09 * R), go(d, N, -0.3), tube, s, 0.1, deep, 0.25));
     }
     for (let k = 0; k < 3; k++) this.four(this.fine, lo[k], lo[(k + 1) % 3], hi[(k + 1) % 3], hi[k]);
@@ -140,11 +146,11 @@ function geranium(rnd) {
   };
   const on = (d, k) => [C[0] + d[0] * G[0] * k, C[1] + d[1] * G[1] * k, C[2] + d[2] * G[2] * k];
   // (the dark ones in the middle)
-  for (let k = 0; k < 14; k++) {
-    const d = dir(k, 14, 0.55);
-    if (d[2] < -0.55) continue;
-    const c = on(d, 0.62 + 0.12 * rnd()), at = M.size;
-    M.leaf(c, go(d, [0, -1, 0], 0.4, around(rnd, 0.8), 1), go(d, [0, 0.6, 0.3], 1, around(rnd, 0.6), 1), 0.088 + 0.014 * rnd(), rnd() < 0.5 ? 3 : 2, { deep: 1, rows: 2, fold: 0.15 });
+  for (let k = 0; k < 11; k++) {
+    const d = dir(k, 11, 0.6);
+    if (d[2] < -0.7) continue;
+    const c = on(d, 0.66 + 0.1 * rnd()), at = M.size;
+    M.tuft(c, go(d, [0, 0.35, 0.25], 1, around(rnd, 0.5), 1), 0.17 + 0.02 * rnd(), 3, rnd() * 6.3);
     M.parts(at, c[1] < 0.045 ? 1 : 0);
   }
   for (let k = 0; k < 40; k++) {
@@ -152,7 +158,7 @@ function geranium(rnd) {
     if (d[2] < -0.45 || (low && d[2] < 0)) continue;
     const c = on(d, 0.92 + 0.26 * rnd()), at = M.size, size = 0.066 + 0.026 * rnd();
     const face = go([d[0] * 0.75, d[1] * 0.75 + 0.42, d[2] * 0.75 + 0.18], around(rnd, 0.55), 1), tone = low ? (rnd() < 0.6 ? 1 : 2) : rnd() < 0.55 ? 0 : 1;
-    M.leaf(c, go(d, [0, -1, 0], 0.55, around(rnd, 0.9), 1), face, size, tone + (rnd() < 0.5 ? 0 : 4), { fold: 0.12 + 0.3 * rnd(), droop: 0.15 + 0.45 * rnd(), deep: low ? 0.35 : 0.1 });
+    M.leaf(c, go(d, [0, -1, 0], 0.55, around(rnd, 0.9), 1), face, size, tone + (rnd() < 0.5 ? 0 : 4), { fold: 0.12 + 0.3 * rnd(), droop: 0.15 + 0.45 * rnd(), deep: low ? 0.35 : 0.1, plain: k % 4 > 0, shade: k % 4 === 1 });
     if (rnd() < 0.4) M.stalk([[c[0] * 0.3, 0, 0.02], go(c, unit(face), -0.004)], 0.0032, 7, rnd() < 0.5 ? 1 : 2, { deep: 0.6 });
     M.parts(at, c[1] < 0.045 ? 1 : 0);
   }
@@ -200,14 +206,14 @@ function petunia(rnd) {
     const s = ((k + 0.15 + 0.7 * rnd()) / n) * reach, f = fall(s), half = 0.15 * (1 - 0.42 * s * s), x = (((k * 0.618034 + 0.13) % 1) * 2 - 1) * half + (rnd() - 0.5) * 0.02;
     return { s, x, f, c: go([x, f.p[1], f.p[2]], f.n, out) };
   };
-  for (let k = 0; k < 15; k++) {
-    const { x, f, c, s } = place(k, 15, -0.03), at = M.size;
-    M.leaf(c, go(f.t, around(rnd, 1), 1), go(f.n, [0, 0.4, 0], 1, around(rnd, 0.6), 1), 0.07 + 0.012 * rnd(), rnd() < 0.5 ? 3 : 2, { deep: 1, rows: 2, half: 0.32, fold: 0.2 });
+  for (let k = 0; k < 11; k++) {
+    const s = ((k + 0.3 + 0.4 * rnd()) / 11) * reach * 0.97, f = fall(s), x = (k % 2 ? 1 : -1) * (0.055 + 0.02 * rnd()) * (1 - 0.6 * s * s), at = M.size;
+    M.tuft(go([x, f.p[1], f.p[2]], f.n, -0.016 - 0.012 * rnd()), go(f.n, [x * 5, 0.25, 0], 1, around(rnd, 0.5), 1), 0.165 - 0.045 * s, 3, rnd() * 6.3);
     M.parts(at, s > 0.42 ? 1 : 0);
   }
   for (let k = 0; k < 46; k++) {
-    const { x, f, c, s } = place(k, 46, 0.004 + 0.02 * rnd()), at = M.size, young = rnd() < 0.18;
-    M.leaf(c, go(f.t, [x * 4, 0, 0], 1, around(rnd, 1.5), 1), go(f.n, [x * 2, 0.35, 0], 1, around(rnd, 0.75), 1), 0.045 + 0.018 * rnd(), young ? 13 : rnd() < 0.5 ? 0 : rnd() < 0.6 ? 1 : 14, { rows: 2, half: 0.31, fold: 0.2 + 0.35 * rnd(), droop: 0.6, deep: 0.15 });
+    const { x, f, c, s } = place(k, 46, 0.002 + 0.018 * rnd()), at = M.size, young = rnd() < 0.18;
+    M.leaf(c, go(f.t, [x * 4, 0, 0], 1, around(rnd, 1.5), 1), go(f.n, [x * 2, 0.35, 0], 1, around(rnd, 0.75), 1), 0.045 + 0.018 * rnd(), young ? 13 : rnd() < 0.5 ? 0 : rnd() < 0.6 ? 1 : 14, { rows: 2, half: 0.31, fold: 0.2 + 0.35 * rnd(), droop: 0.6, deep: 0.15, plain: k % 4 > 0, shade: k % 5 === 1 });
     M.parts(at, s > 0.42 ? 1 : 0);
   }
   const n = 13 + Math.floor(rnd() * 3);
@@ -223,13 +229,13 @@ function petunia(rnd) {
 // flowers here and there.
 function ivy(rnd, sort) {
   const M = new Model(), rim = sort === 3, tone = (d) => (rim ? (d ? 5 : 4) : d ? (rnd() < 0.6 ? 2 : 1) : rnd() < 0.5 ? 0 : rnd() < 0.55 ? 1 : 6);
-  for (let k = 0; k < 12; k++) {
-    const f = fall(0.04 + 0.42 * ((k + rnd()) / 12)), x = (((k * 0.618034) % 1) * 2 - 1) * 0.14;
-    M.leaf(go([x, f.p[1] - 0.02, f.p[2]], f.n, -0.022), go([0, -0.4, 0.5], around(rnd, 1.4), 1), go(f.n, [0, 0.6, 0], 1, around(rnd, 0.6), 1), 0.08, rnd() < 0.5 ? 3 : 2, { deep: 1, rows: 2, fold: 0.15 });
+  for (let k = 0; k < 9; k++) {
+    const f = fall(0.03 + 0.52 * ((k + rnd()) / 9)), x = (((k * 0.618034) % 1) * 2 - 1) * 0.085;
+    M.tuft(go([x, f.p[1] - 0.012, f.p[2]], f.n, -0.02 - 0.01 * rnd()), go(f.n, [x * 5, 0.4, 0], 1, around(rnd, 0.5), 1), 0.16, rim ? 13 : 12, rnd() * 6.3);
   }
   for (let k = 0; k < 26; k++) {
     const f = fall(0.02 + 0.46 * ((k + rnd()) / 26)), x = (((k * 0.618034 + 0.3) % 1) * 2 - 1) * 0.15, c = go([x, f.p[1] - 0.012, f.p[2]], f.n, 0.004 + 0.02 * rnd());
-    M.leaf(c, go([x * 4, -0.5, 0.6], around(rnd, 1.3), 1), go(f.n, [x * 2, 0.5, 0.1], 1, around(rnd, 0.7), 1), 0.05 + 0.02 * rnd(), tone(rnd() < 0.25), { rows: 2, fold: 0.18 + 0.2 * rnd(), droop: 0.5, deep: 0.1 });
+    M.leaf(c, go([x * 4, -0.5, 0.6], around(rnd, 1.3), 1), go(f.n, [x * 2, 0.5, 0.1], 1, around(rnd, 0.7), 1), 0.05 + 0.02 * rnd(), tone(rnd() < 0.25), { rows: 2, fold: 0.18 + 0.2 * rnd(), droop: 0.5, deep: 0.1, plain: k % 4 > 0, shade: k % 5 === 1 });
   }
   const stems = 3 + (rnd() < 0.5 ? 1 : 0), flower = (c, n, d = 0) => M.star(c, go(n, around(rnd, 0.6), 1), 0.021 + 0.005 * rnd(), rnd() < 0.75 ? 8 : 9, rnd() * 6.3, { hue: 2, deep: d });
   for (let k = 0; k < 4; k++) {
@@ -248,7 +254,7 @@ function ivy(rnd, sort) {
     for (let k = 0; k < n; k++) {
       const d = ((k + 0.7) / n) * L, p = at(d), side = k % 2 ? 1 : -1, end = k / n, size = (0.06 - 0.024 * end) * (0.85 + 0.3 * rnd()), young = !rim && end > 0.72;
       const F = go([side * 0.45, 0.35, 1], around(rnd, 0.9), 1), c = go(p, [side, -0.25, 0.25], size * 0.42);
-      M.leaf(c, go([side * 0.75, -1, 0.1], around(rnd, 0.7), 1), F, size, young ? 6 : tone(rnd() < 0.22), { rows: 2, fold: 0.15 + 0.25 * rnd(), droop: 0.55, deep: 0.05 });
+      M.leaf(c, go([side * 0.75, -1, 0.1], around(rnd, 0.7), 1), F, size, young ? 6 : tone(rnd() < 0.22), { rows: 2, fold: 0.15 + 0.25 * rnd(), droop: 0.55, deep: 0.05, shade: k % 2 === 0 });
       if (rnd() < 0.13) flower(go(p, [side * -0.4, 0, 1], 0.02), [side * -0.3, 0.3, 1]);
     }
   }

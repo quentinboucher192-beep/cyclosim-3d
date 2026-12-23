@@ -29,13 +29,15 @@ const hash = (a, b) => {
 // middle o out of it, the earth at the height y. seed: a number of its own.
 export function plantsOf(on, t0, t1, o, y, kind, seed) {
   const k = KINDS[kind], n = Math.max(1, Math.round((t1 - t0 - 0.02) / WIDE)), step = (t1 - t0) / n, out = [], first = Math.floor(hash(seed, 1) * 97);
-  const [nx, , nz] = on.n;
+  const [nx, , nz] = on.n, side = on.dx * nz - on.dz * nx > 0 ? 1 : -1;
   for (let i = 0; i < n; i++) {
     const h = (j) => hash(seed + i * 1.37, j + 2), t = t0 + step * (i + 0.5) + (h(1) - 0.5) * 0.04;
     // (petunias: another colour for each plant; the others: one for the box)
     const hue = k === 1 ? (first + i * (first % 2 ? 1 : 3) + (h(2) < 0.2 ? 1 : 0)) % 4 : k === 0 ? (first % 10 < 7 ? 0 : 1) : first % 5 < 3 ? 0 : 1;
     out.push({
-      k, sort: (first + i * 3 + Math.floor(h(3) * 2)) % SORTS, hue, size: Math.min(1.12, step / WIDE) * (0.92 + 0.16 * h(4)), turn: (h(5) - 0.5) * 0.5,
+      k, sort: (first + i * 3 + Math.floor(h(3) * 2)) % SORTS, hue, size: Math.min(1.12, step / WIDE) * (0.92 + 0.16 * h(4)), 
+      // (those at the ends lean out of the box)
+      turn: (h(5) - 0.5) * 0.5 + side * 0.38 * ((i === n - 1) - (i === 0)),
       x: on.ax + on.dx * t + nx * o, y, z: on.az + on.dz * t + nz * o, nx, nz, sun: on.rise > 0,
       at: 0, slot: -1, fine: false, d: 0, corner: [], first: 0, near: h(6),
     });
