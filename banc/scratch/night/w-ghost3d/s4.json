@@ -1,0 +1,64 @@
+[
+ {
+  "id": "demo",
+  "at": {
+   "demo": 0,
+   "km": 4.9,
+   "span": 1.6
+  },
+  "shots": {
+   "film": {
+    "movie": {
+     "land": "game",
+     "quality": "medium",
+     "w": 1280,
+     "h": 720,
+     "n": 6,
+     "shots": 2,
+     "ghosts": {
+      "looks": [
+       {
+        "jersey": "#2f7fd0"
+       },
+       {
+        "jersey": "#f2c230"
+       },
+       {
+        "jersey": "#2fa866"
+       },
+       {
+        "jersey": "#b04fc4"
+       },
+       {
+        "jersey": "#f4f4f4"
+       }
+      ],
+      "at": [
+       {
+        "ds": 9,
+        "side": 0.9
+       },
+       {
+        "ds": 1.2,
+        "side": -0.95
+       },
+       {
+        "ds": -2.6,
+        "side": 0.95
+       },
+       {
+        "ds": 60,
+        "side": -0.95
+       },
+       {
+        "shown": 0
+       }
+      ],
+      "opacity": 0.55,
+      "again": 1
+     }
+    }
+   }
+  }
+ }
+]
