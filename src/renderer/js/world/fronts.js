@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
 import { mulberry32 } from './noise.js';
 import { onceSent } from './sent.js';
-import { pack } from './packed.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 
@@ -88,7 +87,7 @@ function cutTex() {
     cut.dispose(); // (another size: the texture is created again)
     cut.image = { data: out, width: LW, height: LH, depth: LAYERS };
     cut.needsUpdate = true;
-    pack(onceSent(cut), 'both');
+    onceSent(cut);
   }).catch((e) => console.warn('front pictures', e && e.message));
   return cut;
 }
