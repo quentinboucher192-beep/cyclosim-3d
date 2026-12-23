@@ -59,7 +59,8 @@ function grainTex() {
 }
 // (one for each 3D scene: its copy in the page is dropped once sent)
 function cutTex() {
-  const cut = new THREE.DataArrayTexture(new Uint8Array(LAYERS * 4).fill(150), 1, 1, LAYERS);
+  // (until it is there: iron half seen through, solid boards, no flowers)
+  const cut = new THREE.DataArrayTexture(new Uint8Array([90, 90, 255, 0, 0, 0, 0, 0].flatMap((a) => [a * 0.5, a * 0.5, a * 0.5, a])), 1, 1, LAYERS);
   cut.wrapS = THREE.RepeatWrapping;
   cut.magFilter = THREE.LinearFilter;
   cut.minFilter = THREE.LinearMipmapLinearFilter;
