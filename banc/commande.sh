@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/t151c'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-ground' 'ground-a2' '/tmp/claude-0/s/259764356174/scratchpad/night/ground/s6.json' '1920' '1009')
+ENVS=('FRAMES=1' 'LIST=' 'LOG=1' 'ONLY=' 'QUALITY=low')
+CMD=('node' 'rooms-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/t151c' 'rooms-c0' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/bench/count.json' '320' '168')
