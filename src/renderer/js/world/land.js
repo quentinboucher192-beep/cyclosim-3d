@@ -201,9 +201,9 @@ export const LAND_GLSL = `
       // (the photo knows how ripe, how dry it is)
       ldPlant *= clamp(mix(vec3(1.0), gdMacro / max(gdL, 0.01) * (dot(ldPlant, GD_LUMA) / ldPlant), crop == ${cropOf('wheat')} ? 0.12 : 0.28), 0.6, 1.6) * pow(clamp(gdL / 0.16, 0.5, 2.0), 0.4);
       #else
-      vec3 earthC = mix(vec3(0.135, 0.1, 0.066), vec3(0.17, 0.115, 0.07), tone + 0.5);
+      vec3 earthC = mix(vec3(0.112, 0.088, 0.062), vec3(0.175, 0.138, 0.097), tone + 0.5);
       if (crop != ${cropOf('hay')}) {
-        gdMacro = mix(gdMacro, crop == ${cropOf('stubble')} ? vec3(0.33, 0.25, 0.13) : earthC, ldIn);
+        gdMacro = mix(gdMacro, crop == ${cropOf('stubble')} ? vec3(0.4, 0.315, 0.18) : earthC, ldIn);
         gdL = max(dot(gdMacro, GD_LUMA), 0.004);
       }
       #endif
@@ -217,11 +217,11 @@ export const LAND_GLSL = `
         gdMacro = mix(gdMacro, vec3(0.4, 0.335, 0.235), 0.7 * ldIn);
         gdL = max(dot(gdMacro, GD_LUMA), 0.004);
       } else if (crop == ${cropOf('ploughed')}) {
-        // furrows
+        // furrows: clods turned over in lines, broken down here, sharp there
         wField = ldIn;
-        float k = exp(-4.0 * fb * fb / 0.2);
-        slope = sin(6.2831853 * b / 0.45 + 2.0 * (n0.r - 0.5)) * 0.95 * k;
-        ldTone = vec3((1.0 + 0.22 * pass1 * band) * (0.82 + 0.3 * ldRow(b + 0.35 * (n0.r - 0.5) * 0.14, 0.45, fb)));
+        float k = exp(-4.0 * fb * fb / 0.2) * (0.3 + 0.9 * smoothstep(0.3, 0.7, n0.b));
+        slope = sin(6.2831853 * b / 0.45 + 1.4 * (n0.r - 0.5)) * 0.5 * k;
+        ldTone = vec3((1.0 + 0.24 * pass1 * band) * (0.96 + 0.13 * k * ldRow(b + 0.07 * (n0.r - 0.5), 0.45, fb)));
       } else if (crop == ${cropOf('stubble')}) {
         wStraw = ldIn;
         float r15 = ldRow(b, 0.16, fb);
@@ -254,7 +254,8 @@ export const LAND_GLSL = `
             track = (1.0 - smoothstep(0.2, 0.26 + fb, w)) * min(1.0, 0.45 / max(fb, 0.01));
           }
           ldShade = 1.0 - 0.5 * ldIn;
-          ldCover = ldIn * (1.0 - track) * mix(crop == ${cropOf('wheat')} ? 0.85 : 0.08, 1.0, max(top, smoothstep(30.0, 130.0, vViewDist * (0.4 + low))));
+          // (between the first stalks one sees the soil, in their shade)
+          ldCover = ldIn * (1.0 - track) * mix(crop == ${cropOf('wheat')} ? 0.85 * smoothstep(1.6, 3.4, edge) : 0.08, 1.0, max(top, smoothstep(30.0, 130.0, vViewDist * (0.4 + low))));
         }
         ldPlant *= (1.0 + 0.1 * pass1 * band) * (1.0 + 0.16 * on);
         if (track < 0.4 && ldIn > 0.6) ldCode = 64.0 + float(crop) * 64.0 + code;
