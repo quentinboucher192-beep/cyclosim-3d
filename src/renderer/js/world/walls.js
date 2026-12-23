@@ -9,7 +9,6 @@
 // (houselook.js chooses them).
 import * as THREE from 'three';
 import { onceSent } from './sent.js';
-import { pack } from './packed.js';
 import { photoLevel, cache } from './photomats.js';
 import { SUN_COLOR, shadeLeft } from './light.js';
 import { LAYERS, PIECES, SHEETS } from './wallkit.js';
@@ -87,7 +86,7 @@ async function picture(f, blob) {
 }
 const BAND = 128, AHEAD = 3; // (rows read at once: a millisecond or two; pictures decoded before their turn: 9 to 16 MB each)
 async function fill(t, files, size) {
-  const n = files.length, out = new Uint8Array(size * size * 4 * n).fill(128), c = document.createElement('canvas'), next = [];
+  const n = files.length, out = new Uint8Array(size * size * 4 * n), c = document.createElement('canvas'), next = [];
   c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
@@ -97,8 +96,11 @@ async function fill(t, files, size) {
     for (let j = k; j < Math.min(n, k + AHEAD); j++) next[j] ||= picture(files[j], blobs[j]);
     const im = await next[k];
     next[k] = blobs[k] = null;
-    if (!im) continue;
-    const h = im.width >> 1, at = size * size * 4 * k;
+    const h = im ? im.width >> 1 : 0, at = size * size * 4 * k;
+    if (!im) {
+      out.fill(128, at, at + size * size * 4);
+      continue;
+    }
     for (let ch = 0; ch < 4; ch++) for (let top = 0; top < size; top += BAND) {
       const a = performance.now();
       if (a > until) {
@@ -122,7 +124,7 @@ async function fill(t, files, size) {
   t.dispose(); // (another size: the texture is created again)
   t.image = { data: out, width: size, height: size, depth: n };
   t.needsUpdate = true;
-  pack(onceSent(t), 'normal'); // (how light it is goes its own way: the grain of a plaster stays)
+  onceSent(t);
 }
 const wallPictures = () => pictures('walls ' + photoLevel().walls, NAMES, photoLevel().walls, true);
 const piecePictures = () => pictures('pieces', 'abcdefgh'.slice(0, SHEETS).split('').map((s) => 'pieces-' + s), 1024, false);
@@ -138,7 +140,7 @@ export function rowTex() {
   t.anisotropy = 4;
   kept.set('row', t);
   cache.set('row', t);
-  return pack(t);
+  return t;
 }
 
 const V4 = (a) => new THREE.Vector4(...a), V3 = (a) => new THREE.Vector3(...a);
