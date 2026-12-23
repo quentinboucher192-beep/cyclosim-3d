@@ -53,7 +53,7 @@ const SUN = `vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.
 // not pass under the walls, nor where two of them meet.
 const PLANTS = { tm0: [4.5, 0.4], tm1: [4.5, 0.4], tp: [4.5, 0.4], blade: [0.05, 0], g: [0.05, 0] };
 const NONE = new Set(['far', 'farm']);
-const BIAS = { rk: [0.32, 0.6], st: [0.12, 0.4], post: [0.05, 0], frs: [0.15, 0.1] }, GROUND = new Set(['', 'near', 'tile', 'road-a', 'road-b', 'pave']);
+const BIAS = { st: [0.12, 0.4], post: [0.05, 0], frs: [0.15, 0.1] }, GROUND = new Set(['', 'near', 'tile', 'road-a', 'road-b', 'pave']);
 export const landWay = (tag) => {
   if (!LAND.on || NONE.has(tag)) return null;
   const p = PLANTS[tag], [near, more] = p ? [p[0], 0] : GROUND.has(tag) ? [0, 0] : BIAS[tag] || [0.03, 0.1];
