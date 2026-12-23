@@ -1,0 +1,606 @@
+cha {"tiles":386,"failed":0,"geo":true,"loadMs":103726,"trees":true,"ms":119757,"stats":{"tiles":50,"calls":228,"tris":1043614},"walks":"l6.354-6.379 l6.389-6.439 l6.484-6.509 l7.644-7.674 l7.709-7.759 r6.609-6.629 r6.644-6.729 r7.409-7.434 r7.444-7.514 r7.549-7.689 r7.699-7.724 r7.734-7.774 r7.784-7.874 r7.909-7.934"}
+  [error] THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:86: 'c_t' : no matching overloaded function found
+
+  81: uniform vec3 uLandS, uLandO;
+  82: uniform vec2 uLandAt;
+  83: varying vec3 vLand;
+  84: 
+  85: float landRead(vec2 q, float z, float at) {
+> 86:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  87: }
+  88: float landLit(vec3 p, vec2 j, float n) {
+  89:   vec2 a = abs(p.xy - 0.5);
+  90:   // (from one view to the other: a grain, not a line)
+  91:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  92:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:86: 'c_t' : no matching overloaded function found
+
+  81: uniform vec3 uLandS, uLandO;
+  82: uniform vec2 uLandAt;
+  83: varying vec3 vLand;
+  84: 
+  85: float landRead(vec2 q, float z, float at) {
+> 86:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  87: }
+  88: float landLit(vec3 p, vec2 j, float n) {
+  89:   vec2 a = abs(p.xy - 0.5);
+  90:   // (from one view to the other: a grain, not a line)
+  91:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  92:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:86: 'c_t' : no matching overloaded function found
+
+  81: uniform vec3 uLandS, uLandO;
+  82: uniform vec2 uLandAt;
+  83: varying vec3 vLand;
+  84: 
+  85: float landRead(vec2 q, float z, float at) {
+> 86:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  87: }
+  88: float landLit(vec3 p, vec2 j, float n) {
+  89:   vec2 a = abs(p.xy - 0.5);
+  90:   // (from one view to the other: a grain, not a line)
+  91:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  92:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:86: 'c_t' : no matching overloaded function found
+
+  81: uniform vec3 uLandS, uLandO;
+  82: uniform vec2 uLandAt;
+  83: varying vec3 vLand;
+  84: 
+  85: float landRead(vec2 q, float z, float at) {
+> 86:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  87: }
+  88: float landLit(vec3 p, vec2 j, float n) {
+  89:   vec2 a = abs(p.xy - 0.5);
+  90:   // (from one view to the other: a grain, not a line)
+  91:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  92:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:86: 'c_t' : no matching overloaded function found
+
+  81: uniform vec3 uLandS, uLandO;
+  82: uniform vec2 uLandAt;
+  83: varying vec3 vLand;
+  84: 
+  85: float landRead(vec2 q, float z, float at) {
+> 86:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  87: }
+  88: float landLit(vec3 p, vec2 j, float n) {
+  89:   vec2 a = abs(p.xy - 0.5);
+  90:   // (from one view to the other: a grain, not a line)
+  91:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  92:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:86: 'c_t' : no matching overloaded function found
+
+  81: uniform vec3 uLandS, uLandO;
+  82: uniform vec2 uLandAt;
+  83: varying vec3 vLand;
+  84: 
+  85: float landRead(vec2 q, float z, float at) {
+> 86:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  87: }
+  88: float landLit(vec3 p, vec2 j, float n) {
+  89:   vec2 a = abs(p.xy - 0.5);
+  90:   // (from one view to the other: a grain, not a line)
+  91:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  92:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:86: 'c_t' : no matching overloaded function found
+
+  81: uniform vec3 uLandS, uLandO;
+  82: uniform vec2 uLandAt;
+  83: varying vec3 vLand;
+  84: 
+  85: float landRead(vec2 q, float z, float at) {
+> 86:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  87: }
+  88: float landLit(vec3 p, vec2 j, float n) {
+  89:   vec2 a = abs(p.xy - 0.5);
+  90:   // (from one view to the other: a grain, not a line)
+  91:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  92:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:87: 'c_t' : no matching overloaded function found
+
+  82: uniform vec3 uLandS, uLandO;
+  83: uniform vec2 uLandAt;
+  84: varying vec3 vLand;
+  85: 
+  86: float landRead(vec2 q, float z, float at) {
+> 87:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  88: }
+  89: float landLit(vec3 p, vec2 j, float n) {
+  90:   vec2 a = abs(p.xy - 0.5);
+  91:   // (from one view to the other: a grain, not a line)
+  92:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  93:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:87: 'c_t' : no matching overloaded function found
+
+  82: uniform vec3 uLandS, uLandO;
+  83: uniform vec2 uLandAt;
+  84: varying vec3 vLand;
+  85: 
+  86: float landRead(vec2 q, float z, float at) {
+> 87:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  88: }
+  89: float landLit(vec3 p, vec2 j, float n) {
+  90:   vec2 a = abs(p.xy - 0.5);
+  91:   // (from one view to the other: a grain, not a line)
+  92:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  93:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:87: 'c_t' : no matching overloaded function found
+
+  82: uniform vec3 uLandS, uLandO;
+  83: uniform vec2 uLandAt;
+  84: varying vec3 vLand;
+  85: 
+  86: float landRead(vec2 q, float z, float at) {
+> 87:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  88: }
+  89: float landLit(vec3 p, vec2 j, float n) {
+  90:   vec2 a = abs(p.xy - 0.5);
+  91:   // (from one view to the other: a grain, not a line)
+  92:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  93:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:87: 'c_t' : no matching overloaded function found
+
+  82: uniform vec3 uLandS, uLandO;
+  83: uniform vec2 uLandAt;
+  84: varying vec3 vLand;
+  85: 
+  86: float landRead(vec2 q, float z, float at) {
+> 87:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  88: }
+  89: float landLit(vec3 p, vec2 j, float n) {
+  90:   vec2 a = abs(p.xy - 0.5);
+  91:   // (from one view to the other: a grain, not a line)
+  92:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  93:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:87: 'c_t' : no matching overloaded function found
+
+  82: uniform vec3 uLandS, uLandO;
+  83: uniform vec2 uLandAt;
+  84: varying vec3 vLand;
+  85: 
+  86: float landRead(vec2 q, float z, float at) {
+> 87:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  88: }
+  89: float landLit(vec3 p, vec2 j, float n) {
+  90:   vec2 a = abs(p.xy - 0.5);
+  91:   // (from one view to the other: a grain, not a line)
+  92:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  93:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:87: 'c_t' : no matching overloaded function found
+
+  82: uniform vec3 uLandS, uLandO;
+  83: uniform vec2 uLandAt;
+  84: varying vec3 vLand;
+  85: 
+  86: float landRead(vec2 q, float z, float at) {
+> 87:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  88: }
+  89: float landLit(vec3 p, vec2 j, float n) {
+  90:   vec2 a = abs(p.xy - 0.5);
+  91:   // (from one view to the other: a grain, not a line)
+  92:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  93:   p = p * uLandS + uLandO;
+   chase lectures par pixel 1.01 part de l’image 1 répartition par 4 0.934 0.047 0.011 0.007 0.001 0 0 0 0 0 0 0 0 0
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:86: 'c_t' : no matching overloaded function found
+
+  81: uniform vec3 uLandS, uLandO;
+  82: uniform vec2 uLandAt;
+  83: varying vec3 vLand;
+  84: 
+  85: float landRead(vec2 q, float z, float at) {
+> 86:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  87: }
+  88: float landLit(vec3 p, vec2 j, float n) {
+  89:   vec2 a = abs(p.xy - 0.5);
+  90:   // (from one view to the other: a grain, not a line)
+  91:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  92:   p = p * uLandS + uLandO;
+   left lectures par pixel 0.68 part de l’image 1 répartition par 4 0.969 0.022 0.003 0.004 0 0.001 0 0 0 0 0 0 0 0
+hills {"loadMs":6,"trees":true,"ms":3329,"stats":{"tiles":41,"calls":68,"tris":546301},"walks":""}
+  [error] THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:84: 'c_t' : no matching overloaded function found
+
+  79: uniform vec3 uLandS, uLandO;
+  80: uniform vec2 uLandAt;
+  81: varying vec3 vLand;
+  82: 
+  83: float landRead(vec2 q, float z, float at) {
+> 84:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  85: }
+  86: float landLit(vec3 p, vec2 j, float n) {
+  87:   vec2 a = abs(p.xy - 0.5);
+  88:   // (from one view to the other: a grain, not a line)
+  89:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  90:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+   chase lectures par pixel 0.72 part de l’image 1 répartition par 4 0.961 0.029 0.007 0.002 0 0 0 0 0 0 0 0 0 0
+plaine {"loadMs":3,"trees":true,"ms":3199,"stats":{"tiles":41,"calls":66,"tris":484790},"walks":""}
+  [error] THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:84: 'c_t' : no matching overloaded function found
+
+  79: uniform vec3 uLandS, uLandO;
+  80: uniform vec2 uLandAt;
+  81: varying vec3 vLand;
+  82: 
+  83: float landRead(vec2 q, float z, float at) {
+> 84:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  85: }
+  86: float landLit(vec3 p, vec2 j, float n) {
+  87:   vec2 a = abs(p.xy - 0.5);
+  88:   // (from one view to the other: a grain, not a line)
+  89:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  90:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+  [error] THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false
+
+Material Name: 
+Material Type: MeshLambertMaterial
+
+Program Info Log: Fragment shader is not compiled.
+
+FRAGMENT
+
+ERROR: 0:85: 'c_t' : no matching overloaded function found
+
+  80: uniform vec3 uLandS, uLandO;
+  81: uniform vec2 uLandAt;
+  82: varying vec3 vLand;
+  83: 
+  84: float landRead(vec2 q, float z, float at) {
+> 85:   return c_t(uLandMap, vec3(at + q.x * 0.333333333, q.y, clamp(z, 0.0, 1.0)));
+  86: }
+  87: float landLit(vec3 p, vec2 j, float n) {
+  88:   vec2 a = abs(p.xy - 0.5);
+  89:   // (from one view to the other: a grain, not a line)
+  90:   if (max(a.x, a.y) < 0.49 - 0.05 * n) return landRead(p.xy + j, p.z, uLandAt.x);
+  91:   p = p * uLandS + uLandO;
+   chase lectures par pixel 0.44 part de l’image 1 répartition par 4 0.988 0.012 0.001 0 0 0 0 0 0 0 0 0 0 0
+END
