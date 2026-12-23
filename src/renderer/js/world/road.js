@@ -8,6 +8,7 @@ import { urbanJob } from './groundphoto.js';
 import { atOnce } from './slices.js';
 import { pavements, walkLevels } from './pavement.js';
 import { LAYER_GROUND } from './blades.js';
+import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VERGE = 0.9;
@@ -99,6 +100,7 @@ function stations(route, i, town, roads, last, over) {
   const wide = (k) => (route.onRing && route.onRing[k] ? route.rings[route.ringId[k]].ringHalf : ROAD_HALF) + BROKEN;
   const joins = roads ? roads.gapAt((ax + bx) / 2, (az + bz) / 2) < ROAD_HALF + 8 : false;
   const turn = Math.abs(Math.atan2(route.tx[i] * route.tz[i + 1] - route.tz[i] * route.tx[i + 1], route.tx[i] * route.tx[i + 1] + route.tz[i] * route.tz[i + 1]));
+  if (turnsBack(route, i)) return deadEnd(route, i, { g: 0, w: wide(i), town: town[i], joins });
   let n = Math.max(1, Math.min(6, Math.ceil(turn / 0.06))), arc = null;
   const beside = over && (over.near[i] >= 0 || over.near[i + 1] >= 0);
   if (joins || beside) n = 10;
@@ -124,6 +126,14 @@ function stations(route, i, town, roads, last, over) {
     }
     out.push(p);
   }
+  return out;
+}
+
+function deadEnd(route, i, common) {
+  const { ahead, y } = turningPlace(route, i), out = [], n = Math.max(1, Math.ceil(ahead)), { w } = common;
+  const put = (d, cap, half) => out.push({ ...common, y: y(d), s: i * route.ds + d, w: half, cap, beside: false, i, f: Math.min(1, d / route.ds), x: route.x[i] + route.tx[i] * d, z: route.z[i] + route.tz[i] * d, tx: route.tx[i], tz: route.tz[i] });
+  for (let q = 0; q <= n; q++) put((ahead * q) / n, 0, w);
+  for (let a = 1; a <= 7; a++) put(ahead + w * Math.sin((a * Math.PI) / 14), w * Math.sin((a * Math.PI) / 14), Math.max(0.02, w * Math.cos((a * Math.PI) / 14)));
   return out;
 }
 
@@ -161,6 +171,11 @@ function* passages(route) {
       if ((dot < -0.9 || (dot > 0.9 && (i - j) * ds > 60)) && Math.min(dist(j, X[i], Z[i]), j ? dist(j - 1, X[i], Z[i]) : 99) < 0.3) same[i] = any = true;
     });
   }
+  // (just after a half-turn, too close along the route to be seen above)
+  for (let i = 0; i + 1 < n; i++) {
+    if (i % 4096 === 0) yield;
+    if (turnsBack(route, i) && turningPlace(route, i).aside < 0.3) same[i + 1] = any = true;
+  }
   for (let i = 0; i < n; i++) {
     let best = TOUCH;
     if (i % 512 === 0) yield;
@@ -182,6 +197,33 @@ function* passages(route) {
   } };
 }
 
+// The lines where one gives way (see marks() in sideroads.js) lie on the route
+// as it is drawn, where it is under them. By squares of 12 m, those near.
+const squareOf = (x, z) => (Math.floor(x / 12) + 40000) * 80000 + Math.floor(z / 12) + 40000;
+function linesAround(lines) {
+  const out = new Map();
+  for (const P of lines) for (const [x, , z] of P) for (const a of [-5, 5]) for (const b of [-5, 5]) {
+    const k = squareOf(x + a, z + b);
+    if (!out.has(k)) out.set(k, new Set());
+    out.get(k).add(P);
+  }
+  return out;
+}
+// (the piece of the route between the stations k - 1 and k, here p0 and p1)
+function layLine(P, pos, k, p0, p1, ox, oz) {
+  const Q = ACROSS.length;
+  for (const m of P) {
+    if ((m[0] - p1.x) * p1.tx + (m[2] - p1.z) * p1.tz > 0.02 || (m[0] - p0.x) * p0.tx + (m[2] - p0.z) * p0.tz < -0.02) continue;
+    for (let c = 1; c < Q; c++) for (let half = 0; half < 2; half++) {
+      const v = k * Q + c, A = (v - Q - 1 + half) * 3, B = (half ? v : v - Q) * 3, C = (v - 1) * 3;
+      const ux = pos[B] - pos[A], uz = pos[B + 2] - pos[A + 2], vx = pos[C] - pos[A], vz = pos[C + 2] - pos[A + 2], d = ux * vz - uz * vx;
+      if (Math.abs(d) < 1e-7) continue;
+      const x = m[0] - ox - pos[A], z = m[2] - oz - pos[A + 2], s = (x * vz - z * vx) / d, t = (ux * z - uz * x) / d;
+      if (s > -1e-3 && t > -1e-3 && s + t < 1.001) m[1] = Math.max(m[1], pos[A + 1] + (pos[B + 1] - pos[A + 1]) * s + (pos[C + 1] - pos[A + 1]) * t + 0.02);
+    }
+  }
+}
+
 // Across the ribbon: the axis, the wheels, the edge of the asphalt and a
 // little beyond it.
 const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -197,8 +239,8 @@ export function* roadJob(scene, route, geo = null, junc = null) {
     if (k % 64 === 0) yield;
     town[k] = Math.max(urban[k] * 0.45, roads.townAt(route.x[k], route.z[k]));
   }
-  const over = yield* passages(route), walks = yield* pavements(route, geo, junc, over), kerbs = walkLevels(route);
-  const CH = 300, Q = ACROSS.length;
+  const over = yield* passages(route), walks = yield* pavements(route, geo, junc, over, roads && town), kerbs = walkLevels(route);
+  const CH = 300, Q = ACROSS.length, lines = roads ? yield* roads.marks() : [], under = linesAround(lines);
   for (let s0 = 0, s1; s0 < route.n - 1; s0 = s1) {
     s1 = Math.min(route.n - 1, s0 + CH);
     const ox = route.x[s0], oz = route.z[s0], st = [];
@@ -211,7 +253,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
       }
       const part = stations(route, i, town, roads, i === s1 - 1 || (over && over.same[i + 1] && over.same[Math.min(route.n - 1, i + 2)]), over);
       part[0].cut = cut;
-      cut = false;
+      cut = part[part.length - 1].cap > 0; // (the end of a road)
       for (const p of part) st.push(p);
     }
     if (!st.length) continue;
@@ -222,12 +264,15 @@ export function* roadJob(scene, route, geo = null, junc = null) {
     for (let k = 0; k < cnt; k++) {
       if (k % 128 === 0) yield;
       const p = st[k], l = Math.hypot(p.g, 1), by = p.beside ? (over.near[p.i] >= 0 ? p.i : p.i + 1) : -1;
+      // (on a roundabout the edge goes down into the ground: no step around it)
+      const sunk = roads ? atRing(route, p.i) + (atRing(route, p.i + 1) - atRing(route, p.i)) * p.f : 0;
       for (let c = 0; c < Q; c++) {
-        const v = k * Q + c, off = ACROSS[c] * p.w, x = p.x - p.tz * off, z = p.z + p.tx * off, own = Math.abs(off) - ROAD_HALF;
-        const rim = c === 0 || c === Q - 1;
+        const v = k * Q + c, off = ACROSS[c] * p.w * (sunk && (c === 1 || c === Q - 2) ? 1 - 0.3 * sunk : 1), x = p.x - p.tz * off, z = p.z + p.tx * off, own = (p.cap ? Math.hypot(off, p.cap) : Math.abs(off)) - ROAD_HALF;
+        const rim = c === 0 || c === Q - 1 || p.cap > 0.97 * (ROAD_HALF + BROKEN);
         // (two passages side by side are one sheet, the first one on top)
         pos.set([x - ox, p.y + ROAD_SURFACE - (rim ? 0.012 : 0) - (by >= 0 && over.near[by] < by ? 0.014 : 0), z - oz], v * 3);
         nor.set([(-p.g * p.tx) / l, 1 / l, (-p.g * p.tz) / l], v * 3);
+        if (rim && sunk) pos[v * 3 + 1] += (roads.field.height(x, z) - 0.02 - pos[v * 3 + 1]) * sunk;
         let e = p.joins ? roads.edgeAt(x, z, own) : own;
         if (by >= 0) e = Math.min(e, over.away(by, x, z));
         // (along a kerb it goes on under it)
@@ -242,6 +287,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
           idx.push(b - 1, b, v - 1, b, v, v - 1);
         }
       }
+      if (k && !p.cut && under.size) for (const P of under.get(squareOf(p.x, p.z)) || []) layLine(P, pos, k, st[k - 1], p, ox, oz);
     }
     yield;
     const g = new THREE.BufferGeometry();
@@ -263,7 +309,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
   for (const p of walks) group.add(p);
   // where one gives way, painted on that same asphalt (one mesh per square km)
   const cells = new Map();
-  for (const P of roads ? yield* roads.marks() : []) {
+  for (const P of lines) {
     const gx = Math.floor(P[0][0] / 1000) * 1000, gz = Math.floor(P[0][2] / 1000) * 1000, k = gx + ',' + gz;
     if (!cells.has(k)) cells.set(k, { gx, gz, pos: [], nor: [], rd: [], gr: [], idx: [] });
     const c = cells.get(k), n = c.pos.length / 3, [a, b, d] = P;
