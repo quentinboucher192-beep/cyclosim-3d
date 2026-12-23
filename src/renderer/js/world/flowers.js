@@ -62,11 +62,11 @@ export function fromAfar(p, put) {
   for (let q = 0; q < 3; q++) {
     const part = q ? 1 : 0, [x0, y0, x1, y1] = AFAR[p.k][part], cell = afarCell(p.k, p.sort, p.hue, part), a = p.turn * 0.6 + (part ? 0.32 : -0.38) * (p.near < 0.5 ? 1 : -1), ca = Math.cos(a), sa = Math.sin(a);
     const f = (STEMS - y0) / (y1 - y0), low = q === 1 ? f : 0, high = q === 2 ? f : 1;
-    // (what stands up leans to the light, what hangs is nearer to the wall below)
+    // (what stands up leans to the light, what hangs stays in front of the box)
     const z0 = part ? 0.12 : 0.02, z1 = part ? 0.13 : 0.10;
     for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
       const t = j ? high : low, x = (i ? x1 : x0) * p.size, h = (y0 + (y1 - y0) * t) * p.size, z = z0 + (z1 - z0) * t;
-      const X = x * ca + z * s, Z = Math.max(-0.08, z * c - x * sa), m = i ? 0.62 : -0.62, up = part ? 0.8 * t - 0.05 : 0.35 + 0.6 * t, l = Math.hypot(m, up, 0.8);
+      const X = x * ca + z * s, Z = Math.max(part ? 0.095 : -0.08, z * c - x * sa), m = i ? 0.62 : -0.62, up = part ? 0.8 * t - 0.05 : 0.35 + 0.6 * t, l = Math.hypot(m, up, 0.8);
       const nx = m * ca + 0.8 * sa, nz = 0.8 * ca - m * sa;
       put([p.x + p.nz * X + p.nx * Z, p.y + h, p.z - p.nx * X + p.nz * Z], [(p.nz * nx + p.nx * nz) / l, up / l, (-p.nx * nx + p.nz * nz) / l], CELL_U * ((cell % 8) + (i ? 0.985 : 0.015)), CELL_V * (3 - (cell >> 3) + 0.015 + 0.97 * t));
     }
@@ -170,14 +170,14 @@ export class Garden extends THREE.Object3D {
     const L = level(), { cut } = this;
     let m = this.spare.pop();
     if (!m) {
-      const size = Math.max(...plantShapes().flat().map((s) => s.size)), n = size * L.room, g = new THREE.BufferGeometry();
+      const S = plantShapes().flat(), most = (f) => Math.max(...S.map(f)), size = most((s) => s.size), n = size * L.room, g = new THREE.BufferGeometry();
       const add = (name, a, k, norm) => g.setAttribute(name, new THREE.BufferAttribute(a, k, norm).setUsage(THREE.DynamicDrawUsage));
       add('position', new Float32Array(n * 3), 3);
       add('normal', new Int8Array(n * 4), 4, true);
       add('uv', new Float32Array(n * 2), 2);
       add('color', new Float32Array(n * 3).fill(1), 3);
       add('aKind', new Int16Array(n * 2), 2);
-      g.setIndex(new THREE.BufferAttribute(new (n > 65535 ? Uint32Array : Uint16Array)(L.room * 1100 + L.best * 3200), 1).setUsage(THREE.DynamicDrawUsage));
+      g.setIndex(new THREE.BufferAttribute(new (n > 65535 ? Uint32Array : Uint16Array)(L.room * most((s) => s.plain.length + s.shade.length) + L.best * 1.5 * most((s) => s.fine.length - s.plain.length)), 1).setUsage(THREE.DynamicDrawUsage));
       g.boundingSphere = new THREE.Sphere();
       m = new THREE.Mesh(g, cut.material);
       m.userData = { size, room: L.room, main: 0, shade: 0 };
@@ -237,12 +237,11 @@ export class Garden extends THREE.Object3D {
     let o = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
     const add = (p, list) => {
       const v = p.slot * size;
-      for (let i = 0; i < list.length; i++) I[o++] = v + list[i];
+      if (o + list.length <= I.length) for (let i = 0; i < list.length; i++) I[o++] = v + list[i];
     };
     for (const p of this.list) {
       if (!p.at) continue;
       const M = S[p.k][p.sort];
-      if (o + M.fine.length > I.length) break;
       add(p, p.fine ? M.fine : M.plain);
       x0 = Math.min(x0, p.x);
       y0 = Math.min(y0, p.y);
@@ -252,7 +251,7 @@ export class Garden extends THREE.Object3D {
       z1 = Math.max(z1, p.z);
     }
     m.userData.main = o;
-    if (shadows) for (const p of this.list) if (p.at && o + 600 < I.length) add(p, S[p.k][p.sort].shade);
+    if (shadows) for (const p of this.list) if (p.at) add(p, S[p.k][p.sort].shade);
     m.userData.shade = o - m.userData.main;
     g.index.clearUpdateRanges();
     g.index.addUpdateRange(0, o);
