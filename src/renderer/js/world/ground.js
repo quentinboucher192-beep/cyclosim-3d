@@ -875,7 +875,7 @@ export const GROUND_GLSL = `
     wSoil += raw2 * (1.0 - cliff) * (1.0 - stone);
     grow *= k;
     // (a beach of sand rather than pebbles, see sandAt in shores.js)
-    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4) * smoothstep(0.95, 1.25, vBed.x + vBed.y);
+    float beach = stone * (1.0 - cliff) * smoothstep(0.35, 0.65, vBed.y + (n0.b - 0.5) * 0.4);
     wPebbles -= beach;
     ${'SAND' in LAYERS ? 'wSand' : 'wFine'} += beach;
   }
@@ -1055,6 +1055,9 @@ export const GROUND_GLSL = `
   #ifdef GROUND_LITE
   gdShade = shade;
   gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - 0.25 * foot);
+  #elif defined(GROUND_NEAR)
+  // (the contact shades say it too: see pipeline.js)
+  gc *= (1.0 - 0.22 * shade) * (1.0 - 0.12 * foot);
   #else
   gc *= (1.0 - 0.5 * shade) * (1.0 - 0.25 * foot);
   #endif
