@@ -92,7 +92,7 @@ export class OpenSky {
     }
   }
 
-  // The same for the rider, all of him at once (see fuse.js). now: no passing
+  // The same for the rider, all of him at once (see rider.js). now: no passing
   // from one value to the next (a jump, a film)
   rider(x, z, now) {
     const u = x / CELL - 0.5, v = z / CELL - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, [house, tree] = lost();
