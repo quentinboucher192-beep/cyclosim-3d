@@ -8,6 +8,7 @@
 //                               drawn itself); pieces: its objects that move
 //   parent.add(f.group);        …once they have moved: f.update();
 import * as THREE from 'three';
+import { atOnce } from './slices.js';
 
 export const LAYER_SHADE = 5; // only drawn in the shadow map around the rider
 export const LAYER_SHADE_FAR = 6; // only drawn in the wide shadow map
@@ -47,6 +48,7 @@ const lit = (src) =>
 function shadeMaterial(bones) {
   const m = new THREE.MeshDepthMaterial();
   m.name = 'fused shade';
+  m.side = m.shadowSide = THREE.BackSide; // (as in every shadow map; without it, turned over each time it is drawn)
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uBones = bones;
     sh.vertexShader = HEAD + sh.vertexShader.replace('#include <begin_vertex>', PIECE + MOVE);
@@ -138,8 +140,14 @@ function sheet(pictures) {
 
 export class Fused {
   // coat: the varnish of the paint is drawn; shadows: it casts one, on the map
-  // around the rider (LAYER_SHADE)
-  constructor(rig, pieces, { coat = true, shadows = true, radius = 1.6, center = new THREE.Vector3(0, 0.9, 0) } = {}) {
+  // around the rider (LAYER_SHADE); slowly: the work is left to who asked for it
+  // (see `job` and slices.js)
+  constructor(rig, pieces, opts = {}) {
+    this.job = this._build(rig, pieces, opts);
+    if (!opts.slowly) atOnce(this.job);
+  }
+
+  *_build(rig, pieces, { coat = true, shadows = true, radius = 1.6, center = new THREE.Vector3(0, 0.9, 0) }) {
     if (pieces.length > BONES) throw new Error('too many pieces');
     this.rig = rig;
     this.pieces = pieces;
@@ -180,24 +188,26 @@ export class Fused {
       }
     });
     const sphere = new THREE.Sphere(center.clone(), radius);
-    const put = (list, mat, uv, normal) => {
-      const mesh = new THREE.Mesh(together(list, uv, normal), mat);
+    const put = function* (list, mat, uv, normal) {
+      const mesh = new THREE.Mesh(yield* together(list, uv, normal), mat);
       mesh.geometry.boundingSphere = sphere;
       this.materials.push(mat);
       this.group.add(mesh);
       return mesh;
-    };
+    }.bind(this);
     this.sheet = null;
     for (const [key, list] of kinds) {
+      yield;
       if (key === 'table') {
         const s = sheet(pictures);
         this.sheet = s.map;
-        put(list, tableMaterial(s.map, coat && [...lines.keys()].some((m) => m.clearcoat), bones, table, own), s.place, true).receiveShadow = true;
-      } else put(list, ownMaterial(key, bones, own), (t, u, v) => [u, v], true).receiveShadow = true;
+        yield;
+        (yield* put(list, tableMaterial(s.map, coat && [...lines.keys()].some((m) => m.clearcoat), bones, table, own), s.place, true)).receiveShadow = true;
+      } else (yield* put(list, ownMaterial(key, bones, own), (t, u, v) => [u, v], true)).receiveShadow = true;
     }
     this.shade = null;
     if (shadows) {
-      const mesh = (this.shade = put([...kinds.values()].flat().filter((p) => p.cast), shadeMaterial(bones), null, false));
+      const mesh = (this.shade = yield* put([...kinds.values()].flat().filter((p) => p.cast), shadeMaterial(bones), null, false));
       mesh.customDepthMaterial = mesh.material;
       mesh.castShadow = true;
       mesh.layers.set(LAYER_SHADE);
@@ -230,9 +240,9 @@ export class Fused {
 
 // The listed parts in one geometry. (What is seen from both sides is there
 // twice: a back needs no other program.)
-function together(list, place, normal) {
+function* together(list, place, normal) {
   const parts = [];
-  let points = 0, corners = 0;
+  let points = 0, corners = 0, done = 0;
   for (const p of list) {
     for (const back of p.both && normal ? [false, true] : [false]) {
       const I = p.g.index, seen = new Map(), idx = [];
@@ -246,13 +256,22 @@ function together(list, place, normal) {
       parts.push([p, seen, idx, back ? -32767 : 32767]);
       points += seen.size;
       corners += idx.length;
+      if (corners - done > 4000) {
+        done = corners;
+        yield;
+      }
     }
   }
   const P = new Float32Array(points * 3), N = normal ? new Int16Array(points * 4) : null, T = place ? new Float32Array(points * 2) : null, A = new Uint8Array(points * 4);
   const index = points > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
   const w = new THREE.Vector3(), turn = new THREE.Matrix3();
   let c = 0;
+  done = 0;
   for (const [p, seen, idx, side] of parts) {
+    if (c - done > 4000) {
+      done = c;
+      yield;
+    }
     const pos = p.g.attributes.position, nor = p.g.attributes.normal, uv = p.g.attributes.uv;
     turn.getNormalMatrix(p.at);
     for (const [v, k] of seen) {
