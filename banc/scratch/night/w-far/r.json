@@ -1,0 +1,6 @@
+[
+ {"id":"dem49","at":{"demo":0,"km":4.9,"span":1.6},"shots":{"chase":{"cam":"chase"},"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false}}},
+ {"id":"cha72","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.2,"span":2},"shots":{"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false},"up":{"cam":[-2,-2,30,60,-30,38],"rider":false}}},
+ {"id":"mon20","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx","km":2.0,"span":2},"shots":{"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false}}},
+ {"id":"gal","at":{"classic":"galibier","km":17.2,"span":1.6,"relief":true},"shots":{"chase":{"cam":"chase"},"left":{"cam":[-2,-2,2.2,30,-60,4],"rider":false}}}
+]
