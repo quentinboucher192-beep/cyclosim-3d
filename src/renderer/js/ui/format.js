@@ -28,7 +28,7 @@ export function dateFormat(options) {
   let f = null;
   return (date) => {
     const d = new Date(date);
-    return Number.isNaN(+d) ? 'Invalid Date' : (f ||= new Intl.DateTimeFormat('fr-FR', options)).format(d);
+    return Number.isNaN(+d) ? 'date inconnue' : (f ||= new Intl.DateTimeFormat('fr-FR', options)).format(d);
   };
 }
 
