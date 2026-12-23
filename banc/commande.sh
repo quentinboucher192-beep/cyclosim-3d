@@ -1,5 +1,5 @@
 ID='05'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t5'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ALLOC=1' 'RIDE=120' 'SPAN=6')
-CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t5' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '5' 'medium' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+ENVS=('QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'far-pb-low' '/tmp/claude-0/s/259764356174/scratchpad/night/w-far/p2.json' '1920' '1009')
