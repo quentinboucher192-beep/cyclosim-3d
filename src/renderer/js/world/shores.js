@@ -343,7 +343,10 @@ export function* digBanks(field, hs, gx, gz, W, sp) {
       raw[i] = hs[i];
       if (who[i] && at(out, D[i], who[i], hs[i], x, z)) {
         hs[i] = out[0];
-        under[i] = D[i] > 1.2 && out[0] < out[3] - 0.05 ? 1 : 0;
+        // (one sees the ground through a hand of clear water at the edge of a lake,
+        // see water.js: it must be there)
+        const w = S.list[who[i] - 1];
+        under[i] = D[i] > 1.2 && out[0] < out[3] - 0.05 && (w.kind !== 'l' || depthAt(D[i], w, x, z) > 0.28) ? 1 : 0;
       }
       low[i] = hs[i] - was;
     }

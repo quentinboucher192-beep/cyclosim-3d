@@ -615,7 +615,7 @@ void main() {
   // How much one sees of the ground itself there, through a hand of water (not
   // from low down nor from afar, see below)
   float low = 1.0 - smoothstep(0.07, 0.2, V.y);
-  float see = (1.0 - smoothstep(0.03, 0.26, hs)) * (1.0 - low) * (1.0 - smoothstep(60.0, 110.0, dist));
+  float see = (1.0 - smoothstep(0.0, 0.22, hs)) * (1.0 - low) * (1.0 - smoothstep(60.0, 110.0, dist));
   #else
   float hs = h - 0.15 * (bed.a - 0.5) * (1.0 - smoothstep(0.1, 0.45, h));
   #endif
@@ -642,7 +642,7 @@ void main() {
   float F = clamp(fs / ws, 0.0, 1.0);
   #ifdef LAKE
   // (hardly any sky on the last of it: it would look like a film over the sand)
-  float skin = mix(0.12, 1.0, smoothstep(0.0, 0.4, hs));
+  float skin = mix(0.15, 1.0, smoothstep(0.0, 0.28, hs));
   F *= skin;
   #endif
   vec3 col = F * toLight(sum / fs);
@@ -656,9 +656,15 @@ void main() {
   vec3 lit = SKYLIGHT + SUNLIGHT * max(uSun.y, 0.0) * uSunK;
   float way = max(hs, 0.0) * (1.33 * down + 1.2);
   vec3 through = exp(-FILTER * way);
+  #ifdef LAKE
+  // (green over the shelf, blue beyond it)
+  vec3 body1 = mix(vec3(0.03, 0.09, 0.072), DEEPC, smoothstep(0.5, 3.0, hw));
+  #else
+  vec3 body1 = DEEPC;
+  #endif
   // (the waves gather the sun in bright lines on the bed)
   float net = 1.0 + (0.8 * smoothstep(0.35, 1.9, ripple) - 0.12) * smoothstep(0.03, 0.3, hs) * (1.0 - smoothstep(0.8, 2.4, hs)) * (1.0 - smoothstep(0.012, 0.05, px)) * uSunK;
-  vec3 under = bed.rgb * 0.62 * lit * net * through + DEEPC * mix(0.75, 1.0, uSunK) * (1.0 - through);
+  vec3 under = bed.rgb * 0.62 * lit * net * through + body1 * mix(0.75, 1.0, uSunK) * (1.0 - through);
   #ifdef LAKE
   under *= 1.0 - see;
   #endif
@@ -670,7 +676,7 @@ void main() {
   // (a thin line of it, here and there, where the waves break on the stones)
   // (on sand, a thread of it at the very edge, broken)
   float brk = (1.0 - smoothstep(0.015, 0.06, hs)) * smoothstep(0.45, 0.75, vnoise(p * 0.45 + vec2(0.0, 0.12 * uTime))) * 0.35;
-  float lip = smoothstep(0.0, 0.002, hs) * (1.0 - smoothstep(0.003, 0.009, hs)) * smoothstep(0.42, 0.7, vnoise(p * 1.1 + vec2(0.0, 0.1 * uTime))) * (0.3 + 0.7 * smoothstep(0.3, 0.6, vnoise(p * 19.0))) * 0.6;
+  float bub = 0.6 * vnoise(p * 23.0) + 0.4 * vnoise(p * 61.0), lip = smoothstep(-0.001, 0.001, hs) * (1.0 - smoothstep(0.001, 0.002 + 0.007 * bub, hs)) * smoothstep(0.45, 0.8, vnoise(p * 0.9 + vec2(0.0, 0.1 * uTime))) * smoothstep(0.4, 0.62, bub) * 0.5;
   foam = mix(brk, lip, sand) * (1.0 - smoothstep(0.05, 0.25, px));
   froth = vec3(0.8) * lit;
   glint *= skin;
@@ -715,7 +721,7 @@ void main() {
   // (the wet ground under it is darkest at the very edge: a thin line there, and
   // it dries on both sides)
   float line = smoothstep(-0.05 * low - 0.002, 0.004 - 0.03 * low, hs), body = mix(1.0 - (1.0 - F) * see, 1.0, foam) * line;
-  float wetK = (0.34 * (hs < 0.0 ? smoothstep(-0.09, 0.0, hs) : 1.0 - smoothstep(0.0, 0.16, hs)) + 0.22 * (1.0 - smoothstep(0.0015, 0.005, abs(hs + 0.001))) * (1.0 - smoothstep(0.02, 0.1, px))) * (1.0 - low);
+  float wetK = (0.42 * (hs < 0.0 ? smoothstep(-0.09, 0.0, hs) : 1.0 - smoothstep(0.0, 0.16, hs)) + 0.22 * (1.0 - smoothstep(0.0015, 0.005, abs(hs + 0.001))) * (1.0 - smoothstep(0.02, 0.1, px))) * (1.0 - low);
   float a = body + wetK * (1.0 - body);
   col *= line / max(a, 1e-3);
   #else
