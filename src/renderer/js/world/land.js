@@ -128,28 +128,24 @@ export function* landMap(x0, z0, at, road) {
       d[p + 3] = o.tone * 255;
     }
   }
-  return d && (yield* landTexture(d));
+  return d && landTexture(d);
 }
 
-// (kind, way of the rows, metres to the border, tone: a pixel each 2 m) (a job)
-const AROUND = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
-export function* landTexture(d) {
+// (kind, way of the rows, metres to the border, tone: a pixel each 2 m)
+export function landTexture(d) {
   // (a pixel outside its field still says which field it is: its border is not
   // cut in steps)
   const copy = d.slice();
-  for (let j = 0; j < R; j++) {
-    if (j % 21 === 0) yield;
-    for (let i = 0; i < R; i++) {
-      const p = (j * R + i) * 4;
-      if (copy[p]) continue;
-      for (let k = 0; k < 16; k += 2) {
-        const u = i + AROUND[k], v = j + AROUND[k + 1], q = (v * R + u) * 4;
-        if (u < 0 || v < 0 || u >= R || v >= R || !copy[q]) continue;
-        d[p] = copy[q];
-        d[p + 1] = copy[q + 1];
-        d[p + 3] = copy[q + 3];
-        break;
-      }
+  for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
+    const p = (j * R + i) * 4;
+    if (copy[p]) continue;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const u = i + a, v = j + b, q = (v * R + u) * 4;
+      if (u < 0 || v < 0 || u >= R || v >= R || !copy[q]) continue;
+      d[p] = copy[q];
+      d[p + 1] = copy[q + 1];
+      d[p + 3] = copy[q + 3];
+      break;
     }
   }
   const t = new THREE.DataTexture(d, R, R);
