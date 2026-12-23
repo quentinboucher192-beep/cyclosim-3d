@@ -24,11 +24,12 @@ const loader = new THREE.TextureLoader();
 
 // What a graphics card can afford: how sharp at grazing angles, one or two
 // looks at each material (two hide its repetition), relief on the walls; lite:
-// the ground with few readings (ground.js).
+// the ground with few readings (ground.js); walls: the size of the pictures of
+// the walls and the roofs, rays: how many for each pixel of a front (walls.js).
 const LEVELS = {
-  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true },
-  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true },
-  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024 },
+  low: { aniso: 2, two: false, relief: false, pack: 1024, ground: 512, lite: true, walls: 512, rays: 1 },
+  medium: { aniso: 4, two: true, relief: true, pack: 1024, ground: 1024, lite: true, walls: 768, rays: 1 },
+  high: { aniso: 8, two: true, relief: true, pack: 2048, ground: 1024, walls: 768, rays: 4 },
 };
 let level = LEVELS.medium;
 export const photoLevel = () => level;
