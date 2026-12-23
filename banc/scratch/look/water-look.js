@@ -9,6 +9,19 @@ THREE.BufferAttribute.prototype.onUpload = function () {
   return this;
 };
 
+// A route file without heights: those of the scene ({ at: { ele: [...] } }).
+const look0 = window.look, fetch0 = window.fetch.bind(window);
+window.look = (s) => {
+  const e = s.ele;
+  window.fetch = !e ? fetch0 : async (u, ...a) => {
+    const r = await fetch0(u, ...a);
+    if (!String(u).endsWith('.gpx')) return r;
+    let i = 0;
+    return new Response((await r.text()).replace(/<trkpt ([^>]*?)>\s*<\/trkpt>/g, (m, at) => `<trkpt ${at}><ele>${e[i++]}</ele></trkpt>`));
+  };
+  return look0(s);
+};
+
 // How far the water is (metres, + on it), how high it is, and which one.
 const edge = (x, z) => {
   const S = window.W.water.shores, D = new Float32Array(1), Q = new Int16Array(1);
