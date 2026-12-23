@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/base2'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t7'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('TMP=/tmp')
-CMD=('node' 'ta2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/base2' 'ground-tb2m-annecy' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3.4' 'medium' '[["n","ta2",0.6,40,8,30,"chase",{}]]' '1920' '1009')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/t7' 'demo1' '0.5' '4' '0.2' 'low' 'wpage-demo1-low-t7' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
