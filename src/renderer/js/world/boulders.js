@@ -1,14 +1,16 @@
 // Boulders and stones: beds of the torrents, foot of the cliffs, roadsides.
 // - Six shapes are cut at start as nature does it: blocks bounded by the
 //   joints of the rock, their corners knocked off, edges worn round, chips
-//   and broken steps. Each one is a mesh with few triangles, placed where the
-//   shape needs them, and a small picture of its true relief (normals and
-//   hollows), read by direction from its centre.
+//   and broken steps. Each one is a mesh with few triangles, pulled onto the
+//   shape so that its ridges stay sharp, and a small picture of its true
+//   relief (normals and hollows), read by direction from its centre.
+// - All the meshes are made of the same corners and triangles: whatever its
+//   shapes, a lot is drawn in two calls (big stones, small ones).
 // - The grain comes from a photograph of rock, in metres, whatever the size
 //   of the stone; its lichen is kept on some and turned to bare rock on the
 //   others.
 // - One shared material: grey stones of all kinds, moss, dirt at the foot,
-//   wet and dark at the water line.
+//   wet and dark at the water line. The ground around them gets less light.
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { NOISE_GLSL } from './sky.js';
@@ -57,14 +59,16 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // size: half sides of the block; lean: how far its faces are from square;
 // cuts: corners and edges knocked off, cut: how deep; worn: 0 sharp edges,
 // 1 round ones; steps: blocks broken off, leaving a ledge; chips; lumps:
-// undulation of the faces; layers: ledges of a rock in sheets; cracks. (The
-// first one has everything: what it runs is then ready for the others.)
+// undulation of the faces; layers: ledges of a rock in sheets; cracks;
+// asMade: how many lie this way up (else one in two); often: how common (else
+// 1: this one would be known again anywhere). (The first one has
+// everything: what it runs is then ready for the others.)
 const RECIPES = [
-  { seed: 66, size: [0.5, 0.4, 0.33], lean: 0.24, cuts: 5, cut: 0.24, worn: 0.2, steps: 2, chips: 6, lumps: 0.025, layers: 0.4, cracks: 2 }, // broken block
-  { seed: 11, size: [0.5, 0.36, 0.4], lean: 0.2, cuts: 6, cut: 0.2, worn: 0.35, steps: 1, chips: 5, lumps: 0.03, layers: 0, cracks: 1 }, // block
-  { seed: 27, size: [0.5, 0.42, 0.36], lean: 0.34, cuts: 7, cut: 0.26, worn: 0.5, steps: 0, chips: 5, lumps: 0.035, layers: 0, cracks: 1 }, // wedge
-  { seed: 35, size: [0.5, 0.19, 0.38], lean: 0.16, cuts: 6, cut: 0.2, worn: 0.35, steps: 1, chips: 4, lumps: 0.02, layers: 1, cracks: 0 }, // slab
-  { seed: 41, size: [0.5, 0.37, 0.43], lean: 0, cuts: 14, cut: 0.05, worn: 0.9, steps: 0, chips: 2, lumps: 0.045, layers: 0, cracks: 0 }, // rolled, nearly round
+  { seed: 69, size: [0.5, 0.4, 0.33], lean: 0.24, cuts: 5, cut: 0.24, worn: 0.2, steps: 1, chips: 7, lumps: 0.025, layers: 0.4, cracks: 2, often: 0.7 }, // broken block
+  { seed: 14, size: [0.5, 0.36, 0.4], lean: 0.2, cuts: 6, cut: 0.2, worn: 0.35, steps: 0, chips: 6, lumps: 0.03, layers: 0, cracks: 1 }, // block
+  { seed: 27, size: [0.5, 0.42, 0.36], lean: 0.34, cuts: 7, cut: 0.26, worn: 0.5, steps: 0, chips: 5, lumps: 0.035, layers: 0, cracks: 1, asMade: 0 }, // wedge
+  { seed: 35, size: [0.5, 0.19, 0.38], lean: 0.16, cuts: 6, cut: 0.2, worn: 0.35, steps: 1, chips: 4, lumps: 0.02, layers: 1, cracks: 0, asMade: 0 }, // slab
+  { seed: 71, size: [0.5, 0.37, 0.42], lean: 0, cuts: 26, cut: 0.08, worn: 0.8, steps: 0, chips: 0, lumps: 0.012, layers: 0, cracks: 0, asMade: 1 }, // rolled, nearly round
   { seed: 58, size: [0.5, 0.35, 0.42], lean: 0.25, cuts: 9, cut: 0.28, worn: 0.7, steps: 0, chips: 3, lumps: 0.04, layers: 0, cracks: 1 }, // half worn
 ];
 
@@ -94,14 +98,14 @@ function makeRecipe(o) {
       }
     }
   }
-  // the corners (8) and the edges (12) of the block, some of them cut
-  // (a round stone: its six sides and its eight corners)
+  // the corners (8) and the edges (12) of the block, some of them cut (a round
+  // stone has no block: it is worn from all sides)
   const dirs = [];
   for (let x = -1; x <= 1; x++) {
     for (let y = -1; y <= 1; y++) {
       for (let z = -1; z <= 1; z++) {
         const k = Math.abs(x) + Math.abs(y) + Math.abs(z);
-        if (o.lean ? k > 1 : k % 2) dirs.push([x, y, z]);
+        if (k > (o.lean ? 1 : 0)) dirs.push([x, y, z]);
       }
     }
   }
@@ -110,7 +114,7 @@ function makeRecipe(o) {
     [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
   }
   for (let k = 0; k < o.cuts; k++) {
-    const d = dirs[k % dirs.length], n = unit([(d[0] + r1() * 0.35) / a, (d[1] + r1() * 0.35) / b, (d[2] + r1() * 0.35) / c]);
+    const d = o.lean ? dirs[k % dirs.length] : unit(dirs[k]), j = o.lean ? 0.35 : 0.2, n = unit([(d[0] + r1() * j) / a, (d[1] + r1() * j) / b, (d[2] + r1() * j) / c]);
     // (how far the block, or the ellipsoid, goes in that direction)
     const box = Math.abs(n[0]) * a + Math.abs(n[1]) * b + Math.abs(n[2]) * c, ell = Math.hypot(n[0] * a, n[1] * b, n[2] * c);
     add(n, o.lean ? box * (1 - o.cut * (0.6 + 0.8 * rnd())) : ell * (1 - o.cut * (0.4 + 1.6 * rnd())));
@@ -221,17 +225,17 @@ function finish(R, L, K, fine, D, at, n, r) {
     let e = 1 + lumps * (low * 1.6 + mid * 0.8);
     if (layers > 0) {
       // sheets of rock: on the sides, each one stands back by its own amount
-      const p = x * lx + y * ly + z * lz, u = p * 15 + mid * 0.5, i = Math.floor(u), f = Math.min(Math.max((u - i - 0.8) * 5, 0), 1), g = PERM[i & 255], h = PERM[(i + 1) & 255];
+      const p = x * lx + y * ly + z * lz, u = p * 15 + mid * 0.5, i = Math.floor(u), f = Math.min(Math.max((u - i - 0.65) * 2.9, 0), 1), g = PERM[i & 255], h = PERM[(i + 1) & 255];
       e -= layers * 0.075 * (1 - Math.abs(p / l)) * ((g + (h - g) * f) / 255) * Math.min(Math.max(0.6 + low * 1.5, 0), 1);
     }
     if (fine > 0) {
       // (some sides are smooth, others rough)
       const t = TINY[k];
       e += Math.min(Math.max(0.5 + low * 1.6, 0.12), 1.1) * smooth * t * (0.014 + 0.02 * mid);
-      const w = 0.017 * Math.min(Math.max(0.55 + low * 2.4, 0), 1);
+      const w = 0.023 * Math.min(Math.max(0.55 + low * 2.4, 0), 1);
       for (let i = 0; i < K.length; i += 4) {
         const u = Math.abs(x * K[i] + y * K[i + 1] + z * K[i + 2] - K[i + 3] + 0.05 * mid + 0.015 * t);
-        if (u < w) e -= 2.06 * (w - u);
+        if (u < w) e -= 1.6 * (w - u);
       }
     }
     r[at + k] = l * e;
@@ -253,390 +257,363 @@ function unfold(u, v, out, k) {
   out[k * 3 + 2] = z * l;
 }
 
-// A closed mesh of S x S x 2 triangles around a stone (S even).
-function gridMesh(R, S) {
-  const id = new Int32Array((S + 1) * (S + 1)), P = new Float64Array((S * S + 2) * 3), F = new Int32Array(S * S * 6);
-  let n = 0;
-  for (let j = 0; j <= S; j++) {
-    for (let i = 0; i <= S; i++) {
-      // the sides are folded onto themselves
-      let a = i, b = j;
-      if ((i === 0 || i === S) && j > S / 2) b = S - j;
-      if ((j === 0 || j === S) && i > S / 2) a = S - i;
-      if ((i === 0 || i === S) && (j === 0 || j === S)) a = b = 0;
-      if (a !== i || b !== j) id[j * (S + 1) + i] = id[b * (S + 1) + a];
-      else {
-        id[j * (S + 1) + i] = n;
-        unfold((2 * i) / S - 1, (2 * j) / S - 1, P, n++);
-      }
-    }
-  }
-  const r = new Float64Array(n);
-  cut(R, P, 0, n, r, false);
-  for (let k = 0; k < n * 3; k++) P[k] *= r[(k / 3) | 0];
-  for (let j = 0, o = 0; j < S; j++) {
-    for (let i = 0; i < S; i++, o += 6) {
-      const k = j * (S + 1) + i, a = id[k], b = id[k + 1], c = id[k + S + 1], d = id[k + S + 2];
-      if (i < S / 2 === j < S / 2) F.set([a, c, b, b, c, d], o);
-      else F.set([a, c, d, a, d, b], o);
-    }
-  }
-  return { P, F };
-}
-
-// Fewer triangles, where they matter: the edge whose loss changes the shape
-// least goes first (quadric errors, Garland and Heckbert). For meshes of nv
-// points and nf triangles; gives one for each number of triangles of `goals`,
-// from the finest to the lightest.
-// (In small functions: they are only used at start, and must be fast at once.)
-function simplifier(nv, nf) {
-  const FAN = 16, max = nf * 6; // (FAN: triangles around a point, at most)
-  const Q = new Float64Array(nv * 10), fan = new Int16Array(nv * FAN), deg = new Uint8Array(nv), age = new Int16Array(nv), mark = new Int32Array(nv), gone = new Uint8Array(nf);
-  const heap = new Int32Array(max), cost = new Float64Array(max), ends = new Int16Array(max * 4), to = new Float64Array(max * 3);
-  let P = Q, F = heap, size = 0, made = 0, left = 0, tick = 0;
-
-  // what a triangle adds to the error of its three points
-  const weigh = (f) => {
-    const a = F[f * 3] * 3, b = F[f * 3 + 1] * 3, c = F[f * 3 + 2] * 3, E = 1e-3; // (E: a little pull to where the point is, there is always a solution)
-    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
-    let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    const w = Math.sqrt(x * x + y * y + z * z) + 1e-12;
-    x /= w;
-    y /= w;
-    z /= w;
-    const d = -(x * P[a] + y * P[a + 1] + z * P[a + 2]);
-    for (let k = 0; k < 3; k++) {
-      const v = F[f * 3 + k], o = v * 10, X = P[v * 3], Y = P[v * 3 + 1], Z = P[v * 3 + 2];
-      fan[v * FAN + deg[v]++] = f;
-      Q[o] += w * (x * x + E);
-      Q[o + 1] += w * x * y;
-      Q[o + 2] += w * x * z;
-      Q[o + 3] += w * (x * d - E * X);
-      Q[o + 4] += w * (y * y + E);
-      Q[o + 5] += w * y * z;
-      Q[o + 6] += w * (y * d - E * Y);
-      Q[o + 7] += w * (z * z + E);
-      Q[o + 8] += w * (z * d - E * Z);
-      Q[o + 9] += w * (d * d + E * (X * X + Y * Y + Z * Z));
-    }
-  };
-  // the edges wait in a heap, the cheapest first; an edge is out of date once
-  // one of its ends has moved
-  const push = (a, b) => {
-    const i = a * 10, j = b * 10;
-    const A = Q[i] + Q[j], B = Q[i + 1] + Q[j + 1], C = Q[i + 2] + Q[j + 2], D = Q[i + 3] + Q[j + 3], G = Q[i + 4] + Q[j + 4];
-    const H = Q[i + 5] + Q[j + 5], I = Q[i + 6] + Q[j + 6], J = Q[i + 7] + Q[j + 7], K = Q[i + 8] + Q[j + 8];
-    const c0 = G * J - H * H, c1 = C * H - B * J, c2 = B * H - C * G, c3 = A * J - C * C, c4 = B * C - A * H, c5 = A * G - B * B;
-    const det = -1 / (A * c0 + B * c1 + C * c2);
-    const x = (D * c0 + I * c1 + K * c2) * det, y = (D * c1 + I * c3 + K * c4) * det, z = (D * c2 + I * c4 + K * c5) * det;
-    const e = made++, c = D * x + I * y + K * z + Q[i + 9] + Q[j + 9];
-    cost[e] = c;
-    ends[e * 4] = a;
-    ends[e * 4 + 1] = b;
-    ends[e * 4 + 2] = age[a];
-    ends[e * 4 + 3] = age[b];
-    to[e * 3] = x;
-    to[e * 3 + 1] = y;
-    to[e * 3 + 2] = z;
-    let k = size++;
-    while (k > 0) {
-      const p = (k - 1) >> 1;
-      if (cost[heap[p]] <= c) break;
-      heap[k] = heap[p];
-      k = p;
-    }
-    heap[k] = e;
-  };
-  const pop = () => {
-    const e = heap[0], last = heap[--size], c = cost[last];
-    let k = 0;
-    for (let n = 1; n < size; n = k * 2 + 1) {
-      if (n + 1 < size && cost[heap[n + 1]] < cost[heap[n]]) n++;
-      if (cost[heap[n]] >= c) break;
-      heap[k] = heap[n];
-      k = n;
-    }
-    heap[k] = last;
-    return e;
-  };
-  // would a triangle around v turn over if v went to the end of e, u being gone?
-  const turns = (v, u, e) => {
-    const X = to[e * 3], Y = to[e * 3 + 1], Z = to[e * 3 + 2];
-    for (let i = v * FAN, n = i + deg[v]; i < n; i++) {
-      const f = fan[i] * 3, k = F[f] === v ? 0 : F[f + 1] === v ? 1 : 2, b = F[f + (k === 2 ? 0 : k + 1)], c = F[f + (k === 0 ? 2 : k - 1)];
-      if (b === u || c === u) continue;
-      const bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2], cx = P[c * 3] - bx, cy = P[c * 3 + 1] - by, cz = P[c * 3 + 2] - bz;
-      const ax = P[v * 3] - bx, ay = P[v * 3 + 1] - by, az = P[v * 3 + 2] - bz, ex = X - bx, ey = Y - by, ez = Z - bz;
-      const mx = cy * az - cz * ay, my = cz * ax - cx * az, mz = cx * ay - cy * ax, nx = cy * ez - cz * ey, ny = cz * ex - cx * ez, nz = cx * ey - cy * ex;
-      if (mx * nx + my * ny + mz * nz < 0.35 * Math.sqrt((mx * mx + my * my + mz * mz) * (nx * nx + ny * ny + nz * nz))) return true;
-    }
-    return false;
-  };
-  // how many neighbours two points share
-  const shared = (a, b) => {
-    let n = 0;
-    tick++;
-    for (let i = a * FAN, m = i + deg[a]; i < m; i++) for (let k = 0, f = fan[i] * 3; k < 3; k++) mark[F[f + k]] = tick;
-    mark[a] = mark[b] = 0;
-    for (let i = b * FAN, m = i + deg[b]; i < m; i++) {
-      for (let k = 0, f = fan[i] * 3; k < 3; k++) {
-        const v = F[f + k];
-        if (mark[v] === tick) {
-          mark[v] = 0;
-          n++;
-        }
-      }
-    }
-    return n;
-  };
-  // b goes into a: their two triangles disappear, the others of b become a's
-  const join = (a, b, e) => {
-    for (let k = 0; k < 3; k++) P[a * 3 + k] = to[e * 3 + k];
-    for (let k = 0; k < 10; k++) Q[a * 10 + k] += Q[b * 10 + k];
-    let n = 0;
-    for (let i = 0; i < deg[a]; i++) {
-      const f = fan[a * FAN + i], o = f * 3;
-      if (F[o] === b || F[o + 1] === b || F[o + 2] === b) gone[f] = 1;
-      else fan[a * FAN + n++] = f;
-    }
-    for (let i = 0; i < deg[b]; i++) {
-      const f = fan[b * FAN + i], o = f * 3;
-      if (gone[f]) continue;
-      F[F[o] === b ? o : F[o + 1] === b ? o + 1 : o + 2] = a;
-      fan[a * FAN + n++] = f;
-    }
-    deg[a] = n;
-    age[a]++;
-    age[b] = -1;
-    left -= 2;
-    // its edges are new ones
-    mark[a] = ++tick;
-    for (let i = 0; i < n; i++) {
-      for (let k = 0, f = fan[a * FAN + i] * 3; k < 3; k++) {
-        const v = F[f + k];
-        if (mark[v] === tick) continue;
-        mark[v] = tick;
-        let m = 0;
-        for (let h = 0; h < deg[v]; h++) if (!gone[fan[v * FAN + h]]) fan[v * FAN + m++] = fan[v * FAN + h];
-        deg[v] = m;
-        push(a, v);
-      }
-    }
-  };
-  const copy = () => {
-    const at = new Int16Array(nv).fill(-1), pos = [], idx = [];
-    for (let o = 0; o < nf * 3; o++) {
-      if (gone[(o / 3) | 0]) continue;
-      const v = F[o];
-      if (at[v] < 0) {
-        at[v] = pos.length / 3;
-        pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-      }
-      idx.push(at[v]);
-    }
-    return { pos, idx };
-  };
-  return (mesh, goals) => {
-    ({ P, F } = mesh);
-    for (const t of [Q, deg, age, mark, gone]) t.fill(0);
-    size = made = tick = 0;
-    left = nf;
-    for (let f = 0; f < nf; f++) weigh(f);
-    for (let o = 0; o < nf * 3; o++) {
-      const a = F[o], b = F[o % 3 === 2 ? o - 2 : o + 1];
-      if (a < b) push(a, b);
-    }
-    return goals.map((goal) => {
-      while (left > goal && size > 0) {
-        const e = pop(), a = ends[e * 4], b = ends[e * 4 + 1];
-        if (age[a] !== ends[e * 4 + 2] || age[b] !== ends[e * 4 + 3] || deg[a] + deg[b] > FAN) continue;
-        // (the surface stays whole: the ends of an edge share two neighbours)
-        if (shared(a, b) === 2 && !turns(a, b, e) && !turns(b, a, e)) join(a, b, e);
-      }
-      return copy();
-    });
-  };
-}
-
 const MAP = 96; // side of the pictures of the relief
-const GRID = 18, FINE = 380, LIGHT = 120; // meshes: cells of the first one, triangles of the two others
-let SHAPES = null;
+const CUTS = [2, 3, 5, 9]; // levels of detail of the meshes: 48, 108, 300 and 972 triangles
+const HOLD = [[0.05, 0.03, 0.02, 0.02], [0.05, 0.03, 0.02, 0.02], [0.1, 0.05, 0.05], [0.1, 0.05]]; // (see pull: freer, some triangles would turn over)
 
-// The six shapes, their longest side 1: two meshes each, and the picture of
-// their relief: normals (of the shape itself) and hollows.
-function makeShapes() {
-  if (SHAPES) return SHAPES;
-  const N = MAP, D = new Float64Array(N * N * 3), P = new Float64Array(N * N * 3), n = new Float64Array(N * N * 3), r = new Float64Array(N * N), W = N + 2 * WIDE, mean = new Float64Array(W * W), tmp = new Float64Array(W * W);
-  for (let k = 0; k < N * N; k++) unfold((2 * (k % N)) / (N - 1) - 1, (2 * Math.floor(k / N)) / (N - 1) - 1, D, k);
-  const data = new Uint8Array(N * N * 4 * RECIPES.length), simplify = simplifier(GRID * GRID + 2, GRID * GRID * 2);
-  const list = RECIPES.map((o, s) => {
-    const R = makeRecipe(o);
-    for (let j = 0; j < N; j++) cutLine(R, D, j * N, r, P);
-    for (let j = 1; j < N - 1; j++) normalLine(P, j, n);
-    foldSides(n);
-    for (let j = 0; j < W; j++) wideLine(r, j, mean);
-    for (let j = 0; j < W; j++) meanLine(mean, tmp, j, W);
-    for (let j = 0; j < W; j++) meanLine(tmp, mean, j, W);
-    for (let j = 0; j < N; j++) paintLine(n, r, mean, j, data, s * N * N * 4);
-    const lods = simplify(gridMesh(R, GRID), [FINE, LIGHT]);
-    let size = 0;
-    for (const { pos } of lods) {
-      // (no spike out of the true shape)
-      const d = Float64Array.from(pos), n = pos.length / 3, true_ = new Float64Array(n);
-      for (let i = 0; i < n; i++) {
-        const l = Math.hypot(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-        for (let k = 0; k < 3; k++) d[i * 3 + k] /= l;
+// The corners and triangles of all the meshes: a cube, its sides cut in S x S
+// squares for each S of CUTS, one after the other (corner, first: where each
+// level starts).
+function cubes() {
+  const at = [], tri = [], corner = [0], first = [0];
+  for (const S of CUTS) {
+    const id = new Map();
+    const p = (a, e, u, v) => {
+      const c = [0, 0, 0];
+      c[a] = e;
+      c[(a + 1) % 3] = u;
+      c[(a + 2) % 3] = v;
+      const k = (c[0] * 16 + c[1]) * 16 + c[2];
+      if (!id.has(k)) {
+        id.set(k, at.length / 3);
+        for (const t of c) at.push((2 * t) / S - 1);
       }
-      cut(R, d, 0, n, true_, false);
-      for (let i = 0; i < n; i++) {
-        const l = Math.hypot(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]), t = Math.min(1, (1.03 * true_[i]) / l);
-        for (let k = 0; k < 3; k++) pos[i * 3 + k] *= t;
-      }
-      for (let k = 0; k < 3 && pos === lods[0].pos; k++) {
-        let lo = Infinity, hi = -Infinity;
-        for (let i = k; i < pos.length; i += 3) {
-          lo = Math.min(lo, pos[i]);
-          hi = Math.max(hi, pos[i]);
+      return id.get(k);
+    };
+    for (let a = 0; a < 3; a++) {
+      for (const e of [0, S]) {
+        for (let i = 0; i < S; i++) {
+          for (let j = 0; j < S; j++) {
+            const A = p(a, e, i, j), B = p(a, e, i + 1, j), C = p(a, e, i + 1, j + 1), D = p(a, e, i, j + 1), q = e ? [A, B, C, D] : [A, D, C, B];
+            // (cut towards the nearest corner of the cube)
+            if (i + 0.5 < S / 2 === j + 0.5 < S / 2) tri.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+            else tri.push(q[0], q[1], q[3], q[1], q[2], q[3]);
+          }
         }
-        size = Math.max(size, hi - lo);
       }
     }
-    return { fine: meshOf(lods[0], size), light: meshOf(lods[1], size) };
-  });
-  SHAPES = { list, data };
+    corner.push(at.length / 3);
+    first.push(tri.length);
+  }
+  return { at, tri: Uint16Array.from(tri), corner, first };
+}
+
+// The pictures of the relief are worked out with a margin, WIDE samples on each
+// side: what comes after a side of the square is folded back inside it.
+const WIDE = 6, ROW = MAP + 2 * WIDE;
+function foldMargin(P) {
+  const L = MAP - 1;
+  for (let j = -WIDE; j < MAP + WIDE; j++) {
+    for (let i = -WIDE; i < MAP + WIDE; i++) {
+      if (i >= 0 && i <= L && j >= 0 && j <= L) {
+        i = L;
+        continue;
+      }
+      let a = i, b = j;
+      if (a < 0 || a > L) {
+        a = a < 0 ? -a : 2 * L - a;
+        b = L - b;
+      }
+      if (b < 0 || b > L) {
+        b = b < 0 ? -b : 2 * L - b;
+        a = L - a;
+      }
+      const o = ((j + WIDE) * ROW + i + WIDE) * 3, k = ((b + WIDE) * ROW + a + WIDE) * 3;
+      P[o] = P[k];
+      P[o + 1] = P[k + 1];
+      P[o + 2] = P[k + 2];
+    }
+  }
+}
+
+let SHAPES = null, WORK = null;
+
+// The six shapes, their longest side 1: the corners of their meshes, and the
+// picture of their relief: normals (of the shape itself) and hollows. Made in
+// small steps, see below.
+function* cutShapes() {
+  const N = MAP, D = new Float64Array(N * N * 3), P = new Float64Array(ROW * ROW * 3), n = new Float64Array(ROW * ROW * 3), broad = new Float64Array(ROW * ROW * 3), r = new Float64Array(N * N);
+  const net = cubes(), all = net.corner[CUTS.length], relief = new Uint8Array(N * N * 4 * RECIPES.length), mesh = new Float32Array(all * 8 * RECIPES.length), low = [];
+  for (let k = 0; k < N * N; k++) unfold((2 * (k % N)) / (N - 1) - 1, (2 * Math.floor(k / N)) / (N - 1) - 1, D, k);
+  yield;
+  let far = 0;
+  for (let s = 0; s < RECIPES.length; s++) {
+    const R = makeRecipe(RECIPES[s]);
+    yield;
+    for (let j = 0; j < N; j++) {
+      cutLine(R, D, j, r, P);
+      if (j % 16 === 15) yield;
+    }
+    foldMargin(P);
+    for (let j = 0; j < N; j++) {
+      normalLine(P, j, 1, n);
+      normalLine(P, j, 3, broad);
+    }
+    yield;
+    for (let j = 0; j < N; j++) paintLine(n, r, P, j, relief, s * N * N * 4);
+    yield;
+    const X = new Float64Array(all * 3), Y = new Float64Array(all * 3);
+    for (let l = 0; l < CUTS.length; l++) {
+      fit(net, l, RECIPES[s].size, P, broad, X);
+      faceNormals(net, l, X, Y);
+      yield;
+    }
+    let size = 0;
+    for (let k = 0; k < 3; k++) {
+      let a = 0, b = 0;
+      for (let i = net.corner[CUTS.length - 1] * 3 + k; i < all * 3; i += 3) {
+        a = Math.min(a, X[i]);
+        b = Math.max(b, X[i]);
+      }
+      size = Math.max(size, b - a);
+    }
+    for (let i = 0; i < all; i++) {
+      const a = (s * 2 * all + i) * 4, b = a + all * 4;
+      for (let k = 0; k < 3; k++) {
+        mesh[a + k] = X[i * 3 + k] / size;
+        mesh[b + k] = Y[i * 3 + k];
+      }
+      far = Math.max(far, Math.hypot(mesh[a], mesh[a + 1], mesh[a + 2]));
+    }
+    low.push(Float64Array.from(X.subarray(net.corner[1] * 3, net.corner[2] * 3), (v) => v / size));
+    yield;
+  }
+  // (the edges of the second level, whose corners are in `low`)
+  const edges = [], o = net.corner[1];
+  for (let i = net.first[1]; i < net.first[2]; i++) {
+    const a = net.tri[i], b = net.tri[i % 3 === 2 ? i - 2 : i + 1];
+    if (a < b) edges.push(a - o, b - o);
+  }
+  SHAPES = { net, relief, mesh, low, edges, far };
+}
+
+function makeShapes() {
+  if (!WORK) WORK = cutShapes();
+  while (!SHAPES) WORK.next();
   return SHAPES;
+}
+// They are cut while the app has nothing else to do, before any world asks for
+// them: the first torrent of a ride does not have to wait.
+if (typeof requestIdleCallback === 'function') {
+  const go = (idle) => {
+    if (!WORK) WORK = cutShapes();
+    while (!SHAPES && idle.timeRemaining() > 3) WORK.next();
+    if (!SHAPES) requestIdleCallback(go);
+  };
+  requestIdleCallback(go);
 }
 
 // ---- the picture of the relief, line by line
-function cutLine(R, D, at, r, P) {
-  cut(R, D, at, MAP, r, true);
-  for (let k = at; k < at + MAP; k++) {
+// (in small functions, here as elsewhere: they are only used at start, and
+// must be fast at once)
+function cutLine(R, D, j, r, P) {
+  cut(R, D, j * MAP, MAP, r, true);
+  for (let i = 0, k = j * MAP, o = ((j + WIDE) * ROW + WIDE) * 3; i < MAP; i++, k++, o += 3) {
     const l = r[k];
-    P[k * 3] = D[k * 3] * l;
-    P[k * 3 + 1] = D[k * 3 + 1] * l;
-    P[k * 3 + 2] = D[k * 3 + 2] * l;
+    P[o] = D[k * 3] * l;
+    P[o + 1] = D[k * 3 + 1] * l;
+    P[o + 2] = D[k * 3 + 2] * l;
   }
 }
-function normalLine(P, j, n) {
-  const U = MAP * 3;
-  for (let o = (j * MAP + 1) * 3, e = (j * MAP + MAP - 1) * 3; o < e; o += 3) {
-    const ux = P[o + 3] - P[o - 3], uy = P[o + 4] - P[o - 2], uz = P[o + 5] - P[o - 1], vx = P[o + U] - P[o - U], vy = P[o + U + 1] - P[o - U + 1], vz = P[o + U + 2] - P[o - U + 2];
+// (from the samples `far` away on the four sides)
+function normalLine(P, j, far, n) {
+  const U = far * 3, V = far * ROW * 3;
+  for (let o = ((j + WIDE) * ROW + WIDE) * 3, e = o + MAP * 3; o < e; o += 3) {
+    const ux = P[o + U] - P[o - U], uy = P[o + U + 1] - P[o - U + 1], uz = P[o + U + 2] - P[o - U + 2], vx = P[o + V] - P[o - V], vy = P[o + V + 1] - P[o - V + 1], vz = P[o + V + 2] - P[o - V + 2];
     const x = vy * uz - vz * uy, y = vz * ux - vx * uz, z = vx * uy - vy * ux, l = 1 / Math.sqrt(x * x + y * y + z * z + 1e-30);
     n[o] = x * l;
     n[o + 1] = y * l;
     n[o + 2] = z * l;
   }
 }
-// (the sides of the square, folded: the mean of what is on both sides of them)
-function foldSides(n) {
-  const N = MAP;
-  const side = (o, a, b) => {
-    for (let k = 0; k < 3; k++) n[o * 3 + k] = n[a * 3 + k] + n[b * 3 + k];
-  };
-  for (let k = 1; k < N - 1; k++) {
-    side(k * N, k * N + 1, (N - 1 - k) * N + 1);
-    side(k * N + N - 1, k * N + N - 2, (N - 1 - k) * N + N - 2);
-    side(k, N + k, N + N - 1 - k);
-    side((N - 1) * N + k, (N - 2) * N + k, (N - 2) * N + N - 1 - k);
-  }
-  for (const o of [0, N - 1, (N - 1) * N, N * N - 1]) n[o * 3 + 1] = -1;
-}
-// the mean radius around each sample: what is lower is a hollow, what is
-// higher an edge (WIDE: how far around, in samples)
-const WIDE = 5;
-function wideLine(r, j, out) {
-  const N = MAP, W = N + 2 * WIDE;
-  for (let i = 0; i < W; i++) {
-    let a = i - WIDE, b = j - WIDE;
-    if (a < 0 || a > N - 1) {
-      a = a < 0 ? -a : 2 * (N - 1) - a;
-      b = N - 1 - b;
-    }
-    if (b < 0 || b > N - 1) {
-      b = b < 0 ? -b : 2 * (N - 1) - b;
-      a = N - 1 - a;
-    }
-    out[j * W + i] = r[b * N + a];
+// What is around each sample, over the plane that touches the stone there (in
+// parts of its size): higher, it lies in a hollow; lower, on an edge. (Not the
+// distances to the centre: the middle of any flat side is nearer than its rim,
+// and would pass for a hollow.)
+function paintLine(n, r, P, j, out, at) {
+  const U = 6, V = 6 * ROW, S = 12, T = 12 * ROW, C = 18, G = 18 * ROW; // (2, 4 and 6 samples away)
+  for (let i = 0, k = j * MAP, o = ((j + WIDE) * ROW + WIDE) * 3; i < MAP; i++, k++, o += 3) {
+    const x = n[o], y = n[o + 1], z = n[o + 2], d = x * P[o] + y * P[o + 1] + z * P[o + 2], q = at + k * 4;
+    const near = over(P, o + U, x, y, z) + over(P, o - U, x, y, z) + over(P, o + V, x, y, z) + over(P, o - V, x, y, z);
+    const wide = over(P, o + C, x, y, z) + over(P, o - C, x, y, z) + over(P, o + G, x, y, z) + over(P, o - G, x, y, z) + over(P, o + S + T, x, y, z) + over(P, o + S - T, x, y, z) + over(P, o - S + T, x, y, z) + over(P, o - S - T, x, y, z);
+    // (0 for a ball: 0.0028 and 0.024 is how far it curves away)
+    const v = -(((near / 4 - d) / r[k] + 0.0028) * 26 + ((wide / 8 - d) / r[k] + 0.024) * 11);
+    out[q] = x * 127 + 128;
+    out[q + 1] = y * 127 + 128;
+    out[q + 2] = z * 127 + 128;
+    out[q + 3] = 128 + (127 * v) / Math.sqrt(1 + v * v);
   }
 }
-// (turned: done twice, it goes in both directions)
-function meanLine(src, dst, j, W) {
-  let s = 0;
-  for (let i = 0; i < 2 * WIDE; i++) s += src[j * W + i];
-  for (let i = WIDE; i < W - WIDE; i++) {
-    s += src[j * W + i + WIDE];
-    dst[i * W + j] = s / (2 * WIDE + 1);
-    s -= src[j * W + i - WIDE];
-  }
-}
-function paintLine(n, r, mean, j, out, at) {
-  const N = MAP, up = j > 1 ? 2 * N : 0, down = j < N - 2 ? 2 * N : 0;
-  for (let i = 0, o = j * N, m = (j + WIDE) * (N + 2 * WIDE) + WIDE; i < N; i++, o++, m++) {
-    const x = n[o * 3], y = n[o * 3 + 1], z = n[o * 3 + 2], l = 127 / Math.sqrt(x * x + y * y + z * z + 1e-30), q = at + o * 4, v = r[o];
-    const near = (r[i > 1 ? o - 2 : o] + r[i < N - 2 ? o + 2 : o] + r[o - up] + r[o + down]) * 0.25;
-    out[q] = x * l + 128;
-    out[q + 1] = y * l + 128;
-    out[q + 2] = z * l + 128;
-    out[q + 3] = clamp(128 + ((v - near) * 5200 + (v - mean[m]) * 2300) / v, 0, 255);
-  }
-}
+const over = (P, o, x, y, z) => x * P[o] + y * P[o + 1] + z * P[o + 2];
 
-// The buffers of a mesh, shared by all the lots; each normal leans to the
-// larger triangles around it, so that the broad sides stay flat.
-function meshOf({ pos, idx }, size) {
-  const p = Float32Array.from(pos, (v) => v / size), n = new Float32Array(p.length);
-  for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
-    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+// ---- the meshes
+// Where in P the sample in the direction (x, y, z) from the centre is.
+function sampleAt(x, y, z) {
+  const l = 1 / (Math.abs(x) + Math.abs(y) + Math.abs(z)), h = (MAP - 1) / 2;
+  let u = x * l, v = z * l;
+  if (y < 0) {
+    const t = (1 - Math.abs(v)) * (u < 0 ? -1 : 1);
+    v = (1 - Math.abs(u)) * (v < 0 ? -1 : 1);
+    u = t;
+  }
+  return ((Math.round((v + 1) * h) + WIDE) * ROW + Math.round((u + 1) * h) + WIDE) * 3;
+}
+// The corners of one level (into X), as near the stone as they can be: from
+// the points of its surface P and its broad normals n.
+function fit({ at, tri, corner, first }, l, size, P, n, X) {
+  const from = corner[l], to = corner[l + 1], A = new Float64Array((to - from) * 6), B = new Float64Array((to - from) * 3);
+  for (let i = from; i < to; i++) {
+    const k = sampleAt(at[i * 3] * size[0], at[i * 3 + 1] * size[1], at[i * 3 + 2] * size[2]);
+    for (let c = 0; c < 3; c++) X[i * 3 + c] = P[k + c];
+  }
+  for (const hold of HOLD[l]) {
+    A.fill(0);
+    B.fill(0);
+    pull(tri, first[l], first[l + 1], from, P, n, X, hold, A, B);
+    solve(from, to, A, B, X);
+  }
+}
+// Each corner is pulled to the planes that touch the stone all over its
+// triangles: they meet on the ridges and on the corners, which stay sharp
+// (least squares; hold: how much it stays amid its neighbours).
+const SPOTS = [1 / 3, 1 / 3, 1 / 3, 0.8, 0.1, 0.1, 0.1, 0.8, 0.1, 0.1, 0.1, 0.8, 0.45, 0.45, 0.1, 0.1, 0.45, 0.45, 0.45, 0.1, 0.45];
+function pull(tri, f0, f1, from, P, n, X, hold, A, B) {
+  for (let f = f0; f < f1; f += 3) {
+    const a = tri[f] * 3, b = tri[f + 1] * 3, c = tri[f + 2] * 3;
+    for (let q = 0; q < SPOTS.length; q += 3) {
+      const u = SPOTS[q], v = SPOTS[q + 1], w = SPOTS[q + 2];
+      const x = u * X[a] + v * X[b] + w * X[c], y = u * X[a + 1] + v * X[b + 1] + w * X[c + 1], z = u * X[a + 2] + v * X[b + 2] + w * X[c + 2];
+      const k = sampleAt(x, y, z), nx = n[k], ny = n[k + 1], nz = n[k + 2], gap = nx * (P[k] - x) + ny * (P[k + 1] - y) + nz * (P[k + 2] - z);
+      drag(X, a, from, u, nx, ny, nz, gap, A, B);
+      drag(X, b, from, v, nx, ny, nz, gap, A, B);
+      drag(X, c, from, w, nx, ny, nz, gap, A, B);
+    }
+    keep(X, a, b, from, hold, A, B);
+    keep(X, b, c, from, hold, A, B);
+    keep(X, c, a, from, hold, A, B);
+  }
+}
+function drag(X, o, from, w, x, y, z, gap, A, B) {
+  const i = (o / 3 - from) * 3, k = i * 2, q = w * (x * X[o] + y * X[o + 1] + z * X[o + 2] + gap);
+  A[k] += w * x * x;
+  A[k + 1] += w * x * y;
+  A[k + 2] += w * x * z;
+  A[k + 3] += w * y * y;
+  A[k + 4] += w * y * z;
+  A[k + 5] += w * z * z;
+  B[i] += x * q;
+  B[i + 1] += y * q;
+  B[i + 2] += z * q;
+}
+function keep(X, o, to, from, hold, A, B) {
+  const i = (o / 3 - from) * 3, k = i * 2;
+  A[k] += hold;
+  A[k + 3] += hold;
+  A[k + 5] += hold;
+  B[i] += hold * X[to];
+  B[i + 1] += hold * X[to + 1];
+  B[i + 2] += hold * X[to + 2];
+}
+function solve(from, to, A, B, X) {
+  for (let i = from, o = 0; i < to; i++, o += 3) {
+    const a = A[o * 2], b = A[o * 2 + 1], c = A[o * 2 + 2], d = A[o * 2 + 3], e = A[o * 2 + 4], f = A[o * 2 + 5], x = B[o], y = B[o + 1], z = B[o + 2];
+    const p = d * f - e * e, q = c * e - b * f, r = b * e - c * d, s = a * f - c * c, t = b * c - a * e, u = a * d - b * b, k = 1 / (a * p + b * q + c * r);
+    X[i * 3] = (x * p + y * q + z * r) * k;
+    X[i * 3 + 1] = (x * q + y * s + z * t) * k;
+    X[i * 3 + 2] = (x * r + y * t + z * u) * k;
+  }
+}
+// The normals of the corners: each one leans to the larger triangles around
+// it, so that the broad sides stay flat.
+function faceNormals({ tri, corner, first }, l, X, Y) {
+  for (let f = first[l]; f < first[l + 1]; f += 3) {
+    const a = tri[f] * 3, b = tri[f + 1] * 3, c = tri[f + 2] * 3;
+    const ux = X[b] - X[a], uy = X[b + 1] - X[a + 1], uz = X[b + 2] - X[a + 2], vx = X[c] - X[a], vy = X[c + 1] - X[a + 1], vz = X[c + 2] - X[a + 2];
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
     for (const o of [a, b, c]) {
-      n[o] += x;
-      n[o + 1] += y;
-      n[o + 2] += z;
+      Y[o] += x;
+      Y[o + 1] += y;
+      Y[o + 2] += z;
     }
   }
-  let far = 0;
-  for (let i = 0; i < p.length; i += 3) {
-    const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1;
-    n[i] /= l;
-    n[i + 1] /= l;
-    n[i + 2] /= l;
-    far = Math.max(far, Math.hypot(p[i], p[i + 1], p[i + 2]));
+  for (let o = corner[l] * 3; o < corner[l + 1] * 3; o += 3) {
+    const k = 1 / (Math.hypot(Y[o], Y[o + 1], Y[o + 2]) || 1);
+    Y[o] *= k;
+    Y[o + 1] *= k;
+    Y[o + 2] *= k;
   }
-  return { pos: p, position: new THREE.BufferAttribute(p, 3), normal: new THREE.BufferAttribute(n, 3), index: new THREE.BufferAttribute(new Uint16Array(idx), 1), sphere: new THREE.Sphere(new THREE.Vector3(), far) };
 }
 
 // -------------------------------------------------------------- material ---
 const GRAIN = 1.5; // metres covered by the photograph
-const VERT_HEAD = `
+
+// Where a corner of a mesh is, and how it shrinks far away: for the material
+// and for its shadow. (position.x: the number of the corner.)
+const CORNER_GLSL = `
 attribute vec4 aStone; // its colour, its shape
-attribute vec4 aStoneK; // lichen, moss, sheets of rock, a number of its own
+uniform highp sampler2D uStMesh; // two lines per shape: the corners, their normals
+vec3 stCorner(int line) { return texelFetch(uStMesh, ivec2(int(position.x + 0.5), int(aStone.w + 0.5) * 2 + line), 0).xyz; }
+// (a stone of one or two pixels shrinks to nothing: no sparkle; and the last
+// ones grow little by little when one comes near)
+float stShrink(float size, float zoom, float far) { return smoothstep(0.0022, 0.0046, size * zoom / far) * (1.0 - smoothstep(215.0, 255.0, far)); }
+`;
+const VERT_HEAD = `
+${CORNER_GLSL}
+attribute vec4 aStoneK; // lichen, moss, sheets of rock, a number of its own (over 1: it is not washed by the water)
 attribute vec4 aStoneQ; // how it is turned
 attribute vec4 aStoneG; // the ground around it: height from its centre, slopes; where its white vein is
 attribute vec4 aStoneW; // the water: height, slopes; how much of the ground is piled against its foot (m)
 flat varying vec4 vStone, vStoneK, vStoneQ, vStoneS;
+flat varying vec2 vStoneT;
 varying vec3 vStoneP, vStoneH;
+vec3 stTurn(vec3 v) { return v + 2.0 * cross(aStoneQ.xyz, cross(aStoneQ.xyz, v) + aStoneQ.w * v); }
+vec3 stBack(vec3 v) { return v + 2.0 * cross(aStoneQ.xyz, cross(aStoneQ.xyz, v) - aStoneQ.w * v); }
+`;
+// (instanceMatrix: stretched, then slanted, then turned: its measures are
+// found back from it)
+const VERT_NORMAL = `
+  vec3 stUpright = stBack(instanceMatrix[1].xyz);
+  vStoneS = vec4(length(instanceMatrix[0].xyz), stUpright.y, length(instanceMatrix[2].xyz), aStoneG.w);
+  vStoneT = stUpright.xz / stUpright.y;
+  vec3 objectNormal = stCorner(1) / vStoneS.xyz;
+  objectNormal.y -= dot(objectNormal.xz, vStoneT);
 `;
 const VERT_BODY = `
+  vec3 transformed = stCorner(0);
 {
   vStone = aStone;
   vStoneK = aStoneK;
   vStoneQ = aStoneQ;
-  vStoneP = position;
-  vStoneS = vec4(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz), aStoneG.w);
-  vec3 r = mat3(instanceMatrix) * position;
-  // (far away, a stone of one or two pixels shrinks to nothing: no sparkle)
+  vStoneP = transformed;
+  vec3 r = mat3(instanceMatrix) * transformed;
   float size = max(vStoneS.x, max(vStoneS.y, vStoneS.z));
   vec3 eye = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz - cameraPosition;
-  transformed *= smoothstep(0.0022, 0.0046, size * projectionMatrix[1][1] / length(eye));
+  transformed *= stShrink(size, projectionMatrix[1][1], length(eye));
   // (the cut at its foot: only as deep as the eye looks down on the ground, or
   // one would see through)
   float down = dot(normalize(eye + r), vec3(aStoneG.y, -1.0, aStoneG.z));
   vStoneH = vec3(r.y - aStoneG.x - dot(r.xz, aStoneG.yz), r.y - aStoneW.x - dot(r.xz, aStoneW.yz), min(aStoneW.w, 0.2 * size * (down - 0.05)));
 }
 `;
+// A light only counts a shadow once the thing that casts it is some way off
+// (its bias: 20 cm for the near sun of world.js, 1 m for the far one): a small
+// stone had none, a big one stood off its own. So the stones are drawn nearer
+// to the sun by a part of that distance in the shadow maps, and take as much
+// off when they read them.
+const PULL = 0.85;
+const VERT_SHADOW = `
+#include <shadowmap_vertex>
+#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+  #ifdef USE_REVERSED_DEPTH_BUFFER
+  for (int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i++) vDirectionalShadowCoord[i].z -= ${PULL.toFixed(2)} * directionalLightShadows[i].shadowBias * vDirectionalShadowCoord[i].w;
+  #else
+  for (int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i++) vDirectionalShadowCoord[i].z += ${PULL.toFixed(2)} * directionalLightShadows[i].shadowBias * vDirectionalShadowCoord[i].w;
+  #endif
+#endif
+`;
 const FRAG_HEAD = `
 flat varying vec4 vStone, vStoneK, vStoneQ, vStoneS;
+flat varying vec2 vStoneT; // (how it is slanted)
 varying vec3 vStoneP, vStoneH; // (place in its own space; heights over the ground, over the water, and what lies against its foot)
 uniform sampler2D uStCol, uStNrm;
 uniform sampler2DArray uStShape;
@@ -648,22 +625,28 @@ ${NOISE_GLSL}
 vec2 stDown(vec3 p, int a) { return a == 0 ? p.yz : a == 1 ? p.zx : p.xy; }
 vec3 stUp(vec2 t, int a) { return a == 0 ? vec3(0.0, t) : a == 1 ? vec3(t.y, 0.0, t.x) : vec3(t, 0.0); }
 vec3 stTurn(vec3 v) { return v + 2.0 * cross(vStoneQ.xyz, cross(vStoneQ.xyz, v) + vStoneQ.w * v); }
+vec3 stBack(vec3 v) { return v + 2.0 * cross(vStoneQ.xyz, cross(vStoneQ.xyz, v) - vStoneQ.w * v); }
 `;
 const FRAG_BODY = `
 {
   // (in the stone's own space, in metres: the same grain on all of them)
-  vec3 p = vStoneP * vStoneS.xyz, px = dFdx(p), py = dFdy(p);
-  float own = vStoneK.w, size = max(vStoneS.x, max(vStoneS.y, vStoneS.z)), pixel = max(length(px), length(py));
+  vec3 p = vStoneP * vStoneS.xyz;
+  p.xz += vStoneT * p.y;
+  vec3 px = dFdx(p), py = dFdy(p);
+  float own = fract(vStoneK.w), aged = step(1.0, vStoneK.w), size = max(vStoneS.x, max(vStoneS.y, vStoneS.z)), pixel = max(length(px), length(py));
   // ---- its true relief, by direction from its centre
   vec3 d = vStoneP / (abs(vStoneP.x) + abs(vStoneP.y) + abs(vStoneP.z));
   vec2 o = d.y >= 0.0 ? d.xz : (1.0 - abs(d.zx)) * vec2(d.x < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0);
   vec3 ux = dFdx(vStoneP), uy = dFdy(vStoneP);
   float lod = 0.5 * log2(max(max(dot(ux, ux), dot(uy, uy)) / dot(vStoneP, vStoneP), 1e-12)) + ${Math.log2((MAP - 1) / Math.sqrt(4 * Math.PI)).toFixed(3)};
   vec4 s = textureLod(uStShape, vec3((o * 0.5 + 0.5) * ${((MAP - 1) / MAP).toFixed(7)} + ${(0.5 / MAP).toFixed(7)}, vStone.w), clamp(lod, 0.0, 4.0)); // (coarser, the normals would cancel out)
-  vec3 n = normalize((s.xyz - 0.50196) / vStoneS.xyz);
+  vec3 n = (s.xyz - 0.50196) / vStoneS.xyz;
+  n.y -= dot(n.xz, vStoneT);
+  n = normalize(n);
   float hollow = s.a * 2.0 - 1.0; // (-: a hollow, +: an edge)
   // ---- the photograph, laid on the two sides that the surface faces most
-  vec3 w = abs(n);
+  // (the true one and that of the mesh: it is stretched on neither)
+  vec3 w = normalize(abs(n) + abs(stBack((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz)));
   int a = w.x > w.y ? (w.x > w.z ? 0 : 2) : (w.y > w.z ? 1 : 2), c = w.x < w.y ? (w.x < w.z ? 0 : 2) : (w.y < w.z ? 1 : 2);
   int b = 3 - a - c;
   if (a == c) { a = 0; b = 1; }
@@ -682,29 +665,39 @@ const FRAG_BODY = `
   float li = smoothstep(0.28, 0.5, (ph.g - ph.b) / max(ph.g, 1e-3)); // the lichen of the photograph
   float grain = dot(ph, vec3(0.2126, 0.7152, 0.0722)) / mix(0.147, 0.174, li);
   float big = 0.5 * vnoise(p.xz * 2.3 + own * 91.0) + 0.5 * vnoise(p.yx * 3.1 + own * 57.0);
-  vec3 col = vStone.rgb * mix(1.0, grain, 0.6) * (0.75 + 0.5 * big);
+  // (less contrast on the small ones of a bed: they are worn and washed)
+  vec3 col = vStone.rgb * mix(1.0, min(grain, 2.2), mix(0.35, 0.6, max(aged, smoothstep(0.3, 0.9, size)))) * (0.75 + 0.5 * big);
   // light and dark bands of a rock in sheets
-  col *= 1.0 + 0.75 * vStoneK.z * (vnoise(vec2((p.y + 0.14 * (big - 0.5)) * 34.0, own * 40.0)) - 0.5) * smoothstep(0.03, 0.008, pixel);
+  col *= 1.0 + 0.45 * vStoneK.z * (vnoise(vec2((p.y + 0.14 * (big - 0.5)) * 34.0, own * 40.0)) - 0.5) * (1.0 - smoothstep(0.008, 0.03, pixel));
   // a vein of quartz or calcite
-  float vein = abs(p.x * 0.62 + p.y * 0.4 + p.z * 0.68 + 0.06 * (big - 0.5) - vStoneS.w), wide = 0.004 + 0.012 * big * big;
-  col = mix(col, vec3(0.42, 0.4, 0.36) * (0.6 + 0.4 * grain), smoothstep(wide + pixel, wide, vein) * wide / (wide + pixel));
-  col *= 1.0 + 0.45 * hollow;
+  float vein = abs(p.x * 0.62 + p.y * 0.4 + p.z * 0.68 + 0.06 * (big - 0.5) - vStoneS.w), wide = 0.012 * big * smoothstep(0.25, 0.7, vnoise(p.zy * 9.0 + own * 71.0)); // (it swells and dies out)
+  col = mix(col, vec3(0.42, 0.4, 0.36) * (0.6 + 0.4 * grain), 0.8 * (1.0 - smoothstep(wide, wide + pixel + 0.002, vein)) * wide / (wide + pixel));
+  col *= 1.0 + (hollow > 0.0 ? 0.12 : 0.3) * hollow;
   // ---- the foot: gravel lies against it (seen from near, it is cut unevenly:
   // the ground goes on inside), it is dirty and gets less light
-  float foot = vStoneH.x, dry = smoothstep(0.1, 0.5, vStoneH.y), tuft = vnoise(p.xz * 12.0 + own * 31.0);
-  if (vStoneH.z > 0.0 && foot > -0.04 && foot < vStoneH.z * (tuft + 0.5 * big - 0.45) * smoothstep(0.025, 0.01, pixel) - 0.04 * smoothstep(0.01, 0.025, pixel)) discard;
+  float foot = vStoneH.x, dry = smoothstep(0.1, 0.5, vStoneH.y), tuft = vnoise(p.xz * 12.0 + own * 31.0), nigh = 1.0 - smoothstep(0.01, 0.025, pixel);
+  float pile = vStoneH.z * nigh * smoothstep(0.1, 0.4, dot(normalize(vNormal), normalize(vViewPosition))); // (not on its outline)
+  pile = max(pile, 0.0) * max(0.35 * tuft + 0.9 * big - 0.45 + 0.4 * (grain - 1.0), 0.0);
+  if (pile > 0.0 && foot > -0.04 && foot < pile) discard;
+  foot -= pile;
   float dirt = 1.0 - smoothstep(0.0, 0.03 + 0.1 * size, foot + 0.12 * size * (big - 0.5) - 0.03 * (grain - 1.0));
-  col = mix(col, vec3(0.13, 0.115, 0.09) * (0.5 + 0.5 * grain), 0.7 * dirt * dry);
-  stShade = mix(0.5, 1.0, smoothstep(-0.03, 0.03 + 0.16 * size, foot)) * clamp(1.0 + 0.6 * hollow, 0.3, 1.0);
+  col = mix(col, mix(vec3(0.13, 0.115, 0.09), vec3(0.075, 0.057, 0.037), aged) * (0.5 + 0.5 * grain), 0.7 * dirt * dry);
+  // (the crack between it and the ground; thinner than a pixel, it is spread out)
+  float gap = 0.01 + 0.015 * size, blur = gap + 0.5 * pixel;
+  col *= 1.0 - 0.5 * gap / blur * exp(-max(foot, 0.0) / blur);
+  stShade = mix(0.4, 1.0, smoothstep(-0.03, 0.03 + 0.16 * size, foot)) * (1.0 + 0.5 * min(hollow, 0.0));
   // ---- lichen and moss, out of reach of the water
   col = mix(col, ph * 1.1, li * vStoneK.x * dry * smoothstep(0.35, 0.6, big));
   float up = stTurn(stN).y;
-  float moss = up + 0.9 * (big - 0.5) + 0.5 * (tuft - 0.5) - 0.5 * hollow + 0.35 * (grain - 1.0) - mix(1.45, 0.8, vStoneK.y);
-  col *= 1.0 - 0.45 * smoothstep(-0.12, 0.0, moss) * dry * step(0.001, vStoneK.y); // (dark and damp around it)
+  float moss = up + 0.9 * (big - 0.5) + 0.5 * (tuft - 0.5) - 0.2 * hollow + 0.35 * (grain - 1.0) - mix(1.25, 0.62, vStoneK.y);
+  col *= 1.0 - 0.25 * smoothstep(-0.12, 0.0, moss) * dry * step(0.001, vStoneK.y); // (dark and damp around it)
   moss = smoothstep(-0.03, 0.2, moss) * dry * step(0.001, vStoneK.y);
   col = mix(col, mix(vec3(0.034, 0.043, 0.012), vec3(0.092, 0.098, 0.026), tuft * 0.6 + 0.4 * big) * (0.4 + 0.7 * grain), 0.92 * moss);
+  // (cushions, seen from near)
+  if (moss > 0.01 && pixel < 0.012) stN = normalize(stN + 0.9 * moss * (1.0 - smoothstep(0.004, 0.012, pixel)) * (vec3(vnoise(p.yz * 45.0), vnoise(p.zx * 45.0 + 9.0), vnoise(p.xy * 45.0 + 5.0)) - 0.5));
   // ---- wet under the water line and 10 cm over it
   stWet = 1.0 - smoothstep(-0.02, 0.03, vStoneH.y - 0.1 - 0.06 * (big - 0.5) - 0.02 * (grain - 1.0));
+  col = min(col, vec3(0.6));
   diffuseColor.rgb = mix(col, 0.64 * pow(col, vec3(1.25)), stWet);
 }
 `;
@@ -750,54 +743,141 @@ const FRAG_SKY = `
 #include <aomap_fragment>
   reflectedLight.indirectDiffuse *= stShade;
   if (stWet > 0.0) {
-    // the sun and the sky in the film of water
+    // the sun and the sky in the film of water (none under the water: there,
+    // no air touches the stone)
     vec3 v = normalize(vViewPosition), r = (vec4(reflect(-v, stFilm), 0.0) * viewMatrix).xyz;
     float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(v, stFilm)), 5.0);
     vec3 sky = mix(vec3(0.05, 0.055, 0.045), mix(vec3(0.62, 0.84, 1.1), vec3(0.14, 0.24, 0.48), smoothstep(0.0, 0.7, r.y)), smoothstep(-0.15, 0.15, r.y));
-    totalEmissiveRadiance += (reflectedLight.directSpecular + sky * f * stWet) * stShade;
+    totalEmissiveRadiance += (reflectedLight.directSpecular + sky * f * stWet) * stShade * smoothstep(-0.03, 0.01, vStoneH.y);
   }
 `;
+const change = (glsl, parts) => {
+  for (const [from, to] of parts) glsl = glsl.replace(from, () => to);
+  return glsl;
+};
 
-let MATERIAL = null, MATERIAL_KEY = '', RELIEF = null;
+let MATERIAL = null, MATERIAL_KEY = '', DEPTH = null, SHADE = null;
+const uniforms = { uStCol: { value: null }, uStNrm: { value: null }, uStShape: { value: null }, uStMesh: { value: null }, uStEye: { value: new THREE.Vector4() }, uStPull: { value: 0 } };
 
-// The material of all the boulders. (The first call cuts the shapes: better
-// done while the world loads.)
+function shapeTextures() {
+  if (uniforms.uStMesh.value) return;
+  const { relief, mesh, net } = makeShapes(), all = net.corner[CUTS.length];
+  const t = (uniforms.uStShape.value = new THREE.DataArrayTexture(relief, MAP, MAP, RECIPES.length));
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  const m = (uniforms.uStMesh.value = new THREE.DataTexture(mesh, all, RECIPES.length * 2, THREE.RGBAFormat, THREE.FloatType));
+  m.needsUpdate = true;
+}
+
+// The material of all the boulders. (The first call ends the cutting of the
+// shapes: better done while the world loads.)
 export function boulderMaterial() {
   const lv = photoLevel(), key = lv.relief ? 'n' : '';
   if (MATERIAL && MATERIAL_KEY === key) return MATERIAL;
   if (MATERIAL) MATERIAL.dispose();
-  if (!RELIEF) {
-    RELIEF = new THREE.DataArrayTexture(makeShapes().data, MAP, MAP, RECIPES.length);
-    RELIEF.magFilter = THREE.LinearFilter;
-    RELIEF.minFilter = THREE.LinearMipmapLinearFilter;
-    RELIEF.generateMipmaps = true;
-    RELIEF.needsUpdate = true;
-  }
+  shapeTextures();
+  uniforms.uStCol.value = photoTex('mossy_rock');
+  uniforms.uStNrm.value = photoTex('mossy_rock', 'nrm');
   const m = new THREE.MeshLambertMaterial();
   m.name = 'boulders';
   if (lv.relief) m.defines = { STONE_BUMP: '' };
+  // (drawn after the shade on the ground around them, before the water: see
+  // boulderMesh)
+  m.transparent = true;
+  m.blending = THREE.NoBlending;
   m.shadowSide = THREE.FrontSide; // (their back is in the ground: with it, light would pass under them)
-  const uniforms = { uStCol: { value: photoTex('mossy_rock') }, uStNrm: { value: photoTex('mossy_rock', 'nrm') }, uStShape: { value: RELIEF } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY);
-    sh.fragmentShader =
-      FRAG_HEAD +
-      sh.fragmentShader
-        .replace('#include <lights_lambert_pars_fragment>', FRAG_LIGHT)
-        .replace('#include <color_fragment>', FRAG_BODY)
-        .replace('#include <normal_fragment_begin>', FRAG_NORMAL)
-        .replace('#include <normal_fragment_maps>', '')
-        .replace('#include <lights_fragment_maps>', FRAG_BOUNCE)
-        .replace('#include <aomap_fragment>', FRAG_SKY);
+    sh.vertexShader = VERT_HEAD + change(sh.vertexShader, [
+      ['#include <beginnormal_vertex>', VERT_NORMAL],
+      ['#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * stTurn(objectNormal);'],
+      ['#include <begin_vertex>', VERT_BODY],
+      ['#include <shadowmap_vertex>', VERT_SHADOW],
+    ]);
+    sh.fragmentShader = FRAG_HEAD + change(sh.fragmentShader, [
+      ['#include <lights_lambert_pars_fragment>', FRAG_LIGHT],
+      ['#include <color_fragment>', FRAG_BODY],
+      ['#include <normal_fragment_begin>', FRAG_NORMAL],
+      ['#include <normal_fragment_maps>', ''],
+      ['#include <lights_fragment_maps>', FRAG_BOUNCE],
+      ['#include <aomap_fragment>', FRAG_SKY],
+    ]);
   };
-  m.customProgramCacheKey = () => 'boulder1' + key;
+  m.customProgramCacheKey = () => 'boulder2' + key;
   MATERIAL_KEY = key;
   MATERIAL = withCloudShadow(m, 'st');
   return MATERIAL;
 }
 
-// ---------------------------------------------------------------- meshes ---
+// Their shadow.
+function depthMaterial() {
+  if (DEPTH) return DEPTH;
+  DEPTH = new THREE.MeshDepthMaterial();
+  DEPTH.name = 'boulder shadows';
+  DEPTH.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = CORNER_GLSL + 'uniform vec4 uStEye;\nuniform float uStPull;\n' + change(sh.vertexShader, [
+      ['#include <begin_vertex>', `vec3 transformed = stCorner(0) * stShrink(length(instanceMatrix[0].xyz), uStEye.w, length((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz - uStEye.xyz));`],
+      ['#include <project_vertex>', '#include <project_vertex>\nmvPosition.z += uStPull;\ngl_Position = projectionMatrix * mvPosition;'],
+    ]);
+  };
+  DEPTH.customProgramCacheKey = () => 'boulder2depth';
+  return DEPTH;
+}
+
+// The shade on the ground around the stones: they hide a part of the sky. It
+// darkens what is drawn there, but not the light of the sun (its shadows are
+// drawn as those of everything).
+const SHADE_FAR = 90; // (m)
+function shadeMaterial() {
+  if (SHADE) return SHADE;
+  const m = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
+  m.name = 'boulder shade';
+  m.onBeforeCompile = (sh) => {
+    // (normal: how far from the foot, how high the stone is, how far the shade goes)
+    sh.vertexShader = 'varying vec4 vShade;\n' + change(sh.vertexShader, [
+      ['#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);'],
+      ['#include <begin_vertex>', `#include <begin_vertex>
+  vShade = vec4(normal, 1.0 - smoothstep(${(SHADE_FAR * 0.6).toFixed(1)}, ${SHADE_FAR.toFixed(1)}, length((modelMatrix * vec4(position, 1.0)).xyz - cameraPosition)));`],
+      // (it is laid over the ground, the stones are drawn after it)
+      ['#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>
+  #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+  vFragDepth = max(1.0, vFragDepth - 0.12 - 0.02 * gl_Position.w);
+  #elif defined(USE_REVERSED_DEPTH_BUFFER)
+  gl_Position.z *= 1.014;
+  #else
+  gl_Position.z -= 0.002 * gl_Position.w;
+  #endif`],
+    ]);
+    sh.fragmentShader = 'varying vec4 vShade;\n' + change(sh.fragmentShader, [
+      ['#include <opaque_fragment>', `
+  {
+    // the part of the sky hidden by a wall of that height; the crack at its
+    // foot, where nothing comes in
+    // (x < 0: under the stone; one sees it through the cut of its foot)
+    float x = max(vShade.x, 0.0), h = vShade.y, u = min(x / vShade.z, 1.0);
+    float gap = 0.02 + 0.07 * h, blur = gap + 0.5 * fwidth(vShade.x);
+    float hidden = (0.5 - 0.5 * x / sqrt(x * x + h * h)) * (1.0 - u * u), crack = min(0.8 * gap / blur * exp(-vShade.x / blur), 0.96);
+    float sky = dot(reflectedLight.indirectDiffuse, vec3(0.33)), sun = dot(reflectedLight.directDiffuse, vec3(0.33));
+    float left = 1.0 - (hidden * sky / max(sky + sun, 1e-4) + crack * (1.0 - hidden)) * vShade.w;
+    // (on colours already made for the screen)
+    gl_FragColor = vec4(vec3(pow(max(left, 0.0), 0.55)), 1.0);
+  }`],
+      ['#include <tonemapping_fragment>', ''],
+      ['#include <colorspace_fragment>', ''],
+      ['#include <fog_fragment>', ''],
+      ['#include <premultiplied_alpha_fragment>', ''],
+      ['#include <dithering_fragment>', ''],
+    ]);
+  };
+  m.customProgramCacheKey = () => 'boulder2shade';
+  SHADE = withCloudShadow(m, 'st');
+  return SHADE;
+}
+
+// ---------------------------------------------------------------- stones ---
 // Rocks of the Alps: their colour (linear), how common they are, and how
 // much they are made of sheets.
 const ROCKS = [
@@ -805,10 +885,11 @@ const ROCKS = [
   { c: [0.165, 0.165, 0.162], w: 3, sheets: 1 }, // gneiss
   { c: [0.29, 0.279, 0.25], w: 2.5, sheets: 0 }, // limestone
   { c: [0.112, 0.116, 0.121], w: 1.2, sheets: 0.6 }, // schist
-  { c: [0.2, 0.158, 0.114], w: 0.9, sheets: 0.3 }, // rusty
+  { c: [0.186, 0.156, 0.122], w: 0.7, sheets: 0.3 }, // rusty
   { c: [0.148, 0.158, 0.14], w: 0.7, sheets: 0.3 }, // greenish
 ];
-const BIG = 0.6; // from that size on, the finer mesh (m)
+const ROCKS_W = ROCKS.reduce((s, r) => s + r.w, 0);
+const BIG = 0.6; // from that size on, the finer meshes (m)
 
 // The numbers of a stone come from its own seed.
 function seeded(b) {
@@ -816,106 +897,338 @@ function seeded(b) {
   return mulberry32((Math.imul(i | 0, 0x9e3779b1) ^ Math.floor((v - i) * 4294967295)) >>> 0);
 }
 
+// The shapes to choose from, for stones more or less worn: 0 sharp, 1 round.
+const shapesOf = (worn) => RECIPES.flatMap((r, k) => Array(Math.round(12 * (r.often ?? 1) * Math.exp(-(((r.worn - 0.2 - 0.65 * worn) / 0.28) ** 2)))).fill(k));
+
+// The ground as its tiles draw it: known at points `cell` metres apart, 0.625
+// along the streams (flat triangles, see torrents.js), 5 elsewhere (see
+// hummocks.js). Between them the true height is up to half a metre off: a
+// stone would hang in the air.
+function asDrawn(ground, list, cell) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const b of list) {
+    x0 = Math.min(x0, b.x);
+    x1 = Math.max(x1, b.x);
+    z0 = Math.min(z0, b.z);
+    z1 = Math.max(z1, b.z);
+  }
+  const E = Math.ceil(5 / cell), i0 = Math.floor(x0 / cell) - E, j0 = Math.floor(z0 / cell) - E, W = Math.ceil(x1 / cell) + E + 1 - i0, H = Math.ceil(z1 / cell) + E + 1 - j0;
+  if (!(W * H < 4e6)) return ground;
+  const seen = new Uint8Array(W * H), h = new Float64Array(W * H);
+  const at = (i, j) => {
+    if (i < 0 || j < 0 || i >= W || j >= H) return ground((i + i0) * cell, (j + j0) * cell);
+    const o = j * W + i;
+    if (!seen[o]) {
+      seen[o] = 1;
+      h[o] = ground((i + i0) * cell, (j + j0) * cell) ?? NaN;
+    }
+    return h[o];
+  };
+  return (x, z) => {
+    const a = x / cell - i0, b = z / cell - j0, i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, h10 = at(i + 1, j), h01 = at(i, j + 1);
+    if (cell < 1 && u + v <= 1) {
+      const h00 = at(i, j);
+      return h00 + u * (h10 - h00) + v * (h01 - h00);
+    }
+    const h11 = at(i + 1, j + 1);
+    if (cell < 1) return h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
+    return (at(i, j) * (1 - u) + h10 * u) * (1 - v) + (h01 * (1 - u) + h11 * u) * v;
+  };
+}
+
 // The plane that goes through a surface around (x, z), r metres away: height
 // at the centre and slopes; null where there is nothing.
+const there = (v) => v != null && v === v;
 function planeOf(f, x, z, r) {
-  const c = f(x, z), at = r > 0 ? [f(x - r, z), f(x + r, z), f(x, z - r), f(x, z + r)] : [], some = at.filter((v) => v != null);
-  if (c == null && !some.length) return null;
-  const slope = (a, b) => (a == null || b == null ? 0 : (b - a) / (2 * r));
-  return [c == null ? some.reduce((a, b) => a + b, 0) / some.length : c, slope(at[0], at[1]), slope(at[2], at[3])];
+  const c = f(x, z), at = r > 0 ? [f(x - r, z), f(x + r, z), f(x, z - r), f(x, z + r)] : [], some = at.filter(there);
+  if (!there(c) && !some.length) return null;
+  const slope = (a, b) => (there(a) && there(b) ? (b - a) / (2 * r) : 0);
+  return [there(c) ? c : some.reduce((a, b) => a + b, 0) / some.length, slope(at[0], at[1]), slope(at[2], at[3])];
+}
+
+// ---- one stone at a time: its corners once it is turned (those of a light
+// mesh), from its centre; how far out they are, and in which of eight
+// directions
+let CX = null, CY = null, CZ = null, FAR = null, WAY = null;
+function turnCorners(low, e) {
+  const n = low.length / 3;
+  if (!CX) [CX, CY, CZ, FAR, WAY] = [new Float64Array(n), new Float64Array(n), new Float64Array(n), new Float64Array(n), new Uint8Array(n)];
+  for (let i = 0; i < n; i++) {
+    const a = low[i * 3], b = low[i * 3 + 1], c = low[i * 3 + 2], x = e[0] * a + e[4] * b + e[8] * c, z = e[2] * a + e[6] * b + e[10] * c;
+    CX[i] = x;
+    CY[i] = e[1] * a + e[5] * b + e[9] * c;
+    CZ[i] = z;
+    FAR[i] = x * x + z * z;
+    WAY[i] = (x < 0 ? 4 : 0) + (z < 0 ? 2 : 0) + (x * x < z * z ? 1 : 0);
+  }
+}
+// How far its rim hangs over the ground at worst, its centre being at (x, y,
+// z): the lowest of its outer corners in each direction. (A step or a bank is
+// no plane.)
+const OUT = new Float64Array(8), RIM = new Uint8Array(8);
+function hangs(soil, x, y, z) {
+  OUT.fill(0);
+  RIM.fill(0);
+  for (let i = 0; i < FAR.length; i++) if (FAR[i] > OUT[WAY[i]]) OUT[WAY[i]] = FAR[RIM[WAY[i]] = i];
+  for (let i = 0; i < FAR.length; i++) if (FAR[i] > 0.5 * OUT[WAY[i]] && CY[i] < CY[RIM[WAY[i]]]) RIM[WAY[i]] = i;
+  let most = 0;
+  for (const i of RIM) most = Math.max(most, y + CY[i] - soil(x + CX[i], z + CZ[i]) || 0);
+  return most;
+}
+// (how far, at worst, the ground around it falls under the plane G)
+function falls(soil, G, x, z) {
+  let most = 0;
+  for (const i of RIM) most = Math.max(most, G[0] + G[1] * CX[i] + G[2] * CZ[i] - soil(x + CX[i], z + CZ[i]) || 0);
+  return most;
+}
+// Where a stone may lie, from the place it was given (parts of the way it may
+// go): on a wall or on the edge of a step, it has rolled to a better place.
+const PLACES = [[0, 0]];
+for (const r of [0.5, 1]) for (let k = 0; k < 6; k++) PLACES.push([r * Math.cos(k * 1.0472 + r), r * Math.sin(k * 1.0472 + r)]);
+
+// ---- the shade around a stone, on the ground: rings around the line where
+// it comes out of it
+const SPOKES = 12, RINGS = 3, COS = [], SIN = [], REACH = new Float64Array(SPOKES), ROUND = new Float64Array(SPOKES);
+for (let k = 0; k < SPOKES; k++) {
+  COS.push(Math.cos((k * 2 * Math.PI) / SPOKES));
+  SIN.push(Math.sin((k * 2 * Math.PI) / SPOKES));
+}
+// (its triangles: a fan, then the rings)
+const SHADE_AT = 1 + RINGS * SPOKES, SHADE_TRI = [];
+for (let k = 0; k < SPOKES; k++) {
+  const a = 1 + k, b = 1 + ((k + 1) % SPOKES);
+  SHADE_TRI.push(0, b, a);
+  for (let r = 0; r < (RINGS - 1) * SPOKES; r += SPOKES) SHADE_TRI.push(a + r, b + r, a + r + SPOKES, b + r, b + r + SPOKES, a + r + SPOKES);
+}
+let HIGH = null, CUTX = null, CUTZ = null;
+// (into out: { n: stones so far, at: places, how: see shadeMaterial })
+function shadeAround(out, edges, soil, G, x, y, z, tall, mid) {
+  if (!HIGH) [HIGH, CUTX, CUTZ] = [new Float64Array(CX.length), new Float64Array(edges.length / 2), new Float64Array(edges.length / 2)];
+  // where its edges go through the ground
+  for (let i = 0; i < HIGH.length; i++) HIGH[i] = y + CY[i] - G[0] - G[1] * CX[i] - G[2] * CZ[i];
+  let n = 0, cx = 0, cz = 0;
+  for (let e = 0; e < edges.length; e += 2) {
+    const i = edges[e], j = edges[e + 1], a = HIGH[i], b = HIGH[j];
+    if (a < 0 === b < 0) continue;
+    const t = a / (a - b);
+    cx += CUTX[n] = CX[i] + t * (CX[j] - CX[i]);
+    cz += CUTZ[n++] = CZ[i] + t * (CZ[j] - CZ[i]);
+  }
+  if (n < 3) return;
+  cx /= n;
+  cz /= n;
+  REACH.fill(0);
+  for (let i = 0; i < n; i++) {
+    const a = CUTX[i] - cx, b = CUTZ[i] - cz;
+    for (let k = 0; k < SPOKES; k++) REACH[k] = Math.max(REACH[k], a * COS[k] + b * SIN[k]);
+  }
+  // (the outline that touches those lines: 0.866 and 0.5, how they are turned)
+  let least = Infinity;
+  for (let k = 0; k < SPOKES; k++) {
+    least = Math.min(least, REACH[k]);
+    ROUND[k] = Math.min(REACH[k], Math.min(REACH[(k + 1) % SPOKES], REACH[(k + SPOKES - 1) % SPOKES]) / 0.866, Math.min(REACH[(k + 2) % SPOKES], REACH[(k + SPOKES - 2) % SPOKES]) / 0.5);
+  }
+  const wide = 0.1 + 0.6 * tall, { at, how } = out;
+  for (let i = 0, o = out.n++ * SHADE_AT * 3; i < SHADE_AT; i++, o += 3) {
+    // (the middle, then the rings)
+    const k = (i + SPOKES - 1) % SPOKES, ring = Math.ceil(i / SPOKES), far = ring === 0 ? -least : ring === 1 ? 0 : ring === 2 ? 0.3 * wide : wide, r = ring ? ROUND[k] + far : 0;
+    const a = cx + COS[k] * r, b = cz + SIN[k] * r, h = soil(x + a, z + b);
+    at[o] = x + a - mid.x;
+    at[o + 1] = (there(h) ? h : G[0] + G[1] * a + G[2] * b) + 0.015 - mid.y;
+    at[o + 2] = z + b - mid.z;
+    how[o] = far;
+    how[o + 1] = tall;
+    how[o + 2] = wide;
+  }
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+// (what the material reads for each stone, by fours: see VERT_HEAD)
+const PARTS = ['aStone', 'aStoneK', 'aStoneQ', 'aStoneG', 'aStoneW'], EACH = PARTS.length * 4;
 
 // The boulders of `list` ({ x, y, z, s, seed }, in the world): a group to add
-// to the scene itself. wet(x, z): height of the water there, or null;
-// ground(x, z), if given: height of the ground as it is drawn, for slopes and
-// for the gravel at their feet; worn: 0 for the sharp blocks of a scree, 1 for
-// the round stones of a river, null for all.
+// to the scene itself.
+// - wet(x, z): height of the water there, or null.
+// - ground(x, z): height of the ground, for slopes, steps, and what lies at
+//   their feet. With it a stone may move by 0.7 m to lie well, and those that
+//   would stand on a wall are left out.
+// - cell: how far apart are the points between which that ground is drawn
+//   (m); lift(x, z): what is added to it, the hummocks beside the road.
+// - worn: 0 for the sharp blocks of a scree, 1 for the round stones of a
+//   river (0.35, or 0.55 in the water).
 export const boulderMesh = (list, opts) => atOnce(boulderJob(list, opts));
-// (the same, a job: see slices.js)
-export function* boulderJob(list, { shadows = false, wet = null, ground = null, worn = null } = {}) {
-  const shapes = makeShapes().list, material = boulderMaterial(), group = new THREE.Group();
+// (the same as a job, see slices.js)
+export function* boulderJob(list, { shadows = false, wet = null, ground = null, lift = null, cell = wet ? 0.625 : 5, worn = null } = {}) {
+  const shapes = makeShapes(), group = new THREE.Group();
   group.name = 'boulders';
   if (!list.length) return group;
   // (measured from the middle of the lot: precise far from the origin)
   const mid = group.position;
   for (const b of list) mid.set(mid.x + b.x / list.length, mid.y + b.y / list.length, mid.z + b.z / list.length);
   mid.round();
-  const lots = shapes.map(() => [[], []]);
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), A = new THREE.Vector3();
-  let total = 0;
-  for (const r of ROCKS) total += r.w;
-  const pick = [];
-  RECIPES.forEach((r, k) => pick.push(...Array(worn == null ? 1 : Math.round(9 * Math.exp(-(((r.worn - 0.2 - 0.65 * worn) / 0.25) ** 2)))).fill(k)));
+  const M = new THREE.Matrix4(), K = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q0 = new THREE.Quaternion(), T = new THREE.Quaternion(), A = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const flat = ground && asDrawn(ground, list, cell), drawn = flat && lift ? (x, z) => flat(x, z) + lift(x, z) : flat;
+  const bigs = list.reduce((n, b) => n + (b.s >= BIG ? 1 : 0), 0), lots = [list.length - bigs, bigs].map((n) => ({ n: 0, at: new Float32Array(n * 16), data: new Float32Array(n * EACH) })), shade = drawn && { n: 0, at: new Float32Array(list.length * SHADE_AT * 3), how: new Float32Array(list.length * SHADE_AT * 3) };
+  // (the small ones have rolled more)
+  const land = !wet, age = worn ?? (land ? 0.35 : 0.55), pick = [shapesOf(Math.min(1, age + 0.2)), shapesOf(age)];
   let count = 0;
   for (const b of list) {
     if (++count % 6 === 0) yield;
     const rnd = seeded(b), s = b.s, big = s >= BIG;
-    const u = rnd(), k = b.shape != null ? b.shape : pick[Math.floor(u * pick.length)], shape = shapes[k];
-    let w = rnd() * total, rock = 0;
+    const choice = pick[big ? 1 : 0], u = rnd(), k = b.shape ?? choice[Math.floor(u * choice.length)], recipe = RECIPES[k], thick = recipe.size[1];
+    let w = rnd() * ROCKS_W, rock = 0;
     while (rock < ROCKS.length - 1 && (w -= ROCKS[rock].w) > 0) rock++;
-    const R = ROCKS[rock], tone = 0.78 + 0.44 * rnd(), warm = (rnd() - 0.5) * 0.1;
-    const soil = (ground && planeOf(ground, b.x, b.z, s * 0.45)) || [b.y, 0, 0], water = wet && planeOf(wet, b.x, b.z, big ? s * 0.45 : 0);
-    // its turn: on the slope, on a broad side, either way up, leaning a little
-    // (a slab less than a block)
-    const lean = 1.2 * RECIPES[k].size[1];
-    Q.setFromUnitVectors(UP, A.set(-soil[1] * 0.7, 1, -soil[2] * 0.7).normalize());
-    Q.multiply(T.setFromAxisAngle(UP, rnd() * Math.PI * 2));
-    Q.multiply(T.setFromAxisAngle(A.set(1, 0, 0), (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * lean));
-    Q.multiply(T.setFromAxisAngle(A.set(0, 0, 1), (rnd() - 0.5) * lean));
-    S.set(1 - 0.16 * rnd(), 0.86 + 0.28 * rnd(), 0.86 + 0.24 * rnd()).multiplyScalar(s);
-    M.compose(P.set(0, 0, 0), Q, S);
-    // how far it goes under and over the slope from its centre
-    const v = shape.light.pos, e = M.elements, a = e[1] - e[0] * soil[1] - e[2] * soil[2], c = e[5] - e[4] * soil[1] - e[6] * soil[2], d = e[9] - e[8] * soil[1] - e[10] * soil[2];
-    let lo = Infinity, hi = -Infinity;
-    for (let i = 0; i < v.length; i += 3) {
-      const y = a * v[i] + c * v[i + 1] + d * v[i + 2];
-      lo = Math.min(lo, y);
-      hi = Math.max(hi, y);
-    }
-    // sunk by about a third
-    const y = b.y - lo - (0.28 + 0.1 * rnd()) * (hi - lo), old = rnd(), moss = rnd(), vein = rnd(), own = rnd();
-    M.setPosition(b.x - mid.x, y - mid.y, b.z - mid.z);
-    lots[k][big ? 0 : 1].push({
-      m: M.clone(),
-      d: [
-        ...[R.c[0] * tone * (1 + warm), R.c[1] * tone, R.c[2] * tone * (1 - warm), k],
-        ...[big ? (0.25 + 0.75 * old) ** 2 : 0.06 * old, big ? Math.max(0, moss * 2 - 1) : 0, R.sheets, own],
-        ...[Q.x, Q.y, Q.z, Q.w],
-        ...[soil[0] - y, soil[1], soil[2], vein < 0.2 ? (vein * 10 - 1) * 0.3 * s : 99],
-        ...(water ? [water[0] - y, water[1], water[2]] : [-999, 0, 0]),
-        ground && s > 0.4 ? Math.min(0.06 * s * Math.min(s, 1), 0.09) : 0,
-      ],
-    });
-  }
-  lots.forEach((lods, k) => {
-    lods.forEach((lot, l) => {
-      if (!lot.length) return;
-      const src = l ? shapes[k].light : shapes[k].fine, g = new THREE.BufferGeometry();
-      g.setAttribute('position', src.position);
-      g.setAttribute('normal', src.normal);
-      g.setIndex(src.index);
-      const n = lot[0].d.length, data = new THREE.InstancedInterleavedBuffer(new Float32Array(lot.length * n), n);
-      let o = 0;
-      for (const [name, size] of [['aStone', 4], ['aStoneK', 4], ['aStoneQ', 4], ['aStoneG', 4], ['aStoneW', 4]]) {
-        g.setAttribute(name, new THREE.InterleavedBufferAttribute(data, size, o));
-        o += size;
+    if (b.rock >= 0) rock = b.rock; // (that of the cliff it has fallen from)
+    // washed at each flood, or old: darker, with lichen and moss
+    const water = wet && planeOf(wet, b.x, b.z, big ? s * 0.45 : 0), aged = rnd() < 0.5 ? !water : land;
+    const R = b.c ? { ...ROCKS[rock], c: b.c } : ROCKS[rock], tone = (0.78 + 0.44 * rnd()) * (b.dim ?? 1) * (land ? (worn === 0 ? 1.05 : 0.68) : aged ? 0.85 : 1), warm = (rnd() - 0.5) * 0.1;
+    // how it is turned: on a broad side, either way up (asMade: how many lie as
+    // they were made), leaning a little, a thick one often much more
+    const lean = (thick > 0.3 && rnd() < 0.45 ? 2.4 : 0.9) * thick;
+    Q0.setFromAxisAngle(UP, rnd() * Math.PI * 2);
+    Q0.multiply(T.setFromAxisAngle(X, (rnd() < (recipe.asMade ?? 0.5) ? 0 : Math.PI) + (rnd() - 0.5) * lean));
+    Q0.multiply(T.setFromAxisAngle(Z, (rnd() - 0.5) * lean));
+    // no two are the same: stretched and slanted, as the joints of a rock are
+    // seldom square
+    const sx = s * (1 - 0.16 * rnd()), sy = s * (0.86 + 0.28 * rnd()), sz = s * (0.86 + 0.24 * rnd()), tx = (rnd() - 0.5) * 0.5, tz = (rnd() - 0.5) * 0.5;
+    K.set(sx, tx * sy, 0, 0, 0, sy, 0, 0, 0, tz * sy, sz, 0, 0, 0, 0, 1);
+    const deep = 0.27 + 0.1 * rnd() + 0.15 * recipe.worn, soil = drawn || (() => b.y);
+    let G = null, x = 0, y = 0, z = 0, tall = 0;
+    const way = Math.min(0.7, 0.4 + 0.5 * s); // (m: a small one, less far, and never on a road)
+    for (const [dx, dz] of drawn ? PLACES : [[0, 0]]) {
+      x = b.x + dx * way;
+      z = b.z + dz * way;
+      const P = planeOf(soil, x, z, s * 0.45);
+      if (!P || Math.hypot(P[1], P[2]) > 1) continue; // (nothing lies loose on a wall)
+      // it lies on the slope
+      Q.setFromUnitVectors(UP, A.set(-P[1] * 0.7, 1, -P[2] * 0.7).normalize()).multiply(Q0);
+      turnCorners(shapes.low[k], M.makeRotationFromQuaternion(Q).multiply(K).elements);
+      // sunk by about a third (a round one more, or it would seem to float),
+      // and until its rim touches the ground all around; not to the top
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < CX.length; i++) {
+        const h = CY[i] - P[1] * CX[i] - P[2] * CZ[i];
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
       }
-      g.boundingSphere = src.sphere;
-      const mesh = new THREE.InstancedMesh(g, material, lot.length);
-      lot.forEach((b, i) => {
-        mesh.setMatrixAt(i, b.m);
-        data.array.set(b.d, i * n);
-      });
-      mesh.computeBoundingSphere();
-      mesh.castShadow = mesh.receiveShadow = !!shadows;
-      mesh.addEventListener('dispose', freeStones);
-      group.add(mesh);
-    });
-  });
+      y = P[0] - lo - deep * (hi - lo);
+      const more = hangs(soil, x, y, z) + 0.02 * s, room = (0.62 - deep) * (hi - lo);
+      if (drawn && more > room + 0.05) continue;
+      y -= Math.min(more, room);
+      tall = y + hi - P[0];
+      G = P;
+      break;
+    }
+    if (!G) continue;
+    const old = rnd(), moss = rnd(), vein = rnd(), own = rnd();
+    const dull = aged || big, lichen = dull ? (0.25 + 0.75 * old) ** 2 : 0.06 * old, green = !dull ? 0 : Math.max(0, land ? moss * 1.6 - 0.6 : moss * 2 - 1);
+    // (only on a ground known for sure, and without a step there: or one would
+    // see under it)
+    const pile = drawn && (wet || lift) && falls(drawn, G, x, z) < 0.035 ? Math.min(0.02 + 0.05 * s, 0.09) : 0;
+    const lot = lots[big ? 1 : 0];
+    M.setPosition(x - mid.x, y - mid.y, z - mid.z).toArray(lot.at, lot.n * 16);
+    lot.data.set([
+      R.c[0] * tone * (1 + warm), R.c[1] * tone, R.c[2] * tone * (1 - warm), k,
+      lichen, green, R.sheets, aged ? 1 + own : own,
+      Q.x, Q.y, Q.z, Q.w,
+      G[0] - y, G[1], G[2], vein < 0.2 ? (vein * 10 - 1) * 0.3 * s : 99,
+      water ? water[0] - y : -999, water ? water[1] : 0, water ? water[2] : 0, pile,
+    ], lot.n++ * EACH);
+    if (drawn) shadeAround(shade, shapes.edges, soil, G, x, y, z, tall, mid);
+  }
+  lots.forEach((lot, big) => lot.n && group.add(stonesOf(lot, !!big, shadows)));
+  if (shade && shade.n) group.add(shadeOf(shade, shadows));
   return group;
 }
+
+// ---------------------------------------------------------------- meshes ---
+let CORNERS = null, TRIANGLES = null; // (the same for all)
+
+function stonesOf({ n, at, data }, big, shadows) {
+  const { net, far } = makeShapes(), g = new THREE.BufferGeometry();
+  if (!CORNERS) {
+    const id = new Float32Array(net.corner[CUTS.length] * 3);
+    for (let i = 0; i < id.length; i += 3) id[i] = i / 3;
+    CORNERS = new THREE.BufferAttribute(id, 3);
+    TRIANGLES = new THREE.BufferAttribute(net.tri, 1);
+  }
+  g.setAttribute('position', CORNERS);
+  g.setAttribute('normal', CORNERS); // (read elsewhere, but without it three.js would find the normals itself)
+  g.setIndex(TRIANGLES);
+  const each = new THREE.InstancedInterleavedBuffer(data.subarray(0, n * EACH), EACH);
+  PARTS.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(each, 4, k * 4)));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), far * 1.15); // (slanted, they reach a little further)
+  const mesh = new THREE.InstancedMesh(g, boulderMaterial(), n);
+  mesh.instanceMatrix.array.set(at.subarray(0, n * 16));
+  mesh.computeBoundingSphere();
+  mesh.name = big ? 'big stones' : 'small stones';
+  mesh.userData.big = big;
+  mesh.castShadow = mesh.receiveShadow = !!shadows;
+  mesh.customDepthMaterial = depthMaterial();
+  mesh.renderOrder = -1; // (after the shade around them, before all that one sees through: water, mist)
+  mesh.onBeforeRender = finer;
+  mesh.onBeforeShadow = coarser;
+  mesh.addEventListener('dispose', freeStones);
+  return mesh;
+}
+
+// How fine they are drawn: by the distance of the nearest one.
+const EYE = new THREE.Vector3();
+function nearest(mesh, camera) {
+  const m = mesh.instanceMatrix.array;
+  EYE.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(INVERSE.copy(mesh.matrixWorld).invert());
+  let d = Infinity;
+  for (let i = 12; i < m.length; i += 16) d = Math.min(d, (m[i] - EYE.x) ** 2 + (m[i + 1] - EYE.y) ** 2 + (m[i + 2] - EYE.z) ** 2);
+  return Math.sqrt(d);
+}
+const INVERSE = new THREE.Matrix4();
+function level(geometry, l) {
+  const { first } = SHAPES.net;
+  geometry.setDrawRange(first[l], first[l + 1] - first[l]);
+}
+function finer(renderer, scene, camera, geometry) {
+  const d = nearest(this, camera);
+  level(geometry, this.userData.big ? (d < 14 ? 3 : d < 70 ? 2 : 1) : d < 9 ? 2 : d < 45 ? 1 : 0);
+}
+function coarser(renderer, object, camera, shadowCamera, geometry) {
+  level(geometry, this.userData.big ? (nearest(this, camera) < 25 ? 2 : 1) : 0);
+  const e = camera.matrixWorld.elements;
+  uniforms.uStEye.value.set(e[12], e[13], e[14], camera.projectionMatrix.elements[5]);
+  uniforms.uStPull.value = PULL * biasOf(this, shadowCamera);
+}
+// The distance under which a light counts no shadow (m). (camera: the one that
+// draws its shadow map; the light it belongs to is looked for once.)
+const LIGHTS = new WeakMap();
+function biasOf(object, camera) {
+  if (!LIGHTS.has(camera)) {
+    let top = object;
+    while (top.parent) top = top.parent;
+    top.traverse((o) => {
+      if (o.isDirectionalLight && o.shadow.camera === camera) LIGHTS.set(camera, o);
+    });
+    if (!LIGHTS.has(camera)) LIGHTS.set(camera, null);
+  }
+  const light = LIGHTS.get(camera);
+  return light ? Math.max(0, -light.shadow.bias * (camera.far - camera.near)) : 0;
+}
+
+function shadeOf({ n, at, how }, shadows) {
+  const g = new THREE.BufferGeometry(), N = n * SHADE_AT, id = new (N > 65535 ? Uint32Array : Uint16Array)(n * SHADE_TRI.length);
+  for (let i = 0; i < id.length; i++) id[i] = Math.floor(i / SHADE_TRI.length) * SHADE_AT + SHADE_TRI[i % SHADE_TRI.length];
+  g.setAttribute('position', new THREE.BufferAttribute(at.subarray(0, N * 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(how.subarray(0, N * 3), 3));
+  g.setIndex(new THREE.BufferAttribute(id, 1));
+  const mesh = new THREE.Mesh(g, shadeMaterial());
+  mesh.name = 'shade';
+  mesh.receiveShadow = !!shadows;
+  mesh.renderOrder = -2;
+  mesh.onBeforeRender = function (renderer, scene, camera, geometry) {
+    const s = geometry.boundingSphere, d = EYE.setFromMatrixPosition(camera.matrixWorld).distanceTo(AT.copy(s.center).applyMatrix4(this.matrixWorld)) - s.radius;
+    geometry.setDrawRange(0, d < SHADE_FAR ? Infinity : 0);
+  };
+  return mesh;
+}
+const AT = new THREE.Vector3();
 
 // What belongs to one lot goes with its mesh; the shapes stay, for the others.
 function freeStones(e) {
@@ -929,6 +1242,9 @@ function freeStones(e) {
 
 export function disposeBoulders(group) {
   if (group.parent) group.parent.remove(group);
-  for (const m of group.children.slice()) m.dispose();
+  for (const m of group.children.slice()) {
+    if (m.isInstancedMesh) m.dispose();
+    else m.geometry.dispose();
+  }
   group.clear();
 }
