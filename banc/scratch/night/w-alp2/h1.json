@@ -1,3 +1,0 @@
-[{"id": "g167", "at": {"classic": "galibier", "km": 16.7, "span": 1.6, "relief": true}, "shots": {"x": {"cam": "chase"}, "left": {"cam": [-2, -2, 2.2, 30, -60, 4], "rider": false}, "drone": {"cam": [-60, 0, 90, 200, 60, 60], "rider": false}}},
-{"id": "g172", "at": {"classic": "galibier", "km": 17.2, "span": 1.6, "relief": true}, "shots": {"x": {"cam": "chase"}, "drone3": {"cam": [-60, 0, 90, 200, 160, 60], "rider": false}}},
-{"id": "cha36", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 3.6, "span": 2}, "shots": {"x": {"cam": "chase"}, "up": {"cam": [-2, 0, 25, 60, 60, 38], "rider": false}, "up3": {"cam": [-2, 0, 25, -30, 60, 38], "rider": false}}}]
