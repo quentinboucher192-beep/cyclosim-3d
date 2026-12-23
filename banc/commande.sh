@@ -1,5 +1,5 @@
 ID='03'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r160b'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/trial'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('SPAN=6')
-CMD=('node' 'mem.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r160b' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '15' 'medium')
+ENVS=('QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/trial' 'trees-trialmed' '/tmp/claude-0/s/259764356174/scratchpad/night/w-trees/last2.json' '1920' '1009')
