@@ -1,5 +1,5 @@
 ID='04'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/n-page'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FRAMES=8' 'LOG=1' 'ONLY=town:vitrine-eclairee-close+vitrine-eclairee-grazing+vitrine-eclairee-far+vitrine-contre-jour-close+vitrine-contre-jour-grazing+vitrine-contre-jour-far+interieur-boutique-close+interieur-boutique-grazing+interieur-boutique-far+rideaux-close+rideaux-grazing+rideaux-far' 'QUALITY=low')
-CMD=('node' 'rooms-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-rooms' 'rooms-F-low' '/tmp/claude-0/s/259764356174/scratchpad/night/rooms/bench/board.json' '1920' '1009')
+ENVS=('RIDE=120' 'SPAN=6')
+CMD=('node' 'page-load.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/n-page' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3' 'medium')
