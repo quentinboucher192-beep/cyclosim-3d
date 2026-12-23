@@ -31,7 +31,7 @@ export function* sowStones(field, shores, w) {
     out.push({ x, y: bed, z, s, seed: (rnd() * 1e9) | 0, water: y, fx: flow[k * 2], fz: flow[k * 2 + 1], fast, d });
   };
   for (let t = 0; t < T.length; t += 3) {
-    if (t % 180 === 0) yield;
+    if (t % 45 === 0) yield;
     const a = T[t], b = T[t + 1], c = T[t + 2], ax = p[a * 2], az = p[a * 2 + 1], ux = p[b * 2] - ax, uz = p[b * 2 + 1] - az, vx = p[c * 2] - ax, vz = p[c * 2 + 1] - az;
     if (field.routeDistance(ax + (ux + vx) / 3, az + (uz + vz) / 3) > BESIDE) continue;
     const fast = smooth(0.005, 0.03, (slope[a] + slope[b] + slope[c]) / 3), area = Math.abs(ux * vz - uz * vx) / 2;
@@ -44,7 +44,7 @@ export function* sowStones(field, shores, w) {
   }
   // along the banks
   for (let m = p.length / 2, k = 0, j = m - 1; k < m; j = k++) {
-    if (k % 60 === 0) yield;
+    if (k % 15 === 0) yield;
     const ax = p[j * 2], az = p[j * 2 + 1], dx = p[k * 2] - ax, dz = p[k * 2 + 1] - az, l = Math.hypot(dx, dz);
     if (l < 0.5 || field.routeDistance(ax, az) > BESIDE) continue;
     const fast = smooth(0.005, 0.03, slope[k]);

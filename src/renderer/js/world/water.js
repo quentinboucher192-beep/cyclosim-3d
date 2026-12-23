@@ -129,7 +129,7 @@ const FAR_N = 256, FAR_CELL = 12;
 // sand (less than nothing: how white the water is, behind the stones of a
 // river). And, for the lakes, one of 3 km, coarser: the shelf along the shores
 // that are farther away.
-class DepthMap {
+export class DepthMap {
   constructor(shores, slices, { n = SHORE_N, cell = SHORE_CELL, again = 48, far = false } = {}) {
     this.shores = shores;
     this.slices = slices;
@@ -154,7 +154,7 @@ class DepthMap {
     F.fill(0);
     let count = 0;
     for (const w of this.rivers) for (const b of w.stones) {
-      if (++count % 300 === 0) yield;
+      if (++count % 60 === 0) yield;
       if (b.d < 0.3 || b.x < x0 - 9 || b.x > x0 + S + 9 || b.z < z0 - 9 || b.z > z0 + S + 9) continue;
       const long = 0.8 + (0.7 + 2.2 * b.fast) * b.s, r = Math.min(9, 2.4 * long), mx = b.x + b.fx * r * 0.45, mz = b.z + b.fz * r * 0.45, e = r * 0.6 + b.s;
       for (let j = Math.max(0, Math.floor((mz - e - z0) / C)); j <= Math.min(N - 1, Math.floor((mz + e - z0) / C)); j++) {
@@ -902,7 +902,7 @@ export class Water {
     this.meshes = this.meshes.filter((m) => m !== o.mesh);
     for (const l of this.lakes) if (l.mesh === o.mesh) l.watch.dispose();
     this.lakes = this.lakes.filter((l) => l.mesh !== o.mesh);
-    if (!o.lake) this.rivers.splice(this.rivers.indexOf(o.w), 1);
+    if (this.rivers.includes(o.w)) this.rivers.splice(this.rivers.indexOf(o.w), 1);
     this.mesh = this.meshes[0] || null;
     o.mesh = null;
     o.done = false;
