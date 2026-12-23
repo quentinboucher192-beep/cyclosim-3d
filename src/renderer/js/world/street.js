@@ -8,10 +8,8 @@
 import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
-import { pack } from './packed.js';
 import { TileNoise } from './noise.js';
 import { walkLevels } from './pavement.js';
-import { inRuns, inSight } from './rows.js';
 import { urbanPoints } from './groundphoto.js';
 import { ROAD_HALF } from './terrain.js';
 
@@ -52,11 +50,9 @@ function pictures() {
       t.flipY = false;
       t.onUpdate = () => {
         t.onUpdate = null;
-        t.image = { data: null, width: im.width, height: im.height, depth: 1 };
         if (im.close) im.close();
       };
       t.needsUpdate = true;
-      pack(t, srgb ? 'both' : 'normal');
     }).catch((e) => console.warn('street pictures', name, e && e.message));
     return t;
   };
@@ -191,8 +187,8 @@ class Shape {
     if (under) this.face(P(-l, -w, 0), [dx * L, 0, dz * L], [ex * W, 0, ez * W], topBand, u, 0, Math.min(tall(topBand), W), c, 0.45);
   }
 
-  // (a job) along: see inRuns in rows.js
-  *geometry(along) {
+  // (a job)
+  *geometry() {
     const lists = [this.k, this.i, this.j], total = lists.reduce((a, l) => a + l.length, 0), n = this.n;
     if (!total) return null;
     const all = n > 65535 ? new Uint32Array(total) : new Uint16Array(total);
@@ -213,7 +209,6 @@ class Shape {
     g.setIndex(new THREE.BufferAttribute(all, 1));
     g.userData = { near: this.k.length, big: this.i.length, small: this.j.length };
     g.boundingSphere = new THREE.Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
-    g.userData.runs = yield* inRuns(g, lists.map((l) => l.length), along);
     // (once on the graphics card, no need of a second copy)
     for (const x of [f, b]) x.onUpload(function () {
       this.array = null;
@@ -227,7 +222,7 @@ export function streetSeen(meshes, d) {
   for (const m of meshes) {
     const { near, big, small } = m.geometry.userData, close = d < 300;
     m.visible = d < 620 && (close ? big + small : near) > 0;
-    m.geometry.userData.seen = !close ? [0, near] : d < 235 ? [near + big, near + 2 * big + small] : [near, near + big];
+    m.geometry.setDrawRange(close ? near : 0, close ? big + (d < 235 ? small : 0) : near);
   }
 }
 
@@ -235,17 +230,15 @@ export function streetSeen(meshes, d) {
 // map does not reach it, the plain shapes away from the rider, and nothing of
 // what is cut out of the picture (solid: false).
 export function streetShadow(m, cx, cz, S, solid) {
-  const g = m.geometry, I = g.userData, out = (a) => Math.max(0, Math.abs(a) - S / 2);
-  I.seen = [I.near + I.big, I.near + 2 * I.big + I.small];
-  // (while the programs are asked for: all of it, see warmup.js)
-  m.onBeforeRender = (renderer, scene, camera) => (m.frustumCulled ? inSight(m, I.runs, camera, ...I.seen) : g.setDrawRange(0, Infinity));
+  const g = m.geometry, seen = [0, 0], out = (a) => Math.max(0, Math.abs(a) - S / 2);
   m.onBeforeShadow = (renderer, o, camera, sun) => {
+    seen[0] = g.drawRange.start;
+    seen[1] = g.drawRange.count;
     const d = Math.hypot(out(camera.position.x - cx), out(camera.position.z - cz)), near = sun.right < 60;
-    if (!solid) g.setDrawRange(0, -1);
-    else if (near ? d > sun.right * 1.42 + 24 : d > 30) g.setDrawRange(0, near ? -1 : I.near);
-    else if (m.frustumCulled) inSight(m, I.runs, sun, ...I.seen);
-    else g.setDrawRange(0, Infinity);
+    if (!solid) g.setDrawRange(0, 0);
+    else if (near ? d > sun.right * 1.42 + 24 : d > 30) g.setDrawRange(0, near ? 0 : g.userData.near);
   };
+  m.onAfterShadow = () => g.setDrawRange(seen[0], seen[1]);
 }
 
 // ----------------------------------------------------------------- places ---
