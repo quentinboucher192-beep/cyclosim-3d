@@ -8,7 +8,7 @@ import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
 import { withCloudShadow, withWind } from './weather.js';
 import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
-import { FarTerrain, landMaterial, farWoods } from './farland.js';
+import { FarTerrain, landMaterial, farWoods, roundTop } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
 import { waterBox, crossings, digWater } from './waterways.js';
@@ -50,6 +50,7 @@ export class TerrainField {
     const relief = route.stats.maxEle - route.stats.minEle;
     this.hillAmp = Math.max(10, Math.min(55, relief * 0.22 + 8));
     this.mountAmp = Math.max(160, Math.min(1200, relief * 1.6 + 120));
+    this.sea = 0; // height of the sea in this world (m), see _buildCoarse
     this.snowLine = 2450;
     this.treeLine = 2050;
     this.job = this._build();
@@ -151,14 +152,24 @@ export class TerrainField {
     // with the real relief: gap between the road (GPX) and the relief, so the
     // hillsides next to the road follow it
     const osum = this.geo ? new Float32Array(N) : null;
+    // (a track that is too low or too high all along, or has no altitude at all: the
+    // whole land moves and keeps its shape; only what is left bends it near the road)
+    const gap = (i) => {
+      const g = this.geo.elevation(r.x[i], r.z[i]);
+      return g == null || Number.isNaN(g) ? null : r.y[i] - g;
+    };
+    if (osum) {
+      const all = Array.from({ length: 400 }, (_, k) => gap(Math.floor((k * r.n) / 400))).filter((v) => v !== null).sort((a, b) => a - b);
+      this.sea = all.length ? all[all.length >> 1] : 0;
+    }
     const dist = new Float32Array(N).fill(1e9);
     const step = Math.max(1, Math.round(cs / 3 / r.ds));
     for (let i = 0; i < r.n; i += step) {
       if (i % (512 * step) === 0) yield;
       let offs = 0;
       if (osum) {
-        const g = this.geo.elevation(r.x[i], r.z[i]);
-        offs = g == null || Number.isNaN(g) ? 0 : r.y[i] - g;
+        const v = gap(i);
+        offs = v === null ? 0 : v - this.sea;
       }
       const fx = (r.x[i] - this.gx0) / cs, fz = (r.z[i] - this.gz0) / cs;
       const ix = Math.round(fx), iz = Math.round(fz);
@@ -271,7 +282,7 @@ export class TerrainField {
 
   // Shift of the relief at (x, z), where the GPX altitude differs from it.
   shift(x, z) {
-    return this.off ? this._bilinear(this.off, x, z) * (1 - smoothstep(250, 1500, this._bilinear(this.dist, x, z))) : 0;
+    return this.off ? this.sea + this._bilinear(this.off, x, z) * (1 - smoothstep(250, 1500, this._bilinear(this.dist, x, z))) : 0;
   }
 
   // Roughly how far the route is from (x, z).
@@ -306,8 +317,7 @@ export class TerrainField {
       return h;
     }
     const hills = (n.fbm(x / 430, z / 430, 4) * this.hillAmp + n.fbm(x / 1600 + 31.7, z / 1600 - 12.1, 3) * this.hillAmp * 2.4) * smoothstep(10, 150, d);
-    const m = this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38;
-    const mount = Math.max(m, -0.12) * this.mountAmp * smoothstep(400, 3500, dc);
+    const mount = roundTop(this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, dc) * this.mountAmp * smoothstep(400, 3500, dc);
     let h = base + hills + mount;
     if (road) {
       const ry = road.y - 0.3 + 0.2 * smoothstep(ROAD_HALF + 0.6, ROAD_HALF + 3.5, road.d), nat = h;
@@ -844,7 +854,7 @@ export class TerrainTiles {
     this.trees = makeTreeSet({ antialias: opts.antialias }) || makeTrees(opts.antialias);
     yield;
     // the trees around the camera are real meshes
-    this.near = this.trees.fine ? new NearTrees(this.trees, { quality: opts.quality, shadows: this.shadows, layer: LAYER_TALL }) : null;
+    this.near = this.trees.fine ? new NearTrees(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
     if (this.near) scene.add(this.near.group);
     this.crowd = this.trees.fine ? new TreePool(this.trees, { shadows: this.shadows, layer: LAYER_TALL }) : null;
     if (this.crowd) scene.add(this.crowd.group);
@@ -876,7 +886,13 @@ export class TerrainTiles {
     const land = { reach: this.radius + this.size * 1.5 + 20, anisotropy: this.anisotropy, slices: this.slices, sown: sownAt(this.fields) };
     this.mid = field.geo ? new FarTerrain(scene, field, 'mid', { ...land, mask: this.nearMask }) : null;
     this.far = new FarTerrain(scene, field, this.mid ? 'far' : 'all', { ...land, mask: this.mid ? null : this.nearMask, inside: this.mid });
-    if (this.mid) this.mid.onShow = () => this.far.cut();
+    // (the trees of the tiles lie in the shade of the mountains, as the land there does)
+    const land0 = this.mid || this.far;
+    if (this.crowd) this.crowd.sun = (x, z) => land0.sunAt(x, z);
+    land0.onShow = () => {
+      if (this.mid) this.far.cut();
+      if (this.crowd) this.crowd.relight();
+    };
     this.woods = (this.mid || this.far).uniforms;
     for (const f of [this.mid, this.far]) if (f) f.onReady = () => this._settled();
     yield;
@@ -948,7 +964,7 @@ export class TerrainTiles {
   // ground only on the tiles where it can be seen from there.
   lod(camera) {
     const cam = camera.position;
-    if (this.near && this.near.update(camera)) this.crowd.fresh = true; // (trees turned round, see trees3d.js)
+    if (this.near) this.near.update(camera);
     if (this.crowd) this.crowd.update(camera);
     if (this.nearMask.dirty) this._updateMask(this._pos.x, this._pos.z);
     const h = this.size / 2;
@@ -1706,21 +1722,19 @@ export class TerrainTiles {
       if (t.bmask && t.bmask[Math.min(S - 1, (z - z0) | 0) * S + Math.min(S - 1, (x - x0) | 0)]) continue;
       const h = f.height(x, z, info);
       if (info.d < 24 && f.cuts && f.cuts.inside(x, z)) continue; // (rock)
-      const sc = 0.75 + r3 * 0.55, sy = sc * (0.85 + r5 * 0.35);
+      const sc = 0.75 + r3 * 0.55;
       let v = (r6 < (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) ? 0 : 2) + (r7 < 0.5 ? 0 : 1);
-      // the trunk stays off the road, and so do the leaves that hang low (out
-      // of the way of the camera beside the rider: roadGap in trees3d.js);
-      // where it has no room, and here and there under the trees, a shrub
-      const gap = (k) => (this.trees.roadGap ? this.trees.roadGap(k, sc, sy) : ROAD_HALF + 2.5 + kinds[k].width * 0.36 * sc);
-      const tight = info.d < gap(v);
+      // the crown stays off the road (and out of the camera's way); where
+      // it has no room, and here and there under the trees, a shrub
+      const tight = info.d < ROAD_HALF + 2.5 + kinds[v].width * 0.36 * sc;
       if (tight || (shrubs.length && info.d < 60 && r7 * 7.3 % 1 < 0.12)) {
         if (!shrubs.length || (tight && r5 < 0.35)) continue;
         v = shrubs[(r6 * 5.7) % 1 < (h > 1300 ? 0.2 : 0.6) ? 0 : 1];
-        if (info.d < gap(v)) continue;
+        if (info.d < ROAD_HALF + 1.2 + kinds[v].width * 0.5 * sc) continue;
       }
       if (h > f.treeLine + (r2 - 0.5) * 120) continue;
       const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * sc;
-      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sy);
+      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sc * (0.85 + r5 * 0.35));
       // what lies under it: dead leaves, bare soil at its foot, its shade
       if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, foot: 0.5 + 0.5 * r2, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc * (0.85 + r5 * 0.35), k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
       // colour: a little of the photo's own colour, so that the trees blend
