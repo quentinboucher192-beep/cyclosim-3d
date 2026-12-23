@@ -1,5 +1,5 @@
 ID='11'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-join/n3'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/start.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/start-run.cjs' 'start-d' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '4.6' 'high' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '0' 'medium' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/night/w-join/n3' 'n3low' '/tmp/claude-0/s/259764356174/scratchpad/night/w-join/c1.json' '1280' '720')
