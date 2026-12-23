@@ -1,0 +1,203 @@
+// The one surface of all the roads: the route, those that branch off, the
+// rings of the roundabouts. The asphalt is laid in the coordinates of the
+// world over the whole shape of the roads, whose edge is one distance (e:
+// metres to the edge of all the asphalt together, below 0 inside): no seam
+// where two roads meet. Then comes the wear of each road, in its own frame
+// (wheel paths, joints, cracks, mended places), and last what is painted on
+// it, measured from the edge and from the axis: exact at any distance.
+import * as THREE from 'three';
+import { withCloudShadow } from './weather.js';
+import { CAPTURE } from './ground.js';
+import { roadPhotoUniforms } from './photomats.js';
+
+export const WEAR_LEN = 52; // metres of road in the picture of the wear
+export const ROAD_CYCLE = 832; // (everything comes back after 16 of them)
+// what is left of the asphalt far away: its mean colour (linear)
+export const ASPHALT = [0.109, 0.108, 0.1035];
+const v3 = (c) => `vec3(${c.map((x) => x.toFixed(4)).join(', ')})`;
+
+// Every size of detail must be there at some distance: the photograph near
+// the eye, the same four times larger further on, then the wear.
+export const GRAIN = `
+  // (a picture loses its contrast as it gets smaller: some of it is given
+  // back, and larger stones take over; only a little of them, or the road is
+  // a snow of grey dots ten metres away)
+  float grain = max(1.0 + (g1.r * 3.0 - 1.0) * (0.72 + 0.36 * smoothstep(0.006, 0.02, foot)) + (g2.r * 3.0 - 1.0) * (0.2 * smoothstep(0.004, 0.016, foot) + 0.14 * smoothstep(0.016, 0.07, foot) + 0.12 * smoothstep(0.07, 0.3, foot)), 0.12)
+    + 0.9 * smoothstep(0.6, 0.88, g2.r); // (white stones, here and there)`;
+const HEAD = `
+uniform sampler2D uPhPack; // on the ground: asphalt, gravel, cracks, soft patches
+uniform sampler2D uWear; // along a road: cracks, tone, paint that is left
+uniform float uCapture;
+float rsHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+// how much of a pixel (f metres wide) a stripe covers: d metres from its
+// middle, h its half width
+float rsStripe(float d, float h, float f) { return clamp((min(d + 0.5 * f, h) - max(d - 0.5 * f, -h)) / f, 0.0, 1.0); }
+// the same for dashes of a metres every p metres
+float rsDash(float s, float a, float p, float f) {
+  float l = s - 0.5 * f, r = s + 0.5 * f;
+  return clamp(((floor(r / p) * a + min(mod(r, p), a)) - (floor(l / p) * a + min(mod(l, p), a))) / f, 0.0, 1.0);
+}
+// The wear along the route (q: across and along, in pictures). Each length of
+// 52 m takes the picture from another place, on one side or on the other: no
+// crack comes back at a regular pace. One gives way to the next over 4 m.
+vec4 rsPiece(float k) {
+  float m = mod(k, 16.0);
+  return vec4(rsHash(m + 61.0) < 0.5 ? -1.0 : 1.0, 1.0, 0.5, rsHash(m + 71.0));
+}
+vec4 rsWear(vec2 q) {
+  vec2 dx = dFdx(q), dy = dFdy(q);
+  float k = floor(q.y), t = q.y - k;
+  vec4 a = rsPiece(k), w = texture2D(uWear, q * a.xy + a.zw);
+  // (where two lengths meet, the card would take the picture for one far away
+  // and blur it: its slopes are given there. Not everywhere, it costs more)
+  if (min(t, 1.0 - t) < 2.0 * (abs(dx.y) + abs(dy.y))) w = textureGrad(uWear, q * a.xy + a.zw, dx * a.xy, dy * a.xy);
+  if (t < 1.0 / 13.0) {
+    t *= 13.0;
+    a = rsPiece(k - 1.0);
+    w = mix(textureGrad(uWear, q * a.xy + a.zw, dx * a.xy, dy * a.xy), w, t * t * (3.0 - 2.0 * t));
+  }
+  return w;
+}
+`;
+
+// The surface: from p (metres on the ground), e, lat (-1..1 from one edge of
+// the road to the other), hw (its half width), al (metres along it), own (how
+// much this frame counts: 0 where roads meet), rim (metres to its own edge: the
+// edge line goes on straight and stops, it does not turn into the other road),
+// lines (0..1: edge lines),
+// axis (0..1: dashes in the middle), town.
+const BODY = `
+  vec2 pf = fwidth(p);
+  float foot = max(max(pf.x, pf.y), 1e-4), fe = max(fwidth(e), 0.004), fl = max(FOOT_ALONG, 0.02);
+  vec4 g1 = texture2D(uPhPack, p / 3.125), g2 = texture2D(uPhPack, vec2(0.6 * p.x - 0.8 * p.y, 0.8 * p.x + 0.6 * p.y) / 12.5);
+  vec4 wr = WEAR_READ;
+  // ---- its edge: eaten here, with a tongue left there; grit beyond (in a
+  // town it is held by a row of stones, flush with it)
+  float held = smoothstep(0.55, 0.8, town), rag = (g1.a - 0.5) * 0.5 + (g2.a - 0.5) * 0.55, er = e + (rag + 0.03) * (1.0 - held), stone = g1.g * 3.0;
+  if (er > mix(0.16 * (stone - 0.8), 0.15, held)) discard;
+  // ---- the asphalt
+  ${GRAIN}
+  // (where roads meet: the wheels turn along the edges, whatever the road; wide
+  // streaks and thin ones)
+  float turn = 1.0;
+  if (own < 0.99) {
+    float k = e / 0.31, b = floor(k), marks = mix(rsHash(b), rsHash(b + 1.0), smoothstep(0.0, 1.0, k - b)) * 0.2 - 0.06;
+    marks -= 0.17 * exp(-3.2 * (e + 1.5) * (e + 1.5)) + 0.15 * exp(-4.0 * (e + 3.05) * (e + 3.05));
+    k = e / 0.075;
+    b = floor(k);
+    marks += (mix(rsHash(b + 7.0), rsHash(b + 8.0), k - b) - 0.5) * 0.5 * g1.a * (1.0 - smoothstep(0.02, 0.08, fe));
+    turn = (1.0 + (g2.a - 0.5) * 0.34 + (g1.a - 0.5) * 0.1) * (1.0 + marks * (0.75 + 0.6 * g2.a));
+  }
+  float tone = mix(turn, pow(wr.g * 2.0, 1.05) * (1.0 + (g2.a - 0.5) * 0.2), own);
+  // mended places: a rectangle of another coat, its joint sealed
+  float seam = 0.0;
+  {
+    float cell = floor(al / 26.0), n = mod(cell, 32.0), h1 = rsHash(n + 3.0), h2 = rsHash(n + 37.0), h3 = rsHash(n + 71.0);
+    float half1 = 0.9 + 3.6 * h2 * h2, wide = hw * (h3 < 0.45 ? 0.46 : 0.24 + 0.12 * h2);
+    vec2 q = vec2(abs(al - (cell + 0.5) * 26.0 + (h3 - 0.5) * 12.0) - half1, abs(lat * hw - (h1 < 0.28 ? -1.0 : 1.0) * (hw * 0.5 + (h3 < 0.45 ? 0.0 : 0.5 * (h2 - 0.4)))) - wide);
+    float r = max(q.x, q.y) + (g1.a - 0.5) * 0.06, on = own * step(h1, 0.56);
+    float fr = max(foot, 0.012);
+    tone *= 1.0 + (h3 < 0.3 ? 0.15 : -0.13 - 0.2 * h3) * on * (1.0 - smoothstep(-0.5 * fr, 0.5 * fr, r));
+    seam = on * rsStripe(r, 0.008, fr) * 0.62 * smoothstep(0.35, 0.6, g1.a);
+  }
+  // (the tar of a filled crack is smooth)
+  grain = mix(1.0, grain, mix(1.0, 0.3 + 0.7 * smoothstep(0.42, 0.66, tone), own));
+  vec3 c = ${v3(ASPHALT)} * tone * grain;
+  // the stones of the coat are a little warmer than the tar between them
+  c *= mix(vec3(0.95, 0.99, 1.06), vec3(1.035, 1.0, 0.94), clamp(grain * 0.8 - 0.3, 0.0, 1.0));
+  // cracks: thin, here and there
+  float crack = mix(g2.b * 0.62 * smoothstep(0.42, 0.56, g1.a), wr.r * 0.67 * smoothstep(0.24, 0.5, g2.a), own);
+  c *= 1.0 - 0.78 * clamp(max(crack, seam), 0.0, 1.0);
+  // an iron cover in a street, here and there, set in its ring
+  if (town > 0.5) {
+    float cell = mod(floor(al / 26.0), 32.0), h = rsHash(cell + 41.0), fr = max(foot, 0.006), on = own * step(rsHash(cell + 83.0), 0.7 * town);
+    vec2 q = vec2(al - (floor(al / 26.0) + 0.3 + 0.4 * h) * 26.0, lat * hw - (h < 0.5 ? -1.05 : 0.9)), k = abs(fract(q / 0.055) - 0.5);
+    float r = length(q), top = mix(0.55, smoothstep(0.42, 0.3, max(k.x, k.y)), 1.0 - smoothstep(0.012, 0.03, fr));
+    c = mix(c, vec3(0.15, 0.146, 0.135) * (0.5 + 0.5 * grain), on * rsStripe(r - 0.36, 0.06, fr));
+    c = mix(c, vec3(0.07, 0.064, 0.057) * (0.55 + 0.75 * top) * (0.7 + 0.6 * g2.a), on * (1.0 - smoothstep(-0.5 * fr, 0.5 * fr, r - 0.305)));
+    c *= 1.0 - 0.6 * on * rsStripe(r - 0.305, 0.006, fr);
+  }
+  // ---- its borders: sand brought by the rain, and loose stones: a few, then
+  // more and more towards the edge
+  float dirt = smoothstep(mix(-0.7, -0.62, held), mix(0.0, -0.1, held), er + ((g2.a - 0.5) * 1.1 + (g1.a - 0.5) * 0.5) * (1.0 - 0.5 * held));
+  c = mix(c, mix(vec3(0.146, 0.13, 0.103), vec3(0.112, 0.099, 0.078), held) * (0.45 + 0.55 * stone), dirt * mix(0.55, 0.66, held));
+  c = mix(c, vec3(0.2, 0.184, 0.153) * clamp(stone * 0.9, 0.4, 1.9), 0.9 * (1.0 - held) * step(0.004, dirt) * smoothstep(0.0, 0.3, stone - mix(2.4, 0.72, dirt)));
+  // the row of stones: a foot wide each, their joints dark
+  {
+    float row = held * (1.0 - smoothstep(-0.5 * fe, 0.5 * fe, -er)), st = own * rsStripe(abs(fract(al * 2.0) - 0.5) * 0.5 - 0.25, 0.008, max(fl, 0.004));
+    c = mix(c, vec3(0.186, 0.18, 0.166) * (0.5 + 0.5 * stone) * (0.72 + 0.4 * rsHash(mod(floor(al * 2.0), 97.0))) * (0.62 + 0.76 * g2.a) * (1.0 - 0.6 * st), row);
+    c *= 1.0 - 0.5 * held * rsStripe(er, 0.007, fe);
+  }
+  // ---- what is painted on it, worn
+  float paint = 0.0;
+  if (own > 0.02) {
+    float left = smoothstep(0.3, 0.58, wr.b + (g1.a - 0.5) * 0.7 - (grain - 1.0) * 0.14);
+    paint = lines * rsStripe(rim + 0.27, 0.07, fe) * rsDash(al, 3.0, 6.5, fl);
+    paint = max(paint, axis * rsStripe(lat * hw, 0.055, fe) * rsDash(al + 1.5, 3.0, 13.0, fl));
+    paint *= smoothstep(0.75, 0.99, own) * left;
+  }
+  MARK
+  c = mix(c, vec3(0.56, 0.555, 0.52) * (0.74 + 0.16 * tone + 0.1 * grain), paint * 0.93);
+  // (at a grazing angle one sees the tops of the stones and the sky in them)
+  float gz = 1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
+  diffuseColor.rgb = c * (1.0 + 0.2 * gz * gz * gz * gz * gz);
+  if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, 0.0); return; }
+`;
+
+function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms, mark = '' }) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, roadPhotoUniforms(), { uCapture: CAPTURE }, uniforms);
+    sh.vertexShader = vertHead + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vert);
+    sh.fragmentShader = fragHead + HEAD + sh.fragmentShader.replace('#include <map_fragment>', `{\n${frame}\n${BODY.replace('WEAR_READ', wear).replace('FOOT_ALONG', foot).replace('MARK', mark)}\n}`);
+  };
+  m.customProgramCacheKey = () => key;
+  return withCloudShadow(m, key);
+}
+
+// The ribbon of the route. aRoad: metres to the edge of all the asphalt,
+// metres from the middle (right: more than 0), metres along, town 0..1;
+// aGround: where it lies on the ground (metres, from a corner of 250 m).
+// (the same surface with a dotted line painted on it, where one gives way:
+// town 2, across the line and along it instead of the road)
+export function routeMaterial(half) {
+  const H = half.toFixed(3);
+  return surface(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'road-a', {
+    vertHead: 'attribute vec4 aRoad;\nattribute vec2 aGround;\nvarying vec4 vRoad;\nvarying vec2 vGround;\n',
+    vert: 'vRoad = aRoad;\nvGround = aGround;',
+    fragHead: 'varying vec4 vRoad;\nvarying vec2 vGround;\n',
+    // (its own frame counts where its own edge is the edge of everything)
+    frame: `  vec2 p = vGround;
+  float line = step(1.5, vRoad.w), e = vRoad.x, rim = abs(vRoad.y) - ${H}, lat = vRoad.y / ${H}, hw = ${H}, al = vRoad.z, town = min(vRoad.w, 1.0);
+  float own = (1.0 - line) * (1.0 - smoothstep(0.12, 0.9, rim - e)), lines = 1.0 - smoothstep(0.15, 0.4, town), axis = 1.0;`,
+    wear: `rsWear(vec2(vRoad.y / 6.5, al / ${WEAR_LEN.toFixed(1)}))`,
+    foot: 'fwidth(al)',
+    mark: 'paint = max(paint, line * rsStripe(vRoad.y, 0.25, max(fwidth(vRoad.y), 0.004)) * rsDash(al, 0.5, 1.0, fl) * smoothstep(0.3, 0.42, g2.a * 0.5 + g1.a * 0.4 + 0.02) * clamp(1.5 - 0.5 * grain, 0.4, 1.0));',
+    uniforms: {},
+  });
+}
+
+// The other roads, on the triangles of a tile's ground (see sideroads.js).
+// f: { tex, uv, C, town }
+export function wayMaterial(f) {
+  return surface(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'road-b', {
+    // (where it is on the tile: from its place, right even past its edge)
+    vertHead: 'varying vec2 vTile;\nvarying vec2 vGround;\n',
+    vert: 'vGround = position.xz + 125.0;\nvTile = vGround / 250.0;',
+    fragHead: 'varying vec2 vTile;\nvarying vec2 vGround;\nuniform sampler2D uRoads;\nuniform sampler2D uRoadUV;\nuniform float uRoadsC;\n',
+    frame: `  vec2 p = vGround, rtc = (vTile * (uRoadsC - 1.0) + 0.5) / uRoadsC;
+  vec4 rd = texture2D(uRoads, rtc);
+  float e = rd.r * 8.0 - 4.0, rim = e, town = rd.b;
+  if (e > 0.75) discard;
+  vec4 rc = texture2D(uRoadUV, rtc);
+  // along: two phases, one of them always far from its wrap
+  float lat = (rc.b * 2.0 - 1.0) * 1.2, near = step(0.2, rc.r) * step(rc.r, 0.8);
+  vec2 ax = mix(vec2(dFdx(rc.g), dFdy(rc.g)), vec2(dFdx(rc.r), dFdy(rc.r)), near);
+  float al = mix(fract(rc.g + 0.5), rc.r, near) * ${WEAR_LEN.toFixed(1)}, hw = clamp(-e / max(1.0 - abs(lat), 0.12), 1.0, 5.0);
+  // (how much its own frame counts, on one side or the other of a half: with
+  // lines or without)
+  float own = smoothstep(0.1, 0.9, abs(rc.a - 0.5) * 2.0), marked = step(0.5, rc.a), lines = marked * (1.0 - smoothstep(0.15, 0.4, town)), axis = marked * step(1.2, -e + abs(lat) * hw);`,
+    wear: `textureGrad(uWear, vec2(lat * 0.4923 + 0.5, al / ${WEAR_LEN.toFixed(1)}), vec2(dFdx(lat) * 0.4923, ax.x), vec2(dFdy(lat) * 0.4923, ax.y))`,
+    foot: `(abs(ax.x) + abs(ax.y)) * ${WEAR_LEN.toFixed(1)}`,
+    uniforms: { uRoads: { value: f.tex }, uRoadUV: { value: f.uv }, uRoadsC: { value: f.C || 1 } },
+  });
+}
