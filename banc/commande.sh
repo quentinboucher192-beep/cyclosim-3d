@@ -1,5 +1,5 @@
 ID='13'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-ground'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m3'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=low')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-ground' 'ground-g12l' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/P3.json' '1280' '720')
+ENVS=()
+CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m3' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7' 'low' 'm3-low-cha')

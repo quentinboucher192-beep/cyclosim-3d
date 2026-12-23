@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { NOISE_GLSL } from './sky.js';
 import { mulberry32 } from './noise.js';
+import { atOnce, paint, painting } from './slices.js';
 
 // ------------------------------------------------------------- pictures ---
 // (made once, in small functions called for every row: the engine compiles
@@ -138,13 +139,15 @@ function write(out, o, N, L, soft, cloud, u, d) {
 // Red: its rank; green, blue: slopes of its relief; alpha: the same, soft.
 const PUSH = [[7, 3, 0.42, 32], [16, 7, 0.4, 64], [38, 17, 0.36, 128]];
 const LACE_N = 256;
-export function lacePixels() {
+export const lacePixels = () => atOnce(lace());
+function* lace() {
   const N = LACE_N, G = 128, W = G + 1, rnd = mulberry32(5), X = new Float32Array(W * W), Y = new Float32Array(W * W), D = new Float32Array(N * N);
   for (let o = 0; o < W * W; o++) {
     X[o] = (o % W) / G;
     Y[o] = Math.floor(o / W) / G;
   }
   for (const [nx, ny, far, M] of PUSH) {
+    yield;
     const { a, b, q } = slopes(rnd, nx, ny, M);
     for (let j = 0; j < W; j++) push(X, Y, j * W, W, a, b, M, (q * far) / nx, (q * far) / ny);
   }
@@ -152,8 +155,17 @@ export function lacePixels() {
     X[o] *= N;
     Y[o] *= N;
   }
-  for (let j = 0; j < G; j++) for (let i = 0, o = j * W; i < G; i++, o++) lay(D, N, X, Y, o, o + 1, o + W, o + W + 1);
-  const L = rank(smear(D, N, N, 1, 1), N, 4), soft = smear(L, N, N, 2, 1), cloud = smear(soft, N, N, 8, 2), out = new Uint8Array(N * N * 4);
+  for (let j = 0; j < G; j++) {
+    if (j % 16 === 0) yield;
+    for (let i = 0, o = j * W; i < G; i++, o++) lay(D, N, X, Y, o, o + 1, o + W, o + W + 1);
+  }
+  yield;
+  const L = rank(smear(D, N, N, 1, 1), N, 4);
+  yield;
+  const soft = smear(L, N, N, 2, 1);
+  yield;
+  const cloud = smear(soft, N, N, 8, 2), out = new Uint8Array(N * N * 4);
+  yield;
   for (let y = 0; y < N; y++) write(out, y * N, N, L, soft, cloud, ((y - 1) & (N - 1)) * N, ((y + 1) & (N - 1)) * N);
   return { data: out, w: N, h: N };
 }
@@ -163,7 +175,8 @@ export function lacePixels() {
 // last and in clumps with a head and a tail torn by the air.
 // Red: how thick; blue: a few drops thrown clear; green, alpha: slopes.
 const FALL_W = 256, FALL_H = 512;
-export function fallPixels() {
+export const fallPixels = () => atOnce(falls());
+function* falls() {
   const W = FALL_W, H = FALL_H, rnd = mulberry32(3), D = new Float32Array(W * H), S = new Float32Array(W * H);
   const bell = () => rnd() + rnd() + rnd() - 1.5;
   const streak = (T, x, y, w, l, a) => {
@@ -179,12 +192,14 @@ export function fallPixels() {
     }
   };
   for (let s = 0; s < 34; s++) {
+    if (s % 6 === 0) yield;
     const x = ((s + rnd()) / 34) * W, w = 1.2 + 3 * rnd() * rnd(), a = 0.08 + 0.2 * rnd(), k = 18 + rnd() * 24;
     for (let q = 0; q < k; q++) streak(D, x + bell() * w * 2, rnd() * H, 0.8 + rnd() * 0.8, 40 + 120 * rnd(), a * (0.5 + rnd()));
   }
   // (each in its own square: no hole that would be noticed at every repeat)
   const CX = 12, CY = 12;
   for (let c = 0; c < CX * CY; c++) {
+    if (c % 24 === 0) yield;
     const big = rnd() ** 2.2, x = (((c % CX) + rnd()) / CX) * W, y = ((((c / CX) | 0) + rnd()) / CY) * H, w = 3 + 11 * big, l = 40 + 120 * big * (0.6 + 0.8 * rnd()), n = 16 + 60 * big;
     for (let q = 0; q < n; q++) {
       const t = rnd() ** 1.7, b = w * (0.35 + 1.1 * Math.sqrt(t)) * (1 - 0.25 * t);
@@ -195,8 +210,10 @@ export function fallPixels() {
     const b = rnd();
     streak(S, rnd() * W, rnd() * H, 0.7 + 0.7 * b * b, 10 + 26 * rnd(), 0.4 + 0.9 * b);
   }
+  yield;
   const soft = smear(D, W, H, 2, 2), out = new Uint8Array(W * H * 4);
   for (let y = 0, o = 0; y < H; y++) {
+    if (y % 128 === 0) yield;
     const u = ((y - 4) & (H - 1)) * W, d = ((y + 4) & (H - 1)) * W;
     for (let x = 0; x < W; x++, o++) {
       out[o * 4] = byte(D[o] * 160);
@@ -208,21 +225,31 @@ export function fallPixels() {
   return { data: out, w: W, h: H };
 }
 
+// (painted a little at a time, see paint() in slices.js; one that was asked for
+// by a 3D the rider has left is not there: again)
 const made = {};
+function* painted(t, pixels) {
+  yield;
+  const { data, w, h } = yield* pixels();
+  t.image = { data, width: w, height: h };
+  t.needsUpdate = true;
+}
 function picture(name, pixels) {
-  if (made[name]) return made[name];
-  const { data, w, h } = pixels(), t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const old = made[name];
+  if (old && (old.version || old.userData.asked === painting.for)) return old;
+  const t = new THREE.DataTexture(null, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 8;
-  t.needsUpdate = true;
+  t.userData.asked = painting.for;
+  paint(painted(t, pixels), 'eau');
   return (made[name] = t);
 }
 
 // (the foam, for the rivers too: see water.js)
-export const laceTexture = () => picture('lace', lacePixels);
+export const laceTexture = () => picture('lace', lace);
 
 // -------------------------------------------------------------- shaders ---
 // ---- the shadows of the trees and of the stones (see shadows.js: the first
@@ -653,7 +680,7 @@ ${END}`;
 
 // ------------------------------------------------------------- materials ---
 export function torrentMaterials(shared, { relief = true } = {}) {
-  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uLace: { value: picture('lace', lacePixels) }, uFalls: { value: picture('falls', fallPixels) } };
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uLace: shared.uLace || { value: laceTexture() }, uFalls: { value: picture('falls', falls) } };
   // (each fades away before the distance at which water.js builds it)
   const make = (name, vertexShader, fragmentShader, from, to) => new THREE.ShaderMaterial({ name, uniforms: { ...uniforms, uFar: { value: new THREE.Vector2(from, to) } }, vertexShader, fragmentShader, defines: relief ? { RELIEF: 1 } : {}, fog: true, lights: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const strip = make('torrent', stripVert, stripFrag, 480, 790), veil = make('torrent-fall', veilVert, veilFrag, 1100, 1680), mist = make('torrent-mist', mistVert, mistFrag, 700, 1200);
