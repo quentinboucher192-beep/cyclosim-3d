@@ -8,7 +8,7 @@ import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
 import { withCloudShadow, withWind } from './weather.js';
 import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
-import { FarTerrain, landMaterial, farWoods, roundTop } from './farland.js';
+import { FarTerrain, landMaterial, farWoods } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
 import { waterBox, crossings, digWater } from './waterways.js';
@@ -31,6 +31,7 @@ import { streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disp
 import { perf } from '../perf/perf.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
+import { stonesAlong } from './footing.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
 // layers of the scene: what the lakes mirror depends on the quality
@@ -50,7 +51,6 @@ export class TerrainField {
     const relief = route.stats.maxEle - route.stats.minEle;
     this.hillAmp = Math.max(10, Math.min(55, relief * 0.22 + 8));
     this.mountAmp = Math.max(160, Math.min(1200, relief * 1.6 + 120));
-    this.sea = 0; // height of the sea in this world (m), see _buildCoarse
     this.snowLine = 2450;
     this.treeLine = 2050;
     this.job = this._build();
@@ -152,24 +152,14 @@ export class TerrainField {
     // with the real relief: gap between the road (GPX) and the relief, so the
     // hillsides next to the road follow it
     const osum = this.geo ? new Float32Array(N) : null;
-    // (a track that is too low or too high all along, or has no altitude at all: the
-    // whole land moves and keeps its shape; only what is left bends it near the road)
-    const gap = (i) => {
-      const g = this.geo.elevation(r.x[i], r.z[i]);
-      return g == null || Number.isNaN(g) ? null : r.y[i] - g;
-    };
-    if (osum) {
-      const all = Array.from({ length: 400 }, (_, k) => gap(Math.floor((k * r.n) / 400))).filter((v) => v !== null).sort((a, b) => a - b);
-      this.sea = all.length ? all[all.length >> 1] : 0;
-    }
     const dist = new Float32Array(N).fill(1e9);
     const step = Math.max(1, Math.round(cs / 3 / r.ds));
     for (let i = 0; i < r.n; i += step) {
       if (i % (512 * step) === 0) yield;
       let offs = 0;
       if (osum) {
-        const v = gap(i);
-        offs = v === null ? 0 : v - this.sea;
+        const g = this.geo.elevation(r.x[i], r.z[i]);
+        offs = g == null || Number.isNaN(g) ? 0 : r.y[i] - g;
       }
       const fx = (r.x[i] - this.gx0) / cs, fz = (r.z[i] - this.gz0) / cs;
       const ix = Math.round(fx), iz = Math.round(fz);
@@ -282,7 +272,7 @@ export class TerrainField {
 
   // Shift of the relief at (x, z), where the GPX altitude differs from it.
   shift(x, z) {
-    return this.off ? this.sea + this._bilinear(this.off, x, z) * (1 - smoothstep(250, 1500, this._bilinear(this.dist, x, z))) : 0;
+    return this.off ? this._bilinear(this.off, x, z) * (1 - smoothstep(250, 1500, this._bilinear(this.dist, x, z))) : 0;
   }
 
   // Roughly how far the route is from (x, z).
@@ -317,7 +307,8 @@ export class TerrainField {
       return h;
     }
     const hills = (n.fbm(x / 430, z / 430, 4) * this.hillAmp + n.fbm(x / 1600 + 31.7, z / 1600 - 12.1, 3) * this.hillAmp * 2.4) * smoothstep(10, 150, d);
-    const mount = roundTop(this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, dc) * this.mountAmp * smoothstep(400, 3500, dc);
+    const m = this.noise2.ridged(x / 4300, z / 4300, 4) - 0.38;
+    const mount = Math.max(m, -0.12) * this.mountAmp * smoothstep(400, 3500, dc);
     let h = base + hills + mount;
     if (road) {
       const ry = road.y - 0.3 + 0.2 * smoothstep(ROAD_HALF + 0.6, ROAD_HALF + 3.5, road.d), nat = h;
@@ -886,13 +877,7 @@ export class TerrainTiles {
     const land = { reach: this.radius + this.size * 1.5 + 20, anisotropy: this.anisotropy, slices: this.slices, sown: sownAt(this.fields) };
     this.mid = field.geo ? new FarTerrain(scene, field, 'mid', { ...land, mask: this.nearMask }) : null;
     this.far = new FarTerrain(scene, field, this.mid ? 'far' : 'all', { ...land, mask: this.mid ? null : this.nearMask, inside: this.mid });
-    // (the trees of the tiles lie in the shade of the mountains, as the land there does)
-    const land0 = this.mid || this.far;
-    if (this.crowd) this.crowd.sun = (x, z) => land0.sunAt(x, z);
-    land0.onShow = () => {
-      if (this.mid) this.far.cut();
-      if (this.crowd) this.crowd.relight();
-    };
+    if (this.mid) this.mid.onShow = () => this.far.cut();
     this.woods = (this.mid || this.far).uniforms;
     for (const f of [this.mid, this.far]) if (f) f.onReady = () => this._settled();
     yield;
@@ -1564,6 +1549,12 @@ export class TerrainTiles {
         }
       }
     }
+    // (a few at the foot of the houses: footing.js)
+    const more = mulberry32((t.i * 19349663) ^ (t.j * 73856093) ^ 0x2b7);
+    for (const b of (geo && geo.buildingsIn(t.i, t.j)) || []) if (b.feet && f.routeDistance(b.cx, b.cz) < 40) for (const [x, z, s] of stonesAlong(b, more)) if (x > t.x0 && z > t.z0 && x < t.x0 + S && z < t.z0 + S) {
+      const y = f.height(x, z, info) + (t.lift ? t.lift(x, z) : 0);
+      if (info.d > near + 0.3) list.push({ x, y, z, s, seed: (more() * 1e9) | 0 });
+    }
     const lots = [];
     if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift }));
     // (those that have fallen from the rock beside the road: sharp)
@@ -1605,7 +1596,8 @@ export class TerrainTiles {
       for (let q = 0; q < list.length; q++) {
         if (q % 8 === 0) yield;
         const b = list[q];
-        if (built(b)) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2]);
+        if (built(b) && !b.out) t.houses.push([b.pts, Math.max(2.6, b.wall > 0 ? b.wall : b.use === 'X' ? 3 : 6.5) + 1.2, b]);
+        if (b.steps) t.houses.push([b.steps, 0.8]);
       }
     } catch (e) {
       console.warn('buildings', e);
@@ -1616,6 +1608,8 @@ export class TerrainTiles {
   *_street(t) {
     // (without a photo: not planned yet)
     if (!t.yards && !t.photo && t.dRoad < 45 && this.bmats) t.yards = yield* streetPlan(this.field, t, this.size);
+    // (no garden here: what lies along the houses all the same)
+    if (!t.yards && t.dRoad < 45 && t.houses && t.houses.length) t.yards = { fronts: [], sides: [] };
     if (!t.yards) return;
     const { solid, cut, marks } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
@@ -1774,7 +1768,7 @@ export class TerrainTiles {
     if (!c || !c.d || (to.fed || (to.fed = new Set())).has(key)) return;
     to.fed.add(key);
     let n = 0;
-    for (const [pts, high] of from.houses || []) {
+    for (const [pts, high, b0] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
         a = Math.min(a, pts[q]);
@@ -1784,8 +1778,8 @@ export class TerrainTiles {
       }
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
-      c.house(pts, high, !this.casts);
-      footShade(c, pts);
+      c.house(pts, high, !this.casts, b0);
+      footShade(c, pts, high);
       n++;
       yield;
     }
