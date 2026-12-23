@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { RiderModel, preloadRider } from './rider.js';
 import { makeEnvironment } from './envmap.js';
 import { LAYER_SHADE } from './fuse.js';
+import { firstCorner } from './programs.js';
 
 function floorTexture() {
   const c = document.createElement('canvas');
@@ -122,6 +123,7 @@ export class RiderPreview {
 
   _open() {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }));
+    firstCorner(r.getContext());
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;

@@ -1,5 +1,6 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
 import { api } from '../api.js';
+import { forgetLight } from '../world/losses.js';
 import { state } from '../state.js';
 import { app } from '../ctx.js';
 import { CDA_PRESETS } from '../ride/session.js';
@@ -101,6 +102,7 @@ export async function render(root) {
         inp.value = v;
       }
       set(inp.dataset.p, v);
+      if (inp.dataset.p === 'graphics.quality') forgetLight(); // (see world/losses.js)
       state.save();
     };
   });

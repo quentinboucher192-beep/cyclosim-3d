@@ -266,6 +266,7 @@ const fallback = {
     info: async () => ({ version: 'web', platform: 'web', dataDir: '(navigateur)' }),
     openDataDir: async () => {},
     setSoftwareRendering: async () => location.reload(),
+    restart: async () => location.reload(),
     softwareAnswer: async () => {},
     toggleFullscreen: async () => {
       if (document.fullscreenElement) await document.exitFullscreen();

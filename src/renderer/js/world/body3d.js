@@ -891,7 +891,6 @@ export class Body3D extends THREE.Group {
       this.casters.push(c);
       return m;
     });
-    this.detail(0); // (test only)
   }
 
   // How much is drawn of the shape: see detail() in bike3d.js.
