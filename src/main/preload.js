@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   app: {
     info: () => invoke('app:info'),
     openDataDir: () => invoke('app:openDataDir'),
+    restart: () => invoke('app:restart'),
     setSoftwareRendering: (on) => invoke('app:softwareRendering', !!on),
     softwareAnswer: (seen) => invoke('app:softwareAnswer', !!seen),
     toggleFullscreen: () => invoke('win:fullscreen'),
