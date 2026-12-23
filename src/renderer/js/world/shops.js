@@ -86,8 +86,9 @@ if (shGlass > 0.0) {
   vec3 Np = normalize(N + T * ((gHash(vec2(pane, 2.0)) - 0.5) * 0.024 + (gNoise(vSUv * 1.3 + pane) - 0.5) * 0.007) + vec3(0.0, (gHash(vec2(pane, 3.0)) - 0.5) * 0.02, 0.0)), R = reflect(-V, Np);
   float F = gBack(dot(Np, V)), sn = dot(N, SUN_AT), gs = max(dot(R, SUN_AT), 0.0);
   vec3 mir = gMirror(vec2(vSUv.x + rnd * 7.0, max(vSUv.y - f, 0.05)), R, N, T, eye, foot, rnd);
-  // (how much of the sun reaches it: what it does to the colour under it)
-  float lit = sn > 0.05 ? clamp(reflectedLight.directDiffuse.g * 3.1416 / (diffuseColor.g * ${(SUN_COLOR.g * SUN_E).toFixed(4)} * sn), 0.0, 1.0) : 0.0;
+  // (how much of the sun reaches it: what it does to the colour under it; and
+  // how much comes in: the shade of the canvas and of the board is dealt with below)
+  float full = 3.1416 / (diffuseColor.g * ${(SUN_COLOR.g * SUN_E).toFixed(4)} * max(sn, 0.05)), lit = sn > 0.05 ? clamp(reflectedLight.directDiffuse.g * full, 0.0, 1.0) : 0.0, come = shUnder > 0.5 ? clamp(shSun * full, 0.0, 1.0) : 1.0;
   mir += vec3(1.0, 0.9, 0.74) * lit * (pow(gs, 1800.0) * 30.0 + pow(gs, 90.0) * 0.35);
   // ---- behind it: a box as wide as the bay, seen from the street
   vec3 r = vec3(dot(V, T), -V.y, c), o = vec3(w - vSUv.x, clamp(vSUv.y - f, 0.02, 2.78), 0.0), S = vec3(-dot(SUN_AT, T), SUN_AT.y, max(sn, 0.05));
@@ -102,7 +103,7 @@ if (shGlass > 0.0) {
   vec4 show = vec4(0.0);
   if (at.x > 0.0 && at.x < 3.2 && at.y > 0.3 && at.y < 1.7) {
     show = gPic(vec2(mod(room, 4.0) * 512.0, 896.0 + floor(room / 4.0) * 224.0), vec2(512.0, 224.0), vec2(at.x / 3.2, (at.y - 0.3) / 1.4), log2(max((eye + 0.5 / c) * foot * 160.0 * sx, 1.0)));
-    show.rgb *= 0.24 + ((is & 64) != 0 ? 0.07 : 0.0) + 1.1 * smoothstep(-0.03, 0.03, sun - e.y) * step(0.1, e.x) * step(e.x, 3.1);
+    show.rgb *= 0.24 + ((is & 64) != 0 ? 0.07 : 0.0) + 1.1 * come * smoothstep(-0.03, 0.03, sun - e.y) * step(0.1, e.x) * step(e.x, 3.1);
   }
   vec3 see = vec3(0.0);
   if (show.a < 0.98) {
@@ -111,7 +112,7 @@ if (shGlass > 0.0) {
     see = gLight(p, 0.4, (is & 64) != 0 ? 0.36 : 0.0);
     // (the sun on the floor)
     e = h.xy + ks * h.z;
-    see += p.rgb * 1.6 * smoothstep(-0.04, 0.04, sun - e.y) * step(0.45, e.y) * step(0.1, e.x) * step(e.x, 3.1);
+    see += p.rgb * 1.6 * come * smoothstep(-0.04, 0.04, sun - e.y) * step(0.45, e.y) * step(0.1, e.x) * step(e.x, 3.1);
   }
   see = see * (1.0 - show.a) + show.rgb;
   outgoingLight = outgoingLight * (1.0 - shGlass) + (see * (1.0 - F) * 0.92 + mir * F) * shGlass;
@@ -129,7 +130,7 @@ export function shopMaterial(row) {
     sh.fragmentShader = HEAD + sh.fragmentShader
       .replace('void main() {', GLASS_HEAD + 'void main() {')
       .replace('#include <color_fragment>', BODY)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= shUnder;\n  reflectedLight.indirectDiffuse *= shSky;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float shSun = reflectedLight.directDiffuse.g;\n  reflectedLight.directDiffuse *= shUnder;\n  reflectedLight.indirectDiffuse *= shSky;')
       .replace('#include <opaque_fragment>', GLASS + '#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'shop-front';
