@@ -32,7 +32,7 @@ const LAYERS = {
   NEEDLES: { file: 'needles', size: 1.5625, mean: [0.0996, 0.0603, 0.0321], gain: 0.95, ref: 0.05, like: [0.15, 0.25], bump: 1 },
   MOSS: { grass: 0.15, file: 'moss', size: 2.5, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
   SOIL: { file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
-  GRAVEL: { file: 'rocky_trail', size: 2, mean: [0.307, 0.2316, 0.158], gain: 0.72, ref: 0.24, like: [0.4, 0.3], bump: 1 },
+  GRAVEL: { file: 'rock_ground_02', size: 1.5625, mean: [0.1946, 0.18, 0.1517], gain: 1.2, ref: 0.24, like: [0.4, 0.2], bump: 1 },
   SCREE: { file: 'gray_rocks', size: 2.5, mean: [0.219, 0.1982, 0.1664], gain: 1, ref: 0.26, like: [0.5, 0.2], bump: 1.6 },
   ROCK: { file: 'marble_rock_01', size: 2.5, mean: [0.3332, 0.2944, 0.2524], gain: 0.62, ref: 0.22, like: [0.45, 0.15], bump: 1.6 },
   CLIFF: { file: 'marble_cliff_06', size: 10, mean: [0.2786, 0.2328, 0.1951], gain: 0.78, ref: 0.22, like: [0.45, 0.15], bump: 1.4 },
@@ -48,8 +48,8 @@ const NAMES = Object.keys(LAYERS);
 export const layerOf = (n) => NAMES.indexOf(n);
 export const lookOf = (n) => LAYERS[n];
 const layer = layerOf;
-// The same picture at another scale: the gravel of a yard, crushed stone.
-const MORE = [{ id: 'FINE', of: 'SCREE', size: 0.390625, gain: 1.05, like: [0.45, 0.6], bump: 0.9 }];
+// The same picture at another scale: the small gravel of a yard.
+const MORE = [{ id: 'FINE', of: 'GRAVEL', size: 0.78125 }];
 // (how bright the picture of a layer is: linear)
 export const layerLight = (n) => 0.2126 * LAYERS[n].mean[0] + 0.7152 * LAYERS[n].mean[1] + 0.0722 * LAYERS[n].mean[2];
 
@@ -537,8 +537,8 @@ export class Cover {
 const V3 = (a) => `vec3(${a.map((v) => v.toFixed(4)).join(', ')})`;
 const F = (v) => v.toFixed(4);
 // (a call for one layer; `wall`: projected on the side it faces)
-const add = (n, w, wall = false, size = 0, more = null) => {
-  const L = { ...LAYERS[n], ...more };
+const add = (n, w, wall = false, size = 0) => {
+  const L = LAYERS[n];
   return `gdAdd(uGL[${layer(n)}], ${F(size || L.size)}, ${V3(L.mean)}, ${F(L.ref)}, ${F(L.gain)}, vec2(${F(L.like[0])}, ${F(L.like[1])}), ${F(L.bump)}, ${w}, ${wall});`;
 };
 
@@ -859,7 +859,7 @@ export const GROUND_GLSL = `
     wAsphalt = paved * (1.0 - court);
     wGravel *= k;
     // (the yards are painted, see street.js: grey: asphalt; pale brown: gravel)
-    court = smoothstep(0.42, 0.6, n1.g + (n0.r - 0.5) * 0.3 + (0.5 - grey) * 1.15);
+    court = smoothstep(0.36, 0.64, 0.5 + 0.3 * (n1.g - 0.5) + (n0.r - 0.5) * 0.12 + (0.5 - grey) * 0.9);
     wAsphalt = paved * (1.0 - court);
     wFine = paved * court; // (a yard: small gravel, trodden down)
   }
@@ -978,7 +978,7 @@ export const GROUND_GLSL = `
   ${add('NEEDLES', 'wNeedles')}
   ${add('SOIL', 'wSoil')}
   ${add('GRAVEL', 'wGravel')}
-  ${add(MORE[0].of, 'wFine', false, MORE[0].size, MORE[0])}
+  ${add('GRAVEL', 'wFine', false, 0.78125)}
   ${add('SCREE', 'wScree')}
   ${add('PEBBLES', 'wPebbles')}
   ${add('ASPHALT', 'wAsphalt')}
