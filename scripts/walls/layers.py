@@ -73,7 +73,7 @@ do('ancien',lambda:scan('ancien','concrete_wall_003',3.0,[.5,.44,.35],flat=0.88,
 do('pierre',lambda:scan('pierre','plaster_stone_wall_02',2.1,[.36,.32,.26],flat=0.6,relief=1.2,keep=True,sat=0.95))
 do('moellon',lambda:scan('moellon','castle_wall_slates',2.5,[.27,.26,.23],flat=0.6,keep=True,sat=0.8))
 do('calcaire',lambda:scan('calcaire','stone_wall',2.0,[.36,.33,.28],flat=0.7,keep=True,sat=0.85))
-do('taille',lambda:scan('taille','sandstone_blocks_08',3.0,[.46,.42,.35],flat=0.6,relief=2.6,contrast=1.5,sat=0.9))
+do('taille',lambda:scan('taille','sandstone_blocks_08',2.1,[.46,.42,.35],flat=0.6,relief=2.6,contrast=1.5,sat=0.9))
 do('brique',lambda:scan('brique','brick_wall_09',2.0,[.27,.16,.12],flat=0.75,relief=1.6,contrast=1.15))
 do('beton',lambda:scan('beton','concrete_wall_008',2.7,[.36,.355,.34],flat=0.6,relief=2.4,contrast=1.4))
 do('planchesh',lambda:scan('planchesh','weathered_brown_planks',1.8,[.5,.5,.5],flat=0.7,relief=1.8,contrast=1.0,sat=0.7))

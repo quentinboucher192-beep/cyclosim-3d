@@ -5,12 +5,11 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow } from './weather.js';
-import { makeFacadeMaterials, SHOP_BAY } from './facades.js';
+import { U_M, BAY, VARIANTS, makeFacadeMaterials } from './facades.js';
 import { makeRoofMaterial, forgetWalls, opening, thing, sizeOf } from './walls.js';
 import { photoLevel } from './photomats.js';
 import { country, houseLook, roofLook, PLAIN, layerOf } from './houselook.js';
-import { Fronts, makeFrontMaterials, disposeFrontMaterials, ownRandom } from './fronts.js';
-import { shopFronts } from './shops.js';
+import { Fronts, AWNINGS, makeFrontMaterials, disposeFrontMaterials, ownRandom } from './fronts.js';
 
 const SHOP_H = 3.6; // ground floor of shops in town
 
@@ -21,7 +20,13 @@ export function makeBuildingMaterials(antialias = false) {
 }
 
 export function disposeBuildingMaterials(m) {
-  for (const w of m.walls) w.dispose();
+  for (const w of m.walls) {
+    if (w.userData.arrays) {
+      w.userData.arrays.colour.dispose();
+      w.userData.arrays.info.dispose();
+    }
+    w.dispose();
+  }
   forgetWalls();
   m.roof.dispose();
   disposeFrontMaterials(m.fronts);
@@ -281,13 +286,22 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         fronts.on(ax, az, bx, bz, nrm);
         dressFront(fronts, w, { style, look, nb, len, floors, own, foot, near: seen > 1 });
         if (door < 31 && seen > 1) steps(fronts, (door + 0.5) * bw, foot, foot + w.g0 + ((w.g1 - w.g0) * (door + 0.5) * bw) / len, look, own);
+        if (shops && gMax - gMin < 0.9 && field.height((ax + bx) / 2 + cx + nrm[0], (az + bz) / 2 + cz + nrm[2], info) !== null && info.d > 4.2) {
+          const ns = Math.round(len / BAY[5]), sw = len / ns;
+          for (let c = 0; c < ns; c++) {
+            const p = own();
+            if (p < 0.34) fronts.awning(c * sw + 0.14, (c + 1) * sw - 0.14, gMin + 2.88, AWNINGS[Math.floor(own() * AWNINGS.length)], own() < 0.45, own);
+            else if (p < 0.5 && seen > 1) fronts.sign(c * sw + 0.06, gMin + 2.62, own);
+          }
+        }
       }
       let y0 = base;
       if (shops) {
         // shops on the ground floor, the flats above
+        const ns = Math.round(len / BAY[5]), first = Math.floor(rnd() * 2), su = ns >= 1 ? (first * BAY[5]) / U_M[5] : -len / 2 / U_M[5], su1 = ns >= 1 ? su + (ns * BAY[5]) / U_M[5] : len / 2 / U_M[5];
         y0 = gMin + SHOP_H;
-        if (open) fronts.on(ax, az, bx, bz, nrm);
-        shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb: Math.round(len / SHOP_BAY), y: gMin, cx, cz, field, tint: wallCol.clone().multiplyScalar(0.72), plaster: (brnd * 11.3) % 1 > 0.5, seed: (brnd + k * 0.0137) % 1, open: !seen || open });
+        shop.cur[0] = [Math.floor(brnd * VARIANTS[5]), brnd, 99, key / 4096 + (gable ? 2 : 0)];
+        shop.quad([ax, base, az], [bx, base, bz], [bx, y0, bz], [ax, y0, az], nrm, [su, (base - gMin) / SHOP_H], [su1, (base - gMin) / SHOP_H], [su1, 1], [su, 1], WHITE, WHITE);
       }
       const lo = [ax, y0, az], hi = [bx, yb, bz], uLo = [0, y0 - foot], uHi = [len, yb - foot];
       wall.tri(lo, [bx, y0, bz], hi, nrm, uLo, [len, y0 - foot], uHi, wallCol);
