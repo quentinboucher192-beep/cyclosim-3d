@@ -10,6 +10,7 @@ import { routeTiles, loadGeoData, imagerySource } from 'proj/world/geodata.js';
 import { api } from 'proj/api.js';
 import * as trees from 'proj/world/trees3d.js';
 import * as ground from 'proj/world/ground.js';
+import * as riders from 'proj/world/rider.js';
 import { Slices } from 'proj/world/slices.js';
 
 window.THREE = THREE;
@@ -72,6 +73,8 @@ window.data = async ({ gpx, demo, km = 0, span = 60, quality = 'medium', w = 320
   mark('trees');
   await ground.preloadGround(quality);
   mark('pictures');
+  if (riders.preloadRider) await riders.preloadRider(quality);
+  mark('rider');
   const box = document.getElementById('box');
   box.style.width = w + 'px';
   box.style.height = h + 'px';
