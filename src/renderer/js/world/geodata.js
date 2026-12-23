@@ -493,41 +493,6 @@ export function forestScore(px, C, x, y, step) {
 // Loads the relief of a route and prepares its photos (loaded on demand while
 // riding). Returns null when the relief was not downloaded (or only partly),
 // so the 3D stays procedural.
-// Reads the files of these tiles, some at a time, the next ones while the page
-// works on the last ones. open(bytes): a promise (the pictures are decoded beside
-// the page, several together); use(tile, what it gives): one after the other, in
-// their order. after(n): so many are done.
-const LOT = 24;
-async function eachTile(list, what, open, use, after = () => {}) {
-  const quiet = (p) => (p.catch(() => {}), p); // (what goes wrong is said when its turn comes)
-  const read = async (i) => {
-    const part = list.slice(i, i + LOT), bytes = part.length ? await api.tiles.read(part) : [];
-    return part.map((t, k) => bytes[k] && [t, quiet(open(bytes[k]))]);
-  };
-  let at = performance.now();
-  for (let i = 0, next = quiet(read(0)); i < list.length; i += LOT) {
-    const lot = await next;
-    next = quiet(read(i + LOT));
-    for (const q of lot) {
-      if (!q) continue;
-      try {
-        use(q[0], await q[1]);
-      } catch (e) {
-        console.warn(what, q[0], e);
-      }
-      if (performance.now() - at < 8) continue;
-      await turn(); // (the progress bar moves)
-      at = performance.now();
-    }
-    after(Math.min(list.length, i + LOT));
-  }
-}
-const seen = (use) => (t, bmp) => {
-  const img = pixelsOf(bmp);
-  bmp.close();
-  use(t, img);
-};
-
 export async function loadGeoData(route, { onProgress, settings } = {}) {
   if (!api.tiles || !route || route.n < 2) return null;
   try {
@@ -537,15 +502,27 @@ export async function loadGeoData(route, { onProgress, settings } = {}) {
     if (!first) return null;
     const geo = new GeoData(route);
     let demNear = 0;
+    const B = 24;
     const source = imagerySource(route, settings);
     const photoTiles = routeTiles(route, { imagery: true, source, vector: false }).filter((t) => t.s === source);
     const coarseZ = IMAGERY[source].levels[IMAGERY[source].levels.length - 1].z;
     const coarseTiles = photoTiles.filter((t) => t.z === coarseZ);
     const total = demTiles.length + coarseTiles.length;
-    await eachTile(demTiles, 'relief tile', bitmapOf, seen((t, img) => {
-      geo.dem.find((L) => L.z === t.z).set(t.x, t.y, img.w, terrarium(img));
-      if (t.z === DEM_LEVELS[0].z) demNear++;
-    }), (n) => onProgress && onProgress(n, total));
+    for (let i = 0; i < demTiles.length; i += B) {
+      const part = demTiles.slice(i, i + B);
+      const bytes = await api.tiles.read(part);
+      for (let k = 0; k < part.length; k++) {
+        if (!bytes[k]) continue;
+        try {
+          const img = pixelsOf(await bitmapOf(bytes[k]));
+          geo.dem.find((L) => L.z === part[k].z).set(part[k].x, part[k].y, img.w, terrarium(img));
+          if (part[k].z === DEM_LEVELS[0].z) demNear++;
+        } catch (e) {
+          console.warn('relief tile', part[k], e);
+        }
+      }
+      onProgress && onProgress(Math.min(demTiles.length, i + B), total);
+    }
     geo.hasDem = demNear >= nearDem.length * 0.97;
     if (!geo.hasDem) return null;
 
@@ -570,12 +547,35 @@ export async function loadGeoData(route, { onProgress, settings } = {}) {
       // the detailed photos are draped
       geo.coarse = new PixelLevel(coarseZ);
       const got = coarseTiles.filter((t) => geo.photo[0].have.has(t.x * 2 ** t.z + t.y));
-      await eachTile(got, 'photo tile', bitmapOf, seen((t, img) => geo.coarse.set(t.x, t.y, img.w, img.data)), (n) => onProgress && onProgress(demTiles.length + n, total));
+      for (let i = 0; i < got.length; i += B) {
+        const part = got.slice(i, i + B);
+        const bytes = await api.tiles.read(part);
+        for (let k = 0; k < part.length; k++) {
+          if (!bytes[k]) continue;
+          try {
+            const img = pixelsOf(await bitmapOf(bytes[k]));
+            geo.coarse.set(part[k].x, part[k].y, img.w, img.data);
+          } catch (e) {
+            console.warn('photo tile', part[k], e);
+          }
+        }
+        onProgress && onProgress(demTiles.length + Math.min(got.length, i + B), total);
+      }
     } else geo.photo = [];
     // buildings and place names
     const vecTiles = tilesAround(route, VEC.z, VEC.radius).map((t) => ({ s: 'vec', ...t }));
     const dec = new TextDecoder();
-    await eachTile(vecTiles, 'map data', async (b) => b, (t, b) => geo.addVec(JSON.parse(dec.decode(b))));
+    for (let i = 0; i < vecTiles.length; i += B) {
+      const bytes = await api.tiles.read(vecTiles.slice(i, i + B));
+      for (const b of bytes) {
+        if (!b) continue;
+        try {
+          geo.addVec(JSON.parse(dec.decode(b)));
+        } catch (e) {
+          console.warn('map data', e);
+        }
+      }
+    }
     geo.counts = { demNear, photos: count, buildings: geo.nBuildings };
     return geo;
   } catch (e) {

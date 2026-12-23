@@ -33,8 +33,8 @@ export function noLand() {
 const TO = (1 / PARTS).toFixed(9);
 // soft: the channel to read, or null; four: four readings, half a texel from
 // the place (the edge is three texels wide, without steps and without grain)
-const READ = (more, soft = null, four = false) => `
-float landLit(vec3 p, float n) {
+const READ = (more, soft = null, four = false, name = 'landLit') => `
+float ${name}(vec3 p, float n) {
   vec2 a = abs(p.xy - 0.5);
   float at = uLandAt.x, out1 = 0.0;
   // (from one view to the other: a grain, not a line)
@@ -60,8 +60,7 @@ const SUN = `vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.
 // picture is not a shadow on it). left: what the light that goes from leaf to
 // leaf keeps. A house is taken a little in front of its wall, more further on,
 // where the map is coarser: the light does not pass where two of them meet.
-// (a tree knows how deep its crown is: treeOut, see trees3d.js)
-const PLANTS = { tm0: ['treeOut', 0.4], tm1: [4.5, 0.4], tp: ['treeOut', 0.4], blade: [0, 0], g: [0, 0] };
+const PLANTS = { tm0: [4.5, 0.4], tm1: [4.5, 0.4], tp: [4.5, 0.4], blade: [0, 0], g: [0, 0] };
 const NONE = new Set(['far', 'farm']);
 const BIAS = { st: [0.12, 0.4], post: [0.05, 0], frs: [0.15, 0.1], rk: [0.03, 0.8] };
 // (what lies on the ground, by its tag: where it reads the sun it gets)
@@ -75,6 +74,12 @@ export const landWay = (tag) => {
 // For a vertex shader that knows its place in the world (`at`): vLand, or the
 // light itself.
 export const landVertHead = (w) => (w.point ? HEAD(w.soft) + 'uniform mat4 uLandM;\n' + READ(w.more, w.soft) : 'uniform mat4 uLandM;\nvarying vec3 vLand;\n');
+// (is this place of the world in the sun? The map itself: see BEHIND in weather.js)
+export const landAt = (w) => `#define SUN_AT
+uniform highp sampler2DShadow uLandMap;
+${READ(w.more, null, false, 'landMap')}
+float sunAt(vec3 at) { return landMap((uLandM * vec4(at.x, at.y + 0.3, at.z, 1.0)).xyz, 0.0); }
+`;
 export const landVert = (w, at, light, out) => {
   const p = `(uLandM * vec4(${at} + ${SUN} * ${w.near.toFixed ? w.near.toFixed(3) : w.near}${out ? ` + ${out} * mix(0.18, 0.3, smoothstep(25.0, 50.0, distance(${at}, cameraPosition)))` : ''}, 1.0)).xyz`;
   // (a strip of grass has only its corners: each of them takes the sun of half a
@@ -92,11 +97,11 @@ export const landFragHead = (w) => (w.point ? '' : HEAD(w.soft) + 'varying vec3 
 }
 `);
 
-// The rider, at each of its points (see rider.js): vLit; and how much of the sky's
+// The rider, at each of its points (see fuse.js): vLit; and how much of the sky's
 // light he has where he is (see opensky.js).
 export const RIDER_SKY = u(new THREE.Vector3(1, 1, 1));
 export const riderU = () => ({ uRiderSky: RIDER_SKY, ...(LAND.on ? LAND.uniforms : null) });
 export const riderV = () => (LAND.on ? HEAD() + 'uniform mat4 uLandM;\nvarying float vLit;\n' + READ('0.0') : '');
 export const riderAt = (at) => (LAND.on ? `vLit = landLit((uLandM * vec4(${at}, 1.0)).xyz, 0.0);` : '');
 export const riderF = () => 'uniform vec3 uRiderSky;\n' + (LAND.on ? 'varying float vLit;\n' : '');
-export const RIDER_IN = 'reflectedLight.indirectDiffuse *= uRiderSky;\nreflectedLight.indirectSpecular *= uRiderSky;\n';
+export const RIDER_END = '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= uRiderSky;\n  reflectedLight.indirectSpecular *= uRiderSky;';
