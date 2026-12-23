@@ -8,7 +8,7 @@ import { mulberry32, TileNoise, smoothstep } from './noise.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js';
 import { cloudShadowGLSL } from './sky.js';
 import { FINE, WEATHER } from './weather.js';
-import { canopyTexture, frontTexture, cliffTexture, drawMatter, rockPhotos, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
+import { canopyTexture, frontTexture, CLIFF, drawMatter, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
 
@@ -99,6 +99,9 @@ function ranges(n, x, z) {
   return h + Math.min(1, h / 260) * (17 * fold(n.noise(x / 420, z / 420)) + 8 * fold(n.noise(x / 180 + 5, z / 180)) + 3.5 * fold(n.noise(x / 80, z / 80 + 9)));
 }
 
+// The mountains that the tiles raise around the route: more than 1 km from it, their
+// sharp tops are rounded off (they were needles, all alone); the ranges are further.
+export const roundTop = (m, d) => (m > 0.1 ? 0.1 + (m - 0.1) * lerp(1, 0.2, smoothstep(1000, 1600, d)) : Math.max(m, -0.12));
 // Height of the ground far away. The tiles never reach further from the route
 // than `reach`: beyond, the invented mountains are free to rise.
 const AROUND = Array.from({ length: 8 }, (_, q) => [Math.cos(q * 0.785) * (q & 1 ? 1 : 0.55), Math.sin(q * 0.785) * (q & 1 ? 1 : 0.55)]);
@@ -106,15 +109,14 @@ function farHeight(field, x, z, reach) {
   if (field.geo) return field.height(x, z, null, true);
   const d = field.routeDistance(x, z), k = smoothstep(reach, reach + 1600, d);
   if (d < reach) return field.height(x, z, null, true);
-  // (the hills of the tiles, their sharp tops rounded off; no step where the
-  // nearest part of the route is suddenly another, higher one)
+  // (the hills of the tiles; no step where the nearest part of the route is suddenly
+  // another, higher one)
   const A = field.mountAmp, n = field.noise, r = Math.min(3000, (d - reach) * 0.8);
   let base = field._bilinear(field.base, x, z);
   for (let q = 0; q < 8; q++) base += field._bilinear(field.base, x + r * AROUND[q][0], z + r * AROUND[q][1]);
   base /= 9;
   const hills = n.fbm(x / 430, z / 430, 4) * field.hillAmp + n.fbm(x / 1600 + 31.7, z / 1600 - 12.1, 3) * field.hillAmp * 2.4;
-  let m = Math.max(field.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, -0.12);
-  if (m > 0.1) m = 0.1 + (m - 0.1) * lerp(1, 0.2, smoothstep(reach, reach + 500, d));
+  const m = roundTop(field.noise2.ridged(x / 4300, z / 4300, 4) - 0.38, d);
   const h = base + hills + m * A * smoothstep(400, 3500, d);
   if (k <= 0) return h;
   // (the ranges are higher the further they are)
@@ -670,6 +672,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
         T[c] = R[i] + (R[i + 1] - R[i]) * A.t[c];
       }
     }
+    if (field.sea) for (let c = 0; c < C; c++) F[5][c] -= field.sea; // (the true altitude)
     for (let q = 0; q < 4; q++) O.l[q].set(F[q]);
     O.l[4].set(F[6]);
     // (the map also has the glaciers among its rivers: up there the photo knows better)
@@ -850,7 +853,7 @@ export function farWoods(sh, u) {
 export function landMaterial(u, { tile = false, map = null, C = 0 } = {}) {
   const m = new THREE.MeshBasicMaterial(map ? { map } : {});
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C } } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: { value: cliffTexture() }, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
+    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C } } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: CLIFF, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
     sh.vertexShader = `uniform vec2 uFarO;
 uniform vec2 uFarK;
 uniform vec3 uFarS;
@@ -945,7 +948,7 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
     // (in the shade it is the sky that shows the ledges: they look up at it)
     float deep = 0.3 + 1.4 * t.z, tone = mix(0.2 + 0.8 * deep * max(0.25, 1.0 + 1.5 * wall.y), deep * (0.15 + 0.85 * min(sun, 2.3)), lit);
     // (grass on the ledges, where the land is green)
-    float grass = t.w * clamp((c.g / max(c.r, 1e-3) - 0.92) * 6.0, 0.0, 1.0);
+    float grass = smoothstep(0.3, 0.62, wall.y) * clamp((c.g / max(c.r, 1e-3) - 0.92) * 6.0, 0.0, 1.0);
     c = mix(c * tone, l * vec3(0.5, 0.66, 0.2) * (0.5 + t.z) * mix(1.0, sun, 0.5 * lit), grass * 0.8 * steep);
     c = mix(land.rgb, c, smoothstep(0.0, 0.4, rock) * (0.35 + 0.65 * steep));
   } else {
@@ -1051,8 +1054,8 @@ export class FarTerrain {
     if (gen !== this._gen || !L) return;
     const g = await this._run(gen, all, this._shape(L, cx, cz, drop));
     if (gen !== this._gen || !g) return;
-    const rock = await rockPhotos();
-    await this._run(gen, all, drawMatter(rock, this.anisotropy));
+    await rockWall();
+    await this._run(gen, all, drawMatter(this.anisotropy));
     if (gen !== this._gen) return;
     // (the first one: something at once)
     if (!this.mesh) this._show(g, null, cx, cz);
