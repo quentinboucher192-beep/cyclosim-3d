@@ -22,7 +22,6 @@ import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
-import { Packer } from './packed.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -75,7 +74,6 @@ export class World {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
-    this.packer = new Packer(this.renderer, { on: opts.packed !== false, force: opts.packed === 'force' }); // (pictures compressed on the card)
     installAir();
     installSkyLight();
     installLightShare();
@@ -451,7 +449,6 @@ export class World {
       this._drawn = now;
       if (change) this._fit();
     }
-    this.packer.update();
     this.renderer.info.reset();
     if (this.two && this.two.on) this.two.render(this._dt);
     else {
@@ -568,7 +565,7 @@ export class World {
     if (this.kept) this.kept.traverse((o) => o.isInstancedMesh && o.dispose());
     yield;
     yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe, this.packer]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.rider, this.envRT, this.pipe]) {
       if (part) part.dispose();
       yield;
     }
