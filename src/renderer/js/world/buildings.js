@@ -394,7 +394,6 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
   }
   for (const mesh of yield* fronts.meshes(mats.fronts, shadows)) group.add(mesh);
     yield* rows.sort(group);
-  fronts.grow(group, mats.fronts);
   return { group, mask };
 }
 
