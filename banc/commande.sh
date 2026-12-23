@@ -1,5 +1,5 @@
 ID='13'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/night/w-light/w2'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('node' 'compress-run.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-tiles' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/start.js' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/node/start-run.cjs' 'start-e' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '0' 'medium' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7.2' 'low' '/tmp/claude-0/s/259764356174/scratchpad/night/w-page/here.txt')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/w2' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '3.4' '4.6' '0.2' 'medium' 'light-w2monm' '/tmp/claude-0/s/259764356174/scratchpad/night/w-light/f3.json')
