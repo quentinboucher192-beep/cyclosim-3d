@@ -93,6 +93,7 @@ export async function refreshRelief(segs, routes) {
 // Looks for the passages of the rides that were not read yet. `segs` and
 // `rides` are the summaries; the segments are changed in place and saved.
 // onProgress(done, total) for the rides to read; stop() -> true to give up.
+// Returns the segments that changed.
 export async function updateEfforts(segs, rides, onProgress = null, stop = () => false) {
   const changed = new Set();
   const known = new Set(rides.map((r) => r.id));
@@ -160,7 +161,7 @@ export async function updateEfforts(segs, rides, onProgress = null, stop = () =>
       console.warn('segment', s.id, e); // deleted in the meantime
     }
   }
-  return changed.size > 0;
+  return changed;
 }
 
 // The efforts of a segment with what their ride is called and its date.
