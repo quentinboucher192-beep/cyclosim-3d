@@ -34,11 +34,11 @@ const shorts = (sets, n, on) => rep(sets, (i) => [{ type: 'intervals', repeat: n
 const test = () => ({ kind: 'test', name: 'Test 20 min en côte', segments: [...WARM(), S(3, 50, 'Souple'), S(4, 100, 'Ouverture'), S(6, 50, 'Récupération'), { type: 'free', duration: 1200, label: 'TEST : 20 min à fond' }, COOL(10)], text: 'Toujours le même test, sur la même montée, pour comparer ce qui est comparable. Pendant 20 min la puissance est libre : la résistance suit la pente. Partez un peu en dessous de ce que vous croyez tenir, puis accélérez toutes les 5 min. FTP = 95 % de la moyenne. Mêmes conditions à chaque fois : reposé, ventilateur, même heure.' });
 const endu = (min) => ({ kind: 'endu', name: `Endurance ${min} min`, segments: [R(10, 45, 63, 'Échauffement'), S(min - 18, 66, 'Endurance, on peut parler'), COOL()], text: 'Facile du début à la fin : on doit pouvoir parler. C’est elle qui fait encaisser les séances dures.' });
 const vo2 = (n, min, power, rest) => ({ kind: 'vo2', name: `VO2max ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, rest, 'Effort'), COOL()], text: 'Très dur mais régulier. Cadence 90 à 100. Le but est de respirer à fond pendant la fin de chaque effort. Si vous ne finissez pas, baissez de 3 % plutôt que de raccourcir.' });
-const seuil = (n, min, power, rest) => ({ kind: 'seuil', name: `Seuil ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, rest, 'Montée au seuil'), COOL()], text: 'La séance qui fait monter la FTP. Effort dur mais maîtrisé, respiration profonde et régulière, cadence 75 à 85 comme dans un col.' });
+const seuil = (n, min, power, rest, cool = 8) => ({ kind: 'seuil', name: `Seuil ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, rest, 'Montée au seuil'), COOL(cool)], text: 'La séance qui fait monter la FTP. Effort dur mais maîtrisé, respiration profonde et régulière, cadence 75 à 85 comme dans un col.' });
 const tempo = (n, min, power) => ({ kind: 'tempo', name: `Sous le seuil ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, 5, 'Rythme de long col'), COOL()], text: 'Juste sous le seuil : beaucoup de temps utile pour une fatigue raisonnable. Cadence 75 à 85, mains en haut du cintre.' });
 const over = (n, sets, low, high) => ({ kind: 'overs', name: `Relances en côte ${n} × ${sets * 3} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...overs(n, sets, low, high), COOL()], text: `2 min à ${low} %, 1 min à ${high} %, sans pause dans le bloc : comme un col où la pente change sans arrêt. Montez en danseuse sur les relances si vous voulez.` });
 const easy = (min) => ({ kind: 'recup', name: `Récupération ${min} min`, segments: [R(8, 40, 55, 'Tout doux'), S(min - 14, 57, 'Jambes légères'), R(6, 55, 40, 'Retour au calme')], text: 'Vraiment facile, sans forcer, cadence 85 à 95. Cette semaine sert à progresser : c’est au repos que le corps s’adapte.' });
-const wake = () => ({ kind: 'recup', name: 'Déblocage', segments: [R(12, 45, 70, 'Échauffement'), ...efforts(4, 1, 112, 3, 'Ouverture'), S(5, 60, 'Souple'), COOL(6)], text: 'Court : réveiller les jambes sans les fatiguer, deux jours avant le test.' });
+const wake = () => ({ kind: 'recup', name: 'Déblocage', segments: [R(15, 45, 70, 'Échauffement'), ...efforts(4, 1, 112, 3, 'Ouverture'), S(14, 60, 'Souple'), COOL(8)], text: 'Court : réveiller les jambes sans les fatiguer, deux jours avant le test.' });
 
 // Outside: steps { label, time, feel (out of 10), hr (% of the highest heart rate) }
 const step = (label, time, feel, lo, hi) => ({ label, time, feel, hr: [lo, hi] });
@@ -55,24 +55,25 @@ const vo2short = { ...vo2(1, 1, 1, 1), name: 'VO2max 3 × (10 × 30 s / 15 s)', 
 const EAT = 'Mangez dès la première demi-heure : 60 à 90 g de glucides par heure, et un bidon par heure.';
 export const GOAL_WEEK = 3; // (the one of the long ride)
 const FRESH = {
-  mar: { ...seuil(3, 5, 95, 4), name: 'Rappel 3 × 5 min', text: 'Court, juste pour garder le rythme. La forme est déjà là : on ne gagne plus rien à forcer cette semaine.' },
+  mar: { ...seuil(3, 5, 95, 4, 10), name: 'Rappel 3 × 5 min', text: 'Court, juste pour garder le rythme. La forme est déjà là : on ne gagne plus rien à forcer cette semaine.' },
   jeu: { ...wake(), text: 'Court : réveiller les jambes. À partir d’aujourd’hui, mangez plus de glucides et dormez le plus possible.' },
 };
-// Six sessions a week, then five: two big rides outside, two hard sessions here,
+// Every session here takes 50 to 75 minutes; Sundays 2 h to 2 h 30, less only to
+// recover. Six sessions a week, then five: two big rides outside, two hard sessions here,
 // and easy ones between them. Lighter around the long ride only.
 const WEEKS = [
   week('Départ', 'Premier gros week-end', { jeu: endu(60), sam: long(3, `Première étape vers le grand jour. ${EAT}`), dim: calm(120) }),
-  week('Volume', 'Le premier test, puis la plus longue sortie', { mar: test(), mer: easy(45), jeu: tempo(3, 12, 90), ven: easy(45), sam: long(5, `La sortie la plus importante de la préparation : même vélo, même selle, même nourriture que le jour J. ${EAT}`), dim: calm(150) }),
-  week('Dernière longue', 'Garder du rythme, puis lever le pied', { mar: seuil(3, 10, 97, 5), mer: endu(60), jeu: endu(75), sam: long(4, `Répétition générale : tenue, sacoches, éclairage, ravitaillement. Finissez avec de la réserve. ${EAT}`), dim: calm(120) }),
+  week('Volume', 'Le premier test, puis la plus longue sortie', { mar: test(), mer: easy(50), jeu: tempo(3, 12, 90), ven: easy(50), sam: long(5, `La sortie la plus importante de la préparation : même vélo, même selle, même nourriture que le jour J. ${EAT}`), dim: calm(150) }),
+  week('Dernière longue', 'Garder du rythme, puis lever le pied', { mar: seuil(3, 10, 97, 5), mer: endu(60), jeu: endu(60), sam: long(4, `Répétition générale : tenue, sacoches, éclairage, ravitaillement. Finissez avec de la réserve. ${EAT}`), dim: calm(120) }),
   week('Le grand jour', 'Fraîcheur avant tout', FRESH),
-  week('Récupérer', 'Laisser le corps encaisser', { jeu: easy(45), sam: spin(60), dim: calm(75) }),
-  week('Nouveau départ', 'Le test qui règle la suite', { mar: wake(), mer: easy(45), jeu: test(), sam: climbs('tempo', 'Force en côte 4 × 8 min', 150, 4, '8 min', '6 à 7', 75, 85, 'la descente', 'Gros braquet, assis, cadence 55 à 65, buste immobile. On pousse longtemps sans être essoufflé. Arrêtez la basse cadence si un genou fait mal.'), dim: calm(150) }),
-  week('Construire', 'Passer du temps près du seuil', { mar: seuil(3, 12, 97, 5), mer: endu(60), jeu: over(3, 3, 93, 104), ven: easy(45), sam: climbs('col', 'Côtes 5 × 5 min', 150, 5, '5 min', '8', 85, 92, 'la descente', 'Une côte régulière de 5 min environ, ou plusieurs qui se suivent. Partez en dedans : la dernière montée doit être aussi rapide que la première. Chronométrez-les, c’est votre repère sans capteur.'), dim: calm(180) }),
-  week('Charger', 'Des cols longs au train', { mar: vo2(5, 4, 111, 4), mer: endu(75), jeu: seuil(3, 15, 97, 5), sam: climbs('col', 'Longues montées 2 × 20 min', 180, 2, '20 min', '7', 80, 87, 'la descente', 'Deux longues montées au train, ou des côtes enchaînées. Trouvez la cadence que vous pourriez tenir une heure : on peut dire quelques mots, pas une phrase.'), dim: calm(150) }),
-  week('Assimiler et mesurer', 'Des séances faciles, et le test', { mar: wake(), mer: easy(45), jeu: test(), ven: easy(45), sam: climbs('tempo', 'Vallonné 3 × 12 min', 150, 3, '12 min', '6 à 7', 78, 85, '5 min', 'Un parcours vallonné, soutenu mais jamais dur : on doit finir en ayant envie d’en faire plus.'), dim: calm(150) }),
-  week('Pousser le plafond', 'VO2max, avec la nouvelle FTP', { mar: vo2short, mer: endu(75), jeu: seuil(4, 10, 98, 4), sam: climbs('col', 'Côtes avec attaques 3 × 12 min', 165, 3, '12 min', '7, attaques à 9', 80, 92, 'la descente', 'Au train, avec deux attaques de 30 s par montée. L’important est de revenir au rythme après l’attaque, sans s’arrêter.'), dim: calm(180) }),
-  week('Semaine clé', 'La plus dure : tout se joue ici', { mar: vo2(6, 4, 113, 4), mer: endu(60), jeu: seuil(2, 20, 97, 8), ven: easy(45), sam: climbs('col', 'Le grand col 40 min', 210, 1, '40 min', '7, puis 8 à la fin', 80, 90, '', 'Votre plus longue montée, de plus en plus fort. Sans col près de chez vous, enchaînez des côtes pour cumuler 40 min. Mangez et buvez comme pour un vrai grand col.'), dim: calm(180) }),
-  week('Récolter', 'Fraîcheur, puis le test final', { mar: wake(), mer: easy(45), jeu: test(), sam: calm(120), dim: calm(120) }),
+  week('Récupérer', 'Laisser le corps encaisser', { jeu: easy(50), sam: spin(90), dim: calm(90) }),
+  week('Nouveau départ', 'Le test qui règle la suite', { mar: wake(), mer: easy(50), jeu: test(), sam: climbs('tempo', 'Force en côte 4 × 8 min', 150, 4, '8 min', '6 à 7', 75, 85, 'la descente', 'Gros braquet, assis, cadence 55 à 65, buste immobile. On pousse longtemps sans être essoufflé. Arrêtez la basse cadence si un genou fait mal.'), dim: calm(150) }),
+  week('Construire', 'Passer du temps près du seuil', { mar: seuil(3, 12, 97, 5), mer: endu(60), jeu: over(3, 3, 93, 104), ven: easy(50), sam: climbs('col', 'Côtes 5 × 5 min', 150, 5, '5 min', '8', 85, 92, 'la descente', 'Une côte régulière de 5 min environ, ou plusieurs qui se suivent. Partez en dedans : la dernière montée doit être aussi rapide que la première. Chronométrez-les, c’est votre repère sans capteur.'), dim: calm(150) }),
+  week('Charger', 'Des cols longs au train', { mar: vo2(5, 4, 111, 4), mer: endu(60), jeu: seuil(3, 15, 97, 4, 4), sam: climbs('col', 'Longues montées 2 × 20 min', 180, 2, '20 min', '7', 80, 87, 'la descente', 'Deux longues montées au train, ou des côtes enchaînées. Trouvez la cadence que vous pourriez tenir une heure : on peut dire quelques mots, pas une phrase.'), dim: calm(150) }),
+  week('Assimiler et mesurer', 'Des séances faciles, et le test', { mar: wake(), mer: easy(50), jeu: test(), ven: easy(50), sam: climbs('tempo', 'Vallonné 3 × 12 min', 150, 3, '12 min', '6 à 7', 78, 85, '5 min', 'Un parcours vallonné, soutenu mais jamais dur : on doit finir en ayant envie d’en faire plus.'), dim: calm(150) }),
+  week('Pousser le plafond', 'VO2max, avec la nouvelle FTP', { mar: vo2short, mer: endu(60), jeu: seuil(4, 10, 98, 4, 5), sam: climbs('col', 'Côtes avec attaques 3 × 12 min', 165, 3, '12 min', '7, attaques à 9', 80, 92, 'la descente', 'Au train, avec deux attaques de 30 s par montée. L’important est de revenir au rythme après l’attaque, sans s’arrêter.'), dim: calm(150) }),
+  week('Semaine clé', 'La plus dure : tout se joue ici', { mar: vo2(6, 4, 113, 4), mer: endu(60), jeu: seuil(2, 20, 97, 8), ven: easy(50), sam: climbs('col', 'Le grand col 40 min', 210, 1, '40 min', '7, puis 8 à la fin', 80, 90, '', 'Votre plus longue montée, de plus en plus fort. Sans col près de chez vous, enchaînez des côtes pour cumuler 40 min. Mangez et buvez comme pour un vrai grand col.'), dim: calm(150) }),
+  week('Récolter', 'Fraîcheur, puis le test final', { mar: wake(), mer: easy(50), jeu: test(), sam: calm(120), dim: calm(120) }),
 ];
 
 // The long ride can wait for a better wind: one week, or two. What comes before
@@ -124,7 +125,7 @@ function put(s, by) {
   s.workout = by.out ? null : { ...s.workout, name: s.code + by.name, description: by.text, segments: by.segments };
 }
 export function easier(s, level) {
-  if (!s.out) return put(s, level > 1 ? easy(45) : endu(60));
+  if (!s.out) return put(s, level > 1 ? easy(50) : endu(60));
   if (s.kind === 'long') return put(s, long(Math.max(2, s.out.min / 60 - 1), s.text));
   return put(s, level > 1 ? spin(60) : calm(90));
 }
