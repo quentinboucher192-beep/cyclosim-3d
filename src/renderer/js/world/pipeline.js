@@ -239,8 +239,6 @@ void main() {
   float sun = hdr.a > 0.93 ? 0.55 : hdr.a / 0.9;
   // (nor does grass, whose blades shade one another already: 0.95)
   fx = mix(fx, vec2(1.0), 0.7 * smoothstep(0.915, 0.94, hdr.a) * (1.0 - smoothstep(0.96, 0.98, hdr.a)));
-  // (nor do trees, which carry the shade of their own leaves: over 1)
-  fx = mix(fx, vec2(1.0), smoothstep(1.0, 1.1, hdr.a));
   c *= (1.0 - sun) * fx.x + sun * fx.y * mix(1.0, fx.x, 0.35);
   #endif
   float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
@@ -291,6 +289,7 @@ uniform vec2 uLow;              // of tDepth
 uniform vec2 uJit;              // how far its picture was moved (its pixels)
 uniform vec2 uFit;              // the screen in the landscape
 uniform mat4 uTo;               // from its view (-1 to 1) to the one of now
+uniform float uMoves;           // 0: that is the same one, there is nothing to look for
 uniform float uSharp;
 uniform float uMore;
 uniform sampler2D tRider;
@@ -339,13 +338,18 @@ void main() {
   // which point of the landscape is here now? Followed along its depth, from
   // what is in front around (its edges move with it)
   vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
-  float d = max(deep(s), max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
-  for (int i = 0; i < 3; i++) {
-    vec4 q = uTo * vec4(s * 2.0 - 1.0, d, 1.0);
-    // (what is closer now goes by faster than its place in the landscape does:
-    // by the distance then over the one now, twice that for the ground)
-    s += (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * pow(clamp(q.w, 0.1, 4.0), 1.5);
-    d = deep(s);
+  float d = deep(s);
+  if (uMoves > 0.5) {
+    float n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
+    for (int i = 0; i < 3; i++) {
+      vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
+      // (what is closer now goes by faster than its place in the landscape does:
+      // by the distance then over the one now, twice that for the ground)
+      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * pow(clamp(q.w, 0.1, 4.0), 1.5);
+      if (n == d && max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.1) break; // (found, to a tenth of a pixel)
+      s += o;
+      d = n = deep(s);
+    }
   }
   vec2 f;
   vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
@@ -475,7 +479,7 @@ export class Pipeline {
     if (this.temporal) {
       const m4 = () => v(new THREE.Matrix4()), S = this.mats.show.uniforms;
       this.mats.view = mat(VIEW, {
-        tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uSharp: v(sharp), uMore: v(0), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
+        tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
       });
     }
@@ -617,6 +621,18 @@ export class Pipeline {
     r.autoClear = auto;
   }
 
+  // How far the landscape has to be carried to where the eye is now, at most
+  // (pixels of the screen): what is 4 m away at the edges, and what is far away.
+  _moves(camera, to, fit) {
+    const P = camera.projectionMatrix.elements, q = this._q || (this._q = new THREE.Vector4()), [w, h] = this.out;
+    let most = 0;
+    for (const d of [(P[14] - P[10] * 4) / 4, 0]) for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1]]) {
+      q.set(x * fit.x, y * fit.y, d, 1).applyMatrix4(to);
+      most = Math.max(most, (Math.abs(q.x / q.w - x) * w) / 2, (Math.abs(q.y / q.w - y) * h) / 2);
+    }
+    return most;
+  }
+
   // rider: { map, place, ahead, shade, matrix, sun, dark } (see twospeed.js), or null
   view(camera, rider) {
     const r = this.renderer, u = this.mats.view.uniforms, T = this.temporal, t = this.seen, H = T.both[1], auto = r.autoClear, from = this._from || (this._from = new THREE.Matrix4());
@@ -627,6 +643,7 @@ export class Pipeline {
     u.uLow.value.set(t.width, t.height);
     u.uJit.value.set(...T.jitter);
     u.uTo.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(from);
+    u.uMoves.value = this._moves(camera, u.uTo.value, u.uFit.value) > 0.3 ? 1 : 0;
     u.uSharp.value = this.sharper;
     u.uRider.value.set(0, 0, 0, 0);
     u.uCast.value.set(0, 0);
