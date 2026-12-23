@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-ground'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-street'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('OVER=1' 'QUALITY=low')
-CMD=('node' 'reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-ground' 'ground-ggl' '/tmp/claude-0/s/259764356174/scratchpad/night/w-ground/rg.json' '640' '360')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-street' 'street-k1m' '/tmp/claude-0/s/259764356174/scratchpad/night/w-street/k1.json' '1280' '720')
