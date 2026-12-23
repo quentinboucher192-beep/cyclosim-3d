@@ -1,0 +1,20 @@
+[
+ {"id":"c63","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":6.35,"span":0.8},
+  "shots":{"x":{"cam":"chase"},"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}},
+ {"id":"c67","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":6.7,"span":0.8},
+  "shots":{"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}},
+ {"id":"c73","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":7.3,"span":0.8},
+  "shots":{"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}},
+ {"id":"g72","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":7.35,"span":0.8},
+  "shots":{"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}},
+ {"id":"g88","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":8.8,"span":0.8},
+  "shots":{"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}},
+ {"id":"m42","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx","km":4.2,"span":0.8},
+  "shots":{"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}},
+ {"id":"a60","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx","km":6.0,"span":0.8},
+  "shots":{"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}},
+ {"id":"a90","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx","km":9.0,"span":0.8},
+  "shots":{"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}},
+ {"id":"d2","at":{"demo":2,"km":3,"span":1.0},
+  "shots":{"chase":{"cam":"chase"},"left":{"cam":[-1,-1.5,1.6,10,-6,0.8]},"right":{"cam":[-1,1.5,1.6,10,6,0.8]}}}
+]
