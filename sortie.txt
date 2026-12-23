@@ -1,0 +1,56 @@
+qualité medium, parcours Plaine
+a1 : {"chargement_ms":6567,"dont":{"demande":96,"programmes":2333,"decor":2333,"images":21,"images_ms":360,"dessin":1702,"total":4494,"nombre":36},"programmes":41}
+cache après a1 : {"Cache":"0 fichiers 0.0 Mo","Code Cache":"5 fichiers 0.0 Mo","DawnGraphiteCache":"5 fichiers 0.5 Mo","DawnWebGPUCache":"5 fichiers 0.5 Mo","GPUCache":"7 fichiers 5.6 Mo","GPUPersistentCache":"3 fichiers 0.0 Mo","GrShaderCache":"23 fichiers 4.9 Mo","ShaderCache":"5 fichiers 0.5 Mo"}
+a2 : {"chargement_ms":5816,"dont":{"demande":91,"programmes":2432,"decor":2432,"images":21,"images_ms":310,"dessin":1630,"total":4468,"nombre":36},"programmes":41}
+programmes identiques d'une fois sur l'autre : 41 sur 41
+cache après a2 : {"Cache":"0 fichiers 0.0 Mo","Code Cache":"5 fichiers 0.0 Mo","DawnGraphiteCache":"5 fichiers 0.5 Mo","DawnWebGPUCache":"5 fichiers 0.5 Mo","GPUCache":"8 fichiers 5.6 Mo","GPUPersistentCache":"3 fichiers 0.0 Mo","GrShaderCache":"23 fichiers 4.9 Mo","ShaderCache":"5 fichiers 0.5 Mo"}
+{"i":17,"nom":"?","vs":22751,"fs":72370,"connu":310.2,"neuf":324.3,"refait":11.3,"hlsl":78833,"bien":true,"pourquoi":"","h":2445144718}
+{"i":18,"nom":"?","vs":22751,"fs":72356,"connu":249.3,"neuf":270.6,"refait":9.4,"hlsl":75911,"bien":true,"pourquoi":"","h":1423987319}
+{"i":20,"nom":"boulders","vs":23702,"fs":54264,"connu":188,"neuf":190.7,"refait":7,"hlsl":56900,"bien":true,"pourquoi":"","h":1270313800}
+{"i":14,"nom":"?","vs":22417,"fs":57169,"connu":188.6,"neuf":188,"refait":6.9,"hlsl":56270,"bien":true,"pourquoi":"","h":829806828}
+{"i":19,"nom":"?","vs":22751,"fs":72337,"connu":186.7,"neuf":184.7,"refait":8.3,"hlsl":67585,"bien":true,"pourquoi":"","h":273377973}
+{"i":3,"nom":"PMREMGGXConvolution","vs":4685,"fs":6927,"connu":122.9,"neuf":128.9,"refait":1.8,"hlsl":6933,"bien":true,"pourquoi":"","h":2661975503}
+{"i":10,"nom":"?","vs":30073,"fs":49886,"connu":125.5,"neuf":128.9,"refait":6.7,"hlsl":37322,"bien":true,"pourquoi":"","h":243991124}
+{"i":21,"nom":"fused","vs":20937,"fs":84348,"connu":106.4,"neuf":107.4,"refait":7,"hlsl":63405,"bien":true,"pourquoi":"","h":4231520937}
+{"i":6,"nom":"tree","vs":26346,"fs":53471,"connu":105.6,"neuf":106,"refait":10.6,"hlsl":46871,"bien":true,"pourquoi":"","h":3202347651}
+{"i":7,"nom":"tree","vs":26249,"fs":53471,"connu":120.3,"neuf":98.2,"refait":5.5,"hlsl":46871,"bien":true,"pourquoi":"","h":409724174}
+{"i":8,"nom":"tree","vs":27149,"fs":51516,"connu":94.1,"neuf":96.4,"refait":5.8,"hlsl":45246,"bien":true,"pourquoi":"","h":127827006}
+{"i":9,"nom":"?","vs":27714,"fs":49560,"connu":85.6,"neuf":86.2,"refait":4.4,"hlsl":36556,"bien":true,"pourquoi":"","h":4082661388}
+{"i":33,"nom":"?","vs":1636,"fs":8918,"connu":82.6,"neuf":83.5,"refait":2.7,"hlsl":22827,"bien":true,"pourquoi":"","h":10078311}
+{"i":32,"nom":"?","vs":1636,"fs":8913,"connu":72,"neuf":73.2,"refait":3.2,"hlsl":20863,"bien":true,"pourquoi":"","h":1264559547}
+{"i":11,"nom":"?","vs":26376,"fs":49560,"connu":55.5,"neuf":58.7,"refait":6,"hlsl":36556,"bien":true,"pourquoi":"","h":593114489}
+{"i":5,"nom":"?","vs":1792,"fs":5197,"connu":51.5,"neuf":50.6,"refait":1.6,"hlsl":9446,"bien":true,"pourquoi":"","h":2143330546}
+{"i":34,"nom":"?","vs":19893,"fs":14264,"connu":49,"neuf":49,"refait":3,"hlsl":5978,"bien":true,"pourquoi":"","h":2756959269}
+{"i":39,"nom":"?","vs":22424,"fs":49669,"connu":47.4,"neuf":45.2,"refait":5,"hlsl":37823,"bien":true,"pourquoi":"","h":2519127251}
+{"i":15,"nom":"?","vs":22336,"fs":49359,"connu":42.2,"neuf":44.4,"refait":4.3,"hlsl":35787,"bien":true,"pourquoi":"","h":1564540281}
+{"i":16,"nom":"?","vs":21082,"fs":49083,"connu":40.7,"neuf":43.2,"refait":3.8,"hlsl":36157,"bien":true,"pourquoi":"","h":2702893501}
+{"i":13,"nom":"?","vs":21539,"fs":49088,"connu":40.6,"neuf":43,"refait":3.8,"hlsl":35794,"bien":true,"pourquoi":"","h":2652145920}
+{"i":12,"nom":"?","vs":21538,"fs":49088,"connu":46.2,"neuf":42.6,"refait":4.1,"hlsl":35794,"bien":true,"pourquoi":"","h":3970201166}
+{"i":30,"nom":"?","vs":1681,"fs":4737,"connu":33.2,"neuf":34,"refait":2,"hlsl":10681,"bien":true,"pourquoi":"","h":1886944271}
+{"i":28,"nom":"?","vs":1653,"fs":4631,"connu":27.3,"neuf":28.7,"refait":1.6,"hlsl":10062,"bien":true,"pourquoi":"","h":3957868548}
+{"i":35,"nom":"?","vs":18869,"fs":14443,"connu":27.8,"neuf":28.4,"refait":2.3,"hlsl":5478,"bien":true,"pourquoi":"","h":3261424443}
+{"i":4,"nom":"PMREMGGXIntegration","vs":4685,"fs":3517,"connu":23.6,"neuf":21,"refait":1.2,"hlsl":6617,"bien":true,"pourquoi":"","h":1286117255}
+{"i":40,"nom":"fused","vs":15228,"fs":12654,"connu":14.4,"neuf":14.5,"refait":1.6,"hlsl":2091,"bien":true,"pourquoi":"","h":2955416915}
+{"i":22,"nom":"fused","vs":15258,"fs":12684,"connu":13.9,"neuf":14.3,"refait":1.5,"hlsl":2091,"bien":true,"pourquoi":"","h":3127023031}
+{"i":24,"nom":"fused","vs":15209,"fs":12635,"connu":13.3,"neuf":13.8,"refait":1.4,"hlsl":2091,"bien":true,"pourquoi":"","h":4113070813}
+{"i":2,"nom":"PMREMSphericalGaussianBlur","vs":4692,"fs":6038,"connu":13.7,"neuf":12.3,"refait":1.4,"hlsl":5101,"bien":true,"pourquoi":"","h":1204097927}
+{"i":23,"nom":"?","vs":18304,"fs":15537,"connu":11.4,"neuf":11.3,"refait":1.6,"hlsl":9846,"bien":true,"pourquoi":"","h":1390295550}
+{"i":25,"nom":"?","vs":1636,"fs":2449,"connu":10.5,"neuf":10.2,"refait":0.8,"hlsl":3678,"bien":true,"pourquoi":"","h":3093735299}
+{"i":27,"nom":"?","vs":1636,"fs":2574,"connu":10,"neuf":9.9,"refait":0.9,"hlsl":4037,"bien":true,"pourquoi":"","h":808534670}
+{"i":31,"nom":"?","vs":1636,"fs":2561,"connu":9.6,"neuf":9.6,"refait":0.9,"hlsl":3968,"bien":true,"pourquoi":"","h":1342875283}
+{"i":26,"nom":"?","vs":1636,"fs":2424,"connu":8.6,"neuf":9,"refait":0.9,"hlsl":3616,"bien":true,"pourquoi":"","h":2892012100}
+{"i":0,"nom":"?","vs":18242,"fs":15508,"connu":5.5,"neuf":5.5,"refait":1.5,"hlsl":5518,"bien":true,"pourquoi":"","h":3909714068}
+{"i":36,"nom":"?","vs":15142,"fs":12673,"connu":5.2,"neuf":4.9,"refait":1.3,"hlsl":2091,"bien":true,"pourquoi":"","h":3868134439}
+{"i":29,"nom":"?","vs":1636,"fs":2378,"connu":4.9,"neuf":4.7,"refait":0.9,"hlsl":4710,"bien":true,"pourquoi":"","h":1396877087}
+{"i":37,"nom":"?","vs":15161,"fs":12692,"connu":4.8,"neuf":4.6,"refait":1.3,"hlsl":2091,"bien":true,"pourquoi":"","h":1134841117}
+{"i":1,"nom":"?","vs":18205,"fs":15471,"connu":4.5,"neuf":4.4,"refait":1.5,"hlsl":5351,"bien":true,"pourquoi":"","h":741042328}
+{"i":38,"nom":"?","vs":15138,"fs":12692,"connu":3.5,"neuf":3.9,"refait":1.6,"hlsl":2091,"bien":true,"pourquoi":"","h":25722123}
+en tout, un par un : neufs 2689 ms, refaits 148 ms, déjà faits pendant la sortie 2657 ms
+? (n° 17) : 312 ms, dont sommets 12 ; sans… [["GROUND_NEAR",234],["COVER",251],["USE_SHADOWMAP",272],["RE_Direct\t\t\t\tRE_Direct_Lambert",273],["SHADOWMAP_TYPE_PCF",286],["RE_IndirectDiffuse\t\tRE_IndirectDiffuse_Lambert",286]]
+? (n° 18) : 254 ms, dont sommets 11 ; sans… [["GROUND_NEAR",184],["RE_Direct\t\t\t\tRE_Direct_Lambert",216],["USE_SHADOWMAP",220],["SHADOWMAP_TYPE_PCF",228],["USE_FOG",233]]
+boulders (n° 20) : 191 ms, dont sommets 15 ; sans… [["RE_Direct RE_Direct_Lambert",148],["USE_SHADOWMAP",161]]
+? (n° 14) : 185 ms, dont sommets 11 ; sans… [["RE_Direct\t\t\t\tRE_Direct_Lambert",152],["USE_SHADOWMAP",154]]
+? (n° 19) : 181 ms, dont sommets 12 ; sans… [["RE_Direct\t\t\t\tRE_Direct_Lambert",155],["USE_SHADOWMAP",159]]
+PMREMGGXConvolution (n° 3) : 129 ms, dont sommets 4 ; sans… [["USE_REVERSED_DEPTH_BUFFER",159]]
+? (n° 10) : 126 ms, dont sommets 69 ; sans… []
+fused (n° 21) : 107 ms, dont sommets 18 ; sans… [["RE_Direct\t\t\t\tRE_Direct_Physical",58],["USE_SHADOWMAP",82],["RE_IndirectSpecular\t\tRE_IndirectSpecular_Physical",83],["USE_CLEARCOAT",86]]
