@@ -16,7 +16,7 @@ import { Torrents } from './torrents.js';
 import { askEnvironment } from './envmap.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, installAir, installSkyLight, makeSkyLight } from './light.js';
 import { LAND } from './landlight.js';
-import { LandShade, shadeMap, toGrid } from './landshade.js';
+import { LandShade, shadeMap } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
@@ -407,9 +407,8 @@ export class World {
     // sun + shadow camera follow the rider, and look where the eye looks
     {
       const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
-      const c = this.sun.target.position.set(x, ry, z);
-      if (this.q.shadows) toGrid(c, (2 * this.sun.shadow.camera.right) / this.q.shadowSize);
-      this.sun.position.copy(c).addScaledVector(this.sunDir, 200);
+      this.sun.position.set(x + this.sunDir.x * 200, ry + this.sunDir.y * 200, z + this.sunDir.z * 200);
+      this.sun.target.position.set(x, ry, z);
     }
     this._snap = false;
 
