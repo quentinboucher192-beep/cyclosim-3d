@@ -1543,23 +1543,24 @@ const FRAG_BODY = (at, lite) => `
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
       ${SNOW_FOLDS && `if (scree < 0.5 && O.y > 0.52) {
         folds = snowFolds(vRkP.xz, min(max(length(wx), length(wy)), 0.2 + 0.03 * far), z3.g * 0.7 + z3.r * 0.3);
-        folds = mix(vec4(0.0, 0.0, 0.0, 1.0), folds, smoothstep(0.52, 0.78, O.y) * thick);
-        s = mix(vec4(${f3(SNOW.mean)}, 0.5), s, 0.25 + 0.75 * folds.w);
-        wave *= folds.w;
+        folds = mix(vec4(0.0, 0.0, 0.0, 1.0), folds, smoothstep(0.52, 0.78, O.y) * thick * vec4(1.0, 1.0, 1.0, smoothstep(5.0, 16.0, far)));
       }`}
       // (round at its border: it bends outward there; blue where it turns away
       // from the sun)
       float rim = 1.0 - clamp(d / 0.9, 0.0, 1.0);
       rim *= rim;
-      s = mix(s, vec4(${f3(SNOW.mean)}, 0.5), 0.8 * rim);
-      wave *= 1.0 - rim;
+      // (smooth there, where the snow is calm, and on a side so steep that its
+      // picture, laid from above, would run down it in streaks)
+      float sheer = max(rim, smoothstep(0.62, 0.35, abs(side.y) / max(length(side), 1e-9))), rough = smoothstep(0.22, 0.85, folds.w) * (1.0 - sheer);
+      s = mix(s, vec4(${f3(SNOW.mean)}, 0.5), 1.0 - (0.2 + 0.8 * folds.w) * (1.0 - 0.85 * sheer));
+      wave *= rough;
       vec3 bent = O + vec3(O.x, -0.35, O.z) * (0.9 * rim) - vec3(folds.x, 0.0, folds.y);
       turned = max(turned, 1.0 - smoothstep(0.25, 0.85, dot(normalize(bent + vec3(0.0, 0.6 - 0.6 * rim, 0.0)), RK_SUN)));
       vec3 white = s.rgb * (${SNOW_TONE} / ${f3(SNOW.mean)}) * mix(vec3(1.0), ${SNOW_DIRT}, clamp(0.65 - 0.6 * smoothstep(0.6, 1.0, vRkC.a) + 0.9 * (z2.b - 0.5), 0.0, 1.0));
       white = mix(vec3(0.46, 0.49, 0.51) * clamp(0.5 + 0.5 * grain, 0.6, 1.05), white, 0.45 + 0.55 * thick);
       deep = max(0.7 * deep, folds.z);
       col = mix(col, white * mix(vec3(1.0), ${SNOW_BLUE}, turned) * mix(vec3(1.0), ${SNOW_SHADE}, deep), snow);
-      rkSun = mix(rkSun, clamp(1.0 + lip + 2.3 * (1.0 - smoothstep(13.0, 30.0, far)) * folds.w * (1.0 - rim) * (s.a - s2) + wave, 0.5, 1.5) * (1.0 - 0.6 * folds.z), snow);
+      rkSun = mix(rkSun, clamp(1.0 + lip + 2.3 * (1.0 - smoothstep(13.0, 30.0, far)) * rough * (s.a - s2) + wave, 0.5, 1.5) * (1.0 - 0.6 * folds.z), snow);
       rkSky = mix(rkSky, 0.69 * mix(1.0, max(0.88, 0.62 + 0.62 * s.a), near) * (1.0 + clamp(0.8 * lip, -0.5, 0.16)), snow); // (light goes through it)
       rkN = normalize(mix(rkN, normalize(bent + vec3(-0.8 * folds.x, (0.8 - 0.9 * clamp(-lip, 0.0, 1.0)) * (1.0 - rim), -0.8 * folds.y)), snow * (0.55 + 0.35 * thick)));
       rkSnow = snow;
