@@ -197,6 +197,10 @@ export class Film {
     W.setState(state.s, state.speed, state.cadence, state.power, state.hr);
     if (jump) W.snap();
     W.update(dt, { sync: true, ride });
+    if (W.ghosts && state.ghosts) {
+      if (state.opacity != null) W.ghosts.opacity = state.opacity;
+      W.ghosts.move(state.ghosts, dt);
+    }
     await W.terrain.whenDraped();
     if (W.packer) W.packer.update(4); // (the photographs that came, compressed)
   }
@@ -235,6 +239,7 @@ export class Film {
       FINE.value.set(1, 0, 0, 0);
       r.autoClear = false;
       pipe._passes(camera, sunDir, i ? 0 : dt, 0);
+      if (W.ghosts) W.ghosts.over(camera, !i);
       add.uniforms.uAt.value.set(EDGE + m.dx, EDGE + m.dy);
       add.blending = i ? THREE.CustomBlending : THREE.NoBlending;
       pipe._pass(add, this.sum);
@@ -348,8 +353,9 @@ export const LANDS = {
 
 // Its world, ready for the first picture. land: one of LANDS; quality: of the
 // game; first: state of the rider; quick: one drawing for each picture (or as
-// few as it takes); say(k, what), stopped(): as for World.prepare().
-export async function openFilm(box, path, { land, quality, first, w, h, quick, say, stopped, ...opts }) {
+// few as it takes); ghosts: what those of other passages wear (see ghosts.js);
+// say(k, what), stopped(): as for World.prepare().
+export async function openFilm(box, path, { land, quality, first, w, h, quick, ghosts, say, stopped, ...opts }) {
   const what = LANDS[land](quality);
   await Promise.all([preloadTrees(), preloadGround(what.quality, path.route), preloadRider(what.quality)]);
   forgetPhotos(); // (those of the game)
@@ -376,6 +382,7 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, s
       await new Promise((r) => setTimeout(r, 0));
     }
     await photosThere(stopped);
+    if (ghosts && ghosts.length && !stopped()) await world.setGhosts(ghosts);
     if (lost()) throw new Error('graphics card lost');
     const film = world.pipe ? new Film(world, { w, h, draws: 2 }) : new Plain(world, { w, h });
     if (world.pipe && !stopped()) {
