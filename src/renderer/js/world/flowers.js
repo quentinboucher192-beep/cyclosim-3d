@@ -41,7 +41,7 @@ export function plantsOf(on, t0, t1, o, y, kind, seed, house) {
   const [nx, , nz] = on.n, side = on.dx * nz - on.dz * nx > 0 ? 1 : -1;
   for (let i = 0; i < n; i++) {
     const h = (j) => hash(seed + i * 1.37, j + 2), t = t0 + step * (i + 0.5) + (h(1) - 0.5) * 0.04;
-    const hue = theme[(first + i + (h(2) < 0.12 ? 1 : 0)) % theme.length];
+    const hue = theme[(first + i) % theme.length];
     out.push({
       k, sort: (first + i * 3 + Math.floor(h(3) * 2)) % SORTS, hue, size: Math.min(1.12, step / WIDE) * (0.92 + 0.16 * h(4)),
       // (how far the box goes on, on each side)

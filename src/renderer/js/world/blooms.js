@@ -113,7 +113,8 @@ class Model {
       const q = (k + 1) % 5, i = 2 * k;
       this.fine.push(m, a[k], a[q], a[k], b[i], b[i + 1], a[k], b[i + 1], a[q], a[q], b[i + 1], b[(i + 2) % 10]);
     }
-    this.plain.push(b[0], b[2], b[4], b[0], b[4], b[6], b[0], b[6], b[8]);
+    // (from a few metres: its picture alone)
+    this.star(go(c, N, -0.1 * R), N, 2.33 * R, cell, turn, { deep, hue: H, fine: false });
     // the tube
     const lo = [], hi = [], s = 1 / 8, end = go(c, N, -1.6 * R, [0, -1, 0], 0.25 * R);
     for (let k = 0; k < 3; k++) {
@@ -282,7 +283,7 @@ function petunia(rnd, sort) {
   };
   for (let k = 0; k < 50; k++) {
     const { c, f, x, s } = spread(rnd, k, 50, 0.02, 0.76, 0.15, 0.004 + 0.02 * rnd(), c0), at = M.size;
-    leaf(c, go(f.t, [x * 4, 0, 0], 1, around(rnd, 1.6), 1), go(f.n, [x * 2, 0.35, 0], 1, around(rnd, 0.8), 1), 0.026 + 0.03 * rnd() ** 1.3, { plain: k % 5 > 1, shade: k % 5 === 1 });
+    leaf(c, go(f.t, [x * 4, 0, 0], 1, around(rnd, 1.6), 1), go(f.n, [x * 2, 0.35, 0], 1, around(rnd, 0.8), 1), 0.026 + 0.03 * rnd() ** 1.3, { plain: k % 7 > 0, shade: k % 5 === 1 });
     part(at, s);
   }
   // the flowers, two or three side by side, each one its own way; some of them

@@ -11,6 +11,7 @@ import { pack } from './packed.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
 import { Numbers } from './numbers.js';
+import { plantShapes } from './blooms.js';
 import { plantsOf, fromAfar, Garden } from './flowers.js';
 
 // kinds of surface: what the shaders paint on them
@@ -244,6 +245,7 @@ float fcDeck(vec2 p, vec2 k, int lay, float eaves, vec2 ends) {
 
 export function makeFrontMaterials(antialias) {
   const picture = cutTex();
+  plantShapes(); // (now, not at the first box: it takes a while)
   return { solid: solidMaterial(), cut: cutMaterial(antialias, picture), depth: cutDepth(), picture, plants: [] }; // (plants: shapes of flowers.js no tile needs now)
 }
 export function disposeFrontMaterials(m) {
