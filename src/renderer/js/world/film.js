@@ -36,7 +36,12 @@ const DONE = `
 uniform highp sampler2D tSum;
 uniform sampler2D tOver;
 uniform float uSharp;
-vec3 at(ivec2 p) { return sRGBTransferOETF(vec4(texelFetch(tSum, clamp(p, ivec2(0), textureSize(tSum, 0) - 1), 0).rgb, 1.0)).rgb; }
+#ifdef CODED
+#define CODE(c) (c)
+#else
+#define CODE(c) sRGBTransferOETF(vec4(c, 1.0)).rgb
+#endif
+vec3 at(ivec2 p) { return CODE(texelFetch(tSum, clamp(p, ivec2(0), textureSize(tSum, 0) - 1), 0).rgb); }
 vec3 done(ivec2 p) {
   vec3 e = at(p), a = at(p + ivec2(0, -1)), b = at(p + ivec2(-1, 0)), c = at(p + ivec2(1, 0)), d = at(p + ivec2(0, 1));
   vec3 lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d)));
@@ -101,7 +106,11 @@ uniform highp sampler2D tSum;
 uniform sampler2D tOver;
 void main() {
   vec4 o = texture2D(tOver, vUv);
-  gl_FragColor = vec4(sRGBTransferOETF(vec4(texture2D(tSum, vUv).rgb, 1.0)).rgb * (1.0 - o.a) + o.rgb, 1.0);
+  vec3 c = texture2D(tSum, vUv).rgb;
+#ifndef CODED
+  c = sRGBTransferOETF(vec4(c, 1.0)).rgb;
+#endif
+  gl_FragColor = vec4(c * (1.0 - o.a) + o.rgb, 1.0);
 }`;
 
 const part = (x) => x - Math.floor(x);
@@ -142,9 +151,11 @@ export function moves(n, soft) {
 
 export class Film {
   // world: one that nothing else draws; w, h: size of the film; draws: how many
-  // drawings there are in a picture
-  constructor(world, { w, h, draws = 8 }) {
-    Object.assign(this, { world, w, h });
+  // drawings there are in a picture; game: drawn as the game does, each picture
+  // with what the last ones already hold; ahead: a picture is drawn while the last one is
+  // read back
+  constructor(world, { w, h, draws = 8, game = false, ahead = false }) {
+    Object.assign(this, { world, w, h, game, ahead });
     const r = world.renderer, pipe = world.pipe;
     // the canvas of the world only shows how it goes
     const k = 2 ** Math.ceil(Math.log2(Math.max(w, h) / 1000));
@@ -153,16 +164,23 @@ export class Film {
     r.setSize(Math.round(w / k), Math.round(h / k), false);
     world.camera.aspect = w / h;
     world.camera.updateProjectionMatrix();
-    pipe.setSize(w + 2 * EDGE, h + 2 * EDGE, 1);
+    if (game) pipe.setSize(w, h, 1);
+    else pipe.setSize(w + 2 * EDGE, h + 2 * EDGE, 1);
     const target = (W, H, type, filter = THREE.NearestFilter) => new THREE.WebGLRenderTarget(W, H, { type, depthBuffer: false, minFilter: filter, magFilter: filter, generateMipmaps: false });
     // (what is shown of a drawing keeps all its shades until they are together)
-    const ldr = target(pipe.ldr.width, pipe.ldr.height, THREE.HalfFloatType, THREE.LinearFilter);
-    pipe.ldr.dispose();
-    pipe.ldr = ldr;
-    pipe.mats.sharp.uniforms.tMap.value = ldr.texture;
-    this.sum = target(w, h, THREE.HalfFloatType, THREE.LinearFilter);
+    let ldr = pipe.ldr;
+    if (!game) {
+      ldr = target(pipe.ldr.width, pipe.ldr.height, THREE.HalfFloatType, THREE.LinearFilter);
+      pipe.ldr.dispose();
+      pipe.ldr = ldr;
+      pipe.mats.sharp.uniforms.tMap.value = ldr.texture;
+    }
+    this.sum = target(w, h, game ? THREE.UnsignedByteType : THREE.HalfFloatType, THREE.LinearFilter);
+    if (game) pipe.screen = this.sum;
     this.out = target(w / 4, h * 1.5, THREE.UnsignedByteType);
-    this.data = new Uint8Array(w * h * 1.5);
+    // (one more than those on their way: the video copies it before the next)
+    this.data = Array.from({ length: ahead ? 3 : 1 }, () => new Uint8Array(w * h * 1.5));
+    this.turn = 0;
     this.sent = []; // (what the graphics card has not drawn yet)
     // the figures, drawn by the page
     this.sheet = document.createElement('canvas');
@@ -173,7 +191,7 @@ export class Film {
     this.over.generateMipmaps = false;
     this.over.minFilter = this.over.magFilter = THREE.LinearFilter;
     const v = (value) => ({ value }), sum = v(this.sum.texture), over = v(this.over);
-    const mat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
+    const mat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, defines: game ? { CODED: 1 } : {}, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
     this.mats = {
       add: mat(ADD, { tMap: v(ldr.texture), uAt: v(new THREE.Vector2()), uShare: v(1) }),
       nv12: mat(NV12, { tSum: sum, tOver: over, uSharp: v(0.2), uSize: v([w, h]) }),
@@ -195,6 +213,7 @@ export class Film {
     // (as in the game: what is put together from several drawings is softer)
     this.mats.nv12.uniforms.uSharp.value = n < 2 ? 0.16 : 0.2;
     this.grain = samples ? 0 : 1;
+    if (this.game) this.mats.nv12.uniforms.uSharp.value = 0; // (it is already)
   }
 
   // k: 0 (all the details) to 3
@@ -234,6 +253,13 @@ export class Film {
   // light at once); over(): it is given up. Returns false then.
   async picture(dt, over = () => false) {
     const W = this.world, r = W.renderer, { pipe, w, h } = this, { scene, camera, sun, sunDir } = W, gl = r.getContext();
+    if (this.game) {
+      W.render();
+      this.sent.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+      gl.flush();
+      await this._drawn(1);
+      return !over() && !gl.isContextLost();
+    }
     if (r.capabilities.reversedDepthBuffer) reversed(camera);
     r.info.reset();
     camera.updateMatrixWorld();
@@ -307,7 +333,8 @@ export class Film {
     r.autoClear = auto;
   }
 
-  // What goes to the video (the same bytes are used again for the next one).
+  // What goes to the video (the same bytes are used again for the next one, or
+  // for the third one after it when some are read ahead).
   async bytes() {
     const r = this.world.renderer, auto = r.autoClear;
     r.autoClear = false;
@@ -315,14 +342,16 @@ export class Film {
     this.pipe._pass(this.mats.nv12, this.out);
     r.autoClear = auto;
     r.setRenderTarget(null);
-    await r.readRenderTargetPixelsAsync(this.out, 0, 0, this.out.width, this.out.height, this.data);
-    return this.data;
+    const data = this.data[this.turn++ % this.data.length];
+    await r.readRenderTargetPixelsAsync(this.out, 0, 0, this.out.width, this.out.height, data);
+    return data;
   }
 
   close() {
     for (const t of [this.sum, this.out, this.over, ...Object.values(this.mats)]) t.dispose();
     if (this.smooth) this.smooth.dispose();
-    this.data = null;
+    this.data = [];
+    if (this.pipe && this.pipe.screen) this.pipe.screen = null;
     this.sheet.width = this.sheet.height = 0;
     return this.world.release();
   }
@@ -377,22 +406,31 @@ export const LANDS = {
   light: () => ({ quality: 'high', film: { samples: 0, shadowSize: 2048, radius: 1250 } }),
   game: (quality) => ({ quality }),
 };
+// A film made quickly: the landscape of the medium quality and one drawing for
+// each picture, as the game does it.
+const EXPRESS = { quality: 'medium' };
+// How much of the size of the film the landscape is drawn in, at least: what is
+// missing comes from the pictures before, as in the game (there is less of it in
+// them when the film goes much faster than the ride). EACH: ms for a picture.
+const small = (speed) => (speed > 2 ? 0.82 : 0.67), EACH = 30;
 
 // Its world, ready for the first picture. land: one of LANDS; quality: of the
 // game; first: state of the rider; quick: one drawing for each picture (or as
 // few as it takes); pace: milliseconds of drawing it may take; ghosts: what those
 // of other passages wear (see ghosts.js); say(k, what), stopped(): as for
 // World.prepare().
-export async function openFilm(box, path, { land, quality, first, w, h, quick, pace = 600, ghosts, say, stopped, ...opts }) {
-  const what = LANDS[land](quality);
+// express: each picture drawn once, as in the game; speed: how many times faster
+// than the ride the film goes.
+export async function openFilm(box, path, { land, quality, first, w, h, quick, express, speed = 1, pace = 600, ghosts, say, stopped, ...opts }) {
+  const what = express ? EXPRESS : LANDS[land](quality), game = !!express;
   await Promise.all([preloadTrees(), preloadGround(what.quality, path.route), preloadRider(what.quality)]);
   forgetPhotos(); // (those of the game)
-  const all = { ...opts, ...what, temporal: false, wait: true }, made = World.make ? 0.08 : 0;
+  const all = { ...opts, ...what, temporal: game, wait: true }, made = World.make ? 0.08 : 0;
   const world = made ? await World.make(box, path, all, (k) => say(made * k, 'Construction du décor'), stopped) : new World(box, path, all);
   try {
     if (stopped()) throw new Error('given up');
     const near = world.terrain.near;
-    if (land === 'best' && near) {
+    if (!express && land === 'best' && near) {
       // (nobody waits for the next picture: twice as many trees in 3D, with all
       // their leaves further away; beyond, their pictures are as fine)
       near.all = { triangles: near.triangles * 1.9, shade: Math.round(near.shade * 1.9), r: [near.r[0] * 1.6, near.r[1], near.r[2] * 1.6] };
@@ -412,8 +450,25 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, p
     await photosThere(stopped);
     if (ghosts && ghosts.length && !stopped()) await world.setGhosts(ghosts);
     if (lost()) throw new Error('graphics card lost');
-    const film = world.pipe ? new Film(world, { w, h, draws: 2 }) : new Plain(world, { w, h });
-    if (world.pipe && !stopped()) {
+    const film = world.pipe ? new Film(world, { w, h, draws: express ? 1 : 2, game: game && !!world.two, ahead: !!express }) : new Plain(world, { w, h });
+    if (film.game && !stopped()) {
+      // (every second picture has a new landscape, the rider is in all of them)
+      world.two.turns = 2;
+      say(0.97, 'Premières images');
+      await film.go(first, { dt: 0, jump: true });
+      for (let i = 0; i < 9; i++) {
+        if (i === 1) await film._drawn();
+        const t = i === 1 ? performance.now() : film.each;
+        film.each = i ? t : 0;
+        if (i) await film.go({ ...first, s: first.s + (i * first.speed) / 30 }, { dt: 1 / 30 });
+        await film.picture();
+      }
+      await film._drawn();
+      film.each = (performance.now() - film.each) / 8;
+      if (film.each > EACH) world.pipe.setSize(w, h, Math.max(small(speed), Math.sqrt(EACH / film.each)));
+    } else if (express) {
+      // (nothing to choose)
+    } else if (world.pipe && !stopped()) {
       // how long one drawing takes here: each picture has as many as `pace` (ms) allows,
       // the same number in all of them (four are fine already, and more than
       // eight are not seen once in the video)
