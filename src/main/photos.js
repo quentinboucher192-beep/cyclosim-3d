@@ -22,6 +22,19 @@ function save(title, list) {
   });
   return name;
 }
+// One more, taken afterwards in the replay. dir: the folder of the ride, if it has one
+function add(dir, title, b) {
+  const jpg = Buffer.from(b);
+  if (!(jpg.length > 200 && jpg.readUInt16BE(0) === 0xffd8)) throw new Error('Photo illisible');
+  if (!dir || !fs.existsSync(folder(dir))) return save(title, [jpg]);
+  const had = names(dir);
+  if (had.length >= 50) throw new Error('Cette sortie a déjà 50 photos : supprimez-en dans le dossier pour en ajouter.');
+  let n = had.length + 1, file;
+  do file = path.join(folder(dir), `photo-${String(n++).padStart(2, '0')}.jpg`);
+  while (fs.existsSync(file));
+  fs.writeFileSync(file, jpg);
+  return dir;
+}
 const names = (dir) => {
   try {
     return fs.readdirSync(folder(dir)).filter((n) => /\.jpe?g$/i.test(n)).sort().slice(0, 50);
@@ -31,4 +44,4 @@ const names = (dir) => {
 };
 const read = (dir) => names(dir).map((n) => new Uint8Array(fs.readFileSync(path.join(folder(dir), n))));
 const open = (dir) => shell.openPath(folder(dir));
-module.exports = { save, read, open };
+module.exports = { save, add, read, open };

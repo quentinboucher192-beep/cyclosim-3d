@@ -28,6 +28,8 @@ import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
+import { rideMeta } from '../ride/session.js';
+import { photoTitle } from '../ride/photos.js';
 
 // How far the rider has gone, for the eye. The recorder keeps the distance once a
 // second, at whole seconds and to the nearest 10 cm: followed to the letter, the
@@ -219,6 +221,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         <span class="mono" id="rTime">0:00 / 0:00</span>
         <select class="ctrl-select" id="rSpeed">${[1, 2, 4, 8, 16, 32, 64].map((x) => `<option value="${x}" ${x === speed ? 'selected' : ''}>×${x}</option>`).join('')}</select>
         <select class="ctrl-select" id="rCam">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
+        <button class="ctrl" id="rPhoto" title="Enregistre l’image affichée avec les photos de la sortie. En pause, elle est plus fine.">Photo</button>
         <button class="q-badge" id="rQ" hidden></button>
         <canvas id="rTimeline" class="timeline"></canvas>
         <button class="ctrl" id="rBack">Retour</button>
@@ -528,6 +531,36 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#oScale').onchange = (e) => { ov.scale = +e.target.value; state.save(); };
   $('#rSpeed').onchange = (e) => { speed = +e.target.value; e.target.blur(); };
   $('#rCam').onchange = (e) => { world.setCameraMode(e.target.value); e.target.blur(); };
+  // A picture of what is on the screen, with the figures that are ticked. The canvas
+  // of the 3D only holds it just after it was drawn: the loop calls takePhoto.
+  let shoot = false;
+  $('#rPhoto').onclick = (e) => {
+    e.currentTarget.disabled = shoot = true;
+    e.currentTarget.blur();
+  };
+  const takePhoto = async (st) => {
+    shoot = false;
+    const c = document.createElement('canvas'), ctx = c.getContext('2d'), d = runs[who].doc;
+    c.width = world.canvas.width;
+    c.height = world.canvas.height;
+    ctx.drawImage(world.canvas, 0, 0);
+    drawOverlay(ctx, c.width, c.height, overlayData(st), overlayOpts());
+    if (many) ctx.drawImage($('#rTags'), 0, 0, c.width, c.height);
+    try {
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+      const dir = await api.photos.add(d.photos || null, photoTitle(d), new Uint8Array(await blob.arrayBuffer()));
+      if (dir !== d.photos) {
+        d.photos = dir;
+        const kept = await api.rides.get(d.id);
+        kept.photos = dir;
+        await api.rides.save(kept, rideMeta(kept));
+      }
+      toast('Photo ajoutée à la sortie.', 'ok', 5000, { label: 'Ouvrir le dossier', run: () => api.photos.open(dir) });
+    } catch (e) {
+      toast(e.message, 'error', 8000);
+    }
+    if ($('#rPhoto')) $('#rPhoto').disabled = false;
+  };
   let stopAt = null; // (only the portion of the film is played)
   const setPlaying = (p, until = null) => {
     playing = p;
@@ -703,12 +736,13 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (world.ghosts) world.ghosts.move(ghostsAt(st, playing), still ? 0 : dt * Math.min(speed, 3));
     // (a still picture gets finer and finer for a while; then what is left to come
     // are the photographs of the ground)
-    if (!still || calmFor < 4000 || now - drawnAt > (calmFor < 12000 ? 250 : 1500)) {
+    if (shoot || !still || calmFor < 4000 || now - drawnAt > (calmFor < 12000 ? 250 : 1500)) {
       drawnAt = now;
       perf.draw();
       world.render();
       perf.drawEnd();
       if (many) showTags(st);
+      if (shoot) void takePhoto(st);
     }
     perf.begin('incrustation');
     // (the figures: ten times a second are enough, and only when they change)

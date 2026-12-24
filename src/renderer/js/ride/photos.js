@@ -5,6 +5,12 @@ import { fmtNum } from '../ui/format.js';
 
 const FIRST = 40, EVERY = 300, GAP = 60, MOST = 24; // seconds of the ride; pictures
 
+// The name of the folder of a ride: « 2026-12-24 15h20 Alpe d'Huez »
+export function photoTitle(doc) {
+  const d = new Date(doc.createdAt || doc.startedAt || Date.now()), two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}h${two(d.getMinutes())} ${doc.routeName || doc.name || 'Sortie'}`;
+}
+
 export class RidePhotos {
   constructor(title) {
     this.title = title;

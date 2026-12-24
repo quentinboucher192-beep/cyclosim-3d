@@ -300,7 +300,7 @@ const fallback = {
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
   tracks: memCollection('tracks'),
-  photos: { save: async () => null, read: async () => [], open: async () => {} },
+  photos: { save: async () => null, add: async () => null, read: async () => [], open: async () => {} },
   cloud: { state: async () => ({ joined: false }), join: async () => { throw new Error('Disponible dans l’application seulement.'); }, call: async () => { throw new Error('Vous n’êtes dans aucun groupe.'); }, leave: async () => ({ joined: false }), memo: async () => ({}), setMemo: async () => {} },
   files: {
     open: async (opts = {}) => pickFiles((opts.filters || []).flatMap((f) => f.extensions.map((e) => '.' + e)).join(','), opts.binary),

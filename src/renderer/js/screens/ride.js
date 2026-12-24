@@ -36,7 +36,7 @@ import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
-import { RidePhotos } from '../ride/photos.js';
+import { photoTitle, RidePhotos } from '../ride/photos.js';
 import * as group from '../cloud/group.js';
 import { startDuel } from '../ride/duel.js';
 
@@ -757,8 +757,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     savedDoc = await saveRide(false);
     if (photos && photos.all.length) {
       try {
-        const d = new Date(savedDoc.createdAt || Date.now()), two = (n) => String(n).padStart(2, '0');
-        savedDoc.photos = await api.photos.save(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}h${two(d.getMinutes())} ${routeDoc.name}`, await photos.bytes());
+        savedDoc.photos = await api.photos.save(photoTitle(savedDoc), await photos.bytes());
         await api.rides.save(savedDoc, rideMeta(savedDoc));
       } catch (e) {
         console.warn('photos', e); // (the ride itself is saved)

@@ -269,6 +269,7 @@ handle('tiles:clearCache', () => tiles.clearCache());
 handle('programs:list', (quality, from, count) => programs.list(String(quality), from >>> 0, count >>> 0));
 
 handle('photos:save', (title, list) => photos.save(title, list || []));
+handle('photos:add', (dir, title, b) => photos.add(dir, title, b));
 handle('photos:read', (dir) => photos.read(dir));
 handle('photos:open', (dir) => photos.open(dir));
 

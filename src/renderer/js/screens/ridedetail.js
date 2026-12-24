@@ -215,8 +215,13 @@ async function photoBox(box, doc) {
   const S = state.settings, had = doc.photos ? await api.photos.read(doc.photos).catch(() => []) : [];
   if (!box.isConnected) return;
   const sent = doc.strava && doc.strava.url && !doc.strava.imported;
-  if (!had.length) return void (box.hidden = true);
   box.hidden = false;
+  if (!had.length) {
+    box.innerHTML = `<div class="row gap wrap between"><div><b>Pas de photo de cette sortie</b><div class="muted small">Ouvrez « Revoir », arrêtez-vous où vous voulez, puis cliquez sur « Photo ». Elles s’ajouteront ici.</div></div>
+      <button class="btn" id="phMake">${icon('play', 15)} Faire des photos</button></div>`;
+    box.querySelector('#phMake').onclick = () => document.querySelector('.modal-back #sReplay').click();
+    return;
+  }
   box.innerHTML = `<div class="row gap wrap between"><div><b>${had.length} photo${had.length > 1 ? 's' : ''} de la sortie</b><div class="muted small">${sent && doc.strava.photos ? `${doc.strava.photos} déjà sur Strava. Un clic ouvre votre activité et le dossier pour en ajouter d’autres.` : sent ? 'Strava réserve l’envoi automatique des photos aux logiciels qu’il a acceptés, et ne l’a pas ouvert à votre accès. Un clic ouvre votre activité et le dossier : il reste à glisser les photos dans la page.' : 'Rangées dans votre dossier Images. Elles partent avec la sortie si Strava l’accepte pour votre accès.'}</div></div>
       <div class="row gap"><button class="btn" id="phOpen">${icon('folder', 15)} Ouvrir le dossier</button>${sent ? `<button class="btn primary" id="phAdd">${icon('strava', 15)} Ajouter sur Strava</button>` : ''}</div></div>
     <div class="photo-row"></div>
