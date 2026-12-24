@@ -11,8 +11,9 @@ import { powerCurve, durLabel } from '../stats/power.js';
 import { openRideDetails } from './ridedetail.js';
 import { openStravaImport } from './stravaimportui.js';
 import { loadRideMetas } from '../stats/records.js';
+import { climbedIn, climbedText } from '../stats/climbed.js';
 
-export function defaultStravaDescription(doc, prs = doc.prs || []) {
+export async function stravaDescription(doc, prs = doc.prs || []) {
   const s = doc.summary;
   const lines = [`Sortie virtuelle CycloSim 3D sur « ${doc.routeName} »`];
   if (doc.workout) lines.push(`Séance : ${doc.workout.name}`);
@@ -21,7 +22,14 @@ export function defaultStravaDescription(doc, prs = doc.prs || []) {
     const { curve } = powerCurve(doc.samples?.power || []);
     lines.push('Records : ' + prs.map((d) => `${durLabel(d)} ${curve[d]} W`).join(', '));
   }
-  return lines.join('\n');
+  const text = lines.join('\n');
+  try {
+    const climbed = climbedText(await climbedIn(doc), 1950 - text.length);
+    return climbed ? `${text}\n\n${climbed}` : text;
+  } catch (e) {
+    console.warn('climbs of the ride', e); // (the ride goes without them)
+    return text;
+  }
 }
 
 // overrides: { name, description } typed by the rider before sending.
@@ -40,7 +48,7 @@ export async function uploadToStrava(doc, button, overrides = {}) {
   try {
     if (overrides.name) doc.name = overrides.name;
     const fit = encodeFit(doc);
-    const desc = overrides.description ?? defaultStravaDescription(doc);
+    const desc = overrides.description ?? (await stravaDescription(doc));
     const resend = !!(doc.strava && doc.strava.outdated);
     const externalId = 'cyclosim-' + doc.id + (doc.corrected ? '-c' + Date.parse(doc.corrected.at) : '');
     const r = await api.strava.upload({ fit, name: doc.name, description: desc, externalId });

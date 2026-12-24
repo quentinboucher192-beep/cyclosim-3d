@@ -1430,3 +1430,7 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .fp-track[hidden] { display: none; }
 .fp-track .rd-view { height: 320px; }
 .fp-prof { width: 100%; height: 110px; display: block; border-radius: 10px; }
+.photo-box[hidden] { display: none; }
+.photo-box .btn .ic { color: inherit; }
+.photo-row { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; }
+.photo-row img { height: 120px; border-radius: 8px; flex: none; }

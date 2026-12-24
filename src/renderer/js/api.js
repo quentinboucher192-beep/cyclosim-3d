@@ -300,6 +300,7 @@ const fallback = {
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
   tracks: memCollection('tracks'),
+  photos: { save: async () => null, read: async () => [], open: async () => {} },
   files: {
     open: async (opts = {}) => pickFiles((opts.filters || []).flatMap((f) => f.extensions.map((e) => '.' + e)).join(','), opts.binary),
     save: async (opts, data) => {

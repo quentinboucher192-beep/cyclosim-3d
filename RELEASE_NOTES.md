@@ -1,7 +1,6 @@
-## CycloSim 3D 1.8.13 — la séance suit vraiment le parcours
+## CycloSim 3D 1.8.14 — cols, segments et photos pour Strava
 
-- **Parcours en entier** : pendant la sortie, la séance avance avec votre position sur la route, plus avec le chronomètre. Chaque effort commence à l'endroit indiqué dans l'aperçu, que vous rouliez plus vite ou moins vite que prévu, et garde sa durée.
-- **Les parties faciles affichent les kilomètres restants**, et la suite indique où commence le prochain effort.
-- **L'échauffement s'allonge** quand le parcours est long : jusqu'à deux fois sa durée, 20 minutes au plus.
-- **Pentes très raides** : pendant une partie facile, l'objectif monte juste assez pour continuer à avancer, vers 5 km/h. Avant, on pouvait rester arrêté dans la pente.
-- **ERG** : l'écran précise qu'avec ce mode on ne sent plus les côtes. Décochez-le pendant la sortie pour les retrouver.
+- **Cols et segments dans la description Strava** : la description proposée liste les cols montés et vos segments franchis pendant la sortie, avec la longueur, la pente, le temps, les watts moyens et les W/kg. Avec plusieurs passages, c'est le meilleur qui est donné. Le texte reste modifiable avant l'envoi.
+- **Photos de la sortie** : le logiciel prend une photo toutes les cinq minutes environ, en haut des cols et à la fin de vos segments, avec les watts, la vitesse et la pente. Elles sont rangées dans votre dossier Images, sous « CycloSim 3D ».
+- **Ajouter sur Strava** : Strava ne propose pas l'envoi de photos aux logiciels. Un bouton dans le bilan de la sortie ouvre donc votre activité et le dossier : il reste à glisser les photos dans la page.
+- Une case dans le bilan permet d'arrêter les photos.

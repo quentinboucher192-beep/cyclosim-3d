@@ -24,6 +24,7 @@ import { getMusic } from '../audio/player.js';
 import { loadGeoData } from '../world/geodata.js';
 import { catLabel, KIND_LABEL } from '../route/sections.js';
 import { kindMark as secIcon, portionHud } from '../ride/portionhud.js';
+import { portionsOnPath } from '../route/portions.js';
 import { figures } from '../ui/figures.js';
 import { attachProfileHover } from '../ui/profilehover.js';
 import { resistanceGauge, paintResistance } from '../ui/resistance.js';
@@ -35,6 +36,7 @@ import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
+import { RidePhotos } from '../ride/photos.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
   perf.screen('sortie');
@@ -357,6 +359,15 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
 
   // ------------------------------------------------------------ loops ---
   const motion = new RiderMotion(session.s);
+  const photos = S.photos !== false ? new RidePhotos(routeDoc.name) : null;
+  // (the top of a real climb)
+  const tops = photos ? portionsOnPath(path, routeDoc).filter((q) => q.kind === 'climb' && q.cat).map((q) => q.end - 30) : [];
+  let lastTop = 0;
+  if (tops.length) session.addEventListener('tick', () => {
+    const at = path.infinite ? session.s % path.cycleLength : session.s;
+    if (tops.some((s) => lastTop < s && at >= s)) photos.soon(session.elapsed);
+    lastTop = at;
+  });
   // t: time of this picture; the ride itself advances in its own steps
   const fps = fpsMeter($('#hFps'), $('#fpsN'), $('#fpsJerk'), () => S.graphics.fps !== false);
   const frame = (t) => {
@@ -371,6 +382,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     world.update(dt);
     perf.draw();
     world.render();
+    if (photos && started && !ended && !session.paused) photos.look(world.canvas, session.elapsed, { power: session.power3s, kg: S.profile.weightKg, speed: session.speed, grade: path.gradeAt(session.s), s: session.s });
     perf.drawEnd();
     perf.frameEnd();
   };
@@ -568,6 +580,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     );
   }
   function segmentOut({ place: { seg }, sec, w }) {
+    if (photos) photos.soon(session.elapsed);
     const kind = segmentKind(seg), rec = recordOf(seg);
     const e = { ride: rideId, sec, w, wkg: w / S.profile.weightKg, kmh: (seg.length / sec) * 3.6 };
     const news = [];
@@ -730,6 +743,15 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     if (session.workout?.isRamp && !session.rampResult) session.endRamp('end');
     kept = true;
     savedDoc = await saveRide(false);
+    if (photos && photos.all.length) {
+      try {
+        const d = new Date(savedDoc.createdAt || Date.now()), two = (n) => String(n).padStart(2, '0');
+        savedDoc.photos = await api.photos.save(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}h${two(d.getMinutes())} ${routeDoc.name}`, await photos.bytes());
+        await api.rides.save(savedDoc, rideMeta(savedDoc));
+      } catch (e) {
+        console.warn('photos', e); // (the ride itself is saved)
+      }
+    }
     if (session.rampResult) await offerFtp(session.rampResult);
     else if (session.workout) await applyTest().catch((e) => console.warn(e));
     api.rides.saveFit && api.rides.saveFit(savedDoc.id, (await import('../io/fit.js')).encodeFit(savedDoc)).catch(() => {});

@@ -11,7 +11,7 @@ import { powerCurve, RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick } from
 import { loadRideMetas, recordsOf } from '../stats/records.js';
 import { LineChart, SERIES, legendHtml } from '../ui/statcharts.js';
 import { RideChart } from '../ui/ridechart.js';
-import { uploadToStrava, exportFit, exportAnalysis, defaultStravaDescription } from './history.js';
+import { uploadToStrava, exportFit, exportAnalysis, stravaDescription } from './history.js';
 import { openCorrectRide } from './correctride.js';
 import { curvesUnder, rideSegments } from './ridecurves.js';
 import { reviewRide } from '../stats/review.js';
@@ -96,6 +96,7 @@ export async function showRideDetails(doc, opts = {}) {
       ${curve[7200] == null ? `<p class="muted small">Les durées plus longues que la sortie (${RECORD_DURATIONS.filter((d) => curve[d] == null).map(durLabel).join(', ')}) n’apparaissent pas.</p>` : ''}
 
       <section class="strava-box" id="stravaBox"></section>
+      <section class="strava-box photo-box" id="photoBox" hidden></section>
 
       <div class="row gap wrap end" style="margin-top:18px">
         <button class="btn" id="sFit">${icon('download')} Fichier FIT</button>
@@ -208,7 +209,42 @@ export async function showRideDetails(doc, opts = {}) {
   return m;
 }
 
+// The pictures taken during the ride, and the way to Strava: it has no door for
+// the pictures of an application, they are dropped on the page of the activity.
+async function photoBox(box, doc) {
+  const S = state.settings, had = doc.photos ? await api.photos.read(doc.photos).catch(() => []) : [];
+  if (!box.isConnected) return;
+  const sent = doc.strava && doc.strava.url && !doc.strava.imported;
+  if (!had.length) return void (box.hidden = true);
+  box.hidden = false;
+  box.innerHTML = `<div class="row gap wrap between"><div><b>${had.length} photo${had.length > 1 ? 's' : ''} de la sortie</b><div class="muted small">${sent ? 'Strava n’accepte pas les photos envoyées par un logiciel : un clic ouvre votre activité et le dossier, il reste à glisser les photos dans la page.' : 'Rangées dans votre dossier Images. Envoyez d’abord la sortie sur Strava pour les y ajouter.'}</div></div>
+      <div class="row gap"><button class="btn" id="phOpen">${icon('folder', 15)} Ouvrir le dossier</button>${sent ? `<button class="btn primary" id="phAdd">${icon('strava', 15)} Ajouter sur Strava</button>` : ''}</div></div>
+    <div class="photo-row"></div>
+    <label class="check small"><input type="checkbox" id="phOn"${S.photos !== false ? ' checked' : ''}> Prendre des photos pendant mes sorties</label>`;
+  const row = box.querySelector('.photo-row');
+  for (const b of had) {
+    const img = document.createElement('img'), url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' }));
+    img.onload = img.onerror = () => URL.revokeObjectURL(url);
+    img.alt = 'Photo de la sortie';
+    img.src = url;
+    row.append(img);
+  }
+  const open = () => api.photos.open(doc.photos).catch((e) => toast(e.message, 'error'));
+  box.querySelector('#phOpen').onclick = open;
+  if (sent) box.querySelector('#phAdd').onclick = async () => {
+    await open();
+    api.shell.open(`${doc.strava.url}/edit`);
+    toast('Glissez les photos du dossier dans la page Strava, puis enregistrez.', 'info', 12000);
+  };
+  box.querySelector('#phOn').onchange = (e) => {
+    S.photos = e.target.checked;
+    state.save();
+  };
+}
+
 async function renderStravaBox(box, doc, prs, endOfRide) {
+  const photos = box.parentElement && box.parentElement.querySelector('#photoBox');
+  if (photos) void photoBox(photos, doc);
   const S = state.settings;
   const st = await api.strava.status().catch(() => ({ connected: false, configured: false }));
   if (doc.strava && doc.strava.outdated && st.connected) {
@@ -248,21 +284,29 @@ async function renderStravaBox(box, doc, prs, endOfRide) {
     <div class="row gap" style="margin-bottom:10px">${icon('strava', 20)}<b>Envoyer sur Strava</b><span class="muted small">compte ${esc((a.firstname || '') + ' ' + (a.lastname || ''))}</span></div>
     <div class="form two">
       <label>Titre de l’activité<input class="input" id="stName" maxlength="200"></label>
-      <label>Description<textarea class="input" id="stDesc" rows="3" maxlength="2000"></textarea></label>
+      <label>Description<textarea class="input" id="stDesc" rows="8" maxlength="2000"></textarea></label>
     </div>
     <div class="row gap wrap between" style="margin-top:10px">
       <label class="check"><input type="checkbox" id="stAuto"${S.strava.autoUpload ? ' checked' : ''}> Envoyer automatiquement à la fin de chaque sortie</label>
       <button class="btn primary" id="stSend">${icon('strava')} Envoyer sur Strava</button>
     </div>`;
   box.querySelector('#stName').value = doc.name;
-  box.querySelector('#stDesc').value = defaultStravaDescription(doc, prs);
+  const area = box.querySelector('#stDesc');
+  area.placeholder = 'Recherche des cols et des segments franchis…';
+  // (looked for meanwhile: what the rider has typed stays)
+  const words = stravaDescription(doc, prs).then((t) => {
+    if (!area.value) area.value = t;
+    area.placeholder = '';
+  });
   box.querySelector('#stAuto').onchange = (e) => {
     S.strava.autoUpload = e.target.checked;
     state.save();
   };
   const send = async () => {
     const name = box.querySelector('#stName').value.trim() || doc.name;
-    const description = box.querySelector('#stDesc').value;
+    box.querySelector('#stSend').disabled = true;
+    await words;
+    const description = area.value;
     const r = await uploadToStrava(doc, box.querySelector('#stSend'), { name, description });
     if (r) renderStravaBox(box, doc, prs, endOfRide);
   };

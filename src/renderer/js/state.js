@@ -49,6 +49,7 @@ export const DEFAULT_SETTINGS = {
   // look: best (as fine as can be, whatever the quality of the game) or quick
   video: { resolution: '1080', fps: 30, speed: 10, look: 'best' },
   strava: { autoUpload: false },
+  photos: true, // pictures taken during the rides
   updates: { auto: true },
   perf: { watch: true }, // the recorder of the slowdowns
   customWorkout: { goal: 'sweetspot', minutes: 60, level: 2 },
