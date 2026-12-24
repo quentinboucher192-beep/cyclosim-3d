@@ -81,7 +81,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         <canvas id="wChart"></canvas>
         <div class="row gap wrap small">
           <button class="btn sm" id="wMinus">−5 %</button><span id="wInt">100 %</span><button class="btn sm" id="wPlus">+5 %</button>
-          <label class="check"><input type="checkbox" id="wErg"> ERG</label>
+          <label class="check" title="Coché : le home trainer impose les watts, la pente ne se sent plus. Décoché : vous sentez les côtes et tenez les watts vous-même. (E)"><input type="checkbox" id="wErg"> ERG</label>
           <button class="btn sm" id="wSkip">${icon('skip', 14)} Passer</button>
         </div>
       </div>
@@ -190,6 +190,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     $('#wMinus').onclick = () => (session.workout.intensity = Math.max(50, session.workout.intensity - 5));
     $('#wPlus').onclick = () => (session.workout.intensity = Math.min(150, session.workout.intensity + 5));
     $('#wSkip').onclick = () => skipStep();
+  }
+  // on a whole route: where the next part begins, or until where it goes
+  function afterThis(w) {
+    const i = w.idx + 1, km = (m) => `km ${fmtNum(m / 1000, 1)}`;
+    if (w.toPlace(i)) return i === w.steps.length - 1 ? 'jusqu’à l’arrivée' : `jusqu’au ${km(w.marks[i + 1])}`;
+    return `(${fmtTime(w.next.duration)})${w.toPlace() ? ` au ${km(w.marks[i])}` : ''}`;
   }
   // ramp test: N / "Fin du test" stops the ramp, anywhere else it skips a block
   function skipStep() {
@@ -483,10 +489,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       const cur = w.current;
       const tgt = session.target;
       $('#wStep').textContent = w.done ? 'Séance terminée' : cur ? cur.label : '';
-      $('#wNext').textContent = w.next ? `Ensuite : ${w.next.label} (${fmtTime(w.next.duration)})` : '';
+      $('#wNext').textContent = w.next ? `Ensuite : ${w.next.label} ${afterThis(w)}` : w.marks && !w.done ? 'Jusqu’à l’arrivée' : '';
       $('#wTarget').textContent = tgt != null ? tgt : cur && cur.from == null ? 'Libre' : '--';
       $('#wTarget').style.color = tgt != null ? zoneColor(tgt, ftp) : '#fff';
-      $('#wRemain').textContent = fmtTime(w.stepRemaining);
+      const left = w.metresLeft;
+      $('#wRemain').textContent = left == null ? fmtTime(w.stepRemaining) : fmtKm(left, left < 10000 ? 2 : 1);
       $('#wBar').style.width = cur ? (((w.t - cur.start) / cur.duration) * 100).toFixed(1) + '%' : '100%';
       $('#wInt').textContent = `Intensité ${w.intensity} %`;
       // ramp test: the skip button stops the test while the ramp is running

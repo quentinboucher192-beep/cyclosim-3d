@@ -126,7 +126,9 @@ export class RideSession extends EventTarget {
   }
 
   get target() {
-    return this.workout && !this.workout.done ? this.workout.target : null;
+    const w = this.workout && !this.workout.done ? this.workout.target : null;
+    // (an easy part that lasts until a place must get there, however steep the road)
+    return w == null || !this.workout.marks ? w : Math.round(this.physics.enough(w, this.path.gradeAt(this.s), this.path.elevationAt(this.s)));
   }
 
   _tick() {
@@ -146,9 +148,9 @@ export class RideSession extends EventTarget {
     // workout / ERG
     let target = null;
     if (this.workout && !this.workout.done) {
-      this.workout.advance(dt);
+      this.workout.advance(dt, this.s);
       if (this.workout.isRamp) this._rampWatch(dt, power);
-      target = this.workout.target;
+      target = this.target;
       if (this.workout.done) this._emit('workoutDone');
       // (a session laid on the route: its next part has its own stretch of road)
       const k = this.path.legs ? this.path.legOfStep(this.workout.idx) : 0;
@@ -357,7 +359,7 @@ export class RideSession extends EventTarget {
       route: { name: this.routeDoc.name, points: this.routeDoc.points },
       pathOpts: this.path.legs ? this._legs() : { start: this.path.start, end: this.path.end, mode: this.path.mode, laps: this.path.laps === Infinity ? 'inf' : this.path.laps },
       profile: { ...this.settings.profile },
-      workout: this.workoutDoc ? { name: this.workoutDoc.name, segments: this.workoutDoc.segments } : null,
+      workout: this.workoutDoc ? { name: this.workoutDoc.name, segments: this.workout.marks ? this.workout.ridden(this.finished) : this.workoutDoc.segments } : null,
       samples: S,
       summary,
       rampTest: this.rampResult || null,

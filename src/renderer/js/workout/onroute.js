@@ -297,7 +297,7 @@ function spreadOut(route, workout, rider) {
   // Ridden once to know how long the endurance lasts until each of these places
   const ph = phys(), segs = [];
   let s = 0;
-  const step = (w) => (s += ph.step(1, w, route.gradeAt(s), route.elevationAt(s)));
+  const step = (w) => (s += ph.step(1, ph.enough(w, route.gradeAt(s), route.elevationAt(s)), route.gradeAt(s), route.elevationAt(s)));
   const ride = (list) => {
     for (const b of list) for (const st of b.list) {
       for (let x = 0; x < st.duration && s < length; x++) step(wattsAt(st, x / st.duration, ftp));
@@ -310,7 +310,7 @@ function spreadOut(route, workout, rider) {
       step(0.65 * ftp);
       sec++;
     }
-    if (sec) segs.push({ type: 'steady', duration: sec, power: 65, label: FILL });
+    if (sec) segs.push({ type: 'steady', duration: sec, power: 65, label: FILL, till: true });
   };
   ride(warm);
   units.forEach((u, k) => {
@@ -332,7 +332,9 @@ const workoutTime = (blocks) => blocks.reduce((a, b) => a + b.sec, 0);
 /**
  * The session on the whole route, once from one end to the other. Its efforts stay
  * as they are, laid on the climbs all along the road with endurance between them;
- * an easy session gets longer (or shorter) until the time fits the road.
+ * an easy session gets longer (or shorter) until the time fits the road. The warm-up
+ * grows with the road. While riding, the easy parts end at a place, not at a time
+ * (workout.marks, see WorkoutRunner): the efforts come where they are shown here.
  * @returns the same as layOut, and { workout: the one to ride, cut: the route is
  *   over before the efforts are }
  */
@@ -344,10 +346,11 @@ export function layWhole(route, workout, rider) {
     for (const st of steps) for (let x = 0; x < st.duration && s < length; x++, time++) {
       const y = route.elevationAt(s), grade = route.gradeAt(s);
       if (seen) seen(time, s, y, grade);
-      s += ph.step(1, wattsAt(st, x / st.duration, ftp), grade, y);
+      s += ph.step(1, ph.enough(wattsAt(st, x / st.duration, ftp), grade, y), grade, y);
     }
     return { s: Math.min(s, length), time, over: s >= length, total };
   };
+  workout = longerStart(workout, ftp, () => ride({ segments: [{ type: 'steady', duration: 86400, power: 65 }] }).time, (w) => ride(w).over);
   // the easy part that takes the time that is left: the longest one of an easy
   // session, or else some endurance after the last effort
   const segs = workout.segments.map((b) => ({ ...b })), easy = !blocksOf(workout, ftp).some((b) => b.hard);
@@ -357,7 +360,7 @@ export function layWhole(route, workout, rider) {
     at = segs.length > 1 ? segs.length - 1 : segs.length;
     segs.splice(at, 0, { type: 'steady', duration: 1, power: 65, label: 'Endurance jusqu’à la fin du parcours' });
   }
-  const make = (sec) => ({ ...workout, segments: segs.map((b, i) => (i === at ? { ...b, duration: sec } : b)) });
+  const make = (sec) => ({ ...workout, segments: segs.map((b, i) => (i === at ? { ...b, duration: sec, till: true } : b)) });
   let lo = 1, hi = 60;
   while (hi < 86400 && !ride(make(hi)).over) hi *= 2;
   for (let k = 0; k < 18 && hi - lo > 5; k++) {
@@ -366,7 +369,7 @@ export function layWhole(route, workout, rider) {
     else lo = m;
   }
   const none = !easy && ride(workout).over, wide = none || easy ? null : spreadOut(route, workout, rider), w = none ? workout : wide || make(Math.ceil(hi));
-  const t = [], e = [], g = [], km = [], where = [];
+  const t = [], e = [], g = [], km = [], where = [], own = expandWorkout(w, ftp).steps;
   let up = 0, last = null;
   const end = ride(w, (time, s, y, grade) => {
     if (last != null) up += y - last;
@@ -391,7 +394,17 @@ export function layWhole(route, workout, rider) {
     return { step: b.from, start, to, end: to, s0: start, hard: b.hard, sec, watts: b.watts, from: b.start, list: b.list, no: b.hard ? no : undefined, choices: 1, turns: 1, speed: (to - start) / sec, mean: route.meanGrade(start, to), up: route.ascentBetween(start, to), top,
       name: b.ramp || b.list.some(isTest) ? 'Test' : b.hard ? (count > 1 ? `Effort ${no} sur ${count}` : 'Effort') : !count ? 'Endurance' : !no ? (rest(b) ? 'Échauffement puis endurance' : 'Échauffement') : no === count ? 'Endurance jusqu’à la fin' : rest(b) ? 'Récupération puis endurance' : 'Récupération' };
   });
-  return { whole: true, spread: !!wide, workout: w, cut: end.over && end.time < end.total - 60, legs, time: end.time, dist: end.s, road: { s: t, e, g, length: end.time }, ridden: (x) => km[Math.min(km.length - 1, Math.round(x / 5))], climbs: true };
+  const marks = none ? null : [...own.map((x) => where[x.start] ?? length), length];
+  return { whole: true, spread: !!wide, workout: marks ? { ...w, marks } : w, cut: end.over && end.time < end.total - 60, legs, time: end.time, dist: end.s, road: { s: t, e, g, length: end.time }, ridden: (x) => km[Math.min(km.length - 1, Math.round(x / 5))], climbs: true };
+}
+
+// A warm-up of ten minutes is short for three hours: up to twice as long, 20 min at most
+function longerStart(workout, ftp, time, over) {
+  const [b, next] = workout.segments, { steps, total } = expandWorkout(workout, ftp), k = Math.min(2, time() / total);
+  if (!next || k < 1.15 || !(b.type === 'ramp' || b.type === 'steady') || steps.some(isTest) || Math.max(wattsAt(steps[0], 0, ftp), wattsAt(steps[0], 1, ftp)) >= HARD * ftp || b.duration >= 1200) return workout;
+  if (workout.segments.every((x) => x === b || !(x.duration > b.duration)) && !workout.segments.some((x) => x.type === 'intervals')) return workout; // (it is the session itself)
+  const w = { ...workout, segments: [{ ...b, duration: Math.min(1200, Math.round((b.duration * k) / 60) * 60) }, ...workout.segments.slice(1)] };
+  return over(w) ? workout : w;
 }
 
 // What a ride keeps of them

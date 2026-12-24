@@ -103,7 +103,7 @@ export async function openOnRoute(w, was = {}, prep = null) {
       <div class="so-axis" id="soAxis"></div>
       <div class="so-list" id="soList"></div>
       <div class="so-foot">
-        <label class="check"><input type="checkbox" id="soErg"${v.erg ? ' checked' : ''}> Mode ERG : le home trainer impose la puissance</label>
+        <label class="check"><input type="checkbox" id="soErg"${v.erg ? ' checked' : ''}> Mode ERG : le home trainer impose la puissance, vous ne sentez plus les côtes</label>
         <div class="muted small grow" id="soDev"></div>
         ${prep ? '' : '<button class="btn ghost" id="soFree">Choisir la portion moi-même</button>'}
         <button class="btn" id="soSee">${icon('eye', 16)} Visiter en 3D</button>
@@ -166,7 +166,7 @@ export async function openOnRoute(w, was = {}, prep = null) {
   function wholeText(p) {
     const more = p.time - st.total;
     if (p.cut) return `Le parcours est plus court que la séance (${fmtDuration(st.total)}) : elle s’arrête à l’arrivée. Pour la faire en entier, choisissez « Durée prévue ».`;
-    return `Tout le parcours, une fois. ${Math.abs(more) < 90 ? 'La durée ne change presque pas' : `La séance passe de ${fmtDuration(st.total)} à ${fmtDuration(p.time)}`}${p.legs.some((q) => q.hard) ? p.spread ? ' : les efforts gardent leur durée et leurs watts, ils sont répartis sur tout le parcours, dans les montées quand il y en a, avec de l’endurance entre eux' : ' : les efforts gardent leur durée et leurs watts, le reste se roule en endurance' : ', aux mêmes watts'}.${more > 3600 ? ' C’est bien plus que prévu au plan : prévoyez de la récupération après.' : ''}`;
+    return `Tout le parcours, une fois. ${Math.abs(more) < 90 ? 'La durée ne change presque pas' : `La séance passe de ${fmtDuration(st.total)} à ${fmtDuration(p.time)}`}${p.legs.some((q) => q.hard) ? p.spread ? ' : les efforts gardent leur durée et leurs watts, ils sont répartis sur tout le parcours, dans les montées quand il y en a, avec de l’endurance entre eux. Pendant la sortie, chaque effort commence à l’endroit indiqué, quelle que soit votre vitesse' : ' : les efforts gardent leur durée et leurs watts, le reste se roule en endurance' : ', aux mêmes watts'}.${more > 3600 ? ' C’est bien plus que prévu au plan : prévoyez de la récupération après.' : ''}`;
   }
 
   function lay() {
