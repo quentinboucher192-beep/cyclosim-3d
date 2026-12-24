@@ -32,6 +32,13 @@ La personne qui gère le serveur a une page « Serveur » dans l'onglet « Clans
 
 Contre les robots : un petit calcul demandé à l'ordinateur, 5 comptes par jour et par connexion, un nombre d'inscriptions par jour, des limites sur les partages et les signalements.
 
+## La saison des clans
+
+Chaque mois, les clans publics et sur demande marquent des points sur les segments des
+parcours ouverts à tous (règle en tête de `src/season.js`). Le classement est recompté
+quand quelqu'un le regarde, au plus toutes les trois minutes. Les anciens classements
+restent ; le détail des temps d'une saison est effacé le 3 du mois suivant.
+
 ## Sur un ordinateur
 
 ```sh

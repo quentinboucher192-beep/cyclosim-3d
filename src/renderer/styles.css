@@ -1608,3 +1608,9 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .gr-join label.check { display: flex; flex-direction: row; justify-content: flex-start; gap: 10px; color: var(--text); }
 #grRules { grid-column: 1 / -1; display: grid; gap: 8px; }
 #grRules a { color: var(--accent2); }
+.ss-table { margin: 12px 0 4px; }
+.ss-how { line-height: 1.55; max-width: 900px; margin-bottom: 0; }
+.ss-seg { width: 100%; border: 1px solid var(--line); font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.ss-seg:hover, .ss-seg:focus-visible { border-color: var(--accent); }
+.ss-held { display: flex; gap: 10px; align-items: center; margin: 4px 0 10px; }
+#ssMonth { width: auto; }

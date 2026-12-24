@@ -6,6 +6,7 @@ import { dateFormat, fmtKm, fmtNum, fmtTime } from '../ui/format.js';
 import { gradeColor } from '../ui/charts.js';
 import { closeupHtml, overviewHtml, rangeEditor } from '../ui/rangeedit.js';
 import { freeView } from '../views/cards.js';
+import { crest } from '../ui/crest.js';
 import { segmentFacts, SEGMENT_MIN } from '../stats/segments.js';
 import * as group from '../cloud/group.js';
 import { suggestions } from './segmentedit.js';
@@ -31,7 +32,7 @@ export async function takeRoute(r) {
   return { ...doc, cloud };
 }
 
-export async function openShared(r, { local = null, me, onChange = null }) {
+export async function openShared(r, { local = null, me, onChange = null, at: first = null }) {
   let who = lastWho;
   let view = null, changed = false, at = null, detail = null, run = 0;
   // mine: my route. can: I may also put order there (the chief of the clan, a deputy)
@@ -130,8 +131,9 @@ export async function openShared(r, { local = null, me, onChange = null }) {
       const line = (e, place) => `<tr class="${e.member === me.id ? 'mine' : ''}"><td class="num">${place}</td><td><i class="gr-shirt" style="background:${esc(e.shirt || '#9aa7c7')}"></i> ${esc(e.name)}${e.tag ? ` <span class="cl-tag">${esc(e.tag)}</span>` : ''}${e.doubt ? ` <span class="badge dim" title="Écarté du classement">à vérifier : ${esc(e.doubt)}</span>` : ''}</td>
         <td class="num">${fmtTime(e.ms / 1000)}</td><td class="num">${fmtNum((s.length / e.ms) * 3600, 1)} km/h</td><td class="num">${e.watts == null ? none : `${fmtNum(e.watts)} W`}</td><td class="num">${e.wkg == null ? none : fmtNum(e.wkg, 2)}</td><td>${day(e.day)}</td>
         <td class="end">${e.doubt ? '' : `<button class="btn sm" data-duel="${esc(e.id)}">${icon('bike', 14)} ${e.member === me.id ? 'Me défier' : 'Défier'}</button>`}${e.member === me.id || can && !mine || me.role === 'owner' ? `<button class="icon-btn" data-del="${esc(e.id)}" title="Retirer ce passage">${icon('trash', 14)}</button>` : ''}</td></tr>`;
+      const held = (detail.held || {})[at];
       const consent = group.consent().records && (!open || group.consent().open);
-      box.innerHTML = (rows.length || doubts.length
+      box.innerHTML = (held ? `<div class="ss-held">${crest(held.look, 26)}<span>Tenu ce mois-ci par <b>${esc(held.name)}</b> en ${fmtTime(held.ms / 1000)}</span></div>` : '') + (rows.length || doubts.length
         ? `<table class="rec-table gr-rank"><thead><tr><th class="num">#</th><th>Cycliste</th><th class="num">Temps</th><th class="num">Vitesse</th><th class="num">Watts</th><th class="num">W/kg</th><th>Date</th><th></th></tr></thead><tbody>${rows.map((e, i) => line(e, i + 1)).join('')}${far ? line(far, fmtNum(far.place)) : ''}${doubts.map((e) => line(e, '–')).join('')}</tbody></table>`
         : `<div class="empty">${by === 'time' ? 'Personne n’est encore classé ici.' : 'Personne n’a envoyé sa puissance sur ce segment.'}</div>`)
         + (consent ? '' : `<p class="muted small">Vos temps n’y sont pas : « Mon compte », puis « Envoyer mes temps ».</p>`);
@@ -218,7 +220,7 @@ export async function openShared(r, { local = null, me, onChange = null }) {
   try {
     detail = await group.detailOf(r.id, true);
     if (!m.body.isConnected) return;
-    at = detail.segments[0].id;
+    at = (detail.segments.find((s) => s.id === first) || detail.segments[0]).id;
     segs();
     await rank();
   } catch (e) {

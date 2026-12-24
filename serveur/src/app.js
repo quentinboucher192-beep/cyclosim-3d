@@ -9,6 +9,7 @@ import { unpackInts, unpackPoints } from '../../src/renderer/js/cloud/pack.js';
 import { clansOf } from './clans.js';
 import { page } from './legal.js';
 import { openOf } from './open.js';
+import { seasonOf } from './season.js';
 import { cleanCode, newCode, no, number, print, random, Refusal, seen, shirtOf, text } from './tools.js';
 
 const DAY = 864e5;
@@ -189,9 +190,11 @@ async function serve(request, env) {
     // (the manager of the server opens a route of a clan only when somebody reported it)
     return r && (r.clan === null || r.clan === me.clan || r.member === me.id || (boss && r.told)) ? r : no(404, 'Ce parcours n’est plus partagé.');
   };
+  const season = seasonOf(base);
   const keeper = (r) => boss || (lead && r.clan === me.clan); // (may put order there)
   const mineOnly = (x, more) => x.member === me.id || more || no(403, 'Ce n’est pas à vous.');
   const dropSegments = (where, v) => [
+    [`DELETE FROM season WHERE segment IN (SELECT s.id FROM segments s JOIN routes r ON r.id = s.route WHERE ${where})`, v],
     [`DELETE FROM bests WHERE segment IN (SELECT s.id FROM segments s JOIN routes r ON r.id = s.route WHERE ${where})`, v],
     [`DELETE FROM efforts WHERE segment IN (SELECT s.id FROM segments s JOIN routes r ON r.id = s.route WHERE ${where})`, v],
     [`DELETE FROM segments WHERE id IN (SELECT s.id FROM segments s JOIN routes r ON r.id = s.route WHERE ${where})`, v],
@@ -203,14 +206,16 @@ async function serve(request, env) {
   ];
   const ranked = async (member) => JSON.stringify((await all('SELECT DISTINCT s.route FROM bests b JOIN segments s ON s.id = b.segment WHERE b.member = ?', member)).map((x) => x.route));
   const dropMember = async (m) => {
-    const on = await ranked(m.id);
+    const on = await ranked(m.id), [first, then] = await season.without(m.id);
     await batch([
+      ...first,
       ...dropRoutes('r.member = ?', m.id),
       ...dropSegments('s.member = ?', m.id),
       ...['bests', 'efforts', 'reports', 'codes', 'tokens', 'asks', 'bans', 'notes'].map((x) => [`DELETE FROM ${x} WHERE member = ?`, m.id]),
       ['DELETE FROM reports WHERE route = ?', m.id],
       ['DELETE FROM members WHERE id = ?', m.id],
       [RIDERS, on],
+      ...then,
       ...clans.settle(m.clan),
     ]);
   };
@@ -315,7 +320,7 @@ async function serve(request, env) {
       await routeOf(id);
       const r = (await one('SELECT r.id, r.member, r.name, r.meta, r.points, r.created, r.clan, r.last, m.name AS owner FROM routes r JOIN members m ON m.id = r.member WHERE r.id = ?', id)) || no(404, 'Ce parcours n’est plus partagé.');
       const { meta, ...rest } = r;
-      return { ...JSON.parse(meta), ...rest, segments: await all('SELECT id, member, name, a, b, up, whole FROM segments WHERE route = ? ORDER BY whole DESC, a', id) };
+      return { ...JSON.parse(meta), ...rest, held: r.clan === null ? await season.holders(id) : {}, segments: await all('SELECT id, member, name, a, b, up, whole FROM segments WHERE route = ? ORDER BY whole DESC, a', id) };
     }
     case 'GET routes/:/ghosts': { // the best time of my clan and mine, and of the twenty first ones, on each of its segments
       const r = await routeOf(id), cols = 'SELECT e.id, e.segment, e.member, e.ms, e.day, m.name, m.shirt FROM segments s';
@@ -419,10 +424,10 @@ async function serve(request, env) {
         const mark = /^[0-9a-f]{16,64}$/.test(e.mark) ? e.mark : no(400, 'Passage refusé.'), day = /^20\d\d-\d\d-\d\d$/.test(e.day) ? e.day : no(400, 'Date refusée.');
         checkTrace(e.trace, step, sec, length);
         const doubt = doubtOf({ sec, wkg, length, up: s.up });
-        puts.push(['INSERT INTO efforts (id, segment, member, mark, ms, watts, wkg, day, doubt, trace, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (segment, member, mark) DO UPDATE SET ms = excluded.ms, watts = excluded.watts, wkg = excluded.wkg, doubt = excluded.doubt, trace = excluded.trace', random(8), key, me.id, mark, Math.round(sec * 1000), watts, wkg, day, doubt, `${step} ${e.trace}`, now]);
+        puts.push(['INSERT INTO efforts (id, segment, member, mark, ms, watts, wkg, day, doubt, trace, created, clan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (segment, member, mark) DO UPDATE SET ms = excluded.ms, watts = excluded.watts, wkg = excluded.wkg, doubt = excluded.doubt, trace = excluded.trace', random(8), key, me.id, mark, Math.round(sec * 1000), watts, wkg, day, doubt, `${step} ${e.trace}`, now, me.clan]);
         out.push({ segment: key, doubt });
       }
-      if (puts.length) puts.push(...rebuild(me.id, [...segs.keys()]));
+      if (puts.length) puts.push(season.add([...segs.keys()]), ...rebuild(me.id, [...segs.keys()]));
       const fresh = [...new Set([...segs.values()].filter((s) => !s.had).map((s) => s.route))];
       if (fresh.length) puts.push([RIDERS, JSON.stringify(fresh)]);
       if (puts.length) await batch(puts);
@@ -437,16 +442,18 @@ async function serve(request, env) {
     case 'DELETE efforts/:': {
       const e = (await one('SELECT e.member, e.segment, s.route FROM efforts e JOIN segments s ON s.id = e.segment WHERE e.id = ?', id)) || no(404, 'Ce passage n’est plus partagé.');
       mineOnly(e, keeper(await routeOf(e.route)));
-      await batch([['DELETE FROM efforts WHERE id = ?', id], ...rebuild(e.member, [e.segment]), [RIDERS, JSON.stringify([e.route])]]);
+      const [first, then] = await season.without(e.member, [e.segment]);
+      await batch([...first, ['DELETE FROM efforts WHERE id = ?', id], ...then, ...rebuild(e.member, [e.segment]), [RIDERS, JSON.stringify([e.route])]]);
       return null;
     }
     case 'DELETE efforts': { // all of mine; ?of=all: those on the routes for everybody
       const on = await ranked(me.id), where = url.searchParams.get('of') === 'all' ? 'member = ? AND segment IN (SELECT s.id FROM segments s JOIN routes r ON r.id = s.route WHERE r.clan IS NULL)' : 'member = ?';
-      await batch([[`DELETE FROM bests WHERE ${where}`, me.id], [`DELETE FROM efforts WHERE ${where}`, me.id], [RIDERS, on]]);
+      const [first, then] = await season.without(me.id);
+      await batch([...first, [`DELETE FROM bests WHERE ${where}`, me.id], [`DELETE FROM efforts WHERE ${where}`, me.id], ...then, [RIDERS, on]]);
       return null;
     }
   }
-  for (const part of [() => clans.serve(at), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans })]) {
+  for (const part of [() => clans.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season })]) {
     const done = await part();
     if (done !== undefined) return done;
   }

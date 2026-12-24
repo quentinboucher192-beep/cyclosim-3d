@@ -25,6 +25,7 @@ export function legal({ who, contact, most }) {
       `Responsable : l’éditeur ci-dessus. Contact : ${contact}.`,
       'Pour faire marcher votre compte : votre nom (un surnom convient), la couleur de votre maillot, votre clan, les parcours et segments que vous partagez, vos demandes et signalements. Le début et la fin d’un parcours, cachés dans l’application, ne sont pas envoyés.',
       'Avec votre accord seulement, retiré quand vous voulez dans « Mon compte » : vos temps, le jour et l’allure de vos passages, et à part vos watts et W/kg. Avec les deux, on peut calculer votre poids.',
+      'Un temps envoyé sur un parcours ouvert à tous compte aussi pour votre clan dans la saison du mois. Le classement des clans garde le nom du clan, jamais le vôtre.',
       'Pour protéger le service (intérêt légitime) : une empreinte de votre adresse Internet, gardée un jour au plus, compte les inscriptions et les essais de codes.',
       'Jamais demandés : e-mail, mot de passe, fréquence cardiaque, poids, heure de vos sorties, liste de vos autres parcours.',
       'Qui les voit : votre clan ou toutes les personnes qui ont un compte, selon votre choix pour chaque parcours. La personne qui gère le service voit ce qu’il faut pour traiter un signalement. Rien n’est vendu ni donné.',

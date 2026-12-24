@@ -342,6 +342,48 @@ is('compter', await call('GET', 'admin', undefined, chiefOf), 200, (r) => r.open
 is('refermer', await call('PATCH', 'admin', { open: false }, chiefOf), 200);
 is('refermé', await free('Tard', { seed: 'x', nonce: 'x' }).catch(() => ({ status: 403 })), 403);
 
+// ---- the season of the clans
+{
+  const month = new Date().toISOString().slice(0, 7), day = `${month}-01`, S = [];
+  const boss2 = chiefOf, inv2 = async () => { // (three more accounts, by invitation: from the chief's clan, then out of it)
+    const me = (await call('GET', 'me', undefined, boss2)).me;
+    if (me.clan) await call('POST', 'quit', {}, boss2);
+    return (await call('POST', 'invites', { uses: 4 }, boss2)).code;
+  };
+  const code = await inv2();
+  for (const [i, kind] of ['public', 'ask', 'private'].entries()) {
+    const u = await call('POST', 'join', { code, name: `Saison ${i}` });
+    u.clan = is(`clan de saison ${i}`, await call('POST', 'clans', { name: `Saison ${i} clan`, tag: `SA${i}`, look, about: '', kind }, u.token), 200).clan;
+    S.push(u);
+  }
+  const R = await call('POST', 'routes', { name: 'Route de saison', points: packPoints(Array.from({ length: 200 }, (_, i) => [45 + i * 1e-4, 5, 300])), card: { ascent: 0, closed: false, prof: null, trk: null }, to: 'all' }, S[0].token), long = (await call('GET', `routes/${R.id}`, undefined, S[0].token)).segments[0].b;
+  let n = 0;
+  const go = async (u, sec, d = day) => {
+    const r = await call('POST', 'efforts', { efforts: [{ segment: R.whole, mark: `${(++n).toString(16).padStart(16, 'c')}`, sec, day: d, step: 5, trace: packInts(Array.from({ length: sec / 5 + 1 }, (_, i) => Math.round((long * i * 5) / sec))) }] }, u.token);
+    ok('envoi de saison', r.status === 200 && r.efforts[0].doubt === null, JSON.stringify(r));
+  };
+  const held = async () => (await call('GET', `routes/${R.id}`, undefined, S[0].token)).held[R.whole];
+  await go(S[0], 200);
+  ok('tenu', (await held()).tag === 'SA0');
+  await go(S[1], 180);
+  await go(S[2], 150); // (a private clan: out of the ranking)
+  await go(S[1], 100, '2025-01-05'); // (another month)
+  ok('pris par un autre clan', (await held()).tag === 'SA1' && (await held()).ms === 180000);
+  const s = is('saison', await call('GET', 'season', undefined, S[0].token), 200, (r) => r.month === month && r.rows.length === 2 && r.rows[0].tag === 'SA1' && r.rows[0].points === 5 && r.rows[0].held === 1 && r.rows[1].points === 3 && r.mine.place === 2 && r.segments.length === 1 && r.segments[0].place === 2 && r.segments[0].clans === 2);
+  is('clan privé hors classement', await call('GET', 'season', undefined, S[2].token), 200, (r) => r.mine === null && r.rows.length === 2);
+  is('mois passé', await call('GET', 'season?month=2020-01', undefined, S[0].token), 200, (r) => r.rows.length === 0 && r.month === '2020-01');
+  await go(S[0], 170);
+  ok('repris', (await held()).tag === 'SA0');
+  const best = (await call('GET', 'export', undefined, S[0].token)).efforts.find((e) => e.ms === 170000);
+  is('temps retiré', await call('DELETE', `efforts/${best.id}`, undefined, S[0].token), 200);
+  ok('le précédent revient', (await held()).tag === 'SA1');
+  is('tout retirer', await call('DELETE', 'efforts', undefined, S[1].token), 200);
+  ok('au clan qui reste', (await held()).tag === 'SA0' && (await held()).ms === 200000);
+  is('suspendu de la saison', await call('PATCH', `riders/${S[0].me.id}`, { off: true, why: 'essai' }, boss2), 200);
+  for (const u of S.slice(1)) is('compte de saison effacé', await call('DELETE', 'me', undefined, u.token), 200);
+  ok('saison lue', s.status === 200);
+}
+
 // ---- guessing a code
 let last = null;
 for (let i = 0; i < 14; i++) last = await call('POST', 'join', { code: `AAAABBBBCC${10 + i}`, name: 'Devin' });
