@@ -410,6 +410,7 @@ async function routeDetails(meta, onChange) {
         <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
         <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
         <button class="btn" id="rdShare" title="Avec votre clan ou avec tout le monde">${icon('users')} Partager</button>
+        <button class="btn" id="rdPace" title="Rouler ce parcours dehors : puissances, horaires, vent, ravitaillement">${icon('clock')} Feuille de route</button>
         <button class="btn" id="rdLook" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye')} Aperçu 3D</button>
         <button class="btn primary" id="rdRide">${icon('play')} Rouler</button>
       </div>`,
@@ -440,6 +441,10 @@ async function routeDetails(meta, onChange) {
   B.querySelector('#rdRide').onclick = () => {
     m.close();
     openSetup(meta.id);
+  };
+  B.querySelector('#rdPace').onclick = async () => {
+    m.close();
+    (await import('./pacing.js')).openPacing({ routeId: meta.id }).catch((e) => toast(e.message, 'error', 8000));
   };
   B.querySelector('#rdLook').onclick = () => {
     m.close();

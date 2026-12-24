@@ -1,13 +1,12 @@
-**Votre palmarès, et votre année en images.**
+**La feuille de route de vos sorties dehors.**
 
-Nouvel onglet « **Palmarès** » :
+Dans la fiche d'un parcours, bouton « **Feuille de route** » ; ou dans « Mon plan », en touchant le jour de la grande sortie.
 
-- **Mon année 2026** : la rétrospective de votre saison en plein écran, page après page : kilomètres, dénivelé, plus longue sortie, puissances, cols… À la fin, une image à enregistrer, à mettre en story ou à prendre directement sur le téléphone.
-- **Niveau** : 1 point par kilomètre et 1 point par 10 m de dénivelé, depuis votre toute première sortie enregistrée.
-- **56 trophées** : 14 défis, du bronze au platine (distance, dénivelé, régularité, puissance, courses…), avec la date où vous les avez gagnés et ce qu'il reste à faire.
-- **Carnet de cols** : les dix grands classiques de l'application, avec votre meilleur temps. Les vraies ascensions importées de Strava comptent aussi.
-- En fin de sortie, l'application annonce les trophées, les cols et les niveaux gagnés.
+- **Votre allure, portion par portion** : la puissance et l'effort ressenti (sur 10) de chaque montée, réglés sur la durée totale pour tenir jusqu'au bout. Trois allures : tranquille, régulier, ambitieux.
+- **Les horaires** : heure de passage, arrêts, heure d'arrivée.
+- **Le vent** : indiquez celui qui est annoncé, l'application compare les huit directions et dit lequel vous fait gagner du temps. Pour une boucle, elle dit aussi s'il vaut mieux la faire dans l'autre sens.
+- **Le jour** : lever et coucher du soleil, et le temps passé de nuit.
+- **Le ravitaillement** : ce qu'il faut manger et boire.
+- **À emporter** : une image noir sur blanc, faite pour être lue au soleil, à enregistrer ou à prendre directement sur le téléphone.
 
-Tout est calculé sur votre PC à partir de vos sorties enregistrées ; celles faites au simulateur ne comptent pas. À la première ouverture, vos anciennes sorties sont relues une fois.
-
-Et si Windows n'arrive pas à faire parler le coach vocal, l'application le dit maintenant au lieu de rester muette.
+Ce sont des estimations, d'après votre FTP, votre poids et la physique du vélo. La météo n'est pas téléchargée : c'est vous qui indiquez le vent annoncé.

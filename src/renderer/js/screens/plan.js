@@ -250,8 +250,12 @@ export async function render(root) {
         <p><b>Vent :</b> décidez le jeudi ou le vendredi soir, les prévisions sont fiables à ce moment-là. Rien ne change avant : si vous reportez, choisissez la date suivante en haut de l’écran et le planning s’adapte. En boucle, partez face au vent pour rentrer avec lui ; en ligne, prenez le jour où il pousse.</p>
         <p>En hiver, le jour est court et le froid fatigue : éclairage avant et arrière chargés, gants et coupe-vent de rechange, téléphone, chambre à air. Prévoyez un parcours avec des raccourcis ou une gare, et reportez la sortie en cas de verglas.</p>
         <p>Repère honnête : si votre sortie de 5 h s’est mal finie, raccourcissez la distance ou décalez la date. Le plan suit la date choisie.</p>
-        <div class="row end gap"><button class="btn" id="fpMap">${icon('map', 14)} Choisir le parcours</button><button class="btn" id="fpMark">${icon('check', 14)} ${done.event ? 'Marquer comme non faite' : 'Marquer comme faite'}</button></div></div>`,
+        <div class="row end gap wrap"><button class="btn primary" id="fpPace">${icon('clock', 14)} Ma feuille de route : horaires, vent, arrêts</button><button class="btn" id="fpMap">${icon('map', 14)} Choisir le parcours</button><button class="btn" id="fpMark">${icon('check', 14)} ${done.event ? 'Marquer comme non faite' : 'Marquer comme faite'}</button></div></div>`,
     });
+    m.body.querySelector('#fpPace').onclick = async () => {
+      m.close();
+      (await import('./pacing.js')).openPacing({ date: day, km: plan.km }).catch((e) => toast(e.message, 'error', 8000));
+    };
     m.body.querySelector('#fpMap').onclick = () => {
       m.close();
       openOutside({ title: `${plan.km} km`, out: { min: Math.round(h * 60), steps: [{ label: 'Première heure, retenez-vous', time: '1 h', feel: '3', hr: [60, 68] }, { label: 'Le reste, régulier', time: '', feel: '3', hr: [62, 73] }, { label: 'Dans les côtes, au plus', time: '', feel: '5', hr: [73, 80] }] } });

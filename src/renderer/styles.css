@@ -1720,3 +1720,20 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 @keyframes ys-run { to { width: 100%; } }
 @keyframes ys-in { from { opacity: 0; transform: translateY(18px); } }
 @media (prefers-reduced-motion: reduce) { .ys-in, .ys.run .ys-dots .now i { animation: none; } }
+
+/* the sheet of a ride outside */
+.pc-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 10px 12px; margin-bottom: 14px; }
+.pc-set label { display: grid; gap: 5px; font-size: 13px; color: var(--muted); min-width: 0; }
+.pc-set .wide { grid-column: 1 / -1; }
+.pc-sum { grid-template-columns: repeat(4, 1fr); margin-bottom: 14px; }
+.pc-two { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(250px, 1fr); gap: 24px; margin: 8px 0; }
+.pc-table tr.climb td { background: rgba(255, 106, 43, 0.1); }
+.pc-table tr.stop td { background: rgba(34, 211, 238, 0.1); }
+.pc-rose { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pc-rose > * { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 4px; display: grid; gap: 2px; text-align: center; }
+.pc-rose button { cursor: pointer; }
+.pc-rose button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pc-rose .good b { color: #4ade80; }
+.pc-rose .bad b { color: #fca5a5; }
+.pc-tips { padding-left: 18px; margin: 0; line-height: 1.55; }
+@media (max-width: 900px) { .pc-two { grid-template-columns: 1fr; } }
