@@ -43,6 +43,7 @@ import { startTogether } from '../ride/together.js';
 import { fieldRanking, openField } from '../ride/field.js';
 import { townHud } from '../ride/townhud.js';
 import { rideVoice } from '../voice/ridevoice.js';
+import { METALS, broughtBy } from '../stats/palmares.js';
 import { openPhone, phoneRide } from '../ui/phonebox.js';
 import { coachSettings, rideCoach } from '../voice/coach.js';
 
@@ -888,6 +889,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     else if (session.workout) await applyTest().catch((e) => console.warn(e));
     api.rides.saveFit && api.rides.saveFit(savedDoc.id, (await import('../io/fit.js')).encodeFit(savedDoc)).catch(() => {});
     showSummary(savedDoc);
+    try {
+      const got = broughtBy([...(await loadRideMetas()).filter((m) => m.id !== rideId), rideMeta(savedDoc)], rideId);
+      for (const c of got.cols) toast(`Grand col gravi : ${c} !`, 'ok', 12000);
+      for (const t of got.trophies.slice(0, 4)) toast(`Trophée « ${t.name} » : ${METALS[t.metal].toLowerCase()} !`, 'ok', 12000);
+      if (got.level) toast(`Niveau ${got.level.n} atteint : ${got.level.rank}`, 'ok', 12000);
+    } catch (e) {
+      console.warn('trophies', e);
+    }
   }
 
   async function offerFtp(r) {

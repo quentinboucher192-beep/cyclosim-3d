@@ -23,6 +23,7 @@ import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
 import { openPreview } from './screens/preview.js';
 import { initUpdates } from './ui/updates.js';
+import * as palmares from './screens/palmares.js';
 import { phoneAgain } from './ui/phonebox.js';
 import { loadRideMetas } from './stats/records.js';
 import { softwareTrial } from './ui/software.js';
@@ -40,6 +41,7 @@ const TABS = [
   { id: 'history', label: 'Historique', icon: 'clock', mod: history },
   { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },
   { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
+  { id: 'palmares', label: 'Palmarès', icon: 'medal', mod: palmares },
   { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
   { id: 'friends', label: 'Clans', icon: 'users', mod: friends },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },

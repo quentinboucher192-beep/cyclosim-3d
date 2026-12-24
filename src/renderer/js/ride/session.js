@@ -1,5 +1,6 @@
 // A ride in progress: reads the sensors, runs the physics on the ride path,
 // drives the home trainer (gradient or ERG), runs the workout and records.
+import { climbedCols } from '../route/climbedcols.js';
 import { BikePhysics } from '../sim/physics.js';
 import { WorkoutRunner, RAMP } from '../workout/workout.js';
 import { newId } from '../workout/workout.js';
@@ -426,9 +427,9 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 4; // 3: session analysis score; 4: records over 1 s
+export const RIDE_META_VERSION = 5; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs
 export function rideMeta(doc) {
-  const s = doc.summary;
+  const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
   return {
     v: RIDE_META_VERSION,
     id: doc.id,
@@ -453,7 +454,9 @@ export function rideMeta(doc) {
     workout: doc.workout ? doc.workout.name : null,
     strava: doc.strava || null,
     review: reviewScore(doc),
-    box: rideBox(doc),
+    box,
+    sim: !!(trainer && trainer.kind === 'sim'),
+    cols: climbedCols(doc.samples || {}, box),
   };
 }
 

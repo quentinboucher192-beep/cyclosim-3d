@@ -9,7 +9,7 @@ import { getMusic } from '../audio/player.js';
 import { COMMANDS } from '../voice/commands.js';
 import { Ear, openMic, soundDevices } from '../voice/ear.js';
 import { openPhone } from '../ui/phonebox.js';
-import { Speaker, coachSettings, frenchVoices, voiceName } from '../voice/coach.js';
+import { Speaker, coachMute, coachSettings, frenchVoices, voiceName } from '../voice/coach.js';
 
 const say = (c) => `« Cyclo, ${c.say[0]} »`;
 
@@ -77,7 +77,7 @@ export function voiceCard() {
       $('#ccVoice').onchange = (e) => coachSave({ voice: e.target.value });
       $('#ccTry').onclick = () => {
         if (speaker) speaker.close();
-        speaker = new Speaker(C());
+        speaker = new Speaker(C(), coachMute);
         speaker.say({ text: 'Dans dix secondes : 5 minutes à 280 watts. Allez !' });
       };
     }

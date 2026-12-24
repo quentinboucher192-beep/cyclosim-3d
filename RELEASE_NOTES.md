@@ -1,9 +1,13 @@
-**Votre téléphone devient compteur et télécommande.**
+**Votre palmarès, et votre année en images.**
 
-- Pendant une sortie, touchez le nouveau bouton « Téléphone » (ou « Appareils » → « Téléphone ») et visez le code affiché avec l'appareil photo du téléphone. Aucune application à installer.
-- Sur le téléphone : vos watts en grand avec leur couleur de zone, les W/kg, la vitesse, le cardio, la cadence, la pente, la distance qui reste, l'étape de la séance et sa cible, et votre place quand vous roulez à plusieurs.
-- Il commande aussi : pause, plus dur ou moins dur, étape suivante, changement de vue, musique et volume.
-- Une story ou une vidéo terminée peut aller directement sur le téléphone : bouton « La prendre sur mon téléphone », puis « Enregistrer ».
-- Tout reste entre le PC et le téléphone, sur le Wi-Fi de la maison : rien ne passe par Internet. Le code contient une clé secrète, que vous pouvez changer à tout moment.
+Nouvel onglet « **Palmarès** » :
 
-Le téléphone et le PC doivent être sur le même Wi-Fi. Si Windows ou l'antivirus pose une question la première fois, acceptez pour les réseaux privés. Le téléphone garde son propre réglage de mise en veille : allongez-le si l'écran s'éteint pendant la sortie.
+- **Mon année 2026** : la rétrospective de votre saison en plein écran, page après page : kilomètres, dénivelé, plus longue sortie, puissances, cols… À la fin, une image à enregistrer, à mettre en story ou à prendre directement sur le téléphone.
+- **Niveau** : 1 point par kilomètre et 1 point par 10 m de dénivelé, depuis votre toute première sortie enregistrée.
+- **56 trophées** : 14 défis, du bronze au platine (distance, dénivelé, régularité, puissance, courses…), avec la date où vous les avez gagnés et ce qu'il reste à faire.
+- **Carnet de cols** : les dix grands classiques de l'application, avec votre meilleur temps. Les vraies ascensions importées de Strava comptent aussi.
+- En fin de sortie, l'application annonce les trophées, les cols et les niveaux gagnés.
+
+Tout est calculé sur votre PC à partir de vos sorties enregistrées ; celles faites au simulateur ne comptent pas. À la première ouverture, vos anciennes sorties sont relues une fois.
+
+Et si Windows n'arrive pas à faire parler le coach vocal, l'application le dit maintenant au lieu de rester muette.

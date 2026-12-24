@@ -1,6 +1,7 @@
 // The coach that speaks: the French voices of Windows, on this computer only (the voices
 // that send the text away are never used), one sentence at a time, the music lower meanwhile.
 import { state } from '../state.js';
+import { toast } from '../ui/dom.js';
 import { getMusic } from '../audio/player.js';
 import { CoachTalk } from './coachtalk.js';
 
@@ -25,7 +26,9 @@ export function frenchVoices() {
 export const voiceName = (v) => v.name.replace(/^Microsoft /, '').replace(/ - French.*$| Desktop$/i, '');
 
 export class Speaker {
-  constructor({ voice = '', rate = 1 } = {}) {
+  // onFail(why): Windows could not say it (told once)
+  constructor({ voice = '', rate = 1 } = {}, onFail = null) {
+    this.onFail = onFail;
     this.line = []; // what waits: { text, prio, until }
     this.busy = null;
     this.over = false;
@@ -68,7 +71,14 @@ export class Speaker {
       synth().cancel();
       end();
     }, 3000 + q.text.length * 130);
-    u.onend = u.onerror = end;
+    u.onend = end;
+    u.onerror = (e) => {
+      if (this.onFail && !['canceled', 'interrupted'].includes(e.error)) {
+        this.onFail(e.error);
+        this.onFail = null;
+      }
+      end();
+    };
     getMusic().duck(true);
     synth().speak(u);
   }
@@ -85,6 +95,8 @@ export class Speaker {
   }
 }
 
+export const coachMute = (why) => toast(`Windows n’arrive pas à faire parler le coach (${why}). Vérifiez qu’une sortie son est branchée et choisie dans Windows.`, 'warn', 10000);
+
 // The coach of a ride. session, path: the ride; portions: a PortionWatch or null
 export function rideCoach({ session, path, ftp, watch = null }) {
   let talk = null, speaker = null, before = session.s, wait = 0, ended = false;
@@ -98,7 +110,7 @@ export function rideCoach({ session, path, ftp, watch = null }) {
       talk.drank = Math.floor(session.elapsed / 900);
       talk.ate = Math.floor(session.elapsed / 2700);
       talk.half = path.total < Infinity && session.s > path.total / 2;
-      speaker = new Speaker(S);
+      speaker = new Speaker(S, coachMute);
     } else {
       speaker.close();
       speaker = null;

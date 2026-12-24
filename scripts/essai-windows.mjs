@@ -135,6 +135,7 @@ const tries = {
       const v = all(); if (!v.length) return 'aucune sur cette machine';
       const said = await new Promise((ok) => { const u = new SpeechSynthesisUtterance('un, deux'); u.voice = v[0]; u.onend = () => ok('parle'); u.onerror = (e) => ok('erreur ' + e.error); speechSynthesis.speak(u); setTimeout(() => ok('sans fin'), 8000); });
       return v.map((x) => x.name + ' (' + x.lang + (x.localService ? ', sur le PC' : ', au loin') + ')').join(' ; ') + ' : ' + said;`));
+    say('       son : ' + powershell("$d = @(Get-CimInstance Win32_SoundDevice); if ($d.Count) { ($d | ForEach-Object { $_.Name + ' ' + $_.Status }) -join ' ; ' } else { 'aucune carte son' }; (Get-Service Audiosrv).Status").replace(/\s+/g, ' '));
     // the page of the phone
     const st = await run(`return window.cyclo.phone.start(false);`), u = st.urls[0];
     say('       téléphone : ' + st.urls.map((x) => x.name + ' ' + new URL(x.url).host).join(' ; '));
