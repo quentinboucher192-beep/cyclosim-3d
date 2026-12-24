@@ -17,6 +17,7 @@ const photos = require('./photos');
 const towns = require('./towns');
 const voice = require('./voice');
 const phone = require('./phone');
+const journal = require('./journal');
 const roads = require('./roads');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
@@ -294,6 +295,7 @@ handle('phone:start', async (fresh) => {
   if (key !== store.getSecrets().phone) store.setSecrets({ ...store.getSecrets(), phone: key });
   return st;
 });
+for (const k of ['start', 'again', 'add', 'end', 'read']) handle(`journal:${k}`, (x) => journal[k](x));
 handle('phone:stop', () => phone.stop());
 handle('phone:share', (file) => phone.share(file));
 ipcMain.on('phone:say', (_e, ride) => phone.say(ride));

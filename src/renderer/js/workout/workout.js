@@ -155,6 +155,14 @@ export class WorkoutRunner {
     }
     this.done = true;
   }
+  // What a ride cut by a failure needs to go on at the same moment of its session
+  snapshot() {
+    const { t, intensity, idx, done, s, from, real, total } = this;
+    return { t, intensity, idx, done, s, from, real, total, ...(this.isRamp ? { steps: this.steps } : {}) };
+  }
+  restore(q) {
+    Object.assign(this, q);
+  }
   skip() {
     if (this.done) return;
     const s = this.steps[this.idx];

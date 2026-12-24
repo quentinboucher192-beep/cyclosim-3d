@@ -68,17 +68,49 @@ export class RideSession extends EventTarget {
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
 
+  // The figures of the ride at this moment, for its journal (ride/journal.js)
+  snapshot() {
+    const { s, elapsed, ascent, kj, maxPower, maxSpeed, difficulty, descentFactor, erg } = this;
+    return {
+      s, elapsed, ascent, kj, maxPower, maxSpeed, difficulty, descentFactor, erg,
+      ramp: this.workout?.isRamp ? { from: this._rampFrom ?? null, result: this.rampResult || null } : null,
+      workout: this.workout ? this.workout.snapshot() : null,
+      legs: this.path.legs ? this.path.legs.slice(0, this.path.now + 1).map((q) => [q.s0, q.t || 0]) : null,
+    };
+  }
+
+  // The same ride goes on: r = joined() of the journal
+  restore(r) {
+    const { workout, ramp, legs, erg, ...figures } = r.st;
+    Object.assign(this, figures);
+    if (legs && this.path.legs) this.path.back(legs);
+    if (workout && this.workout) this.workout.restore(workout);
+    if (ramp && ramp.from != null) {
+      this._rampFrom = ramp.from;
+      this._rampFail = 0;
+      if (ramp.result) this.rampResult = ramp.result;
+    }
+    for (const k in this.samples) this.samples[k] = r.samples[k] || r.samples.t.map(() => null);
+    this.events = r.events.slice();
+    this.startedAt = r.head.startedAt;
+    this.devicesAtStart = r.head.devices;
+    this.altitude = this.path.elevationAt(this.s);
+    this.lap = this.path.locate(this.s, {}).lap;
+    this._nextSample = Math.floor(this.elapsed) + 1;
+    this.resumed = true;
+  }
+
   start() {
-    this.startedAt = new Date().toISOString();
+    this.startedAt = this.startedAt || new Date().toISOString();
     this.devices.addEventListener('log', this._onLog);
-    this.devicesAtStart = this._devicesSnapshot();
-    const st = this.devicesAtStart;
+    const st = this._devicesSnapshot();
+    this.devicesAtStart = this.devicesAtStart || st;
     const name = st.trainer ? `${st.trainer.name} (${st.trainer.kind})` : 'aucun home trainer';
-    this.events.push({ t: 0, msg: `Départ – ${name}, résistance ${st.control.text}${st.control.message ? ' : ' + st.control.message : ''}` });
+    this.events.push({ t: Math.round(this.elapsed), msg: `${this.resumed ? 'Reprise' : 'Départ'} – ${name}, résistance ${st.control.text}${st.control.message ? ' : ' + st.control.message : ''}` });
     this.paused = false;
     this._last = performance.now();
     this._timer = setInterval(() => this._tick(), 50);
-    this._record(0); // first point
+    if (!this.resumed) this._record(0); // first point
   }
 
   pause() {

@@ -88,6 +88,7 @@ contextBridge.exposeInMainWorld('cyclo', {
     onHeard: (cb) => listen('voice:heard', cb),
     onProgress: (cb) => listen('voice:progress', cb),
   },
+  journal: { start: (head) => invoke('journal:start', head), again: () => invoke('journal:again'), add: (part) => invoke('journal:add', part), end: () => invoke('journal:end'), read: () => invoke('journal:read') },
   phone: {
     start: (fresh) => invoke('phone:start', fresh),
     stop: () => invoke('phone:stop'),

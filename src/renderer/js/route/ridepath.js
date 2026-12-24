@@ -56,6 +56,13 @@ export class RidePath {
     this._range();
   }
 
+  // As it was in a ride that is taken up again: places = [[s0, t] of each stretch entered]
+  back(places) {
+    places.forEach(([s0, t], i) => this.legs[i] && Object.assign(this.legs[i], { s0, t }));
+    this.now = Math.max(0, Math.min(this.legs.length, places.length) - 1);
+    this._range();
+  }
+
   legOfStep(i) {
     return this.legs.findLastIndex((q) => q.step <= i);
   }

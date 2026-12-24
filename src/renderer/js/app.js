@@ -25,6 +25,7 @@ import { openPreview } from './screens/preview.js';
 import { initUpdates } from './ui/updates.js';
 import * as palmares from './screens/palmares.js';
 import { phoneAgain } from './ui/phonebox.js';
+import { keepCut, offerResume } from './ui/resume.js';
 import { loadRideMetas } from './stats/records.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
@@ -58,6 +59,7 @@ function shell() {
       <aside class="sidebar">
         <div class="brand"><img src="assets/icon.png" alt=""><div>CycloSim <b>3D</b><small>Simulateur vélo</small></div></div>
         <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')}</nav>
+        <div class="update-banner" id="resumeBanner" hidden></div>
         <div class="update-banner" id="updateBanner" hidden aria-live="polite"></div>
         <div class="side-devices" id="sideDevices"></div>
         <div class="side-prep" id="sidePrep" title="En arrière-plan, pour que la prochaine sortie s’ouvre vite. Elle peut démarrer sans attendre." hidden><span></span><div class="ub-bar"><i></i></div></div>
@@ -127,7 +129,8 @@ async function main() {
   initUpdates();
   softwareTrial(info);
 
-  app.openRide = (opts) => {
+  app.openRide = async (opts) => {
+    if (!opts.resume) await keepCut();
     showFull(true);
     openRide(document.getElementById('full'), opts, () => {
       showFull(false);
@@ -182,6 +185,7 @@ async function main() {
   startWatch();
   ready = true;
   navigate(first);
+  offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
   // (records of the rides saved by an older version: brought up to date once)
   group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} aux classements${v.doubts ? `, dont ${v.doubts} à vérifier (vous seul les voyez, et la personne qui gère)` : ''}.`, 'ok', 6000));
   group.soon(20000);

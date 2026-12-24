@@ -1,12 +1,10 @@
-**La feuille de route de vos sorties dehors.**
+**Une sortie interrompue se reprend là où elle s'est arrêtée.**
 
-Dans la fiche d'un parcours, bouton « **Feuille de route** » ; ou dans « Mon plan », en touchant le jour de la grande sortie.
+Coupure de courant, plantage, PC qui redémarre, fenêtre fermée par erreur : la sortie est écrite sur le disque toutes les 5 secondes.
 
-- **Votre allure, portion par portion** : la puissance et l'effort ressenti (sur 10) de chaque montée, réglés sur la durée totale pour tenir jusqu'au bout. Trois allures : tranquille, régulier, ambitieux.
-- **Les horaires** : heure de passage, arrêts, heure d'arrivée.
-- **Le vent** : indiquez celui qui est annoncé, l'application compare les huit directions et dit lequel vous fait gagner du temps. Pour une boucle, elle dit aussi s'il vaut mieux la faire dans l'autre sens.
-- **Le jour** : lever et coucher du soleil, et le temps passé de nuit.
-- **Le ravitaillement** : ce qu'il faut manger et boire.
-- **À emporter** : une image noir sur blanc, faite pour être lue au soleil, à enregistrer ou à prendre directement sur le téléphone.
+- Au lancement suivant, l'application propose « **Reprendre au même endroit** » : même kilomètre, même temps, même dénivelé, même étape de la séance, mêmes réglages.
+- À la fin, il n'y a **qu'une seule sortie** dans l'historique, avec toutes ses courbes.
+- Vous préférez en rester là ? « **La terminer ici** » l'enregistre telle quelle.
+- Le home trainer n'est pas encore connecté ? La proposition vous attend dans le menu de gauche.
 
-Ce sont des estimations, d'après votre FTP, votre poids et la physique du vélo. La météo n'est pas téléchargée : c'est vous qui indiquez le vent annoncé.
+Une course ou un départ en groupe se finit sans les autres.

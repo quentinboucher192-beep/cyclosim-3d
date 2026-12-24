@@ -43,16 +43,19 @@ import { startTogether } from '../ride/together.js';
 import { fieldRanking, openField } from '../ride/field.js';
 import { townHud } from '../ride/townhud.js';
 import { rideVoice } from '../voice/ridevoice.js';
+import { rideJournal } from '../ride/journal.js';
+import { lookAgain } from '../ui/resume.js';
 import { METALS, broughtBy } from '../stats/palmares.js';
 import { openPhone, phoneRide } from '../ui/phonebox.js';
 import { coachSettings, rideCoach } from '../voice/coach.js';
 
-export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null }, onExit) {
+export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null, resume = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
   perf.screen('sortie');
   const S = state.settings;
   const devices = app.devices;
   const path = new RidePath(route, pathOpts);
+  if (resume && resume.st.legs && path.legs) path.back(resume.st.legs);
   root.innerHTML = `
   <div class="ride-screen">
     <div class="world-box" id="worldBox"></div>
@@ -142,6 +145,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // others, live: they all leave at the same moment
   const together = meet ? startTogether(root, meet.live, { from: meet.from, name: meet.name, shirt: S.profile.jersey, quality: S.graphics.quality }) : null;
   const leave = () => {
+    if (resume) lookAgain(); // (not given up: it is proposed again)
     if (together) together.close();
     group.rest(false);
     notFirst();
@@ -162,6 +166,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
+  let where = () => (resume ? resume.st.s : 0); // (m: the place whose landscape is made first)
   let world = null, ready = false, missed = false, camera = S.graphics.camera; // (ready: the 3D can be drawn)
   let started = false, ended = false, raced = null; // (raced: the ranking of the race)
   const make = async (quiet, making, report, stopped) => {
@@ -169,6 +174,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (!world || stopped()) return;
     world.onLost = () => again();
     if (world.lost) missed = true; // (already)
+    if (where()) world.setState(where(), 0, 0, 0);
     await world.prepare(report, stopped, app.version);
     if (!(duel || together) || stopped() || world.lost) return;
     await world.setGhosts(duel ? duel.looks : together.looks()).catch((e) => console.warn('ghosts', e));
@@ -188,6 +194,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   load.close();
   $('#cCam').value = S.graphics.camera;
   const session = new RideSession({ path, devices, settings: S, workout, erg, routeDoc });
+  if (resume) session.restore(resume);
+  where = () => session.s;
   const measure = () => startPerf('sortie', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1, session });
   measure();
   const ftp = S.profile.ftp;
@@ -200,7 +208,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   let raf = 0;
   let lastFrame = performance.now();
   let autosaveAt = performance.now() + 60000;
-  const rideId = 'r' + Date.now().toString(36);
+  const rideId = resume ? resume.head.id : 'r' + Date.now().toString(36);
+  const journal = rideJournal(session, { id: rideId, routeDoc, pathOpts, workout, others: !!(rivals || meet || race) }, !!resume);
   api.power.keepAwake(true);
 
   const msg = (html, ms = 0) => {
@@ -216,7 +225,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (left > 0 && left < 10.05) return `<div class="big-msg count">${Math.ceil(left)}</div>`;
     return left > 0 ? `<div class="big-msg">Départ dans ${fmtTime(Math.ceil(left))}</div><div class="muted">${many > 1 ? `Vous êtes ${many} au départ` : 'Personne d’autre pour l’instant'}. Tout le monde part en même temps.</div>` : '<div class="big-msg">Pédalez pour rejoindre les autres</div><div class="muted">ou appuyez sur Espace</div>';
   };
-  const standing = () => msg(!started && together ? waiting() : !started ? '<div class="big-msg">Pédalez pour démarrer</div><div class="muted">ou appuyez sur Espace</div>' : session.paused ? '<div class="big-msg">Pause</div><div class="muted">Espace pour reprendre</div>' : '');
+  const standing = () => msg(!started && together ? waiting() : !started ? `<div class="big-msg">${resume ? `Pédalez pour repartir du km ${fmtNum(session.s / 1000, 1)}` : 'Pédalez pour démarrer'}</div><div class="muted">ou appuyez sur Espace</div>` : session.paused ? '<div class="big-msg">Pause</div><div class="muted">Espace pour reprendre</div>' : '');
   standing();
 
   // workout panel
@@ -298,7 +307,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (started || (together && together.left > 0)) return;
     started = true;
     session.start();
-    msg('<div class="big-msg">C’est parti !</div>', 1500);
+    msg(`<div class="big-msg">${resume ? 'On repart !' : 'C’est parti !'}</div>`, 1500);
     portions.hold(1700);
     if (S.music.enabled) music.start();
   };
@@ -472,7 +481,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   const photos = S.photos !== false ? new RidePhotos(routeDoc.name) : null;
   // (the top of a real climb)
   const tops = photos ? portionsOnPath(path, routeDoc).filter((q) => q.kind === 'climb' && q.cat).map((q) => q.end - 30) : [];
-  let lastTop = 0;
+  let lastTop = session.s;
   if (tops.length) session.addEventListener('tick', () => {
     const at = path.infinite ? session.s % path.cycleLength : session.s;
     if (tops.some((s) => lastTop < s && at >= s)) photos.soon(session.elapsed);
@@ -647,6 +656,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       } else $('#hTarget').innerHTML = '';
     }
     perf.end('chiffres');
+    if (started && !ended) journal.step();
     if (performance.now() > autosaveAt && started) {
       autosaveAt = performance.now() + 60000;
       perf.begin('sauvegarde');
@@ -659,7 +669,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // The rider's segments on this road: announced in the middle of the screen
   // with the record to beat, followed on the left, summed up at their end.
   let watch = null;
-  const seen = { s: 0, t: 0 }; // what the watch already knows of the ride
+  const seen = { s: session.s, t: session.elapsed }; // what the watch already knows of the ride
   const km = (m) => fmtNum(m / 1000, m < 10000 ? 2 : 1);
   const facts = (e) => `<b>${fmtNum(e.wkg, 2)} W/kg</b> · ${fmtNum(e.w)} W · ${fmtNum(e.kmh, 1)} km/h`;
   async function loadSegments() {
@@ -847,6 +857,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (partial) doc.name += ' (en cours)';
     try {
       await api.rides.save(doc, rideMeta(doc));
+      if (!partial) journal.end();
     } catch (e) {
       if (!partial) toast('Erreur d’enregistrement : ' + e.message, 'error', 8000);
     }
@@ -942,6 +953,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
 
   function cleanup(exit) {
     ended = true;
+    if (started && !kept) journal.end(); // (not wanted)
+    else if (resume && !started) lookAgain();
     group.rest(false);
     group.soon(8000);
     session.stop();
