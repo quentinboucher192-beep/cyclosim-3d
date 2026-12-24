@@ -41,9 +41,12 @@ const list = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFi
 const usable = (p) => (p && Array.isArray(p.e) && p.e.length > 1 && list(p.e, p.e.length) && list(p.g, p.e.length) ? p : null);
 
 class CardView {
-  constructor(meta) {
+  // small: a day of the plan. The same picture, drawn larger than its place so
+  // that everything in it gets smaller, and without the mouse.
+  constructor(meta, small = false) {
+    this.small = small;
     this.el = document.createElement('div');
-    this.el.className = 'cv';
+    this.el.className = small ? 'cv small' : 'cv';
     byEl.set(this.el, this);
     this.size = [0, 0, 0, 0];
     this.on = false;
@@ -72,7 +75,8 @@ class CardView {
     near.observe(this.el);
   }
 
-  resize(...size) {
+  resize(w, h, pw, ph) {
+    const k = this.small ? SMALL : 1, size = [w * k, h * k, pw, ph];
     this.size = size;
     if (this.view) this.view.resize(...size);
   }
@@ -82,9 +86,9 @@ class CardView {
     this.on = true;
     setOnScreen(this.meta.id, true);
     if (!this.view) {
-      this.view = new FlatView({ meta: this.meta, track: trackOf(this.meta), frame: 'card', prof: this.mini, over: (ctx) => this.mini && this._strip(ctx) });
+      this.view = new FlatView({ meta: this.meta, track: trackOf(this.meta), frame: this.small ? 'cell' : 'card', prof: this.mini, over: (ctx) => this.mini && this._strip(ctx) });
       this.el.prepend(this.view.el);
-      if (this.prof) this._hover();
+      if (this.prof && !this.small) this._hover();
     }
     this.view.resize(...this.size);
     this.view.show(soft);
@@ -170,6 +174,7 @@ class CardView {
     this.el.remove();
   }
 }
+const SMALL = 1.7;
 const STRIP = 54; // css pixels: the profile (33 at most) and some room above it for the mouse
 
 // Puts the view of a route in its card. open(): a click on the picture.
@@ -186,6 +191,14 @@ export function mountCardView(card, meta, open) {
   card.onmouseenter = () => v.hover(true);
   card.onmousemove = () => v.view && v.view.stir();
   card.onmouseleave = () => v.hover(false);
+}
+
+// The same picture somewhere else than in the library. -> { destroy() }
+export function cellView(host, meta) {
+  observers();
+  const v = new CardView(meta, true);
+  host.prepend(v.el);
+  return v;
 }
 
 // The library has been drawn with these routes: the views of others go, the

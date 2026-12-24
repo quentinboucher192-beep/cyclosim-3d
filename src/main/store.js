@@ -4,7 +4,8 @@ const fsp = fs.promises;
 const path = require('path');
 const { app, safeStorage } = require('electron');
 
-const KINDS = ['routes', 'rides', 'workouts', 'segments'];
+// (tracks: the routes of the rides sent to the plan, not in the library)
+const KINDS = ['routes', 'rides', 'workouts', 'segments', 'tracks'];
 
 let base = null;
 function root() {

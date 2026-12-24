@@ -11,7 +11,7 @@ const MARK = 'CycloSim view ';
 const MAX_BYTES = 4 * 1024 * 1024;
 
 const dir = () => path.join(app.getPath('userData'), 'views');
-const routeExists = (id) => fs.existsSync(path.join(store.root(), 'routes', id + '.json'));
+const routeExists = (id) => ['routes', 'tracks'].some((d) => fs.existsSync(path.join(store.root(), d, id + '.json')));
 function file(id) {
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(id))) throw new Error('Identifiant invalide');
   return path.join(dir(), id + '.jpg');

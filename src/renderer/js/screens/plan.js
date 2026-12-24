@@ -9,6 +9,7 @@ import { adapt } from '../workout/planadapt.js';
 import { openSend, openSent } from './planride.js';
 import { openRideDetails } from './ridedetail.js';
 import { openOutside } from './outsideroute.js';
+import { loadPlanTracks, mountCells, mountTrack, dropTrack, trackHtml } from './plantrack.js';
 import { loadRideMetas } from '../stats/records.js';
 import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -21,8 +22,11 @@ const at = (key) => new Date(key + 'T12:00:00');
 const short = dateFormat({ day: 'numeric', month: 'short' }), long = dateFormat({ weekday: 'long', day: 'numeric', month: 'long' });
 
 let visit = 0; // what is still awaited is for nobody when the screen changes
+let leaveCells = () => {};
 export function dispose() {
   visit++;
+  leaveCells();
+  leaveCells = () => {};
   hideWorkoutHover();
 }
 
@@ -36,7 +40,7 @@ export async function render(root) {
   await applyTest(); // (a test ridden before the last change of the plan)
   if (mine !== visit) return;
   const plan = state.settings.ftpPlan, { weeks: PLAN } = planOf(plan), day = rideDay(plan), start = startOf(plan.event), { ftp, weightKg, maxHr } = state.settings.profile;
-  const rides = await loadRideMetas();
+  const [rides, trackFor] = await Promise.all([loadRideMetas(), loadPlanTracks()]);
   if (mine !== visit) return;
   const done = doneOf(plan, rides, ftp), { sessions: ALL, notes } = adapt(plan, rides, done, ftp, today);
   const SESSIONS = ALL.filter((s) => !s.gone).sort((a, b) => (a.date < b.date ? -1 : 1)), TESTS = ALL.filter((s) => s.kind === 'test'), count = SESSIONS.filter((s) => done[s.id]).length;
@@ -55,27 +59,40 @@ export async function render(root) {
 
   const bpm = ([lo, hi]) => `${Math.round((lo / 100) * maxHr)} à ${Math.round((hi / 100) * maxHr)} bpm`;
   const guide = (s) => `<div class="fp-steps tall">${s.out.steps.map((x) => `<div><span>${esc(x.label)}<small>${esc(x.time)}</small></span><b>${bpm(x.hr)}<small>effort ${esc(x.feel)} sur 10</small></b></div>`).join('')}</div>`;
+  const unlink = (id) => {
+    for (const x of plan.sent || []) if (x.for === id) dropTrack(x.id);
+    plan.sent = (plan.sent || []).filter((x) => x.for !== id);
+  };
   const mark = (id, ok) => {
     plan.marks = { ...plan.marks, [id]: !ok };
-    if (ok) plan.sent = (plan.sent || []).filter((x) => x.for !== id);
+    if (ok) unlink(id);
     state.save();
     toast(ok ? 'Séance à refaire' : 'Séance faite, bravo !', 'ok');
     render(root);
   };
 
+  // the route of a day that was ridden, from above
+  const shown = new Map(), rideOf = (sent) => (sent && sent.ride && rides.find((x) => x.id === sent.ride)) || null;
+  const routeOf = (ok) => (ok && typeof ok === 'object' ? trackFor({ sent: ok.sent, ride: ok.ride || rideOf(ok.sent) }) : null);
+  const picture = (key, ok) => {
+    const meta = routeOf(ok);
+    if (!meta) return '';
+    shown.set(key, meta);
+    return `<span class="fp-pic" data-track="${key}"></span>`;
+  };
   const cell = (wi, d) => {
     const key = addDays(start, wi * 7 + d), s = SESSIONS.find((x) => x.date === key), now = key === today ? ' today' : '';
-    if (key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span><span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b><span class="fp-num">Voir la stratégie</span></button>`;
+    if (key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, done.event)}<span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b><span class="fp-num">Voir la stratégie</span></button>`;
     if (!s) {
       const more = (plan.sent || []).find((x) => x.date === key && !x.for), gone = ALL.find((x) => dateOf(plan.event, x) === key && (x.gone || x.date !== key));
-      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${more.bonus ? 'Bonus' : 'En plus'} : ${fmtDuration(more.min * 60)}</span></button>`;
+      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span>${picture(key, { sent: more })}<span class="fp-rest">${more.bonus ? 'Bonus' : 'En plus'} : ${fmtDuration(more.min * 60)}</span></button>`;
       // (a day that is over: what was ridden then can still be sent)
       if (key <= today) return `<button class="fp-day rest${now}" data-add="${key}" title="Ajouter une sortie faite ce jour-là"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? `${gone.gone || 'Déplacée'} · ` : ''}+ Sortie</span></button>`;
       return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
     }
     const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today;
     return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}${s.out ? ' out' : ''}" data-id="${s.id}" style="--k:${k.color}">
-      <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>
+      <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, ok)}
       <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>
       <span class="fp-num">${fmtDuration(ok && ok.sent ? ok.sent.min * 60 : st.total)} · ${s.out ? 'dehors' : `${Math.round(st.tss)} TSS`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span></button>`;
   };
@@ -112,6 +129,7 @@ export async function render(root) {
     </div>
     <div class="notice"><div><b>Pour que ça marche</b><br>Gardez au moins un jour facile entre deux séances dures. Mangez des glucides avant et pendant. Si les jambes sont vides deux séances de suite, remplacez la suivante par de la récupération. Les séances du home trainer se cochent toutes seules ; pour celles du week-end, envoyez le fichier de votre montre. Une sortie trop dure allège la suite, une séance clé manquée est replacée si c’est utile. Verglas ou tempête : décalez la sortie d’un jour, ou restez au chaud. Le cardio met 2 à 3 min à monter, et il change avec le froid et la fatigue : en cas de doute, fiez-vous à l’effort ressenti. En cas de douleur ou de malaise, arrêtez et voyez un médecin.</div></div>`;
 
+  leaveCells = mountCells(root, (key) => shown.get(key));
   const $ = (q) => root.querySelector(q);
   $('#fpSend').onclick = () => send(null);
   $('#fpEvent').onchange = (e) => {
@@ -188,7 +206,7 @@ export async function render(root) {
     };
     m.body.querySelector('#fpMark').onclick = () => {
       plan.marks = { ...plan.marks, event: !done.event };
-      if (done.event) plan.sent = (plan.sent || []).filter((x) => x.for !== 'event');
+      if (done.event) unlink('event');
       state.save();
       m.close();
       render(root);
@@ -197,9 +215,10 @@ export async function render(root) {
   root.querySelectorAll('.fp-day[data-add]').forEach((b) => (b.onclick = () => send(null, b.dataset.add)));
   root.querySelectorAll('.fp-day[data-sent]').forEach((b) => (b.onclick = () => {
     const r = plan.sent.find((x) => x.id === b.dataset.sent);
-    openSent(r, { title: r.bonus ? 'Bonus : le planning n’en tient pas compte' : 'En plus du planning', remove: () => unsend(r.id) });
+    openSent(r, { title: r.bonus ? 'Bonus : le planning n’en tient pas compte' : 'En plus du planning', meta: routeOf({ sent: r }), remove: () => unsend(r.id), changed: () => render(root) });
   }));
   function unsend(id) {
+    dropTrack(id);
     plan.sent = plan.sent.filter((x) => x.id !== id);
     state.save();
     render(root);
@@ -212,18 +231,23 @@ export async function render(root) {
   root.querySelectorAll('.fp-day[data-id], .fp-notes [data-id]').forEach((b) => (b.onclick = () => detail(SESSIONS.find((s) => s.id === b.dataset.id))));
 
   function detail(s) {
-    const st = stats.get(s.id), ok = done[s.id];
+    const st = stats.get(s.id), ok = done[s.id], meta = routeOf(ok);
+    let leave = () => {};
     const m = modal({
       title: `${s.title} · ${when(s)}`,
       wide: true,
-      onClose: hideWorkoutHover,
-      content: s.out ? `<div class="fp-detail"><div class="muted">Dehors · ${fmtDuration(st.total)}</div>${facts(s)}<p>${esc(s.text)}</p>${guide(s)}
-        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button><button class="btn" id="fpMap">${icon('map', 14)} Choisir un parcours</button><button class="btn primary" id="fpSendIt">${icon('upload', 14)} Envoyer cette sortie</button></div></div>` : `<div class="fp-detail">${facts(s)}<canvas class="editor-chart"></canvas>
+      onClose: () => {
+        hideWorkoutHover();
+        leave();
+      },
+      content: s.out ? `<div class="fp-detail"><div class="muted">Dehors · ${fmtDuration(st.total)}</div>${facts(s)}${meta ? trackHtml : ''}<p>${esc(s.text)}</p>${guide(s)}
+        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button><button class="btn" id="fpMap">${icon('map', 14)} Choisir un parcours</button><button class="btn primary" id="fpSendIt">${icon('upload', 14)} Envoyer cette sortie</button></div></div>` : `<div class="fp-detail">${facts(s)}${meta ? trackHtml : ''}<canvas class="editor-chart"></canvas>
         <div class="muted">${fmtDuration(st.total)} · ~${Math.round(st.tss)} TSS · IF ${fmtNum(st.if, 2)} · ${Math.round(st.avg)} W de moyenne</div>
         <p>${esc(s.text)}</p>
         <div class="fp-steps">${s.workout.segments.map((b) => `<div><span>${esc(b.label || '')}</span><b>${esc(words(b))}</b></div>`).join('')}</div>
         <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button><button class="btn primary" id="fpGo">${icon('play', 14)} Rouler</button></div></div>`,
     });
+    if (meta) leave = mountTrack(m.body, meta);
     m.body.querySelector('#fpMark').onclick = () => {
       m.close();
       mark(s.id, ok);
@@ -235,7 +259,7 @@ export async function render(root) {
     press('#fpSendIt', () => send(s));
     press('#fpMap', () => openOutside(s));
     press('#fpUnsend', () => unsend(ok.sent.id));
-    press('#fpSent', () => openSent(ok.sent, { title: s.title, remove: () => unsend(ok.sent.id) }));
+    press('#fpSent', () => openSent(ok.sent, { title: s.title, meta, remove: () => unsend(ok.sent.id), changed: () => render(root) }));
     press('#fpDone', () => openRideDetails(ok.ride.id));
     press('#fpKeep', () => {
       plan.keep = { ...plan.keep, [s.id]: true };
@@ -243,7 +267,7 @@ export async function render(root) {
       render(root);
     });
     if (s.out) return;
-    const c = m.body.querySelector('canvas');
+    const c = m.body.querySelector('.editor-chart');
     attachWorkoutHover(c, hoverData(s.workout));
     requestAnimationFrame(() => drawChart(c, s.workout));
     m.body.querySelector('#fpGo').onclick = () => {

@@ -2,10 +2,11 @@
 // the watch or typed in. The calendar then follows what was really ridden.
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { readActivity } from '../io/activity.js';
+import { readActivity, readTrackOnly } from '../io/activity.js';
 import { loadOfRide, matchOf } from '../workout/planadapt.js';
 import { dayKey, addDays, rideDay } from '../workout/ftpplan.js';
 import { openRideDetails } from './ridedetail.js';
+import { keepTrack, dropTrack, mountTrack, trackHtml } from './plantrack.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtDuration, fmtKm, fmtNum } from '../ui/format.js';
@@ -17,17 +18,34 @@ const name = dateFormat({ weekday: 'short', day: 'numeric', month: 'short' });
 const zonesOf = (beats, maxHr) => Object.entries(beats).reduce((z, [b, s]) => ((z[Math.max(0, Math.min(4, Math.floor((10 * b) / maxHr) - 5))] += Math.round(s)), z), [0, 0, 0, 0, 0]);
 const ZONES = [['Très facile', '#8a94a6'], ['Facile', '#3b82f6'], ['Soutenu', '#22c55e'], ['Difficile', '#f59e0b'], ['Maximal', '#ef4444']];
 
-// A ride that was sent, in detail. remove(): the plan without it
-export function openSent(r, { title, remove }) {
+// A ride that was sent, in detail. meta: the route ridden, if it is known;
+// remove(): the plan without it; changed(): its route has just been added
+export function openSent(r, { title, meta = null, remove, changed }) {
+  let leave = () => {};
   const all = (r.zones || []).reduce((a, b) => a + b, 0), fact = (label, v) => (v ? `<div class="stat"><label>${label}</label><b>${v}</b></div>` : '');
   const m = modal({
     title: `Sortie du ${name(new Date(r.date + 'T12:00'))}`,
     wide: true,
-    content: `<div class="fp-detail"><div class="muted">${esc([r.name, title].filter(Boolean).join(' · '))}</div>
+    onClose: () => leave(),
+    content: `<div class="fp-detail"><div class="muted">${esc([r.name, title].filter(Boolean).join(' · '))}</div>${meta ? trackHtml : ''}
       <div class="stats-row">${fact('Durée', fmtDuration(r.min * 60))}${fact('Distance', r.km && `${fmtNum(r.km, 1)} km`)}${fact('Vitesse moyenne', r.km && `${fmtNum(r.km / (r.min / 60), 1)} km/h`)}${fact('Montée', r.up && `${fmtNum(r.up)} m`)}${fact('Cardio moyen', r.hr && `${r.hr} bpm`)}${fact('Cardio maximal', r.maxHr && `${r.maxHr} bpm`)}${fact('Ressenti', FEEL[r.feel])}${fact('Charge', `${r.load}`)}</div>
       ${all ? `<h4>Temps passé dans chaque zone cardiaque</h4><div class="fp-zones">${r.zones.map((s, i) => `<div><span>${ZONES[i][0]}</span><i><em style="width:${(100 * s) / all}%;background:${ZONES[i][1]}"></em></i><b>${s >= 60 ? fmtDuration(s) : `${s} s`}</b></div>`).join('')}</div>` : ''}
-      <div class="row end gap wrap"><button class="btn danger" id="psDrop">Retirer du planning</button>${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
+      <div class="row end gap wrap"><button class="btn danger" id="psDrop">Retirer du planning</button>${meta || r.ride ? '' : `<button class="btn" id="psTrack">${icon('map', 14)} Ajouter le GPX de cette sortie</button>`}${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
   });
+  if (meta) leave = mountTrack(m.body, meta);
+  // (sent before the routes were kept, or typed in)
+  else if (!r.ride) m.body.querySelector('#psTrack').onclick = async () => {
+    const [file] = await api.files.open({ title: 'Ajouter le GPX de cette sortie', binary: true, filters: [{ name: 'Sorties', extensions: ['fit', 'gpx', 'tcx', 'zip'] }] });
+    if (!file) return;
+    try {
+      const track = await readTrackOnly(file.name, file.bytes);
+      await keepTrack(r.id, r.name || file.name, track);
+      m.close();
+      changed();
+    } catch (e) {
+      toast(esc(e.message), 'warn', 7000);
+    }
+  };
   m.body.querySelector('#psDrop').onclick = () => {
     m.close();
     remove();
@@ -60,7 +78,7 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
     box.innerHTML = `<button class="dropzone" id="psFile">${icon('upload', 22)} <span>${r ? `<b>${esc(r.name)}</b> · cliquez pour en choisir un autre` : 'Choisissez ou déposez le fichier de votre montre : .fit, .gpx, .tcx ou .zip'}</span></button>
       ${mine.length ? `<div class="fp-wide">Ou une sortie du logiciel<div class="fp-mine"><select class="input" id="psRide"><option value="">Choisir une sortie enregistrée ici…</option>${mine.map((x) => `<option value="${esc(x.id)}">${esc(name(new Date(x.createdAt)))} · ${esc(x.name)} · ${fmtDuration(x.duration)} · ${fmtKm(x.distance)}</option>`).join('')}</select><button class="btn" id="psSee"${f.ride ? '' : ' disabled'}>${icon('chart', 14)} Voir le détail</button></div></div>` : ''}
       ${f.ride ? `<div class="muted small">${[f.ride.avgPower ? `${Math.round(f.ride.avgPower)} W de moyenne, ${Math.round(f.ride.np)} W normalisés` : '', f.ride.ascent ? `${fmtNum(f.ride.ascent)} m de montée` : '', f.ride.tss ? `${Math.round(f.ride.tss)} TSS` : ''].filter(Boolean).join(' · ')}</div>` : ''}
-      ${r ? `<div class="muted small">${[`${fmtNum(r.km || 0, 1)} km`, r.up ? `${r.up} m de montée` : '', r.hr ? `cardio ${r.hr} bpm de moyenne, ${r.maxHr} au plus` : 'pas de cardio dans ce fichier : l’effort ressenti servira'].filter(Boolean).join(' · ')}</div>` : '<div class="muted small">Pas de fichier ? Remplissez à la main, cela suffit.</div>'}
+      ${r ? `<div class="muted small">${[`${fmtNum(r.km || 0, 1)} km`, r.up ? `${r.up} m de montée` : '', r.hr ? `cardio ${r.hr} bpm de moyenne, ${r.maxHr} au plus` : 'pas de cardio dans ce fichier : l’effort ressenti servira', r.track ? 'parcours affiché dans le calendrier' : 'pas de position GPS dans ce fichier'].filter(Boolean).join(' · ')}</div>` : '<div class="muted small">Pas de fichier ? Remplissez à la main, cela suffit.</div>'}
       ${r && !r.bike ? '<div class="notice">Ce fichier ne semble pas être une sortie à vélo.</div>' : ''}
       ${r && r.maxHr > maxHr ? `<div class="notice">Le cardio est monté à ${r.maxHr} bpm, au-dessus de votre FC max réglée (${maxHr}). Si ce chiffre vous semble juste, changez-la dans Profil.</div>` : ''}
       <div class="fp-form">
@@ -128,13 +146,18 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
     }
   }
 
-  function save() {
+  let saving = false;
+  async function save() {
+    if (saving) return;
     if (f.min < 5) return void toast('Indiquez la durée de la sortie.', 'warn');
     const r = f.file, beats = r && r.beats && f.hr === r.hr ? r.beats : null;
     const x = f.ride, id = x ? `r${x.id}` : r ? `f${Math.round(r.start / 1000)}` : `m${Date.now()}`;
     const bonus = f.for === 'bonus', to = bonus ? '' : f.for;
     const sent = { id, ...(x ? { ride: x.id, name: x.name } : r ? { name: r.name, ...(r.beats ? { zones: zonesOf(r.beats, maxHr) } : {}) } : {}), ...(bonus ? { bonus } : {}), date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || (x && Math.round(x.ascent)) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: to, load: x && x.tss ? Math.round(x.tss) : Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
     // (the same ride sent twice, or another one for the same session: the last counts)
+    saving = true;
+    if (r && r.track) await keepTrack(id, r.name, r.track).catch((e) => console.warn('route of a ride not kept', e));
+    for (const x of plan.sent || []) if (x.id !== id && to && x.for === to) dropTrack(x.id);
     plan.sent = [...(plan.sent || []).filter((x) => x.id !== id && !(to && x.for === to)), sent];
     if (to && plan.marks) delete plan.marks[to];
     state.save();

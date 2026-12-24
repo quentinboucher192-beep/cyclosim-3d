@@ -299,6 +299,7 @@ const fallback = {
   rides: { ...memCollection('rides'), saveFit: async () => null },
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
+  tracks: memCollection('tracks'),
   files: {
     open: async (opts = {}) => pickFiles((opts.filters || []).flatMap((f) => f.extensions.map((e) => '.' + e)).join(','), opts.binary),
     save: async (opts, data) => {

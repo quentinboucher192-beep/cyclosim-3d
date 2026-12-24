@@ -282,7 +282,7 @@ for (const kind of store.KINDS) {
   handle(kind + ':save', (doc, meta) => store.save(kind, doc, meta));
   handle(kind + ':saveMeta', (meta) => store.saveMeta(kind, meta));
   handle(kind + ':remove', (id) => {
-    if (kind === 'routes') views.remove(id);
+    if (kind === 'routes' || kind === 'tracks') views.remove(id);
     return store.remove(kind, id);
   });
 }

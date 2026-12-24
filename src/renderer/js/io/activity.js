@@ -1,6 +1,7 @@
 // Reads a ride recorded by a watch or a bike computer: .fit, .gpx, .tcx, or the
 // .zip in which some sites wrap them. Only what a training plan needs:
-// { start (ms), seconds (moving), km, up, hr (mean), maxHr, beats: {bpm: seconds}, bike }
+// { start (ms), seconds (moving), km, up, hr (mean), maxHr, beats: {bpm: seconds}, bike,
+//   track: [[lat, lon, alt]] or null }
 
 const FIT_EPOCH = 631065600;
 const GAP = 60; // s without a point: the ride was paused
@@ -12,6 +13,21 @@ export async function readActivity(name, bytes) {
   const r = isFit ? readFit(bytes) : readTrack(new TextDecoder().decode(bytes));
   if (!r || !(r.seconds > 60) || !Number.isFinite(r.start)) throw new Error(`Aucune sortie avec ses heures dans « ${name} »`);
   return r;
+}
+
+// Only where it went: a planned route, without its hours, does too
+export async function readTrackOnly(name, bytes) {
+  bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const r = await readActivity(name, bytes).catch(() => null);
+  if (r && r.track) return r.track;
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) [name, bytes] = await unzip(bytes);
+  const doc = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'application/xml');
+  const track = trackIn(['trkpt', 'rtept'].flatMap((tag) => Array.from(doc.getElementsByTagNameNS('*', tag))).map((p) => {
+    const alt = p.getElementsByTagNameNS('*', 'ele')[0];
+    return { lat: parseFloat(p.getAttribute('lat')), lon: parseFloat(p.getAttribute('lon')), alt: alt && Number.isFinite(parseFloat(alt.textContent)) ? parseFloat(alt.textContent) : null };
+  }));
+  if (!track) throw new Error(`Aucun parcours GPS dans « ${name} »`);
+  return track;
 }
 
 async function unzip(b) {
@@ -34,7 +50,21 @@ async function unzip(b) {
   throw new Error('Aucun fichier .fit, .gpx ou .tcx dans cette archive');
 }
 
-// points: [{ t (s), hr, dist (m, from the start), alt }]
+// Where it went: a point every 8 m at most, some thousands in all
+function trackIn(points) {
+  const all = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180 && (p.lat || p.lon));
+  let length = 0;
+  for (let i = 1; i < all.length; i++) length += metres([all[i - 1].lat, all[i - 1].lon], [all[i].lat, all[i].lon]);
+  if (length < 200) return null; // (a home trainer)
+  const step = Math.max(8, length / 8000), out = [];
+  all.forEach((p, i) => {
+    const at = [+p.lat.toFixed(6), +p.lon.toFixed(6), p.alt == null ? null : Math.round(p.alt * 10) / 10];
+    if (!out.length || i === all.length - 1 || metres(out[out.length - 1], at) >= step) out.push(at);
+  });
+  return out;
+}
+
+// points: [{ t (s), hr, dist (m, from the start), alt, lat, lon }]
 function sum(points) {
   points = points.filter((p) => Number.isFinite(p.t)).sort((a, b) => a.t - b.t);
   if (points.length < 2) return null;
@@ -55,7 +85,7 @@ function sum(points) {
     }
   }
   const dists = points.map((p) => p.dist).filter((d) => d != null);
-  return { start: points[0].t * 1000, seconds, km: dists.length ? dists[dists.length - 1] / 1000 : null, up: Math.round(up), ...heart(beats), bike: true };
+  return { start: points[0].t * 1000, seconds, km: dists.length ? dists[dists.length - 1] / 1000 : null, up: Math.round(up), ...heart(beats), track: trackIn(points), bike: true };
 }
 function heart(beats) {
   let n = 0, s = 0, maxHr = 0;
@@ -76,10 +106,10 @@ function readTrack(text) {
     return Number.isFinite(n) ? n : null;
   };
   const time = (root, tag) => Date.parse((all(root, tag)[0] || { textContent: '' }).textContent.trim()) / 1000;
-  const tcx = all(doc, 'Trackpoint');
+  const tcx = all(doc, 'Trackpoint'), nan = (v) => (v == null ? NaN : v);
   if (tcx.length) {
     const sport = (all(doc, 'Activity')[0] || doc.documentElement).getAttribute('Sport');
-    const r = sum(tcx.map((p) => ({ t: time(p, 'Time'), hr: val((all(p, 'HeartRateBpm')[0] || p), 'Value'), dist: val(p, 'DistanceMeters'), alt: val(p, 'AltitudeMeters') })));
+    const r = sum(tcx.map((p) => ({ t: time(p, 'Time'), hr: val((all(p, 'HeartRateBpm')[0] || p), 'Value'), dist: val(p, 'DistanceMeters'), alt: val(p, 'AltitudeMeters'), lat: nan(val(p, 'LatitudeDegrees')), lon: nan(val(p, 'LongitudeDegrees')) })));
     return r && { ...r, bike: !/running/i.test(sport || '') };
   }
   let dist = 0, last = null;
@@ -87,7 +117,7 @@ function readTrack(text) {
     const lat = +p.getAttribute('lat'), lon = +p.getAttribute('lon');
     if (last) dist += metres(last, [lat, lon]);
     last = [lat, lon];
-    return { t: time(p, 'time'), hr: val(p, 'hr'), dist, alt: val(p, 'ele') };
+    return { t: time(p, 'time'), hr: val(p, 'hr'), dist, alt: val(p, 'ele'), lat, lon };
   }));
   const type = all(doc, 'type')[0];
   return r && { ...r, bike: !/run|hik|walk|swim/i.test(type ? type.textContent : '') };
@@ -131,14 +161,14 @@ function readFit(b) {
     else if (m[253]) clock = m[253];
     if (d.num === 20) {
       const alt = m[78] ?? m[2];
-      points.push({ t: clock + FIT_EPOCH, hr: m[3], dist: m[5] == null ? null : m[5] / 100, alt: alt == null ? null : alt / 5 - 500 });
+      points.push({ t: clock + FIT_EPOCH, hr: m[3], dist: m[5] == null ? null : m[5] / 100, alt: alt == null ? null : alt / 5 - 500, lat: m[0] == null ? NaN : (m[0] * 180) / 2 ** 31, lon: m[1] == null ? NaN : (m[1] * 180) / 2 ** 31 });
     } else if (d.num === 18) rides.push(m);
   }
   const r = sum(points), s = rides[0];
   if (!s) return r;
   const all = (id) => rides.reduce((a, m) => a + (m[id] || 0), 0);
   return {
-    ...(r || { beats: null }),
+    ...(r || { beats: null, track: null }),
     start: ((s[2] || points[0]?.t - FIT_EPOCH) + FIT_EPOCH) * 1000,
     seconds: all(8) / 1000 || (r ? r.seconds : 0),
     km: all(9) ? all(9) / 100000 : r ? r.km : null,
