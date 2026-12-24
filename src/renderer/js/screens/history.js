@@ -113,6 +113,7 @@ const rowHtml = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
             ${r.avgHr ? `<span>${icon('heart', 14)} ${r.avgHr} bpm</span>` : ''}
             ${r.review && r.review.score != null ? `<span class="badge score ${r.review.score >= 85 ? 's1' : r.review.score >= 70 ? 's2' : r.review.score >= 55 ? 's3' : 's4'}" title="${esc(r.review.grade)} : détail dans « Détails »">Séance ${r.review.score}/100</span>` : ''}
             ${r.prs && r.prs.length ? `<span class="badge">${icon('trophy', 12)} ${r.prs.length} record${r.prs.length > 1 ? 's' : ''}</span>` : ''}
+            ${r.race ? `<span class="badge">${icon('flag', 12)} Course : ${r.race.place === 1 ? 'victoire' : `${r.race.place}e sur ${r.race.many}`}</span>` : ''}
             ${r.strava ? `<a href="#" class="badge strava" data-url="${esc(r.strava.url)}">${icon('strava', 12)} ${r.strava.imported ? 'Importée de Strava' : 'Sur Strava'}</a>` : ''}
           </div>
         </div>

@@ -1,11 +1,10 @@
-## CycloSim 3D 1.15.0 — rouler ensemble, en direct
+## CycloSim 3D 1.16.0 — courir contre des adversaires virtuels
 
-Onglet « Clans », puis « **Rouler ensemble** ».
+Quand vous préparez une sortie, cochez « **Course** ».
 
-- Quelqu'un propose une sortie : un parcours partagé, une heure (dans cinq minutes ou un autre jour), un nombre de tours, pour son clan ou pour tout le monde. Les autres disent « Je viens ».
-- On entre jusqu'à une demi-heure avant. Tout le monde attend sur la ligne, puis **le départ est donné à tous au même moment**.
-- Sur la route, **on se voit rouler en 3D**, avec son maillot et son nom. Un tableau donne la place et l'écart de chacun.
-- En retard ? On peut partir du début, ou **rejoindre les autres là où ils sont**.
-- À l'arrivée, chacun a sa place et son temps.
-- Une connexion qui tombe n'arrête rien : la sortie continue et s'enregistre, les autres reviennent dès que possible.
-- Les autres voient votre nom, votre maillot, votre place, votre vitesse et votre cadence. Jamais vos watts ni votre cœur, et rien n'est gardé sur le serveur.
+- De 2 à 11 adversaires, sur n'importe quel parcours, n'importe quelle portion et le nombre de tours que vous voulez.
+- Cinq niveaux : tranquilles, **au coude à coude** (ils restent près de vous, la victoire se joue à la fin), de votre niveau, plus forts, professionnels.
+- **Chacun a sa façon de courir** : les grimpeurs s'en vont dans les cols, les rouleurs sur le plat, les puncheurs attaquent, les sprinteurs attendent la ligne. Ils ont un poids, un seuil et une réserve qui se vide : une attaque se paie.
+- Le départ est donné cinq secondes après votre premier coup de pédale. Vous les voyez rouler en 3D, avec leur nom, votre place et les écarts.
+- À l'arrivée, le **classement complet** (temps, écarts, W/kg) est gardé dans la fiche de la sortie.
+- Pas d'aspiration : vos temps restent comparables à ceux de vos autres sorties.

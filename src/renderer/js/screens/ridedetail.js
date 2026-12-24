@@ -15,6 +15,7 @@ import { uploadToStrava, exportFit, exportAnalysis, stravaDescription } from './
 import { openCorrectRide } from './correctride.js';
 import { curvesUnder, rideSegments } from './ridecurves.js';
 import { reviewRide } from '../stats/review.js';
+import { LEVELS } from '../ride/field.js';
 
 export async function openRideDetails(id, onClose, extra = {}) {
   const metas = loadRideMetas(); // (asked for with the ride, not after it)
@@ -74,6 +75,7 @@ export async function showRideDetails(doc, opts = {}) {
         <div><label>TSS / IF</label><b>${s.tss} / ${fmtNum(s.if, 2)}</b></div>
       </div>
 
+      ${raceHtml(doc.race)}
       ${reviewHtml(reviewRide(doc))}
 
       <div class="row between wrap gap" style="margin-top:18px"><h3 style="margin:0">${icon('chart')} Déroulé de la sortie</h3>
@@ -337,4 +339,13 @@ function reviewHtml(r) {
     </div>
     ${r.intervals.length ? `<div class="review-int">${r.intervals.map((i) => `<span class="${i.ok ? 'ok' : i.pct < 95 ? 'low' : 'high'}" title="${esc(i.label)} : ${fmtTime(i.duration)} · cible ${i.target} W · réalisé ${i.actual} W${i.cad ? ' · ' + i.cad + ' rpm' : ''}">${esc(i.label)} <b>${i.actual}</b>/${i.target} W · ${i.pct} %</span>`).join('')}</div>` : ''}
   </section>`;
+}
+
+// The ranking of a race against virtual riders
+function raceHtml(race) {
+  if (!race || !race.rows) return '';
+  const first = race.rows[0].sec, nth = (n) => (n === 1 ? '1er' : `${n}e`);
+  const say = race.place === 1 ? 'Victoire !' : `${nth(race.place)} sur ${race.rows.length}`;
+  return `<section class="race-end"><h3>${icon('flag')} Course : ${say} <small class="muted">adversaires virtuels, ${esc(((LEVELS.find((l) => l[0] === race.level) || [])[1] || '').toLowerCase())}</small></h3>
+    <div class="race-rows">${race.rows.map((r, i) => `<div class="race-row${r.mine ? ' me' : ''}"><small>${i + 1}</small><i style="background:${esc(r.shirt || '#9aa7c7')}"></i><span>${esc(r.name)}${r.kind ? ` <em>${esc(r.kind)}</em>` : ''}</span><b>${r.wkg ? `${fmtNum(r.wkg, 1)} W/kg` : ''}</b><b>${i ? `+${r.sec - first < 60 ? `${fmtNum(r.sec - first, 1)} s` : fmtTime(r.sec - first)}` : fmtTime(r.sec)}</b></div>`).join('')}</div></section>`;
 }

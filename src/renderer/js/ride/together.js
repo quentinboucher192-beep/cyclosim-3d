@@ -41,7 +41,9 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
   };
   live.on.addEventListener('in', onIn);
   live.on.addEventListener('link', onLink);
+  const onAttack = (e) => toast(`${e.detail} attaque !`, 'warn', 3500);
   live.on.addEventListener('end', onEnd);
+  live.on.addEventListener('attack', onAttack);
   choose();
   return {
     // seconds before the start given to everybody; 0: it was given
@@ -50,6 +52,9 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
     },
     get many() {
       return P.others.length + 1;
+    },
+    get sec() {
+      return mine.sec;
     },
     // how many riders are made with the landscape
     looks: () => {
@@ -103,11 +108,11 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
     figures() {
       const all = P.order(mine), at = all.findIndex((r) => r.mine), first = Math.max(0, Math.min(at - (ROWS >> 1), all.length - ROWS));
       const html = all.slice(first, first + ROWS).map((r, i) => {
-        const say = r.state === 3 ? (r.from > 0 ? 'arrivé·e' : fmtTime(r.sec)) : r.mine ? (r.state === 2 ? 'en pause' : '') : r.quiet ? '…' : r.state === 0 ? 'au départ' : r.state === 2 ? 'en pause' : gap(r.s - mine.s);
+        const say = r.state === 3 ? (r.from > 0 ? 'à l’arrivée' : fmtTime(r.sec)) : r.mine ? (r.state === 2 ? 'en pause' : '') : r.quiet ? '…' : r.state === 0 ? 'au départ' : r.state === 2 ? 'en pause' : gap(r.s - mine.s);
         return `<div class="rv-row${r.mine ? ' me' : ''}"><small>${first + i + 1}</small><i style="background:${esc(r.shirt)}"></i><span>${esc(r.name)}</span><b class="${r.mine || r.state !== 1 ? '' : r.s > mine.s ? 'down' : 'up'}">${say}</b></div>`;
       }).join('');
       if (html !== drawn) $('#tgRows').innerHTML = drawn = html;
-      const head = !live.connected ? 'Connexion perdue…' : all.length === 1 ? 'Personne d’autre pour l’instant' : `${all.length} sur la route`;
+      const head = !live.connected ? 'Connexion perdue…' : all.length === 1 ? 'Personne d’autre pour l’instant' : live.virtual ? `Course · ${P.order(mine).findIndex((r) => r.mine) + 1}${at ? 'e' : 'er'} sur ${all.length}` : `${all.length} sur la route`;
       if ($('#tgHead').textContent !== head) $('#tgHead').textContent = head;
     },
     // I am at the end of the route
@@ -122,6 +127,7 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
       live.on.removeEventListener('in', onIn);
       live.on.removeEventListener('link', onLink);
       live.on.removeEventListener('end', onEnd);
+      live.on.removeEventListener('attack', onAttack);
       live.close();
     },
   };

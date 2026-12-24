@@ -13,6 +13,7 @@ import { attachProfileHover } from '../ui/profilehover.js';
 import { bigView } from '../views/bigview.js';
 import { batteryLine } from '../ui/battery.js';
 import * as group from '../cloud/group.js';
+import { LEVELS } from '../ride/field.js';
 
 export async function openSetup(routeId, preset = {}) {
   const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
@@ -91,6 +92,11 @@ export async function openSetup(routeId, preset = {}) {
           <div class="range-row"><label>Ressenti</label><input type="range" id="diff" min="0" max="100" step="5" value="${opts.difficulty}"><b id="diffV">${opts.difficulty} %</b></div>
           <div class="muted small" id="diffT"></div>
         </section>
+      </div>
+      <div class="race-box">
+        <label class="check"><input type="checkbox" id="race"> <b>Course</b> contre des adversaires virtuels</label>
+        <div class="race-more" hidden><select class="input" id="raceN">${[2, 3, 5, 8, 11].map((n) => `<option value="${n}">${n} adversaires</option>`).join('')}</select><select class="input" id="raceL">${LEVELS.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></div>
+        <div class="muted small" id="raceT"></div>
       </div>
       <div class="gr-against" hidden></div>
       <div class="notice warn setup-battery" hidden></div>
@@ -236,17 +242,31 @@ export async function openSetup(routeId, preset = {}) {
   if (!B.isConnected) return; // (closed meanwhile)
   map = bigView($('.setup-view'), { doc, route, frame: 'setup', prof: fullProf, canvas: profCanvas, redraw });
 
+  // a race has an end
+  const RACE = { close: 'Ils restent près de vous : la victoire se joue à la fin.', easy: 'Un peu moins forts que vous.', same: 'Même puissance par kilo que vous, à peu près.', hard: 'Environ 10 % de plus que vous.', pro: 'Près de 6 W/kg au seuil. Bonne chance.' };
+  const raceShow = () => {
+    const on = $('#race').checked;
+    $('.race-more').hidden = !on;
+    $('#raceT').textContent = on ? `${RACE[$('#raceL').value]} Grimpeurs, rouleurs, puncheurs et sprinteurs : chacun a sa façon de courir. Pas d’aspiration : vos temps restent comparables à vos autres sorties.` : '';
+    const box = $('.gr-against');
+    box.style.display = on ? 'none' : ''; // (one or the other)
+    if (on && opts.inf && opts.mode !== 'once') $('#inf').checked = opts.inf = false;
+    update();
+  };
+  $('#raceN').value = String((S.race && S.race.many) || 5);
+  $('#raceL').value = (S.race && S.race.level) || 'close';
+  $('#race').onchange = $('#raceL').onchange = raceShow;
   B.querySelectorAll('#mode button').forEach((b) => (b.onclick = () => { opts.mode = b.dataset.v; update(); }));
   $('#laps').oninput = (e) => { opts.laps = Math.max(1, Math.min(99, +e.target.value || 1)); update(); };
-  $('#inf').onchange = (e) => { opts.inf = e.target.checked; update(); };
+  $('#inf').onchange = (e) => { opts.inf = e.target.checked; if (opts.inf && $('#race').checked) ($('#race').checked = false), raceShow(); update(); };
   $('#workout').value = opts.workoutId;
   $('#inf').checked = opts.inf;
   $('#workout').onchange = (e) => {
     opts.workoutId = e.target.value;
     if (opts.workoutId && opts.mode === 'once') {
       opts.mode = route.closed ? 'loop' : 'outback';
-      opts.inf = true;
-      $('#inf').checked = true;
+      opts.inf = !$('#race').checked;
+      $('#inf').checked = opts.inf;
     }
     update();
   };
@@ -279,6 +299,8 @@ export async function openSetup(routeId, preset = {}) {
         toast(`${e.message} Vous roulez sans fantôme cette fois.`, 'warn', 8000);
       }
     }
+    const race = $('#race').checked ? { many: +$('#raceN').value, level: $('#raceL').value } : null;
+    if (race) S.race = race;
     S.sim.difficulty = opts.difficulty;
     state.save();
     m.close();
@@ -288,7 +310,8 @@ export async function openSetup(routeId, preset = {}) {
       pathOpts: { start: opts.start, end: opts.end, mode: opts.mode, laps: opts.inf ? Infinity : opts.laps },
       workout,
       erg: opts.erg,
-      rivals,
+      rivals: race ? null : rivals,
+      race,
     });
   };
   // portion chosen elsewhere (e.g. a climb from the route details)

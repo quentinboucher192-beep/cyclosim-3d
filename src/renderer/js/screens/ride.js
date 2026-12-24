@@ -40,10 +40,11 @@ import { photoTitle, RidePhotos } from '../ride/photos.js';
 import * as group from '../cloud/group.js';
 import { startDuel } from '../ride/duel.js';
 import { startTogether } from '../ride/together.js';
+import { fieldRanking, openField } from '../ride/field.js';
 import { townHud } from '../ride/townhud.js';
 import { rideVoice } from '../voice/ridevoice.js';
 
-export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null }, onExit) {
+export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
   perf.screen('sortie');
   const S = state.settings;
@@ -126,6 +127,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // Everything is ready before the start: nothing left to prepare on the road.
   const load = loadingScreen(root.querySelector('.ride-screen'), routeDoc.name);
   const notFirst = goFirst();
+  // a race against riders of the computer: they are shown as friends are
+  if (race && !path.infinite) {
+    const live = openField(path, { ...race, me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8 } });
+    meet = { live, from: 0, name: 'Vous' };
+    rivals = null;
+  } else race = null;
   const duel = rivals && rivals.length ? startDuel(root, path, rivals) : null;
   // others, live: they all leave at the same moment
   const together = meet ? startTogether(root, meet.live, { from: meet.from, name: meet.name, shirt: S.profile.jersey, quality: S.graphics.quality }) : null;
@@ -151,7 +158,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   load.show(0.15, 'Tracé de la route');
   await load.painted();
   let world = null, ready = false, missed = false, camera = S.graphics.camera; // (ready: the 3D can be drawn)
-  let started = false, ended = false;
+  let started = false, ended = false, raced = null; // (raced: the ranking of the race)
   const make = async (quiet, making, report, stopped) => {
     world = await createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true, quiet }, leave, making, stopped);
     if (!world || stopped()) return;
@@ -200,6 +207,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // what stays in the middle of the screen: how to start, the pause, or nothing
   const waiting = () => {
     const left = together.left, many = together.many;
+    if (left === Infinity) return `<div class="big-msg">Pédalez pour donner le départ</div><div class="muted">ou appuyez sur Espace. ${many - 1} adversaire${many > 2 ? 's vous attendent' : ' vous attend'} sur la ligne.</div>`;
     if (left > 0 && left < 10.05) return `<div class="big-msg count">${Math.ceil(left)}</div>`;
     return left > 0 ? `<div class="big-msg">Départ dans ${fmtTime(Math.ceil(left))}</div><div class="muted">${many > 1 ? `Vous êtes ${many} au départ` : 'Personne d’autre pour l’instant'}. Tout le monde part en même temps.</div>` : '<div class="big-msg">Pédalez pour rejoindre les autres</div><div class="muted">ou appuyez sur Espace</div>';
   };
@@ -258,6 +266,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   });
   session.addEventListener('finish', () => {
     const placed = together ? together.arrived(session.s) : '';
+    if (race) {
+      const rows = fieldRanking(meet.live.field, together.sec, { name: 'Vous', shirt: S.profile.jersey });
+      raced = { level: race.level, place: rows.findIndex((r) => r.mine) + 1, rows };
+    }
     msg(`<div class="big-msg">Arrivée ! 🏁</div>${placed ? `<div class="muted">${placed}</div>` : ''}`, 2500);
     if (placed) toast(placed, 'ok', 15000);
     setTimeout(() => finish(), 1800);
@@ -276,6 +288,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   });
 
   const start = () => {
+    if (!started && race && together.left === Infinity) return meet.live.arm(5);
     if (started || (together && together.left > 0)) return;
     started = true;
     session.start();
@@ -784,6 +797,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     const doc = session.toRideDoc();
     doc.id = rideId;
     if (session.prs) doc.prs = session.prs;
+    if (raced) {
+      const me = raced.rows.find((r) => r.mine);
+      me.wkg = Math.round((doc.summary.avgPower / (S.profile.weightKg || 70)) * 100) / 100;
+      doc.race = raced;
+    }
     if (partial) doc.name += ' (en cours)';
     try {
       await api.rides.save(doc, rideMeta(doc));
