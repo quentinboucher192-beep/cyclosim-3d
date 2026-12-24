@@ -26,6 +26,12 @@ Dans l'application, onglet « Clans », coller : `https://adresse-du-serveur#OWN
 
 Une base d'avant les clans se met à jour avec la même commande `migrations apply` : le groupe devient un clan privé, son gérant en est le chef, rien n'est perdu. À faire juste avant de déployer le nouveau serveur, après une copie de la base.
 
+## Ouvrir à tous
+
+La personne qui gère le serveur a une page « Serveur » dans l'onglet « Clans » : signalements, comptes, adresse de contact et nom à afficher, et l'interrupteur « Ouvert à tous » (fermé au début). Une fois ouvert, l'adresse du serveur suffit pour créer un compte ; la même adresse, dans un navigateur, montre les règles et la page sur les données (`src/legal.js`, à faire relire avant d'ouvrir).
+
+Contre les robots : un petit calcul demandé à l'ordinateur, 5 comptes par jour et par connexion, un nombre d'inscriptions par jour, des limites sur les partages et les signalements.
+
 ## Sur un ordinateur
 
 ```sh

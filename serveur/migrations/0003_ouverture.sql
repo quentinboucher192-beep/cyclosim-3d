@@ -1,0 +1,12 @@
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE days (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what));
+CREATE TABLE notes (id TEXT PRIMARY KEY, member TEXT NOT NULL, words TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX notes_member ON notes (member);
+ALTER TABLE members ADD COLUMN rescue TEXT;
+ALTER TABLE members ADD COLUMN off TEXT;
+ALTER TABLE members ADD COLUMN agreed TEXT;
+ALTER TABLE members ADD COLUMN seen INTEGER;
+CREATE INDEX members_rescue ON members (rescue);
+CREATE INDEX members_seen ON members (seen);
+ALTER TABLE reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'route';
+UPDATE members SET seen = created;

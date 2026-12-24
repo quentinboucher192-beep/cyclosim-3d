@@ -429,6 +429,7 @@ ipcMain.on('bt:select', (_e, id) => {
 
 // the group of friends (cloud.js)
 handle('cloud:state', () => cloud.state());
+handle('cloud:look', (text) => cloud.look(String(text || '')));
 handle('cloud:join', (o) => cloud.join(o || {}));
 handle('cloud:call', (method, way, body) => cloud.call(String(method), String(way), body));
 handle('cloud:leave', () => cloud.leave());

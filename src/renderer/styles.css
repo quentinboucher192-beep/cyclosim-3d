@@ -1597,3 +1597,14 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .cl-kinds label.check { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
 .cl-kinds small { display: block; color: var(--muted); margin-top: 2px; }
 @media (max-width: 1100px) { .cl-start, .cl-form { grid-template-columns: 1fr; } }
+.cl-legal { max-height: 62vh; overflow: auto; padding-right: 10px; }
+.cl-legal h4 { margin: 18px 0 6px; }
+.cl-legal li { margin: 7px 0; line-height: 1.5; color: var(--muted); }
+.cl-notes { align-items: center; }
+.cl-notes > div { flex: 1; }
+.cl-notes p { margin: 3px 0; }
+.form.cl-one { grid-template-columns: minmax(0, 1fr); }
+.gr-join.form { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.gr-join label.check { display: flex; flex-direction: row; justify-content: flex-start; gap: 10px; color: var(--text); }
+#grRules { grid-column: 1 / -1; display: grid; gap: 8px; }
+#grRules a { color: var(--accent2); }

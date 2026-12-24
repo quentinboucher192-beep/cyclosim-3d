@@ -28,10 +28,10 @@ export async function where(again = false) {
 // Who I am and my clan, as the server knows them now. -> the same link
 export async function renew() {
   const r = await call('GET', 'me');
-  return Object.assign(await where(true), { clan: r.clan, asks: r.asks || 0 });
+  return Object.assign(await where(true), { clan: r.clan, asks: r.asks || 0, notes: r.notes || [], saved: !!r.me.saved, off: r.me.off || null });
 }
-export async function join(invitation, name) {
-  link = await api.cloud.join({ invitation, name, shirt: state.settings.profile.jersey });
+export async function join(invitation, name, agreed) {
+  link = await api.cloud.join({ invitation, name, agreed, shirt: state.settings.profile.jersey });
   state.settings.cloud = { records: false, open: false, power: false }; // (asked for again in each group)
   await state.save();
   return link;

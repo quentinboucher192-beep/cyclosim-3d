@@ -4,6 +4,7 @@ import { packInts, unpackInts, packPoints, unpackPoints } from '../src/renderer/
 const { start } = createRequire(import.meta.url)('./node.js');
 
 let faults = 0, checks = 0;
+const keys = new Set(), everyone = () => [...keys];
 const ok = (name, cond, more = '') => {
   checks++;
   if (!cond) {
@@ -22,6 +23,7 @@ const call = async (method, path, body, token) => {
   } catch {
     ok(`réponse JSON ${path}`, false, t.slice(0, 100));
   }
+  if (j && j.token) keys.add(j.token);
   return { status: r.status, ...j };
 };
 const is = (name, r, status, test = () => true) => {
@@ -259,6 +261,86 @@ is('clan vide effacé', await call('GET', 'clans', undefined, Bob.token), 200, (
 is('compte du chef effacé', await call('DELETE', 'me', undefined, Eve.token), 200);
 is('Cid devient chef', await call('GET', 'me', undefined, Cid.token), 200, (r) => r.me.rank === 'chief' && r.clan.size === 1);
 is('export', await call('GET', 'export', undefined, Cid.token), 200, (r) => r.clan.id === open.id && r.efforts.length === 1);
+
+// ---- open to everybody
+const front = async () => (await fetch(`${base}/`)).text(), { createHash } = await import('node:crypto');
+let chiefOf = null;
+for (const x of everyone()) if (!chiefOf && (await call('GET', 'admin', undefined, x)).status === 200) chiefOf = x;
+ok('gérant trouvé', !!chiefOf);
+const solve = ({ seed, bits }) => {
+  for (let n = 0; ; n++) {
+    const h = createHash('sha256').update(`${seed}:${n.toString(36)}`).digest();
+    if (h.readUInt32BE(0) >>> (32 - bits) === 0) return n.toString(36);
+  }
+};
+is('fermé au début', await call('GET', 'open'), 200, (r) => !r.open && r.legal === null && r.parts === null && !r.task);
+ok('page sans texte', (await front()).includes('"name"'));
+is('ouvrir sans contact', await call('PATCH', 'admin', { open: true }, chiefOf), 400);
+is('contact faux', await call('PATCH', 'admin', { contact: 'moi' }, chiefOf), 400);
+is('régler', await call('PATCH', 'admin', { who: 'Essai <i>', contact: 'contact@exemple.fr' }, chiefOf), 200);
+is('textes, pas encore ouvert', await call('GET', 'open'), 200, (r) => !r.open && r.parts.length === 3 && !r.task);
+is('inscription refusée', await call('POST', 'join', { name: 'Libre', agreed: '2026-12-25' }), 403);
+is('ouvrir', await call('PATCH', 'admin', { open: true }, chiefOf), 200);
+ok('page des règles', (await front()).includes('Essai &lt;i&gt;'));
+const free = async (name, more = {}) => {
+  const o = await call('GET', 'open');
+  return call('POST', 'join', { name, agreed: o.legal, seed: o.task.seed, nonce: solve(o.task), rescue: true, ...more });
+};
+is('sans accepter', await free('Libre', { agreed: null }), 400);
+is('sans calcul', await free('Libre', { nonce: 'a' }), 400);
+is('graine inventée', await free('Libre', { seed: 'abcdefgh.0123456789abcdef.00.0123456789abcdef0123456789abcdef' }), 400);
+is('nom réservé', await free('Admin Bob'), 400);
+is('nom grossier', await free('gros connard'), 400);
+is('lien dans le nom', await free('www.pub.fr'), 400);
+const task = (await call('GET', 'open')), nonce = solve(task.task), once = { agreed: task.legal, seed: task.task.seed, nonce, rescue: true };
+const L1 = is('compte libre', await call('POST', 'join', { ...once, name: 'Libre' }), 200, (r) => /^([A-Z2-9]{4}-){4}[A-Z2-9]{4}$/.test(r.rescue) && r.me.role === 'member');
+is('même calcul deux fois', await call('POST', 'join', { ...once, name: 'Encore' }), 400);
+is('un autre ordinateur avec le code de secours', await call('POST', 'enter', { code: L1.rescue.toLowerCase() }), 200, (r) => r.me.id === L1.me.id);
+const again = is('nouveau code de secours', await call('POST', 'rescue', {}, L1.token), 200);
+is('l’ancien ne sert plus', await call('POST', 'enter', { code: L1.rescue }), 403);
+is('le nouveau sert', await call('POST', 'enter', { code: again.code }), 200);
+is('me', await call('GET', 'me', undefined, L1.token), 200, (r) => r.me.saved === 1 && r.notes.length === 0);
+const L2 = is('compte libre 2', await free('Autre libre'), 200);
+is('nom de clan réservé', await call('POST', 'clans', { name: 'CycloSim officiel', tag: 'CYC', look, about: '', kind: 'public' }, L2.token), 400);
+const cl = is('clan libre', await call('POST', 'clans', { name: 'Clan libre', tag: 'LIBR', look, about: 'ok', kind: 'public' }, L2.token), 200).clan;
+is('signaler un clan', await call('POST', `clans/${cl.id}/report`, { reason: 'Nom douteux' }, L1.token), 200);
+is('signaler une personne', await call('POST', `riders/${L2.me.id}/report`, { reason: 'Nom douteux' }, L1.token), 200);
+const rep = is('signalements', await call('GET', 'reports', undefined, chiefOf), 200, (r) => r.reports.some((x) => x.kind === 'clan' && x.routeName === 'Clan libre') && r.reports.some((x) => x.kind === 'rider' && x.routeName === 'Autre libre')).reports;
+is('le chef d’un clan ne voit pas ceux-là', await call('GET', 'reports', undefined, L2.token), 200, (r) => r.reports.length === 0);
+is('garder', await call('DELETE', `reports/${rep.find((x) => x.kind === 'clan' && x.routeName === 'Clan libre').id}`, undefined, chiefOf), 200);
+is('la personne le sait', await call('GET', 'me', undefined, L1.token), 200, (r) => /Rien n’a été retiré/.test(r.notes[0].words));
+is('lu', await call('DELETE', 'notes', undefined, L1.token), 200);
+is('plus rien', await call('GET', 'me', undefined, L1.token), 200, (r) => r.notes.length === 0);
+for (const [m, w, x] of [['GET', 'admin'], ['PATCH', 'admin', { open: false }], ['GET', 'riders'], ['PATCH', `riders/${L1.me.id}`, { off: true, why: 'non mais' }], ['DELETE', `riders/${L1.me.id}`], ['POST', `riders/${L1.me.id}/neutral`, { why: 'abc' }], ['POST', `clans/${cl.id}/neutral`, { why: 'abc' }], ['DELETE', `clans/${cl.id}`]]) is(`réservé ${m} ${w}`, await call(m, w, x, L1.token), 403);
+is('nom remplacé', await call('POST', `riders/${L2.me.id}/neutral`, { why: 'nom trompeur.' }, chiefOf), 200, (r) => /^Cycliste [0-9a-f]{6}$/.test(r.name));
+is('clan renommé', await call('POST', `clans/${cl.id}/neutral`, { why: 'nom trompeur.' }, chiefOf), 200);
+is('messages', await call('GET', 'me', undefined, L2.token), 200, (r) => r.notes.length === 2 && /^Clan /.test(r.clan.name));
+// (a route with a record, then the account is suspended and given back)
+const line = Array.from({ length: 200 }, (_, i) => [46 + i * 1e-4, 6, 300]), R2 = is('parcours libre', await call('POST', 'routes', { name: 'Plat libre', points: packPoints(line), card: { ascent: 0, closed: false, prof: null, trk: null }, to: 'all' }, L2.token), 200);
+const long = (await call('GET', `routes/${R2.id}`, undefined, L2.token)).segments[0].b, tr = packInts(Array.from({ length: 41 }, (_, i) => Math.round((long * i) / 40)));
+is('record libre', await call('POST', 'efforts', { efforts: [{ segment: R2.whole, mark: 'aaaaaaaaaaaaaaaa', sec: 200, day: '2026-12-20', step: 5, trace: tr }] }, L2.token), 200, (r) => !r.efforts[0].error);
+const rows = async () => (await call('GET', `segments/${R2.whole}/ranking`, undefined, L1.token));
+is('au classement', await rows(), 200, (r) => r.rows.length === 1);
+is('suspendre sans raison', await call('PATCH', `riders/${L2.me.id}`, { off: true }, chiefOf), 400);
+is('suspendre', await call('PATCH', `riders/${L2.me.id}`, { off: true, why: 'essai' }, chiefOf), 200);
+is('suspendu', await call('GET', 'routes', undefined, L2.token), 403, (r) => /suspendu : essai/.test(r.error));
+is('il voit pourquoi', await call('GET', 'me', undefined, L2.token), 200, (r) => r.me.off === 'essai' && r.clan === null);
+is('ses données restent à lui', await call('GET', 'export', undefined, L2.token), 200, (r) => r.efforts.length === 1);
+is('parcours caché', await rows(), 404);
+is('rendre', await call('PATCH', `riders/${L2.me.id}`, { off: false }, chiefOf), 200);
+is('partagé de nouveau', await call('PATCH', `routes/${R2.id}`, { to: 'all' }, L2.token), 200);
+is('record retrouvé', await rows(), 200, (r) => r.rows.length === 1);
+is('retirer son parcours', await call('DELETE', `routes/${R2.id}?why=${encodeURIComponent('passe chez quelqu’un')}`, undefined, chiefOf), 200);
+is('raison dite', await call('GET', 'me', undefined, L2.token), 200, (r) => r.notes.some((n) => /Plat libre.*passe chez quelqu’un/.test(n.words)));
+is('chercher', await call('GET', 'riders?q=libre', undefined, chiefOf), 200, (r) => r.riders.length === 1 && r.riders[0].id === L1.me.id);
+is('soi-même : non', await call('DELETE', `riders/${(await call('GET', 'me', undefined, chiefOf)).me.id}`, undefined, chiefOf), 404);
+is('supprimer un compte', await call('DELETE', `riders/${L2.me.id}`, undefined, chiefOf), 200);
+is('parti', await call('GET', 'me', undefined, L2.token), 401);
+for (let i = 0; i < 3; i++) is(`encore un ${i}`, await free(`Nombre ${i}`), 200);
+is('trop de comptes d’un même endroit', await free('Nombre 9'), 429);
+is('compter', await call('GET', 'admin', undefined, chiefOf), 200, (r) => r.open && r.today === 5 && r.contact === 'contact@exemple.fr');
+is('refermer', await call('PATCH', 'admin', { open: false }, chiefOf), 200);
+is('refermé', await free('Tard', { seed: 'x', nonce: 'x' }).catch(() => ({ status: 403 })), 403);
 
 // ---- guessing a code
 let last = null;

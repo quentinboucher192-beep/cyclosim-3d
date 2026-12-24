@@ -13,11 +13,12 @@ import { freeView } from '../views/cards.js';
 import { viewAdded } from '../views/manager.js';
 import * as group from '../cloud/group.js';
 import { act, clanPage, clansPage, lineDialog, plural } from './clanpage.js';
+import { legalDialog, rescueDialog, serverPage } from './serverpage.js';
 import { openShare } from './friendshare.js';
 import { openShared, takeRoute, viewOf } from './friendroute.js';
 
 const view = { page: 'routes', who: 'group', q: '' };
-const PAGES = [['routes', 'Parcours'], ['clan', 'Mon clan'], ['clans', 'Trouver un clan'], ['me', 'Mon compte']];
+const PAGES = [['routes', 'Parcours'], ['clan', 'Mon clan'], ['clans', 'Trouver un clan'], ['me', 'Mon compte'], ['server', 'Serveur']];
 const WHO = [['group', 'Mon clan'], ['all', 'Tout le monde'], ['mine', 'Les miens']];
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 let turn = 0, views = [], off = null;
@@ -43,7 +44,7 @@ export async function render(root) {
   root.innerHTML = '<div class="spinner"></div>';
   let link = await group.where(), away = null;
   if (!live()) return;
-  if (!link.joined) return welcome(root);
+  if (!link.joined) return welcome(root, link.home);
   try {
     link = await group.renew();
   } catch (e) {
@@ -63,7 +64,7 @@ export async function render(root) {
       <div class="actions"><button class="btn primary" id="grShare">${icon('upload')} Partager un parcours</button></div>
     </header>
     <div class="toolbar">
-      <div class="seg" id="grPages">${PAGES.map(([id, label]) => `<button data-v="${id}">${label}${id === 'clan' && link.asks ? ` <b class="cl-dot">${link.asks}</b>` : ''}</button>`).join('')}</div>
+      <div class="seg" id="grPages">${PAGES.filter(([id]) => id !== 'server' || link.me.role === 'owner').map(([id, label]) => `<button data-v="${id}">${label}${id === 'clan' && link.asks ? ` <b class="cl-dot">${link.asks}</b>` : ''}</button>`).join('')}</div>
       <span class="muted small" id="grState" role="status"></span>
     </div>
     <div id="grLate"></div>
@@ -84,9 +85,18 @@ export async function render(root) {
     $('#grBox').replaceChildren(box);
     root.querySelectorAll('#grPages button').forEach((x) => x.classList.toggle('on', x.dataset.v === view.page));
     const here = () => live() && box.isConnected, tools = { link, live: here, again, go };
-    const run = view.page === 'routes' ? routesPage(box, { ...tools, own: () => (mine ||= api.routes.list()) }) : away ? Promise.reject(new Error(away)) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : mePage(box, tools);
+    const run = view.page === 'routes' ? routesPage(box, { ...tools, own: () => (mine ||= api.routes.list()) }) : away ? Promise.reject(new Error(away)) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : view.page === 'server' ? serverPage(box, tools) : mePage(box, tools);
     run.catch((e) => here() && (box.innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(e.message)}</span></div>`));
   };
+  // what the person who manages has to say; seen once
+  if (link.off) $('#grLate').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>Votre compte est suspendu : ${esc(link.off)} Pour en discuter, écrivez au contact indiqué dans « Règles et données » de l’onglet « Mon compte ». Vous pouvez récupérer vos données ou supprimer le compte.</span></div>`;
+  else if (link.notes && link.notes.length) {
+    $('#grLate').innerHTML = `<div class="notice cl-notes">${icon('info', 18)}<div>${link.notes.map((n) => `<p>${esc(n.words)}</p>`).join('')}</div><button class="btn sm" id="grSeen">J’ai lu</button></div>`;
+    act($('#grSeen'), async () => {
+      await group.call('DELETE', 'notes');
+      $('#grLate').innerHTML = '';
+    });
+  }
   $('#grShare').onclick = () => openShare({ onDone: again }).catch((e) => toast(e.message, 'error', 8000));
   root.querySelectorAll('#grPages button').forEach((b) => (b.onclick = () => {
     view.page = b.dataset.v;
@@ -95,7 +105,7 @@ export async function render(root) {
   off = group.onSync((s) => live() && ($('#grState').textContent = s.over ? '' : `Vos passages : sortie ${s.done + 1} sur ${s.total}…`));
   if (away) $('#grLate').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(away)} Voici la dernière liste connue.</span></div>`;
   paint();
-  if (!away) void group.sync().catch((e) => console.warn('group', e.message));
+  if (!away && !link.off) void group.sync().catch((e) => console.warn('group', e.message));
 }
 
 // ------------------------------------------------------------------ routes --
@@ -177,29 +187,63 @@ function cardHtml(r, local, me) {
 }
 
 // ------------------------------------------------------------ without an account --
-function welcome(root) {
+function welcome(root, home = '') {
   const P = state.settings.profile;
   root.innerHTML = `
     <header class="page-head"><div><h1>Clans</h1><p class="muted">Créez ou rejoignez un clan, partagez vos parcours, comparez vos temps, roulez contre les fantômes des autres.</p></div></header>
     <div class="card gr-join form">
       <h3>${icon('users', 20)} Créer mon compte</h3>
-      <p class="muted small">Collez la ligne d’invitation reçue d’un clan. Ni e-mail ni mot de passe.</p>
-      <label>Invitation<input class="input" id="grInv" placeholder="https://…#XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
+      <p class="muted small">${home ? 'L’inscription est libre et gratuite. Une invitation fait entrer aussi dans un clan : collez-la à la place de l’adresse.' : 'Collez la ligne d’invitation reçue d’un clan, ou l’adresse d’un serveur ouvert à tous.'} Ni e-mail ni mot de passe.</p>
+      <label>Invitation ou adresse du serveur<input class="input" id="grInv" placeholder="https://…#XXXX-XXXX-XXXX" value="${esc(home)}" autocomplete="off" spellcheck="false"></label>
       <label id="grNameL">Votre nom<input class="input" id="grName" maxlength="24" value="${esc(P.name && P.name !== 'Cycliste' ? P.name : '')}"></label>
+      <div id="grRules"></div>
       <div class="row end"><button class="btn primary" id="grJoin">${icon('check', 16)} Rejoindre</button></div>
     </div>
     ${SEEN}
     <p class="muted small">Le logiciel fonctionne comme avant sans compte et sans Internet. Vous pouvez récupérer vos données ou tout effacer à tout moment, depuis cet onglet.</p>`;
   const $ = (s) => root.querySelector(s), go = $('#grJoin');
-  $('#grInv').oninput = (e) => ($('#grNameL').hidden = /#lien-/.test(e.target.value));
+  let there = null, wait = 0, run = 0;
+  const again = () => /#(lien|secours)-/.test($('#grInv').value);
+  // What the server at this address asks for: an invitation, its rules to accept
+  const look = async () => {
+    const mine = ++run, line = $('#grInv').value.trim();
+    there = null;
+    $('#grNameL').hidden = again();
+    if (!/https?:\/\/\S+\.\S+|https?:\/\/localhost/.test(line) || again()) return void ($('#grRules').innerHTML = '');
+    try {
+      const v = await api.cloud.look(line);
+      if (mine !== run || !go.isConnected) return;
+      there = v;
+      $('#grRules').innerHTML = `${v.code ? '' : `<p class="small">${v.open ? `${icon('check', 14)} Ce serveur est ouvert à tous.` : `${icon('info', 14)} Ce serveur demande une invitation.`}</p>`}${v.legal ? '<label class="check"><input type="checkbox" id="grAge"><span>J’ai 15 ans ou plus, ou l’accord d’un parent</span></label><label class="check"><input type="checkbox" id="grOk"><span>J’accepte les <a href="#" id="grRead">règles, et j’ai lu ce que deviennent mes données</a></span></label>' : ''}`;
+      if ($('#grRead')) $('#grRead').onclick = (e) => {
+        e.preventDefault();
+        legalDialog(v.parts);
+      };
+    } catch (e) {
+      if (mine === run && go.isConnected) $('#grRules').innerHTML = `<p class="small">${icon('info', 14)} ${esc(e.message)}</p>`;
+    }
+  };
+  $('#grInv').oninput = () => {
+    clearTimeout(wait);
+    wait = setTimeout(look, 400);
+  };
+  if (home) void look();
   go.onclick = async () => {
     const line = $('#grInv').value.trim(), name = $('#grName').value.trim();
     if (!line) return toast('Collez d’abord la ligne d’invitation.', 'warn');
-    if (name.length < 2 && !/#lien-/.test(line)) return toast('Choisissez un nom d’au moins 2 lettres : les autres le verront.', 'warn');
+    if (name.length < 2 && !again()) return toast('Choisissez un nom d’au moins 2 lettres : les autres le verront.', 'warn');
+    clearTimeout(wait);
+    go.disabled = true;
+    if (!there && !again()) await look();
+    if (there && there.legal && !($('#grAge').checked && $('#grOk').checked)) {
+      go.disabled = false;
+      return toast('Cochez d’abord les deux cases.', 'warn');
+    }
     go.disabled = true;
     try {
-      const l = await group.join(line, name);
+      const l = await group.join(line, name, there && there.legal);
       toast(`Bienvenue, ${l.me.name} !`, 'ok');
+      if (l.rescue) rescueDialog(l.url, l.rescue);
       view.page = 'clan';
       app.navigate('friends');
     } catch (e) {
@@ -226,10 +270,13 @@ async function mePage(box, { link, again }) {
         <div class="gr-acts">
           <button class="btn" id="grRename">${icon('edit', 15)} Changer de nom</button>
           <button class="btn" id="grLink">${icon('plus', 15)} Relier un autre ordinateur</button>
+          <button class="btn" id="grRescue">${icon('heart', 15)} ${link.saved ? 'Nouveau code de secours' : 'Créer mon code de secours'}</button>
           <button class="btn" id="grExport">${icon('download', 15)} Récupérer mes données</button>
           <button class="btn" id="grLeave">${icon('x', 15)} Déconnecter cet ordinateur</button>
+          <button class="btn ghost" id="grLegal">${icon('info', 15)} Règles et données</button>
           <button class="btn danger" id="grDelete">${icon('trash', 15)} Supprimer mon compte</button>
         </div>
+        ${link.saved ? '' : `<div class="notice warn">${icon('info', 18)}<span>Sans code de secours, un PC perdu ou remis à zéro, c’est un compte perdu.</span></div>`}
       </section>
     </div>
     ${SEEN}`;
@@ -264,12 +311,18 @@ async function mePage(box, { link, again }) {
     const r = await group.call('POST', 'link');
     lineDialog('Relier un autre ordinateur', `${link.url}#lien-${r.code}`, 'Sur l’autre ordinateur, ouvrez « Clans » et collez cette ligne. Elle sert une fois, dans les 15 minutes. Ne la donnez à personne : elle ouvre votre compte.');
   });
+  act($('#grRescue'), async () => {
+    if (link.saved && !(await confirmDialog('Faire un nouveau code de secours ? L’ancien ne servira plus.', { ok: 'Nouveau code' }))) return;
+    rescueDialog(link.url, (await group.call('POST', 'rescue', {})).code);
+    again();
+  });
+  act($('#grLegal'), async () => legalDialog((await group.call('GET', 'legal')).parts));
   act($('#grExport'), async () => {
     const data = await group.call('GET', 'export');
     if (await api.files.save({ title: 'Récupérer mes données', defaultName: 'mes-donnees-cyclosim.json', filters: [{ name: 'JSON', extensions: ['json'] }] }, JSON.stringify(data, null, 2))) toast('Vos données sont enregistrées.', 'ok');
   });
   act($('#grLeave'), async () => {
-    if (!(await confirmDialog('Déconnecter cet ordinateur ? Votre compte et vos records restent sur le serveur. Pour revenir, il faudra une ligne « Relier un autre ordinateur », faite depuis un ordinateur encore relié.', { ok: 'Déconnecter' }))) return;
+    if (!(await confirmDialog('Déconnecter cet ordinateur ? Votre compte et vos records restent sur le serveur. Pour revenir, il faudra votre code de secours, ou une ligne « Relier un autre ordinateur » faite depuis un ordinateur encore relié.', { ok: 'Déconnecter' }))) return;
     await group.leave();
     again();
   });

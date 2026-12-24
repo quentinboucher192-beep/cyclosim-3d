@@ -92,6 +92,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
   cloud: {
     state: () => invoke('cloud:state'),
+    look: (text) => invoke('cloud:look', text),
     join: (o) => invoke('cloud:join', o),
     call: (method, way, body) => invoke('cloud:call', method, way, body),
     leave: () => invoke('cloud:leave'),

@@ -5,6 +5,7 @@ import { icon } from '../ui/icons.js';
 import { crest, FIRST_LOOK, SHAPE_COUNT, SIGN_COUNT } from '../ui/crest.js';
 import { dateFormat, fmtNum } from '../ui/format.js';
 import * as group from '../cloud/group.js';
+import { reportDialog, reportsHtml, wireReports } from './serverpage.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 export const plural = (n, one, many = one + 's') => `${fmtNum(n)} ${n > 1 ? many : one}`;
@@ -62,7 +63,7 @@ export async function clanPage(box, { link, live, again, go }) {
   if (!c) return noClan(box, { link, live, again, go });
   const chief = me.rank === 'chief', lead = chief || me.rank === 'deputy';
   box.innerHTML = '<div class="spinner"></div>';
-  const [{ members }, asks, reports] = await Promise.all([group.call('GET', 'members'), lead ? group.call('GET', 'asks').then((r) => r.asks) : [], lead || me.role === 'owner' ? group.call('GET', 'reports').then((r) => r.reports) : []]);
+  const [{ members }, asks, reports] = await Promise.all([group.call('GET', 'members'), lead ? group.call('GET', 'asks').then((r) => r.asks) : [], lead ? group.call('GET', 'reports').then((r) => r.reports) : []]);
   if (!live()) return;
   const may = (m) => m.id !== me.id && (chief || (lead && m.rank === 'member'));
   box.innerHTML = `
@@ -72,8 +73,7 @@ export async function clanPage(box, { link, live, again, go }) {
     </section>
     ${asks.length ? `<section class="card gr-part"><h3>${icon('user', 18)} ${plural(asks.length, 'demande')} pour entrer</h3><div class="list">${asks.map((a) => `<div class="list-row"><div>${shirt(a)} <b>${esc(a.name)}</b> <span class="muted small">le ${day(a.created)}</span>${a.words ? `<div class="small">« ${esc(a.words)} »</div>` : ''}</div>
       <div class="row gap"><button class="btn sm primary" data-yes="${esc(a.id)}">Accepter</button><button class="btn sm" data-no="${esc(a.id)}">Refuser</button></div></div>`).join('')}</div></section>` : ''}
-    ${reports.length ? `<section class="card gr-part"><h3>${icon('info', 18)} ${plural(reports.length, 'signalement')}</h3><div class="list">${reports.map((r) => `<div class="list-row"><div><b>${esc(r.routeName)}</b> <span class="muted small">par ${esc(r.by)}</span><div class="small">${esc(r.reason)}</div></div>
-      <div class="row gap"><button class="btn sm" data-keep="${esc(r.id)}">Garder le parcours</button><button class="btn sm danger" data-drop="${esc(r.route)}">Retirer le parcours</button></div></div>`).join('')}</div></section>` : ''}
+    ${reportsHtml(reports)}
     <section class="card gr-part">
       <h3>${icon('users', 18)} ${plural(members.length, 'membre')}</h3>
       <div class="list">${members.map((m) => `<div class="list-row"><div>${shirt(m)} <b>${esc(m.name)}</b>${rankBadge(m)}${m.id === me.id ? ' <span class="muted small">vous</span>' : ''}</div>
@@ -104,15 +104,7 @@ export async function clanPage(box, { link, live, again, go }) {
     await group.call('DELETE', `asks/${id}`);
     again();
   });
-  each('keep', async (id) => {
-    await group.call('DELETE', `reports/${id}`);
-    again();
-  });
-  each('drop', async (id) => {
-    if (!(await confirmDialog('Retirer ce parcours, avec ses classements ?', { ok: 'Retirer', danger: true }))) return;
-    await group.call('DELETE', `routes/${id}`);
-    again();
-  });
+  wireReports(box, reports, again);
   const out = async (m) => {
     if (!(await confirmDialog(`Exclure ${m.name} du clan ? Son compte et ses records restent, mais plus dans vos classements. Pour revenir, il lui faudra une invitation.`, { ok: 'Exclure', danger: true }))) return;
     await group.call('DELETE', `members/${m.id}`);
@@ -214,8 +206,10 @@ async function clanSheet(id, { link, again, go }) {
   const button = mine ? `<button class="btn primary" id="csGo">Ouvrir mon clan</button>` : link.clan ? '' : full ? '<span class="badge dim">Complet</span>' : c.asked ? '<button class="btn" id="csNo">Annuler ma demande</button>' : `<button class="btn primary" id="csIn">${c.kind === 'public' ? 'Entrer dans ce clan' : 'Demander à entrer'}</button>`;
   const m = modal({ title: 'Clan', content: `${head(c)}${link.clan && !mine ? `<p class="muted small">Pour entrer ici, quittez d’abord « ${esc(link.clan.name)} » : on n’a qu’un clan à la fois.</p>` : ''}
     ${!link.clan && !full && !c.asked && c.kind === 'ask' ? '<label class="inline-label">Un mot pour le chef (facultatif)<input class="input" id="csWords" maxlength="200"></label>' : ''}
-    <div class="list cl-members">${members.map((x) => `<div class="list-row"><div>${shirt(x)} <b>${esc(x.name)}</b>${rankBadge(x)}</div></div>`).join('')}</div><div class="row end gap" style="margin-top:14px">${button}</div>` });
+    <div class="list cl-members">${members.map((x) => `<div class="list-row"><div>${shirt(x)} <b>${esc(x.name)}</b>${rankBadge(x)}</div>${x.id === link.me.id ? '' : `<button class="icon-btn" data-flag="${esc(x.id)}" title="Signaler cette personne" aria-label="Signaler ${esc(x.name)}">${icon('flag', 14)}</button>`}</div>`).join('')}</div><div class="row end gap" style="margin-top:14px">${mine ? '' : `<button class="btn ghost" id="csFlag">${icon('flag', 15)} Signaler le clan</button><span class="grow"></span>`}${button}</div>` });
   const $ = (s) => m.body.querySelector(s);
+  act($('#csFlag'), () => reportDialog(`clans/${id}`, `le clan « ${c.name} »`));
+  m.body.querySelectorAll('[data-flag]').forEach((b) => act(b, () => reportDialog(`riders/${b.dataset.flag}`, `« ${members.find((x) => x.id === b.dataset.flag).name} »`)));
   act($('#csGo'), () => {
     m.close();
     go('clan');

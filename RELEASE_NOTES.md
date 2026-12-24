@@ -1,11 +1,10 @@
-## CycloSim 3D 1.12.0 — les clans
+## CycloSim 3D 1.13.0 — des comptes ouverts à tous
 
-L'onglet « Entre amis » devient **« Clans »**.
+Tout est prêt pour ouvrir les clans à tous. **Le serveur reste fermé tant que la personne qui le gère ne l'ouvre pas** : jusque-là, il faut toujours une invitation.
 
-- **Créer un clan** : un nom, un sigle, une description et un blason (6 formes, 20 dessins, vos couleurs).
-- **Trois sortes de clans** : *public* (on entre en un clic), *sur demande* (le chef ou un adjoint accepte) ou *privé* (invisible, sur invitation). Un seul clan par personne, 100 membres au plus ; en changer garde vos records.
-- **Le chef et ses adjoints** : inviter, accepter ou refuser les demandes, exclure, retirer un parcours. Le chef nomme les adjoints et peut donner le clan.
-- **Chaque parcours a son public** : votre clan, tout le monde, ou vous seul. Cela se change à tout moment.
-- **Les classements** : entre tous, ou seulement dans votre clan. Votre place s'affiche même au-delà des 100 premiers.
-- **Vos temps** : ils partent vers les classements de votre clan si vous l'acceptez, et vers ceux de tout le monde seulement avec un accord à part.
-- Un groupe qui existait déjà devient un clan privé, sans rien perdre. Il faut toujours une invitation pour créer un compte.
+- **Code de secours** : une ligne à garder hors du PC. Si le PC change ou tombe en panne, elle rend le compte. Les comptes déjà créés peuvent le faire dans « Mon compte ».
+- **Inscription libre** (une fois le serveur ouvert) : l'adresse du serveur suffit, sans e-mail ni mot de passe. Contre les robots, le PC fait un petit calcul, et le nombre de comptes par jour est limité.
+- **Signaler** un parcours, un clan ou une personne. Chacun lit dans l'onglet « Clans » ce qui a été décidé et pourquoi.
+- **Règles et données personnelles** : lisibles dans l'application et à l'adresse du serveur.
+- Les noms, descriptions et messages n'acceptent plus de lien, d'adresse ni d'insulte.
+- Pour la personne qui gère : une page « Serveur » avec les signalements, les comptes et l'interrupteur « Ouvert à tous ».

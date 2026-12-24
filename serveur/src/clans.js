@@ -1,7 +1,7 @@
 // The clans: one at most for each rider. Three kinds: "public" (one enters at once),
 // "ask" (seen by all, the chief accepts), "private" (seen by its members only, an
 // invitation is needed). A chief, deputies who help, members.
-import { cleanCode, no, print, random, text } from './tools.js';
+import { cleanCode, no, print, random, seen as shown, text } from './tools.js';
 
 export const MOST = 100; // riders in a clan
 const PAGE = 30, KINDS = ['public', 'ask', 'private'];
@@ -17,7 +17,7 @@ const tagOf = (v) => (/^[A-Z0-9]{2,5}$/.test(cleanCode(v)) ? cleanCode(v) : no(4
 const kindOf = (v) => (KINDS.includes(v) ? v : no(400, 'Type de clan inconnu.'));
 const plain = (c) => (c ? { ...c, look: JSON.parse(c.look) } : null);
 
-export function clansOf({ one, all, run, batch, now, me, body = {}, url = null, id = null }) {
+export function clansOf({ spend, one, all, run, batch, now, me, body = {}, url = null, id = null }) {
   const COLS = 'id, name, tag, look, about, kind, size, created';
   const of = async (key) => (key ? plain(await one(`SELECT ${COLS} FROM clans WHERE id = ?`, key)) : null);
   const seen = async (key) => {
@@ -35,7 +35,7 @@ export function clansOf({ one, all, run, batch, now, me, body = {}, url = null, 
     ["UPDATE members SET rank = 'chief' WHERE id = (SELECT id FROM members WHERE clan = ? ORDER BY rank = 'deputy' DESC, since, id LIMIT 1) AND NOT EXISTS (SELECT 1 FROM members WHERE clan = ? AND rank = 'chief')", clan, clan],
     ['UPDATE clans SET size = (SELECT COUNT(*) FROM members WHERE clan = ?) WHERE id = ?', clan, clan],
     ['DELETE FROM clans WHERE id = ? AND size = 0', clan],
-    ...['asks', 'bans', 'codes'].map((t) => [`DELETE FROM ${t} WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)`, clan, clan]),
+    ...['asks', 'bans', 'codes', 'season'].map((t) => [`DELETE FROM ${t} WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)`, clan, clan]),
     // (the routes of a clan that is gone: seen by their author only)
     ["UPDATE routes SET clan = '-' WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)", clan, clan],
   ] : []);
@@ -73,8 +73,9 @@ export function clansOf({ one, all, run, batch, now, me, body = {}, url = null, 
       }
       case 'POST clans': {
         free();
-        const name = text(body.name, 3, 30, 'Nom du clan'), tag = tagOf(body.tag), look = lookOf(body.look), about = text(body.about, 0, 300, 'Description'), kind = kindOf(body.kind), key = random(8);
+        const name = shown(body.name, 3, 30, 'Nom du clan', true), tag = tagOf(body.tag), look = lookOf(body.look), about = shown(body.about, 0, 300, 'Description'), kind = kindOf(body.kind), key = random(8);
         await free2(name, tag);
+        await spend(`${me.id} clans`, 10);
         await batch([
           ['INSERT INTO clans (id, name, tag, look, about, kind, size, created) VALUES (?, ?, ?, ?, ?, ?, 1, ?)', key, name, tag, look, about, kind, now],
           ["UPDATE members SET clan = ?, rank = 'chief', since = ? WHERE id = ? AND clan IS NULL", key, now, me.id],
@@ -86,14 +87,14 @@ export function clansOf({ one, all, run, batch, now, me, body = {}, url = null, 
       case 'PATCH clans/:': {
         if (id !== me.clan) no(403, 'Ce n’est pas votre clan.');
         chief();
-        const c = await of(id), name = body.name == null ? c.name : text(body.name, 3, 30, 'Nom du clan'), tag = body.tag == null ? c.tag : tagOf(body.tag);
+        const c = await of(id), name = body.name == null ? c.name : shown(body.name, 3, 30, 'Nom du clan', true), tag = body.tag == null ? c.tag : tagOf(body.tag);
         await free2(name, tag, id);
-        await run('UPDATE clans SET name = ?, tag = ?, look = ?, about = ?, kind = ? WHERE id = ?', name, tag, body.look == null ? JSON.stringify(c.look) : lookOf(body.look), body.about == null ? c.about : text(body.about, 0, 300, 'Description'), body.kind == null ? c.kind : kindOf(body.kind), id);
+        await run('UPDATE clans SET name = ?, tag = ?, look = ?, about = ?, kind = ? WHERE id = ?', name, tag, body.look == null ? JSON.stringify(c.look) : lookOf(body.look), body.about == null ? c.about : shown(body.about, 0, 300, 'Description'), body.kind == null ? c.kind : kindOf(body.kind), id);
         return { clan: await of(id) };
       }
       case 'DELETE clans/:': // the whole clan: its members stay on the server, without a clan
-        if (id !== me.clan) no(403, 'Ce n’est pas votre clan.');
-        chief();
+        if (id !== me.clan && me.role !== 'owner') no(403, 'Ce n’est pas votre clan.');
+        if (id === me.clan) chief();
         await batch([['UPDATE members SET clan = NULL, rank = NULL, since = NULL WHERE clan = ?', id], ...settle(id)]);
         return null;
       case 'POST clans/:/join': {
@@ -105,7 +106,7 @@ export function clansOf({ one, all, run, batch, now, me, body = {}, url = null, 
           return { joined: true };
         }
         if ((await one('SELECT COUNT(*) AS n FROM asks WHERE member = ?', me.id)).n >= 5) no(409, 'Au plus 5 demandes en attente. Annulez-en une d’abord.');
-        await run('INSERT INTO asks (clan, member, words, created) VALUES (?, ?, ?, ?) ON CONFLICT (clan, member) DO UPDATE SET words = excluded.words', id, me.id, text(body.words, 0, 200, 'Message'), now);
+        await run('INSERT INTO asks (clan, member, words, created) VALUES (?, ?, ?, ?) ON CONFLICT (clan, member) DO UPDATE SET words = excluded.words', id, me.id, shown(body.words, 0, 200, 'Message'), now);
         return { asked: true };
       }
       case 'DELETE clans/:/join':

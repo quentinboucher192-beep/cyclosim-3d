@@ -2,10 +2,13 @@
 // key of this computer stays here, with the other secrets: the page never sees it.
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('crypto');
 const { app, net } = require('electron');
 const store = require('./store');
 
 const MOST = 12e6; // bytes of an answer
+// The server offered to who has no invitation, once it is open to everybody (none yet)
+const HOME = process.env.CYCLOSIM_CLOUD_URL || '';
 const link = () => store.getSecrets().cloud || null;
 function keep(cloud) {
   const s = store.getSecrets();
@@ -15,17 +18,37 @@ function keep(cloud) {
 }
 const state = () => {
   const c = link();
-  return c ? { joined: true, url: c.url, me: c.me } : { joined: false };
+  return c ? { joined: true, url: c.url, me: c.me } : { joined: false, home: HOME };
 };
 
 // « https://address#CODE », alone or in the middle of a message. #lien-CODE: another
-// computer of somebody who is in the group already.
+// computer of somebody who has an account; #secours-CODE: the code they kept. Without
+// a code: a server where the accounts are free.
 function readInvitation(text) {
-  const m = /(https?:\/\/[^\s#<>"]+)#(lien-)?([A-Za-z0-9-]{6,80})/.exec(String(text || ''));
+  const m = /(https?:\/\/[^\s#<>"]+)(?:#(lien-|secours-)?([A-Za-z0-9-]{6,80}))?/.exec(String(text || '').trim() || HOME);
   if (!m) throw new Error('Cette invitation est incomplète : collez toute la ligne reçue, de « https » jusqu’au code.');
   const u = new URL(m[1]), here = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
   if (u.protocol !== 'https:' && !here) throw new Error('Cette adresse n’est pas protégée (https) : invitation refusée.');
-  return { url: u.origin, code: m[3], again: !!m[2] };
+  return { url: u.origin, code: m[3] || null, again: !!m[2] };
+}
+
+// What a server asks for before an account is made there. -> { url, code, again, open, legal, parts }
+async function look(text) {
+  const v = readInvitation(text), r = await ask(v.url, null, 'GET', '/v1/open').catch((e) => {
+    if (e.status === 401 || e.status === 404) return {}; // (an older server)
+    throw e;
+  });
+  return { ...v, open: !!r.open, legal: r.legal || null, parts: Array.isArray(r.parts) ? r.parts : null, task: r.task || null };
+}
+// The small calculation asked for a free account, a few milliseconds at a time
+async function solve({ seed, bits }) {
+  if (typeof seed !== 'string' || !(bits <= 26)) throw new Error('Cette adresse n’est pas celle d’un serveur CycloSim.');
+  for (let n = 0; ; ) {
+    for (const end = Date.now() + 8; Date.now() < end; ) {
+      for (let k = 0; k < 200; k++, n++) if (createHash('sha256').update(`${seed}:${n.toString(36)}`).digest().readUInt32BE(0) >>> (32 - bits) === 0) return n.toString(36);
+    }
+    await new Promise((r) => setImmediate(r));
+  }
 }
 
 async function ask(url, token, method, way, body) {
@@ -56,13 +79,19 @@ async function ask(url, token, method, way, body) {
   throw e;
 }
 
-async function join({ invitation, name, shirt }) {
+async function join({ invitation, name, shirt, agreed }) {
   const { url, code, again } = readInvitation(invitation);
   if (link()) throw new Error('Cet ordinateur est déjà relié à un compte.');
-  const r = await ask(url, null, 'POST', again ? '/v1/enter' : '/v1/join', again ? { code } : { code, name, shirt });
+  const more = {};
+  if (!code) {
+    const { open, task } = await look(url);
+    if (!open || !task) throw new Error('Ce serveur demande une invitation.');
+    Object.assign(more, { seed: task.seed, nonce: await solve(task) });
+  }
+  const r = await ask(url, null, 'POST', again ? '/v1/enter' : '/v1/join', again ? { code } : { ...(code ? { code } : more), name, shirt, agreed, rescue: true });
   if (!/^[0-9a-f]{64}$/.test(r.token || '') || !r.me) throw new Error('Cette adresse n’est pas celle d’un serveur CycloSim.');
   keep({ url, token: r.token, me: r.me });
-  return state();
+  return { ...state(), rescue: typeof r.rescue === 'string' ? r.rescue : null };
 }
 
 // null: the server does not know this computer any more (removed from the group)
@@ -115,4 +144,4 @@ const sharedIds = () => {
   return new Set([...(m.list || []).map((r) => r.id), ...(m.seen || [])]);
 };
 
-module.exports = { sharedIds, state, join, call, leave, memo, setMemo, readInvitation };
+module.exports = { sharedIds, state, look, join, call, leave, memo, setMemo, readInvitation };

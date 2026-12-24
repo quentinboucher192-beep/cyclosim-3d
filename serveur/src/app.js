@@ -1,4 +1,4 @@
-// The server of the riders: accounts by invitation, clans (clans.js), routes shared
+// The server of the riders: accounts by invitation or free (open.js), clans (clans.js), routes shared
 // with one's clan or with everybody, and rankings on them. Written on Request/Response and on the interface of D1, so the
 // same code runs at Cloudflare (index.js) and on any computer with Node (node.js).
 //
@@ -7,7 +7,9 @@
 // fingerprint is kept here.
 import { unpackInts, unpackPoints } from '../../src/renderer/js/cloud/pack.js';
 import { clansOf } from './clans.js';
-import { cleanCode, newCode, no, number, print, random, Refusal, shirtOf, text } from './tools.js';
+import { page } from './legal.js';
+import { openOf } from './open.js';
+import { cleanCode, newCode, no, number, print, random, Refusal, seen, shirtOf, text } from './tools.js';
 
 const DAY = 864e5;
 const LIMITS = { page: 60, ranking: 100, routes: 200, segments: 30, points: 20000, routeText: 6e5, traceText: 6e4, efforts: 40, body: 9e5 };
@@ -86,6 +88,7 @@ export async function handle(request, env) {
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
   try {
     const out = await serve(request, env);
+    if (out instanceof Response) return out;
     return new Response(JSON.stringify(out ?? { ok: true }), { headers });
   } catch (e) {
     if (!(e instanceof Refusal)) console.error(JSON.stringify({ message: 'request failed', error: String((e && e.message) || e) }));
@@ -96,7 +99,8 @@ export async function handle(request, env) {
 async function serve(request, env) {
   const db = env.DB, url = new URL(request.url), now = Date.now(), method = request.method;
   const way = url.pathname.split('/').filter(Boolean);
-  if (way.shift() !== 'v1') return method === 'GET' && url.pathname === '/' ? { name: 'CycloSim 3D' } : no(404, 'Adresse inconnue.');
+  const root = way.shift();
+  if (root !== 'v1' && (method !== 'GET' || root)) no(404, 'Adresse inconnue.');
   const [what, id, sub] = way, at = `${method} ${what}${id ? '/:' : ''}${sub ? `/${sub}` : ''}`;
   if (way.length > 3) no(404, 'Adresse inconnue.');
   const one = (sql, ...v) => db.prepare(sql).bind(...v).first();
@@ -104,7 +108,15 @@ async function serve(request, env) {
   const run = async (sql, ...v) => (await db.prepare(sql).bind(...v).run()).meta.changes;
   const batch = (list) => db.batch(list.map(([sql, ...v]) => db.prepare(sql).bind(...v)));
 
-  const tools = { one, all, run, batch, now };
+  const base = { one, all, run, batch, now, env, url }, tools = { ...base, spend: (...v) => openOf(base).spend(...v) };
+  if (!root) { // the address alone, in a browser
+    const o = openOf(base), parts = o.words(await o.settings());
+    return parts ? new Response(page(parts), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } }) : { name: 'CycloSim 3D' };
+  }
+  if (at === 'GET open') {
+    const o = openOf(base);
+    return { ...(await o.look()), parts: o.words(await o.settings()) };
+  }
 
   let body = {};
   if (method === 'POST' || method === 'PATCH') {
@@ -130,40 +142,46 @@ async function serve(request, env) {
       ]);
       no(403, message);
     };
+    const gate = openOf({ ...base, body });
     const code = cleanCode(body.code), hash = await print(`code ${code}`);
     const token = random(32), key = await print(`token ${token}`);
     if (at === 'POST enter') {
       const c = await one("SELECT member FROM codes WHERE hash = ? AND kind = 'link' AND uses > 0 AND expires > ?", hash, now);
-      if (!c || !(await run('UPDATE codes SET uses = uses - 1 WHERE hash = ? AND uses > 0', hash))) return wrong('Ce code n’est plus valable.');
-      await run('INSERT INTO tokens (hash, member, created) VALUES (?, ?, ?)', key, c.member, now);
-      return { token, me: await one('SELECT id, name, role, shirt, clan, rank FROM members WHERE id = ?', c.member) };
+      const back = c ? null : await gate.rescued(body.code), whose = c || back;
+      if (!whose || (c && !(await run('UPDATE codes SET uses = uses - 1 WHERE hash = ? AND uses > 0', hash)))) return wrong('Ce code n’est plus valable.');
+      await run('INSERT INTO tokens (hash, member, created) VALUES (?, ?, ?)', key, whose.member, now);
+      return { token, me: await one('SELECT id, name, role, shirt, clan, rank FROM members WHERE id = ?', whose.member) };
     }
-    const name = text(body.name, 2, 24, 'Votre nom');
+    const name = seen(body.name, 2, 24, 'Votre nom', true);
     // the code that was chosen when the server was put online makes the first account
     const owner = env.OWNER_CODE && cleanCode(env.OWNER_CODE).length >= 12 && hash === (await print(`code ${cleanCode(env.OWNER_CODE)}`));
     const first = owner && !(await one("SELECT id FROM members WHERE role = 'owner'"));
-    const c = first ? null : await one("SELECT uses, clan FROM codes WHERE hash = ? AND kind = 'invite' AND uses > 0 AND expires > ?", hash, now);
-    if (!first && !c) return wrong('Cette invitation n’est plus valable. Demandez-en une autre.');
+    const free = !code && (await gate.freeJoin(who));
+    const c = first || free ? null : await one("SELECT uses, clan FROM codes WHERE hash = ? AND kind = 'invite' AND uses > 0 AND expires > ?", hash, now);
+    if (!first && !free && !c) return wrong('Cette invitation n’est plus valable. Demandez-en une autre.');
     if (await one('SELECT id FROM members WHERE name = ?', name)) no(409, 'Ce nom est déjà pris.');
     if (c && !(await run('UPDATE codes SET uses = uses - 1 WHERE hash = ? AND uses > 0', hash))) no(403, 'Cette invitation n’est plus valable. Demandez-en une autre.');
+    if (free) await free();
+    const saved = body.rescue === true ? await gate.rescue() : null;
     const me = { id: random(8), name, role: first ? 'owner' : 'member', shirt: shirtOf(body.shirt) };
     await batch([
-      ['INSERT INTO members (id, name, role, shirt, created) VALUES (?, ?, ?, ?, ?)', me.id, me.name, me.role, me.shirt, now],
+      ['INSERT INTO members (id, name, role, shirt, created, seen, rescue, agreed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', me.id, me.name, me.role, me.shirt, now, now, saved && saved.hash, /^[\d-]{10}$/.test(body.agreed || '') ? body.agreed : null],
       ['INSERT INTO tokens (hash, member, created) VALUES (?, ?, ?)', key, me.id, now],
     ]);
     // (an invitation to a clan that is full, or gone: the account is made all the same)
     if (c && c.clan) await clansOf({ ...tools, me }).enter(c.clan, me.id).then(() => Object.assign(me, { clan: c.clan, rank: 'member' }), () => {});
-    return { token, me };
+    return { token, me, ...(saved ? { rescue: saved.code } : {}) };
   }
 
   // ---- everything else: a member of the group
   const bearer = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('authorization') || '');
   const mine = bearer && (await print(`token ${bearer[1]}`));
-  const me = mine && (await one('SELECT m.id, m.name, m.role, m.shirt, m.created, m.clan, m.rank FROM tokens t JOIN members m ON m.id = t.member WHERE t.hash = ?', mine));
+  const me = mine && (await one('SELECT m.id, m.name, m.role, m.shirt, m.created, m.clan, m.rank, m.off, m.seen, m.rescue IS NOT NULL AS saved FROM tokens t JOIN members m ON m.id = t.member WHERE t.hash = ?', mine));
   if (!me) no(401, 'Cet appareil n’est relié à aucun compte.');
+  if (me.off && !['GET me', 'GET export', 'DELETE me', 'POST leave', 'GET legal'].includes(at)) no(403, `Votre compte est suspendu : ${me.off}`);
   // boss: who manages the whole server. lead: the chief of my clan and the deputies
   const boss = me.role === 'owner', lead = !!me.clan && me.rank !== 'member', only = (yes) => yes || no(403, 'Réservé à la personne qui gère.');
-  const clans = clansOf({ ...tools, me, body, url, id });
+  const gate = openOf({ ...base, me, body, id, boss }), clans = clansOf({ ...tools, me, body, id });
   // What I may see: what is for everybody, for my clan, and what is mine
   const SEE = '(r.clan IS NULL OR r.clan = ? OR r.member = ?)', eyes = [me.clan || '?', me.id];
   const routeOf = async (key) => {
@@ -189,7 +207,8 @@ async function serve(request, env) {
     await batch([
       ...dropRoutes('r.member = ?', m.id),
       ...dropSegments('s.member = ?', m.id),
-      ...['bests', 'efforts', 'reports', 'codes', 'tokens', 'asks', 'bans'].map((x) => [`DELETE FROM ${x} WHERE member = ?`, m.id]),
+      ...['bests', 'efforts', 'reports', 'codes', 'tokens', 'asks', 'bans', 'notes'].map((x) => [`DELETE FROM ${x} WHERE member = ?`, m.id]),
+      ['DELETE FROM reports WHERE route = ?', m.id],
       ['DELETE FROM members WHERE id = ?', m.id],
       [RIDERS, on],
       ...clans.settle(m.clan),
@@ -214,11 +233,18 @@ async function serve(request, env) {
     return { code, uses, expires };
   };
 
+  await gate.daily(dropMember);
+  // Something of somebody else is taken away: they are told why, and so is who reported it
+  const told = async (what, name, target, member) => {
+    const why = seen(url.searchParams.get('why'), 0, 300, 'Raison'), by = await all('SELECT DISTINCT member FROM reports WHERE route = ?', target);
+    return [...(member === me.id ? [] : [gate.note(member, `${what} « ${name} » a été retiré ${why ? `: ${why}` : 'par la personne qui gère.'}`)]), ...by.filter((x) => x.member !== me.id).map((x) => gate.note(x.member, `Votre signalement de « ${name} » a été lu : retiré. Merci.`))];
+  };
+
   switch (at) {
     case 'GET me':
-      return { me: { ...me, clan: me.clan, rank: me.rank }, clan: await clans.of(me.clan), ...(lead ? { asks: (await one('SELECT COUNT(*) AS n FROM asks WHERE clan = ?', me.clan)).n } : {}) };
+      return { me, notes: await all('SELECT id, words, created FROM notes WHERE member = ? ORDER BY created LIMIT 20', me.id), clan: await clans.of(me.clan), ...(lead ? { asks: (await one('SELECT COUNT(*) AS n FROM asks WHERE clan = ?', me.clan)).n } : {}) };
     case 'PATCH me': {
-      const name = body.name == null ? me.name : text(body.name, 2, 24, 'Votre nom'), shirt = body.shirt == null ? me.shirt : shirtOf(body.shirt);
+      const name = body.name == null ? me.name : seen(body.name, 2, 24, 'Votre nom', true), shirt = body.shirt == null ? me.shirt : shirtOf(body.shirt);
       if (await one('SELECT id FROM members WHERE name = ? AND id <> ?', name, me.id)) no(409, 'Ce nom est déjà pris.');
       await run('UPDATE members SET name = ?, shirt = ? WHERE id = ?', name, shirt, me.id);
       return { me: { ...me, name, shirt } };
@@ -235,6 +261,7 @@ async function serve(request, env) {
     case 'GET export':
       return {
         me,
+        messages: await all('SELECT words, created FROM notes WHERE member = ?', me.id),
         routes: await all('SELECT id, name, meta, points, created FROM routes WHERE member = ?', me.id),
         segments: await all('SELECT id, route, name, a, b, created FROM segments WHERE member = ?', me.id),
         efforts: await all('SELECT id, segment, ms, watts, wkg, day, doubt, trace, created FROM efforts WHERE member = ?', me.id),
@@ -267,7 +294,7 @@ async function serve(request, env) {
       return { routes: list.map((r) => [r.id, r.last, ...JSON.parse(r.box || '[]')]), more: list.length === 1000 };
     }
     case 'POST routes': {
-      const name = text(body.name, 2, 80, 'Nom du parcours');
+      const name = seen(body.name, 2, 80, 'Nom du parcours');
       if (typeof body.points !== 'string' || body.points.length > LIMITS.routeText) no(413, 'Ce parcours est trop lourd.');
       const points = unpackPoints(body.points);
       if (!points || points.length < 2 || points.length > LIMITS.points || points.some((p) => Math.abs(p[0]) > 90 || Math.abs(p[1]) > 180 || p[2] < -500 || p[2] > 9000)) no(400, 'Ce parcours est illisible.');
@@ -277,6 +304,7 @@ async function serve(request, env) {
       const clan = clans.target(body.to), la = points.map((p) => p[0]), lo = points.map((p) => p[1]), low = (l) => l.reduce((a, x) => Math.min(a, x)), top = (l) => l.reduce((a, x) => Math.max(a, x));
       const key = random(8), whole = random(8), box = JSON.stringify([low(la), low(lo), top(la), top(lo)].map((x) => Math.round(x * 1e4) / 1e4));
       const card = { ...cardOf(body.card, length), maxEle: Math.round(points.reduce((a, p) => Math.max(a, p[2]), -500)) };
+      await gate.spend(`${me.id} routes`, 60);
       await batch([
         ['INSERT INTO routes (id, member, name, meta, points, created, clan, box, last) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', key, me.id, name, JSON.stringify(card), body.points, now, clan, box, now],
         ['INSERT INTO segments (id, route, member, name, a, b, up, whole, created) VALUES (?, ?, ?, ?, 0, ?, ?, 1, ?)', whole, key, me.id, 'Parcours entier', length, points[points.length - 1][2] - points[0][2], now],
@@ -299,14 +327,14 @@ async function serve(request, env) {
     case 'PATCH routes/:': {
       const r = await routeOf(id);
       mineOnly(r, body.to == null && keeper(r));
-      const name = body.name == null ? r.name : text(body.name, 2, 80, 'Nom du parcours'), clan = body.to == null ? r.clan : clans.target(body.to);
+      const name = body.name == null ? r.name : seen(body.name, 2, 80, 'Nom du parcours'), clan = body.to == null ? r.clan : clans.target(body.to);
       await run('UPDATE routes SET name = ?, clan = ?, last = ? WHERE id = ?', name, clan, now, id);
       return { clan };
     }
     case 'DELETE routes/:': {
       const r = await routeOf(id);
       mineOnly(r, keeper(r));
-      await batch(dropRoutes('r.id = ?', id));
+      await batch([...(await told('Votre parcours', r.name, id, r.member)), ...dropRoutes('r.id = ?', id)]);
       return null;
     }
     case 'POST routes/:/taken': // (counted when somebody else puts it in their library)
@@ -316,22 +344,25 @@ async function serve(request, env) {
     case 'POST routes/:/report': {
       await routeOf(id);
       const reason = text(body.reason, 3, 300, 'Motif');
+      await gate.spend(`${me.id} reports`, 20);
       if ((await one('SELECT COUNT(*) AS n FROM reports WHERE member = ?', me.id)).n >= 50) no(429, 'Trop de signalements en attente.');
       await run('INSERT INTO reports (id, route, member, reason, created) VALUES (?, ?, ?, ?, ?)', random(8), id, me.id, reason, now);
       return null;
     }
     case 'GET reports': // those of my clan; those of everybody for who manages the server
       only(boss || lead);
-      return { reports: await all(`SELECT p.id, p.reason, p.created, p.route, r.name AS routeName, m.name AS by FROM reports p JOIN routes r ON r.id = p.route JOIN members m ON m.id = p.member WHERE ${boss ? '(1 OR r.clan = ?)' : 'r.clan = ?'} ORDER BY p.created LIMIT 200`, me.clan) };
-    case 'DELETE reports/:':
+      return { reports: await all(`SELECT p.id, p.reason, p.created, p.route, p.kind, COALESCE(r.name, c.name, x.name) AS routeName, m.name AS by, r.member AS author FROM reports p JOIN members m ON m.id = p.member LEFT JOIN routes r ON p.kind = 'route' AND r.id = p.route LEFT JOIN clans c ON p.kind = 'clan' AND c.id = p.route LEFT JOIN members x ON p.kind = 'rider' AND x.id = p.route WHERE COALESCE(r.id, c.id, x.id) IS NOT NULL AND ${boss ? '(1 OR r.clan = ?)' : 'r.clan = ?'} ORDER BY p.created LIMIT 200`, me.clan) };
+    case 'DELETE reports/:': {
       only(boss || lead);
-      await run(`DELETE FROM reports WHERE id = ? AND route IN (SELECT id FROM routes WHERE ${boss ? '(1 OR clan = ?)' : 'clan = ?'})`, id, me.clan);
+      const p = await one(`SELECT member FROM reports WHERE id = ? AND ${boss ? '(1 OR ? IS NULL)' : "kind = 'route' AND route IN (SELECT id FROM routes WHERE clan = ?)"}`, id, me.clan);
+      if (p) await batch([['DELETE FROM reports WHERE id = ?', id], ...(p.member === me.id ? [] : [gate.note(p.member, url.searchParams.get('done') ? 'Votre signalement a été lu, et une décision a été prise. Merci.' : 'Votre signalement a été lu. Rien n’a été retiré : cela respecte les règles.')])]);
       return null;
+    }
 
     case 'POST routes/:/segments': {
       const where = await routeOf(id), r = await one('SELECT points FROM routes WHERE id = ?', id);
       if (where.clan === null) mineOnly(where, boss); // (on a route for everybody: its author only)
-      const name = text(body.name, 2, 80, 'Nom du segment'), points = unpackPoints(r.points), s = lineOf(points), length = s[s.length - 1];
+      const name = seen(body.name, 2, 80, 'Nom du segment'), points = unpackPoints(r.points), s = lineOf(points), length = s[s.length - 1];
       const a = number(body.a, 0, length, 'Début'), b = number(body.b, 0, length + 1, 'Fin');
       if (b - a < 100) no(400, 'Un segment fait au moins 100 m.');
       if ((await one('SELECT COUNT(*) AS n FROM segments WHERE route = ?', id)).n > LIMITS.segments) no(409, `Au plus ${LIMITS.segments} segments par parcours.`);
@@ -415,8 +446,10 @@ async function serve(request, env) {
       return null;
     }
   }
-  const done = await clans.serve(at);
-  if (done !== undefined) return done;
+  for (const part of [() => clans.serve(at), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans })]) {
+    const done = await part();
+    if (done !== undefined) return done;
+  }
   return no(404, 'Adresse inconnue.');
 }
 
