@@ -44,4 +44,15 @@ const names = (dir) => {
 };
 const read = (dir) => names(dir).map((n) => new Uint8Array(fs.readFileSync(path.join(folder(dir), n))));
 const open = (dir) => shell.openPath(folder(dir));
-module.exports = { save, add, read, open };
+// A story: <Images>/CycloSim 3D/Stories/<ride>.jpg -> its path
+function story(title, b) {
+  const jpg = Buffer.from(b);
+  if (!(jpg.length > 200 && jpg.readUInt16BE(0) === 0xffd8)) throw new Error('Photo illisible');
+  const clean = String(title || 'Sortie').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').slice(0, 80).replace(/^[. ]+|[. ]+$/g, '') || 'Sortie';
+  fs.mkdirSync(folder('Stories'), { recursive: true });
+  let file = path.join(folder('Stories'), `${clean}.jpg`);
+  for (let i = 2; fs.existsSync(file); i++) file = path.join(folder('Stories'), `${clean} (${i}).jpg`);
+  fs.writeFileSync(file, jpg);
+  return file;
+}
+module.exports = { story, save, add, read, open };

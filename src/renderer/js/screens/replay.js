@@ -30,6 +30,8 @@ import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
 import { rideMeta } from '../ride/session.js';
 import { photoTitle } from '../ride/photos.js';
+import { openStory } from './story.js';
+import { STORY } from '../ui/storyart.js';
 
 // How far the rider has gone, for the eye. The recorder keeps the distance once a
 // second, at whole seconds and to the nearest 10 cm: followed to the letter, the
@@ -222,6 +224,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         <select class="ctrl-select" id="rSpeed">${[1, 2, 4, 8, 16, 32, 64].map((x) => `<option value="${x}" ${x === speed ? 'selected' : ''}>×${x}</option>`).join('')}</select>
         <select class="ctrl-select" id="rCam">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
         <button class="ctrl" id="rPhoto" title="Enregistre l’image affichée avec les photos de la sortie. En pause, elle est plus fine.">Photo</button>
+        ${P ? '' : '<button class="ctrl" id="rStory" title="Une image ou dix secondes de vidéo, pour Instagram">Story</button>'}
         <button class="q-badge" id="rQ" hidden></button>
         <canvas id="rTimeline" class="timeline"></canvas>
         <button class="ctrl" id="rBack">Retour</button>
@@ -533,7 +536,53 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#rCam').onchange = (e) => { world.setCameraMode(e.target.value); e.target.blur(); };
   // A picture of what is on the screen, with the figures that are ticked. The canvas
   // of the 3D only holds it just after it was drawn: the loop calls takePhoto.
-  let shoot = false;
+  let shoot = false, posing = 0;
+  // The 3D upright, at the time v: the same picture is drawn until it is fine. The
+  // loop waits meanwhile. (Asked for again before the end: null for the first one.)
+  let poses = Promise.resolve(null), asked = 0;
+  const pose = (v, camera) => {
+    const mine = ++asked;
+    const run = async () => {
+      if (mine !== asked || closed || exporting || world.lost) return null;
+      const st = stateAt(v), [w, h] = STORY;
+      posing++;
+      try {
+        world.setCameraMode(camera);
+        $('#rCam').value = camera;
+        world.beginExport(w, h);
+        world.finest = true;
+        world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power, st.hr);
+        world.snap();
+        const t0 = performance.now();
+        for (let i = 0; i < 24 && !(i > 7 && performance.now() - t0 > 6000); i++) {
+          world.update(i ? 0 : 0.03, { ride: i ? 0 : 0.03, sync: true });
+          world.render();
+          await new Promise((r) => setTimeout(r));
+          if (mine !== asked || closed || world.lost) return null;
+        }
+        world.render();
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(world.canvas, 0, 0, w, h);
+        return c;
+      } finally {
+        if (!closed && !world.lost) {
+          world.endExport();
+          world.snap();
+        }
+        posing--;
+        last = performance.now();
+      }
+    };
+    return (poses = poses.catch(() => null).then(run));
+  };
+  const story = () => {
+    if (exporting) return;
+    setPlaying(false);
+    void openStory({ doc, at: t, cameras: CAMERA_MODES, camera: $('#rCam').value, pose, stateAt, film: storyFilm }).catch((e) => toast(e.message, 'error', 8000));
+  };
+  if ($('#rStory')) $('#rStory').onclick = story;
   $('#rPhoto').onclick = (e) => {
     e.currentTarget.disabled = shoot = true;
     e.currentTarget.blur();
@@ -716,7 +765,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   let raf = 0, last = performance.now(), tlAt = 0, exporting = false, ovAt = 0, ovKey = '', ovSaid = '';
   const loop = () => {
     raf = requestAnimationFrame(loop);
-    if (exporting) return;
+    if (exporting || posing) return;
     perf.frame(world.s, t, !playing);
     const now = performance.now();
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -807,34 +856,42 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     watch();
     return true;
   };
-  $('#vExport').onclick = async () => {
+  $('#vExport').onclick = () => {
     if (exporting) return;
     saveVideoSettings();
+    return toMp4();
+  };
+  const storyFilm = (job) => toMp4(job);
+  // The film as the panel has it, or that of a story (screens/story.js)
+  const toMp4 = async (story = null) => {
+    if (exporting) return;
     setPlaying(false);
-    const size = RESOLUTIONS[vs.resolution], safe = (many ? `${title.slice(0, 60)} - ${runs.length} passages comparés` : P ? `${title.slice(0, 50)} - ${inWords(P.sec)} - ${runs[0].when}` : cut ? `${title.slice(0, 45)} - ${name || `${inWords(inT)} à ${inWords(outT)}`}` : title).replace(/[\\/:*?"<>|]/g, '').slice(0, 90);
-    const video = { ...vs, look: $('#vQual').value, speed: +$('#vSpeed').value };
+    await poses.catch(() => null);
+    const size = story ? STORY : RESOLUTIONS[vs.resolution], safe = (many ? `${title.slice(0, 60)} - ${runs.length} passages comparés` : P ? `${title.slice(0, 50)} - ${inWords(P.sec)} - ${runs[0].when}` : cut ? `${title.slice(0, 45)} - ${name || `${inWords(inT)} à ${inWords(outT)}`}` : title).replace(/[\\/:*?"<>|]/g, '').slice(0, 90);
+    const video = story ? { ...vs, fps: 30, look: 'best', speed: 1 } : { ...vs, look: $('#vQual').value, speed: +$('#vSpeed').value };
     exporting = true;
     notFirst(); // (a long work in the background: the computer stays usable)
     world.render(); // (its picture stays in the dialog until the first one of the film)
     let gone = false;
     try {
       const res = await makeFilm({
-        name: `${safe}.mp4`,
+        name: story ? story.name : `${safe}.mp4`,
         size,
         video,
-        from: inT,
-        to: outT,
+        from: story ? story.from : inT,
+        to: story ? story.to : outT,
         stateAt: (rt) => {
           const st = stateAt(rt);
           return { ...st, cadence: animCadence(st.cadence, st.power), figures: st, ...(many && { ghosts: ghostsAt(st, true), opacity: ov.ghosts / 100 }) };
         },
         write: (ctx, W, H, st, w) => {
+          if (story) return story.write(ctx, W, H, st.figures);
           drawOverlay(ctx, W, H, overlayData(st.figures), overlayOpts());
           if (many && w.ghosts) for (const g of spreadTags(tagsOf(st.figures, w.ghosts.places()), W, H, ov.scale)) drawTag(ctx, g, W, H, ov.scale);
         },
         path: newPath,
         quality: S.graphics.quality,
-        world: { geo, colors: riderLook(S), cameraMode: $('#rCam').value, ghosts: many ? looks() : null },
+        world: { geo, colors: riderLook(S), cameraMode: story ? story.camera : $('#rCam').value, ghosts: many ? looks() : null },
         still: world.canvas,
         leave: leaveWorld,
         onStop: (f, left) => {
@@ -848,7 +905,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         toast(`Vidéo exportée (${res.codec.startsWith('avc') ? 'H.264' : 'VP9'}) ✓`, 'ok', 6000);
         const m2 = modal({
           title: 'Vidéo prête',
-          content: `<p>${esc(res.path)}</p><p class="muted small">${size[0]}×${size[1]}, ${vs.fps} images par seconde, ${megabytes(res.megabytes)}</p>${res.plain ? '<p>La carte graphique n’a pas pu préparer la qualité maximale : cette vidéo a été faite avec la qualité choisie dans les réglages.</p>' : ''}<div class="row end gap"><button class="btn" id="open">Afficher dans le dossier</button><button class="btn primary" id="ok">OK</button></div>`,
+          content: `<p>${esc(res.path)}</p><p class="muted small">${size[0]}×${size[1]}, ${video.fps} images par seconde, ${megabytes(res.megabytes)}</p>${story ? `<p>${story.note}</p>` : ''}${res.plain ? '<p>La carte graphique n’a pas pu préparer la qualité maximale : cette vidéo a été faite avec la qualité choisie dans les réglages.</p>' : ''}<div class="row end gap"><button class="btn" id="open">Afficher dans le dossier</button><button class="btn primary" id="ok">OK</button></div>`,
         });
         m2.body.querySelector('#open').onclick = () => api.shell.reveal(res.path);
         m2.body.querySelector('#ok').onclick = () => m2.close();
@@ -944,6 +1001,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     }
   }
   if (lost) reopen(P, opts.others, true);
+  else if (opts.story && !P) story();
   return {
     cleanup,
     replay,

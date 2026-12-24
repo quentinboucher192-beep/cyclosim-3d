@@ -1,5 +1,6 @@
-## CycloSim 3D 1.9.1 — des photos après la sortie
+## CycloSim 3D 1.9.2 — votre sortie en story
 
-- **Bouton « Photo » dans « Revoir »** : arrêtez-vous où vous voulez, choisissez la caméra et les données affichées, puis cliquez. La photo rejoint celles de la sortie, dans votre dossier Images. En pause, l'image est plus fine.
-- Cela marche aussi pour les sorties faites avec une ancienne version. Le bilan d'une sortie sans photo propose « Faire des photos ».
-- Les photos prises avant l'envoi partent avec la sortie si Strava ouvre cet envoi à votre accès. Sinon, « Ajouter sur Strava » ouvre l'activité et le dossier.
+- **Bouton « Story Instagram »** dans le bilan d'une sortie, et « Story » dans « Revoir ».
+- **Photo** : une image verticale de la 3D au moment et avec la caméra de votre choix, ou une photo à vous. Avec un titre à écrire et jusqu'à six statistiques.
+- **Mini vidéo de 10 secondes** : votre pointe de puissance, le haut de votre plus grosse montée, votre pointe de vitesse, ou l'endroit où « Revoir » est arrêté. Les watts du moment s'affichent en direct.
+- Instagram ne laisse pas un logiciel de PC publier dans la story d'un compte personnel : envoyez le fichier sur votre téléphone, puis ajoutez-le à votre story.

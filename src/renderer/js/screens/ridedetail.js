@@ -102,6 +102,7 @@ export async function showRideDetails(doc, opts = {}) {
         <button class="btn" id="sFit">${icon('download')} Fichier FIT</button>
         <button class="btn" id="sCsv" title="Fichier seconde par seconde (puissance, vitesse, pente, pilotage du home trainer…) pour Excel ou pour une analyse">${icon('chart')} Fichier d’analyse</button>
         ${opts.endOfRide ? '' : `<button class="btn" id="sFix" title="Recalculer la sortie avec le bon poids ou le relief mis à jour du parcours">${icon('edit')} Corriger poids / relief</button>`}
+        <button class="btn" id="sStory">${icon('upload')} Story Instagram</button>
         <button class="btn" id="sReplay">${icon('film')} Revoir / Vidéo MP4</button>
         <button class="btn primary" id="sClose">${opts.endOfRide ? 'Terminer' : 'Fermer'}</button>
       </div>
@@ -202,6 +203,7 @@ export async function showRideDetails(doc, opts = {}) {
   m.body.querySelector('#sFit').onclick = () => exportFit(doc);
   m.body.querySelector('#sCsv').onclick = () => exportAnalysis(doc);
   m.body.querySelector('#sReplay').onclick = () => close(opts.onReplay);
+  m.body.querySelector('#sStory').onclick = () => close(() => opts.onReplay({ story: true }));
   const fix = () => openCorrectRide(doc, (d) => close(() => showRideDetails(d, opts)));
   if (m.body.querySelector('#sFix')) m.body.querySelector('#sFix').onclick = fix;
   if (m.body.querySelector('#sFixAgain')) m.body.querySelector('#sFixAgain').onclick = (e) => (e.preventDefault(), fix());

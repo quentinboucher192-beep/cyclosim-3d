@@ -1478,3 +1478,15 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .photo-box .btn .ic { color: inherit; }
 .photo-row { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; }
 .photo-row img { height: 120px; border-radius: 8px; flex: none; }
+.story { display: flex; gap: 24px; align-items: flex-start; }
+.story-view { position: relative; flex: none; }
+.story-view canvas { display: block; height: min(66vh, 640px); aspect-ratio: 9 / 16; border-radius: 14px; background: #0a0e1a; }
+.story-wait { position: absolute; left: 0; right: 0; bottom: 46%; text-align: center; font-weight: 600; text-shadow: 0 1px 6px #000; }
+.story-wait[hidden] { display: none; }
+.story-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.story-side > label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
+.story-side > .seg { align-self: flex-start; }
+.story-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; margin-top: 6px; }
+.story-photos { display: flex; gap: 8px; overflow-x: auto; align-items: center; margin-top: 6px; }
+.story-photos .btn, .story-photos img { flex: none; }
+.story-photos img { height: 64px; border-radius: 6px; cursor: pointer; }
