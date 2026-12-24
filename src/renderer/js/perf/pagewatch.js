@@ -13,7 +13,7 @@ import { stacks } from './stacks.js';
 // too, called « Autre fenêtre ».
 const DIALOGS = [
   ['.pt-edit', 'portion-editeur'], ['#ptCut', 'portion-coupe'], ['.fo-name', 'dossier-nom'], ['.fo-tree', 'dossier-deplacer'],
-  ['.sg-edit', 'segment-editeur'], ['.setup', 'sortie-reglages'], ['.editor', 'seance-editeur'], ['.custom-wk', 'seance-mesure'],
+  ['.sg-edit', 'segment-editeur'], ['.gr-share', 'groupe-partage'], ['.gr-does', 'groupe-parcours'], ['.setup', 'sortie-reglages'], ['.editor', 'seance-editeur'], ['.custom-wk', 'seance-mesure'],
   ['.rd-head', 'parcours-detail'], ['#rdRide', 'sortie-detail'], ['#btList', 'appareils-choix'], ['.rtest', 'appareils-test'],
   ['.relief', 'relief'], ['.fix', 'sortie-correction'], ['.simp', 'strava-import'], ['.export-preview', 'video-export'],
 ];

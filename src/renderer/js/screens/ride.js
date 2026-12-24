@@ -37,8 +37,11 @@ import { qualityBadge, nameOf } from '../ui/quality.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { RidePhotos } from '../ride/photos.js';
+import * as group from '../cloud/group.js';
+import { startDuel } from '../ride/duel.js';
 
-export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
+export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null }, onExit) {
+  group.rest(true); // (nothing goes to the group during a ride)
   perf.screen('sortie');
   const S = state.settings;
   const devices = app.devices;
@@ -117,7 +120,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // Everything is ready before the start: nothing left to prepare on the road.
   const load = loadingScreen(root.querySelector('.ride-screen'), routeDoc.name);
   const notFirst = goFirst();
+  const duel = rivals && rivals.length ? startDuel(root, path, rivals) : null;
   const leave = () => {
+    group.rest(false);
     notFirst();
     load.close();
     root.innerHTML = '';
@@ -144,6 +149,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     world.onLost = () => again();
     if (world.lost) missed = true; // (already)
     await world.prepare(report, stopped, app.version);
+    if (!duel || stopped() || world.lost) return;
+    await world.setGhosts(duel.looks).catch((e) => console.warn('ghosts', e));
+    if (world.ghosts) world.ghosts.opacity = 0.55;
   };
   const setCamera = (id) => {
     camera = id;
@@ -380,8 +388,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     if (!ready) return;
     world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
     world.update(dt);
+    if (duel) duel.move(world, dt, session.elapsed, !started || session.paused || session.finished);
     perf.draw();
     world.render();
+    if (duel) duel.names(world);
     if (photos && started && !ended && !session.paused) photos.look(world.canvas, session.elapsed, { power: session.power3s, kg: S.profile.weightKg, speed: session.speed, grade: path.gradeAt(session.s), s: session.s });
     perf.drawEnd();
     perf.frameEnd();
@@ -477,6 +487,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     $('#hHr').textContent = session.hr ? Math.round(session.hr) : '--';
     $('#hCad').textContent = session.cadence != null ? Math.round(session.cadence) : '--';
     $('#hAlt').textContent = fmtNum(session.altitude);
+    if (duel) duel.figures(session.s, session.elapsed);
     const loc = path.locate(session.s);
     if (path.legs) {
       const q = path.legs[path.now], len = q.to - q.start, r = Math.min(len, path.along(session.s));
@@ -554,6 +565,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     await updateEfforts([...new Set(places.map((p) => p.seg))], await loadRideMetas(), null, () => ended);
   }
   loadSegments().catch((e) => console.warn('segments', e));
+  if (duel) session.addEventListener('tick', () => duel.step(session.s, session.elapsed));
   session.addEventListener('tick', () => {
     if (!watch) return;
     perf.begin('segments');
@@ -796,6 +808,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
 
   function cleanup(exit) {
     ended = true;
+    group.rest(false);
+    group.soon(8000);
     session.stop();
     stopTimers();
     window.removeEventListener('keydown', onKey);

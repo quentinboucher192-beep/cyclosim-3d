@@ -1,0 +1,97 @@
+// Sharing one of my routes with the group: which one, under what name, and what is
+// hidden at both ends. What is sent is exactly what the picture shows.
+import { api } from '../api.js';
+import { esc, modal, toast } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
+import { fmtKm, fmtNum } from '../ui/format.js';
+import { Route, miniProfile } from '../route/route.js';
+import { routeOutline } from '../route/outline.js';
+import { freeView } from '../views/cards.js';
+import { maskEnds } from '../cloud/mask.js';
+import * as group from '../cloud/group.js';
+
+const HIDE = [[0, 'Rien : tout le parcours'], [200, 'Environ 200 m'], [500, 'Environ 500 m'], [1000, 'Environ 1 km'], [2000, 'Environ 2 km']];
+const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true }).compare;
+
+// Why a route stays here, or null
+export function keptHere(meta, shared = new Set()) {
+  if (meta.source === 'strava') return 'Les itinéraires pris dans Strava ne se partagent pas : c’est une règle de Strava.';
+  if (meta.source === 'demo') return 'Ce parcours de démonstration est imaginaire : tout le monde l’a déjà.';
+  if (meta.source === 'friend') return 'Ce parcours vient du groupe.';
+  if (meta.cloud && shared.has(meta.cloud.id)) return 'Ce parcours est déjà partagé.';
+  return null;
+}
+
+export async function openShare({ routeId = null, onDone = null } = {}) {
+  if (!(await group.where()).joined) return toast('Rejoignez d’abord un groupe dans l’onglet « Entre amis ».', 'info', 6000);
+  const [all, { list }] = await Promise.all([api.routes.list(), group.sharedRoutes()]), shared = new Set(list.map((r) => r.id));
+  const wanted = routeId && all.find((r) => r.id === routeId), why = wanted && keptHere(wanted, shared);
+  if (why) return toast(why, 'info', 7000);
+  const can = all.filter((r) => !keptHere(r, shared)).sort((a, b) => (a.source === 'classic') - (b.source === 'classic') || byName(a.name, b.name));
+  if (!can.length) return toast('Aucun de vos parcours n’est à partager : importez un GPX dans « Parcours ».', 'info', 6000);
+  let view = null, doc = null, out = null;
+  const luck = Math.random(); // (the same while the window is open)
+  const m = modal({
+    title: 'Partager un parcours avec le groupe',
+    wide: true,
+    onClose: () => view && view.destroy(),
+    content: `<div class="gr-share">
+      <div class="gr-view prof-wrap"></div>
+      <div class="form">
+        <label>Parcours<select class="input" id="shRoute">${can.map((r) => `<option value="${esc(r.id)}">${esc(r.name)} · ${fmtKm(r.distance)}</option>`).join('')}</select></label>
+        <label>Nom vu par le groupe<input class="input" id="shName" maxlength="80"></label>
+        <label>Cacher autour du départ et de l’arrivée<select class="input" id="shHide">${HIDE.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
+        <div id="shSay" class="small"></div>
+        <div id="shWarn"></div>
+        <p class="muted small">Le groupe reçoit le tracé affiché ici, ses altitudes, ce nom et le vôtre. Ce qui est caché reste sur cet ordinateur. Vous pourrez retirer le parcours quand vous voulez.</p>
+        <div class="row end gap"><button class="btn ghost" id="shNo">Annuler</button><button class="btn primary" id="shGo">${icon('upload', 16)} Partager</button></div>
+      </div></div>`,
+  });
+  const $ = (s) => m.body.querySelector(s), host = m.body.querySelector('.gr-view');
+  const metaOf = () => can.find((r) => r.id === $('#shRoute').value);
+  const show = () => {
+    const r = +$('#shHide').value, km = (v) => fmtKm(v, 2);
+    out = maskEnds(doc.points, r, luck);
+    $('#shGo').disabled = !out;
+    $('#shWarn').innerHTML = '';
+    if (!out) return void ($('#shSay').innerHTML = '<span class="warn">Il ne resterait presque rien de ce parcours : cachez moins de route.</span>');
+    const route = new Route({ id: doc.id, name: doc.name, points: out.points });
+    const meta = { id: doc.id, name: doc.name, source: doc.source, distance: route.length, trk: routeOutline(route), prof: miniProfile(route) };
+    if (view) view.set(meta);
+    else view = freeView(host.parentElement, meta);
+    const all = out.to + (new Route(doc).length - out.to);
+    $('#shSay').innerHTML = r ? `<b>Partagé : ${km(out.to - out.from)}</b> sur ${km(all)}. Les ${fmtNum(out.from)} premiers mètres et les ${fmtNum(Math.max(0, all - out.to))} derniers ne sont pas envoyés.` : `<b>Partagé : ${km(out.to)}</b>, du départ à l’arrivée.`;
+    const far = out.again.slice(0, 4).map((d) => `km ${fmtNum(d / 1000, 1)}`).join(', ');
+    if (r && out.again.length) $('#shWarn').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>Votre parcours repasse près de votre départ ou de votre arrivée (${far}) : cet endroit reste visible sur le tracé partagé.</span></div>`;
+    else if (!r && metaOf().source !== 'classic') $('#shWarn').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>Si vous partez de chez vous, le tracé montre où vous habitez.</span></div>`;
+  };
+  const load = async () => {
+    const meta = metaOf(), d = await api.routes.get(meta.id);
+    if (metaOf() !== meta || !m.body.isConnected) return; // (another one was chosen meanwhile)
+    doc = d;
+    $('#shName').value = meta.name.slice(0, 80);
+    $('#shHide').value = meta.source === 'classic' ? 0 : 500;
+    show();
+  };
+  if (wanted) $('#shRoute').value = routeId;
+  $('#shRoute').onchange = load;
+  $('#shHide').onchange = show;
+  $('#shNo').onclick = () => m.close();
+  $('#shGo').onclick = async () => {
+    const go = $('#shGo'), name = $('#shName').value.trim(), id = doc.id;
+    if (name.length < 2) return toast('Donnez un nom à ce parcours.', 'warn');
+    go.disabled = true;
+    try {
+      const r = await group.share(name, out.points);
+      await api.routes.patchMeta(id, { cloud: { id: r.id, mine: true } });
+      m.close();
+      toast(`« ${name} » est partagé avec le groupe.`, 'ok', 5000);
+      if (onDone) onDone();
+      group.soon(500);
+    } catch (e) {
+      go.disabled = false;
+      toast(e.message, 'error', 8000);
+    }
+  };
+  await load();
+}

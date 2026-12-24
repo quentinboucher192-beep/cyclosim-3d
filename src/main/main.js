@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const store = require('./store');
 const strava = require('./strava');
+const cloud = require('./cloud');
 const updater = require('./updater');
 const music = require('./music');
 const tiles = require('./tiles');
@@ -409,6 +410,14 @@ ipcMain.on('bt:select', (_e, id) => {
     cb(String(id || ''));
   }
 });
+
+// the group of friends (cloud.js)
+handle('cloud:state', () => cloud.state());
+handle('cloud:join', (o) => cloud.join(o || {}));
+handle('cloud:call', (method, way, body) => cloud.call(String(method), String(way), body));
+handle('cloud:leave', () => cloud.leave());
+handle('cloud:memo', () => cloud.memo());
+handle('cloud:setMemo', (v) => cloud.setMemo(v));
 
 handle('strava:status', () => strava.status());
 handle('strava:setCredentials', (c) => strava.setCredentials(c));

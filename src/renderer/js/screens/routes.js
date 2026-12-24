@@ -119,6 +119,7 @@ const FILTERS = [
   { id: 'gpx', label: 'Mes GPX' },
   { id: 'strava', label: 'Strava' },
   { id: 'classic', label: 'Grands classiques' },
+  { id: 'friend', label: 'Du groupe' },
   { id: 'demo', label: 'Démo' },
 ];
 const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
@@ -155,6 +156,7 @@ function visible(list) {
       if (view.filter === 'fav') return !!r.fav;
       if (view.filter === 'gpx') return r.source === 'gpx' || r.source === 'reverse';
       if (view.filter === 'strava') return r.source === 'strava';
+      if (view.filter === 'friend') return r.source === 'friend' || !!r.cloud;
       if (view.filter === 'demo') return r.source === 'demo';
       if (view.filter === 'classic') return r.source === 'classic';
       return true;
@@ -175,7 +177,7 @@ function cardHtml(r) {
           <span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>
           <span>↑ ${fmtNum(r.maxEle)} m</span>
           ${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}
-          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? '<span class="badge classic">Classique</span>' : ''}
+          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? '<span class="badge classic">Classique</span>' : ''}${r.cloud ? `<span class="badge friend" title="${r.cloud.mine ? 'Vous le partagez avec le groupe' : `Partagé par ${esc(r.cloud.by || 'un ami')}`}">${icon('users', 12)} ${r.cloud.mine ? 'Partagé' : 'Du groupe'}</span>` : ''}
           ${r.terrain ? `<span class="badge sat" title="Relief réel${r.terrain.imagery ? ' et photos aériennes' : ''} téléchargés">${icon('mountain', 12)} Relief réel</span>` : ''}
         </div>
         <div class="muted small card-sub">${n ? `Roulé ${n} fois · dernière sortie le ${dayFr(r._last)}` : `Ajouté le ${dayFr(r.createdAt)}`}</div>
@@ -371,7 +373,7 @@ async function routeDetails(meta, onChange) {
   }
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
-  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours' }[meta.source] || meta.source || '—';
+  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
   let changed = false, portions = null, map = null;
   const m = modal({
     title: meta.name,
@@ -407,6 +409,7 @@ async function routeDetails(meta, onChange) {
         <button class="btn" id="rdRename">${icon('edit')} Renommer</button>
         <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
         <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
+        <button class="btn" id="rdShare" title="Avec le groupe de l’onglet « Entre amis »">${icon('users')} Partager</button>
         <button class="btn" id="rdLook" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye')} Aperçu 3D</button>
         <button class="btn primary" id="rdRide">${icon('play')} Rouler</button>
       </div>`,
@@ -430,6 +433,10 @@ async function routeDetails(meta, onChange) {
     e.preventDefault();
     openRideDetails(a.dataset.ride);
   }));
+  B.querySelector('#rdShare').onclick = async () => {
+    const { openShare } = await import('./friendshare.js');
+    openShare({ routeId: meta.id, onDone: () => (changed = true) }).catch((e) => toast(e.message, 'error', 8000));
+  };
   B.querySelector('#rdRide').onclick = () => {
     m.close();
     openSetup(meta.id);

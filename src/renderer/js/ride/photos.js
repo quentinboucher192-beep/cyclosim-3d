@@ -1,6 +1,6 @@
 // Pictures of the ride: one now and then, one at the top of the climbs and at the
 // end of the segments. They stay in memory, and go to the « Images » folder of the
-// computer when the ride is saved (Strava only takes them by hand).
+// computer when the ride is saved (main/strava.js sends them when it can).
 import { fmtNum } from '../ui/format.js';
 
 const FIRST = 40, EVERY = 300, GAP = 60, MOST = 24; // seconds of the ride; pictures

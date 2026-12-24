@@ -51,14 +51,14 @@ export async function uploadToStrava(doc, button, overrides = {}) {
     const desc = overrides.description ?? (await stravaDescription(doc));
     const resend = !!(doc.strava && doc.strava.outdated);
     const externalId = 'cyclosim-' + doc.id + (doc.corrected ? '-c' + Date.parse(doc.corrected.at) : '');
-    const r = await api.strava.upload({ fit, name: doc.name, description: desc, externalId });
+    const r = await api.strava.upload({ fit, name: doc.name, description: desc, externalId, photos: doc.photos || null });
     if (resend && r.duplicate && String(r.activityId) === String(doc.strava.activityId)) {
       toast('L’ancienne activité est encore sur Strava : supprimez-la d’abord, puis renvoyez la version corrigée.', 'warn', 9000);
       return null;
     }
     doc.strava = r;
     await api.rides.save(doc, rideMeta(doc));
-    toast(r.duplicate ? 'Déjà présente sur Strava' : 'Sortie envoyée sur Strava ✓', 'ok');
+    toast(r.duplicate ? 'Déjà présente sur Strava' : r.photos ? `Sortie envoyée sur Strava avec ${r.photos} photo${r.photos > 1 ? 's' : ''} ✓` : 'Sortie envoyée sur Strava ✓', 'ok');
     return r;
   } catch (e) {
     toast(e.message, 'error', 8000);

@@ -7,14 +7,16 @@ import { RidePath } from '../route/ridepath.js';
 import { PRESET_WORKOUTS, workoutStats } from '../workout/workout.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { fmtKm, fmtNum, fmtDuration } from '../ui/format.js';
+import { fmtKm, fmtNum, fmtDuration, fmtTime } from '../ui/format.js';
 import { drawProfile, fitCanvas } from '../ui/charts.js';
 import { attachProfileHover } from '../ui/profilehover.js';
 import { bigView } from '../views/bigview.js';
 import { batteryLine } from '../ui/battery.js';
+import * as group from '../cloud/group.js';
 
 export async function openSetup(routeId, preset = {}) {
-  const [doc, custom] = await Promise.all([api.routes.get(routeId), api.workouts.list()]);
+  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
+  const shared = ((metas.find((r) => r.id === routeId) || {}).cloud || {}).id; // (in the group of friends)
   if (!doc) return toast('Parcours introuvable', 'error');
   let route;
   try {
@@ -90,6 +92,7 @@ export async function openSetup(routeId, preset = {}) {
           <div class="muted small" id="diffT"></div>
         </section>
       </div>
+      <div class="gr-against" hidden></div>
       <div class="notice warn setup-battery" hidden></div>
       <div class="row end gap" style="margin-top:18px">
         <div class="muted small grow" id="devWarn"></div>
@@ -164,6 +167,35 @@ export async function openSetup(routeId, preset = {}) {
   };
   custom.filter((c) => c !== extra).forEach((c) => void segments(c).catch((e) => console.warn('workout not read', c.id, e)));
 
+  // Friends to ride against: their best passage on each segment of this route
+  const against = new Map(); // effort id -> { id, segment }
+  const rivalsHere = async () => {
+    const box = $('.gr-against');
+    if (!shared || !(await group.where()).joined) return;
+    const [{ ghosts }, detail] = await Promise.all([group.call('GET', `routes/${shared}/ghosts`), group.detailOf(shared)]);
+    for (const id of preset.rivals || []) if (!ghosts.some((g) => g.id === id)) ghosts.unshift(await group.call('GET', `efforts/${id}`));
+    if (!B.isConnected || !ghosts.length) return;
+    const name = (id) => (detail.segments.find((q) => q.id === id) || {}).name;
+    const rows = ghosts.filter((g) => name(g.segment)).sort((a, b) => (preset.rivals || []).includes(b.id) - (preset.rivals || []).includes(a.id)).slice(0, 60);
+    box.hidden = false;
+    box.innerHTML = `<h4>${icon('users', 16)} Rouler contre <small class="muted">${group.MOST_RIVALS} fantômes au plus</small></h4><div class="gr-ghosts">${rows.map((g) => `<label class="check"><input type="checkbox" data-id="${esc(g.id)}"><i class="gr-shirt" style="background:${esc(g.shirt || '#9aa7c7')}"></i><span><b>${esc(g.name)}</b> <em>${fmtTime(g.ms / 1000)}</em><small>${esc(name(g.segment))}</small></span></label>`).join('')}</div>`;
+    const ticks = [...box.querySelectorAll('input')];
+    const count = () => {
+      against.clear();
+      for (const t of ticks) if (t.checked) against.set(t.dataset.id, rows.find((g) => g.id === t.dataset.id));
+      for (const t of ticks) t.disabled = !t.checked && against.size >= group.MOST_RIVALS;
+    };
+    for (const t of ticks) {
+      t.checked = (preset.rivals || []).includes(t.dataset.id);
+      t.onchange = count;
+    }
+    count();
+  };
+  const friends = rivalsHere().catch((e) => {
+    console.warn('group', e.message);
+    if (preset.rivals) toast(e.message, 'warn', 7000);
+  });
+
   const setStart = (km) => {
     opts.start = Math.max(0, Math.min(km * 1000, opts.end - 100));
     $('#pStart').value = opts.start / 1000;
@@ -236,6 +268,17 @@ export async function openSetup(routeId, preset = {}) {
       return;
     }
     const workout = opts.workoutId ? await loadWorkoutDoc(opts.workoutId) : null;
+    if (preset.rivals) await friends; // (« Défier », then at once « C’est parti »)
+    let rivals = null;
+    if (against.size) {
+      $('#go').disabled = true;
+      try {
+        const detail = await group.detailOf(shared);
+        rivals = await Promise.all([...against.values()].map((e) => group.rivalOf(e, detail)));
+      } catch (e) {
+        toast(`${e.message} Vous roulez sans fantôme cette fois.`, 'warn', 8000);
+      }
+    }
     S.sim.difficulty = opts.difficulty;
     state.save();
     m.close();
@@ -245,6 +288,7 @@ export async function openSetup(routeId, preset = {}) {
       pathOpts: { start: opts.start, end: opts.end, mode: opts.mode, laps: opts.inf ? Infinity : opts.laps },
       workout,
       erg: opts.erg,
+      rivals,
     });
   };
   // portion chosen elsewhere (e.g. a climb from the route details)

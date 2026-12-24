@@ -1,6 +1,9 @@
-## CycloSim 3D 1.8.14 — cols, segments et photos pour Strava
+## CycloSim 3D 1.9.0 — entre amis
 
-- **Cols et segments dans la description Strava** : la description proposée liste les cols montés et vos segments franchis pendant la sortie, avec la longueur, la pente, le temps, les watts moyens et les W/kg. Avec plusieurs passages, c'est le meilleur qui est donné. Le texte reste modifiable avant l'envoi.
-- **Photos de la sortie** : le logiciel prend une photo toutes les cinq minutes environ, en haut des cols et à la fin de vos segments, avec les watts, la vitesse et la pente. Elles sont rangées dans votre dossier Images, sous « CycloSim 3D ».
-- **Ajouter sur Strava** : Strava ne propose pas l'envoi de photos aux logiciels. Un bouton dans le bilan de la sortie ouvre donc votre activité et le dossier : il reste à glisser les photos dans la page.
-- Une case dans le bilan permet d'arrêter les photos.
+- **Nouvel onglet « Entre amis »** : un petit groupe, sur invitation, partage ses parcours et compare ses temps. Il faut l'adresse d'un serveur de groupe : tant que vous n'en avez pas, rien ne change et rien n'est envoyé.
+- **Parcours partagés** : publiez un de vos parcours, cherchez ceux des autres, ajoutez-les aux vôtres. Le début et la fin du tracé sont coupés avant l'envoi, 500 m environ par défaut.
+- **Classements** : sur le parcours entier et sur des segments créés par le groupe, au temps, aux watts ou aux W/kg.
+- **Défier** : roulez contre le fantôme d'un ami, ou contre votre propre temps, avec l'écart affiché pendant la sortie. Jusqu'à trois fantômes à la fois.
+- **Vos données** : vos temps ne partent qu'avec votre accord, et vos watts avec un accord à part. La fréquence cardiaque, le poids et l'heure des sorties ne partent jamais. Les sorties importées de Strava ou faites au simulateur non plus. Vous pouvez retirer vos passages, ou tout votre compte, quand vous voulez.
+- **Segments** : les passages sont mieux repérés dans les lacets et sur les routes qui se croisent. Vos sorties sont relues une fois, à la première ouverture de l'onglet Segments.
+- **Photos sur Strava** : les photos partent toutes seules avec la sortie quand Strava ouvre cet envoi à votre accès. Sinon, le bouton « Ajouter sur Strava » reste là.
