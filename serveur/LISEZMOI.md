@@ -1,8 +1,10 @@
-# Le serveur du groupe (« Entre amis »)
+# Le serveur des clans (onglet « Clans »)
 
-Il garde les comptes, les parcours partagés et les classements d'un petit groupe. L'application marche sans lui.
+Il garde les comptes, les clans, les parcours partagés et les classements. L'application marche sans lui.
 
-**Ce qu'il ne reçoit jamais** : adresse e-mail, mot de passe, fréquence cardiaque, poids, heure des sorties. Les watts et les W/kg n'y vont qu'avec l'accord de chaque personne. Le tracé reçu est déjà coupé autour du départ et de l'arrivée.
+**Ce qu'il ne reçoit jamais** : adresse e-mail, mot de passe, fréquence cardiaque, poids, heure des sorties. Les watts et les W/kg n'y vont qu'avec l'accord de chaque personne. Le tracé reçu est déjà coupé autour du départ et de l'arrivée. L'application compare elle-même les sorties aux parcours ouverts à tous : le serveur n'apprend pas où l'on roule.
+
+**Les clans** : public (on entre en un clic), sur demande (le chef ou un adjoint accepte) ou privé (invisible, sur invitation). Un seul clan par personne, 100 membres au plus. Chaque parcours est pour le clan, pour tout le monde ou pour soi seul.
 
 ## Chez Cloudflare (offre gratuite)
 
@@ -18,9 +20,11 @@ npx cf d1 migrations apply <identifiant de la base cyclosim-amis>
 
 `cf deploy` crée la base et affiche l'adresse du serveur (`https://cyclosim-amis.….workers.dev`).
 
-Le code du gérant, `OWNER_CODE`, est un secret du Worker : au moins 12 lettres ou chiffres, à inventer. Il s'ajoute dans le tableau de bord Cloudflare (le Worker, puis ses réglages, partie variables et secrets), jamais dans un fichier du projet. Il ne sert qu'une fois : la première personne qui entre avec lui devient gérante du groupe.
+Le code du gérant, `OWNER_CODE`, est un secret du Worker : au moins 12 lettres ou chiffres, à inventer. Il s'ajoute dans le tableau de bord Cloudflare (le Worker, puis ses réglages, partie variables et secrets), jamais dans un fichier du projet. Il ne sert qu'une fois : la première personne qui entre avec lui gère le serveur (elle voit tous les signalements).
 
-Dans l'application, onglet « Entre amis », coller : `https://adresse-du-serveur#OWNER_CODE`. Les invitations se créent ensuite dans « Le groupe et moi ».
+Dans l'application, onglet « Clans », coller : `https://adresse-du-serveur#OWNER_CODE`. Les invitations se créent ensuite dans « Mon clan ».
+
+Une base d'avant les clans se met à jour avec la même commande `migrations apply` : le groupe devient un clan privé, son gérant en est le chef, rien n'est perdu. À faire juste avant de déployer le nouveau serveur, après une copie de la base.
 
 ## Sur un ordinateur
 

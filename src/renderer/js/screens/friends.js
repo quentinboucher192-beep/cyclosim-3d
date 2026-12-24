@@ -1,33 +1,39 @@
-// "Entre amis" screen: the group, its shared routes and their rankings. Without a
-// group it only says what it is for; the rest of the application never needs it.
+// "Clans" screen: the shared routes and their rankings, my clan, those one can find,
+// and my account. Without an account it only says what it is for; the rest of the
+// application never needs it.
 import { api } from '../api.js';
 import { app } from '../ctx.js';
 import { state } from '../state.js';
-import { confirmDialog, esc, modal, promptDialog, toast } from '../ui/dom.js';
+import { confirmDialog, esc, promptDialog, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
+import { crest } from '../ui/crest.js';
 import { dateFormat, fmtKm, fmtNum } from '../ui/format.js';
 import { fold } from '../route/folders.js';
 import { freeView } from '../views/cards.js';
 import { viewAdded } from '../views/manager.js';
 import * as group from '../cloud/group.js';
+import { act, clanPage, clansPage, lineDialog, plural } from './clanpage.js';
 import { openShare } from './friendshare.js';
 import { openShared, takeRoute, viewOf } from './friendroute.js';
 
-const view = { page: 'routes', q: '' };
-const PAGES = [['routes', 'Parcours partagés'], ['mine', 'Les miens'], ['group', 'Le groupe et moi']];
+const view = { page: 'routes', who: 'group', q: '' };
+const PAGES = [['routes', 'Parcours'], ['clan', 'Mon clan'], ['clans', 'Trouver un clan'], ['me', 'Mon compte']];
+const WHO = [['group', 'Mon clan'], ['all', 'Tout le monde'], ['mine', 'Les miens']];
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
-const plural = (n, one, many = one + 's') => `${fmtNum(n)} ${n > 1 ? many : one}`;
 let turn = 0, views = [], off = null;
 
+const clear = () => {
+  for (const v of views.splice(0)) v.destroy();
+};
 export function dispose() {
   turn++;
-  for (const v of views.splice(0)) v.destroy();
+  clear();
   if (off) off();
   off = null;
 }
 
 const SEEN = `<div class="gr-what">
-  <div><h4>${icon('check', 16)} Ce que le groupe voit</h4><ul><li>votre nom dans le groupe et la couleur de votre maillot</li><li>les parcours que vous partagez vous-même, sans le début ni la fin que vous cachez</li><li>vos temps et votre allure sur ces parcours, <b>si vous l’acceptez</b></li><li>vos watts et W/kg, <b>si vous l’acceptez aussi</b></li></ul></div>
+  <div><h4>${icon('check', 16)} Ce que les autres voient</h4><ul><li>votre nom, la couleur de votre maillot et votre clan (sauf s’il est privé)</li><li>les parcours que vous partagez vous-même, avec votre clan ou avec tout le monde, sans le début ni la fin que vous cachez</li><li>vos temps et votre allure sur les parcours partagés, <b>si vous l’acceptez</b></li><li>vos watts et W/kg, <b>si vous l’acceptez aussi</b></li></ul></div>
   <div><h4>${icon('x', 16)} Ce qui ne part jamais</h4><ul><li>votre fréquence cardiaque et votre poids</li><li>l’heure de vos sorties</li><li>vos sorties importées de Strava, ni celles de votre plan</li><li>vos autres parcours, votre adresse e-mail : elle n’est pas demandée</li></ul></div>
 </div>`;
 
@@ -35,83 +41,123 @@ export async function render(root) {
   dispose();
   const me = turn, live = () => me === turn;
   root.innerHTML = '<div class="spinner"></div>';
-  const link = await group.where();
+  let link = await group.where(), away = null;
   if (!live()) return;
   if (!link.joined) return welcome(root);
+  try {
+    link = await group.renew();
+  } catch (e) {
+    link = await group.where(true);
+    if (!live()) return;
+    if (!link.joined) {
+      toast(e.message, 'warn', 8000);
+      return welcome(root);
+    }
+    away = e.message; // (no Internet: the last list known is shown)
+  }
+  if (!live()) return;
+  const c = link.clan;
   root.innerHTML = `
     <header class="page-head">
-      <div><h1>Entre amis</h1><p class="muted">Les parcours du groupe, leurs classements, et les fantômes de vos amis.</p></div>
+      <div class="row gap center">${c ? crest(c.look, 44) : ''}<div><h1>Clans</h1><p class="muted">${c ? `${esc(c.name)} · ${plural(c.size, 'membre')}` : 'Partagez vos parcours, comparez vos temps, roulez contre les fantômes des autres.'}</p></div></div>
       <div class="actions"><button class="btn primary" id="grShare">${icon('upload')} Partager un parcours</button></div>
     </header>
     <div class="toolbar">
-      <div class="seg" id="grPages">${PAGES.map(([id, label]) => `<button data-v="${id}" class="${id === view.page ? 'on' : ''}">${label}</button>`).join('')}</div>
-      <label class="search" id="grFind">${icon('search', 16)}<input class="input" id="grQ" placeholder="Parcours ou ami" value="${esc(view.q)}"></label>
+      <div class="seg" id="grPages">${PAGES.map(([id, label]) => `<button data-v="${id}">${label}${id === 'clan' && link.asks ? ` <b class="cl-dot">${link.asks}</b>` : ''}</button>`).join('')}</div>
       <span class="muted small" id="grState" role="status"></span>
     </div>
     <div id="grLate"></div>
-    <div id="grBox"><div class="spinner"></div></div>`;
-  const $ = (s) => root.querySelector(s), box = $('#grBox');
+    <div id="grBox"></div>`;
+  const $ = (s) => root.querySelector(s);
   const again = () => live() && render(root);
-  $('#grShare').onclick = () => openShare({ onDone: again });
-  $('#grQ').oninput = (e) => {
-    view.q = e.target.value;
-    paint();
+  let mine = null;
+  const go = (page) => {
+    if (!live()) return;
+    view.page = page;
+    // (a clan that was just entered or created is asked for again)
+    again();
   };
+  const paint = () => {
+    clear();
+    // (each page has a box of its own: what comes late for another one is lost)
+    const box = document.createElement('div');
+    $('#grBox').replaceChildren(box);
+    root.querySelectorAll('#grPages button').forEach((x) => x.classList.toggle('on', x.dataset.v === view.page));
+    const here = () => live() && box.isConnected, tools = { link, live: here, again, go };
+    const run = view.page === 'routes' ? routesPage(box, { ...tools, own: () => (mine ||= api.routes.list()) }) : away ? Promise.reject(new Error(away)) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : mePage(box, tools);
+    run.catch((e) => here() && (box.innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(e.message)}</span></div>`));
+  };
+  $('#grShare').onclick = () => openShare({ onDone: again }).catch((e) => toast(e.message, 'error', 8000));
   root.querySelectorAll('#grPages button').forEach((b) => (b.onclick = () => {
     view.page = b.dataset.v;
-    root.querySelectorAll('#grPages button').forEach((x) => x.classList.toggle('on', x === b));
     paint();
   }));
   off = group.onSync((s) => live() && ($('#grState').textContent = s.over ? '' : `Vos passages : sortie ${s.done + 1} sur ${s.total}…`));
+  if (away) $('#grLate').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(away)} Voici la dernière liste connue.</span></div>`;
+  paint();
+  if (!away) void group.sync().catch((e) => console.warn('group', e.message));
+}
 
-  let list, late, mine;
-  try {
-    [{ list, late }, mine] = await Promise.all([group.sharedRoutes(), api.routes.list()]);
-  } catch (e) {
-    if (!live()) return;
-    if (!(await group.where(true)).joined) {
-      toast(e.message, 'warn', 8000);
-      return again();
+// ------------------------------------------------------------------ routes --
+async function routesPage(box, { link, live, again, own: library }) {
+  if (view.who === 'group' && !link.clan) view.who = 'all';
+  box.innerHTML = `<div class="toolbar"><div class="seg" id="grWho">${WHO.filter(([id]) => link.clan || id !== 'group').map(([id, label]) => `<button data-v="${id}">${label}</button>`).join('')}</div>
+    <label class="search" id="grFind">${icon('search', 16)}<input class="input" id="grQ" placeholder="Parcours ou personne" value="${esc(view.q)}"></label></div>
+    <div class="cards" id="grCards"></div><div class="row center" id="grMore"></div>`;
+  const $ = (s) => box.querySelector(s), own = new Map();
+  let run = 0, page = 0, wait = 0;
+  const show = async (more = false) => {
+    const mine = ++run, now = () => live() && mine === run;
+    box.querySelectorAll('#grWho button').forEach((x) => x.classList.toggle('on', x.dataset.v === view.who));
+    page = more ? page + 1 : 0;
+    if (!more) {
+      clear();
+      $('#grCards').innerHTML = '<div class="spinner"></div>';
+      $('#grMore').innerHTML = '';
     }
-    throw e;
-  }
-  if (!live()) return;
-  if (late) $('#grLate').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(late)} Voici la dernière liste connue.</span></div>`;
-  const own = new Map(mine.filter((r) => r.cloud && r.cloud.id).map((r) => [r.cloud.id, r]));
-
-  function paint() {
-    if (!live()) return;
-    for (const v of views.splice(0)) v.destroy();
-    $('#grFind').hidden = view.page === 'group';
-    if (view.page === 'group') return void groupPage(box, link, live, again).catch((e) => live() && (box.innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(e.message)}</span></div>`));
-    const q = fold(view.q), shown = list.filter((r) => (view.page !== 'mine' || r.member === link.me.id) && (!q || fold(`${r.name} ${r.owner}`).includes(q)));
-    if (!shown.length) {
-      box.innerHTML = `<div class="empty">${q ? 'Aucun parcours ne correspond.' : view.page === 'mine' ? 'Vous n’avez encore rien partagé.' : 'Aucun parcours partagé pour l’instant. Partagez le premier !'}</div>`;
+    let list, next = false;
+    try {
+      for (const r of await library()) if (r.cloud && r.cloud.id) own.set(r.cloud.id, r);
+      if (view.who === 'all') ({ routes: list, more: next } = await group.openRoutes(view.q, page));
+      else {
+        const q = fold(view.q);
+        list = (await group.sharedRoutes()).list.filter((r) => (view.who === 'mine' ? r.member === link.me.id : r.clan && r.clan !== '-' && r.clan === link.me.clan) && (!q || fold(`${r.name} ${r.owner}`).includes(q)));
+      }
+    } catch (e) {
+      if (now()) $('#grCards').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(e.message)}</span></div>`;
       return;
     }
-    box.innerHTML = `<div class="cards">${shown.map((r) => cardHtml(r, own.get(r.id), link.me)).join('')}</div>`;
-    for (const r of shown) {
-      const el = box.querySelector(`[data-id="${r.id}"]`), local = own.get(r.id), meta = viewOf(r, local);
-      const open = () => openShared(r, { local: own.get(r.id), me: link.me, onChange: again });
-      views.push(freeView(el, meta, open));
-      if (!local) viewAdded(meta);
-      el.querySelector('.card-title').onclick = open;
-      el.querySelector('.rank').onclick = open;
-      el.querySelector('.go').onclick = async (e) => {
-        if (local) return void (await import('./setup.js')).openSetup(local.id);
-        const b = e.currentTarget;
-        b.disabled = true;
-        try {
-          await takeRoute(r);
-          again();
-        } finally {
-          b.disabled = false;
-        }
-      };
-    }
-  }
-  paint();
-  if (!late) void group.sync().catch((e) => console.warn('group', e.message));
+    if (!now()) return;
+    const html = list.map((r) => cardHtml(r, own.get(r.id), link.me)).join('');
+    if (more) $('#grCards').insertAdjacentHTML('beforeend', html);
+    else $('#grCards').innerHTML = html || `<div class="empty">${view.q ? 'Aucun parcours ne correspond.' : view.who === 'mine' ? 'Vous n’avez encore rien partagé.' : 'Aucun parcours partagé pour l’instant. Partagez le premier !'}</div>`;
+    $('#grMore').innerHTML = next ? '<button class="btn">Voir plus de parcours</button>' : '';
+    act($('#grMore button'), () => show(true));
+    for (const r of list) wire(r);
+  };
+  const wire = (r) => {
+    const el = box.querySelector(`[data-id="${r.id}"]`), local = own.get(r.id), meta = viewOf(r, local);
+    const open = () => openShared(r, { local: own.get(r.id), me: link.me, onChange: again });
+    views.push(freeView(el, meta, open));
+    if (!local) viewAdded(meta);
+    el.querySelector('.card-title').onclick = open;
+    el.querySelector('.rank').onclick = open;
+    act(el.querySelector('.go'), async () => {
+      if (local) return void (await import('./setup.js')).openSetup(local.id);
+      await takeRoute(r);
+      again();
+    });
+  };
+  box.querySelectorAll('#grWho button').forEach((b) => (b.onclick = () => {
+    view.who = b.dataset.v;
+    void show();
+  }));
+  $('#grQ').oninput = (e) => {
+    view.q = e.target.value;
+    clearTimeout(wait);
+    wait = setTimeout(show, view.who === 'all' ? 350 : 60);
+  };
+  await show();
 }
 
 function cardHtml(r, local, me) {
@@ -120,7 +166,7 @@ function cardHtml(r, local, me) {
       <div class="prof-wrap"></div>
       <div class="card-body">
         <div class="card-title link" title="${esc(r.name)}">${esc(r.name)}</div>
-        <div class="stats-row"><span>${icon('map', 14)} ${fmtKm(r.distance)}</span><span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}</div>
+        <div class="stats-row"><span>${icon('map', 14)} ${fmtKm(r.distance)}</span><span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}${r.clan === '-' ? '<span class="badge dim">Moi seulement</span>' : r.clan ? '' : '<span class="badge dim">Tout le monde</span>'}</div>
         <div class="muted small card-sub">${r.member === me.id ? 'Partagé par vous' : `Partagé par ${esc(r.owner)}`} le ${day(r.created)} · ${r.riders ? plural(r.riders, 'classé') : 'personne au classement'}${r.segments ? ` · ${plural(r.segments, 'segment')}` : ''}</div>
       </div>
       <div class="card-actions">
@@ -130,31 +176,31 @@ function cardHtml(r, local, me) {
     </div>`;
 }
 
-// ------------------------------------------------------------ without a group --
+// ------------------------------------------------------------ without an account --
 function welcome(root) {
   const P = state.settings.profile;
   root.innerHTML = `
-    <header class="page-head"><div><h1>Entre amis</h1><p class="muted">Partagez vos parcours avec un petit groupe, comparez vos temps, roulez contre le fantôme d’un ami.</p></div></header>
+    <header class="page-head"><div><h1>Clans</h1><p class="muted">Créez ou rejoignez un clan, partagez vos parcours, comparez vos temps, roulez contre les fantômes des autres.</p></div></header>
     <div class="card gr-join form">
-      <h3>${icon('users', 20)} Rejoindre un groupe</h3>
-      <p class="muted small">Collez la ligne d’invitation reçue de la personne qui gère le groupe. Ni e-mail ni mot de passe.</p>
+      <h3>${icon('users', 20)} Créer mon compte</h3>
+      <p class="muted small">Collez la ligne d’invitation reçue d’un clan. Ni e-mail ni mot de passe.</p>
       <label>Invitation<input class="input" id="grInv" placeholder="https://…#XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
-      <label id="grNameL">Votre nom dans le groupe<input class="input" id="grName" maxlength="24" value="${esc(P.name && P.name !== 'Cycliste' ? P.name : '')}"></label>
+      <label id="grNameL">Votre nom<input class="input" id="grName" maxlength="24" value="${esc(P.name && P.name !== 'Cycliste' ? P.name : '')}"></label>
       <div class="row end"><button class="btn primary" id="grJoin">${icon('check', 16)} Rejoindre</button></div>
     </div>
     ${SEEN}
-    <p class="muted small">Le logiciel fonctionne comme avant sans groupe et sans Internet. Vos données sont sur le serveur de la personne qui gère le groupe ; vous pouvez les récupérer ou tout effacer à tout moment, depuis cet onglet.</p>`;
+    <p class="muted small">Le logiciel fonctionne comme avant sans compte et sans Internet. Vous pouvez récupérer vos données ou tout effacer à tout moment, depuis cet onglet.</p>`;
   const $ = (s) => root.querySelector(s), go = $('#grJoin');
   $('#grInv').oninput = (e) => ($('#grNameL').hidden = /#lien-/.test(e.target.value));
   go.onclick = async () => {
     const line = $('#grInv').value.trim(), name = $('#grName').value.trim();
     if (!line) return toast('Collez d’abord la ligne d’invitation.', 'warn');
-    if (name.length < 2 && !/#lien-/.test(line)) return toast('Choisissez un nom d’au moins 2 lettres : vos amis le verront.', 'warn');
+    if (name.length < 2 && !/#lien-/.test(line)) return toast('Choisissez un nom d’au moins 2 lettres : les autres le verront.', 'warn');
     go.disabled = true;
     try {
       const l = await group.join(line, name);
-      toast(`Bienvenue dans le groupe, ${l.me.name} !`, 'ok');
-      view.page = 'routes';
+      toast(`Bienvenue, ${l.me.name} !`, 'ok');
+      view.page = 'clan';
       app.navigate('friends');
     } catch (e) {
       go.disabled = false;
@@ -163,17 +209,15 @@ function welcome(root) {
   };
 }
 
-// ------------------------------------------------------------- group and me --
-async function groupPage(box, link, live, again) {
-  const boss = link.me.role === 'owner', c = group.consent();
-  box.innerHTML = '<div class="spinner"></div>';
-  const [{ members }, reports] = await Promise.all([group.call('GET', 'members'), boss ? group.call('GET', 'reports').then((r) => r.reports) : []]);
-  if (!live() || view.page !== 'group') return;
+// -------------------------------------------------------------- my account --
+async function mePage(box, { link, again }) {
+  const c = group.consent();
   box.innerHTML = `
     <div class="gr-cols">
       <section class="card gr-part">
         <h3>${icon('trophy', 18)} Mes records</h3>
-        <label class="check"><input type="checkbox" id="grRec" ${c.records ? 'checked' : ''}><span><b>Envoyer mes temps sur les parcours partagés</b><small>Le temps, le jour et l’allure de chaque passage, y compris ceux des sorties déjà faites. Vos amis peuvent rouler contre votre fantôme.</small></span></label>
+        <label class="check"><input type="checkbox" id="grRec" ${c.records ? 'checked' : ''}><span><b>Envoyer mes temps sur les parcours de mon clan</b><small>Le temps, le jour et l’allure de chaque passage, y compris ceux des sorties déjà faites. Les autres peuvent rouler contre votre fantôme.</small></span></label>
+        <label class="check"><input type="checkbox" id="grOpen" ${c.open ? 'checked' : ''} ${c.records ? '' : 'disabled'}><span><b>Aussi sur les parcours partagés avec tout le monde</b><small>Sinon, seulement sur ceux de votre clan.</small></span></label>
         <label class="check"><input type="checkbox" id="grPow" ${c.power ? 'checked' : ''} ${c.records ? '' : 'disabled'}><span><b>Envoyer aussi ma puissance (watts et W/kg)</b><small>Avec les deux chiffres, on peut calculer votre poids.</small></span></label>
         <p class="muted small">Décochez pour tout retirer du serveur. Les sorties importées de Strava et celles faites avec le simulateur ne sont jamais envoyées.</p>
       </section>
@@ -188,47 +232,29 @@ async function groupPage(box, link, live, again) {
         </div>
       </section>
     </div>
-    <section class="card gr-part">
-      <div class="row between"><h3>${icon('users', 18)} ${plural(members.length, 'membre')}</h3>${boss ? `<button class="btn primary" id="grInvite">${icon('plus', 15)} Inviter</button>` : ''}</div>
-      <div class="list">${members.map((m) => `<div class="list-row"><div><i class="gr-shirt" style="background:${esc(m.shirt || '#9aa7c7')}"></i> <b>${esc(m.name)}</b>${m.role === 'owner' ? ' <span class="badge">gère le groupe</span>' : ''}${m.id === link.me.id ? ' <span class="muted small">vous</span>' : ''}</div>
-        <div class="row gap center"><span class="muted small">${m.routes ? plural(m.routes, 'parcours', 'parcours') : 'aucun parcours'}</span>${boss && m.id !== link.me.id ? `<button class="icon-btn" data-out="${esc(m.id)}" title="Retirer du groupe">${icon('trash', 16)}</button>` : ''}</div></div>`).join('')}</div>
-      ${boss ? '<p class="muted small">Une invitation sert 7 jours. <a href="#" id="grStop">Annuler toutes les invitations qui n’ont pas servi</a></p>' : ''}
-    </section>
-    ${reports.length ? `<section class="card gr-part"><h3>${icon('info', 18)} ${plural(reports.length, 'signalement')}</h3><div class="list">${reports.map((r) => `<div class="list-row"><div><b>${esc(r.routeName)}</b> <span class="muted small">par ${esc(r.by)}</span><div class="small">${esc(r.reason)}</div></div>
-        <div class="row gap"><button class="btn sm" data-keep="${esc(r.id)}">Garder le parcours</button><button class="btn sm danger" data-drop="${esc(r.route)}">Retirer le parcours</button></div></div>`).join('')}</div></section>` : ''}
     ${SEEN}`;
   const $ = (s) => box.querySelector(s);
-  // one thing at a time; what goes wrong is said, and the page shows what is true
-  const act = (el, run) => el && (el.onclick = async (e) => {
-    e.preventDefault();
-    el.disabled = true;
-    try {
-      await run();
-    } catch (x) {
-      toast(x.message, 'error', 8000);
-    } finally {
-      el.disabled = false;
-    }
-  });
   const consent = (el, key) => (el.onchange = async () => {
     const on = el.checked;
-    if (key === 'records' && !on && !(await confirmDialog('Retirer tous vos temps des classements du groupe ?', { ok: 'Tout retirer', danger: true }))) return void (el.checked = true);
-    for (const x of [$('#grRec'), $('#grPow')]) x.disabled = true;
+    if (key === 'records' && !on && !(await confirmDialog('Retirer tous vos temps des classements ?', { ok: 'Tout retirer', danger: true }))) return void (el.checked = true);
+    for (const x of [$('#grRec'), $('#grOpen'), $('#grPow')]) x.disabled = true;
     try {
       const now = await group.setConsent({ [key]: on });
-      toast(key === 'records' ? (on ? 'Vos passages partent vers le groupe.' : 'Vos temps sont retirés du serveur.') : on ? 'Votre puissance sera affichée.' : 'Votre puissance est retirée du serveur.', 'ok');
+      toast(key === 'open' ? (on ? 'Vos passages partent aussi vers les classements de tout le monde.' : 'Vos temps y sont retirés.') : key === 'records' ? (on ? 'Vos passages partent vers les classements.' : 'Vos temps sont retirés du serveur.') : on ? 'Votre puissance sera affichée.' : 'Votre puissance est retirée du serveur.', 'ok');
       if (now.records) void group.sync().catch((e) => toast(e.message, 'warn', 8000));
     } catch (e) {
       toast(e.message, 'error', 8000);
     }
     const now = group.consent();
     Object.assign($('#grRec'), { checked: now.records, disabled: false });
+    Object.assign($('#grOpen'), { checked: !!now.open, disabled: !now.records });
     Object.assign($('#grPow'), { checked: now.power, disabled: !now.records });
   });
   consent($('#grRec'), 'records');
+  consent($('#grOpen'), 'open');
   consent($('#grPow'), 'power');
   act($('#grRename'), async () => {
-    const name = await promptDialog('Votre nom dans le groupe', link.me.name);
+    const name = await promptDialog('Votre nom', link.me.name);
     if (!name || name.trim() === link.me.name) return;
     await group.call('PATCH', 'me', { name: name.trim(), shirt: state.settings.profile.jersey });
     await group.where(true);
@@ -236,62 +262,21 @@ async function groupPage(box, link, live, again) {
   });
   act($('#grLink'), async () => {
     const r = await group.call('POST', 'link');
-    lineDialog('Relier un autre ordinateur', `${link.url}#lien-${r.code}`, 'Sur l’autre ordinateur, ouvrez « Entre amis » et collez cette ligne. Elle sert une fois, dans les 15 minutes. Ne la donnez à personne : elle ouvre votre compte.');
+    lineDialog('Relier un autre ordinateur', `${link.url}#lien-${r.code}`, 'Sur l’autre ordinateur, ouvrez « Clans » et collez cette ligne. Elle sert une fois, dans les 15 minutes. Ne la donnez à personne : elle ouvre votre compte.');
   });
   act($('#grExport'), async () => {
     const data = await group.call('GET', 'export');
-    if (await api.files.save({ title: 'Récupérer mes données', defaultName: 'mes-donnees-du-groupe.json', filters: [{ name: 'JSON', extensions: ['json'] }] }, JSON.stringify(data, null, 2))) toast('Vos données sont enregistrées.', 'ok');
+    if (await api.files.save({ title: 'Récupérer mes données', defaultName: 'mes-donnees-cyclosim.json', filters: [{ name: 'JSON', extensions: ['json'] }] }, JSON.stringify(data, null, 2))) toast('Vos données sont enregistrées.', 'ok');
   });
   act($('#grLeave'), async () => {
-    if (!(await confirmDialog('Déconnecter cet ordinateur ? Votre compte et vos records restent dans le groupe. Pour revenir, il faudra une ligne « Relier un autre ordinateur », faite depuis un ordinateur encore relié.', { ok: 'Déconnecter' }))) return;
+    if (!(await confirmDialog('Déconnecter cet ordinateur ? Votre compte et vos records restent sur le serveur. Pour revenir, il faudra une ligne « Relier un autre ordinateur », faite depuis un ordinateur encore relié.', { ok: 'Déconnecter' }))) return;
     await group.leave();
     again();
   });
   act($('#grDelete'), async () => {
-    if (!(await confirmDialog('Supprimer votre compte ? Vos parcours partagés, leurs classements et tous vos records sont effacés du serveur, tout de suite et pour toujours. Vos parcours et vos sorties restent sur cet ordinateur.', { ok: 'Tout effacer', danger: true }))) return;
+    if (!(await confirmDialog('Supprimer votre compte ? Vos parcours partagés, leurs classements et tous vos records sont effacés du serveur, tout de suite et pour toujours, et vous quittez votre clan. Vos parcours et vos sorties restent sur cet ordinateur.', { ok: 'Tout effacer', danger: true }))) return;
     await group.removeAccount();
     toast('Votre compte est supprimé.', 'ok');
     again();
   });
-  act($('#grInvite'), async () => {
-    const n = Math.round(+(await promptDialog('Pour combien de personnes ? (1 à 20)', '1')));
-    if (!n) return;
-    const r = await group.call('POST', 'invites', { uses: n });
-    lineDialog('Invitation', `${link.url}#${r.code}`, `À envoyer à ${n > 1 ? `vos ${n} amis` : 'votre ami'}. Il faut CycloSim 3D, puis l’onglet « Entre amis » : coller cette ligne. Elle sert ${n > 1 ? `${n} fois` : 'une fois'}, pendant 7 jours.`);
-  });
-  act($('#grStop'), async () => {
-    await group.call('DELETE', 'invites');
-    toast('Les invitations en attente ne servent plus.', 'ok');
-  });
-  box.querySelectorAll('[data-out]').forEach((b) => act(b, async () => {
-    const m = members.find((x) => x.id === b.dataset.out);
-    if (!(await confirmDialog(`Retirer ${m.name} du groupe ? Ses parcours partagés et ses records sont effacés.`, { ok: 'Retirer', danger: true }))) return;
-    await group.call('DELETE', `members/${m.id}`);
-    again();
-  }));
-  box.querySelectorAll('[data-keep]').forEach((b) => act(b, async () => {
-    await group.call('DELETE', `reports/${b.dataset.keep}`);
-    again();
-  }));
-  box.querySelectorAll('[data-drop]').forEach((b) => act(b, async () => {
-    if (!(await confirmDialog('Retirer ce parcours du groupe, avec ses classements ?', { ok: 'Retirer', danger: true }))) return;
-    await group.call('DELETE', `routes/${b.dataset.drop}`);
-    again();
-  }));
-}
-
-// A line to send to somebody
-function lineDialog(title, line, text) {
-  const m = modal({ title, content: `<p>${esc(text)}</p><div class="row gap"><input class="input grow" id="grLine" readonly value="${esc(line)}"><button class="btn primary" id="grCopy">${icon('copy', 15)} Copier</button></div>` });
-  const inp = m.body.querySelector('#grLine');
-  inp.onfocus = () => inp.select();
-  m.body.querySelector('#grCopy').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(line);
-      toast('Ligne copiée.', 'ok');
-    } catch {
-      inp.focus();
-      toast('Appuyez sur Ctrl + C pour copier la ligne.', 'info');
-    }
-  };
 }

@@ -1564,3 +1564,36 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .gm-facts span { color: var(--muted); }
 .gm-live { font-size: 22px; min-width: 88px; }
 .gm-foot canvas { display: block; width: 100%; height: 110px; cursor: crosshair; }
+
+/* Clans */
+.crest { flex: none; display: block; }
+.cl-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--accent2); border: 1px solid #22d3ee55; border-radius: 5px; padding: 1px 5px; vertical-align: 2px; }
+.cl-dot { background: var(--accent); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+#grPages button.on .cl-dot { background: #fff; color: var(--accent); }
+.cl-head { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.cl-head h2 { margin: 0 0 4px; font-size: 21px; }
+.cl-head p { margin: 8px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+.cl-head .grow { min-width: 240px; }
+.cl-start { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.cl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.cl-card { display: flex; flex-direction: row; gap: 14px; align-items: center; padding: 12px 16px; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
+.cl-card:hover, .cl-card:focus-visible { border-color: var(--accent); }
+.cl-card small { display: block; color: var(--muted); margin-top: 3px; }
+.cl-members { max-height: 300px; overflow: auto; margin-top: 14px; }
+.cl-does { display: grid; gap: 6px; }
+.cl-does small { color: var(--muted); margin-bottom: 10px; line-height: 1.4; }
+.cl-form { display: grid; grid-template-columns: 270px 1fr; gap: 26px; }
+.cl-form .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.cl-look { display: grid; gap: 12px; justify-items: center; align-content: start; }
+.cl-colors { display: flex; gap: 18px; }
+.cl-colors label { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.cl-colors input { width: 42px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+.cl-pick { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+#cfShapes { gap: 4px; flex-wrap: nowrap; }
+#cfShapes button { padding: 4px; }
+.cl-pick button { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; cursor: pointer; }
+.cl-pick button.on { border-color: var(--accent); background: #ff6a2b22; }
+.cl-kinds { display: grid; gap: 8px; }
+.cl-kinds label.check { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+.cl-kinds small { display: block; color: var(--muted); margin-top: 2px; }
+@media (max-width: 1100px) { .cl-start, .cl-form { grid-template-columns: 1fr; } }

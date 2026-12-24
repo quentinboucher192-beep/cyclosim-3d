@@ -1,9 +1,11 @@
-## CycloSim 3D 1.11.0 — la carte GPX
+## CycloSim 3D 1.12.0 — les clans
 
-Un nouvel onglet, **« Carte GPX »**, sur le plan ou les photos aériennes de l'IGN.
+L'onglet « Entre amis » devient **« Clans »**.
 
-- **Tout voir** : vos GPX et vos segments sur la même carte. Des filtres par type et par longueur, une recherche, et un œil sur chaque ligne pour l'afficher ou le masquer.
-- **Les pourcentages en direct** : choisissez un parcours ou un segment, sa trace prend les couleurs de ses pentes. Passez la souris sur la trace ou sur le profil : pente, altitude, kilomètre, et ce qui reste jusqu'au bout du segment.
-- **Créer un GPX** : cliquez sur la carte, le tracé suit les routes, avec les vraies altitudes. Boucler, aller-retour, inverser, annuler. On peut aussi prendre les chemins ou aller en ligne droite.
-- **Modifier un GPX** : tirez un point ou la trace, enlevez un point d'un clic droit. Une copie est enregistrée, l'original ne change pas.
-- Le calcul des routes et les altitudes viennent de l'IGN : en France seulement. La carte se télécharge au fur et à mesure (environ 1 à 3 Mo par écran la première fois) et reste sur le PC.
+- **Créer un clan** : un nom, un sigle, une description et un blason (6 formes, 20 dessins, vos couleurs).
+- **Trois sortes de clans** : *public* (on entre en un clic), *sur demande* (le chef ou un adjoint accepte) ou *privé* (invisible, sur invitation). Un seul clan par personne, 100 membres au plus ; en changer garde vos records.
+- **Le chef et ses adjoints** : inviter, accepter ou refuser les demandes, exclure, retirer un parcours. Le chef nomme les adjoints et peut donner le clan.
+- **Chaque parcours a son public** : votre clan, tout le monde, ou vous seul. Cela se change à tout moment.
+- **Les classements** : entre tous, ou seulement dans votre clan. Votre place s'affiche même au-delà des 100 premiers.
+- **Vos temps** : ils partent vers les classements de votre clan si vous l'acceptez, et vers ceux de tout le monde seulement avec un accord à part.
+- Un groupe qui existait déjà devient un clan privé, sans rien perdre. Il faut toujours une invitation pour créer un compte.

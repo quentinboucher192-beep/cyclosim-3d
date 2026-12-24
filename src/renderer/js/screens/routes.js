@@ -409,7 +409,7 @@ async function routeDetails(meta, onChange) {
         <button class="btn" id="rdRename">${icon('edit')} Renommer</button>
         <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
         <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
-        <button class="btn" id="rdShare" title="Avec le groupe de l’onglet « Entre amis »">${icon('users')} Partager</button>
+        <button class="btn" id="rdShare" title="Avec votre clan ou avec tout le monde">${icon('users')} Partager</button>
         <button class="btn" id="rdLook" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye')} Aperçu 3D</button>
         <button class="btn primary" id="rdRide">${icon('play')} Rouler</button>
       </div>`,

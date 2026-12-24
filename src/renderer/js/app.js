@@ -40,7 +40,7 @@ const TABS = [
   { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },
   { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
   { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
-  { id: 'friends', label: 'Entre amis', icon: 'users', mod: friends },
+  { id: 'friends', label: 'Clans', icon: 'users', mod: friends },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },
   { id: 'perf', label: perfScreen.TAB, icon: 'gauge', mod: perfScreen },
   { id: 'settings', label: 'Réglages', icon: 'gear', mod: settings },
@@ -179,7 +179,7 @@ async function main() {
   ready = true;
   navigate(first);
   // (records of the rides saved by an older version: brought up to date once)
-  group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} au groupe${v.doubts ? `, dont ${v.doubts} à vérifier (visible par vous et par la personne qui gère le groupe)` : ''}.`, 'ok', 6000));
+  group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} aux classements${v.doubts ? `, dont ${v.doubts} à vérifier (vous seul les voyez, et la personne qui gère)` : ''}.`, 'ok', 6000));
   group.soon(20000);
   setTimeout(() => void loadRideMetas().catch((e) => console.warn('records', e)), 4000);
   window.addEventListener('unhandledrejection', (e) => {

@@ -10,7 +10,14 @@ function open(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL');
   const dir = path.join(__dirname, 'migrations');
-  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+  // (each file once, as D1 does)
+  db.exec('CREATE TABLE IF NOT EXISTS applied (name TEXT PRIMARY KEY)');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
+    if (db.prepare('SELECT name FROM applied WHERE name = ?').get(f)) continue;
+    db.exec(`BEGIN;${fs.readFileSync(path.join(dir, f), 'utf8')}`);
+    db.prepare('INSERT INTO applied (name) VALUES (?)').run(f);
+    db.exec('COMMIT');
+  }
   const known = new Map(), of = (sql) => known.get(sql) || (known.set(sql, db.prepare(sql)), known.get(sql));
   const plain = (row) => (row ? { ...row } : null);
   const bound = (sql, v) => ({

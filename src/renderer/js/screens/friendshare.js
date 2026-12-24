@@ -1,7 +1,7 @@
-// Sharing one of my routes with the group: which one, under what name, and what is
+// Sharing one of my routes: with my clan or with everybody, under what name, and what is
 // hidden at both ends. What is sent is exactly what the picture shows.
 import { api } from '../api.js';
-import { esc, modal, toast } from '../ui/dom.js';
+import { confirmDialog, esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum } from '../ui/format.js';
 import { Route, miniProfile } from '../route/route.js';
@@ -17,13 +17,14 @@ const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true }).c
 export function keptHere(meta, shared = new Set()) {
   if (meta.source === 'strava') return 'Les itinéraires pris dans Strava ne se partagent pas : c’est une règle de Strava.';
   if (meta.source === 'demo') return 'Ce parcours de démonstration est imaginaire : tout le monde l’a déjà.';
-  if (meta.source === 'friend') return 'Ce parcours vient du groupe.';
+  if (meta.source === 'friend') return 'Ce parcours vient de quelqu’un d’autre.';
   if (meta.cloud && shared.has(meta.cloud.id)) return 'Ce parcours est déjà partagé.';
   return null;
 }
 
 export async function openShare({ routeId = null, onDone = null } = {}) {
-  if (!(await group.where()).joined) return toast('Rejoignez d’abord un groupe dans l’onglet « Entre amis ».', 'info', 6000);
+  if (!(await group.where()).joined) return toast('Créez d’abord votre compte dans l’onglet « Clans ».', 'info', 6000);
+  const { clan } = await group.renew();
   const [all, { list }] = await Promise.all([api.routes.list(), group.sharedRoutes()]), shared = new Set(list.map((r) => r.id));
   const wanted = routeId && all.find((r) => r.id === routeId), why = wanted && keptHere(wanted, shared);
   if (why) return toast(why, 'info', 7000);
@@ -32,18 +33,19 @@ export async function openShare({ routeId = null, onDone = null } = {}) {
   let view = null, doc = null, out = null;
   const luck = Math.random(); // (the same while the window is open)
   const m = modal({
-    title: 'Partager un parcours avec le groupe',
+    title: 'Partager un parcours',
     wide: true,
     onClose: () => view && view.destroy(),
     content: `<div class="gr-share">
       <div class="gr-view prof-wrap"></div>
       <div class="form">
         <label>Parcours<select class="input" id="shRoute">${can.map((r) => `<option value="${esc(r.id)}">${esc(r.name)} · ${fmtKm(r.distance)}</option>`).join('')}</select></label>
-        <label>Nom vu par le groupe<input class="input" id="shName" maxlength="80"></label>
+        <label>Avec qui<select class="input" id="shTo">${clan ? `<option value="clan">Mon clan : ${esc(clan.name)}</option>` : ''}<option value="all">Tout le monde</option></select></label>
+        <label>Nom vu par les autres<input class="input" id="shName" maxlength="80"></label>
         <label>Cacher autour du départ et de l’arrivée<select class="input" id="shHide">${HIDE.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
         <div id="shSay" class="small"></div>
         <div id="shWarn"></div>
-        <p class="muted small">Le groupe reçoit le tracé affiché ici, ses altitudes, ce nom et le vôtre. Ce qui est caché reste sur cet ordinateur. Vous pourrez retirer le parcours quand vous voulez.</p>
+        <p class="muted small">Les autres reçoivent le tracé affiché ici, ses altitudes, ce nom et le vôtre. Ce qui est caché reste sur cet ordinateur. Vous pourrez retirer le parcours quand vous voulez.</p>
         <div class="row end gap"><button class="btn ghost" id="shNo">Annuler</button><button class="btn primary" id="shGo">${icon('upload', 16)} Partager</button></div>
       </div></div>`,
   });
@@ -78,14 +80,15 @@ export async function openShare({ routeId = null, onDone = null } = {}) {
   $('#shHide').onchange = show;
   $('#shNo').onclick = () => m.close();
   $('#shGo').onclick = async () => {
-    const go = $('#shGo'), name = $('#shName').value.trim(), id = doc.id;
+    const go = $('#shGo'), name = $('#shName').value.trim(), id = doc.id, to = $('#shTo').value;
     if (name.length < 2) return toast('Donnez un nom à ce parcours.', 'warn');
+    if (to === 'all' && +$('#shHide').value === 0 && metaOf().source !== 'classic' && !(await confirmDialog('Partager ce parcours avec tout le monde, du départ à l’arrivée ? Si vous partez de chez vous, tous les utilisateurs verront où vous habitez.', { ok: 'Partager quand même', danger: true }))) return;
     go.disabled = true;
     try {
-      const r = await group.share(name, out.points);
+      const r = await group.share(name, out.points, to);
       await api.routes.patchMeta(id, { cloud: { id: r.id, mine: true } });
       m.close();
-      toast(`« ${name} » est partagé avec le groupe.`, 'ok', 5000);
+      toast(`« ${name} » est partagé avec ${to === 'all' ? 'tout le monde' : 'votre clan'}.`, 'ok', 5000);
       if (onDone) onDone();
       group.soon(500);
     } catch (e) {

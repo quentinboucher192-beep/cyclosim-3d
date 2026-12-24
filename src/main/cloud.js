@@ -40,7 +40,7 @@ async function ask(url, token, method, way, body) {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
-    throw new Error('Le serveur du groupe ne répond pas : vérifiez votre connexion. Tout le reste fonctionne sans lui.');
+    throw new Error('Le serveur des clans ne répond pas : vérifiez votre connexion. Tout le reste fonctionne sans lui.');
   }
   if (+(r.headers.get('content-length') || 0) > MOST) throw new Error('Réponse du serveur trop lourde.');
   const text = await r.text();
@@ -51,16 +51,16 @@ async function ask(url, token, method, way, body) {
     /* not our server */
   }
   if (r.ok && v && typeof v === 'object') return v;
-  const e = new Error(String((v && v.error) || (r.status === 429 ? 'Le serveur du groupe a atteint sa limite du jour. Réessayez demain.' : `Le serveur du groupe a répondu une erreur (${r.status}).`)).slice(0, 300));
+  const e = new Error(String((v && v.error) || (r.status === 429 ? 'Le serveur des clans a atteint sa limite du jour. Réessayez demain.' : `Le serveur des clans a répondu une erreur (${r.status}).`)).slice(0, 300));
   e.status = r.status;
   throw e;
 }
 
 async function join({ invitation, name, shirt }) {
   const { url, code, again } = readInvitation(invitation);
-  if (link()) throw new Error('Cet ordinateur est déjà relié à un groupe.');
+  if (link()) throw new Error('Cet ordinateur est déjà relié à un compte.');
   const r = await ask(url, null, 'POST', again ? '/v1/enter' : '/v1/join', again ? { code } : { code, name, shirt });
-  if (!/^[0-9a-f]{64}$/.test(r.token || '') || !r.me) throw new Error('Cette adresse n’est pas celle d’un groupe CycloSim.');
+  if (!/^[0-9a-f]{64}$/.test(r.token || '') || !r.me) throw new Error('Cette adresse n’est pas celle d’un serveur CycloSim.');
   keep({ url, token: r.token, me: r.me });
   return state();
 }
@@ -68,8 +68,8 @@ async function join({ invitation, name, shirt }) {
 // null: the server does not know this computer any more (removed from the group)
 async function call(method, way, body) {
   const c = link();
-  if (!c) throw new Error('Vous n’êtes dans aucun groupe.');
-  if (!/^(GET|POST|PATCH|DELETE)$/.test(method) || !/^[a-z]+(\/[0-9a-f]+(\/[a-z]+)?)?(\?by=[a-z]+)?$/.test(way)) throw new Error('Demande refusée.');
+  if (!c) throw new Error('Cet ordinateur n’est relié à aucun compte.');
+  if (!/^(GET|POST|PATCH|DELETE)$/.test(method) || !/^[a-z]+(\/[0-9a-f]+(\/[a-z]+)?)?(\?[A-Za-z0-9=&%_.~!*'()-]*)?$/.test(way)) throw new Error('Demande refusée.');
   try {
     const r = await ask(c.url, c.token, method, '/v1/' + way, body);
     if (way === 'me' && r.me) keep({ ...c, me: { ...c.me, ...r.me } });
@@ -78,7 +78,7 @@ async function call(method, way, body) {
   } catch (e) {
     if (e.status !== 401) throw e;
     forget();
-    throw new Error('Cet ordinateur n’est plus relié au groupe.');
+    throw new Error('Cet ordinateur n’est plus relié à votre compte.');
   }
 }
 
@@ -109,6 +109,10 @@ function setMemo(v) {
   fs.renameSync(tmp, file());
 }
 
-const sharedIds = () => new Set((memo().list || []).map((r) => r.id));
+// (those of the clan, and the last ones looked at among those of everybody)
+const sharedIds = () => {
+  const m = memo();
+  return new Set([...(m.list || []).map((r) => r.id), ...(m.seen || [])]);
+};
 
 module.exports = { sharedIds, state, join, call, leave, memo, setMemo, readInvitation };
