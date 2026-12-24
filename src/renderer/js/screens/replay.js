@@ -31,6 +31,7 @@ import { qualityBadge } from '../ui/quality.js';
 import { rideMeta } from '../ride/session.js';
 import { photoTitle } from '../ride/photos.js';
 import { openStory } from './story.js';
+import { openPhone } from '../ui/phonebox.js';
 import { STORY } from '../ui/storyart.js';
 
 // How far the rider has gone, for the eye. The recorder keeps the distance once a
@@ -905,8 +906,9 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         toast(`Vidéo exportée (${res.codec.startsWith('avc') ? 'H.264' : 'VP9'}) ✓`, 'ok', 6000);
         const m2 = modal({
           title: 'Vidéo prête',
-          content: `<p>${esc(res.path)}</p><p class="muted small">${size[0]}×${size[1]}, ${video.fps} images par seconde, ${megabytes(res.megabytes)}</p>${story ? `<p>${story.note}</p>` : ''}${res.plain ? '<p>La carte graphique n’a pas pu préparer la qualité maximale : cette vidéo a été faite avec la qualité choisie dans les réglages.</p>' : ''}<div class="row end gap"><button class="btn" id="open">Afficher dans le dossier</button><button class="btn primary" id="ok">OK</button></div>`,
+          content: `<p>${esc(res.path)}</p><p class="muted small">${size[0]}×${size[1]}, ${video.fps} images par seconde, ${megabytes(res.megabytes)}</p>${story ? `<p>${story.note}</p>` : ''}${res.plain ? '<p>La carte graphique n’a pas pu préparer la qualité maximale : cette vidéo a été faite avec la qualité choisie dans les réglages.</p>' : ''}<div class="row end gap"><button class="btn" id="toPhone">${icon('phone', 16)} La prendre sur mon téléphone</button><button class="btn" id="open">Afficher dans le dossier</button><button class="btn primary" id="ok">OK</button></div>`,
         });
+        m2.body.querySelector('#toPhone').onclick = () => openPhone(res.path);
         m2.body.querySelector('#open').onclick = () => api.shell.reveal(res.path);
         m2.body.querySelector('#ok').onclick = () => m2.close();
       } else toast('Export annulé', 'info');

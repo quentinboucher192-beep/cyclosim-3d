@@ -88,6 +88,15 @@ contextBridge.exposeInMainWorld('cyclo', {
     onHeard: (cb) => listen('voice:heard', cb),
     onProgress: (cb) => listen('voice:progress', cb),
   },
+  phone: {
+    start: (fresh) => invoke('phone:start', fresh),
+    stop: () => invoke('phone:stop'),
+    share: (file) => invoke('phone:share', file),
+    say: (ride) => ipcRenderer.send('phone:say', ride),
+    answer: (n, text) => ipcRenderer.send('phone:answer', n, text),
+    onAsk: (cb) => listen('phone:ask', cb),
+    onChange: (cb) => listen('phone:change', cb),
+  },
   towns: { along: (pts) => invoke('towns:along', pts) },
   photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
   cloud: {

@@ -43,6 +43,7 @@ import { startTogether } from '../ride/together.js';
 import { fieldRanking, openField } from '../ride/field.js';
 import { townHud } from '../ride/townhud.js';
 import { rideVoice } from '../voice/ridevoice.js';
+import { openPhone, phoneRide } from '../ui/phonebox.js';
 import { coachSettings, rideCoach } from '../voice/coach.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null }, onExit) {
@@ -115,6 +116,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
         </div>
         <button class="ctrl" id="cVoice" hidden></button>
         <button class="ctrl" id="cCoach"></button>
+        <button class="ctrl" id="cPhone" title="Téléphone : compteur et télécommande">${icon('phone', 20)}</button>
         <button class="ctrl" id="cFull" title="Plein écran (F11)">${icon('expand', 20)}</button>
         <button class="ctrl danger" id="cEnd" title="Terminer (Échap)">${icon('flag', 20)} Terminer</button>
       </div>
@@ -436,6 +438,23 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     $('#cCoach').innerHTML = icon('talk', 20);
     $('#cCoach').classList.toggle('listening', coach.on);
     $('#cCoach').title = coach.on ? 'Coach vocal : il parle. Cliquez pour le faire taire.' : 'Coach vocal : muet. Cliquez pour l’écouter.';
+  };
+  // the phone: the same figures, the same commands as those said to the microphone
+  const phone = phoneRide({
+    act: spoken,
+    tell: () => {
+      const w = session.workout && !session.workout.done ? session.workout : null, c = w && w.current, round = (v) => (v == null ? null : Math.round(v));
+      return {
+        name: routeDoc.name, w: Math.round(session.power3s), kg: S.profile.weightKg, ftp: ftp || 200, v: session.speed * 3.6, hr: round(session.hr), cad: round(session.cadence), g: path.gradeAt(session.s),
+        s: session.s, left: path.infinite || path.legs ? null : Math.max(0, path.total - session.s), t: session.elapsed, run: started, pause: session.paused, music: music.playing,
+        ...(together && together.many > 1 ? { place: together.place, all: together.many } : {}),
+        step: c && { name: c.label, w: w.target, left: w.toPlace() ? null : w.stepRemaining, metres: w.metresLeft, i: w.intensity, next: w.next ? w.next.label : '' },
+      };
+    },
+  });
+  $('#cPhone').onclick = () => {
+    $('#cPhone').blur();
+    void openPhone();
   };
   coachButton();
   $('#cCoach').onclick = () => {
@@ -909,6 +928,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (towns) towns.destroy();
     voice.destroy();
     coach.destroy();
+    phone.destroy();
   }
 
   function cleanup(exit) {

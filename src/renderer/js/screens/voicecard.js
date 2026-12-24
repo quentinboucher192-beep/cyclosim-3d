@@ -8,6 +8,7 @@ import { fmtNum } from '../ui/format.js';
 import { getMusic } from '../audio/player.js';
 import { COMMANDS } from '../voice/commands.js';
 import { Ear, openMic, soundDevices } from '../voice/ear.js';
+import { openPhone } from '../ui/phonebox.js';
 import { Speaker, coachSettings, frenchVoices, voiceName } from '../voice/coach.js';
 
 const say = (c) => `« Cyclo, ${c.say[0]} »`;
@@ -66,7 +67,9 @@ export function voiceCard() {
           <button class="btn" id="ccTry">${icon('play', 14)} Écouter un exemple</button>
         </div>`}
       </div>
+      <div class="coach-set row between wrap gap center"><div><b>${icon('phone', 16)} Téléphone</b> <span class="muted small">Vos watts, la séance et une télécommande sur le téléphone, par le Wi-Fi de la maison. Aucune application à installer.</span></div><button class="btn" id="ccPhone">Afficher le code</button></div>
       <details><summary>Tout ce que vous pouvez dire</summary><div class="voice-all">${['Sortie', 'Musique', 'Caméra'].map((g) => `<div><b>${g}</b>${COMMANDS.filter((c) => c.group === g).map((c) => `<span>${esc(say(c))}<small>${esc(c.say.slice(1).join(' · '))}</small></span>`).join('')}</div>`).join('')}</div></details>`;
+    $('#ccPhone').onclick = () => openPhone();
     if ($('#ccWin')) $('#ccWin').onclick = () => api.voice.windowsPage('voix');
     if ($('#ccOn')) {
       $('#ccOn').onchange = (e) => coachSave({ on: e.target.checked });

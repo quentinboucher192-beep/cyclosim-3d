@@ -16,6 +16,7 @@ const programs = require('./programs');
 const photos = require('./photos');
 const towns = require('./towns');
 const voice = require('./voice');
+const phone = require('./phone');
 const roads = require('./roads');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
@@ -287,6 +288,16 @@ handle('voice:start', (phrases, others) => voice.start(phrases, others, (m) => w
 handle('voice:stop', () => voice.stop());
 handle('voice:windowsPage', (id) => voice.windowsPage(id));
 ipcMain.on('voice:sound', (_e, b) => voice.sound(b));
+const toPage = (channel, v) => win && !win.isDestroyed() && win.webContents.send(channel, v);
+handle('phone:start', async (fresh) => {
+  const { key, ...st } = await phone.start({ kept: store.getSecrets().phone, fresh: !!fresh, onAsk: (q) => toPage('phone:ask', q), onChange: (s) => toPage('phone:change', s) });
+  if (key !== store.getSecrets().phone) store.setSecrets({ ...store.getSecrets(), phone: key });
+  return st;
+});
+handle('phone:stop', () => phone.stop());
+handle('phone:share', (file) => phone.share(file));
+ipcMain.on('phone:say', (_e, ride) => phone.say(ride));
+ipcMain.on('phone:answer', (_e, n, text) => phone.answer(n, text));
 
 handle('views:list', () => views.list());
 handle('views:read', (id) => views.read(id));
@@ -362,6 +373,7 @@ handle('video:open', (filePath) => {
 });
 app.on('will-quit', () => {
   voice.stop();
+  phone.stop();
   for (const f of videoFiles.values()) {
     try {
       fs.closeSync(f.fd);

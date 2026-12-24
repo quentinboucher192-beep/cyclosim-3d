@@ -8,6 +8,7 @@ import { fmtTime } from '../ui/format.js';
 import { drawStory, storyFigures, STORY } from '../ui/storyart.js';
 import { moments } from '../stats/moments.js';
 import { photoTitle } from '../ride/photos.js';
+import { openPhone } from '../ui/phonebox.js';
 
 const DAY = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const SECONDS = 10, USUAL = ['distance', 'ascent', 'time', 'power', 'wkg', 'speed'];
@@ -45,6 +46,7 @@ export async function openStory({ doc, at, cameras, camera, pose, stateAt, film,
         <div><span class="muted small">Statistiques, six au plus</span><div class="story-figs">${all.map((f) => `<label class="check"><input type="checkbox" data-id="${f.id}"${on.has(f.id) ? ' checked' : ''}> ${f.label}</label>`).join('')}</div></div>
         <p class="muted small" id="stSay">${HOW}</p>
         <button class="btn primary" id="stGo"></button>
+        <button class="btn" id="stPhone" hidden>${icon('phone', 16)} La prendre sur mon téléphone</button>
       </div></div>`,
   });
   const $ = (s) => m.body.querySelector(s), view = $('#stView'), pen = view.getContext('2d');
@@ -144,7 +146,9 @@ export async function openStory({ doc, at, cameras, camera, pose, stateAt, film,
       draw();
       const blob = await new Promise((ok) => view.toBlob(ok, 'image/jpeg', 0.94));
       const file = await api.photos.story(photoTitle(doc), new Uint8Array(await blob.arrayBuffer()));
-      $('#stSay').innerHTML = `<b>Story enregistrée</b> dans votre dossier Images. ${HOW}`;
+      $('#stSay').innerHTML = `<b>Story enregistrée</b> dans votre dossier Images.`;
+      $('#stPhone').hidden = false;
+      $('#stPhone').onclick = () => openPhone(file);
       toast('Story enregistrée ✓', 'ok', 8000, { label: 'Ouvrir le dossier', run: () => api.shell.reveal(file) });
     } catch (e) {
       toast(e.message, 'error', 8000);

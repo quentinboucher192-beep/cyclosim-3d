@@ -1646,3 +1646,13 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .coach-set .row { margin-top: 10px; }
 .coach-set .input { width: auto; min-width: 130px; }
 .coach-set .check { margin: 0; }
+
+/* the phone */
+.phone-box { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+.phone-code { width: 260px; flex: none; }
+.phone-code svg { display: block; width: 100%; border-radius: 12px; }
+.phone-say { flex: 1; min-width: 260px; }
+.phone-say ol { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; }
+.phone-say .ok { color: #4ade80; font-weight: 700; }
+.phone-say label .input { display: block; margin-top: 6px; }
+#stPhone[hidden] { display: none; }

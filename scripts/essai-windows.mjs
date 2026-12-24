@@ -135,6 +135,13 @@ const tries = {
       const v = all(); if (!v.length) return 'aucune sur cette machine';
       const said = await new Promise((ok) => { const u = new SpeechSynthesisUtterance('un, deux'); u.voice = v[0]; u.onend = () => ok('parle'); u.onerror = (e) => ok('erreur ' + e.error); speechSynthesis.speak(u); setTimeout(() => ok('sans fin'), 8000); });
       return v.map((x) => x.name + ' (' + x.lang + (x.localService ? ', sur le PC' : ', au loin') + ')').join(' ; ') + ' : ' + said;`));
+    // the page of the phone
+    const st = await run(`return window.cyclo.phone.start(false);`), u = st.urls[0];
+    say('       téléphone : ' + st.urls.map((x) => x.name + ' ' + new URL(x.url).host).join(' ; '));
+    if (u) {
+      const r = await fetch(u.url), no = await fetch(u.url.slice(0, -3) + 'xyz');
+      ok(r.status === 200 && (await r.text()).includes('CycloSim') && no.status === 404, `la page du téléphone répond (${r.status}, mauvais code : ${no.status})`);
+    }
     // a second start brings the first one back, and ends
     const two = spawn(exe, [], { stdio: 'ignore' });
     const code = await Promise.race([new Promise((r) => two.on('exit', r)), wait(20000).then(() => 'ouvert')]);

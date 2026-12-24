@@ -302,6 +302,7 @@ const fallback = {
   tracks: memCollection('tracks'),
   roads: { road: async () => [], altitudes: async (p) => p.map(() => null), find: async () => [] },
   voice: { status: async () => ({ works: false, ready: false, bytes: 0 }), download: async () => {}, start: async () => {}, stop: async () => {}, sound: () => {}, windowsPage: async () => {}, onHeard: () => () => {}, onProgress: () => () => {} },
+  phone: { start: async () => { throw new Error('Disponible dans l’application seulement.'); }, stop: async () => {}, share: async () => {}, say: () => {}, answer: () => {}, onAsk: () => () => {}, onChange: () => () => {} },
   towns: { along: async () => [] },
   photos: { save: async () => null, add: async () => null, story: async () => null, read: async () => [], open: async () => {} },
   cloud: { state: async () => ({ joined: false }), look: async () => { throw new Error('Disponible dans l’application seulement.'); }, join: async () => { throw new Error('Disponible dans l’application seulement.'); }, call: async () => { throw new Error('Vous n’êtes dans aucun groupe.'); }, leave: async () => ({ joined: false }), memo: async () => ({}), setMemo: async () => {} },

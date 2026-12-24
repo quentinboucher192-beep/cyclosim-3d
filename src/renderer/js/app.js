@@ -23,6 +23,7 @@ import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
 import { openPreview } from './screens/preview.js';
 import { initUpdates } from './ui/updates.js';
+import { phoneAgain } from './ui/phonebox.js';
 import { loadRideMetas } from './stats/records.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
@@ -112,6 +113,7 @@ async function main() {
   const about = api.app.info(); // (asked for with the settings, not after them)
   about.catch(() => {});
   await state.load();
+  void phoneAgain();
   app.devices = new DeviceManager();
   app.navigate = navigate;
   app.refreshSidebar = refreshSidebar;
