@@ -39,6 +39,14 @@ parcours ouverts à tous (règle en tête de `src/season.js`). Le classement est
 quand quelqu'un le regarde, au plus toutes les trois minutes. Les anciens classements
 restent ; le détail des temps d'une saison est effacé le 3 du mois suivant.
 
+## Rouler ensemble
+
+Chaque sortie a sa salle (`src/room.js`) : chez Cloudflare un Durable Object de la classe
+`Room`, lié au Worker sous le nom `ROOMS` (`new_sqlite_classes`, permis dans l'offre
+gratuite) ; sur un ordinateur, rien à régler. Une salle ne garde rien : elle ne fait que
+passer les positions, une fois par seconde. L'offre gratuite permet environ 28 heures de
+salle ouverte par jour, quel que soit le nombre de personnes dedans.
+
 ## Sur un ordinateur
 
 ```sh

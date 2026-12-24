@@ -39,10 +39,11 @@ import { loadingScreen } from '../ui/loading.js';
 import { photoTitle, RidePhotos } from '../ride/photos.js';
 import * as group from '../cloud/group.js';
 import { startDuel } from '../ride/duel.js';
+import { startTogether } from '../ride/together.js';
 import { townHud } from '../ride/townhud.js';
 import { rideVoice } from '../voice/ridevoice.js';
 
-export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null }, onExit) {
+export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
   perf.screen('sortie');
   const S = state.settings;
@@ -126,7 +127,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   const load = loadingScreen(root.querySelector('.ride-screen'), routeDoc.name);
   const notFirst = goFirst();
   const duel = rivals && rivals.length ? startDuel(root, path, rivals) : null;
+  // others, live: they all leave at the same moment
+  const together = meet ? startTogether(root, meet.live, { from: meet.from, name: meet.name, shirt: S.profile.jersey, quality: S.graphics.quality }) : null;
   const leave = () => {
+    if (together) together.close();
     group.rest(false);
     notFirst();
     load.close();
@@ -154,9 +158,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     world.onLost = () => again();
     if (world.lost) missed = true; // (already)
     await world.prepare(report, stopped, app.version);
-    if (!duel || stopped() || world.lost) return;
-    await world.setGhosts(duel.looks).catch((e) => console.warn('ghosts', e));
-    if (world.ghosts) world.ghosts.opacity = 0.55;
+    if (!(duel || together) || stopped() || world.lost) return;
+    await world.setGhosts(duel ? duel.looks : together.looks()).catch((e) => console.warn('ghosts', e));
+    if (world.ghosts) world.ghosts.opacity = duel ? 0.55 : 1;
   };
   const setCamera = (id) => {
     camera = id;
@@ -194,7 +198,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (ms) setTimeout(() => el.innerHTML === html && el.classList.remove('show'), ms);
   };
   // what stays in the middle of the screen: how to start, the pause, or nothing
-  const standing = () => msg(!started ? '<div class="big-msg">Pédalez pour démarrer</div><div class="muted">ou appuyez sur Espace</div>' : session.paused ? '<div class="big-msg">Pause</div><div class="muted">Espace pour reprendre</div>' : '');
+  const waiting = () => {
+    const left = together.left, many = together.many;
+    if (left > 0 && left < 10.05) return `<div class="big-msg count">${Math.ceil(left)}</div>`;
+    return left > 0 ? `<div class="big-msg">Départ dans ${fmtTime(Math.ceil(left))}</div><div class="muted">${many > 1 ? `Vous êtes ${many} au départ` : 'Personne d’autre pour l’instant'}. Tout le monde part en même temps.</div>` : '<div class="big-msg">Pédalez pour rejoindre les autres</div><div class="muted">ou appuyez sur Espace</div>';
+  };
+  const standing = () => msg(!started && together ? waiting() : !started ? '<div class="big-msg">Pédalez pour démarrer</div><div class="muted">ou appuyez sur Espace</div>' : session.paused ? '<div class="big-msg">Pause</div><div class="muted">Espace pour reprendre</div>' : '');
   standing();
 
   // workout panel
@@ -248,7 +257,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     world.terrain.ensure(p.x, p.z, 800);
   });
   session.addEventListener('finish', () => {
-    msg('<div class="big-msg">Arrivée ! 🏁</div>', 2500);
+    const placed = together ? together.arrived(session.s) : '';
+    msg(`<div class="big-msg">Arrivée ! 🏁</div>${placed ? `<div class="muted">${placed}</div>` : ''}`, 2500);
+    if (placed) toast(placed, 'ok', 15000);
     setTimeout(() => finish(), 1800);
   });
   session.addEventListener('pause', (e) => {
@@ -265,7 +276,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   });
 
   const start = () => {
-    if (started) return;
+    if (started || (together && together.left > 0)) return;
     started = true;
     session.start();
     msg('<div class="big-msg">C’est parti !</div>', 1500);
@@ -428,9 +439,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
     world.update(dt);
     if (duel) duel.move(world, dt, session.elapsed, !started || session.paused || session.finished);
+    if (together) together.move(world, dt);
     perf.draw();
     world.render();
     if (duel) duel.names(world);
+    if (together) together.names(world);
     if (photos && started && !ended && !session.paused) photos.look(world.canvas, session.elapsed, { power: session.power3s, kg: S.profile.weightKg, speed: session.speed, grade: path.gradeAt(session.s), s: session.s });
     perf.drawEnd();
     perf.frameEnd();
@@ -503,8 +516,18 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
 
   const quality = qualityBadge($('#hQ'));
   const shown = figures(root); // (written only when they change)
+  let early = false, told = -1;
   const hudTimer = setInterval(() => {
     const $ = shown;
+    if (together) {
+      const left = together.left;
+      if (left > 0) early = true;
+      // (who was there leaves with the others, pedalling or not; who comes later leaves when ready)
+      if (!started && !left && early) start();
+      if (!started && (ready || !document.getElementById('no3d').hidden) && Math.ceil(left) !== told) (told = Math.ceil(left)), standing();
+      together.tell(session.s, session.speed, session.cadence, !started ? 0 : session.finished ? 3 : session.paused ? 2 : 1);
+      together.figures();
+    }
     if (!started && devices.getPower() > 25) start();
     if (ready) quality(world.shown);
     perf.begin('chiffres');
@@ -838,6 +861,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   }
 
   function stopTimers() {
+    if (together) together.close();
     cancelAnimationFrame(raf);
     clearInterval(hudTimer);
     clearInterval(chartTimer);

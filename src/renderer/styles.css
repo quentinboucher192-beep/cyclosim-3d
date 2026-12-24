@@ -1614,3 +1614,13 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .ss-seg:hover, .ss-seg:focus-visible { border-color: var(--accent); }
 .ss-held { display: flex; gap: 10px; align-items: center; margin: 4px 0 10px; }
 #ssMonth { width: auto; }
+.mt-card h3 { margin: 0 0 6px; }
+.mt-card p { margin: 4px 0; }
+.mt-when { display: flex; gap: 7px; align-items: center; font-weight: 600; }
+.mt-when.on { color: var(--accent2); }
+.mt-who { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
+.mt-who span { display: flex; align-items: center; gap: 6px; }
+.hud-pack .rv-row small { color: var(--muted); width: 16px; text-align: right; }
+.hud-pack .rv-row b { font-size: 14px; }
+.hud-pack .rv-row.me { font-weight: 700; }
+.big-msg.count { font-size: 120px; line-height: 1; }

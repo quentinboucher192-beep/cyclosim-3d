@@ -32,7 +32,7 @@ export async function takeRoute(r) {
   return { ...doc, cloud };
 }
 
-export async function openShared(r, { local = null, me, onChange = null, at: first = null }) {
+export async function openShared(r, { local = null, me, onChange = null, at: first = null, link = null }) {
   let who = lastWho;
   let view = null, changed = false, at = null, detail = null, run = 0;
   // mine: my route. can: I may also put order there (the chief of the clan, a deputy)
@@ -53,7 +53,7 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
           <div class="summary-grid"><div><label>Distance</label><b>${fmtKm(r.distance, 1)}</b></div><div><label>Dénivelé +</label><b>${fmtNum(r.ascent)} m</b></div><div><label>Sommet</label><b>${fmtNum(r.maxEle)} m</b></div><div><label>Partagé par</label><b class="sm">${esc(r.owner)}</b></div></div>
           <div class="row gap wrap gr-does">
             <button class="btn primary" id="frGo"></button>
-            ${can ? `<button class="btn" id="frName">${icon('edit', 15)} Renommer</button>${mine ? `<button class="btn" id="frTo">${icon('users', 15)} ${open ? 'Vu par tout le monde' : r.clan === '-' ? 'Vu par moi seulement' : 'Vu par mon clan'}</button>` : ''}<button class="btn danger" id="frDrop">${icon('trash', 15)} Ne plus partager</button>` : `<button class="btn ghost" id="frTell">${icon('info', 15)} Signaler</button>`}
+            ${link && r.clan !== '-' ? `<button class="btn" id="frMeet">${icon('users', 15)} Rouler ensemble</button>` : ''}${can ? `<button class="btn" id="frName">${icon('edit', 15)} Renommer</button>${mine ? `<button class="btn" id="frTo">${icon('users', 15)} ${open ? 'Vu par tout le monde' : r.clan === '-' ? 'Vu par moi seulement' : 'Vu par mon clan'}</button>` : ''}<button class="btn danger" id="frDrop">${icon('trash', 15)} Ne plus partager</button>` : `<button class="btn ghost" id="frTell">${icon('info', 15)} Signaler</button>`}
           </div>
         </div>
       </div>
@@ -89,6 +89,11 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
     } catch (e) {
       say(e);
     }
+  };
+
+  if ($('#frMeet')) $('#frMeet').onclick = async () => {
+    m.close();
+    await (await import('./meetspage.js')).proposeMeet({ link, route: r }).catch(say);
   };
 
   const segs = () => {

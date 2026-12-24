@@ -191,6 +191,7 @@ app.whenReady().then(() => {
   }
   session.defaultSession.setPermissionCheckHandler(() => true);
   stacks.allow(session.defaultSession);
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['ws://*/*', 'wss://*/*'] }, (d, go) => go({ cancel: !cloud.door(d.url) }));
   createWindow();
   store.warm(); // (the lists are read while the page gets ready)
   if (trial) setTimeout(() => leaveSoftware('no answer'), 60000); // (the page asks, and counts 25 s)

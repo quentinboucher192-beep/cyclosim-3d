@@ -35,6 +35,7 @@ export function clansOf({ spend, one, all, run, batch, now, me, body = {}, url =
     ["UPDATE members SET rank = 'chief' WHERE id = (SELECT id FROM members WHERE clan = ? ORDER BY rank = 'deputy' DESC, since, id LIMIT 1) AND NOT EXISTS (SELECT 1 FROM members WHERE clan = ? AND rank = 'chief')", clan, clan],
     ['UPDATE clans SET size = (SELECT COUNT(*) FROM members WHERE clan = ?) WHERE id = ?', clan, clan],
     ['DELETE FROM clans WHERE id = ? AND size = 0', clan],
+    ...['tickets', 'comers', 'meets'].map((t) => [`DELETE FROM ${t} WHERE ${t === 'meets' ? 'id' : 'meet'} IN (SELECT id FROM meets WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?))`, clan, clan]),
     ...['asks', 'bans', 'codes', 'season'].map((t) => [`DELETE FROM ${t} WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)`, clan, clan]),
     // (the routes of a clan that is gone: seen by their author only)
     ["UPDATE routes SET clan = '-' WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)", clan, clan],

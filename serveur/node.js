@@ -42,8 +42,47 @@ function open(file) {
   };
 }
 
+// The connections of the rooms (WebSocket, RFC 6455): short texts only
+function wire(socket, onText, onEnd) {
+  let left = Buffer.alloc(0), over = false;
+  const frame = (op, body) => {
+    const n = body.length, head = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : null;
+    if (head && socket.writable) socket.write(Buffer.concat([head, body]));
+  };
+  const end = () => {
+    if (over) return;
+    over = true;
+    clearInterval(beat);
+    onEnd();
+    socket.destroy();
+  };
+  const close = (code, why = '') => {
+    frame(8, Buffer.concat([Buffer.from([code >> 8, code & 255]), Buffer.from(why)]));
+    setTimeout(end, 200);
+  };
+  const beat = setInterval(() => frame(9, Buffer.alloc(0)), 25000);
+  socket.setNoDelay(true);
+  socket.on('error', end);
+  socket.on('close', end);
+  socket.on('data', (d) => {
+    left = Buffer.concat([left, d]);
+    while (!over && left.length >= 6) {
+      const op = left[0] & 15, long = (left[1] & 127) === 126, n = long ? left.readUInt16BE(2) : left[1] & 127, at = long ? 4 : 2;
+      if (!(left[0] & 128) || !(left[1] & 128) || n === 127 || n > 1000) return close(1002);
+      if (left.length < at + 4 + n) return;
+      const mask = left.subarray(at, at + 4), body = Buffer.from(left.subarray(at + 4, at + 4 + n));
+      for (let i = 0; i < n; i++) body[i] ^= mask[i & 3];
+      left = left.subarray(at + 4 + n);
+      if (op === 8) return close(1000);
+      if (op === 9) frame(10, body);
+      if (op === 1) onText(body.toString('utf8'));
+    }
+  });
+  return { send: (t) => frame(1, Buffer.from(t)), close };
+}
+
 async function start(port, file, ownerCode) {
-  const { handle } = await import('./src/app.js'), DB = open(file);
+  const { handle } = await import('./src/app.js'), { admit } = await import('./src/meets.js'), room = await import('./src/room.js'), DB = open(file), rooms = new Map();
   const server = http.createServer(async (req, res) => {
     const body = req.method === 'GET' || req.method === 'DELETE' ? undefined : new ReadableStream({
       start(c) {
@@ -57,6 +96,24 @@ async function start(port, file, ownerCode) {
     const out = await handle(new Request(`http://localhost${req.url}`, { method: req.method, headers, body, duplex: 'half' }), { DB, OWNER_CODE: ownerCode, IP: req.socket.remoteAddress });
     res.writeHead(out.status, Object.fromEntries(out.headers));
     res.end(await out.text());
+  });
+  server.on('upgrade', async (req, socket, first) => {
+    try {
+      const { room: id, who } = await admit(new Request(`http://localhost${req.url}`), { DB });
+      const key = require('node:crypto').createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${key}\r\n\r\n`);
+      const r = rooms.get(id) || rooms.set(id, { all: [], memory: {} }).get(id), x = { data: null };
+      Object.assign(x, wire(socket, (t) => room.hear(r.all, x, t, Date.now(), r.memory), () => {
+        room.gone(r.all, x);
+        r.all = r.all.filter((o) => o !== x);
+        if (!r.all.length) rooms.delete(id);
+      }));
+      room.enter(r.all, x, who, Date.now());
+      r.all.push(x);
+      if (first.length) socket.emit('data', first);
+    } catch (e) {
+      socket.end(`HTTP/1.1 ${e.status || 500} Refused\r\nConnection: close\r\n\r\n`);
+    }
   });
   await new Promise((ok) => server.listen(port, '127.0.0.1', ok));
   return server;

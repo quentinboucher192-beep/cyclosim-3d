@@ -8,6 +8,7 @@
 import { unpackInts, unpackPoints } from '../../src/renderer/js/cloud/pack.js';
 import { clansOf } from './clans.js';
 import { page } from './legal.js';
+import { meetsOf } from './meets.js';
 import { openOf } from './open.js';
 import { seasonOf } from './season.js';
 import { cleanCode, newCode, no, number, print, random, Refusal, seen, shirtOf, text } from './tools.js';
@@ -85,10 +86,12 @@ const RIDERS = "UPDATE routes SET riders = (SELECT COUNT(DISTINCT b.member) FROM
 
 // --------------------------------------------------------------------- api --
 
-export async function handle(request, env) {
+export const handle = (request, env) => answer(() => serve(request, env));
+// What work() gives, or why not
+export async function answer(work) {
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
   try {
-    const out = await serve(request, env);
+    const out = await work();
     if (out instanceof Response) return out;
     return new Response(JSON.stringify(out ?? { ok: true }), { headers });
   } catch (e) {
@@ -190,7 +193,7 @@ async function serve(request, env) {
     // (the manager of the server opens a route of a clan only when somebody reported it)
     return r && (r.clan === null || r.clan === me.clan || r.member === me.id || (boss && r.told)) ? r : no(404, 'Ce parcours n’est plus partagé.');
   };
-  const season = seasonOf(base);
+  const season = seasonOf(base), meets = meetsOf({ ...tools, me, body, id });
   const keeper = (r) => boss || (lead && r.clan === me.clan); // (may put order there)
   const mineOnly = (x, more) => x.member === me.id || more || no(403, 'Ce n’est pas à vous.');
   const dropSegments = (where, v) => [
@@ -200,6 +203,7 @@ async function serve(request, env) {
     [`DELETE FROM segments WHERE id IN (SELECT s.id FROM segments s JOIN routes r ON r.id = s.route WHERE ${where})`, v],
   ];
   const dropRoutes = (where, v) => [
+    ...meets.drop(`route IN (SELECT r.id FROM routes r WHERE ${where})`, v),
     ...dropSegments(where, v),
     [`DELETE FROM reports WHERE route IN (SELECT r.id FROM routes r WHERE ${where})`, v],
     [`DELETE FROM routes WHERE id IN (SELECT r.id FROM routes r WHERE ${where})`, v],
@@ -209,6 +213,9 @@ async function serve(request, env) {
     const on = await ranked(m.id), [first, then] = await season.without(m.id);
     await batch([
       ...first,
+      ...meets.drop('host = ?', m.id),
+      ['DELETE FROM comers WHERE member = ?', m.id],
+      ['DELETE FROM tickets WHERE member = ?', m.id],
       ...dropRoutes('r.member = ?', m.id),
       ...dropSegments('s.member = ?', m.id),
       ...['bests', 'efforts', 'reports', 'codes', 'tokens', 'asks', 'bans', 'notes'].map((x) => [`DELETE FROM ${x} WHERE member = ?`, m.id]),
@@ -453,7 +460,7 @@ async function serve(request, env) {
       return null;
     }
   }
-  for (const part of [() => clans.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season })]) {
+  for (const part of [() => clans.serve(at), () => meets.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season, meets })]) {
     const done = await part();
     if (done !== undefined) return done;
   }

@@ -67,7 +67,7 @@ export function openOf({ one, all, run, batch, now, env, me = null, body = {}, u
     if (old) await dropMember(old);
   }
 
-  async function serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season }) {
+  async function serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season, meets }) {
     const only = () => boss || no(403, 'Réservé à la personne qui gère le serveur.');
     // (never oneself: the server would be left alone)
     const rider = async () => (only(), id !== me.id && (await one('SELECT id, name, clan, off FROM members WHERE id = ?', id))) || no(404, 'Ce compte n’existe plus.');
@@ -119,6 +119,7 @@ export function openOf({ one, all, run, batch, now, env, me = null, body = {}, u
           const said = why(), on = await ranked(id), segs = (await all('SELECT DISTINCT segment FROM season WHERE member = ?', id)).map((x) => x.segment);
           await batch([
             // (kept out of the season, passages included: they do not count for the clan any more)
+            ...meets.drop('host = ?', id),
             ['DELETE FROM season WHERE member = ?', id],
             ['UPDATE efforts SET clan = NULL WHERE member = ?', id],
             ...(segs.length ? [season.add(segs)] : []),

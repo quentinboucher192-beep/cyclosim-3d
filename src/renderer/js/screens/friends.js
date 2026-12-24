@@ -16,10 +16,11 @@ import { act, clanPage, clansPage, lineDialog, plural } from './clanpage.js';
 import { legalDialog, rescueDialog, serverPage } from './serverpage.js';
 import { openShare } from './friendshare.js';
 import { openShared, takeRoute, viewOf } from './friendroute.js';
+import { meetsPage } from './meetspage.js';
 import { seasonPage } from './seasonpage.js';
 
 const view = { page: 'routes', who: 'group', q: '' };
-const PAGES = [['routes', 'Parcours'], ['clan', 'Mon clan'], ['season', 'Saison'], ['clans', 'Trouver un clan'], ['me', 'Mon compte'], ['server', 'Serveur']];
+const PAGES = [['routes', 'Parcours'], ['meets', 'Rouler ensemble'], ['clan', 'Mon clan'], ['season', 'Saison'], ['clans', 'Trouver un clan'], ['me', 'Mon compte'], ['server', 'Serveur']];
 const WHO = [['group', 'Mon clan'], ['all', 'Tout le monde'], ['mine', 'Les miens']];
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 let turn = 0, views = [], off = null;
@@ -76,7 +77,7 @@ export async function render(root) {
   // a shared route known by its key only
   const openRoute = async (id, at) => {
     const [d, own] = await Promise.all([group.detailOf(id, true), api.routes.list()]);
-    if (live()) await openShared({ ...d, maxEle: d.route.stats.maxEle ?? d.route.maxEle }, { local: own.find((r) => r.cloud && r.cloud.id === id), me: link.me, at });
+    if (live()) await openShared({ ...d, maxEle: d.route.stats.maxEle ?? d.route.maxEle }, { local: own.find((r) => r.cloud && r.cloud.id === id), me: link.me, at, link });
   };
   const go = (page) => {
     if (!live()) return;
@@ -91,7 +92,7 @@ export async function render(root) {
     $('#grBox').replaceChildren(box);
     root.querySelectorAll('#grPages button').forEach((x) => x.classList.toggle('on', x.dataset.v === view.page));
     const here = () => live() && box.isConnected, tools = { link, live: here, again, go };
-    const run = view.page === 'routes' ? routesPage(box, { ...tools, own: () => (mine ||= api.routes.list()) }) : away ? Promise.reject(new Error(away)) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : view.page === 'season' ? seasonPage(box, { ...tools, openRoute }) : view.page === 'server' ? serverPage(box, tools) : mePage(box, tools);
+    const run = view.page === 'routes' ? routesPage(box, { ...tools, own: () => (mine ||= api.routes.list()) }) : away ? Promise.reject(new Error(away)) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : view.page === 'meets' ? meetsPage(box, tools) : view.page === 'season' ? seasonPage(box, { ...tools, openRoute }) : view.page === 'server' ? serverPage(box, tools) : mePage(box, tools);
     run.catch((e) => here() && (box.innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(e.message)}</span></div>`));
   };
   // what the person who manages has to say; seen once
@@ -153,7 +154,7 @@ async function routesPage(box, { link, live, again, own: library }) {
   };
   const wire = (r) => {
     const el = box.querySelector(`[data-id="${r.id}"]`), local = own.get(r.id), meta = viewOf(r, local);
-    const open = () => openShared(r, { local: own.get(r.id), me: link.me, onChange: again });
+    const open = () => openShared(r, { link, local: own.get(r.id), me: link.me, onChange: again });
     views.push(freeView(el, meta, open));
     if (!local) viewAdded(meta);
     el.querySelector('.card-title').onclick = open;

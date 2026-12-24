@@ -384,6 +384,60 @@ is('refermé', await free('Tard', { seed: 'x', nonce: 'x' }).catch(() => ({ stat
   ok('saison lue', s.status === 200);
 }
 
+// ---- riding together
+{
+  const boss2 = chiefOf, code = (await call('POST', 'clans', { name: 'Clan des sorties', tag: 'SORT', look, about: '', kind: 'private' }, boss2), (await call('POST', 'invites', { uses: 3 }, boss2)).code);
+  const A = await call('POST', 'join', { code, name: 'Sortie A' }), B = await call('POST', 'join', { code, name: 'Sortie B' }), C = await call('POST', 'join', { code, name: 'Sortie C' });
+  await call('POST', 'quit', {}, C.token);
+  const pts = packPoints(Array.from({ length: 50 }, (_, i) => [46 + i * 1e-3, 5, 300])), card = { ascent: 0, closed: false, prof: null, trk: null };
+  const R = await call('POST', 'routes', { name: 'Route du clan', points: pts, card, to: 'clan' }, A.token), now = Date.now();
+  is('sortie pour tous sur un parcours du clan', await call('POST', 'meets', { route: R.id, laps: 1, at: now + 6e4, to: 'all' }, A.token), 400);
+  is('sortie dans le passé', await call('POST', 'meets', { route: R.id, laps: 1, at: now - 36e5, to: 'clan' }, A.token), 400);
+  is('sortie sans clan', await call('POST', 'meets', { route: R.id, laps: 1, at: now, to: 'clan' }, C.token), 404);
+  const M = is('sortie', await call('POST', 'meets', { route: R.id, laps: 2, at: now + 6e4, to: 'clan' }, A.token), 200), F = is('sortie de demain', await call('POST', 'meets', { route: R.id, laps: 1, at: now + 864e5, to: 'clan' }, A.token), 200);
+  is('vue du clan', await call('GET', 'meets', undefined, B.token), 200, (r) => r.meets.length === 2 && r.meets[0].id === M.id && r.meets[0].laps === 2 && r.meets[0].coming === 1 && !r.meets[0].mine && r.meets[0].name === 'Route du clan' && r.meets[0].distance > 5000 && r.meets[0].who[0].name === 'Sortie A');
+  is('pas vue des autres', await call('GET', 'meets', undefined, C.token), 200, (r) => r.meets.length === 0);
+  is('je viens', await call('POST', `meets/${M.id}/come`, {}, B.token), 200);
+  is('je viens, compté', await call('GET', 'meets', undefined, B.token), 200, (r) => r.meets[0].coming === 2 && r.meets[0].mine === 1);
+  is('je ne viens plus', await call('DELETE', `meets/${M.id}/come`, undefined, B.token), 200);
+  is('trop tôt', await call('POST', `meets/${F.id}/enter`, {}, B.token), 400);
+  is('entrer sans y être invité', await call('POST', `meets/${M.id}/enter`, {}, C.token), 404);
+  is('annuler celle d’un autre', await call('DELETE', `meets/${F.id}`, undefined, B.token), 403);
+  const door = base.replace(/^http/, 'ws'), wait = (f, ms = 3000) => new Promise((done) => { const end = Date.now() + ms, look = () => { const v = f(); v || Date.now() > end ? done(v) : setTimeout(look, 15); }; look(); });
+  const go = async (u, ticket) => {
+    ticket ||= (await call('POST', `meets/${M.id}/enter`, {}, u.token)).ticket;
+    const s = { got: [], closed: 0, ticket, ws: new WebSocket(`${door}/v1/meets/${M.id}/live?ticket=${ticket}`) };
+    s.ws.onmessage = (e) => s.got.push(JSON.parse(e.data));
+    s.ws.onclose = (e) => (s.closed = e.code);
+    s.ws.onerror = () => (s.closed ||= 1);
+    s.put = (p, more) => s.ws.send(JSON.stringify({ p, ...more }));
+    await wait(() => s.got.length || s.closed);
+    return s;
+  };
+  const a = await go(A), b = await go(B);
+  ok('entrée', a.got[0].you === 0 && a.got[0].who.length === 1 && b.got[0].you === 1 && b.got[0].who.length === 2 && b.got[0].who[0][1] === 'Sortie A' && b.got[0].who[0][3] === null, JSON.stringify(b.got[0]));
+  ok('l’autre est annoncé', await wait(() => a.got.some((m) => m.in && m.in[0] === 1 && m.in[1] === 'Sortie B')));
+  ok('un billet ne sert qu’une fois', (await go(B, b.ticket)).closed > 0);
+  a.put([120.5, 8.2, 88, 1]);
+  ok('la place arrive', await wait(() => b.got.some((m) => m.all && m.now && !m.who && m.all.some((x) => x[0] === 0 && x[1] === 120.5 && x[2] === 8.2 && x[3] === 88 && x[4] === 1 && Math.abs(x[5] - m.now) < 50))), JSON.stringify(b.got));
+  b.ws.send(JSON.stringify({ c: 12345 }));
+  ok('l’heure', await wait(() => b.got.find((m) => m.c === 12345 && Math.abs(m.now - Date.now()) < 2000)));
+  await new Promise((r) => setTimeout(r, 350));
+  b.put([9000, 0, 0, 3], { sec: 754.2 });
+  ok('l’arrivée passe tout de suite', await wait(() => a.got.some((m) => m.all && m.all.some((x) => x[0] === 1 && x[4] === 3 && x[7] === 754.2)), 600));
+  const again = await go(B);
+  ok('la même personne : l’ancienne connexion s’en va, sa place reste', again.got[0].you === 1 && (await wait(() => b.closed)) === 4001 && !a.got.some((m) => 'out' in m));
+  again.ws.send('n’importe quoi');
+  ok('message illisible : dehors', (await wait(() => again.closed)) === 4002);
+  ok('le départ est annoncé', await wait(() => a.got.some((m) => m.out === 1)));
+  a.put([1, 500, 0, 1]);
+  ok('vitesse impossible : dehors', (await wait(() => a.closed)) === 4002);
+  is('annuler', await call('DELETE', `meets/${M.id}`, undefined, A.token), 200);
+  is('parcours retiré', await call('DELETE', `routes/${R.id}`, undefined, A.token), 200);
+  is('plus de sortie', await call('GET', 'meets', undefined, A.token), 200, (r) => r.meets.length === 0);
+  for (const u of [A, B, C]) is('compte des sorties effacé', await call('DELETE', 'me', undefined, u.token), 200);
+}
+
 // ---- guessing a code
 let last = null;
 for (let i = 0; i < 14; i++) last = await call('POST', 'join', { code: `AAAABBBBCC${10 + i}`, name: 'Devin' });
