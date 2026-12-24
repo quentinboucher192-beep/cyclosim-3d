@@ -1,5 +1,9 @@
-## CycloSim 3D 1.8.7 — des sorties en bonus
+## CycloSim 3D 1.8.8 — vos séances posées sur un parcours
 
-- Dans « Envoyer une sortie », nouveau choix **« Bonus : le planning ne change pas »** : la sortie s’affiche sur son jour, et rien d’autre ne bouge, même si elle était longue ou dure. C’est le choix proposé d’office un jour de repos.
-- « En plus » reste possible : là, la suite s’allège si la sortie a été dure.
-- Une sortie faite un jour de repos n’est plus rattachée d’office à la grande sortie du lendemain.
+- **Une séance, un parcours** : choisissez un GPX, la séance place chaque effort sur la montée qui lui convient. Si elle est trop courte, elle se fait en boucle et vous repartez directement d’en bas.
+- **Tout suit votre FTP et votre poids** : puissances, portions et nombre de tours se recalculent tout seuls.
+- **Préparation mentale** : le profil avec vos efforts, la séance minute par minute, le passage le plus raide de chaque effort, et la visite en 3D de chaque portion avant de rouler. « Autre portion » en propose une différente.
+- **Sorties dehors du plan** : elles aussi se posent sur un GPX, avec le cardio et le ressenti à suivre. Une montée à répéter compte la redescente.
+- **Jours déjà passés** : cliquez sur un jour du calendrier, même avant le début du plan, pour y ajouter une sortie.
+- **Envoyer une sortie du logiciel** au planning, et voir le détail de chaque sortie envoyée.
+- **Record de puissance sur 1 seconde**. Les records de vos sorties déjà enregistrées sont recalculés une fois, au premier lancement.

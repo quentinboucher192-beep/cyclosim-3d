@@ -134,19 +134,8 @@ export async function render(root) {
 }
 
 export async function chooseRouteThenRide(w) {
-  const routes = await api.routes.list();
-  if (!routes.length) return toast('Importez d’abord un parcours.', 'warn');
-  const m = modal({
-    title: `Sur quel parcours rouler « ${w.name} » ?`,
-    content: `<div class="list">${routes.map((r) => `<div class="list-row"><div><b>${esc(r.name)}</b><div class="muted">${(r.distance / 1000).toFixed(1).replace('.', ',')} km · ${r.ascent} m D+</div></div><button class="btn primary sm" data-id="${esc(r.id)}">Choisir</button></div>`).join('')}</div>`,
-  });
-  m.body.querySelectorAll('button[data-id]').forEach((b) => {
-    b.onclick = async () => {
-      m.close();
-      const { openSetup } = await import('./setup.js');
-      openSetup(b.dataset.id, { workoutId: w.id, workout: w });
-    };
-  });
+  const { openOnRoute } = await import('./sessionroute.js');
+  return openOnRoute(w);
 }
 
 // --------------------------------------------------------------- editor ---

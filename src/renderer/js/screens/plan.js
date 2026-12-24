@@ -3,10 +3,13 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { workoutStats } from '../workout/workout.js';
-import { planOf, rideDay, WAITS, KINDS, dayKey, addDays, startOf, firstEvent, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
+import { planOf, mondayOf, rideDay, WAITS, KINDS, dayKey, addDays, startOf, firstEvent, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
 import { applyTest } from '../workout/planftp.js';
 import { adapt } from '../workout/planadapt.js';
-import { openSend } from './planride.js';
+import { openSend, openSent } from './planride.js';
+import { openRideDetails } from './ridedetail.js';
+import { openOutside } from './outsideroute.js';
+import { loadRideMetas } from '../stats/records.js';
 import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtDuration, fmtNum } from '../ui/format.js';
@@ -33,7 +36,7 @@ export async function render(root) {
   await applyTest(); // (a test ridden before the last change of the plan)
   if (mine !== visit) return;
   const plan = state.settings.ftpPlan, { weeks: PLAN } = planOf(plan), day = rideDay(plan), start = startOf(plan.event), { ftp, weightKg, maxHr } = state.settings.profile;
-  const rides = await api.rides.list();
+  const rides = await loadRideMetas();
   if (mine !== visit) return;
   const done = doneOf(plan, rides, ftp), { sessions: ALL, notes } = adapt(plan, rides, done, ftp, today);
   const SESSIONS = ALL.filter((s) => !s.gone).sort((a, b) => (a.date < b.date ? -1 : 1)), TESTS = ALL.filter((s) => s.kind === 'test'), count = SESSIONS.filter((s) => done[s.id]).length;
@@ -45,7 +48,7 @@ export async function render(root) {
   const points = evolution(TESTS, rides, done), last = points.filter((p) => p.w && p.session).pop();
   const left = Math.round((at(day) - at(today)) / 864e5);
   const when = (s) => (s.date === today ? 'aujourd’hui' : long(at(s.date)));
-  const send = (session) => openSend({ plan, sessions: SESSIONS, done, session, after: (bonus) => {
+  const send = (session, date = null) => openSend({ plan, sessions: SESSIONS, done, rides, session, date, after: (bonus) => {
     render(root);
     toast(bonus ? 'Sortie ajoutée en bonus : le planning ne change pas.' : 'Sortie envoyée : le planning tient compte de ce que vous avez fait.', 'ok', 6000);
   } });
@@ -66,6 +69,8 @@ export async function render(root) {
     if (!s) {
       const more = (plan.sent || []).find((x) => x.date === key && !x.for), gone = ALL.find((x) => dateOf(plan.event, x) === key && (x.gone || x.date !== key));
       if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${more.bonus ? 'Bonus' : 'En plus'} : ${fmtDuration(more.min * 60)}</span></button>`;
+      // (a day that is over: what was ridden then can still be sent)
+      if (key <= today) return `<button class="fp-day rest${now}" data-add="${key}" title="Ajouter une sortie faite ce jour-là"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? `${gone.gone || 'Déplacée'} · ` : ''}+ Sortie</span></button>`;
       return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
     }
     const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today;
@@ -74,6 +79,16 @@ export async function render(root) {
       <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>
       <span class="fp-num">${fmtDuration(ok && ok.sent ? ok.sent.min * 60 : st.total)} · ${s.out ? 'dehors' : `${Math.round(st.tss)} TSS`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span></button>`;
   };
+  // The weeks before the plan: the last one until its first week is over, and
+  // as far back as a ride was sent (three months at most)
+  const oldest = (plan.sent || []).map((x) => x.date).concat(today).sort()[0], past = [];
+  for (let k = mondayOf([oldest, addDays(start, -7)].sort()[0]); k < start; k = addDays(k, 7)) past.push(k);
+  if (today >= addDays(start, 7) && oldest >= start) past.length = 0;
+  past.splice(0, past.length - 13);
+  const before = past.map((k) => {
+    const mine = (plan.sent || []).filter((x) => x.date >= k && x.date < addDays(k, 7)), min = mine.reduce((a, x) => a + x.min, 0);
+    return `<div class="fp-week past"><span class="muted">Avant le plan</span><b>${esc(short(at(k)))}</b><small class="muted">${min ? fmtDuration(min * 60) : 'Cliquez sur un jour pour ajouter une sortie'}</small></div>${DAYS.map((_, d) => cell(Math.round((at(k) - at(start)) / 6048e5), d)).join('')}`;
+  }).join('');
   root.innerHTML = `
     <header class="page-head">
       <div><h1>Mon plan : ${plan.km} km, puis la FTP en côte</h1><p class="muted">${PLAN.length} semaines, ${SESSIONS.length} séances, ${TESTS.length} tests obligatoires. En semaine sur le home trainer, réglé sur votre FTP : <b>${ftp} W</b> (${fmtNum(ftp / weightKg, 2)} W/kg). Le week-end dehors, sans capteur de puissance : au cardio et aux sensations.</p></div>
@@ -82,14 +97,14 @@ export async function render(root) {
     ${next ? `<div class="card fp-next">
       <div class="fp-next-text"><span class="${next === due ? 'fp-due' : 'muted'}">${next === due ? `Test obligatoire en retard : à passer ${esc(when(next))}` : `Prochaine séance · ${esc(when(next))}`}</span><h2>${esc(next.title)}</h2>
         <div class="muted">${esc(next.text)}</div>
-        <div class="row gap wrap"><button class="btn primary" id="fpRide">${next.out ? `${icon('upload', 14)} Envoyer cette sortie` : `${icon('play', 14)} Rouler`}</button><button class="btn" id="fpMore">Voir le détail</button></div></div>
+        <div class="row gap wrap"><button class="btn primary" id="fpRide">${next.out ? `${icon('upload', 14)} Envoyer cette sortie` : `${icon('play', 14)} Rouler`}</button>${next.out ? `<button class="btn" id="fpMap">${icon('map', 14)} Choisir un parcours</button>` : ''}<button class="btn" id="fpMore">Voir le détail</button></div></div>
       ${next.out ? guide(next) : '<canvas id="fpChart"></canvas>'}</div>` : `<div class="notice">${icon('trophy', 20)}<div><b>Plan terminé, bravo !</b> Choisissez la date d’une nouvelle grande sortie pour repartir avec votre nouvelle FTP.</div></div>`}
     ${notes.length ? `<section class="card pad fp-notes"><h3>${icon('undo')} Le planning s’est adapté</h3>${notes.map((n) => `<button data-id="${n.id}"><b>${esc(short(at(n.date)))} · ${esc(n.title)}</b><span>${esc(n.text)}</span></button>`).join('')}</section>` : ''}
     <section class="card pad fp-evo"><div class="row between"><h3>${icon('trend')} Évolution de la FTP</h3><span class="muted small">Le même test de 20 min, sur la même montée. Son résultat règle les séances tout seul.</span></div>${evoChart(points, ftp)}
       ${last && last.ftp !== ftp ? `<div class="row gap wrap fp-use"><span>Le ${esc(last.title.toLowerCase())} donne une FTP de <b>${last.ftp} W</b>. Vos séances sont réglées sur ${ftp} W.</span><button class="btn primary sm" id="fpUse">Régler les séances sur ${last.ftp} W</button></div>` : ''}</section>
     <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span></div>
     <div class="fp-cal">
-      <div class="fp-head"></div>${DAYS.map((d) => `<div class="fp-head">${d}</div>`).join('')}
+      <div class="fp-head"></div>${DAYS.map((d) => `<div class="fp-head">${d}</div>`).join('')}${before}
       ${PLAN.map((w, i) => {
         const from = addDays(start, 7 * i), sum = SESSIONS.filter((s) => s.date >= from && s.date < addDays(from, 7)).reduce((a, s) => [a[0] + stats.get(s.id).total, a[1] + (s.out ? s.out.min * 60 : 0)], [0, 0]);
         return `<div class="fp-week"><span class="muted">${w.label}</span><b>${esc(w.title)}</b><small>${esc(w.goal)}</small><small class="muted">${fmtDuration(sum[0])}${sum[1] ? `, dont ${fmtDuration(sum[1])} dehors` : ''}</small></div>${DAYS.map((_, d) => cell(i, d)).join('')}`;
@@ -130,6 +145,7 @@ export async function render(root) {
     }
     $('#fpRide').onclick = () => (next.out ? send(next) : go(next));
     $('#fpMore').onclick = () => detail(next);
+    if (next.out) $('#fpMap').onclick = () => openOutside(next);
   }
   $('.fp-day.event').onclick = strategy;
 
@@ -164,8 +180,12 @@ export async function render(root) {
         <p><b>Vent :</b> décidez le jeudi ou le vendredi soir, les prévisions sont fiables à ce moment-là. Rien ne change avant : si vous reportez, choisissez la date suivante en haut de l’écran et le planning s’adapte. En boucle, partez face au vent pour rentrer avec lui ; en ligne, prenez le jour où il pousse.</p>
         <p>En hiver, le jour est court et le froid fatigue : éclairage avant et arrière chargés, gants et coupe-vent de rechange, téléphone, chambre à air. Prévoyez un parcours avec des raccourcis ou une gare, et reportez la sortie en cas de verglas.</p>
         <p>Repère honnête : si votre sortie de 5 h s’est mal finie, raccourcissez la distance ou décalez la date. Le plan suit la date choisie.</p>
-        <div class="row end gap"><button class="btn" id="fpMark">${icon('check', 14)} ${done.event ? 'Marquer comme non faite' : 'Marquer comme faite'}</button></div></div>`,
+        <div class="row end gap"><button class="btn" id="fpMap">${icon('map', 14)} Choisir le parcours</button><button class="btn" id="fpMark">${icon('check', 14)} ${done.event ? 'Marquer comme non faite' : 'Marquer comme faite'}</button></div></div>`,
     });
+    m.body.querySelector('#fpMap').onclick = () => {
+      m.close();
+      openOutside({ title: `${plan.km} km`, out: { min: Math.round(h * 60), steps: [{ label: 'Première heure, retenez-vous', time: '1 h', feel: '3', hr: [60, 68] }, { label: 'Le reste, régulier', time: '', feel: '3', hr: [62, 73] }, { label: 'Dans les côtes, au plus', time: '', feel: '5', hr: [73, 80] }] } });
+    };
     m.body.querySelector('#fpMark').onclick = () => {
       plan.marks = { ...plan.marks, event: !done.event };
       if (done.event) plan.sent = (plan.sent || []).filter((x) => x.for !== 'event');
@@ -174,8 +194,10 @@ export async function render(root) {
       render(root);
     };
   }
-  root.querySelectorAll('.fp-day[data-sent]').forEach((b) => (b.onclick = async () => {
-    if (await confirmDialog('Retirer cette sortie en plus ? Le planning se recalcule sans elle.', { ok: 'Retirer' })) unsend(b.dataset.sent);
+  root.querySelectorAll('.fp-day[data-add]').forEach((b) => (b.onclick = () => send(null, b.dataset.add)));
+  root.querySelectorAll('.fp-day[data-sent]').forEach((b) => (b.onclick = () => {
+    const r = plan.sent.find((x) => x.id === b.dataset.sent);
+    openSent(r, { title: r.bonus ? 'Bonus : le planning n’en tient pas compte' : 'En plus du planning', remove: () => unsend(r.id) });
   }));
   function unsend(id) {
     plan.sent = plan.sent.filter((x) => x.id !== id);
@@ -185,7 +207,7 @@ export async function render(root) {
   // What was really ridden, and what the plan made of it
   function facts(s) {
     const r = done[s.id] && done[s.id].sent;
-    return `${s.note && !done[s.id] ? `<div class="notice fp-why"><div>${esc(s.note)}</div>${s.eased ? '<button class="btn sm" id="fpKeep">Garder la séance prévue</button>' : ''}</div>` : ''}${r ? `<div class="notice fp-why"><div>Envoyée le ${esc(short(at(r.date)))} : ${[fmtDuration(r.min * 60), r.km ? `${fmtNum(r.km, 1)} km` : '', r.up ? `${r.up} m` : '', r.hr ? `${r.hr} bpm` : '', `charge ${r.load}`].filter(Boolean).join(' · ')}</div><button class="btn sm" id="fpUnsend">Retirer</button></div>` : ''}`;
+    return `${s.note && !done[s.id] ? `<div class="notice fp-why"><div>${esc(s.note)}</div>${s.eased ? '<button class="btn sm" id="fpKeep">Garder la séance prévue</button>' : ''}</div>` : ''}${r ? `<div class="notice fp-why"><div>Envoyée le ${esc(short(at(r.date)))} : ${[fmtDuration(r.min * 60), r.km ? `${fmtNum(r.km, 1)} km` : '', r.up ? `${r.up} m` : '', r.hr ? `${r.hr} bpm` : '', `charge ${r.load}`].filter(Boolean).join(' · ')}</div><button class="btn sm" id="fpSent">Voir le détail</button><button class="btn sm" id="fpUnsend">Retirer</button></div>` : done[s.id] && done[s.id].ride ? `<div class="notice fp-why"><div>Faite le ${esc(short(new Date(done[s.id].ride.createdAt)))} sur le logiciel.</div><button class="btn sm" id="fpDone">Voir la sortie</button></div>` : ''}`;
   }
   root.querySelectorAll('.fp-day[data-id], .fp-notes [data-id]').forEach((b) => (b.onclick = () => detail(SESSIONS.find((s) => s.id === b.dataset.id))));
 
@@ -196,7 +218,7 @@ export async function render(root) {
       wide: true,
       onClose: hideWorkoutHover,
       content: s.out ? `<div class="fp-detail"><div class="muted">Dehors · ${fmtDuration(st.total)}</div>${facts(s)}<p>${esc(s.text)}</p>${guide(s)}
-        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button><button class="btn primary" id="fpSendIt">${icon('upload', 14)} Envoyer cette sortie</button></div></div>` : `<div class="fp-detail">${facts(s)}<canvas class="editor-chart"></canvas>
+        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button><button class="btn" id="fpMap">${icon('map', 14)} Choisir un parcours</button><button class="btn primary" id="fpSendIt">${icon('upload', 14)} Envoyer cette sortie</button></div></div>` : `<div class="fp-detail">${facts(s)}<canvas class="editor-chart"></canvas>
         <div class="muted">${fmtDuration(st.total)} · ~${Math.round(st.tss)} TSS · IF ${fmtNum(st.if, 2)} · ${Math.round(st.avg)} W de moyenne</div>
         <p>${esc(s.text)}</p>
         <div class="fp-steps">${s.workout.segments.map((b) => `<div><span>${esc(b.label || '')}</span><b>${esc(words(b))}</b></div>`).join('')}</div>
@@ -211,7 +233,10 @@ export async function render(root) {
       f();
     });
     press('#fpSendIt', () => send(s));
+    press('#fpMap', () => openOutside(s));
     press('#fpUnsend', () => unsend(ok.sent.id));
+    press('#fpSent', () => openSent(ok.sent, { title: s.title, remove: () => unsend(ok.sent.id) }));
+    press('#fpDone', () => openRideDetails(ok.ride.id));
     press('#fpKeep', () => {
       plan.keep = { ...plan.keep, [s.id]: true };
       state.save();

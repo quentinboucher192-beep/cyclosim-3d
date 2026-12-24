@@ -160,7 +160,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   const measure = () => startPerf('sortie', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1, session });
   measure();
   const ftp = S.profile.ftp;
-  const prof = path.profile(800);
+  let prof = path.legs ? path.legProfile() : path.profile(800);
   // the portions of the route on the road of this ride: strip, profile, banner
   const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
@@ -206,6 +206,15 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     msg('<div class="big-msg">Séance terminée ! 🎉</div><div class="muted">Continuez à rouler librement ou terminez la sortie.</div>', 6000);
   });
   session.addEventListener('lap', (e) => msg(`<div class="big-msg">Tour ${e.detail}${path.infinite ? '' : ' / ' + path.laps}</div>`, 2500));
+  // a session laid on the route: where its next part is ridden
+  const place = (q) => `km ${fmtNum(q.start / 1000, 1)} à ${fmtNum(q.to / 1000, 1)} · pente ${fmtNum(route.meanGrade(q.start, q.to), 1)} %`;
+  session.addEventListener('leg', (e) => {
+    const q = path.legs[e.detail];
+    prof = path.legProfile();
+    delete drawnAt.profile;
+    delete drawnAt.map;
+    msg(`<div class="big-msg">${esc(q.name)}</div><div class="muted">${place(q)} · ${fmtTime(q.sec)}</div>`, 5000);
+  });
   session.addEventListener('teleport', () => {
     const f = $('#fade');
     f.classList.add('on');
@@ -451,7 +460,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     $('#hCad').textContent = session.cadence != null ? Math.round(session.cadence) : '--';
     $('#hAlt').textContent = fmtNum(session.altitude);
     const loc = path.locate(session.s);
-    if (path.infinite) {
+    if (path.legs) {
+      const q = path.legs[path.now], len = q.to - q.start, r = Math.min(len, path.along(session.s));
+      $('#hProg').style.width = ((r / len) * 100).toFixed(1) + '%';
+      $('#hProgTxt').textContent = `${q.name} · ${place(q)}${loc.turn ? ` · tour ${loc.turn + 1}` : ''}`;
+    } else if (path.infinite) {
       const sc = session.s % path.cycleLength;
       $('#hProg').style.width = ((sc / path.cycleLength) * 100).toFixed(1) + '%';
       $('#hProgTxt').textContent = `Tour ${loc.lap} · ${fmtKm(sc)} / ${fmtKm(path.cycleLength)}`;
@@ -626,7 +639,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   const chartTimer = setInterval(() => {
     perf.begin('cartes');
     let ctx, { w, h } = fitCanvas($('#hProfile'));
-    const sProf = path.infinite ? session.s % path.cycleLength : session.s;
+    const sProf = path.legs ? Math.min(prof.length, path.along(session.s)) : path.infinite ? session.s % path.cycleLength : session.s;
     if (moved('profile', w, h, (sProf / prof.length) * w)) {
       ctx = $('#hProfile').getContext('2d');
       ctx.clearRect(0, 0, w, h);

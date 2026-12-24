@@ -20,6 +20,7 @@ import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
 import { openPreview } from './screens/preview.js';
 import { initUpdates } from './ui/updates.js';
+import { loadRideMetas } from './stats/records.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
 import { startWatch } from './perf/watch.js';
@@ -136,7 +137,7 @@ async function main() {
       back();
     }, opts);
   };
-  app.openPreview = (routeId, back) => {
+  app.openPreview = (routeId, back, opts) => {
     const page = document.getElementById('main'), top = page.scrollTop;
     showFull(true);
     openPreview(document.getElementById('full'), routeId, (then) => {
@@ -145,7 +146,7 @@ async function main() {
       perf.ready(current.id, perf.screen(current.id));
       if (back) back();
       if (then) then();
-    });
+    }, opts);
   };
 
   if (state.settings.firstRun) {
@@ -172,6 +173,8 @@ async function main() {
   startWatch();
   ready = true;
   navigate(first);
+  // (records of the rides saved by an older version: brought up to date once)
+  setTimeout(() => void loadRideMetas().catch((e) => console.warn('records', e)), 4000);
   window.addEventListener('unhandledrejection', (e) => {
     const msg = e.reason && e.reason.message;
     if (msg && !/User cancelled|cancelled the requestDevice/i.test(msg)) toast(msg, 'error', 6000);

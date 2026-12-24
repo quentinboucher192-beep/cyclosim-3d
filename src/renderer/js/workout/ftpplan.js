@@ -163,7 +163,7 @@ export function doneOf(plan, rides, ftp) {
   }
   const day = rides.find((x) => x.distance >= plan.km * 900 && Math.abs(new Date(x.createdAt) - fromKey(rideDay(plan))) < 2 * 864e5);
   if (day) done.event = { ride: day };
-  for (const r of plan.sent || []) if (r.for) done[r.for] = { sent: r };
+  for (const r of plan.sent || []) if (r.for) done[r.for] = { sent: r, ...(r.ride && rides.some((x) => x.id === r.ride) ? { ride: rides.find((x) => x.id === r.ride) } : {}) };
   for (const [id, v] of Object.entries(plan.marks || {})) {
     if (v) done[id] = done[id] || {};
     else delete done[id];

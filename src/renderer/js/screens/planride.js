@@ -5,17 +5,46 @@ import { state } from '../state.js';
 import { readActivity } from '../io/activity.js';
 import { loadOfRide, matchOf } from '../workout/planadapt.js';
 import { dayKey, addDays, rideDay } from '../workout/ftpplan.js';
+import { openRideDetails } from './ridedetail.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { dateFormat, fmtNum } from '../ui/format.js';
+import { dateFormat, fmtDuration, fmtKm, fmtNum } from '../ui/format.js';
 
 const FEEL = ['', 'Facile', 'Comme prévu', 'Dure', 'À bout de forces'];
 const name = dateFormat({ weekday: 'short', day: 'numeric', month: 'short' });
 
+// Seconds in each fifth of the heart: under 60, 70, 80, 90 % of the maximum, and over
+const zonesOf = (beats, maxHr) => Object.entries(beats).reduce((z, [b, s]) => ((z[Math.max(0, Math.min(4, Math.floor((10 * b) / maxHr) - 5))] += Math.round(s)), z), [0, 0, 0, 0, 0]);
+const ZONES = [['Très facile', '#8a94a6'], ['Facile', '#3b82f6'], ['Soutenu', '#22c55e'], ['Difficile', '#f59e0b'], ['Maximal', '#ef4444']];
+
+// A ride that was sent, in detail. remove(): the plan without it
+export function openSent(r, { title, remove }) {
+  const all = (r.zones || []).reduce((a, b) => a + b, 0), fact = (label, v) => (v ? `<div class="stat"><label>${label}</label><b>${v}</b></div>` : '');
+  const m = modal({
+    title: `Sortie du ${name(new Date(r.date + 'T12:00'))}`,
+    wide: true,
+    content: `<div class="fp-detail"><div class="muted">${esc([r.name, title].filter(Boolean).join(' · '))}</div>
+      <div class="stats-row">${fact('Durée', fmtDuration(r.min * 60))}${fact('Distance', r.km && `${fmtNum(r.km, 1)} km`)}${fact('Vitesse moyenne', r.km && `${fmtNum(r.km / (r.min / 60), 1)} km/h`)}${fact('Montée', r.up && `${fmtNum(r.up)} m`)}${fact('Cardio moyen', r.hr && `${r.hr} bpm`)}${fact('Cardio maximal', r.maxHr && `${r.maxHr} bpm`)}${fact('Ressenti', FEEL[r.feel])}${fact('Charge', `${r.load}`)}</div>
+      ${all ? `<h4>Temps passé dans chaque zone cardiaque</h4><div class="fp-zones">${r.zones.map((s, i) => `<div><span>${ZONES[i][0]}</span><i><em style="width:${(100 * s) / all}%;background:${ZONES[i][1]}"></em></i><b>${s >= 60 ? fmtDuration(s) : `${s} s`}</b></div>`).join('')}</div>` : ''}
+      <div class="row end gap wrap"><button class="btn danger" id="psDrop">Retirer du planning</button>${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
+  });
+  m.body.querySelector('#psDrop').onclick = () => {
+    m.close();
+    remove();
+  };
+  if (r.ride) m.body.querySelector('#psFull').onclick = () => {
+    m.close();
+    openRideDetails(r.ride);
+  };
+}
+
 // session: the one it was opened from, if any; after(): once it is saved
-export function openSend({ plan, sessions, done, session = null, after }) {
+export function openSend({ plan, sessions, done, rides = [], session = null, date = null, after }) {
   const today = dayKey(new Date()), maxHr = state.settings.profile.maxHr, day = rideDay(plan);
-  const f = { date: session && session.date <= today ? session.date : today, min: session && session.out ? session.out.min : 90, km: '', hr: '', feel: 2, for: session ? session.id : null, file: null };
+  const f = { date: date || (session && session.date <= today ? session.date : today), min: session && session.out ? session.out.min : 90, km: '', hr: '', feel: 2, for: session ? session.id : null, file: null, ride: null };
+  // the rides of the application that the plan does not have yet
+  const used = new Set([...(plan.sent || []).map((x) => x.ride), ...Object.values(done).map((x) => x.ride && x.ride.id)]);
+  const mine = rides.filter((r) => !used.has(r.id) && r.duration >= 300).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 60);
   const guess = () => matchOf(sessions, done, f.date) || 'bonus';
   if (f.for == null) f.for = guess();
   const m = modal({ title: 'Envoyer une sortie', wide: true, content: '<div class="fp-send"></div>' });
@@ -29,6 +58,8 @@ export function openSend({ plan, sessions, done, session = null, after }) {
   function draw() {
     const r = f.file;
     box.innerHTML = `<button class="dropzone" id="psFile">${icon('upload', 22)} <span>${r ? `<b>${esc(r.name)}</b> · cliquez pour en choisir un autre` : 'Choisissez ou déposez le fichier de votre montre : .fit, .gpx, .tcx ou .zip'}</span></button>
+      ${mine.length ? `<div class="fp-wide">Ou une sortie du logiciel<div class="fp-mine"><select class="input" id="psRide"><option value="">Choisir une sortie enregistrée ici…</option>${mine.map((x) => `<option value="${esc(x.id)}">${esc(name(new Date(x.createdAt)))} · ${esc(x.name)} · ${fmtDuration(x.duration)} · ${fmtKm(x.distance)}</option>`).join('')}</select><button class="btn" id="psSee"${f.ride ? '' : ' disabled'}>${icon('chart', 14)} Voir le détail</button></div></div>` : ''}
+      ${f.ride ? `<div class="muted small">${[f.ride.avgPower ? `${Math.round(f.ride.avgPower)} W de moyenne, ${Math.round(f.ride.np)} W normalisés` : '', f.ride.ascent ? `${fmtNum(f.ride.ascent)} m de montée` : '', f.ride.tss ? `${Math.round(f.ride.tss)} TSS` : ''].filter(Boolean).join(' · ')}</div>` : ''}
       ${r ? `<div class="muted small">${[`${fmtNum(r.km || 0, 1)} km`, r.up ? `${r.up} m de montée` : '', r.hr ? `cardio ${r.hr} bpm de moyenne, ${r.maxHr} au plus` : 'pas de cardio dans ce fichier : l’effort ressenti servira'].filter(Boolean).join(' · ')}</div>` : '<div class="muted small">Pas de fichier ? Remplissez à la main, cela suffit.</div>'}
       ${r && !r.bike ? '<div class="notice">Ce fichier ne semble pas être une sortie à vélo.</div>' : ''}
       ${r && r.maxHr > maxHr ? `<div class="notice">Le cardio est monté à ${r.maxHr} bpm, au-dessus de votre FC max réglée (${maxHr}). Si ce chiffre vous semble juste, changez-la dans Profil.</div>` : ''}
@@ -49,6 +80,19 @@ export function openSend({ plan, sessions, done, session = null, after }) {
       const [file] = await api.files.open({ title: 'Envoyer une sortie', binary: true, filters: [{ name: 'Sorties', extensions: ['fit', 'gpx', 'tcx', 'zip'] }] });
       if (file) take(file.name, file.bytes);
     };
+    if (mine.length) {
+      $('#psRide').value = f.ride ? f.ride.id : '';
+      $('#psRide').onchange = (e) => {
+        const x = mine.find((q) => q.id === e.target.value) || null;
+        f.ride = x;
+        if (x) {
+          Object.assign(f, { file: null, date: dayKey(new Date(x.createdAt)), min: Math.round(x.duration / 60), km: Math.round(x.distance / 100) / 10, hr: x.avgHr ? Math.round(x.avgHr) : '' });
+          f.for = guess();
+        }
+        draw();
+      };
+      $('#psSee').onclick = () => openRideDetails(f.ride.id);
+    }
     $('#psDate').onchange = (e) => {
       if (!/^20\d\d-\d\d-\d\d$/.test(e.target.value) || e.target.value > today) return void (e.target.value = f.date);
       f.date = e.target.value;
@@ -70,6 +114,7 @@ export function openSend({ plan, sessions, done, session = null, after }) {
   async function take(file, bytes) {
     try {
       const r = await readActivity(file, bytes);
+      f.ride = null;
       f.file = { ...r, name: file };
       f.date = dayKey(new Date(r.start));
       f.min = Math.round(r.seconds / 60);
@@ -86,9 +131,9 @@ export function openSend({ plan, sessions, done, session = null, after }) {
   function save() {
     if (f.min < 5) return void toast('Indiquez la durée de la sortie.', 'warn');
     const r = f.file, beats = r && r.beats && f.hr === r.hr ? r.beats : null;
-    const id = r ? `f${Math.round(r.start / 1000)}` : `m${Date.now()}`;
+    const x = f.ride, id = x ? `r${x.id}` : r ? `f${Math.round(r.start / 1000)}` : `m${Date.now()}`;
     const bonus = f.for === 'bonus', to = bonus ? '' : f.for;
-    const sent = { id, ...(bonus ? { bonus } : {}), date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: to, load: Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
+    const sent = { id, ...(x ? { ride: x.id, name: x.name } : r ? { name: r.name, ...(r.beats ? { zones: zonesOf(r.beats, maxHr) } : {}) } : {}), ...(bonus ? { bonus } : {}), date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || (x && Math.round(x.ascent)) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: to, load: x && x.tss ? Math.round(x.tss) : Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
     // (the same ride sent twice, or another one for the same session: the last counts)
     plan.sent = [...(plan.sent || []).filter((x) => x.id !== id && !(to && x.for === to)), sent];
     if (to && plan.marks) delete plan.marks[to];

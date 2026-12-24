@@ -1,0 +1,273 @@
+// A session laid on a route: each effort gets the stretch of road that suits it
+// (a steady climb of the right length, ridden once or in laps), the easy parts get
+// gentle road. Worked out again each time from the FTP and the weight: more watts
+// go further in the same time, so the stretches follow.
+import { expandWorkout, stepWatts } from './workout.js';
+import { BikePhysics } from '../sim/physics.js';
+import { RidePath } from '../route/ridepath.js';
+
+const HARD = 0.76; // of the FTP: from here on it is an effort
+const SHORT = 90; // s: a rest that short belongs to the effort around it (30/30, over-under)
+const TURNS = [1, 2, 3, 4, 6, 8, 12];
+
+// The blocks of the session: { from, count (steps), sec, watts (mean), hard, ramp }
+export function blocksOf(workout, ftp) {
+  const { steps } = expandWorkout(workout, ftp);
+  if (!steps.length) return [];
+  const mean = (s) => (s.from == null ? ftp * 0.6 : (stepWatts(s, 0, ftp) + stepWatts(s, 1, ftp)) / 2);
+  const make = (from, to, hard) => {
+    const list = steps.slice(from, to), sec = list.reduce((a, s) => a + s.duration, 0);
+    return { from, count: to - from, start: list[0].start, sec, watts: list.reduce((a, s) => a + mean(s) * s.duration, 0) / sec, hard, list };
+  };
+  if (steps.some((s) => s.kind === 'ramptest')) return [{ ...make(0, steps.length, true), ramp: true, watts: ftp * 0.9 }];
+  const group = (hard) => {
+    const out = [];
+    for (let i = 0, j; i < steps.length; i = j) {
+      for (j = i + 1; j < steps.length && hard[j] === hard[i]; j++);
+      out.push([i, j, hard[i]]);
+    }
+    return out;
+  };
+  const long = ([a, b]) => steps.slice(a, b).reduce((t, s) => t + s.duration, 0);
+  let hard = steps.map((s) => mean(s) >= HARD * ftp);
+  group(hard).forEach(([a, b, h], i, all) => !h && i && i < all.length - 1 && long([a, b]) <= SHORT && hard.fill(true, a, b));
+  // (a few quick turns of the legs in a warm-up are no reason to change road)
+  group(hard).forEach(([a, b, h]) => h && long([a, b]) <= SHORT && hard.fill(false, a, b));
+  // (nor is one short block at the start, before the real efforts)
+  const main = group(hard).filter(([, , h]) => h), most = Math.max(0, ...main.slice(1).map(long));
+  if (main.length > 1 && long(main[0]) <= 300 && long(main[0]) < 0.6 * most) hard.fill(false, main[0][0], main[0][1]);
+  return group(hard).map(([a, b, h]) => make(a, b, h));
+}
+
+// Speeds held at some watts, by gradient (m/s)
+function speeds(phys, watts, top) {
+  const v = new Float64Array(121);
+  for (let i = 0; i <= 120; i++) {
+    let lo = 0.8, hi = top;
+    for (let k = 0; k < 24; k++) {
+      const m = (lo + hi) / 2;
+      if (phys.powerFor(m, (i - 60) / 2, 300) > watts) hi = m;
+      else lo = m;
+    }
+    v[i] = lo;
+  }
+  return v;
+}
+
+function survey(route) {
+  const { n, ds, length } = route, sum = () => new Float64Array(n);
+  const g = sum(), g1 = sum(), g2 = sum(), low = sum(), steep = sum(), k = Math.max(1, Math.round(50 / ds));
+  for (let i = 0; i < n; i++) g[i] = route.meanGrade(Math.max(0, i - k) * ds, Math.min(length, (i + k) * ds));
+  for (let i = 1; i < n; i++) {
+    g1[i] = g1[i - 1] + g[i];
+    g2[i] = g2[i - 1] + g[i] * g[i];
+    low[i] = low[i - 1] + (g[i] < 1 ? 1 : 0);
+    steep[i] = steep[i - 1] + (Math.abs(g[i]) > 4 ? 1 : 0);
+  }
+  return { g, g1, g2, low, steep };
+}
+
+// What a stretch costs for an effort uphill: far from the slope wished (%), uneven,
+// with flat or descent in it, to be ridden several times, very short
+const climbing = (wish) => (c) => Math.max(0, Math.abs(c.mean - wish) - 1.5) + 0.35 * c.spread + 8 * c.low + 0.35 * (c.k - 1) + Math.max(0, (600 - c.len) / 150);
+
+// The stretches of a route that suit an effort. still: the physics of the rider,
+// cap: the speed never passed (m/s)
+function finder(route, still, cap = 25) {
+  const { n, ds } = route;
+  const S = survey(route), clocks = new Map();
+  // time to reach each point of the route at these watts
+  const clock = (watts) => {
+    const key = Math.round(watts);
+    if (!clocks.has(key)) {
+      const v = speeds(still, watts, cap), t = new Float64Array(n);
+      for (let i = 1; i < n; i++) t[i] = t[i - 1] + ds / v[Math.max(0, Math.min(120, Math.round(S.g[i] * 2) + 60))];
+      clocks.set(key, t);
+    }
+    return clocks.get(key);
+  };
+  const search = (b, value) => {
+    const t = clock(b.watts), out = [], hop = Math.max(1, Math.round(25 / ds));
+    for (const k of TURNS) {
+      const want = b.sec / k;
+      for (let i = 0, j = 0; i < n - 1; i += hop) {
+        while (j < n - 1 && t[j] - t[i] < want) j++;
+        if (t[j] - t[i] < want * 0.995) break;
+        const m = j - i, len = m * ds;
+        if (len < 200) continue;
+        const mean = (S.g1[j] - S.g1[i]) / m, spread = Math.sqrt(Math.max(0, (S.g2[j] - S.g2[i]) / m - mean * mean));
+        out.push({ i, j, k, mean, cost: value({ i, j, k, len, mean, spread, low: (S.low[j] - S.low[i]) / m, steep: (S.steep[j] - S.steep[i]) / m }) });
+      }
+    }
+    if (!out.length) out.push({ i: 0, j: n - 1, k: Math.max(1, b.sec / t[n - 1]), mean: S.g1[n - 1] / n, cost: 99 }); // (the whole route is too short: laps of it)
+    return out.sort((a, c) => a.cost - c.cost);
+  };
+  // different places, the best first
+  const places = (list) => {
+    const out = [];
+    for (const c of list) {
+      if (out.length > 5) break;
+      if (out.every((o) => Math.min(o.j, c.j) - Math.max(o.i, c.i) < 0.35 * Math.min(o.j - o.i, c.j - c.i))) out.push(c);
+    }
+    return out;
+  };
+  return { S, clock, search, places };
+}
+
+/**
+ * @param {Route} route
+ * @param {{ ftp, weightKg, bikeKg, cda, crr }} rider
+ * @param {object} picks  { key of an effort: how many times another stretch was asked for }
+ * @returns {{ legs: object[], time: number, road: {s,e,g,length}, climbs: boolean }}
+ *   road: the road as it is ridden, against the time
+ */
+export function layOut(route, workout, rider, picks = {}) {
+  const { ftp } = rider, blocks = blocksOf(workout, ftp), { n, ds, length } = route;
+  const phys = () => new BikePhysics({ riderKg: rider.weightKg, bikeKg: rider.bikeKg, cda: rider.cda, crr: rider.crr });
+  const { S, clock, search, places } = finder(route, phys());
+
+  const chosen = new Map();
+  const effort = (b) => {
+    const key = `${Math.round(b.sec / 15)}-${Math.round((100 * b.watts) / ftp)}`;
+    if (!chosen.has(key)) {
+      const p = b.watts / ftp, wish = b.ramp ? 4 : p < 0.9 ? 4.5 : p < 1.05 ? 6 : p < 1.25 ? 7 : 5;
+      const all = places(search(b, climbing(wish)));
+      chosen.set(key, { key, all, at: all[(picks[key] || 0) % all.length] });
+    }
+    return chosen.get(key);
+  };
+  const easy = (b, before, after) => {
+    // from the top of the effort the road simply goes on, if it does not climb
+    if (before) {
+      const t = clock(b.watts), i = before.j;
+      let j = i;
+      while (j < n - 1 && t[j] - t[i] < b.sec) j++;
+      if (t[j] - t[i] >= b.sec * 0.99 && (S.g1[j] - S.g1[i]) / (j - i) <= 2.5 && S.g.slice(i, j).every((g) => g < 6)) return { i, j, k: 1 };
+    }
+    return search(b, (c) => Math.max(0, Math.abs(c.mean - 0.5) - 1) + 0.3 * c.spread + 8 * c.steep + 0.5 * (c.k - 1) - (after && Math.abs(c.j - after.i) * ds < 40 ? 2.5 : 0))[0];
+  };
+
+  const efforts = blocks.filter((b) => b.hard), legs = [];
+  let before = null, no = 0;
+  blocks.forEach((b, i) => {
+    let at, more = {};
+    if (b.hard) {
+      const e = effort(b);
+      at = e.at;
+      more = { key: e.key, choices: e.all.length, no: ++no };
+    } else if (!efforts.length) at = { i: 0, j: n - 1, k: 1 }; // (all of it is easy: the route as it is)
+    else at = easy(b, before, blocks[i + 1] ? effort(blocks[i + 1]).at : null);
+    before = b.hard ? at : null;
+    const start = at.i * ds, to = at.j * ds;
+    legs.push({
+      step: b.from, start, to, s0: 0, hard: b.hard, sec: b.sec, watts: b.watts, from: b.start, list: b.list, ...more,
+      // (ridden once: some road is kept behind the end, for a rider quicker than expected)
+      end: at.k === 1 && efforts.length ? Math.min(length, to + 0.15 * (to - start) + 100) : to,
+      name: b.ramp ? 'Test' : b.hard ? (efforts.length > 1 ? `Effort ${no} sur ${efforts.length}` : 'Effort') : !efforts.length ? 'Endurance' : !no ? 'Échauffement' : no === efforts.length ? 'Retour au calme' : 'Récupération',
+    });
+  });
+
+  // The ride itself, second by second: distances, speeds, and the road felt
+  const path = new RidePath(route, { mode: 'seance', legs }), ph = phys(), t = [], e = [], g = [], q = {};
+  let s = 0, time = 0, up = 0;
+  legs.forEach((leg, k) => {
+    path.enter(k, s, time);
+    leg.s0 = s;
+    leg.up = 0;
+    leg.hardest = null;
+    for (const st of leg.list) {
+      for (let x = 0; x < st.duration; x++) {
+        const w = stepWatts(st, x / st.duration, ftp) ?? ftp * 0.6, was = path.locate(s, q).d, y = route.elevationAt(was), grade = route.gradeAt(was);
+        if (time % 5 === 0) {
+          t.push(time);
+          e.push(up);
+          g.push(grade);
+        }
+        const s1 = s + ph.step(1, w, grade, y);
+        if (!path.crossesTeleport(s, s1)) {
+          const dy = path.elevationAt(s1) - y;
+          up += dy;
+          if (dy > 0) leg.up += dy;
+        }
+        s = s1;
+        time++;
+      }
+    }
+    leg.dist = s - leg.s0;
+    leg.turns = leg.dist / (leg.end - leg.start);
+    leg.speed = leg.dist / leg.sec;
+    leg.mean = route.meanGrade(leg.start, leg.to);
+    if (leg.hard) {
+      let at = leg.start;
+      const last = Math.max(leg.start, leg.to - 100);
+      for (let d = leg.start; d <= last; d += ds) if (route.meanGrade(d, d + 100) > route.meanGrade(at, at + 100)) at = d;
+      leg.hardest = { d: at, grade: route.meanGrade(at, Math.min(length, at + 100)) };
+    }
+  });
+  t.push(time);
+  e.push(up);
+  g.push(0);
+  const top = efforts.length ? legs.filter((x) => x.hard) : [];
+  return { legs, time, dist: s, road: { s: t, e, g, length: time }, climbs: top.every((x) => x.mean >= 2.5) };
+}
+
+// What a ride keeps of them
+export const pathOf = (legs) => ({ mode: 'seance', legs: legs.map(({ step, start, end, to, s0, name, hard, sec }) => ({ step, start, end, to, s0, name, hard, sec })) });
+
+/**
+ * A ride outside on a real road: nobody is carried back to the foot of a climb, so
+ * a climb that is ridden again is first ridden down. The watts are only there to
+ * estimate the times (there is no power meter outside).
+ * @param {{ min, steps }} out  what the plan asks for (ftpplan.js)
+ * @param {object[]} climbs  the climbs of the route (route/climbs.js)
+ * @returns {{ parts, time, dist, laps, short, poor }}  parts: { name, start, to, from, sec, step, up, hard, times, down }
+ */
+export function layOutside(route, out, rider, climbs, pick = 0) {
+  const { n, ds, length } = route, { S, clock, search, places } = finder(route, new BikePhysics({ riderKg: rider.weightKg, bikeKg: rider.bikeKg, cda: rider.cda, crr: rider.crr }), 12.5);
+  const power = ([lo, hi]) => rider.ftp * Math.max(0.45, Math.min(1.02, 0.5 + ((lo + hi) / 200 - 0.6) * 1.57));
+  const { steps } = out, slow = clock(power([65, 75])), index = (d) => Math.min(n - 1, Math.round(d / ds)), base = (a, b) => slow[b] - slow[a];
+  const parts = [], m = steps[0].label === 'Échauffement' && /^(?:(\d+) × )?(\d+) min/.exec(steps[1].time);
+  let time = 0, dist = 0, poor = false;
+  const add = (name, i, j, step, sec, more = {}) => {
+    parts.push({ name, start: i * ds, to: j * ds, from: time, sec, step, up: route.ascentBetween(i * ds, j * ds), mean: route.meanGrade(i * ds, j * ds), ...more });
+    time += sec;
+    dist += (more.times ? 2 * more.times - 1 : 1) * (j - i) * ds;
+  };
+  if (m) {
+    const many = +(m[1] || 1), watts = power(steps[1].hr), away = Math.min(length * 0.2, 6000);
+    const ranked = places(search({ sec: m[2] * 60, watts }, (c) => climbing(5.5)(c) + (c.i * ds < away ? 4 : 0)));
+    poor = ranked[0].mean < 2 || ranked[0].k > 4;
+    const from = pick % ranked.length, list = [...ranked.slice(from), ...ranked.slice(0, from)], first = list[0];
+    // as many different climbs as there are good ones, else the best of them again
+    const good = [];
+    for (const c of list) if (good.length < many && (c === first || (c.k === 1 && c.mean >= 3 && c.cost < first.cost + 1.5)) && good.every((o) => c.i >= o.j || c.j <= o.i)) good.push({ ...c, efforts: 0 });
+    for (let e = 0; e < many; e++) good[e % good.length].efforts++;
+    good.sort((a, b) => a.i - b.i);
+    let at = 0, no = 0;
+    const up = clock(watts), rest = steps.find((s) => s.label === 'Entre deux') || steps[0], last = steps[steps.length - 1];
+    for (const c of good) {
+      const i = Math.max(at, c.i), times = Math.max(1, Math.round(c.efforts * c.k)), one = up[c.j] - up[i], down = ((c.j - i) * ds) / 9;
+      if (i > at) add(no ? 'Entre deux' : 'Échauffement', at, i, no ? rest : steps[0], base(at, i));
+      const who = c.efforts > 1 ? `Efforts ${no + 1}${c.efforts > 2 ? ' à' : ' et'} ${no + c.efforts}` : many > 1 ? `Effort ${no + 1}` : steps[1].label;
+      no += c.efforts;
+      if (c.j > i) add(who, i, c.j, steps[1], times * one + (times - 1) * down, { hard: true, times, one, down });
+      at = Math.max(at, c.j);
+    }
+    if (at < n - 1) add('Le reste de la sortie', at, n - 1, last, base(at, n - 1));
+  } else {
+    // (an hour to hold back, if there is one, then the rest)
+    const hour = steps[0].time === '1 h' && steps.length > 1 ? 3600 : 0;
+    let j = 0;
+    while (hour && j < n - 1 && slow[j] < hour) j++;
+    if (hour) add(steps[0].label, 0, j, steps[0], slow[j]);
+    if (j < n - 1) add(hour ? steps[1].label : steps[0].label, j, n - 1, steps[hour ? 1 : 0], base(j, n - 1));
+    const most = steps.find((s) => /côtes|bosses/i.test(s.label) && s !== steps[0]);
+    if (most) for (const c of climbs) {
+      const i = index(c.start), k = index(c.end);
+      if (k > i) parts.push({ name: c.name || 'Côte', start: c.start, to: c.end, from: slow[i], sec: clock(power(most.hr))[k] - clock(power(most.hr))[i], step: most, up: route.ascentBetween(c.start, c.end), mean: route.meanGrade(c.start, c.end), hard: true, climb: true });
+    }
+    parts.sort((a, b) => a.start - b.start || !!a.climb - !!b.climb);
+  }
+  const laps = m ? 1 : Math.max(1, Math.round((out.min * 60) / time));
+  return { parts, time, dist, laps, left: out.min * 60 - time, poor };
+}

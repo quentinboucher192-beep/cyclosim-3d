@@ -51,10 +51,15 @@ export function adapt(plan, rides, done, ftp, today) {
   // 2. Rides harder than planned: the next hard session is made easier
   const got = {}, spent = {}, tired = new Set();
   const add = (day, load) => day >= begin && day <= today && (got[day] = (got[day] || 0) + load);
-  for (const r of rides) add(dayKey(new Date(r.createdAt)), r.tss || 0);
+  // (a ride of the application that was sent: its load is known; as a bonus it
+  // changes nothing either)
+  const gifts = new Set(sent.filter((r) => r.bonus && r.ride).map((r) => r.ride)), known = new Set(rides.map((r) => r.id));
+  for (const r of rides) if (!gifts.has(r.id)) add(dayKey(new Date(r.createdAt)), r.tss || 0);
   for (const r of sent) {
     if (r.bonus) continue; // (a gift: the rider wants nothing changed for it)
-    add(r.date, r.load);
+    // (just before the plan began: the legs remember it too)
+    if (r.date < begin && r.date >= addDays(begin, -3)) got[r.date] = (got[r.date] || 0) + r.load;
+    if (!known.has(r.ride)) add(r.date, r.load);
     if (r.feel === 4) spent[r.date] = true;
   }
   for (const day of Object.keys(got).sort()) {

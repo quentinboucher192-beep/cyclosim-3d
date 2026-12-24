@@ -109,7 +109,7 @@ export class RideSession extends EventTarget {
     if (this.paused || this.finished) return this.s;
     const s = this.s + this.physics.v * Math.max(-0.1, Math.min(0.5, (t - this._last) / 1000));
     // (a lap restart or the finish is decided by the ride, not by the picture)
-    const end = this.path.teleports ? (Math.floor(this.s / this.path.cycleLength) + 1) * this.path.cycleLength - 0.01 : this.path.total;
+    const end = this.path.nextCut(this.s) - (this.path.teleports || this.path.legs ? 0.01 : 0);
     return Math.min(s, Math.max(this.s, end));
   }
 
@@ -150,6 +150,14 @@ export class RideSession extends EventTarget {
       if (this.workout.isRamp) this._rampWatch(dt, power);
       target = this.workout.target;
       if (this.workout.done) this._emit('workoutDone');
+      // (a session laid on the route: its next part has its own stretch of road)
+      const k = this.path.legs ? this.path.legOfStep(this.workout.idx) : 0;
+      if (this.path.legs && k > this.path.now) {
+        const from = this.path.locate(this.s, {}).d;
+        this.path.enter(k, this.s, this.elapsed);
+        this._emit('leg', k);
+        if (this.path.apart(from, this.path.legs[k].start)) this._emit('teleport');
+      }
     }
     if (this.erg && target != null) {
       d.setMode('erg');
@@ -328,6 +336,11 @@ export class RideSession extends EventTarget {
     this.devices.setSimulation({ grade: 0 });
   }
 
+  _legs() {
+    const legs = this.path.legs.slice(0, this.path.now + 1);
+    return { start: Math.min(...legs.map((q) => q.start)), end: Math.max(...legs.map((q) => q.end)), mode: 'seance', laps: 1, legs, total: this.s };
+  }
+
   // Build the document saved in the history.
   toRideDoc() {
     const S = this.samples;
@@ -342,7 +355,7 @@ export class RideSession extends EventTarget {
       routeId: this.routeDoc.id,
       routeName: this.routeDoc.name,
       route: { name: this.routeDoc.name, points: this.routeDoc.points },
-      pathOpts: { start: this.path.start, end: this.path.end, mode: this.path.mode, laps: this.path.laps === Infinity ? 'inf' : this.path.laps },
+      pathOpts: this.path.legs ? this._legs() : { start: this.path.start, end: this.path.end, mode: this.path.mode, laps: this.path.laps === Infinity ? 'inf' : this.path.laps },
       profile: { ...this.settings.profile },
       workout: this.workoutDoc ? { name: this.workoutDoc.name, segments: this.workoutDoc.segments } : null,
       samples: S,
@@ -411,7 +424,7 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 3; // 3: session analysis score
+export const RIDE_META_VERSION = 4; // 3: session analysis score; 4: records over 1 s
 export function rideMeta(doc) {
   const s = doc.summary;
   return {
