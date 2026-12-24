@@ -1,0 +1,3 @@
+vosk-model-small-fr-0.22.zip : modèle de langue français pour les commandes vocales, Alpha Cephei Inc., licence Apache 2.0
+(https://alphacephei.com/vosk/models). Fichier non modifié.
+Le logiciel le télécharge une seule fois, quand on le demande dans « Appareils ». Il ne fait pas partie de l'installateur.
