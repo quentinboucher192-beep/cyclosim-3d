@@ -8,6 +8,7 @@ import { fmtNum } from '../ui/format.js';
 import { getMusic } from '../audio/player.js';
 import { COMMANDS } from '../voice/commands.js';
 import { Ear, openMic, soundDevices } from '../voice/ear.js';
+import { Speaker, coachSettings, frenchVoices, voiceName } from '../voice/coach.js';
 
 const say = (c) => `« Cyclo, ${c.say[0]} »`;
 
@@ -15,12 +16,21 @@ export function voiceCard() {
   const el = document.createElement('section'), S = state.settings;
   el.className = 'card voice-card';
   const V = () => (S.voice = S.voice || {});
-  let st = null, dev = { mics: [], outs: [] }, ear = null, part = null, named = false;
+  let st = null, dev = { mics: [], outs: [] }, ear = null, part = null, named = false, voices = null;
   const $ = (s) => el.querySelector(s);
   const save = (patch) => {
     S.voice = { ...V(), ...patch };
     void state.save();
   };
+  const C = coachSettings, coachSave = (patch) => {
+    S.coach = { ...C(), ...patch };
+    void state.save();
+  };
+  let speaker = null;
+  frenchVoices().then((list) => {
+    voices = list;
+    if (!ear && el.isConnected) draw();
+  });
   const options = (list, id, usual) => {
     const gone = id && !list.some((d) => d.id === id);
     return `<option value="">${usual}</option>${list.map((d) => `<option value="${esc(d.id)}"${d.id === id ? ' selected' : ''}>${d.bluetooth ? 'Bluetooth · ' : ''}${esc(d.label.replace(/ \(Bluetooth\)$/i, ''))}</option>`).join('')}${gone ? '<option value="" selected disabled>Appareil choisi : absent pour le moment</option>' : ''}`;
@@ -46,7 +56,28 @@ export function voiceCard() {
         <button class="btn ${ear ? '' : 'primary'}" id="vcTest">${icon('mic', 16)} ${ear ? 'Arrêter le test' : 'Tester : est-ce qu’il me comprend ?'}</button>
         <div class="voice-test" id="vcBox"${ear ? '' : ' hidden'}><div class="voice-level"><i id="vcLevel"></i></div><div class="voice-heard" id="vcHeard">Préparation…</div><ul class="voice-log" id="vcLog"></ul></div>`}
       </div>
+      <div class="coach-set">
+        <b>${icon('talk', 16)} Coach vocal</b> <span class="muted small">Il annonce les blocs de la séance, les montées, vos segments et vos records, la course… La musique baisse pendant qu’il parle.</span>
+        ${voices && !voices.length ? '<p class="muted small">Aucune voix française sur ce PC. Ajoutez-en une dans Windows (Heure et langue › Voix), puis revenez ici.</p><button class="btn" id="ccWin">Ouvrir ce réglage de Windows</button>' : `
+        <div class="row gap wrap center">
+          <label class="check"><input type="checkbox" id="ccOn"${C().on ? ' checked' : ''}> L’écouter pendant les sorties</label>
+          <select class="input" id="ccTalk"><option value="more">Complet</option><option value="less"${C().talk === 'less' ? ' selected' : ''}>L’essentiel</option></select>
+          <select class="input" id="ccVoice">${(voices || []).map((x) => `<option value="${esc(x.name)}"${x.name === C().voice ? ' selected' : ''}>${esc(voiceName(x))}</option>`).join('')}</select>
+          <button class="btn" id="ccTry">${icon('play', 14)} Écouter un exemple</button>
+        </div>`}
+      </div>
       <details><summary>Tout ce que vous pouvez dire</summary><div class="voice-all">${['Sortie', 'Musique', 'Caméra'].map((g) => `<div><b>${g}</b>${COMMANDS.filter((c) => c.group === g).map((c) => `<span>${esc(say(c))}<small>${esc(c.say.slice(1).join(' · '))}</small></span>`).join('')}</div>`).join('')}</div></details>`;
+    if ($('#ccWin')) $('#ccWin').onclick = () => api.voice.windowsPage('voix');
+    if ($('#ccOn')) {
+      $('#ccOn').onchange = (e) => coachSave({ on: e.target.checked });
+      $('#ccTalk').onchange = (e) => coachSave({ talk: e.target.value });
+      $('#ccVoice').onchange = (e) => coachSave({ voice: e.target.value });
+      $('#ccTry').onclick = () => {
+        if (speaker) speaker.close();
+        speaker = new Speaker(C());
+        speaker.say({ text: 'Dans dix secondes : 5 minutes à 280 watts. Allez !' });
+      };
+    }
     $('#vcMic').onchange = (e) => {
       save({ mic: e.target.value });
       const again = !!ear;
@@ -168,6 +199,7 @@ export function voiceCard() {
     el,
     dispose() {
       navigator.mediaDevices.removeEventListener('devicechange', changed);
+      if (speaker) speaker.close();
       stop();
     },
   };

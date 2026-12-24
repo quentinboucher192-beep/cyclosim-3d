@@ -50,6 +50,10 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
     get left() {
       return Math.max(0, (live.at - live.time()) / 1000);
     },
+    // my place among those who ride
+    get place() {
+      return P.order(mine).findIndex((r) => r.mine) + 1;
+    },
     get many() {
       return P.others.length + 1;
     },

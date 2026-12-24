@@ -49,7 +49,7 @@ export class TownWatch {
   }
 }
 
-export function townHud({ root, route, path, session }) {
+export function townHud({ root, route, path, session, onTown = () => {} }) {
   const el = root.querySelector('#townSign'), line = townLine(route);
   let watch = null, timer = 0, over = false;
   api.towns.along(line).then((list) => {
@@ -65,7 +65,7 @@ export function townHud({ root, route, path, session }) {
   const onTick = () => {
     if (!watch) return;
     const q = watch.step(path.locate(session.s, loc).d, session.elapsed);
-    if (q) show(q);
+    if (q) show(q), onTown(q.name);
   };
   session.addEventListener('tick', onTick);
   return {

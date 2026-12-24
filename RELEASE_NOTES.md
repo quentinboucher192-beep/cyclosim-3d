@@ -1,10 +1,11 @@
-## CycloSim 3D 1.16.0 — courir contre des adversaires virtuels
+## CycloSim 3D 1.17.0 — un coach qui parle
 
-Quand vous préparez une sortie, cochez « **Course** ».
+Onglet « Appareils », « Son et commandes vocales », puis « **Coach vocal** ». Pendant la sortie, un bouton le fait parler ou taire.
 
-- De 2 à 11 adversaires, sur n'importe quel parcours, n'importe quelle portion et le nombre de tours que vous voulez.
-- Cinq niveaux : tranquilles, **au coude à coude** (ils restent près de vous, la victoire se joue à la fin), de votre niveau, plus forts, professionnels.
-- **Chacun a sa façon de courir** : les grimpeurs s'en vont dans les cols, les rouleurs sur le plat, les puncheurs attaquent, les sprinteurs attendent la ligne. Ils ont un poids, un seuil et une réserve qui se vide : une attaque se paie.
-- Le départ est donné cinq secondes après votre premier coup de pédale. Vous les voyez rouler en 3D, avec leur nom, votre place et les écarts.
-- À l'arrivée, le **classement complet** (temps, écarts, W/kg) est gardé dans la fiche de la sortie.
-- Pas d'aspiration : vos temps restent comparables à ceux de vos autres sorties.
+- **Séance** : « Dans dix secondes : 5 minutes à 280 watts. » Puis la moitié, les trente dernières secondes, la récupération. Sans mode ERG, il dit combien de watts il manque.
+- **Route** : les montées avec leur longueur et leur pente, vos segments avec le temps à battre, vos records, les communes, le dernier kilomètre.
+- **Course** : les attaques et votre place.
+- **Tous les 5 km** : le temps et la puissance moyenne. Et il pense pour vous à boire et à manger.
+- Deux réglages : « Complet » ou « L'essentiel ».
+- La musique baisse pendant qu'il parle.
+- Il utilise les voix françaises de Windows, **sur votre PC** : rien ne part sur Internet.

@@ -130,6 +130,11 @@ const tries = {
     await open('normal', { quality: 'low' });
     await run(`await until(() => $('.route-card')); await wait(2500);`);
     seen('normal', 'la fenêtre s’affiche');
+    say('       voix : ' + await run(`
+      const all = () => speechSynthesis.getVoices(); await until(() => all().length, 6000).catch(() => {});
+      const v = all(); if (!v.length) return 'aucune sur cette machine';
+      const said = await new Promise((ok) => { const u = new SpeechSynthesisUtterance('un, deux'); u.voice = v[0]; u.onend = () => ok('parle'); u.onerror = (e) => ok('erreur ' + e.error); speechSynthesis.speak(u); setTimeout(() => ok('sans fin'), 8000); });
+      return v.map((x) => x.name + ' (' + x.lang + (x.localService ? ', sur le PC' : ', au loin') + ')').join(' ; ') + ' : ' + said;`));
     // a second start brings the first one back, and ends
     const two = spawn(exe, [], { stdio: 'ignore' });
     const code = await Promise.race([new Promise((r) => two.on('exit', r)), wait(20000).then(() => 'ouvert')]);

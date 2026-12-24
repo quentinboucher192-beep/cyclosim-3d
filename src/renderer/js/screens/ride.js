@@ -43,6 +43,7 @@ import { startTogether } from '../ride/together.js';
 import { fieldRanking, openField } from '../ride/field.js';
 import { townHud } from '../ride/townhud.js';
 import { rideVoice } from '../voice/ridevoice.js';
+import { coachSettings, rideCoach } from '../voice/coach.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
@@ -113,6 +114,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
           <input type="range" min="0" max="100" step="1" id="mcVol" title="Volume (O / P)">
         </div>
         <button class="ctrl" id="cVoice" hidden></button>
+        <button class="ctrl" id="cCoach"></button>
         <button class="ctrl" id="cFull" title="Plein écran (F11)">${icon('expand', 20)}</button>
         <button class="ctrl danger" id="cEnd" title="Terminer (Échap)">${icon('flag', 20)} Terminer</button>
       </div>
@@ -189,7 +191,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   let prof = path.legs ? path.legProfile() : path.profile(800);
   // the portions of the route on the road of this ride: strip, profile, banner
   const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
-  const towns = S.towns !== false ? townHud({ root, route, path, session }) : null;
+  const towns = S.towns !== false ? townHud({ root, route, path, session, onTown: (n) => coach.town(n) }) : null;
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
   let raf = 0;
@@ -265,6 +267,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     world.terrain.ensure(p.x, p.z, 800);
   });
   session.addEventListener('finish', () => {
+    coach.end();
     const placed = together ? together.arrived(session.s) : '';
     if (race) {
       const rows = fieldRanking(meet.live.field, together.sec, { name: 'Vous', shirt: S.profile.jersey });
@@ -427,6 +430,22 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     return null;
   };
   const voice = rideVoice({ button: $('#cVoice'), line: $('#voiceSaid'), act: spoken });
+  const coach = rideCoach({ session, path, ftp, watch: portions.watch });
+  if (meet) meet.live.on.addEventListener('attack', (e) => coach.attack(e.detail));
+  const coachButton = () => {
+    $('#cCoach').innerHTML = icon('talk', 20);
+    $('#cCoach').classList.toggle('listening', coach.on);
+    $('#cCoach').title = coach.on ? 'Coach vocal : il parle. Cliquez pour le faire taire.' : 'Coach vocal : muet. Cliquez pour l’écouter.';
+  };
+  coachButton();
+  $('#cCoach').onclick = () => {
+    coach.set(!coach.on);
+    S.coach = { ...coachSettings(), on: coach.on };
+    state.save();
+    coachButton();
+    if (coach.on) coach.say('Je vous accompagne.');
+    $('#cCoach').blur();
+  };
 
   // ------------------------------------------------------------ loops ---
   const motion = new RiderMotion(session.s);
@@ -540,6 +559,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       if (!started && (ready || !document.getElementById('no3d').hidden) && Math.ceil(left) !== told) (told = Math.ceil(left)), standing();
       together.tell(session.s, session.speed, session.cadence, !started ? 0 : session.finished ? 3 : session.paused ? 2 : 1);
       together.figures();
+      if (started && !session.finished && !session.paused && together.many > 1) coach.rank(together.place, together.many);
     }
     if (!started && devices.getPower() > 25) start();
     if (ready) quality(world.shown);
@@ -656,6 +676,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   };
   function segmentIn({ place: { seg } }) {
     const kind = segmentKind(seg), rec = recordOf(seg);
+    coach.segmentIn(seg.name, rec && rec.time ? rec.time.sec : null);
     const best = rec && (rec.power || rec.time);
     const same = rec && best === rec.time;
     portions.segment(
@@ -671,6 +692,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     const kind = segmentKind(seg), rec = recordOf(seg);
     const e = { ride: rideId, sec, w, wkg: w / S.profile.weightKg, kmh: (seg.length / sec) * 3.6 };
     const news = [];
+    coach.segmentOut(sec, rec ? rec.time.sec - sec : null);
     if (!rec) news.push('Premier passage : c’est votre record à battre');
     else {
       const dT = sec - rec.time.sec, dW = rec.power ? e.wkg - rec.power.wkg : null;
@@ -886,6 +908,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     portions.destroy();
     if (towns) towns.destroy();
     voice.destroy();
+    coach.destroy();
   }
 
   function cleanup(exit) {

@@ -108,7 +108,7 @@ function stop() {
 }
 
 // The pages of Windows where a headset is paired, or the microphone allowed
-const PAGES = { bluetooth: 'ms-settings:bluetooth', micro: 'ms-settings:privacy-microphone', son: 'ms-settings:sound' };
+const PAGES = { bluetooth: 'ms-settings:bluetooth', micro: 'ms-settings:privacy-microphone', son: 'ms-settings:sound', voix: 'ms-settings:speech' };
 const windowsPage = (id) => (process.platform === 'win32' && PAGES[id] ? shell.openExternal(PAGES[id]) : null);
 
 module.exports = { status, download, start, sound, stop, windowsPage, unzip };

@@ -59,9 +59,18 @@ export class MusicPlayer extends EventTarget {
   setVolume(v) {
     const vol = Math.max(0, Math.min(100, Math.round(v)));
     this.settings.volume = vol;
-    if (this.master) this.master.gain.setTargetAtTime(Math.pow(vol / 100, 1.6), this.ctx.currentTime, 0.05);
+    this._gain(0.05);
     this._emit();
     return vol;
+  }
+  _gain(soon) {
+    if (this.master) this.master.gain.setTargetAtTime(Math.pow(this.settings.volume / 100, 1.6) * (this.low ? 0.3 : 1), this.ctx.currentTime, soon);
+  }
+  // Lower while the coach speaks
+  duck(on) {
+    if (!!this.low === on) return;
+    this.low = on;
+    this._gain(on ? 0.08 : 0.35);
   }
 
   // effort 0..1, smoothed; generated ambiences get brighter / busier
