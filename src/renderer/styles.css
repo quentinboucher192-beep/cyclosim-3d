@@ -1383,6 +1383,15 @@ button.fp-day.rest.more { cursor: pointer; }
 #soPow { height: 90px; border-radius: 10px 10px 0 0; }
 #soRoad { height: 80px; margin-top: -8px; border-radius: 0 0 10px 10px; }
 .so-list { display: grid; gap: 6px; margin-top: 6px; }
+.so h4 small { color: var(--muted); font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.so-say { padding: 12px 14px; border-radius: 10px; background: #3b82f61f; border: 1px solid #3b82f666; line-height: 1.45; }
+.so-say b { font-size: 16px; display: block; }
+.so-say small { display: block; margin-top: 4px; color: var(--muted); }
+.so-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: -4px; }
+.so-axis span { display: grid; text-align: center; }
+.so-axis span:first-child { text-align: left; }
+.so-axis span:last-child { text-align: right; }
+.so-axis b { color: var(--text); }
 .so-leg { display: grid; grid-template-columns: 74px 1fr auto; gap: 14px; align-items: center; padding: 8px 12px; background: #ffffff08; border-left: 4px solid var(--k); border-radius: 8px; }
 .so-leg.hard { background: #ffffff12; }
 .so-when, .so-what { display: grid; gap: 2px; }
