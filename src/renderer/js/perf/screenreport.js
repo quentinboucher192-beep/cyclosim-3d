@@ -25,7 +25,7 @@ const BRINGS = {
   'settings:get': 'les réglages', 'settings:set': 'les réglages', 'app:info': 'la version du logiciel', 'updates:state': 'l’état des mises à jour', 'strava:status': 'le compte Strava',
   'perf:machine': 'le matériel de l’ordinateur', 'perf:list': 'les mesures des sorties', 'perf:get': 'les mesures des sorties', 'perf:journal': 'le relevé des blocages', 'perf:days': 'les temps des écrans',
 };
-const GROUPS = { routes: 'les parcours', folders: 'les dossiers', views: 'les petites cartes des parcours', rides: 'les sorties', workouts: 'les séances', segments: 'les segments', tiles: 'les cartes téléchargées', music: 'les musiques', perf: 'les mesures', settings: 'les réglages', photos: 'les photos des sorties', cloud: 'le groupe d’amis' };
+const GROUPS = { routes: 'les parcours', folders: 'les dossiers', views: 'les petites cartes des parcours', rides: 'les sorties', workouts: 'les séances', segments: 'les segments', tiles: 'les cartes téléchargées', music: 'les musiques', perf: 'les mesures', settings: 'les réglages', photos: 'les photos des sorties', towns: 'les communes', cloud: 'le groupe d’amis' };
 const brings = (name) => BRINGS[name] || GROUPS[name.split(':')[0]] || 'des fichiers';
 
 // 0: fast, 1: a little slow, 2: slow

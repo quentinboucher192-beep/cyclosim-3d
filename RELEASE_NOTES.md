@@ -1,6 +1,5 @@
-## CycloSim 3D 1.9.2 — votre sortie en story
+## CycloSim 3D 1.9.3 — les communes s'annoncent
 
-- **Bouton « Story Instagram »** dans le bilan d'une sortie, et « Story » dans « Revoir ».
-- **Photo** : une image verticale de la 3D au moment et avec la caméra de votre choix, ou une photo à vous. Avec un titre à écrire et jusqu'à six statistiques.
-- **Mini vidéo de 10 secondes** : votre pointe de puissance, le haut de votre plus grosse montée, votre pointe de vitesse, ou l'endroit où « Revoir » est arrêté. Les watts du moment s'affichent en direct.
-- Instagram ne laisse pas un logiciel de PC publier dans la story d'un compte personnel : envoyez le fichier sur votre téléphone, puis ajoutez-le à votre story.
+- **Panneau à l'entrée de chaque commune ou ville** pendant la sortie, avec son nom. On parle de ville à partir de 2 000 habitants.
+- Les noms et les limites viennent de l'IGN : cela marche partout en France, pas encore à l'étranger. Une dizaine de kilo-octets par parcours, demandés une seule fois.
+- Pour ne plus les voir : Réglages, « Annoncer les communes traversées ».

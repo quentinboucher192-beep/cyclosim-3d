@@ -39,6 +39,7 @@ import { loadingScreen } from '../ui/loading.js';
 import { photoTitle, RidePhotos } from '../ride/photos.js';
 import * as group from '../cloud/group.js';
 import { startDuel } from '../ride/duel.js';
+import { townHud } from '../ride/townhud.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
@@ -59,6 +60,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
         <div class="hud-sec hud-seg" id="hSeg" hidden><span class="sec-ico">${icon('trophy', 20)}</span><div class="sec-txt"><b id="hSegName"></b><span id="hSegNow"></span></div></div>
       </div>
       <div class="seg-ann" id="segAnn"></div>
+      <div class="town-sign" id="townSign" role="status"></div>
       <div class="glass hud-power">
         <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
         <div class="hp-sub"><span id="hWkg">0,0</span> W/kg · <span id="hP3">3 s</span></div>
@@ -173,6 +175,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   let prof = path.legs ? path.legProfile() : path.profile(800);
   // the portions of the route on the road of this ride: strip, profile, banner
   const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
+  const towns = S.towns !== false ? townHud({ root, route, path, session }) : null;
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
   let raf = 0;
@@ -803,6 +806,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     clearInterval(hudTimer);
     clearInterval(chartTimer);
     portions.destroy();
+    if (towns) towns.destroy();
   }
 
   function cleanup(exit) {

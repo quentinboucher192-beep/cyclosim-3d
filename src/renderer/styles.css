@@ -1490,3 +1490,8 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .story-photos { display: flex; gap: 8px; overflow-x: auto; align-items: center; margin-top: 6px; }
 .story-photos .btn, .story-photos img { flex: none; }
 .story-photos img { height: 64px; border-radius: 6px; cursor: pointer; }
+.town-sign { position: absolute; right: 218px; top: 236px; max-width: 420px; padding: 9px 24px 12px; text-align: center; color: #111; background: #fff; border: 6px solid #d3122a; border-radius: 12px; box-shadow: 0 0 0 3px #fff, 0 12px 36px rgba(0, 0, 0, 0.4); opacity: 0; transform: translateX(40px); transition: opacity .35s, transform .35s; pointer-events: none; z-index: 2; }
+.town-sign.show { opacity: 1; transform: none; }
+.town-sign small { display: block; font-size: 14px; font-weight: 600; color: #444; }
+.town-sign b { display: block; font-size: 32px; font-weight: 800; line-height: 1.1; }
+.town-sign b.long { font-size: 24px; }

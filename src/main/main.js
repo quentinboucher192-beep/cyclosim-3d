@@ -14,6 +14,7 @@ const priority = require('./priority');
 const stacks = require('./stacks');
 const programs = require('./programs');
 const photos = require('./photos');
+const towns = require('./towns');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -273,6 +274,7 @@ handle('photos:add', (dir, title, b) => photos.add(dir, title, b));
 handle('photos:story', (title, b) => photos.story(title, b));
 handle('photos:read', (dir) => photos.read(dir));
 handle('photos:open', (dir) => photos.open(dir));
+handle('towns:along', (pts) => towns.along(pts));
 
 handle('views:list', () => views.list());
 handle('views:read', (id) => views.read(id));
