@@ -8,7 +8,7 @@ import { RidePath } from '../route/ridepath.js';
 import { findClimbs } from '../route/climbs.js';
 import { layOutside } from '../workout/onroute.js';
 import { CDA_PRESETS } from '../ride/session.js';
-import { routeSelect, paintSpots } from './sessionroute.js';
+import { routeSelect, paintSpots, prepButtons, wirePrep } from './sessionroute.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtDuration, fmtKm, fmtNum, fmtTime } from '../ui/format.js';
@@ -18,7 +18,7 @@ import { attachProfileHover, hideProfileHover } from '../ui/profilehover.js';
 const HARD = '#f97316', CLIMB = '#22c55e', EASY = '#3b82f6';
 
 // s: { title, out: { min, steps } }; was: as it was left to look at the landscape
-export async function openOutside(s, was = {}) {
+export async function openOutside(s, was = {}, prep = null) {
   const routes = await api.routes.list(), S = state.settings;
   if (!routes.length) return toast('Importez d’abord un parcours.', 'warn');
   const { ftp, weightKg, bikeKg, maxHr } = S.profile, rider = { ftp, weightKg, bikeKg, cda: (CDA_PRESETS[S.sim.position] || CDA_PRESETS.hoods).cda, crr: S.sim.crr };
@@ -26,14 +26,14 @@ export async function openOutside(s, was = {}) {
   const near = routes.slice().sort((a, b) => Math.abs(a.distance - s.out.min * 430) - Math.abs(b.distance - s.out.min * 430))[0].id;
   const v = { routeId: [was.routeId, S.outsideRoute].find((id) => routes.some((r) => r.id === id)) || near, pick: was.pick || 0 };
   const m = modal({
-    title: `${s.title} : le parcours`,
+    title: `${s.title}${prep ? ` · ${prep.when}` : ' : le parcours'}`,
     wide: true,
     onClose: hideProfileHover,
     content: `<div class="so">${routeSelect(routes, 'ouRoute')}
       <div class="muted small">Dehors, sans capteur de puissance : suivez le cardio et le ressenti. Les durées sont des estimations pour votre forme du moment (FTP ${ftp} W, ${fmtNum(weightKg, 1)} kg), sans vent ni arrêts.</div>
       <div class="notice" id="ouNote" hidden></div>
       <canvas id="ouProf"></canvas><div class="muted small" id="ouSum"></div><div class="so-list" id="ouList"></div>
-      <div class="so-foot"><span class="grow"></span><button class="btn" id="ouOther" hidden>Autres montées</button><button class="btn primary" id="ouSee">${icon('eye', 16)} Visiter en 3D</button></div></div>`,
+      <div class="so-foot"><span class="grow"></span><button class="btn" id="ouOther" hidden>Autres montées</button><button class="btn${prep ? '' : ' primary'}" id="ouSee">${icon('eye', 16)} Visiter en 3D</button>${prep ? prepButtons(prep) : ''}</div></div>`,
   });
   const B = m.body, $ = (q) => B.querySelector(q);
   $('#ouRoute').value = v.routeId;
@@ -68,14 +68,14 @@ export async function openOutside(s, was = {}) {
       <div class="so-do"><button class="btn sm" data-see="${i}">${icon('eye', 14)} Voir</button></div></div>`).join('');
     B.querySelectorAll('[data-see]').forEach((b) => (b.onclick = () => see(plan.parts[+b.dataset.see].start)));
     $('#ouOther').hidden = lots;
-    $('#ouSee').disabled = false;
+    B.querySelectorAll('#ouSee, [data-keep]').forEach((b) => (b.disabled = false));
     draw();
   }
 
   async function take(id) {
     const n = ++asked;
     v.routeId = id;
-    $('#ouSee').disabled = true;
+    B.querySelectorAll('#ouSee, [data-keep]').forEach((b) => (b.disabled = true));
     try {
       const doc = await api.routes.get(id);
       if (n !== asked || !B.isConnected) return;
@@ -94,7 +94,7 @@ export async function openOutside(s, was = {}) {
   function see(at) {
     const tour = plan.parts.map((p) => ({ start: p.start, end: p.to, length: p.to - p.start, kind: p.mean >= 2.5 ? 'climb' : p.mean <= -2.5 ? 'descent' : 'flat', name: `${p.name} · ${bpm(p)}` }));
     m.close();
-    app.openPreview(v.routeId, () => openOutside(s, v), { at, tour });
+    app.openPreview(v.routeId, () => openOutside(s, v, prep), { at, tour });
   }
   attachProfileHover($('#ouProf'), () => (prof ? { prof } : null));
   $('#ouRoute').onchange = (e) => {
@@ -106,6 +106,7 @@ export async function openOutside(s, was = {}) {
     lay();
   };
   $('#ouSee').onclick = () => see((plan.parts.find((p) => p.hard) || plan.parts[0]).start);
+  if (prep) wirePrep(B, m, prep, () => ({ routeId: v.routeId, pick: v.pick }));
   await take(v.routeId);
   requestAnimationFrame(draw);
   new ResizeObserver(draw).observe($('#ouProf'));

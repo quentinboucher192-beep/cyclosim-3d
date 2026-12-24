@@ -1,5 +1,6 @@
-## CycloSim 3D 1.8.10 — durée prévue ou parcours en entier
+## CycloSim 3D 1.8.11 — préparez vos parcours à l’avance
 
-- **Un choix pour chaque séance posée sur un parcours** : « Durée prévue » (la séance garde sa durée) ou « Parcours en entier » (elle s’allonge ou se raccourcit pour aller du départ à l’arrivée ; les efforts gardent leur durée et leurs watts, l’endurance remplit le reste).
-- **Un écran plus clair** : la durée et les kilomètres vraiment roulés sont écrits en premier, la fin de la séance est marquée sur le profil, et la partie non roulée est assombrie.
-- **Temps et kilomètres** sous le graphique de la séance.
+- **« Préparer mes parcours » dans Mon plan** : choisissez le GPX de chaque séance à l’avance, l’une après l’autre, sans passer par « Rouler ». Vous voyez tout de suite ce que vous ferez : profil, efforts, durée, kilomètres, visite en 3D.
+- **Le choix est gardé** : la vue du parcours apparaît dans le calendrier et « Rouler » le reprend. Il se change ou se retire à tout moment.
+- **« Parcours en entier » mieux réparti** : quand la séance s’allonge, les efforts sont placés tout au long du parcours, dans les montées quand il y en a, avec de l’endurance entre eux.
+- **Test de 20 min** lancé depuis l’onglet Séances : il est maintenant posé sur une montée, comme un effort.

@@ -46,6 +46,22 @@ export function paintSpots(x, W, H, dpr, length, spots) {
   }
 }
 
+// A route chosen in advance for a session of the plan
+export const prepButtons = (prep) => `${prep.saved ? '<button class="btn ghost" data-drop>Retirer ce choix</button>' : ''}<button class="btn${prep.next ? '' : ' primary'}" data-keep>${icon('check', 16)} Garder ce parcours</button>${prep.next ? `<button class="btn primary" data-keep="next">Garder, puis séance suivante ${icon('skip', 14)}</button>` : ''}`;
+export function wirePrep(body, m, prep, choice) {
+  body.querySelectorAll('[data-keep]').forEach((b) => (b.onclick = () => {
+    const c = choice();
+    m.close();
+    prep.keep(c);
+    if (b.dataset.keep) prep.next();
+  }));
+  const drop = body.querySelector('[data-drop]');
+  if (drop) drop.onclick = () => {
+    m.close();
+    prep.drop();
+  };
+}
+
 // Where the time is over, on the profile
 function finish(x, W, H, dpr, f, text) {
   const at = f * W;
@@ -61,7 +77,8 @@ function finish(x, W, H, dpr, f, text) {
 }
 
 // was: { routeId, picks, erg, top }: as it was left to look at the landscape
-export async function openOnRoute(w, was = {}) {
+// prep: chosen in advance, from the plan: { when, saved, keep(choice), drop(), next() or null }
+export async function openOnRoute(w, was = {}, prep = null) {
   const routes = await api.routes.list(), S = state.settings;
   if (!routes.length) return toast('Importez d’abord un parcours.', 'warn');
   const { ftp, weightKg, bikeKg } = S.profile, rider = { ftp, weightKg, bikeKg, cda: (CDA_PRESETS[S.sim.position] || CDA_PRESETS.hoods).cda, crr: S.sim.crr };
@@ -69,7 +86,7 @@ export async function openOnRoute(w, was = {}) {
   const v = { routeId: first, picks: was.picks || {}, erg: was.erg !== false, whole: !!was.whole && !w.segments.some((b) => b.type === 'ramptest') };
   const st = workoutStats(w, ftp);
   const m = modal({
-    title: w.name,
+    title: prep ? `${w.name} · ${prep.when}` : w.name,
     wide: true,
     onClose: () => {
       hideProfileHover();
@@ -88,9 +105,9 @@ export async function openOnRoute(w, was = {}) {
       <div class="so-foot">
         <label class="check"><input type="checkbox" id="soErg"${v.erg ? ' checked' : ''}> Mode ERG : le home trainer impose la puissance</label>
         <div class="muted small grow" id="soDev"></div>
-        <button class="btn ghost" id="soFree">Choisir la portion moi-même</button>
+        ${prep ? '' : '<button class="btn ghost" id="soFree">Choisir la portion moi-même</button>'}
         <button class="btn" id="soSee">${icon('eye', 16)} Visiter en 3D</button>
-        <button class="btn primary big" id="soGo">${icon('play', 16)} Rouler</button>
+        ${prep ? prepButtons(prep) : `<button class="btn primary big" id="soGo">${icon('play', 16)} Rouler</button>`}
       </div></div>`,
   });
   const B = m.body, $ = (q) => B.querySelector(q);
@@ -149,7 +166,7 @@ export async function openOnRoute(w, was = {}) {
   function wholeText(p) {
     const more = p.time - st.total;
     if (p.cut) return `Le parcours est plus court que la séance (${fmtDuration(st.total)}) : elle s’arrête à l’arrivée. Pour la faire en entier, choisissez « Durée prévue ».`;
-    return `Tout le parcours, une fois. ${Math.abs(more) < 90 ? 'La durée ne change presque pas' : `La séance passe de ${fmtDuration(st.total)} à ${fmtDuration(p.time)}`}${p.legs.some((q) => q.hard) ? ' : les efforts gardent leur durée et leurs watts, le reste se roule en endurance' : ', aux mêmes watts'}.${more > 3600 ? ' C’est bien plus que prévu au plan : prévoyez de la récupération après.' : ''}`;
+    return `Tout le parcours, une fois. ${Math.abs(more) < 90 ? 'La durée ne change presque pas' : `La séance passe de ${fmtDuration(st.total)} à ${fmtDuration(p.time)}`}${p.legs.some((q) => q.hard) ? p.spread ? ' : les efforts gardent leur durée et leurs watts, ils sont répartis sur tout le parcours, dans les montées quand il y en a, avec de l’endurance entre eux' : ' : les efforts gardent leur durée et leurs watts, le reste se roule en endurance' : ', aux mêmes watts'}.${more > 3600 ? ' C’est bien plus que prévu au plan : prévoyez de la récupération après.' : ''}`;
   }
 
   function lay() {
@@ -179,7 +196,8 @@ export async function openOnRoute(w, was = {}) {
       v.picks = { ...v.picks, [b.dataset.other]: (v.picks[b.dataset.other] || 0) + 1 };
       lay();
     }));
-    $('#soSee').disabled = $('#soGo').disabled = false;
+    B.querySelectorAll('#soSee, #soGo, [data-keep]').forEach((b) => (b.disabled = false));
+    if (prep) return void draw();
     const d = app.devices;
     $('#soDev').innerHTML = d.hasPowerSource ? '' : '<span class="warn">Aucun home trainer connecté.</span> <a href="#" id="soCon">Connecter</a> ou <a href="#" id="soSim">utiliser le simulateur</a>';
     if (!d.hasPowerSource) {
@@ -192,7 +210,7 @@ export async function openOnRoute(w, was = {}) {
   async function take(id) {
     const n = ++asked;
     v.routeId = id;
-    $('#soSee').disabled = $('#soGo').disabled = true;
+    B.querySelectorAll('#soSee, #soGo, [data-keep]').forEach((b) => (b.disabled = true));
     try {
       const got = await api.routes.get(id);
       if (n !== asked || !B.isConnected) return;
@@ -216,7 +234,7 @@ export async function openOnRoute(w, was = {}) {
     });
     const back = { ...v, top: B.scrollTop };
     m.close();
-    app.openPreview(v.routeId, () => openOnRoute(w, back), { at, tour });
+    app.openPreview(v.routeId, () => openOnRoute(w, back, prep), { at, tour });
   }
 
   attachProfileHover($('#soProf'), () => (prof ? { prof } : null));
@@ -234,12 +252,13 @@ export async function openOnRoute(w, was = {}) {
     if (plan) lay();
   };
   $('#soSee').onclick = () => see((plan.legs.find((q) => q.hard) || plan.legs[0]).start);
-  $('#soFree').onclick = async () => {
+  if (prep) wirePrep(B, m, prep, () => ({ routeId: v.routeId, whole: v.whole, picks: v.picks, erg: v.erg, sec: Math.round(plan.time), dist: Math.round(plan.dist), load: Math.round(workoutStats(plan.workout || w, ftp).tss), ftp, kg: weightKg }));
+  else $('#soFree').onclick = async () => {
     m.close();
     const { openSetup } = await import('./setup.js');
     openSetup(v.routeId, { workoutId: w.id, workout: w });
   };
-  $('#soGo').onclick = () => {
+  if (!prep) $('#soGo').onclick = () => {
     if (!app.devices.hasPowerSource) return void toast('Connectez un home trainer ou un capteur de puissance, ou activez le simulateur.', 'warn', 6000);
     m.close();
     app.openRide({ routeDoc: doc, route, pathOpts: plan.whole ? { start: 0, end: route.length, mode: 'once', laps: 1 } : pathOf(plan.legs), workout: plan.workout || w, erg: v.erg });

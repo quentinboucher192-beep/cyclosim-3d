@@ -133,9 +133,9 @@ export async function render(root) {
   };
 }
 
-export async function chooseRouteThenRide(w) {
+export async function chooseRouteThenRide(w, was, prep) {
   const { openOnRoute } = await import('./sessionroute.js');
-  return openOnRoute(w);
+  return openOnRoute(w, was, prep);
 }
 
 // --------------------------------------------------------------- editor ---

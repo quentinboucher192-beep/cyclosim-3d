@@ -10,11 +10,15 @@ const HARD = 0.76; // of the FTP: from here on it is an effort
 const SHORT = 90; // s: a rest that short belongs to the effort around it (30/30, over-under)
 const TURNS = [1, 2, 3, 4, 6, 8, 12];
 
+// Ridden as one feels: a test is an effort at about the FTP, anything else is easy
+const isTest = (st) => st.from == null && /test/i.test(st.label || '');
+const wattsAt = (st, f, ftp) => stepWatts(st, f, ftp) ?? ftp * (isTest(st) ? 1.03 : 0.6);
+
 // The blocks of the session: { from, count (steps), sec, watts (mean), hard, ramp }
 export function blocksOf(workout, ftp) {
   const { steps } = expandWorkout(workout, ftp);
   if (!steps.length) return [];
-  const mean = (s) => (s.from == null ? ftp * 0.6 : (stepWatts(s, 0, ftp) + stepWatts(s, 1, ftp)) / 2);
+  const mean = (s) => (wattsAt(s, 0, ftp) + wattsAt(s, 1, ftp)) / 2;
   const make = (from, to, hard) => {
     const list = steps.slice(from, to), sec = list.reduce((a, s) => a + s.duration, 0);
     return { from, count: to - from, start: list[0].start, sec, watts: list.reduce((a, s) => a + mean(s) * s.duration, 0) / sec, hard, list };
@@ -163,7 +167,7 @@ export function layOut(route, workout, rider, picks = {}) {
       step: b.from, start, to, s0: 0, hard: b.hard, sec: b.sec, watts: b.watts, from: b.start, list: b.list, ...more,
       // (ridden once: some road is kept behind the end, for a rider quicker than expected)
       end: at.k === 1 && efforts.length ? Math.min(length, to + 0.15 * (to - start) + 100) : to,
-      name: b.ramp ? 'Test' : b.hard ? (efforts.length > 1 ? `Effort ${no} sur ${efforts.length}` : 'Effort') : !efforts.length ? 'Endurance' : !no ? 'Échauffement' : no === efforts.length ? 'Retour au calme' : 'Récupération',
+      name: b.ramp || b.list.some(isTest) ? 'Test' : b.hard ? (efforts.length > 1 ? `Effort ${no} sur ${efforts.length}` : 'Effort') : !efforts.length ? 'Endurance' : !no ? 'Échauffement' : no === efforts.length ? 'Retour au calme' : 'Récupération',
     });
   });
 
@@ -177,7 +181,7 @@ export function layOut(route, workout, rider, picks = {}) {
     leg.hardest = null;
     for (const st of leg.list) {
       for (let x = 0; x < st.duration; x++) {
-        const w = stepWatts(st, x / st.duration, ftp) ?? ftp * 0.6, was = path.locate(s, q).d, y = route.elevationAt(was), grade = route.gradeAt(was);
+        const w = wattsAt(st, x / st.duration, ftp), was = path.locate(s, q).d, y = route.elevationAt(was), grade = route.gradeAt(was);
         if (time % 5 === 0) {
           t.push(time);
           e.push(up);
@@ -215,10 +219,120 @@ export function layOut(route, workout, rider, picks = {}) {
   return { legs, time, dist: s, road: { s: t, e, g, length: time }, ridden: (at) => km[Math.min(km.length - 1, Math.round(at / 5))], climbs: top.every((x) => x.mean >= 2.5) };
 }
 
+const FILL = 'Endurance';
+
+// The efforts of a session spread over a whole route that takes much longer than it:
+// where the road climbs as they need, and as evenly as that allows. Null: no room.
+function spreadOut(route, workout, rider) {
+  const { ftp } = rider, { n, ds, length } = route, phys = () => new BikePhysics({ riderKg: rider.weightKg, bikeKg: rider.bikeKg, cda: rider.cda, crr: rider.crr });
+  const { S, clock } = finder(route, phys()), blocks = blocksOf(workout, ftp), first = blocks.findIndex((b) => b.hard), last = blocks.findLastIndex((b) => b.hard);
+  const warm = blocks.slice(0, first), cool = blocks.slice(last + 1), units = [];
+  // (a shorter effort that opens the legs stays just before the one it prepares)
+  for (let i = first; i <= last; i += 2) {
+    const next = blocks[i + 2], open = i === first && next && blocks[i].sec < 0.95 * next.sec;
+    units.push({ list: open ? blocks.slice(i, i + 3) : [blocks[i]], rest: blocks[open ? i + 3 : i + 1] });
+    if (open) i += 2;
+  }
+  units[units.length - 1].rest = null;
+  const after = (i, b) => {
+    const t = clock(b.watts), end = t[i] + b.sec;
+    let lo = i, hi = n;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (t[m] < end) lo = m + 1;
+      else hi = m;
+    }
+    return lo; // (n: past the end)
+  };
+  const go = (i, list) => list.reduce((at, b) => (at < n ? after(at, b) : n), i);
+  const easy = clock(0.65 * ftp), from = go(0, warm);
+  let end = n - 1;
+  for (const b of [...cool].reverse()) {
+    const t = clock(b.watts), top = t[end];
+    while (end > 0 && top - t[end] < b.sec) end--;
+  }
+  if (from >= end) return null;
+  const hop = Math.max(1, Math.round(Math.max(25, length / 1200) / ds)), at = [];
+  for (let i = from; i < end; i += hop) at.push(i);
+  // each effort at each place: where it ends, where its rest ends, what the road costs
+  const table = units.map((u) => at.map((i) => {
+    let j = i, cost = 0, sum = 0;
+    const most = Math.max(...u.list.map((b) => (b.hard ? b.sec : 0)));
+    for (const b of u.list) {
+      const a = j;
+      j = go(a, [b]);
+      if (j > end) return null;
+      if (!b.hard || b.sec < 0.75 * most) continue;
+      const m = Math.max(1, j - a), mean = (S.g1[j] - S.g1[a]) / m, p = b.watts / ftp;
+      cost += b.sec * (4 * Math.max(0, -mean) + Math.min(12, climbing(p < 0.9 ? 4.5 : p < 1.05 ? 6 : 7)({ mean, len: 600, k: 1, spread: Math.sqrt(Math.max(0, (S.g2[j] - S.g2[a]) / m - mean * mean)), low: (S.low[j] - S.low[a]) / m })));
+      sum += b.sec;
+    }
+    const r = u.rest ? go(j, [u.rest]) : j;
+    return r > end ? null : { r, cost: cost / sum };
+  }));
+  const spare = easy[n - 1] - workoutTime(blocks), share = [0.6, ...units.slice(1).map(() => 1), 0.8], one = spare / share.reduce((a, b) => a + b, 0);
+  if (spare < 600) return null;
+  const uneven = (sec, k) => 3 * (sec / one - share[k]) ** 2;
+  let best = table[0].map((c, x) => (c ? { v: c.cost + uneven(easy[at[x]] - easy[from], 0), way: [x] } : null));
+  for (let k = 1; k < units.length; k++) {
+    best = table[k].map((c, x) => {
+      if (!c) return null;
+      let v = Infinity, y = -1;
+      for (let z = 0; z < x; z++) {
+        if (!best[z] || table[k - 1][z].r > at[x]) continue;
+        const w = best[z].v + uneven(easy[at[x]] - easy[table[k - 1][z].r], k);
+        if (w < v) [v, y] = [w, z];
+      }
+      return y < 0 ? null : { v: v + c.cost, way: [...best[y].way, x] };
+    });
+  }
+  let win = null;
+  best.forEach((b, x) => {
+    if (!b) return;
+    const v = b.v + uneven(easy[end] - easy[table[units.length - 1][x].r], units.length);
+    if (!win || v < win.v) win = { v, way: b.way };
+  });
+  if (!win) return null;
+
+  // Ridden once to know how long the endurance lasts until each of these places
+  const ph = phys(), segs = [];
+  let s = 0;
+  const step = (w) => (s += ph.step(1, w, route.gradeAt(s), route.elevationAt(s)));
+  const ride = (list) => {
+    for (const b of list) for (const st of b.list) {
+      for (let x = 0; x < st.duration && s < length; x++) step(wattsAt(st, x / st.duration, ftp));
+      segs.push(st.from == null ? { type: 'free', duration: st.duration, label: st.label } : st.from === st.to ? { type: 'steady', duration: st.duration, power: st.from, unit: st.unit, label: st.label } : { type: 'ramp', duration: st.duration, from: st.from, to: st.to, unit: st.unit, label: st.label });
+    }
+  };
+  const until = (d) => {
+    let sec = 0;
+    while (s < d && sec < 86400) {
+      step(0.65 * ftp);
+      sec++;
+    }
+    if (sec) segs.push({ type: 'steady', duration: sec, power: 65, label: FILL });
+  };
+  ride(warm);
+  units.forEach((u, k) => {
+    until(at[win.way[k]] * ds);
+    ride(u.list);
+    if (u.rest) ride([u.rest]);
+  });
+  until(end * ds);
+  ride(cool);
+  const tail = segs[segs.length - 1];
+  for (let sec = 0; s < length && sec < 3600; sec++) {
+    step(ftp * 0.45);
+    tail.duration++;
+  }
+  return { ...workout, segments: segs };
+}
+const workoutTime = (blocks) => blocks.reduce((a, b) => a + b.sec, 0);
+
 /**
  * The session on the whole route, once from one end to the other. Its efforts stay
- * as they are; the endurance between them and the end gets longer (or shorter)
- * until the time fits the road.
+ * as they are, laid on the climbs all along the road with endurance between them;
+ * an easy session gets longer (or shorter) until the time fits the road.
  * @returns the same as layOut, and { workout: the one to ride, cut: the route is
  *   over before the efforts are }
  */
@@ -230,7 +344,7 @@ export function layWhole(route, workout, rider) {
     for (const st of steps) for (let x = 0; x < st.duration && s < length; x++, time++) {
       const y = route.elevationAt(s), grade = route.gradeAt(s);
       if (seen) seen(time, s, y, grade);
-      s += ph.step(1, stepWatts(st, x / st.duration, ftp) ?? ftp * 0.6, grade, y);
+      s += ph.step(1, wattsAt(st, x / st.duration, ftp), grade, y);
     }
     return { s: Math.min(s, length), time, over: s >= length, total };
   };
@@ -251,7 +365,7 @@ export function layWhole(route, workout, rider) {
     if (ride(make(m)).over) hi = m;
     else lo = m;
   }
-  const none = !easy && ride(workout).over, w = none ? workout : make(Math.ceil(hi));
+  const none = !easy && ride(workout).over, wide = none || easy ? null : spreadOut(route, workout, rider), w = none ? workout : wide || make(Math.ceil(hi));
   const t = [], e = [], g = [], km = [], where = [];
   let up = 0, last = null;
   const end = ride(w, (time, s, y, grade) => {
@@ -270,13 +384,14 @@ export function layWhole(route, workout, rider) {
   km.push(end.s);
   const blocks = blocksOf(w, ftp).filter((b) => b.start < end.time), count = blocks.filter((b) => b.hard).length;
   let no = 0;
+  const rest = (b) => b.list.some((x) => x.label === FILL);
   const legs = blocks.map((b) => {
     const start = where[b.start], to = Math.max(start + 20, where[b.start + b.sec] ?? end.s), sec = Math.min(b.sec, end.time - b.start), top = route.steepest(start, to);
     if (b.hard) no++;
     return { step: b.from, start, to, end: to, s0: start, hard: b.hard, sec, watts: b.watts, from: b.start, list: b.list, no: b.hard ? no : undefined, choices: 1, turns: 1, speed: (to - start) / sec, mean: route.meanGrade(start, to), up: route.ascentBetween(start, to), top,
-      name: b.ramp ? 'Test' : b.hard ? (count > 1 ? `Effort ${no} sur ${count}` : 'Effort') : !count ? 'Endurance' : !no ? 'Échauffement' : no === count ? 'Endurance jusqu’à la fin' : 'Récupération' };
+      name: b.ramp || b.list.some(isTest) ? 'Test' : b.hard ? (count > 1 ? `Effort ${no} sur ${count}` : 'Effort') : !count ? 'Endurance' : !no ? (rest(b) ? 'Échauffement puis endurance' : 'Échauffement') : no === count ? 'Endurance jusqu’à la fin' : rest(b) ? 'Récupération puis endurance' : 'Récupération' };
   });
-  return { whole: true, workout: w, cut: end.over && end.time < end.total - 60, legs, time: end.time, dist: end.s, road: { s: t, e, g, length: end.time }, ridden: (x) => km[Math.min(km.length - 1, Math.round(x / 5))], climbs: true };
+  return { whole: true, spread: !!wide, workout: w, cut: end.over && end.time < end.total - 60, legs, time: end.time, dist: end.s, road: { s: t, e, g, length: end.time }, ridden: (x) => km[Math.min(km.length - 1, Math.round(x / 5))], climbs: true };
 }
 
 // What a ride keeps of them

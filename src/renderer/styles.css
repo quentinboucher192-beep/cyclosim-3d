@@ -1416,6 +1416,9 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 
 /* the route that was ridden (screens/plantrack.js) */
 .fp-pic { position: relative; display: block; flex: none; aspect-ratio: 255 / 120; margin: 3px 0 4px; border-radius: 7px; overflow: hidden; background: #0e1730; }
+.fp-road { color: #cbd5e1; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-chosen { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: #22c55e1a; border: 1px solid #22c55e55; }
+.fp-bar .btn small { margin-left: 6px; }
 .fp-day.done:has(.fp-pic) { opacity: 1; }
 .fp-day.rest.more:has(.fp-pic) { border-style: solid; }
 .fp-track { display: grid; gap: 8px; margin: 12px 0; }

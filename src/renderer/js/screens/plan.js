@@ -80,6 +80,42 @@ export async function render(root) {
     shown.set(key, meta);
     return `<span class="fp-pic" data-track="${key}"></span>`;
   };
+  // The routes chosen in advance: plan.routes = { session: { routeId, whole, picks, erg, sec, dist, load, ftp, kg } or { routeId, pick } }
+  // (a test has none to choose: always the same climb)
+  const choiceOf = (s) => (plan.routes && plan.routes[s.id]) || null;
+  const chosenRoute = (s) => (choiceOf(s) ? trackFor({ ride: { routeId: choiceOf(s).routeId } }) : null);
+  const open = SESSIONS.filter((s) => !done[s.id] && s.date >= today && s.kind !== 'test'), ready = open.filter(chosenRoute).length;
+  function prepare(s) {
+    const i = open.indexOf(s), follow = open.slice(i + 1).find((x) => !chosenRoute(x));
+    const put = (c) => {
+      plan.routes = { ...plan.routes };
+      if (c) plan.routes[s.id] = c;
+      else delete plan.routes[s.id];
+      state.save();
+      render(root);
+    };
+    const prep = {
+      when: when(s),
+      saved: !!chosenRoute(s),
+      keep: (c) => {
+        put(c);
+        toast(`Parcours gardé : ${esc(s.title)}, ${esc(when(s))}.`, 'ok');
+      },
+      drop: () => put(null),
+      next: follow ? () => prepare(follow) : null,
+    };
+    const was = chosenRoute(s) ? choiceOf(s) : {};
+    return s.out ? openOutside(s, was, prep) : chooseRouteThenRide(s.workout, was, prep);
+  }
+  // what will really be ridden on it (known for the FTP and the weight it was worked out with)
+  const asRidden = (s) => {
+    const c = chosenRoute(s) && choiceOf(s);
+    return c && c.sec && c.ftp === ftp && c.kg === weightKg ? c : null;
+  };
+  const roadLine = (s) => {
+    const r = chosenRoute(s);
+    return r ? `${esc(r.name)}${choiceOf(s).whole ? ', en entier' : ''}` : '';
+  };
   const cell = (wi, d) => {
     const key = addDays(start, wi * 7 + d), s = SESSIONS.find((x) => x.date === key), now = key === today ? ' today' : '';
     if (key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, done.event)}<span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b><span class="fp-num">Voir la stratégie</span></button>`;
@@ -90,11 +126,11 @@ export async function render(root) {
       if (key <= today) return `<button class="fp-day rest${now}" data-add="${key}" title="Ajouter une sortie faite ce jour-là"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? `${gone.gone || 'Déplacée'} · ` : ''}+ Sortie</span></button>`;
       return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
     }
-    const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today;
+    const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today, road = ok ? null : chosenRoute(s);
     return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}${s.out ? ' out' : ''}" data-id="${s.id}" style="--k:${k.color}">
-      <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, ok)}
-      <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>
-      <span class="fp-num">${fmtDuration(ok && ok.sent ? ok.sent.min * 60 : st.total)} · ${s.out ? 'dehors' : `${Math.round(st.tss)} TSS`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span></button>`;
+      <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>${road ? picture(key, { ride: { routeId: road.id } }) : picture(key, ok)}
+      <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>${road ? `<span class="fp-road">${roadLine(s)}</span>` : ''}
+      <span class="fp-num">${fmtDuration(ok && ok.sent ? ok.sent.min * 60 : road && asRidden(s) ? asRidden(s).sec : st.total)} · ${s.out ? 'dehors' : `${road && asRidden(s) ? asRidden(s).load : Math.round(st.tss)} TSS`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span></button>`;
   };
   // The weeks before the plan: the last one until its first week is over, and
   // as far back as a ride was sent (three months at most)
@@ -114,12 +150,12 @@ export async function render(root) {
     ${next ? `<div class="card fp-next">
       <div class="fp-next-text"><span class="${next === due ? 'fp-due' : 'muted'}">${next === due ? `Test obligatoire en retard : à passer ${esc(when(next))}` : `Prochaine séance · ${esc(when(next))}`}</span><h2>${esc(next.title)}</h2>
         <div class="muted">${esc(next.text)}</div>
-        <div class="row gap wrap"><button class="btn primary" id="fpRide">${next.out ? `${icon('upload', 14)} Envoyer cette sortie` : `${icon('play', 14)} Rouler`}</button>${next.out ? `<button class="btn" id="fpMap">${icon('map', 14)} Choisir un parcours</button>` : ''}<button class="btn" id="fpMore">Voir le détail</button></div></div>
+        <div class="row gap wrap"><button class="btn primary" id="fpRide">${next.out ? `${icon('upload', 14)} Envoyer cette sortie` : `${icon('play', 14)} Rouler`}</button>${next.kind !== 'test' ? `<button class="btn" id="fpMap">${icon('map', 14)} ${chosenRoute(next) ? `Parcours : ${roadLine(next)}` : 'Choisir le parcours'}</button>` : ''}<button class="btn" id="fpMore">Voir le détail</button></div></div>
       ${next.out ? guide(next) : '<canvas id="fpChart"></canvas>'}</div>` : `<div class="notice">${icon('trophy', 20)}<div><b>Plan terminé, bravo !</b> Choisissez la date d’une nouvelle grande sortie pour repartir avec votre nouvelle FTP.</div></div>`}
     ${notes.length ? `<section class="card pad fp-notes"><h3>${icon('undo')} Le planning s’est adapté</h3>${notes.map((n) => `<button data-id="${n.id}"><b>${esc(short(at(n.date)))} · ${esc(n.title)}</b><span>${esc(n.text)}</span></button>`).join('')}</section>` : ''}
     <section class="card pad fp-evo"><div class="row between"><h3>${icon('trend')} Évolution de la FTP</h3><span class="muted small">Le même test de 20 min, sur la même montée. Son résultat règle les séances tout seul.</span></div>${evoChart(points, ftp)}
       ${last && last.ftp !== ftp ? `<div class="row gap wrap fp-use"><span>Le ${esc(last.title.toLowerCase())} donne une FTP de <b>${last.ftp} W</b>. Vos séances sont réglées sur ${ftp} W.</span><button class="btn primary sm" id="fpUse">Régler les séances sur ${last.ftp} W</button></div>` : ''}</section>
-    <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span></div>
+    <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span>${open.length ? `<button class="btn" id="fpPrep">${icon('map', 14)} Préparer mes parcours <small class="muted">${ready} sur ${open.length} à venir</small></button>` : ''}</div>
     <div class="fp-cal">
       <div class="fp-head"></div>${DAYS.map((d) => `<div class="fp-head">${d}</div>`).join('')}${before}
       ${PLAN.map((w, i) => {
@@ -163,8 +199,9 @@ export async function render(root) {
     }
     $('#fpRide').onclick = () => (next.out ? send(next) : go(next));
     $('#fpMore').onclick = () => detail(next);
-    if (next.out) $('#fpMap').onclick = () => openOutside(next);
+    if (next.kind !== 'test') $('#fpMap').onclick = () => prepare(next);
   }
+  if (open.length) $('#fpPrep').onclick = () => prepare(open.find((s) => !chosenRoute(s)) || open[0]);
   $('.fp-day.event').onclick = strategy;
 
   // A test is ridden on one climb, always the same, which starts again at its
@@ -179,7 +216,7 @@ export async function render(root) {
       }
       toast('Prenez une longue montée, et toujours la même à chaque test.', 'warn', 7000);
     }
-    return chooseRouteThenRide(s.workout);
+    return chooseRouteThenRide(s.workout, chosenRoute(s) ? choiceOf(s) : {});
   }
 
   function strategy() {
@@ -231,7 +268,9 @@ export async function render(root) {
   root.querySelectorAll('.fp-day[data-id], .fp-notes [data-id]').forEach((b) => (b.onclick = () => detail(SESSIONS.find((s) => s.id === b.dataset.id))));
 
   function detail(s) {
-    const st = stats.get(s.id), ok = done[s.id], meta = routeOf(ok);
+    const st = stats.get(s.id), ok = done[s.id], meta = ok ? routeOf(ok) : chosenRoute(s);
+    const pick = s.kind === 'test' ? '' : `<button class="btn" id="fpMap">${icon('map', 14)} ${!ok && meta ? 'Voir ou changer le parcours' : 'Choisir le parcours'}</button>`;
+    const road = !ok && meta ? `<div class="fp-chosen">Parcours choisi : <b>${roadLine(s)}</b>${asRidden(s) ? `, environ <b>${fmtDuration(asRidden(s).sec)}</b> et <b>${fmtNum(asRidden(s).dist / 1000, 1)} km</b>` : ''}</div>` : s.kind === 'test' && !ok ? '<div class="fp-chosen">Le test se fait toujours sur la même montée, pour pouvoir comparer.</div>' : '';
     let leave = () => {};
     const m = modal({
       title: `${s.title} · ${when(s)}`,
@@ -240,12 +279,12 @@ export async function render(root) {
         hideWorkoutHover();
         leave();
       },
-      content: s.out ? `<div class="fp-detail"><div class="muted">Dehors · ${fmtDuration(st.total)}</div>${facts(s)}${meta ? trackHtml : ''}<p>${esc(s.text)}</p>${guide(s)}
-        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button><button class="btn" id="fpMap">${icon('map', 14)} Choisir un parcours</button><button class="btn primary" id="fpSendIt">${icon('upload', 14)} Envoyer cette sortie</button></div></div>` : `<div class="fp-detail">${facts(s)}${meta ? trackHtml : ''}<canvas class="editor-chart"></canvas>
-        <div class="muted">${fmtDuration(st.total)} · ~${Math.round(st.tss)} TSS · IF ${fmtNum(st.if, 2)} · ${Math.round(st.avg)} W de moyenne</div>
+      content: s.out ? `<div class="fp-detail"><div class="muted">Dehors · ${fmtDuration(st.total)}</div>${facts(s)}${road}${meta ? trackHtml : ''}<p>${esc(s.text)}</p>${guide(s)}
+        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button>${pick}<button class="btn primary" id="fpSendIt">${icon('upload', 14)} Envoyer cette sortie</button></div></div>` : `<div class="fp-detail">${facts(s)}${road}${meta ? trackHtml : ''}<canvas class="editor-chart"></canvas>
+        <div class="muted">${!ok && meta && choiceOf(s).whole ? 'La séance du plan, avant de l’adapter au parcours entier : ' : ''}${fmtDuration(st.total)} · ~${Math.round(st.tss)} TSS · IF ${fmtNum(st.if, 2)} · ${Math.round(st.avg)} W de moyenne</div>
         <p>${esc(s.text)}</p>
         <div class="fp-steps">${s.workout.segments.map((b) => `<div><span>${esc(b.label || '')}</span><b>${esc(words(b))}</b></div>`).join('')}</div>
-        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button><button class="btn primary" id="fpGo">${icon('play', 14)} Rouler</button></div></div>`,
+        <div class="row end gap wrap"><button class="btn" id="fpMark">${icon('check', 14)} ${ok ? 'Marquer comme non faite' : 'Marquer comme faite'}</button>${pick}<button class="btn primary" id="fpGo">${icon('play', 14)} Rouler</button></div></div>`,
     });
     if (meta) leave = mountTrack(m.body, meta);
     m.body.querySelector('#fpMark').onclick = () => {
@@ -257,7 +296,7 @@ export async function render(root) {
       f();
     });
     press('#fpSendIt', () => send(s));
-    press('#fpMap', () => openOutside(s));
+    press('#fpMap', () => prepare(s));
     press('#fpUnsend', () => unsend(ok.sent.id));
     press('#fpSent', () => openSent(ok.sent, { title: s.title, meta, remove: () => unsend(ok.sent.id), changed: () => render(root) }));
     press('#fpDone', () => openRideDetails(ok.ride.id));
