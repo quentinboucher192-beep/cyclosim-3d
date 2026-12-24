@@ -13,6 +13,7 @@ import * as history from './screens/history.js';
 import * as settings from './screens/settings.js';
 import * as stats from './screens/stats.js';
 import * as progress from './screens/progress.js';
+import * as gpxmap from './screens/gpxmap.js';
 import * as segments from './screens/segments.js';
 import * as friends from './screens/friends.js';
 import * as group from './cloud/group.js';
@@ -31,6 +32,7 @@ import { planPrograms, programsAway } from './world/programs.js';
 
 const TABS = [
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
+  { id: 'gpxmap', label: 'Carte GPX', icon: 'satellite', mod: gpxmap },
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
   { id: 'plan', label: 'Mon plan', icon: 'target', mod: plan },
   { id: 'devices', label: 'Appareils', icon: 'bt', mod: devicesScreen },

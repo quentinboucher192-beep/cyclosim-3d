@@ -9,7 +9,7 @@ import { culprit } from './stacks.js';
 import { fmtNum } from '../ui/format.js';
 
 export const SCREENS = {
-  demarrage: 'Ouverture de l’application', routes: 'Parcours', workouts: 'Séances', plan: 'Mon plan', devices: 'Appareils', history: 'Historique', stats: 'Statistiques',
+  demarrage: 'Ouverture de l’application', routes: 'Parcours', gpxmap: 'Carte GPX', workouts: 'Séances', plan: 'Mon plan', devices: 'Appareils', history: 'Historique', stats: 'Statistiques',
   progress: 'Progression', segments: 'Segments', friends: 'Entre amis', profile: 'Profil', perf: TAB, settings: 'Réglages', sortie: 'Démarrage d’une sortie', bilan: 'Fin d’une sortie', replay: 'Démarrage d’un replay', apercu: 'Démarrage d’un aperçu',
   // the dialogs
   'sortie-reglages': 'Réglages d’une sortie', 'sortie-detail': 'Détail d’une sortie', 'sortie-correction': 'Correction d’une sortie',
@@ -25,7 +25,7 @@ const BRINGS = {
   'settings:get': 'les réglages', 'settings:set': 'les réglages', 'app:info': 'la version du logiciel', 'updates:state': 'l’état des mises à jour', 'strava:status': 'le compte Strava',
   'perf:machine': 'le matériel de l’ordinateur', 'perf:list': 'les mesures des sorties', 'perf:get': 'les mesures des sorties', 'perf:journal': 'le relevé des blocages', 'perf:days': 'les temps des écrans',
 };
-const GROUPS = { routes: 'les parcours', folders: 'les dossiers', views: 'les petites cartes des parcours', rides: 'les sorties', workouts: 'les séances', segments: 'les segments', tiles: 'les cartes téléchargées', music: 'les musiques', perf: 'les mesures', settings: 'les réglages', photos: 'les photos des sorties', towns: 'les communes', voice: 'les commandes vocales', cloud: 'le groupe d’amis' };
+const GROUPS = { routes: 'les parcours', folders: 'les dossiers', views: 'les petites cartes des parcours', rides: 'les sorties', workouts: 'les séances', segments: 'les segments', tiles: 'les cartes téléchargées', music: 'les musiques', perf: 'les mesures', settings: 'les réglages', photos: 'les photos des sorties', towns: 'les communes', voice: 'les commandes vocales', roads: 'les routes de la carte', cloud: 'le groupe d’amis' };
 const brings = (name) => BRINGS[name] || GROUPS[name.split(':')[0]] || 'des fichiers';
 
 // 0: fast, 1: a little slow, 2: slow
@@ -293,7 +293,7 @@ export function screensLines(days) {
 
 // How many tabs, and how many other screens and dialogs, were measured; the
 // functions seen in them. sums: documents of days.js.
-const TABS = new Set(['routes', 'workouts', 'plan', 'devices', 'history', 'stats', 'progress', 'segments', 'friends', 'profile', 'perf', 'settings']);
+const TABS = new Set(['routes', 'gpxmap', 'workouts', 'plan', 'devices', 'history', 'stats', 'progress', 'segments', 'friends', 'profile', 'perf', 'settings']);
 export function screenCount(sums) {
   const ids = new Set(), functions = new Set(), freezes = new Set(); // (freezes: their moments)
   for (const d of sums) {

@@ -16,6 +16,7 @@ const programs = require('./programs');
 const photos = require('./photos');
 const towns = require('./towns');
 const voice = require('./voice');
+const roads = require('./roads');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -276,6 +277,9 @@ handle('photos:story', (title, b) => photos.story(title, b));
 handle('photos:read', (dir) => photos.read(dir));
 handle('photos:open', (dir) => photos.open(dir));
 handle('towns:along', (pts) => towns.along(pts));
+handle('roads:road', (a, b, ways) => roads.road(a, b, ways));
+handle('roads:altitudes', (pts) => roads.altitudes(pts));
+handle('roads:find', (text) => roads.find(text));
 handle('voice:status', () => voice.status());
 handle('voice:download', () => voice.download((p) => win && !win.isDestroyed() && win.webContents.send('voice:progress', p)));
 handle('voice:start', (phrases, others) => voice.start(phrases, others, (m) => win && !win.isDestroyed() && win.webContents.send('voice:heard', m)));
