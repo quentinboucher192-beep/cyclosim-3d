@@ -45,9 +45,15 @@ export class MusicPlayer extends EventTarget {
       comp.ratio.value = 3;
       this.master.connect(comp).connect(this.ctx.destination);
       this.setVolume(this.settings.volume);
+      void this.setOutput((state.settings.voice || {}).out || '').catch(() => {}); // (a headset that is not there: the usual output)
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
+  }
+
+  // The device the sound comes out of (Appareils); '' the one of Windows
+  async setOutput(id) {
+    if (this.ctx && this.ctx.setSinkId && (this.ctx.sinkId || '') !== id) await this.ctx.setSinkId(id);
   }
 
   setVolume(v) {

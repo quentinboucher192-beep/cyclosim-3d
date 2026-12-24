@@ -10,6 +10,11 @@ const said = (e) => {
   return /^fetch failed|net::ERR_/.test(s) ? 'Pas de réponse d’internet : vérifiez votre connexion.' : s;
 };
 const invoke = (ch, ...args) => ipcRenderer.invoke(ch, ...args).catch((e) => Promise.reject(new Error(said(e))));
+const listen = (ch, cb) => {
+  const h = (_e, m) => cb(m);
+  ipcRenderer.on(ch, h);
+  return () => ipcRenderer.removeListener(ch, h);
+};
 const collection = (kind) => ({
   list: () => invoke(kind + ':list'),
   get: (id) => invoke(kind + ':get', id),
@@ -72,6 +77,16 @@ contextBridge.exposeInMainWorld('cyclo', {
   workouts: collection('workouts'),
   segments: collection('segments'),
   tracks: collection('tracks'),
+  voice: {
+    status: () => invoke('voice:status'),
+    download: () => invoke('voice:download'),
+    start: (phrases, others) => invoke('voice:start', phrases, others),
+    stop: () => invoke('voice:stop'),
+    sound: (b) => ipcRenderer.send('voice:sound', b),
+    windowsPage: (id) => invoke('voice:windowsPage', id),
+    onHeard: (cb) => listen('voice:heard', cb),
+    onProgress: (cb) => listen('voice:progress', cb),
+  },
   towns: { along: (pts) => invoke('towns:along', pts) },
   photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
   cloud: {

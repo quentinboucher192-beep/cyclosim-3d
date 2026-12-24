@@ -1495,3 +1495,24 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .town-sign small { display: block; font-size: 14px; font-weight: 600; color: #444; }
 .town-sign b { display: block; font-size: 32px; font-weight: 800; line-height: 1.1; }
 .town-sign b.long { font-size: 24px; }
+.voice-card { margin-top: 16px; padding: 18px; display: grid; gap: 14px; }
+.voice-card p { margin: 0; }
+.voice-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.voice-set label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; min-width: 0; }
+.voice-ear { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; padding-top: 14px; border-top: 1px solid #ffffff14; }
+.voice-ear:empty { display: none; }
+.voice-test { flex: 1 1 100%; display: grid; gap: 10px; }
+.voice-test[hidden] { display: none; }
+.voice-level { height: 8px; border-radius: 4px; background: #ffffff14; overflow: hidden; }
+.voice-level i { display: block; height: 100%; width: 0; background: #22c55e; }
+.voice-heard { font-size: 18px; min-height: 26px; }
+.voice-heard .ok { color: #4ade80; }
+.voice-log { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 13px; }
+.voice-all { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 12px; }
+.voice-all > div { display: grid; gap: 7px; align-content: start; }
+.voice-all small { display: block; color: var(--muted); }
+#cVoice.listening { color: #4ade80; border-color: #4ade8066; }
+#cVoice[hidden] { display: none; }
+.voice-said { position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 12px; background: rgba(10, 14, 28, 0.88); border: 1px solid #4ade8066; color: #fff; font-size: 18px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 3; }
+.voice-said.show { opacity: 1; }
+.voice-said.bad { border-color: #fbbf2466; }

@@ -15,6 +15,7 @@ const stacks = require('./stacks');
 const programs = require('./programs');
 const photos = require('./photos');
 const towns = require('./towns');
+const voice = require('./voice');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -275,6 +276,12 @@ handle('photos:story', (title, b) => photos.story(title, b));
 handle('photos:read', (dir) => photos.read(dir));
 handle('photos:open', (dir) => photos.open(dir));
 handle('towns:along', (pts) => towns.along(pts));
+handle('voice:status', () => voice.status());
+handle('voice:download', () => voice.download((p) => win && !win.isDestroyed() && win.webContents.send('voice:progress', p)));
+handle('voice:start', (phrases, others) => voice.start(phrases, others, (m) => win && !win.isDestroyed() && win.webContents.send('voice:heard', m)));
+handle('voice:stop', () => voice.stop());
+handle('voice:windowsPage', (id) => voice.windowsPage(id));
+ipcMain.on('voice:sound', (_e, b) => voice.sound(b));
 
 handle('views:list', () => views.list());
 handle('views:read', (id) => views.read(id));
@@ -349,6 +356,7 @@ handle('video:open', (filePath) => {
   return id;
 });
 app.on('will-quit', () => {
+  voice.stop();
   for (const f of videoFiles.values()) {
     try {
       fs.closeSync(f.fd);

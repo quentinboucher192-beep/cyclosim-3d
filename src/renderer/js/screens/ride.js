@@ -40,6 +40,7 @@ import { photoTitle, RidePhotos } from '../ride/photos.js';
 import * as group from '../cloud/group.js';
 import { startDuel } from '../ride/duel.js';
 import { townHud } from '../ride/townhud.js';
+import { rideVoice } from '../voice/ridevoice.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
@@ -109,9 +110,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
           <button class="ctrl sm" id="mcNext" title="Morceau suivant (L)">${icon('next', 14)}</button>
           <input type="range" min="0" max="100" step="1" id="mcVol" title="Volume (O / P)">
         </div>
+        <button class="ctrl" id="cVoice" hidden></button>
         <button class="ctrl" id="cFull" title="Plein écran (F11)">${icon('expand', 20)}</button>
         <button class="ctrl danger" id="cEnd" title="Terminer (Échap)">${icon('flag', 20)} Terminer</button>
       </div>
+      <div class="voice-said" id="voiceSaid" role="status"></div>
       <div class="center-msg" id="centerMsg"></div>
       <div class="glass no-3d" id="no3d" hidden></div>
       <div class="fade" id="fade"></div>
@@ -367,6 +370,39 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     } else if (k === 'Escape') askEnd();
   };
   window.addEventListener('keydown', onKey);
+
+  // ------------------------------------------------------------ voice ---
+  // what a command said to the microphone does -> what is written of it
+  const spoken = (id) => {
+    if (ended || session.finished) return null;
+    if (id.startsWith('cam:')) {
+      const i = CAMERA_MODES.findIndex((c) => c.id === camera), c = id === 'cam:next' ? CAMERA_MODES[(i + 1) % CAMERA_MODES.length] : CAMERA_MODES.find((q) => q.id === id.slice(4));
+      setCamera(c.id);
+      return `Caméra : ${c.label}`;
+    }
+    const w = session.workout, volume = (v) => (musicVolume(S.music.volume + v), `Volume ${S.music.volume} %`);
+    const effort = (v) => {
+      if (w && !w.done && !w.inRamp) {
+        w.intensity = Math.max(50, Math.min(150, w.intensity + 5 * v));
+        return `Intensité ${w.intensity} %`;
+      }
+      setDiff(session.difficulty + 10 * v);
+      return `Ressenti des pentes ${session.difficulty} %`;
+    };
+    if (id === 'pause') return started && !session.paused ? (session.togglePause(), 'Pause') : null;
+    if (id === 'go') return !started ? (start(), 'C’est parti') : session.paused ? (session.togglePause(), 'On repart') : null;
+    if (id === 'harder') return effort(1);
+    if (id === 'easier') return effort(-1);
+    if (id === 'skip') return w && !w.done && started && !session.paused ? (skipStep(), 'Étape suivante') : null;
+    if (id === 'next') return music.next(), 'Musique suivante';
+    if (id === 'prev') return music.prev(), 'Musique précédente';
+    if (id === 'quiet') return music.playing ? (musicToggle(), 'Musique coupée') : null;
+    if (id === 'music') return music.playing ? null : (musicToggle(), 'Musique');
+    if (id === 'louder') return volume(10);
+    if (id === 'softer') return volume(-10);
+    return null;
+  };
+  const voice = rideVoice({ button: $('#cVoice'), line: $('#voiceSaid'), act: spoken });
 
   // ------------------------------------------------------------ loops ---
   const motion = new RiderMotion(session.s);
@@ -807,6 +843,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     clearInterval(chartTimer);
     portions.destroy();
     if (towns) towns.destroy();
+    voice.destroy();
   }
 
   function cleanup(exit) {

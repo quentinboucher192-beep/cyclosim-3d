@@ -191,6 +191,23 @@ const tries = {
     ok(r.ecart < 20 && !r.erreurs.length, `un clic sur le profil mène au milieu du parcours (${r.change_de_lieu_ms} ms)`);
     seen('apercu', 'l’aperçu s’affiche');
   },
+  async '2 quater. les commandes vocales'() {
+    await open('voix', null);
+    // (a sentence said by a machine, when there is one beside this file)
+    const wav = new URL('./essai-voix.wav', import.meta.url), said = fs.existsSync(wav) ? fs.readFileSync(wav).subarray(44).toString('base64') : '';
+    const r = JSON.parse(await run(`
+      await until(() => $('.route-card')); const V = window.cyclo.voice, heard = [], t = performance.now();
+      const before = await V.status(); await V.download(); const got = performance.now() - t;
+      V.onHeard((m) => heard.push(m)); const u = performance.now(); await V.start(['pause', 'vue drone'], ['cyclone', 'cycliste']); const ready = performance.now() - u;
+      const b = Uint8Array.from(atob('${said}'), (c) => c.charCodeAt(0)), x = new Uint8Array(32000 + b.length - (b.length % 2) + 64000); x.set(b.subarray(0, b.length - (b.length % 2)), 32000);
+      for (let i = 0; i + 3200 <= x.length; i += 3200) { V.sound(x.slice(i, i + 3200).buffer); await wait(20); }
+      await wait(1500); const after = await V.status(); await V.stop();
+      return JSON.stringify({ before, telecharge_ms: Math.round(got), pret_ms: Math.round(ready), heard, ecoute: after.listening });
+    `, 200000));
+    say('       ' + JSON.stringify(r));
+    ok(r.before.works && r.ecoute, `la reconnaissance vocale s’ouvre (${r.pret_ms} ms) et écoute`);
+    if (said) ok(r.heard.some((m) => m.command === 'vue drone'), '« Cyclo, vue drone » est compris');
+  },
   async '2 bis. les programmes qui occupent le processeur'() {
     await close(); // (the ride would leave nothing to the others)
     const busy = spawn('powershell', ['-NoProfile', '-Command', '$t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 40) { $x = [math]::Sqrt(3) }'], { stdio: 'ignore' });

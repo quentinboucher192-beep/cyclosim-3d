@@ -1,0 +1,174 @@
+// « Son et commandes vocales » of the Appareils screen: microphone, output of the
+// sound, download of the French voice model, and a test that shows what is understood.
+import { api } from '../api.js';
+import { state } from '../state.js';
+import { esc, toast } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
+import { fmtNum } from '../ui/format.js';
+import { getMusic } from '../audio/player.js';
+import { COMMANDS } from '../voice/commands.js';
+import { Ear, openMic, soundDevices } from '../voice/ear.js';
+
+const say = (c) => `« Cyclo, ${c.say[0]} »`;
+
+export function voiceCard() {
+  const el = document.createElement('section'), S = state.settings;
+  el.className = 'card voice-card';
+  const V = () => (S.voice = S.voice || {});
+  let st = null, dev = { mics: [], outs: [] }, ear = null, part = null, named = false;
+  const $ = (s) => el.querySelector(s);
+  const save = (patch) => {
+    S.voice = { ...V(), ...patch };
+    void state.save();
+  };
+  const options = (list, id, usual) => {
+    const gone = id && !list.some((d) => d.id === id);
+    return `<option value="">${usual}</option>${list.map((d) => `<option value="${esc(d.id)}"${d.id === id ? ' selected' : ''}>${d.bluetooth ? 'Bluetooth · ' : ''}${esc(d.label.replace(/ \(Bluetooth\)$/i, ''))}</option>`).join('')}${gone ? '<option value="" selected disabled>Appareil choisi : absent pour le moment</option>' : ''}`;
+  };
+  const draw = () => {
+    const v = V(), bt = [...dev.mics, ...dev.outs].filter((d) => d.bluetooth).length;
+    el.innerHTML = `
+      <div class="device-head"><span class="dev-icon">${icon('mic', 22)}</span><div class="grow"><div class="card-title">Son et commandes vocales</div>
+        <div class="muted small">Dites « Cyclo », puis votre commande : ${COMMANDS.filter((c) => ['pause', 'next', 'harder', 'cam:auto'].includes(c.id)).map((c) => c.say[0]).join(', ')}… Votre voix est analysée sur ce PC, rien n’est envoyé ni enregistré.</div></div></div>
+      <div class="voice-set">
+        <label>Micro<select class="input" id="vcMic">${options(dev.mics, v.mic, 'Micro par défaut de Windows')}</select></label>
+        <label>Sortie du son<select class="input" id="vcOut">${options(dev.outs, v.out, 'Sortie par défaut de Windows')}</select></label>
+      </div>
+      <div class="row gap wrap">
+        <button class="btn" id="vcFind">${icon('search', 16)} Détecter les appareils</button>
+        <button class="btn" id="vcBeep">${icon('volume', 16)} Écouter un son</button>
+        <button class="btn ghost" id="vcPair">${icon('bt', 16)} Associer un casque Bluetooth</button>
+      </div>
+      <p class="muted small" id="vcFound">${named ? `${dev.mics.length} micro${dev.mics.length > 1 ? 's' : ''} et ${dev.outs.length} sortie${dev.outs.length > 1 ? 's' : ''} trouvés, ${bt ? `dont ${bt}` : 'aucun'} en Bluetooth.` : ''}${dev.mics.some((d) => d.bluetooth && d.id === v.mic) ? ' Avec le micro d’un casque Bluetooth, Windows baisse la qualité de la musique dans ce casque : gardez plutôt le micro du PC s’il vous entend bien.' : ''}</p>
+      <div class="voice-ear">${!st ? '' : !st.works ? '<p class="muted">Les commandes vocales ne sont pas disponibles sur cet ordinateur.</p>' : !st.ready ? `
+        <button class="btn primary" id="vcGet"${part !== null ? ' disabled' : ''}>${icon('download', 16)} ${part === null ? `Télécharger la reconnaissance vocale (${fmtNum(st.bytes / 1048576)} Mo, une seule fois)` : `Téléchargement : ${Math.round(part * 100)} %`}</button>` : `
+        <label class="check"><input type="checkbox" id="vcOn"${v.on ? ' checked' : ''}> Écouter mes commandes pendant les sorties</label>
+        <button class="btn ${ear ? '' : 'primary'}" id="vcTest">${icon('mic', 16)} ${ear ? 'Arrêter le test' : 'Tester : est-ce qu’il me comprend ?'}</button>
+        <div class="voice-test" id="vcBox"${ear ? '' : ' hidden'}><div class="voice-level"><i id="vcLevel"></i></div><div class="voice-heard" id="vcHeard">Préparation…</div><ul class="voice-log" id="vcLog"></ul></div>`}
+      </div>
+      <details><summary>Tout ce que vous pouvez dire</summary><div class="voice-all">${['Sortie', 'Musique', 'Caméra'].map((g) => `<div><b>${g}</b>${COMMANDS.filter((c) => c.group === g).map((c) => `<span>${esc(say(c))}<small>${esc(c.say.slice(1).join(' · '))}</small></span>`).join('')}</div>`).join('')}</div></details>`;
+    $('#vcMic').onchange = (e) => {
+      save({ mic: e.target.value });
+      const again = !!ear;
+      stop();
+      draw();
+      if (again) void test();
+    };
+    $('#vcOut').onchange = (e) => {
+      save({ out: e.target.value });
+      getMusic().setOutput(e.target.value).catch(() => toast('Cette sortie ne répond pas.', 'warn'));
+    };
+    $('#vcFind').onclick = () => find(true);
+    $('#vcBeep').onclick = () => beep().catch((e) => toast(e.message, 'error'));
+    $('#vcPair').onclick = () => {
+      toast('Associez le casque dans la fenêtre de Windows, puis revenez ici : il apparaît tout seul.', 'info', 9000);
+      api.voice.windowsPage('bluetooth');
+    };
+    if ($('#vcGet')) $('#vcGet').onclick = get;
+    if ($('#vcOn')) $('#vcOn').onchange = (e) => save({ on: e.target.checked });
+    if ($('#vcTest')) $('#vcTest').onclick = () => {
+      if (ear) {
+        stop();
+        draw();
+      } else void test();
+    };
+  };
+  async function find(ask) {
+    try {
+      // (the names are only given to who may listen)
+      if (ask) (await openMic(V().mic)).getTracks().forEach((t) => t.stop());
+      dev = await soundDevices();
+      named = ask || dev.mics.some((d) => !/^Micro \d+$/.test(d.label));
+    } catch (e) {
+      toast(e.message, 'warn', 9000, /Confidentialité/.test(e.message) ? { label: 'Ouvrir ce réglage', run: () => api.voice.windowsPage('micro') } : null);
+      dev = await soundDevices().catch(() => dev);
+    }
+    if (!ear) draw();
+  }
+  async function beep() {
+    const c = new AudioContext();
+    if (V().out && c.setSinkId) await c.setSinkId(V().out);
+    const g = c.createGain();
+    g.gain.value = 0;
+    g.connect(c.destination);
+    [523, 659, 784].forEach((f, i) => {
+      const o = c.createOscillator(), t = c.currentTime + 0.05 + i * 0.22;
+      o.frequency.value = f;
+      o.connect(g);
+      g.gain.setTargetAtTime(0.25, t, 0.01);
+      g.gain.setTargetAtTime(0, t + 0.14, 0.03);
+      o.start(t);
+      o.stop(t + 0.22);
+    });
+    setTimeout(() => c.close(), 1500);
+  }
+  async function get() {
+    part = 0;
+    draw();
+    const off = api.voice.onProgress((p) => {
+      part = p;
+      const b = $('#vcGet');
+      if (b) b.innerHTML = `${icon('download', 16)} Téléchargement : ${Math.round(p * 100)} %`;
+    });
+    try {
+      st = await api.voice.download();
+      save({ on: true });
+      toast('Reconnaissance vocale prête : faites le test.', 'ok', 6000);
+    } catch (e) {
+      toast(e.message, 'error', 8000);
+    }
+    off();
+    part = null;
+    draw();
+  }
+  async function test() {
+    const e = (ear = new Ear());
+    draw();
+    e.addEventListener('level', ({ detail }) => $('#vcLevel') && ($('#vcLevel').style.width = `${Math.min(100, Math.round(Math.sqrt(detail) * 110))}%`));
+    e.addEventListener('heard', ({ detail: { text, command } }) => {
+      if (!$('#vcHeard')) return;
+      $('#vcHeard').innerHTML = command ? `<b class="ok">✓ Compris : ${esc(command.label)}</b>` : `Entendu${text ? ` : « ${esc(text)} »` : ''}, mais ce n’est pas une commande. Commencez par « Cyclo ».`;
+      if (!command) return;
+      const li = document.createElement('li');
+      li.textContent = `${new Date().toLocaleTimeString('fr-FR')} · ${command.group} · ${command.label}`;
+      $('#vcLog').prepend(li);
+      while ($('#vcLog').children.length > 6) $('#vcLog').lastChild.remove();
+    });
+    e.addEventListener('stopped', ({ detail }) => {
+      if (ear === e) ear = null;
+      draw();
+      toast(detail, 'warn', 7000);
+    });
+    try {
+      await e.open();
+      if (ear !== e) return;
+      $('#vcHeard').innerHTML = 'À vous : dites « <b>Cyclo, pause</b> » ou « <b>Cyclo, vue drone</b> ».';
+      if (!named) dev = await soundDevices();
+    } catch (x) {
+      if (ear !== e) return;
+      ear = null;
+      draw();
+      toast(x.message, 'warn', 9000);
+    }
+  }
+  function stop() {
+    const e = ear;
+    ear = null;
+    if (e) e.close();
+  }
+  const changed = () => void find(false);
+  navigator.mediaDevices.addEventListener('devicechange', changed);
+  draw();
+  void find(false);
+  api.voice.status().then((s) => {
+    st = s;
+    if (!ear) draw();
+  }).catch(() => {});
+  return {
+    el,
+    dispose() {
+      navigator.mediaDevices.removeEventListener('devicechange', changed);
+      stop();
+    },
+  };
+}

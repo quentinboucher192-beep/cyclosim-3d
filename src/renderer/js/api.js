@@ -300,6 +300,7 @@ const fallback = {
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
   tracks: memCollection('tracks'),
+  voice: { status: async () => ({ works: false, ready: false, bytes: 0 }), download: async () => {}, start: async () => {}, stop: async () => {}, sound: () => {}, windowsPage: async () => {}, onHeard: () => () => {}, onProgress: () => () => {} },
   towns: { along: async () => [] },
   photos: { save: async () => null, add: async () => null, story: async () => null, read: async () => [], open: async () => {} },
   cloud: { state: async () => ({ joined: false }), join: async () => { throw new Error('Disponible dans l’application seulement.'); }, call: async () => { throw new Error('Vous n’êtes dans aucun groupe.'); }, leave: async () => ({ joined: false }), memo: async () => ({}), setMemo: async () => {} },

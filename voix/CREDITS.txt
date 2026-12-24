@@ -1,0 +1,7 @@
+Reconnaissance vocale hors ligne
+
+win-x64/libvosk.dll : Vosk 0.3.45, Alpha Cephei Inc., licence Apache 2.0 (https://github.com/alphacep/vosk-api).
+  Fichiers non modifiés du paquet Python « vosk » 0.3.45 pour Windows, avec les bibliothèques de GCC et de MinGW-w64
+  dont il a besoin (libstdc++, libgcc : GPL 3 avec l'exception GCC Runtime Library ; winpthread : MIT et BSD).
+Modèle de langue français : vosk-model-small-fr-0.22, Alpha Cephei Inc., licence Apache 2.0, téléchargé une fois à la demande.
+Appel de la bibliothèque depuis Node : koffi, Niels Martignène, licence MIT.

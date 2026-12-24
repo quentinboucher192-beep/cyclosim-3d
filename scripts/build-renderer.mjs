@@ -49,6 +49,7 @@ for (const f of models) await build({ entryPoints: [f], bundle: true, format: 'e
 
 writeNames(out);
 cpSync(join(root, 'src/renderer/index.html'), join(out, 'index.html'));
+cpSync(join(root, 'src/renderer/voice-tap.js'), join(out, 'voice-tap.js'));
 cpSync(join(root, 'src/renderer/styles.css'), join(out, 'styles.css'));
 cpSync(join(root, 'assets'), join(out, 'assets'), { recursive: true });
 console.log('Renderer built ->', out);
