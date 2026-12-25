@@ -3,7 +3,7 @@ import { state } from '../state.js';
 import { esc, soon } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtNum, fmtTime } from '../ui/format.js';
-import { loadRideMetas } from '../stats/records.js';
+import { loadEveryRide } from '../stats/everyride.js';
 import { METALS, palmares, yearOf, yearsOf } from '../stats/palmares.js';
 import { BIKES, garageOf } from '../stats/parts.js';
 import { openYear } from './yearstory.js';
@@ -26,7 +26,7 @@ export function dispose() {
 export async function render(root) {
   dispose();
   const mine = visit;
-  const all = await soon(loadRideMetas, root, () => mine === visit, {
+  const all = await soon(loadEveryRide, root, () => mine === visit, {
     page: '<header class="page-head"><div><h1>Palmarès</h1><p class="muted">Votre niveau, vos trophées, vos grands cols.</p></div></header><div class="spinner"></div><p class="muted center-text" id="upg"></p>',
     say: (i, n) => `Lecture des anciennes sorties… ${i} / ${n}`,
   });
@@ -81,8 +81,8 @@ function draw(root, all) {
     <div class="pm-grid">${P.trophies.filter((t) => t.bikes).map(trophy).join('')}</div>
     <h3 class="pm-h">${icon('mountain', 18)} Carnet de cols <span class="muted small">${climbed} sur ${P.cols.length}</span></h3>
     <div class="row between gap wrap"><p class="muted small">${climbed ? 'Vos cols gravis, puis les plus célèbres qu’il vous reste.' : 'Les plus célèbres, pour commencer.'}</p><button class="btn sm" id="pmCols">${icon('mountain', 15)} Voir les ${P.cols.length} montées</button></div>
-    <div class="pm-cols">${[...P.cols.filter((c) => c.first).sort((a, b) => a.rank - b.rank), ...P.cols.filter((c) => !c.first).slice(0, climbed > 20 ? 3 : 10)].map((c) => `<${c.first && !c.ride.startsWith('plan:') ? `button data-ride="${esc(c.ride)}"` : 'div'} class="pm-col ${c.first ? 'on' : ''}"><b>${esc(c.name)} <span class="badge cat c${c.cat}">${c.cat === 'HC' ? 'HC' : `Cat. ${c.cat}`}</span></b><span class="muted small">${esc(c.from)} · ${fmtNum(c.km, 1)} km à ${fmtNum(c.avg, 1)} % · ${fmtNum(c.up)} m</span>
-      <span class="small">${c.first ? `${icon('check', 14)} ${c.sec ? fmtTime(c.sec) : 'Gravi'}${c.times > 1 ? ` · ${c.times} fois` : ''}` : `<span class="muted">À gravir<span data-guess="${esc(c.id)}"></span></span>`}</span></${c.first && !c.ride.startsWith('plan:') ? 'button' : 'div'}>`).join('')}</div>`;
+    <div class="pm-cols">${[...P.cols.filter((c) => c.first).sort((a, b) => a.rank - b.rank), ...P.cols.filter((c) => !c.first).slice(0, climbed > 20 ? 3 : 10)].map((c) => `<${c.first ? `button data-ride="${esc(c.ride)}"` : 'div'} class="pm-col ${c.first ? 'on' : ''}"><b>${esc(c.name)} <span class="badge cat c${c.cat}">${c.cat === 'HC' ? 'HC' : `Cat. ${c.cat}`}</span></b><span class="muted small">${esc(c.from)} · ${fmtNum(c.km, 1)} km à ${fmtNum(c.avg, 1)} % · ${fmtNum(c.up)} m</span>
+      <span class="small">${c.first ? `${icon('check', 14)} ${c.sec ? fmtTime(c.sec) : 'Gravi'}${c.times > 1 ? ` · ${c.times} fois` : ''}` : `<span class="muted">À gravir<span data-guess="${esc(c.id)}"></span></span>`}</span></${c.first ? 'button' : 'div'}>`).join('')}</div>`;
   void guesses(root, guess);
   const $ = (q) => root.querySelector(q);
   $('#pmCols').onclick = async () => ((await import('./routes.js')).openCols(), app.navigate('routes'));

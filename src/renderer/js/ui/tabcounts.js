@@ -3,7 +3,8 @@
 import { api } from '../api.js';
 import { RECORD_DURATIONS } from '../stats/power.js';
 import { state } from '../state.js';
-import { loadRideMetas, recordsOf } from '../stats/records.js';
+import { loadEveryRide } from '../stats/everyride.js';
+import { recordsOf } from '../stats/records.js';
 import { palmares, rewards } from '../stats/palmares.js';
 import { isOff } from '../stats/segmentlib.js';
 import { planToday } from '../stats/home.js';
@@ -42,7 +43,7 @@ export function recount() {
 }
 async function work() {
   last = Date.now();
-  const [metas, segments, towns] = await Promise.all([loadRideMetas(), api.segments.list(), api.towns.names().then((v) => Object.keys(v || {}).length, () => 0)]), S = state.settings, seen = (S.tabSeen ||= {});
+  const [metas, segments, towns] = await Promise.all([loadEveryRide(), api.segments.list(), api.towns.names().then((v) => Object.keys(v || {}).length, () => 0)]), S = state.settings, seen = (S.tabSeen ||= {});
   const x = { metas, segments, towns };
   known = {};
   // (a rare bike may be deserved without a ride just done: rides of a backup, rides of before the garage)
@@ -55,7 +56,7 @@ async function work() {
     if (seen[tab] === undefined || tab === here) write = mark(tab) || write;
     put(tab, w.more(known[tab], seen[tab]), w.say);
   }
-  const plan = planToday(S, metas, new Date());
+  const plan = planToday(S, metas.filter((m) => !m.sent), new Date());
   put('plan', plan && plan.today ? 1 : 0, 'séance à faire');
   if (write) await state.save();
 }
