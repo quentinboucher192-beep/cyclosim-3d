@@ -8,6 +8,7 @@ import { urbanJob } from './groundphoto.js';
 import { atOnce } from './slices.js';
 import { pavements, walkLevels } from './pavement.js';
 import { LAYER_GROUND } from './blades.js';
+import { bridgesOf, axisGap } from './bridges.js';
 import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -257,6 +258,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
       for (const p of part) st.push(p);
     }
     if (!st.length) continue;
+    const wings = roads ? bridgesOf(roads.field).filter((q) => q.wing && q.b > (s0 * route.ds) - 8 && q.a < st[st.length - 1].s + 8) : [];
     // (metres along and on the ground counted from a round place nearby: exact
     // 100 km from the start)
     const cnt = st.length, from = Math.floor((s0 * route.ds) / ROAD_CYCLE) * ROAD_CYCLE, gx = Math.floor(ox / 250) * 250, gz = Math.floor(oz / 250) * 250;
@@ -275,6 +277,8 @@ export function* roadJob(scene, route, geo = null, junc = null) {
         if (rim && sunk) pos[v * 3 + 1] += (roads.field.height(x, z) - 0.02 - pos[v * 3 + 1]) * sunk;
         let e = p.joins ? roads.edgeAt(x, z, own) : own;
         if (by >= 0) e = Math.min(e, over.away(by, x, z));
+        // (on a bridge as wide as the road of the map: no edge between the two)
+        for (const q of wings) if (p.s > q.a - 8 && p.s < q.b + 8) e = Math.min(e, axisGap(q.wing, x, z) - q.wing.half);
         // (along a kerb it goes on under it)
         if (rim && kerbs) {
           const up = c ? kerbs.right : kerbs.left;
