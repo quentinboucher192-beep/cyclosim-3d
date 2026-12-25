@@ -19,7 +19,6 @@ import { preloadTrees } from './trees3d.js';
 import { preloadGround } from './ground.js';
 import { preloadRider } from './rider.js';
 import { forgetPhotos, photosThere } from './photomats.js';
-import { GRAIN } from './effects.js';
 
 const EDGE = 8; // (pixels of the landscape drawn around the picture)
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -37,22 +36,18 @@ const DONE = `
 uniform highp sampler2D tSum;
 uniform sampler2D tOver;
 uniform float uSharp;
-uniform vec2 uGrain; // (that of the effects: how much, which one)
 #ifdef CODED
 #define CODE(c) (c)
 #else
 #define CODE(c) sRGBTransferOETF(vec4(c, 1.0)).rgb
 #endif
-${GRAIN}
 vec3 at(ivec2 p) { return CODE(texelFetch(tSum, clamp(p, ivec2(0), textureSize(tSum, 0) - 1), 0).rgb); }
 vec3 done(ivec2 p) {
   vec3 e = at(p), a = at(p + ivec2(0, -1)), b = at(p + ivec2(-1, 0)), c = at(p + ivec2(1, 0)), d = at(p + ivec2(0, 1));
   vec3 lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d)));
   vec3 k = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0)) * -uSharp;
   vec4 o = texelFetch(tOver, clamp(p, ivec2(0), textureSize(tOver, 0) - 1), 0);
-  e = clamp(((a + b + c + d) * k + e) / (1.0 + 4.0 * k), 0.0, 1.0);
-  if (uGrain.x > 0.0) e = fxGrain(e, vec2(p), uGrain.x, uGrain.y);
-  return e * (1.0 - o.a) + o.rgb;
+  return clamp(((a + b + c + d) * k + e) / (1.0 + 4.0 * k), 0.0, 1.0) * (1.0 - o.a) + o.rgb;
 }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 
@@ -199,7 +194,7 @@ export class Film {
     const mat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, defines: game ? { CODED: 1 } : {}, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
     this.mats = {
       add: mat(ADD, { tMap: v(ldr.texture), uAt: v(new THREE.Vector2()), uShare: v(1) }),
-      nv12: mat(NV12, { tSum: sum, tOver: over, uSharp: v(0.2), uGrain: v([0, 0]), uSize: v([w, h]) }),
+      nv12: mat(NV12, { tSum: sum, tOver: over, uSharp: v(0.2), uSize: v([w, h]) }),
       look: mat(LOOK, { tSum: sum, tOver: over }),
       soft: mat(SOFT, { tSum: sum, uWide: v(1) }),
     };
@@ -295,9 +290,7 @@ export class Film {
       FINE.value.set(1, 0, 0, 0);
       r.autoClear = false;
       pipe._passes(camera, sunDir, i ? 0 : dt, 0);
-      const done = pipe.fx.whole(camera); // (the same with its effects, or itself)
-      if (W.ghosts) W.ghosts.over(camera, !i, done);
-      add.uniforms.tMap.value = done.texture;
+      if (W.ghosts) W.ghosts.over(camera, !i);
       add.uniforms.uAt.value.set(EDGE + m.dx, EDGE + m.dy);
       add.blending = i ? THREE.CustomBlending : THREE.NoBlending;
       pipe._pass(add, this.sum);
@@ -312,7 +305,6 @@ export class Film {
       if (over() || gl.isContextLost()) return false;
     }
     W._dt = 0;
-    this.mats.nv12.uniforms.uGrain.value = pipe.fx.grain(); // (after it is sharpened)
     return true;
   }
 
