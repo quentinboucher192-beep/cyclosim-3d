@@ -1,5 +1,5 @@
 // CycloSim 3D — Electron main process.
-const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const second = require('./second');
@@ -227,6 +227,19 @@ handle('app:openSecond', (line) => {
 });
 handle('app:secondWants', () => second.wants());
 handle('app:forgetSecond', () => second.forget());
+// A word from Windows when the application is behind another window (messages of the clan)
+handle('app:tell', ({ title, text } = {}) => {
+  if (!win || win.isFocused() || !Notification.isSupported()) return false;
+  if (process.platform === 'win32') app.setAppUserModelId('app.cyclosim.desktop'); // (the name of its shortcut: without it Windows shows nothing)
+  const n = new Notification({ title: String(title || '').slice(0, 80), body: String(text || '').slice(0, 240), silent: true });
+  n.on('click', () => {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  n.show();
+  return true;
+});
 handle('app:openDataDir', () => shell.openPath(store.root()));
 handle('app:restart', async () => {
   try {

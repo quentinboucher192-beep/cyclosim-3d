@@ -2,6 +2,8 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.45.0', f: 'with', icon: 'talk', name: 'Messages', text: 'Écrivez à une personne ou à tout votre clan, et suivez les nouvelles du clan.', tab: 'friends', words: 'discussion chat privé message notification annonce écrire' },
+  { v: '1.45.0', f: 'day', icon: 'info', name: 'Chiffres sur les onglets', text: 'Un nombre entre parenthèses dans le menu dit combien de nouveautés vous y attendent.', words: 'compteur nouveau notification menu badge' },
   { v: '1.44.0', f: 'ride', icon: 'bike', name: 'Mes vélos', text: 'Des pièces attendent sur vos parcours. Six pièces font un nouveau vélo, à choisir dans Profil. Seule l’image change, jamais la vitesse.', tab: 'profile', at: '#myBikes', words: 'garage vélo acier chrono gravel grimpeur collection pièces débloquer couleur' },
   { v: '1.42.1', f: 'train', icon: 'map', name: 'Partie roulée d’un parcours', text: 'Dans « Mon plan », une sortie arrêtée avant la fin montre en orange ce qui a été roulé et en gris le reste.', tab: 'plan', words: 'parcours pas fini terminé distance carte profil calendrier' },
   { v: '1.42.0', f: 'train', icon: 'bolt', name: 'Watts et zones dans le plan', text: 'Chaque sortie du calendrier et chaque semaine montrent leurs watts moyens et le temps passé dans chaque zone de puissance.', tab: 'plan', at: '.fp-cal', words: 'puissance moyenne intensité semaine calendrier zone z1 z2 z3 z4 z5' },

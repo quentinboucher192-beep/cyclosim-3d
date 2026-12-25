@@ -38,6 +38,8 @@ import { perf } from './perf/perf.js';
 import { startWatch } from './perf/watch.js';
 import { viewsRest } from './views/manager.js';
 import { planPrograms, programsAway } from './world/programs.js';
+import * as tabCounts from './ui/tabcounts.js';
+import * as inbox from './cloud/inbox.js';
 
 const TABS = [
   { id: 'home', label: 'Accueil', icon: 'home', mod: home },
@@ -66,7 +68,7 @@ function shell() {
     <div id="shell">
       <aside class="sidebar">
         <div class="brand"><img src="assets/icon.png" alt=""><div>CycloSim <b>3D</b><small>Simulateur vélo</small></div><button class="icon-btn" id="finder" title="Rechercher (Ctrl + K)" aria-label="Rechercher">${icon('search', 17)}</button></div>
-        <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')}</nav>
+        <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span><b class="nav-n" hidden></b></button>`).join('')}</nav>
         <div class="update-banner" id="resumeBanner" hidden></div>
         <div class="update-banner" id="updateBanner" hidden aria-live="polite"></div>
         <div class="side-devices" id="sideDevices"></div>
@@ -97,6 +99,7 @@ async function navigate(tab) {
     if (mine === turn) main.innerHTML = `<div class="notice warn">Erreur : ${esc(e.message)}</div>`;
   }
   perf.ready(t.id, ticket);
+  tabCounts.opened(t.id);
   planPrograms();
 }
 
@@ -216,6 +219,8 @@ async function main() {
   // (records of the rides saved by an older version: brought up to date once)
   group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} aux classements${v.doubts ? `, dont ${v.doubts} à vérifier (vous seul les voyez, et la personne qui gère)` : ''}.`, 'ok', 6000));
   group.soon(20000);
+  tabCounts.start();
+  inbox.start();
   setTimeout(() => void loadRideMetas().catch((e) => console.warn('records', e)), 4000);
   window.addEventListener('unhandledrejection', (e) => {
     const msg = e.reason && e.reason.message;

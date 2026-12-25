@@ -11,6 +11,7 @@ import { page } from './legal.js';
 import { meetsOf } from './meets.js';
 import { openOf } from './open.js';
 import { seasonOf } from './season.js';
+import { talksOf, tell } from './talks.js';
 import { cleanCode, newCode, no, number, print, random, Refusal, seen, shirtOf, text } from './tools.js';
 
 const DAY = 864e5;
@@ -180,7 +181,7 @@ async function serve(request, env) {
   // ---- everything else: a member of the group
   const bearer = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('authorization') || '');
   const mine = bearer && (await print(`token ${bearer[1]}`));
-  const me = mine && (await one('SELECT m.id, m.name, m.role, m.shirt, m.created, m.clan, m.rank, m.off, m.seen, m.rescue IS NOT NULL AS saved FROM tokens t JOIN members m ON m.id = t.member WHERE t.hash = ?', mine));
+  const me = mine && (await one('SELECT m.id, m.name, m.role, m.shirt, m.created, m.clan, m.rank, m.since, m.heard, m.told, m.pm, m.off, m.seen, m.rescue IS NOT NULL AS saved FROM tokens t JOIN members m ON m.id = t.member WHERE t.hash = ?', mine));
   if (!me) no(401, 'Cet appareil n’est relié à aucun compte.');
   if (me.off && !['GET me', 'GET export', 'DELETE me', 'POST leave', 'GET legal'].includes(at)) no(403, `Votre compte est suspendu : ${me.off}`);
   // boss: who manages the whole server. lead: the chief of my clan and the deputies
@@ -193,7 +194,7 @@ async function serve(request, env) {
     // (the manager of the server opens a route of a clan only when somebody reported it)
     return r && (r.clan === null || r.clan === me.clan || r.member === me.id || (boss && r.told)) ? r : no(404, 'Ce parcours n’est plus partagé.');
   };
-  const season = seasonOf(base), meets = meetsOf({ ...tools, me, body, id });
+  const season = seasonOf(base), meets = meetsOf({ ...tools, me, body, id }), talks = talksOf({ ...tools, me, body, id });
   const keeper = (r) => boss || (lead && r.clan === me.clan); // (may put order there)
   const mineOnly = (x, more) => x.member === me.id || more || no(403, 'Ce n’est pas à vous.');
   const dropSegments = (where, v) => [
@@ -220,6 +221,7 @@ async function serve(request, env) {
       ...dropSegments('s.member = ?', m.id),
       ...['bests', 'efforts', 'reports', 'codes', 'tokens', 'asks', 'bans', 'notes'].map((x) => [`DELETE FROM ${x} WHERE member = ?`, m.id]),
       ['DELETE FROM reports WHERE route = ?', m.id],
+      ...talks.drop(m.id),
       ['DELETE FROM members WHERE id = ?', m.id],
       [RIDERS, on],
       ...then,
@@ -245,7 +247,7 @@ async function serve(request, env) {
     return { code, uses, expires };
   };
 
-  await gate.daily(dropMember);
+  await gate.daily(dropMember, talks.old());
   // Something of somebody else is taken away: they are told why, and so is who reported it
   const told = async (what, name, target, member) => {
     const why = seen(url.searchParams.get('why'), 0, 300, 'Raison'), by = await all('SELECT DISTINCT member FROM reports WHERE route = ?', target);
@@ -279,6 +281,7 @@ async function serve(request, env) {
         efforts: await all('SELECT id, segment, ms, watts, wkg, day, doubt, trace, created FROM efforts WHERE member = ?', me.id),
         reports: await all('SELECT id, route, reason, created FROM reports WHERE member = ?', me.id),
         clan: await clans.of(me.clan),
+        conversations: await talks.mine(),
         asks: await all('SELECT clan, words, created FROM asks WHERE member = ?', me.id),
       };
     case 'POST link': // another computer of the same rider
@@ -320,6 +323,7 @@ async function serve(request, env) {
       await batch([
         ['INSERT INTO routes (id, member, name, meta, points, created, clan, box, last) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', key, me.id, name, JSON.stringify(card), body.points, now, clan, box, now],
         ['INSERT INTO segments (id, route, member, name, a, b, up, whole, created) VALUES (?, ?, ?, ?, 0, ?, ?, 1, ?)', whole, key, me.id, 'Parcours entier', length, points[points.length - 1][2] - points[0][2], now],
+        ...(clan && clan !== '-' ? [tell(clan, 'route', me.id, now, name, key)] : []),
       ]);
       return { id: key, whole };
     }
@@ -341,12 +345,13 @@ async function serve(request, env) {
       mineOnly(r, body.to == null && keeper(r));
       const name = body.name == null ? r.name : seen(body.name, 2, 80, 'Nom du parcours'), clan = body.to == null ? r.clan : clans.target(body.to);
       await run('UPDATE routes SET name = ?, clan = ?, last = ? WHERE id = ?', name, clan, now, id);
+      if (clan !== r.clan) await batch([['DELETE FROM news WHERE clan = ? AND target = ?', r.clan || '-', id], ...(clan && clan !== '-' ? [tell(clan, 'route', me.id, now, name, id)] : [])]);
       return { clan };
     }
     case 'DELETE routes/:': {
       const r = await routeOf(id);
       mineOnly(r, keeper(r));
-      await batch([...(await told('Votre parcours', r.name, id, r.member)), ...dropRoutes('r.id = ?', id)]);
+      await batch([...(await told('Votre parcours', r.name, id, r.member)), ...dropRoutes('r.id = ?', id), ['DELETE FROM news WHERE clan = ? AND target = ?', r.clan || '-', id]]);
       return null;
     }
     case 'POST routes/:/taken': // (counted when somebody else puts it in their library)
@@ -460,7 +465,7 @@ async function serve(request, env) {
       return null;
     }
   }
-  for (const part of [() => clans.serve(at), () => meets.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season, meets })]) {
+  for (const part of [() => clans.serve(at), () => meets.serve(at), () => talks.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season, meets })]) {
     const done = await part();
     if (done !== undefined) return done;
   }

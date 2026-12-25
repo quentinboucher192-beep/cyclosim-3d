@@ -2159,3 +2159,55 @@ button.hc-day { cursor: pointer; }
 .pw-warn { margin: 10px 0 0; }
 #secondBox[hidden] { display: none; }
 #shell.second .brand small { color: #0b1020; background: #f5b83d; border-radius: 5px; padding: 1px 6px; width: fit-content; font-weight: 700; }
+
+/* what waits beside a tab, and the messages */
+.nav-n { color: var(--accent); font-weight: 700; font-size: .92em; margin-left: 4px; font-variant-numeric: tabular-nums; }
+nav button .nav-n { margin-left: -4px; }
+.nav-n[hidden] { display: none; }
+.ms { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; height: calc(100vh - 226px); min-height: 380px; }
+.ms-side { padding: 12px; gap: 10px; min-height: 0; }
+.ms-list { overflow: auto; display: grid; gap: 4px; align-content: start; min-height: 0; }
+.ms-one { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; text-align: left; background: none; border: 1px solid transparent; border-radius: 10px; padding: 9px 10px; color: var(--text); font: inherit; cursor: pointer; }
+.ms-one:hover { background: #ffffff0a; }
+.ms-one.on { background: #ff6a2b1f; border-color: #ff6a2b66; }
+.ms-who { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.ms-one time { grid-column: 2; grid-row: 1; color: var(--muted); font-size: 12px; align-self: center; }
+.ms-last { grid-column: 1; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-one.new .ms-last { color: var(--text); font-weight: 600; }
+.ms-one .cl-dot { grid-column: 2; grid-row: 2; justify-self: end; margin: 0; }
+.ms-main { padding: 0; min-height: 0; overflow: hidden; }
+.ms-head { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); flex: none; }
+.ms-head small { display: block; color: var(--muted); }
+.ms-lines { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.ms-lines:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+.ms-day { align-self: center; color: var(--muted); font-size: 12px; margin: 6px 0; }
+.ms-day::first-letter { text-transform: uppercase; }
+.ms-more { align-self: center; }
+.ms-msg { align-self: flex-start; max-width: min(74%, 640px); display: grid; justify-items: start; gap: 2px; }
+.ms-msg.mine { align-self: flex-end; justify-items: end; }
+.ms-msg.same { margin-top: -5px; }
+.ms-row { display: flex; align-items: center; gap: 4px; }
+.ms-msg.mine .ms-row { flex-direction: row-reverse; }
+.ms-msg p { margin: 0; background: var(--card2); border-radius: 14px; padding: 8px 13px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ms-msg.mine p { background: #b9471a; color: #fff; }
+.ms-msg time { color: var(--muted); font-size: 11px; padding: 0 6px; }
+.ms-name { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; padding: 0 4px; cursor: pointer; }
+.ms-name:hover { color: var(--text); }
+.ms-act { opacity: 0; }
+.ms-msg:hover .ms-act, .ms-act:focus-visible { opacity: 1; }
+.ms-write { display: flex; gap: 10px; align-items: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); flex: none; }
+.ms-write textarea { flex: 1; resize: none; min-height: 40px; line-height: 1.4; font: inherit; }
+.ms-why { margin: 0; padding: 14px 16px; border-top: 1px solid var(--line); flex: none; }
+.ms-none { margin: auto; text-align: center; }
+.ms-quote { background: var(--card2); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; overflow-wrap: anywhere; max-height: 160px; overflow: auto; }
+.ms-pick { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.ms-pick:hover { background: #ffffff0a; }
+.cl-news { display: grid; gap: 2px; max-height: 290px; overflow: auto; }
+.cl-new { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 8px; min-height: 40px; }
+.cl-new span { flex: 1; overflow-wrap: anywhere; }
+.cl-new time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.cl-new.fresh { background: #ff6a2b14; box-shadow: inset 3px 0 0 var(--accent); }
+.cl-new.say span { font-weight: 600; }
+@media (max-width: 1100px) { .ms { grid-template-columns: 230px minmax(0, 1fr); } }
+#grMail > * { max-width: 640px; }
+#grMail label:not(.check) { display: grid; gap: 6px; color: var(--muted); }

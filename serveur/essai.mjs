@@ -438,6 +438,105 @@ is('refermé', await free('Tard', { seed: 'x', nonce: 'x' }).catch(() => ({ stat
   for (const u of [A, B, C]) is('compte des sorties effacé', await call('DELETE', 'me', undefined, u.token), 200);
 }
 
+// ---- messages and news of a clan
+{
+  const code = (await call('POST', 'invites', { uses: 5 }, chiefOf)).code;
+  const A = await call('POST', 'join', { code, name: 'Parole A' }), B = await call('POST', 'join', { code, name: 'Parole B' }), C = await call('POST', 'join', { code, name: 'Parole C' }), D = await call('POST', 'join', { code, name: 'Parole D' });
+  const pause = () => new Promise((r) => setTimeout(r, 5)), box = (u, since = 0) => call('GET', `inbox${since ? `?since=${since}` : ''}`, undefined, u.token);
+  for (const u of [A, B, C, D]) if ((await call('GET', 'me', undefined, u.token)).me.clan) await call('POST', 'quit', {}, u.token);
+  const K = await call('POST', 'clans', { name: 'Les Bavards', tag: 'BLA', look, about: '', kind: 'ask' }, A.token);
+  is('rien au début', await box(A), 200, (r) => r.talks + r.chat + r.news + r.asks + r.notes === 0 && r.every === 60);
+  await call('POST', `clans/${K.clan.id}/join`, { words: 'Coucou' }, B.token);
+  is('demande comptée', await box(A, 1), 200, (r) => r.asks === 1 && r.last.length === 1 && r.last[0].kind === 'ask' && r.last[0].name === 'Parole B');
+  is('écrire sans clan commun', await call('POST', `talks/${B.me.id}`, { words: 'Salut' }, A.token), 403);
+  is('discussion sans clan', await call('GET', 'chat', undefined, B.token), 409);
+  await call('POST', `asks/${B.me.id}`, {}, A.token);
+  is('accepté : prévenu', await box(B, 1), 200, (r) => r.notes === 1 && /acceptée/.test(r.last.find((x) => x.kind === 'note').words) && r.news === 0);
+  is('arrivée comptée pour les autres', await box(A, 1), 200, (r) => r.news === 1 && r.asks === 0 && r.last.some((x) => x.kind === 'news' && x.what === 'in' && x.name === 'Parole B'));
+  await call('POST', `clans/${K.clan.id}/join`, { words: '' }, C.token);
+  await call('DELETE', `asks/${C.me.id}`, undefined, A.token);
+  is('refusé : prévenu', await box(C), 200, (r) => r.notes === 1);
+  // private
+  const m1 = is('message privé', await call('POST', `talks/${B.me.id}`, { words: '  On roule   demain ? ' }, A.token), 200, (r) => r.words === 'On roule demain ?');
+  await pause();
+  is('compté', await box(B, 1), 200, (r) => r.talks === 1 && r.last.some((x) => x.kind === 'talk' && x.words === 'On roule demain ?' && x.name === 'Parole A' && x.member === A.me.id));
+  is('déjà annoncé', await box(B, m1.created), 200, (r) => r.talks === 1 && !r.last.some((x) => x.kind === 'talk'));
+  is('pas pour moi', await box(A), 200, (r) => r.talks === 0);
+  is('liste', await call('GET', 'talks', undefined, B.token), 200, (r) => r.talks.length === 1 && r.talks[0].n === 1 && r.talks[0].id === A.me.id && !r.talks[0].mine && r.talks[0].tag === 'BLA' && !('room' in r.talks[0]));
+  is('lire', await call('GET', `talks/${A.me.id}`, undefined, B.token), 200, (r) => r.messages.length === 1 && r.why === null && r.who.name === 'Parole A');
+  is('lu', await box(B), 200, (r) => r.talks === 0);
+  is('réponse', await call('POST', `talks/${A.me.id}`, { words: 'Oui, 9 h !' }, B.token), 200);
+  is('seulement le nouveau', await call('GET', `talks/${B.me.id}?after=${m1.created}`, undefined, A.token), 200, (r) => r.messages.length === 1 && r.messages[0].words === 'Oui, 9 h !');
+  is('vide', await call('POST', `talks/${B.me.id}`, { words: ' ' }, A.token), 400);
+  is('trop long', await call('POST', `talks/${B.me.id}`, { words: 'a'.repeat(1001) }, A.token), 400);
+  is('lien', await call('POST', `talks/${B.me.id}`, { words: 'va sur https://x.example' }, A.token), 400);
+  is('à soi-même', await call('POST', `talks/${A.me.id}`, { words: 'moi' }, A.token), 404);
+  is('un tiers ne lit rien', await call('GET', `talks/${A.me.id}`, undefined, C.token), 200, (r) => r.messages.length === 0 && !!r.why);
+  is('un tiers n’efface pas', await call('DELETE', `words/${m1.id}`, undefined, C.token), 404);
+  is('l’autre n’efface pas', await call('DELETE', `words/${m1.id}`, undefined, B.token), 403);
+  is('un tiers ne signale pas', await call('POST', `words/${m1.id}/report`, { reason: 'insulte' }, C.token), 404);
+  is('signaler', await call('POST', `words/${m1.id}/report`, { reason: 'insulte' }, B.token), 200);
+  is('la personne qui gère lit ce message seul', await call('GET', 'reports', undefined, chiefOf), 200, (r) => r.reports.some((x) => x.kind === 'rider' && x.route === A.me.id && /On roule demain/.test(x.reason) && !/9 h/.test(x.reason)));
+  is('effacer le sien', await call('DELETE', `words/${m1.id}`, undefined, A.token), 200);
+  // from outside the clan
+  is('ouvrir sa boîte', await call('PATCH', 'mail', { pm: 'all' }, A.token), 200);
+  for (let i = 0; i < 3; i++) is('écrire de dehors', await call('POST', `talks/${A.me.id}`, { words: `Bonjour ${i}` }, D.token), 200);
+  is('pas plus de trois sans réponse', await call('POST', `talks/${A.me.id}`, { words: 'Encore' }, D.token), 403);
+  is('répondre à quelqu’un de fermé', await call('POST', `talks/${D.me.id}`, { words: 'Oui ?' }, A.token), 200);
+  is('la suite passe', await call('POST', `talks/${A.me.id}`, { words: 'Merci' }, D.token), 200);
+  is('boîte fermée', await call('PATCH', 'mail', { pm: 'none' }, B.token), 200);
+  is('choix inconnu', await call('PATCH', 'mail', { pm: 'x' }, B.token), 400);
+  // blocks
+  is('bloquer', await call('POST', `blocks/${D.me.id}`, {}, A.token), 200);
+  is('bloqué : ne peut plus écrire', await call('POST', `talks/${A.me.id}`, { words: 'Hé' }, D.token), 403, (r) => !/bloqu/.test(r.error));
+  is('bloqués', await call('GET', 'blocks', undefined, A.token), 200, (r) => r.blocks.length === 1);
+  is('débloquer', await call('DELETE', `blocks/${D.me.id}`, undefined, A.token), 200);
+  is('écrit de nouveau', await call('POST', `talks/${A.me.id}`, { words: 'Hé' }, D.token), 200);
+  // the clan
+  const c1 = is('message au clan', await call('POST', 'chat', { words: 'Bonjour le clan' }, B.token), 200);
+  is('compté pour les autres', await box(A, 1), 200, (r) => r.chat === 1 && r.last.some((x) => x.kind === 'chat' && x.words === 'Bonjour le clan'));
+  is('pas pour l’auteur', await box(B), 200, (r) => r.chat === 0);
+  is('lu par le chef', await call('GET', 'chat', undefined, A.token), 200, (r) => r.messages.length === 1 && r.messages[0].name === 'Parole B');
+  is('plus compté', await box(A), 200, (r) => r.chat === 0);
+  is('dehors : non', await call('GET', 'chat', undefined, D.token), 409);
+  is('dehors : pas d’effacement', await call('DELETE', `words/${c1.id}`, undefined, D.token), 404);
+  await pause();
+  const inv = (await call('POST', 'invites', { uses: 1 }, A.token)).code;
+  is('arrivée par invitation', await call('POST', 'codes', { code: inv }, C.token), 200);
+  is('rien d’avant son arrivée', await call('GET', 'chat', undefined, C.token), 200, (r) => r.messages.length === 0);
+  await call('POST', `blocks/${B.me.id}`, {}, C.token);
+  await call('POST', 'chat', { words: 'Deuxième' }, B.token);
+  is('bloqué : caché dans le clan', await call('GET', 'chat', undefined, C.token), 200, (r) => r.messages.length === 0);
+  is('bloqué : pas compté', await box(C), 200, (r) => r.chat === 0);
+  is('le chef modère', await call('DELETE', `words/${c1.id}`, undefined, A.token), 200);
+  is('un membre non', await call('DELETE', `words/${(await call('GET', 'chat', undefined, A.token)).messages[0].id}`, undefined, C.token), 403);
+  // the news
+  is('annonce : réservée', await call('POST', 'news', { words: 'Sortie dimanche' }, B.token), 403);
+  is('annonce', await call('POST', 'news', { words: 'Sortie dimanche' }, A.token), 200);
+  is('annonce annoncée', await box(B, 1), 200, (r) => r.last.some((x) => x.kind === 'news' && x.what === 'say' && x.words === 'Sortie dimanche'));
+  const pts = packPoints(Array.from({ length: 60 }, (_, i) => [45 + i * 0.0005, 6, 300 + i])), R = await call('POST', 'routes', { name: 'Route bavarde', to: 'clan', points: pts, card: { ascent: 59, closed: false, prof: null, trk: null } }, A.token);
+  const M = await call('POST', 'meets', { route: R.id, laps: 1, at: Date.now() + 36e5, to: 'clan' }, A.token);
+  await call('PATCH', `members/${B.me.id}`, { rank: 'deputy' }, A.token);
+  const N = is('nouvelles', await call('GET', 'news', undefined, B.token), 200, (r) => ['deputy', 'meet', 'route', 'say', 'in'].every((k) => r.news.some((x) => x.kind === k)) && r.news.find((x) => x.kind === 'route').target === R.id && / Route bavarde$/.test(r.news.find((x) => x.kind === 'meet').words) && r.news.filter((x) => x.member === A.me.id).every((x) => x.fresh));
+  is('nouvelles lues', await box(B), 200, (r) => r.news === 0);
+  is('plus de sortie, plus de nouvelle', await call('DELETE', `meets/${M.id}`, undefined, A.token), 200);
+  is('route retirée', await call('DELETE', `routes/${R.id}`, undefined, A.token), 200);
+  is('nouvelles suivies', await call('GET', 'news', undefined, B.token), 200, (r) => !r.news.some((x) => x.kind === 'route' || x.kind === 'meet'));
+  is('retirer une annonce', await call('DELETE', `news/${N.news.find((x) => x.kind === 'say').id}`, undefined, C.token), 403);
+  is('exclure', await call('DELETE', `members/${C.me.id}`, undefined, A.token), 200);
+  is('exclu : prévenu', await call('GET', 'me', undefined, C.token), 200, (r) => r.notes.some((x) => /plus partie/.test(x.words)));
+  is('exclu : plus rien à lire', await call('GET', 'news', undefined, C.token), 409);
+  // erased for me, then for both
+  is('effacer une conversation', await call('DELETE', `talks/${B.me.id}`, undefined, A.token), 200);
+  is('partie de ma liste', await call('GET', 'talks', undefined, A.token), 200, (r) => !r.talks.some((x) => x.id === B.me.id));
+  is('encore chez l’autre', await call('GET', `talks/${A.me.id}`, undefined, B.token), 200, (r) => r.messages.length === 1);
+  is('mes données', await call('GET', 'export', undefined, D.token), 200, (r) => r.conversations.written.length === 5 && r.conversations.received.length === 1 && r.conversations.received[0].from === 'Parole A');
+  is('compte parti', await call('DELETE', 'me', undefined, A.token), 200);
+  is('sa conversation aussi', await call('GET', 'talks', undefined, D.token), 200, (r) => r.talks.length === 0);
+  is('le clan continue', await box(B), 200);
+  for (const u of [B, C, D]) is('compte des messages effacé', await call('DELETE', 'me', undefined, u.token), 200);
+}
+
 // ---- guessing a code
 let last = null;
 for (let i = 0; i < 14; i++) last = await call('POST', 'join', { code: `AAAABBBBCC${10 + i}`, name: 'Devin' });

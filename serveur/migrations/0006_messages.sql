@@ -1,0 +1,11 @@
+CREATE TABLE messages (id TEXT PRIMARY KEY, room TEXT NOT NULL, member TEXT NOT NULL, words TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX messages_room ON messages (room, created);
+CREATE INDEX messages_member ON messages (member);
+CREATE TABLE talks (member TEXT NOT NULL, room TEXT NOT NULL, other TEXT NOT NULL, last INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, since INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (member, room));
+CREATE TABLE blocks (member TEXT NOT NULL, other TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (member, other));
+CREATE TABLE news (id TEXT PRIMARY KEY, clan TEXT NOT NULL, kind TEXT NOT NULL, member TEXT NOT NULL, words TEXT NOT NULL DEFAULT '', target TEXT, created INTEGER NOT NULL);
+CREATE INDEX news_clan ON news (clan, created);
+CREATE INDEX news_member ON news (member);
+ALTER TABLE members ADD COLUMN heard INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE members ADD COLUMN told INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE members ADD COLUMN pm TEXT NOT NULL DEFAULT 'clan';

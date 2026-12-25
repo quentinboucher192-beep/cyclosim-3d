@@ -31,4 +31,6 @@ export function seen(v, least, most, what, title = false) {
   return s;
 }
 export const number = (v, lo, hi, what) => (typeof v === 'number' && v >= lo && v <= hi ? v : no(400, `${what} : valeur refusée.`));
+// A line the server writes to somebody, shown in « Clans » until it is read
+export const noteTo = (member, said, now) => ['INSERT INTO notes (id, member, words, created) SELECT ?, id, ?, ? FROM members WHERE id = ?', random(8), said.slice(0, 600), now, member];
 export const shirtOf = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : null);

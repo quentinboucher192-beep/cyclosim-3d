@@ -3,7 +3,7 @@
 // and what its manager needs to keep order.
 import { MOST } from './clans.js';
 import { legal, VERSION } from './legal.js';
-import { cleanCode, newCode, no, number, print, random, text } from './tools.js';
+import { cleanCode, newCode, no, noteTo, number, print, random, text } from './tools.js';
 
 const DAY = 864e5, BITS = 19, WAIT = 10 * 6e4, PER_PLACE = 5, IDLE = 3 * 365 * DAY;
 
@@ -16,7 +16,7 @@ export function openOf({ one, all, run, batch, now, env, me = null, body = {}, u
   // One more of these today, `most` at most
   const spend = async (what, most, message = 'C’est beaucoup pour aujourd’hui. Réessayez demain.') => (await run('INSERT INTO days (day, what, n) VALUES (?, ?, 1) ON CONFLICT (day, what) DO UPDATE SET n = n + 1 WHERE n < ?', today, what, most)) || no(429, message);
   const count = async (what) => ((await one('SELECT n FROM days WHERE day = ? AND what = ?', today, what)) || { n: 0 }).n;
-  const note = (member, said) => ['INSERT INTO notes (id, member, words, created) SELECT ?, id, ?, ? FROM members WHERE id = ?', random(8), said.slice(0, 600), now, member];
+  const note = (member, said) => noteTo(member, said, now);
 
   // ---- a free account
   const sign = async (s) => {
@@ -60,9 +60,9 @@ export function openOf({ one, all, run, batch, now, env, me = null, body = {}, u
   const rescued = async (code) => (cleanCode(code).length === 20 ? one('SELECT id AS member FROM members WHERE rescue = ?', await print(`rescue ${cleanCode(code)}`)) : null);
 
   // Once a day for each rider: what is too old goes
-  async function daily(dropMember) {
+  async function daily(dropMember, more = []) {
     if (me.seen && now - me.seen < DAY) return;
-    await batch([['UPDATE members SET seen = ? WHERE id = ?', now, me.id], ['DELETE FROM days WHERE day < ?', today]]);
+    await batch([['UPDATE members SET seen = ? WHERE id = ?', now, me.id], ['DELETE FROM days WHERE day < ?', today], ...more]);
     const old = await one("SELECT id, clan FROM members WHERE seen < ? AND role <> 'owner' ORDER BY seen LIMIT 1", now - IDLE);
     if (old) await dropMember(old);
   }

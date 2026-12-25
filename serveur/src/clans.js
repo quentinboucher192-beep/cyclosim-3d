@@ -1,7 +1,8 @@
 // The clans: one at most for each rider. Three kinds: "public" (one enters at once),
 // "ask" (seen by all, the chief accepts), "private" (seen by its members only, an
 // invitation is needed). A chief, deputies who help, members.
-import { cleanCode, no, print, random, seen as shown, text } from './tools.js';
+import { chatOf, tell } from './talks.js';
+import { cleanCode, no, noteTo, print, random, seen as shown, text } from './tools.js';
 
 export const MOST = 100; // riders in a clan
 const PAGE = 30, KINDS = ['public', 'ask', 'private'];
@@ -36,7 +37,8 @@ export function clansOf({ spend, one, all, run, batch, now, me, body = {}, url =
     ['UPDATE clans SET size = (SELECT COUNT(*) FROM members WHERE clan = ?) WHERE id = ?', clan, clan],
     ['DELETE FROM clans WHERE id = ? AND size = 0', clan],
     ...['tickets', 'comers', 'meets'].map((t) => [`DELETE FROM ${t} WHERE ${t === 'meets' ? 'id' : 'meet'} IN (SELECT id FROM meets WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?))`, clan, clan]),
-    ...['asks', 'bans', 'codes', 'season'].map((t) => [`DELETE FROM ${t} WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)`, clan, clan]),
+    ['DELETE FROM messages WHERE room = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)', chatOf(clan), clan],
+    ...['asks', 'bans', 'codes', 'season', 'news'].map((t) => [`DELETE FROM ${t} WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)`, clan, clan]),
     // (the routes of a clan that is gone: seen by their author only)
     ["UPDATE routes SET clan = '-' WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)", clan, clan],
   ] : []);
@@ -48,7 +50,7 @@ export function clansOf({ spend, one, all, run, batch, now, me, body = {}, url =
       if (m && m.clan) no(409, member === me.id ? 'Vous êtes déjà dans un clan : quittez-le d’abord.' : 'Cette personne a déjà un clan.');
       no(409, (await of(clan)) ? `Ce clan est complet (${MOST} personnes).` : 'Ce clan n’existe plus.');
     }
-    await batch([['DELETE FROM asks WHERE member = ?', member], ['DELETE FROM bans WHERE clan = ? AND member = ?', clan, member], ...settle(clan)]);
+    await batch([['DELETE FROM asks WHERE member = ?', member], ['DELETE FROM bans WHERE clan = ? AND member = ?', clan, member], tell(clan, 'in', member, now), ...settle(clan)]);
   }
   async function exit(m, more = []) {
     await batch([['UPDATE members SET clan = NULL, rank = NULL, since = NULL WHERE id = ?', m.id], ...more, ...settle(m.clan)]);
@@ -133,20 +135,21 @@ export function clansOf({ spend, one, all, run, batch, now, me, body = {}, url =
         lead();
         if (!(await one('SELECT member FROM asks WHERE clan = ? AND member = ?', me.clan, id))) no(404, 'Cette demande a été annulée.');
         await enter(me.clan, id);
+        await batch([noteTo(id, `Votre demande est acceptée : bienvenue dans « ${(await of(me.clan)).name} ».`, now)]);
         return null;
       case 'DELETE asks/:':
         lead();
-        await run('DELETE FROM asks WHERE clan = ? AND member = ?', me.clan, id);
+        if (await run('DELETE FROM asks WHERE clan = ? AND member = ?', me.clan, id)) await batch([noteTo(id, `« ${(await of(me.clan)).name} » n’a pas accepté votre demande.`, now)]);
         return null;
       case 'POST quit': // my clan. With routes: true, my routes leave it with me
         if (!me.clan) no(409, 'Vous n’êtes dans aucun clan.');
-        await exit(me, body.routes ? [["UPDATE routes SET clan = '-' WHERE member = ? AND clan = ?", me.id, me.clan]] : []);
+        await exit(me, [...(body.routes ? [["UPDATE routes SET clan = '-' WHERE member = ? AND clan = ?", me.id, me.clan]] : []), tell(me.clan, 'out', me.id, now)]);
         return null;
       case 'PATCH members/:': {
         chief();
         const m = id !== me.id && (await one('SELECT id FROM members WHERE id = ? AND clan = ?', id, me.clan)), rank = ['chief', 'deputy', 'member'].includes(body.rank) ? body.rank : no(400, 'Rôle inconnu.');
         if (!m) no(404, 'Cette personne n’est pas dans votre clan.');
-        await batch([...(rank === 'chief' ? [["UPDATE members SET rank = 'deputy' WHERE id = ?", me.id]] : []), ['UPDATE members SET rank = ? WHERE id = ? AND clan = ?', rank, id, me.clan], ...settle(me.clan)]);
+        await batch([...(rank === 'chief' ? [["UPDATE members SET rank = 'deputy' WHERE id = ?", me.id]] : []), ['UPDATE members SET rank = ? WHERE id = ? AND clan = ?', rank, id, me.clan], tell(me.clan, rank, id, now), ...settle(me.clan)]);
         return null;
       }
       case 'DELETE members/:': { // out of the clan; the account stays
@@ -154,7 +157,7 @@ export function clansOf({ spend, one, all, run, batch, now, me, body = {}, url =
         const m = await one('SELECT id, rank, clan FROM members WHERE id = ? AND clan = ?', id, me.clan);
         if (!m || m.id === me.id) no(404, 'Cette personne n’est pas dans votre clan.');
         if (m.rank !== 'member' && me.rank !== 'chief') no(403, 'Seul le chef peut exclure un adjoint.');
-        await exit(m, [['INSERT INTO bans (clan, member, created) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', me.clan, id, now]]);
+        await exit(m, [['INSERT INTO bans (clan, member, created) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', me.clan, id, now], tell(me.clan, 'gone', id, now), noteTo(id, `Vous ne faites plus partie du clan « ${(await of(me.clan)).name} ».`, now)]);
         return null;
       }
     }

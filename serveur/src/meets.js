@@ -1,5 +1,6 @@
 // Riding together, live: a route, a time, and who comes. The positions themselves
 // go through a room (room.js) and are never written down.
+import { tell } from './talks.js';
 import { no, number, print, random, Refusal } from './tools.js';
 
 const HOUR = 36e5, EARLY = HOUR / 2, LATE = 8 * HOUR, FAR = 30 * 24 * HOUR;
@@ -18,7 +19,7 @@ export function meetsOf({ one, all, run, batch, now, me, body, id, spend }) {
         return { now, meets: list.map(({ meta, ...t }) => ({ ...JSON.parse(meta), ...t, who: names.filter((n) => n.meet === t.id).slice(0, 12).map(({ name, shirt }) => ({ name, shirt })) })) };
       }
       case 'POST meets': {
-        const r = (await one('SELECT id, clan FROM routes WHERE id = ? AND (clan IS NULL OR clan = ? OR member = ?)', String(body.route || ''), ...mine)) || no(404, 'Ce parcours n’est plus partagé.');
+        const r = (await one('SELECT id, clan, name FROM routes WHERE id = ? AND (clan IS NULL OR clan = ? OR member = ?)', String(body.route || ''), ...mine)) || no(404, 'Ce parcours n’est plus partagé.');
         const laps = number(body.laps, 1, 50, 'Tours'), when = number(body.at, 0, 1e14, 'Départ');
         if (when < now - 6e4 || when > now + FAR) no(400, 'Le départ doit être dans les 30 jours.');
         const clan = body.to === 'all' ? null : me.clan || no(403, 'Vous n’avez pas de clan.');
@@ -31,13 +32,14 @@ export function meetsOf({ one, all, run, batch, now, me, body, id, spend }) {
           ...drop('at < ?', over(now)),
           ['INSERT INTO meets (id, route, host, clan, laps, at, created) VALUES (?, ?, ?, ?, ?, ?, ?)', key, r.id, me.id, clan, Math.round(laps), Math.round(when), now],
           ['INSERT INTO comers (meet, member) VALUES (?, ?)', key, me.id],
+          ...(clan ? [tell(clan, 'meet', me.id, now, `${Math.round(when)} ${r.name}`, key)] : []), // (its time, then its route)
         ]);
         return { id: key };
       }
       case 'DELETE meets/:': {
         const t = await meet();
         if (t.host !== me.id && me.role !== 'owner' && !(t.clan && t.clan === me.clan && me.rank !== 'member')) no(403, 'Seule la personne qui organise peut annuler.');
-        return await batch(drop('id = ?', id)), null;
+        return await batch([...drop('id = ?', id), ['DELETE FROM news WHERE clan = ? AND target = ?', t.clan, id]]), null;
       }
       case 'POST meets/:/come':
         return await run('INSERT INTO comers (meet, member) VALUES (?, ?) ON CONFLICT DO NOTHING', (await meet()).id, me.id), null;
