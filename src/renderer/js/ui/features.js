@@ -2,6 +2,7 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.38.0', f: 'ride', icon: 'heart', name: 'Manger et boire', text: 'Sur les longues sorties, des rappels au bon moment, et le compte de ce que vous avez pris.', tab: 'settings', at: '#fuelBox', words: 'ravitaillement glucides gel eau rappel' },
   { v: '1.36.0', f: 'go', icon: 'map', name: 'Le grand voyage', text: 'Vos kilomètres vous font traverser la France, et vous roulez la suite sur la vraie route.', tab: 'mymap', press: '#voGo', words: 'alpes pyrénées tour étapes' },
   { v: '1.35.0', f: 'day', icon: 'download', name: 'Sauvegarde', text: 'Toutes vos données dans un seul fichier, à la main ou chaque semaine.', tab: 'settings', at: '#backupBox', words: 'restaurer copie clé usb nouvel ordinateur' },
   { v: '1.34.0', f: 'see', icon: 'clock', name: 'Calendrier et carnet', text: 'Votre année jour par jour, une note par sortie, et la recherche dans l’Historique.', tab: 'history', at: '#hcBox', words: 'notes sensations année historique' },

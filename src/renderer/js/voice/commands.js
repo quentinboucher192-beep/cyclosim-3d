@@ -5,6 +5,8 @@ export const COMMANDS = [
   { id: 'harder', group: 'Sortie', label: 'Plus dur', say: ['plus dur', 'augmente l\'intensité', 'plus d\'intensité', 'monte l\'intensité'] },
   { id: 'easier', group: 'Sortie', label: 'Moins dur', say: ['moins dur', 'plus facile', 'baisse l\'intensité', 'moins d\'intensité', 'diminue l\'intensité'] },
   { id: 'skip', group: 'Sortie', label: 'Étape suivante de la séance', say: ['étape suivante', 'passe à l\'étape suivante'] },
+  { id: 'ate', group: 'Ravitaillement', label: 'J’ai mangé', say: ['j\'ai mangé', 'je mange'] },
+  { id: 'drank', group: 'Ravitaillement', label: 'J’ai bu', say: ['j\'ai bu', 'je bois'] },
   { id: 'next', group: 'Musique', label: 'Musique suivante', say: ['musique suivante', 'change de musique', 'chanson suivante', 'morceau suivant'] },
   { id: 'prev', group: 'Musique', label: 'Musique précédente', say: ['musique précédente', 'chanson précédente', 'morceau précédent'] },
   { id: 'quiet', group: 'Musique', label: 'Couper la musique', say: ['coupe la musique', 'arrête la musique'] },
@@ -22,5 +24,5 @@ export const COMMANDS = [
 ];
 export const PHRASES = COMMANDS.flatMap((c) => c.say);
 // (so that these are not taken for « Cyclo »)
-export const OTHERS = ['cyclone', 'cyclable', 'cycliste', 'cycle', 'vélo', 'c\'est'];
+export const OTHERS = ['cyclone', 'cyclable', 'cycliste', 'cycle', 'vélo', 'c\'est', 'c\'est plus'];
 export const commandOf = (phrase) => COMMANDS.find((c) => c.say.includes(phrase)) || null;

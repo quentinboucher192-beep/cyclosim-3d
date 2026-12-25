@@ -56,6 +56,7 @@ import { lookAgain } from '../ui/resume.js';
 import { METALS, broughtBy } from '../stats/palmares.js';
 import { openPhone, phoneRide } from '../ui/phonebox.js';
 import { coachSettings, rideCoach } from '../voice/coach.js';
+import { fuelHud } from '../ride/fuelhud.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null, chase = null, resume = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
@@ -457,7 +458,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     else if ((k === 'e' || k === 'E') && session.workout && devices.canControl) {
       session.setErg(!session.erg);
       $('#wErg').checked = session.erg;
-    } else if (k === 'm' || k === 'M') musicToggle();
+    } else if ((k === 'g' || k === 'G') && started && !ended) toast(fuel.take('eat'), 'ok', 2000);
+    else if ((k === 'b' || k === 'B') && started && !ended) toast(fuel.take('drink'), 'ok', 2000);
+    else if (k === 'm' || k === 'M') musicToggle();
     else if (k === 'l' || k === 'L') music.next();
     else if (k === 'k' || k === 'K') music.prev();
     else if (k === 'p' || k === 'P') musicVolume(S.music.volume + 5);
@@ -487,6 +490,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       setDiff(session.difficulty + 10 * v);
       return `Ressenti des pentes ${session.difficulty} %`;
     };
+    if (id === 'ate' || id === 'drank') return started ? fuel.take(id === 'ate' ? 'eat' : 'drink') : null;
     if (id === 'pause') return started && !session.paused ? (session.togglePause(), 'Pause') : null;
     if (id === 'go') return !started ? (start(), 'C’est parti') : session.paused ? (session.togglePause(), 'On repart') : null;
     if (id === 'harder') return effort(1);
@@ -501,7 +505,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     return null;
   };
   const voice = rideVoice({ button: $('#cVoice'), line: $('#voiceSaid'), act: spoken });
-  const coach = rideCoach({ session, path, ftp, watch: portions.watch });
+  const coach = rideCoach({ session, path, ftp, watch: portions.watch, feeds: () => fuel.on() });
+  const fuel = fuelHud({ root, S, session, path, workout, say: (text) => coach.say(text, 2) });
   if (meet) meet.live.on.addEventListener('attack', (e) => coach.attack(e.detail));
   const coachButton = () => {
     $('#cCoach').innerHTML = icon('talk', 20);
@@ -1023,6 +1028,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (towns) towns.destroy();
     if (places) places.destroy();
     voice.destroy();
+    fuel.destroy();
     coach.destroy();
     phone.destroy();
   }

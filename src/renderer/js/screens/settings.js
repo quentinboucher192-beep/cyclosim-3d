@@ -1,6 +1,7 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
 import { api } from '../api.js';
 import { backupBox } from './backup.js';
+import { RATES, fuelSettings } from '../ride/fuel.js';
 import { openNews } from './finder.js';
 import { forgetLight } from '../world/losses.js';
 import { state } from '../state.js';
@@ -46,6 +47,8 @@ export async function render(root) {
         </div>
         <p class="muted small">La vitesse virtuelle est calculée à partir de vos watts, de votre poids + vélo, de la pente réelle, de l’aérodynamisme et de l’altitude.</p>
         <p class="muted small">Le ressenti règle seulement ce que le home trainer reçoit, jamais la vitesse. À 50 %, une montée à 8 % se pédale comme du 4 %, et une descente à −8 % comme du −2 % (encore la moitié). 100 % et 100 % = les vraies pentes, en montée comme en descente.</p>
+        <div class="row gap wrap fuel-set" id="fuelBox"><span>Rappels pour manger et boire</span><select class="input" id="fuelRate"><option value="auto">Automatique (dès 1 h 15 de sortie)</option>${RATES.map((g) => `<option value="${g}">${g} g de glucides par heure</option>`).join('')}<option value="off">Jamais</option></select><span>Une portion =</span><select class="input" id="fuelPart">${[15, 20, 25, 30, 40].map((g) => `<option value="${g}">${g} g</option>`).join('')}</select></div>
+        <p class="muted small">25 g : un gel, une banane ou une petite barre. Pendant la sortie : boutons « Mangé » et « Bu », touches G et B, téléphone, ou « cyclo, j’ai mangé ».</p>
       </section>
       <section class="card pad">
         <h3>${icon('camera')} Graphismes</h3>
@@ -158,6 +161,10 @@ export async function render(root) {
     S.graphics.fps = e.target.checked;
     await state.save();
   };
+  const eats = fuelSettings(S), rate = root.querySelector('#fuelRate'), part = root.querySelector('#fuelPart');
+  rate.value = String(eats.rate);
+  part.value = String(eats.portion);
+  rate.onchange = part.onchange = () => ((S.fuel = { rate: rate.value, portion: +part.value }), state.save());
   root.querySelector('#reserveOn').onchange = (e) => ((S.reserve = e.target.checked), state.save());
   loadRideMetas().then((l) => {
     const b = batteryOf(S.profile.ftp, S.profile.weightKg, l), el = root.querySelector('#reserveT');

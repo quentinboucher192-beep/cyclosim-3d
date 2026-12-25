@@ -19,7 +19,12 @@ import { curvesUnder, rideSegments } from './ridecurves.js';
 import { reviewRide } from '../stats/review.js';
 import { LEVELS } from '../ride/field.js';
 import { CHASES } from '../ride/chase.js';
+import { takenOf } from '../ride/fuel.js';
 
+const tookLine = (doc) => {
+  const q = takenOf(doc);
+  return q ? `<div title="Ce que vous avez noté pendant la sortie"><label>Glucides / eau</label><b>${q.per ? `${q.per} g/h` : `${q.g} g`} / ${fmtNum(q.ml / 1000, 1)} L</b></div>` : '';
+};
 export async function openRideDetails(id, onClose, extra = {}) {
   const metas = loadRideMetas(); // (asked for with the ride, not after it)
   metas.catch(() => {});
@@ -76,6 +81,7 @@ export async function showRideDetails(doc, opts = {}) {
         <div><label>Cadence moy.</label><b>${s.avgCadence || '--'} rpm</b></div>
         <div><label>Travail</label><b>${s.kj} kJ</b></div>
         <div><label>TSS / IF</label><b>${s.tss} / ${fmtNum(s.if, 2)}</b></div>
+        ${tookLine(doc)}
         ${driftLine(metas.find((x) => x.id === doc.id))}
       </div>
 

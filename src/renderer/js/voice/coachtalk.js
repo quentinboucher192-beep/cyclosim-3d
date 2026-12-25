@@ -76,7 +76,8 @@ export class CoachTalk {
       }
       // (little and often: water every quarter of an hour, something to eat from three quarters of an hour)
       const q = Math.floor(now.t / 900), e = Math.floor(now.t / 2700);
-      if (e > this.ate) {
+      if (now.feeds) Object.assign(this, { ate: e, drank: q }); // (the reminders of the long rides say it)
+      else if (e > this.ate) {
         this.ate = e;
         this.drank = q;
         say('Pensez à manger un peu, et à boire.', 1, 60);

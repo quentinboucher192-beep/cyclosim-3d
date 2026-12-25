@@ -98,7 +98,7 @@ export class Speaker {
 export const coachMute = (why) => toast(`Windows n’arrive pas à faire parler le coach (${why}). Vérifiez qu’une sortie son est branchée et choisie dans Windows.`, 'warn', 10000);
 
 // The coach of a ride. session, path: the ride; portions: a PortionWatch or null
-export function rideCoach({ session, path, ftp, watch = null }) {
+export function rideCoach({ session, path, ftp, watch = null, feeds = null }) {
   let talk = null, speaker = null, before = session.s, wait = 0, ended = false;
   const tell = (q) => q && speaker && speaker.say(q);
   const set = (on) => {
@@ -123,7 +123,7 @@ export function rideCoach({ session, path, ftp, watch = null }) {
     if (session.elapsed - wait < 0.45 && session.elapsed >= wait) return; // (twice a second is enough)
     wait = session.elapsed;
     const P = session.power3s, avg = session.elapsed > 0 ? (session.kj * 1000) / session.elapsed : 0;
-    for (const q of talk.tick({ t: session.elapsed, s: session.s, p3: P, avg, erg: session.erg })) tell(q);
+    for (const q of talk.tick({ t: session.elapsed, s: session.s, p3: P, avg, erg: session.erg, feeds: feeds && feeds() })) tell(q);
   };
   session.addEventListener('tick', onTick);
   set(coachSettings().on);

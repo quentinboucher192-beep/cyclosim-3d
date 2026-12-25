@@ -20,7 +20,7 @@ canvas{display:block;width:100%;height:64px;margin:4px 0 10px}
 <div class="box" id="step" hidden><div class="st"><b id="sn"></b><strong id="sl"></strong></div><div class="st"><span class="m" id="sw"></span><span class="m" id="si"></span></div><small id="sx"></small></div>
 <div class="k"><button class="w2 p" data-do="pause" id="go">Pause</button><button data-do="easier">Moins dur</button><button data-do="harder">Plus dur</button>
 <button data-do="cam:next">Changer de vue</button><button data-do="skip" id="skip">Étape suivante</button><button data-do="softer">Son −</button><button data-do="louder">Son +</button>
-<button data-do="prev">◀◀</button><button class="w2" data-do="music" id="mu">Musique</button><button data-do="next">▶▶</button></div></div>
+<button data-do="prev">◀◀</button><button class="w2" data-do="music" id="mu">Musique</button><button data-do="next">▶▶</button><button class="w2" data-do="ate">J’ai mangé</button><button class="w2" data-do="drank">J’ai bu</button></div></div>
 <div id="files"></div><div id="say"></div>
 <script>
 const $=(i)=>document.getElementById(i),B=location.pathname.replace(/\\/$/,''),n=(v,d)=>v==null?'–':Number(v).toLocaleString('fr-FR',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
