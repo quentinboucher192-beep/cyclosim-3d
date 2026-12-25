@@ -2071,7 +2071,7 @@ button.hc-day { cursor: pointer; }
 .gm-row select { min-width: 0; flex: 1; font-size: 13px; }
 .gm-list { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px; }
 .gm-list h4 { margin: 10px 6px 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
-.gm-item { display: flex; align-items: center; border-radius: 8px; }
+.gm-item { display: flex; align-items: center; border-radius: 8px; content-visibility: auto; contain-intrinsic-size: auto 50px; }
 .gm-item:hover, .gm-item.on { background: #ffffff10; }
 .gm-item.off .gm-name { opacity: 0.45; }
 .gm-item button { border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }

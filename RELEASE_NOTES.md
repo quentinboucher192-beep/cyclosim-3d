@@ -5,3 +5,9 @@
 - **Aspiration plus juste** : l'abri est fort juste derrière une roue, un peu plus au milieu d'un groupe, et disparaît à 10 m ou sur le côté. Celui qui est devant n'est jamais aidé.
 - **Les watts qu'il faut** : le panneau du groupe indique ce qui suffit pour rester dans la roue, et ce qu'il faudrait sans abri.
 - **Panneau des watts plus petit**, et le panneau du groupe ne le recouvre plus dans une demi-fenêtre.
+
+## Tous les cols de France sur la Carte GPX
+
+- **393 cols d'un coup** : la carte ne montrait que ceux déjà ajoutés à vos parcours. Ils y sont maintenant tous, du plus dur au plus facile, avec leur pente et leur catégorie.
+- **De loin, un point ; de près, le tracé** : la carte reste légère même avec tous les cols affichés.
+- **Un clic pour voir le profil**, puis « Aperçu 3D » ou « Rouler » : le col rejoint alors vos parcours.
