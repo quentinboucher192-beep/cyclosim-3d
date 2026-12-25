@@ -669,7 +669,7 @@ vec3 gdTint(int k) {
 #ifdef GROUND_NEAR
 int gdTold = -1; // (what the last pass will read once more, see fineTell in weather.js)
 float gdMuch = 0.0;
-bool gdFlat(int k) { return !gSteep && k != ${layer('ROCK')} && k != ${layer('CLIFF')} && k != ${layer('STRAW')}; }
+bool gdFlat(int k) { return !gSteep && k != ${layer('ROCK')} && k != ${layer('CLIFF')} && k != ${layer('STRAW')} && k != ${layer('SNOW')}; } // (snow: its crust, read so fine, makes hatches from afar)
 vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
   if (k == ${layer('ROCK')} || k == ${layer('CLIFF')} || (gSteep && ((gBank || k >= SIDEWAYS) && k <= ${layer('PEBBLES')} || k == ${layer('SNOW')}))) { T = gTwo ? -gWT : gWT; B = gWB; }
@@ -1390,7 +1390,7 @@ export const GROUND_GLSL = `
     gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
     if (gdFlat(top1)) {
       gdTold = top1;
-      gdMuch = grain * (1.0 - 0.3 * GD_G[gK1]) * (1.0 - wet) * (top1 == ${layer('SNOW')} ? 0.2 + 0.8 * folds.w : 1.0);
+      gdMuch = grain * (1.0 - 0.3 * GD_G[gK1]) * (1.0 - wet);
     }
     // its relief: the sides that face the sun are bright, the others and the
     // bottom dark: one more reading, a little way toward the sun
