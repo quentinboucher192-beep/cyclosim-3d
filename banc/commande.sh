@@ -1,5 +1,5 @@
 ID='04'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-rock4'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-fx'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-rock4' 'demo1' '0' '1200' '100' 'low' 'wr4b')
+ENVS=('LIGHT=1' 'QUALITY=medium')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/fx.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-fx' 'fx1c' 'fx-c' '1920' '1009')

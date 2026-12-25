@@ -5,7 +5,7 @@ import { GOALS, LENGTHS, LEVELS, SLOTS, warnings } from '../workout/planmake.js'
 import { adapt } from '../workout/planadapt.js';
 import { KINDS, addDays, dayKey, newPlan, planOf } from '../workout/ftpplan.js';
 import { workoutStats } from '../workout/workout.js';
-import { loadRideMetas } from '../stats/records.js';
+import { loadEveryRide } from '../stats/everyride.js';
 import { counts } from '../stats/palmares.js';
 import { confirmDialog, esc, modal, toast } from '../ui/dom.js';
 import { fmtDuration, fmtNum } from '../ui/format.js';
@@ -18,7 +18,7 @@ const fresh = () => ({ goal: '', level: 1, weeks: 8, date: '', km: 100, days: [{
 
 /** The form in `el`; first: weight too (nothing is known yet); done(): the plan is saved */
 export async function wishForm(el, { first = false, done, later = null }) {
-  const S = state.settings, P = S.profile, rides = (await loadRideMetas()).filter(counts), old = S.ftpPlan && S.ftpPlan.custom, today = dayKey(new Date());
+  const S = state.settings, P = S.profile, rides = (await loadEveryRide()).filter(counts), old = S.ftpPlan && S.ftpPlan.custom, today = dayKey(new Date());
   if (!el.isConnected) return;
   const w = old ? JSON.parse(JSON.stringify({ goal: old.goal, level: old.level, weeks: LENGTHS.includes(old.weeks) ? old.weeks : 8, date: old.date > today ? old.date : '', km: old.km || 100, days: old.days })) : fresh();
   const since = Date.now() - 90 * 864e5, tried = rides.some((m) => m.curve && m.curve[1200] && +new Date(m.createdAt) > since), longest = Math.max(0, ...rides.map((m) => m.distance / 1000), ...((S.ftpPlan && S.ftpPlan.sent) || []).map((x) => x.km || 0));
