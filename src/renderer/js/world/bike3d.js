@@ -90,109 +90,26 @@ const OWN = {
   neve: () => import('../../../../assets/models/bike/bike-neve.glb'),
   galibier: () => import('../../../../assets/models/bike/bike-galibier.glb'),
   aigle: () => import('../../../../assets/models/bike/bike-aigle.glb'),
-  horizon: () => import('../../../../assets/models/bike/bike-horizon.glb'),
-  pave: () => import('../../../../assets/models/bike/bike-pave.glb'),
-  randonneur: () => import('../../../../assets/models/bike/bike-randonneur.glb'),
-  quatresaisons: () => import('../../../../assets/models/bike/bike-quatresaisons.glb'),
-  littoral: () => import('../../../../assets/models/bike/bike-littoral.glb'),
-  vallee: () => import('../../../../assets/models/bike/bike-vallee.glb'),
-  grandlarge: () => import('../../../../assets/models/bike/bike-grandlarge.glb'),
-  brevet: () => import('../../../../assets/models/bike/bike-brevet.glb'),
-  crepuscule: () => import('../../../../assets/models/bike/bike-crepuscule.glb'),
-  infini: () => import('../../../../assets/models/bike/bike-infini.glb'),
-  prologue: () => import('../../../../assets/models/bike/bike-prologue.glb'),
-  triathlon: () => import('../../../../assets/models/bike/bike-triathlon.glb'),
-  piste: () => import('../../../../assets/models/bike/bike-piste.glb'),
-  soufflerie: () => import('../../../../assets/models/bike/bike-soufflerie.glb'),
-  aiguille: () => import('../../../../assets/models/bike/bike-aiguille.glb'),
-  contrevent: () => import('../../../../assets/models/bike/bike-contrevent.glb'),
-  poursuite: () => import('../../../../assets/models/bike/bike-poursuite.glb'),
-  fusee: () => import('../../../../assets/models/bike/bike-fusee.glb'),
-  heure: () => import('../../../../assets/models/bike/bike-heure.glb'),
-  coursegravel: () => import('../../../../assets/models/bike/bike-coursegravel.glb'),
-  aventure: () => import('../../../../assets/models/bike/bike-aventure.glb'),
-  monstre: () => import('../../../../assets/models/bike/bike-monstre.glb'),
-  terrerouge: () => import('../../../../assets/models/bike/bike-terrerouge.glb'),
-  causse: () => import('../../../../assets/models/bike/bike-causse.glb'),
-  foret: () => import('../../../../assets/models/bike/bike-foret.glb'),
-  pisteblanche: () => import('../../../../assets/models/bike/bike-pisteblanche.glb'),
-  poussiere: () => import('../../../../assets/models/bike/bike-poussiere.glb'),
-  boue: () => import('../../../../assets/models/bike/bike-boue.glb'),
-  // --- classic.py: old frames of steel
-  annees70: () => import('../../../../assets/models/bike/bike-annees70.glb'),
-  annees90: () => import('../../../../assets/models/bike/bike-annees90.glb'),
-  titane: () => import('../../../../assets/models/bike/bike-titane.glb'),
-  dolcevita: () => import('../../../../assets/models/bike/bike-dolcevita.glb'),
-  annees50: () => import('../../../../assets/models/bike/bike-annees50.glb'),
-  pionnier: () => import('../../../../assets/models/bike/bike-pionnier.glb'),
-  porteur: () => import('../../../../assets/models/bike/bike-porteur.glb'),
-  pignonfixe: () => import('../../../../assets/models/bike/bike-pignonfixe.glb'),
-  carbone99: () => import('../../../../assets/models/bike/bike-carbone99.glb'),
-};
-// What the bikes of one category share besides, read with the first of them
-const MORE = {
-  road: () => import('../../../../assets/models/bike/bike-kit_road.glb'),
-  tt: () => import('../../../../assets/models/bike/bike-kit_tt.glb'),
-  gravel: () => import('../../../../assets/models/bike/bike-kit_gravel.glb'),
-  classic: () => import('../../../../assets/models/bike/bike-kit_classic.glb'),
 };
 export const BIKES = ['route', ...Object.keys(OWN)];
 // What a bike changes in LOOK, and materials of the shared parts that become
 // others: { node: { name in the file: name in LOOK } }.
-const FULL = { rim: [[0.0125, 0.0128, 0.0138], 0.5, 0.0, 1, 0.06, 0.3, 0.03, 0.04, 0, 0] }; // (a full wheel is a large mirror: clean, a little lighter)
-const GRIT = { tyre: [[0.042, 0.0412, 0.04], 0.93, 0.0, 0, 0.5, 0.5, 0.1, 0.22, 0, 0.3] }; // (the rubber of tyres with knobs)
-const CLOTH = { cap: [[0.150, 0.098, 0.050], 0.82, 0.0, 0, 0.5, 0.5, 0.16, 0.14, 0, 0.16] };
-const TAN = { cap: [[0.30, 0.185, 0.095], 0.72, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0] };
-// Polished alloy and chrome, leather, bare cotton on the flanks of the tyres
-// (`cap`), no print on the rims (`turned`)
-const OLD = {
-  metal: [[0.60, 0.60, 0.605], 0.2, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
-  turned: [[0.60, 0.60, 0.605], 0.24, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
-  steel: [[0.50, 0.50, 0.505], 0.28, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.2, 0],
-  darkmetal: [[0.34, 0.34, 0.345], 0.32, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.15, 0],
-  tape: [[0.125, 0.052, 0.022], 0.62, 0.0, 0, 0.5, 0.7, 0.12, 0.08, 0, 0.5],
-  saddle: [[0.108, 0.040, 0.016], 0.38, 0.0, 0, 0.5, 1, 0.14, 0.05, 0, 0.12],
-  cap: [[0.36, 0.215, 0.105], 0.66, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0],
-};
-const BLACK = [[0.030, 0.030, 0.030], 0.8, 0.0, 0, 0.5, 0.6, 0.12, 0.12, 0, 0];
-const BARE = [[1, 1, 1], 0.36, 1.0, 0, 0.5, 0.7, 0.12, 0.08, 0.1, 0];
 const LOOKS = {
-  coursegravel: GRIT,
-  aventure: { ...GRIT, ...CLOTH },
-  monstre: { ...GRIT, steel: [[0.56, 0.56, 0.54], 0.35, 0.0, 0.6, 0.12, 0.9, 0.14, 0.12, 0, 0] }, // (the legs of its fork)
-  terrerouge: { ...GRIT, ...TAN, steel: [[0.026, 0.026, 0.027], 0.7, 0.0, 0, 0.5, 0.8, 0.1, 0.1, 0, 0] },
-  causse: GRIT,
-  foret: { ...GRIT, ...CLOTH },
-  pisteblanche: GRIT,
-  poussiere: { ...GRIT, ...TAN },
-  boue: { ...GRIT, ...TAN },
-  acier: OLD,
-  annees70: { ...OLD, cap: BLACK, tape: [[0.60, 0.59, 0.56], 0.55, 0.0, 0, 0.5, 0.7, 0.2, 0.14, 0, 0.4], hood: [[0.155, 0.060, 0.026], 0.6, 0.0, 0, 0.5, 0.9, 0.14, 0.05, 0, 0.1], saddle: [[0.0145, 0.0145, 0.0155], 0.40, 0.0, 0, 0.5, 1, 0.12, 0.05, 0, 0.14] },
-  annees90: { ...OLD, tape: [[0.60, 0.59, 0.57], 0.55, 0.0, 0, 0.5, 0.7, 0.2, 0.14, 0, 0.4], saddle: LOOK.saddle, satin: [[0.46, 0.46, 0.465], 0.3, 1.0, 0, 0.5, 1, 0.16, 0.1, 0.2, 0], cap: LOOK.cap },
-  // bare metal, brushed: no varnish
-  titane: { paint: BARE, decal: BARE, cap: [[0.30, 0.185, 0.095], 0.72, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0], tape: OLD.tape, saddle: OLD.saddle },
-  dolcevita: { ...OLD, tape: [[0.60, 0.59, 0.56], 0.55, 0.0, 0, 0.5, 0.7, 0.2, 0.14, 0, 0.4], hood: [[0.155, 0.060, 0.026], 0.6, 0.0, 0, 0.5, 0.9, 0.14, 0.05, 0, 0.1] },
-  annees50: { ...OLD, cap: [[0.50, 0.43, 0.32], 0.7, 0.0, 0, 0.5, 0.6, 0.14, 0.12, 0, 0], hood: [[0.155, 0.060, 0.026], 0.6, 0.0, 0, 0.5, 0.9, 0.14, 0.05, 0, 0.1] },
-  // brass, rims of wood (`plastic`: the rims of carbon have a print), pale rubber
-  pionnier: {
-    ...OLD,
-    turned: [[0.52, 0.36, 0.14], 0.3, 1.0, 0, 0.5, 1, 0.2, 0.12, 0.2, 0],
-    plastic: [[0.200, 0.088, 0.030], 0.5, 0.0, 0.8, 0.2, 0.7, 0.16, 0.1, 0, 0],
-    metal: [[0.36, 0.355, 0.34], 0.34, 1.0, 0, 0.5, 1, 0.24, 0.16, 0.2, 0],
-    cap: [[0.55, 0.48, 0.36], 0.75, 0.0, 0, 0.5, 0.6, 0.16, 0.14, 0, 0],
-    hood: [[0.105, 0.043, 0.018], 0.62, 0.0, 0, 0.5, 0.8, 0.14, 0.08, 0, 0.3],
+  // polished alloy and chrome, leather, bare cotton on the flanks of the tyres
+  // (`cap`), no print on its rims (`turned`)
+  acier: {
+    metal: [[0.60, 0.60, 0.605], 0.2, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
+    turned: [[0.60, 0.60, 0.605], 0.24, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
+    steel: [[0.50, 0.50, 0.505], 0.28, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.2, 0],
+    darkmetal: [[0.34, 0.34, 0.345], 0.32, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.15, 0],
+    tape: [[0.125, 0.052, 0.022], 0.62, 0.0, 0, 0.5, 0.7, 0.12, 0.08, 0, 0.5],
+    saddle: [[0.108, 0.040, 0.016], 0.38, 0.0, 0, 0.5, 1, 0.14, 0.05, 0, 0.12],
+    cap: [[0.36, 0.215, 0.105], 0.66, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0],
   },
-  porteur: { ...OLD, cap: [[0.40, 0.31, 0.20], 0.78, 0.0, 0, 0.5, 0.6, 0.14, 0.12, 0, 0.1], hood: [[0.155, 0.060, 0.026], 0.6, 0.0, 0, 0.5, 0.9, 0.14, 0.05, 0, 0.1] },
-  pignonfixe: { cap: [[0.60, 0.60, 0.585], 0.4, 0.0, 1, 0.06, 0.3, 0.04, 0.05, 0, 0], turned: OLD.turned },
-  carbone99: { metal: OLD.metal, turned: OLD.turned },
-  chrono: FULL,
-  prologue: FULL,
-  piste: FULL,
-  soufflerie: FULL,
-  contrevent: FULL,
-  poursuite: FULL,
-  fusee: FULL,
-  heure: FULL,
+  // (the full wheel is a large mirror: clean, a little lighter)
+  chrono: {
+    rim: [[0.0125, 0.0128, 0.0138], 0.5, 0.0, 1, 0.06, 0.3, 0.03, 0.04, 0, 0],
+  },
   // matt paint, waxed cloth for the bag (`cap`), rims without lacquer
   gravel: {
     paint: [[1, 1, 1], 0.62, 0.1, 0.35, 0.5, 0.4, 0.08, 0.14, 0, 0],
@@ -200,34 +117,9 @@ const LOOKS = {
     tyre: [[0.042, 0.0412, 0.04], 0.93, 0.0, 0, 0.5, 0.5, 0.1, 0.22, 0, 0.3],
     cap: [[0.150, 0.098, 0.050], 0.82, 0.0, 0, 0.5, 0.5, 0.16, 0.14, 0, 0.16],
   },
-  // (`steel`: the mudguards and the glass of the rear lamp; `cap`: bags, flanks of the tyres)
-  // (on this one, the bellows)
-  pave: { cap: [[0.30, 0.185, 0.095], 0.72, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0], steel: [[0.026, 0.026, 0.027], 0.7, 0.0, 0, 0.5, 0.8, 0.1, 0.1, 0, 0] },
-  randonneur: {
-    steel: [[0.60, 0.60, 0.605], 0.22, 1.0, 0, 0.5, 1, 0.12, 0.08, 0.15, 0],
-    tape: [[0.115, 0.050, 0.022], 0.62, 0.0, 0, 0.5, 0.7, 0.12, 0.08, 0, 0.5],
-    saddle: [[0.100, 0.040, 0.017], 0.4, 0.0, 0, 0.5, 1, 0.14, 0.05, 0, 0.12],
-    cap: [[0.200, 0.120, 0.058], 0.78, 0.0, 0, 0.5, 0.6, 0.14, 0.12, 0, 0.1],
-  },
-  quatresaisons: { steel: [[0.58, 0.58, 0.56], 0.4, 0.0, 0.4, 0.2, 0.9, 0.16, 0.14, 0, 0] },
-  brevet: { cap: [[0.26, 0.165, 0.085], 0.76, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0.08] },
-  crepuscule: { steel: [[0.42, 0.012, 0.010], 0.25, 0.0, 1, 0.05, 0.4, 0.04, 0.04, 0, 0] },
 };
-const GEARED = { steer: { carbon: 'metal' }, cassette: { darkmetal: 'plastic' }, jockey_up: { darkmetal: 'plastic' }, jockey_low: { darkmetal: 'plastic' } };
 const TURNED = {
-  monstre: { pedal_right: { metal: 'darkmetal' }, pedal_left: { metal: 'darkmetal' } },
-  acier: GEARED,
-  annees70: GEARED,
-  annees50: GEARED,
-  porteur: GEARED,
-  dolcevita: { ...GEARED, steer: { carbon: 'metal', paint: 'metal' } }, // (its fork is all chrome)
-  annees90: { ...GEARED, steer: {}, wheel_rear: { satin: 'turned' }, wheel_front: { satin: 'turned' } },
-  pionnier: { wheel_rear: { turned: 'plastic' }, wheel_front: { turned: 'plastic' } },
-  pignonfixe: { wheel_rear: { rim: 'cap' }, wheel_front: { rim: 'cap' } },
-  carbone99: { steer: { paint: 'carbon' } },
-  // (`steel` is a mudguard or a lamp on these)
-  quatresaisons: { pedal_right: { metal: 'darkmetal' }, pedal_left: { metal: 'darkmetal' } },
-  crepuscule: { pedal_right: { metal: 'darkmetal' }, pedal_left: { metal: 'darkmetal' } },
+  acier: { steer: { carbon: 'metal' }, cassette: { darkmetal: 'plastic' }, jockey_up: { darkmetal: 'plastic' }, jockey_low: { darkmetal: 'plastic' } },
 };
 
 const loading = {}; // model: promise of its kit
@@ -318,7 +210,7 @@ async function load(model) {
     ...(OWN[model] ? [parse(OWN[model]())] : []),
   ]);
   const data = Object.assign({}, ...files.map((f) => f.scene.userData));
-  const shelf = data.kit ? await Promise.all([parse(import('../../../../assets/models/bike/bike-kit.glb')), ...[data.more || []].flat().map((k) => parse(MORE[k]()))]) : [];
+  const kit = data.kit && (await parse(import('../../../../assets/models/bike/bike-kit.glb')));
   // a node of the bike's own file takes the place of the one of the first bike,
   // of which it may keep some materials ({ share: { node: [names] } }), or take
   // some of another node of its own (the rim is the same on both wheels:
@@ -333,10 +225,7 @@ async function load(model) {
     if (l.length === 1 && (data.kit || {})[name]) l[0].only = (data.share || {})[name] || [];
     const { position } = l[l.length - 1].pivot, more = Object.entries((data.same || {})[name] || {}).map(([k, only]) => ({ ...pivots[k][pivots[k].length - 1], only }));
     // (parts of the kit, moved to where this bike has them)
-    for (const [part, ...at] of (data.kit || {})[name] || []) for (const { scene, parser } of shelf) {
-      const pivot = scene.children.find((p) => p.name === part);
-      if (pivot) more.push({ pivot, parser, at });
-    }
+    for (const [part, ...at] of (data.kit || {})[name] || []) more.push({ pivot: kit.scene.children.find((p) => p.name === part), parser: kit.parser, at });
     nodes[name] = { origin: position.clone(), geometry: await merge(name, [...l, ...more], (TURNED[model] || {})[name] || {}) };
     await new Promise((go) => setTimeout(go)); // (the page may answer in between)
   }

@@ -149,7 +149,7 @@ function ride(id, lines) {
     // (a part is missing: what is known is kept, and the ride is looked at again next time)
     book.rides[id] = lost ? { h: '', c: codes, part: 1 } : { h, c: codes };
     if (!timer) timer = setTimeout(save, 2000);
-    return { codes, fresh: codes.filter((c) => !before.has(c)).map((c) => book.towns[c].n), towns: Object.fromEntries(codes.filter((c) => !before.has(c)).map((c) => [c, book.towns[c]])), all: new Set([...before, ...codes]).size, ...(lost ? { lost: String(lost.message || lost).slice(0, 120) } : {}) };
+    return { codes, fresh: codes.filter((c) => !before.has(c)).map((c) => book.towns[c].n), all: new Set([...before, ...codes]).size, ...(lost ? { lost: String(lost.message || lost).slice(0, 120) } : {}) };
   };
   return (turn = turn.then(go, go));
 }
