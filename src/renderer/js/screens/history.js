@@ -10,9 +10,9 @@ import { fmtKm, fmtDuration, fmtDate, fmtNum } from '../ui/format.js';
 import { powerCurve, durLabel } from '../stats/power.js';
 import { openRideDetails } from './ridedetail.js';
 import { openStravaImport } from './stravaimportui.js';
-import { planRides } from '../stats/everyride.js';
 import { loadRideMetas } from '../stats/records.js';
 import { climbedIn, climbedText } from '../stats/climbed.js';
+import { fromPlan, linkSent } from '../workout/allrides.js';
 import { state } from '../state.js';
 import { openSent } from './planride.js';
 import { dropTrack, loadPlanTracks } from './plantrack.js';
@@ -167,10 +167,11 @@ const ROWS = 24; // written at a time: the screen is full with the first ones
 
 export async function render(root) {
   const mine = ++visit;
-  const metas = await loadRideMetas(), added = await planRides(metas), plan = state.settings.ftpPlan;
+  const metas = await loadRideMetas(), plan = state.settings.ftpPlan;
   if (mine !== visit) return;
+  if (linkSent(plan, metas)) state.save();
   // (the plan and the History are one list: what only the plan has is here too)
-  const every = [...metas, ...added].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const every = [...metas, ...fromPlan(plan, metas)].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const list = searched(view.day ? every.filter((m) => dayOf(m) === view.day) : every, view.text);
   // (drawn again after a dialog: only the rows that have changed are, and never
   // over another screen opened meanwhile)
