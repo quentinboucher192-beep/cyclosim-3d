@@ -14,7 +14,8 @@ import { fmtKm, fmtNum } from '../ui/format.js';
 import { icon } from '../ui/icons.js';
 import { SlippyMap, latLonOf, world } from '../gpxmap/slippy.js';
 import { Drawing, metres } from '../gpxmap/drawing.js';
-import { saveRouteFromPoints } from './routes.js';
+import { COLS, catName, colOf, nameOf } from '../route/cols.js';
+import { climbRoute, saveRouteFromPoints } from './routes.js';
 import { openSetup } from './setup.js';
 
 const COLORS = ['#e11d48', '#2563eb', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#4f46e5', '#b45309'], SEG = '#a21caf';
@@ -62,14 +63,24 @@ export async function render(root) {
   const [routes, segs] = await Promise.all([api.routes.list(), listSegments()]);
   const memo = { off: [], hidden: [], base: 'plan', ways: 'road', ...(state.settings.gpxMap || {}) };
   const save = () => {
-    state.settings.gpxMap = { ...memo, hidden: memo.hidden.filter((id) => all.some((q) => q.id === id)) };
+    hidden = new Set(memo.hidden);
+    state.settings.gpxMap = { ...memo, hidden: memo.hidden.filter((id) => byId.has(id)) };
     void state.save();
   };
+  // (the climbs of the application that are not in the library yet: they enter it when ridden)
+  const mine = new Set(routes.map((r) => r.classic).filter(Boolean));
   const all = [
     ...routes.map((r) => ({ id: r.id, meta: r, name: r.name, length: r.distance, kind: (KINDS.find((k) => k[2](r)) || KINDS[0])[0], track: trackOf(r) })),
+    ...COLS.filter((c) => !mine.has(c.id)).sort((a, b) => b.score - a.score).map((c) => ({ id: `col:${c.id}`, col: c, meta: c.meta, name: nameOf(c), length: c.meta.distance, kind: 'classic', track: trackOf({ id: `col:${c.id}`, trk: c.meta.trk }) })),
     ...segs.map((s) => ({ id: s.id, meta: s, seg: true, name: s.name, length: s.length, kind: (SEGS.find((k) => k[2](s)) || SEGS[2])[0], track: null })),
   ];
   all.filter((q) => !q.seg).forEach((q, i) => (q.color = COLORS[i % COLORS.length]));
+  for (const q of all) {
+    q.key = plain(q.name);
+    q.climb = q.col || (q.kind === 'classic' && colOf(q.meta.classic)) || null;
+  }
+  const byId = new Map(all.map((q) => [q.id, q]));
+  let hidden = new Set(memo.hidden); // (asked for each of them at each picture)
   const has = (k) => all.some((q) => q.kind === k);
   root.innerHTML = `
     <div class="gm">
@@ -95,9 +106,9 @@ export async function render(root) {
 
   const passes = (q) => {
     const L = LENGTHS.find((l) => l[0] === length);
-    return !memo.off.includes(q.kind) && (q.seg || (q.length >= L[2] && q.length < L[3])) && (!find || plain(q.name).includes(find));
+    return !memo.off.includes(q.kind) && (q.seg || (q.length >= L[2] && q.length < L[3])) && (!find || q.key.includes(find));
   };
-  const shown = (q) => q === sel || (passes(q) && !memo.hidden.includes(q.id));
+  const shown = (q) => q === sel || (!hidden.has(q.id) && passes(q));
 
   // ------------------------------------------------------------ the map ---
   const stroke = (ctx, m, T, width, color, from = 0, to = T.n - 1) => {
@@ -127,6 +138,7 @@ export async function render(root) {
       i = k;
     }
   };
+  const small = (m, q) => q.kind === 'classic' && Math.max(q.track.box[2] - q.track.box[0], q.track.box[3] - q.track.box[1]) * m.scale < 14;
   const dot = (ctx, x, y, r, fill, ring = '#fff') => {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, 7);
@@ -137,17 +149,40 @@ export async function render(root) {
     ctx.stroke();
   };
   const over = (ctx, m) => {
-    const view = m.view(20);
+    const view = m.view(20), dots = new Map();
     ctx.lineJoin = ctx.lineCap = 'round';
     for (const seg of [false, true]) {
       for (const q of all) {
         if (!!q.seg !== seg || !q.track || q === sel || !shown(q) || !meets(q.track.box, view)) continue;
         const on = q === hover;
         ctx.globalAlpha = draft ? 0.35 : 1;
+        // (from far away a climb is a dot: hundreds of them stay light)
+        if (small(m, q)) {
+          if (!dots.has(q.color)) dots.set(q.color, []);
+          dots.get(q.color).push([m.x((q.track.box[0] + q.track.box[2]) / 2), m.y((q.track.box[1] + q.track.box[3]) / 2), on]);
+          ctx.globalAlpha = 1;
+          continue;
+        }
         stroke(ctx, m, q.track, on ? 8 : seg ? 7 : 5.5, 'rgba(255,255,255,.9)');
         stroke(ctx, m, q.track, on ? 5 : seg ? 4 : 3, q.color || SEG);
         ctx.globalAlpha = 1;
       }
+    }
+    // (all the dots of a colour at once)
+    if (dots.size) {
+      ctx.globalAlpha = draft ? 0.35 : 1;
+      const rounds = (list, r, color) => {
+        ctx.beginPath();
+        for (const [x, y, on] of list) {
+          ctx.moveTo(x + r + (on ? 2.5 : 0), y);
+          ctx.arc(x, y, r + (on ? 2.5 : 0), 0, 7);
+        }
+        ctx.fillStyle = color;
+        ctx.fill();
+      };
+      rounds([...dots.values()].flat(), 5, 'rgba(255,255,255,.9)');
+      for (const [color, list] of dots) rounds(list, 3.5, color);
+      ctx.globalAlpha = 1;
     }
     if (line && !draft) {
       steep(ctx, m, line, 5);
@@ -191,7 +226,7 @@ export async function render(root) {
   const fitAll = () => {
     if (draft && editLine) return map.fit(editLine.box);
     if (line) return map.fit(line.box);
-    const see = all.filter(shown), own = see.filter((q) => ['gpx', 'strava', 'friend'].includes(q.kind)), b = boxOfAll(own.length ? own : see);
+    const see = all.filter(shown), own = see.filter((q) => ['gpx', 'strava', 'friend'].includes(q.kind)), home = see.filter((q) => !q.climb || q.climb.massif !== 'La Réunion'), b = boxOfAll(own.length ? own : home.length ? home : see);
     if (b[2] >= b[0]) map.fit(b);
     else map.go(46.6, 2.5, 6);
   };
@@ -270,16 +305,16 @@ export async function render(root) {
 
   // ------------------------------------------------------------ the list ---
   const row = (q) => {
-    const off = memo.hidden.includes(q.id), cat = q.seg && q.meta.avg > 0 ? climbCategory(q.length, q.meta.avg) : null;
-    return `<div class="gm-item${q === sel ? ' on' : ''}${off ? ' off' : ''}" data-id="${esc(q.id)}"><button class="gm-eye" title="${off ? 'Afficher' : 'Masquer'}" aria-label="${off ? 'Afficher' : 'Masquer'} ${esc(q.name)}">${icon('eye', 16)}</button><button class="gm-name"><i style="background:${q.color || SEG}"></i><span>${esc(q.name)}</span><small>${fmtKm(q.length)} · ${q.seg ? signed(q.meta.avg) + (cat ? ` · ${catLabel(cat)}` : '') : `D+ ${fmtNum(q.meta.ascent)} m`}</small></button></div>`;
+    const off = hidden.has(q.id), cat = q.seg && q.meta.avg > 0 ? climbCategory(q.length, q.meta.avg) : null;
+    return `<div class="gm-item${q === sel ? ' on' : ''}${off ? ' off' : ''}" data-id="${esc(q.id)}"><button class="gm-eye" title="${off ? 'Afficher' : 'Masquer'}" aria-label="${off ? 'Afficher' : 'Masquer'} ${esc(q.name)}">${icon('eye', 16)}</button><button class="gm-name"><i style="background:${q.color || SEG}"></i><span>${esc(q.name)}</span><small>${fmtKm(q.length)} · ${q.seg ? signed(q.meta.avg) + (cat ? ` · ${catLabel(cat)}` : '') : q.climb ? `${fmtNum(q.climb.avg, 1)} % · ${catName(q.climb.cat)}` : `D+ ${fmtNum(q.meta.ascent)} m`}</small></button></div>`;
   };
   const list = () => {
-    const see = all.filter(passes), r = see.filter((q) => !q.seg), s = see.filter((q) => q.seg);
-    $('#gmList').innerHTML = `${r.length ? `<h4>GPX (${r.length})</h4>${r.map(row).join('')}` : ''}${s.length ? `<h4>Segments (${s.length})</h4>${s.map(row).join('')}` : ''}${see.length ? '' : '<p class="muted small">Rien ne correspond à ces filtres.</p>'}`;
+    const see = all.filter(passes), r = see.filter((q) => !q.seg && q.kind !== 'classic'), c = see.filter((q) => q.kind === 'classic').sort((x, y) => (y.climb?.score || 0) - (x.climb?.score || 0)), s = see.filter((q) => q.seg);
+    $('#gmList').innerHTML = `${r.length ? `<h4>GPX (${r.length})</h4>${r.map(row).join('')}` : ''}${s.length ? `<h4>Segments (${s.length})</h4>${s.map(row).join('')}` : ''}${c.length ? `<h4>Cols (${c.length})</h4>${c.map(row).join('')}` : ''}${see.length ? '' : '<p class="muted small">Rien ne correspond à ces filtres.</p>'}`;
     root.querySelectorAll('.gm-chip').forEach((b) => b.setAttribute('aria-pressed', String(!memo.off.includes(b.dataset.k))));
   };
   $('#gmList').onclick = (e) => {
-    const it = e.target.closest('.gm-item'), q = it && all.find((a) => a.id === it.dataset.id);
+    const it = e.target.closest('.gm-item'), q = it && byId.get(it.dataset.id);
     if (!q) return;
     if (e.target.closest('.gm-eye')) {
       memo.hidden = memo.hidden.includes(q.id) ? memo.hidden.filter((id) => id !== q.id) : [...memo.hidden, q.id];
@@ -343,7 +378,7 @@ export async function render(root) {
   // --------------------------------------------------------- one of them ---
   const docs = new Map();
   const docOf = async (q) => {
-    if (!docs.has(q.id)) docs.set(q.id, await (q.seg ? api.segments : api.routes).get(q.id));
+    if (!docs.has(q.id)) docs.set(q.id, q.col ? { id: q.id, name: q.name, points: q.col.points() } : await (q.seg ? api.segments : api.routes).get(q.id));
     return docs.get(q.id);
   };
   let turn = 0;
@@ -362,7 +397,8 @@ export async function render(root) {
       toast(`Trace illisible : ${e.message}`, 'warn');
     }
     if (line && fit && !draft) map.fit(line.box);
-    list();
+    root.querySelectorAll('.gm-item.on').forEach((el) => el.classList.remove('on'));
+    if (q) [...$('#gmList').querySelectorAll('.gm-item')].find((el) => el.dataset.id === q.id)?.classList.add('on');
     tools();
     facts();
     drawProf();
@@ -461,8 +497,9 @@ export async function render(root) {
     if (!sel || sel.seg) return;
     const q = sel;
     act('#gtEdit', async () => begin(await docOf(q)));
-    act('#gtRide', () => openSetup(q.id));
-    act('#gtLook', () => app.openPreview(q.id));
+    const real = async () => (q.col ? climbRoute(q.col.id) : q.id);
+    act('#gtRide', () => run(real().then(openSetup)));
+    act('#gtLook', () => run(real().then((id) => app.openPreview(id))));
     act('#gtOut', async () => {
       try {
         const doc = await docOf(q), safe = q.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'parcours';
@@ -582,7 +619,7 @@ export async function render(root) {
       else if (!g.moved) run(draft.add(...latLonOf(...map.at(x, y))));
       return;
     }
-    if (!g.moved && hover) void choose(hover);
+    if (!g.moved && hover) void choose(hover, small(map, hover));
   };
   canvas.onpointercancel = () => (drag = null);
   canvas.onpointerleave = () => {
