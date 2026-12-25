@@ -1494,7 +1494,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
@@ -1512,8 +1512,8 @@ export class TerrainTiles {
     if (f.cuts && dMin < 170) {
       yield 'falaises';
       try {
-        if (tile.cover) yield* f.cuts.foots(tile, S, this.shadows);
-        const rock = yield* f.cuts.faces(tile, { shadows: this.shadows, tone: (x, z, y) => terrainColor(f, x, z, y, 1, 99, tmpC), at: this._pos, ...rockSight(this.bumpCuts) });
+        if (tile.cover) yield* f.cuts.foots(tile, S, this.shadows, sp);
+        const rock = yield* f.cuts.faces(tile, { shadows: this.shadows, tone: (x, z, y) => terrainColor(f, x, z, y, 1, 99, tmpC), at: this._pos, grid: sp, ...rockSight(this.bumpCuts) });
         if (rock) {
           for (const m of rock.children) m.layers.enable(LAYER_GROUND);
           group.add(rock);
@@ -1752,8 +1752,11 @@ export class TerrainTiles {
     const lots = [];
     if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift }));
     // (those that have fallen from the rock beside the road: sharp)
-    const fell = f.cuts ? yield* f.cuts.fallen(t, S, this.stones, this.shadows) : [];
-    if (fell.length) lots.push(yield* boulderJob(fell, { shadows: this.shadows, ground: f.cuts.foot(), cell: 0.625, worn: 0, one: true, most: this.stones < 1 ? 1 : 2, shade: this.shadows ? 0.24 : 0.32 }));
+    const fell = f.cuts ? yield* f.cuts.fallen(t, S, this.stones, this.shadows, t.sp) : [];
+    // (two lots: the nearest stone of a lot decides how fine all of it is drawn)
+    for (const some of [fell.filter((b) => !b.bank), fell.filter((b) => b.bank)]) if (some.length) lots.push(yield* boulderJob(some, { shadows: this.shadows, ground: f.cuts.foot(t.sp), cell: 0.625, worn: 0, one: true, most: this.stones < 1 || some[0].bank ? 1 : 2, shade: this.shadows ? 0.24 : 0.32 }));
+    // (those of a bank: the shade around them is enough)
+    if (fell.length && fell.some((b) => b.bank)) lots[lots.length - 1].traverse((o) => (o.castShadow = false));
     if (!lots.length) return;
     const g = new THREE.Group();
     for (const l of lots) {

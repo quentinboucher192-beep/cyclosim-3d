@@ -1,13 +1,14 @@
 // Riding with others, live, on the screen: the closest ones on the road, a name over
 // each, everybody's place in a list, the start given to all at the same moment.
 // (Where they are: peloton.js; the connection: cloud/live.js)
+import { draftOf } from '../sim/draft.js';
 import { esc, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum, fmtTime } from '../ui/format.js';
 import { animCadence } from '../world/world.js';
 import { talkBar } from './talkbar.js';
 
-const SIDES = [1, -1, 1.9, -1.9, 2.7, -2.7], SHOWN = { low: 3, medium: 4, high: 6 };
+const SIDES = [-1, 1, -1.9, -2.7, -3.5, -4.3], SHOWN = { low: 3, medium: 4, high: 6 };
 const ROWS = 9, WATTS = 180; // (only for the way they move: nobody's power is sent)
 const place = (n) => (n === 1 ? '1er' : `${n}e`);
 const gap = (m) => `${m > 0 ? '+' : '−'}${Math.abs(m) < 1000 ? `${Math.round(Math.abs(m))} m` : `${fmtNum(Math.abs(m) / 1000, 1)} km`}`;
@@ -17,10 +18,11 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
   const P = live.others, hud = root.querySelector('.hud'), most = SHOWN[quality] || 4;
   const slots = Array.from({ length: most }, () => ({ k: null, hold: 0 }));
   hud.insertAdjacentHTML('afterbegin', `<div class="rv-tags">${slots.map(() => '<div class="rv-tag" hidden><b></b></div>').join('')}</div>
-    <div class="glass hud-rivals hud-pack"><div class="muted small">${icon('users', 14)} <span id="tgHead"></span></div><div id="tgRows"></div></div>`);
+    <div class="glass hud-rivals hud-pack"><div class="muted small">${icon('users', 14)} <span id="tgHead"></span></div><div id="tgRows"></div><div class="tg-draft" id="tgDraft" hidden></div></div>`);
   // the voices: only with real people
   const talk = live.voice ? talkBar(hud.querySelector('.hud-pack'), live) : null;
   const tags = [...hud.querySelectorAll('.rv-tag')], $ = (s) => hud.querySelector(s);
+  let draft = null, follows = 0, wind = 0, blown = '';
   let mine = { s: from, state: 0, sec: 0, from, name, shirt }, asked = 0, busy = false, drawn = '', off = false, moved = 0;
   const looks = (n) => slots.slice(0, n).map((q) => ({ jersey: (P.riders.get(q.k) || {}).shirt || '#9aa7c7' }));
   // the closest ones; who has a place on the road keeps it as long as possible
@@ -31,7 +33,7 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
     for (const r of near) {
       if (slots.some((q) => q.k === r.k)) continue;
       const q = slots.find((x) => x.k === null);
-      Object.assign(q, { k: r.k, hold: 2 }); // (away for two pictures: it does not fly from one place to the other)
+      Object.assign(q, { k: r.k, hold: 2, side: null }); // (away for two pictures: it does not fly from one place to the other)
       changed = true;
     }
     return changed;
@@ -49,6 +51,20 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
   live.on.addEventListener('attack', onAttack);
   // (another breakaway, once caught)
   $('#tgRows').addEventListener('click', (e) => e.target.closest('[data-again]') && live.again(mine.s));
+  let speedy = 0;
+  // Who is just in front rides on my line, one behind the other: I am in their wheel. They
+  // move aside before I go past
+  const lined = () => {
+    const out = new Set();
+    let last = mine.s;
+    for (const r of slots.map((q) => P.riders.get(q.k)).filter((r) => r && r.state === 1 && r.shown > mine.s).sort((a, b) => a.shown - b.shown)) {
+      if (r.shown - last > 14) break;
+      if (r.shown - last < 2.2 || r.shown - mine.s - Math.max(0, speedy - r.v) * 0.9 < 2) continue;
+      out.add(r.k);
+      last = r.shown;
+    }
+    return out;
+  };
   // (the list is written again all the time: at the press, not at the click)
   if (talk) $('#tgRows').addEventListener('pointerdown', (e) => e.target.closest('[data-hush]') && talk.hush(+e.target.closest('[data-hush]').dataset.hush));
   choose();
@@ -79,6 +95,16 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
       if (!off) live.put([mine.s, state === 1 ? speed : 0, state === 1 ? cadence || 0 : 0, mine.state], { from, sec: mine.sec });
       const t = performance.now();
       if (t - moved > 400) P.step(moved ? Math.min(1, (t - moved) / 1000) : 0, live.here()), (moved = t);
+      speedy = speed;
+      // (real people only: nobody hides behind a rider of the computer)
+      draft = state === 1 && !live.virtual && live.connected ? draftOf(mine.s, P.others) : null;
+      // (one late message must not cost a record: a whole second behind somebody, then it counts)
+      if (!draft || !draft.behind) follows = t;
+      else if (t - follows < 1000) draft = null;
+    },
+    // who is in front of me and what it saves (sim/draft.js), or null
+    get draft() {
+      return draft;
     },
     // for each picture, after world.update()
     move(world, dt) {
@@ -96,10 +122,13 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
         });
       }
       if (!world.ghosts) return;
+      const inLine = live.virtual ? new Set() : lined();
       world.ghosts.move(slots.map((q, i) => {
         const r = P.riders.get(q.k), hidden = !r || q.hold-- > 0 || r.jumped || r.state === 3;
         const at = r ? r.shown - from : -1;
-        return { s: Math.max(0, at), side: SIDES[i], speed: r && r.state === 1 ? r.v : 0, cadence: r && r.state === 1 && r.v > 0.5 ? animCadence(r.c || 0, WATTS) : 0, power: WATTS, heart: null, shown: hidden || at < 0 ? 0 : 1 };
+        const to = inLine.has(q.k) ? 0 : SIDES[i];
+        q.side = q.side == null || hidden ? to : q.side + Math.max(-dt * 1.6, Math.min(dt * 1.6, to - q.side));
+        return { s: Math.max(0, at), side: q.side, speed: r && r.state === 1 ? r.v : 0, cadence: r && r.state === 1 && r.v > 0.5 ? animCadence(r.c || 0, WATTS) : 0, power: WATTS, heart: null, shown: hidden || at < 0 ? 0 : 1 };
       }), dt);
     },
     // after world.render()
@@ -117,8 +146,19 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
         el.style.transform = `translate(${(p.x * hud.clientWidth).toFixed(1)}px, ${(p.y * hud.clientHeight).toFixed(1)}px) translate(-50%, -100%)`;
       });
     },
-    // the list, ten times a second at most
-    figures() {
+    // the list, ten times a second at most. saved: { save, watts } of the ride
+    figures(saved = null) {
+      const t = performance.now();
+      if (!live.card && t - wind > 500) {
+        wind = t;
+        const d = draft, m = (v) => `${Math.max(1, Math.round(v))} m`;
+        let html = '';
+        if (d && d.behind && d.gap < 10 && saved && saved.save >= 0.01) html = `<b>Aspiration : −${Math.round(saved.save * 100)} %, ${Math.round(saved.watts)} W gagnés</b><small>Dans la roue de ${esc(d.name)}, à ${m(d.gap)}</small>`;
+        else if (d && d.behind) html = `<b class="off">${esc(d.name)} est à ${m(d.gap)}</b><small>Aspiration à moins de 10 m</small>`;
+        else if (d && d.wheels) html = `<b class="off">Vous menez</b><small>${d.wheels > 1 ? `${d.wheels} personnes dans votre roue` : `${esc(d.wheel)} dans votre roue`}</small>`;
+        if (html !== blown) $('#tgDraft').innerHTML = blown = html;
+        if ($('#tgDraft').hidden === !!html) $('#tgDraft').hidden = !html;
+      }
       if (live.card) {
         const html = live.card();
         if (html !== drawn) $('#tgRows').innerHTML = drawn = html;

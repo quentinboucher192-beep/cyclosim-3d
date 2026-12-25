@@ -18,6 +18,7 @@ import { openReady, readyCard } from './ready.js';
 import { loadPlanTracks, mountCells, mountTrack, dropTrack, trackHtml } from './plantrack.js';
 import { loadRideMetas } from '../stats/records.js';
 import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
+import { fromHistory, linkSent } from '../workout/allrides.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtDuration, fmtNum } from '../ui/format.js';
 import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
@@ -48,6 +49,7 @@ export async function render(root) {
   const plan = state.settings.ftpPlan, { weeks: PLAN } = planOf(plan), day = rideDay(plan), start = startOf(plan), { ftp, weightKg, maxHr } = state.settings.profile;
   const [rides, trackFor] = await Promise.all([loadRideMetas(), loadPlanTracks()]);
   if (mine !== visit) return;
+  if (linkSent(plan, rides)) state.save();
   const done = doneOf(plan, rides, ftp), { sessions: ALL, notes } = adapt(plan, rides, done, ftp, today);
   const SESSIONS = ALL.filter((s) => !s.gone).sort((a, b) => (a.date < b.date ? -1 : 1)), TESTS = ALL.filter((s) => s.kind === 'test'), count = SESSIONS.filter((s) => done[s.id]).length;
   const stats = new Map(SESSIONS.map((s) => [s.id, s.out ? { total: s.out.min * 60, tss: 0 } : workoutStats(s.workout, ftp)]));
@@ -77,6 +79,8 @@ export async function render(root) {
     render(root);
   };
 
+  // (what the History has and the plan was not given counts too, three months before it at most)
+  const SENT = [...(plan.sent || []), ...fromHistory(plan, rides, done, addDays(start, -91))];
   // the route of a day that was ridden, from above
   const shown = new Map(), rideOf = (sent) => (sent && sent.ride && rides.find((x) => x.id === sent.ride)) || null;
   const routeOf = (ok) => (ok && typeof ok === 'object' ? withParts(trackFor({ sent: ok.sent, ride: ok.ride || rideOf(ok.sent) }), ok.ride || rideOf(ok.sent)) : null);
@@ -127,28 +131,37 @@ export async function render(root) {
     if (!ok || typeof ok !== 'object') return null;
     const ride = ok.ride || rideOf(ok.sent);
     // (outside without a power meter: no watts, and none are made up)
-    const power = ride && ride.avgPower > 0 ? { w: ride.avgPower, ftp: ride.ftp || ftp, zones: ride.zones } : null, load = (ride && ride.tss) || (ok.sent && ok.sent.load) || 0;
-    if (ok.sent) return { min: ok.sent.min, km: ok.sent.km || (ride ? ride.distance / 1000 : 0), power, load };
-    return ride ? { min: ride.duration / 60, km: ride.distance / 1000, power, load } : null;
+    const power = ride && ride.avgPower > 0 ? { w: ride.avgPower, ftp: ride.ftp || ftp, zones: ride.zones } : (!ride && ok.sent && ok.sent.power) || null, load = (ride && ride.tss) || (ok.sent && ok.sent.load) || 0;
+    // (a ride of the History: its own figures, so that both totals are the same)
+    if (ok.sent && !ride) return { min: ok.sent.min, km: ok.sent.km || (ride ? ride.distance / 1000 : 0), up: ok.sent.up || (ride && ride.ascent) || 0, power, load };
+    return ride ? { min: ride.duration / 60, km: ride.distance / 1000, up: ride.ascent || 0, power, load } : null;
   };
   const ridden = [
     ...SESSIONS.map((s) => ({ date: s.date, ...riddenOf(done[s.id]) })),
     { date: day, ...riddenOf(done.event) },
-    ...(plan.sent || []).filter((x) => !x.for || (x.for !== 'event' && !SESSIONS.some((s) => s.id === x.for))).map((x) => ({ date: x.date, ...riddenOf({ sent: x }) })),
+    ...SENT.filter((x) => !x.for || (x.for !== 'event' && !SESSIONS.some((s) => s.id === x.for))).map((x) => ({ date: x.date, ...riddenOf({ sent: x }) })),
   ].filter((x) => x.min);
-  const sumOf = (from = '', to = '9') => ridden.filter((x) => x.date >= from && x.date < to).reduce((a, x) => ({ ...a, min: a.min + x.min, km: a.km + x.km, n: a.n + 1, ...(x.power ? { on: a.on + x.min, kw: a.kw + x.power.w * x.min, part: a.part + (x.power.w / x.power.ftp) * x.min, many: a.many + 1, zones: addZones(a.zones, x.power.zones) } : {}) }), { min: 0, km: 0, n: 0, on: 0, kw: 0, part: 0, many: 0, zones: null });
-  const kmOf = (r, road) => (r && r.km ? `<b class="fp-km">${fmtNum(r.km, 1)} km${road && road.parts ? ` <small>sur ${fmtNum(road.distance / 1000, 1)}</small>` : ''}</b>` : '');
+  const sumOf = (from = '', to = '9') => ridden.filter((x) => x.date >= from && x.date < to).reduce((a, x) => ({ ...a, min: a.min + x.min, km: a.km + x.km, up: a.up + (x.up || 0), n: a.n + 1, ...(x.power ? { on: a.on + x.min, kw: a.kw + x.power.w * x.min, part: a.part + (x.power.w / x.power.ftp) * x.min, many: a.many + 1, zones: addZones(a.zones, x.power.zones) } : {}) }), { min: 0, km: 0, up: 0, n: 0, on: 0, kw: 0, part: 0, many: 0, zones: null });
+  const upOf = (m) => (m >= 1 ? `<span class="fp-up" title="Dénivelé positif">${icon('mountain', 12)} ${fmtNum(Math.round(m))} m D+</span>` : '');
+  const kmOf = (r, road) => (r && r.km ? `<b class="fp-km">${fmtNum(r.km, 1)} km${road && road.parts ? ` <small>sur ${fmtNum(road.distance / 1000, 1)}</small>` : ''}</b>` : '') + upOf(r && r.up);
   // The mean watts, and the share of the FTP they were: the colour of the dot
   const wattsOf = (w, share, title) => `<span class="fp-w" title="${title}"><i style="background:${zoneColor(share, 1)}"></i><b>${Math.round(w)} W</b> <span>moy. · ${Math.round(share * 100)} %</span></span>`;
   const powerOf = (r) => (r && r.power ? wattsOf(r.power.w, r.power.w / r.power.ftp, `${Math.round((100 * r.power.w) / r.power.ftp)} % de votre FTP ce jour-là (${r.power.ftp} W)`) + zoneStrip(r.power.zones) : '');
-  const weekPower = (q) => (q.on ? wattsOf(q.kw / q.on, q.part / q.on, `Moyenne de ${q.many > 1 ? `${q.many} sorties` : 'la sortie'} avec capteur de puissance, chacune selon sa durée`) + zoneStrip(q.zones) : '');
+  const weekPower = (q) => (q.on ? wattsOf(q.kw / q.on, q.part / q.on, `Moyenne de ${q.many > 1 ? `${q.many} sorties` : 'la sortie'} avec capteur de puissance, chacune selon sa durée`) + zoneStrip(q.zones) + (q.n > q.many ? `<small class="muted">${q.n - q.many} sortie${q.n - q.many > 1 ? 's' : ''} sans watts, hors de cette moyenne</small>` : '') : '');
   const all = sumOf();
+  // Everything ridden on a day beside its session, the longest first
+  const besides = (key) => SENT.filter((x) => x.date === key && (!x.for || (x.for !== 'event' && !SESSIONS.some((s) => s.id === x.for)))).sort((a, b) => b.min - a.min);
+  const factsOf = (x) => {
+    const r = riddenOf({ sent: x });
+    return `<b>+ ${r.km ? `${fmtNum(r.km, 1)} km` : fmtDuration(r.min * 60)}</b>${[r.km ? fmtDuration(r.min * 60) : '', r.up >= 1 ? `${fmtNum(Math.round(r.up))} m D+` : '', r.power ? `${Math.round(r.power.w)} W` : 'sans watts'].filter(Boolean).map((t) => `<i>${t}</i>`).join(' ')}`;
+  };
+  const others = (key, list) => list.map((x) => `<span class="fp-extra" data-one="${esc(x.id)}" title="${esc(x.name || 'Voir cette sortie')}">${factsOf(x)}</span>`).join('') + (key <= today ? `<span class="fp-plus" data-plus="${key}">+ Autre sortie</span>` : '');
   const cell = (wi, d) => {
     const key = addDays(start, wi * 7 + d), s = SESSIONS.find((x) => x.date === key), now = key === today ? ' today' : '';
-    if (plan.km && key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, done.event)}<span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b>${done.event && riddenOf(done.event) ? `<span>Fait : ${fmtNum(riddenOf(done.event).km, 1)} km${riddenOf(done.event).power ? ` · ${Math.round(riddenOf(done.event).power.w)} W` : ''}</span>` : ''}<span class="fp-num">Voir la stratégie</span></button>`;
+    if (plan.km && key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, done.event)}<span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b>${done.event && riddenOf(done.event) ? `<span>Fait : ${fmtNum(riddenOf(done.event).km, 1)} km${riddenOf(done.event).power ? ` · ${Math.round(riddenOf(done.event).power.w)} W` : ''}</span>` : ''}<span class="fp-num">Voir la stratégie</span>${done.event || besides(key).length ? others(key, besides(key)) : ''}</button>`;
     if (!s) {
-      const more = (plan.sent || []).find((x) => x.date === key && !x.for), gone = ALL.find((x) => dateOf(plan, x) === key && (x.gone || x.date !== key));
-      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span>${picture(key, { sent: more })}<span class="fp-rest">${kmOf(riddenOf({ sent: more }), routeOf({ sent: more }))}${powerOf(riddenOf({ sent: more }))}${more.bonus ? 'Bonus' : 'En plus'} : ${fmtDuration(more.min * 60)}</span></button>`;
+      const [more, ...rest] = besides(key), gone = ALL.find((x) => dateOf(plan, x) === key && (x.gone || x.date !== key));
+      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}${rest.length ? `<small>${rest.length + 1} sorties</small>` : ''}</span>${picture(key, { sent: more })}<span class="fp-rest">${kmOf(riddenOf({ sent: more }), routeOf({ sent: more }))}${powerOf(riddenOf({ sent: more }))}<span class="fp-num">${fmtDuration(more.min * 60)} · ${more.bonus ? 'Bonus' : 'En plus'}${riddenOf({ sent: more }).power ? '' : ', sans watts'}</span></span>${others(key, rest)}</button>`;
       // (a day that is over: what was ridden then can still be sent)
       if (key <= today) return `<button class="fp-day rest${now}" data-add="${key}" title="Ajouter une sortie faite ce jour-là"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? `${gone.gone || 'Déplacée'} · ` : ''}+ Sortie</span></button>`;
       return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
@@ -157,17 +170,17 @@ export async function render(root) {
     return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}${s.out ? ' out' : ''}" data-id="${s.id}" style="--k:${k.color}">
       <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>${road ? picture(key, { ride: { routeId: road.id } }) : picture(key, ok)}
       <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>${road ? `<span class="fp-road">${roadLine(s)}</span>` : ''}
-      ${kmOf(riddenOf(ok), routeOf(ok))}${powerOf(riddenOf(ok))}<span class="fp-num">${fmtDuration(riddenOf(ok) ? riddenOf(ok).min * 60 : road && asRidden(s) ? asRidden(s).sec : st.total)} · ${s.out ? 'dehors' : `${riddenOf(ok) && riddenOf(ok).load ? riddenOf(ok).load : road && asRidden(s) ? asRidden(s).load : Math.round(st.tss)} TSS${ok || (road && asRidden(s)) ? '' : ` · ${Math.round(st.avg)} W`}`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span></button>`;
+      ${kmOf(riddenOf(ok), routeOf(ok))}${powerOf(riddenOf(ok))}<span class="fp-num">${fmtDuration(riddenOf(ok) ? riddenOf(ok).min * 60 : road && asRidden(s) ? asRidden(s).sec : st.total)} · ${s.out ? 'dehors' : `${riddenOf(ok) && riddenOf(ok).load ? riddenOf(ok).load : road && asRidden(s) ? asRidden(s).load : Math.round(st.tss)} TSS${ok || (road && asRidden(s)) ? '' : ` · ${Math.round(st.avg)} W`}`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span>${ok || besides(key).length ? others(key, besides(key)) : ''}</button>`;
   };
   // The weeks before the plan: the last one until its first week is over, and
   // as far back as a ride was sent (three months at most)
-  const oldest = (plan.sent || []).map((x) => x.date).concat(today).sort()[0], past = [];
+  const oldest = SENT.map((x) => x.date).concat(today).sort()[0], past = [];
   for (let k = mondayOf([oldest, plan.custom ? start : addDays(start, -7)].sort()[0]); k < start; k = addDays(k, 7)) past.push(k);
   if (today >= addDays(start, 7) && oldest >= start) past.length = 0;
   past.splice(0, past.length - 13);
   const before = past.map((k) => {
     const sum = sumOf(k, addDays(k, 7));
-    return `<div class="fp-week past"><span class="muted">Avant le plan</span><b>${esc(short(at(k)))}</b><small class="muted">${sum.min ? `<b class="fp-km">${fmtDuration(sum.min * 60)} fait${sum.km ? ` · ${fmtNum(sum.km, 1)} km` : ''}</b>${weekPower(sum)}` : 'Cliquez sur un jour pour ajouter une sortie'}</small></div>${DAYS.map((_, d) => cell(Math.round((at(k) - at(start)) / 6048e5), d)).join('')}`;
+    return `<div class="fp-week past"><span class="muted">Avant le plan</span><b>${esc(short(at(k)))}</b><small class="muted">${sum.min ? `<b class="fp-km">${fmtDuration(sum.min * 60)} fait${sum.km ? ` · ${fmtNum(sum.km, 1)} km` : ''}</b>${upOf(sum.up)}${weekPower(sum)}` : 'Cliquez sur un jour pour ajouter une sortie'}</small></div>${DAYS.map((_, d) => cell(Math.round((at(k) - at(start)) / 6048e5), d)).join('')}`;
   }).join('');
   const ready4 = { plan, day, today, rides, planned: SESSIONS.map((s) => ({ date: s.date, min: stats.get(s.id).total / 60 })) };
   root.innerHTML = `
@@ -185,12 +198,12 @@ export async function render(root) {
     ${plan.km ? readyCard(ready4) : ''}
     ${TESTS.length ? `<section class="card pad fp-evo"><div class="row between"><h3>${icon('trend')} Évolution de la FTP</h3><span class="muted small">Le même test de 20 min, sur la même montée. Son résultat règle les séances tout seul.</span></div>${evoChart(points, ftp)}
       ${last && last.ftp !== ftp ? `<div class="row gap wrap fp-use"><span>Le ${esc(last.title.toLowerCase())} donne une FTP de <b>${last.ftp} W</b>. Vos séances sont réglées sur ${ftp} W.</span><button class="btn primary sm" id="fpUse">Régler les séances sur ${last.ftp} W</button></div>` : ''}</section>` : ''}
-    <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span>${all.n ? `<span class="fp-total" title="Toutes les sorties envoyées ou faites dans le plan, bonus compris"><b>${fmtNum(all.km, 1)} km</b> et <b>${fmtDuration(all.min * 60)}</b> en ${all.n} sortie${all.n > 1 ? 's' : ''}</span>` : ''}${open.length ? `<button class="btn" id="fpPrep">${icon('map', 14)} Préparer mes parcours <small class="muted">${ready} sur ${open.length} à venir</small></button>` : ''}</div>
+    <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span>${all.n ? `<span class="fp-total" title="Toutes les sorties envoyées ou faites dans le plan, bonus compris"><b>${fmtNum(all.km, 1)} km</b>, <b>${fmtNum(Math.round(all.up))} m D+</b> et <b>${fmtDuration(all.min * 60)}</b> en ${all.n} sortie${all.n > 1 ? 's' : ''}</span>` : ''}${open.length ? `<button class="btn" id="fpPrep">${icon('map', 14)} Préparer mes parcours <small class="muted">${ready} sur ${open.length} à venir</small></button>` : ''}</div>
     <div class="fp-cal">
       <div class="fp-head"></div>${DAYS.map((d) => `<div class="fp-head">${d}</div>`).join('')}${before}
       ${PLAN.map((w, i) => {
         const from = addDays(start, 7 * i), sum = SESSIONS.filter((s) => s.date >= from && s.date < addDays(from, 7)).reduce((a, s) => [a[0] + stats.get(s.id).total, a[1] + (s.out ? s.out.min * 60 : 0)], [0, 0]), did = sumOf(from, addDays(from, 7));
-        return `<div class="fp-week"><span class="muted">${w.label}</span><b>${esc(w.title)}</b><small>${esc(w.goal)}</small>${did.min || from <= today ? `<span class="fp-did"><span><b>${fmtDuration(did.min * 60)}</b> fait / ${fmtDuration(sum[0])} prévu</span><i><em style="width:${sum[0] ? Math.min(100, (6000 * did.min) / sum[0]).toFixed(0) : 0}%"></em></i>${did.km ? `<b class="fp-km">${fmtNum(did.km, 1)} km</b>` : ''}${weekPower(did)}</span>` : ''}<small class="muted">${did.min || from <= today ? (sum[1] ? `dont ${fmtDuration(sum[1])} prévu dehors` : '') : `${fmtDuration(sum[0])}${sum[1] ? `, dont ${fmtDuration(sum[1])} dehors` : ''}`}</small></div>${DAYS.map((_, d) => cell(i, d)).join('')}`;
+        return `<div class="fp-week"><span class="muted">${w.label}</span><b>${esc(w.title)}</b><small>${esc(w.goal)}</small>${did.min || from <= today ? `<span class="fp-did"><span><b>${fmtDuration(did.min * 60)}</b> fait / ${fmtDuration(sum[0])} prévu</span><i><em style="width:${sum[0] ? Math.min(100, (6000 * did.min) / sum[0]).toFixed(0) : 0}%"></em></i>${did.km ? `<b class="fp-km">${fmtNum(did.km, 1)} km</b>` : ''}${upOf(did.up)}${weekPower(did)}</span>` : ''}<small class="muted">${did.min || from <= today ? (sum[1] ? `dont ${fmtDuration(sum[1])} prévu dehors` : '') : `${fmtDuration(sum[0])}${sum[1] ? `, dont ${fmtDuration(sum[1])} dehors` : ''}`}</small></div>${DAYS.map((_, d) => cell(i, d)).join('')}`;
       }).join('')}
     </div>
     <div class="notice"><div><b>Pour que ça marche</b><br>Gardez au moins un jour facile entre deux séances dures. Mangez des glucides avant et pendant. Si les jambes sont vides deux séances de suite, remplacez la suivante par de la récupération. Les séances du home trainer se cochent toutes seules ; pour celles qui se roulent dehors, envoyez le fichier de votre montre. Une sortie trop dure allège la suite, une séance clé manquée est replacée si c’est utile. Verglas ou tempête : décalez la sortie d’un jour, ou restez au chaud. Le cardio met 2 à 3 min à monter, et il change avec le froid et la fatigue : en cas de doute, fiez-vous à l’effort ressenti. En cas de douleur ou de malaise, arrêtez et voyez un médecin.</div></div>`;
@@ -292,10 +305,19 @@ export async function render(root) {
     };
   }
   root.querySelectorAll('.fp-day[data-add]').forEach((b) => (b.onclick = () => send(null, b.dataset.add)));
-  root.querySelectorAll('.fp-day[data-sent]').forEach((b) => (b.onclick = () => {
-    const r = plan.sent.find((x) => x.id === b.dataset.sent);
-    openSent(r, { title: r.bonus ? 'Bonus : le planning n’en tient pas compte' : 'En plus du planning', meta: routeOf({ sent: r }), power: (riddenOf({ sent: r }) || {}).power, remove: () => unsend(r.id), changed: () => render(root) });
-  }));
+  // (a line of a cell: that ride, or one more on that day; before the cell itself)
+  root.querySelector('.fp-cal').addEventListener('click', (e) => {
+    const one = e.target.closest('[data-one]'), plus = e.target.closest('[data-plus]');
+    if (!one && !plus) return;
+    e.stopPropagation();
+    if (one) see(one.dataset.one);
+    else send(null, plus.dataset.plus);
+  }, true);
+  root.querySelectorAll('.fp-day[data-sent]').forEach((b) => (b.onclick = () => see(b.dataset.sent)));
+  const see = (id) => {
+    const r = SENT.find((x) => x.id === id);
+    openSent(r, { title: r.bonus ? 'Bonus : le planning n’en tient pas compte' : 'En plus du planning', meta: routeOf({ sent: r }), power: (riddenOf({ sent: r }) || {}).power, remove: rideOf(r) ? null : () => unsend(r.id), changed: () => render(root), more: () => send(null, r.date) });
+  };
   function unsend(id) {
     dropTrack(id);
     plan.sent = plan.sent.filter((x) => x.id !== id);

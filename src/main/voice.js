@@ -39,7 +39,13 @@ function unzip(b) {
 let getting = null;
 function download(tell) {
   return (getting = getting || (async () => {
-    const r = await net.fetch(MODEL.url, { headers: { 'User-Agent': 'CycloSim3D/' + app.getVersion() } });
+    let r;
+    // (a server too busy for a moment: asked again after 2, 6 and 15 s)
+    for (const wait of [2, 6, 15, 0]) {
+      r = await net.fetch(MODEL.url, { headers: { 'User-Agent': 'CycloSim3D/' + app.getVersion() } });
+      if (!wait || (r.status < 500 && r.status !== 429)) break;
+      await new Promise((ok) => setTimeout(ok, wait * 1000));
+    }
     if (!r.ok) throw new Error('Téléchargement impossible (HTTP ' + r.status + ')');
     const parts = [];
     let got = 0;

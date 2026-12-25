@@ -1,5 +1,5 @@
 // How many lanes the roads have, and how wide the road being ridden is all along:
-// that of the map under it. The rider stays in its middle.
+// that of the map under it (where one rides on it: see rightside.js).
 import { ROAD_HALF } from './terrain.js';
 import { routeSpans, wide } from './bridges.js';
 import { turnsBack } from './turnback.js';

@@ -241,7 +241,7 @@ export class GeoData {
   }
   // IGN BD TOPO tile (see main/vectiles.js) -> local coordinates
   addVec(d) {
-    if (!d || !(d.v >= 1 && d.v <= 3)) return;
+    if (!d || !(d.v >= 1 && d.v <= 4)) return; // (4: with the lanes of the roads)
     if (d.v < 2) this.vecOld = (this.vecOld || 0) + 1; // without the roads: an update brings them
     const r = this.route;
     const [w, nth] = d.o;

@@ -59,8 +59,7 @@ export class Speaker {
     u.voice = this.voice;
     u.lang = this.voice.lang;
     u.rate = this.rate;
-    const low = getMusic().lowFor;
-    if (low && low.has('voices')) u.volume = 0.45; // (somebody of the ride is speaking)
+    if (getMusic().cut) u.volume = 0.45; // (somebody of the ride is speaking)
     const end = () => {
       clearTimeout(guard);
       if (this.busy !== mine) return;
