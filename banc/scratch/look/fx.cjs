@@ -73,8 +73,10 @@ srv.listen(0, async () => {
       console.log(sc.id, log.ms, 'ms');
       for (const [vn, v] of Object.entries(sc.views)) for (const [fn, fx] of Object.entries(sc.fx)) {
         if (v.only && !v.only.includes(fn)) continue;
-        const t = Date.now(), r = await page.evaluate(draw, { view: v, fx, again: sc.last === vn, ...(sc.draw || {}), jpg: !!process.env.LIGHT });
+        // (the first of a view is drawn for nothing: then all are of the same place)
+        if (sc.last !== vn) await page.evaluate(draw, { view: v, fx: null, again: false, ...(sc.draw || {}), jpg: true });
         sc.last = vn;
+        const t = Date.now(), r = await page.evaluate(draw, { view: v, fx, again: sc.last === vn, ...(sc.draw || {}), jpg: !!process.env.LIGHT });
         fs.writeFileSync(`${out}/${prefix}-${sc.id}-${vn}-${fn}.${process.env.LIGHT ? 'jpg' : 'png'}`, Buffer.from(r.img.split(',')[1], 'base64'));
         console.log('  ', vn, fn, Date.now() - t, 'ms', r.err ? 'GLERR ' + r.err : '', JSON.stringify(r.said));
       }
