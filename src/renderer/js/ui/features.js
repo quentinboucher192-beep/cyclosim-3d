@@ -2,6 +2,7 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.52.0', f: 'with', icon: 'mic', name: 'Se parler en roulant', text: 'Dans une sortie à plusieurs, ouvrez votre micro et discutez. Il s’ouvre tout seul quand vous parlez, ou en maintenant la touche V.', tab: 'devices', at: '#tkCard', words: 'vocal chat micro voix discuter parler amis groupe casque' },
   { v: '1.51.0', f: 'train', icon: 'strava', name: 'Strava dans le plan', text: 'Ajoutez vos sorties Strava au plan, même sans capteur de puissance, et plusieurs le même jour.', tab: 'plan', at: '#fpSend', words: 'strava plan calendrier sortie sans watts plusieurs jour import' },
   { v: '1.51.0', f: 'see', icon: 'map', name: 'Routes à 1, 2, 3 ou 4 voies', text: 'La largeur et les marquages suivent la vraie route, et vous roulez à droite. Retéléchargez le relief de vos parcours pour les voir.', tab: 'routes', words: 'voies marquage signalisation lignes route pont largeur' },
   { v: '1.49.0', f: 'ride', icon: 'mic', name: 'ERG à la voix', text: 'Dites « Cyclo, active l’ERG » ou « Cyclo, coupe l’ERG » pendant une séance.', tab: 'devices', words: 'commande vocale erg home trainer séance' },

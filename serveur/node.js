@@ -81,7 +81,7 @@ function wire(socket, onText, onEnd) {
       if (op === 2) onText(body);
     }
   });
-  return { send: (t) => frame(typeof t === 'string' ? 1 : 2, Buffer.from(t)), close };
+  return { send: (t) => shut || frame(typeof t === 'string' ? 1 : 2, Buffer.from(t)), close };
 }
 
 async function start(port, file, ownerCode) {

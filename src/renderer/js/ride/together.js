@@ -6,6 +6,7 @@ import { esc, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum, fmtTime } from '../ui/format.js';
 import { animCadence } from '../world/world.js';
+import { talkBar } from './talkbar.js';
 
 const SIDES = [-1, 1, -1.9, -2.7, -3.5, -4.3], SHOWN = { low: 3, medium: 4, high: 6 };
 const ROWS = 9, WATTS = 180; // (only for the way they move: nobody's power is sent)
@@ -18,6 +19,8 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
   const slots = Array.from({ length: most }, () => ({ k: null, hold: 0 }));
   hud.insertAdjacentHTML('afterbegin', `<div class="rv-tags">${slots.map(() => '<div class="rv-tag" hidden><b></b></div>').join('')}</div>
     <div class="glass hud-rivals hud-pack"><div class="muted small">${icon('users', 14)} <span id="tgHead"></span></div><div id="tgRows"></div><div class="tg-draft" id="tgDraft" hidden></div></div>`);
+  // the voices: only with real people
+  const talk = live.voice ? talkBar(hud.querySelector('.hud-pack'), live) : null;
   const tags = [...hud.querySelectorAll('.rv-tag')], $ = (s) => hud.querySelector(s);
   let draft = null, follows = 0, wind = 0, blown = '';
   let mine = { s: from, state: 0, sec: 0, from, name, shirt }, asked = 0, busy = false, drawn = '', off = false, moved = 0;
@@ -62,8 +65,11 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
     }
     return out;
   };
+  // (the list is written again all the time: at the press, not at the click)
+  if (talk) $('#tgRows').addEventListener('pointerdown', (e) => e.target.closest('[data-hush]') && talk.hush(+e.target.closest('[data-hush]').dataset.hush));
   choose();
   return {
+    talk,
     // seconds before the start given to everybody; 0: it was given
     get left() {
       return Math.max(0, (live.at - live.time()) / 1000);
@@ -132,6 +138,7 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
         const p = at[i], r = P.riders.get(slots[i].k), on = !!r && !!r.name && !!p && p.shown > 0.05 && p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1;
         if (el.hidden === on) el.hidden = !on;
         if (!on) return;
+        if (talk) el.classList.toggle('says', talk.says(r.k));
         if (el.firstChild.textContent !== r.name) {
           el.firstChild.textContent = r.name;
           el.style.setProperty('--k', r.shirt);
@@ -161,7 +168,7 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
       const all = P.order(mine), at = all.findIndex((r) => r.mine), first = Math.max(0, Math.min(at - (ROWS >> 1), all.length - ROWS));
       const html = all.slice(first, first + ROWS).map((r, i) => {
         const say = r.state === 3 ? (r.from > 0 ? 'à l’arrivée' : fmtTime(r.sec)) : r.mine ? (r.state === 2 ? 'en pause' : '') : r.quiet ? '…' : r.state === 0 ? 'au départ' : r.state === 2 ? 'en pause' : gap(r.s - mine.s);
-        return `<div class="rv-row${r.mine ? ' me' : ''}"><small>${first + i + 1}</small><i style="background:${esc(r.shirt)}"></i><span>${esc(r.name)}</span><b class="${r.mine || r.state !== 1 ? '' : r.s > mine.s ? 'down' : 'up'}">${say}</b></div>`;
+        return `<div class="rv-row${r.mine ? ' me' : ''}${talk && talk.says(r.mine ? 'me' : r.k) ? ' says' : ''}"><small>${first + i + 1}</small><i style="background:${esc(r.shirt)}"></i><span>${esc(r.name)}</span>${talk && !r.mine ? talk.mark(r) : ''}<b class="${r.mine || r.state !== 1 ? '' : r.s > mine.s ? 'down' : 'up'}">${say}</b></div>`;
       }).join('');
       if (html !== drawn) $('#tgRows').innerHTML = drawn = html;
       const head = !live.connected ? 'Connexion perdue…' : all.length === 1 ? 'Personne d’autre pour l’instant' : live.virtual ? `Course · ${P.order(mine).findIndex((r) => r.mine) + 1}${at ? 'e' : 'er'} sur ${all.length}` : `${all.length} sur la route`;
@@ -176,6 +183,7 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
       return live.card || from > 0 || all.length < 2 ? '' : `Vous arrivez ${place(n)} sur ${all.length}, ${fmtTime(mine.sec)} après le départ.`;
     },
     close() {
+      if (talk) talk.close();
       live.on.removeEventListener('in', onIn);
       live.on.removeEventListener('link', onLink);
       live.on.removeEventListener('end', onEnd);

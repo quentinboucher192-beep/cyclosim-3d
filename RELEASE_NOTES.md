@@ -1,17 +1,9 @@
-## Strava sans capteur dans le plan, dénivelé, et vous roulez à droite
+## Se parler en roulant
 
-**Mon plan**
-- **Ajoutez vos sorties Strava, avec ou sans capteur de puissance.** Sur un jour passé, cliquez sur « + Sortie » ou « + Autre sortie », puis « Choisir sur Strava ce jour-là ».
-- **Plusieurs sorties le même jour** : elles s'affichent toutes dans la case, et s'additionnent dans la semaine.
-- Une sortie sans capteur porte la mention « sans watts » : ses kilomètres, sa durée et son dénivelé comptent, mais rien n'est ajouté aux watts moyens, aux zones ni aux records.
-- **Le dénivelé** est affiché sur chaque sortie, sur la semaine et sur le total du plan.
-- La colonne du lundi a la même largeur que les autres.
-
-**Historique**
-- « Importer depuis Strava » montre maintenant toutes vos sorties à vélo. Celles sans capteur vont à leur jour dans Mon plan.
-
-**En roulant**
-- **Le cycliste roule dans la voie de droite**, et les personnes qui roulent avec vous aussi. La distance et la vitesse ne changent pas.
-- **Les routes ont leurs vraies voies**, d'après l'IGN : une voie sans ligne au milieu, deux voies comme avant, trois voies avec deux lignes pointillées, quatre voies avec une double ligne au centre. Celles à trois et quatre voies sont plus larges, ponts compris.
-- Sur un pont, la vue de côté passe au-dessus du garde-corps.
-- **Pour vos parcours déjà téléchargés, mettez une fois à jour leur relief** : le nombre de voies n'était pas dans les anciennes données.
+- Dans une sortie à plusieurs, le bouton « Parler » ouvre votre micro. Il ne transmet que quand vous parlez, ou seulement tant que vous tenez la touche V.
+- Le nom de la personne qui parle s'allume. Volume général, silence pour une personne, et « couper le vocal ».
+- Le micro est fermé à chaque départ. Rien n'est enregistré, ni sur le serveur ni sur les ordinateurs.
+- Dans Appareils, « Essayer mon micro » permet de s'écouter avant de rouler.
+- **La musique se coupe chez tout le monde dès que quelqu'un parle**, et revient doucement une seconde après. Elle ne se coupe pas chez les personnes qui ont coupé le vocal.
+- Les commandes « Cyclo, … » marchent aussi pendant le chat vocal. Avec un casque, c'est plus sûr : sur haut-parleurs, une commande peut être manquée si quelqu'un parle sans pause.
+- Le téléchargement de la reconnaissance vocale réessaie tout seul quand le serveur est occupé.

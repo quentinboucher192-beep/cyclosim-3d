@@ -513,6 +513,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (id === 'prev') return music.prev(), 'Musique précédente';
     if (id === 'quiet') return music.playing ? (musicToggle(), 'Musique coupée') : null;
     if (id === 'music') return music.playing ? null : (musicToggle(), 'Musique');
+    if (id === 'mic:on' || id === 'mic:off') return together && together.talk ? together.talk.mic(id === 'mic:on') : null;
     if (id === 'louder') return volume(10);
     if (id === 'softer') return volume(-10);
     return null;

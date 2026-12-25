@@ -1892,6 +1892,29 @@ button.hc-day { cursor: pointer; }
 .voice-all { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 12px; }
 .voice-all > div { display: grid; gap: 7px; align-content: start; }
 .voice-all small { display: block; color: var(--muted); }
+.tk-bar { display: flex; gap: 5px; margin-top: 8px; }
+.tk-bar .ctrl { font-size: 12.5px; padding: 6px 8px; }
+.tk-bar .tk-mic { flex: 1; min-width: 0; justify-content: center; white-space: nowrap; }
+.tk-bar .tk-mic.open { color: #4ade80; border-color: #4ade8066; }
+.tk-bar .tk-mic.saying { background: #166534; color: #fff; border-color: #4ade80; }
+.tk-bar .off { color: #fbbf24; }
+.tk-bar .ctrl:disabled { opacity: 0.45; cursor: default; }
+.tk-set { display: grid; gap: 8px; margin: 8px 0 4px; padding: 10px; border-radius: 10px; background: #0a0e1a99; font-size: 12.5px; }
+.tk-set[hidden] { display: none; }
+.tk-set p { margin: 0; }
+.tk-set label:not(.check) { display: grid; gap: 4px; }
+.tk-set input[type='range'] { width: 100%; }
+.tk-set .btn[hidden] { display: none; }
+.rv-row.says i { box-shadow: 0 0 0 3px #4ade80; }
+.rv-row.says span { color: #4ade80; }
+.rv-tag.says { background: #14532dd9; box-shadow: 0 0 0 2px #4ade80; }
+.tk-hush { display: none; padding: 2px 4px; margin: -2px 0; border: 0; border-radius: 6px; background: #ffffff1a; color: #fff; cursor: pointer; line-height: 0; }
+.rv-row:hover .tk-hush, .tk-hush:focus-visible, .tk-hush.off { display: inline-block; }
+.tk-hush.off { color: #fbbf24; }
+.tk-deaf { color: var(--muted); line-height: 0; }
+.tk-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.tk-try .voice-level { width: 160px; }
+.tk-try .voice-level[hidden] { display: none; }
 #cVoice.listening, #cCoach.listening { color: #4ade80; border-color: #4ade8066; }
 #cVoice[hidden] { display: none; }
 .voice-said { position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 12px; background: rgba(10, 14, 28, 0.88); border: 1px solid #4ade8066; color: #fff; font-size: 18px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 3; }
