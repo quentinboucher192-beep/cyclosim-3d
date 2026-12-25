@@ -1641,6 +1641,7 @@ export const GROUND_GLSL = `
   gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.45, 0.4, 0.33), 0.75 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
   // (the plants take the colour of the ground: on stones and in a yard, their own)
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
+  gc = vec3(clamp((vWorldY - 1700.0) / 400.0, 0.0, 1.0), clamp((nat.y - 0.5) * 2.0, 0.0, 1.0), clamp((e) / 10.0, 0.0, 1.0)); gc *= gc; gdSun = 1.0; gdSky = 1.0; reliefN = vec3(0.0);
   diffuseColor.rgb = gc;
 }
 `;
