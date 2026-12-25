@@ -7,6 +7,7 @@ import { state } from '../state.js';
 import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { driftLine } from './ready.js';
+import { diary } from './ridecalendar.js';
 import { fmtKm, fmtNum, fmtTime, fmtDuration, fmtDate, fmtKg } from '../ui/format.js';
 import { powerCurve, RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick } from '../stats/power.js';
 import { loadRideMetas, recordsOf } from '../stats/records.js';
@@ -47,7 +48,7 @@ export async function showRideDetails(doc, opts = {}) {
   const best = recordsOf(metas.some((m) => m.id === doc.id) ? metas : [...others, { curve, weightKg: kg, id: doc.id, name: doc.name, createdAt: doc.createdAt }]);
   const prs = RECORD_DURATIONS.filter((d) => curve[d] != null && prev[d] && curve[d] > prev[d].w);
 
-  let chart = null, rideChart = null, rows = null, segments = null, next = opts.onClose;
+  let chart = null, rideChart = null, rows = null, segments = null, notes = null, next = opts.onClose;
   const m = modal({
     title: opts.endOfRide ? 'Bravo ! Sortie terminée' : doc.name,
     wide: true,
@@ -57,7 +58,7 @@ export async function showRideDetails(doc, opts = {}) {
       rideChart && rideChart.dispose();
       rows && rows.dispose();
       segments && segments.dispose();
-      next && next();
+      void (notes ? notes.flush() : Promise.resolve()).then(() => next && next());
     },
     content: `
       ${opts.endOfRide ? '' : `<p class="muted" style="margin-top:0">${esc(fmtDate(doc.createdAt))} · ${esc(doc.routeName || '')}${doc.source === 'strava' ? ' · importée de Strava' : ''}</p>`}
@@ -78,6 +79,7 @@ export async function showRideDetails(doc, opts = {}) {
         ${driftLine(metas.find((x) => x.id === doc.id))}
       </div>
 
+      <section class="dy" id="rdDiary"></section>
       ${raceHtml(doc.race)}
       ${chaseHtml(doc.chase)}
       ${reviewHtml(reviewRide(doc))}
@@ -115,6 +117,7 @@ export async function showRideDetails(doc, opts = {}) {
       ${opts.endOfRide ? `<p class="muted small">La sortie est enregistrée dans l’Historique (${fmtDuration(s.duration)}).</p>` : ''}`,
   });
 
+  notes = diary(m.body.querySelector('#rdDiary'), doc);
   const toPoints = (fn) => CURVE_DURATIONS.map((d) => fn(d)).filter(Boolean);
   chart = new LineChart(m.body.querySelector('#rdCurve'), { logX: true, height: 200, xTicks: [1, 5, 15, 60, 300, 1200, 3600, 7200, 18000], xFmt: durTick, tipTitle: durLabel, yFmt: (v) => fmtNum(v), yUnit: 'W' });
   chart.setData([

@@ -1,7 +1,6 @@
-**« Mon garage » : l'usure du vélo, suivie toute seule.**
+**Votre année en un coup d'œil, et un carnet pour chaque sortie.**
 
-- Dans « Profil », créez votre garage : chaîne, cassette, pneus, freins, guidoline, graissage, révision.
-- Les kilomètres se comptent sur vos sorties d'ici et sur celles que vous envoyez au plan ou importez de Strava. Les pneus avant et les freins ne s'usent que dehors.
-- Chaque pièce passe de « Bon » à « Bientôt », puis « À vérifier », avec ce qu'il faut regarder. À la fin d'une sortie, le logiciel vous le signale.
-- Un bouton « Changé » remet le compteur à zéro et garde l'historique. Vous pouvez ajouter vos propres pièces.
-- Les durées de vie proposées sont des valeurs habituelles : corrigez-les selon votre matériel.
+- « Historique » s'ouvre sur **le calendrier de l'année** : une case par jour, plus claire quand vous avez beaucoup roulé. Au choix : temps, distance, dénivelé ou charge, avec le total de chaque mois et votre plus longue série de semaines.
+- Un clic sur un jour montre ses sorties.
+- **Le carnet** : dans la fiche d'une sortie, notez comment c'était (de « Très facile » à « Épuisant ») et quelques mots. Il reste sur votre ordinateur.
+- **La recherche** retrouve une sortie par son nom, son parcours, sa séance ou un mot du carnet.

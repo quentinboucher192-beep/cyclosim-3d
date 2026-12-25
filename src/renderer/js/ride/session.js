@@ -483,6 +483,7 @@ export function rideMeta(doc) {
     ftp: doc.profile?.ftp || null,
     curve: powerCurve(doc.samples?.power || []).curve,
     prs: doc.prs || null,
+    ...(doc.note ? { note: doc.note } : {}),
     chase: doc.chase ? { kind: doc.chase.kind, sec: doc.chase.sec, won: !!doc.chase.won } : null,
     race: doc.race ? { place: doc.race.place, many: doc.race.rows.length, ...(doc.race.tour ? { tour: { of: doc.race.tour.of, place: doc.race.tour.place, last: doc.race.tour.last } } : {}) } : null,
     workout: doc.workout ? doc.workout.name : null,

@@ -12,6 +12,8 @@ import { openRideDetails } from './ridedetail.js';
 import { openStravaImport } from './stravaimportui.js';
 import { loadRideMetas } from '../stats/records.js';
 import { climbedIn, climbedText } from '../stats/climbed.js';
+import { dayOf, searched } from '../stats/yeardays.js';
+import { dayText, noteBadge, rideCalendar } from './ridecalendar.js';
 
 export async function stravaDescription(doc, prs = doc.prs || []) {
   const s = doc.summary;
@@ -101,7 +103,9 @@ let rows = new Map(); // id of a ride -> { html, el }: its row on the screen
 export function dispose() {
   visit++;
   rows = new Map();
+  view = { day: null, text: '' };
 }
+let view = { day: null, text: '' }; // what is looked for in the list
 
 const rowHtml = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
         <div class="grow">
@@ -116,6 +120,7 @@ const rowHtml = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
             ${r.race ? `<span class="badge">${icon('flag', 12)} Course : ${r.race.place === 1 ? 'victoire' : `${r.race.place}e sur ${r.race.many}`}</span>` : ''}
             ${r.strava ? `<a href="#" class="badge strava" data-url="${esc(r.strava.url)}">${icon('strava', 12)} ${r.strava.imported ? 'Importée de Strava' : 'Sur Strava'}</a>` : ''}
           </div>
+          ${noteBadge(r.note)}
         </div>
         <div class="row gap wrap">
           <button class="btn" data-act="details">${icon('chart', 16)} Détails</button>
@@ -142,8 +147,9 @@ const ROWS = 24; // written at a time: the screen is full with the first ones
 
 export async function render(root) {
   const mine = ++visit;
-  const list = await loadRideMetas();
+  const every = await loadRideMetas();
   if (mine !== visit) return;
+  const list = searched(view.day ? every.filter((m) => dayOf(m) === view.day) : every, view.text);
   // (drawn again after a dialog: only the rows that have changed are, and never
   // over another screen opened meanwhile)
   const again = () => root.querySelector('.list.rides') && render(root);
@@ -153,11 +159,33 @@ export async function render(root) {
     root.innerHTML = `
     <header class="page-head"><div><h1>Historique</h1><p class="muted">Vos sorties : revoyez-les en 3D, exportez une vidéo MP4, envoyez-les sur Strava.</p></div>
       <div class="actions"><button class="btn" id="stravaImport" title="Sorties enregistrées avec un capteur de puissance, avec leur parcours">${icon('strava')} Importer depuis Strava</button></div></header>
+    <section class="card pad hc" id="hcBox"></section>
+    <div class="row gap wrap hc-find"><input class="input" type="search" id="hcText" placeholder="Chercher : nom, parcours, séance, mot du carnet…" value="${esc(view.text)}"><span class="muted small" id="hcSay"></span><button class="btn sm" id="hcAll" hidden>Tout revoir</button></div>
     <div class="list rides"></div>`;
+    const look = (q) => {
+      Object.assign(view, q);
+      render(root);
+    };
+    root.querySelector('#hcText').oninput = (e) => look({ text: e.target.value });
+    root.querySelector('#hcAll').onclick = () => {
+      root.querySelector('#hcText').value = '';
+      root.querySelectorAll('.hc-day.on').forEach((x) => x.classList.remove('on'));
+      look({ day: null, text: '' });
+    };
     root.querySelector('#stravaImport').onclick = () => openStravaImport(again);
     box = root.querySelector('.list.rides');
   }
-  if (list.length) place(box, list.slice(0, first).map(rowOf));
+  const cal = root.querySelector('#hcBox'), stamp = every.map((m) => m.id + m.distance).join();
+  if (cal && cal.dataset.of !== stamp) {
+    cal.dataset.of = stamp;
+    cal.hidden = !every.length;
+    rideCalendar(cal, every, view.day, (day) => ((view.day = day), render(root)));
+  }
+  const some = !!(view.day || view.text.trim());
+  root.querySelector('#hcAll').hidden = !some;
+  root.querySelector('#hcSay').textContent = some ? `${list.length} sortie${list.length > 1 ? 's' : ''}${view.day ? ` · ${dayText(view.day)}` : ''}` : '';
+  if (some && !list.length) box.innerHTML = '<div class="empty">Aucune sortie ne correspond.</div>';
+  else if (list.length) place(box, list.slice(0, first).map(rowOf));
   else box.innerHTML = '<div class="empty">Aucune sortie pour l’instant. Allez dans Parcours et cliquez sur « Rouler ».</div>';
   box.onclick = async (e) => {
     const link = e.target.closest('a[data-url]');

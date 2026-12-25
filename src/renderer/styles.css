@@ -1563,6 +1563,32 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .story-photos { display: flex; gap: 8px; overflow-x: auto; align-items: center; margin-top: 6px; }
 .story-photos .btn, .story-photos img { flex: none; }
 .story-photos img { height: 64px; border-radius: 6px; cursor: pointer; }
+.hc { margin-bottom: 14px; }
+.hc[hidden] { display: none; }
+.hc-sum b { display: block; font-size: 24px; }
+.hc-grid { display: grid; grid-template-columns: 34px repeat(var(--n), minmax(0, 1fr)); grid-template-rows: 18px; grid-auto-rows: auto; gap: 3px; margin: 14px 0 16px; }
+.hc-month, .hc-dow { font-size: 11px; line-height: 1; color: var(--muted); }
+.hc-month { grid-row: 1; white-space: nowrap; width: 0; }
+.hc-dow { grid-column: 1; align-self: center; }
+.hc-day { display: block; width: 100%; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 3px; background: #ffffff0f; }
+.hc-day.next { background: #ffffff06; }
+button.hc-day { cursor: pointer; }
+.hc-day.l1 { background: #6b3420; }
+.hc-day.l2 { background: #a5492a; }
+.hc-day.l3 { background: #e0622f; }
+.hc-day.l4 { background: #ffa57e; }
+.hc-day.on, button.hc-day:hover, button.hc-day:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.hc-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; text-align: center; }
+.hc-months i { display: flex; align-items: flex-end; justify-content: center; height: 54px; }
+.hc-months em { display: block; width: 46%; max-width: 34px; border-radius: 4px 4px 0 0; background: #e0622f; }
+.hc-months b { display: block; margin-top: 5px; font-size: 12px; white-space: nowrap; }
+.hc-find { align-items: center; margin-bottom: 12px; }
+.hc-find input { flex: 0 1 420px; }
+.hc-note { display: flex; gap: 8px; align-items: baseline; margin-top: 7px; }
+.hc-note .badge { flex: none; }
+.dy { margin-top: 16px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.dy h3 { margin: 0 0 10px; }
+.dy textarea { width: 100%; margin-top: 10px; resize: vertical; font: inherit; }
 .ga-box { grid-column: 1 / -1; }
 .ga-say { flex: 1 1 340px; min-width: 0; margin: 0; }
 .ga-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 12px; }
