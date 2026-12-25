@@ -180,6 +180,56 @@ function join(m, o) {
   m.reach = Math.max(...[0.1, 0.3, 0.5, 0.7, 0.9].map((k) => Math.abs(over(o.a + (o.b - o.a) * k).across))) + o.half;
 }
 
+// What is painted on the part of such a deck that the ribbon of the route does
+// not cover: dashes along its far edge, and between its lanes. Pieces of road.js
+// (see marks() in sideroads.js): [x, y, z, across, along], two by two; on the
+// frame of the route's own lines: half is half its width.
+export function* wingLines(field, half) {
+  const out = [];
+  for (const m of bridgesOf(field)) {
+    const o = m.wing;
+    if (!o) continue;
+    yield;
+    const line = [];
+    for (let s = o.a; s <= o.b; s += 1) line.push(o.at(s));
+    // from the route at s: its place, and the far edge line
+    const at = (s) => {
+      const [x, z, tx, tz] = m.at(s), nx = -tz * m.side, nz = tx * m.side;
+      let d = 4, p = null;
+      for (const q of line) {
+        const a = Math.abs((q[0] - x) * tx + (q[1] - z) * tz);
+        if (a < d) (d = a), (p = q);
+      }
+      if (d > 0.8) return null;
+      return { x, z, nx, nz, y: p[4] + 0.06, far: (p[0] - x) * nx + (p[1] - z) * nz + o.half - 0.3 };
+    };
+    const all = [];
+    for (let s = m.a; s <= m.b; s += 6) {
+      const q = at(s);
+      if (q) all.push(q.far);
+    }
+    const far = all.sort((a, b) => a - b)[all.length >> 1] || 0;
+    if (far < half + 0.4) continue;
+    const lanes = Math.max(1, Math.round(far / 3.6));
+    const dashes = (share, edge, first, every) => {
+      for (let s = Math.ceil((m.a - first) / every) * every + first; s + 3 <= m.b; s += every) {
+        const P = [], r0 = edge ? half - 0.27 : 0;
+        for (let k = 0; k <= 4; k++) {
+          const q = at(s + k * 0.75);
+          if (!q || q.far < half * 0.9) break;
+          for (const r of [-0.09, 0.09]) P.push([q.x + q.nx * (q.far * share + r), q.y, q.z + q.nz * (q.far * share + r), r0 + r, s + k * 0.75]);
+        }
+        if (P.length < 10) continue;
+        P.dash = true;
+        out.push(P);
+      }
+    };
+    dashes(1, true, 0, 6.5);
+    for (let k = 1; k < lanes; k++) dashes(k / lanes, false, -1.5, 13);
+  }
+  return out;
+}
+
 function boxOf(q) {
   const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (let s = q.a; ; s = Math.min(q.b, s + 5)) {

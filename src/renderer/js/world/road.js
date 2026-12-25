@@ -8,7 +8,7 @@ import { urbanJob } from './groundphoto.js';
 import { atOnce } from './slices.js';
 import { pavements, walkLevels } from './pavement.js';
 import { LAYER_GROUND } from './blades.js';
-import { bridgesOf, axisGap } from './bridges.js';
+import { bridgesOf, axisGap, wingLines } from './bridges.js';
 import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -241,7 +241,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
     town[k] = Math.max(urban[k] * 0.45, roads.townAt(route.x[k], route.z[k]));
   }
   const over = yield* passages(route), walks = yield* pavements(route, geo, junc, over, roads && town), kerbs = walkLevels(route);
-  const CH = 300, Q = ACROSS.length, lines = roads ? yield* roads.marks() : [], under = linesAround(lines);
+  const CH = 300, Q = ACROSS.length, lines = roads ? [...(yield* roads.marks()), ...(yield* wingLines(roads.field, ROAD_HALF))] : [], under = linesAround(lines);
   for (let s0 = 0, s1; s0 < route.n - 1; s0 = s1) {
     s1 = Math.min(route.n - 1, s0 + CH);
     const ox = route.x[s0], oz = route.z[s0], st = [];
@@ -316,11 +316,13 @@ export function* roadJob(scene, route, geo = null, junc = null) {
   for (const P of lines) {
     const gx = Math.floor(P[0][0] / 1000) * 1000, gz = Math.floor(P[0][2] / 1000) * 1000, k = gx + ',' + gz;
     if (!cells.has(k)) cells.set(k, { gx, gz, pos: [], nor: [], rd: [], gr: [], idx: [] });
-    const c = cells.get(k), n = c.pos.length / 3, [a, b, d] = P;
+    const c = cells.get(k), n = c.pos.length / 3, [a, b, d] = P, from = P.dash ? Math.floor(P[0][4] / ROAD_CYCLE) * ROAD_CYCLE : 0;
     for (const [x, y, z, r, s] of P) {
       c.pos.push(x - gx, y, z - gz);
       c.nor.push(0, 1, 0);
-      c.rd.push(-3, r, s, 2);
+      // (a dash like those of the route: on its own frame)
+      if (P.dash) c.rd.push(Math.min(-0.4, r - ROAD_HALF - 0.1), r, s - from, 0);
+      else c.rd.push(-3, r, s, 2);
       c.gr.push(x - gx, z - gz);
     }
     // (seen from above, whichever way the line goes)
