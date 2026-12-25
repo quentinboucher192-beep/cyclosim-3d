@@ -102,6 +102,7 @@ Sources : relief Terrain Tiles (Mapzen, AWS Open Data : SRTM, EU-DEM Copernicus,
   - En roue libre, les manivelles se mettent à l'horizontale.
   - La posture suit le réglage « Position sur le vélo » : mains en haut, cocottes, en bas ou aéro.
 - **Profil → Apparence en 3D** : aperçu du cycliste qui tourne (glisser pour le faire pivoter), couleurs du maillot, du casque et du vélo, et teint de peau.
+- **Segments** : recherche, filtres, tri, favoris et groupes par parcours, pour s'y retrouver même avec 200 segments.
 - **Plusieurs vélos** (aéro, acier, chrono, gravel, grimpeur) à gagner avec des pièces ramassées en roulant : seule l'image change, jamais la vitesse.
 - **Musique pendant la sortie**, avec une playlist modifiable (détails ci-dessous).
 

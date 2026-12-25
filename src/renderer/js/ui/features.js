@@ -2,6 +2,7 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.46.0', f: 'see', icon: 'flag', name: 'Segments : s’y retrouver', text: 'Recherche, filtres, tri, favoris et groupes par parcours : même avec 200 segments, le bon se trouve en deux secondes.', tab: 'segments', words: 'segment recherche filtre tri favori groupe parcours montee descente' },
   { v: '1.45.0', f: 'with', icon: 'talk', name: 'Messages', text: 'Écrivez à une personne ou à tout votre clan, et suivez les nouvelles du clan.', tab: 'friends', words: 'discussion chat privé message notification annonce écrire' },
   { v: '1.45.0', f: 'day', icon: 'info', name: 'Chiffres sur les onglets', text: 'Un nombre entre parenthèses dans le menu dit combien de nouveautés vous y attendent.', words: 'compteur nouveau notification menu badge' },
   { v: '1.44.0', f: 'ride', icon: 'bike', name: 'Mes vélos', text: 'Des pièces attendent sur vos parcours. Six pièces font un nouveau vélo, à choisir dans Profil. Seule l’image change, jamais la vitesse.', tab: 'profile', at: '#myBikes', words: 'garage vélo acier chrono gravel grimpeur collection pièces débloquer couleur' },
