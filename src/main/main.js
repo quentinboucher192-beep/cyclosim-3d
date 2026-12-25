@@ -540,4 +540,5 @@ handle('strava:upload', (p) => strava.upload(p));
 handle('strava:routes', () => strava.routes());
 handle('strava:routeGpx', (id) => strava.routeGpx(id));
 handle('strava:activities', (o) => strava.activities(o || {}));
+handle('strava:outside', () => strava.outside());
 handle('strava:activityStreams', (id) => strava.activityStreams(id));

@@ -8,6 +8,7 @@ import { powerCurve } from '../stats/power.js';
 import { newRecords } from '../stats/records.js';
 import { stravaToRide, stravaRideId } from '../io/stravaimport.js';
 import { inPlan, intoPlan, planNow } from './planstrava.js';
+import { sayCols } from '../stats/colrides.js';
 import { saveRouteFromPoints } from './routes.js';
 import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -150,6 +151,7 @@ export async function openStravaImport(onDone) {
     let ok = 0, routesAdded = 0;
     const errors = [];
     let all = await api.rides.list();
+    const had = new Set([...all, ...((state.settings.ftpPlan && state.settings.ftpPlan.sent) || [])].flatMap((x) => (x.cols || []).map((c) => c.id))), fresh = [];
     for (let i = 0; i < list.length && !stop; i++) {
       const a = list[i];
       $('#simpProg .bar i').style.width = `${(i / list.length) * 100}%`;
@@ -171,6 +173,7 @@ export async function openStravaImport(onDone) {
         const meta = rideMeta(doc);
         await api.rides.save(doc, meta);
         all.push(meta);
+        fresh.push(...(meta.cols || []));
         known.set(a.id, 'Déjà importée');
         chosen.delete(a.id);
         ok++;
@@ -179,6 +182,7 @@ export async function openStravaImport(onDone) {
         if (/Limite de requêtes/.test(e.message || '')) break;
       }
     }
+    sayCols(fresh, had);
     let added = 0;
     if (bonus.length && !stop) {
       try {

@@ -5,13 +5,14 @@ import { RECORD_DURATIONS } from '../stats/power.js';
 import { state } from '../state.js';
 import { loadRideMetas, recordsOf } from '../stats/records.js';
 import { palmares, rewards } from '../stats/palmares.js';
+import { isOff } from '../stats/segmentlib.js';
 import { planToday } from '../stats/home.js';
 import { award, garageOf, shedOf, wonText } from '../stats/parts.js';
 import { onInbox, total, waiting } from '../cloud/inbox.js';
 import { onUpdate } from './updates.js';
 import { toast } from './dom.js';
 
-const best = (s) => Math.min(...(s.efforts || []).map((e) => e.sec).filter((x) => x > 0));
+const best = (s) => Math.min(...(s.efforts || []).filter((e) => !isOff(s, e)).map((e) => e.sec).filter((x) => x > 0));
 // has(x): what there is now, small enough for the settings; more(now, seen): how much of it is new
 const above = (now, seen) => Math.max(0, now - seen);
 const WAYS = {
