@@ -1,0 +1,577 @@
+// "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
+import { api } from '../api.js';
+import { todayBand, wireBand } from './today.js';
+import { openTour, tourBand } from './tour.js';
+import { app } from '../ctx.js';
+import { Route, routeMeta, miniProfile, ROUTE_META_VERSION } from '../route/route.js';
+import { parseTrackFile } from '../route/gpx.js';
+import { DEMO_ROUTES } from '../route/demo.js';
+import { CLASSICS, CLASSICS_CREDIT } from '../route/classics.js';
+import { newId } from '../workout/workout.js';
+import { esc, place, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
+import { fmtKm, fmtNum, fmtDuration, dateFormat } from '../ui/format.js';
+import { mountPortions } from './portions.js';
+import { reversedExtras } from '../route/portions.js';
+import { toGpx } from '../route/gpx.js';
+import { openSetup } from './setup.js';
+import { openRideDetails } from './ridedetail.js';
+import { openSegmentEditor } from './segmentedit.js';
+import { openReliefDownload, restoreGpxAltitude, offerReliefOnImport } from './reliefui.js';
+import { CREDITS } from '../world/geodata.js';
+import { fold } from '../route/folders.js';
+import * as folders from './routefolders.js';
+import { importReport } from './importreport.js';
+import { mountCardView, cardsShown } from '../views/cards.js';
+import { viewsBanner } from '../views/library.js';
+import { holdDownloads, viewAdded } from '../views/manager.js';
+import { bigView } from '../views/bigview.js';
+import { openInvent } from './invent.js';
+import { placesBox } from './places.js';
+
+
+// into: the folder it goes to in the library (kept in the summary only), or a
+// function that gives it, called once the track is known to be good
+export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, ...extra } = {}) {
+  const id = newId('rt');
+  const route = new Route({ id, name, points });
+  const folder = typeof into === 'function' ? await into() : into;
+  const doc = { id, name, createdAt: new Date().toISOString(), source, points, ...extra };
+  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}) };
+  await api.routes.save(doc, meta);
+  viewAdded(meta);
+  return { doc, route };
+}
+
+export async function seedDemoRoutes(folder) {
+  for (const make of DEMO_ROUTES.slice().reverse()) {
+    const r = make();
+    await saveRouteFromPoints(r.name, r.points, 'demo', { folder });
+  }
+}
+
+// The great classic climbs (real roads and altitudes, IGN), added once; the
+// ones already in the library are not added again.
+export async function seedClassicRoutes(folder) {
+  const have = new Set((await api.routes.list()).filter((r) => r.classic).map((r) => r.classic));
+  let n = 0;
+  for (const c of CLASSICS.slice().reverse()) {
+    if (have.has(c.id)) continue;
+    const name = `${c.name} ${c.from.replace(/^depuis /, '(depuis ')})`;
+    await saveRouteFromPoints(name, c.points(), 'classic', { classic: c.id, folder });
+    n++;
+  }
+  return n;
+}
+
+// Summaries written by an older version (climbing and profile from the noisy
+// altitudes): computed again once, one route after the other, while the cards
+// are already on the screen.
+let refreshRun = 0;
+async function refreshSummaries(list, onOne) {
+  const run = ++refreshRun;
+  for (const r of list) {
+    if ((r.rv || 1) >= ROUTE_META_VERSION) continue;
+    try {
+      const route = new Route(await api.routes.get(r.id));
+      if (run !== refreshRun) return; // the screen was drawn again: that one goes on
+      // only what is computed here: a move, a new name or a relief download may
+      // write the rest meanwhile
+      const { id, name, ...made } = { ...routeMeta(route), prof: miniProfile(route) };
+      Object.assign(r, made);
+      await api.routes.patchMeta(r.id, made);
+      onOne(r);
+    } catch (e) {
+      console.warn('summary of a route not refreshed', e);
+    }
+    await new Promise((next) => setTimeout(next));
+    if (run !== refreshRun) return;
+  }
+}
+
+// files: { name, text } or { name, read() }; folderOf: the folder each one goes
+// to (else the one that is open now: another may be opened during the import)
+async function importFiles(files, onChange, folderOf) {
+  let ok = 0;
+  const ids = [], here = folders.here();
+  const report = importReport(files.length), letViewsGo = holdDownloads();
+  for (const f of files) {
+    if (!(await report.next(f.name))) break;
+    try {
+      const parsed = parseTrackFile(f.text ?? (await f.read()), f.name);
+      const { route, doc } = await saveRouteFromPoints(parsed.name, parsed.points, 'gpx', { folder: folderOf ? () => folderOf(f) : here });
+      ok++;
+      ids.push(doc.id);
+      if (!route.hasElevation && !offerReliefOnImport()) report.flat(parsed.name);
+    } catch (e) {
+      report.error(f.name, e);
+    }
+  }
+  letViewsGo();
+  report.done(ok);
+  // real relief and satellite imagery: offered right away for one file
+  if (ids.length === 1 && offerReliefOnImport()) openReliefDownload(ids[0], { fromImport: true, onDone: (ch) => ch && onChange && onChange() });
+  else if (ids.length > 1 && offerReliefOnImport()) toast('Relief réel et photos aériennes : bouton « Relief réel » dans la fiche de chaque parcours.', 'info', 7000);
+  return ok;
+}
+
+// library view state (kept while the app runs)
+const view = { q: '', filter: 'all', sort: 'recent' };
+const FILTERS = [
+  { id: 'all', label: 'Tous' },
+  { id: 'fav', label: 'Favoris' },
+  { id: 'gpx', label: 'Mes GPX' },
+  { id: 'strava', label: 'Strava' },
+  { id: 'classic', label: 'Grands classiques' },
+  { id: 'friend', label: 'Du groupe' },
+  { id: 'demo', label: 'Démo' },
+];
+const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
+const SORTS = [
+  { id: 'recent', label: 'Ajout le plus récent', fn: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) },
+  { id: 'ridden', label: 'Dernière sortie', fn: (a, b) => String(b._last || '').localeCompare(String(a._last || '')) },
+  { id: 'name', label: 'Nom (A → Z)', fn: (a, b) => byName.compare(a.name, b.name) },
+  { id: 'short', label: 'Distance croissante', fn: (a, b) => a.distance - b.distance },
+  { id: 'long', label: 'Distance décroissante', fn: (a, b) => b.distance - a.distance },
+  { id: 'climb', label: 'Dénivelé décroissant', fn: (a, b) => b.ascent - a.ascent },
+];
+
+const dayFr = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
+
+// rides done on each route (by id, or by name for rides saved before v1.1)
+function ridesByRoute(routes, rides) {
+  const out = {}, named = new Map();
+  for (const r of routes) {
+    out[r.id] = [];
+    if (!named.has(r.name)) named.set(r.name, r.id);
+  }
+  for (const m of rides) {
+    const at = out[m.routeId || named.get(m.routeName)];
+    if (at) at.push(m);
+  }
+  return out;
+}
+
+function visible(list) {
+  const q = fold(view.q);
+  return list
+    .filter((r) => {
+      if (q && !fold(r.name || '').includes(q)) return false;
+      if (view.filter === 'fav') return !!r.fav;
+      if (view.filter === 'gpx') return r.source === 'gpx' || r.source === 'reverse';
+      if (view.filter === 'strava') return r.source === 'strava';
+      if (view.filter === 'friend') return r.source === 'friend' || !!r.cloud;
+      if (view.filter === 'demo') return r.source === 'demo';
+      if (view.filter === 'classic') return r.source === 'classic';
+      return true;
+    })
+    .sort((SORTS.find((x) => x.id === view.sort) || SORTS[0]).fn);
+}
+
+function cardHtml(r) {
+  const n = r._rides.length;
+  return `
+    <div class="card route-card" data-id="${esc(r.id)}">
+      <div class="prof-wrap">
+        <button class="fav-btn ${r.fav ? 'on' : ''}" title="${r.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${icon(r.fav ? 'starFill' : 'star', 18)}</button></div>
+      <div class="card-body">
+        <div class="card-title link" title="${esc(r.name)}">${esc(r.name)}</div>
+        <div class="stats-row">
+          <span>${icon('map', 14)} ${fmtKm(r.distance)}</span>
+          <span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>
+          <span>↑ ${fmtNum(r.maxEle)} m</span>
+          ${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}
+          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? '<span class="badge classic">Classique</span>' : ''}${r.cloud ? `<span class="badge friend" title="${r.cloud.mine ? 'Vous le partagez avec le groupe' : `Partagé par ${esc(r.cloud.by || 'un ami')}`}">${icon('users', 12)} ${r.cloud.mine ? 'Partagé' : 'Du groupe'}</span>` : ''}
+          ${r.terrain ? `<span class="badge sat" title="Relief réel${r.terrain.imagery ? ' et photos aériennes' : ''} téléchargés">${icon('mountain', 12)} Relief réel</span>` : ''}
+        </div>
+        <div class="muted small card-sub">${n ? `Roulé ${n} fois · dernière sortie le ${dayFr(r._last)}` : `Ajouté le ${dayFr(r.createdAt)}`}</div>
+      </div>
+      <div class="card-actions">
+        <button class="btn primary ride">${icon('play', 14)} Rouler</button>
+        <button class="btn look" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye', 15)} Aperçu</button>
+        <button class="icon-btn info" title="Détails, montées, export GPX">${icon('info', 16)}</button>
+        <button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
+        <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>
+      </div>
+    </div>`;
+}
+
+// The cards already made: route id -> { el, meta, html }. They are kept from one
+// drawing to the next, and from one visit to the next: only those that come, go
+// or change are touched.
+const cards = new Map();
+let act = null; // what the cards on show do: { paint, again }
+
+function cardOf(meta) {
+  const html = cardHtml(meta);
+  let c = cards.get(meta.id);
+  if (!c || c.html !== html) {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    cards.set(meta.id, (c = { el: box.firstElementChild, html }));
+    bindCard(c);
+  }
+  if (c.meta !== meta) {
+    c.meta = meta;
+    mountCardView(c.el, meta, () => routeDetails(c.meta, act.again));
+  }
+  folders.card(c.el, meta);
+  return c.el;
+}
+
+function bindCard(c) {
+  const on = (sel, run) => (c.el.querySelector(sel).onclick = run);
+  on('.ride', () => openSetup(c.meta.id));
+  on('.look', () => app.openPreview(c.meta.id, act.again));
+  on('.info', () => routeDetails(c.meta, act.again));
+  on('.card-title', () => routeDetails(c.meta, act.again));
+  // (on the screen first, then on the disk)
+  on('.fav-btn', async () => {
+    const meta = c.meta, put = (fav) => {
+      meta.fav = fav;
+      act.paint();
+    };
+    put(!meta.fav);
+    try {
+      await api.routes.patchMeta(meta.id, { fav: meta.fav });
+    } catch (e) {
+      put(!meta.fav);
+      throw e;
+    }
+  });
+  on('.del', async () => {
+    if (await deleteRoute(c.meta)) act.again();
+  });
+  on('.rename', async () => {
+    if (await renameRoute(c.meta)) act.again();
+  });
+}
+
+let visit = 0, last = null; // (a drawing that comes late is for nobody)
+export function dispose() {
+  visit++;
+  last = null;
+}
+export const render = (root) => (last = draw(root, ++visit));
+
+async function draw(root, mine) {
+  const [list, rides] = await Promise.all([api.routes.list(), api.rides.list(), folders.load()]);
+  if (mine !== visit) return last;
+  const byRoute = ridesByRoute(list, rides);
+  for (const r of list) {
+    r._rides = byRoute[r.id] || [];
+    r._last = r._rides.length ? r._rides.map((m) => m.createdAt).sort().pop() : null;
+  }
+  root.innerHTML = `
+    <header class="page-head">
+      <div style="flex:1 1 340px;min-width:0"><h1>Parcours</h1><p class="muted">Importez vos traces GPX / TCX (Strava, Komoot, Garmin, Openrunner…) et roulez-les en 3D.</p></div>
+      <div class="actions">
+        <button class="btn" id="tourNew">${icon('trophy')} Mon Tour</button>
+        <button class="btn" id="inventRoute">${icon('target')} Inventer un parcours</button>
+        <button class="btn" id="stravaRoutes">${icon('strava')} Itinéraires Strava</button>
+        <button class="btn primary" id="importGpx">${icon('upload')} Importer GPX / TCX</button>
+      </div>
+    </header>
+    ${todayBand()}
+    <div id="tourBand">${tourBand()}</div>
+    <div class="dropzone" id="drop">${icon('upload', 22)} Glissez-déposez des fichiers .gpx / .tcx ici</div>
+    <div class="toolbar">
+      <label class="search">${icon('search', 16)}<input class="input" id="q" placeholder="Rechercher un parcours" value="${esc(view.q)}"></label>
+      <div class="seg" id="filter">${FILTERS.map((f) => `<button data-v="${f.id}" class="${f.id === view.filter ? 'on' : ''}">${f.label}</button>`).join('')}</div>
+      <select class="input" id="sort">${SORTS.map((x) => `<option value="${x.id}"${x.id === view.sort ? ' selected' : ''}>${x.label}</option>`).join('')}</select>
+      <span class="muted small" id="count"></span>
+    </div>
+    <div class="cards" id="routeCards"></div>
+    <div class="row gap wrap" style="margin-top:18px"><button class="btn ghost" id="addClassics">${icon('mountain')} Ajouter les grands classiques</button><button class="btn ghost" id="addDemos">${icon('plus')} Ajouter les parcours de démonstration</button></div>
+  `;
+
+  const cardsBox = root.querySelector('#routeCards');
+  const paint = () => {
+    const shown = visible(folders.scope(list));
+    if (shown.length) place(cardsBox, shown.map(cardOf));
+    else cardsBox.innerHTML = folders.emptyHtml();
+    folders.paint(shown);
+  };
+  // (not over another screen opened meanwhile; the library itself may have been
+  // drawn again since: a dialog can add several routes)
+  const again = () => root.querySelector('#routeCards') && render(root);
+  folders.mount(root, { list, view, paint, reload: again, importFiles: (files, folderOf) => importFiles(files, again, folderOf) });
+  act = { paint, again };
+  for (const id of [...cards.keys()]) if (!byRoute[id]) cards.delete(id);
+  paint();
+  viewsBanner(cardsBox, root.querySelector('#addDemos').parentElement);
+  cardsShown(list);
+  refreshSummaries(list, (r) => {
+    const old = cards.get(r.id);
+    cards.delete(r.id);
+    if (old && old.el.isConnected) old.el.replaceWith(cardOf(r));
+    folders.summaryDone();
+    viewAdded(r);
+  });
+
+  root.querySelector('#q').oninput = (e) => {
+    view.q = e.target.value;
+    paint();
+  };
+  root.querySelectorAll('#filter button').forEach((b) => (b.onclick = () => {
+    view.filter = b.dataset.v;
+    root.querySelectorAll('#filter button').forEach((x) => x.classList.toggle('on', x === b));
+    paint();
+  }));
+  root.querySelector('#sort').onchange = (e) => {
+    view.sort = e.target.value;
+    paint();
+  };
+  // one job at a time: a double click would do it twice
+  const job = (id, run) => {
+    const b = root.querySelector(id);
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        if (await run()) again();
+      } finally {
+        b.disabled = false;
+      }
+    };
+  };
+  job('#importGpx', async () => {
+    const files = await api.files.open({ title: 'Importer des parcours', filters: [{ name: 'Traces GPS', extensions: ['gpx', 'tcx'] }] });
+    return files.length && importFiles(files, again);
+  });
+  job('#addClassics', async () => {
+    const n = await seedClassicRoutes(folders.here());
+    if (!n && cardsBox.isConnected) folders.goTop(); // they may be in any folder
+    toast(n ? `${n} grand${n > 1 ? 's' : ''} classique${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} : relief réel et photos dans la fiche de chacun.` : 'Les grands classiques sont déjà dans vos parcours.', n ? 'ok' : 'info', 6000);
+    view.filter = 'classic';
+    return true;
+  });
+  job('#addDemos', async () => {
+    await seedDemoRoutes(folders.here());
+    return true;
+  });
+  wireBand(root);
+  const race = () => openTour(root).catch((e) => toast(e.message, 'error', 8000)), drawTour = () => {
+    root.querySelector('#tourBand').innerHTML = tourBand();
+    const b = root.querySelector('[data-tour]');
+    if (b) b.onclick = race;
+  };
+  drawTour();
+  root.querySelector('#tourNew').onclick = race;
+  root.querySelector('#tourBand').parentElement.addEventListener('tour', () => root.querySelector('#tourBand') && drawTour());
+  root.querySelector('#inventRoute').onclick = () => openInvent({ into: folders.here(), onKept: again });
+  root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
+}
+
+async function renameRoute(meta) {
+  const name = (await promptDialog('Nom du parcours', meta.name))?.trim();
+  if (!name || name === meta.name) return false;
+  const doc = await api.routes.get(meta.id);
+  doc.name = name;
+  const { _rides, _last, ...clean } = meta;
+  await api.routes.save(doc, { ...clean, name });
+  meta.name = name;
+  return true;
+}
+
+async function deleteRoute(meta) {
+  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.`, { ok: 'Supprimer', danger: true }))) return false;
+  await api.routes.remove(meta.id);
+  return true;
+}
+
+// Details of one route: profile, map, figures, climbs, rides done on it, export.
+async function routeDetails(meta, onChange) {
+  const doc = await api.routes.get(meta.id);
+  if (!doc) return toast('Parcours introuvable', 'error');
+  let route;
+  try {
+    route = new Route(doc);
+  } catch (e) {
+    return toast(e.message, 'error');
+  }
+  const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const st = route.stats;
+  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
+  let changed = false, portions = null, map = null, places = null;
+  const m = modal({
+    title: meta.name,
+    wide: true,
+    onClose: () => {
+      if (map) map.destroy();
+      if (portions) portions.destroy();
+      if (places) places.destroy();
+      if (changed && onChange) onChange();
+    },
+    content: `
+      <div class="rd-head">
+        <div class="rd-view"></div>
+        <div class="summary-grid rd-stats">
+          <div><label>Distance</label><b>${fmtKm(route.length, 2)}</b></div>
+          <div><label>Dénivelé +</label><b>${fmtNum(st.ascent)} m</b></div>
+          <div><label>Dénivelé −</label><b>${fmtNum(st.descent)} m</b></div>
+          <div><label>Pente max</label><b>${fmtNum(st.maxGrade, 1)} %</b></div>
+          <div><label>Altitude</label><b>${fmtNum(st.minEle)} – ${fmtNum(st.maxEle)} m</b></div>
+          <div><label>Type</label><b>${route.closed ? 'Boucle fermée' : 'Ligne'}</b></div>
+          <div><label>Origine</label><b class="sm">${esc(srcLabel)}</b></div>
+          <div><label>Ajouté le</label><b class="sm">${esc(dayFr(meta.createdAt))}</b></div>
+        </div>
+      </div>
+      ${route.hasElevation ? '' : `<div class="notice warn">${icon('info', 18)} Ce fichier ne contient pas d’altitude : le parcours est plat.</div>`}
+      ${reliefSection(doc, meta)}
+      <div id="rdPortions"></div>
+      <div id="rdPlaces" class="pl-box"></div>
+      <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
+      ${rides.length ? `<div class="list">${rides.slice(0, 8).map((r) => `<div class="list-row"><div><b>${esc(dayFr(r.createdAt))}</b> <span class="muted small">${esc(r.name)}</span></div>
+          <div class="stats-row" style="margin:0"><span>${icon('clock', 14)} ${fmtDuration(r.duration)}</span><span>${icon('map', 14)} ${fmtKm(r.distance)}</span><span>${icon('bolt', 14)} ${fmtNum(r.avgPower)} W</span>
+          <a href="#" data-ride="${esc(r.id)}">Détails</a></div></div>`).join('')}</div>` : '<p class="muted small">Pas encore roulé.</p>'}
+      <div class="row gap wrap end" style="margin-top:18px">
+        <button class="btn danger" id="rdDel">${icon('trash')} Supprimer</button>
+        <button class="btn" id="rdRename">${icon('edit')} Renommer</button>
+        <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
+        <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
+        <button class="btn" id="rdWatch" title="Suivre ce parcours dehors avec une montre ou un compteur Garmin">${icon('watch')} Sur ma montre</button>
+        <button class="btn" id="rdShare" title="Avec votre clan ou avec tout le monde">${icon('users')} Partager</button>
+        <button class="btn" id="rdPace" title="Rouler ce parcours dehors : puissances, horaires, vent, ravitaillement">${icon('clock')} Feuille de route</button>
+        <button class="btn" id="rdLook" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye')} Aperçu 3D</button>
+        <button class="btn primary" id="rdRide">${icon('play')} Rouler</button>
+      </div>`,
+  });
+  const B = m.body;
+  folders.sheet(m, meta);
+  requestAnimationFrame(() => {
+    // (the map goes with the profile of the portions)
+    if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
+  });
+  places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
+  // profile and list of the portions, with everything that changes them
+  portions = mountPortions(B.querySelector('#rdPortions'), {
+    route, doc, id: meta.id,
+    onLoop: (q) => {
+      m.close();
+      openSetup(meta.id, { start: q.start, end: q.end, mode: 'loop' });
+    },
+    onSegment: (q) => openSegmentEditor({ routeId: meta.id, start: q.start, end: q.end, onSaved: () => toast('Segment créé : vos meilleurs passages sont dans l’onglet « Segments ».', 'ok', 6000) }),
+  });
+  B.querySelectorAll('a[data-ride]').forEach((a) => (a.onclick = (e) => {
+    e.preventDefault();
+    openRideDetails(a.dataset.ride);
+  }));
+  B.querySelector('#rdShare').onclick = async () => {
+    const { openShare } = await import('./friendshare.js');
+    openShare({ routeId: meta.id, onDone: () => (changed = true) }).catch((e) => toast(e.message, 'error', 8000));
+  };
+  B.querySelector('#rdRide').onclick = () => {
+    m.close();
+    openSetup(meta.id);
+  };
+  B.querySelector('#rdWatch').onclick = async () => (await import('./towatch.js')).openToWatch(doc, route);
+  B.querySelector('#rdPace').onclick = async () => {
+    m.close();
+    (await import('./pacing.js')).openPacing({ routeId: meta.id }).catch((e) => toast(e.message, 'error', 8000));
+  };
+  B.querySelector('#rdLook').onclick = () => {
+    m.close();
+    app.openPreview(meta.id, () => act && act.again());
+  };
+  B.querySelector('#rdGpx').onclick = async () => {
+    const safe = meta.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'parcours';
+    try {
+      const p = await api.files.save({ title: 'Exporter le parcours', defaultName: `${safe}.gpx`, filters: [{ name: 'Trace GPX', extensions: ['gpx'] }] }, toGpx(meta.name, doc.points));
+      if (p) toast('Parcours exporté en GPX', 'ok');
+    } catch (e) {
+      toast('Échec de l’export : ' + (e.message || e), 'error');
+    }
+  };
+  const rel = B.querySelector('#rdRelief');
+  if (rel) rel.onclick = () => {
+    m.close();
+    openReliefDownload(meta.id, { onDone: (ch) => ch && onChange && onChange() });
+  };
+  const back = B.querySelector('#rdGpxEle');
+  if (back) back.onclick = async () => {
+    if (!(await confirmDialog('Revenir à l’altitude enregistrée dans le fichier GPX ? Le relief téléchargé reste utilisé pour le décor 3D.', { ok: 'Revenir au GPX' }))) return;
+    await restoreGpxAltitude(meta.id);
+    toast('Altitude du GPX rétablie', 'ok');
+    changed = true;
+    m.close();
+  };
+  B.querySelector('#rdReverse').onclick = async () => {
+    const name = `${meta.name} (sens inverse)`;
+    await saveRouteFromPoints(name, doc.points.slice().reverse(), 'reverse', { ...reversedExtras(route, doc), folder: meta.folder });
+    toast(`« ${name} » ajouté à vos parcours`, 'ok');
+    changed = true;
+  };
+  B.querySelector('#rdRename').onclick = async () => {
+    if (await renameRoute(meta)) {
+      m.el.querySelector('.modal-head h2').textContent = meta.name;
+      changed = true;
+    }
+  };
+  B.querySelector('#rdDel').onclick = async () => {
+    if (await deleteRoute(meta)) {
+      changed = true;
+      m.close();
+    }
+  };
+}
+
+async function stravaRoutesDialog(onDone) {
+  const st = await api.strava.status();
+  if (!st.connected) {
+    toast('Connectez d’abord votre compte Strava dans Réglages.', 'warn', 6000);
+    app.navigate('settings');
+    return;
+  }
+  const m = modal({ title: 'Mes itinéraires Strava', content: '<div class="spinner"></div>', wide: true });
+  try {
+    const routes = await api.strava.routes();
+    if (!routes.length) {
+      m.body.innerHTML = '<p class="muted">Aucun itinéraire trouvé sur votre compte Strava.</p>';
+      return;
+    }
+    m.body.innerHTML = `<div class="list">${routes
+      .map(
+        (r) => `<div class="list-row"><div><b>${esc(r.name)}</b><div class="muted">${fmtKm(r.distance)} · ${fmtNum(r.elevationGain)} m D+ ${r.private ? '· privé' : ''}</div></div>
+        <button class="btn primary sm" data-id="${esc(r.id)}">Importer</button></div>`
+      )
+      .join('')}</div>`;
+    m.body.querySelectorAll('button[data-id]').forEach((b) => {
+      b.onclick = async () => {
+        const folder = folders.here(); // (another one may be opened before the answer)
+        b.disabled = true;
+        b.textContent = '…';
+        try {
+          const gpx = await api.strava.routeGpx(b.dataset.id);
+          const parsed = parseTrackFile(gpx, 'strava.gpx');
+          const r = routes.find((x) => x.id === b.dataset.id);
+          await saveRouteFromPoints(r.name || parsed.name, parsed.points, 'strava', { folder });
+          b.textContent = 'Importé ✓';
+          onDone();
+        } catch (e) {
+          b.disabled = false;
+          b.textContent = 'Importer';
+          toast(e.message, 'error', 6000);
+        }
+      };
+    });
+  } catch (e) {
+    m.body.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  }
+}
+
+
+function reliefSection(doc, meta) {
+  if (meta.source === 'demo') return '';
+  const t = doc.terrain;
+  return `<div class="rd-relief">
+    <div>${icon('mountain', 18)}</div>
+    <div class="grow">${t
+      ? `<b>Relief réel${t.imagery ? ' et photos aériennes' : ''}</b> téléchargés le ${esc(dayFr(t.at))}.${doc.gpxEle ? ' Altitude du tracé recalée sur le relief.' : ''}`
+      : '<b>Décor 3D généré.</b> Téléchargez le relief réel et les photos aériennes autour du tracé : montagnes, vallées, champs et forêts à leur vraie place.'}
+      <div class="muted tiny">${esc(CREDITS.dem)}${meta.source === 'classic' ? '<br>' + esc(CLASSICS_CREDIT) : ''}</div></div>
+    <div class="row gap">
+      ${doc.gpxEle ? '<button class="btn sm" id="rdGpxEle">Revenir à l’altitude du GPX</button>' : ''}
+      <button class="btn sm ${t ? '' : 'primary'}" id="rdRelief">${icon('download', 14)} ${t ? 'Mettre à jour' : 'Relief réel'}</button>
+    </div>
+  </div>`;
+}
