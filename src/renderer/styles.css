@@ -1742,6 +1742,28 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .pm-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); overflow: hidden; margin: 6px 0 4px; }
 .pm-bar.big { height: 12px; border-radius: 6px; }
 .pm-bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.qu { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.qu > div:last-child { flex: 1; min-width: 0; }
+.qu-i { flex: none; width: 50px; height: 50px; border-radius: 14px; display: grid; place-content: center; background: #22d3ee22; color: var(--accent2); }
+.qu b, .qu span { display: block; }
+.qu span { font-size: 13px; color: var(--muted); }
+.qu small { font-variant-numeric: tabular-nums; }
+.qu .pm-bar i { background: var(--accent2); }
+.qu.done { border-color: #4ade8066; }
+.qu.done .qu-i { background: #4ade8026; color: #4ade80; }
+.qu.done .pm-bar i { background: #4ade80; }
+.wk { display: grid; gap: 18px; }
+.wk-top h2 { margin: 0; font-size: 20px; }
+.wk .stat small { display: block; color: var(--muted); }
+.wk .stat small.up { color: #4ade80; }
+.wk-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; align-items: end; padding: 14px 14px 10px; border-radius: 12px; background: var(--card2); }
+.wk-days > div { display: grid; justify-items: center; gap: 6px; font-size: 13px; }
+.wk-days em { font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; }
+.wk-days i { width: min(64px, 80%); border-radius: 6px 6px 2px 2px; background: #ffffff1c; }
+.wk-days i.on { background: var(--accent); }
+.wk-days span { color: var(--muted); }
+.wk-facts { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.wk-link { border: 0; padding: 0; background: none; color: var(--accent2); font: inherit; cursor: pointer; }
 .pm-h { display: flex; gap: 8px; align-items: center; margin: 26px 0 12px; }
 .pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
 .pm-tro { display: flex; gap: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; --m: #3a4664; }

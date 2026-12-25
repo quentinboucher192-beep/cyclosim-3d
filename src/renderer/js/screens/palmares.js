@@ -6,6 +6,7 @@ import { dateFormat, fmtNum, fmtTime } from '../ui/format.js';
 import { loadRideMetas } from '../stats/records.js';
 import { METALS, palmares, yearOf, yearsOf } from '../stats/palmares.js';
 import { openYear } from './yearstory.js';
+import { openWeek, questCards, questsNow } from './weekbox.js';
 import { openRideDetails } from './ridedetail.js';
 
 const day = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' });
@@ -42,7 +43,7 @@ function draw(root, all) {
   const P = palmares(all), L = P.level, years = yearsOf(all), climbed = P.cols.filter((c) => c.first).length;
   root.innerHTML = `
     <header class="page-head"><div><h1>Palmarès</h1><p class="muted">Votre niveau, vos trophées, vos grands cols, d’après ${P.rides > 1 ? `vos ${fmtNum(P.rides)} sorties enregistrées` : 'vos sorties enregistrées'}.</p></div>
-      ${years.length ? `<div class="row gap center">${years.length > 1 ? `<select class="input" id="pmYear" aria-label="Année">${years.map((y) => `<option>${y}</option>`).join('')}</select>` : ''}<button class="btn primary" id="pmGo">${icon('play', 16)} <span>Mon année ${years[0]}</span></button></div>` : ''}</header>
+      ${years.length ? `<div class="row gap center"><button class="btn" id="pmWeek">${icon('chart', 16)} Ma semaine</button>${years.length > 1 ? `<select class="input" id="pmYear" aria-label="Année">${years.map((y) => `<option>${y}</option>`).join('')}</select>` : ''}<button class="btn primary" id="pmGo">${icon('play', 16)} <span>Mon année ${years[0]}</span></button></div>` : ''}</header>
     <section class="card pad pm-level">
       <div class="pm-n"><small>Niveau</small><b>${L.n}</b></div>
       <div class="grow"><h2>${esc(L.rank)}</h2><div class="pm-bar big"><i style="width:${((100 * (L.points - L.from)) / (L.to - L.from)).toFixed(1)}%"></i></div>
@@ -50,6 +51,7 @@ function draw(root, all) {
         <p class="muted small">1 point par kilomètre, 1 point par 10 m de dénivelé. Les sorties faites au simulateur ne comptent pas.</p></div>
       <div class="pm-count"><b>${P.won}</b><span class="muted small">trophées sur ${P.most}</span></div>
     </section>
+    ${questCards(questsNow(all))}
     <h3 class="pm-h">${icon('trophy', 18)} Trophées</h3>
     <div class="pm-grid">${P.trophies.map(trophy).join('')}</div>
     <h3 class="pm-h">${icon('mountain', 18)} Carnet de cols <span class="muted small">${climbed} sur ${P.cols.length}</span></h3>
@@ -58,6 +60,7 @@ function draw(root, all) {
       <span class="small">${c.first ? `${icon('check', 14)} ${fmtTime(c.sec)}${c.times > 1 ? ` · ${c.times} fois` : ''}` : '<span class="muted">Pas encore gravi</span>'}</span></${c.first ? 'button' : 'div'}>`).join('')}</div>`;
   const $ = (q) => root.querySelector(q);
   if ($('#pmYear')) $('#pmYear').onchange = (e) => ($('#pmGo span').textContent = `Mon année ${e.target.value}`);
+  if ($('#pmWeek')) $('#pmWeek').onclick = () => void openWeek();
   if ($('#pmGo')) $('#pmGo').onclick = () => {
     const y = $('#pmYear') ? +$('#pmYear').value : years[0];
     story = openYear(yearOf(all, y), { name: state.settings.profile.name === 'Cycliste' ? '' : state.settings.profile.name || '', onClose: () => (story = null) });

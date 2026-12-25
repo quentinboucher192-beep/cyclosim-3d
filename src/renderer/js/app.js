@@ -27,6 +27,7 @@ import * as palmares from './screens/palmares.js';
 import * as mymap from './screens/mymap.js';
 import { phoneAgain } from './ui/phonebox.js';
 import { keepCut, offerResume } from './ui/resume.js';
+import { offerWeek } from './screens/weekbox.js';
 import { loadRideMetas } from './stats/records.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
@@ -187,6 +188,7 @@ async function main() {
   startWatch();
   ready = true;
   navigate(first);
+  setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
   offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
   // (records of the rides saved by an older version: brought up to date once)
   group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} aux classements${v.doubts ? `, dont ${v.doubts} à vérifier (vous seul les voyez, et la personne qui gère)` : ''}.`, 'ok', 6000));

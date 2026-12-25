@@ -1,9 +1,7 @@
-**La musique suit vos jambes.**
+**Des défis chaque semaine, et le bilan de la semaine.**
 
-Dans Réglages, rubrique Musique, les ambiances créées par le logiciel ont maintenant un rythme au choix :
-
-- **Suit mes jambes** : la musique accélère et ralentit avec votre cadence, vos pieds tombent sur le temps. Il faut un capteur de cadence.
-- **Me donne la cadence à tenir** : la musique bat à la cadence que vous choisissez, de 60 à 110 tours par minute. Posez vos pieds dessus : aucun capteur nécessaire.
-- **Libre** : comme avant.
-
-Le logiciel choisit de préférence les ambiances qui sonnent bien à votre cadence. Vos propres morceaux gardent leur tempo d'origine.
+- **Trois défis par semaine**, dans « Palmarès », calculés d'après vos six dernières semaines : des kilomètres, du dénivelé, vingt minutes au train, un sprint, un parcours jamais fait, une échappée…
+- **Si vous suivez un plan d'entraînement, les défis ne vous en demandent pas plus que lui** : faire vos séances, bien les faire, varier les parcours. Et presque rien la semaine de votre grande sortie.
+- La fin de sortie annonce les défis réussis ; vos semaines réussies d'affilée sont comptées.
+- **« Ma semaine »** : distance, temps, dénivelé, charge, comparés à vos quatre semaines précédentes, vos journées, vos records et votre fraîcheur. Le logiciel vous la propose à la première ouverture de chaque semaine, et vous pouvez remonter le temps.
+- Une image de la semaine à partager, sans cardio ni poids.
