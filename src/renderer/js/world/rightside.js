@@ -61,6 +61,12 @@ export class RightSide {
     return v;
   }
 
+  // what there is on each side of it, up to the edge of the asphalt and to the middle of the road
+  room(p) {
+    const at = this.at(p), i = Math.max(0, Math.min(this.path.route.n - 1, Math.round(p.d / this.path.route.ds)));
+    return { right: Math.max(0.3, halfAt(this.path.route, i) - EDGE - at), left: Math.max(0.5, at) };
+  }
+
   // the same for somebody beside: side metres more to the right, on the asphalt
   beside(p, side) {
     const { route } = this.path, most = Math.max(0.5, halfAt(route, Math.max(0, Math.min(route.n - 1, Math.round(p.d / route.ds)))) - EDGE);

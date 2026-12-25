@@ -89,8 +89,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       <div class="part-tag" id="partTag" hidden></div>
       <div class="part-card" id="partCard" role="status"></div>
       <div class="glass hud-power">
-        <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
-        <div class="hp-sub"><span id="hWkg">0,0</span> W/kg · <span id="hP3">3 s</span></div>
+        <div class="hp-line"><div class="hp-main"><span id="hPower">0</span><small>W</small></div>
+        <div class="hp-sub"><div><span id="hWkg">0,0</span> W/kg</div><div id="hP3">3 s</div></div></div>
         <div class="hp-target" id="hTarget"></div>
         <div class="hp-res" id="hRsv" title="Réserve estimée : ce que vous pouvez encore dépenser au-dessus du seuil" hidden><i><u></u></i><span></span></div>
       </div>
@@ -702,7 +702,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       // (who was there leaves with the others, pedalling or not; who comes later leaves when ready)
       if (!started && !left && early) start();
       if (!started && (ready || !document.getElementById('no3d').hidden) && Math.ceil(left) !== told) (told = Math.ceil(left)), standing();
-      together.tell(session.s, session.speed, session.cadence, !started ? 0 : session.finished ? 3 : session.paused ? 2 : 1);
+      const lane = ready && world && world.lane && !meet.live.virtual ? world.lane.room(path.sample(session.s, {})) : undefined;
+      together.tell(started ? session.positionAt(performance.now()) : session.s, session.speed, session.cadence, !started ? 0 : session.finished ? 3 : session.paused ? 2 : 1, { w: session.power3s, phys: session.physics, grade: session.grade, altitude: session.altitude }, lane);
       session.follow(started && !session.paused ? together.draft : null);
       together.figures({ save: session.shelter, watts: session.savedWatts });
       if (started && !chase && !session.finished && !session.paused && together.many > 1) coach.rank(together.place, together.many);
