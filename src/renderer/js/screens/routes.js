@@ -1,5 +1,7 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
 import { api } from '../api.js';
+import { todayBand, wireBand } from './today.js';
+import { openTour, tourBand } from './tour.js';
 import { app } from '../ctx.js';
 import { Route, routeMeta, miniProfile, ROUTE_META_VERSION } from '../route/route.js';
 import { parseTrackFile } from '../route/gpx.js';
@@ -24,6 +26,8 @@ import { mountCardView, cardsShown } from '../views/cards.js';
 import { viewsBanner } from '../views/library.js';
 import { holdDownloads, viewAdded } from '../views/manager.js';
 import { bigView } from '../views/bigview.js';
+import { openInvent } from './invent.js';
+import { placesBox } from './places.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
@@ -119,6 +123,7 @@ const FILTERS = [
   { id: 'gpx', label: 'Mes GPX' },
   { id: 'strava', label: 'Strava' },
   { id: 'classic', label: 'Grands classiques' },
+  { id: 'friend', label: 'Du groupe' },
   { id: 'demo', label: 'Démo' },
 ];
 const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
@@ -155,6 +160,7 @@ function visible(list) {
       if (view.filter === 'fav') return !!r.fav;
       if (view.filter === 'gpx') return r.source === 'gpx' || r.source === 'reverse';
       if (view.filter === 'strava') return r.source === 'strava';
+      if (view.filter === 'friend') return r.source === 'friend' || !!r.cloud;
       if (view.filter === 'demo') return r.source === 'demo';
       if (view.filter === 'classic') return r.source === 'classic';
       return true;
@@ -175,7 +181,7 @@ function cardHtml(r) {
           <span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>
           <span>↑ ${fmtNum(r.maxEle)} m</span>
           ${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}
-          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? '<span class="badge classic">Classique</span>' : ''}
+          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? '<span class="badge classic">Classique</span>' : ''}${r.cloud ? `<span class="badge friend" title="${r.cloud.mine ? 'Vous le partagez avec le groupe' : `Partagé par ${esc(r.cloud.by || 'un ami')}`}">${icon('users', 12)} ${r.cloud.mine ? 'Partagé' : 'Du groupe'}</span>` : ''}
           ${r.terrain ? `<span class="badge sat" title="Relief réel${r.terrain.imagery ? ' et photos aériennes' : ''} téléchargés">${icon('mountain', 12)} Relief réel</span>` : ''}
         </div>
         <div class="muted small card-sub">${n ? `Roulé ${n} fois · dernière sortie le ${dayFr(r._last)}` : `Ajouté le ${dayFr(r.createdAt)}`}</div>
@@ -258,12 +264,16 @@ async function draw(root, mine) {
   }
   root.innerHTML = `
     <header class="page-head">
-      <div><h1>Parcours</h1><p class="muted">Importez vos traces GPX / TCX (Strava, Komoot, Garmin, Openrunner…) et roulez-les en 3D.</p></div>
+      <div style="flex:1 1 340px;min-width:0"><h1>Parcours</h1><p class="muted">Importez vos traces GPX / TCX (Strava, Komoot, Garmin, Openrunner…) et roulez-les en 3D.</p></div>
       <div class="actions">
+        <button class="btn" id="tourNew">${icon('trophy')} Mon Tour</button>
+        <button class="btn" id="inventRoute">${icon('target')} Inventer un parcours</button>
         <button class="btn" id="stravaRoutes">${icon('strava')} Itinéraires Strava</button>
         <button class="btn primary" id="importGpx">${icon('upload')} Importer GPX / TCX</button>
       </div>
     </header>
+    ${todayBand()}
+    <div id="tourBand">${tourBand()}</div>
     <div class="dropzone" id="drop">${icon('upload', 22)} Glissez-déposez des fichiers .gpx / .tcx ici</div>
     <div class="toolbar">
       <label class="search">${icon('search', 16)}<input class="input" id="q" placeholder="Rechercher un parcours" value="${esc(view.q)}"></label>
@@ -339,6 +349,16 @@ async function draw(root, mine) {
     await seedDemoRoutes(folders.here());
     return true;
   });
+  wireBand(root);
+  const race = () => openTour(root).catch((e) => toast(e.message, 'error', 8000)), drawTour = () => {
+    root.querySelector('#tourBand').innerHTML = tourBand();
+    const b = root.querySelector('[data-tour]');
+    if (b) b.onclick = race;
+  };
+  drawTour();
+  root.querySelector('#tourNew').onclick = race;
+  root.querySelector('#tourBand').parentElement.addEventListener('tour', () => root.querySelector('#tourBand') && drawTour());
+  root.querySelector('#inventRoute').onclick = () => openInvent({ into: folders.here(), onKept: again });
   root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
 }
 
@@ -371,14 +391,15 @@ async function routeDetails(meta, onChange) {
   }
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
-  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours' }[meta.source] || meta.source || '—';
-  let changed = false, portions = null, map = null;
+  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
+  let changed = false, portions = null, map = null, places = null;
   const m = modal({
     title: meta.name,
     wide: true,
     onClose: () => {
       if (map) map.destroy();
       if (portions) portions.destroy();
+      if (places) places.destroy();
       if (changed && onChange) onChange();
     },
     content: `
@@ -398,6 +419,7 @@ async function routeDetails(meta, onChange) {
       ${route.hasElevation ? '' : `<div class="notice warn">${icon('info', 18)} Ce fichier ne contient pas d’altitude : le parcours est plat.</div>`}
       ${reliefSection(doc, meta)}
       <div id="rdPortions"></div>
+      <div id="rdPlaces" class="pl-box"></div>
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
       ${rides.length ? `<div class="list">${rides.slice(0, 8).map((r) => `<div class="list-row"><div><b>${esc(dayFr(r.createdAt))}</b> <span class="muted small">${esc(r.name)}</span></div>
           <div class="stats-row" style="margin:0"><span>${icon('clock', 14)} ${fmtDuration(r.duration)}</span><span>${icon('map', 14)} ${fmtKm(r.distance)}</span><span>${icon('bolt', 14)} ${fmtNum(r.avgPower)} W</span>
@@ -407,6 +429,8 @@ async function routeDetails(meta, onChange) {
         <button class="btn" id="rdRename">${icon('edit')} Renommer</button>
         <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
         <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
+        <button class="btn" id="rdShare" title="Avec votre clan ou avec tout le monde">${icon('users')} Partager</button>
+        <button class="btn" id="rdPace" title="Rouler ce parcours dehors : puissances, horaires, vent, ravitaillement">${icon('clock')} Feuille de route</button>
         <button class="btn" id="rdLook" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye')} Aperçu 3D</button>
         <button class="btn primary" id="rdRide">${icon('play')} Rouler</button>
       </div>`,
@@ -417,6 +441,7 @@ async function routeDetails(meta, onChange) {
     // (the map goes with the profile of the portions)
     if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
   });
+  places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {
     route, doc, id: meta.id,
@@ -430,9 +455,17 @@ async function routeDetails(meta, onChange) {
     e.preventDefault();
     openRideDetails(a.dataset.ride);
   }));
+  B.querySelector('#rdShare').onclick = async () => {
+    const { openShare } = await import('./friendshare.js');
+    openShare({ routeId: meta.id, onDone: () => (changed = true) }).catch((e) => toast(e.message, 'error', 8000));
+  };
   B.querySelector('#rdRide').onclick = () => {
     m.close();
     openSetup(meta.id);
+  };
+  B.querySelector('#rdPace').onclick = async () => {
+    m.close();
+    (await import('./pacing.js')).openPacing({ routeId: meta.id }).catch((e) => toast(e.message, 'error', 8000));
   };
   B.querySelector('#rdLook').onclick = () => {
     m.close();

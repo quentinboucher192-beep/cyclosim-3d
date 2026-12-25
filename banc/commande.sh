@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r172'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-water'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ONLY=croix2,mad' 'STILLS=0,0.5,1')
-CMD=('node' 'cine.cjs' '../snap/r172' 'cs' 'cine-a.json' '1920' '1080' '2')
+ENVS=('SPAN=3')
+CMD=('node' 'warm.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-water' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '8.0' '9.2' '0.2' 'low')
