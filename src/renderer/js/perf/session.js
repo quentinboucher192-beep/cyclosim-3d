@@ -2,7 +2,6 @@
 // starts and stops the measures, gives the recorder what only comes later (the
 // long pictures of the browser, the main process), writes the figures from
 // time to time so that a crash leaves its trace too.
-import { presetOf, effectsOf } from '../world/effects.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { app } from '../ctx.js';
@@ -155,7 +154,6 @@ class Session {
         qualite: S.graphics.quality,
         camera: kind === 'sortie' ? S.graphics.camera : 'chase',
         rendu_logiciel: !!S.graphics.softwareGL,
-        effets: presetOf(S.graphics.fx) || effectsOf(S.graphics.fx),
         musique: !!S.music.enabled,
         appareils: d ? Object.keys(d.slots).filter((r) => d.slots[r].status === 'connected') : [], // (their kinds, never their names)
         simulateur: !!(d && d.simulator),
