@@ -2,7 +2,7 @@
 // card of the settings, and a short list on the screens of the 3D. What is changed
 // is seen at once in the landscape that is open.
 import { state } from '../state.js';
-import { EFFECTS, STYLES, PRESETS, effectsOf, presetFx, presetOf } from '../world/effects.js';
+import { EFFECTS, PRESETS, effectsOf, presetFx, presetOf } from '../world/effects.js';
 import { esc, toast } from './dom.js';
 
 const fxNow = () => effectsOf(state.settings.graphics.fx);
@@ -55,11 +55,9 @@ export function renderFxCard(box) {
     <p class="muted small" id="fxSaid" aria-live="polite"></p>
     <details class="fx-more"><summary>Choisir effet par effet</summary>
       ${EFFECTS.map((e) => row(e, now[e.id])).join('')}
-      <div class="fx-row fx-style"><label>Style de couleur <em>gratuit</em><select class="input">${STYLES.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}</select></label>
-        <input type="range" min="10" max="100" step="5" aria-label="Style de couleur : intensité"></div>
       <p class="muted tiny">Gratuit : calculé dans la dernière étape de l’image. Léger : une ou plusieurs petites étapes en plus. Si l’ordinateur peine, commencez par retirer la profondeur de champ, puis le flou de vitesse.</p>
     </details>`;
-  const style = box.querySelector('.fx-style select'), tone = box.querySelector('.fx-style input'), rows = [...box.querySelectorAll('[data-fx]')];
+  const rows = [...box.querySelectorAll('[data-fx]')];
   const tell = () => {
     const fx = fxNow(), id = presetOf(fx), p = PRESETS.find((x) => x.id === id);
     box.querySelectorAll('.fx-sets button').forEach((b) => {
@@ -78,9 +76,6 @@ export function renderFxCard(box) {
       if (v) much.value = v;
       r.classList.toggle('on', v > 0);
     }
-    style.value = fx.style;
-    tone.value = fx.tone;
-    tone.disabled = fx.style === 'natural';
     tell();
   };
   const change = (part, save) => {
@@ -103,11 +98,5 @@ export function renderFxCard(box) {
     much.oninput = () => change({ [id]: +much.value }, false);
     much.onchange = () => change({ [id]: +much.value }, true);
   }
-  style.onchange = () => {
-    change({ style: style.value }, true);
-    fill();
-  };
-  tone.oninput = () => change({ tone: +tone.value }, false);
-  tone.onchange = () => change({ tone: +tone.value }, true);
   fill();
 }
