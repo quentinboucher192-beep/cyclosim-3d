@@ -193,7 +193,7 @@ export class ScreenWatch {
     this.leave(now);
     for (const o of this.openings.slice()) if (!o.end && !o.dialog) this.drop(o, now);
     // (a ride is prepared after its click: files to write first)
-    const at = from > 0 && from <= now ? from : id === 'sortie' || id === 'replay' ? this.cause(now) : now;
+    const at = from > 0 && from <= now ? from : id === 'sortie' || id === 'replay' || id === 'apercu' ? this.cause(now) : now;
     const old = this.tab, input = this.input && this.input.at === at ? this.input : null;
     if (at < now) {
       this.spent = at;
@@ -310,7 +310,7 @@ export class ScreenWatch {
   // The functions of an opening, all of it (the loading of a 3D has its own
   // recorder, see session.js).
   opened(o, ms, s) {
-    if (!this.env.explain || ms < BLOCK || /^(?:sortie|replay)$/.test(o.id)) return;
+    if (!this.env.explain || ms < BLOCK || /^(?:sortie|replay|apercu)$/.test(o.id)) return;
     this.env.explain(o.from, o.end, {}, (f) => {
       if (!f.pile || f.sans_releve > ms / 2) return;
       s.releves++;
@@ -678,7 +678,7 @@ export class ScreenWatch {
     const l = this.launch;
     this.launch = null;
     if (!l.cree || l.premier) return; // (the page was only reloaded; the first start of all writes the routes)
-    const end = l.page + o.end, steps = { programme: l.pret - l.cree, fenetre: l.page - l.pret, code: l.code, reglages: l.surveille - l.code, ecran: o.end - l.surveille };
+    const end = l.page + o.end, cut = l.pret_page > 0 && l.code >= l.pret_page, steps = { programme: l.pret - l.cree, fenetre: l.page - l.pret, ...(cut ? { lecture: l.pret_page, execution: l.code - l.pret_page } : { code: l.code }), reglages: l.surveille - l.code, ecran: o.end - l.surveille };
     if (!(end > l.cree) || end - l.cree > 5 * ASLEEP) return; // (the clock was set meanwhile)
     const d = this.day.demarrage;
     put(d.d, end - l.cree);

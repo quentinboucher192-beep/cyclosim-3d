@@ -542,7 +542,7 @@ export class Pipeline {
     if (this.temporal) {
       const m4 = () => v(new THREE.Matrix4()), S = this.mats.show.uniforms;
       this.mats.view = mat(VIEW, {
-        tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.8, 0.8)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
+        tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.45, 0.4)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
       });
     }

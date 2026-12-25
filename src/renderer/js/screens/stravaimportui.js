@@ -1,4 +1,4 @@
-// "Importer depuis Strava" (Historique): rides recorded with a power meter,
+// "Importer depuis Strava" (Historique): the rides with a power meter come with their watts, the others go to the plan,
 // with their GPS track added to the route library.
 import { api } from '../api.js';
 import { app } from '../ctx.js';
@@ -7,6 +7,8 @@ import { rideMeta } from '../ride/session.js';
 import { powerCurve } from '../stats/power.js';
 import { newRecords } from '../stats/records.js';
 import { stravaToRide, stravaRideId } from '../io/stravaimport.js';
+import { inPlan, intoPlan, planNow } from './planstrava.js';
+import { sayCols } from '../stats/colrides.js';
 import { saveRouteFromPoints } from './routes.js';
 import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -22,11 +24,11 @@ export async function openStravaImport(onDone) {
     wide: true,
     content: `
       <div class="simp">
-        <p class="muted">Seules les sorties de vélo enregistrées avec un <b>capteur de puissance</b> sont proposées (les watts estimés par Strava sont ignorés).
-        Chaque sortie arrive dans l’Historique avec ses données seconde par seconde (puissance, cardio, cadence, vitesse, altitude) et son tracé GPS est ajouté à vos Parcours.</p>
+        <p class="muted">Toutes vos sorties à vélo. <b>Avec un capteur de puissance</b>, elles arrivent dans l’Historique, seconde par seconde, et leur tracé dans vos Parcours.
+        <b>Sans capteur</b>, elles vont à leur jour dans Mon plan : kilomètres, durée et dénivelé comptent, mais rien n’est ajouté aux watts, aux zones ni aux records (les watts estimés par Strava ne sont pas justes).</p>
         <div id="simpState" class="simp-state muted">Chargement de vos activités Strava…</div>
         <div class="simp-list" id="simpList"></div>
-        <div class="row between wrap gap simp-more"><span class="muted small" id="simpHidden"></span><button class="btn sm" id="simpMore" hidden>Charger des sorties plus anciennes</button></div>
+        <div class="row between wrap gap simp-more"><span></span><button class="btn sm" id="simpMore" hidden>Charger des sorties plus anciennes</button></div>
         <div class="simp-opts">
           <label class="check"><input type="checkbox" id="simpRoutes" checked> Ajouter le parcours (GPX) de chaque sortie à mes Parcours</label>
           <label class="check"><input type="checkbox" id="simpLog"> Utiliser l’historique de poids du profil pour les W/kg (sinon votre poids actuel : ${fmtNum(P.weightKg, 1)} kg)</label>
@@ -42,9 +44,9 @@ export async function openStravaImport(onDone) {
   const $ = (q) => B.querySelector(q);
   const items = [];
   const chosen = new Set();
-  let page = 1, hidden = 0, rate = null, busy = false, stop = false;
+  let page = 1, rate = null, busy = false, stop = false;
 
-  const metas = await api.rides.list();
+  const metas = await api.rides.list(), planned = state.settings.ftpPlan && state.settings.ftpPlan.event;
   const known = new Map();
   for (const r of metas) {
     if (r.strava && r.strava.activityId) known.set(String(r.strava.activityId), r.strava.imported ? 'Déjà importée' : 'Déjà dans CycloSim (envoyée depuis l’appli)');
@@ -64,12 +66,12 @@ export async function openStravaImport(onDone) {
     $('#simpList').innerHTML = items.length
       ? items
           .map((a) => {
-            const done = known.get(a.id);
-            const badges = [SPORT[a.sportType] || a.sportType, a.trainer ? 'Home trainer' : '', a.gps ? '' : 'Sans GPS', a.hasHr ? 'Cardio' : ''].filter(Boolean).map((b) => `<span class="badge">${esc(b)}</span>`).join(' ');
+            const done = known.get(a.id) || (!a.powerMeter && inPlan(state.settings.ftpPlan, a) ? 'Déjà dans le plan' : ''), off = done || (!a.powerMeter && !planned);
+            const badges = [SPORT[a.sportType] || a.sportType, a.trainer ? 'Home trainer' : '', a.gps ? '' : 'Sans GPS', a.hasHr ? 'Cardio' : '', a.powerMeter ? '' : planned ? 'Bonus dans le plan' : 'Créez d’abord votre plan'].filter(Boolean).map((b) => `<span class="badge">${esc(b)}</span>`).join(' ');
             return `<label class="simp-row ${done ? 'done' : ''}" data-id="${esc(a.id)}">
-              <input type="checkbox" ${done ? 'disabled' : chosen.has(a.id) ? 'checked' : ''}>
+              <input type="checkbox" ${off ? 'disabled' : chosen.has(a.id) ? 'checked' : ''}>
               <div class="grow"><b>${esc(a.name)}</b><div class="muted small">${esc(dayFr(a.startLocal || a.start))} · ${badges}${done ? ` <span class="badge ok">${esc(done)}</span>` : ''}</div></div>
-              <div class="simp-nums"><span>${fmtKm(a.distance)}</span><span>${fmtDuration(a.movingTime)}</span><span><b>${fmtNum(a.avgWatts)} W</b>${a.weightedWatts ? ` <span class="muted">NP ${fmtNum(a.weightedWatts)}</span>` : ''}</span></div>
+              <div class="simp-nums"><span>${fmtKm(a.distance)}</span><span>${fmtDuration(a.movingTime)}</span><span>${a.powerMeter && a.avgWatts ? `<b>${fmtNum(a.avgWatts)} W</b>${a.weightedWatts ? ` <span class="muted">NP ${fmtNum(a.weightedWatts)}</span>` : ''}` : '<span class="muted">sans watts</span>'}</span></div>
             </label>`;
           })
           .join('')
@@ -81,7 +83,6 @@ export async function openStravaImport(onDone) {
         countTxt();
       };
     });
-    $('#simpHidden').textContent = hidden ? `${hidden} sortie${hidden > 1 ? 's' : ''} de vélo sans capteur de puissance masquée${hidden > 1 ? 's' : ''}.` : '';
     countTxt();
   };
 
@@ -111,12 +112,9 @@ export async function openStravaImport(onDone) {
         return;
       }
       rate = res.rate || rate;
-      for (const a of res.items) {
-        if (!a.powerMeter) { hidden++; continue; }
-        items.push(a);
-      }
+      for (const a of res.items) if (!items.some((x) => x.id === a.id)) items.push(a);
       page++;
-      showState(items.length ? '' : res.more ? 'Aucune sortie avec capteur de puissance dans les 100 dernières activités.' : 'Aucune sortie avec capteur de puissance sur votre compte Strava.');
+      showState(items.length ? '' : res.more ? 'Aucune sortie à vélo dans les 100 dernières activités.' : 'Aucune sortie à vélo sur votre compte Strava.');
       $('#simpMore').hidden = !res.more;
       renderList();
     } catch (e) {
@@ -132,7 +130,6 @@ export async function openStravaImport(onDone) {
       await api.strava.connect();
       page = 1;
       items.length = 0;
-      hidden = 0;
       await load();
     } catch (e) {
       showState(`<span class="err">${esc(e.message || String(e))}</span>`);
@@ -140,8 +137,8 @@ export async function openStravaImport(onDone) {
   }
 
   const run = async () => {
-    const list = items.filter((a) => chosen.has(a.id));
-    if (!list.length) return;
+    const list = items.filter((a) => chosen.has(a.id) && a.powerMeter), bonus = items.filter((a) => chosen.has(a.id) && !a.powerMeter);
+    if (!list.length && !bonus.length) return;
     busy = true;
     stop = false;
     countTxt();
@@ -154,6 +151,7 @@ export async function openStravaImport(onDone) {
     let ok = 0, routesAdded = 0;
     const errors = [];
     let all = await api.rides.list();
+    const had = new Set([...all, ...((state.settings.ftpPlan && state.settings.ftpPlan.sent) || [])].flatMap((x) => (x.cols || []).map((c) => c.id))), fresh = [];
     for (let i = 0; i < list.length && !stop; i++) {
       const a = list[i];
       $('#simpProg .bar i').style.width = `${(i / list.length) * 100}%`;
@@ -175,6 +173,7 @@ export async function openStravaImport(onDone) {
         const meta = rideMeta(doc);
         await api.rides.save(doc, meta);
         all.push(meta);
+        fresh.push(...(meta.cols || []));
         known.set(a.id, 'Déjà importée');
         chosen.delete(a.id);
         ok++;
@@ -183,22 +182,35 @@ export async function openStravaImport(onDone) {
         if (/Limite de requêtes/.test(e.message || '')) break;
       }
     }
+    sayCols(fresh, had);
+    let added = 0;
+    if (bonus.length && !stop) {
+      try {
+        const now = planNow(all);
+        if (!now) throw new Error('Créez d’abord votre plan dans l’onglet Mon plan.');
+        added = (await intoPlan(bonus, now, (i, a) => ($('#simpProgTxt').textContent = `Dans le plan : ${i + 1} / ${bonus.length} · ${a.name}`))).n;
+        for (const a of bonus) chosen.delete(a.id);
+      } catch (e) {
+        errors.push(e.message || String(e));
+      }
+    }
     $('#simpProg .bar i').style.width = '100%';
     busy = false;
     $('#simpCancel').textContent = 'Fermer';
     let msg = `${ok} sortie${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}`;
     if (routesAdded) msg += `, ${routesAdded} parcours ajouté${routesAdded > 1 ? 's' : ''}`;
+    if (added) msg = `${ok ? `${msg}, ` : ''}${added} sortie${added > 1 ? 's' : ''} sans watts ajoutée${added > 1 ? 's' : ''} au plan`;
     if (stop) msg += ' (import arrêté)';
     $('#simpProgTxt').innerHTML = esc(msg) + (errors.length ? `<div class="err">${errors.map(esc).join('<br>')}</div>` : '');
     renderList();
-    if (ok) toast(msg, 'ok', 6000);
+    if (ok || added) toast(msg, 'ok', 6000);
     if (ok && onDone) onDone();
   };
 
   $('#simpMore').onclick = load;
   $('#simpGo').onclick = run;
   $('#simpAll').onclick = () => {
-    const free = items.filter((a) => !known.has(a.id));
+    const free = items.filter((a) => !known.has(a.id) && (a.powerMeter || (planned && !inPlan(state.settings.ftpPlan, a))));
     const allOn = free.every((a) => chosen.has(a.id));
     free.forEach((a) => (allOn ? chosen.delete(a.id) : chosen.add(a.id)));
     $('#simpAll').textContent = allOn ? 'Tout cocher' : 'Tout décocher';

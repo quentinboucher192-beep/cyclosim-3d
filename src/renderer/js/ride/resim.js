@@ -7,11 +7,12 @@ import { Route } from '../route/route.js';
 import { RidePath } from '../route/ridepath.js';
 import { CDA_PRESETS, computeSummary } from './session.js';
 
-const KEEP = ['power', 'cad', 'hr', 'target', 'tgrade', 'tconf', 'tspeed', 'tpower', 'mode', 'ctl'];
+const KEEP = ['power', 'cad', 'hr', 'target', 'tgrade', 'tconf', 'tspeed', 'tpower', 'mode', 'ctl', 'draft'];
 
 function makePath(doc, points) {
   const route = new Route({ id: doc.routeId || 'route', name: doc.routeName || doc.name, points: points || doc.route.points });
   const po = doc.pathOpts || {};
+  if (po.legs) return new RidePath(route, { ...po, total: null });
   return new RidePath(route, { ...po, laps: po.laps === 'inf' ? Infinity : po.laps });
 }
 
@@ -48,10 +49,12 @@ function run(doc, path, { riderKg, bikeKg, cda, crr }) {
     const steps = Math.max(1, Math.round(dt / 0.05));
     const h = dt / steps;
     const p = S0.power[k] || 0;
+    // (a session: the stretches changed with the time)
+    if (path.legs) while (path.now < path.legs.length - 1 && path.legs[path.now + 1].t < S0.t[k]) path.enter(path.now + 1, s, path.legs[path.now + 1].t);
     for (let j = 0; j < steps; j++) {
       const altBefore = path.elevationAt(s);
       const prev = s;
-      s += ph.step(h, p, path.gradeAt(s), altBefore);
+      s += ph.step(h, p, path.gradeAt(s), altBefore, S0.draft ? (S0.draft[k] || 0) / 100 : 0);
       if (!path.infinite && s >= path.total) {
         s = path.total;
         ended = true;
@@ -64,7 +67,7 @@ function run(doc, path, { riderKg, bikeKg, cda, crr }) {
     }
     rec(k);
   }
-  return { S, ascent };
+  return { S, ascent, legs: path.legs ? { legs: path.legs, total: s } : null };
 }
 
 // CdA / Crr used during the ride: stored since 1.2.1; for older rides the CdA
@@ -118,16 +121,17 @@ export function resimulateRide(doc, { riderKg, bikeKg, points = null, aero = nul
   } else {
     const ae = aero || rideAero(src);
     const path = makePath(src, points);
-    const { S, ascent } = run(src, path, { riderKg, bikeKg, cda: ae.cda, crr: ae.crr });
+    const { S, ascent, legs } = run(src, path, { riderKg, bikeKg, cda: ae.cda, crr: ae.crr });
     out.samples = { ...out.samples, ...S };
     for (const k of Object.keys(out.samples)) if (Array.isArray(out.samples[k]) && out.samples[k].length > S.t.length) out.samples[k] = out.samples[k].slice(0, S.t.length);
     out.profile = { ...out.profile, weightKg: riderKg, bikeKg };
+    if (legs) out.pathOpts = { ...out.pathOpts, ...legs };
     if (points) out.route = { ...out.route, points };
     out.summary = computeSummary(out.samples, out.profile.ftp || 250);
     out.summary.ascent = Math.round(ascent);
     out.sim = { ...(out.sim || {}), cda: ae.cda, crr: ae.crr };
   }
-  out.original = { profile: src.profile, route: points ? src.route : undefined, samples: src.samples, summary: src.summary, sim: src.sim };
+  out.original = { profile: src.profile, pathOpts: src.pathOpts, route: points ? src.route : undefined, samples: src.samples, summary: src.summary, sim: src.sim };
   out.corrected = { at: new Date().toISOString(), weightKg: riderKg, bikeKg, relief: !!points };
   if (out.strava && !out.strava.imported) out.strava = { ...out.strava, outdated: true };
   const after = { weightKg: riderKg, bikeKg, ...brief(out.summary) };
@@ -140,6 +144,7 @@ export function restoreOriginal(doc) {
   const out = structuredClone(doc);
   const o = out.original;
   out.profile = o.profile;
+  if (o.pathOpts) out.pathOpts = o.pathOpts;
   if (o.route) out.route = o.route;
   out.samples = o.samples;
   out.summary = o.summary;

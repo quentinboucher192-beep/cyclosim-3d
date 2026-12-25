@@ -10,6 +10,11 @@ const said = (e) => {
   return /^fetch failed|net::ERR_/.test(s) ? 'Pas de réponse d’internet : vérifiez votre connexion.' : s;
 };
 const invoke = (ch, ...args) => ipcRenderer.invoke(ch, ...args).catch((e) => Promise.reject(new Error(said(e))));
+const listen = (ch, cb) => {
+  const h = (_e, m) => cb(m);
+  ipcRenderer.on(ch, h);
+  return () => ipcRenderer.removeListener(ch, h);
+};
 const collection = (kind) => ({
   list: () => invoke(kind + ':list'),
   get: (id) => invoke(kind + ':get', id),
@@ -23,6 +28,10 @@ contextBridge.exposeInMainWorld('cyclo', {
   isElectron: true,
   app: {
     info: () => invoke('app:info'),
+    tell: (o) => invoke('app:tell', o),
+    openSecond: (line) => invoke('app:openSecond', line),
+    secondWants: () => invoke('app:secondWants'),
+    forgetSecond: () => invoke('app:forgetSecond'),
     openDataDir: () => invoke('app:openDataDir'),
     restart: () => invoke('app:restart'),
     setSoftwareRendering: (on) => invoke('app:softwareRendering', !!on),
@@ -71,6 +80,50 @@ contextBridge.exposeInMainWorld('cyclo', {
   rides: { ...collection('rides'), saveFit: (id, bytes) => invoke('rides:saveFit', id, bytes) },
   workouts: collection('workouts'),
   segments: collection('segments'),
+  tracks: collection('tracks'),
+  outside: collection('outside'),
+  roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), loop: (pts, quick) => invoke('roads:loop', pts, quick), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text) },
+  voice: {
+    status: () => invoke('voice:status'),
+    download: () => invoke('voice:download'),
+    start: (phrases, others) => invoke('voice:start', phrases, others),
+    stop: () => invoke('voice:stop'),
+    sound: (b) => ipcRenderer.send('voice:sound', b),
+    windowsPage: (id) => invoke('voice:windowsPage', id),
+    onHeard: (cb) => listen('voice:heard', cb),
+    onProgress: (cb) => listen('voice:progress', cb),
+  },
+  journal: { start: (head) => invoke('journal:start', head), again: () => invoke('journal:again'), add: (part) => invoke('journal:add', part), end: () => invoke('journal:end'), read: () => invoke('journal:read') },
+  phone: {
+    start: (fresh) => invoke('phone:start', fresh),
+    stop: () => invoke('phone:stop'),
+    share: (file) => invoke('phone:share', file),
+    say: (ride) => ipcRenderer.send('phone:say', ride),
+    answer: (n, text) => ipcRenderer.send('phone:answer', n, text),
+    onAsk: (cb) => listen('phone:ask', cb),
+    onChange: (cb) => listen('phone:change', cb),
+  },
+  places: {
+    list: (id) => invoke('places:list', id),
+    image: (id, n) => invoke('places:image', id, n),
+    find: (id, line, step) => invoke('places:find', id, line, step),
+    download: (id, list) => invoke('places:download', id, list),
+    drop: (id) => invoke('places:drop', id),
+    stop: () => invoke('places:stop'),
+    onProgress: (cb) => listen('places:progress', cb),
+  },
+  towns: { along: (pts) => invoke('towns:along', pts), ride: (id, lines) => invoke('towns:ride', id, lines), all: () => invoke('towns:all'), names: () => invoke('towns:names') },
+  photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
+  cloud: {
+    state: () => invoke('cloud:state'),
+    look: (text) => invoke('cloud:look', text),
+    join: (o) => invoke('cloud:join', o),
+    call: (method, way, body) => invoke('cloud:call', method, way, body),
+    leave: () => invoke('cloud:leave'),
+    memo: () => invoke('cloud:memo'),
+    setMemo: (v) => invoke('cloud:setMemo', v),
+  },
+  watch: { find: () => invoke('watch:find'), put: (root, name, bytes) => invoke('watch:put', root, name, bytes), keep: (name, text) => invoke('watch:keep', name, text) },
   files: {
     open: (opts) => invoke('files:open', opts),
     save: (opts, data) => invoke('files:save', opts, data),
@@ -81,6 +134,16 @@ contextBridge.exposeInMainWorld('cyclo', {
     open: (p) => invoke('video:open', p),
     write: (id, pos, bytes) => invoke('video:write', id, pos, bytes),
     close: (id, abort) => invoke('video:close', id, abort),
+  },
+  backup: {
+    conf: () => invoke('backup:conf'),
+    set: (q) => invoke('backup:set', q),
+    folder: () => invoke('backup:folder'),
+    make: () => invoke('backup:make'),
+    choose: () => invoke('backup:choose'),
+    restore: (file, opts) => invoke('backup:restore', file, opts),
+    weekly: () => invoke('backup:weekly'),
+    onProgress: (cb) => listen('backup:progress', cb),
   },
   shell: {
     open: (url) => invoke('shell:open', url),
@@ -112,6 +175,7 @@ contextBridge.exposeInMainWorld('cyclo', {
     routes: () => invoke('strava:routes'),
     routeGpx: (id) => invoke('strava:routeGpx', id),
     activities: (o) => invoke('strava:activities', o),
+    outside: () => invoke('strava:outside'),
     activityStreams: (id) => invoke('strava:activityStreams', id),
   },
 });

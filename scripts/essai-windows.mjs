@@ -130,10 +130,36 @@ const tries = {
     await open('normal', { quality: 'low' });
     await run(`await until(() => $('.route-card')); await wait(2500);`);
     seen('normal', 'la fenêtre s’affiche');
+    ok(await run(`
+      await until(() => $('.pw')); $('[data-goal=ftp]').click(); await wait(300); $('#pwGo').click();
+      await until(() => $('.fp-cal')); const s = await window.cyclo.settings.get(); $('nav button[data-tab=routes]').click(); await until(() => $('.route-card')); await wait(500);
+      return !!s.ftpPlan.custom && document.querySelectorAll('.modal').length === 0;`), 'premier lancement : le plan se crée');
+    say('       voix : ' + await run(`
+      const all = () => speechSynthesis.getVoices(); await until(() => all().length, 6000).catch(() => {});
+      const v = all(); if (!v.length) return 'aucune sur cette machine';
+      const said = await new Promise((ok) => { const u = new SpeechSynthesisUtterance('un, deux'); u.voice = v[0]; u.onend = () => ok('parle'); u.onerror = (e) => ok('erreur ' + e.error); speechSynthesis.speak(u); setTimeout(() => ok('sans fin'), 8000); });
+      return v.map((x) => x.name + ' (' + x.lang + (x.localService ? ', sur le PC' : ', au loin') + ')').join(' ; ') + ' : ' + said;`));
+    say('       son : ' + powershell("$d = @(Get-CimInstance Win32_SoundDevice); if ($d.Count) { ($d | ForEach-Object { $_.Name + ' ' + $_.Status }) -join ' ; ' } else { 'aucune carte son' }; (Get-Service Audiosrv).Status").replace(/\s+/g, ' '));
+    // the page of the phone
+    const st = await run(`return window.cyclo.phone.start(false);`), u = st.urls[0];
+    say('       téléphone : ' + st.urls.map((x) => x.name + ' ' + new URL(x.url).host).join(' ; '));
+    if (u) {
+      const r = await fetch(u.url), no = await fetch(u.url.slice(0, -3) + 'xyz');
+      ok(r.status === 200 && (await r.text()).includes('CycloSim') && no.status === 404, `la page du téléphone répond (${r.status}, mauvais code : ${no.status})`);
+    }
     // a second start brings the first one back, and ends
     const two = spawn(exe, [], { stdio: 'ignore' });
     const code = await Promise.race([new Promise((r) => two.on('exit', r)), wait(20000).then(() => 'ouvert')]);
     ok(code !== 'ouvert' && app.gone === null, `un second lancement rend la main (${code})`);
+    // the window of the test account opens beside this one, with data of its own
+    const twin = spawn(exe, ['--compte-essai', '--remote-debugging-port=9390'], { stdio: 'ignore' });
+    let title = '';
+    for (let i = 0; i < 60 && !title.includes('compte de test'); i++) {
+      await wait(500);
+      title = await fetch('http://127.0.0.1:9390/json/list').then((q) => q.json()).then((l) => (l.find((x) => x.type === 'page') || {}).title || '').catch(() => '');
+    }
+    ok(title.includes('compte de test') && twin.exitCode === null && app.gone === null, `la fenêtre du compte de test s’ouvre à côté (${title})`);
+    ok(fs.existsSync(path.join(path.dirname(path.dirname(settings)) + ' - compte de test', 'data')), 'avec ses propres données');
   },
   async '2. une sortie'() {
     const r = JSON.parse(await run(`
@@ -172,6 +198,54 @@ const tries = {
     `, 280000));
     say('       la fois suivante : ' + JSON.stringify(again));
   },
+  async '2 ter. un aperçu'() {
+    await open('apercu', null);
+    const r = JSON.parse(await run(`
+      const errors = [], old = console.error;
+      console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
+      await until(() => $('.route-card')); await wait(400);
+      [...document.querySelectorAll('.route-card')].find((e) => e.textContent.includes('Plaine')).querySelector('.look').click();
+      await until(() => window.__cycloWorld && window.__cycloWorld.loaded && !$('.load-screen'), 240000); await wait(1500);
+      const W = window.__cycloWorld, strip = $('#pProfile'), b = strip.getBoundingClientRect(), half = W.path.total / 2, t = performance.now();
+      const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, pointerId: 1, bubbles: true };
+      strip.setPointerCapture = () => {}; strip.dispatchEvent(new PointerEvent('pointerdown', at)); strip.dispatchEvent(new PointerEvent('pointerup', at));
+      await until(() => Math.abs(W.s - half) < 20 && !$('.pv-veil.on'), 60000);
+      const there = performance.now() - t; await wait(6000);
+      return JSON.stringify({ ecart: Math.round(Math.abs(W.s - half)), change_de_lieu_ms: Math.round(there), erreurs: errors.slice(0, 8) });
+    `, 330000));
+    say('       ' + JSON.stringify(r));
+    ok(r.ecart < 20 && !r.erreurs.length, `un clic sur le profil mène au milieu du parcours (${r.change_de_lieu_ms} ms)`);
+    seen('apercu', 'l’aperçu s’affiche');
+  },
+  async '2 quater. les commandes vocales'() {
+    // (the model of this very repository, by the same way: GitHub often refuses it
+    // to its own machines, « 503 », which says nothing of the application)
+    const zip = new URL('../modeles/vosk-model-small-fr-0.22.zip', import.meta.url), far = /'(https:[^']*vosk[^']*)'/.exec(fs.readFileSync(new URL('../src/main/voice.js', import.meta.url), 'utf8'))[1];
+    if (fs.existsSync(zip)) {
+      const http = await import('node:http'), server = http.createServer((q, a) => fs.createReadStream(zip).pipe(a));
+      await new Promise((r) => server.listen(0, '127.0.0.1', r));
+      server.unref();
+      process.env.CYCLOSIM_VOICE_URL = `http://127.0.0.1:${server.address().port}/modele.zip`;
+      const there = await fetch(far, { headers: { range: 'bytes=0-3' } }).then(async (q) => ({ status: q.status, size: +((q.headers.get('content-range') || '').split('/')[1] || 0) }), (e) => ({ status: 0, why: e.message }));
+      say('       le modèle en ligne : ' + JSON.stringify(there));
+      ok(there.status === 206 ? there.size === fs.statSync(zip).size : there.status === 0 || there.status === 429 || there.status >= 500, 'son adresse est la bonne' + (there.status === 206 ? '' : ' (non vérifiée : GitHub est occupé)'));
+    }
+    await open('voix', null);
+    // (a sentence said by a machine, when there is one beside this file)
+    const wav = new URL('./essai-voix.wav', import.meta.url), said = fs.existsSync(wav) ? fs.readFileSync(wav).subarray(44).toString('base64') : '';
+    const r = JSON.parse(await run(`
+      await until(() => $('.route-card')); const V = window.cyclo.voice, heard = [], t = performance.now();
+      const before = await V.status(); await V.download(); const got = performance.now() - t;
+      V.onHeard((m) => heard.push(m)); const u = performance.now(); await V.start(['pause', 'vue drone'], ['cyclone', 'cycliste']); const ready = performance.now() - u;
+      const b = Uint8Array.from(atob('${said}'), (c) => c.charCodeAt(0)), x = new Uint8Array(32000 + b.length - (b.length % 2) + 64000); x.set(b.subarray(0, b.length - (b.length % 2)), 32000);
+      for (let i = 0; i + 3200 <= x.length; i += 3200) { V.sound(x.slice(i, i + 3200).buffer); await wait(20); }
+      await wait(1500); const after = await V.status(); await V.stop();
+      return JSON.stringify({ before, telecharge_ms: Math.round(got), pret_ms: Math.round(ready), heard, ecoute: after.listening });
+    `, 200000));
+    say('       ' + JSON.stringify(r));
+    ok(r.before.works && r.ecoute, `la reconnaissance vocale s’ouvre (${r.pret_ms} ms) et écoute`);
+    if (said) ok(r.heard.some((m) => m.command === 'vue drone'), '« Cyclo, vue drone » est compris');
+  },
   async '2 bis. les programmes qui occupent le processeur'() {
     await close(); // (the ride would leave nothing to the others)
     const busy = spawn('powershell', ['-NoProfile', '-Command', '$t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 40) { $x = [math]::Sqrt(3) }'], { stdio: 'ignore' });
@@ -187,6 +261,25 @@ const tries = {
     ok(list.some((p) => /powershell/i.test(p.nom) && p.part > 1), 'Windows donne leurs noms');
     // (the kernel, « System », holds next to nothing of its own)
     ok(list.length && list.every((p) => p.mo > 0 || /^system$/i.test(p.nom)), 'et leur mémoire');
+  },
+  async '2 ter. une montre que seul l’Explorateur connaît'() {
+    // (a folder made like one: « Ce PC » is replaced, all the rest is the same)
+    const space = path.join(out, 'faux-pc'), drop = path.join(space, 'Forerunner 745', 'Internal Storage', 'GARMIN', 'NewFiles');
+    fs.mkdirSync(drop, { recursive: true });
+    fs.mkdirSync(path.join(space, 'Téléphone', 'DCIM'), { recursive: true });
+    process.env.CW_SPACE = space;
+    const { createRequire } = await import('node:module'), watch = createRequire(import.meta.url)('../src/main/watch.js');
+    const t = Date.now(), list = await watch.find();
+    say(`       en ${Date.now() - t} ms : ${JSON.stringify(list)}`);
+    ok(list.length === 1 && list[0].name === 'Forerunner 745', 'elle est trouvée, pas le téléphone');
+    await watch.put(list[0].root, 'essai.fit', new Uint8Array(3000).fill(7));
+    const got = fs.readdirSync(drop);
+    ok(got.length === 1 && /^essai-.*\.fit$/.test(got[0]) && fs.statSync(path.join(drop, got[0])).size === 3000, 'le parcours y est copié : ' + got);
+    fs.rmSync(path.join(space, 'Forerunner 745'), { recursive: true });
+    ok(await watch.put(list[0].root, 'essai.fit', new Uint8Array(3000)).then(() => false, (e) => /plus branchée/.test(e.message)), 'débranchée : le dit');
+    delete process.env.CW_SPACE;
+    const real = Date.now(), none = await watch.find();
+    ok(Array.isArray(none) && !none.length, `rien de branché : aucune montre (${Date.now() - real} ms)`);
   },
   async '3. sans la carte graphique'() {
     await open('sans-carte', { quality: 'low', softwareGL: true });

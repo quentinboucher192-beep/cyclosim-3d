@@ -1,4 +1,5 @@
 // Application settings (persisted through the API) with defaults.
+import { bikeLook } from './stats/parts.js';
 import { api } from './api.js';
 
 export const OVERLAY_FIELDS = [
@@ -49,10 +50,11 @@ export const DEFAULT_SETTINGS = {
   // look: best (as fine as can be, whatever the quality of the game) or quick
   video: { resolution: '1080', fps: 30, speed: 10, look: 'best' },
   strava: { autoUpload: false },
+  photos: true, // pictures taken during the rides
   updates: { auto: true },
   perf: { watch: true }, // the recorder of the slowdowns
   customWorkout: { goal: 'sweetspot', minutes: 60, level: 2 },
-  music: { enabled: true, volume: 55, shuffle: true, adaptive: true, pauseWithRide: true, playlist: defaultPlaylist() },
+  music: { enabled: true, volume: 55, shuffle: true, adaptive: true, tempo: 'free', hold: 90, pauseWithRide: true, playlist: defaultPlaylist() },
   firstRun: true,
 };
 
@@ -89,5 +91,5 @@ export const state = {
 // Appearance of the 3D rider (colours from the profile, posture from the simulation settings).
 export function riderLook(S = state.settings) {
   const P = S.profile;
-  return { jersey: P.jersey, helmet: P.helmet, bike: P.bike, skin: P.skin, position: S.sim.position };
+  return { jersey: P.jersey, helmet: P.helmet, skin: P.skin, position: S.sim.position, ...bikeLook(S) };
 }

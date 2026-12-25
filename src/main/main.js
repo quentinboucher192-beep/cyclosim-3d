@@ -1,9 +1,13 @@
 // CycloSim 3D — Electron main process.
-const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const second = require('./second');
+second.settle(); // (first: it says where the data are)
 const store = require('./store');
+const backup = require('./backup');
 const strava = require('./strava');
+const cloud = require('./cloud');
 const updater = require('./updater');
 const music = require('./music');
 const tiles = require('./tiles');
@@ -12,6 +16,15 @@ const views = require('./views');
 const priority = require('./priority');
 const stacks = require('./stacks');
 const programs = require('./programs');
+const photos = require('./photos');
+const towns = require('./towns');
+const watch = require('./watch');
+const places = require('./places');
+const townbook = require('./townbook');
+const voice = require('./voice');
+const phone = require('./phone');
+const journal = require('./journal');
+const roads = require('./roads');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -186,10 +199,12 @@ app.whenReady().then(() => {
   }
   session.defaultSession.setPermissionCheckHandler(() => true);
   stacks.allow(session.defaultSession);
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['ws://*/*', 'wss://*/*'] }, (d, go) => go({ cancel: !cloud.door(d.url) }));
   createWindow();
   store.warm(); // (the lists are read while the page gets ready)
   if (trial) setTimeout(() => leaveSoftware('no answer'), 60000); // (the page asks, and counts 25 s)
-  updater.init({
+  // (the updates are the business of the first window)
+  if (!second.here) updater.init({
     send: (st) => win && !win.isDestroyed() && win.webContents.send('update:status', st),
     autoEnabled: () => store.getSettings()?.updates?.auto !== false,
   });
@@ -203,7 +218,29 @@ const handle = (ch, fn) =>
     return await perf.timed(ch, fn, args);
   });
 
-handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root(), electron: process.versions.electron, softwareTrial: trial }));
+handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root(), electron: process.versions.electron, softwareTrial: trial, second: second.here, quiet: process.env.CYCLOSIM_QUIET === '1' }));
+// (the page only shows it to whoever keeps the server; checked here too)
+handle('app:openSecond', (line) => {
+  const c = cloud.state();
+  if (!c.joined || !c.me || c.me.role !== 'owner') throw new Error('Cette option est réservée à la personne qui tient le serveur.');
+  if (line && !String(line).startsWith(`${c.url}#`)) throw new Error('Invitation inconnue.');
+  second.open(line ? String(line).slice(0, 300) : '');
+});
+handle('app:secondWants', () => second.wants());
+handle('app:forgetSecond', () => second.forget());
+// A word from Windows when the application is behind another window (messages of the clan)
+handle('app:tell', ({ title, text } = {}) => {
+  if (!win || win.isFocused() || !Notification.isSupported()) return false;
+  if (process.platform === 'win32') app.setAppUserModelId('app.cyclosim.desktop'); // (the name of its shortcut: without it Windows shows nothing)
+  const n = new Notification({ title: String(title || '').slice(0, 80), body: String(text || '').slice(0, 240), silent: true });
+  n.on('click', () => {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  n.show();
+  return true;
+});
 handle('app:openDataDir', () => shell.openPath(store.root()));
 handle('app:restart', async () => {
   try {
@@ -215,6 +252,31 @@ handle('app:restart', async () => {
   app.relaunch();
   app.exit(0);
 });
+const tellBackup = (v) => toPage('backup:progress', v);
+const ZIP = [{ name: 'Sauvegarde CycloSim 3D', extensions: ['zip'] }];
+let lookedAt = null; // (only the file the rider has chosen is ever read)
+handle('backup:conf', () => backup.getConf());
+handle('backup:set', (q = {}) => backup.setConf({ auto: !!q.auto }));
+handle('backup:folder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Dossier des sauvegardes', defaultPath: backup.getConf().dir || app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled || !r.filePaths[0] ? null : backup.setConf({ dir: r.filePaths[0], auto: true, last: 0 });
+});
+handle('backup:make', async () => {
+  const r = await dialog.showSaveDialog(win, { title: 'Enregistrer la sauvegarde', defaultPath: path.join(backup.getConf().dir || app.getPath('documents'), backup.nameOf(new Date())), filters: ZIP });
+  return r.canceled || !r.filePath ? null : backup.make(r.filePath, app.getVersion(), tellBackup);
+});
+handle('backup:choose', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choisir une sauvegarde', defaultPath: backup.getConf().dir || app.getPath('documents'), properties: ['openFile'], filters: ZIP });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const q = await backup.look(r.filePaths[0]);
+  lookedAt = q.file;
+  return q;
+});
+handle('backup:restore', (file, opts) => {
+  if (!lookedAt || file !== lookedAt) throw new Error('Choisissez d’abord une sauvegarde.');
+  return backup.restore(file, opts, tellBackup);
+});
+handle('backup:weekly', () => backup.weekly(app.getVersion()));
 handle('app:softwareRendering', (on) => {
   const s = store.getSettings() || {};
   s.graphics = { ...(s.graphics || {}), softwareGL: !!on };
@@ -266,6 +328,59 @@ handle('tiles:clearCache', () => tiles.clearCache());
 
 handle('programs:list', (quality, from, count) => programs.list(String(quality), from >>> 0, count >>> 0));
 
+handle('photos:save', (title, list) => photos.save(title, list || []));
+handle('photos:add', (dir, title, b) => photos.add(dir, title, b));
+handle('photos:story', (title, b) => photos.story(title, b));
+handle('photos:read', (dir) => photos.read(dir));
+handle('photos:open', (dir) => photos.open(dir));
+handle('places:list', (id) => places.list(id));
+handle('places:image', (id, n) => places.image(id, n));
+handle('places:find', (id, line, step) => places.find(id, line, step, (p) => toPage('places:progress', p)));
+handle('places:download', (id, list) => places.download(id, list, (p) => toPage('places:progress', p)));
+handle('places:drop', (id) => places.drop(id));
+handle('places:stop', () => places.stop());
+handle('towns:along', (pts) => towns.along(pts));
+handle('towns:ride', (id, lines) => townbook.ride(String(id), lines));
+handle('towns:all', () => townbook.all());
+handle('watch:find', () => watch.find());
+handle('watch:put', (root, name, bytes) => watch.put(String(root), name, bytes));
+handle('watch:keep', (name, text) => { // (a route, in the downloads, never over another file)
+  const base = path.basename(String(name)).replace(/\.gpx$/i, '').replace(/[^\w-]+/g, '-').slice(0, 60) || 'parcours', dir = app.getPath('downloads');
+  if (String(text).length > 3e7) throw new Error('Trace trop longue.');
+  for (let i = 1; i < 500; i++) {
+    const file = `${base}${i > 1 ? `-${i}` : ''}.gpx`, to = path.join(dir, file);
+    try {
+      fs.writeFileSync(to, String(text), { flag: 'wx' });
+      return { path: to, name: file };
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+  }
+  throw new Error('Trop de fichiers de ce nom.');
+});
+handle('towns:names', () => townbook.names());
+handle('roads:road', (a, b, ways) => roads.road(a, b, ways));
+handle('roads:loop', (pts, quick) => roads.loop(pts, quick));
+handle('roads:altitudes', (pts) => roads.altitudes(pts));
+handle('roads:find', (text) => roads.find(text));
+handle('voice:status', () => voice.status());
+handle('voice:download', () => voice.download((p) => win && !win.isDestroyed() && win.webContents.send('voice:progress', p)));
+handle('voice:start', (phrases, others) => voice.start(phrases, others, (m) => win && !win.isDestroyed() && win.webContents.send('voice:heard', m)));
+handle('voice:stop', () => voice.stop());
+handle('voice:windowsPage', (id) => voice.windowsPage(id));
+ipcMain.on('voice:sound', (_e, b) => voice.sound(b));
+const toPage = (channel, v) => win && !win.isDestroyed() && win.webContents.send(channel, v);
+handle('phone:start', async (fresh) => {
+  const { key, ...st } = await phone.start({ kept: store.getSecrets().phone, fresh: !!fresh, onAsk: (q) => toPage('phone:ask', q), onChange: (s) => toPage('phone:change', s) });
+  if (key !== store.getSecrets().phone) store.setSecrets({ ...store.getSecrets(), phone: key });
+  return st;
+});
+for (const k of ['start', 'again', 'add', 'end', 'read']) handle(`journal:${k}`, (x) => journal[k](x));
+handle('phone:stop', () => phone.stop());
+handle('phone:share', (file) => phone.share(file));
+ipcMain.on('phone:say', (_e, ride) => phone.say(ride));
+ipcMain.on('phone:answer', (_e, n, text) => phone.answer(n, text));
+
 handle('views:list', () => views.list());
 handle('views:read', (id) => views.read(id));
 handle('views:save', (id, info, bytes) => views.save(id, info, bytes));
@@ -282,7 +397,8 @@ for (const kind of store.KINDS) {
   handle(kind + ':save', (doc, meta) => store.save(kind, doc, meta));
   handle(kind + ':saveMeta', (meta) => store.saveMeta(kind, meta));
   handle(kind + ':remove', (id) => {
-    if (kind === 'routes') views.remove(id);
+    if (kind === 'routes' || kind === 'tracks') views.remove(id);
+    if (kind === 'routes') places.drop(id);
     return store.remove(kind, id);
   });
 }
@@ -298,7 +414,7 @@ handle('files:open', async (opts = {}) => {
   return r.filePaths.map((p) => {
     const st = fs.statSync(p);
     if (st.size > 60 * 1024 * 1024) throw new Error('Fichier trop volumineux : ' + path.basename(p));
-    return { name: path.basename(p), text: fs.readFileSync(p, 'utf8') };
+    return opts.binary ? { name: path.basename(p), bytes: new Uint8Array(fs.readFileSync(p)) } : { name: path.basename(p), text: fs.readFileSync(p, 'utf8') };
   });
 });
 
@@ -339,6 +455,8 @@ handle('video:open', (filePath) => {
   return id;
 });
 app.on('will-quit', () => {
+  voice.stop();
+  phone.stop();
   for (const f of videoFiles.values()) {
     try {
       fs.closeSync(f.fd);
@@ -405,6 +523,15 @@ ipcMain.on('bt:select', (_e, id) => {
   }
 });
 
+// the group of friends (cloud.js)
+handle('cloud:state', () => cloud.state());
+handle('cloud:look', (text) => cloud.look(String(text || '')));
+handle('cloud:join', (o) => cloud.join(o || {}));
+handle('cloud:call', (method, way, body) => cloud.call(String(method), String(way), body));
+handle('cloud:leave', () => cloud.leave());
+handle('cloud:memo', () => cloud.memo());
+handle('cloud:setMemo', (v) => cloud.setMemo(v));
+
 handle('strava:status', () => strava.status());
 handle('strava:setCredentials', (c) => strava.setCredentials(c));
 handle('strava:connect', () => strava.connect(win));
@@ -413,4 +540,5 @@ handle('strava:upload', (p) => strava.upload(p));
 handle('strava:routes', () => strava.routes());
 handle('strava:routeGpx', (id) => strava.routeGpx(id));
 handle('strava:activities', (o) => strava.activities(o || {}));
+handle('strava:outside', () => strava.outside());
 handle('strava:activityStreams', (id) => strava.activityStreams(id));

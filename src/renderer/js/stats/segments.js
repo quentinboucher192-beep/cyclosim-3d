@@ -5,6 +5,8 @@
 // used the same road: another GPX, laps, a portion, or an outdoor ride
 // imported from Strava. It has a direction: riding it backwards does not count.
 
+import { powerIn } from './roadpower.js';
+
 const EARTH_R = 6371008.8;
 const DEG = Math.PI / 180;
 
@@ -272,16 +274,24 @@ export function findPasses(line, S) {
 
   const passes = [];
   let free = -Infinity; // the end of the last passage
+  const off = (a, e) => Math.abs(e.D - a.D - L), fits = (a, e) => a.t < e.t - 3 && off(a, e) <= 0.15 * L + 60;
+  const better = (x, than) => x < than - 0.01 * L - 20;
   for (const e of ends) {
+    if (e.t <= free) continue;
+    // The last start that fits; an earlier one when the distance is clearly better
+    // (hairpins one above the other: the road goes by the same place twice).
+    let a = null;
     for (let k = starts.length - 1; k >= 0; k--) {
-      const a = starts[k], d = e.D - a.D;
-      if (a.t < free - 2 || a.t >= e.t) continue;
-      if (Math.abs(d - L) > 0.15 * L + 60 || e.t - a.t < 3) continue;
-      if (!follows(a, e)) continue;
-      passes.push({ t0: Math.max(0, a.t), t1: e.t });
-      free = e.t;
-      break;
+      const b = starts[k];
+      if (b.t < free - 2 || !fits(b, e) || (a && !better(off(b, e), off(a, e)))) continue;
+      if (follows(b, e)) a = b;
     }
+    if (!a) continue;
+    // The same for the end, further on
+    let z = e;
+    for (const f of ends) if (f.t > z.t && fits(a, f) && better(off(a, f), off(a, z)) && follows(a, f)) z = f;
+    passes.push({ t0: Math.max(0, a.t), t1: z.t });
+    free = z.t;
   }
   return passes;
 }
@@ -314,14 +324,18 @@ function mean(T, A, t0, t1, skipNull = false) {
 // The efforts of one ride on a segment: average power as it was produced (no
 // normalised power), divided by the weight on that day; average speed over
 // the length of the segment.
-export function effortsOf(line, length, doc) {
+// A passage counts only when the rider was in front of their group from one end to the
+// other (samples.draft; sim/draft.js). any: the others too, marked « drafted ».
+// prof: the profile of the segment, for the rides whose watts are estimated.
+export function effortsOf(line, length, doc, any = false, prof = null) {
   const S = doc && doc.samples;
   if (!S || !S.t || (doc.route && doc.route.synthetic)) return [];
   const kg = (doc.profile && doc.profile.weightKg) || null;
   const out = [];
   for (const p of findPasses(line, S)) {
-    const sec = p.t1 - p.t0;
-    const w = mean(S.t, S.power, p.t0, p.t1);
+    const sec = p.t1 - p.t0, drafted = shelteredIn(S, p.t0, p.t1);
+    if (drafted && !any) continue;
+    const w = mean(S.t, doc.est ? powerIn(doc, p, { length, prof }) : S.power, p.t0, p.t1);
     if (w == null) continue;
     const hr = mean(S.t, S.hr, p.t0, p.t1, true), cad = mean(S.t, S.cad, p.t0, p.t1, true);
     const speed = length / sec;
@@ -336,9 +350,18 @@ export function effortsOf(line, length, doc) {
       kmh: Math.round(speed * 3.6 * 100) / 100,
       hr: hr ? Math.round(hr) : null,
       cad: cad ? Math.round(cad) : null,
+      ...(drafted ? { drafted } : {}),
+      ...(doc.est ? { est: true } : {}),
     });
   }
   return out;
+}
+
+// Was somebody in front at any moment between t0 and t1? (a sample tells the second before it)
+export function shelteredIn(S, t0, t1) {
+  if (!S.draft) return false;
+  for (let i = 0; i < S.t.length; i++) if (S.draft[i] != null && S.t[i] > t0 && S.t[i] - 1 < t1) return true;
+  return false;
 }
 
 // ---------------------------------------------------------------- ranking --

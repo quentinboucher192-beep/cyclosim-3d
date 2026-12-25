@@ -22,20 +22,26 @@ export class BikePhysics {
   }
 
   // Advance by dt seconds; returns distance travelled during the step.
-  step(dt, power, gradePct, altitude = 0) {
+  // shelter: share of the resistance of the air taken away by a rider in front (draft.js)
+  step(dt, power, gradePct, altitude = 0, shelter = 0) {
     const theta = Math.atan(gradePct / 100);
     const m = this.mass;
     const rho = BikePhysics.airDensity(altitude);
     const v = this.v;
     const fGrav = m * G * Math.sin(theta);
     const fRoll = this.crr * m * G * Math.cos(theta) * (v > 0.05 ? 1 : 0);
-    const fAero = 0.5 * rho * this.cda * v * v;
+    const fAero = 0.5 * rho * this.cda * (1 - shelter) * v * v;
     const fDrive = (Math.max(0, power) * this.eff) / Math.max(v, 1.2);
     let a = (fDrive - fGrav - fRoll - fAero) / this.inertialMass;
     let nv = v + a * dt;
     if (nv < 0) nv = 0; // no rolling backwards
     this.v = Math.min(nv, 33); // 120 km/h safety cap
     return ((v + this.v) / 2) * dt;
+  }
+
+  // Some watts, or what it takes to go on at 5 km/h where the road is steeper than they allow
+  enough(watts, gradePct, altitude = 0) {
+    return gradePct > 0 ? Math.max(watts, this.powerFor(1.4, gradePct, altitude)) : watts;
   }
 
   // Steady-state power needed to hold speed v (used by the "virtual rider" demo).

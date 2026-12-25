@@ -3,6 +3,8 @@ import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
 import { atOnce, spread, painting, paintWith } from './slices.js';
 import { still } from './still.js';
+import { routeLanes } from './lanes.js';
+import { RightSide } from './rightside.js';
 import { TerrainField, TerrainTiles, ROAD_HALF, LAYER_GRASS, LAYER_TALL } from './terrain.js';
 import { setPhotoLevel } from './photomats.js';
 import { propsJob } from './props.js';
@@ -39,6 +41,8 @@ export function animCadence(cadence, power) {
   if (cadence > 5) return cadence;
   return power > 15 ? 85 : 0;
 }
+
+const EYE = 1.1; // m over the road: what the mode « free » turns around
 
 export const CAMERA_MODES = [
   { id: 'chase', label: 'Poursuite' },
@@ -201,6 +205,13 @@ export class World {
       }
     }
     yield;
+    try {
+      yield* routeLanes(this.route, opts.geo);
+    } catch (e) {
+      console.warn('lanes', e);
+      this.route.extra = this.route.lanes = null;
+    }
+    yield;
     this.field = new TerrainField(this.route, 1234, opts.geo || null, true);
     yield* this.field.job;
     const geo = this.field.geo, water = geo && geo.water;
@@ -298,6 +309,8 @@ export class World {
     this._prevHeading = null;
     this._p = {};
     this._heading = null;
+    this.lane = new RightSide(path);
+    this._right = 0;
     this._camHeading = null;
     this._camPos = new THREE.Vector3();
     this._look = new THREE.Vector3();
@@ -306,6 +319,8 @@ export class World {
     this._snap = true;
     this.exportSize = null;
     this.ghosts = null; // see setGhosts
+    this.orbit = { yaw: 0, pitch: 0.2, far: 6.4 }; // the eye of the mode « free », see goRound()
+    this.glance = { yaw: 0, pitch: 0 }; // the head of the rider turned aside (mode « fpv »)
     this._took = 16; // time of a picture, lately (ms)
     this.light = 0; // see lighten()
     this.fine = false; // see finest
@@ -369,7 +384,36 @@ export class World {
 
   setCameraMode(mode) {
     this.cameraMode = mode;
+    this.glance.yaw = this.glance.pitch = 0;
     this._snap = true;
+  }
+
+  // The eye goes round the rider by hand (mode « free »: yaw from behind him,
+  // pitch, in radians, far in metres), first from where it is now. In the view of
+  // the rider the head turns instead.
+  goRound(yaw, pitch, zoom = 1) {
+    const between = (v, a, b) => Math.max(a, Math.min(b, v));
+    if (this.cameraMode === 'fpv' && zoom === 1) {
+      const g = this.glance;
+      g.yaw = wrapAngle(g.yaw + yaw);
+      g.pitch = between(g.pitch - pitch, -1.2, 1.2);
+      return;
+    }
+    const o = this.orbit;
+    if (this.cameraMode !== 'free') {
+      if (this.cameraMode === 'fpv' || this._camHeading === null) Object.assign(o, { yaw: 0, pitch: 0.2, far: 3 });
+      else {
+        const p = this.rider.position, c = this._camPos, x = c.x - p.x, y = c.y - p.y - EYE, z = c.z - p.z;
+        o.far = Math.hypot(x, y, z);
+        o.yaw = wrapAngle(Math.atan2(z, x) - this._camHeading - Math.PI);
+        o.pitch = Math.asin(between(y / o.far, -1, 1));
+      }
+      this.cameraMode = 'free';
+      this.rider.visible = true;
+    }
+    o.yaw = wrapAngle(o.yaw + yaw);
+    o.pitch = between(o.pitch + pitch, -0.35, 1.5);
+    o.far = between(o.far * zoom, 1.6, 90);
   }
 
   // Call after a jump of the rider (loop restart, scrubbing in replay).
@@ -405,8 +449,11 @@ export class World {
     else this._heading += wrapAngle(targetHeading - this._heading) * damp(9, span);
     const fx = Math.cos(this._heading), fz = Math.sin(this._heading);
     const pitch = Math.atan(p.grade / 100);
+    // the rider keeps to the right (see rightside.js)
+    const right = (this._right = this.lane.at(p));
+    p.x -= fz * right;
+    p.z += fx * right;
 
-    // rider in the middle of the road
     const ry = p.y + ROAD_SURFACE;
     const r = this.rider;
     r.position.set(p.x, ry, p.z);
@@ -478,10 +525,14 @@ export class World {
         target.set(p.x - cx * 3.2, ry + 1.55, p.z - cz * 3.2);
         look.set(p.x + fx * 2, ry + 1.0, p.z + fz * 2);
         break;
-      case 'side':
-        target.set(p.x + rx * 5.5 + cx * 0.8, ry + 1.4, p.z + rz * 5.5 + cz * 0.8);
+      case 'side': {
+        // (beside the road, not further in the trees)
+        const far = 5.5 - 0.6 * this._right, { route } = this, over = route.bridge && route.bridge[Math.min(route.n - 1, Math.round(p.d / route.ds))];
+        target.set(p.x + rx * far + cx * 0.8, ry + (over ? 2.7 : 1.4), // (above the railing of a bridge)
+          p.z + rz * far + cz * 0.8);
         k = 8;
         break;
+      }
       case 'front':
         target.set(p.x + cx * 6, ry + 1.5, p.z + cz * 6);
         k = 8;
@@ -492,9 +543,23 @@ export class World {
         k = 3;
         break;
       case 'fpv': {
-        const ahead = this.path.sample(this.s + 25, {});
+        const ahead = this.path.sample(this.s + 25, {}), right = this.lane.at(ahead);
+        ahead.x -= ahead.tz * right;
+        ahead.z += ahead.tx * right;
         target.set(p.x + fx * 0.2, ry + 1.62, p.z + fz * 0.2);
         look.set(ahead.x, ahead.y + 1.2, ahead.z);
+        const { yaw, pitch } = this.glance;
+        if (yaw || pitch) {
+          const x = look.x - target.x, y = look.y - target.y, z = look.z - target.z, h = Math.hypot(x, z), a = Math.atan2(z, x) + yaw, e = Math.max(-1.4, Math.min(1.4, Math.atan2(y, h) + pitch));
+          look.set(target.x + 25 * Math.cos(e) * Math.cos(a), target.y + 25 * Math.sin(e), target.z + 25 * Math.cos(e) * Math.sin(a));
+        }
+        k = 30;
+        break;
+      }
+      case 'free': {
+        const { yaw, pitch, far } = this.orbit, a = this._camHeading + Math.PI + yaw, h = far * Math.cos(pitch);
+        look.set(p.x, ry + EYE, p.z);
+        target.set(p.x + h * Math.cos(a), look.y + far * Math.sin(pitch), p.z + h * Math.sin(a));
         k = 30;
         break;
       }

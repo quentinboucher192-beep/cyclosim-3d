@@ -7,7 +7,9 @@ import { dateFormat, fmtKm, fmtNum, fmtTime } from '../ui/format.js';
 import { gradeColor } from '../ui/charts.js';
 import { axisChoice, Curves, powerHead } from '../ui/curves.js';
 import { rideCurves, standing } from '../stats/passage.js';
-import { listSegments, rideFacts, unread, updateEfforts, updateRide, withRides } from '../stats/segmentlib.js';
+import { batteryOf } from '../stats/battery.js';
+import { outsideRuns } from '../stats/outside.js';
+import { draftedIn, listSegments, rideFacts, unread, updateEfforts, updateRide, withRides } from '../stats/segmentlib.js';
 import { againHtml, Passages, passageOf, showPassage, wireAgain } from './segmentcurves.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
@@ -20,7 +22,7 @@ const plural = (n, one, many = one + 's') => `${n}${nb}${n > 1 ? many : one}`;
 // The other quantities under the chart of the power (a RideChart), with its
 // horizontal axis and its line. body: the sheet. Returns { dispose }.
 export function curvesUnder(body, doc, chart) {
-  const box = body.querySelector('#rdRows'), s = doc.summary, data = rideCurves(doc.samples, s);
+  const box = body.querySelector('#rdRows'), s = doc.summary, P = doc.profile || {}, data = rideCurves(doc.samples, s, doc.battery || (P.ftp ? batteryOf(P.ftp, P.weightKg) : null));
   if (!data) return { dispose() {} };
   body.querySelector('#rdPower').innerHTML = powerHead(s.avgPower, s.maxPower);
   axisChoice(body.querySelector('#rdAxis'), 'ride');
@@ -175,16 +177,20 @@ export function rideSegments(box, doc, { metas, portion = null, whole = !!portio
 
   (async () => {
     const all = await listSegments();
+    for (const m of await outsideRuns(metas)) rides.set(m.id, m);
     segs = await updateRide(all, doc);
+    const others = await draftedIn(all, doc);
     if (gone) return;
-    if (!segs.length) return nothing(all.length > 0);
+    if (!segs.length && !others.length) return nothing(all.length > 0);
+    if (others.length) box.insertAdjacentHTML('afterend', `<p class="muted small">Non comptés dans les records, car quelqu’un était devant vous : ${esc(others.map((o) => o.seg.name).join(', '))}.</p>`);
+    if (!segs.length) return box.replaceChildren();
     passages.take(doc);
     paint();
     const wanted = portion && lines.find((l) => l.s.name === portion.name && Math.abs(l.e.t0 - portion.t0) < 1);
     if (wanted) toggle(wanted, true);
     painted();
     // the other rides that were not read since: the places are put right
-    const moved = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos autres passages… sortie ${i} / ${n}`), () => gone);
+    const moved = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos autres passages… sortie ${i} / ${n}`), () => gone, true);
     if (gone) return;
     searched = true;
     if (moved.size || lines.some((l) => !l.sure)) paint();

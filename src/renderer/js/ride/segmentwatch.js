@@ -13,6 +13,7 @@ const STEP = 8; // m between two points of the road looked at
  * @returns {{ seg, s0, s1 }[]}   distances of the ride (m), in riding order
  */
 export function segmentsOnPath(path, list) {
+  if (path.legs) return []; // (its road is decided while riding)
   const cycle = path.cycleLength;
   // laps without end: two of them, for a segment over the line between laps
   const L = path.infinite ? cycle * 2 : Math.min(path.total, 600000);
@@ -55,10 +56,10 @@ export const segmentCategory = (seg) => (seg.avg >= 2.5 ? climbCategory(seg.leng
 
 // What there is to beat: best W/kg and best time, maybe on two different days.
 export function recordOf(seg) {
-  const E = (seg.efforts || []).filter((e) => e.sec > 0);
+  const off = seg.off || [], E = (seg.efforts || []).filter((e) => e.sec > 0 && !off.some((a) => a.ride === e.ride && Math.abs(a.t0 - e.t0) < 5));
   if (!E.length) return null;
   const best = (v) => E.reduce((a, b) => (v(b) > v(a) ? b : a));
-  const power = E.some((e) => e.wkg != null) ? best((e) => (e.wkg == null ? -1 : e.wkg)) : null;
+  const power = E.some((e) => e.wkg != null && !e.est) ? best((e) => (e.wkg == null || e.est ? -1 : e.wkg)) : null;
   return { power, time: best((e) => -e.sec), count: E.length };
 }
 
@@ -90,7 +91,7 @@ export class SegmentWatch {
       }
       this._add(o, at(end) - t0, power);
       this.open.splice(this.open.indexOf(o), 1);
-      if (o.sec > 0) events.push({ type: 'out', place: o.place, sec: o.sec, w: o.joules / o.sec });
+      if (o.sec > 0) events.push({ type: 'out', place: o.place, sec: o.sec, w: o.joules / o.sec, drafted: !!o.drafted });
     }
     for (const place of this.places) {
       const k = this.cycle ? Math.max(0, Math.floor((s1 - place.s0) / this.cycle)) : 0;
@@ -108,6 +109,11 @@ export class SegmentWatch {
     if (!(dt > 0)) return;
     o.sec += dt;
     o.joules += dt * power;
+  }
+
+  // Somebody is in front: the passages in progress do not count
+  shelter() {
+    for (const o of this.open) o.drafted = true;
   }
 
   // The passage shown to the rider: the last one entered.

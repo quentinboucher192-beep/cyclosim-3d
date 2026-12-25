@@ -3,7 +3,7 @@
 // effort, fades between tracks. One instance for the whole app (getMusic()).
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { GenSong, STYLES } from './gen.js';
+import { GenSong, STYLES, strain } from './gen.js';
 
 export const AUDIO_EXT = ['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'webm'];
 
@@ -45,17 +45,38 @@ export class MusicPlayer extends EventTarget {
       comp.ratio.value = 3;
       this.master.connect(comp).connect(this.ctx.destination);
       this.setVolume(this.settings.volume);
+      void this.setOutput((state.settings.voice || {}).out || '').catch(() => {}); // (a headset that is not there: the usual output)
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
+  // The device the sound comes out of (Appareils); '' the one of Windows
+  async setOutput(id) {
+    if (this.ctx && this.ctx.setSinkId && (this.ctx.sinkId || '') !== id) await this.ctx.setSinkId(id);
+  }
+
   setVolume(v) {
     const vol = Math.max(0, Math.min(100, Math.round(v)));
     this.settings.volume = vol;
-    if (this.master) this.master.gain.setTargetAtTime(Math.pow(vol / 100, 1.6), this.ctx.currentTime, 0.05);
+    this._gain(0.05);
     this._emit();
     return vol;
+  }
+  _gain(soon) {
+    if (this.master) this.master.gain.setTargetAtTime(Math.pow(this.settings.volume / 100, 1.6) * (this.cut ? 0 : this.low ? 0.3 : 1), this.ctx.currentTime, soon);
+  }
+  // Silent while people of the same ride speak (cloud/talk.js); it goes on meanwhile
+  hush(on) {
+    if (!!this.cut === on) return;
+    this.cut = on;
+    this._gain(on ? 0.02 : 0.2);
+  }
+  // Lower while the coach speaks
+  duck(on) {
+    if (!!this.low === on) return;
+    this.low = on;
+    this._gain(on ? 0.08 : 0.35);
   }
 
   // effort 0..1, smoothed; generated ambiences get brighter / busier
@@ -63,6 +84,18 @@ export class MusicPlayer extends EventTarget {
     this._energyTarget = Math.max(0, Math.min(1, e));
     this.energy += (this._energyTarget - this.energy) * 0.02;
     if (this.settings.adaptive && this.current?.song) this.current.song.setEnergy(this.energy);
+  }
+
+  // The rhythm of the ambiences: free, that of the legs, or the one to hold.
+  // legs: turns per minute, null without a sensor; still: not riding
+  setCadence(legs, still = false) {
+    const way = this.settings.tempo;
+    if (way === 'hold') this.rpm = Math.max(50, Math.min(120, this.settings.hold || 90));
+    else if (way !== 'legs') this.rpm = null;
+    // (freewheeling or a stop: the music goes on as it was)
+    else if (legs == null) this.rpm = null;
+    else if (!still && legs >= 50) this.rpm = this.rpm ? this.rpm + (Math.min(125, legs) - this.rpm) * 0.05 : Math.min(125, legs);
+    if (this.rpm && this.current?.song) this.current.song.setCadence(this.rpm);
   }
 
   _pickNext() {
@@ -78,10 +111,11 @@ export class MusicPlayer extends EventTarget {
     let pool = list.filter((t) => !recent.includes(t.id));
     if (!pool.length) pool = list;
     const w = pool.map((t) => {
-      if (!this.settings.adaptive) return 1;
+      const fits = this.rpm && t.kind === 'gen' && STYLES[t.style] ? Math.exp(-((strain(t.style, this.rpm) / 0.16) ** 2)) + 0.03 : 1;
+      if (!this.settings.adaptive) return fits;
       const se = t.kind === 'gen' ? STYLES[t.style]?.energy ?? 0.5 : 0.5;
       const spread = t.kind === 'gen' ? 0.28 : 0.6;
-      return 0.05 + Math.exp(-((se - this.energy) ** 2) / (2 * spread * spread));
+      return fits * (0.05 + Math.exp(-((se - this.energy) ** 2) / (2 * spread * spread)));
     });
     let x = Math.random() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < pool.length; i++) if ((x -= w[i]) <= 0) return pool[i];
@@ -114,6 +148,7 @@ export class MusicPlayer extends EventTarget {
         energy: this.settings.adaptive ? this.energy : STYLES[track.style]?.energy ?? 0.5,
       });
       cur.song = song;
+      if (this.rpm && !preview) song.setCadence(this.rpm, true);
       song.addEventListener('ended', () => this.current === cur && this._ended());
       song.start();
       this.failures = 0;

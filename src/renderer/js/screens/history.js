@@ -11,8 +11,15 @@ import { powerCurve, durLabel } from '../stats/power.js';
 import { openRideDetails } from './ridedetail.js';
 import { openStravaImport } from './stravaimportui.js';
 import { loadRideMetas } from '../stats/records.js';
+import { climbedIn, climbedText } from '../stats/climbed.js';
+import { fromPlan, linkSent } from '../workout/allrides.js';
+import { state } from '../state.js';
+import { openSent } from './planride.js';
+import { dropTrack, loadPlanTracks } from './plantrack.js';
+import { dayOf, searched } from '../stats/yeardays.js';
+import { dayText, noteBadge, rideCalendar } from './ridecalendar.js';
 
-export function defaultStravaDescription(doc, prs = doc.prs || []) {
+export async function stravaDescription(doc, prs = doc.prs || []) {
   const s = doc.summary;
   const lines = [`Sortie virtuelle CycloSim 3D sur « ${doc.routeName} »`];
   if (doc.workout) lines.push(`Séance : ${doc.workout.name}`);
@@ -21,7 +28,14 @@ export function defaultStravaDescription(doc, prs = doc.prs || []) {
     const { curve } = powerCurve(doc.samples?.power || []);
     lines.push('Records : ' + prs.map((d) => `${durLabel(d)} ${curve[d]} W`).join(', '));
   }
-  return lines.join('\n');
+  const text = lines.join('\n');
+  try {
+    const climbed = climbedText(await climbedIn(doc), 1950 - text.length);
+    return climbed ? `${text}\n\n${climbed}` : text;
+  } catch (e) {
+    console.warn('climbs of the ride', e); // (the ride goes without them)
+    return text;
+  }
 }
 
 // overrides: { name, description } typed by the rider before sending.
@@ -40,17 +54,17 @@ export async function uploadToStrava(doc, button, overrides = {}) {
   try {
     if (overrides.name) doc.name = overrides.name;
     const fit = encodeFit(doc);
-    const desc = overrides.description ?? defaultStravaDescription(doc);
+    const desc = overrides.description ?? (await stravaDescription(doc));
     const resend = !!(doc.strava && doc.strava.outdated);
     const externalId = 'cyclosim-' + doc.id + (doc.corrected ? '-c' + Date.parse(doc.corrected.at) : '');
-    const r = await api.strava.upload({ fit, name: doc.name, description: desc, externalId });
+    const r = await api.strava.upload({ fit, name: doc.name, description: desc, externalId, photos: doc.photos || null });
     if (resend && r.duplicate && String(r.activityId) === String(doc.strava.activityId)) {
       toast('L’ancienne activité est encore sur Strava : supprimez-la d’abord, puis renvoyez la version corrigée.', 'warn', 9000);
       return null;
     }
     doc.strava = r;
     await api.rides.save(doc, rideMeta(doc));
-    toast(r.duplicate ? 'Déjà présente sur Strava' : 'Sortie envoyée sur Strava ✓', 'ok');
+    toast(r.duplicate ? 'Déjà présente sur Strava' : r.photos ? `Sortie envoyée sur Strava avec ${r.photos} photo${r.photos > 1 ? 's' : ''} ✓` : 'Sortie envoyée sur Strava ✓', 'ok');
     return r;
   } catch (e) {
     toast(e.message, 'error', 8000);
@@ -93,9 +107,27 @@ let rows = new Map(); // id of a ride -> { html, el }: its row on the screen
 export function dispose() {
   visit++;
   rows = new Map();
+  view = { day: null, text: '' };
 }
+let view = { day: null, text: '' }; // what is looked for in the list
 
-const rowHtml = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
+// (a ride that only the plan has: no watts second by second, so nothing to see again nor to send)
+const planRow = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
+        <div class="grow">
+          <div class="card-title">${esc(r.name)}</div>
+          <div class="muted small">${dayText(r.sent.date)}</div>
+          <div class="stats-row">
+            ${r.distance ? `<span>${icon('map', 14)} ${fmtKm(r.distance)}</span>` : ''}<span>${icon('clock', 14)} ${fmtDuration(r.duration)}</span>
+            <span>${icon('bolt', 14)} ${r.avgPower ? `${fmtNum(r.avgPower)} W` : 'sans watts'}</span>${r.ascent ? `<span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m</span>` : ''}
+            ${r.avgHr ? `<span>${icon('heart', 14)} ${r.avgHr} bpm</span>` : ''}
+            <span class="badge" title="Ajoutée depuis Mon plan">${icon('target', 12)} Du plan</span>
+            ${r.strava ? `<a href="#" class="badge strava" data-url="${esc(r.strava.url)}">${icon('strava', 12)} Importée de Strava</a>` : ''}
+          </div>
+        </div>
+        <div class="row gap wrap"><button class="btn" data-act="details">${icon('chart', 16)} Détails</button><button class="icon-btn" data-act="del" title="Supprimer">${icon('trash', 16)}</button></div>
+      </div>`;
+
+const rowHtml = (r) => r.sent ? planRow(r) : `<div class="card ride-row" data-id="${esc(r.id)}">
         <div class="grow">
           <div class="card-title">${esc(r.name)}</div>
           <div class="muted small">${fmtDate(r.createdAt)}</div>
@@ -105,8 +137,10 @@ const rowHtml = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
             ${r.avgHr ? `<span>${icon('heart', 14)} ${r.avgHr} bpm</span>` : ''}
             ${r.review && r.review.score != null ? `<span class="badge score ${r.review.score >= 85 ? 's1' : r.review.score >= 70 ? 's2' : r.review.score >= 55 ? 's3' : 's4'}" title="${esc(r.review.grade)} : détail dans « Détails »">Séance ${r.review.score}/100</span>` : ''}
             ${r.prs && r.prs.length ? `<span class="badge">${icon('trophy', 12)} ${r.prs.length} record${r.prs.length > 1 ? 's' : ''}</span>` : ''}
+            ${r.race ? `<span class="badge">${icon('flag', 12)} Course : ${r.race.place === 1 ? 'victoire' : `${r.race.place}e sur ${r.race.many}`}</span>` : ''}
             ${r.strava ? `<a href="#" class="badge strava" data-url="${esc(r.strava.url)}">${icon('strava', 12)} ${r.strava.imported ? 'Importée de Strava' : 'Sur Strava'}</a>` : ''}
           </div>
+          ${noteBadge(r.note)}
         </div>
         <div class="row gap wrap">
           <button class="btn" data-act="details">${icon('chart', 16)} Détails</button>
@@ -133,8 +167,12 @@ const ROWS = 24; // written at a time: the screen is full with the first ones
 
 export async function render(root) {
   const mine = ++visit;
-  const list = await loadRideMetas();
+  const metas = await loadRideMetas(), plan = state.settings.ftpPlan;
   if (mine !== visit) return;
+  if (linkSent(plan, metas)) state.save();
+  // (the plan and the History are one list: what only the plan has is here too)
+  const every = [...metas, ...fromPlan(plan, metas)].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const list = searched(view.day ? every.filter((m) => dayOf(m) === view.day) : every, view.text);
   // (drawn again after a dialog: only the rows that have changed are, and never
   // over another screen opened meanwhile)
   const again = () => root.querySelector('.list.rides') && render(root);
@@ -143,12 +181,34 @@ export async function render(root) {
   if (!box) {
     root.innerHTML = `
     <header class="page-head"><div><h1>Historique</h1><p class="muted">Vos sorties : revoyez-les en 3D, exportez une vidéo MP4, envoyez-les sur Strava.</p></div>
-      <div class="actions"><button class="btn" id="stravaImport" title="Sorties enregistrées avec un capteur de puissance, avec leur parcours">${icon('strava')} Importer depuis Strava</button></div></header>
+      <div class="actions"><button class="btn" id="stravaImport" title="Vos sorties à vélo, avec ou sans capteur de puissance">${icon('strava')} Importer depuis Strava</button></div></header>
+    <section class="card pad hc" id="hcBox"></section>
+    <div class="row gap wrap hc-find"><input class="input" type="search" id="hcText" placeholder="Chercher : nom, parcours, séance, mot du carnet…" value="${esc(view.text)}"><span class="muted small" id="hcSay"></span><button class="btn sm" id="hcAll" hidden>Tout revoir</button></div>
     <div class="list rides"></div>`;
+    const look = (q) => {
+      Object.assign(view, q);
+      render(root);
+    };
+    root.querySelector('#hcText').oninput = (e) => look({ text: e.target.value });
+    root.querySelector('#hcAll').onclick = () => {
+      root.querySelector('#hcText').value = '';
+      root.querySelectorAll('.hc-day.on').forEach((x) => x.classList.remove('on'));
+      look({ day: null, text: '' });
+    };
     root.querySelector('#stravaImport').onclick = () => openStravaImport(again);
     box = root.querySelector('.list.rides');
   }
-  if (list.length) place(box, list.slice(0, first).map(rowOf));
+  const cal = root.querySelector('#hcBox'), stamp = every.map((m) => m.id + m.distance).join();
+  if (cal && cal.dataset.of !== stamp) {
+    cal.dataset.of = stamp;
+    cal.hidden = !every.length;
+    rideCalendar(cal, every, view.day, (day) => ((view.day = day), render(root)));
+  }
+  const some = !!(view.day || view.text.trim());
+  root.querySelector('#hcAll').hidden = !some;
+  root.querySelector('#hcSay').textContent = some ? `${list.length} sortie${list.length > 1 ? 's' : ''}${view.day ? ` · ${dayText(view.day)}` : ''}` : '';
+  if (some && !list.length) box.innerHTML = '<div class="empty">Aucune sortie ne correspond.</div>';
+  else if (list.length) place(box, list.slice(0, first).map(rowOf));
   else box.innerHTML = '<div class="empty">Aucune sortie pour l’instant. Allez dans Parcours et cliquez sur « Rouler ».</div>';
   box.onclick = async (e) => {
     const link = e.target.closest('a[data-url]');
@@ -159,11 +219,27 @@ export async function render(root) {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const a = b.dataset.act, id = b.closest('.ride-row').dataset.id, meta = list.find((r) => r.id === id);
+    const unplan = (test) => {
+      if (!plan || !(plan.sent || []).some(test)) return;
+      for (const x of plan.sent) if (test(x)) dropTrack(x.id);
+      plan.sent = plan.sent.filter((x) => !test(x));
+      state.save();
+    };
+    if (meta.sent) {
+      const gone = () => {
+        unplan((x) => x.id === meta.sent.id);
+        again();
+      };
+      if (a === 'details') return openSent(meta.sent, { title: 'Ajoutée depuis Mon plan', meta: (await loadPlanTracks())({ sent: meta.sent }), power: meta.sent.power || null, remove: gone, changed: again });
+      if (a === 'del' && (await confirmDialog(`Supprimer la sortie « ${meta.name} » ? Elle sera aussi retirée du plan.`, { ok: 'Supprimer', danger: true }))) gone();
+      return;
+    }
     if (a === 'replay') return app.openReplay(id);
     if (a === 'details') return openRideDetails(id, again);
     if (a === 'del') {
-      if (await confirmDialog(`Supprimer la sortie « ${meta.name} » ?`, { ok: 'Supprimer', danger: true })) {
+      if (await confirmDialog(`Supprimer la sortie « ${meta.name} » ? Elle disparaîtra aussi du plan.`, { ok: 'Supprimer', danger: true })) {
         await api.rides.remove(id);
+        unplan((x) => x.ride === id);
         again();
       }
       return;
