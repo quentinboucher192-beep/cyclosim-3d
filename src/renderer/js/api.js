@@ -305,6 +305,7 @@ const fallback = {
   journal: { start: async () => {}, again: async () => {}, add: async () => {}, end: async () => {}, read: async () => null },
   phone: { start: async () => { throw new Error('Disponible dans l’application seulement.'); }, stop: async () => {}, share: async () => {}, say: () => {}, answer: () => {}, onAsk: () => () => {}, onChange: () => () => {} },
   places: { list: async () => [], image: async () => null, find: async () => ({ list: [], bytes: 0 }), download: async () => [], drop: async () => {}, stop: async () => {}, onProgress: () => () => {} },
+  weather: { along: async () => { throw new Error('Disponible dans l’application seulement.'); } },
   towns: { along: async () => [], ride: async () => ({ codes: [], fresh: [], all: 0 }), all: async () => ({ towns: {}, rides: {} }), names: async () => [] },
   photos: { save: async () => null, add: async () => null, story: async () => null, read: async () => [], open: async () => {} },
   cloud: { state: async () => ({ joined: false }), look: async () => { throw new Error('Disponible dans l’application seulement.'); }, join: async () => { throw new Error('Disponible dans l’application seulement.'); }, call: async () => { throw new Error('Vous n’êtes dans aucun groupe.'); }, leave: async () => ({ joined: false }), memo: async () => ({}), setMemo: async () => {} },
