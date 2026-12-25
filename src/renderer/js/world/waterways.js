@@ -528,7 +528,8 @@ function* shapeOf(field, w) {
 export function riverY(w, x, z) {
   const p = w.pts, R = w.R, ci = Math.floor(x / R), cj = Math.floor(z / R);
   let s = 0, y = 0;
-  for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) {
+  // (in the middle of a very wide one the banks are farther)
+  for (let r = 1; r < 6 && !(s > 0); r++) for (let a = ci - r; a <= ci + r; a++) for (let b = cj - r; b <= cj + r; b++) {
     const c = w.hash.get(a * 1e6 + b);
     if (!c) continue;
     for (const j of c) {
@@ -546,8 +547,8 @@ export function riverY(w, x, z) {
 // it say (else the water is torn by patches of ground).
 // `hs`: heights on a grid of W x W points, every `sp` metres from (gx, gz);
 // `ds`: how far the route is from each point: the banks are shaped too, see
-// shores.js (null: a coarse grid, `drop` metres lower, where only the lakes
-// count).
+// shores.js (null: a coarse grid, `drop` metres lower, where only the lakes and
+// the widest rivers count).
 export function* digWater(field, hs, ds, gx, gz, W, sp, drop = 0) {
   const geo = field.geo;
   if (!geo || !geo.water || !geo.water.length) return;
@@ -555,14 +556,22 @@ export function* digWater(field, hs, ds, gx, gz, W, sp, drop = 0) {
   const ex = gx + sp * (W - 1), ez = gz + sp * (W - 1), xs = [];
   for (const w of geo.water) {
     const bb = waterBox(w);
-    if (w.kind !== 'l' || bb[2] < gx || bb[0] > ex || bb[3] < gz || bb[1] > ez) continue;
+    if (bb[2] < gx || bb[0] > ex || bb[3] < gz || bb[1] > ez) continue;
+    const river = w.kind !== 'l';
+    if (river && riverWidth(w) < 60) continue;
     yield;
-    const level = lakeLevel(field, w);
+    if (river) yield* riverShape(field, w);
+    const level = river ? 0 : lakeLevel(field, w);
     for (let r = Math.max(0, Math.ceil((bb[1] - gz) / sp)); r <= Math.min(W - 1, Math.floor((bb[3] - gz) / sp)); r++) {
       crossings(w.pts, gz + r * sp, xs);
       for (let q = 0; q + 1 < xs.length; q += 2) {
         for (let c = Math.max(0, Math.ceil((xs[q] - gx) / sp)); c <= Math.min(W - 1, Math.floor((xs[q + 1] - gx) / sp)); c++) {
           const i = r * W + c, x = gx + c * sp, z = gz + r * sp;
+          if (river) {
+            const y = riverY(w, x, z);
+            if (y != null) hs[i] = Math.min(hs[i], y - 2 - drop / 2);
+            continue;
+          }
           // (an island, well inside the lake, stays)
           if (hs[i] + drop > level + 1.5 && x - xs[q] > 1.5 * sp && xs[q + 1] - x > 1.5 * sp && geo.elevation(x, z) > w.raw + 1.5) continue;
           hs[i] = Math.min(hs[i], level - 2 - drop / 2);

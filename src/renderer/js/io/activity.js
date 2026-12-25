@@ -15,6 +15,12 @@ export async function readActivity(name, bytes) {
   return r;
 }
 
+// The same from what Strava gives second by second (a: its activity)
+export function readStreams(a, st) {
+  const { time = [], distance = [], heartrate = [], altitude = [], latlng = [] } = st, t0 = Date.parse(a.start) / 1000;
+  return sum(time.map((t, i) => ({ t: t0 + t, hr: heartrate[i], dist: distance[i] ?? null, alt: altitude[i] ?? null, lat: latlng[i] ? latlng[i][0] : NaN, lon: latlng[i] ? latlng[i][1] : NaN })));
+}
+
 // Only where it went: a planned route, without its hours, does too
 export async function readTrackOnly(name, bytes) {
   bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);

@@ -10,6 +10,9 @@ import { loadRideMetas, inPeriod, recordsOf } from '../stats/records.js';
 import { ftpFrom20min } from '../stats/power.js';
 import { RiderPreview } from '../world/preview.js';
 import { mountGarage } from './garage.js';
+import { mountBikes } from './mybikes.js';
+import { mountClanShow } from './clanshow.js';
+import { BIKES, paint, shedOf } from '../stats/parts.js';
 
 export const SKIN_TONES = [
   ['#f3d0b5', 'Très clair'],
@@ -122,6 +125,8 @@ export async function render(root) {
           ${log.length > 1 ? `<button class="icon-btn" data-del="${esc(e.date)}" title="Supprimer cette pesée">${icon('trash', 14)}</button>` : '<span></span>'}</div>`).join('')}</div>
       </section>
 
+      <section class="card pad cw-box" id="clanShow"></section>
+
       <section class="card pad ga-box" id="garage"></section>
 
       <section class="card pad">
@@ -140,6 +145,7 @@ export async function render(root) {
 
       <section class="card pad">
         <h3>${icon('bike')} Apparence en 3D</h3>
+        <div class="mb-box" id="myBikes"></div>
         <div class="look-grid">
           <div class="form">
             <label>Couleur du maillot<input class="input color" type="color" data-p="jersey"></label>
@@ -154,10 +160,11 @@ export async function render(root) {
         </div>
       </section>
     </div>`;
+  void mountClanShow(root.querySelector('#clanShow'), () => mine === visit).catch((e) => console.warn('clan', e));
   loadRideMetas().then((l) => mine === visit && mountGarage(root.querySelector('#garage'), l)).catch((e) => console.warn('garage', e));
 
   root.querySelectorAll('[data-p]').forEach((inp) => {
-    inp.value = String(P[inp.dataset.p]);
+    inp.value = String(inp.dataset.p === 'bike' ? riderLook().bike : P[inp.dataset.p]);
     inp.onchange = async () => {
       let v = inp.value;
       if (inp.type === 'number') {
@@ -167,6 +174,7 @@ export async function render(root) {
         inp.value = v;
       }
       if (inp.dataset.p === 'weightKg') logWeight(v);
+      else if (inp.dataset.p === 'bike' && shedOf(state.settings).on !== BIKES[0].id) paint(state.settings, shedOf(state.settings).on, v);
       else P[inp.dataset.p] = v;
       await state.save();
       if (preview && ['jersey', 'helmet', 'bike'].includes(inp.dataset.p)) preview.setLook(riderLook());
@@ -210,6 +218,11 @@ export async function render(root) {
   root.querySelectorAll('input[type=color][data-p]').forEach((inp) => (inp.oninput = () => {
     if (preview) preview.setLook({ ...riderLook(), [inp.dataset.p]: inp.value });
   }));
+  // (each bike keeps its own paint)
+  mountBikes(root.querySelector('#myBikes'), () => {
+    root.querySelector('[data-p=bike]').value = riderLook().bike;
+    if (preview) preview.setLook(riderLook());
+  });
   const pv = root.querySelector('#riderPreview');
   preview = preview || new RiderPreview((e) => {
     console.warn('rider preview unavailable', e);

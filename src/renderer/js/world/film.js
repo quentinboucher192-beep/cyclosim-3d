@@ -423,7 +423,7 @@ const small = (speed) => (speed > 2 ? 0.82 : 0.67), EACH = 30;
 // than the ride the film goes.
 export async function openFilm(box, path, { land, quality, first, w, h, quick, express, speed = 1, pace = 600, ghosts, say, stopped, ...opts }) {
   const what = express ? EXPRESS : LANDS[land](quality), game = !!express;
-  await Promise.all([preloadTrees(), preloadGround(what.quality, path.route), preloadRider(what.quality)]);
+  await Promise.all([preloadTrees(), preloadGround(what.quality, path.route), preloadRider(what.quality, opts.colors && opts.colors.model)]);
   forgetPhotos(); // (those of the game)
   const all = { ...opts, ...what, temporal: game, wait: true }, made = World.make ? 0.08 : 0;
   const world = made ? await World.make(box, path, all, (k) => say(made * k, 'Construction du décor'), stopped) : new World(box, path, all);
