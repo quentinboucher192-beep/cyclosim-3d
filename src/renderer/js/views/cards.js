@@ -60,7 +60,7 @@ class CardView {
   set(meta) {
     // (kept apart: a summary is also completed in place, it would then be compared
     // with itself)
-    const from = `${meta.trk}|${meta.distance}|${JSON.stringify(meta.prof)}`;
+    const from = `${meta.trk}|${meta.distance}|${JSON.stringify(meta.prof)}|${meta.parts || ''}`;
     this.meta = meta;
     if (this.view) this.view.meta = meta;
     if (from === this.from) return;

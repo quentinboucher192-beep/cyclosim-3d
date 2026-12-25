@@ -18,12 +18,20 @@ import { openShare } from './friendshare.js';
 import { openShared, takeRoute, viewOf } from './friendroute.js';
 import { meetsPage } from './meetspage.js';
 import { seasonPage } from './seasonpage.js';
+import { mailBox, messagesPage, talkWith } from './messages.js';
+import { look, onInbox, reading, waiting } from '../cloud/inbox.js';
 
 const view = { page: 'routes', who: 'group', q: '' };
-const PAGES = [['routes', 'Parcours'], ['meets', 'Rouler ensemble'], ['clan', 'Mon clan'], ['season', 'Saison'], ['clans', 'Trouver un clan'], ['me', 'Mon compte'], ['server', 'Serveur']];
+const PAGES = [['routes', 'Parcours'], ['meets', 'Rouler ensemble'], ['messages', 'Messages'], ['clan', 'Mon clan'], ['season', 'Saison'], ['clans', 'Trouver un clan'], ['me', 'Mon compte'], ['server', 'Serveur']];
 const WHO = [['group', 'Mon clan'], ['all', 'Tout le monde'], ['mine', 'Les miens']];
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
-let turn = 0, views = [], off = null;
+let turn = 0, views = [], off = null, offBox = null;
+// Where to land: { page, who: the conversation }
+export function goTo({ page, who = null }) {
+  view.page = page;
+  if (who) talkWith(who);
+}
+const NEW = { messages: (w) => w.talks + w.chat, clan: (w) => w.asks + w.news };
 
 const clear = () => {
   for (const v of views.splice(0)) v.destroy();
@@ -32,7 +40,9 @@ export function dispose() {
   turn++;
   clear();
   if (off) off();
-  off = null;
+  if (offBox) offBox();
+  off = offBox = null;
+  reading(null);
 }
 
 const SEEN = `<div class="gr-what">
@@ -66,13 +76,21 @@ export async function render(root) {
       <div class="actions"><button class="btn primary" id="grShare">${icon('upload')} Partager un parcours</button></div>
     </header>
     <div class="toolbar">
-      <div class="seg" id="grPages">${PAGES.filter(([id]) => id !== 'server' || link.me.role === 'owner').map(([id, label]) => `<button data-v="${id}">${label}${id === 'clan' && link.asks ? ` <b class="cl-dot">${link.asks}</b>` : ''}</button>`).join('')}</div>
+      <div class="seg" id="grPages">${PAGES.filter(([id]) => id !== 'server' || link.me.role === 'owner').map(([id, label]) => `<button data-v="${id}">${label}<b class="nav-n" hidden></b></button>`).join('')}</div>
       <span class="muted small" id="grState" role="status"></span>
     </div>
     <div id="grLate"></div>
     <div id="grBox"></div>`;
   const $ = (s) => root.querySelector(s);
   const again = () => live() && render(root);
+  const dots = () => {
+    for (const [id, n] of Object.entries(NEW)) {
+      const b = $(`#grPages [data-v="${id}"] .nav-n`), k = away ? 0 : n(waiting());
+      if (b) Object.assign(b, { hidden: !k, textContent: k ? `(${k > 99 ? '99+' : k})` : '' });
+    }
+  };
+  dots();
+  offBox = onInbox(dots);
   let mine = null;
   // a shared route known by its key only
   const openRoute = async (id, at) => {
@@ -87,12 +105,13 @@ export async function render(root) {
   };
   const paint = () => {
     clear();
+    reading(null);
     // (each page has a box of its own: what comes late for another one is lost)
     const box = document.createElement('div');
     $('#grBox').replaceChildren(box);
     root.querySelectorAll('#grPages button').forEach((x) => x.classList.toggle('on', x.dataset.v === view.page));
     const here = () => live() && box.isConnected, tools = { link, live: here, again, go };
-    const run = view.page === 'routes' ? routesPage(box, { ...tools, own: () => (mine ||= api.routes.list()) }) : away ? Promise.reject(new Error(away)) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : view.page === 'meets' ? meetsPage(box, tools) : view.page === 'season' ? seasonPage(box, { ...tools, openRoute }) : view.page === 'server' ? serverPage(box, tools) : mePage(box, tools);
+    const run = view.page === 'routes' ? routesPage(box, { ...tools, own: () => (mine ||= api.routes.list()) }) : away ? Promise.reject(new Error(away)) : view.page === 'messages' ? messagesPage(box, tools) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : view.page === 'meets' ? meetsPage(box, tools) : view.page === 'season' ? seasonPage(box, { ...tools, openRoute }) : view.page === 'server' ? serverPage(box, tools) : mePage(box, tools);
     run.catch((e) => here() && (box.innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(e.message)}</span></div>`));
   };
   // what the person who manages has to say; seen once
@@ -102,6 +121,7 @@ export async function render(root) {
     act($('#grSeen'), async () => {
       await group.call('DELETE', 'notes');
       $('#grLate').innerHTML = '';
+      void look();
     });
   }
   $('#grShare').onclick = () => openShare({ onDone: again }).catch((e) => toast(e.message, 'error', 8000));
@@ -112,6 +132,7 @@ export async function render(root) {
   off = group.onSync((s) => live() && ($('#grState').textContent = s.over ? '' : `Vos passages : sortie ${s.done + 1} sur ${s.total}…`));
   if (away) $('#grLate').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(away)} Voici la dernière liste connue.</span></div>`;
   paint();
+  if (!away) void look();
   if (!away && !link.off) void group.sync().catch((e) => console.warn('group', e.message));
 }
 
@@ -286,8 +307,10 @@ async function mePage(box, { link, again }) {
         ${link.saved ? '' : `<div class="notice warn">${icon('info', 18)}<span>Sans code de secours, un PC perdu ou remis à zéro, c’est un compte perdu.</span></div>`}
       </section>
     </div>
+    <section class="card gr-part" id="grMail"></section>
     ${SEEN}`;
   const $ = (s) => box.querySelector(s);
+  void mailBox($('#grMail')).catch((e) => ($('#grMail') ? ($('#grMail').innerHTML = `<p class="muted">${esc(e.message)}</p>`) : 0));
   const consent = (el, key) => (el.onchange = async () => {
     const on = el.checked;
     if (key === 'records' && !on && !(await confirmDialog('Retirer tous vos temps des classements ?', { ok: 'Tout retirer', danger: true }))) return void (el.checked = true);

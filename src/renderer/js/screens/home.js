@@ -5,6 +5,7 @@ import { VOYAGES } from '../route/voyages.js';
 import { usedOf, wheels } from '../stats/garage.js';
 import { fitness, nearest, planToday, weekNow } from '../stats/home.js';
 import { METALS, counts } from '../stats/palmares.js';
+import { garageOf } from '../stats/parts.js';
 import { loadRideMetas } from '../stats/records.js';
 import { ideas, legsNow, TIMES } from '../stats/today.js';
 import { linesOf } from '../stats/trace.js';
@@ -75,7 +76,7 @@ function onTheWay(S, metas, now) {
     const V = voyageOf(V0), w = whereAmI(S.voyage, V, metas, sent, now);
     add('map', V.name, w.done ? 'Vous êtes au bout !' : `Vous êtes à ${w.town}${w.next ? ` · ${w.next.name} dans ${fmtNum(w.next.left, w.next.left < 10 ? 1 : 0)} km` : ''}`, w.share, 'mymap', '#voGo');
   }
-  const t = nearest(metas);
+  const t = nearest(metas, garageOf(S));
   if (t) add('medal', `Trophée « ${t.name} »`, `${METALS[t.metal]} : encore ${fmtNum(t.left, t.left < 10 && t.left % 1 ? 1 : 0)}${t.unit ? ` ${t.unit}` : ''}`, t.share, 'palmares');
   if (!V0) add('map', 'Le grand voyage', 'Vos kilomètres peuvent vous faire traverser la France.', null, 'mymap', '#voGo');
   return out.slice(0, 4);

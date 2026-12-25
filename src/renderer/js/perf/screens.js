@@ -678,7 +678,7 @@ export class ScreenWatch {
     const l = this.launch;
     this.launch = null;
     if (!l.cree || l.premier) return; // (the page was only reloaded; the first start of all writes the routes)
-    const end = l.page + o.end, steps = { programme: l.pret - l.cree, fenetre: l.page - l.pret, code: l.code, reglages: l.surveille - l.code, ecran: o.end - l.surveille };
+    const end = l.page + o.end, cut = l.pret_page > 0 && l.code >= l.pret_page, steps = { programme: l.pret - l.cree, fenetre: l.page - l.pret, ...(cut ? { lecture: l.pret_page, execution: l.code - l.pret_page } : { code: l.code }), reglages: l.surveille - l.code, ecran: o.end - l.surveille };
     if (!(end > l.cree) || end - l.cree > 5 * ASLEEP) return; // (the clock was set meanwhile)
     const d = this.day.demarrage;
     put(d.d, end - l.cree);

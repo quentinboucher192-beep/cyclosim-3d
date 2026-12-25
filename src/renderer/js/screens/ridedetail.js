@@ -17,6 +17,8 @@ import { uploadToStrava, exportFit, exportAnalysis, stravaDescription } from './
 import { openCorrectRide } from './correctride.js';
 import { curvesUnder, rideSegments } from './ridecurves.js';
 import { reviewRide } from '../stats/review.js';
+import { zonesOf } from '../stats/zones.js';
+import { zoneTable } from '../ui/zonebars.js';
 import { LEVELS } from '../ride/field.js';
 import { CHASES } from '../ride/chase.js';
 import { takenOf } from '../ride/fuel.js';
@@ -47,7 +49,7 @@ export async function showRideDetails(doc, opts = {}) {
   const s = doc.summary, { back } = opts;
   if (back && back.fix !== doc.corrected?.at) opts.portion = null; // (its passages have moved)
   const kg = doc.profile?.weightKg || state.settings.profile.weightKg;
-  const { curve, at } = powerCurve(doc.samples?.power || []);
+  const { curve, at } = powerCurve(doc.samples?.power || []), zones = zonesOf(doc.samples, doc.profile?.ftp);
   const metas = await (opts.metas || loadRideMetas());
   const others = metas.filter((m) => m.id !== doc.id);
   const prev = recordsOf(others);
@@ -86,6 +88,7 @@ export async function showRideDetails(doc, opts = {}) {
         ${driftLine(metas.find((x) => x.id === doc.id))}
       </div>
 
+      ${zones ? `<h3 class="zt-h">${icon('bolt')} Temps dans chaque zone de puissance <span class="muted small">d’après les watts de chaque seconde, FTP ${doc.profile.ftp} W</span></h3>${zoneTable(zones, doc.profile.ftp)}` : ''}
       <section class="dy" id="rdDiary"></section>
       ${raceHtml(doc.race)}
       ${chaseHtml(doc.chase)}
