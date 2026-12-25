@@ -36,7 +36,7 @@ on_tube = lambda y: (y - BB[1]) * L
 #  post   the seat post; None: a round one
 #  hole   an opening through the seat tube: height, half width, half length
 #  bar    mono (that of the first bike), vee, wye, plain
-#  wheels front, rear: 35, 50 (first bike), 65; of kit_tt.py: 80, 'disc'
+#  wheels front, rear: 35, 50 (first bike), 65; of kit_tt.py: 80, 'disc'; of kit_gravel.py: 40
 #  logo   print, how far along the down tube, how long, how high
 #  ends   where the paint ends (ENDS)
 #  wide   room for tyres of 32 mm and more, and for mudguards
@@ -45,6 +45,7 @@ on_tube = lambda y: (y - BB[1]) * L
 #  adds   {node: [parts of that file]}
 #  q      how many triangles the frame has
 #  fuse   volumes that are one with the frame (a box, a fairing): (line, sections, blend)
+#  fat    that much more room again on each side of the tyres
 #  track  one speed, no brakes: gear and cockpit of kit_tt.py
 #  own    parts made here on its tubes (OWN)
 #  bands  of ink: (tube, how far along it 0..1, slant in degrees, [(from, to), ...])
@@ -61,7 +62,7 @@ ENDS = {
 
 
 def bike(**k):
-    return {**dict(e=(2.4, 2.2), bow=0.0, arch=0.0, sway=0.0, post=(0.0128, 0.0168, 0.0186, 3.0), hole=None, bar='mono', wheels=(50, 50), bottles=('d', 's'), logo=('logo', 0.335, 0.360, -0.0040), ends='low', bands=[], fork_bands=[], wide=False, tyre=None, kit=None, adds={}, own=[], fuse=[], track=False, q=0.55), **k}
+    return {**dict(e=(2.4, 2.2), bow=0.0, arch=0.0, sway=0.0, post=(0.0128, 0.0168, 0.0186, 3.0), hole=None, bar='mono', wheels=(50, 50), bottles=('d', 's'), logo=('logo', 0.335, 0.360, -0.0040), ends='low', bands=[], fork_bands=[], wide=False, tyre=None, kit=None, adds={}, own=[], fuse=[], track=False, fat=0.0, q=0.55), **k}
 
 
 BIKES = {
@@ -255,17 +256,63 @@ BIKES = {
         head=(0.0170, 0.0380, 0.0760), down=(0.0180, 0.0310, 0.0540), e=(2.5, 2.1), top=((0.7700, 0.8130, 0.7560), (0.0130, 0.0170, 0.0190), 2.5),
         seat=(0.5380, (0.0150, 0.0250, 0.0700), (0.0138, 0.0230, 0.0360), 2.4), bow=0.0100, stay=(0.7200, (0.0050, 0.0110, 0.0115)), arch=0.0380, fork=(0.0300, 0.0290, 0.0190, 0.0068), sway=0.0120,
         post=(0.0118, 0.0200, 0.0300, 2.4), wheels=(80, 'disc'), kit='tt', track=True, bottles=(), logo=('logo', 0.325, 0.380, -0.0090), ends='all', adds={'steer': ['steer_mast']}, bands=[('top', 0.14, 0, [(-0.010, 0.020), (0.026, 0.030)])]),
+    # --- for the tracks
+    # to race on gravel: a wedge of a frame, light behind, tyres almost smooth
+    'coursegravel': bike(
+        head=(0.0186, 0.0300, 0.0380), down=(0.0225, 0.0260, 0.0360), e=(3.0, 2.2), top=((0.7840, 0.7420, 0.6900), (0.0150, 0.0130, 0.0130), 2.6),
+        seat=(0.4660, (0.0160, 0.0180, 0.0230), (0.0150, 0.0168, 0.0180), 2.6), stay=(0.6700, (0.0044, 0.0062, 0.0064)), fork=(0.0195, 0.0140, 0.0100, 0.0074),
+        post=(0.0114, 0.0135, 0.0145, 2.4), wheels=(40, 40), wide=True, kit='gravel', tyre='tyre40s', bottles=('d',), logo=('logo', 0.335, 0.350, -0.0030), ends='slant', bands=[('top', 0.70, 24, [(-0.040, -0.006), (0.0, 0.004)])]),
+    # everything one owns, on two wheels
+    'aventure': bike(
+        head=(0.0190, 0.0250, 0.0260), down=(0.0200, 0.0200, 0.0210), e=(2.2, 2.2), top=((0.7930, 0.7720, 0.7480), (0.0150, 0.0148, 0.0148), 2.1),
+        seat=(0.5240, (0.0158, 0.0162, 0.0166), (0.0154, 0.0156, 0.0156), 2.0), stay=(0.7000, (0.0048, 0.0070, 0.0072)), arch=0.0100, fork=(0.0180, 0.0130, 0.0098, 0.0080),
+        post=None, bar='plain', wheels=(40, 40), wide=True, kit=['gravel', 'road'], tyre='tyre40k', bottles=(), logo=('small', 0.345, 0.300, 0.0), ends='all', adds={'frame': ['bag_long'], 'steer': ['steer_roll', 'steer_cargo']}, own=['framebag'], q=0.52),
+    # a fork with springs, the fattest tyres, a frame that hides between them
+    'monstre': bike(
+        head=(0.0205, 0.0290, 0.0320), down=(0.0250, 0.0265, 0.0300), e=(3.2, 2.6), top=((0.7760, 0.6960, 0.6120), (0.0175, 0.0165, 0.0150), 3.0),
+        seat=(0.3860, (0.0170, 0.0180, 0.0195), (0.0162, 0.0172, 0.0176), 2.4), stay=(0.5750, (0.0056, 0.0095, 0.0095)), arch=-0.0120, fork=(0.0140, 0.0110, 0.0085, 0.0070),
+        post=None, bar='plain', wheels=(40, 40), wide=True, fat=0.0030, kit='gravel', tyre='tyre46k', bottles=('d',), logo=('logo', 0.335, 0.330, 0.0), ends='all', adds={'steer': ['steer_susp']}, bands=[('down', 0.24, 0, [(-0.026, 0.010), (0.018, 0.022)])]),
+    # a spring under the stem, a top tube that bends down to the stays
+    'terrerouge': bike(
+        head=(0.0194, 0.0290, 0.0320), down=(0.0240, 0.0270, 0.0330), e=(3.2, 2.3), top=((0.7800, 0.7720, 0.6880), (0.0160, 0.0140, 0.0140), 2.8),
+        seat=(0.4640, (0.0160, 0.0180, 0.0210), (0.0150, 0.0166, 0.0176), 2.5), stay=(0.6100, (0.0050, 0.0084, 0.0086)), arch=0.0240, fork=(0.0195, 0.0140, 0.0100, 0.0078),
+        post=(0.0112, 0.0132, 0.0142, 2.4), bar='plain', wheels=(40, 40), wide=True, kit='gravel', tyre='tyre40t', logo=('logo', 0.335, 0.340, 0.0), ends='tips', own=['boot'], bands=[('top', 0.82, 24, [(-0.026, 0.0), (0.006, 0.010)])]),
+    # a seat tube that bends round the rear wheel, level and deep in front
+    'causse': bike(
+        head=(0.0186, 0.0320, 0.0400), down=(0.0215, 0.0280, 0.0390), e=(2.7, 2.2), top=((0.7900, 0.7860, 0.7820), (0.0145, 0.0145, 0.0150), 2.5),
+        seat=(0.5540, (0.0158, 0.0200, 0.0330), (0.0148, 0.0185, 0.0230), 2.4), bow=0.0170, stay=(0.5200, (0.0052, 0.0100, 0.0100)), fork=(0.0210, 0.0165, 0.0115, 0.0076),
+        post=(0.0116, 0.0150, 0.0175, 2.4), bar='wye', wheels=(40, 40), wide=True, kit='gravel', tyre='tyre40k', bottles=('d',), logo=('logo', 0.335, 0.360, -0.0040), ends='rear', bands=[('top', 0.24, -20, [(-0.030, 0.0), (0.008, 0.012)])]),
+    # short mudguards in the colour of the frame, a bag, two lamps
+    'foret': bike(
+        head=(0.0192, 0.0270, 0.0290), down=(0.0220, 0.0220, 0.0245), e=(3.6, 3.0), top=((0.7820, 0.7300, 0.6720), (0.0160, 0.0140, 0.0140), 3.2),
+        seat=(0.4420, (0.0160, 0.0170, 0.0184), (0.0154, 0.0164, 0.0170), 2.6), stay=(0.6700, (0.0048, 0.0076, 0.0076)), fork=(0.0185, 0.0130, 0.0098, 0.0078),
+        post=None, bar='plain', wheels=(40, 40), wide=True, kit=['gravel', 'road'], tyre='tyre40k', bottles=('d',), logo=('logo', 0.335, 0.330, 0.0), ends='all', adds={'frame': ['guard_short', 'bag_small'], 'steer': ['steer_short', 'steer_two']}, own=['topbag'], q=0.46),
+    # white roads at full speed: deep tubes, deep rims
+    'pisteblanche': bike(
+        head=(0.0180, 0.0380, 0.0560), down=(0.0200, 0.0310, 0.0480), e=(2.7, 2.2), top=((0.7900, 0.7700, 0.7460), (0.0140, 0.0160, 0.0170), 2.6),
+        seat=(0.5240, (0.0160, 0.0230, 0.0480), (0.0146, 0.0215, 0.0300), 2.5), stay=(0.5600, (0.0050, 0.0110, 0.0115)), fork=(0.0250, 0.0230, 0.0150, 0.0074),
+        post=(0.0120, 0.0185, 0.0250, 2.5), bar='vee', wheels=(65, 65), wide=True, kit='gravel', tyre='tyre33s', bottles=('d',), logo=('logo', 0.325, 0.380, -0.0080), ends='low', bands=[('top', 0.30, -20, [(-0.030, 0.0), (0.008, 0.012)])]),
+    # three bottles, the top tube goes past the seat tube into the stays
+    'poussiere': bike(
+        head=(0.0190, 0.0280, 0.0310), down=(0.0235, 0.0240, 0.0285), e=(3.0, 2.3), top=((0.7900, 0.7400, 0.6780), (0.0165, 0.0130, 0.0130), 2.8),
+        seat=(0.4560, (0.0152, 0.0168, 0.0185), (0.0144, 0.0158, 0.0168), 2.4), stay=(0.6760, (0.0052, 0.0088, 0.0088)), arch=-0.0060, fork=(0.0190, 0.0130, 0.0098, 0.0076),
+        post=(0.0116, 0.0135, 0.0145, 2.4), wheels=(40, 40), wide=True, kit='gravel', tyre='tyre40t', bottles=('d', 's', 'u'), logo=('logo', 0.360, 0.330, 0.0), ends='nose', own=['pivot'], bands=[]),
+    # mud up to the axles: high, level, nothing in the triangle, to run with it on the shoulder
+    'boue': bike(
+        head=(0.0184, 0.0275, 0.0290), down=(0.0210, 0.0215, 0.0240), e=(2.6, 2.2), top=((0.7940, 0.7930, 0.7900), (0.0160, 0.0115, 0.0110), 2.6),
+        seat=(0.5700, (0.0156, 0.0170, 0.0185), (0.0148, 0.0160, 0.0165), 2.4), stay=(0.7560, (0.0044, 0.0068, 0.0068)), arch=0.0100, fork=(0.0185, 0.0130, 0.0095, 0.0072),
+        post=(0.0118, 0.0140, 0.0150, 2.4), bar='plain', wheels=(50, 50), wide=True, kit='gravel', tyre='tyre33m', bottles=(), logo=('logo', 0.335, 0.360, 0.0), ends='tips', bands=[('top', 0.50, 0, [(-0.070, -0.062), (-0.054, 0.054), (0.062, 0.070)])]),
 }
 
-RIM_IN = {35: 0.2815, 50: 0.2665, 65: 0.2505, 80: 0.2360}
+RIM_IN = {35: 0.2815, 40: 0.2700, 50: 0.2665, 65: 0.2505, 80: 0.2360}
 
 
-def widen():
+def widen(fat=0.0):
     """Room around wider tyres: chain stays, crown, blades (as on gravel.py)."""
     from scipy.interpolate import PchipInterpolator
     from parts import smax
     room = F.wheel_room
-    F.wheel_room = lambda axle, radius, half, r=0.008: room(axle, radius + 0.0040, half + 0.0062, r)
+    F.wheel_room = lambda axle, radius, half, r=0.008: room(axle, radius + 0.0040, half + 0.0062 + fat, r)
     F.chain_stay = Sweep([
         V(0.0215, 0.2700, -0.0150), V(0.0285, 0.2735, -0.0780), V(0.0345, 0.2820, -0.1350),
         V(0.0460, 0.2985, -0.2180), V(0.0625, 0.3190, -0.3200), V(0.0722, 0.3310, -0.3900), V(0.0738, 0.3350, -0.4060),
@@ -278,21 +325,21 @@ def widen():
         [0.0, 0.0245, 0.0310, 0.0370, 2.1, 2.6], [0.18, 0.0245, 0.0310, 0.0370, 2.1, 2.6], [0.6, 0.0335, 0.0270, 0.0300, 2.3, 2.6], [1.0, 0.0360, 0.0240, 0.0270, 2.3, 2.6]], up=(0, 0, 1), ends=0.0012)
     F.crown_room = Sweep([HB + HD * 0.0005, HB + HD * (low - 0.03)], [
         [0.0, 0.0254, 0.0319, 0.0379, 2.1, 2.6], [0.5, 0.0344, 0.0279, 0.0309, 2.3, 2.6], [1.0, 0.0369, 0.0249, 0.0279, 2.3, 2.6]], up=(0, 0, 1), ends=0.0003)
-    F._GAP = PchipInterpolator([0.556, 0.576, 0.592, 0.602, 0.612, 0.622, 0.632, 0.640], [0.0190, 0.0270, 0.0308, 0.0318, 0.0318, 0.0308, 0.0292, 0.0276])
+    F._GAP = PchipInterpolator([0.556, 0.576, 0.592, 0.602, 0.612, 0.622, 0.632, 0.640], np.array([0.0190, 0.0270, 0.0308, 0.0318, 0.0318, 0.0308, 0.0292, 0.0276]) + fat * np.array([0, 0.6, 1, 1, 1, 1, 1, 1]))
 
     def arch(P):
         d = np.hypot(P[:, 1] - FA[1], P[:, 2] - FA[2]) - (R + 0.0100)
-        return smax(d, np.abs(P[:, 0]) - np.clip(0.0282 + 0.3 * (d + 0.020), 0.0215, 0.0282), 0.014)
+        return smax(d, np.abs(P[:, 0]) - np.clip(0.0282 + fat + 0.3 * (d + 0.020), 0.0215, 0.0282 + fat), 0.014)
 
     F.arch = arch
-    F.ARCH_END = V(0.0300, 0.6500, 0.4640)
+    F.ARCH_END = V(0.0300 + fat, 0.6500, 0.4640)
 
 
 def tubes(p):
     """The lines of the bike, given to the module `frame`."""
-    wide = 0.0062 if p['wide'] else 0
+    wide = 0.0062 + p['fat'] if p['wide'] else 0
     if wide:
-        widen()
+        widen(p['fat'])
     w, f, r = p['head']
     F.head_tube = Sweep([HB - HD * 0.012, HT + HD * 0.018], [
         [0.0, 0.0245, 0.0310, 0.0370, 2.1, 2.6],
@@ -624,6 +671,9 @@ def setup(name):
     if 's' in p['bottles']:
         gap = F.seat_tube.S[int(len(F.seat_tube.S) * 0.40), 1] - 0.0208
         M.KIT['frame'].append(['bottle_s', *(V(0, -SD[2], SD[1]) * gap).tolist()])
+    if 'u' in p['bottles']:
+        # (a third one hangs under the down tube: the first, turned over)
+        M.KIT['frame'].append(['bottle_u'])
     for node, names in p['adds'].items():
         M.KIT[node] = M.KIT.get(node, []) + [[n] for n in names]
     M.MORE = p['kit']
@@ -642,6 +692,6 @@ def setup(name):
             M.SHARE[node].remove('tyre')
             M.KIT[node] = M.KIT.get(node, []) + [[p['tyre']]]
         rotor = (0, 0) if p['track'] else (s['rotor'], s['disc'])
-        n, cross = (0, s['cross']) if depth == 'disc' else (18, 60) if depth == 80 else (s['n'], s['cross'])
+        n, cross = (0, s['cross']) if depth == 'disc' else (18, 60) if depth == 80 else (24, 62) if depth == 40 else (s['n'], s['cross'])
         M.SPECS[k] = [n, s['hole'], cross, *s['flange'], *rotor, RIM_IN.get(depth, 0.2665) + 0.004]
     return M

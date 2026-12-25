@@ -6,7 +6,7 @@
 //   They are too small to be simplified: the first level loses their side walls,
 //   the second keeps only the tops of the middle rows, the third has none.
 // --far: the last two levels may move this many times more; --near: the first one.
-// --round: but not the nodes whose name begins so (a rim must stay round).
+// --round: but not the nodes whose name begins so, several with commas (a rim must stay round).
 // --full: a full wheel; the thin ring on it would seem to wobble: hardly any error.
 // --print: the letters of this material stay whole.
 import { MeshoptSimplifier as S } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
@@ -88,7 +88,7 @@ json.meshes.forEach((m, mi) => m.primitives.forEach((p) => {
   }
   const lods = [], tell = [];
   let last = idx;
-  for (const [level, l] of (FULL && m.name.startsWith(FULL) ? RING : ROUND && m.name.startsWith(ROUND) ? FIRM : LEVELS).entries()) {
+  for (const [level, l] of (FULL && m.name.startsWith(FULL) ? RING : ROUND && ROUND.split(',').some((x) => m.name.startsWith(x)) ? FIRM : LEVELS).entries()) {
     const w = cols.map((c) => l.e / (E * c.allow(l)));
     // (letters: at the last two levels they keep the triangles they had, or some would go)
     const print = option('print') && level > 0 && p.material != null && json.materials[p.material].name === option('print') && letters(last, U, n);

@@ -55,6 +55,15 @@ export const BIKES = [
   { id: 'fusee', cat: 'tt', name: 'Fusée', text: 'Un tube énorme, un cadre en coin et une longue lame sous la selle.', paint: '#6a2c86' },
   { id: 'heure', cat: 'tt', name: 'Heure', text: 'Un seul arc du guidon à la roue, une seule vitesse : le vélo d’un record.', paint: '#b8923a', reward: true },
   { id: 'gravel', cat: 'gravel', name: 'Gravel', text: 'Gros pneus à crampons et peinture mate, prêt pour les chemins.', paint: '#5b6b4a' },
+  { id: 'coursegravel', cat: 'gravel', name: 'Course gravel', text: 'Un cadre en coin, léger derrière, des pneus presque lisses : le premier au bout du chemin.', paint: '#c4402f' },
+  { id: 'aventure', cat: 'gravel', name: 'Aventure', text: 'Sacoches devant, derrière, au milieu et sur la fourche : parti pour un mois.', paint: '#3f5a6b' },
+  { id: 'monstre', cat: 'gravel', name: 'Monstre', text: 'Fourche à ressorts et pneus énormes : il passe là où les autres descendent de vélo.', paint: '#d9541e' },
+  { id: 'terrerouge', cat: 'gravel', name: 'Terre rouge', text: 'Un amortisseur sous la potence, un tube supérieur qui plie : il flotte sur les pierres.', paint: '#9c3d22' },
+  { id: 'causse', cat: 'gravel', name: 'Causse', text: 'Un tube de selle qui se courbe autour de la roue, un avant profond : pour les grands plateaux.', paint: '#b7a27a' },
+  { id: 'foret', cat: 'gravel', name: 'Forêt', text: 'Garde-boue courts, deux phares et des sacoches : pour les chemins mouillés sous les arbres.', paint: '#43386b' },
+  { id: 'pisteblanche', cat: 'gravel', name: 'Piste blanche', text: 'Tubes profilés et jantes hautes : les chemins blancs à la vitesse de la route.', paint: '#e4e0d4' },
+  { id: 'poussiere', cat: 'gravel', name: 'Poussière', text: 'Trois bidons, des flancs beiges et un arrière souple : loin de tout, longtemps.', paint: '#6f7f8c' },
+  { id: 'boue', cat: 'gravel', name: 'Boue', text: 'Haut, droit, rien dans le triangle : on le porte sur l’épaule et on repart.', paint: '#1f6f8a', reward: true },
   { id: 'acier', cat: 'classic', name: 'Acier', text: 'Tubes fins, cintre poli, flancs beiges : le vélo d’une autre époque.', paint: '#7a1420' },
 ];
 const KEYS = Object.keys(PARTS), TEN = 10; // (bikes in a category that is all there)

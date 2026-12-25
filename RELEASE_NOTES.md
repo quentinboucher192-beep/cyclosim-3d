@@ -1,8 +1,5 @@
-## Plan et Historique comptent partout
+## Dix vélos Gravel, et de la vraie roche au bord des routes
 
-- **Dernière sortie** (Accueil) montre la plus récente, qu'elle soit dans l'Historique ou seulement dans Mon plan : Strava sans capteur, fichier d'une montre, sortie notée à la main.
-- **Votre condition, Statistiques, Progression, Palmarès, défis et bilan de la semaine** comptent aussi ces sorties : kilomètres, heures, dénivelé et charge. Une sortie présente aux deux endroits ne compte qu'une fois.
-- Les records de watts viennent toujours des seules sorties avec un capteur de puissance.
-- Un clic sur une de ces sorties ouvre sa fiche, depuis n'importe quel écran.
-- D'anciennes sorties remises par une sauvegarde sont relues tout de suite, sans redémarrer.
-- La **recherche** (Ctrl+K) trouve aussi les sorties du plan, et les cols gravis pendant ces sorties s'ouvrent depuis le Palmarès.
+- **Gravel complet** : huit nouveaux vélos à construire avec les pièces de vos sorties (Course gravel, Aventure, Monstre, Terre rouge, Causse, Forêt, Piste blanche, Poussière), et « Boue » en récompense de l'or du trophée « Hors des routes ». Comme toujours, seule l'image change, jamais la vitesse.
+- **Galibier, Izoard et les massifs de schiste** : la roche taillée au bord de la route n'est plus sombre et baveuse. On voit des blocs, des fissures et une vraie couleur de pierre.
+- **Pied des falaises** : les pierres tombées se fondent dans l'herbe, avec des touffes entre elles et une ombre douce au contact de la roche.

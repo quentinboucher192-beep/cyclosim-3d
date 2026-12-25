@@ -109,17 +109,39 @@ const OWN = {
   poursuite: () => import('../../../../assets/models/bike/bike-poursuite.glb'),
   fusee: () => import('../../../../assets/models/bike/bike-fusee.glb'),
   heure: () => import('../../../../assets/models/bike/bike-heure.glb'),
+  coursegravel: () => import('../../../../assets/models/bike/bike-coursegravel.glb'),
+  aventure: () => import('../../../../assets/models/bike/bike-aventure.glb'),
+  monstre: () => import('../../../../assets/models/bike/bike-monstre.glb'),
+  terrerouge: () => import('../../../../assets/models/bike/bike-terrerouge.glb'),
+  causse: () => import('../../../../assets/models/bike/bike-causse.glb'),
+  foret: () => import('../../../../assets/models/bike/bike-foret.glb'),
+  pisteblanche: () => import('../../../../assets/models/bike/bike-pisteblanche.glb'),
+  poussiere: () => import('../../../../assets/models/bike/bike-poussiere.glb'),
+  boue: () => import('../../../../assets/models/bike/bike-boue.glb'),
 };
 // What the bikes of one category share besides, read with the first of them
 const MORE = {
   road: () => import('../../../../assets/models/bike/bike-kit_road.glb'),
   tt: () => import('../../../../assets/models/bike/bike-kit_tt.glb'),
+  gravel: () => import('../../../../assets/models/bike/bike-kit_gravel.glb'),
 };
 export const BIKES = ['route', ...Object.keys(OWN)];
 // What a bike changes in LOOK, and materials of the shared parts that become
 // others: { node: { name in the file: name in LOOK } }.
 const FULL = { rim: [[0.0125, 0.0128, 0.0138], 0.5, 0.0, 1, 0.06, 0.3, 0.03, 0.04, 0, 0] }; // (a full wheel is a large mirror: clean, a little lighter)
+const GRIT = { tyre: [[0.042, 0.0412, 0.04], 0.93, 0.0, 0, 0.5, 0.5, 0.1, 0.22, 0, 0.3] }; // (the rubber of tyres with knobs)
+const CLOTH = { cap: [[0.150, 0.098, 0.050], 0.82, 0.0, 0, 0.5, 0.5, 0.16, 0.14, 0, 0.16] };
+const TAN = { cap: [[0.30, 0.185, 0.095], 0.72, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0] };
 const LOOKS = {
+  coursegravel: GRIT,
+  aventure: { ...GRIT, ...CLOTH },
+  monstre: { ...GRIT, steel: [[0.56, 0.56, 0.54], 0.35, 0.0, 0.6, 0.12, 0.9, 0.14, 0.12, 0, 0] }, // (the legs of its fork)
+  terrerouge: { ...GRIT, ...TAN, steel: [[0.026, 0.026, 0.027], 0.7, 0.0, 0, 0.5, 0.8, 0.1, 0.1, 0, 0] },
+  causse: GRIT,
+  foret: { ...GRIT, ...CLOTH },
+  pisteblanche: GRIT,
+  poussiere: { ...GRIT, ...TAN },
+  boue: { ...GRIT, ...TAN },
   // polished alloy and chrome, leather, bare cotton on the flanks of the tyres
   // (`cap`), no print on its rims (`turned`)
   acier: {
@@ -160,6 +182,7 @@ const LOOKS = {
   crepuscule: { steel: [[0.42, 0.012, 0.010], 0.25, 0.0, 1, 0.05, 0.4, 0.04, 0.04, 0, 0] },
 };
 const TURNED = {
+  monstre: { pedal_right: { metal: 'darkmetal' }, pedal_left: { metal: 'darkmetal' } },
   acier: { steer: { carbon: 'metal' }, cassette: { darkmetal: 'plastic' }, jockey_up: { darkmetal: 'plastic' }, jockey_low: { darkmetal: 'plastic' } },
   // (`steel` is a mudguard or a lamp on these)
   quatresaisons: { pedal_right: { metal: 'darkmetal' }, pedal_left: { metal: 'darkmetal' } },
@@ -254,7 +277,7 @@ async function load(model) {
     ...(OWN[model] ? [parse(OWN[model]())] : []),
   ]);
   const data = Object.assign({}, ...files.map((f) => f.scene.userData));
-  const shelf = data.kit ? await Promise.all([parse(import('../../../../assets/models/bike/bike-kit.glb')), ...(MORE[data.more] ? [parse(MORE[data.more]())] : [])]) : [];
+  const shelf = data.kit ? await Promise.all([parse(import('../../../../assets/models/bike/bike-kit.glb')), ...[data.more || []].flat().map((k) => parse(MORE[k]()))]) : [];
   // a node of the bike's own file takes the place of the one of the first bike,
   // of which it may keep some materials ({ share: { node: [names] } }), or take
   // some of another node of its own (the rim is the same on both wheels:
