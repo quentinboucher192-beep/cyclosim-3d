@@ -1,5 +1,6 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
 import { api } from '../api.js';
+import { backupBox } from './backup.js';
 import { forgetLight } from '../world/losses.js';
 import { state } from '../state.js';
 import { app } from '../ctx.js';
@@ -87,6 +88,7 @@ export async function render(root) {
         <h3>${icon('folder')} Données</h3>
         <p class="muted small">Dossier : ${esc(info.dataDir)} · version ${esc(info.version)}</p>
         <button class="btn" id="openData">${icon('folder')} Ouvrir le dossier des données</button>
+        <div id="backupBox"></div>
       </section>
     </div>`;
 
@@ -113,6 +115,7 @@ export async function render(root) {
     };
   });
   root.querySelector('#openData').onclick = () => api.app.openDataDir();
+  backupBox(root.querySelector('#backupBox'));
   root.querySelector('#toProfile').onclick = (e) => {
     e.preventDefault();
     app.navigate('profile');

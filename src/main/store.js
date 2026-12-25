@@ -58,7 +58,10 @@ function getSettings() {
   copy(file, file + '.damaged');
   return readJson(file + '.bak', {});
 }
+let held = false; // (settings just put back: those the page still has in memory must not cover them before the restart)
+const holdSettings = () => (held = true);
 function setSettings(s) {
+  if (held) return true;
   writeJson(settingsFile(), s || {});
   return true;
 }
@@ -257,4 +260,4 @@ function saveBinary(kind, id, ext, bytes) {
   return file;
 }
 
-module.exports = { KINDS, root, getSettings, setSettings, getSecrets, setSecrets, getFolders, setFolders, list, warm, get, save, saveMeta, patchMeta, remove, saveBinary };
+module.exports = { KINDS, root, getSettings, setSettings, holdSettings, getSecrets, setSecrets, getFolders, setFolders, list, warm, get, save, saveMeta, patchMeta, remove, saveBinary };

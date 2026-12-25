@@ -129,6 +129,16 @@ contextBridge.exposeInMainWorld('cyclo', {
     write: (id, pos, bytes) => invoke('video:write', id, pos, bytes),
     close: (id, abort) => invoke('video:close', id, abort),
   },
+  backup: {
+    conf: () => invoke('backup:conf'),
+    set: (q) => invoke('backup:set', q),
+    folder: () => invoke('backup:folder'),
+    make: () => invoke('backup:make'),
+    choose: () => invoke('backup:choose'),
+    restore: (file, opts) => invoke('backup:restore', file, opts),
+    weekly: () => invoke('backup:weekly'),
+    onProgress: (cb) => listen('backup:progress', cb),
+  },
   shell: {
     open: (url) => invoke('shell:open', url),
     reveal: (p) => invoke('shell:reveal', p),

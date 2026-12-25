@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { app } from './ctx.js';
 import { state } from './state.js';
+import { weeklyBackup } from './screens/backup.js';
 import { DeviceManager, ROLES } from './ble/devices.js';
 import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
@@ -189,6 +190,7 @@ async function main() {
   ready = true;
   navigate(first);
   setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
+  setTimeout(() => weeklyBackup().catch((e) => console.warn('backup', e)), 45000);
   offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
   // (records of the rides saved by an older version: brought up to date once)
   group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} aux classements${v.doubts ? `, dont ${v.doubts} à vérifier (vous seul les voyez, et la personne qui gère)` : ''}.`, 'ok', 6000));

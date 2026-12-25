@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, M
 const path = require('path');
 const fs = require('fs');
 const store = require('./store');
+const backup = require('./backup');
 const strava = require('./strava');
 const cloud = require('./cloud');
 const updater = require('./updater');
@@ -225,6 +226,31 @@ handle('app:restart', async () => {
   app.relaunch();
   app.exit(0);
 });
+const tellBackup = (v) => toPage('backup:progress', v);
+const ZIP = [{ name: 'Sauvegarde CycloSim 3D', extensions: ['zip'] }];
+let lookedAt = null; // (only the file the rider has chosen is ever read)
+handle('backup:conf', () => backup.getConf());
+handle('backup:set', (q = {}) => backup.setConf({ auto: !!q.auto }));
+handle('backup:folder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Dossier des sauvegardes', defaultPath: backup.getConf().dir || app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled || !r.filePaths[0] ? null : backup.setConf({ dir: r.filePaths[0], auto: true, last: 0 });
+});
+handle('backup:make', async () => {
+  const r = await dialog.showSaveDialog(win, { title: 'Enregistrer la sauvegarde', defaultPath: path.join(backup.getConf().dir || app.getPath('documents'), backup.nameOf(new Date())), filters: ZIP });
+  return r.canceled || !r.filePath ? null : backup.make(r.filePath, app.getVersion(), tellBackup);
+});
+handle('backup:choose', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choisir une sauvegarde', defaultPath: backup.getConf().dir || app.getPath('documents'), properties: ['openFile'], filters: ZIP });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const q = await backup.look(r.filePaths[0]);
+  lookedAt = q.file;
+  return q;
+});
+handle('backup:restore', (file, opts) => {
+  if (!lookedAt || file !== lookedAt) throw new Error('Choisissez d’abord une sauvegarde.');
+  return backup.restore(file, opts, tellBackup);
+});
+handle('backup:weekly', () => backup.weekly(app.getVersion()));
 handle('app:softwareRendering', (on) => {
   const s = store.getSettings() || {};
   s.graphics = { ...(s.graphics || {}), softwareGL: !!on };

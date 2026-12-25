@@ -339,6 +339,7 @@ const fallback = {
       return v.name;
     },
   },
+  backup: { conf: async () => ({ auto: false, dir: '', last: 0, files: [] }), set: async () => ({}), make: async () => null, choose: async () => null, restore: async () => null, folder: async () => null, weekly: async () => null, onProgress: () => () => {} },
   shell: { open: async (url) => window.open(url, '_blank'), reveal: async () => {} },
   power: { keepAwake: async () => {}, first: async () => {} },
   perf: browserPerf(),
