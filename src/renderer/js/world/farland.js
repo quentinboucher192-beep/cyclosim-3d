@@ -8,7 +8,6 @@ import { mulberry32, TileNoise, smoothstep } from './noise.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js';
 import { cloudShadowGLSL } from './sky.js';
 import { FINE, WEATHER } from './weather.js';
-import * as GROUND from './ground.js';
 import { canopyTexture, frontTexture, CLIFF, drawMatter, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
@@ -1260,13 +1259,11 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   bool stony = bare + hb > 0.5;
   float A = stony ? 1.0 / 150.0 : 1.0 / 110.0;
   vec3 a = textureGrad(uAlp, vec3(q.p * A + vec2((stony ? 0.37 : 0.23) * q.k, 0.0), stony ? 2.0 : 1.0), q.px * A, q.py * A).rgb;
-  // (at a pass, 2 km away, the small drawing is one tone: no step between grass and rock)
-  a.z = mix(a.z, 0.5, uPass * smoothstep(1200.0, 2400.0, away));
   // Where the photo is half rock, half grass, it is one or the other here: rock where
   // the ground stands high (e: as soft as the pixel is large)
   float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb;
   gHigh = h;
-  float e = min(0.05 + (uPass > 0.5 ? 0.1 * uFine.x * sqrt(0.5 * (d1 + d2)) : 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0))), 0.5);
+  float e = min(0.05 + 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0)), 0.5);
   float s = max(smoothstep(0.5 - e, 0.5 + e, bare + h), 0.85 * smoothstep(0.86, 0.95, a.z));
   // the edge of the shade is as broken
   float at = l / mix(0.13, 0.27, rock), f = clamp(at * 4.0 - 1.2, 0.0, 1.0);
@@ -1288,28 +1285,15 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   return mix(grass, stone, s) * deep * mix(1.0 + 1.4 * off.y + 0.5 * (ha * fine + hb * gully), 0.22 + 0.78 * sun, lit);
 }
 `;
-// (the folds that the wind has laid in the snow near the road, if this ground has them)
-const { SNOW_FOLDS = '', SNOW_SHADE = 'vec3(0.8, 0.95, 1.15)' } = GROUND;
-// The ribs and the gullies of the slope (q: see slopeAt) on the snow of the picture. x: is it
-// in the sun, the edge moved by them; y: how much they turn toward the sun; z: how much
-// they look up; w: how much of them there is.
-const SNOWY = `vec4 snowRibs(Slope q, vec3 nat, float much, float sunny) {
+// The snow of the picture (S) with the ribs and the gullies of the slope (q: see slopeAt),
+// blue where they turn away from the sun; sunny: is it in the sun; much: how much of them.
+const SNOWY = `vec3 snowLight(vec3 S, Slope q, vec3 nat, float much, float sunny) {
   const vec3 TO_SUN = ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
-  float face = much * smoothstep(0.985, 0.85, nat.y);
-  vec2 t = (q.b.xy - 0.5) * vec2(2.3, 1.8) * face;
+  vec2 t = (q.b.xy - 0.5) * vec2(2.0, 1.6) * much * smoothstep(0.985, 0.85, nat.y);
   vec3 off = vec3(q.T.x * t.x + q.D.x * 0.9 * t.y, -0.43 * t.y, q.T.y * t.x + q.D.y * 0.9 * t.y);
-  return vec4(sunny + 0.5 * (q.b.z - 0.5) * face, dot(off, TO_SUN) / max(dot(nat, TO_SUN), 0.3), 1.3 * off.y + 0.5 * much * (q.b.z - 0.5), much);
-}
-// The light of the snow with them (S: that of the picture; r: snowRibs; wide: how much r
-// changes from a pixel to the next). A point of the picture is 7 m, up to 4 or 5 pixels, and
-// its edges are 2 or 3 points wide: here they are as fine as the pixels allow, no finer.
-vec3 snowLight(vec3 S, vec4 r, vec2 wide, float sunny) {
-  const vec3 SHADE = vec3(0.42, 0.56, 0.76);
-  float w = clamp(wide.x, 0.1, 0.5), fine = mix(sunny, smoothstep(0.5 - w, 0.5 + w, r.x), 0.75 * r.w), e = clamp(wide.y, 0.06, 0.3);
-  S *= mix(SHADE, vec3(1.0), fine) / mix(SHADE, vec3(1.0), sunny);
-  float dark = smoothstep(0.3 - e, 0.3 + e, -r.y) * fine;
-  S *= mix(1.0 + r.z, clamp(1.0 + (r.y > 0.0 ? 0.35 : 0.8) * r.y, 0.35, 1.2), fine);
-  return S * mix(vec3(1.0), vec3(0.68, 0.87, 1.1), dark);
+  float turned = dot(off, TO_SUN) / max(dot(nat, TO_SUN), 0.3), dark = smoothstep(0.05, 0.75, -turned) * sunny;
+  S *= mix(1.0 + 1.2 * off.y + 0.5 * much * (q.b.z - 0.5), clamp(1.0 + (turned > 0.0 ? 0.35 : 0.95) * turned, 0.35, 1.2), sunny);
+  return S * mix(vec3(1.0), vec3(0.74, 0.95, 1.2), dark);
 }
 `;
 const LAND = `uniform sampler2D uFar;
@@ -1386,7 +1370,7 @@ varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
 uniform vec3 uFarS;
-` + FRONT + ALPINE + SNOW_FOLDS + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
+` + FRONT + ALPINE + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
 {
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
@@ -1396,13 +1380,12 @@ uniform vec3 uFarS;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // is it in the sun: how bright it is, for what it is
   float l = dot(c, vec3(0.3, 0.59, 0.11));
-  // The snow of the high mountains, white in the sun, blue in the shade. The picture mixes it with
+  // The snow of a high pass, white in the sun, blue in the shade. The picture mixes it with
   // the ground beside it: here a place is one or the other (snow: how much of it the picture
   // has; S: its colour, and from here on c is the ground's)
-  float snow = 0.0, sunny = 0.0, away = distance(cameraPosition, vPos);
+  float snow = 0.0, sunny = 0.0;
   vec3 S = vec3(0.0);
-  vec4 ribs = vec4(0.0);
-  if (wood <= 0.02 && vPos.y - uSea > (uPass > 0.5 ? 1900.0 : 2400.0 - 200.0 * (alp.b.z - 0.5))) {
+  if (uPass > 0.5 && wood <= 0.02 && vPos.y - uSea > 1900.0) {
     sunny = smoothstep(0.7, 1.0, c.r / max(c.b, 1e-4));
     // (on rock it shows by its light, on grass by its blue)
     snow = clamp(mix((c.b - 0.55 * c.g) / mix(0.19, 0.36, sunny), l / (mix(0.15, 0.5, sunny) * (1.0 + 6.0 * max(0.0, 0.88 - c.b / max(c.g, 1e-4)))) - 0.5, min(5.0 * rock, 1.0)), 0.0, 1.0);
@@ -1418,7 +1401,11 @@ uniform vec3 uFarS;
       land.rgb = c;
       l = low;
       // (none beside the road: the snow there has none)
-      ribs = snowRibs(alp, nat, alp.on * smoothstep(300.0, 1300.0, away) * (1.0 - 0.6 * uPass * smoothstep(2500.0, 4200.0, away)), sunny);
+      float off = distance(cameraPosition, vPos);
+      S = snowLight(S, alp, nat, alp.on * smoothstep(300.0, 1300.0, off), sunny);
+      // (in the sun the near ground shows its snow a third less bright than its light alone
+      // would: this one too where they meet, and white further away)
+      S /= 1.0 + 1.5 * max(0.0, S.g - 0.28) * (1.0 - smoothstep(400.0, 2200.0, off));
     }
   }
   float lit = smoothstep(0.16, 0.42, l / mix(mix(0.13, 0.058, wood), 0.27, rock));
@@ -1437,16 +1424,12 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
     }
   }` : ''}
   // (bare rock is the wall below where it is steep, and everywhere when it is far: its beds still show there)
-  float hb = 0.08 * (alp.b.z - 0.5);
-  float low1 = rock + 2.5 * hb - 0.28, low2 = mix(1.1, 0.68, smoothstep(2000.0, 700.0, away)) - nat.y - hb, both = min(low1, low2), beds = both > 0.0 ? 1.0 : 0.0, over = uFine.x * fwidth(both);
-  if (uPass > 0.5) beds = clamp(0.5 + both / max(1.65 * over, 1e-4), 0.0, 1.0); // (both of them, for a pixel)
-  bool slope = alp.on > 0.0 && wood <= 0.02 && l < 0.45 && (rock > 0.02 || c.b < 0.92 * c.g) && snow <= 0.98;
-  vec3 c1 = c;
-  if (slope && beds < 1.0) c1 = mix(c, alpine(alp, nat, dx, dy, c, rock, l, lit, away), alp.on * smoothstep(0.45, 0.36, l));
+  float away = distance(cameraPosition, vPos), hb = 0.08 * (alp.b.z - 0.5);
+  bool beds = rock + 2.5 * hb > 0.28 && nat.y + hb < mix(1.1, 0.68, smoothstep(2000.0, 700.0, away));
   if (snow > 0.98) {
-    // (nothing of the ground shows)
-  } else if (slope && beds <= 0.0) {
-    c = c1;
+    c = S;
+  } else if (alp.on > 0.0 && !beds && wood <= 0.02 && l < 0.45 && (rock > 0.02 || c.b < 0.92 * c.g)) {
+    c = mix(c, alpine(alp, nat, dx, dy, c, rock, l, lit, away), alp.on * smoothstep(0.45, 0.36, l));
   } else if (wood > 0.02) {
     // the forest from the front; from above when we look down on it
     float down = lookDown(V), hid = 0.0;
@@ -1504,25 +1487,10 @@ ${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not
     vec4 t = textureGrad(uWood, vec2(vPos.z, -vPos.x) / 113.0 + 0.04 * sin(vPos.xz * vec2(0.023, 0.027)), vec2(dx.z, -dx.x) / 113.0, vec2(dy.z, -dy.x) / 113.0);
     c *= 1.0 + dot(vec2(1.008 - t.y * 2.008, t.x * 2.008 - 1.008), SLANT) * 0.075 * lit + (t.z - 0.55) * rough;
   }
-  if (slope && beds > 0.0 && beds < 1.0) c = mix(c1, c, beds);
-  // (the edges of the snow: as sharp as the pixel is small; uFine.x: when the pictures complete
-  // one another, one sees finer than what each of them draws)
-  float cover = snow - 2.4 * snow * (1.0 - snow) * (snow > 0.98 ? 0.0 : gHigh), e = clamp(0.8 * uFine.x * fwidth(cover), 0.04, 0.5);
-  vec2 wide = 0.82 * uFine.x * fwidth(ribs.xy);
-  if (snow > 0.0) {
-    S = snowLight(S, ribs, wide, sunny);
-${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 km from the eye)
-    float much = uPass * smoothstep(1400.0, 700.0, away) * smoothstep(0.52, 0.78, nat.y);
-    if (much > 0.01) {
-      vec4 f = snowFolds(vPos.xz, 1.18 * uFine.x * max(length(dx), length(dy)), 0.5);
-      f.xyz *= much;
-      float t = -dot(f.xy, vec2(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.z.toFixed(5)})), turned = t / max(dot(nat, ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])}), 0.3), part = 0.72 * sunny;
-      S *= ((1.0 - part) * (1.0 + 0.4 * t * (1.0 - sunny)) + part * max(0.0, 1.0 + turned) * (1.0 - 0.6 * f.z)) * mix(vec3(1.0), ${SNOW_SHADE}, f.z);
-    }
-`}    // (in the sun the near ground shows its snow a third less bright than its light alone
-    // would: this one too where they meet, and white further away)
-    S /= 1.0 + 1.5 * uPass * max(0.0, S.g - 0.28) * (1.0 - smoothstep(400.0, 2200.0, away));
-    snow = smoothstep(0.5 - e, 0.5 + e, cover);
+  if (snow > 0.0 && snow <= 0.98) {
+    // (its edge: as sharp as the pixel is small)
+    float d1 = dot(dx, dx), d2 = dot(dy, dy), e = min(0.05 + 0.06 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0)), 0.5);
+    snow = smoothstep(0.5 - e, 0.5 + e, snow - 2.4 * snow * (1.0 - snow) * gHigh);
     c = mix(c, S, snow);
   }
   // (a cloud stops the sun, not the sky)

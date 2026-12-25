@@ -12,9 +12,11 @@ const DEM_URL = process.env.CYCLOSIM_DEM_URL || 'https://s3.amazonaws.com/elevat
 // Photos: IGN aerial photos (France, Licence Ouverte), Sentinel-2 cloudless
 // 2016 by EOX (CC BY 4.0) elsewhere, or the rider's own source.
 const IGN_URL = process.env.CYCLOSIM_IGN_URL || 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg';
+// the map with the roads and the names, for the GPX on the map
+const PLAN_URL = process.env.CYCLOSIM_PLAN_URL || 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png';
 const IMG_DEFAULT = process.env.CYCLOSIM_S2_URL || 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
 // Typical sizes, used when the server does not give them.
-const AVG = { dem: 130000, ign: 15000, s2: 30000, custom: 25000, vec: 300000 };
+const AVG = { dem: 130000, ign: 15000, plan: 40000, s2: 30000, custom: 25000, vec: 300000 };
 const CONCURRENCY = 6;
 
 function customUrl() {
@@ -30,6 +32,7 @@ function validTemplate(u) {
 function source(kind) {
   if (kind === 'dem') return { url: DEM_URL, dir: 'terrarium', ext: 'png' };
   if (kind === 'ign') return { url: IGN_URL, dir: 'ign-ortho', ext: 'jpg' };
+  if (kind === 'plan') return { url: PLAN_URL, dir: 'ign-plan', ext: 'png' };
   if (kind === 's2') return { url: IMG_DEFAULT, dir: 's2cloudless', ext: 'jpg' };
   // buildings and place names (IGN BD TOPO, France)
   if (kind === 'vec') return { vec: true, dir: 'bdtopo', ext: 'json' };

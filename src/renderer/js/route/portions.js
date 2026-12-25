@@ -277,6 +277,7 @@ export function reversedExtras(route, doc) {
  *   entry: the ride passes over the real start of the portion
  */
 export function portionsOnPath(path, doc) {
+  if (path.legs) return []; // (a session has its own stretches)
   const { route } = path, L = path.legLength, all = portionsOf(route, doc);
   const names = path.mode === 'outback' ? reverseNames(route, doc, all) : null;
   const { banner } = readPortions(route, doc);
