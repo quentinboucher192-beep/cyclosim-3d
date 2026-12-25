@@ -37,7 +37,7 @@ const LAYERS = {
   MOSS: { grass: 0.15, low: 0.4, file: 'moss', size: 2.5, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
   SOIL: { low: 0.65, file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
   GRAVEL: { low: 0.65, file: 'rock_ground_02', size: 1.5625, mean: [0.1946, 0.18, 0.1517], gain: 1.2, ref: 0.24, like: [0.4, 0.2], bump: 1 },
-  SCREE: { file: 'gray_rocks', size: 2.5, mean: [0.219, 0.1982, 0.1664], gain: 1, ref: 0.26, like: [0.5, 0.2], bump: 1.6 },
+  SCREE: { low: 0.8, file: 'scree_mixed', size: 2.5, mean: [0.228, 0.1972, 0.1494], gain: 1, ref: 0.26, like: [0.5, 0.05], bump: 1.35 },
   ROCK: { file: 'rock_boulder_dry', size: 2.5, mean: [0.3015, 0.277, 0.2502], gain: 0.66, ref: 0.22, like: [0.45, 0.15], bump: 1.6 },
   CLIFF: { file: 'cliff_side', size: 10, mean: [0.2673, 0.2353, 0.2052], gain: 0.78, ref: 0.22, like: [0.45, 0.15], bump: 1.4 },
   PEBBLES: { file: 'ganges_river_pebbles', size: 2.5, mean: [0.2238, 0.1965, 0.1661], gain: 0.9, ref: 0.25, like: [0.3, 0.3], bump: 1.2 },
@@ -416,14 +416,14 @@ export class Cover {
 
   // (a job, in small steps)
   *route(route, half) {
-    const { x0, z0, S, C, d } = this, m = half + E1, k = S / C;
+    const { x0, z0, S, C, d } = this, m = half + E1 + (route.extraMost || 0), k = S / C;
     const { x: X, z: Z } = route;
     let done = 0;
     for (let i = 0; i + 1 < route.n; i++) {
       const ax = X[i], az = Z[i], bx = X[i + 1], bz = Z[i + 1];
       if (Math.max(ax, bx) < x0 - m || Math.min(ax, bx) > x0 + S + m || Math.max(az, bz) < z0 - m || Math.min(az, bz) > z0 + S + m) continue;
       if (++done % 5 === 0) yield;
-      const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1e-9;
+      const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1e-9, h0 = half + (route.extra ? route.extra[i] : 0), dh = route.extra ? route.extra[i + 1] - route.extra[i] : 0;
       const u0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / k)), u1 = Math.min(C - 1, Math.ceil((Math.max(ax, bx) + m - x0) / k));
       const v0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / k)), v1 = Math.min(C - 1, Math.ceil((Math.max(az, bz) + m - z0) / k));
       for (let v = v0; v <= v1; v++) {
@@ -432,7 +432,7 @@ export class Cover {
           const x = x0 + (u + 0.5) * k;
           let t = ((x - ax) * vx + (z - az) * vz) / l2;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const px = ax + vx * t - x, pz = az + vz * t - z, e = Math.sqrt(px * px + pz * pz) - half;
+          const px = ax + vx * t - x, pz = az + vz * t - z, e = Math.sqrt(px * px + pz * pz) - (h0 + dh * t);
           if (e >= E1) continue;
           const q = e <= E0 ? 0 : (((e - E0) / (E1 - E0)) * 255 + 0.5) | 0, o = (v * C + u) * 4 + 2;
           if (q < d[o]) d[o] = q;
@@ -1031,9 +1031,9 @@ export const GROUND_GLSL = `
   // (stones near the rock, small ones further out: fewer and fewer)
   if (fell > 0.0) {
     fell = clamp(fell + ((n0.r - 0.5) * 0.45 + (n1.g - 0.5) * 0.7) * min(1.0, 4.0 * fell), 0.0, 1.0);
-    wScree += 1.1 * smoothstep(0.2, 0.75, fell);
+    wScree += 1.1 * smoothstep(0.03, 0.72, fell);
     wGravel += 0.6 * smoothstep(0.05, 0.3, fell) * (1.0 - smoothstep(0.35, 0.7, fell));
-    wSoil += 0.35 * smoothstep(0.1, 0.5, fell);
+    wSoil += 0.2 * smoothstep(0.1, 0.5, fell);
   }
   // rock, where it is too steep for anything else
   // (grass holds on to 50 degrees; the rock comes through in ribs)
@@ -1309,6 +1309,7 @@ export const GROUND_GLSL = `
   // (far away a photograph is one plain tone: it is no longer read)
   vec3 t1 = gdTint(gK1), t2 = gW2 > 0.0 ? gdTint(gK2) : t1, gc = GD_A[gK1].rgb * t1;
   if (gW2 > 0.0) gc = mix(gc, GD_A[gK2].rgb * t2, gW2 * gW2 / max(gW1 * gW1 + gW2 * gW2, 1e-9));
+  float stone1 = 0.0; // (a loose stone: no tint of the plants on it)
   #ifdef GROUND_NEAR
   // (not a cliff: its picture is as wide as a house)
   bool snowy = gK1 == ${layer('SNOW')} || gK2 == ${layer('SNOW')} && gW2 > 0.0, sandy = !snowy && (gK1 == ${layer('SAND')} || gK2 == ${layer('SAND')} && gW2 > 0.0);
@@ -1327,13 +1328,14 @@ export const GROUND_GLSL = `
     vec3 fine = c.rgb * t1;
     // (where two of them meet the higher one shows; loose stones on asphalt,
     // stones through thin snow: fewer and fewer of them, down to single ones)
-    float loose1 = gK1 == ${layer('ASPHALT')} || gK2 == ${layer('ASPHALT')} || snowy || sandy ? 0.1 : 0.22;
-    if (gW2 > (loose1 < 0.2 ? 0.04 : 0.2) * gW1) {
+    bool stones1 = !snowy && !sandy && (gK1 == ${layer('SCREE')} || gK2 == ${layer('SCREE')});
+    float loose1 = gK1 == ${layer('ASPHALT')} || gK2 == ${layer('ASPHALT')} || snowy || sandy ? 0.1 : stones1 ? 0.15 : 0.22;
+    if (gW2 > (stones1 ? 0.07 : loose1 < 0.2 ? 0.04 : 0.2) * gW1) {
       vec4 q = gdRead(gK2, u2, dx2, dy2, sun2);
       // (one or the other, with a thin border: half of each is a blur. A wider
       // one further on, where the stones are no longer seen one by one)
       // (grains of the one lie on the other)
-      float over = q.a - c.a + loose1 * log2(gW2 / gW1) + 0.3 * (n0.a - 0.5), rim2 = 0.1 + 0.35 * smoothstep(5.0, 28.0, vd), lip = 9.0;
+      float over = q.a - c.a + loose1 * log2(gW2 / gW1) + 0.3 * (n0.a - 0.5), rim2 = (stones1 ? 0.05 : 0.1) + 0.35 * smoothstep(stones1 ? 12.0 : 5.0, stones1 ? 60.0 : 28.0, vd), lip = 9.0;
       if (snowy) {
         // (snow: cut sharp, in metres; stones and stalks come through where it is thin)
         lip = snowD + 0.25 * ((gK1 == ${layer('SNOW')} ? c.a : q.a) - 0.5) - (gCrag > 0.0 ? 0.15 : 0.6) * ((gK1 == ${layer('SNOW')} ? q.a : c.a) - 0.5) + 0.32 * (n0.a - 0.5);
@@ -1347,8 +1349,13 @@ export const GROUND_GLSL = `
       // (the grains change at once, the tone little by little: dust and earth of
       // the one lie on the other; not on snow)
       vec3 m1 = GD_A[gK1].rgb * t1, m2 = GD_A[gK2].rgb * t2, m = mix(m1, m2, 0.5 * smoothstep(0.167, 0.5, gW2 / (gW1 + gW2)));
-      float dusty = snowy ? 0.0 : 0.65;
+      float dusty = snowy ? 0.0 : stones1 ? 0.12 : 0.65; // (a stone in the grass keeps the colour of stone)
       fine = mix(fine * mix(vec3(1.0), m / max(m1, vec3(1e-3)), dusty), q.rgb * t2 * mix(vec3(1.0), m / max(m2, vec3(1e-3)), dusty), smoothstep(-rim2, rim2, over));
+      if (stones1) {
+        // (earth around the stones, and in what grows between them)
+        float grown = gK1 == ${layer('SCREE')} ? over : -over;
+        fine = mix(fine, GD_A[${layer('SOIL')}].rgb * gdTint(${layer('SOIL')}) * (0.45 + 0.8 * (gK1 == ${layer('SCREE')} ? q.a : c.a)), 0.75 * smoothstep(-0.02, 0.02, grown) * (1.0 - smoothstep(0.04, 0.17, grown + 0.12 * (n0.b - 0.5))));
+      }
       if (over > 0.0) { u = u2; dx = dx2; dy = dy2; sun = sun2; gBestH = q.a; top1 = gK2; }
       // (thin sand is damp and darker)
       if (sandy && top1 == ${layer('SAND')}) fine *= 0.76 + 0.24 * smoothstep(0.0, 0.6, abs(over));
@@ -1387,10 +1394,12 @@ export const GROUND_GLSL = `
     }
     if (top1 == ${layer('SNOW')}) fine = mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
     if (foot1 && top1 < ${layer('SCREE')}) fine *= 0.5 + gBestH;
-    gc = mix(gc, fine, grain * (1.0 - 0.3 * GD_G[gK1]));
+    float plain1 = 1.0 - 0.3 * GD_G[top1 == ${layer('SCREE')} ? top1 : gK1];
+    if (top1 == ${layer('SCREE')}) { stone1 = grain; fine *= mix(vec3(1.05, 1.06, 1.02), vec3(1.08, 1.1, 1.2), smoothstep(0.35, 0.6, gBestH)); }
+    gc = mix(gc, fine, grain * plain1);
     if (gdFlat(top1)) {
       gdTold = top1;
-      gdMuch = grain * (1.0 - 0.3 * GD_G[gK1]) * (1.0 - wet);
+      gdMuch = grain * plain1 * (1.0 - wet);
     }
     // its relief: the sides that face the sun are bright, the others and the
     // bottom dark: one more reading, a little way toward the sun
@@ -1447,7 +1456,7 @@ export const GROUND_GLSL = `
     ka *= 1.0 - 0.7 * ldIn;
     kb *= 1.0 - 0.7 * ldIn;
     // (their plants' tints: on dead leaves and earth they would turn orange)
-    float hue1 = 1.0 - wSnow;
+    float hue1 = (1.0 - wSnow) * (1.0 - 0.9 * stone1);
     #ifndef USE_MAP
     hue1 *= mix(0.25, 1.0, green1);
     #endif
@@ -1597,7 +1606,8 @@ export const GROUND_GLSL = `
   gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.6, 1.0, foot)));
   gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
   gdTall = mix(gdTall, 0.3, smoothstep(0.0, 0.3, fell));
-  gdBlades *= 1.0 - 0.9 * smoothstep(0.06, 0.62, fell);
+  // (tufts between the stones, fewer and fewer)
+  gdBlades = max(gdBlades, 0.7 * smoothstep(0.02, 0.12, fell)) * (1.0 - smoothstep(0.02, 0.2, fell) * (1.0 - 0.9 * smoothstep(0.0, 0.1, n1.g * 0.55 + n0.b * 0.45 - 0.405 - 0.15 * fell)));
   // (a meadow in flower, beyond the plants themselves, see blades.js: from there
   // a flower is no longer a dot, only a tint)
   if (uCapture < 0.5 && wGrass > 0.35 && vViewDist > 20.0 && vWorldY < 1900.0) {
@@ -1605,6 +1615,8 @@ export const GROUND_GLSL = `
     gc = mix(gc, gdPetal(bm.y) * 0.62, bm.x * (1.0 - mown) * smoothstep(0.22, 0.38, gdTall) * min(gdBlades * 1.3, 1.0) * smoothstep(20.0, 55.0, vViewDist) * (0.03 + 0.1 * smoothstep(0.35, 0.75, n0.b)));
   }
   gc *= mix(vec3(1.0), vec3(2.25, 2.12, 1.84) * (0.8 + 0.4 * n0.b), slab);
+  // (where rock stands on its scree)
+  gc *= 1.0 - 0.38 * shade * smoothstep(0.0, 0.12, fell);
   #ifdef GROUND_LITE
   gdShade = shade;
   gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture));

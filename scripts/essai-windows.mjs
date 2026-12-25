@@ -218,6 +218,18 @@ const tries = {
     seen('apercu', 'l’aperçu s’affiche');
   },
   async '2 quater. les commandes vocales'() {
+    // (the model of this very repository, by the same way: GitHub often refuses it
+    // to its own machines, « 503 », which says nothing of the application)
+    const zip = new URL('../modeles/vosk-model-small-fr-0.22.zip', import.meta.url), far = /'(https:[^']*vosk[^']*)'/.exec(fs.readFileSync(new URL('../src/main/voice.js', import.meta.url), 'utf8'))[1];
+    if (fs.existsSync(zip)) {
+      const http = await import('node:http'), server = http.createServer((q, a) => fs.createReadStream(zip).pipe(a));
+      await new Promise((r) => server.listen(0, '127.0.0.1', r));
+      server.unref();
+      process.env.CYCLOSIM_VOICE_URL = `http://127.0.0.1:${server.address().port}/modele.zip`;
+      const there = await fetch(far, { headers: { range: 'bytes=0-3' } }).then(async (q) => ({ status: q.status, size: +((q.headers.get('content-range') || '').split('/')[1] || 0) }), (e) => ({ status: 0, why: e.message }));
+      say('       le modèle en ligne : ' + JSON.stringify(there));
+      ok(there.status === 206 ? there.size === fs.statSync(zip).size : there.status === 0 || there.status === 429 || there.status >= 500, 'son adresse est la bonne' + (there.status === 206 ? '' : ' (non vérifiée : GitHub est occupé)'));
+    }
     await open('voix', null);
     // (a sentence said by a machine, when there is one beside this file)
     const wav = new URL('./essai-voix.wav', import.meta.url), said = fs.existsSync(wav) ? fs.readFileSync(wav).subarray(44).toString('base64') : '';
@@ -249,6 +261,25 @@ const tries = {
     ok(list.some((p) => /powershell/i.test(p.nom) && p.part > 1), 'Windows donne leurs noms');
     // (the kernel, « System », holds next to nothing of its own)
     ok(list.length && list.every((p) => p.mo > 0 || /^system$/i.test(p.nom)), 'et leur mémoire');
+  },
+  async '2 ter. une montre que seul l’Explorateur connaît'() {
+    // (a folder made like one: « Ce PC » is replaced, all the rest is the same)
+    const space = path.join(out, 'faux-pc'), drop = path.join(space, 'Forerunner 745', 'Internal Storage', 'GARMIN', 'NewFiles');
+    fs.mkdirSync(drop, { recursive: true });
+    fs.mkdirSync(path.join(space, 'Téléphone', 'DCIM'), { recursive: true });
+    process.env.CW_SPACE = space;
+    const { createRequire } = await import('node:module'), watch = createRequire(import.meta.url)('../src/main/watch.js');
+    const t = Date.now(), list = await watch.find();
+    say(`       en ${Date.now() - t} ms : ${JSON.stringify(list)}`);
+    ok(list.length === 1 && list[0].name === 'Forerunner 745', 'elle est trouvée, pas le téléphone');
+    await watch.put(list[0].root, 'essai.fit', new Uint8Array(3000).fill(7));
+    const got = fs.readdirSync(drop);
+    ok(got.length === 1 && /^essai-.*\.fit$/.test(got[0]) && fs.statSync(path.join(drop, got[0])).size === 3000, 'le parcours y est copié : ' + got);
+    fs.rmSync(path.join(space, 'Forerunner 745'), { recursive: true });
+    ok(await watch.put(list[0].root, 'essai.fit', new Uint8Array(3000)).then(() => false, (e) => /plus branchée/.test(e.message)), 'débranchée : le dit');
+    delete process.env.CW_SPACE;
+    const real = Date.now(), none = await watch.find();
+    ok(Array.isArray(none) && !none.length, `rien de branché : aucune montre (${Date.now() - real} ms)`);
   },
   async '3. sans la carte graphique'() {
     await open('sans-carte', { quality: 'low', softwareGL: true });

@@ -2,7 +2,7 @@
 // calendar is worked out again from them each time, so that a ride sent late, or
 // taken back, puts everything in its place.
 import { workoutStats } from './workout.js';
-import { planOf, rideDay, dateOf, counted, addDays, dayKey, startOf, mondayOf, easier, longer } from './ftpplan.js';
+import { planOf, rideDay, dateOf, movesOf, counted, addDays, dayKey, startOf, mondayOf, easier, longer } from './ftpplan.js';
 
 // Training load, on the scale of the TSS (100 = one hour flat out)
 const PER_HOUR = { long: 44, endu: 46, recup: 30, tempo: 56, col: 62 };
@@ -27,7 +27,9 @@ const heavy = (s) => KEY.includes(s.kind) || s.kind === 'tempo' || s.kind === 'c
 export function adapt(plan, rides, done, ftp, today) {
   const ride = rideDay(plan), begin = plan.custom ? plan.custom.made : startOf(plan), keep = plan.keep || {}, sent = plan.sent || [];
   const quiet = (d) => !!plan.km && d >= addDays(ride, -6) && d <= ride;
-  const list = planOf(plan).sessions.filter((s) => counted(plan, s)).map((s) => ({ ...s, date: dateOf(plan, s), first: s })), notes = [];
+  // (moved: the days the rider chose are not chosen again by the plan)
+  const moved = movesOf(plan), weekOf = (d) => Math.floor(Math.round((new Date(d + 'T12:00') - new Date(startOf(plan) + 'T12:00')) / 864e5) / 7);
+  const list = planOf(plan).sessions.filter((s) => counted(plan, s)).map((s) => ({ ...s, date: dateOf(plan, s), week: weekOf(dateOf(plan, s)), week0: s.week, first: s, ...(moved[s.id] === 'x' ? { gone: 'Remplacée' } : {}) })), notes = [];
   const on = (date, but) => list.find((s) => s.date === date && !s.gone && s !== but);
   const open = (s) => s && !s.gone && !done[s.id];
   const say = (s, text) => {
@@ -80,7 +82,7 @@ export function adapt(plan, rides, done, ftp, today) {
       if (!open(s) || s.eased || keep[s.id]) continue;
       if (s.kind === 'test') {
         // (a test needs fresh legs: it goes later in its week)
-        const to = quiet(s.date) ? null : list.find((x) => open(x) && !x.out && x.date >= addDays(s.date, 2) && x.week === s.week);
+        const to = quiet(s.date) || moved[s.id] ? null : list.find((x) => open(x) && !x.out && !moved[x.id] && x.date >= addDays(s.date, 2) && x.week === s.week);
         if (!to) continue;
         const from = s.date;
         s.date = to.date;
@@ -103,7 +105,7 @@ export function adapt(plan, rides, done, ftp, today) {
   for (const s of list.filter((x) => open(x) && x.date < today).sort((a, b) => (a.date < b.date ? -1 : 1))) {
     if (s.kind === 'test') {
       const next = list.find((x) => x.kind === 'test' && x !== s && x.date > s.date);
-      const to = list.filter((x) => open(x) && x !== s && !x.out && x.date >= today && !KEY.includes(x.kind) && x.kind !== 'test' && !quiet(x.date) && !tired.has(x.date)).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+      const to = list.filter((x) => open(x) && x !== s && !x.out && !moved[x.id] && x.date >= today && !KEY.includes(x.kind) && x.kind !== 'test' && !quiet(x.date) && !tired.has(x.date)).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
       if (!to || (next && to.date > addDays(next.date, -9))) {
         s.gone = 'Manqué';
         continue;
@@ -113,7 +115,7 @@ export function adapt(plan, rides, done, ftp, today) {
       s.overdue = true;
       say(s, 'Test obligatoire manqué : il prend cette place.');
     } else if (s.out && !soft(s)) {
-      const to = list.find((x) => open(x) && x.out && soft(x) && x.week === s.week && x.date >= today && !quiet(x.date));
+      const to = list.find((x) => open(x) && x.out && soft(x) && !moved[x.id] && x.week === s.week && x.date >= today && !quiet(x.date));
       if (!to) continue;
       to.gone = 'Remplacée';
       s.date = to.date;
@@ -123,7 +125,7 @@ export function adapt(plan, rides, done, ftp, today) {
         const x = on(d, s);
         return x && heavy(x) && !(x.date < today && open(x));
       };
-      const to = list.find((x) => open(x) && !x.out && soft(x) && x.week === s.week && x.date >= today && !hard(addDays(x.date, 1)) && !hard(addDays(x.date, -1)));
+      const to = list.find((x) => open(x) && !x.out && soft(x) && !moved[x.id] && x.week === s.week && x.date >= today && !hard(addDays(x.date, 1)) && !hard(addDays(x.date, -1)));
       if (!to) continue;
       to.gone = 'Remplacée';
       s.date = to.date;

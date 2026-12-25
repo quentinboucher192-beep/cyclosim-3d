@@ -217,6 +217,7 @@ class PixelLevel {
 }
 
 // ------------------------------------------------------------- GeoData ---
+import { lanesOf } from './lanes.js';
 export class GeoData {
   constructor(route) {
     this.route = route;
@@ -240,7 +241,7 @@ export class GeoData {
   }
   // IGN BD TOPO tile (see main/vectiles.js) -> local coordinates
   addVec(d) {
-    if (!d || !(d.v >= 1 && d.v <= 3)) return;
+    if (!d || !(d.v >= 1 && d.v <= 4)) return; // (4: with the lanes of the roads)
     if (d.v < 2) this.vecOld = (this.vecOld || 0) + 1; // without the roads: an update brings them
     const r = this.route;
     const [w, nth] = d.o;
@@ -291,7 +292,8 @@ export class GeoData {
         pts[k * 2] = X(w + rd[4 + k * 2] / 1e6);
         pts[k * 2 + 1] = Z(nth - rd[5 + k * 2] / 1e6);
       }
-      this.roads.push({ kind: rd[1], width: rd[2] / 10, level: rd[3], pts });
+      const lanes = lanesOf(rd[1]);
+      this.roads.push({ kind: rd[1] % 10, width: lanes > 2 ? Math.max(rd[2] / 10, 2.9 * lanes) : rd[2] / 10, lanes, level: rd[3], pts });
     }
     for (const f of d.f || []) {
       const pts = new Float32Array(f.length - 1);

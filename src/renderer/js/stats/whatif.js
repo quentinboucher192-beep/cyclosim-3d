@@ -1,6 +1,6 @@
 // « Et si… ? »: the kind of rider one is, from the best efforts, and the time it takes to go
 // up the great climbs with other watts, another weight, another bike. Estimates.
-import { CLASSICS } from '../route/classics.js';
+import { COLS } from '../route/cols.js';
 import { Route } from '../route/route.js';
 import { BikePhysics } from '../sim/physics.js';
 import { counts } from './palmares.js';
@@ -24,11 +24,17 @@ export function riderType(metas, kg, now = Date.now()) {
   return { list: at.map((q) => ({ ...q, off: q.score - mean })), best: by[0].d, worst: by[3].d, even: by[0].score - by[3].score < 0.08 };
 }
 
-let known = null;
-// The climbs as pieces of road: [{ id, name, from, km, up, road: [[m, %, altitude]] }]
-export function climbs() {
-  return (known = known || CLASSICS.map((c) => ({ id: c.id, name: c.name, from: c.from, km: c.km, up: c.up, road: roadOf(new Route({ id: c.id, name: c.name, points: c.points() })) })));
+const known = new Map();
+// A climb as pieces of road: { id, name, from, km, up, road: [[m, %, altitude]] }
+export function climb(id) {
+  if (!known.has(id)) {
+    const c = COLS.find((q) => q.id === id);
+    known.set(id, { id, name: c.name, from: c.from, km: c.km, up: c.up, road: roadOf(new Route({ id, name: c.name, points: c.points() })) });
+  }
+  return known.get(id);
 }
+// (the ten best known: the others can be added in the box)
+export const climbs = () => COLS.filter((c) => c.first).map((c) => climb(c.id));
 export function roadOf(route) {
   const n = Math.max(40, Math.min(400, Math.round(route.length / 100))), step = route.length / n;
   return Array.from({ length: n }, (_, i) => [step, route.meanGrade(i * step, (i + 1) * step), route.elevationAt((i + 0.5) * step)]);

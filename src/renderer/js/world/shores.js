@@ -199,8 +199,10 @@ export function bankAt(out, d, G, y, x, z, w) {
     // (never far under its edge: one sees the ground there, through thin water)
     // (no cliff at the edge of a lake where the relief lies metres under it: the
     // waterline would go from one corner of the ground to the next, in stairs)
-    const top = w.kind === 'l' ? Math.max(G, y - 0.9 * Math.max(0, d - 1) ** 1.5) : G;
-    out[0] = Math.min(top, y - depthAt(d, w, x, z) - 0.07 + 0.05 * smooth(0.5, 3, d) + rough * smooth(0.3, 2, d));
+    // (nor under the shallows: the bed of the lake is seen there, and it must be
+    // as deep as the water says; it plunges only where nothing shows)
+    const deep = depthAt(d, w, x, z), top = w.kind === 'l' ? Math.max(G, y - deep - 6 * Math.max(0, deep - 0.4)) : G;
+    out[0] = Math.min(top, y - deep - 0.07 + 0.05 * smooth(0.5, 3, d) + rough * smooth(0.3, 2, d));
     out[1] = 1;
     out[2] = -sandAt(w, x, z);
     return;
@@ -294,7 +296,7 @@ function banks(field, x0, z0, x1, z1) {
     }
     // the roads keep their ground, up to the end of their bridge if they have one
     let gap = roads.length ? roadGap(roads, x, z) : 99;
-    if (gap < 3.4 && d > 1.2 && near.some((q) => sideGap(q, x, z) < q.half + 4)) gap = 99;
+    if (gap < 3.4 && d > 1.2 && near.some((q) => sideGap(q, x, z) < q.half + 4 || (q.under && q.under.some((o) => sideGap(o, x, z) < o.half + 4)))) gap = 99;
     if (route) {
       const r = bridges.length ? roadBeside(field, x, z, 12) : field.roadQuery(x, z, 12);
       if (r) gap = Math.min(gap, r.d - ROAD_HALF - 1.4);
@@ -343,7 +345,10 @@ export function* digBanks(field, hs, gx, gz, W, sp) {
       raw[i] = hs[i];
       if (who[i] && at(out, D[i], who[i], hs[i], x, z)) {
         hs[i] = out[0];
-        under[i] = D[i] > 1.2 && out[0] < out[3] - 0.05 ? 1 : 0;
+        // (one sees the ground through a hand of clear water at the edge of a lake,
+        // see water.js: it must be there)
+        const w = S.list[who[i] - 1];
+        under[i] = D[i] > 1.2 && out[0] < out[3] - 0.05 && (w.kind !== 'l' || depthAt(D[i], w, x, z) > 0.28) ? 1 : 0;
       }
       low[i] = hs[i] - was;
     }
@@ -371,7 +376,8 @@ export function* fineBanks(field, x0, z0, N, sp, hs, W, beds) {
     const o = (b + 1) * W + a + 1;
     if (!who[o] && !who[o + 1] && !who[o + W] && !who[o + W + 1]) return 0;
     const m = (edge[o] + edge[o + 1] + edge[o + W] + edge[o + W + 1]) / 4;
-    if (m < -9 || m > 4.6) return 0;
+    // (and farther out where a lake stays shallow: that ground is seen too)
+    if (m < -9 || (m > 4.6 && (m > 14 || S.list[(who[o] || who[o + 1] || who[o + W] || who[o + W + 1]) - 1].kind !== 'l'))) return 0;
     const r = field.routeDistance(x0 + (a + 0.5) * sp, z0 + (b + 0.5) * sp);
     return r < 42 ? 4 : r < 240 ? 2 : 0;
   };
