@@ -18,7 +18,8 @@ const srv = http.createServer((q, r) => {
   fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); });
 });
 // One picture after a second of riding: the pictures before are put together, the speed is there.
-const draw = async ({ view: v, fx, n = 14, scale = 0.72, turns = 2, jpg }) => {
+// again: the place is the one of the last picture, where only the effects change
+const draw = async ({ view: v, fx, again, n = again ? 4 : 10, scale = 0.72, turns = 2, jpg }) => {
   const W = window.W, gl = W.renderer.getContext(), T = window.THREE;
   const has = !!W.setEffects;
   if (has) { W.setEffects(fx); W.pipe.more.now = true; }
@@ -28,16 +29,16 @@ const draw = async ({ view: v, fx, n = 14, scale = 0.72, turns = 2, jpg }) => {
   W.exportSize = null;
   if (v.whole != null && W.two) W.whole(v.whole);
   const speed = v.speed ?? 8, dt = 1 / 30;
-  W.time = v.time ?? 40;
+  if (!again) W.time = v.time ?? 40;
   if (v.yaw == null) W.setCameraMode(v.cam || 'chase');
   let sun = null;
   const c = W.camera;
   let err = 0, base = v.s0 ?? (window.__s0 ?? (window.__s0 = W.s));
   base += v.at || 0;
   for (let i = 0; i < n; i++) {
-    const s = base + (i - n) * dt * speed;
+    const s = base + (again ? 0 : (i + 1 - n) * dt * speed);
     W.setState(s, speed, 85, 220);
-    if (!i) W.snap();
+    if (!i && !again) W.snap();
     W.update(dt, { sync: true });
     if (v.yaw != null) {
       // eye: [forward, right, up] from the rider; yaw: from the way of the road, or from the sun (sun: true)
@@ -72,7 +73,10 @@ srv.listen(0, async () => {
       console.log(sc.id, log.ms, 'ms');
       for (const [vn, v] of Object.entries(sc.views)) for (const [fn, fx] of Object.entries(sc.fx)) {
         if (v.only && !v.only.includes(fn)) continue;
-        const t = Date.now(), r = await page.evaluate(draw, { view: v, fx, ...(sc.draw || {}), jpg: !!process.env.LIGHT });
+        // (the first of a view is drawn for nothing: then all are of the same place)
+        if (sc.last !== vn) await page.evaluate(draw, { view: v, fx: null, again: false, ...(sc.draw || {}), jpg: true });
+        sc.last = vn;
+        const t = Date.now(), r = await page.evaluate(draw, { view: v, fx, again: sc.last === vn, ...(sc.draw || {}), jpg: !!process.env.LIGHT });
         fs.writeFileSync(`${out}/${prefix}-${sc.id}-${vn}-${fn}.${process.env.LIGHT ? 'jpg' : 'png'}`, Buffer.from(r.img.split(',')[1], 'base64'));
         console.log('  ', vn, fn, Date.now() - t, 'ms', r.err ? 'GLERR ' + r.err : '', JSON.stringify(r.said));
       }
