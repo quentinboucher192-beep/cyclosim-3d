@@ -11,10 +11,10 @@ const LAYER = 'ADMINEXPRESS-COG-CARTO.LATEST:commune';
 const PART = 100; // points of the line in one request
 const SHORT = 6; // points: a commune touched for less than that is left out
 
-async function crossed(line) {
+async function crossed(line, what = 'nom_officiel,population,geometrie') {
   const at = line.map((p) => `${p[0].toFixed(5)} ${p[1].toFixed(5)}`).join(',');
   const url = `${WFS}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=${LAYER}&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=300` +
-    `&PROPERTYNAME=nom_officiel,population,geometrie&CQL_FILTER=${encodeURIComponent(`INTERSECTS(geometrie,LINESTRING(${at}))`)}`;
+    `&PROPERTYNAME=${what}&CQL_FILTER=${encodeURIComponent(`INTERSECTS(geometrie,LINESTRING(${at}))`)}`;
   const r = await net.fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'CycloSim3D/' + app.getVersion() } });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return (await r.json()).features || [];
@@ -91,4 +91,4 @@ async function along(pts) {
   return list;
 }
 
-module.exports = { along, runs, shapes };
+module.exports = { along, runs, shapes, crossed, holds };

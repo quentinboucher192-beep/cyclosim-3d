@@ -40,6 +40,7 @@ import { photoTitle, RidePhotos } from '../ride/photos.js';
 import * as group from '../cloud/group.js';
 import { startDuel } from '../ride/duel.js';
 import { startTogether } from '../ride/together.js';
+import { linesOf } from '../stats/trace.js';
 import { bestChase, openChase } from '../ride/chase.js';
 import { fieldRanking, openField } from '../ride/field.js';
 import { townHud } from '../ride/townhud.js';
@@ -209,7 +210,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   let prof = path.legs ? path.legProfile() : path.profile(800);
   // the portions of the route on the road of this ride: strip, profile, banner
   const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
-  const towns = S.towns !== false ? townHud({ root, route, path, session, onTown: (n) => coach.town(n) }) : null;
+  const towns = S.towns !== false ? townHud({ root, route, path, session, onTown: (n) => coach.town(n), count: !((app.devices.trainer || {}).kind === 'sim') }) : null;
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
   let raf = 0;
@@ -930,6 +931,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       for (const c of got.cols) toast(`Grand col gravi : ${c} !`, 'ok', 12000);
       for (const t of got.trophies.slice(0, 4)) toast(`Trophée « ${t.name} » : ${METALS[t.metal].toLowerCase()} !`, 'ok', 12000);
       if (got.level) toast(`Niveau ${got.level.n} atteint : ${got.level.rank}`, 'ok', 12000);
+      // (« Ma carte », once it has been opened)
+      const meta = rideMeta(savedDoc);
+      if (meta.trace && !meta.sim && (await api.towns.names()).length) {
+        const { fresh, all } = await api.towns.ride(rideId, linesOf(meta.trace));
+        if (fresh.length) toast(`${fresh.length > 1 ? `${fresh.length} nouvelles communes` : 'Nouvelle commune'} sur votre carte : ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? '…' : ''} (${all} au total)`, 'ok', 12000);
+      }
     } catch (e) {
       console.warn('trophies', e);
     }

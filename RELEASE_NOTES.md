@@ -1,11 +1,11 @@
-**Nouveau jeu : l'échappée.**
+**Nouvel onglet : « Ma carte ».**
 
-Un peloton vous prend en chasse. Combien de temps tiendrez-vous ?
+Chaque commune que vous traversez à vélo **se colorie** sur la carte de France.
 
-- Dans « Rouler », cochez « **Échappée** ». Vous partez avec **20 secondes d'avance** ; derrière, le peloton roule de plus en plus fort, avec des coups d'accélération.
-- L'écran affiche votre avance en secondes et **la puissance à laquelle ils roulent** : même poids et même vélo que vous, donc c'est la puissance à tenir.
-- Trois formats : courte et violente, classique, longue haleine. À votre limite : environ 12, 24 ou 60 minutes.
-- Rattrapé ? Un bouton pour **repartir aussitôt**, ou finissez tranquillement. Arrivé au bout du parcours sans être repris : échappée victorieuse.
-- Votre record est gardé, le coach vous prévient quand ils reviennent, et un nouveau trophée apparaît dans le Palmarès : « Insaisissable ».
+- Le nombre de communes, les départements sur 96, les kilomètres de routes différentes, et votre avancée dans chaque département (« 12 communes sur 585 »).
+- Survolez, zoomez, **cliquez sur une commune** pour revoir les sorties qui y passent. Fond sombre, plan ou satellite ; toutes les années ou une seule.
+- Vos anciennes sorties comptent, celles venues de Strava aussi. À la première ouverture, le logiciel retrouve leurs communes : il faut Internet, et un peu de patience s'il y en a beaucoup.
+- Une fois l'onglet ouvert, le panneau d'entrée dans une commune indique « **Nouvelle sur votre carte !** » pendant vos sorties, et la fin de sortie annonce vos découvertes.
+- **Une image à partager**, enregistrée ou envoyée sur le téléphone. Vos trajets n'y figurent pas, seulement les communes.
 
-Astuce : la caméra « Face » montre le peloton qui revient derrière vous.
+Les sorties faites avec le simulateur ne comptent pas. France uniquement.

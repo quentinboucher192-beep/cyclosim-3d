@@ -24,6 +24,7 @@ import { openReplay } from './screens/replay.js';
 import { openPreview } from './screens/preview.js';
 import { initUpdates } from './ui/updates.js';
 import * as palmares from './screens/palmares.js';
+import * as mymap from './screens/mymap.js';
 import { phoneAgain } from './ui/phonebox.js';
 import { keepCut, offerResume } from './ui/resume.js';
 import { loadRideMetas } from './stats/records.js';
@@ -43,6 +44,7 @@ const TABS = [
   { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },
   { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
   { id: 'palmares', label: 'Palmarès', icon: 'medal', mod: palmares },
+  { id: 'mymap', label: 'Ma carte', icon: 'pin', mod: mymap },
   { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
   { id: 'friends', label: 'Clans', icon: 'users', mod: friends },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },

@@ -49,14 +49,16 @@ export class TownWatch {
   }
 }
 
-export function townHud({ root, route, path, session, onTown = () => {} }) {
+export function townHud({ root, route, path, session, onTown = () => {}, count = false }) {
   const el = root.querySelector('#townSign'), line = townLine(route);
-  let watch = null, timer = 0, over = false;
+  let watch = null, timer = 0, over = false, known = null; // (known: the communes of « Ma carte »)
+  if (count) api.towns.names().then((l) => l.length && (known = new Set(l))).catch(() => {});
   api.towns.along(line).then((list) => {
     if (!over && list && list.length) watch = new TownWatch(list, line.length, route.length);
   }).catch((e) => console.warn('communes', e.message || e));
   const show = (q) => {
-    el.innerHTML = `<small>Vous entrez dans une ${q.people >= VILLE ? 'ville' : 'commune'}</small><b${q.name.length > 18 ? ' class="long"' : ''}>${esc(q.name)}</b>`;
+    el.innerHTML = `<small>Vous entrez dans une ${q.people >= VILLE ? 'ville' : 'commune'}</small><b${q.name.length > 18 ? ' class="long"' : ''}>${esc(q.name)}</b>${known && !known.has(q.name) ? '<em>Nouvelle sur votre carte !</em>' : ''}`;
+    if (known) known.add(q.name);
     el.classList.add('show');
     clearTimeout(timer);
     timer = setTimeout(() => el.classList.remove('show'), SECONDS * 1000);

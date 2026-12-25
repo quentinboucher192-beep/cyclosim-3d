@@ -98,7 +98,7 @@ contextBridge.exposeInMainWorld('cyclo', {
     onAsk: (cb) => listen('phone:ask', cb),
     onChange: (cb) => listen('phone:change', cb),
   },
-  towns: { along: (pts) => invoke('towns:along', pts) },
+  towns: { along: (pts) => invoke('towns:along', pts), ride: (id, lines) => invoke('towns:ride', id, lines), all: () => invoke('towns:all'), names: () => invoke('towns:names') },
   photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
   cloud: {
     state: () => invoke('cloud:state'),

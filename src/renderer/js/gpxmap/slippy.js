@@ -113,6 +113,7 @@ export class SlippyMap {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#1a2136';
     ctx.fillRect(0, 0, w, h);
+    if (this.base === 'none') return this.over(ctx, this); // (what lies on it only)
     const s = this.source(), z = Math.max(2, Math.min(MOST[s], Math.round(this.z))), n = 2 ** z, S = this.scale / n, b = this.view(), want = [];
     for (let y = Math.max(0, Math.floor(b[1] * n)); y <= Math.min(n - 1, Math.floor(b[3] * n)); y++) {
       for (let x = Math.floor(b[0] * n); x <= Math.floor(b[2] * n); x++) {
