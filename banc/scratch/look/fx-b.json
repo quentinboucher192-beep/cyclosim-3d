@@ -1,0 +1,65 @@
+[
+ {
+  "id": "mon",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx",
+   "km": 4,
+   "span": 1.6
+  },
+  "views": {
+   "chase": {
+    "cam": "chase",
+    "only": [
+     "none",
+     "vivid",
+     "mono"
+    ]
+   },
+   "sun": {
+    "eye": [
+     -5,
+     1.5,
+     1.4
+    ],
+    "yaw": 6,
+    "pitch": 24,
+    "sun": true,
+    "only": [
+     "none",
+     "rays",
+     "flare"
+    ]
+   }
+  },
+  "fx": {
+   "none": null,
+   "rays": {
+    "rays": 60
+   },
+   "halo": {
+    "halo": 60
+   },
+   "flare": {
+    "flare": 60
+   },
+   "vivid": {
+    "style": "vivid"
+   },
+   "cinema": {
+    "style": "cinema"
+   },
+   "warm": {
+    "style": "warm"
+   },
+   "cold": {
+    "style": "cold"
+   },
+   "retro": {
+    "style": "retro"
+   },
+   "mono": {
+    "style": "mono"
+   }
+  }
+ }
+]
