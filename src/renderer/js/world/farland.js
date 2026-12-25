@@ -1354,7 +1354,7 @@ export function farWoods(sh, u) {
 export function landMaterial(u, { tile = false, map = null, C = 0 } = {}) {
   const m = new THREE.MeshBasicMaterial(map ? { map } : {});
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C } } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: CLIFF, uAlp: ALP, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
+    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C }, uNz: GROUND.groundUniforms().uNz } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: CLIFF, uAlp: ALP, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
     sh.vertexShader = `uniform vec2 uFarO;
 uniform vec2 uFarK;
 uniform vec3 uFarS;
@@ -1378,7 +1378,7 @@ ${cloudShadowGLSL}
 #undef texture2D
 #define texture2D(s, p) texture(s, p, uFine.y)
 uniform sampler2D uFar;
-${map ? 'uniform float uPhotoC;' : ''}
+${map ? 'uniform float uPhotoC;\nuniform sampler2D uNz;' : ''}
 uniform sampler2D uWood;
 uniform sampler2D uCliff;
 varying vec2 vLand;
@@ -1422,7 +1422,21 @@ uniform vec3 uFarS;
     }
   }
   float lit = smoothstep(0.16, 0.42, l / mix(mix(0.13, 0.058, wood), 0.27, rock));
-${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not the forest floor)
+${map ? `  // (where a tile goes from its near ground to this one, at a pass: the very banks of
+  // ground.js. The picture is too coarse for them on a steep side: 0.1 in how it faces the
+  // north is 90 m in height; there was a straight line between two tiles)
+  float own = uPass * smoothstep(750.0, 450.0, away) * (1.0 - wood) * smoothstep(1880.0, 1930.0, vPos.y);
+  if (own > 0.0) {
+    vec2 n1 = textureGrad(uNz, vPos.xz / 50.0, dx.xz / 50.0, dy.xz / 50.0).rg - 0.5;
+    float left = vPos.y - 3010.0 - 900.0 * min(nat.z, 0.0) + 760.0 * (textureLod(uNz, vPos.xz / 410.0 + 0.4, 0.0).g - 0.5) + 500.0 * (textureLod(uNz, vPos.xz / 170.0 + 0.2, 0.7).r - 0.5) + 50.0 * n1.x;
+    float lies = smoothstep(-14.0, 14.0, left + 50.0 * n1.y) * smoothstep(0.53, 0.63, nat.y + 0.1 * n1.y);
+    // (its light, where the picture has none: the sun, the sky and the snow around)
+    vec3 fresh = vec3(${SNOW.map((v, e) => ((v * SUN[e]) / FULL).toFixed(4)).join(', ')}) * max(0.0, dot(nat, ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])})) * lit + vec3(${skyAt(0, 1, 0, []).map((v, e) => ((1.35 * v * SNOW[e]) / FULL).toFixed(4)).join(', ')});
+    S = mix(fresh, S, smoothstep(0.1, 0.7, snow));
+    sunny = mix(lit, sunny, smoothstep(0.1, 0.7, snow));
+    snow = mix(snow, lies, own);
+  }
+` : ''}${tile && !map ? `  // (between the trees of the edge of a wood: the meadow, not the forest floor)
   vec3 open = c * mix(vec3(1.0), vec3(2.3, 1.8, 2.2), wood);
 ` : ''}${map ? `  {
     // (what the photo of the tile shows, that the picture is too coarse for;
