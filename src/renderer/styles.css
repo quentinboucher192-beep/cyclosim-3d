@@ -1440,6 +1440,15 @@ button.fp-day:hover { background: var(--card2); }
 .fp-day.next { background: #ff6a2b1c; border-color: #ff6a2b88; border-top-color: var(--k); }
 .fp-day.done { opacity: .62; }
 .fp-day.late { border-style: dashed; border-top-style: solid; }
+.fp-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin: -4px 0 8px; }
+.fp-hint span { display: flex; align-items: center; gap: 6px; }
+.fp-day[draggable] { cursor: grab; }
+.fp-day[draggable] img, .fp-day[draggable] canvas { pointer-events: none; }
+.moving .fp-day:not(.can):not(.held) { opacity: .35; }
+.moving .fp-day.can { outline: 1px dashed #67e8f966; outline-offset: 1px; }
+.moving .fp-day.held { opacity: .5; }
+.moving .fp-day.over { outline: 2px solid var(--accent2); background: #22d3ee26; }
+.moving .fp-day * { pointer-events: none; }
 .fp-steps { display: grid; gap: 4px; margin: 10px 0 16px; max-height: 250px; overflow: auto; }
 .fp-steps div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 8px; background: #ffffff08; border-radius: 6px; }
 .fp-start input[type=number] { width: 96px; }
