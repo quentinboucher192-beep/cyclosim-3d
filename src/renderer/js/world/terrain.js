@@ -1986,7 +1986,7 @@ export class TerrainTiles {
     to.fed.add(key);
     let n = 0;
     // (the low quality: no pass of the picture darkens what touches the ground)
-    const close = this.shadows ? 0 : 245;
+    const close = this.shadows ? 0 : 255;
     if (close) for (const [x, z, r] of from.posts || []) spotShade(c, x, z, r, close);
     for (const [pts, high, b0] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
@@ -2008,7 +2008,7 @@ export class TerrainTiles {
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
       c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
-      if (close && !p.bush) spotShade(c, x, z, 0.3, 200);
+      if (close && !p.bush) spotShade(c, x, z, 0.3, close);
       if (!this.casts) c.cast(x, z, { crown: crown * 0.92, lo: p.bush ? 0 : p.high * (p.cone ? 0.1 : 0.28), hi: p.high * 0.97, cone: p.cone, k: 0.92 * k });
       if (++n % 12 === 0) yield;
     }
