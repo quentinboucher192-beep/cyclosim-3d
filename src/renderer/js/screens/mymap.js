@@ -4,7 +4,7 @@ import { state } from '../state.js';
 import { DEPARTMENTS } from '../route/departments.js';
 import { SlippyMap, latLonOf, world } from '../gpxmap/slippy.js';
 import { explored, linesOf } from '../stats/trace.js';
-import { loadRideMetas } from '../stats/records.js';
+import { loadEveryRide } from '../stats/everyride.js';
 import { depShapes, drawFrance, inside, joined, paint, townShape } from '../ui/franceart.js';
 import { esc, soon, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -12,8 +12,6 @@ import { dateFormat, fmtKm, fmtNum } from '../ui/format.js';
 import { openPhone } from '../ui/phonebox.js';
 import { openRideDetails } from './ridedetail.js';
 import { voyageBand } from './voyage.js';
-import { loadPlanTracks, planRides } from './plantrack.js';
-import { openSent } from './planride.js';
 
 const day = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' }), HEAD = '<header class="page-head"><div><h1>Ma carte</h1><p class="muted">Chaque commune que vous traversez à vélo se colorie.</p></div></header>';
 const DEP = new Map(DEPARTMENTS.map((d) => [d[0], d]));
@@ -27,9 +25,9 @@ export function dispose() {
 export async function render(root) {
   dispose();
   const mine = visit;
-  const own = await soon(loadRideMetas, root, () => mine === visit, { page: `${HEAD}<div class="spinner"></div><p class="muted center-text" id="upg"></p>`, say: (i, n) => `Lecture des anciennes sorties… ${i} / ${n}` });
+  const metas = await soon(loadEveryRide, root, () => mine === visit, { page: `${HEAD}<div class="spinner"></div><p class="muted center-text" id="upg"></p>`, say: (i, n) => `Lecture des anciennes sorties… ${i} / ${n}` });
   if (mine !== visit) return;
-  const [book, more] = await Promise.all([api.towns.all(), planRides(own).catch((e) => (console.warn('rides of the plan', e), []))]), metas = [...own, ...more];
+  const book = await api.towns.all();
   if (mine === visit) draw(root, metas, book, mine);
 }
 
@@ -114,16 +112,11 @@ function draw(root, metas, book, mine) {
       ${lately.length ? `<h3>Dernières découvertes</h3>${lately.map((t) => `<button class="my-ride" data-town="${esc(t.code)}"><span>${esc(t.name)}</span><small>${day(new Date(t.first))}</small></button>`).join('')}` : ''}
       <p class="muted tiny" id="myCount">${counted()}</p>`;
   }
-  const seeRide = async (id) => {
-    const r = metas.find((m) => m.id === id);
-    if (!r || !r.sent) return openRideDetails(id);
-    openSent(r.sent, { title: 'Ajoutée depuis Mon plan', meta: (await loadPlanTracks())({ sent: r.sent }), power: r.sent.power || null, remove: null, changed: () => mine === visit && render(root) });
-  };
   $('#mySide').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'myNo') pick(null);
-    else if (b.dataset.ride) void seeRide(b.dataset.ride);
+    else if (b.dataset.ride) void openRideDetails(b.dataset.ride, () => mine === visit && render(root));
     else if (b.dataset.town) pick(towns.find((t) => t.code === b.dataset.town), true);
     else if (b.dataset.dep) {
       const d = depShapes().find((q) => q.code === b.dataset.dep), its = towns.filter((t) => t.dep === b.dataset.dep);
