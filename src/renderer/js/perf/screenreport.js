@@ -9,7 +9,7 @@ import { culprit } from './stacks.js';
 import { fmtNum } from '../ui/format.js';
 
 export const SCREENS = {
-  demarrage: 'Ouverture de l’application', routes: 'Parcours', gpxmap: 'Carte GPX', workouts: 'Séances', plan: 'Mon plan', devices: 'Appareils', history: 'Historique', stats: 'Statistiques',
+  demarrage: 'Ouverture de l’application', home: 'Accueil', routes: 'Parcours', gpxmap: 'Carte GPX', workouts: 'Séances', plan: 'Mon plan', devices: 'Appareils', history: 'Historique', stats: 'Statistiques',
   progress: 'Progression', palmares: 'Palmarès', mymap: 'Ma carte', segments: 'Segments', friends: 'Clans', profile: 'Profil', perf: TAB, settings: 'Réglages', sortie: 'Démarrage d’une sortie', bilan: 'Fin d’une sortie', replay: 'Démarrage d’un replay', apercu: 'Démarrage d’un aperçu',
   // the dialogs
   comparer: 'Comparer deux sorties',
@@ -296,7 +296,7 @@ export function screensLines(days) {
 
 // How many tabs, and how many other screens and dialogs, were measured; the
 // functions seen in them. sums: documents of days.js.
-const TABS = new Set(['routes', 'gpxmap', 'workouts', 'plan', 'devices', 'history', 'stats', 'progress', 'palmares', 'mymap', 'segments', 'friends', 'profile', 'perf', 'settings']);
+const TABS = new Set(['home', 'routes', 'gpxmap', 'workouts', 'plan', 'devices', 'history', 'stats', 'progress', 'palmares', 'mymap', 'segments', 'friends', 'profile', 'perf', 'settings']);
 export function screenCount(sums) {
   const ids = new Set(), functions = new Set(), freezes = new Set(); // (freezes: their moments)
   for (const d of sums) {

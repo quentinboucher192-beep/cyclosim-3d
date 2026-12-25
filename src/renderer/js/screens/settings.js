@@ -57,6 +57,7 @@ export async function render(root) {
           <label>Caméra par défaut<select class="input" data-p="graphics.camera">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select></label>
         </div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="homeOn"${S.home !== false ? ' checked' : ''}> Ouvrir le logiciel sur l’Accueil (sinon sur les parcours)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="townsOn"${S.towns !== false ? ' checked' : ''}> Annoncer les communes traversées pendant la sortie (en France, noms de l’IGN)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="placesOn"${S.places !== false ? ' checked' : ''}> Montrer les photos des lieux en passant devant (à télécharger dans la fiche du parcours)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="reserveOn"${S.reserve !== false ? ' checked' : ''}> <span>Afficher ma réserve d’énergie sous les watts <small class="muted" id="reserveT"></small></span></label>
@@ -165,6 +166,7 @@ export async function render(root) {
   rate.value = String(eats.rate);
   part.value = String(eats.portion);
   rate.onchange = part.onchange = () => ((S.fuel = { rate: rate.value, portion: +part.value }), state.save());
+  root.querySelector('#homeOn').onchange = (e) => ((S.home = e.target.checked), state.save());
   root.querySelector('#reserveOn').onchange = (e) => ((S.reserve = e.target.checked), state.save());
   loadRideMetas().then((l) => {
     const b = batteryOf(S.profile.ftp, S.profile.weightKg, l), el = root.querySelector('#reserveT');

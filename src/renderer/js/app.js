@@ -7,6 +7,7 @@ import { offerNews, openFinder } from './screens/finder.js';
 import { DeviceManager, ROLES } from './ble/devices.js';
 import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
+import * as home from './screens/home.js';
 import * as routes from './screens/routes.js';
 import * as workouts from './screens/workouts.js';
 import * as plan from './screens/plan.js';
@@ -38,6 +39,7 @@ import { viewsRest } from './views/manager.js';
 import { planPrograms, programsAway } from './world/programs.js';
 
 const TABS = [
+  { id: 'home', label: 'Accueil', icon: 'home', mod: home },
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
   { id: 'gpxmap', label: 'Carte GPX', icon: 'satellite', mod: gpxmap },
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
@@ -56,7 +58,7 @@ const TABS = [
 ];
 
 let current = null;
-let ready = false, first = 'routes'; // (a click on the menu while the application starts waits until it is ready)
+let ready = false, first = ''; // (a click on the menu while the application starts waits until it is ready)
 
 function shell() {
   document.body.innerHTML = `
@@ -197,7 +199,7 @@ async function main() {
   });
   startWatch();
   ready = true;
-  navigate(first);
+  navigate(first || (await home.opening()));
   setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
   setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
   setTimeout(() => weeklyBackup().catch((e) => console.warn('backup', e)), 45000);
