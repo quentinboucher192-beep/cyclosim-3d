@@ -17,7 +17,6 @@ import { RiderModel, preloadRider } from './rider.js';
 import { ROAD_SURFACE } from './road.js';
 import { shadeMap } from './landshade.js';
 import { GLSL } from './pipeline.js';
-import { HEAD } from './effects.js';
 import { spread, turn } from './slices.js';
 
 const FOOT = [-0.408, 0.588]; // where the wheels touch the ground
@@ -50,9 +49,8 @@ varying vec2 vUv;
 void main() { vUv = (uPlace.xy + position.xy * uPlace.zw) / uWhole; gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0); }`;
 
 // One of them laid over the picture. WHOLE: that one was drawn at once, with the
-// rider in it, each point has its depth; else see VIEW in pipeline.js. fx: with the
-// effects of the picture, see effects.js.
-const fragText = (fx) => `varying vec2 vUv;
+// rider in it, each point has its depth; else see VIEW in pipeline.js.
+const FRAG = `varying vec2 vUv;
 uniform sampler2D tGhost;       // all of them, each in its own corner
 uniform vec4 uBody;             // the place of this one on the screen: corner, size (pixels)
 uniform vec4 uCorner;           // its own one, in tGhost
@@ -69,7 +67,7 @@ uniform float uGlow;
 uniform float uClear;
 ${GLSL.IGN}
 ${GLSL.LUM}
-${GLSL.FILM}${fx ? `\n${GLSL.UNFILM}${HEAD}` : ''}
+${GLSL.FILM}
 #ifdef WHOLE
 uniform highp sampler2D tOwn;   // how far each point of the ghosts is
 uniform float uSlack;           // (the wheels may be a little under the road)
@@ -126,7 +124,7 @@ ${GLSL.SEARCH}
   if (k > 0.0) {
     float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
     c = shown(t.rgb / t.a, textureLod(tGlow, s, 0.0).rgb, lum(textureLod(tSoft, s, 0.0).rgb), uExposure * clamp(sqrt(0.24 / eye), 0.75, 3.0), uGlow, uClear);
-    c = max(${fx ? 'fxGrain(fxLens(sRGBTransferOETF(vec4(c, 1.0)).rgb, vUv, s, 8.0), gl_FragCoord.xy, uFxGrain.x, uFxGrain.y)' : 'sRGBTransferOETF(vec4(c, 1.0)).rgb'} + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 0.0);
+    c = max(sRGBTransferOETF(vec4(c, 1.0)).rgb + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 0.0);
   }
   gl_FragColor = vec4(c * k, a);
 }`;
@@ -174,8 +172,7 @@ export class Ghosts {
     this._n = new THREE.Matrix4();
     this._c = new THREE.Color();
     this._size(64, 64);
-    this.mat = this.quad.material = this.material();
-    this.matFx = null; // (the same with the effects of the picture, once there are some)
+    this._material();
   }
 
   // the picture they are all drawn in
@@ -189,13 +186,13 @@ export class Ghosts {
     this.picture.scissorTest = true;
   }
 
-  // how they are laid over the picture (fx: what its effects are told)
-  material(fx = null) {
+  // how they are laid over the picture
+  _material() {
     const { pipe } = this.world, S = pipe.mats.show.uniforms, V = this.whole ? null : pipe.mats.view.uniforms, v = (value) => ({ value });
-    return new THREE.ShaderMaterial({
-      name: fx ? 'effect ghost' : 'ghost',
+    this.mat = new THREE.ShaderMaterial({
+      name: 'ghost',
       vertexShader: VERT,
-      fragmentShader: fragText(!!fx),
+      fragmentShader: FRAG,
       defines: this.whole ? { WHOLE: '' } : {},
       uniforms: {
         tGhost: v(this.picture.texture), uPlace: v(new THREE.Vector4()), uWhole: v(new THREE.Vector2()), uBody: v(new THREE.Vector4()), uCorner: v(new THREE.Vector4()), uOpacity: v(1), uCam: v(new THREE.Vector2()), uRay: v(new THREE.Matrix3()), uEye: v(new THREE.Vector3()),
@@ -203,7 +200,6 @@ export class Ghosts {
         ...(V
           ? { tDepth: V.tDepth, uSize: V.uSize, uLow: V.uLow, uJit: V.uJit, uFit: V.uFit, uTo: V.uTo, uMoves: V.uMoves, uAhead: v(0), tRider: v(null), uRider: v(new THREE.Vector4()), uBehind: v(0) }
           : { tDepth: v(null), tOwn: v(this.picture.depthTexture), uSlack: v(1) }),
-        ...fx,
       },
       depthTest: false,
       depthWrite: false,
@@ -213,6 +209,7 @@ export class Ghosts {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
     });
+    this.quad.material = this.mat;
   }
 
   // As many as there are looks: those that are there take the new colours at
@@ -477,7 +474,7 @@ export class Ghosts {
   // the picture of the one that is followed (see twospeed.js), or null.
   lay(camera, target, rider) {
     if (!this.seen.length) return;
-    const W = this.world, { renderer, pipe } = W, mat = (this.quad.material = pipe.more ? pipe.more.ghost(this) : this.mat), u = mat.uniforms, P = camera.projectionMatrix.elements, gl = renderer.getContext(), auto = renderer.autoClear, old = renderer.getRenderTarget();
+    const W = this.world, { renderer, pipe } = W, u = this.mat.uniforms, P = camera.projectionMatrix.elements, gl = renderer.getContext(), auto = renderer.autoClear, old = renderer.getRenderTarget();
     const [w, h] = this.whole ? [pipe.ldr.width, pipe.ldr.height] : pipe.out, L = this._n, v = this._v, R = u.uRay.value.elements;
     u.uWhole.value.set(w, h);
     u.uCam.value.set(P[10], P[14]);
@@ -533,12 +530,12 @@ export class Ghosts {
   }
 
   // Over a picture that was drawn whole (a film; no two speeds). first: of the
-  // drawings of a picture; to: that one, or the same with its effects
-  over(camera, first, to = this.world.pipe.ldr) {
+  // drawings of a picture
+  over(camera, first) {
     const { ldr } = this.world.pipe;
     this.quiet = !first;
     this.draw(camera, ldr.width, ldr.height);
-    this.lay(camera, to, null);
+    this.lay(camera, ldr, null);
     this.quiet = false;
   }
 
@@ -563,7 +560,6 @@ export class Ghosts {
     this.none.depthTexture.dispose();
     this.none.dispose();
     this.mat.dispose();
-    if (this.matFx) this.matFx.dispose();
     this.quad.geometry.dispose();
   }
 }
