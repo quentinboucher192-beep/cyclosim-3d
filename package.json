@@ -1,6 +1,6 @@
 {
   "name": "cyclosim-3d",
-  "version": "1.62.1",
+  "version": "1.62.2",
   "description": "Simulateur de vélo d'intérieur 3D : home trainer Bluetooth, GPX, Strava, replay et export MP4",
   "main": "src/main/main.js",
   "scripts": {

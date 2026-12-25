@@ -1,5 +1,4 @@
-## « Ma carte » ne rame plus avec beaucoup de sorties
+## « Ma carte » : vos kilomètres roulés au total
 
-- La carte redessinait toutes les communes et toutes les routes à chaque mouvement de la souris. Elles sont maintenant dessinées une seule fois, par petits morceaux, puis l'image glisse avec la carte.
-- Une route parcourue plusieurs fois n'est plus dessinée qu'une fois.
-- La recherche des communes, après un gros import Strava, demande moins de travail à l'ordinateur.
+- Le total de vos kilomètres et le nombre de sorties s'affichent en grand à côté de la carte. Ils réunissent l'Historique et Mon plan, y compris les sorties sans tracé GPS, et suivent l'année choisie.
+- Le chiffre « de routes différentes », juste en dessous, ne compte chaque route qu'une fois.
