@@ -10,6 +10,7 @@ import { loadRideMetas } from '../stats/records.js';
 import { LineChart, SERIES, legendHtml } from '../ui/statcharts.js';
 import { PROGRESS_PERIODS, WINDOW, dayIndex, dayDate, powerTrends, powerHistory, ftpHistory, loadSeries, formLabel, volumeTrend, change } from '../stats/progress.js';
 import { openRideDetails } from './ridedetail.js';
+import { openWhatIf } from './whatif.js';
 
 let period = '180';
 let dur = 1200;
@@ -92,6 +93,7 @@ function draw(root, all) {
     <header class="page-head">
       <div><h1>Progression</h1><p class="muted">Ce qui progresse et ce qui régresse, sur toutes vos sorties (${all.length} enregistrée${all.length > 1 ? 's' : ''}).</p></div>
       <div class="seg" id="period">${PROGRESS_PERIODS.map((p) => `<button data-v="${p.id}" class="${p.id === period ? 'on' : ''}">${p.label}</button>`).join('')}</div>
+      <button class="btn" id="whatIf">${icon('scale', 16)} Et si… ?</button>
     </header>
     ${all.length < 2 ? '<div class="empty">Il faut au moins deux sorties pour voir une tendance. Vos progrès apparaîtront ici au fil de vos sorties.</div>' : ''}
     <div class="stat-tiles">
@@ -136,6 +138,7 @@ function draw(root, all) {
       <div id="load"></div>
       <p class="muted small">Forme : moyenne du TSS quotidien sur 42 jours ; fatigue : sur 7 jours. Quand la forme monte, l’entraînement paie ; une fraîcheur (forme − fatigue) très négative signale un besoin de récupération.</p>
     </section>`;
+  root.querySelector('#whatIf').onclick = () => openWhatIf().catch((e) => console.warn(e));
 
   root.querySelectorAll('#period button').forEach((b) => (b.onclick = () => { period = b.dataset.v; draw(root, all); }));
   root.querySelectorAll('#dur button').forEach((b) => (b.onclick = () => { dur = +b.dataset.v; draw(root, all); }));

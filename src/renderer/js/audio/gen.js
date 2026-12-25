@@ -57,6 +57,17 @@ function noiseBuffer(ctx) {
   return b;
 }
 
+// The music follows the legs: a turn of the pedals is a beat, two beats, one beat and a
+// half or half a beat, whatever keeps the piece nearest to its own tempo.
+const TURNS = [0.5, 1, 1.5, 2];
+const middle = (style) => Math.sqrt(STYLES[style].bpm[0] * STYLES[style].bpm[1]);
+export function beatsPerTurn(style, rpm) {
+  const off = (k) => Math.abs(Math.log((rpm * k) / middle(style)));
+  return TURNS.reduce((a, b) => (off(b) < off(a) ? b : a));
+}
+// how far a style would be from its own tempo at this cadence (0: exactly there)
+export const strain = (style, rpm) => Math.abs(Math.log((rpm * beatsPerTurn(style, rpm)) / middle(style)));
+
 export class GenSong extends EventTarget {
   constructor(ctx, dest, styleId, { seed = (Math.random() * 2 ** 31) | 0, duration = 180, energy = 0.5 } = {}) {
     super();
@@ -337,6 +348,21 @@ export class GenSong extends EventTarget {
     }
   }
 
+  // rpm: the turns per minute to follow, null to stay as it is
+  setCadence(rpm, now = false) {
+    if (!rpm) return;
+    // (not another way of counting for a small change of rhythm)
+    if (!this.turns || Math.abs(Math.log((rpm * this.turns) / middle(this.styleId))) > 0.42) this.turns = beatsPerTurn(this.styleId, rpm);
+    this.wanted = rpm * this.turns;
+    if (now) this._tempo(this.wanted);
+  }
+  _tempo(bpm) {
+    this.bpm = bpm;
+    this.stepDur = 60 / bpm / 4;
+    this.barDur = this.stepDur * 16;
+    this.delay.delayTime.setTargetAtTime(Math.min(1.4, this.stepDur * 3), this.ctx.currentTime, 0.4);
+  }
+
   setEnergy(e, now = false) {
     this.energy = Math.max(0, Math.min(1, e));
     const f = 1800 + Math.pow(this.energy, 1.5) * 14000;
@@ -366,6 +392,8 @@ export class GenSong extends EventTarget {
         }
         this.next += this.stepDur;
         this.step++;
+        // (little by little: about two bars to reach a new rhythm)
+        if (this.wanted && Math.abs(this.wanted - this.bpm) > 0.05) this._tempo(this.bpm + (this.wanted - this.bpm) * 0.09);
       }
       if (this.step >= total && c.currentTime > this.next + 0.4) {
         this._finish();
@@ -377,7 +405,7 @@ export class GenSong extends EventTarget {
   }
 
   get position() {
-    return Math.max(0, Math.min(this.duration, this.ctx.currentTime - (this.t0 || this.ctx.currentTime)));
+    return this.wanted ? ((this.step || 0) / (this.bars * 16)) * this.duration : Math.max(0, Math.min(this.duration, this.ctx.currentTime - (this.t0 || this.ctx.currentTime)));
   }
 
   _finish() {

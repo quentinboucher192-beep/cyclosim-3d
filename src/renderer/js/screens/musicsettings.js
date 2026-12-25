@@ -31,6 +31,7 @@ export function renderMusicCard(box) {
       <label class="check" title="Choisit des ambiances plus calmes ou plus rythmées selon vos watts, et les fait évoluer avec l’effort"><input type="checkbox" id="mAdaptive"${M.adaptive ? ' checked' : ''}> S’adapte à l’effort</label>
       <label class="check"><input type="checkbox" id="mPause"${M.pauseWithRide ? ' checked' : ''}> Pause avec la sortie</label>
     </div>
+    <div class="music-beat"><label>Rythme des ambiances<select class="input" id="mTempo"><option value="free">Libre</option><option value="legs">Suit mes jambes (capteur de cadence)</option><option value="hold">Me donne la cadence à tenir</option></select></label><label id="mHoldL">Cadence<span><input type="range" id="mHold" min="60" max="110" step="1" value="${M.hold || 90}"> <b id="mHoldV"></b></span></label><p class="muted small" id="mTempoT"></p></div>
     <div class="music-vol">${icon('volume')}<input type="range" min="0" max="100" step="1" id="mVol" value="${M.volume}"><b id="mVolV">${M.volume} %</b></div>
     <div class="row between wrap gap" style="margin:14px 0 8px">
       <h4 style="margin:0">${icon('music', 14)} Playlist <span class="muted" id="mCount"></span></h4>
@@ -44,6 +45,20 @@ export function renderMusicCard(box) {
 
   const $ = (s) => box.querySelector(s);
   const list = $('#mList');
+
+  const beat = () => {
+    M.tempo = $('#mTempo').value;
+    M.hold = +$('#mHold').value;
+    $('#mHoldL').hidden = M.tempo !== 'hold';
+    $('#mHoldV').textContent = `${M.hold} tr/min`;
+    $('#mTempoT').textContent = { free: 'Chaque ambiance garde son propre tempo.', legs: 'La musique accélère et ralentit avec vous : vos pieds tombent sur le temps. Sans capteur de cadence, le tempo reste libre.', hold: 'La musique bat à la cadence choisie : posez vos pieds dessus. Aucun capteur nécessaire.' }[M.tempo];
+  };
+  $('#mTempo').value = ['legs', 'hold'].includes(M.tempo) ? M.tempo : 'free';
+  $('#mTempo').onchange = $('#mHold').oninput = () => {
+    beat();
+    save();
+  };
+  beat();
 
   const draw = () => {
     const pl = M.playlist;

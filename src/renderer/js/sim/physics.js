@@ -38,6 +38,11 @@ export class BikePhysics {
     return ((v + this.v) / 2) * dt;
   }
 
+  // Some watts, or what it takes to go on at 5 km/h where the road is steeper than they allow
+  enough(watts, gradePct, altitude = 0) {
+    return gradePct > 0 ? Math.max(watts, this.powerFor(1.4, gradePct, altitude)) : watts;
+  }
+
   // Steady-state power needed to hold speed v (used by the "virtual rider" demo).
   powerFor(v, gradePct, altitude = 0) {
     const theta = Math.atan(gradePct / 100);
