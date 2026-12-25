@@ -65,6 +65,15 @@ export const BIKES = [
   { id: 'poussiere', cat: 'gravel', name: 'Poussière', text: 'Trois bidons, des flancs beiges et un arrière souple : loin de tout, longtemps.', paint: '#6f7f8c' },
   { id: 'boue', cat: 'gravel', name: 'Boue', text: 'Haut, droit, rien dans le triangle : on le porte sur l’épaule et on repart.', paint: '#1f6f8a', reward: true },
   { id: 'acier', cat: 'classic', name: 'Acier', text: 'Tubes fins, cintre poli, flancs beiges : le vélo d’une autre époque.', paint: '#7a1420' },
+  { id: 'annees70', cat: 'classic', name: 'Années 70', text: 'Manettes sur le cadre, sangles aux pédales, câbles au vent : l’époque des grands duels.', paint: '#d08a17' },
+  { id: 'annees90', cat: 'classic', name: 'Années 90', text: 'Acier fin sans raccords et premières vitesses au guidon : on ne lâche plus le cintre.', paint: '#1597a5' },
+  { id: 'titane', cat: 'classic', name: 'Titane', text: 'Métal nu, brossé, sans peinture : il ne rouille pas et ne se démode pas.', paint: '#a39c92' },
+  { id: 'dolcevita', cat: 'classic', name: 'Dolce vita', text: 'Haubans courbés et chrome partout : on le regarde autant qu’on le roule.', paint: '#1f3f94' },
+  { id: 'annees50', cat: 'classic', name: 'Années 50', text: 'Deux gourdes au guidon, une pompe sous le tube, un boyau sous la selle.', paint: '#8fae9b' },
+  { id: 'pionnier', cat: 'classic', name: 'Pionnier', text: 'Une seule vitesse, pas de frein, des jantes en bois : comme aux premiers Tours.', paint: '#191817' },
+  { id: 'porteur', cat: 'classic', name: 'Porteur', text: 'Garde-boue, porte-bagages et sacoche de toile : le grand air avec le pique-nique.', paint: '#7d9fc4' },
+  { id: 'pignonfixe', cat: 'classic', name: 'Pignon fixe', text: 'Ni frein ni dérailleur : un cadre, deux roues, et les jambes qui tournent toujours.', paint: '#e2475d' },
+  { id: 'carbone99', cat: 'classic', name: 'Carbone 99', text: 'Gros tubes de carbone collés dans des raccords polis : le futur, vu de la fin du siècle.', paint: '#17181b', reward: true },
 ];
 const KEYS = Object.keys(PARTS), TEN = 10; // (bikes in a category that is all there)
 export const FIRST = 4000, EVERY = 12000; // m
