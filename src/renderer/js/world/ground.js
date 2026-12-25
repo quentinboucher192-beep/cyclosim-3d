@@ -1044,10 +1044,10 @@ export const GROUND_GLSL = `
   // (high up, a steep slope is bare: ribs of rock, stones in the hollows between
   // them, dry grass in what is left. Not where it is cut close to the road)
   #ifdef GROUND_NEAR
-  if (vWorldY > 1600.0 && nat.y < 0.86) gBare = smoothstep(1600.0, 1750.0, vWorldY) * (1.0 - smoothstep(0.76, 0.86, nat.y)) * smoothstep(3.0, 7.0, e) * (1.0 - paved) * (1.0 - smoothstep(0.35, 0.8, wGrass));
+  if (vWorldY > 1600.0 && nat.y < 0.86) gBare = smoothstep(1600.0, 1750.0, vWorldY) * (1.0 - smoothstep(0.76, 0.86, nat.y)) * smoothstep(3.0, 7.0, e) * (1.0 - paved) * (1.0 - smoothstep(0.35, 0.8, wGrass)) * (1.0 - 0.8 * woods);
   if (gBare > 0.0) {
     ny += gBare * (0.5 * (n1.g - 0.5) + 0.25 * (n0.g - 0.5) - 0.07);
-    float run2 = gBare * smoothstep(0.47, 0.58, n1.b + (n0.b - 0.5) * 0.5);
+    float run2 = gBare * smoothstep(0.44, 0.54, n1.b + (n0.b - 0.5) * 0.5);
     wScree += 1.3 * run2 * (wDry + wSoil + 0.6 * wGrass);
     wDry *= 1.0 - 0.8 * run2;
     wSoil *= 1.0 - 0.6 * run2;
@@ -1414,7 +1414,7 @@ export const GROUND_GLSL = `
     if (top1 == ${layer('SNOW')}) fine = mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
     if (foot1 && top1 < ${layer('SCREE')}) fine *= 0.5 + gBestH;
     float plain1 = 1.0 - 0.3 * GD_G[top1 == ${layer('SCREE')} ? top1 : gK1];
-    if (top1 == ${layer('SCREE')}) { stone1 = grain; fine *= mix(vec3(1.05, 1.06, 1.02), vec3(1.08, 1.1, 1.2), smoothstep(0.35, 0.6, gBestH)); }
+    if (top1 == ${layer('SCREE')}) { stone1 = grain; fine *= mix(vec3(1.05, 1.06, 1.02), vec3(1.08, 1.1, 1.2), smoothstep(0.35, 0.6, gBestH)) * mix(vec3(1.0), vec3(1.42, 1.28, 1.06), gBare); }
     gc = mix(gc, fine, grain * plain1);
     if (gdFlat(top1)) {
       gdTold = top1;
