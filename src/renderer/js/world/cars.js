@@ -140,13 +140,13 @@ function material(name, how) {
     // (round a corner it turns fast: without the ripples that a pixel cannot hold)
     vec3 calm = clamp(1.5 - (fwidth(R.x) + fwidth(R.z)) / max(length(R.xz), 0.05) * vec3(3.0, 11.0, 29.0), 0.0, 1.0);
     float way = atan(R.z, R.x), edge = 0.085 + dot(calm, vec3(0.04, 0.018, 0.009) * sin(way * vec3(3.0, 11.0, 29.0) + vec3(0.6, 1.7, 0.0))), soft = 0.012 + fwidth(R.y);
-    vec3 land = mix(${V3(0.045, 0.043, 0.04)}, ${V3(0.15, 0.145, 0.125)}, smoothstep(-0.75, -0.12, R.y));
-    land = mix(land, ${V3(0.055, 0.075, 0.04)}, smoothstep(-0.05, 0.0, R.y));
+    vec3 land = mix(${V3(0.045, 0.043, 0.04)}, ${V3(0.15, 0.145, 0.125)}, smoothstep(-0.75, -0.12, R.y)) * dyAllK.rgb;
+    land = mix(land, ${V3(0.055, 0.075, 0.04)} * dyAllK.rgb, smoothstep(-0.05, 0.0, R.y));
     vec3 seen = mix(land, skyColor(vec3(R.x, max(R.y, 0.0), R.z)), smoothstep(edge - soft, edge + soft, R.y));
     // the sun, where no shadow lies: a star, and a glow around it
-    float sun = max(dot(R, SUN_AT), 0.0), lit = clamp(carSun * 3.0 / max(dot(diffuseColor.rgb, ${V3(SUN_COLOR.r * SUN_E / Math.PI, SUN_COLOR.g * SUN_E / Math.PI, SUN_COLOR.b * SUN_E / Math.PI)}) * max(dot(N, SUN_AT), 0.02), 1e-5), 0.0, 1.0);
+    float sun = max(dot(R, SUN_AT), 0.0), lit = clamp(carSun * 3.0 / max(dot(diffuseColor.rgb, max(dySunK.rgb, 1e-3) * ${V3(SUN_COLOR.r * SUN_E / Math.PI, SUN_COLOR.g * SUN_E / Math.PI, SUN_COLOR.b * SUN_E / Math.PI)}) * max(dot(N, SUN_AT), 0.02), 1e-5), 0.0, 1.0);
     float fine = 1400.0 / (1.0 + 0.012 * vFogDepth * vFogDepth);
-    seen += lit * ${V3(1, 0.9, 0.76)} * (pow(sun, fine) * (4.0 + 0.05 * fine) + 0.9 * pow(sun, 60.0));
+    seen += lit * dySunK.rgb * ${V3(1, 0.9, 0.76)} * (pow(sun, fine) * (4.0 + 0.05 * fine) + 0.9 * pow(sun, 60.0));
     // (kept within bounds: one bad point would spread over the picture with the glow)
     outgoingLight = clamp(outgoingLight * (1.0 - much) + seen * much * mix(0.35, 1.0, vTint.a), 0.0, 64.0);
   }

@@ -130,6 +130,10 @@ const tries = {
     await open('normal', { quality: 'low' });
     await run(`await until(() => $('.route-card')); await wait(2500);`);
     seen('normal', 'la fenêtre s’affiche');
+    // (the real forecast service; it may have reached its limit for the address of this machine: said, not a fault)
+    say('  météo : ' + (await run(`
+      try { const w = await window.cyclo.weather.along([[48.86, 2.35], [45.9, 6.12]]), p = w.points; return w.hours.length + ' heures, ' + p.length + ' lieux, vides ' + Object.keys(p[0]).map((k) => k + ' ' + p[1][k].filter((v) => v == null).length).join(', ') + ' ; à midi ' + Object.keys(p[0]).map((k) => p[0][k][36]).join(' '); }
+      catch (e) { return 'pas de réponse : ' + e.message; }`, 40000)));
     ok(await run(`
       await until(() => $('.pw')); $('[data-goal=ftp]').click(); await wait(300); $('#pwGo').click();
       await until(() => $('.fp-cal')); const s = await window.cyclo.settings.get(); $('nav button[data-tab=routes]').click(); await until(() => $('.route-card')); await wait(500);
