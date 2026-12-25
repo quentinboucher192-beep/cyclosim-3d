@@ -1,7 +1,7 @@
-**Objectif grande sortie : où en êtes-vous ?**
+**« Mon garage » : l'usure du vélo, suivie toute seule.**
 
-- Dans « Mon plan », une nouvelle carte compare vos dernières semaines à trois repères : **votre plus longue sortie**, **votre régularité** et **votre cœur dans la durée**.
-- **« Le jour J et la liste »** : le temps qu'il faudrait à votre allure dehors, les heures de nuit à prévoir, de quoi manger et boire, et une liste à cocher (vélo, éclairage, vêtements, au cas où…).
-- **La dérive cardiaque** de chaque sortie régulière : de combien le cœur monte alors que les watts ne bougent pas. Elle apparaît dans la fiche des sorties, anciennes comprises, avec son évolution.
-- Ce sont des repères habituels d'endurance, pas une mesure ni un avis médical.
-- À la première ouverture, vos sorties sont relues une fois : cela peut prendre un moment.
+- Dans « Profil », créez votre garage : chaîne, cassette, pneus, freins, guidoline, graissage, révision.
+- Les kilomètres se comptent sur vos sorties d'ici et sur celles que vous envoyez au plan ou importez de Strava. Les pneus avant et les freins ne s'usent que dehors.
+- Chaque pièce passe de « Bon » à « Bientôt », puis « À vérifier », avec ce qu'il faut regarder. À la fin d'une sortie, le logiciel vous le signale.
+- Un bouton « Changé » remet le compteur à zéro et garde l'historique. Vous pouvez ajouter vos propres pièces.
+- Les durées de vie proposées sont des valeurs habituelles : corrigez-les selon votre matériel.

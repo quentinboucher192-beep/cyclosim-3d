@@ -460,7 +460,7 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 7; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart
+export const RIDE_META_VERSION = 8; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from
 export function rideMeta(doc) {
   const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
   return {
@@ -488,6 +488,7 @@ export function rideMeta(doc) {
     workout: doc.workout ? doc.workout.name : null,
     strava: doc.strava || null,
     ...reviewFacts(doc),
+    ...(doc.source === 'strava' ? { from: 'strava' } : {}),
     box,
     sim: !!(trainer && trainer.kind === 'sim'),
     cols: climbedCols(doc.samples || {}, box),

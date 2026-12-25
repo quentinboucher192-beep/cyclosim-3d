@@ -1563,6 +1563,17 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .story-photos { display: flex; gap: 8px; overflow-x: auto; align-items: center; margin-top: 6px; }
 .story-photos .btn, .story-photos img { flex: none; }
 .story-photos img { height: 64px; border-radius: 6px; cursor: pointer; }
+.ga-box { grid-column: 1 / -1; }
+.ga-say { flex: 1 1 340px; min-width: 0; margin: 0; }
+.ga-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 12px; }
+.ga-part { --tone: #4ade80; display: flex; flex-direction: column; padding: 13px 14px; background: var(--card2); border-radius: 12px; }
+.ga-part.mid { --tone: #fbbf24; }
+.ga-part.low { --tone: #fb923c; }
+.ga-name { display: flex; justify-content: space-between; gap: 8px; }
+.ga-word { flex: none; font-size: 12px; font-weight: 700; color: var(--tone); }
+.ga-part > i { display: block; height: 6px; margin: 9px 0; border-radius: 3px; background: #ffffff14; overflow: hidden; }
+.ga-part em { display: block; height: 100%; border-radius: 3px; background: var(--tone); }
+.ga-acts { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 10px; }
 .re-card { margin-top: 16px; }
 .re-card h3 { margin: 0; }
 .re-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 14px; }
