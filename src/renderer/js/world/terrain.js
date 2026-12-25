@@ -1809,10 +1809,10 @@ export class TerrainTiles {
     // (no garden here: what lies along the houses all the same)
     if (!t.yards && t.dRoad < 45 && t.houses && t.houses.length) t.yards = { fronts: [], sides: [], bare: [] };
     if (!t.yards) return;
-    const { solid, cut, marks, spots, trees, cars } = yield* streetBuild(t.yards, this.field, t, this.size);
+    const { solid, cut, marks, posts, trees, cars } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
     t.planted = trees;
-    t.spots = spots;
+    t.posts = posts;
     t.street = [];
     const along = alongRoad(this.field, t.cx, t.cz, this.size);
     for (const s of [solid, cut]) {
@@ -1987,7 +1987,7 @@ export class TerrainTiles {
     let n = 0;
     // (the low quality: no pass of the picture darkens what touches the ground)
     const close = this.shadows ? 0 : 245;
-    if (close) for (const [x, z, r] of from.spots || []) spotShade(c, x, z, r, close);
+    if (close) for (const [x, z, r] of from.posts || []) spotShade(c, x, z, r, close);
     for (const [pts, high, b0] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
