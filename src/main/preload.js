@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   isElectron: true,
   app: {
     info: () => invoke('app:info'),
+    tell: (o) => invoke('app:tell', o),
     openSecond: (line) => invoke('app:openSecond', line),
     secondWants: () => invoke('app:secondWants'),
     forgetSecond: () => invoke('app:forgetSecond'),
@@ -80,6 +81,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   workouts: collection('workouts'),
   segments: collection('segments'),
   tracks: collection('tracks'),
+  outside: collection('outside'),
   roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), loop: (pts, quick) => invoke('roads:loop', pts, quick), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text) },
   voice: {
     status: () => invoke('voice:status'),
@@ -121,6 +123,7 @@ contextBridge.exposeInMainWorld('cyclo', {
     memo: () => invoke('cloud:memo'),
     setMemo: (v) => invoke('cloud:setMemo', v),
   },
+  watch: { find: () => invoke('watch:find'), put: (root, name, bytes) => invoke('watch:put', root, name, bytes), keep: (name, text) => invoke('watch:keep', name, text) },
   files: {
     open: (opts) => invoke('files:open', opts),
     save: (opts, data) => invoke('files:save', opts, data),
@@ -172,6 +175,7 @@ contextBridge.exposeInMainWorld('cyclo', {
     routes: () => invoke('strava:routes'),
     routeGpx: (id) => invoke('strava:routeGpx', id),
     activities: (o) => invoke('strava:activities', o),
+    outside: () => invoke('strava:outside'),
     activityStreams: (id) => invoke('strava:activityStreams', id),
   },
 });

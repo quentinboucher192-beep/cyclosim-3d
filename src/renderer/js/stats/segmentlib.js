@@ -5,12 +5,14 @@ import { api } from '../api.js';
 import { newId } from '../workout/workout.js';
 import { rideBox } from '../ride/session.js';
 import { Route } from '../route/route.js';
+import { getRun, isOutside } from './outside.js';
 import { boxOf, boxHolds, effortsOf, segmentFacts, segmentLine, segmentPoints, segmentProfile } from './segments.js';
 
+const WATTS = 1; // the same for the estimated watts
 const RULES = 3; // raise it when the passages are found another way: every ride is read again
 
 // What in a ride can change its efforts: another weight, another relief...
-const stamp = (m) => [RULES, m.duration, Math.round(m.distance || 0), m.avgPower, m.ascent, m.weightKg].join('|');
+const stamp = (m) => [RULES, m.duration, Math.round(m.distance || 0), m.avgPower, m.ascent, m.weightKg, ...(m.outside ? ['o' + WATTS] : [])].join('|');
 
 export async function listSegments() {
   return api.segments.list();
@@ -64,6 +66,11 @@ export async function renameSegment(meta, name) {
   await api.segments.saveMeta(meta);
 }
 
+export async function favourSegment(meta, on) {
+  meta.fav = on || undefined;
+  await api.segments.saveMeta(meta);
+}
+
 export async function removeSegment(id) {
   await api.segments.remove(id);
 }
@@ -93,15 +100,16 @@ export async function refreshRelief(segs, routes) {
 // Looks for the passages of the rides that were not read yet. `segs` and
 // `rides` are the summaries; the segments are changed in place and saved.
 // onProgress(done, total) for the rides to read; stop() -> true to give up.
-// Returns the segments that changed.
-export async function updateEfforts(segs, rides, onProgress = null, stop = () => false) {
+// Returns the segments that changed. The passages of the rides made outside stay
+// as they are when `rides` has only those of the History (whole: it has them all).
+export async function updateEfforts(segs, rides, onProgress = null, stop = () => false, whole = false) {
   const changed = new Set();
   const known = new Set(rides.map((r) => r.id));
   for (const s of segs) {
     s.efforts = s.efforts || [];
     s.seen = s.seen || {};
     for (const id of Object.keys(s.seen)) {
-      if (known.has(id)) continue;
+      if (known.has(id) || (!whole && isOutside(id))) continue;
       delete s.seen[id];
       s.efforts = s.efforts.filter((e) => e.ride !== id);
       changed.add(s);
@@ -138,7 +146,7 @@ export async function updateEfforts(segs, rides, onProgress = null, stop = () =>
     if (stop()) break;
     if (onProgress) onProgress(++done, todo.length);
     try {
-      const doc = await api.rides.get(r.id);
+      const doc = await (r.outside ? getRun(r.id) : api.rides.get(r.id));
       if (!doc) continue;
       if (r.box === undefined) {
         // ride saved before the segments existed
@@ -147,7 +155,7 @@ export async function updateEfforts(segs, rides, onProgress = null, stop = () =>
       }
       for (const s of need) {
         const line = boxHolds(r.box, s.box) ? await lineOf(s) : null;
-        put(s, r, st, line ? effortsOf(line, s.length, doc) : []);
+        put(s, r, st, line ? effortsOf(line, s.length, doc, false, s.prof) : []);
       }
     } catch (e) {
       console.warn('efforts', r.id, e);
@@ -198,6 +206,19 @@ export async function updateRide(segs, doc) {
   return went;
 }
 
+// The passages of a ride that do not count, because somebody was in front. -> [{ seg, passes }]
+export async function draftedIn(segs, doc) {
+  const out = [];
+  if (!doc.samples || !(doc.samples.draft || []).some((v) => v != null)) return out;
+  const box = rideBox(doc);
+  for (const s of segs) {
+    if (!boxHolds(box, s.box)) continue;
+    const line = await api.segments.get(s.id), passes = line && line.points && line.points.length > 1 ? effortsOf(segmentLine(line.points), s.length, doc, true).filter((e) => e.drafted) : [];
+    if (passes.length) out.push({ seg: s, passes });
+  }
+  return out;
+}
+
 // Passages [{ id of the segment, t0 }] over one segment, of a ride that has just been
 // computed again (another weight, another relief): for each of them the one that has
 // the same place among those of this ride, or null when there is none any more.
@@ -220,13 +241,22 @@ export function unread(s, rides) {
   return false;
 }
 
-// The efforts of a segment with what their ride is called and its date.
-export function withRides(seg, rides) {
+// An estimated passage may be left out by the rider: it stays in the list of the
+// segment (`off`), so it can come back.
+const sameOne = (a, e) => a.ride === e.ride && Math.abs(a.t0 - e.t0) < 5;
+export const isOff = (seg, e) => (seg.off || []).some((a) => sameOne(a, e));
+export async function leaveOut(seg, e, on) {
+  seg.off = [...(seg.off || []).filter((a) => !sameOne(a, e)), ...(on ? [{ ride: e.ride, t0: e.t0 }] : [])];
+  await api.segments.saveMeta(seg);
+}
+
+// The efforts of a segment with what their ride is called and its date (off: those left out instead).
+export function withRides(seg, rides, off = false) {
   const byId = rides instanceof Map ? rides : new Map(rides.map((r) => [r.id, r]));
   return (seg.efforts || [])
-    .filter((e) => byId.has(e.ride))
+    .filter((e) => byId.has(e.ride) && isOff(seg, e) === off)
     .map((e) => {
       const r = byId.get(e.ride);
-      return { ...e, name: r.name, date: r.createdAt, strava: !!(r.strava && r.strava.imported) };
+      return { ...e, name: r.name, date: r.createdAt, strava: !!(r.strava && r.strava.imported), ...(r.outside ? { outside: true, activity: r.activity } : {}) };
     });
 }

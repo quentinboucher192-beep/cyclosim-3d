@@ -2,7 +2,7 @@
 // The activity is flagged as cycling / virtual_activity so Strava imports it
 // as a "Virtual Ride".
 
-const FIT_EPOCH = 631065600; // 1989-12-31T00:00:00Z in unix seconds
+export const FIT_EPOCH = 631065600; // 1989-12-31T00:00:00Z in unix seconds
 
 const T = {
   enum: [0x00, 1],
@@ -12,6 +12,7 @@ const T = {
   sint32: [0x85, 4],
   uint32: [0x86, 4],
   uint32z: [0x8c, 4],
+  text: [0x07, 32], // UTF-8, ends with a zero
 };
 const INVALID = { 0x00: 0xff, 0x02: 0xff, 0x83: 0x7fff, 0x84: 0xffff, 0x85: 0x7fffffff, 0x86: 0xffffffff, 0x8c: 0 };
 
@@ -45,7 +46,16 @@ class Writer {
     this.dv = new DataView(nb.buffer);
   }
   u8(v) { this.ensure(1); this.dv.setUint8(this.len, v); this.len += 1; }
-  value(base, v) {
+  text(size, v) {
+    const b = new Uint8Array(size);
+    // (whole characters only)
+    new TextEncoder().encodeInto(String(v || ''), b.subarray(0, size - 1));
+    this.ensure(size);
+    this.buf.set(b, this.len);
+    this.len += size;
+  }
+  value(base, v, room) {
+    if (base === 0x07) return this.text(room, v);
     const size = { 0x00: 1, 0x02: 1, 0x83: 2, 0x84: 2, 0x85: 4, 0x86: 4, 0x8c: 4 }[base];
     this.ensure(size);
     const inv = v == null || !Number.isFinite(v);
@@ -65,6 +75,13 @@ class Writer {
 
 // Message definitions: [global number, [[fieldNum, type, key], ...]]
 const MSG = {
+  course: [31, [[4, T.enum, 'sport'], [5, T.text, 'name']]],
+  course_lap: [19, [
+    [253, T.uint32, 'timestamp'], [2, T.uint32, 'start_time'], [3, T.sint32, 'start_lat'], [4, T.sint32, 'start_lon'], [5, T.sint32, 'end_lat'], [6, T.sint32, 'end_lon'],
+    [7, T.uint32, 'total_elapsed_time'], [8, T.uint32, 'total_timer_time'], [9, T.uint32, 'total_distance'], [21, T.uint16, 'total_ascent'], [22, T.uint16, 'total_descent'],
+  ]],
+  course_record: [20, [[253, T.uint32, 'timestamp'], [0, T.sint32, 'lat'], [1, T.sint32, 'lon'], [2, T.uint16, 'altitude'], [5, T.uint32, 'distance']]],
+  course_point: [32, [[254, T.uint16, 'message_index'], [1, T.uint32, 'timestamp'], [2, T.sint32, 'lat'], [3, T.sint32, 'lon'], [4, T.uint32, 'distance'], [5, T.enum, 'type'], [6, T.text, 'name']]],
   file_id: [0, [[0, T.enum, 'type'], [1, T.uint16, 'manufacturer'], [2, T.uint16, 'product'], [3, T.uint32z, 'serial'], [4, T.uint32, 'time_created']]],
   event: [21, [[253, T.uint32, 'timestamp'], [0, T.enum, 'event'], [1, T.enum, 'event_type'], [4, T.uint8, 'event_group']]],
   record: [20, [
@@ -93,9 +110,10 @@ const MSG = {
   activity: [34, [[253, T.uint32, 'timestamp'], [0, T.uint32, 'total_timer_time'], [1, T.uint16, 'num_sessions'], [2, T.enum, 'type'], [3, T.enum, 'event'], [4, T.enum, 'event_type'], [5, T.uint32, 'local_timestamp']]],
 };
 
-const semi = (deg) => (deg == null ? null : Math.round((deg * 2147483648) / 180));
+export const semi = (deg) => (deg == null ? null : Math.round((deg * 2147483648) / 180));
 
-export function encodeFit(ride) {
+// A file: write(name of the message, its values) as often as needed, then finish().
+export function fitWriter() {
   const w = new Writer();
   const locals = {};
   let nextLocal = 0;
@@ -117,8 +135,13 @@ export function encodeFit(ride) {
       }
     }
     w.u8(locals[name]);
-    for (const [, [base], key] of fields) w.value(base, values[key]);
+    for (const [, [base, size], key] of fields) w.value(base, values[key], size);
   };
+  return { write, finish: () => fitFile(w.bytes()) };
+}
+
+export function encodeFit(ride) {
+  const { write, finish } = fitWriter();
 
   const S = ride.samples;
   const n = S.t.length;
@@ -160,7 +183,10 @@ export function encodeFit(ride) {
   write('session', { ...common, event: 8, first_lap_index: 0, num_laps: 1, trigger: 0, normalized_power: sum.np });
   write('activity', { timestamp: end, total_timer_time: (sum.duration || 0) * 1000, num_sessions: 1, type: 0, event: 26, event_type: 1, local_timestamp: end + tzOffset });
 
-  const data = w.bytes();
+  return finish();
+}
+
+function fitFile(data) {
   const header = new Uint8Array(14);
   const hv = new DataView(header.buffer);
   hv.setUint8(0, 14);

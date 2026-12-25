@@ -16,7 +16,10 @@ export class SlippyMap {
   constructor(canvas, { over, base = 'plan', onView = null }) {
     Object.assign(this, { canvas, over, base, onView, u: 0.5, v: 0.35, z: 6, had: new Map(), queue: [], busy: 0, bytes: 0, closed: false });
     this.ctx = canvas.getContext('2d');
-    this.size = new ResizeObserver(() => this.draw());
+    this.size = new ResizeObserver(() => {
+      this.measure();
+      this.draw();
+    });
     this.size.observe(canvas);
     this.off = api.tiles.onProgress((st) => {
       if (!String(st.jobId).startsWith('carte-')) return;
@@ -24,12 +27,20 @@ export class SlippyMap {
     });
   }
 
+  // (asking the page for it at each point drawn made it lay everything out again)
+  measure() {
+    this.wide = this.canvas.clientWidth;
+    this.high = this.canvas.clientHeight;
+  }
+
   get w() {
-    return this.canvas.clientWidth;
+    if (!this.wide) this.measure();
+    return this.wide;
   }
 
   get h() {
-    return this.canvas.clientHeight;
+    if (!this.high) this.measure();
+    return this.high;
   }
 
   get scale() {
@@ -78,6 +89,7 @@ export class SlippyMap {
   // box in world units, whole on the screen
   fit(box, pad = 50) {
     if (!box || !(box[2] >= box[0])) return;
+    this.measure();
     this.u = (box[0] + box[2]) / 2;
     this.v = (box[1] + box[3]) / 2;
     const s = Math.min((this.w - 2 * pad) / Math.max(1e-7, box[2] - box[0]), (this.h - 2 * pad) / Math.max(1e-7, box[3] - box[1]));

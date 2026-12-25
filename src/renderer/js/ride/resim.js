@@ -7,7 +7,7 @@ import { Route } from '../route/route.js';
 import { RidePath } from '../route/ridepath.js';
 import { CDA_PRESETS, computeSummary } from './session.js';
 
-const KEEP = ['power', 'cad', 'hr', 'target', 'tgrade', 'tconf', 'tspeed', 'tpower', 'mode', 'ctl'];
+const KEEP = ['power', 'cad', 'hr', 'target', 'tgrade', 'tconf', 'tspeed', 'tpower', 'mode', 'ctl', 'draft'];
 
 function makePath(doc, points) {
   const route = new Route({ id: doc.routeId || 'route', name: doc.routeName || doc.name, points: points || doc.route.points });
@@ -54,7 +54,7 @@ function run(doc, path, { riderKg, bikeKg, cda, crr }) {
     for (let j = 0; j < steps; j++) {
       const altBefore = path.elevationAt(s);
       const prev = s;
-      s += ph.step(h, p, path.gradeAt(s), altBefore);
+      s += ph.step(h, p, path.gradeAt(s), altBefore, S0.draft ? (S0.draft[k] || 0) / 100 : 0);
       if (!path.infinite && s >= path.total) {
         s = path.total;
         ended = true;

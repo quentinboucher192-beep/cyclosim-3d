@@ -199,7 +199,7 @@ export class RouteView {
     q('.rv-case').setAttribute('d', full);
     q('.rv-line').setAttribute('d', full);
     q('.rv-line').classList.toggle('dim', !!this.range);
-    q('.rv-hot').setAttribute('d', this.range ? this._path(...this.range) : '');
+    q('.rv-hot').setAttribute('d', this.range ? (this.parts || [this.range]).map((r) => this._path(...r)).join('') : '');
     const [d0, d1] = this.range || [0, this.track.length];
     const a = this.pos(d0), b = this.pos(d1), put = (g, p) => g.setAttribute('transform', `translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})`);
     put(q('.rv-a'), a);
@@ -317,6 +317,14 @@ export class RouteView {
   setRange(d0, d1) {
     const T = this.track;
     this.range = T && (d0 > 1 || d1 < T.length - 1) ? [Math.max(0, d0), Math.min(T.length, d1)] : null;
+    this.parts = null;
+    if (this.on && this.at) this._svg();
+  }
+
+  // The same with several portions [[d0, d1], …]: what was ridden (stats/parts-ridden.js).
+  setParts(parts) {
+    this.setRange(parts[0][0], parts[parts.length - 1][1]);
+    if (this.range) this.parts = parts;
     if (this.on && this.at) this._svg();
   }
 

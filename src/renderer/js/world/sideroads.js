@@ -14,6 +14,7 @@ import { wayMaterial, WEAR_LEN, ASPHALT as TONE } from './roadsurface.js';
 import { bankUnder } from './bridges.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
+import { wider } from './lanes.js';
 import { atRing } from './turnback.js';
 
 const MARGIN = 4; // metres of distance field around a road (shoulder, edge)
@@ -34,6 +35,9 @@ const smooth = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+// How many lanes a road with lines has (0 to 4), in the picture of the islands: all
+// of these are further from one than what is drawn of it (see sideRoadGLSL).
+const LANES = [255, 235, 255, 214, 186];
 const ASPHALT = new Set([1, 2, 3, 4, 5, 8]);
 
 // How high the ground may be beside the route (road: { d, y }, see roadQuery). It
@@ -223,7 +227,7 @@ export class SideRoads {
       if (!near) continue;
       yield;
       const half = Math.max(1, r.width / 2), asphalt = ASPHALT.has(r.kind);
-      const edge = (r.kind <= 2 || r.kind === 4 || r.kind === 5) && r.width >= 5.4 ? 1 : 0;
+      const edge = (r.kind <= 2 || r.kind === 4 || r.kind === 5) && r.width >= 5.4 ? r.lanes || 2 : 0;
       for (const run of this._clip(r.pts, half, roadHalf)) for (const part of this._passable(run)) runs.push({ pts: part, half, asphalt, gravel: r.kind === 6, edge });
     }
     yield* this._lead(runs, nodes);
@@ -232,7 +236,7 @@ export class SideRoads {
     const R = field.route;
     for (let i = 0; i + 1 < R.n; i++) {
       if (i % 512 === 0) yield;
-      this._add({ ax: R.x[i], az: R.z[i], bx: R.x[i + 1], bz: R.z[i + 1], ha: roadHalf, hb: roadHalf, asphalt: true, gravel: false, edge: 0, s: 0, group: ROUTE });
+      this._add({ ax: R.x[i], az: R.z[i], bx: R.x[i + 1], bz: R.z[i + 1], ha: roadHalf + wider(R, i), hb: roadHalf + wider(R, i + 1), asphalt: true, gravel: false, edge: 0, s: 0, group: ROUTE });
     }
     // the rings of the roundabouts, as circles (the BD TOPO ring is coarse)
     rounds.forEach((rb, k) => {
@@ -265,7 +269,7 @@ export class SideRoads {
       let dx = p[0] - q[0], dz = p[1] - q[1], l = Math.hypot(dx, dz) || 1, far = Infinity;
       dx /= l;
       dz /= l;
-      for (let s = 1; s < at.d * 1.7; s++) {
+      for (let s = 1; s < at.raw * 1.7; s++) {
         const w = this._nearest(p[0] + dx * s, p[1] + dz * s, 15);
         if (w && w.d <= inner) {
           far = s;
@@ -273,8 +277,8 @@ export class SideRoads {
         }
       }
       if (far === Infinity) {
-        dx = (at.x - p[0]) / at.d;
-        dz = (at.z - p[1]) / at.d;
+        dx = (at.x - p[0]) / at.raw;
+        dz = (at.z - p[1]) / at.raw;
         far = at.d - inner;
       }
       const add = [];
@@ -289,7 +293,8 @@ export class SideRoads {
     }
   }
 
-  // The nearest point of the route, within R metres.
+  // The nearest point of the route, within R metres (d: as if it had its usual
+  // width there, raw: as it is).
   _nearest(x, z, R) {
     const f = this.field, r = f.route, C = f.cell, m = Math.ceil(R / C);
     let best = R * R, out = null;
@@ -298,10 +303,10 @@ export class SideRoads {
       const px = r.x[i] + vx * t, pz = r.z[i] + vz * t, d = (px - x) * (px - x) + (pz - z) * (pz - z);
       if (d < best) {
         best = d;
-        out = { x: px, z: pz };
+        out = { x: px, z: pz, i };
       }
     }
-    if (out) out.d = Math.sqrt(best);
+    if (out) out.d = Math.max(0, (out.raw = Math.sqrt(best)) - wider(r, out.i));
     return out;
   }
 
@@ -630,10 +635,10 @@ export class SideRoads {
       // (which side of the route, and which way is the right of who comes in)
       const tx = R.tx[i], tz = R.tz[i], side = (j.x - R.x[i]) * -tz + (j.z - R.z[i]) * tx > 0 ? 1 : -1, across = Math.abs(j.dx * -tz + j.dz * tx);
       if (across < 0.4) continue;
-      const lat = Math.abs((j.x - R.x[i]) * -tz + (j.z - R.z[i]) * tx), back = (this.roadHalf + beside - lat) / across, way = -j.dz * tx + j.dx * tz > 0 ? 1 : -1;
+      const lat = Math.abs((j.x - R.x[i]) * -tz + (j.z - R.z[i]) * tx), back = (this.roadHalf + wider(R, i) + beside - lat) / across, way = -j.dz * tx + j.dx * tz > 0 ? 1 : -1;
       const s0 = (j.x - j.dx * back - R.x[i]) * tx + (j.z - j.dz * back - R.z[i]) * tz;
       strip((s, r) => {
-        const f = Math.max(0, Math.min(R.n - 1.001, i + (s0 + way * (s + 0.15)) / R.ds)), k = Math.floor(f), t = f - k, d = (this.roadHalf + beside + r) * side;
+        const f = Math.max(0, Math.min(R.n - 1.001, i + (s0 + way * (s + 0.15)) / R.ds)), k = Math.floor(f), t = f - k, d = (this.roadHalf + wider(R, k) + (wider(R, k + 1) - wider(R, k)) * t + beside + r) * side;
         const ax = R.tx[k] + (R.tx[k + 1] - R.tx[k]) * t, az = R.tz[k] + (R.tz[k + 1] - R.tz[k]) * t;
         return [R.x[k] + (R.x[k + 1] - R.x[k]) * t - az * d, R.z[k] + (R.z[k + 1] - R.z[k]) * t + ax * d];
       }, j.half / across + 2);
@@ -803,7 +808,7 @@ export class SideRoads {
   // z0), or null when no other road crosses it.
   // tex  R: metres to the edge of all the asphalt (-4..4), G: to the edge of
   //      the tracks, B: how much of a town (on a track: 1 gravel, 0 earth),
-  //      A: to the edge of the islands
+  //      A: to the edge of the islands, and the lanes (see LANES)
   // uv   R, G: along the road (two phases), B: across it, A: how much this
   //      frame counts, above 0.5 for a road with lines, below without
   // `on`: the squares of 2 m that have asphalt of their own (see ways).
@@ -960,7 +965,7 @@ export class SideRoads {
         data[q + 1] = byte(track[o]);
         // (by a track what it is made of, elsewhere the town)
         data[q + 2] = track[o] < e ? grav[o] : town(u);
-        data[q + 3] = 255;
+        data[q + 3] = LANES[uv[q + 3]] || 255;
         // (its frame fades where another road is as near, and along the route)
         const own = ring || g1[o] === ROUTE ? 0 : smooth(0.4, 2.6, d2[o] - d1[o]) * smooth(0.1, 1.6, route[o]);
         uv[q + 3] = Math.round(127.5 + (uv[q + 3] ? 1 : -1) * own * 127);

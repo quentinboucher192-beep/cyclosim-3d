@@ -54,8 +54,8 @@ export async function removeAccount() {
 
 // ------------------------------------------------------------------ routes --
 let memo = null;
-const remember = async () => (memo ||= { done: {}, list: [], ...(await api.cloud.memo()) });
-const keep = () => api.cloud.setMemo(memo);
+export const remember = async () => (memo ||= { done: {}, list: [], ...(await api.cloud.memo()) });
+export const keep = () => api.cloud.setMemo(memo);
 
 // The routes of my clan and mine, the last ones known when the server does not
 // answer. -> { list, late: the reason why they are not of now }
@@ -127,7 +127,7 @@ export function onSync(cb) {
 const tell = (v) => [...listeners].forEach((cb) => cb(v));
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-const markOf = async (salt, ride, k) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt} ${ride} ${k}`))).slice(0, 40);
+export const markOf = async (salt, ride, k) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt} ${ride} ${k}`))).slice(0, 40);
 const stampOf = (m, c) => [RULES, m.duration, Math.round(m.distance || 0), m.avgPower, m.weightKg, c.power ? 1 : 0].join('|');
 const meets = (a, b) => a && b && a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 const boxOfTrack = (trk) => {
@@ -159,8 +159,18 @@ export async function passagesOf(doc, routes, { power, salt }) {
   return out;
 }
 
-let resting = false, running = null, again = false;
-export const rest = (on) => (resting = on); // (nothing is sent during a ride)
+let quiet = false, running = null, again = false;
+export const rest = (on) => (quiet = on); // (nothing is sent during a ride)
+export const resting = () => quiet;
+// (known by this computer only: the server cannot tell which ride a mark is)
+export async function saltOf() {
+  const m = await remember();
+  if (!m.salt) {
+    m.salt = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+    await keep();
+  }
+  return m.salt;
+}
 
 // Sends the passages that the server does not have yet. -> { sent, doubts } or null
 export function sync() {
@@ -175,10 +185,10 @@ export function sync() {
 }
 async function work() {
   const c = consent();
-  if (resting || !c.records || !(await where()).joined) return null;
+  if (quiet || !c.records || !(await where()).joined) return null;
   const m = await remember(), { list, late } = await sharedRoutes();
   if (late) throw new Error(late);
-  m.salt ||= hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+  await saltOf();
   const rides = (await loadRideMetas()).filter((r) => r.box && !(r.strava && r.strava.imported)), todo = new Map();
   // (on the routes for everybody: only when the rider accepts that too)
   const open = c.open ? await openIndex(m) : {}, all = list.filter((r) => c.open || r.clan !== null).map((r) => ({ id: r.id, last: r.last, box: boxOfTrack(r.trk) })), here = new Set(list.map((r) => r.id));
@@ -195,7 +205,7 @@ async function work() {
   const out = { sent: 0, doubts: 0 };
   let n = 0;
   for (const [ride, ids] of todo) {
-    if (resting || !c.records) break;
+    if (quiet || !c.records) break;
     tell({ done: n++, total: todo.size });
     const doc = await api.rides.get(ride.id);
     if (doc && doc.samples && real(doc)) {
@@ -245,7 +255,11 @@ export async function setConsent(patch) {
 }
 
 // After a ride, and when the application starts: quietly
-export const soon = (ms = 3000) => setTimeout(() => void sync().catch((e) => console.warn('group', e.message)), ms);
+export const soon = (ms = 3000) => setTimeout(() => {
+  const quietly = (p) => void p.catch((e) => console.warn('group', e.message));
+  quietly(sync());
+  quietly(import('./shown.js').then((s) => s.syncShown()));
+}, ms);
 
 // ------------------------------------------------------------------ rivals --
 export const MOST_RIVALS = 3;
