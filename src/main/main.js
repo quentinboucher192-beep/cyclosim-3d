@@ -15,6 +15,7 @@ const stacks = require('./stacks');
 const programs = require('./programs');
 const photos = require('./photos');
 const towns = require('./towns');
+const places = require('./places');
 const townbook = require('./townbook');
 const voice = require('./voice');
 const phone = require('./phone');
@@ -280,6 +281,12 @@ handle('photos:add', (dir, title, b) => photos.add(dir, title, b));
 handle('photos:story', (title, b) => photos.story(title, b));
 handle('photos:read', (dir) => photos.read(dir));
 handle('photos:open', (dir) => photos.open(dir));
+handle('places:list', (id) => places.list(id));
+handle('places:image', (id, n) => places.image(id, n));
+handle('places:find', (id, line, step) => places.find(id, line, step, (p) => toPage('places:progress', p)));
+handle('places:download', (id, list) => places.download(id, list, (p) => toPage('places:progress', p)));
+handle('places:drop', (id) => places.drop(id));
+handle('places:stop', () => places.stop());
 handle('towns:along', (pts) => towns.along(pts));
 handle('towns:ride', (id, lines) => townbook.ride(String(id), lines));
 handle('towns:all', () => townbook.all());
@@ -323,6 +330,7 @@ for (const kind of store.KINDS) {
   handle(kind + ':saveMeta', (meta) => store.saveMeta(kind, meta));
   handle(kind + ':remove', (id) => {
     if (kind === 'routes' || kind === 'tracks') views.remove(id);
+    if (kind === 'routes') places.drop(id);
     return store.remove(kind, id);
   });
 }

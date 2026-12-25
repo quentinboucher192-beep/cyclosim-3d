@@ -1,8 +1,8 @@
-**« Et si… ? » : votre profil de coureur et vos temps dans les grands cols.**
+**De vraies photos des lieux, quand vous passez devant.**
 
-- Dans « Progression », le bouton **« Et si… ? »** dit quel coureur vous êtes, d'après vos meilleurs efforts des six derniers mois : sprinteur, puncheur, attaquant ou rouleur-grimpeur, avec vos points forts et le point à travailler.
-- **Vos temps estimés dans les dix grands cols** de l'application, et dans n'importe lequel de vos parcours, à côté de vos vrais records.
-- **Des curseurs** : 10 W de plus, un vélo plus léger, une autre position… et tous les temps changent aussitôt, avec les minutes gagnées ou perdues.
-- Il compte aussi combien de watts vaut un kilo, dans votre cas.
-- Dans « Palmarès », chaque col pas encore gravi affiche **le temps estimé pour vous**.
-- Ce sont des estimations, sans vent, en gérant bien son effort. Rien n'est changé dans votre profil.
+- Dans la fiche d'un parcours, **« Chercher des photos »** trouve de vraies photos des endroits traversés : villages, cols, lacs, églises, points de vue…
+- **Pendant la sortie**, chaque photo s'affiche quelques secondes quand vous passez devant, avec le nom du lieu.
+- Le poids est annoncé avant, et le téléchargement ne se fait qu'une fois, jamais en roulant.
+- Les photos viennent de Wikimedia Commons ; l'auteur et la licence sont toujours indiqués, et un clic ouvre la page de la photo. La recherche envoie des points du parcours, rien d'autre.
+- Il y en a beaucoup dans les grands cols et les villes, peu ou pas du tout sur les petites routes. Le tri est automatique : une photo peut tomber à côté.
+- Une case dans « Réglages » les désactive.

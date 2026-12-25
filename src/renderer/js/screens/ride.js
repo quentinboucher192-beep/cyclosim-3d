@@ -47,6 +47,7 @@ import { linesOf } from '../stats/trace.js';
 import { bestChase, openChase } from '../ride/chase.js';
 import { fieldRanking, openField } from '../ride/field.js';
 import { townHud } from '../ride/townhud.js';
+import { placeHud } from '../ride/placehud.js';
 import { rideVoice } from '../voice/ridevoice.js';
 import { rideJournal } from '../ride/journal.js';
 import { lookAgain } from '../ui/resume.js';
@@ -75,6 +76,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       </div>
       <div class="seg-ann" id="segAnn"></div>
       <div class="town-sign" id="townSign" role="status"></div>
+      <div class="place-card" id="placeCard" role="status"></div>
       <div class="glass hud-power">
         <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
         <div class="hp-sub"><span id="hWkg">0,0</span> W/kg · <span id="hP3">3 s</span></div>
@@ -215,6 +217,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // the portions of the route on the road of this ride: strip, profile, banner
   const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
   const towns = S.towns !== false ? townHud({ root, route, path, session, onTown: (n) => coach.town(n), count: !((app.devices.trainer || {}).kind === 'sim') }) : null;
+  const places = S.places !== false && routeDoc.id ? placeHud({ root, routeId: routeDoc.id, path, session }) : null;
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
   let raf = 0;
@@ -1014,6 +1017,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     clearInterval(chartTimer);
     portions.destroy();
     if (towns) towns.destroy();
+    if (places) places.destroy();
     voice.destroy();
     coach.destroy();
     phone.destroy();

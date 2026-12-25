@@ -1563,6 +1563,20 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .story-photos { display: flex; gap: 8px; overflow-x: auto; align-items: center; margin-top: 6px; }
 .story-photos .btn, .story-photos img { flex: none; }
 .story-photos img { height: 64px; border-radius: 6px; cursor: pointer; }
+.place-card { position: absolute; left: 206px; bottom: 200px; width: 340px; padding: 8px 8px 10px; background: rgba(10, 15, 28, 0.92); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4); opacity: 0; transform: translateX(-30px); transition: opacity .35s, transform .35s; pointer-events: none; z-index: 2; }
+.place-card.show { opacity: 1; transform: none; }
+.place-card b { display: block; margin: 8px 6px 2px; font-size: 17px; line-height: 1.25; }
+.place-card small { display: block; margin: 0 6px; color: var(--muted); font-size: 12px; }
+.pl-pic { aspect-ratio: 3 / 2; border-radius: 9px; overflow: hidden; background: #0b1120; }
+.pl-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-box { margin: 14px 0; }
+.pl-box .pl-say { flex: 1 1 340px; min-width: 0; margin: 0; }
+.pl-strip { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 8px; }
+.pl-strip figure { flex: 0 0 210px; margin: 0; }
+.pl-strip .pl-pic { cursor: pointer; }
+.pl-strip figcaption b { display: block; margin-top: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-strip figcaption small { display: block; color: var(--muted); font-size: 12px; }
+@media (max-width: 1300px), (max-height: 800px) { .place-card { width: 280px; } .place-card b { font-size: 15px; } }
 .town-sign { position: absolute; right: 218px; top: 236px; max-width: 420px; padding: 9px 24px 12px; text-align: center; color: #111; background: #fff; border: 6px solid #d3122a; border-radius: 12px; box-shadow: 0 0 0 3px #fff, 0 12px 36px rgba(0, 0, 0, 0.4); opacity: 0; transform: translateX(40px); transition: opacity .35s, transform .35s; pointer-events: none; z-index: 2; }
 .town-sign.show { opacity: 1; transform: none; }
 .town-sign small { display: block; font-size: 14px; font-weight: 600; color: #444; }

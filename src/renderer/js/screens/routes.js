@@ -27,6 +27,7 @@ import { viewsBanner } from '../views/library.js';
 import { holdDownloads, viewAdded } from '../views/manager.js';
 import { bigView } from '../views/bigview.js';
 import { openInvent } from './invent.js';
+import { placesBox } from './places.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
@@ -391,13 +392,14 @@ async function routeDetails(meta, onChange) {
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
   const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
-  let changed = false, portions = null, map = null;
+  let changed = false, portions = null, map = null, places = null;
   const m = modal({
     title: meta.name,
     wide: true,
     onClose: () => {
       if (map) map.destroy();
       if (portions) portions.destroy();
+      if (places) places.destroy();
       if (changed && onChange) onChange();
     },
     content: `
@@ -417,6 +419,7 @@ async function routeDetails(meta, onChange) {
       ${route.hasElevation ? '' : `<div class="notice warn">${icon('info', 18)} Ce fichier ne contient pas d’altitude : le parcours est plat.</div>`}
       ${reliefSection(doc, meta)}
       <div id="rdPortions"></div>
+      <div id="rdPlaces" class="pl-box"></div>
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
       ${rides.length ? `<div class="list">${rides.slice(0, 8).map((r) => `<div class="list-row"><div><b>${esc(dayFr(r.createdAt))}</b> <span class="muted small">${esc(r.name)}</span></div>
           <div class="stats-row" style="margin:0"><span>${icon('clock', 14)} ${fmtDuration(r.duration)}</span><span>${icon('map', 14)} ${fmtKm(r.distance)}</span><span>${icon('bolt', 14)} ${fmtNum(r.avgPower)} W</span>
@@ -438,6 +441,7 @@ async function routeDetails(meta, onChange) {
     // (the map goes with the profile of the portions)
     if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
   });
+  places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {
     route, doc, id: meta.id,

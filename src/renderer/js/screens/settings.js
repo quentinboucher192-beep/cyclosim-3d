@@ -53,6 +53,7 @@ export async function render(root) {
         </div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="townsOn"${S.towns !== false ? ' checked' : ''}> Annoncer les communes traversées pendant la sortie (en France, noms de l’IGN)</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="placesOn"${S.places !== false ? ' checked' : ''}> Montrer les photos des lieux en passant devant (à télécharger dans la fiche du parcours)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="reserveOn"${S.reserve !== false ? ' checked' : ''}> <span>Afficher ma réserve d’énergie sous les watts <small class="muted" id="reserveT"></small></span></label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="twoSpeed"${S.graphics.twoSpeed !== false ? ' checked' : ''}> Image fluide : redessiner le décor une image sur deux</label>
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
@@ -160,6 +161,7 @@ export async function render(root) {
     S.towns = e.target.checked;
     await state.save();
   };
+  root.querySelector('#placesOn').onchange = (e) => ((S.places = e.target.checked), state.save());
   root.querySelector('#twoSpeed').onchange = async (e) => {
     S.graphics.twoSpeed = e.target.checked; // (the next 3D takes it)
     await state.save();
