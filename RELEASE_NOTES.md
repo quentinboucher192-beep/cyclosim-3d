@@ -1,11 +1,9 @@
-**Nouvel onglet : « Ma carte ».**
+**La musique suit vos jambes.**
 
-Chaque commune que vous traversez à vélo **se colorie** sur la carte de France.
+Dans Réglages, rubrique Musique, les ambiances créées par le logiciel ont maintenant un rythme au choix :
 
-- Le nombre de communes, les départements sur 96, les kilomètres de routes différentes, et votre avancée dans chaque département (« 12 communes sur 585 »).
-- Survolez, zoomez, **cliquez sur une commune** pour revoir les sorties qui y passent. Fond sombre, plan ou satellite ; toutes les années ou une seule.
-- Vos anciennes sorties comptent, celles venues de Strava aussi. À la première ouverture, le logiciel retrouve leurs communes : il faut Internet, et un peu de patience s'il y en a beaucoup.
-- Une fois l'onglet ouvert, le panneau d'entrée dans une commune indique « **Nouvelle sur votre carte !** » pendant vos sorties, et la fin de sortie annonce vos découvertes.
-- **Une image à partager**, enregistrée ou envoyée sur le téléphone. Vos trajets n'y figurent pas, seulement les communes.
+- **Suit mes jambes** : la musique accélère et ralentit avec votre cadence, vos pieds tombent sur le temps. Il faut un capteur de cadence.
+- **Me donne la cadence à tenir** : la musique bat à la cadence que vous choisissez, de 60 à 110 tours par minute. Posez vos pieds dessus : aucun capteur nécessaire.
+- **Libre** : comme avant.
 
-Les sorties faites avec le simulateur ne comptent pas. France uniquement.
+Le logiciel choisit de préférence les ambiances qui sonnent bien à votre cadence. Vos propres morceaux gardent leur tempo d'origine.

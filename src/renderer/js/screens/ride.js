@@ -340,6 +340,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   const music = getMusic();
   let musicHeldByPause = false; // paused because the ride is paused
   let volSave = 0;
+  // (the rhythm of the ambience, when it follows the legs or gives them the cadence)
+  const beatText = () => {
+    const t = S.music.tempo === 'hold' ? `Cadence à tenir : ${Math.round(music.rpm)}` : `Suit vos jambes · ${Math.round(music.rpm)}`;
+    if ($('#mcSub').textContent !== t) $('#mcSub').textContent = t;
+  };
   const drawMusic = () => {
     const n = music.nowPlaying;
     $('#cMusic').classList.toggle('playing', !!n.playing);
@@ -619,6 +624,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     perf.begin('chiffres');
     const p3 = Math.round(session.power3s);
     // music follows the effort: ~40 % FTP = calm, ~120 % FTP = full energy
+    music.setCadence(session.cadence, session.paused || !started);
+    if (music.rpm && music.playing && (music.current || {}).song) beatText();
     music.setEnergy(session.paused || !started ? 0.15 : (p3 / Math.max(ftp, 50) - 0.4) / 0.8);
     $('#hPower').textContent = p3;
     $('#hPower').style.color = zoneColor(p3, ftp);
