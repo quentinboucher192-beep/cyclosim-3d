@@ -93,7 +93,7 @@ vec4 rsWear(vec2 q) {
 // much this frame counts: 0 where roads meet), rim (metres to its own edge: the
 // edge line goes on straight and stops, it does not turn into the other road),
 // lines (0..1: edge lines),
-// axis (0..1: dashes in the middle), town.
+// axis (0..1: lines between the lanes), lanes (less one), town.
 const BODY = `
   vec2 pf = fwidth(p);
   float foot = max(max(pf.x, pf.y), 1e-4), fe = max(fwidth(e), 0.004), fl = max(FOOT_ALONG, 0.02);
@@ -179,7 +179,12 @@ const BODY = `
   if (own > 0.02) {
     float left = smoothstep(0.3, 0.58, wr.b + (g1.a - 0.5) * 0.7 - (raw - 1.0) * 0.14);
     paint = lines * rsStripe(rim + 0.27, 0.07, fe) * rsDash(al, 3.0, 6.5, fl);
-    paint = max(paint, axis * rsStripe(lat * hw, 0.055, fe) * rsDash(al + 1.5, 3.0, 13.0, fl));
+    // (two lanes: dashes in the middle; three: on both sides of the one in the
+    // middle; four: two lines in the middle that go on, dashes on both sides)
+    float mid = lat * hw, dash = rsDash(al + 1.5, 3.0, 13.0, fl);
+    if (lanes > 1.5) mid = abs(mid) - hw * (lanes > 2.5 ? 0.5 : 0.3333);
+    paint = max(paint, axis * step(0.5, lanes) * rsStripe(mid, 0.055, fe) * dash);
+    if (lanes > 2.5) paint = max(paint, axis * rsStripe(abs(lat * hw) - 0.12, 0.055, fe));
     paint *= smoothstep(0.75, 0.99, own) * left;
   }
   MARK
@@ -205,20 +210,23 @@ function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms
 
 // The ribbon of the route. aRoad: metres to the edge of all the asphalt,
 // metres from the middle (right: more than 0), metres along, town 0..1;
-// aGround: where it lies on the ground (metres, from a corner of 250 m).
+// aGround: where it lies on the ground (metres, from a corner of 250 m), how much
+// wider than usual it is on each side (m), its lanes less one (1 when not given).
 // (the same surface with a dotted line painted on it, where one gives way:
 // town 2, across the line and along it instead of the road)
 export function routeMaterial(half) {
   const H = half.toFixed(3);
   return surface(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'road-a', {
-    vertHead: 'attribute vec4 aRoad;\nattribute vec2 aGround;\nvarying vec4 vRoad;\nvarying vec2 vGround;\n',
+    vertHead: 'attribute vec4 aRoad;\nattribute vec4 aGround;\nvarying vec4 vRoad;\nvarying vec4 vGround;\n',
     vert: 'vRoad = aRoad;\nvGround = aGround;',
-    fragHead: 'varying vec4 vRoad;\nvarying vec2 vGround;\n',
+    fragHead: 'varying vec4 vRoad;\nvarying vec4 vGround;\n',
     // (its own frame counts where its own edge is the edge of everything)
-    frame: `  vec2 p = vGround;
-  float line = step(1.5, vRoad.w), e = vRoad.x, rim = abs(vRoad.y) - ${H}, lat = vRoad.y / ${H}, hw = ${H}, al = vRoad.z, town = min(vRoad.w, 1.0);
-  float own = (1.0 - line) * (1.0 - smoothstep(0.12, 0.9, rim - e)), lines = 1.0 - smoothstep(0.15, 0.4, town), axis = 1.0;`,
-    wear: `rsWear(vec2(vRoad.y / 6.5, al / ${WEAR_LEN.toFixed(1)}))`,
+    frame: `  vec2 p = vGround.xy;
+  float line = step(1.5, vRoad.w), e = vRoad.x, hw = ${H} + vGround.z, lanes = floor(vGround.w + 0.5), rim = abs(vRoad.y) - hw, lat = vRoad.y / hw, al = vRoad.z, town = min(vRoad.w, 1.0);
+  float own = (1.0 - line) * (1.0 - smoothstep(0.12, 0.9, rim - e)), lines = 1.0 - smoothstep(0.15, 0.4, town), axis = 1.0;
+  // (the wheels: in the middle of each lane)
+  float across = lanes > 1.5 ? lat * (lanes + 1.0) * 0.25 + (lanes < 2.5 ? 0.25 : 0.0) : vRoad.y / 6.5;`,
+    wear: `rsWear(vec2(across, al / ${WEAR_LEN.toFixed(1)}))`,
     foot: 'fwidth(al)',
     mark: 'paint = max(paint, line * rsStripe(vRoad.y, 0.25, max(fwidth(vRoad.y), 0.004)) * rsDash(al, 0.5, 1.0, fl) * smoothstep(0.3, 0.42, g2.a * 0.5 + g1.a * 0.4 + 0.02) * clamp(1.5 - 0.5 * grain, 0.4, 1.0));',
     uniforms: {},
@@ -241,7 +249,12 @@ export function wayMaterial(f) {
   // along: two phases, one of them always far from its wrap
   float lat = (rc.b * 2.0 - 1.0) * 1.2, near = step(0.2, rc.r) * step(rc.r, 0.8);
   vec2 ax = mix(vec2(dFdx(rc.g), dFdy(rc.g)), vec2(dFdx(rc.r), dFdy(rc.r)), near);
-  float al = mix(fract(rc.g + 0.5), rc.r, near) * ${WEAR_LEN.toFixed(1)}, hw = clamp(-e / max(1.0 - abs(lat), 0.12), 1.0, 5.0);
+  float al = mix(fract(rc.g + 0.5), rc.r, near) * ${WEAR_LEN.toFixed(1)}, hw = clamp(-e / max(1.0 - abs(lat), 0.12), 1.0, 7.0);
+  // (how many lanes: in what the picture says of the islands, see LANES)
+  float lanes = rd.a > 0.96 ? 1.0 : rd.a > 0.88 ? 0.0 : rd.a > 0.78 ? 2.0 : 3.0;
+  // (the picture goes no further than 4 m from the edge)
+  if (lanes > 1.5) hw = max(hw, lanes > 2.5 ? 5.8 : 4.6);
+  else hw = min(hw, 5.0);
   // (how much its own frame counts, on one side or the other of a half: with
   // lines or without)
   float own = smoothstep(0.1, 0.9, abs(rc.a - 0.5) * 2.0), marked = step(0.5, rc.a), lines = marked * (1.0 - smoothstep(0.15, 0.4, town)), axis = marked * step(1.2, -e + abs(lat) * hw);`,

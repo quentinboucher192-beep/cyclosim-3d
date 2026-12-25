@@ -214,9 +214,11 @@ export class Ghosts {
 
   // As many as there are looks: those that are there take the new colours at
   // once, the others are made a little at a time. over(): given up (then false).
+  // (without a word about it they ride the same bike as the one that is followed)
   async set(looks, report, over) {
-    const { world } = this, { quality } = world;
-    await preloadRider(quality);
+    const { world } = this, { quality } = world, { model } = world.rider.bike;
+    looks = looks.map((l) => ({ model, ...l }));
+    await preloadRider(quality, looks.map((l) => l.model));
     if (over()) return false;
     for (const g of this.list.splice(looks.length)) this._drop(g);
     this.list.forEach((g, i) => g.rider.setLook(looks[i]));
@@ -259,10 +261,12 @@ export class Ghosts {
   }
 
   // One bike on the graphics card is enough: the pictures and the points of the
-  // one that is followed. Returns the shapes that have none of their own.
+  // one that is followed (another model has points of its own). Returns the shapes
+  // that have none of their own.
   _share(bike) {
     const one = this.world.rider.bike, own = (b) => [...[b.frame, b.steer, b.crank, ...b.pedals, b.cassette, ...b.jockeys, ...b.wheels].map((o) => o.mesh), ...b.veils, b.chain].map((m) => m.geometry);
     for (const k of ['uAtlas', 'uDetail', 'uBump']) bike.uniforms[k].value = one.uniforms[k].value;
+    if (bike.model !== one.model) return [];
     const all = own(one), shapes = own(bike);
     shapes.forEach((g, i) => {
       g.attributes = { ...all[i].attributes };
@@ -330,7 +334,7 @@ export class Ghosts {
       g.lean = snap ? lean : g.lean + (lean - g.lean) * damp(4, dt);
       g.s = o.s;
       g.set = true;
-      const x = Math.cos(g.heading), z = Math.sin(g.heading), side = o.side || 0;
+      const x = Math.cos(g.heading), z = Math.sin(g.heading), side = W.lane.beside(p, o.side || 0);
       r.position.set(p.x - z * side, p.y + ROAD_SURFACE, p.z + x * side);
       r.rotation.set(-Math.atan(p.grade / 100), Math.atan2(x, z), 0, 'YXZ');
       r.updateMatrix();

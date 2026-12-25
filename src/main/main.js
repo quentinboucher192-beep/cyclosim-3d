@@ -1,5 +1,5 @@
 // CycloSim 3D — Electron main process.
-const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const second = require('./second');
@@ -18,6 +18,7 @@ const stacks = require('./stacks');
 const programs = require('./programs');
 const photos = require('./photos');
 const towns = require('./towns');
+const watch = require('./watch');
 const places = require('./places');
 const townbook = require('./townbook');
 const voice = require('./voice');
@@ -227,6 +228,19 @@ handle('app:openSecond', (line) => {
 });
 handle('app:secondWants', () => second.wants());
 handle('app:forgetSecond', () => second.forget());
+// A word from Windows when the application is behind another window (messages of the clan)
+handle('app:tell', ({ title, text } = {}) => {
+  if (!win || win.isFocused() || !Notification.isSupported()) return false;
+  if (process.platform === 'win32') app.setAppUserModelId('app.cyclosim.desktop'); // (the name of its shortcut: without it Windows shows nothing)
+  const n = new Notification({ title: String(title || '').slice(0, 80), body: String(text || '').slice(0, 240), silent: true });
+  n.on('click', () => {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  n.show();
+  return true;
+});
 handle('app:openDataDir', () => shell.openPath(store.root()));
 handle('app:restart', async () => {
   try {
@@ -328,6 +342,22 @@ handle('places:stop', () => places.stop());
 handle('towns:along', (pts) => towns.along(pts));
 handle('towns:ride', (id, lines) => townbook.ride(String(id), lines));
 handle('towns:all', () => townbook.all());
+handle('watch:find', () => watch.find());
+handle('watch:put', (root, name, bytes) => watch.put(String(root), name, bytes));
+handle('watch:keep', (name, text) => { // (a route, in the downloads, never over another file)
+  const base = path.basename(String(name)).replace(/\.gpx$/i, '').replace(/[^\w-]+/g, '-').slice(0, 60) || 'parcours', dir = app.getPath('downloads');
+  if (String(text).length > 3e7) throw new Error('Trace trop longue.');
+  for (let i = 1; i < 500; i++) {
+    const file = `${base}${i > 1 ? `-${i}` : ''}.gpx`, to = path.join(dir, file);
+    try {
+      fs.writeFileSync(to, String(text), { flag: 'wx' });
+      return { path: to, name: file };
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+  }
+  throw new Error('Trop de fichiers de ce nom.');
+});
 handle('towns:names', () => townbook.names());
 handle('roads:road', (a, b, ways) => roads.road(a, b, ways));
 handle('roads:loop', (pts, quick) => roads.loop(pts, quick));
