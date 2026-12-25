@@ -295,7 +295,7 @@ export class Film {
       FINE.value.set(1, 0, 0, 0);
       r.autoClear = false;
       pipe._passes(camera, sunDir, i ? 0 : dt, 0);
-      const done = pipe.fx.whole(camera); // (the same with its effects, or itself)
+      const done = pipe.more.whole(camera); // (the same with its effects, or itself)
       if (W.ghosts) W.ghosts.over(camera, !i, done);
       add.uniforms.tMap.value = done.texture;
       add.uniforms.uAt.value.set(EDGE + m.dx, EDGE + m.dy);
@@ -312,7 +312,7 @@ export class Film {
       if (over() || gl.isContextLost()) return false;
     }
     W._dt = 0;
-    this.mats.nv12.uniforms.uGrain.value = pipe.fx.grain(); // (after it is sharpened)
+    this.mats.nv12.uniforms.uGrain.value = pipe.more.grain(); // (after it is sharpened)
     return true;
   }
 

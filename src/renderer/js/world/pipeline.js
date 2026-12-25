@@ -551,12 +551,12 @@ export class Pipeline {
     }
     this.mats.depth.uniforms.uStep.value = [1, 1];
     for (const k in this.mats) this.mats[k].name = 'picture ' + k; // (for the reports)
-    this.fx = null; // see effects.js
+    this.more = null; // see effects.js
   }
 
   // The effects of the picture, for this world: nothing is made until one is on.
   effects(world) {
-    this.fx = new Effects(world, GLSL);
+    this.more = new Effects(world, GLSL);
   }
 
   // The last pass (view, sharp) with them, told the same things as the other one.
@@ -652,7 +652,7 @@ export class Pipeline {
       r.compile(this.quad, this.cam);
     }
     r.setRenderTarget(old);
-    if (this.fx) yield* this.fx.compile();
+    if (this.more) yield* this.more.compile();
   }
 
   // One picture, whole. dt: seconds since the last one (null: a jump, the eye
@@ -663,11 +663,11 @@ export class Pipeline {
     r.render(scene, camera);
     r.autoClear = false;
     this._passes(camera, sunDir, dt, 0);
-    const { fx } = this, done = fx ? fx.whole(camera) : this.ldr;
+    const { more } = this, done = more ? more.whole(camera) : this.ldr;
     if (over) over(done);
     this.mats.sharp.uniforms.uSharp.value = this.sharp;
     this.mats.sharp.uniforms.tMap.value = done.texture;
-    this._pass(fx ? fx.sharp(this.mats.sharp) : this.mats.sharp, null);
+    this._pass(more ? more.sharp(this.mats.sharp) : this.mats.sharp, null);
     r.autoClear = auto;
   }
 
@@ -706,7 +706,7 @@ export class Pipeline {
     this._fit(scene.width, scene.height);
     this._passes(camera, sunDir, dt, this.temporal.seed);
     this.temporal.resolve((m, t) => this._pass(m, t), this.ldr.texture, scene, scene1.drawn ? scene1 : scene, camera, dt === null);
-    if (this.fx) this.fx.land(camera, this.temporal.both[1], scene, false);
+    if (this.more) this.more.land(camera, this.temporal.both[1], scene, false);
     scene.drawn = true;
     this.seen = scene;
     this.mats.view.uniforms.uFit.value.set(...fit);
@@ -758,7 +758,7 @@ export class Pipeline {
       u.uCast.value.set(1, rider.sun ? 1 : 0);
     }
     r.autoClear = false;
-    this._pass(this.fx ? this.fx.view(this.mats.view, camera) : this.mats.view, this.screen || null); // (screen: that of a film, see film.js)
+    this._pass(this.more ? this.more.view(this.mats.view, camera) : this.mats.view, this.screen || null); // (screen: that of a film, see film.js)
     r.autoClear = auto;
   }
 
@@ -810,7 +810,7 @@ export class Pipeline {
     }
     this.white.dispose();
     if (this.temporal) this.temporal.dispose();
-    if (this.fx) this.fx.dispose();
+    if (this.more) this.more.dispose();
     for (const m of Object.values(this.mats)) m.dispose();
     this.quad.geometry.dispose();
   }

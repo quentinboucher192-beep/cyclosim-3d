@@ -676,7 +676,7 @@ export class World {
 
   // The effects of the picture, at any time: see effects.js (null: none).
   setEffects(fx) {
-    if (this.pipe) this.pipe.fx.set(fx);
+    if (this.pipe) this.pipe.more.set(fx);
   }
 
   // Riders of other passages beside this one, seen through (a comparison): looks:
