@@ -1,6 +1,7 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
 import { api } from '../api.js';
 import { todayBand, wireBand } from './today.js';
+import { openTour, tourBand } from './tour.js';
 import { app } from '../ctx.js';
 import { Route, routeMeta, miniProfile, ROUTE_META_VERSION } from '../route/route.js';
 import { parseTrackFile } from '../route/gpx.js';
@@ -264,12 +265,14 @@ async function draw(root, mine) {
     <header class="page-head">
       <div style="flex:1 1 340px;min-width:0"><h1>Parcours</h1><p class="muted">Importez vos traces GPX / TCX (Strava, Komoot, Garmin, Openrunner…) et roulez-les en 3D.</p></div>
       <div class="actions">
+        <button class="btn" id="tourNew">${icon('trophy')} Mon Tour</button>
         <button class="btn" id="inventRoute">${icon('target')} Inventer un parcours</button>
         <button class="btn" id="stravaRoutes">${icon('strava')} Itinéraires Strava</button>
         <button class="btn primary" id="importGpx">${icon('upload')} Importer GPX / TCX</button>
       </div>
     </header>
     ${todayBand()}
+    <div id="tourBand">${tourBand()}</div>
     <div class="dropzone" id="drop">${icon('upload', 22)} Glissez-déposez des fichiers .gpx / .tcx ici</div>
     <div class="toolbar">
       <label class="search">${icon('search', 16)}<input class="input" id="q" placeholder="Rechercher un parcours" value="${esc(view.q)}"></label>
@@ -346,6 +349,14 @@ async function draw(root, mine) {
     return true;
   });
   wireBand(root);
+  const race = () => openTour(root).catch((e) => toast(e.message, 'error', 8000)), drawTour = () => {
+    root.querySelector('#tourBand').innerHTML = tourBand();
+    const b = root.querySelector('[data-tour]');
+    if (b) b.onclick = race;
+  };
+  drawTour();
+  root.querySelector('#tourNew').onclick = race;
+  root.querySelector('#tourBand').parentElement.addEventListener('tour', () => root.querySelector('#tourBand') && drawTour());
   root.querySelector('#inventRoute').onclick = () => openInvent({ into: folders.here(), onKept: again });
   root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
 }

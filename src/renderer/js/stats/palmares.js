@@ -34,6 +34,7 @@ export const FAMILIES = [
   ['sprint', 'trend', 'Coup de canon', 'Meilleures 5 s', 'W', 0, [500, 800, 1100, 1400], best(5)],
   ['energy', 'heart', 'Centrale électrique', 'Énergie produite', 'kJ', 0, [5000, 25000, 100000, 500000], (s, m) => s + (m.kj || 0)],
   ['records', 'star', 'Toujours plus fort', 'Records battus', '', 0, [5, 25, 100, 300], (s, m) => s + (m.prs ? m.prs.length : 0)],
+  ['tours', 'trophy', 'Course par étapes', 'Tours terminés', '', 0, [1, 3, 6, 12], (s, m) => s + (m.race && m.race.tour && m.race.tour.last ? 1 : 0)],
   ['wins', 'medal', 'Bras levés', 'Courses gagnées', '', 0, [1, 5, 15, 50], (s, m) => s + (m.race && m.race.place === 1 && m.race.many > 1 ? 1 : 0)],
   ['chase', 'target', 'Insaisissable', 'Plus longue échappée', 'min', 0, [8, 15, 25, 45], (s, m) => Math.max(s, m.chase ? m.chase.sec / 60 : 0)],
 ];

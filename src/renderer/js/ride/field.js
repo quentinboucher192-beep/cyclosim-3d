@@ -48,15 +48,31 @@ class Bot {
   }
 }
 
+function makeBots({ many, level, me }, random) {
+  const names = [...NAMES], shirts = [...SHIRTS], turn = Math.floor(random() * 4), pick = (list) => list.splice(Math.floor(random() * list.length), 1)[0];
+  return Array.from({ length: Math.min(FIELD_MOST, many) }, (_, i) => new Bot(i, { turn, level, ftp: me.ftp, kg: me.kg, bikeKg: me.bikeKg || 8, random, name: pick(names), shirt: pick(shirts) }));
+}
+// Who they are, for the rankings of a Tour
+export const castOf = ({ cast, ...o }) => makeBots(o, dice(cast)).map((b) => ({ k: b.k, name: b.name, shirt: b.shirt, kind: b.K.word }));
+
 export class Field {
   // path: a RidePath with an end. level: see LEVELS. me: { ftp, kg, bikeKg }
-  constructor(path, { many = 5, level = 'close', me, seed = Date.now() }) {
-    const random = (this.random = dice(seed)), names = [...NAMES], shirts = [...SHIRTS], turn = Math.floor(random() * 4);
-    const pick = (list) => list.splice(Math.floor(random() * list.length), 1)[0];
+  constructor(path, { many = 5, level = 'close', me, seed = Date.now(), cast = null, marks = [] }) {
+    const random = (this.random = dice(seed));
     this.path = path;
     this.total = path.total;
     this.me = me;
-    this.bots = Array.from({ length: Math.min(FIELD_MOST, many) }, (_, i) => new Bot(i, { turn, level, ftp: me.ftp, kg: me.kg, bikeKg: me.bikeKg || 8, random, name: pick(names), shirt: pick(shirts) }));
+    this.marks = marks; // (m, in order: when each of them goes over it is kept)
+    this.bots = makeBots({ many, level, me }, cast == null ? random : dice(cast));
+    for (const b of this.bots) {
+      b.over = [];
+      if (cast == null) continue;
+      // the same riders as on the other days, a little better or worse
+      b.cp *= 0.985 + 0.03 * random();
+      b.day = random();
+      b.sway = random() * 6.28;
+      b.next = 60 + random() * 240;
+    }
     this.t = 0;
     this.rest = 0;
     this.onAttack = null;
@@ -122,6 +138,7 @@ export class Field {
         // the reserve: emptied above the threshold, filled again under it, more slowly when it is nearly full
         b.left = w > b.cp ? Math.max(0, b.left - (w - b.cp) * H) : Math.min(b.most, b.left + (b.cp - w) * H * (1 - b.left / b.most) * 1.1);
         b.s += b.bike.step(H, w, this.path.gradeAt(b.s), this.path.elevationAt(b.s));
+        while (b.over.length < this.marks.length && b.s >= this.marks[b.over.length]) b.over.push(this.t);
         // one brakes for the bends of a descent
         if (b.bike.v > 19.5) b.bike.v = Math.max(19.5, b.bike.v - 0.4 * H);
         if (b.s >= this.total) {
@@ -136,7 +153,7 @@ export class Field {
 // The ranking once I am there: those behind me ride on to the line. sec: my time
 export function fieldRanking(field, sec, mine) {
   for (let i = 0; i < 40000 && field.bots.some((b) => !b.done); i++) field.step(0.5, field.total);
-  const rows = field.bots.map((b) => ({ name: b.name, shirt: b.shirt, kind: b.K.word, sec: Math.round(b.done * 10) / 10, wkg: Math.round((b.work / b.t / b.kg) * 100) / 100 }));
+  const rows = field.bots.map((b) => ({ k: b.k, name: b.name, shirt: b.shirt, kind: b.K.word, sec: Math.round(b.done * 10) / 10, wkg: Math.round((b.work / b.t / b.kg) * 100) / 100 }));
   return [...rows, { ...mine, sec, mine: true }].filter((r) => r.sec).sort((a, b) => a.sec - b.sec);
 }
 
@@ -153,7 +170,7 @@ export function openField(path, opts) {
   };
   const here = () => clock + (runs ? Math.min(1000, performance.now() - was) : 0);
   const news = () => others.take({ now: clock, all: field.bots.map((b) => [b.k, b.s, b.bike.v, b.w > 40 ? b.cadence + (b.t < b.attack ? 12 : 0) : 0, b.done ? 3 : field.t > 0 ? 1 : 0, clock, 0, b.done]) }, clock);
-  others.take({ you: 0, now: clock, who: field.bots.map((b) => [b.k, b.name, b.shirt, null]) }, clock);
+  others.take({ you: 0, now: clock, who: field.bots.map((b) => [b.k, b.k === opts.lead ? `★ ${b.name}` : b.name, b.shirt, null]) }, clock);
   news();
   return {
     field, others, on, connected: true, virtual: true, laps: path.laps, here,

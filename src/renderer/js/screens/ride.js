@@ -40,6 +40,7 @@ import { photoTitle, RidePhotos } from '../ride/photos.js';
 import * as group from '../cloud/group.js';
 import { startDuel } from '../ride/duel.js';
 import { startTogether } from '../ride/together.js';
+import { stageDone, tourSays } from './tour.js';
 import { questsWon } from './weekbox.js';
 import { Battery, batteryOf } from '../stats/battery.js';
 import { linesOf } from '../stats/trace.js';
@@ -142,7 +143,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   const notFirst = goFirst();
   // a race against riders of the computer: they are shown as friends are
   if (race && !path.infinite) {
-    const live = openField(path, { ...race, me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8 } });
+    const live = openField(path, { me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8 }, ...race });
     meet = { live, from: 0, name: 'Vous' };
     rivals = null;
   } else race = null;
@@ -296,6 +297,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (race) {
       const rows = fieldRanking(meet.live.field, together.sec, { name: 'Vous', shirt: S.profile.jersey });
       raced = { level: race.level, place: rows.findIndex((r) => r.mine) + 1, rows };
+      if (race.tour) {
+        const { t, dist } = session.samples, over = race.marks.map((x) => t[dist.findIndex((d) => d >= x)] || 0), bots = meet.live.field.bots;
+        const tour = stageDone(race.tour, rows.map((r) => ({ k: r.mine ? 0 : r.k, sec: r.sec, tops: r.mine ? over : bots.find((b) => b.k === r.k).over })));
+        if (tour) raced.tour = tour;
+      }
     }
     msg(`<div class="big-msg">Arrivée ! 🏁</div>${placed ? `<div class="muted">${placed}</div>` : ''}`, 2500);
     if (placed) toast(placed, 'ok', 15000);
@@ -954,6 +960,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     else if (session.workout) await applyTest().catch((e) => console.warn(e));
     api.rides.saveFit && api.rides.saveFit(savedDoc.id, (await import('../io/fit.js')).encodeFit(savedDoc)).catch(() => {});
     showSummary(savedDoc);
+    if (raced && raced.tour) toast(tourSays(raced.tour), 'ok', 20000);
     try {
       const got = broughtBy([...(await loadRideMetas()).filter((m) => m.id !== rideId), rideMeta(savedDoc)], rideId);
       for (const c of got.cols) toast(`Grand col gravi : ${c} !`, 'ok', 12000);

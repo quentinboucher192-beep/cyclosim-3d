@@ -355,6 +355,6 @@ function raceHtml(race) {
   if (!race || !race.rows) return '';
   const first = race.rows[0].sec, nth = (n) => (n === 1 ? '1er' : `${n}e`);
   const say = race.place === 1 ? 'Victoire !' : `${nth(race.place)} sur ${race.rows.length}`;
-  return `<section class="race-end"><h3>${icon('flag')} Course : ${say} <small class="muted">adversaires virtuels, ${esc(((LEVELS.find((l) => l[0] === race.level) || [])[1] || '').toLowerCase())}</small></h3>
+  return `<section class="race-end"><h3>${icon('flag')} ${race.tour ? `${esc(race.tour.name)}, étape ${race.tour.stage}` : 'Course'} : ${say} <small class="muted">${race.tour ? `${nth(race.tour.place)} au général${race.tour.last ? ' final' : ''} · ` : ''}adversaires virtuels, ${esc(((LEVELS.find((l) => l[0] === race.level) || [])[1] || '').toLowerCase())}</small></h3>
     <div class="race-rows">${race.rows.map((r, i) => `<div class="race-row${r.mine ? ' me' : ''}"><small>${i + 1}</small><i style="background:${esc(r.shirt || '#9aa7c7')}"></i><span>${esc(r.name)}${r.kind ? ` <em>${esc(r.kind)}</em>` : ''}</span><b>${r.wkg ? `${fmtNum(r.wkg, 1)} W/kg` : ''}</b><b>${i ? `+${r.sec - first < 60 ? `${fmtNum(r.sec - first, 1)} s` : fmtTime(r.sec - first)}` : fmtTime(r.sec)}</b></div>`).join('')}</div></section>`;
 }

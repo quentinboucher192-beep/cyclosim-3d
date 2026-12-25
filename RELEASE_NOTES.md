@@ -1,7 +1,7 @@
-**« Que faire aujourd'hui ? »**
+**« Mon Tour » : votre course par étapes.**
 
-- En haut de « Parcours », dites **le temps que vous avez** (de 30 minutes à 2 heures) : le logiciel propose quoi rouler, tout de suite.
-- Il regarde **votre fatigue** (vos dernières sorties, celles faites dehors et envoyées au plan aussi) et dit pourquoi il propose cela.
-- **Votre plan d'entraînement passe toujours en premier** : la séance du jour, la sortie dehors prévue, ou le repos. À côté du plan, il ne propose que du facile.
-- Sans plan : une séance adaptée à votre forme, un parcours de votre bibliothèque qui tient dans votre temps (plutôt un que vous n'avez pas roulé depuis longtemps), une course ou une échappée.
-- Et parfois, il conseille de ne rien faire. C'est voulu.
+- Bouton **« Mon Tour »** en haut de « Parcours » : choisissez 3, 5 ou 7 étapes, la durée d'une étape (de 30 minutes à 1 h 30), le terrain et le niveau des adversaires. Le logiciel dessine le Tour avec les parcours de votre bibliothèque ; chaque étape peut être changée.
+- Vous roulez **une étape quand vous voulez**, toujours contre les **mêmes onze coureurs virtuels** : un grimpeur, un sprinteur, un rouleur, un attaquant…, chacun avec ses bons et ses mauvais jours.
+- **Classement général au temps**, classement aux points et classement de la montagne, avec des points au sommet des vraies côtes de l'étape. Une étoile marque le leader sur la route.
+- Un bandeau rappelle où en est votre Tour, « Que faire aujourd'hui ? » propose la prochaine étape, et vos Tours terminés sont gardés, avec un nouveau trophée.
+- Une étape est une vraie course : avec un plan d'entraînement, roulez-la à la place d'une séance dure, pas en plus.

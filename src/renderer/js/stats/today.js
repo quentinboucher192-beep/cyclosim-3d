@@ -7,6 +7,7 @@ import { addDays, dayKey, doneOf, rideDay, startOf } from '../workout/ftpplan.js
 import { BikePhysics } from '../sim/physics.js';
 import { loadSeries } from './progress.js';
 import { counts } from './palmares.js';
+import { nextStage } from './tour.js';
 
 const DAY = 864e5, HARD = 0.85;
 export const TIMES = [30, 45, 60, 90, 120];
@@ -99,7 +100,10 @@ export function ideas({ minutes = 60, metas, routes, S, bike, now = new Date(), 
   // 4. to play, or to rest
   if (plan && plan.rest) list.unshift({ kind: 'rest', title: 'Vous reposer', why: `Rien au programme aujourd’hui, et c’est voulu${plan.next ? ` : ${plan.next.date === addDays(today, 1) ? 'demain' : 'ensuite'}, ${plan.next.title.toLowerCase()}` : ''}. C’est au repos que l’entraînement porte ses fruits.`, minutes: 0 });
   else if (legs.form === 'tired') add({ kind: 'rest', title: 'Ne rien faire', why: 'Sérieusement : une vraie journée de repos est une bonne séance.', minutes: 0 });
-  else if (!plan) {
+  else if (!plan && S.tour && nextStage(S.tour) >= 0) {
+    const i = nextStage(S.tour), s = S.tour.stages[i];
+    list.unshift({ kind: 'tour', title: `${S.tour.name}, étape ${i + 1}`, why: `${s.name} : la prochaine étape vous attend, et vos adversaires aussi.`, minutes: Math.round(s.time / 60), extra: { tour: true } });
+  } else if (!plan) {
     const flat = routes.filter((r) => r.prof && r.distance > 5000).map((r) => ({ r, sec: rideTime(r, ftp * 0.85, bike) })).filter((q) => q.sec > 900 && q.sec < minutes * 60).sort((a, b) => b.sec - a.sec), q = flat[seed % Math.min(flat.length || 1, 5)];
     if (q) add(seed % 2 ? { kind: 'race', title: `Une course sur ${q.r.name}`, why: 'Contre des coureurs virtuels de votre niveau : on se surprend toujours un peu.', minutes: Math.round(q.sec / 60), routeId: q.r.id, extra: { race: true } } : { kind: 'chase', title: `Une échappée sur ${q.r.name}`, why: 'Le peloton part vingt secondes derrière vous. Combien de temps tiendrez-vous ?', minutes: Math.round(q.sec / 60), routeId: q.r.id, extra: { chase: true } });
   }
