@@ -7,6 +7,7 @@ import { dateFormat, fmtKm, fmtNum, fmtTime } from '../ui/format.js';
 import { gradeColor } from '../ui/charts.js';
 import { axisChoice, Curves, powerHead } from '../ui/curves.js';
 import { rideCurves, standing } from '../stats/passage.js';
+import { batteryOf } from '../stats/battery.js';
 import { listSegments, rideFacts, unread, updateEfforts, updateRide, withRides } from '../stats/segmentlib.js';
 import { againHtml, Passages, passageOf, showPassage, wireAgain } from './segmentcurves.js';
 
@@ -20,7 +21,7 @@ const plural = (n, one, many = one + 's') => `${n}${nb}${n > 1 ? many : one}`;
 // The other quantities under the chart of the power (a RideChart), with its
 // horizontal axis and its line. body: the sheet. Returns { dispose }.
 export function curvesUnder(body, doc, chart) {
-  const box = body.querySelector('#rdRows'), s = doc.summary, data = rideCurves(doc.samples, s);
+  const box = body.querySelector('#rdRows'), s = doc.summary, P = doc.profile || {}, data = rideCurves(doc.samples, s, doc.battery || (P.ftp ? batteryOf(P.ftp, P.weightKg) : null));
   if (!data) return { dispose() {} };
   body.querySelector('#rdPower').innerHTML = powerHead(s.avgPower, s.maxPower);
   axisChoice(body.querySelector('#rdAxis'), 'ride');

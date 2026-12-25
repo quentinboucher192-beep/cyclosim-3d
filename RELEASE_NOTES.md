@@ -1,7 +1,8 @@
-**Des défis chaque semaine, et le bilan de la semaine.**
+**Votre réserve d'énergie, en direct sous les watts.**
 
-- **Trois défis par semaine**, dans « Palmarès », calculés d'après vos six dernières semaines : des kilomètres, du dénivelé, vingt minutes au train, un sprint, un parcours jamais fait, une échappée…
-- **Si vous suivez un plan d'entraînement, les défis ne vous en demandent pas plus que lui** : faire vos séances, bien les faire, varier les parcours. Et presque rien la semaine de votre grande sortie.
-- La fin de sortie annonce les défis réussis ; vos semaines réussies d'affilée sont comptées.
-- **« Ma semaine »** : distance, temps, dénivelé, charge, comparés à vos quatre semaines précédentes, vos journées, vos records et votre fraîcheur. Le logiciel vous la propose à la première ouverture de chaque semaine, et vous pouvez remonter le temps.
-- Une image de la semaine à partager, sans cardio ni poids.
+- **Une jauge « Réserve »** montre ce que vous pouvez encore dépenser au-dessus du seuil : elle se vide quand vous forcez, elle se refait quand vous récupérez.
+- **Le temps restant à ce rythme** quand vous êtes au-dessus du seuil, et le temps qu'il faut pour refaire le plein quand vous êtes en dessous.
+- Elle est calculée d'après **vos meilleurs efforts des trois derniers mois** quand ils suffisent, sinon d'après votre FTP et votre poids. C'est une estimation, pas une mesure.
+- Le coach vocal prévient quand elle est presque vide, puis quand elle est refaite.
+- **La courbe de la réserve** s'ajoute au déroulé de chaque sortie, les anciennes aussi : on voit où vous avez tout donné.
+- On peut la masquer dans les réglages.

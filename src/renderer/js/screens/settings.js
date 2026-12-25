@@ -10,6 +10,9 @@ import { CREDITS } from '../world/geodata.js';
 import { fmtMB } from './reliefui.js';
 import { icon } from '../ui/icons.js';
 import { onUpdate, statusText, checkForUpdates, downloadUpdate, installUpdate } from '../ui/updates.js';
+import { batteryOf } from '../stats/battery.js';
+import { loadRideMetas } from '../stats/records.js';
+import { fmtNum } from '../ui/format.js';
 import { renderMusicCard, disposeMusicCard } from './musicsettings.js';
 
 let unsubscribe = null;
@@ -50,6 +53,7 @@ export async function render(root) {
         </div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="townsOn"${S.towns !== false ? ' checked' : ''}> Annoncer les communes traversées pendant la sortie (en France, noms de l’IGN)</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="reserveOn"${S.reserve !== false ? ' checked' : ''}> <span>Afficher ma réserve d’énergie sous les watts <small class="muted" id="reserveT"></small></span></label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="twoSpeed"${S.graphics.twoSpeed !== false ? ' checked' : ''}> Image fluide : redessiner le décor une image sur deux</label>
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
@@ -147,6 +151,11 @@ export async function render(root) {
     S.graphics.fps = e.target.checked;
     await state.save();
   };
+  root.querySelector('#reserveOn').onchange = (e) => ((S.reserve = e.target.checked), state.save());
+  loadRideMetas().then((l) => {
+    const b = batteryOf(S.profile.ftp, S.profile.weightKg, l), el = root.querySelector('#reserveT');
+    if (el) el.textContent = `(${fmtNum(b.w / 1000, 1)} kJ au-dessus de ${b.cp} W, ${b.own ? 'd’après vos meilleurs efforts des trois derniers mois' : 'estimée d’après votre FTP et votre poids'})`;
+  }).catch(() => {});
   root.querySelector('#townsOn').onchange = async (e) => {
     S.towns = e.target.checked;
     await state.save();

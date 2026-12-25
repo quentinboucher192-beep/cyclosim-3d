@@ -41,6 +41,7 @@ import * as group from '../cloud/group.js';
 import { startDuel } from '../ride/duel.js';
 import { startTogether } from '../ride/together.js';
 import { questsWon } from './weekbox.js';
+import { Battery, batteryOf } from '../stats/battery.js';
 import { linesOf } from '../stats/trace.js';
 import { bestChase, openChase } from '../ride/chase.js';
 import { fieldRanking, openField } from '../ride/field.js';
@@ -77,6 +78,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
         <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
         <div class="hp-sub"><span id="hWkg">0,0</span> W/kg · <span id="hP3">3 s</span></div>
         <div class="hp-target" id="hTarget"></div>
+        <div class="hp-res" id="hRsv" title="Réserve estimée : ce que vous pouvez encore dépenser au-dessus du seuil" hidden><i><u></u></i><span></span></div>
       </div>
       <canvas class="glass hud-map" id="hMap"></canvas>
       <div class="glass hud-fps" id="hFps" title="Images par seconde — F pour masquer ou afficher" hidden><b id="fpsN">--</b><small>FPS</small><em id="fpsJerk"></em></div>
@@ -345,6 +347,22 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   const beatText = () => {
     const t = S.music.tempo === 'hold' ? `Cadence à tenir : ${Math.round(music.rpm)}` : `Suit vos jambes · ${Math.round(music.rpm)}`;
     if ($('#mcSub').textContent !== t) $('#mcSub').textContent = t;
+  };
+  // ---------------------------------------------------------- reserve ---
+  let battery = null, spent = 0, flat = false, mean = 0, wrote = 0;
+  const cell = S.reserve === false ? null : batteryOf(S.profile.ftp, S.profile.weightKg, await loadRideMetas().catch(() => []));
+  if (cell) (battery = new Battery(cell)), ($('#hRsv').hidden = false);
+  const reserve = () => {
+    const W = session.samples.power;
+    for (; spent < W.length; spent++) battery.step(W[spent]), (mean += ((W[spent] || 0) - mean) * 0.15);
+    if (performance.now() - wrote < 480) return;
+    wrote = performance.now();
+    const k = battery.share, t = session.paused || !started ? 0 : battery.time(mean), box = $('#hRsv'), say = `Réserve ${Math.round(k * 100)} %${t > 0 && t < 600 ? ` · ${fmtTime(Math.max(1, Math.round(t)))} à ce rythme` : t < 0 && t > -1800 ? ` · pleine dans ${fmtTime(Math.round(-t / 5) * 5)}` : ''}`;
+    box.className = `hp-res${k < 0.25 ? ' low' : k < 0.55 ? ' mid' : ''}`;
+    box.querySelector('u').style.width = `${(k * 100).toFixed(1)}%`;
+    if (box.lastElementChild.textContent !== say) box.lastElementChild.textContent = say;
+    if (!flat && k < 0.25) (flat = true), coach.say('Votre réserve est presque vide, relâchez un peu.');
+    else if (flat && k > 0.85) (flat = false), coach.say('Réserve refaite, vous pouvez y retourner.');
   };
   const drawMusic = () => {
     const n = music.nowPlaying;
@@ -632,6 +650,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     $('#hPower').style.color = zoneColor(p3, ftp);
     $('#hWkg').textContent = fmtNum(p3 / S.profile.weightKg, 1);
     $('#hP3').textContent = `${Math.round(session.power)} W inst.`;
+    if (battery) reserve();
     $('#hSpeed').textContent = fmtNum(session.speed * 3.6, 1);
     $('#hDist').textContent = fmtNum(session.s / 1000, 2);
     $('#hTime').textContent = fmtTime(session.elapsed);
@@ -883,6 +902,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (session.prs) doc.prs = session.prs;
     if (chase && !partial) chased = chased || meet.live.end(false);
     if (chased) doc.chase = chased;
+    if (cell) doc.battery = { cp: cell.cp, w: cell.w };
     if (raced) {
       const me = raced.rows.find((r) => r.mine);
       me.wkg = Math.round((doc.summary.avgPower / (S.profile.weightKg || 70)) * 100) / 100;

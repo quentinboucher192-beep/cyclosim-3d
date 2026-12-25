@@ -250,6 +250,12 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .hp-sub { font-size: 18px; color: #ffffffd0; margin-top: 4px; }
 .hp-sub span:first-child { font-weight: 800; color: #fff; font-size: 22px; }
 .hp-target { font-size: 15px; margin-top: 4px; }
+.hp-res { margin-top: 8px; font-size: 13px; color: #ffffffc8; font-variant-numeric: tabular-nums; }
+.hp-res[hidden] { display: none; }
+.hp-res i { display: block; height: 8px; border-radius: 4px; background: #ffffff26; overflow: hidden; margin-bottom: 4px; }
+.hp-res u { display: block; height: 100%; border-radius: 4px; background: #4ade80; }
+.hp-res.mid u { background: #fbbf24; }
+.hp-res.low u { background: #f87171; }
 .hp-target .ok { color: var(--ok); font-weight: 700; }
 .hp-target .over { color: #fb923c; font-weight: 700; }
 .hp-target .under { color: #60a5fa; font-weight: 700; }
