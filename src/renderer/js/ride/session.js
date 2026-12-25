@@ -63,6 +63,7 @@ export class RideSession extends EventTarget {
     this.shelter = 0; // (the same, 0 to 1, now)
     this._draft = null;
     this._behind = false; // since the last sample
+    this.day = null; // the hour and the weather, with their changes (see daylight.js)
     this.events = [];
     this._onLog = (e) => this.events.length < 2000 && this.events.push({ t: Math.round(this.elapsed), msg: String(e.detail).replace(/^\S+ /, '') });
     this._tacc = { g: 0, n: 0, sp: 0, spn: 0, tp: 0, tpn: 0 };
@@ -82,6 +83,7 @@ export class RideSession extends EventTarget {
     const { s, elapsed, ascent, kj, maxPower, maxSpeed, difficulty, descentFactor, erg } = this;
     return {
       s, elapsed, ascent, kj, maxPower, maxSpeed, difficulty, descentFactor, erg,
+      day: this.day,
       ramp: this.workout?.isRamp ? { from: this._rampFrom ?? null, result: this.rampResult || null } : null,
       workout: this.workout ? this.workout.snapshot() : null,
       legs: this.path.legs ? this.path.legs.slice(0, this.path.now + 1).map((q) => [q.s0, q.t || 0]) : null,
@@ -423,6 +425,7 @@ export class RideSession extends EventTarget {
       profile: { ...this.settings.profile },
       bike: this.bike || null, // (its look: for the trophies, never for the speed)
       workout: this.workoutDoc ? { name: this.workoutDoc.name, segments: this.workout.marks ? this.workout.ridden(this.finished) : this.workoutDoc.segments } : null,
+      day: this.day,
       samples: S,
       summary,
       rampTest: this.rampResult || null,

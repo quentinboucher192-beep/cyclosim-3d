@@ -18,6 +18,7 @@ const stacks = require('./stacks');
 const programs = require('./programs');
 const photos = require('./photos');
 const towns = require('./towns');
+const weather = require('./weather');
 const watch = require('./watch');
 const places = require('./places');
 const townbook = require('./townbook');
@@ -339,6 +340,7 @@ handle('places:find', (id, line, step) => places.find(id, line, step, (p) => toP
 handle('places:download', (id, list) => places.download(id, list, (p) => toPage('places:progress', p)));
 handle('places:drop', (id) => places.drop(id));
 handle('places:stop', () => places.stop());
+handle('weather:along', (pts) => weather.along(pts));
 handle('towns:along', (pts) => towns.along(pts));
 handle('towns:ride', (id, lines) => townbook.ride(String(id), lines));
 handle('towns:all', () => townbook.all());

@@ -2,6 +2,7 @@
 // falls (veil) and the mist at their feet. The shapes come from torrents.js.
 import * as THREE from 'three';
 import { NOISE_GLSL } from './sky.js';
+import { DAY_GLSL } from './light.js';
 import { mulberry32 } from './noise.js';
 import { atOnce, paint, painting } from './slices.js';
 
@@ -298,7 +299,10 @@ varying vec3 vRel; // from the eye to this point (m)
 ${SHADE}
 ${NOISE_GLSL}
 // what a white surface sends back: the lights of the scene (world.js) / pi
-const vec3 SUNLIGHT = vec3(0.764, 0.685, 0.564), SKYLIGHT = vec3(0.285, 0.327, 0.398), LANDLIGHT = vec3(0.046, 0.058, 0.018);
+${DAY_GLSL}
+#define SUNLIGHT (vec3(0.764, 0.685, 0.564) * dySunK.rgb * dySunK.w)
+#define SKYLIGHT (vec3(0.285, 0.327, 0.398) * dySkyK.rgb)
+#define LANDLIGHT (vec3(0.046, 0.058, 0.018) * dyAllK.rgb)
 vec3 around(float up) { return mix(LANDLIGHT, SKYLIGHT, 0.5 + 0.5 * up); }
 // A colour of the screen, back to the light it stands for (the inverse of
 // three.js's ACES curve): the sky is drawn as it is seen.
@@ -315,7 +319,7 @@ vec3 toLight(vec3 c) {
   #endif
 }
 // (a rippled mirror mixes the blue of the sky with its clouds)
-vec3 skyAt(float h) { return mix(mix(mix(uHorizon, uMid, smoothstep(0.0, 0.2, h)), uTop, smoothstep(0.2, 0.85, h)), vec3(0.62, 0.66, 0.71), 0.45); }
+vec3 skyAt(float h) { return mix(mix(mix(uHorizon, uMid, smoothstep(0.0, 0.2, h)), uTop, smoothstep(0.2, 0.85, h)), vec3(0.62, 0.66, 0.71) * dySkyK.rgb, 0.45); }
 // The graphics card mixes what is already tone mapped: the colour and the
 // opacity that show a light S added to a share K of the light bed behind
 // (and, layer upon layer, tend to the colour of S alone).
