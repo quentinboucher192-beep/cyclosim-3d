@@ -1,6 +1,6 @@
-**Manger et boire : des rappels au bon moment sur les longues sorties.**
+**Comparez deux de vos sorties : où avez-vous gagné du temps ?**
 
-- Dès qu'une sortie doit durer plus de 1 h 15, un petit panneau vous dit **quand boire et quand manger**. Le coach vocal le dit aussi, s'il est allumé.
-- Répondez d'un clic (« Mangé », « Bu »), avec les touches `G` et `B`, sur le téléphone, ou en disant « cyclo, j'ai mangé ».
-- **Le bilan de la sortie** affiche vos glucides par heure et ce que vous avez bu. Pratique pour habituer votre ventre avant une très longue sortie.
-- Quantité par heure et taille d'une portion : « Réglages » → « Simulation ». Ce sont des repères, pas un avis médical.
+- Dans la fiche d'une sortie, le nouveau bouton **« Comparer »** la met à côté d'une autre faite sur la même route (celles de Strava aussi).
+- Vous voyez l'écart se creuser **le long du parcours**, puis **portion par portion** : temps, watts et pente.
+- **« Revoir les deux ensemble en 3D »** rejoue la sortie avec l'autre en fantôme, à exporter en vidéo si vous voulez.
+- **Mon plan** tient compte du carnet : une sortie notée « Épuisant » allège la séance dure qui suit.

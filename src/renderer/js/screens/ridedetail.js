@@ -20,6 +20,7 @@ import { reviewRide } from '../stats/review.js';
 import { LEVELS } from '../ride/field.js';
 import { CHASES } from '../ride/chase.js';
 import { takenOf } from '../ride/fuel.js';
+import { canCompare, openVersus } from './versus.js';
 
 const tookLine = (doc) => {
   const q = takenOf(doc);
@@ -116,6 +117,7 @@ export async function showRideDetails(doc, opts = {}) {
         <button class="btn" id="sFit">${icon('download')} Fichier FIT</button>
         <button class="btn" id="sCsv" title="Fichier seconde par seconde (puissance, vitesse, pente, pilotage du home trainer…) pour Excel ou pour une analyse">${icon('chart')} Fichier d’analyse</button>
         ${opts.endOfRide ? '' : `<button class="btn" id="sFix" title="Recalculer la sortie avec le bon poids ou le relief mis à jour du parcours">${icon('edit')} Corriger poids / relief</button>`}
+        ${canCompare(metas, doc.id) ? `<button class="btn" id="sVs" title="Où avez-vous gagné ou perdu du temps par rapport à une autre fois ?">${icon('scale')} Comparer</button>` : ''}
         <button class="btn" id="sStory">${icon('upload')} Story Instagram</button>
         <button class="btn" id="sReplay">${icon('film')} Revoir / Vidéo MP4</button>
         <button class="btn primary" id="sClose">${opts.endOfRide ? 'Terminer' : 'Fermer'}</button>
@@ -218,6 +220,7 @@ export async function showRideDetails(doc, opts = {}) {
   m.body.querySelector('#sFit').onclick = () => exportFit(doc);
   m.body.querySelector('#sCsv').onclick = () => exportAnalysis(doc);
   m.body.querySelector('#sReplay').onclick = () => close(opts.onReplay);
+  if (m.body.querySelector('#sVs')) m.body.querySelector('#sVs').onclick = () => openVersus(doc, metas, opts.endOfRide ? {} : { hide: () => close(), back: () => openRideDetails(doc.id, opts.onClose) });
   m.body.querySelector('#sStory').onclick = () => close(() => opts.onReplay({ story: true }));
   const fix = () => openCorrectRide(doc, (d) => close(() => showRideDetails(d, opts)));
   if (m.body.querySelector('#sFix')) m.body.querySelector('#sFix').onclick = fix;

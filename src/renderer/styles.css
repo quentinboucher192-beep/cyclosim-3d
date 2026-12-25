@@ -1650,6 +1650,22 @@ button.hc-day { cursor: pointer; }
 @media (max-height: 820px) { .fuel { left: 206px; } }
 .fuel-set { align-items: center; margin-top: 12px; }
 .fuel-set select { width: auto; }
+.vs h3 { margin: 18px 0 4px; }
+.vs-say { display: flex; align-items: center; gap: 20px; padding: 14px 18px; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 14px; background: var(--card); }
+.vs-say.up { border-left-color: #22c55e; }
+.vs-say.down { border-left-color: var(--accent); }
+.vs-say p { flex: 1; min-width: 0; margin: 0; line-height: 1.45; }
+.vs-big { flex: none; font-size: 30px; font-variant-numeric: tabular-nums; }
+.vs-tab { margin: 8px 0 14px; overflow-x: auto; }
+.vs-tab td, .vs-tab th { font-variant-numeric: tabular-nums; }
+.vs-up { color: #4ade80; font-weight: 700; }
+.vs-down { color: #ff9466; font-weight: 700; }
+.vs-list { display: flex; flex-direction: column; gap: 6px; max-height: 58vh; overflow-y: auto; }
+.vs-list button { display: flex; align-items: center; gap: 14px; flex: none; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.vs-list button:hover { border-color: var(--accent); }
+.vs-list button > span:first-child { flex: 1; min-width: 0; }
+.vs-list small { display: block; }
+.vs-n { text-align: right; }
 .ga-box { grid-column: 1 / -1; }
 .ga-say { flex: 1 1 340px; min-width: 0; margin: 0; }
 .ga-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 12px; }

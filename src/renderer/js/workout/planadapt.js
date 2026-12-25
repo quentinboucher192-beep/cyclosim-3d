@@ -54,7 +54,13 @@ export function adapt(plan, rides, done, ftp, today) {
   // (a ride of the application that was sent: its load is known; as a bonus it
   // changes nothing either)
   const gifts = new Set(sent.filter((r) => r.bonus && r.ride).map((r) => r.ride)), known = new Set(rides.map((r) => r.id));
-  for (const r of rides) if (!gifts.has(r.id)) add(dayKey(new Date(r.createdAt)), r.tss || 0);
+  for (const r of rides) {
+    if (gifts.has(r.id)) continue;
+    const day = dayKey(new Date(r.createdAt));
+    add(day, r.tss || 0);
+    // (« Épuisant » in the diary of the ride)
+    if (r.note && r.note.feel === 5 && day >= addDays(begin, -3)) spent[day] = true;
+  }
   for (const r of sent) {
     if (r.bonus) continue; // (a gift: the rider wants nothing changed for it)
     // (just before the plan began: the legs remember it too)

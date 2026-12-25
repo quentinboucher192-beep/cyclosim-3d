@@ -12,6 +12,7 @@ import { stacks } from './stacks.js';
 // them). The first that fits wins. A new one that is not here has its own line
 // too, called « Autre fenêtre ».
 const DIALOGS = [
+  ['.vs', 'comparer'],
   ['.nw', 'nouveautes'], ['.fd', 'recherche'],
   ['.vo-list', 'voyage-choix'], ['.vo-in', 'voyage'],
   ['.pt-edit', 'portion-editeur'], ['#ptCut', 'portion-coupe'], ['.fo-name', 'dossier-nom'], ['.fo-tree', 'dossier-deplacer'],
