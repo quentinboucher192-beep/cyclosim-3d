@@ -1,7 +1,7 @@
 // Page side of make-views.mjs: draws the pictures (canvas, same code as the app).
 import * as THREE from 'three';
 import { Route } from '../src/renderer/js/route/route.js';
-import { CLASSICS } from '../src/renderer/js/route/classics.js';
+import { COLS } from '../src/renderer/js/route/cols.js';
 import { DEMO_ROUTES } from '../src/renderer/js/route/demo.js';
 import { outlineOf } from '../src/renderer/js/route/outline.js';
 import { TerrainField } from '../src/renderer/js/world/terrain.js';
@@ -12,7 +12,7 @@ const WIDTH = 1200;
 const demos = DEMO_ROUTES.map((make) => ({ id: make.name.replace(/^demo/, 'demo-').toLowerCase(), make }));
 
 function routeOf(id) {
-  const c = CLASSICS.find((x) => x.id === id), d = demos.find((x) => x.id === id);
+  const c = COLS.find((x) => x.id === id), d = demos.find((x) => x.id === id);
   return new Route(c ? { id, name: c.name, points: c.points() } : { ...d.make(), id });
 }
 const trackOf = (route) => worldTrack(outlineOf(route));
@@ -64,10 +64,10 @@ function resized(img, w) {
 // The largest picture that stays under the weight at a quality without visible
 // blocks; the grain is only touched when there is no other way.
 const WIDTHS = [WIDTH, 1100, 1000, 920], GOOD = 42;
-async function packed(img, max, info) {
+async function packed(img, max, info, widths = WIDTHS) {
   for (const grain of [0, 14, 24, 34]) {
     const src = grain ? calm(img, grain) : img;
-    for (const w of WIDTHS) {
+    for (const w of widths) {
       const pic = resized(src, w);
       for (let q = 88; q >= GOOD; q -= 2) {
         const blob = await toJpeg(pic, q / 100, 'image/webp');
@@ -259,15 +259,15 @@ function relief(route, asked, width) {
 }
 
 window.makeViews = {
-  list: () => [...CLASSICS.map((c) => ({ id: c.id, kind: 'classic' })), ...demos.map((d) => ({ id: d.id, kind: 'demo' }))],
+  list: () => [...COLS.map((c) => ({ id: c.id, kind: 'classic', small: !c.first })), ...demos.map((d) => ({ id: d.id, kind: 'demo' }))],
   tiles: (id, source, dz) => planOf(trackOf(routeOf(id)), source, dz).tiles,
-  async photo(id, source, dz, tiles, max) {
+  async photo(id, source, dz, tiles, max, widths) {
     const track = trackOf(routeOf(id)), plan = planOf(track, source, dz);
     const big = dz > 0 ? { ...plan, z: plan.z + dz, x0: plan.x0 * 2 ** dz, y0: plan.y0 * 2 ** dz, w: plan.w * 2 ** dz, h: plan.h * 2 ** dz } : plan; // (drawn at the size of its tiles, then reduced)
     const r = await drawTiles(big, plan.tiles.map((t, i) => [t, bytes(tiles[i])]), WIDTH);
     if (r.missing) throw new Error(`${id}: ${(r.missing * 100).toFixed(1)} % of the picture is blank`);
     await enhance(r.data);
-    return packed(r.data, max, facts(track, source, plan.box));
+    return packed(r.data, max, facts(track, source, plan.box), widths || undefined);
   },
   async demo(id, max) {
     const route = routeOf(id), track = trackOf(route), box = wantedBox(track, 'ign'), img = relief(route, box, WIDTH), was = img.data.slice();

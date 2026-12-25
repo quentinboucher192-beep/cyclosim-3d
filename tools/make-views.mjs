@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(root, 'assets', 'views'), LIST = path.join(root, 'src/renderer/js/views/shipped.js');
 const MAX_BYTES = (+process.env.MAX_KB || 70) * 1024;
+// (the hundreds of climbs of « Cols »: at the size of a card on a fine screen)
+const SMALL_BYTES = 34 * 1024, SMALL = [720, 660, 600];
 // The best photo of each climb, chosen by eye: source, and zoom above the one
 // of the app (more tiles for the same size: finer). The satellite is taken
 // where aerial photos of two different days meet in the middle of the picture.
@@ -37,6 +39,7 @@ async function page() {
     bundle: true,
     format: 'iife',
     target: 'chrome120',
+    loader: { '.glb': 'empty' },
     outfile: js,
     logLevel: 'error',
   });
@@ -53,7 +56,7 @@ async function main() {
   if (only.length && fs.existsSync(LIST)) shipped = (await import(`file://${LIST}?${Date.now()}`)).SHIPPED;
   fs.mkdirSync(OUT, { recursive: true });
   const all = await call('list'), done = [];
-  for (const { id, kind } of all) {
+  for (const { id, kind, small } of all) {
     if (only.length && !only.includes(id)) {
       const had = shipped.find((s) => s.id === id);
       if (had) done.push(had);
@@ -64,8 +67,11 @@ async function main() {
     else {
       const { source, dz } = { ...DEFAULT, ...CHOICE[id] };
       const list = await call('tiles', id, source, dz), st = await tiles.download(`make-${id}`, list, () => {});
-      if (st.failed) throw new Error(`${id}: ${st.failed} tiles missing`);
-      r = await call('photo', id, source, dz, tiles.read(list).map((b) => Buffer.from(b).toString('base64')), MAX_BYTES);
+      if (st.failed) {
+        console.log(`${id}: ${st.failed} tiles missing, no picture`);
+        continue;
+      }
+      r = await call('photo', id, source, dz, (await tiles.read(list)).map((b) => Buffer.from(b).toString('base64')), small ? SMALL_BYTES : MAX_BYTES, small ? SMALL : null);
     }
     const file = `${id}.webp`;
     fs.writeFileSync(path.join(OUT, file), Buffer.from(r.data, 'base64'));

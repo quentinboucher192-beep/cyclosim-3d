@@ -823,6 +823,21 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .rp-part[hidden], .rp-part > select[hidden] { display: none; }
 .rp-relief .btn { align-self: flex-start; }
 .badge.classic { background: #a78bfa22; color: #c4b5fd; }
+.badge.cat { background: #94a3b822; color: #cbd5e1; border: 0; }
+.badge.cat.cHC { background: #ef444433; color: #fca5a5; }
+.badge.cat.c1 { background: #f9731633; color: #fdba74; }
+.badge.cat.c2 { background: #eab30829; color: #fde047; }
+.badge.cat.c3 { background: #22c55e29; color: #86efac; }
+.col-avg b { color: var(--text); }
+.col-ok { color: #4ade80; font-weight: 600; }
+.col-bar { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; margin: -4px 0 16px; }
+.col-bar[hidden] { display: none; }
+.col-bar label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.col-bar label .input { width: 58px; text-align: center; }
+.col-cats { display: flex; gap: 6px; }
+.col-cats button { font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 6px 11px; opacity: .6; }
+.col-cats button:hover { opacity: .9; }
+.col-cats button.on { opacity: 1; outline: 2px solid currentColor; }
 .pf-tip .wk-w { display: flex; align-items: center; gap: 6px; }
 .pf-tip .pf-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 /* progression: an arrow and a word with the colour, never the colour alone */
