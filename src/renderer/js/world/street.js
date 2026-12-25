@@ -14,6 +14,7 @@ import { TileNoise } from './noise.js';
 import { walkLevels, drawnGround } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
 import { ROAD_HALF } from './terrain.js';
+import { widerAt } from './lanes.js';
 import { footAt, uneven, PLANTS, HARD } from './footing.js';
 import { streetAt } from './shops.js';
 
@@ -270,7 +271,21 @@ const hash = (x, z, k = 0) => {
 };
 
 // The point of the route nearest to a place: { d, i, side (1: right) }
+// (as if the road had its usual width there: see lanes.js)
 function nearRoute(field, x, z, R, out) {
+  if (field.route.extra) {
+    const r = field.route;
+    nearest(field, x, z, R + r.extraMost, out);
+    if (out.i >= 0) out.d = Math.max(0, out.d - r.extra[out.i]);
+    if (out.d >= R) {
+      out.i = -1;
+      out.d = R;
+    }
+    return out;
+  }
+  return nearest(field, x, z, R, out);
+}
+function nearest(field, x, z, R, out) {
   const r = field.route, C = field.cell, m = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C), list = field.around(cx, cz, m), X = r.x, Z = r.z;
   let best = R * R;
   out.i = -1;
@@ -1534,7 +1549,7 @@ export function* streetBuild(plan, field, t, S) {
     const up = W && Math.min((e > 0 ? W.right : W.left)[i], (e > 0 ? W.right : W.left)[i + 1]), wide = W && up > 0.97 ? Math.min((e > 0 ? W.wideRight : W.wideLeft)[i], (e > 0 ? W.wideRight : W.wideLeft)[i + 1]) : 0;
     const o = typeof d === 'function' ? d(wide) : d;
     if (o == null || (up > 0 && !wide)) return null;
-    const tx = mix(r.tx[i], r.tx[i + 1], k), tz = mix(r.tz[i], r.tz[i + 1], k), l = Math.hypot(tx, tz) || 1, nx = (-tz / l) * e, nz = (tx / l) * e, x = x0 + nx * (ROAD_HALF + o), z = z0 + nz * (ROAD_HALF + o);
+    const tx = mix(r.tx[i], r.tx[i + 1], k), tz = mix(r.tz[i], r.tz[i + 1], k), l = Math.hypot(tx, tz) || 1, nx = (-tz / l) * e, nz = (tx / l) * e, half = ROAD_HALF + widerAt(r, s), x = x0 + nx * (half + o), z = z0 + nz * (half + o);
     const own = nearRoute(field, x, z, 12, near).d - ROAD_HALF;
     if (!mine(x, z) || own < Math.min(0.25, o - 0.05)) return null;
     // (nor in the rounded corner of a crossing)
@@ -1716,9 +1731,9 @@ export function* streetBuild(plan, field, t, S) {
         continue;
       }
       for (let q = 0; q < r.ds - 0.01; q += r.ds / 5) {
-        const k = q / r.ds, tx = mix(r.tx[i], r.tx[i + 1], k), tz = mix(r.tz[i], r.tz[i + 1], k), l = Math.hypot(tx, tz) || 1, nx = (-tz / l) * e, nz = (tx / l) * e, y = mix(r.y[i], r.y[i + 1], k), w = mix(wide[i], wide[i + 1], k) - (wall1[i] ? 0.36 : -0.02);
+        const k = q / r.ds, tx = mix(r.tx[i], r.tx[i + 1], k), tz = mix(r.tz[i], r.tz[i + 1], k), l = Math.hypot(tx, tz) || 1, nx = (-tz / l) * e, nz = (tx / l) * e, y = mix(r.y[i], r.y[i + 1], k), w = mix(wide[i], wide[i + 1], k) - (wall1[i] ? 0.36 : -0.02), half = ROAD_HALF + widerAt(r, i * r.ds + q);
         [0, w].forEach((o, n) => {
-          const x = mix(r.x[i], r.x[i + 1], k) + nx * (ROAD_HALF + o), z = mix(r.z[i], r.z[i + 1], k) + nz * (ROAD_HALF + o);
+          const x = mix(r.x[i], r.x[i + 1], k) + nx * (half + o), z = mix(r.z[i], r.z[i + 1], k) + nz * (half + o);
           rows[n].push({ x, z, y: y + (n ? 0.2 : 0.06), dx: -nz, dz: nx, nx, nz, s: i * r.ds + q, in: mine(x, z) && !(n && wall1[i]) && !(field.roads && field.roads.edgeAt(x, z, 99) < 0.1) });
         });
       }

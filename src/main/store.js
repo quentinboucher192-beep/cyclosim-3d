@@ -5,7 +5,8 @@ const path = require('path');
 const { app, safeStorage } = require('electron');
 
 // (tracks: the routes of the rides sent to the plan, not in the library)
-const KINDS = ['routes', 'rides', 'workouts', 'segments', 'tracks'];
+// (outside: rides made on the road, second by second, for the segments)
+const KINDS = ['routes', 'rides', 'workouts', 'segments', 'tracks', 'outside'];
 
 let base = null;
 function root() {

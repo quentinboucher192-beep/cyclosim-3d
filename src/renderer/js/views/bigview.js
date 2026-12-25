@@ -76,6 +76,7 @@ export function bigView(host, { doc, route, frame, canvas, redraw = null, prof =
   return {
     view,
     range: (from, to) => view.setRange(from, to),
+    parts: (list) => view.setParts(list),
     destroy: () => {
       onProfile(null); // (closed from the keyboard, the mouse still on the track)
       off();
