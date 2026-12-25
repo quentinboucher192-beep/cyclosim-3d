@@ -38,7 +38,7 @@ import { isBuilt, streetPlan, streetBuild, streetMaterial, streetSeen, streetSha
 import { perf } from '../perf/perf.js';
 import { wider } from './lanes.js';
 import { LAND } from './landlight.js';
-import { footShade } from './contact.js';
+import { footShade, spotShade } from './contact.js';
 import { stonesAlong } from './footing.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
@@ -1809,9 +1809,10 @@ export class TerrainTiles {
     // (no garden here: what lies along the houses all the same)
     if (!t.yards && t.dRoad < 45 && t.houses && t.houses.length) t.yards = { fronts: [], sides: [], bare: [] };
     if (!t.yards) return;
-    const { solid, cut, marks, trees, cars } = yield* streetBuild(t.yards, this.field, t, this.size);
+    const { solid, cut, marks, posts, trees, cars } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
     t.planted = trees;
+    t.posts = posts;
     t.street = [];
     const along = alongRoad(this.field, t.cx, t.cz, this.size);
     for (const s of [solid, cut]) {
@@ -1984,6 +1985,9 @@ export class TerrainTiles {
     if (!c || !c.d || (to.fed || (to.fed = new Set())).has(key)) return;
     to.fed.add(key);
     let n = 0;
+    // (the low quality: no pass of the picture darkens what touches the ground)
+    const close = this.shadows ? 0 : 245;
+    if (close) for (const [x, z, r] of from.posts || []) spotShade(c, x, z, r, close);
     for (const [pts, high, b0] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
@@ -1995,7 +1999,7 @@ export class TerrainTiles {
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
       c.house(pts, high, !this.casts, b0);
-      footShade(c, pts, high);
+      footShade(c, pts, high, close);
       n++;
       yield;
     }
@@ -2004,6 +2008,7 @@ export class TerrainTiles {
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
       c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
+      if (close && !p.bush) spotShade(c, x, z, 0.3, 200);
       if (!this.casts) c.cast(x, z, { crown: crown * 0.92, lo: p.bush ? 0 : p.high * (p.cone ? 0.1 : 0.28), hi: p.high * 0.97, cone: p.cone, k: 0.92 * k });
       if (++n % 12 === 0) yield;
     }
