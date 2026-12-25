@@ -21,7 +21,7 @@ const srv = http.createServer((q, r) => {
 const draw = async ({ view: v, fx, n = 14, scale = 0.72, turns = 2, jpg }) => {
   const W = window.W, gl = W.renderer.getContext(), T = window.THREE;
   const has = !!W.setEffects;
-  if (has) { W.setEffects(fx); W.pipe.fx.now = true; }
+  if (has) { W.setEffects(fx); W.pipe.more.now = true; }
   if (v.ghosts && !W.ghosts) await W.setGhosts(v.ghosts.map((g) => ({ jersey: g.jersey })));
   W.pipe.setSize(W.canvas.width, W.canvas.height, scale);
   if (W.two) W.two.turns = turns;
@@ -52,7 +52,7 @@ const draw = async ({ view: v, fx, n = 14, scale = 0.72, turns = 2, jpg }) => {
     W.render();
     err = err || gl.getError();
   }
-  return { img: W.canvas.toDataURL(jpg ? 'image/jpeg' : 'image/png', 0.93), err, said: has && W.pipe.fx ? { shows: W.pipe.fx.shows, there: W.pipe.fx.there, close: W.pipe.fx.close, sun: W.pipe.fx.at.value.toArray() } : 0 };
+  return { img: W.canvas.toDataURL(jpg ? 'image/jpeg' : 'image/png', 0.93), err, said: has && W.pipe.more ? { shows: W.pipe.more.shows, there: W.pipe.more.there, close: W.pipe.more.close, sun: W.pipe.more.at.value.toArray() } : 0 };
 };
 srv.listen(0, async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
