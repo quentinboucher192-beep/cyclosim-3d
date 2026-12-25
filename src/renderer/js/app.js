@@ -2,22 +2,37 @@
 import { api } from './api.js';
 import { app } from './ctx.js';
 import { state } from './state.js';
+import { weeklyBackup } from './screens/backup.js';
+import { offerNews, openFinder } from './screens/finder.js';
 import { DeviceManager, ROLES } from './ble/devices.js';
 import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
+import * as home from './screens/home.js';
+import { openWelcome } from './screens/planwish.js';
 import * as routes from './screens/routes.js';
 import * as workouts from './screens/workouts.js';
+import * as plan from './screens/plan.js';
 import * as devicesScreen from './screens/devices.js';
 import * as history from './screens/history.js';
 import * as settings from './screens/settings.js';
 import * as stats from './screens/stats.js';
 import * as progress from './screens/progress.js';
+import * as gpxmap from './screens/gpxmap.js';
 import * as segments from './screens/segments.js';
+import * as friends from './screens/friends.js';
+import * as group from './cloud/group.js';
 import * as profile from './screens/profile.js';
 import * as perfScreen from './screens/perf.js';
 import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
+import { openPreview } from './screens/preview.js';
 import { initUpdates } from './ui/updates.js';
+import * as palmares from './screens/palmares.js';
+import * as mymap from './screens/mymap.js';
+import { phoneAgain } from './ui/phonebox.js';
+import { keepCut, offerResume } from './ui/resume.js';
+import { offerWeek } from './screens/weekbox.js';
+import { loadRideMetas } from './stats/records.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
 import { startWatch } from './perf/watch.js';
@@ -25,27 +40,34 @@ import { viewsRest } from './views/manager.js';
 import { planPrograms, programsAway } from './world/programs.js';
 
 const TABS = [
+  { id: 'home', label: 'Accueil', icon: 'home', mod: home },
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
+  { id: 'gpxmap', label: 'Carte GPX', icon: 'satellite', mod: gpxmap },
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
+  { id: 'plan', label: 'Mon plan', icon: 'target', mod: plan },
   { id: 'devices', label: 'Appareils', icon: 'bt', mod: devicesScreen },
   { id: 'history', label: 'Historique', icon: 'clock', mod: history },
   { id: 'stats', label: 'Statistiques', icon: 'trophy', mod: stats },
   { id: 'progress', label: 'Progression', icon: 'trend', mod: progress },
+  { id: 'palmares', label: 'Palmarès', icon: 'medal', mod: palmares },
+  { id: 'mymap', label: 'Ma carte', icon: 'pin', mod: mymap },
   { id: 'segments', label: 'Segments', icon: 'flag', mod: segments },
+  { id: 'friends', label: 'Clans', icon: 'users', mod: friends },
   { id: 'profile', label: 'Profil', icon: 'user', mod: profile },
   { id: 'perf', label: perfScreen.TAB, icon: 'gauge', mod: perfScreen },
   { id: 'settings', label: 'Réglages', icon: 'gear', mod: settings },
 ];
 
 let current = null;
-let ready = false, first = 'routes'; // (a click on the menu while the application starts waits until it is ready)
+let ready = false, first = ''; // (a click on the menu while the application starts waits until it is ready)
 
 function shell() {
   document.body.innerHTML = `
     <div id="shell">
       <aside class="sidebar">
-        <div class="brand"><img src="assets/icon.png" alt=""><div>CycloSim <b>3D</b><small>Simulateur vélo</small></div></div>
+        <div class="brand"><img src="assets/icon.png" alt=""><div>CycloSim <b>3D</b><small>Simulateur vélo</small></div><button class="icon-btn" id="finder" title="Rechercher (Ctrl + K)" aria-label="Rechercher">${icon('search', 17)}</button></div>
         <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')}</nav>
+        <div class="update-banner" id="resumeBanner" hidden></div>
         <div class="update-banner" id="updateBanner" hidden aria-live="polite"></div>
         <div class="side-devices" id="sideDevices"></div>
         <div class="side-prep" id="sidePrep" title="En arrière-plan, pour que la prochaine sortie s’ouvre vite. Elle peut démarrer sans attendre." hidden><span></span><div class="ub-bar"><i></i></div></div>
@@ -103,6 +125,7 @@ async function main() {
   const about = api.app.info(); // (asked for with the settings, not after them)
   about.catch(() => {});
   await state.load();
+  void phoneAgain();
   app.devices = new DeviceManager();
   app.navigate = navigate;
   app.refreshSidebar = refreshSidebar;
@@ -114,7 +137,8 @@ async function main() {
   initUpdates();
   softwareTrial(info);
 
-  app.openRide = (opts) => {
+  app.openRide = async (opts) => {
+    if (!opts.resume) await keepCut();
     showFull(true);
     openRide(document.getElementById('full'), opts, () => {
       showFull(false);
@@ -133,7 +157,19 @@ async function main() {
       back();
     }, opts);
   };
+  app.openPreview = (routeId, back, opts) => {
+    const page = document.getElementById('main'), top = page.scrollTop;
+    showFull(true);
+    openPreview(document.getElementById('full'), routeId, (then) => {
+      showFull(false);
+      page.scrollTop = top;
+      perf.ready(current.id, perf.screen(current.id));
+      if (back) back();
+      if (then) then();
+    }, opts);
+  };
 
+  const newcomer = state.settings.firstRun && !info.quiet && !info.softwareTrial;
   if (state.settings.firstRun) {
     try {
       if (!(await api.routes.list()).length) await routes.seedDemoRoutes();
@@ -141,6 +177,7 @@ async function main() {
       console.error(e);
     }
     state.settings.firstRun = false;
+    state.settings.newsSeen = info.version; // (everything is new: nothing to announce)
     await state.save();
   }
   // the great classic climbs, added once (new installs and updates)
@@ -149,15 +186,36 @@ async function main() {
       const n = await routes.seedClassicRoutes();
       state.settings.classicsAdded = 1;
       await state.save();
-      if (n) toast(`${n} grands classiques ajoutés à vos parcours (Alpe d’Huez, Ventoux, Galibier…) : filtre « Grands classiques » dans Parcours.`, 'ok', 9000);
+      if (n && !newcomer) toast(`${n} grands classiques ajoutés à vos parcours (Alpe d’Huez, Ventoux, Galibier…) : filtre « Grands classiques » dans Parcours.`, 'ok', 9000);
     } catch (e) {
       console.error(e);
     }
   }
   showFull(false);
+  if (info.second) {
+    document.title = 'CycloSim 3D (compte de test)';
+    document.querySelector('.brand small').textContent = 'Compte de test';
+    document.getElementById('shell').classList.add('second');
+  }
+  document.getElementById('finder').onclick = () => openFinder(TABS);
+  document.addEventListener('keydown', (e) => {
+    // (never during a ride, a replay or over another window)
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'k' || document.getElementById('shell').style.display === 'none') return;
+    e.preventDefault();
+    if (!document.querySelector('.modal-back')) void openFinder(TABS);
+  });
   startWatch();
   ready = true;
-  navigate(first);
+  navigate(first || (await home.opening()));
+  if (newcomer) openWelcome(() => navigate('plan'));
+  setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
+  setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
+  setTimeout(() => weeklyBackup().catch((e) => console.warn('backup', e)), 45000);
+  offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
+  // (records of the rides saved by an older version: brought up to date once)
+  group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} aux classements${v.doubts ? `, dont ${v.doubts} à vérifier (vous seul les voyez, et la personne qui gère)` : ''}.`, 'ok', 6000));
+  group.soon(20000);
+  setTimeout(() => void loadRideMetas().catch((e) => console.warn('records', e)), 4000);
   window.addEventListener('unhandledrejection', (e) => {
     const msg = e.reason && e.reason.message;
     if (msg && !/User cancelled|cancelled the requestDevice/i.test(msg)) toast(msg, 'error', 6000);

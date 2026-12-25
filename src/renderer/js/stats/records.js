@@ -4,14 +4,24 @@ import { api } from '../api.js';
 import { rideMeta, computeSummary, RIDE_META_VERSION } from '../ride/session.js';
 import { bestOf, RECORD_DURATIONS } from './power.js';
 
-let upgraded = false;
+let upgraded = null;
 
 // All ride summaries, newest first. Older summaries without a power curve are
 // rebuilt once from the full ride documents.
 export async function loadRideMetas(onProgress) {
-  const list = await api.rides.list();
-  if (upgraded) return list;
-  const old = list.filter((m) => (m.v || 0) < RIDE_META_VERSION);
+  if (upgraded) {
+    await upgraded;
+    return api.rides.list();
+  }
+  upgraded = upgrade(onProgress);
+  upgraded.catch(() => (upgraded = null));
+  return upgraded;
+}
+
+async function upgrade(onProgress) {
+  const list = await api.rides.list(), date = (m) => +new Date(m.createdAt);
+  // (the oldest first: the records that a ride has beaten are those of its day)
+  const old = list.filter((m) => (m.v || 0) < RIDE_META_VERSION).sort((a, b) => date(a) - date(b));
   let done = 0;
   for (const m of old) {
     onProgress && onProgress(++done, old.length);
@@ -19,14 +29,16 @@ export async function loadRideMetas(onProgress) {
       const doc = await api.rides.get(m.id);
       if (!doc || !doc.samples) continue;
       if (!doc.summary) doc.summary = computeSummary(doc.samples, doc.profile?.ftp || 0);
-      const meta = rideMeta(doc);
-      await api.rides.saveMeta(meta);
+      const meta = rideMeta(doc), prs = newRecords(meta.curve, list.filter((x) => date(x) < date(m)));
+      if (prs.join() !== (doc.prs || []).join()) {
+        doc.prs = meta.prs = prs;
+        await api.rides.save(doc, meta);
+      } else await api.rides.saveMeta(meta);
       list[list.indexOf(m)] = meta;
     } catch (e) {
       console.warn('upgrade', m.id, e);
     }
   }
-  upgraded = true;
   return list;
 }
 

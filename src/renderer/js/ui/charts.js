@@ -98,7 +98,7 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
     fillProfile(ctx, i0, i1, (i) => X(s[i]), (i) => Y(e[i]), (i) => g[i], y + h);
     ctx.globalAlpha = 1;
   };
-  if (sNow == null || sNow <= from) area(0.9);
+  if (sNow == null || sNow <= from || opts.whole) area(0.9); // (whole: nothing is behind, see screens/preview.js)
   else {
     const xn = Math.max(x, Math.min(x + w, X(sNow)));
     for (const [xa, xb, alpha] of [[x, xn, 0.35], [xn, x + w, 0.9]]) {
