@@ -458,7 +458,7 @@ const TUFT = `${ROOT}
         }
         // (little grass grows between dead leaves)
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
-        float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.16, tall) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
+        float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
@@ -527,13 +527,15 @@ const TUFT = `${ROOT}
   if (fern1) leaf = TC[kind] * max(sg, 0.075);
   // (last year's leaves: grey brown, and no light comes through them)
   bool dead1 = !field && kind == ${PLANTS.litter.at};
-  if (dead1) leaf = vec3(1.08, 0.98, 0.84) * sg;
+  if (dead1) leaf = vec3(1.08, 0.98, 0.84) * (sg * mix(0.6, 1.9, aMore.x * aMore.x));
   leaf *= mix(vec3(0.84, 0.92, 0.85), vec3(1.1, 1.02, 0.96), aMore.y) * (0.9 + 0.2 * aMore.z);
   // (in a dry field most of them are dry too)
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
   vBlade = field ? soil * (0.88 + 0.24 * aMore.y) : 0.93 * mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
   // (from above they are the ground itself)
   if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
+  // (dark at its foot, light at its tip)
+  if (!field) vBlade *= mix(vec3(1.0), mix(vec3(0.55, 0.6, 0.55), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07, 0.34, high));
   vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
