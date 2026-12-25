@@ -1430,8 +1430,8 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     vec2 n1 = textureGrad(uNz, vPos.xz / 50.0, dx.xz / 50.0, dy.xz / 50.0).rg - 0.5;
     float left = vPos.y - 3010.0 - 900.0 * min(nat.z, 0.0) + 760.0 * (textureLod(uNz, vPos.xz / 410.0 + 0.4, 0.0).g - 0.5) + 500.0 * (textureLod(uNz, vPos.xz / 170.0 + 0.2, 0.7).r - 0.5) + 50.0 * n1.x;
     float lies = smoothstep(-14.0, 14.0, left + 50.0 * n1.y) * smoothstep(0.53, 0.63, nat.y + 0.1 * n1.y);
-    // (its light, where the picture has none: that of the snow near the road)
-    vec3 fresh = vec3(${SNOW.map((v, e) => ((v * SUN[e]) / FULL).toFixed(4)).join(', ')}) * max(0.0, dot(nat, ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])})) * lit + vec3(${skyAt(0, 1, 0, []).map((v, e) => ((v * SNOW[e]) / FULL).toFixed(4)).join(', ')});
+    // (its light, where the picture has none: the sun, the sky and the snow around)
+    vec3 fresh = vec3(${SNOW.map((v, e) => ((v * SUN[e]) / FULL).toFixed(4)).join(', ')}) * max(0.0, dot(nat, ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])})) * lit + vec3(${skyAt(0, 1, 0, []).map((v, e) => ((1.35 * v * SNOW[e]) / FULL).toFixed(4)).join(', ')});
     S = mix(fresh, S, smoothstep(0.1, 0.7, snow));
     sunny = mix(lit, sunny, smoothstep(0.1, 0.7, snow));
     snow = mix(snow, lies, own);
