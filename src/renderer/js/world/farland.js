@@ -870,7 +870,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
     for (let q = 0; q < 4; q++) O.l[q].set(F[q]);
     O.l[4].set(F[6]);
     // (the map also has the glaciers among its rivers: up there the photo knows better)
-    if (water) for (let c = 0; c < C; c++) water[c] = F[5][c] > 2300 ? 0 : geo.waterAt(cx + X[c], cz + z);
+    if (water) for (let c = 0; c < C; c++) water[c] = F[5][c] > 2300 ? 0 : clamp01((geo.waterAt(cx + X[c], cz + z) - 0.8) * 5); // (not on its banks)
     if (read) {
       photoRow(strip, (y - s0) * C * 4, C, veil, green, F[NF], F[4], F[7], F[8], F[5], water, O.r, O.g, O.b, O.k, O.w, gr, gj[y] * 512, gi);
       O.y.set(F[4]);

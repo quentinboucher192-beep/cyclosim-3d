@@ -14,7 +14,7 @@ import { lastingMaterials } from './lent.js';
 
 const REACH = 700; // the bridges of the other roads, that far from the route (m)
 
-const wide = (w) => w.kind === 'l' || riverWidth(w) >= NARROW;
+export const wide = (w) => w.kind === 'l' || riverWidth(w) >= NARROW;
 const xs = [];
 function on(w, x, z) {
   const b = waterBox(w);
@@ -53,16 +53,8 @@ function over(waters, at, len, half) {
   return out;
 }
 
-// All of them, once: field.bridges = [{ a, b, half, at, y, main }]; route.bridge
-// says, for each side of the route, whether it lies on one.
-// (a job, see slices.js)
-export const bridgesOf = (field) => field.bridges || atOnce(bridgesJob(field));
-function* bridgesJob(field) {
-  if (field.bridges) return field.bridges;
-  const geo = field.geo, route = field.route, list = (field.bridges = []);
-  const waters = ((geo && geo.water) || []).filter(wide);
-  if (!waters.length) return list;
-  // ---- the route
+// The bridges of the route alone: where it goes over wide waters.
+export function* routeSpans(route, waters, list = []) {
   const ds = route.ds, n = route.n, spot = (s) => {
     const i = Math.max(0, Math.min(n - 2, Math.floor(s / ds))), t = Math.max(0, Math.min(1, s / ds - i));
     return [route.x[i] + (route.x[i + 1] - route.x[i]) * t, route.z[i] + (route.z[i + 1] - route.z[i]) * t, route.tx[i], route.tz[i], route.y[i] + (route.y[i + 1] - route.y[i]) * t];
@@ -89,11 +81,25 @@ function* bridgesJob(field) {
       list.splice(i, 1);
     } else i++;
   }
+  return list;
+}
+
+// All of them, once: field.bridges = [{ a, b, half, at, y, main }]; route.bridge
+// says, for each side of the route, whether it lies on one.
+// (a job, see slices.js)
+export const bridgesOf = (field) => field.bridges || atOnce(bridgesJob(field));
+function* bridgesJob(field) {
+  if (field.bridges) return field.bridges;
+  const geo = field.geo, route = field.route;
+  const waters = ((geo && geo.water) || []).filter(wide), list = (field.bridges = []);
+  if (!waters.length) return list;
+  yield* routeSpans(route, waters, list);
   if (list.length) {
-    route.bridge = new Uint8Array(n);
-    for (const q of list) for (let i = Math.max(0, Math.floor(q.a / ds)); i <= Math.min(n - 1, Math.floor(q.b / ds)); i++) route.bridge[i] = 1;
+    route.bridge = new Uint8Array(route.n);
+    for (const q of list) for (let i = Math.max(0, Math.floor(q.a / route.ds)); i <= Math.min(route.n - 1, Math.floor(q.b / route.ds)); i++) route.bridge[i] = 1;
   }
   for (const q of list) q.box = boxOf(q);
+  const mains = list.slice();
   // ---- the other roads
   let seen = 0;
   for (const r of geo.roads || []) {
@@ -127,10 +133,51 @@ function* bridgesJob(field) {
         return [v[0], v[1], v[2], v[3], y0 + (y1 - y0) * t + (o.up || 0) * Math.sin(Math.PI * Math.min(1, Math.max(0, t)))];
       };
       o.box = boxOf(o);
+      const own = mains.find((g) => beside(field, g, o));
+      if (own) join(own, o);
       list.push(o);
     }
   }
   return list;
+}
+
+// Is the bridge o of the map the one the route takes? (a track never follows the
+// middle of its road: a few metres beside it, all along)
+function beside(field, m, o) {
+  let n = 0, near = 0;
+  for (let s = o.a + 6; s < o.b - 6; s += 6) {
+    const v = o.at(s), q = field.roadQuery(v[0], v[1], 20);
+    n++;
+    if (q && q.d < ROAD_HALF + o.half + 1.5 && v[0] > m.box[0] - 20 && v[0] < m.box[2] + 20 && v[1] > m.box[1] - 20 && v[1] < m.box[3] + 20) near++;
+  }
+  return n > 0 && near > n * 0.8;
+}
+
+// Then it is one bridge: the road of the map lies at the height of the route, on
+// the same piers.
+function join(m, o) {
+  const plan = o.at, over = (s) => {
+    const v = plan(s);
+    let d = Infinity, g = null;
+    for (let u = m.a; u <= m.b; u += 2) {
+      const c = m.at(u), e = Math.hypot(c[0] - v[0], c[1] - v[1]);
+      if (e < d) (d = e), (g = c);
+    }
+    return { v, g, across: (v[0] - g[0]) * -g[3] + (v[1] - g[1]) * g[2] };
+  };
+  const at = new Map();
+  o.at = (s) => {
+    const k = Math.round(s * 4) / 4;
+    if (!at.has(k)) at.set(k, over(k).g[4]);
+    const v = plan(s);
+    v[4] = at.get(k) - 0.065;
+    return v;
+  };
+  o.of = m;
+  // how far the deck goes on that side, from the axis of the route
+  m.side = Math.sign(over((o.a + o.b) / 2).across) || 1;
+  m.wing = o;
+  m.reach = Math.max(...[0.1, 0.3, 0.5, 0.7, 0.9].map((k) => Math.abs(over(o.a + (o.b - o.a) * k).across))) + o.half;
 }
 
 function boxOf(q) {
@@ -389,17 +436,20 @@ function build(field, q, all) {
     bands.push({ at: s < 0 ? at.reverse() : at, ok: (i) => st[i - 1].ok[s] && st[i].ok[s] });
     // (on the route, an older layer shows where the edge of the road is worn)
     const old = [[s * (e0 - 1), road + 0.015, -1.1, s], [s * e0, road + 0.015, -0.6, 2 * s]];
-    if (q.main) bands.push({ at: s < 0 ? old.reverse() : old, ok: () => true });
+    if (q.main && s !== q.side) bands.push({ at: s < 0 ? old.reverse() : old, ok: () => true });
   }
-  // the walls at both ends, and the piers
+  // the walls at both ends, and the piers (under the whole of a deck that the road
+  // of the map makes wider on one side; down to the bed, however high it is)
+  const far = q.wing ? q.reach + 1 : 0, half = q.wing ? (out + Math.max(out, far)) / 2 : out, mid = q.wing ? q.side * (half - out) : 0;
+  const top = q.at((q.a + q.b) / 2)[4], deep = Math.max(9, q.level == null ? 9 : top - q.level + 3);
   for (const i of [0, n]) {
     const a = st[i], d = i ? 1 : -1;
-    S.wall(a.x + a.tx * d * 0.35, a.y - 5, a.z + a.tz * d * 0.35, a.tx, a.tz, 0.55, out - 0.1, 4.55, q.level, rnd, [-d]);
+    if (!q.of) S.wall(a.x + a.tx * d * 0.35 - a.tz * mid, a.y - 5, a.z + a.tz * d * 0.35 + a.tx * mid, a.tx, a.tz, 0.55, half - 0.1, 4.55, q.level, rnd, [-d]);
   }
-  const piers = L > 26 ? Math.max(1, Math.round(L / 27) - 1) : 0;
+  const piers = q.of ? 0 : L > 26 ? Math.max(1, Math.round(L / 27) - 1) : 0;
   for (let k = 1; k <= piers; k++) {
     const [x, z, tx, tz, y] = q.at(q.a + (L * k) / (piers + 1));
-    S.wall(x - O[0], y - thick - 9, z - O[1], tx, tz, 0.55, Math.max(0.6, out - 1.1), 9.05, q.level, rnd);
+    S.wall(x - O[0] - tz * mid, y - thick - deep, z - O[1] + tx * mid, tx, tz, 0.55, Math.max(0.6, half - 1.1), deep + 0.05, q.level, rnd);
   }
   return { g: S.geometry(), O, top: asphalt(O, st, L, bands) };
 }
@@ -457,7 +507,7 @@ export function* layBridges(group, field) {
       if (w.kind !== 'l') yield* riverShape(field, w);
       yield;
       const y = w.kind === 'l' ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null;
-      if ((q.level = y) != null) q.up = Math.max(0, y + 1.5 - q.at((q.a + q.b) / 2)[4]);
+      if ((q.level = y) != null && !q.of) q.up = Math.max(0, y + 1.5 - q.at((q.a + q.b) / 2)[4]);
     }
     const { g, O, top } = build(field, q, list), m = one(g);
     m.position.set(O[0], 0, O[1]);

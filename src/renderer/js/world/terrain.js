@@ -20,6 +20,7 @@ import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUn
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
 import { sortWaters } from './waterways.js';
+import { routeSpans, wide } from './bridges.js';
 import { parcelMap } from './parcels.js';
 import { LAYER_GROUND } from './blades.js';
 import { walkLevels, drawnGround } from './pavement.js';
@@ -187,13 +188,22 @@ export class TerrainField {
       const all = Array.from({ length: 400 }, (_, k) => gap(Math.floor((k * r.n) / 400))).filter((v) => v !== null).sort((a, b) => a - b);
       this.sea = all.length ? all[all.length >> 1] : 0;
     }
+    // (a bridge stands high above the relief, which has only its river: there the
+    // gap goes straight from one bank to the other, or the river would rise with it)
+    let flat = null;
+    if (osum && this.geo.water) for (const q of yield* routeSpans(r, this.geo.water.filter(wide))) {
+      const a = Math.max(0, Math.floor((q.a - 90) / r.ds)), b = Math.min(r.n - 1, Math.ceil((q.b + 90) / r.ds)), ga = gap(a), gb = gap(b);
+      if (ga === null || gb === null) continue;
+      flat ??= new Map();
+      for (let i = a; i <= b; i++) flat.set(i, ga + ((gb - ga) * (i - a)) / Math.max(1, b - a));
+    }
     const dist = new Float32Array(N).fill(1e9);
     const step = Math.max(1, Math.round(cs / 3 / r.ds));
     for (let i = 0; i < r.n; i += step) {
       if (i % (512 * step) === 0) yield;
       let offs = 0;
       if (osum) {
-        const v = gap(i);
+        const v = flat && flat.has(i) ? flat.get(i) : gap(i);
         offs = v === null ? 0 : v - this.sea;
       }
       const fx = (r.x[i] - this.gx0) / cs, fz = (r.z[i] - this.gz0) / cs;
