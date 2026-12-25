@@ -151,7 +151,7 @@ export class RideChart {
     } else for (let t = 0; t <= total; t += tick) ctx.fillText(fmtTime(t), X(t), padT + H + 4 * dpr);
 
     // shaded band behind the power line: the selected record only
-    const order = [...this.marks].sort((a, b) => b.d - a.d).slice(0, 13);
+    const order = [...this.marks].sort((a, b) => b.d - a.d).slice(0, 14);
     for (const m of order) {
       if (this.focus !== key(m) && !(this.focus == null && order.length === 1)) continue;
       const x0 = X(m.start), x1 = X(Math.min(n - 1, m.start + m.d - 1));

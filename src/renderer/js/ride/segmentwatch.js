@@ -13,6 +13,7 @@ const STEP = 8; // m between two points of the road looked at
  * @returns {{ seg, s0, s1 }[]}   distances of the ride (m), in riding order
  */
 export function segmentsOnPath(path, list) {
+  if (path.legs) return []; // (its road is decided while riding)
   const cycle = path.cycleLength;
   // laps without end: two of them, for a segment over the line between laps
   const L = path.infinite ? cycle * 2 : Math.min(path.total, 600000);

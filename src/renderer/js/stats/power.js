@@ -3,7 +3,7 @@
 // is d seconds of riding.
 
 // Durations shown in the records table (seconds).
-export const RECORD_DURATIONS = [5, 15, 60, 120, 300, 480, 600, 900, 1200, 1800, 2700, 3600, 7200];
+export const RECORD_DURATIONS = [1, 5, 15, 60, 120, 300, 480, 600, 900, 1200, 1800, 2700, 3600, 7200];
 
 // Denser set used to draw the curve (includes every record duration).
 export const CURVE_DURATIONS = [
