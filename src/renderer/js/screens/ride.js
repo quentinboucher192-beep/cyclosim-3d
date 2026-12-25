@@ -54,7 +54,8 @@ import { placeHud } from '../ride/placehud.js';
 import { rideVoice } from '../voice/ridevoice.js';
 import { rideJournal } from '../ride/journal.js';
 import { lookAgain } from '../ui/resume.js';
-import { METALS, broughtBy } from '../stats/palmares.js';
+import { METALS, broughtBy, rewards } from '../stats/palmares.js';
+import { award, garageOf, shedOf, wonText } from '../stats/parts.js';
 import { openPhone, phoneRide } from '../ui/phonebox.js';
 import { coachSettings, rideCoach } from '../voice/coach.js';
 import { fuelHud } from '../ride/fuelhud.js';
@@ -214,6 +215,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   load.close();
   $('#cCam').value = S.graphics.camera;
   const session = new RideSession({ path, devices, settings: S, workout, erg, routeDoc });
+  session.bike = shedOf(S).on;
+  const shedWas = garageOf(S);
   if (resume) session.restore(resume);
   where = () => session.s;
   const measure = () => startPerf('sortie', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1, session });
@@ -993,7 +996,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (parts && parts.found.length) toast(partsSaid(parts.found), 'ok', 14000);
     if (raced && raced.tour) toast(tourSays(raced.tour), 'ok', 20000);
     try {
-      const got = broughtBy([...(await loadRideMetas()).filter((m) => m.id !== rideId), rideMeta(savedDoc)], rideId);
+      const rides = [...(await loadRideMetas()).filter((m) => m.id !== rideId), rideMeta(savedDoc)], won = award(S, rewards(rides));
+      if (won.length) await state.save();
+      for (const k of won) toast(wonText(k), 'ok', 14000);
+      const got = broughtBy(rides, rideId, garageOf(S), shedWas);
       for (const c of got.cols) toast(`Grand col gravi : ${c} !`, 'ok', 12000);
       for (const t of got.trophies.slice(0, 4)) toast(`Trophée « ${t.name} » : ${METALS[t.metal].toLowerCase()} !`, 'ok', 12000);
       if (got.level) toast(`Niveau ${got.level.n} atteint : ${got.level.rank}`, 'ok', 12000);

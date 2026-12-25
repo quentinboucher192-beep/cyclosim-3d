@@ -1,11 +1,13 @@
 // Fewer triangles for the bike and the rider when they are small on the screen:
 // for each level, a list of indices over the same vertices, added to the GLB
 // (extras.lods of each primitive: see body3d.js and bike3d.js).
-//   node tools/models/lighter.mjs <in.glb> <out.glb> [--studs=<material>] [--far=<a>,<b>]
+//   node tools/models/lighter.mjs <in.glb> <out.glb> [--studs=<material>] [--far=<a>,<b>] [--near=<a>] [--round=<name>] [--print=<material>]
 // --studs: the flat faces of this material, on wheels, are the studs of a tyre.
 //   They are too small to be simplified: the first level loses their side walls,
 //   the second keeps only the tops of the middle rows, the third has none.
-// --far: the last two levels may move this many times more.
+// --far: the last two levels may move this many times more; --near: the first one.
+// --round: but not the nodes whose name begins so (a rim must stay round).
+// --print: the letters of this material stay whole.
 import { MeshoptSimplifier as S } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { readGlb, accessor, addIndex, writeGlb } from './glb.mjs';
 await S.ready;
@@ -15,6 +17,8 @@ const LEVELS = [{ e: 0.0007, n: 0.09, f: [] }, { e: 0.0024, n: 0.17, f: ['Permis
 const [, , IN, OUT, ...more] = process.argv;
 const option = (name) => more.find((x) => x.startsWith(`--${name}=`))?.split('=')[1];
 const STUDS = option('studs');
+const FIRM = LEVELS.map((l) => ({ ...l })), ROUND = option('round');
+LEVELS[0].e *= +(option('near') || 1);
 (option('far') || '1,1').split(',').forEach((x, i) => (LEVELS[i + 1].e *= +x));
 const g = readGlb(IN), { json } = g;
 const scaleOf = {};
@@ -22,6 +26,14 @@ json.nodes.forEach((n) => n.mesh != null && (scaleOf[n.mesh] = n.scale ? n.scale
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const SIGN = Array.from({ length: 256 }, () => Array.from({ length: 6 }, () => (rnd() < 0.5 ? -1 : 1)));
+// the vertices where the picture is not the plain spot most of them share
+function letters(list, U, n) {
+  const spot = {}, lock = new Uint8Array(n), key = (i) => `${U[i * 2].toFixed(3)},${U[i * 2 + 1].toFixed(3)}`;
+  for (const i of list) spot[key(i)] = (spot[key(i)] || 0) + 1;
+  const plain = Object.entries(spot).sort((a, b) => b[1] - a[1])[0][0];
+  for (let i = 0; i < list.length; i += 3) if ([0, 1, 2].some((j) => key(list[i + j]) !== plain)) for (let j = 0; j < 3; j++) lock[list[i + j]] = 1;
+  return lock;
+}
 const all = [0, 0, 0, 0];
 json.meshes.forEach((m, mi) => m.primitives.forEach((p) => {
   const A = p.attributes;
@@ -74,9 +86,11 @@ json.meshes.forEach((m, mi) => m.primitives.forEach((p) => {
   }
   const lods = [], tell = [];
   let last = idx;
-  for (const [level, l] of LEVELS.entries()) {
+  for (const [level, l] of (ROUND && m.name.startsWith(ROUND) ? FIRM : LEVELS).entries()) {
     const w = cols.map((c) => l.e / (E * c.allow(l)));
-    const [light, err] = S.simplifyWithAttributes(own ? Uint32Array.from(plain) : idx, pos, 3, at, cols.length, w, null, 0, l.e, ['ErrorAbsolute', 'Prune', ...l.f]);
+    // (letters: at the last two levels they keep the triangles they had, or some would go)
+    const print = option('print') && level > 0 && p.material != null && json.materials[p.material].name === option('print') && letters(last, U, n);
+    const [light, err] = S.simplifyWithAttributes(own ? Uint32Array.from(plain) : print ? last : idx, pos, 3, at, cols.length, w, print || null, 0, l.e, ['ErrorAbsolute', 'Prune', ...l.f]);
     const list = own ? Uint32Array.from([...light, ...(studs[level + 1] || [])]) : light;
     // (no level with more than the one before it)
     const use = list.length && list.length < last.length ? list : last;

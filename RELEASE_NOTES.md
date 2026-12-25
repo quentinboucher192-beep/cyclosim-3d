@@ -1,7 +1,7 @@
-## Le plan et l'historique montrent les mêmes sorties
+## Vingt vélos dans le garage
 
-- **Une seule liste de sorties.** Tout ce qui est dans l'Historique apparaît dans le calendrier de Mon plan, sans rien envoyer. Tout ce qui est dans le plan (Strava sans capteur, fichier de montre, sortie saisie à la main) apparaît dans l'Historique et dans son calendrier.
-- **Une même sortie ne compte qu'une fois**, même si elle vient de deux endroits, et les kilomètres, la durée et le dénivelé sont les mêmes des deux côtés.
-- Une sortie sans capteur porte la mention « sans watts ». Elle ne change ni vos watts moyens, ni vos zones, ni vos records.
-- Supprimer une sortie dans l'Historique la retire aussi du plan : le logiciel le dit avant.
-- À plusieurs, l'aspiration n'est plus annoncée au-delà de 10 m.
+- **Dix vélos Aéro et dix Grimpeurs**, chacun avec sa forme, à retrouver dans Profil, « Mes vélos ». Ils se construisent avec les pièces trouvées en route, comme avant : choisissez celui que vous voulez monter.
+- **Deux vélos rares**, Foudre et Aigle, ne se construisent pas : ils se gagnent avec le trophée d'or de leur catégorie.
+- **Des trophées pour les vélos** dans Palmarès : distance en Aéro, dénivelé en Grimpeur, vélo préféré, taille du garage…
+- Chaque sortie retient le vélo utilisé. Celles d'avant comptent pour le premier vélo, « Aéro ».
+- **Aucun vélo ne change la vitesse** : c'est seulement l'apparence.

@@ -13,7 +13,11 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 t0 = time.time()
 model, path = sys.argv[1], sys.argv[2]
-M = importlib.import_module(model)  # (first: it changes the frame that the others read)
+sys.path.insert(0, os.path.join(HERE, '..'))
+if os.path.exists(os.path.join(HERE, model + '.py')):
+    M = importlib.import_module(model)  # (first: it changes the frame that the others read)
+else:
+    M = importlib.import_module('gamme').setup(model)
 import ao  # noqa: E402
 import decals  # noqa: E402
 import glb  # noqa: E402
@@ -22,6 +26,7 @@ import numpy as np  # noqa: E402
 from common import FA, HT, RA, V, join  # noqa: E402
 
 ORIGIN = {'wheel_rear': RA, 'wheel_front': FA, 'steer': HT}
+KIT = model == 'kit'
 quick = '--quick' in sys.argv
 say = lambda *a: print(f'[{time.time() - t0:.0f} s]', *a, flush=True)
 
@@ -56,21 +61,32 @@ def main():
     # --- occlusion, as for the first bike: its drive train is in the way too
     import drivetrain as D
     groups = dict(nodes)
-    solid = [m.copy() for k in ('wheel_rear', 'wheel_front') for m in nodes[k] if not m.ex.any()]
+    solid = [m.copy() for k in ('wheel_rear', 'wheel_front') for m in nodes.get(k, []) if not m.ex.any()]
     drive = getattr(M, 'DRIVE', None) or [m for m in D.cassette()] + [m for m in D.chainrings()[0]]
     groups['still'] = solid + [m.copy() for m in drive]
-    ao.bake(groups, [(k, [], 0.12) for k in ('wheel_rear', 'wheel_front')] + [('frame', ['steer', 'still'], 0.22), ('steer', ['frame', 'still'], 0.22)], 32 if quick else 256)
+    if getattr(M, 'KIT', None) or KIT:
+        # the parts that come from the files they share are in the way too
+        import wheels as W
+        groups['still'] += [m.copy().move(a) for a in (RA, FA) for m in (W.rim(), W.tyre())]
+    jobs = [(k, [], 0.12) for k in ('wheel_rear', 'wheel_front') if k in nodes] + [('frame', ['steer', 'still'], 0.22), ('steer', ['frame', 'still'], 0.22)]
+    if KIT:
+        import frame as F
+        groups['frame'] = F.build(0.5)['frame']
+        jobs = [(k, [] if k[:3] in ('rim', 'hub') else ['frame'] if k == 'saddle' else ['frame', 'still'], 0.12 if k[:3] in ('rim', 'hub') else 0.22) for k in nodes]
+    ao.bake(groups, jobs, 32 if quick else 256)
     say('occlusion')
     for k in nodes:
         nodes[k], n = hidden.drop(nodes[k])
         say(f'{k}: {n} hidden triangles left out')
         gone = share.get(k, []) + (same[k][1] if k in same else [])
         nodes[k] = [m for m in nodes[k] if m.mat not in gone]
-    data = {k: (ORIGIN.get(k, V()), by_material(v)) for k, v in nodes.items()}
-    extras = {
+    data = {k: (M.ORIGIN(k) if KIT else ORIGIN.get(k, V()), by_material(v)) for k, v in nodes.items()}
+    extras = {} if KIT else {
         'share': share, 'same': {k: {a: n} for k, (a, n) in same.items()}, 'spokes': M.SPECS,
         'split': {'normal': decals.SPLIT_N.tolist(), 'at': [decals.SPLIT_AT.tolist(), (decals.SPLIT_FORK - HT).tolist()]},
     }
+    if getattr(M, 'KIT', None):
+        extras['kit'] = M.KIT
     st = glb.write(path, data, {}, extras)
     total = 0
     for k, v in st.items():

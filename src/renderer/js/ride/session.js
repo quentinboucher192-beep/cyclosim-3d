@@ -421,6 +421,7 @@ export class RideSession extends EventTarget {
       route: { name: this.routeDoc.name, points: this.routeDoc.points },
       pathOpts: this.path.legs ? this._legs() : { start: this.path.start, end: this.path.end, mode: this.path.mode, laps: this.path.laps === Infinity ? 'inf' : this.path.laps },
       profile: { ...this.settings.profile },
+      bike: this.bike || null, // (its look: for the trophies, never for the speed)
       workout: this.workoutDoc ? { name: this.workoutDoc.name, segments: this.workout.marks ? this.workout.ridden(this.finished) : this.workoutDoc.segments } : null,
       samples: S,
       summary,
@@ -488,7 +489,7 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 10; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone; 10: which parts of its route
+export const RIDE_META_VERSION = 11; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone; 10: which parts of its route; 11: on which bike
 export function rideMeta(doc) {
   const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
   return {
@@ -512,6 +513,8 @@ export function rideMeta(doc) {
     curve: powerCurve(doc.samples?.power || []).curve,
     zones: zonesOf(doc.samples, doc.profile?.ftp),
     parts: partsOf(doc.samples),
+    // (the first one of all for the rides older than the garage, none for the ones made elsewhere)
+    bike: doc.source === 'strava' ? null : doc.bike || 'route',
     prs: doc.prs || null,
     ...(doc.note ? { note: doc.note } : {}),
     chase: doc.chase ? { kind: doc.chase.kind, sec: doc.chase.sec, won: !!doc.chase.won } : null,

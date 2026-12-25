@@ -2,6 +2,7 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.54.0', f: 'ride', icon: 'bike', name: 'Vingt nouveaux vélos', text: 'Dix aéro et dix grimpeurs à construire avec les pièces de vos sorties, et des trophées pour ceux qui les roulent. L’or de chaque catégorie donne un vélo rare.', tab: 'profile', at: '#myBikes', words: 'garage vélo aéro grimpeur chrono classique collection trophée récompense pièces' },
   { v: '1.53.0', f: 'train', icon: 'check', name: 'Plan et Historique réunis', text: 'Chaque sortie apparaît aux deux endroits, et ne compte qu’une fois.', tab: 'history', words: 'synchroniser plan historique sorties calendrier' },
   { v: '1.52.0', f: 'with', icon: 'mic', name: 'Se parler en roulant', text: 'Dans une sortie à plusieurs, ouvrez votre micro et discutez. Il s’ouvre tout seul quand vous parlez, ou en maintenant la touche V.', tab: 'devices', at: '#tkCard', words: 'vocal chat micro voix discuter parler amis groupe casque' },
   { v: '1.51.0', f: 'train', icon: 'strava', name: 'Strava dans le plan', text: 'Ajoutez vos sorties Strava au plan, même sans capteur de puissance, et plusieurs le même jour.', tab: 'plan', at: '#fpSend', words: 'strava plan calendrier sortie sans watts plusieurs jour import' },

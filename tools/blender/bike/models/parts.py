@@ -80,18 +80,20 @@ def blank(m):
     return m
 
 
-def slash(m, at, n, bands):
-    """Bands of ink between parallel planes; (from, to) in metres along n."""
+def slash(m, at, n, bands, reach=9.0):
+    """Bands of ink between parallel planes; (from, to) in metres along n.
+    reach: only that far from the point (one tube, not the others)."""
     import decals
     n = unit(n)
     f = lambda: (m.v - at) @ n
     for t in sorted({x for b in bands for x in b}):
         s = f() - t
-        m = decals._split(m, np.where(np.abs(s) < 1e-4, 0, s), np.ones(len(m.f), bool))
+        m = decals._split(m, np.where(np.abs(s) < 1e-4, 0, s), np.linalg.norm(m.v[m.f].mean(1) - at, axis=1) < reach)
     mid = f()[m.f].mean(1)
     pick = np.zeros(len(m.f), bool)
     for a, b in bands:
         pick |= (mid > a) & (mid < b)
+    pick &= np.linalg.norm(m.v[m.f].mean(1) - at, axis=1) < reach
     out = []
     for k, fn in ((~pick, lambda x: x), (pick, ink)):
         if k.any():

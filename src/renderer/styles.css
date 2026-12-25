@@ -1808,6 +1808,11 @@ button.hc-day { cursor: pointer; }
 .part-card small { color: var(--muted); font-size: 13.5px; }
 .mb-box { margin: 4px 0 20px; }
 .mb-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.mb-cat { margin-top: 10px; }
+.mb-cat summary { display: flex; align-items: center; gap: 7px; padding: 9px 4px; cursor: pointer; list-style: none; border-top: 1px solid var(--line); }
+.mb-cat summary::-webkit-details-marker { display: none; }
+.mb-cat summary svg { color: var(--muted); transition: transform .15s; }
+.mb-cat[open] summary svg { transform: rotate(90deg); }
 .mb { display: flex; flex-direction: column; gap: 5px; padding: 10px; background: var(--card2); border: 1px solid var(--line); border-radius: 14px; }
 .mb.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .mb.build { border-style: dashed; border-color: var(--accent2); }
@@ -1819,6 +1824,8 @@ button.hc-day { cursor: pointer; }
 .mb-parts i { display: grid; place-items: center; flex: 1; aspect-ratio: 1; border-radius: 7px; color: #ffffff40; background: #ffffff0a; }
 .mb-parts i.got { color: #fff; background: #ff6a2b; }
 .mb-parts svg { width: 70%; height: 70%; }
+.mb-say.gold { align-items: flex-start; color: #f2c14e; line-height: 1.35; }
+.mb-say.gold svg { flex: none; }
 .mb-say { display: flex; align-items: center; gap: 5px; min-height: 30px; font-size: 12.5px; color: #cbd5e1; }
 .place-card.show { opacity: 1; transform: none; }
 .place-card b { display: block; margin: 8px 6px 2px; font-size: 17px; line-height: 1.25; }
