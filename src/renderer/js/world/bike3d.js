@@ -4,8 +4,8 @@
 // its materials: every vertex carries the number of its material and the
 // ambient occlusion baked in Blender.
 //
-//   await preloadBike();            // once, before the first `new Bike3D`
-//   const bike = new Bike3D({ color: '#b5121b' });
+//   await preloadBike(model);       // once, before the first `new Bike3D`
+//   const bike = new Bike3D({ color: '#b5121b', model });
 //   bike.setEnvironment(envMap, 0.9);
 //   bike.update(dt, { speed, cadence, crankAngle, wheelAngle, steer });
 //
@@ -59,58 +59,147 @@ const MATERIAL_OF = (node, name) => {
   return name in ID ? name : 'plastic';
 };
 
-let loading = null; // promise of the kit
-let kit = null; // { nodes: {name: {origin, geometry}}, data, textures }
+// The bikes. They only differ by their looks: the places where the rider holds,
+// sits and pedals are the same on all of them, and nothing else knows which one
+// is ridden. The first one is whole in bike.glb; the others have a file of their
+// own with the parts that are not those of the first (tools/blender/bike/models).
+export const BIKES = ['route', 'acier', 'grimpeur', 'gravel', 'chrono'];
+const known = (model) => (BIKES.includes(model) ? model : 'route');
+const OWN = {
+  // (each a file of its own, read when it is asked for: see build-renderer.mjs)
+  acier: () => import('../../../../assets/models/bike/bike-acier.glb'),
+  chrono: () => import('../../../../assets/models/bike/bike-chrono.glb'),
+  gravel: () => import('../../../../assets/models/bike/bike-gravel.glb'),
+  grimpeur: () => import('../../../../assets/models/bike/bike-grimpeur.glb'),
+};
+// What a bike changes in LOOK, and materials of the shared parts that become
+// others: { node: { name in the file: name in LOOK } }.
+const LOOKS = {
+  // polished alloy and chrome, leather, bare cotton on the flanks of the tyres
+  // (`cap`), no print on its rims (`turned`)
+  acier: {
+    metal: [[0.60, 0.60, 0.605], 0.2, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
+    turned: [[0.60, 0.60, 0.605], 0.24, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
+    steel: [[0.50, 0.50, 0.505], 0.28, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.2, 0],
+    darkmetal: [[0.34, 0.34, 0.345], 0.32, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.15, 0],
+    tape: [[0.125, 0.052, 0.022], 0.62, 0.0, 0, 0.5, 0.7, 0.12, 0.08, 0, 0.5],
+    saddle: [[0.108, 0.040, 0.016], 0.38, 0.0, 0, 0.5, 1, 0.14, 0.05, 0, 0.12],
+    cap: [[0.36, 0.215, 0.105], 0.66, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0],
+  },
+  // (the full wheel is a large mirror: clean, a little lighter)
+  chrono: {
+    rim: [[0.0125, 0.0128, 0.0138], 0.5, 0.0, 1, 0.06, 0.3, 0.03, 0.04, 0, 0],
+  },
+  // matt paint, waxed cloth for the bag (`cap`), rims without lacquer
+  gravel: {
+    paint: [[1, 1, 1], 0.62, 0.1, 0.35, 0.5, 0.4, 0.08, 0.14, 0, 0],
+    decal: [[1, 1, 1], 0.62, 0.1, 0.35, 0.5, 0.4, 0.08, 0.14, 0, 0],
+    tyre: [[0.042, 0.0412, 0.04], 0.93, 0.0, 0, 0.5, 0.5, 0.1, 0.22, 0, 0.3],
+    cap: [[0.150, 0.098, 0.050], 0.82, 0.0, 0, 0.5, 0.5, 0.16, 0.14, 0, 0.16],
+  },
+};
+const TURNED = {
+  acier: { steer: { carbon: 'metal' }, cassette: { darkmetal: 'plastic' }, jockey_up: { darkmetal: 'plastic' }, jockey_low: { darkmetal: 'plastic' } },
+};
 
-export function preloadBike() {
-  if (!loading) {
-    loading = load().then(
-      (k) => (kit = k),
-      (e) => {
-        loading = null; // (another try stays possible)
-        throw e;
-      },
-    );
-  }
-  return loading.then(() => undefined);
+const loading = {}; // model: promise of its kit
+const kits = {}; // model: { nodes: {name: {origin, geometry}}, data, textures }
+let pictures = null; // promise of the three pictures, the same for all
+
+export function preloadBike(model = 'route') {
+  const k = known(model);
+  loading[k] ||= load(k).then(
+    (kit) => void (kits[k] = kit),
+    (e) => {
+      delete loading[k]; // (another try stays possible)
+      throw e;
+    },
+  );
+  return loading[k];
 }
 
-async function load() {
-  const glb = (await import('../../../../assets/models/bike/bike.glb')).default; // (a file of its own, see build-renderer.mjs)
-  const buf = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength);
-  const tl = new THREE.TextureLoader();
-  const [gltf, atlas, detail, bump] = await Promise.all([
-    new Promise((ok, no) => new GLTFLoader().parse(buf, '', ok, no)),
-    ...['atlas.webp', 'detail.jpg', 'bump.jpg'].map((f) => tl.loadAsync(DIR + f)),
-  ]);
-  for (const t of [detail, bump]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  for (const t of [atlas, detail, bump]) {
+async function readPictures() {
+  const tl = new THREE.TextureLoader(), all = {};
+  await Promise.all(Object.entries({ atlas: 'atlas.webp', detail: 'detail.jpg', bump: 'bump.jpg' }).map(async ([k, f]) => (all[k] = await tl.loadAsync(DIR + f))));
+  for (const [k, t] of Object.entries(all)) {
+    if (k !== 'atlas') t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
     t.flipY = false;
   }
-  const nodes = {};
-  const data = gltf.scene.userData;
-  for (const pivot of gltf.scene.children) nodes[pivot.name] = { origin: pivot.position.clone(), geometry: await merge(pivot, gltf.parser) };
-  return { nodes, data, textures: { atlas, detail, bump } };
+  return all;
+}
+
+// The other bikes are packed, half the size (tools/models/squeeze.mjs): gzip, and
+// in each view of the file one column of numbers after the other, each as the
+// step from the one before it, their low bytes first.
+async function unpack(packed) {
+  const glb = new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const h = new DataView(glb.buffer).getUint32(12, true), { bufferViews } = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + h)));
+  for (const { byteOffset = 0, byteLength, byteStride, extras: { w } } of bufferViews) {
+    const to = glb.subarray(28 + h + byteOffset, 28 + h + byteOffset + byteLength), from = to.slice();
+    const n = byteLength / w, cols = byteStride ? byteStride / w : 1, rows = n / cols;
+    for (let c = 0, o = 0; c < cols; c++) for (let r = 0, x = 0; r < rows; r++, o++) {
+      const k = (r * cols + c) * w;
+      x += from[o] + (w === 2 ? from[n + o] << 8 : 0);
+      to[k] = x & 255;
+      if (w === 2) to[k + 1] = (x >> 8) & 255;
+    }
+  }
+  return glb;
+}
+
+const parse = async (file) => {
+  let glb = (await file).default;
+  if (glb[0] === 0x1f && glb[1] === 0x8b) glb = await unpack(glb);
+  return new GLTFLoader().parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
+};
+
+async function load(model) {
+  pictures ||= readPictures().catch((e) => {
+    pictures = null;
+    throw e;
+  });
+  const [textures, ...files] = await Promise.all([
+    pictures,
+    parse(import('../../../../assets/models/bike/bike.glb')), // (a file of its own as well)
+    ...(OWN[model] ? [parse(OWN[model]())] : []),
+  ]);
+  // a node of the bike's own file takes the place of the one of the first bike,
+  // of which it may keep some materials ({ share: { node: [names] } }), or take
+  // some of another node of its own (the rim is the same on both wheels:
+  // { same: { node: { other: [names] } } })
+  const pivots = {}, data = Object.assign({}, ...files.map((f) => f.scene.userData)), nodes = {};
+  for (const f of files) for (const pivot of f.scene.children) {
+    const from = (pivots[pivot.name] || []).map((p) => ({ ...p, only: (data.share || {})[pivot.name] || [] }));
+    pivots[pivot.name] = [...from, { pivot, parser: f.parser }];
+  }
+  for (const [name, l] of Object.entries(pivots)) {
+    const { position } = l[l.length - 1].pivot, more = Object.entries((data.same || {})[name] || {}).map(([k, only]) => ({ ...pivots[k][pivots[k].length - 1], only }));
+    nodes[name] = { origin: position.clone(), geometry: await merge(name, [...l, ...more], (TURNED[model] || {})[name] || {}) };
+    await new Promise((go) => setTimeout(go)); // (the page may answer in between)
+  }
+  return { nodes, data, textures };
 }
 
 // All the primitives of a node in one geometry, and its lighter versions: the
 // same vertices, fewer triangles (tools/models/lighter.mjs), one list after the
 // other. In each, what the blur of a fast wheel replaces comes last.
 // geometry.userData.levels: [{ start, steady: all but that, all }, …]
-async function merge(pivot, parser) {
+async function merge(name, from, turned) {
   const parts = [];
-  pivot.updateMatrixWorld(true);
-  const inv = pivot.matrixWorld.clone().invert();
-  pivot.traverse((o) => {
-    if (o.isMesh) parts.push({ g: o.geometry, m: inv.clone().multiply(o.matrixWorld), id: ID[MATERIAL_OF(pivot.name, o.material.name)] });
-  });
+  for (const { pivot, parser, only } of from) {
+    pivot.updateMatrixWorld(true);
+    const inv = pivot.matrixWorld.clone().invert();
+    pivot.traverse((o) => {
+      if (o.isMesh && (!only || only.includes(o.material.name))) parts.push({ g: o.geometry, m: inv.clone().multiply(o.matrixWorld), id: ID[MATERIAL_OF(name, turned[o.material.name] || o.material.name)], parser });
+    });
+  }
   const count = parts.reduce((s, p) => s + p.g.attributes.position.count, 0);
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), uv = new Float32Array(count * 2), info = new Float32Array(count * 3);
-  const lists = await Promise.all(parts.map(({ g }) => Promise.all([g.index, ...(g.userData.lods || []).map((i) => parser.getDependency('accessor', i))])));
+  const lists = await Promise.all(parts.map(({ g, parser }) => Promise.all([g.index, ...(g.userData.lods || []).map((i) => parser.getDependency('accessor', i))])));
   const steady = lists[0].map(() => []), fading = lists[0].map(() => []);
   const v = new THREE.Vector3();
-  const wheel = pivot.name.startsWith('wheel');
+  const wheel = name.startsWith('wheel');
   let k = 0;
   for (const [part, { g, m, id }] of parts.entries()) {
     const { position: p, normal: n, uv: t, color: c } = g.attributes;
@@ -634,7 +723,9 @@ function bikeMaterial(uniforms, side = THREE.FrontSide, land = null) {
 // speed, and from about 25 km/h an even veil, denser towards the hub. (the
 // shutter stays open from one picture to the next: nothing can strobe)
 // The soft dark patch under the tyre belongs to the same draw call.
-function blurGeometry([n, hole, cross, fl0, fl1, rotor, disc]) {
+// n: spokes (none: a full disc), disc: radius of the rotor (none: brakes on the
+// rim), rim: radius where the spokes end.
+function blurGeometry([n, hole, cross, fl0, fl1, rotor, disc, rim = 0.2705]) {
   const pos = [], nor = [], par = [], idx = [];
   // the patch on the road comes first: it is drawn at any speed
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -647,12 +738,12 @@ function blurGeometry([n, hole, cross, fl0, fl1, rotor, disc]) {
   const rows = [
     // radius, x of both ends; kind: 0 spokes, 1 rotor arms, 2 rotor track
     // (the cones have few sides and end inside the rim)
-    [0.0215, fl0, 0.27, -0.0022, 0, -1],
-    [0.0215, fl1, 0.27, 0.0022, 0, 1],
+    [0.0215, fl0, rim - 0.0005, -0.0022, 0, -1],
+    [0.0215, fl1, rim - 0.0005, 0.0022, 0, 1],
     [0.021, rotor, disc - 0.0145, rotor, 1, 1],
     [disc - 0.0147, rotor + 0.0011, disc + 0.0002, rotor + 0.0011, 2, 1],
     [disc - 0.0147, rotor - 0.0011, disc + 0.0002, rotor - 0.0011, 2, -1],
-  ];
+  ].filter((r) => (r[4] ? disc : n));
   for (const [r0, x0, r1, x1, kind, s] of rows) {
     const seg = kind === 2 ? 48 : 24;
     const l = Math.hypot(r1 - r0, x1 - x0);
@@ -678,7 +769,7 @@ function blurGeometry([n, hole, cross, fl0, fl1, rotor, disc]) {
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(par, 2));
   g.setIndex(idx);
   g.userData = { patch, all: idx.length };
-  return { geometry: g, spokes: new THREE.Vector4(n / 2, hole, (cross * Math.PI) / 180, 0.2705), track: [disc - 0.0147, disc + 0.0002] };
+  return { geometry: g, spokes: new THREE.Vector4(n / 2, hole, (cross * Math.PI) / 180, rim), track: [disc - 0.0147, disc + 0.0002] };
 }
 
 const VEIL_VERT_HEAD = `
@@ -897,8 +988,12 @@ const smooth = (a, b, x) => {
 export class Bike3D extends THREE.Group {
   // shadeLayer: the shadow is cast by meshes of their own on this layer, for an
   // app that keeps what moves out of its wide shadow map (else by the bike)
-  constructor({ color = '#1e2a3a', shadeLayer, land = null } = {}) {
+  // model: one of BIKES (another word: the first one). after: a bike that this
+  // one replaces, which gives it its pictures and is good for nothing any more
+  constructor({ color = '#1e2a3a', model, shadeLayer, land = null, after = null } = {}) {
     super();
+    this.model = known(model);
+    const kit = kits[this.model];
     if (!kit) throw new Error('Bike3D: preloadBike() has not finished');
     const { nodes, data } = kit;
     this.name = 'bike';
@@ -907,15 +1002,16 @@ export class Bike3D extends THREE.Group {
     this.level = 0; // of detail: see detail()
     this.parts = []; // [geometry, does it turn with the wheels, is it only for the shadow]
     // (own copies: a WebGL renderer that goes away takes its part with it)
-    const tex = {};
-    for (const [k, t] of Object.entries(kit.textures)) {
+    const tex = (this.pictures = after ? after.pictures : {});
+    if (after) after.textures = after.textures.filter((t) => !Object.values(tex).includes(t));
+    else for (const [k, t] of Object.entries(kit.textures)) {
       tex[k] = t.clone();
       tex[k].needsUpdate = true;
-      this.textures.push(tex[k]);
     }
+    this.textures.push(...Object.values(tex));
     this.screen = new Screen();
     this.textures.push(this.screen.texture);
-    const table = (f) => NAMES.map((n) => new THREE.Vector4(...f(LOOK[n])));
+    const look = { ...LOOK, ...LOOKS[this.model] }, table = (f) => NAMES.map((n) => new THREE.Vector4(...f(look[n])));
     const u = (this.uniforms = {
       uMatA: { value: table((l) => [...l[0], l[1]]) },
       uMatB: { value: table((l) => [l[2], l[3], l[4], l[5]]) },

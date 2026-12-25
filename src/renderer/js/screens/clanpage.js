@@ -6,8 +6,13 @@ import { crest, FIRST_LOOK, SHAPE_COUNT, SIGN_COUNT } from '../ui/crest.js';
 import { dateFormat, fmtNum } from '../ui/format.js';
 import * as group from '../cloud/group.js';
 import { reportDialog, reportsHtml, wireReports } from './serverpage.js';
+import { look, newsText, show } from '../cloud/inbox.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
+const ago = (t) => {
+  const m = Math.round((Date.now() - t) / 6e4);
+  return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : m < 2880 ? 'hier' : `il y a ${Math.floor(m / 1440)} jours`;
+};
 export const plural = (n, one, many = one + 's') => `${fmtNum(n)} ${n > 1 ? many : one}`;
 const KINDS = [
   ['public', 'Public', 'Tout le monde le voit et entre en un clic.'],
@@ -63,7 +68,7 @@ export async function clanPage(box, { link, live, again, go }) {
   if (!c) return noClan(box, { link, live, again, go });
   const chief = me.rank === 'chief', lead = chief || me.rank === 'deputy';
   box.innerHTML = '<div class="spinner"></div>';
-  const [{ members }, asks, reports] = await Promise.all([group.call('GET', 'members'), lead ? group.call('GET', 'asks').then((r) => r.asks) : [], lead ? group.call('GET', 'reports').then((r) => r.reports) : []]);
+  const [{ members }, { news }, asks, reports] = await Promise.all([group.call('GET', 'members'), group.call('GET', 'news'), lead ? group.call('GET', 'asks').then((r) => r.asks) : [], lead ? group.call('GET', 'reports').then((r) => r.reports) : []]);
   if (!live()) return;
   const may = (m) => m.id !== me.id && (chief || (lead && m.rank === 'member'));
   box.innerHTML = `
@@ -75,11 +80,30 @@ export async function clanPage(box, { link, live, again, go }) {
       <div class="row gap"><button class="btn sm primary" data-yes="${esc(a.id)}">Accepter</button><button class="btn sm" data-no="${esc(a.id)}">Refuser</button></div></div>`).join('')}</div></section>` : ''}
     ${reportsHtml(reports)}
     <section class="card gr-part">
+      <div class="row between center wrap gap"><h3>${icon('talk', 18)} Nouvelles du clan</h3><div class="row gap">${lead ? `<button class="btn sm" id="clSay">${icon('flag', 14)} Faire une annonce</button>` : ''}<button class="btn sm primary" id="clTalk">${icon('edit', 14)} Discuter</button></div></div>
+      <div class="cl-news">${news.slice(0, 40).map((x) => `<div class="cl-new${x.fresh ? ' fresh' : ''}${x.kind === 'say' ? ' say' : ''}"><i class="gr-shirt" style="background:${/^#[0-9a-f]{6}$/i.test(x.shirt || '') ? x.shirt : '#9aa7c7'}"></i><span>${esc(newsText(x))}</span><time>${ago(x.created)}</time>${x.kind === 'meet' ? '<button class="btn sm" data-goto="meets">Voir</button>' : x.kind === 'route' ? '<button class="btn sm" data-goto="routes">Voir</button>' : ''}${x.kind === 'say' && (lead || x.member === me.id) ? `<button class="icon-btn" data-unsay="${esc(x.id)}" title="Retirer cette annonce">${icon('trash', 14)}</button>` : ''}</div>`).join('') || '<p class="muted small">Arrivées, parcours partagés, sorties proposées et annonces s’affichent ici pendant un mois.</p>'}</div>
+    </section>
+    <section class="card gr-part">
       <h3>${icon('users', 18)} ${plural(members.length, 'membre')}</h3>
       <div class="list">${members.map((m) => `<div class="list-row"><div>${shirt(m)} <b>${esc(m.name)}</b>${rankBadge(m)}${m.id === me.id ? ' <span class="muted small">vous</span>' : ''}</div>
-        <div class="row gap center"><span class="muted small">${m.routes ? plural(m.routes, 'parcours', 'parcours') : 'aucun parcours'}</span>${may(m) ? `<button class="btn sm" data-rank="${esc(m.id)}">${chief ? 'Gérer' : 'Exclure'}</button>` : ''}</div></div>`).join('')}</div>
+        <div class="row gap center"><span class="muted small">${m.routes ? plural(m.routes, 'parcours', 'parcours') : 'aucun parcours'}</span>${m.id === me.id ? '' : `<button class="btn sm" data-write="${esc(m.id)}">${icon('talk', 14)} Écrire</button>`}${may(m) ? `<button class="btn sm" data-rank="${esc(m.id)}">${chief ? 'Gérer' : 'Exclure'}</button>` : ''}</div></div>`).join('')}</div>
     </section>`;
   const $ = (s) => box.querySelector(s), each = (key, run) => box.querySelectorAll(`[data-${key}]`).forEach((b) => act(b, () => run(b.dataset[key])));
+  if (news.some((x) => x.fresh)) void look(); // (they are read)
+  each('write', (id) => show({ page: 'messages', who: id }));
+  each('goto', (page) => go(page));
+  act($('#clTalk'), () => show({ page: 'messages', who: 'clan' }));
+  act($('#clSay'), async () => {
+    const words = await promptDialog('Votre annonce, que tout le clan verra', '');
+    if (!words || !words.trim()) return;
+    await group.call('POST', 'news', { words: words.trim() });
+    toast('Annonce envoyée au clan.', 'ok');
+    again();
+  });
+  each('unsay', async (id) => {
+    await group.call('DELETE', `news/${id}`);
+    again();
+  });
   act($('#clInvite'), async () => {
     const n = Math.round(+(await promptDialog('Pour combien de personnes ? (1 à 20)', '1')));
     if (!n) return;

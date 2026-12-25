@@ -9,7 +9,7 @@ export async function openLive(id) {
   const link = await group.where(), others = new Peloton(), on = new EventTarget(), here = () => performance.timeOrigin + performance.now();
   let ws = null, over = false, tries = 0, last = null, sent = 0, wait = 0, watch = 0, heard = 0;
   const say = (type, detail) => on.dispatchEvent(new CustomEvent(type, { detail }));
-  const live = { id, others, on, at: 0, laps: 1, route: null, connected: false, here, time: () => others.time(here()), put, close };
+  const live = { id, others, on, at: 0, laps: 1, route: null, connected: false, here, time: () => others.time(here()), put, close, say: speak, voice, onVoice: null };
 
   async function enter() {
     const t = await group.call('POST', `meets/${id}/enter`, {});
@@ -17,9 +17,14 @@ export async function openLive(id) {
     if (over) return;
     const u = new URL(link.url), mine = new window.WebSocket(`${u.protocol === 'https:' ? 'wss' : 'ws'}://${u.host}/v1/meets/${id}/live?ticket=${t.ticket}`);
     ws = mine;
+    mine.binaryType = 'arraybuffer';
     await new Promise((ok, no) => {
       const late = setTimeout(() => mine.close(), 12000);
       mine.onmessage = (e) => {
+        if (typeof e.data !== 'string') {
+          if (mine === ws && live.onVoice) live.onVoice(new Uint8Array(e.data));
+          return;
+        }
         let m = null;
         try {
           m = JSON.parse(e.data);
@@ -37,6 +42,7 @@ export async function openLive(id) {
           say('link', true);
           ok();
         }
+        if (m.ears) say('ears', m.ears);
         if (m.in) say('in', m.in);
         say('news');
       };
@@ -74,6 +80,14 @@ export async function openLive(id) {
     if (!now && t - sent < EVERY) return;
     sent = t;
     if (ws && live.connected && ws.readyState === 1) ws.send(last);
+  }
+  // something else than where I am, said once
+  function speak(m) {
+    if (ws && live.connected && ws.readyState === 1) ws.send(JSON.stringify(m));
+  }
+  // A packet of my voice: dropped rather than late (the positions pass first)
+  function voice(bytes) {
+    if (ws && live.connected && ws.readyState === 1 && ws.bufferedAmount < 6000) ws.send(bytes);
   }
   function close() {
     over = true;

@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   isElectron: true,
   app: {
     info: () => invoke('app:info'),
+    tell: (o) => invoke('app:tell', o),
     openSecond: (line) => invoke('app:openSecond', line),
     secondWants: () => invoke('app:secondWants'),
     forgetSecond: () => invoke('app:forgetSecond'),

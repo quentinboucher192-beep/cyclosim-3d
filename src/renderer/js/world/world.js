@@ -3,6 +3,7 @@ import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
 import { atOnce, spread, painting, paintWith } from './slices.js';
 import { still } from './still.js';
+import { routeLanes } from './lanes.js';
 import { TerrainField, TerrainTiles, ROAD_HALF, LAYER_GRASS, LAYER_TALL } from './terrain.js';
 import { setPhotoLevel } from './photomats.js';
 import { propsJob } from './props.js';
@@ -201,6 +202,13 @@ export class World {
       } catch (e) {
         console.warn('roundabouts', e);
       }
+    }
+    yield;
+    try {
+      yield* routeLanes(this.route, opts.geo);
+    } catch (e) {
+      console.warn('lanes', e);
+      this.route.extra = this.route.lanes = null;
     }
     yield;
     this.field = new TerrainField(this.route, 1234, opts.geo || null, true);

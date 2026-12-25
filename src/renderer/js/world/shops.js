@@ -11,6 +11,7 @@ import { GLASS_HEAD, glassUniforms } from './rooms.js';
 import { SUN_E, SUN_COLOR } from './light.js';
 import { walkLevels } from './pavement.js';
 import { ROAD_HALF } from './terrain.js';
+import { wider } from './lanes.js';
 import { AWNINGS, CONCRETE, IRON, PAINT, ownRandom, shade } from './fronts.js';
 
 const TOP = 2.74, FASCIA = 3.28; // top of the panes, of the board
@@ -139,7 +140,7 @@ export function streetAt(field, x, z, info) {
     }
   }
   if (k < 0) return y;
-  const lat = (z - r.z[k]) * r.tx[k] - (x - r.x[k]) * r.tz[k], w = Math.abs(lat) - ROAD_HALF, right = lat > 0;
+  const lat = (z - r.z[k]) * r.tx[k] - (x - r.x[k]) * r.tz[k], w = Math.abs(lat) - ROAD_HALF - wider(r, k), right = lat > 0;
   return (right ? W.right : W.left)[k] > 0.2 && w < (right ? W.wideRight : W.wideLeft)[k] + 0.3 ? Math.max(y, r.y[k] + 0.205 + 0.012 * Math.max(0, w - 1.1)) : y;
 }
 
