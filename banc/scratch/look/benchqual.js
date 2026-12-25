@@ -106,8 +106,9 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
 };
 
 // cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
-window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02, jpg = false, light = null, scale = null, detail = null, day = null, run = null } = {}) => {
+window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02, jpg = false, light = null, scale = null, detail = null, day = null, run = null, frames = 5, vary = null } = {}) => {
   const W = window.W;
+  if (vary) window.vary(vary);
   if (run) new Function('W', 'THREE', run)(W, THREE);
   if (day && W.setDay) W.setDay(day);
   if (scale != null) W.pipe.setSize(W.canvas.width, W.canvas.height, scale);
