@@ -8,6 +8,7 @@ import { gradeColor } from '../ui/charts.js';
 import { axisChoice, Curves, powerHead } from '../ui/curves.js';
 import { rideCurves, standing } from '../stats/passage.js';
 import { batteryOf } from '../stats/battery.js';
+import { outsideRuns } from '../stats/outside.js';
 import { draftedIn, listSegments, rideFacts, unread, updateEfforts, updateRide, withRides } from '../stats/segmentlib.js';
 import { againHtml, Passages, passageOf, showPassage, wireAgain } from './segmentcurves.js';
 
@@ -176,6 +177,7 @@ export function rideSegments(box, doc, { metas, portion = null, whole = !!portio
 
   (async () => {
     const all = await listSegments();
+    for (const m of await outsideRuns(metas)) rides.set(m.id, m);
     segs = await updateRide(all, doc);
     const others = await draftedIn(all, doc);
     if (gone) return;
@@ -188,7 +190,7 @@ export function rideSegments(box, doc, { metas, portion = null, whole = !!portio
     if (wanted) toggle(wanted, true);
     painted();
     // the other rides that were not read since: the places are put right
-    const moved = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos autres passages… sortie ${i} / ${n}`), () => gone);
+    const moved = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos autres passages… sortie ${i} / ${n}`), () => gone, true);
     if (gone) return;
     searched = true;
     if (moved.size || lines.some((l) => !l.sure)) paint();

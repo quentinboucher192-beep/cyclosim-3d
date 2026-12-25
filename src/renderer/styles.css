@@ -823,6 +823,21 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .rp-part[hidden], .rp-part > select[hidden] { display: none; }
 .rp-relief .btn { align-self: flex-start; }
 .badge.classic { background: #a78bfa22; color: #c4b5fd; }
+.badge.cat { background: #94a3b822; color: #cbd5e1; border: 0; }
+.badge.cat.cHC { background: #ef444433; color: #fca5a5; }
+.badge.cat.c1 { background: #f9731633; color: #fdba74; }
+.badge.cat.c2 { background: #eab30829; color: #fde047; }
+.badge.cat.c3 { background: #22c55e29; color: #86efac; }
+.col-avg b { color: var(--text); }
+.col-ok { color: #4ade80; font-weight: 600; }
+.col-bar { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; margin: -4px 0 16px; }
+.col-bar[hidden] { display: none; }
+.col-bar label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.col-bar label .input { width: 58px; text-align: center; }
+.col-cats { display: flex; gap: 6px; }
+.col-cats button { font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 6px 11px; opacity: .6; }
+.col-cats button:hover { opacity: .9; }
+.col-cats button.on { opacity: 1; outline: 2px solid currentColor; }
 .pf-tip .wk-w { display: flex; align-items: center; gap: 6px; }
 .pf-tip .pf-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 /* progression: an arrow and a word with the colour, never the colour alone */
@@ -901,6 +916,14 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .sg-cmp[hidden] { display: none; }
 .sg-cmp b { margin-right: 6px; }
 .sg-cmp .ghost { margin-left: auto; }
+.sg-est { background: #ffffff14; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.sg-best .sg-est { display: inline-block; width: auto; margin: 2px 0 0; font-size: 11px; }
+.sg-table [data-out] { vertical-align: middle; padding: 3px 9px; margin: -4px 4px -4px 0; }
+.sg-left { padding: 4px 16px 0; font-size: 13px; }
+.sg-left > div { display: flex; align-items: center; gap: 12px; padding: 4px 8px; color: var(--muted); }
+#sgStrava { align-items: center; margin-bottom: 12px; }
+#sgStrava[hidden] { display: none; }
+#sgStrava > div { flex: 1; }
 .sg-foot { display: flex; gap: 10px; align-items: center; padding: 8px 16px 14px; }
 .sg-foot .icon-btn:disabled { opacity: .35; cursor: default; }
 #sgNote { margin-top: 16px; max-width: 900px; line-height: 1.5; }
@@ -1312,6 +1335,8 @@ button.fo-crumb:hover { background: #ffffff10; color: var(--text); }
 .fo-spot svg { pointer-events: none; }
 
 /* cards: folder path in the results, box of the selection */
+/* (hundreds of cards in « Cols »: the ones out of sight are not laid out) */
+#routeCards .route-card { content-visibility: auto; contain-intrinsic-size: auto 340px; }
 .route-card { position: relative; }
 .fo-path { display: inline-flex; align-items: center; max-width: 100%; margin: 4px 0 0 -5px; padding: 2px 5px; border: 0; border-radius: 6px; background: none; color: var(--accent2); font: inherit; font-size: 12px; cursor: pointer; }
 .fo-path:hover { background: #22d3ee1a; }
@@ -1440,6 +1465,15 @@ button.fp-day:hover { background: var(--card2); }
 .fp-day.next { background: #ff6a2b1c; border-color: #ff6a2b88; border-top-color: var(--k); }
 .fp-day.done { opacity: .62; }
 .fp-day.late { border-style: dashed; border-top-style: solid; }
+.fp-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin: -4px 0 8px; }
+.fp-hint span { display: flex; align-items: center; gap: 6px; }
+.fp-day[draggable] { cursor: grab; }
+.fp-day[draggable] img, .fp-day[draggable] canvas { pointer-events: none; }
+.moving .fp-day:not(.can):not(.held) { opacity: .35; }
+.moving .fp-day.can { outline: 1px dashed #67e8f966; outline-offset: 1px; }
+.moving .fp-day.held { opacity: .5; }
+.moving .fp-day.over { outline: 2px solid var(--accent2); background: #22d3ee26; }
+.moving .fp-day * { pointer-events: none; }
 .fp-steps { display: grid; gap: 4px; margin: 10px 0 16px; max-height: 250px; overflow: auto; }
 .fp-steps div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 8px; background: #ffffff08; border-radius: 6px; }
 .fp-start input[type=number] { width: 96px; }

@@ -6,9 +6,10 @@ import { workoutStats, zoneColor } from '../workout/workout.js';
 import { addZones } from '../stats/zones.js';
 import { withParts } from '../stats/parts-ridden.js';
 import { zoneStrip } from '../ui/zonebars.js';
-import { planOf, mondayOf, rideDay, WAITS, KINDS, dayKey, addDays, startOf, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
+import { planOf, movesOf, mondayOf, rideDay, WAITS, KINDS, dayKey, addDays, startOf, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
 import { applyTest } from '../workout/planftp.js';
 import { adapt } from '../workout/planadapt.js';
+import { cannot, move, planEnd, tooHard } from '../workout/planmove.js';
 import { openSend, openSent } from './planride.js';
 import { openRideDetails } from './ridedetail.js';
 import { openOutside } from './outsideroute.js';
@@ -158,16 +159,16 @@ export async function render(root) {
   const others = (key, list) => list.map((x) => `<span class="fp-extra" data-one="${esc(x.id)}" title="${esc(x.name || 'Voir cette sortie')}">${factsOf(x)}</span>`).join('') + (key <= today ? `<span class="fp-plus" data-plus="${key}">+ Autre sortie</span>` : '');
   const cell = (wi, d) => {
     const key = addDays(start, wi * 7 + d), s = SESSIONS.find((x) => x.date === key), now = key === today ? ' today' : '';
-    if (plan.km && key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, done.event)}<span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b>${done.event && riddenOf(done.event) ? `<span>Fait : ${fmtNum(riddenOf(done.event).km, 1)} km${riddenOf(done.event).power ? ` · ${Math.round(riddenOf(done.event).power.w)} W` : ''}</span>` : ''}<span class="fp-num">Voir la stratégie</span>${done.event || besides(key).length ? others(key, besides(key)) : ''}</button>`;
+    if (plan.km && key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event data-day="${key}" style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, done.event)}<span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b>${done.event && riddenOf(done.event) ? `<span>Fait : ${fmtNum(riddenOf(done.event).km, 1)} km${riddenOf(done.event).power ? ` · ${Math.round(riddenOf(done.event).power.w)} W` : ''}</span>` : ''}<span class="fp-num">Voir la stratégie</span>${done.event || besides(key).length ? others(key, besides(key)) : ''}</button>`;
     if (!s) {
       const [more, ...rest] = besides(key), gone = ALL.find((x) => dateOf(plan, x) === key && (x.gone || x.date !== key));
-      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}${rest.length ? `<small>${rest.length + 1} sorties</small>` : ''}</span>${picture(key, { sent: more })}<span class="fp-rest">${kmOf(riddenOf({ sent: more }), routeOf({ sent: more }))}${powerOf(riddenOf({ sent: more }))}<span class="fp-num">${fmtDuration(more.min * 60)} · ${more.bonus ? 'Bonus' : 'En plus'}${riddenOf({ sent: more }).power ? '' : ', sans watts'}</span></span>${others(key, rest)}</button>`;
+      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}" data-day="${key}"><span class="fp-date">${esc(short(at(key)))}${rest.length ? `<small>${rest.length + 1} sorties</small>` : ''}</span>${picture(key, { sent: more })}<span class="fp-rest">${kmOf(riddenOf({ sent: more }), routeOf({ sent: more }))}${powerOf(riddenOf({ sent: more }))}<span class="fp-num">${fmtDuration(more.min * 60)} · ${more.bonus ? 'Bonus' : 'En plus'}${riddenOf({ sent: more }).power ? '' : ', sans watts'}</span></span>${others(key, rest)}</button>`;
       // (a day that is over: what was ridden then can still be sent)
-      if (key <= today) return `<button class="fp-day rest${now}" data-add="${key}" title="Ajouter une sortie faite ce jour-là"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? `${gone.gone || 'Déplacée'} · ` : ''}+ Sortie</span></button>`;
-      return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
+      if (key <= today) return `<button class="fp-day rest${now}" data-add="${key}" data-day="${key}" title="Ajouter une sortie faite ce jour-là"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? `${gone.gone || 'Déplacée'} · ` : ''}+ Sortie</span></button>`;
+      return `<div class="fp-day rest${now}" data-day="${key}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
     }
     const st = stats.get(s.id), k = KINDS[s.kind], ok = done[s.id], late = !ok && key < today, road = ok ? null : chosenRoute(s);
-    return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}${s.out ? ' out' : ''}" data-id="${s.id}" style="--k:${k.color}">
+    return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}${s.out ? ' out' : ''}" data-id="${s.id}" data-day="${key}"${ok ? '' : ' draggable="true"'} style="--k:${k.color}">
       <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>${road ? picture(key, { ride: { routeId: road.id } }) : picture(key, ok)}
       <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>${road ? `<span class="fp-road">${roadLine(s)}</span>` : ''}
       ${kmOf(riddenOf(ok), routeOf(ok))}${powerOf(riddenOf(ok))}<span class="fp-num">${fmtDuration(riddenOf(ok) ? riddenOf(ok).min * 60 : road && asRidden(s) ? asRidden(s).sec : st.total)} · ${s.out ? 'dehors' : `${riddenOf(ok) && riddenOf(ok).load ? riddenOf(ok).load : road && asRidden(s) ? asRidden(s).load : Math.round(st.tss)} TSS${ok || (road && asRidden(s)) ? '' : ` · ${Math.round(st.avg)} W`}`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span>${ok || besides(key).length ? others(key, besides(key)) : ''}</button>`;
@@ -199,6 +200,7 @@ export async function render(root) {
     ${TESTS.length ? `<section class="card pad fp-evo"><div class="row between"><h3>${icon('trend')} Évolution de la FTP</h3><span class="muted small">Le même test de 20 min, sur la même montée. Son résultat règle les séances tout seul.</span></div>${evoChart(points, ftp)}
       ${last && last.ftp !== ftp ? `<div class="row gap wrap fp-use"><span>Le ${esc(last.title.toLowerCase())} donne une FTP de <b>${last.ftp} W</b>. Vos séances sont réglées sur ${ftp} W.</span><button class="btn primary sm" id="fpUse">Régler les séances sur ${last.ftp} W</button></div>` : ''}</section>` : ''}
     <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span>${all.n ? `<span class="fp-total" title="Toutes les sorties envoyées ou faites dans le plan, bonus compris"><b>${fmtNum(all.km, 1)} km</b>, <b>${fmtNum(Math.round(all.up))} m D+</b> et <b>${fmtDuration(all.min * 60)}</b> en ${all.n} sortie${all.n > 1 ? 's' : ''}</span>` : ''}${open.length ? `<button class="btn" id="fpPrep">${icon('map', 14)} Préparer mes parcours <small class="muted">${ready} sur ${open.length} à venir</small></button>` : ''}</div>
+    <div class="fp-hint muted small"><span>${icon('swap', 13)} Glissez une séance sur un autre jour : les deux s’échangent.</span>${Object.keys(movesOf(plan)).length ? '<button class="btn sm ghost" id="fpBack">Remettre les jours d’origine</button>' : ''}</div>
     <div class="fp-cal">
       <div class="fp-head"></div>${DAYS.map((d) => `<div class="fp-head">${d}</div>`).join('')}${before}
       ${PLAN.map((w, i) => {
@@ -324,6 +326,82 @@ export async function render(root) {
     state.save();
     render(root);
   }
+  // A session put on another day: the two change places
+  const board = { plan, all: ALL, done, today, weeks: PLAN.length };
+  const again = async () => {
+    const page = document.getElementById('main'), top = page ? page.scrollTop : 0;
+    await render(root);
+    if (page) page.scrollTop = top;
+  };
+  function relocate(s, key) {
+    const no = cannot(board, s, key);
+    if (no) return void (no !== 'non' && toast(no, 'warn', 6000));
+    const was = plan.moved, from = s.date, other = move(board, s, key);
+    state.save();
+    const now = adapt(plan, rides, done, ftp, today).sessions, hard = tooHard(plan, now, other ? [key, from] : [key]);
+    const back = () => {
+      plan.moved = was;
+      state.save();
+      again();
+    };
+    toast(`${other ? `Échangées : ${s.title}, ${long(at(key))}, et ${other.title}, ${long(at(from))}.` : `${s.title} : ${when({ date: key })}.`}${hard ? ` ${hard}` : ''}`, hard ? 'warn' : 'ok', hard ? 12000 : 8000, { label: 'Annuler', run: back });
+    again();
+  }
+  if ($('#fpBack')) $('#fpBack').onclick = async () => {
+    if (!(await confirmDialog('Remettre toutes les séances à leur jour d’origine ?', { ok: 'Remettre' }))) return;
+    delete plan.moved;
+    state.save();
+    again();
+  };
+  const cal = $('.fp-cal');
+  let held = null;
+  const drop = () => {
+    held = null;
+    cal.classList.remove('moving');
+    cal.querySelectorAll('.can, .over, .held').forEach((x) => x.classList.remove('can', 'over', 'held'));
+  };
+  cal.addEventListener('dragstart', (e) => {
+    const b = e.target.closest && e.target.closest('.fp-day[data-id]'), s = b && SESSIONS.find((x) => x.id === b.dataset.id);
+    if (!s || done[s.id]) return void e.preventDefault();
+    held = s;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', s.title);
+    e.dataTransfer.setDragImage(b, Math.min(b.offsetWidth - 10, 60), 24);
+    hideWorkoutHover();
+    // (after the picture of what is held was taken)
+    setTimeout(() => {
+      if (!held) return;
+      cal.classList.add('moving');
+      b.classList.add('held');
+      cal.querySelectorAll('.fp-day[data-day]').forEach((x) => x.classList.toggle('can', !cannot(board, s, x.dataset.day)));
+    });
+  });
+  cal.addEventListener('dragover', (e) => {
+    if (!held) return;
+    const b = e.target.closest('.fp-day[data-day]');
+    e.preventDefault();
+    e.dataTransfer.dropEffect = b && !cannot(board, held, b.dataset.day) ? 'move' : 'none';
+    cal.querySelectorAll('.over').forEach((x) => x !== b && x.classList.remove('over'));
+    if (b && b.classList.contains('can')) b.classList.add('over');
+  });
+  cal.addEventListener('drop', (e) => {
+    const s = held, b = e.target.closest('.fp-day[data-day]');
+    if (!s) return;
+    e.preventDefault();
+    drop();
+    if (b) relocate(s, b.dataset.day);
+  });
+  cal.addEventListener('dragend', drop);
+  // …without the mouse, from its sheet
+  function pickDay(s) {
+    const m = modal({ title: `${s.title} : changer de jour`, content: `<p class="muted">Aujourd’hui prévue ${esc(when(s))}. S’il y a déjà une séance ce jour-là, les deux s’échangent.</p><div class="row gap wrap"><input class="input" type="date" id="fpDay" min="${[today, start].sort()[1]}" max="${addDays(planEnd(plan, PLAN.length), -1)}" value="${s.date < today ? today : s.date}"><button class="btn primary" id="fpDayOk">Déplacer</button></div>` });
+    m.body.querySelector('#fpDayOk').onclick = () => {
+      const key = m.body.querySelector('#fpDay').value;
+      if (!/^20\d\d-\d\d-\d\d$/.test(key)) return;
+      m.close();
+      relocate(s, key);
+    };
+  }
   // What was really ridden, and what the plan made of it
   function facts(s) {
     const r = done[s.id] && done[s.id].sent;
@@ -333,7 +411,7 @@ export async function render(root) {
 
   function detail(s) {
     const st = stats.get(s.id), ok = done[s.id], meta = ok ? routeOf(ok) : chosenRoute(s);
-    const pick = s.kind === 'test' ? '' : `<button class="btn" id="fpMap">${icon('map', 14)} ${!ok && meta ? 'Voir ou changer le parcours' : 'Choisir le parcours'}</button>`;
+    const pick = (ok ? '' : `<button class="btn" id="fpMove">${icon('swap', 14)} Changer de jour</button>`) + (s.kind === 'test' ? '' : `<button class="btn" id="fpMap">${icon('map', 14)} ${!ok && meta ? 'Voir ou changer le parcours' : 'Choisir le parcours'}</button>`);
     const road = !ok && meta ? `<div class="fp-chosen">Parcours choisi : <b>${roadLine(s)}</b>${asRidden(s) ? `, environ <b>${fmtDuration(asRidden(s).sec)}</b> et <b>${fmtNum(asRidden(s).dist / 1000, 1)} km</b>` : ''}</div>` : s.kind === 'test' && !ok ? '<div class="fp-chosen">Le test se fait toujours sur la même montée, pour pouvoir comparer.</div>' : '';
     let leave = () => {};
     const m = modal({
@@ -361,6 +439,7 @@ export async function render(root) {
     });
     press('#fpSendIt', () => send(s));
     press('#fpMap', () => prepare(s));
+    press('#fpMove', () => pickDay(s));
     press('#fpUnsend', () => unsend(ok.sent.id));
     press('#fpSent', () => openSent(ok.sent, { title: s.title, meta, power: (riddenOf(ok) || {}).power, remove: () => unsend(ok.sent.id), changed: () => render(root) }));
     press('#fpDone', () => openRideDetails(ok.ride.id));

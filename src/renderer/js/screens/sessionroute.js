@@ -20,7 +20,7 @@ import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
 export function routeSelect(routes, id) {
   const option = (r) => `<option value="${esc(r.id)}">${esc(r.name)} · ${fmtKm(r.distance)} · ${fmtNum(r.ascent)} m D+</option>`;
   const group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map(option).join('')}</optgroup>` : '');
-  return `<label class="so-pick">Parcours de la séance<select class="input" id="${id}">${group('Mes parcours', routes.filter((r) => !r.classic))}${group('Grands classiques', routes.filter((r) => r.classic))}</select></label>`;
+  return `<label class="so-pick">Parcours de la séance<select class="input" id="${id}">${group('Mes parcours', routes.filter((r) => !r.classic))}${group('Cols', routes.filter((r) => r.classic))}</select></label>`;
 }
 
 // The stretches painted on a profile: [{ start, to (m), colour, hard, text }]
