@@ -250,6 +250,25 @@ const tries = {
     // (the kernel, « System », holds next to nothing of its own)
     ok(list.length && list.every((p) => p.mo > 0 || /^system$/i.test(p.nom)), 'et leur mémoire');
   },
+  async '2 ter. une montre que seul l’Explorateur connaît'() {
+    // (a folder made like one: « Ce PC » is replaced, all the rest is the same)
+    const space = path.join(out, 'faux-pc'), drop = path.join(space, 'Forerunner 745', 'Internal Storage', 'GARMIN', 'NewFiles');
+    fs.mkdirSync(drop, { recursive: true });
+    fs.mkdirSync(path.join(space, 'Téléphone', 'DCIM'), { recursive: true });
+    process.env.CW_SPACE = space;
+    const { createRequire } = await import('node:module'), watch = createRequire(import.meta.url)('../src/main/watch.js');
+    const t = Date.now(), list = await watch.find();
+    say(`       en ${Date.now() - t} ms : ${JSON.stringify(list)}`);
+    ok(list.length === 1 && list[0].name === 'Forerunner 745', 'elle est trouvée, pas le téléphone');
+    await watch.put(list[0].root, 'essai.fit', new Uint8Array(3000).fill(7));
+    const got = fs.readdirSync(drop);
+    ok(got.length === 1 && /^essai-.*\.fit$/.test(got[0]) && fs.statSync(path.join(drop, got[0])).size === 3000, 'le parcours y est copié : ' + got);
+    fs.rmSync(path.join(space, 'Forerunner 745'), { recursive: true });
+    ok(await watch.put(list[0].root, 'essai.fit', new Uint8Array(3000)).then(() => false, (e) => /plus branchée/.test(e.message)), 'débranchée : le dit');
+    delete process.env.CW_SPACE;
+    const real = Date.now(), none = await watch.find();
+    ok(Array.isArray(none) && !none.length, `rien de branché : aucune montre (${Date.now() - real} ms)`);
+  },
   async '3. sans la carte graphique'() {
     await open('sans-carte', { quality: 'low', softwareGL: true });
     await run(`await until(() => $('.modal h2')); await wait(1500);`);
