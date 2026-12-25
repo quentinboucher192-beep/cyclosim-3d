@@ -28,6 +28,9 @@ import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
+import { changeAt, dayAt } from '../ride/daylight.js';
+import { AFTERNOON } from '../world/day.js';
+import { dayPanel } from '../ui/daypick.js';
 import { rideMeta } from '../ride/session.js';
 import { photoTitle } from '../ride/photos.js';
 import { openStory } from './story.js';
@@ -223,6 +226,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         <button class="ctrl" id="rPlay">${icon('play', 20)}</button>
         <span class="mono" id="rTime">0:00 / 0:00</span>
         <select class="ctrl-select" id="rSpeed">${[1, 2, 4, 8, 16, 32, 64].map((x) => `<option value="${x}" ${x === speed ? 'selected' : ''}>×${x}</option>`).join('')}</select>
+        <button class="ctrl" id="rDay"></button>
         <select class="ctrl-select" id="rCam">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
         <button class="ctrl" id="rPhoto" title="Enregistre l’image affichée avec les photos de la sortie. En pause, elle est plus fine.">Photo</button>
         ${P ? '' : '<button class="ctrl" id="rStory" title="Une image ou dix secondes de vidéo, pour Instagram">Story</button>'}
@@ -303,7 +307,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
-  let world = await createWorld($('#rWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave, load.part(0.15, 0.18), () => load.stopped);
+  // the light of the ride, or another one
+  let relit = null;
+  const lightAt = (v) => relit || dayAt(doc.day, v) || AFTERNOON;
+  let world = await createWorld($('#rWorld'), path, { day: lightAt(t), quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave, load.part(0.15, 0.18), () => load.stopped);
   if (!world) return load.close();
   // The graphics card lost everything (its driver restarted, for instance): the
   // replay opens once more. (A film being made has a world of its own.)
@@ -328,6 +335,9 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   const watch = () => startPerf('replay', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1 });
   watch();
   $('#rCam').value = 'chase';
+  dayPanel($('#rDay'), () => ({ pace: 0, real: false, ...lightAt(t) }), (c) => {
+    relit = dayAt([changeAt(0, c)], 0);
+  }, { pace: false, real: false, note: 'Change la lumière de « Revoir » et de la vidéo, jamais la sortie elle-même.' });
   const overlayCanvas = $('#rOverlay');
   // the preview keeps the aspect ratio of the exported video (what you see is what you get)
   const layoutStage = () => {
@@ -782,6 +792,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     const st = stateAt(t), still = isStill(now), calmFor = now - calm;
     world.finest = still;
     world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power, st.hr);
+    if (world.setDay(lightAt(t), true)) calm = now;
     world.update(still ? 0 : dt * Math.min(speed, 3), { ride: still ? 0 : dt * speed });
     if (world.ghosts) world.ghosts.move(ghostsAt(st, playing), still ? 0 : dt * Math.min(speed, 3));
     // (a still picture gets finer and finer for a while; then what is left to come
@@ -842,7 +853,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     forgetPhotos(); // (those of the film)
     await load.painted();
     if (load.stopped) return away();
-    const w = await createWorld(box, newPath(), { quality: S.graphics.quality, cameraMode: $('#rCam').value, colors: riderLook(S), geo, wait: true }, away);
+    const w = await createWorld(box, newPath(), { day: lightAt(t), quality: S.graphics.quality, cameraMode: $('#rCam').value, colors: riderLook(S), geo, wait: true }, away);
     if (!w) return false;
     box.replaceChildren(w.canvas);
     const st = stateAt(t);
@@ -883,7 +894,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         to: story ? story.to : outT,
         stateAt: (rt) => {
           const st = stateAt(rt);
-          return { ...st, cadence: animCadence(st.cadence, st.power), figures: st, ...(many && { ghosts: ghostsAt(st, true), opacity: ov.ghosts / 100 }) };
+          return { ...st, day: lightAt(rt), cadence: animCadence(st.cadence, st.power), figures: st, ...(many && { ghosts: ghostsAt(st, true), opacity: ov.ghosts / 100 }) };
         },
         write: (ctx, W, H, st, w) => {
           if (story) return story.write(ctx, W, H, st.figures);

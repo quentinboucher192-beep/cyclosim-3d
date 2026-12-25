@@ -34,7 +34,7 @@ export const DEFAULT_SETTINGS = {
   // difficulty: share of the slope of a climb sent to the trainer; descentFactor:
   // of that, what is left in a descent (as the well-known applications do)
   sim: { difficulty: 50, descentFactor: 50, feel: 1, position: 'hoods', crr: 0.004 },
-  graphics: { quality: 'medium', camera: 'chase', softwareGL: false, fps: true, twoSpeed: true, packed: true },
+  graphics: { quality: 'medium', camera: 'chase', softwareGL: false, fps: true, twoSpeed: true, packed: true, day: { real: false, hour: 15, sky: 'few', pace: 0 } },
   terrain: { imagery: 'auto', imageryUrl: '', offerOnImport: true },
   devices: { trainer: '', power: '', hr: '', cadence: '' },
   overlay: {
