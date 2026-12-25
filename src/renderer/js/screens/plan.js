@@ -9,6 +9,7 @@ import { adapt } from '../workout/planadapt.js';
 import { openSend, openSent } from './planride.js';
 import { openRideDetails } from './ridedetail.js';
 import { openOutside } from './outsideroute.js';
+import { openReady, readyCard } from './ready.js';
 import { loadPlanTracks, mountCells, mountTrack, dropTrack, trackHtml } from './plantrack.js';
 import { loadRideMetas } from '../stats/records.js';
 import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
@@ -157,6 +158,7 @@ export async function render(root) {
     const sum = sumOf(k, addDays(k, 7));
     return `<div class="fp-week past"><span class="muted">Avant le plan</span><b>${esc(short(at(k)))}</b><small class="muted">${sum.min ? `<b class="fp-km">${fmtDuration(sum.min * 60)} fait${sum.km ? ` · ${fmtNum(sum.km, 1)} km` : ''}</b>` : 'Cliquez sur un jour pour ajouter une sortie'}</small></div>${DAYS.map((_, d) => cell(Math.round((at(k) - at(start)) / 6048e5), d)).join('')}`;
   }).join('');
+  const ready4 = { plan, day, today, rides, planned: SESSIONS.map((s) => ({ date: s.date, min: stats.get(s.id).total / 60 })) };
   root.innerHTML = `
     <header class="page-head">
       <div><h1>Mon plan : ${plan.km} km, puis la FTP en côte</h1><p class="muted">${PLAN.length} semaines, ${SESSIONS.length} séances, ${TESTS.length} tests obligatoires. En semaine sur le home trainer, réglé sur votre FTP : <b>${ftp} W</b> (${fmtNum(ftp / weightKg, 2)} W/kg). Le week-end dehors, sans capteur de puissance : au cardio et aux sensations.</p></div>
@@ -168,6 +170,7 @@ export async function render(root) {
         <div class="row gap wrap"><button class="btn primary" id="fpRide">${next.out ? `${icon('upload', 14)} Envoyer cette sortie` : `${icon('play', 14)} Rouler`}</button>${next.kind !== 'test' ? `<button class="btn" id="fpMap">${icon('map', 14)} ${chosenRoute(next) ? `Parcours : ${roadLine(next)}` : 'Choisir le parcours'}</button>` : ''}<button class="btn" id="fpMore">Voir le détail</button></div></div>
       ${next.out ? guide(next) : '<canvas id="fpChart"></canvas>'}</div>` : `<div class="notice">${icon('trophy', 20)}<div><b>Plan terminé, bravo !</b> Choisissez la date d’une nouvelle grande sortie pour repartir avec votre nouvelle FTP.</div></div>`}
     ${notes.length ? `<section class="card pad fp-notes"><h3>${icon('undo')} Le planning s’est adapté</h3>${notes.map((n) => `<button data-id="${n.id}"><b>${esc(short(at(n.date)))} · ${esc(n.title)}</b><span>${esc(n.text)}</span></button>`).join('')}</section>` : ''}
+    ${readyCard(ready4)}
     <section class="card pad fp-evo"><div class="row between"><h3>${icon('trend')} Évolution de la FTP</h3><span class="muted small">Le même test de 20 min, sur la même montée. Son résultat règle les séances tout seul.</span></div>${evoChart(points, ftp)}
       ${last && last.ftp !== ftp ? `<div class="row gap wrap fp-use"><span>Le ${esc(last.title.toLowerCase())} donne une FTP de <b>${last.ftp} W</b>. Vos séances sont réglées sur ${ftp} W.</span><button class="btn primary sm" id="fpUse">Régler les séances sur ${last.ftp} W</button></div>` : ''}</section>
     <div class="fp-bar"><div class="fp-gauge"><i style="width:${(100 * count) / SESSIONS.length}%"></i></div><span>${count} séance${count > 1 ? 's' : ''} faite${count > 1 ? 's' : ''} sur ${SESSIONS.length}</span>${all.n ? `<span class="fp-total" title="Toutes les sorties envoyées ou faites dans le plan, bonus compris"><b>${fmtNum(all.km, 1)} km</b> et <b>${fmtDuration(all.min * 60)}</b> en ${all.n} sortie${all.n > 1 ? 's' : ''}</span>` : ''}${open.length ? `<button class="btn" id="fpPrep">${icon('map', 14)} Préparer mes parcours <small class="muted">${ready} sur ${open.length} à venir</small></button>` : ''}</div>
@@ -183,6 +186,7 @@ export async function render(root) {
   leaveCells = mountCells(root, (key) => shown.get(key));
   const $ = (q) => root.querySelector(q);
   $('#fpSend').onclick = () => send(null);
+  if ($('#reMore')) $('#reMore').onclick = () => openReady(ready4, () => mine === visit && render(root));
   $('#fpEvent').onchange = (e) => {
     if (!/^20\d\d-\d\d-\d\d$/.test(e.target.value)) return void (e.target.value = plan.event);
     plan.event = e.target.value;

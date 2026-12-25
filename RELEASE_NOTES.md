@@ -1,8 +1,7 @@
-**De vraies photos des lieux, quand vous passez devant.**
+**Objectif grande sortie : où en êtes-vous ?**
 
-- Dans la fiche d'un parcours, **« Chercher des photos »** trouve de vraies photos des endroits traversés : villages, cols, lacs, églises, points de vue…
-- **Pendant la sortie**, chaque photo s'affiche quelques secondes quand vous passez devant, avec le nom du lieu.
-- Le poids est annoncé avant, et le téléchargement ne se fait qu'une fois, jamais en roulant.
-- Les photos viennent de Wikimedia Commons ; l'auteur et la licence sont toujours indiqués, et un clic ouvre la page de la photo. La recherche envoie des points du parcours, rien d'autre.
-- Il y en a beaucoup dans les grands cols et les villes, peu ou pas du tout sur les petites routes. Le tri est automatique : une photo peut tomber à côté.
-- Une case dans « Réglages » les désactive.
+- Dans « Mon plan », une nouvelle carte compare vos dernières semaines à trois repères : **votre plus longue sortie**, **votre régularité** et **votre cœur dans la durée**.
+- **« Le jour J et la liste »** : le temps qu'il faudrait à votre allure dehors, les heures de nuit à prévoir, de quoi manger et boire, et une liste à cocher (vélo, éclairage, vêtements, au cas où…).
+- **La dérive cardiaque** de chaque sortie régulière : de combien le cœur monte alors que les watts ne bougent pas. Elle apparaît dans la fiche des sorties, anciennes comprises, avec son évolution.
+- Ce sont des repères habituels d'endurance, pas une mesure ni un avis médical.
+- À la première ouverture, vos sorties sont relues une fois : cela peut prendre un moment.

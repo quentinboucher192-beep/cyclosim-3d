@@ -460,7 +460,7 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 6; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map
+export const RIDE_META_VERSION = 7; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart
 export function rideMeta(doc) {
   const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
   return {
@@ -487,7 +487,7 @@ export function rideMeta(doc) {
     race: doc.race ? { place: doc.race.place, many: doc.race.rows.length, ...(doc.race.tour ? { tour: { of: doc.race.tour.of, place: doc.race.tour.place, last: doc.race.tour.last } } : {}) } : null,
     workout: doc.workout ? doc.workout.name : null,
     strava: doc.strava || null,
-    review: reviewScore(doc),
+    ...reviewFacts(doc),
     box,
     sim: !!(trainer && trainer.kind === 'sim'),
     cols: climbedCols(doc.samples || {}, box),
@@ -502,11 +502,11 @@ export function rideBox(doc) {
   return boxOf(doc.samples.lat || [], doc.samples.lon || []);
 }
 
-function reviewScore(doc) {
+function reviewFacts(doc) {
   try {
-    const r = reviewRide(doc);
-    return r.score == null ? null : { score: r.score, grade: r.grade };
+    const r = reviewRide(doc), { hrDrift, even, duration } = r.facts;
+    return { review: r.score == null ? null : { score: r.score, grade: r.grade }, ...(even && hrDrift != null && duration >= 2400 ? { drift: hrDrift } : {}) };
   } catch {
-    return null;
+    return { review: null };
   }
 }

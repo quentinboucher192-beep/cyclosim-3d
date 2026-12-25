@@ -6,6 +6,7 @@ import { app } from '../ctx.js';
 import { state } from '../state.js';
 import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
+import { driftLine } from './ready.js';
 import { fmtKm, fmtNum, fmtTime, fmtDuration, fmtDate, fmtKg } from '../ui/format.js';
 import { powerCurve, RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick } from '../stats/power.js';
 import { loadRideMetas, recordsOf } from '../stats/records.js';
@@ -74,6 +75,7 @@ export async function showRideDetails(doc, opts = {}) {
         <div><label>Cadence moy.</label><b>${s.avgCadence || '--'} rpm</b></div>
         <div><label>Travail</label><b>${s.kj} kJ</b></div>
         <div><label>TSS / IF</label><b>${s.tss} / ${fmtNum(s.if, 2)}</b></div>
+        ${driftLine(metas.find((x) => x.id === doc.id))}
       </div>
 
       ${raceHtml(doc.race)}
