@@ -1,6 +1,7 @@
 // Inline SVG icons (stroke style).
 const P = {
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+  users: '<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.7a3.6 3.6 0 0 1 0 6.6M17.5 14.4c2.4.7 4 2.8 4 5.6"/>',
   chart: '<path d="M3 20h18"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="6" width="3" height="12"/><rect x="16" y="9" width="3" height="9"/>',
   bt: '<path d="m7 7 10 10-5 4V3l5 4L7 17"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -10,6 +11,9 @@ const P = {
   pause: '<rect x="6" y="4" width="4" height="16" fill="currentColor"/><rect x="14" y="4" width="4" height="16" fill="currentColor"/>',
   camera: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
   flag: '<path d="M4 22V4M4 4h12l-2 4 2 4H4"/>',
+  talk: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>',
   download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v4h16v-4"/>',
   film: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/>',
@@ -17,6 +21,7 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
+  home: '<path d="M3 11.2 12 3.5l9 7.7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
   bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
   bike: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5.5 17 9 9h6l3.5 8M9 9l3 8h-6.5M12 6h3"/>',
@@ -58,6 +63,7 @@ const P = {
   cut: '<circle cx="6" cy="6.5" r="2.7"/><circle cx="6" cy="17.5" r="2.7"/><path d="m8.4 8 12 8.6M8.4 16l12-8.6"/>',
   merge: '<path d="M12 4v16"/><path d="M2.5 12H9M6.2 8.7 9.5 12l-3.3 3.3"/><path d="M21.5 12H15M17.8 8.7 14.5 12l3.3 3.3"/>',
   satellite: '<path d="m9.5 9.5 5 5-2.2 2.2-5-5z"/><path d="M8.2 10.8 4 6.6 6.6 4l4.2 4.2M15.8 13.2l4.2 4.2-2.6 2.6-4.2-4.2M13.3 10.7l1.9-1.9M4 15.5A4.5 4.5 0 0 0 8.5 20M4 19.9V20"/>',
+  pin: '<path d="M12 21.5s-7-6.6-7-11.8a7 7 0 0 1 14 0c0 5.2-7 11.8-7 11.8z"/><circle cx="12" cy="9.7" r="2.6"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
 };
 

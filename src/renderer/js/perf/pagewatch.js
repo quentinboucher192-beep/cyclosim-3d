@@ -12,10 +12,13 @@ import { stacks } from './stacks.js';
 // them). The first that fits wins. A new one that is not here has its own line
 // too, called « Autre fenêtre ».
 const DIALOGS = [
+  ['.vs', 'comparer'],
+  ['.nw', 'nouveautes'], ['.fd', 'recherche'],
+  ['.vo-list', 'voyage-choix'], ['.vo-in', 'voyage'],
   ['.pt-edit', 'portion-editeur'], ['#ptCut', 'portion-coupe'], ['.fo-name', 'dossier-nom'], ['.fo-tree', 'dossier-deplacer'],
-  ['.sg-edit', 'segment-editeur'], ['.setup', 'sortie-reglages'], ['.editor', 'seance-editeur'], ['.custom-wk', 'seance-mesure'],
+  ['.sg-edit', 'segment-editeur'], ['.gr-share', 'groupe-partage'], ['.gr-does', 'groupe-parcours'], ['.cl-form', 'clan-editeur'], ['.cl-legal', 'clan-regles'], ['#mtRoute', 'ensemble-proposer'], ['#mjWith', 'ensemble-rejoindre'], ['.setup', 'sortie-reglages'], ['.editor', 'seance-editeur'], ['.custom-wk', 'seance-mesure'],
   ['.rd-head', 'parcours-detail'], ['#rdRide', 'sortie-detail'], ['#btList', 'appareils-choix'], ['.rtest', 'appareils-test'],
-  ['.relief', 'relief'], ['.fix', 'sortie-correction'], ['.simp', 'strava-import'], ['.export-preview', 'video-export'],
+  ['.relief', 'relief'], ['.fix', 'sortie-correction'], ['.simp', 'strava-import'], ['.export-preview', 'video-export'], ['.story', 'story'],
 ];
 const TAIL = 200; // ms without a movement: it is over
 const raf = typeof window !== 'undefined' ? window.requestAnimationFrame : null;

@@ -1,6 +1,7 @@
 // What the curves show: the samples of one passage over a segment, or of a
 // whole ride, each quantity in a short array of its own, and the place of a
 // passage among the others. Pure computations (no DOM, no storage).
+import { reserveOf } from './battery.js';
 
 const HOLE = 5; // s: a shorter hole in the measures is bridged by the line
 
@@ -134,7 +135,7 @@ export function passageCurves(S, e, seg) {
  * @param {object} S samples
  * @param {object} s summary of the ride (its means are those of the sheet)
  */
-export function rideCurves(S, s = {}) {
+export function rideCurves(S, s = {}, battery = null) {
   const n = S && S.t ? S.t.length : 0;
   if (n < 2) return null;
   // (the times as recorded: a second may have been lost here and there)
@@ -149,6 +150,10 @@ export function rideCurves(S, s = {}) {
     if (!measured(S[k])) continue;
     const found = quantity(read(S[k], k, 0, n - 1, k === 'hr' ? 0 : 2), k, given[k] || null);
     if (found) q[k] = found;
+  }
+  if (battery && measured(S.power)) {
+    const V = Float32Array.from(reserveOf(S.power, battery)), found = quantity(V, 'reserve', null);
+    if (found) q.reserve = { ...found, max: V.reduce((a, v) => Math.min(a, v), 100) }; // (its lowest is what matters)
   }
   const line = (A) => (Array.isArray(A) && A.length === n ? new Float32Array(numbers(A, 0, n - 1)) : null);
   return { n, t, d, alt: line(S.alt), grade: line(S.grade), sec: t[n - 1], length: d[n - 1], q };
