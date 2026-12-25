@@ -1,0 +1,100 @@
+[
+ {
+  "id": "two",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx",
+   "km": 4,
+   "span": 1.2
+  },
+  "views": {
+   "gh": {
+    "cam": "chase",
+    "ghosts": [
+     {
+      "jersey": "#1c6dd0",
+      "ahead": 7,
+      "side": -0.9
+     },
+     {
+      "jersey": "#d0a01c",
+      "ahead": 22,
+      "side": 0.3
+     }
+    ]
+   },
+   "whole": {
+    "cam": "side",
+    "speed": 12,
+    "whole": true,
+    "ghosts": [
+     {
+      "jersey": "#1c6dd0",
+      "ahead": 7,
+      "side": -0.9
+     },
+     {
+      "jersey": "#d0a01c",
+      "ahead": 22,
+      "side": 0.3
+     }
+    ]
+   }
+  },
+  "fx": {
+   "none": null,
+   "max": {
+    "rays": 85,
+    "halo": 75,
+    "flare": 60,
+    "focus": 50,
+    "speed": 70,
+    "vignette": 55,
+    "grain": 40,
+    "style": "vivid",
+    "tone": 80
+   },
+   "cinema": {
+    "rays": 55,
+    "halo": 45,
+    "flare": 30,
+    "focus": 25,
+    "speed": 40,
+    "vignette": 40,
+    "grain": 25,
+    "style": "cinema",
+    "tone": 70
+   }
+  }
+ },
+ {
+  "id": "plain",
+  "opts": {
+   "temporal": false
+  },
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx",
+   "km": 4,
+   "span": 1.2
+  },
+  "views": {
+   "side": {
+    "cam": "side",
+    "speed": 12
+   }
+  },
+  "fx": {
+   "none": null,
+   "max": {
+    "rays": 85,
+    "halo": 75,
+    "flare": 60,
+    "focus": 50,
+    "speed": 70,
+    "vignette": 55,
+    "grain": 40,
+    "style": "vivid",
+    "tone": 80
+   }
+  }
+ }
+]

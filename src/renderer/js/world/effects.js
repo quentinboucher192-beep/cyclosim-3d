@@ -35,7 +35,7 @@ export const EFFECTS = [
 // lights
 export const STYLES = [
   { id: 'natural', label: 'Naturel' },
-  { id: 'vivid', label: 'Éclatant', gain: [1.015, 1.01, 1], sat: 1.1, pale: 0.32, curve: 0.24, black: 0, deep: [0, 0, 0], light: [0, 0, 0] },
+  { id: 'vivid', label: 'Éclatant', gain: [1.015, 1.01, 1], sat: 1.1, pale: 0.3, curve: 0.16, black: 0, deep: [0, 0, 0], light: [0, 0, 0] },
   { id: 'cinema', label: 'Cinéma', gain: [1, 1, 1], sat: 0.9, pale: 0.04, curve: 0.34, black: 0.012, deep: [-0.022, 0.004, 0.03], light: [0.032, 0.008, -0.034] },
   { id: 'warm', label: 'Chaud', gain: [1.055, 1.004, 0.9], sat: 1.04, pale: 0.06, curve: 0.08, black: 0, deep: [0.006, 0, -0.006], light: [0.012, 0.004, -0.012] },
   { id: 'cold', label: 'Froid', gain: [0.93, 0.995, 1.06], sat: 0.93, pale: 0.02, curve: 0.12, black: 0, deep: [-0.008, 0, 0.014], light: [-0.006, 0.002, 0.008] },
@@ -46,8 +46,8 @@ export const STYLES = [
 export const PRESETS = [
   { id: 'none', label: 'Aucun', cost: 'gratuit', about: 'l’image d’origine', fx: {} },
   { id: 'light', label: 'Léger', cost: 'léger', about: 'un peu de lumière en plus, rien de flou', fx: { rays: 40, halo: 35, vignette: 20 } },
-  { id: 'cinema', label: 'Cinéma', cost: 'léger', about: 'comme filmé depuis une moto suiveuse', fx: { rays: 55, halo: 45, flare: 30, focus: 35, speed: 40, vignette: 40, grain: 25, style: 'cinema', tone: 70 } },
-  { id: 'max', label: 'Maximum', cost: 'lourd', about: 'tous les effets, bien visibles', fx: { rays: 85, halo: 75, flare: 60, focus: 65, speed: 75, vignette: 55, grain: 40, style: 'vivid', tone: 80 } },
+  { id: 'cinema', label: 'Cinéma', cost: 'léger', about: 'comme filmé depuis une moto suiveuse', fx: { rays: 55, halo: 45, flare: 30, focus: 25, speed: 40, vignette: 40, grain: 25, style: 'cinema', tone: 70 } },
+  { id: 'max', label: 'Maximum', cost: 'lourd', about: 'tous les effets, bien visibles', fx: { rays: 85, halo: 75, flare: 60, focus: 50, speed: 70, vignette: 55, grain: 40, style: 'vivid', tone: 80 } },
 ];
 
 // Whatever was saved, as it is used: every effect, from 0 to 100.
@@ -113,7 +113,7 @@ vec3 fxFlare(vec2 uv) {
     c += (1.0 - smoothstep(0.82, 1.0, l)) * (0.35 + 0.65 * l * l * l) * SPOT[i].z * mix(vec3(1.0, 0.72, 0.42), vec3(0.45, 0.8, 0.95), SPOT[i].w);
   }
   float r = length(p - a);
-  return c * 0.055 + (0.16 / (1.0 + 90.0 * r * r) + 0.05 / (1.0 + 9.0 * r * r)) * vec3(1.0, 0.93, 0.82);
+  return c * 0.07 + (0.16 / (1.0 + 90.0 * r * r) + 0.03 / (1.0 + 9.0 * r * r)) * vec3(1.0, 0.93, 0.82);
 }
 vec3 fxStyle(vec3 c) {
   c = clamp(c * uFxGain, 0.0, 1.0);
@@ -135,8 +135,8 @@ vec3 fxLens(vec3 c, vec2 uv, vec2 s, float far) {
     }
     // (the air between the eye and what is there: little of it in front of what is close)
     if (uFxMuch.x > 0.0) {
-      float b = textureLod(tFxBeams, s, 0.0).r; // (rays, not a veil)
-      more += uFxBeam * b * b * 1.7 / (b + 0.25) * (far > 2.9e4 ? 0.45 : 1.0 - 0.85 * exp(-far / 90.0));
+      float b = 3.2 * textureLod(tFxBeams, s, 0.0).r; // (rays, not a veil)
+      more += uFxBeam * b * b / (b + 0.3) * (far > 2.9e4 ? 0.45 : 1.0 - 0.85 * exp(-far / 90.0));
     }
     if (uFxLens.y > 0.0) more += fxFlare(uv) * uFxSun * uFxLens.y * textureLod(tFxSeen, vec2(0.5), 0.0).r;
     if (max(more.r, max(more.g, more.b)) > 5e-4) c = sRGBTransferOETF(vec4(clamp(y + film(x + more) - film(x), 0.0, 1.0), 1.0)).rgb;
@@ -174,7 +174,7 @@ export const LAND = (at, fit, map, free = null) => `
   // ---- out of focus
   if (uFxMuch.z > 0.0) {
     vec4 b = textureLod(tFxFocus, s, 0.0);
-    c = mix(c, b.rgb, b.a);
+    c = mix(c, b.rgb, b.a * min(1.0, 0.45 + 0.75 * uFxMuch.z));
   }`;
 
 // A picture drawn whole, with the rider in it: he is told by his place and depth.
@@ -225,7 +225,7 @@ void main() {
     if (abs(textureLod(tDepth, uv, 0.0).r - uEmpty) < 1e-6) open += l * l / (0.4 + l * l);
   }
   float r = length((vUv - uAt.xy) * vec2(uAt.z, 1.0));
-  gl_FragColor = vec4(open * 0.25 * exp(-r * r * 6.0), 0.0, 0.0, 1.0);
+  gl_FragColor = vec4(open * 0.25 * exp(-r * r * 22.0), 0.0, 0.0, 1.0);
 }`;
 // … drawn away from the sun, twice (as many points as 10 x 12, 22 readings)
 const DRAWN = `
@@ -453,7 +453,7 @@ export class Effects {
         drawn.uniforms.uGo.value.set(1 / 110, 0.95);
         T(drawn, b);
         drawn.uniforms.tMap.value = b.texture;
-        drawn.uniforms.uGo.value.set(1 / 10, 0.2);
+        drawn.uniforms.uGo.value.set(1 / 10, 0.55);
         T(drawn, a);
         u.tFxBeams.value = a.texture;
         there.rays = true;
@@ -479,11 +479,11 @@ export class Effects {
       h.uPx.value.set(1 / W, 1 / H);
       // (the rider, and as much of the road behind and before, are sharp)
       const from = Math.max(48, me[1] * 3), close = Math.min(2.3, me[0] * 0.85);
-      h.uRange.value.set(close * 0.3, close, from, from * 22);
+      h.uRange.value.set(close * 0.3, close, from, from * 36);
       T(half, a);
       disc.uniforms.tMap.value = a.texture;
       disc.uniforms.uPx.value.set(1 / a.width, 1 / a.height);
-      disc.uniforms.uWide.value = (H / 1080) * (0.35 + 0.018 * w.focus);
+      disc.uniforms.uWide.value = (H / 1080) * (0.2 + 0.016 * w.focus);
       T(disc, b);
       u.tFxFocus.value = b.texture;
       there.focus = true;
