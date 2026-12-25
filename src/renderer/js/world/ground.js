@@ -13,7 +13,7 @@ import { photos } from './decoded.js';
 import { spread, paint, painting } from './slices.js';
 import { TileNoise, mulberry32 } from './noise.js';
 import { photoLevel, setPhotoLevel } from './photomats.js';
-import { SUN_DIR } from './light.js';
+import { DAY_GLSL, SUN_DIR } from './light.js';
 import { onceSent } from './sent.js';
 import { lent, given, forgetLent } from './lent.js';
 import { loadPlants } from './plants.js';
@@ -713,7 +713,8 @@ uniform float uCapture;
 uniform float uBlades;
 uniform vec3 uRock;
 const vec3 GD_LUMA = vec3(0.2126, 0.7152, 0.0722);
-const vec3 GD_SUN = ${V3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
+${DAY_GLSL}
+#define GD_SUN SUN_AT
 ${SNOW_FOLDS}vec3 reliefN = vec3(0.0);  // the light on the relief: how the normal turns
 float gdSun = 1.0;         // sun that reaches the bottom of the relief
 float gdSky = 1.0;         // light of the sky there

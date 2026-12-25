@@ -239,6 +239,7 @@ export class Film {
     const W = this.world;
     if (time !== null) W.time = time - Math.min(dt, 0.25);
     W.setState(state.s, state.speed, state.cadence, state.power, state.hr);
+    if (state.day) W.setDay(state.day, true);
     if (jump) W.snap();
     W.update(dt, { sync: true, ride });
     if (W.ghosts && state.ghosts) {
@@ -425,7 +426,7 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, e
   const what = express ? EXPRESS : LANDS[land](quality), game = !!express;
   await Promise.all([preloadTrees(), preloadGround(what.quality, path.route), preloadRider(what.quality, opts.colors && opts.colors.model)]);
   forgetPhotos(); // (those of the game)
-  const all = { ...opts, ...what, temporal: game, wait: true }, made = World.make ? 0.08 : 0;
+  const all = { ...opts, day: first.day, ...what, temporal: game, wait: true }, made = World.make ? 0.08 : 0;
   const world = made ? await World.make(box, path, all, (k) => say(made * k, 'Construction du décor'), stopped) : new World(box, path, all);
   try {
     if (stopped()) throw new Error('given up');

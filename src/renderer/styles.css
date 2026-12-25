@@ -1526,6 +1526,20 @@ button.fp-day.rest.more { cursor: pointer; }
 .fp-wide .seg { justify-self: start; }
 
 /* a session laid on a route (screens/sessionroute.js) */
+.day-pick { display: grid; gap: 10px; }
+.dp-hours, .dp-skies { display: flex; flex-wrap: wrap; gap: 6px; }
+.dp-hours button, .dp-skies button { display: inline-flex; gap: 6px; align-items: center; padding: 6px 11px; border-radius: 9px; border: 1px solid #ffffff1f; background: #0c1226cc; color: #cbd5e1; font: inherit; font-size: 13px; cursor: pointer; }
+.dp-hours button:hover, .dp-skies button:hover { color: #fff; border-color: #ffffff55; }
+.dp-hours button.on, .dp-skies button.on { border-color: var(--accent); background: #ff6a2b2e; color: #fff; }
+.dp-line { display: flex; gap: 12px; align-items: center; }
+.dp-range { flex: 1; min-width: 0; height: 14px; margin: 4px 0; border-radius: 8px; appearance: none; cursor: pointer; background: linear-gradient(90deg, #0b1230 0 22%, #6d5a93 25%, #f0a37a 27.5%, #a9d3f5 34%, #5fb0f2 50%, #7cc0f3 66%, #f6b45c 73.5%, #c4627c 77%, #3a3570 80%, #0b1230 84%); }
+.dp-range::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-shadow: 0 1px 5px #000a; }
+.dp-clock { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; }
+.dp-pace { max-width: 260px; }
+.day-panel { position: absolute; z-index: 30; right: 16px; bottom: 84px; width: min(430px, calc(100% - 32px)); padding: 12px 14px 14px; display: grid; gap: 10px; background: rgba(10, 14, 28, 0.93); }
+.day-panel[hidden] { display: none; }
+.dp-head { display: flex; justify-content: space-between; align-items: center; }
+.set-day { margin-top: 14px; display: grid; gap: 8px; } .set-day > b { font-size: 14px; }
 .wx { display: grid; gap: 10px; min-width: 0; }
 .wx-wait { display: flex; gap: 10px; align-items: center; padding: 14px; border-radius: 10px; background: #ffffff08; color: var(--muted); }
 .wx-wait span { flex: 1; }
@@ -1557,6 +1571,7 @@ button.wx-tip { cursor: pointer; } button.wx-tip:hover { border-color: var(--acc
 .wx-arrow { display: inline-block; vertical-align: -4px; flex: none; }
 .wx-map { position: relative; } .wx-map canvas { height: 340px; cursor: grab; touch-action: none; } .wx-map canvas:active { cursor: grabbing; }
 .wx-key { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 12px; padding: 6px 10px; border-radius: 8px; background: rgba(10, 14, 28, 0.85); font-size: 12px; pointer-events: none; }
+.wx-key small { opacity: 0.7; font-size: 11px; }
 .wx-key span::before { content: ''; display: inline-block; width: 14px; height: 5px; border-radius: 3px; background: var(--k); margin-right: 5px; vertical-align: 2px; }
 .wx-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; }
 .so .wx-prof { height: 170px; }

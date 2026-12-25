@@ -14,7 +14,14 @@ import { fmtDuration, fmtNum } from '../ui/format.js';
 import { hideProfileHover, showHoverTip } from '../ui/profilehover.js';
 
 const FACE = '#ff6b5e', BACK = '#34d399', SIDE = '#fbbf24', RAIN = '#60a5fa', CALM = '#94a3b8';
-const colourOf = (w) => ({ face: FACE, back: BACK, calm: CALM }[w.name] || SIDE);
+// (a light wind has a pale colour: red is for one that really stops you, from 25 km/h on)
+const colours = new Map();
+const paler = (colour, kmh) => {
+  const k = Math.round(Math.max(0, Math.min(1, (Math.abs(kmh) - 4) / 21)) * 6), key = colour + k;
+  if (!colours.has(key)) colours.set(key, `#${[1, 3, 5].map((i) => Math.round(parseInt(colour.slice(i, i + 2), 16) * (0.42 + (0.58 * k) / 6) + parseInt(CALM.slice(i, i + 2), 16) * (0.58 - (0.58 * k) / 6)).toString(16).padStart(2, '0')).join('')}`);
+  return colours.get(key);
+};
+const colourOf = (w) => (w.name === 'calm' ? CALM : w.name === 'face' ? paler(FACE, w.against) : w.name === 'back' ? paler(BACK, w.against) : paler(SIDE, w.across));
 const hm = (at) => {
   const d = new Date(at * 1000);
   return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
@@ -109,6 +116,8 @@ export function weatherBox(box, o = {}) {
   function compute() {
     const q = now();
     ride = rideIn(q.route, q.sky, start, rider(), q.pieces);
+    const quick = marks.find((m) => m && m.at === start);
+    if (quick && !turned) quick.mark = ride.mark; // (the two never differ on the screen)
     spot = null;
     // the other way round, when it ends where it starts
     others = null;
@@ -196,7 +205,7 @@ export function weatherBox(box, o = {}) {
         ${others ? (Math.abs(others.mark - r.mark) < 3 ? `<span class="wx-tip">${icon('swap', 14)} La boucle se vaut dans les deux sens</span>` : `<button type="button" class="wx-tip" data-turn>${icon('swap', 14)} ${turned ? 'Dans le sens du fichier' : 'Boucle dans l’autre sens'} : <b class="wx-cell l${level(others.mark)}">${others.mark}</b> ${others.mark > r.mark ? 'c’est mieux' : 'c’est moins bien'}</button>`) : ''}</div>
       <div class="wx-legend"><span>Touchez une heure pour partir à ce moment-là. En bas : la note de toute la sortie.</span></div>
       <div class="wx-hours">${hours()}</div>
-      <div class="wx-map"><canvas id="wxMap"></canvas><div class="wx-key"><span style="--k:${FACE}">de face</span><span style="--k:${SIDE}">de côté</span><span style="--k:${BACK}">dans le dos</span><span style="--k:${CALM}">presque nul</span></div><div class="wx-zoom"><button type="button" class="ctrl sm" data-z="0.7" title="Plus près">+</button><button type="button" class="ctrl sm" data-z="-0.7" title="Plus loin">−</button></div></div>
+      <div class="wx-map"><canvas id="wxMap"></canvas><div class="wx-key"><span style="--k:${FACE}">de face</span><span style="--k:${SIDE}">de côté</span><span style="--k:${BACK}">dans le dos</span><span style="--k:${CALM}">presque nul</span><small>pâle : vent léger</small></div><div class="wx-zoom"><button type="button" class="ctrl sm" data-z="0.7" title="Plus près">+</button><button type="button" class="ctrl sm" data-z="-0.7" title="Plus loin">−</button></div></div>
       <canvas id="wxProf" class="wx-prof"></canvas>
       <div class="wx-tiles">${tiles()}</div>
       <div class="small">${icon('check', 14)} À emporter : ${clothes(r).join(', ')}.</div>
@@ -403,7 +412,7 @@ export function weatherBox(box, o = {}) {
         x.globalAlpha = 1;
       }
       const h = -q.w.against * K;
-      x.fillStyle = q.w.against > 0 ? FACE : BACK;
+      x.fillStyle = paler(q.w.against > 0 ? FACE : BACK, q.w.against);
       x.globalAlpha = q.w.name === 'face' || q.w.name === 'back' ? 0.95 : 0.45;
       x.fillRect(X(q.s), h > 0 ? mid - h : mid, wide, Math.abs(h));
       x.globalAlpha = 1;
