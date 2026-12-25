@@ -17,7 +17,7 @@ import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
-import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover } from './ground.js';
+import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover, CLOSE } from './ground.js';
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
 import { sortWaters } from './waterways.js';
@@ -926,6 +926,7 @@ export class TerrainTiles {
     this.bumpCuts = opts.bumps || 4; // in how many parts the squares along the road are cut
     this.treeDensity = opts.treeDensity ?? 1;
     this.shadows = !!opts.shadows;
+    CLOSE.value = this.shadows ? 0 : 1;
     this.casts = this.shadows || LAND.on; // (one kind of shadow map or the other)
     this.tiles = new Map();
     this.detail = detailTexture();
@@ -1987,7 +1988,7 @@ export class TerrainTiles {
     let n = 0;
     // (the low quality: no pass of the picture darkens what touches the ground)
     const close = this.shadows ? 0 : 255;
-    if (close) for (const [x, z, r] of from.posts || []) spotShade(c, x, z, r, close);
+    if (close) for (const [x, z, r] of from.posts || []) if (spotShade(c, x, z, r, close)) n++;
     for (const [pts, high, b0] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {

@@ -59,13 +59,17 @@ export function footShade(cover, pts, high = 5, close = 0) {
 }
 
 // The same around a thing that stands alone, a post, a trunk: r metres thick.
+// Says if it is on this tile.
 export function spotShade(cover, x, z, r, close) {
-  const { d, C, S, x0, z0 } = cover, k = C / S, a = (x - x0) * k - 0.5, b = (z - z0) * k - 0.5, w = (r + 0.6) * k;
+  const { d, C, S, x0, z0 } = cover, k = C / S, a = (x - x0) * k - 0.5, b = (z - z0) * k - 0.5, w = (r + 0.75) * k;
+  let on = false;
   for (let v = Math.max(0, Math.ceil(b - w)); v <= Math.min(C - 1, Math.floor(b + w)); v++) {
     for (let u = Math.max(0, Math.ceil(a - w)); u <= Math.min(C - 1, Math.floor(a + w)); u++) {
-      const s = close * Math.min(1, (r + 0.6 - Math.hypot(u - a, v - b) / k) / 0.5), o = (v * C + u) * 4 + 3;
+      const s = close * Math.min(1, (r + 0.75 - Math.hypot(u - a, v - b) / k) / 0.45), o = (v * C + u) * 4 + 3;
       if (s > d[o]) d[o] = s;
       if (s > 6 && d[o - 2] < HOME) d[o - 2] = HOME;
+      on = true;
     }
   }
+  return on;
 }
