@@ -1,0 +1,28 @@
+// What can be said, after « Cyclo ». Several ways for each; the first one is shown.
+export const COMMANDS = [
+  { id: 'pause', group: 'Sortie', label: 'Pause', say: ['pause', 'fais une pause', 'mets en pause', 'stop'] },
+  { id: 'go', group: 'Sortie', label: 'Départ ou reprise', say: ['reprends', 'reprendre', 'continue', 'démarre'] },
+  { id: 'harder', group: 'Sortie', label: 'Plus dur', say: ['plus dur', 'augmente l\'intensité', 'plus d\'intensité', 'monte l\'intensité'] },
+  { id: 'easier', group: 'Sortie', label: 'Moins dur', say: ['moins dur', 'plus facile', 'baisse l\'intensité', 'moins d\'intensité', 'diminue l\'intensité'] },
+  { id: 'skip', group: 'Sortie', label: 'Étape suivante de la séance', say: ['étape suivante', 'passe à l\'étape suivante'] },
+  { id: 'ate', group: 'Ravitaillement', label: 'J’ai mangé', say: ['j\'ai mangé', 'je mange'] },
+  { id: 'drank', group: 'Ravitaillement', label: 'J’ai bu', say: ['j\'ai bu', 'je bois'] },
+  { id: 'next', group: 'Musique', label: 'Musique suivante', say: ['musique suivante', 'change de musique', 'chanson suivante', 'morceau suivant'] },
+  { id: 'prev', group: 'Musique', label: 'Musique précédente', say: ['musique précédente', 'chanson précédente', 'morceau précédent'] },
+  { id: 'quiet', group: 'Musique', label: 'Couper la musique', say: ['coupe la musique', 'arrête la musique'] },
+  { id: 'music', group: 'Musique', label: 'Mettre la musique', say: ['mets la musique', 'remets la musique'] },
+  { id: 'louder', group: 'Musique', label: 'Plus fort', say: ['plus fort', 'monte le son', 'augmente le son'] },
+  { id: 'softer', group: 'Musique', label: 'Moins fort', say: ['moins fort', 'baisse le son', 'diminue le son'] },
+  { id: 'cam:next', group: 'Caméra', label: 'Changer de vue', say: ['change de vue', 'vue suivante', 'change de caméra'] },
+  { id: 'cam:chase', group: 'Caméra', label: 'Poursuite', say: ['vue poursuite', 'mode poursuite', 'caméra poursuite'] },
+  { id: 'cam:close', group: 'Caméra', label: 'Proche', say: ['vue proche', 'mode proche', 'caméra proche'] },
+  { id: 'cam:side', group: 'Caméra', label: 'Côté', say: ['vue de côté', 'caméra de côté'] },
+  { id: 'cam:front', group: 'Caméra', label: 'Face', say: ['vue de face', 'caméra de face'] },
+  { id: 'cam:drone', group: 'Caméra', label: 'Drone', say: ['vue drone', 'mode drone', 'caméra drone'] },
+  { id: 'cam:fpv', group: 'Caméra', label: 'Vue cycliste', say: ['vue cycliste', 'mode cycliste', 'caméra cycliste'] },
+  { id: 'cam:auto', group: 'Caméra', label: 'TV', say: ['vue télé', 'mode télé', 'caméra télé'] },
+];
+export const PHRASES = COMMANDS.flatMap((c) => c.say);
+// (so that these are not taken for « Cyclo »)
+export const OTHERS = ['cyclone', 'cyclable', 'cycliste', 'cycle', 'vélo', 'c\'est', 'c\'est plus'];
+export const commandOf = (phrase) => COMMANDS.find((c) => c.say.includes(phrase)) || null;

@@ -1,0 +1,91 @@
+{
+  "name": "cyclosim-3d",
+  "version": "1.43.0",
+  "description": "Simulateur de vélo d'intérieur 3D : home trainer Bluetooth, GPX, Strava, replay et export MP4",
+  "main": "src/main/main.js",
+  "scripts": {
+    "build:renderer": "node scripts/build-renderer.mjs",
+    "start": "npm run build:renderer && electron .",
+    "dist:win": "npm run build:renderer && node scripts/build-win.cjs",
+    "publish:win": "npm run build:renderer && node scripts/build-win.cjs --publish"
+  },
+  "keywords": [],
+  "author": "CycloSim",
+  "license": "MIT",
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "koffi": "^3.5.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "mp4-muxer": "^5.2.2",
+    "three": "^0.188.0"
+  },
+  "productName": "CycloSim 3D",
+  "build": {
+    "appId": "app.cyclosim.desktop",
+    "productName": "CycloSim 3D",
+    "copyright": "© 2026 CycloSim",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "src/main/**/*",
+      "assets/**/*",
+      "!assets/materials/**",
+      "!assets/views/**",
+      "!assets/programs/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "voix",
+        "to": "voix"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "CycloSim-3D-Setup-${version}.${ext}",
+      "executableName": "CycloSim3D"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CycloSim 3D",
+      "uninstallDisplayName": "CycloSim 3D",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "quentinboucher192-beep",
+        "repo": "cyclosim-3d",
+        "releaseType": "release"
+      }
+    ]
+  }
+}
