@@ -5,6 +5,7 @@ const path = require('path');
 const { createHash } = require('crypto');
 const { app, net } = require('electron');
 const store = require('./store');
+const second = require('./second');
 
 const MOST = 12e6; // bytes of an answer
 // The server offered to who has no invitation, once it is open to everybody (none yet)
@@ -15,6 +16,7 @@ function keep(cloud) {
   if (cloud) s.cloud = cloud;
   else delete s.cloud;
   store.setSecrets(s);
+  second.joined(!!cloud);
 }
 // The only connection a page may open by itself: the room of a ride, on my own server
 const door = (url) => {
@@ -23,7 +25,7 @@ const door = (url) => {
 };
 const state = () => {
   const c = link();
-  return c ? { joined: true, url: c.url, me: c.me } : { joined: false, home: HOME };
+  return c ? { joined: true, url: c.url, me: c.me } : { joined: false, home: second.invitation() || HOME };
 };
 
 // « https://address#CODE », alone or in the middle of a message. #lien-CODE: another

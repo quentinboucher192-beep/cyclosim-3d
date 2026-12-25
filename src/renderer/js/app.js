@@ -8,6 +8,7 @@ import { DeviceManager, ROLES } from './ble/devices.js';
 import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
 import * as home from './screens/home.js';
+import { openWelcome } from './screens/planwish.js';
 import * as routes from './screens/routes.js';
 import * as workouts from './screens/workouts.js';
 import * as plan from './screens/plan.js';
@@ -168,6 +169,7 @@ async function main() {
     }, opts);
   };
 
+  const newcomer = state.settings.firstRun && !info.quiet && !info.softwareTrial;
   if (state.settings.firstRun) {
     try {
       if (!(await api.routes.list()).length) await routes.seedDemoRoutes();
@@ -184,12 +186,17 @@ async function main() {
       const n = await routes.seedClassicRoutes();
       state.settings.classicsAdded = 1;
       await state.save();
-      if (n) toast(`${n} grands classiques ajoutés à vos parcours (Alpe d’Huez, Ventoux, Galibier…) : filtre « Grands classiques » dans Parcours.`, 'ok', 9000);
+      if (n && !newcomer) toast(`${n} grands classiques ajoutés à vos parcours (Alpe d’Huez, Ventoux, Galibier…) : filtre « Grands classiques » dans Parcours.`, 'ok', 9000);
     } catch (e) {
       console.error(e);
     }
   }
   showFull(false);
+  if (info.second) {
+    document.title = 'CycloSim 3D (compte de test)';
+    document.querySelector('.brand small').textContent = 'Compte de test';
+    document.getElementById('shell').classList.add('second');
+  }
   document.getElementById('finder').onclick = () => openFinder(TABS);
   document.addEventListener('keydown', (e) => {
     // (never during a ride, a replay or over another window)
@@ -200,6 +207,7 @@ async function main() {
   startWatch();
   ready = true;
   navigate(first || (await home.opening()));
+  if (newcomer) openWelcome(() => navigate('plan'));
   setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
   setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
   setTimeout(() => weeklyBackup().catch((e) => console.warn('backup', e)), 45000);

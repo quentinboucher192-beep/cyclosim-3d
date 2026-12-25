@@ -1,9 +1,9 @@
-## Accueil : votre journée d'un coup d'œil
+## Un plan d'entraînement pour chacun
 
-- **Un nouvel onglet « Accueil »**, sur lequel le logiciel s'ouvre dès que vous avez une sortie enregistrée.
-- **Aujourd'hui** : la séance de votre plan avec son bouton « Rouler », ou une proposition selon votre fatigue ; les jours de repos, ce qui vous attend ensuite.
-- **Votre semaine** jour par jour, comparée au temps prévu dans le plan, et la **courbe de votre condition** sur six semaines.
-- **Le compte à rebours** avant votre grande sortie.
-- **Défis de la semaine, trophée le plus proche, grand voyage, Tour en cours, pièces du vélo à vérifier** : une ligne chacun, un clic pour y aller.
-- **Votre dernière sortie** avec son tracé.
-- Vous préférez arriver sur les parcours ? Réglages : décochez « Ouvrir le logiciel sur l'Accueil ».
+- **À la première installation, le logiciel vous demande ce que vous voulez** : réussir une longue sortie à une date donnée, gagner en puissance, mieux grimper, ou garder la forme.
+- **Vos jours, votre temps** : pour chaque jour de la semaine, repos, home trainer ou dehors, et le temps que vous avez. Aucune séance ne dépasse ce temps.
+- **Votre niveau** : les efforts et leur progression en tiennent compte, avec des semaines plus légères et, avant une grande sortie, une dernière semaine de fraîcheur.
+- **Vous ne connaissez pas votre FTP ?** Le logiciel part d'une estimation, et un test la corrige quand votre objectif en prévoit un.
+- **Un aperçu avant de valider**, et « Changer d'objectif » à tout moment dans « Mon plan ».
+- Les versions d'avant donnaient à tout le monde le même plan de 280 km. S'il est resté là sans servir, « Mon plan » propose de le remplacer. **Un plan déjà commencé ne change pas.**
+- Pour la personne qui tient un serveur de clans : une fenêtre de test avec un compte à part (Réglages, « Compte de test »).

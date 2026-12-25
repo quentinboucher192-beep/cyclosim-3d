@@ -70,7 +70,7 @@ export function ideas({ minutes = 60, metas, routes, S, bike, now = new Date(), 
 
   // 1. the plan first
   let plan = null;
-  if (P && P.event && today >= startOf(P.event) && today <= rideDay(P)) {
+  if (P && P.event && today >= startOf(P) && today <= rideDay(P)) {
     const done = doneOf(P, metas, ftp), all = adapt(P, metas, done, ftp, today).sessions.filter((s) => !s.gone), s = all.find((q) => q.date === today), next = all.filter((q) => q.date > today && !done[q.id]).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
     plan = !s ? { rest: true, next } : done[s.id] ? { done: true, session: s, next } : { session: s, out: !!s.out, next };
     if (plan.session && !plan.done && !plan.out) {

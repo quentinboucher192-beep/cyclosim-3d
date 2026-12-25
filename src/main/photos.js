@@ -3,8 +3,9 @@
 const { app, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const second = require('./second');
 
-const root = () => path.join(app.getPath('pictures'), 'CycloSim 3D');
+const root = () => path.join(app.getPath('pictures'), `CycloSim 3D${second.name}`);
 function folder(name) {
   const n = String(name || '');
   if (!n || n.length > 120 || /[\\/:*?"<>|\x00-\x1f]|^\.|[. ]$/.test(n)) throw new Error('Dossier de photos invalide');

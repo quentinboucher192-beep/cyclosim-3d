@@ -2090,3 +2090,31 @@ button.hc-day { cursor: pointer; }
 .pc-rose .bad b { color: #fca5a5; }
 .pc-tips { padding-left: 18px; margin: 0; line-height: 1.55; }
 @media (max-width: 900px) { .pc-two { grid-template-columns: 1fr; } }
+/* the wishes a plan is made from */
+.pw { display: grid; gap: 22px; }
+.pw h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 16px; }
+.pw h3 i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 13px/1 inherit; font-style: normal; }
+.pw-goals, .pw-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.pw-levels { grid-template-columns: repeat(3, 1fr); }
+.pw-goals button, .pw-levels button { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: inherit; font: inherit; cursor: pointer; }
+.pw-goals button:hover, .pw-levels button:hover { background: rgba(255, 255, 255, 0.07); }
+.pw-goals button.on, .pw-levels button.on { border-color: var(--accent); background: rgba(255, 106, 43, 0.14); }
+.pw-goals small, .pw-levels small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.pw-line { display: flex; align-items: flex-end; gap: 14px; margin-top: 12px; }
+.pw-line label:not(.check) { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+.pw-line .input { width: 170px; }
+.pw-line .check { padding-bottom: 9px; }
+.pw-line > .muted { align-self: center; }
+.pw-days { display: grid; gap: 6px; }
+.pw-days > div { display: grid; grid-template-columns: 100px auto 180px 1fr; gap: 14px; align-items: center; min-height: 38px; color: var(--muted); }
+.pw-days > div.on { color: inherit; }
+.pw-see { padding: 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
+.pw-bars { display: flex; gap: 5px; height: 86px; margin: 14px 0; }
+.pw-bars > div { flex: 1; max-width: 60px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.pw-bars i { width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); }
+.pw-bars small { font-size: 11px; color: var(--muted); }
+.pw-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.pw-list > div { display: grid; gap: 2px; padding: 8px 12px; border-left: 3px solid var(--k); background: rgba(255, 255, 255, 0.04); border-radius: 0 8px 8px 0; }
+.pw-warn { margin: 10px 0 0; }
+#secondBox[hidden] { display: none; }
+#shell.second .brand small { color: #0b1020; background: #f5b83d; border-radius: 5px; padding: 1px 6px; width: fit-content; font-weight: 700; }

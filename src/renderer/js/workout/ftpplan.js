@@ -5,51 +5,11 @@
 // on the same climb. The weekend is ridden outside, without a power meter: those
 // sessions have a duration, a feeling out of 10 and a heart rate, but no workout.
 import { workoutStats } from './workout.js';
+import { S, WARM, COOL, shorts, test, endu, vo2, seuil, tempo, over, easy, wake, calm, spin, long, climbs } from './planparts.js';
+import { makeWeeks } from './planmake.js';
 
-const S = (min, power, label) => ({ type: 'steady', duration: Math.round(min * 60), power, unit: '%', label });
-const R = (min, from, to, label) => ({ type: 'ramp', duration: Math.round(min * 60), from, to, unit: '%', label });
-const rep = (n, f) => Array.from({ length: n }, (_, i) => f(i)).flat();
-const WARM = () => [R(10, 45, 75, 'Échauffement'), ...rep(3, () => [S(0.5, 105, 'Accélération'), S(1, 55, 'Souple')])];
-const COOL = (min = 8) => R(min, 58, 40, 'Retour au calme');
-
-export const KINDS = {
-  test: { name: 'Test', color: '#a855f7' },
-  tempo: { name: 'Sous le seuil', color: '#22c55e' },
-  seuil: { name: 'Seuil', color: '#eab308' },
-  overs: { name: 'Autour du seuil', color: '#f59e0b' },
-  vo2: { name: 'VO2max', color: '#ef4444' },
-  col: { name: 'Col', color: '#ff6a2b' },
-  endu: { name: 'Endurance', color: '#3b82f6' },
-  recup: { name: 'Léger', color: '#8a94a6' },
-  long: { name: 'Sortie longue', color: '#22d3ee' },
-  event: { name: 'Objectif', color: '#ff6a2b' },
-};
-
-// n efforts of so many minutes, with their rests between them
-const efforts = (n, min, power, rest, label) => rep(n, (i) => [S(min, power, `${label} ${i + 1}/${n}`), ...(i < n - 1 ? [S(rest, 50, 'Récupération')] : [])]);
-// blocks that cross the threshold: 2 min under it, 1 min over it
-const overs = (n, sets, low, high) => rep(n, (i) => [...rep(sets, () => [S(2, low, `Bloc ${i + 1}/${n} · tenir`), S(1, high, `Bloc ${i + 1}/${n} · relancer`)]), ...(i < n - 1 ? [S(5, 50, 'Récupération')] : [])]);
-const shorts = (sets, n, on) => rep(sets, (i) => [{ type: 'intervals', repeat: n, onDuration: 30, onPower: on, offDuration: 15, offPower: 50, unit: '%', label: `Série ${i + 1}/${sets}` }, ...(i < sets - 1 ? [S(5, 50, 'Récupération')] : [])]);
-
-const test = () => ({ kind: 'test', name: 'Test 20 min en côte', segments: [...WARM(), S(3, 50, 'Souple'), S(4, 100, 'Ouverture'), S(6, 50, 'Récupération'), { type: 'free', duration: 1200, label: 'TEST : 20 min à fond' }, COOL(10)], text: 'Toujours le même test, sur la même montée, pour comparer ce qui est comparable. Pendant 20 min la puissance est libre : la résistance suit la pente. Partez un peu en dessous de ce que vous croyez tenir, puis accélérez toutes les 5 min. FTP = 95 % de la moyenne. Mêmes conditions à chaque fois : reposé, ventilateur, même heure.' });
-const endu = (min) => ({ kind: 'endu', name: `Endurance ${min} min`, segments: [R(10, 45, 63, 'Échauffement'), S(min - 18, 66, 'Endurance, on peut parler'), COOL()], text: 'Facile du début à la fin : on doit pouvoir parler. C’est elle qui fait encaisser les séances dures.' });
-const vo2 = (n, min, power, rest) => ({ kind: 'vo2', name: `VO2max ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, rest, 'Effort'), COOL()], text: 'Très dur mais régulier. Cadence 90 à 100. Le but est de respirer à fond pendant la fin de chaque effort. Si vous ne finissez pas, baissez de 3 % plutôt que de raccourcir.' });
-const seuil = (n, min, power, rest, cool = 8) => ({ kind: 'seuil', name: `Seuil ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, rest, 'Montée au seuil'), COOL(cool)], text: 'La séance qui fait monter la FTP. Effort dur mais maîtrisé, respiration profonde et régulière, cadence 75 à 85 comme dans un col.' });
-const tempo = (n, min, power) => ({ kind: 'tempo', name: `Sous le seuil ${n} × ${min} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...efforts(n, min, power, 5, 'Rythme de long col'), COOL()], text: 'Juste sous le seuil : beaucoup de temps utile pour une fatigue raisonnable. Cadence 75 à 85, mains en haut du cintre.' });
-const over = (n, sets, low, high) => ({ kind: 'overs', name: `Relances en côte ${n} × ${sets * 3} min`, segments: [...WARM(), S(3, 50, 'Souple'), ...overs(n, sets, low, high), COOL()], text: `2 min à ${low} %, 1 min à ${high} %, sans pause dans le bloc : comme un col où la pente change sans arrêt. Montez en danseuse sur les relances si vous voulez.` });
-const easy = (min) => ({ kind: 'recup', name: `Récupération ${min} min`, segments: [R(8, 40, 55, 'Tout doux'), S(min - 14, 57, 'Jambes légères'), R(6, 55, 40, 'Retour au calme')], text: 'Vraiment facile, sans forcer, cadence 85 à 95. Cette semaine sert à progresser : c’est au repos que le corps s’adapte.' });
-const wake = () => ({ kind: 'recup', name: 'Déblocage', segments: [R(15, 45, 70, 'Échauffement'), ...efforts(4, 1, 112, 3, 'Ouverture'), S(14, 60, 'Souple'), COOL(8)], text: 'Court : réveiller les jambes sans les fatiguer, deux jours avant le test.' });
-
-// Outside: steps { label, time, feel (out of 10), hr (% of the highest heart rate) }
-const step = (label, time, feel, lo, hi) => ({ label, time, feel, hr: [lo, hi] });
-const hours = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60}` : ''}`);
-const outside = (kind, name, min, steps, text) => ({ kind, name, text, out: { min, steps } });
-const calm = (min) => outside('endu', `Endurance ${hours(min)}`, min, [step('Du début à la fin', hours(min), '3 à 4', 65, 75), step('Dans les bosses, au plus', 'à chaque côte', '5', 75, 80)], 'Facile : vous devez pouvoir parler sans chercher votre souffle, même en côte. C’est cette sortie qui fait encaisser les séances dures de la semaine.');
-const spin = (min) => outside('recup', `Balade ${hours(min)}`, min, [step('Jambes légères, terrain plat', hours(min), '2', 50, 65)], 'Vraiment tranquille. Si vous hésitez entre rouler et vous reposer, reposez-vous.');
-const long = (h, text) => outside('long', `Sortie longue ${h} h`, h * 60, [step('Première heure, retenez-vous', '1 h', '3', 60, 70), step('Le reste, régulier', hours(h * 60 - 60), '3 à 4', 65, 75), step('Dans les côtes, au plus', 'à chaque côte', '5 à 6', 75, 82)], text);
-const climbs = (kind, name, min, n, each, feel, lo, hi, rest, text) => outside(kind, name, min, [step('Échauffement', '20 à 30 min', '3', 60, 75), step(n > 1 ? `${n} montées` : 'La montée', n > 1 ? `${n} × ${each}` : each, feel, lo, hi), ...(rest ? [step('Entre deux', rest, '2', 55, 70)] : []), step('Le reste de la sortie', 'jusqu’au bout', '3', 65, 75)], text);
-
-const D = { mar: 1, mer: 2, jeu: 3, ven: 4, sam: 5, dim: 6 };
+export { KINDS } from './planparts.js';
+const D = { lun: 0, mar: 1, mer: 2, jeu: 3, ven: 4, sam: 5, dim: 6 };
 const week = (title, goal, days) => ({ title, goal, days });
 const vo2short = { ...vo2(1, 1, 1, 1), name: 'VO2max 3 × (10 × 30 s / 15 s)', segments: [...WARM(), S(3, 50, 'Souple'), ...shorts(3, 10, 122), COOL()], text: '30 s fort, 15 s souple, dix fois de suite, puis 5 min de repos. Le souffle reste haut tout au long de la série. Cadence 95 et plus.' };
 const EAT = 'Mangez dès la première demi-heure : 60 à 90 g de glucides par heure, et un bidon par heure.';
@@ -85,7 +45,8 @@ const WAITING = ['On attend le vent', 'On attend encore'];
 const KEEP = { sam: long(3, `Garder l’habitude des longues heures, sans se fatiguer. ${EAT}`), dim: calm(90) };
 const plans = [];
 // { weeks: [{ title, goal, label, sessions }], sessions, tests }, the ride put off by `wait` weeks
-export function planOf({ wait = 0 }) {
+export function planOf({ wait = 0, custom = null }) {
+  if (custom) return ownPlan(custom);
   if (plans[wait]) return plans[wait];
   const last = WEEKS[GOAL_WEEK], list = WEEKS.map((w, i) => ({ ...w, tag: `${i + 1}`, label: `Semaine ${i + 1}` }));
   const turns = Array.from({ length: wait + 1 }, (_, k) => {
@@ -94,26 +55,37 @@ export function planOf({ wait = 0 }) {
     return { ...w, tag: `${GOAL_WEEK + 1}${['', 'b', 't'][k]}`, label: `Semaine ${GOAL_WEEK + 1}${more}` };
   });
   list.splice(GOAL_WEEK, 1, ...turns);
+  return (plans[wait] = laid(list, 'p4'));
+}
+// (the one a rider asked for: planmake.js)
+const owns = new Map();
+function ownPlan(custom) {
+  const list = makeWeeks(custom);
+  if (!owns.has(list)) owns.set(list, laid(list, `c${custom.made.replace(/-/g, '')}${custom.no || ''}`));
+  return owns.get(list);
+}
+function laid(list, name) {
   let tests = 0;
   const weeks = list.map((w, i) => ({
     title: w.title,
     goal: w.goal,
     label: w.label,
-    sessions: Object.entries(w.days).map(([day, s], k) => ({
-      id: `p4-s${w.tag}-${day}`,
+    sessions: Object.entries(w.days).sort((a, b) => D[a[0]] - D[b[0]]).map(([day, s], k) => ({
+      id: `${name}-s${w.tag}-${day}`,
       week: i,
       day: D[day],
       kind: s.kind,
       title: s.name + (s.kind === 'test' ? ` n° ${++tests}` : ''),
       text: s.text,
       out: s.out || null,
+      slot: s.slot || 0,
       // (its name in the history says which one it was)
       code: `Plan S${w.tag}.${k + 1} · `,
-      workout: s.out ? null : { id: `p4-s${w.tag}-${day}`, preset: true, name: `Plan S${w.tag}.${k + 1} · ${s.name}`, description: s.text, segments: s.segments },
+      workout: s.out ? null : { id: `${name}-s${w.tag}-${day}`, preset: true, name: `Plan S${w.tag}.${k + 1} · ${s.name}`, description: s.text, segments: s.segments },
     })),
   }));
   const sessions = weeks.flatMap((w) => w.sessions);
-  return (plans[wait] = { weeks, sessions, tests: sessions.filter((s) => s.kind === 'test') });
+  return { weeks, sessions, tests: sessions.filter((s) => s.kind === 'test') };
 }
 
 // A session changed by what was ridden before it (planadapt.js), in place
@@ -125,9 +97,11 @@ function put(s, by) {
   s.workout = by.out ? null : { ...s.workout, name: s.code + by.name, description: by.text, segments: by.segments };
 }
 export function easier(s, level) {
-  if (!s.out) return put(s, level > 1 ? easy(50) : endu(60));
-  if (s.kind === 'long') return put(s, long(Math.max(2, s.out.min / 60 - 1), s.text));
-  return put(s, level > 1 ? spin(60) : calm(90));
+  // (never longer than the time there is that day)
+  const most = (min) => (s.slot ? Math.min(min, s.slot) : min);
+  if (!s.out) return put(s, level > 1 ? easy(most(50)) : endu(most(60)));
+  if (s.kind === 'long') return put(s, long(Math.max(s.slot ? Math.min(2, s.out.min / 60) : 2, s.out.min / 60 - 1), s.text));
+  return put(s, level > 1 ? spin(most(60)) : calm(most(90)));
 }
 export const longer = (s, min) => put(s, long(min / 60, s.text));
 
@@ -143,25 +117,32 @@ export const addDays = (key, n) => {
 export const mondayOf = (key) => addDays(key, -((fromKey(key).getDay() + 6) % 7));
 // The Monday the plan starts: three weeks before the one of the long ride (a
 // ride early in a week counts with the week before, that of the rest)
-export const startOf = (event) => addDays(mondayOf(addDays(event, -3)), -7 * GOAL_WEEK);
-// The date proposed first: mid-January 2027, then a Saturday in four weeks.
-export const firstEvent = (today) => (today <= '2027-01-09' ? '2027-01-16' : addDays(mondayOf(today), 26));
+export const startOf = (plan) => (plan.custom ? plan.custom.start : addDays(mondayOf(addDays(plan.event, -3)), -7 * GOAL_WEEK));
 // The day of the ride: the first possible date (plan.event), or one put off
+// (without a great ride, the last day of the plan)
 export const rideDay = (plan) => addDays(plan.event, 7 * (plan.wait || 0));
-export const dateOf = (event, s) => addDays(startOf(event), s.week * 7 + s.day);
+export const dateOf = (plan, s) => addDays(startOf(plan), s.week * 7 + s.day);
+/** A plan of one's own, from the wishes of planmake.js; old: what was sent is kept */
+export function newPlan(wish, today, old = null) {
+  const monday = mondayOf(today), weeks = wish.date ? Math.max(1, Math.round((fromKey(mondayOf(wish.date)) - fromKey(monday)) / 6048e5) + 1) : wish.weeks;
+  const custom = { ...wish, weeks, start: monday, made: today, no: old && old.custom && old.custom.made === today ? (old.custom.no || 0) + 1 : 0 };
+  return { custom, event: wish.date || addDays(monday, 7 * weeks - 1), km: wish.date ? wish.km : 0, marks: {}, sent: ((old && old.sent) || []).map(({ for: _, ...x }) => x) };
+}
+/** The sessions of a plan that count: not those of the days before it was made */
+export const counted = (plan, s) => !plan.custom || dateOf(plan, s) >= plan.custom.made;
 
 // Which sessions are done: { ride } found in the history (ridden for most of
 // their length, in their form or an easier one), { sent } from a file of the
 // rider, or ticked by hand ({}).
 export function doneOf(plan, rides, ftp) {
-  const done = {}, from = addDays(startOf(plan.event), -7);
+  const done = {}, from = plan.custom ? plan.custom.made : addDays(startOf(plan), -7);
   for (const s of planOf(plan).sessions) {
     if (s.out) continue;
     const long = workoutStats(s.workout, ftp).total * (s.kind === 'test' ? 0.8 : 0.7);
     const r = rides.find((x) => x.workout && (x.workout === s.workout.name ? x.duration >= long : s.kind !== 'test' && x.workout.startsWith(s.code) && x.duration >= 1700) && dayKey(new Date(x.createdAt)) >= from);
     if (r) done[s.id] = { ride: r };
   }
-  const day = rides.find((x) => x.distance >= plan.km * 900 && Math.abs(new Date(x.createdAt) - fromKey(rideDay(plan))) < 2 * 864e5);
+  const day = plan.km && rides.find((x) => x.distance >= plan.km * 900 && Math.abs(new Date(x.createdAt) - fromKey(rideDay(plan))) < 2 * 864e5);
   if (day) done.event = { ride: day };
   for (const r of plan.sent || []) if (r.for) done[r.for] = { sent: r, ...(r.ride && rides.some((x) => x.id === r.ride) ? { ride: rides.find((x) => x.id === r.ride) } : {}) };
   for (const [id, v] of Object.entries(plan.marks || {})) {

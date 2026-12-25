@@ -70,7 +70,7 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
 
   const choices = () => {
     const near = sessions.filter((s) => !s.gone && (s.id === f.for || (!done[s.id] && s.date >= addDays(f.date, -6) && s.date <= addDays(f.date, 6))));
-    const event = Math.abs(new Date(day) - new Date(f.date)) <= 3 * 864e5 && (!done.event || f.for === 'event');
+    const event = plan.km && Math.abs(new Date(day) - new Date(f.date)) <= 3 * 864e5 && (!done.event || f.for === 'event');
     return `${event ? `<option value="event">Le grand jour · ${plan.km} km</option>` : ''}${near.map((s) => `<option value="${s.id}">${esc(name(new Date(s.date + 'T12:00')))} · ${esc(s.title)}</option>`).join('')}<option value="bonus">Bonus : le planning ne change pas</option><option value="">En plus : la suite s’allège si la sortie a été dure</option>`;
   };
   function draw() {
@@ -138,7 +138,7 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
       f.min = Math.round(r.seconds / 60);
       f.km = r.km ? Math.round(r.km * 10) / 10 : '';
       f.hr = r.hr || '';
-      f.for = r.km >= 0.9 * plan.km && Math.abs(new Date(day) - new Date(f.date)) <= 3 * 864e5 ? 'event' : guess();
+      f.for = plan.km && r.km >= 0.9 * plan.km && Math.abs(new Date(day) - new Date(f.date)) <= 3 * 864e5 ? 'event' : guess();
       if (f.date > today) f.date = today;
       draw();
     } catch (e) {

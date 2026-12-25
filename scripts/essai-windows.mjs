@@ -130,6 +130,10 @@ const tries = {
     await open('normal', { quality: 'low' });
     await run(`await until(() => $('.route-card')); await wait(2500);`);
     seen('normal', 'la fenêtre s’affiche');
+    ok(await run(`
+      await until(() => $('.pw')); $('[data-goal=ftp]').click(); await wait(300); $('#pwGo').click();
+      await until(() => $('.fp-cal')); const s = await window.cyclo.settings.get(); $('nav button[data-tab=routes]').click(); await until(() => $('.route-card')); await wait(500);
+      return !!s.ftpPlan.custom && document.querySelectorAll('.modal').length === 0;`), 'premier lancement : le plan se crée');
     say('       voix : ' + await run(`
       const all = () => speechSynthesis.getVoices(); await until(() => all().length, 6000).catch(() => {});
       const v = all(); if (!v.length) return 'aucune sur cette machine';
@@ -147,6 +151,15 @@ const tries = {
     const two = spawn(exe, [], { stdio: 'ignore' });
     const code = await Promise.race([new Promise((r) => two.on('exit', r)), wait(20000).then(() => 'ouvert')]);
     ok(code !== 'ouvert' && app.gone === null, `un second lancement rend la main (${code})`);
+    // the window of the test account opens beside this one, with data of its own
+    const twin = spawn(exe, ['--compte-essai', '--remote-debugging-port=9390'], { stdio: 'ignore' });
+    let title = '';
+    for (let i = 0; i < 60 && !title.includes('compte de test'); i++) {
+      await wait(500);
+      title = await fetch('http://127.0.0.1:9390/json/list').then((q) => q.json()).then((l) => (l.find((x) => x.type === 'page') || {}).title || '').catch(() => '');
+    }
+    ok(title.includes('compte de test') && twin.exitCode === null && app.gone === null, `la fenêtre du compte de test s’ouvre à côté (${title})`);
+    ok(fs.existsSync(path.join(path.dirname(path.dirname(settings)) + ' - compte de test', 'data')), 'avec ses propres données');
   },
   async '2. une sortie'() {
     const r = JSON.parse(await run(`

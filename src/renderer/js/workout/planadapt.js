@@ -2,7 +2,7 @@
 // calendar is worked out again from them each time, so that a ride sent late, or
 // taken back, puts everything in its place.
 import { workoutStats } from './workout.js';
-import { planOf, rideDay, dateOf, addDays, dayKey, startOf, mondayOf, easier, longer } from './ftpplan.js';
+import { planOf, rideDay, dateOf, counted, addDays, dayKey, startOf, mondayOf, easier, longer } from './ftpplan.js';
 
 // Training load, on the scale of the TSS (100 = one hour flat out)
 const PER_HOUR = { long: 44, endu: 46, recup: 30, tempo: 56, col: 62 };
@@ -25,9 +25,9 @@ const heavy = (s) => KEY.includes(s.kind) || s.kind === 'tempo' || s.kind === 'c
 // { sessions: copies with their real `date` (gone: why it is no longer ridden,
 //   note: why it changed, overdue: a test that was missed), notes: [{ id, date, text }] }
 export function adapt(plan, rides, done, ftp, today) {
-  const ride = rideDay(plan), begin = startOf(plan.event), keep = plan.keep || {}, sent = plan.sent || [];
-  const quiet = (d) => d >= addDays(ride, -6) && d <= ride;
-  const list = planOf(plan).sessions.map((s) => ({ ...s, date: dateOf(plan.event, s), first: s })), notes = [];
+  const ride = rideDay(plan), begin = plan.custom ? plan.custom.made : startOf(plan), keep = plan.keep || {}, sent = plan.sent || [];
+  const quiet = (d) => !!plan.km && d >= addDays(ride, -6) && d <= ride;
+  const list = planOf(plan).sessions.filter((s) => counted(plan, s)).map((s) => ({ ...s, date: dateOf(plan, s), first: s })), notes = [];
   const on = (date, but) => list.find((s) => s.date === date && !s.gone && s !== but);
   const open = (s) => s && !s.gone && !done[s.id];
   const say = (s, text) => {
@@ -69,7 +69,7 @@ export function adapt(plan, rides, done, ftp, today) {
     if (r.feel === 4) spent[r.date] = true;
   }
   for (const day of Object.keys(got).sort()) {
-    if (day === ride || (done.event && done.event.sent && done.event.sent.date === day)) continue;
+    if ((plan.km && day === ride) || (done.event && done.event.sent && done.event.sent.date === day)) continue;
     const s0 = on(day), planned = s0 ? loadOf(s0.first, ftp) : 0, more = got[day] - planned;
     const level = spent[day] || more >= 120 ? 2 : more >= 60 && got[day] >= 1.35 * planned ? 1 : 0;
     const why = spent[day] ? 'la sortie d’avant vous a laissé à bout de forces.' : s0 ? 'la séance d’avant a été plus dure que prévu.' : 'une sortie en plus a été faite juste avant.';

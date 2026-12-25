@@ -2,6 +2,8 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const second = require('./second');
+second.settle(); // (first: it says where the data are)
 const store = require('./store');
 const backup = require('./backup');
 const strava = require('./strava');
@@ -200,7 +202,8 @@ app.whenReady().then(() => {
   createWindow();
   store.warm(); // (the lists are read while the page gets ready)
   if (trial) setTimeout(() => leaveSoftware('no answer'), 60000); // (the page asks, and counts 25 s)
-  updater.init({
+  // (the updates are the business of the first window)
+  if (!second.here) updater.init({
     send: (st) => win && !win.isDestroyed() && win.webContents.send('update:status', st),
     autoEnabled: () => store.getSettings()?.updates?.auto !== false,
   });
@@ -214,7 +217,16 @@ const handle = (ch, fn) =>
     return await perf.timed(ch, fn, args);
   });
 
-handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root(), electron: process.versions.electron, softwareTrial: trial }));
+handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, dataDir: store.root(), electron: process.versions.electron, softwareTrial: trial, second: second.here, quiet: process.env.CYCLOSIM_QUIET === '1' }));
+// (the page only shows it to whoever keeps the server; checked here too)
+handle('app:openSecond', (line) => {
+  const c = cloud.state();
+  if (!c.joined || !c.me || c.me.role !== 'owner') throw new Error('Cette option est réservée à la personne qui tient le serveur.');
+  if (line && !String(line).startsWith(`${c.url}#`)) throw new Error('Invitation inconnue.');
+  second.open(line ? String(line).slice(0, 300) : '');
+});
+handle('app:secondWants', () => second.wants());
+handle('app:forgetSecond', () => second.forget());
 handle('app:openDataDir', () => shell.openPath(store.root()));
 handle('app:restart', async () => {
   try {

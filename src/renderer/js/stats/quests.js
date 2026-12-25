@@ -37,9 +37,9 @@ const weekIn = (list, key) => list.filter((m) => mondayKey(m.createdAt) === key)
 
 // The sessions of the plan in a week: { many, done }, or null without a plan that runs then
 export function planWeek(plan, metas, ftp, key, today) {
-  if (!plan || !plan.event || key < startOf(plan.event) || key > rideDay(plan)) return null;
+  if (!plan || !plan.event || key < startOf(plan) || key > rideDay(plan)) return null;
   const done = doneOf(plan, metas, ftp), week = adapt(plan, metas, done, ftp, today).sessions.filter((q) => !q.gone && q.date >= key && q.date < addDays(key, 7));
-  return { many: week.length, done: week.filter((q) => done[q.id]).length, last: addDays(key, 7) > rideDay(plan) };
+  return { many: week.length, done: week.filter((q) => done[q.id]).length, last: !!plan.km && addDays(key, 7) > rideDay(plan) };
 }
 
 // what the challenges of a week are; before: the rides older than it

@@ -13,13 +13,13 @@ export function planToday(S, rides, now) {
   const plan = S.ftpPlan, today = dayKey(now), ftp = (S.profile || {}).ftp || 200;
   if (!plan || !plan.event) return null;
   const day = rideDay(plan);
-  if (today > day || today < addDays(startOf(plan.event), -7)) return null;
-  const done = doneOf(plan, rides, ftp), all = adapt(plan, rides, done, ftp, today).sessions.filter((s) => !s.gone).map((s) => ({ ...s, date: s.date || dateOf(plan.event, s) })).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (today > day || today < addDays(startOf(plan), -7)) return null;
+  const done = doneOf(plan, rides, ftp), all = adapt(plan, rides, done, ftp, today).sessions.filter((s) => !s.gone).map((s) => ({ ...s, date: s.date || dateOf(plan, s) })).sort((a, b) => (a.date < b.date ? -1 : 1));
   const min = (s) => (s.out ? s.out.min : workoutStats(s.workout, ftp).total / 60), brief = (s) => s && { id: s.id, title: s.title, date: s.date, min: Math.round(min(s)), out: !!s.out, kind: s.kind, name: (KINDS[s.kind] || {}).name || '', workout: s.workout || null, note: s.note || '' };
   const mine = all.filter((s) => s.date === today), next = all.find((s) => !done[s.id] && s.date >= today), from = mondayKey(now), week = all.filter((s) => s.date >= from && s.date < addDays(from, 7));
   const open = mine.find((s) => !done[s.id]) || all.find((s) => s.overdue && !done[s.id]);
   return {
-    left: Math.round((noon(day) - noon(today)) / DAY), km: plan.km, day, started: today >= startOf(plan.event),
+    left: Math.round((noon(day) - noon(today)) / DAY), km: plan.km, day, started: today >= startOf(plan),
     today: brief(open), did: !open && mine.some((s) => done[s.id]), next: brief(next && next !== open ? next : all.find((s) => !done[s.id] && s.date > today)),
     week: { min: week.reduce((a, s) => a + min(s), 0), many: week.length, done: week.filter((s) => done[s.id]).length },
   };
