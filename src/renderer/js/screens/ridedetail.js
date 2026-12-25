@@ -29,6 +29,7 @@ const tookLine = (doc) => {
   return q ? `<div title="Ce que vous avez noté pendant la sortie"><label>Glucides / eau</label><b>${q.per ? `${q.per} g/h` : `${q.g} g`} / ${fmtNum(q.ml / 1000, 1)} L</b></div>` : '';
 };
 export async function openRideDetails(id, onClose, extra = {}) {
+  if (/^plan:/.test(id)) return (await import('./planride.js')).openAdded(id, onClose);
   const metas = loadRideMetas(); // (asked for with the ride, not after it)
   metas.catch(() => {});
   const doc = await api.rides.get(id);

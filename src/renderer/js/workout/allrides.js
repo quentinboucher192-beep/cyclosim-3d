@@ -40,7 +40,7 @@ export function fromHistory(plan, rides, done, from) {
 export function fromPlan(plan, rides) {
   const have = new Set(rides.map((r) => r.id));
   return ((plan && plan.sent) || []).filter((x) => x.date && x.min && !(x.ride && have.has(x.ride))).map((x) => ({
-    id: `plan:${x.id}`, sent: x, name: x.name || 'Sortie ajoutée au plan', createdAt: /^f\d+$/.test(x.id) ? new Date(+x.id.slice(1) * 1000).toISOString() : new Date(`${x.date}T12:00:00`).toISOString(), distance: (x.km || 0) * 1000, duration: x.min * 60, ascent: x.up || 0, avgHr: x.hr || null, avgPower: x.power ? x.power.w : 0, tss: x.load || 0,
+    id: `plan:${x.id}`, sent: x, name: x.name || 'Sortie ajoutée au plan', createdAt: x.at ? x.at : /^f\d+$/.test(x.id) ? new Date(+x.id.slice(1) * 1000).toISOString() : new Date(`${x.date}T12:00:00`).toISOString(), distance: (x.km || 0) * 1000, duration: x.min * 60, ascent: x.up || 0, avgHr: x.hr || null, avgPower: x.power ? x.power.w : 0, tss: x.load || 0,
     strava: /^s\d+$/.test(x.id) ? { url: `https://www.strava.com/activities/${x.id.slice(1)}`, imported: true } : null,
   }));
 }
