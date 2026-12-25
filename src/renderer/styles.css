@@ -1490,6 +1490,19 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 /* the route that was ridden (screens/plantrack.js) */
 .fp-pic { position: relative; display: block; flex: none; aspect-ratio: 255 / 120; margin: 3px 0 4px; border-radius: 7px; overflow: hidden; background: #0e1730; }
 .fp-km { color: #86efac; font-size: 12.5px !important; font-weight: 700; display: block; }
+.fp-w { display: block; color: #cbd5e1; font-size: 12px; }
+.fp-w b { color: #fff; font-size: 12.5px !important; }
+.fp-w i, .fp-did .fp-w i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; }
+.zs { display: block; margin: 2px 0; font-size: 10.5px; line-height: 1.35; }
+.zs > i, .fp-did .zs > i { display: flex; gap: 1px; height: 6px; margin: 2px 0; border-radius: 3px; overflow: hidden; background: none; }
+.fp-did .zs em, .zs em { min-width: 1px; height: 100%; }
+.zs u { margin-right: 4px; text-decoration: none; }
+.zt { display: grid; gap: 5px; margin: 8px 0 16px; }
+.zt > div { display: grid; grid-template-columns: 128px 92px 1fr 46px 74px; gap: 10px; align-items: center; font-size: 13px; }
+.zt i { height: 12px; border-radius: 6px; background: #ffffff10; overflow: hidden; }
+.zt em { display: block; height: 100%; }
+.zt b, .zt small:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.zt-h { margin: 18px 0 0; }
 .fp-did { display: grid; gap: 3px; margin: 4px 0 2px; font-size: 12px; }
 .fp-did i { display: block; height: 5px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
 .fp-did em { display: block; height: 100%; background: var(--ok); }

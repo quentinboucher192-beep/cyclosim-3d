@@ -1,5 +1,6 @@
 // "Envoyer une sortie": a ride done outside goes to the plan, from the file of
 // the watch or typed in. The calendar then follows what was really ridden.
+import { zoneTable } from '../ui/zonebars.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { readActivity, readTrackOnly } from '../io/activity.js';
@@ -20,7 +21,7 @@ const ZONES = [['Très facile', '#8a94a6'], ['Facile', '#3b82f6'], ['Soutenu', '
 
 // A ride that was sent, in detail. meta: the route ridden, if it is known;
 // remove(): the plan without it; changed(): its route has just been added
-export function openSent(r, { title, meta = null, remove, changed }) {
+export function openSent(r, { title, meta = null, power = null, remove, changed }) {
   let leave = () => {};
   const all = (r.zones || []).reduce((a, b) => a + b, 0), fact = (label, v) => (v ? `<div class="stat"><label>${label}</label><b>${v}</b></div>` : '');
   const m = modal({
@@ -28,7 +29,8 @@ export function openSent(r, { title, meta = null, remove, changed }) {
     wide: true,
     onClose: () => leave(),
     content: `<div class="fp-detail"><div class="muted">${esc([r.name, title].filter(Boolean).join(' · '))}</div>${meta ? trackHtml : ''}
-      <div class="stats-row">${fact('Durée', fmtDuration(r.min * 60))}${fact('Distance', r.km && `${fmtNum(r.km, 1)} km`)}${fact('Vitesse moyenne', r.km && `${fmtNum(r.km / (r.min / 60), 1)} km/h`)}${fact('Montée', r.up && `${fmtNum(r.up)} m`)}${fact('Cardio moyen', r.hr && `${r.hr} bpm`)}${fact('Cardio maximal', r.maxHr && `${r.maxHr} bpm`)}${fact('Ressenti', FEEL[r.feel])}${fact('Charge', `${r.load}`)}</div>
+      <div class="stats-row">${fact('Durée', fmtDuration(r.min * 60))}${fact('Distance', r.km && `${fmtNum(r.km, 1)} km`)}${fact('Vitesse moyenne', r.km && `${fmtNum(r.km / (r.min / 60), 1)} km/h`)}${fact('Puissance moyenne', power && `${power.w} W`)}${fact('Montée', r.up && `${fmtNum(r.up)} m`)}${fact('Cardio moyen', r.hr && `${r.hr} bpm`)}${fact('Cardio maximal', r.maxHr && `${r.maxHr} bpm`)}${fact('Ressenti', FEEL[r.feel])}${fact('Charge', `${r.load}`)}</div>
+      ${power ? `<h4>Temps passé dans chaque zone de puissance</h4>${zoneTable(power.zones, power.ftp)}` : ''}
       ${all ? `<h4>Temps passé dans chaque zone cardiaque</h4><div class="fp-zones">${r.zones.map((s, i) => `<div><span>${ZONES[i][0]}</span><i><em style="width:${(100 * s) / all}%;background:${ZONES[i][1]}"></em></i><b>${s >= 60 ? fmtDuration(s) : `${s} s`}</b></div>`).join('')}</div>` : ''}
       <div class="row end gap wrap"><button class="btn danger" id="psDrop">Retirer du planning</button>${meta || r.ride ? '' : `<button class="btn" id="psTrack">${icon('map', 14)} Ajouter le GPX de cette sortie</button>`}${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
   });
