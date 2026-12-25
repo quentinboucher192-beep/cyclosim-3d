@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
 import { ROAD_HALF } from './terrain.js';
+import { wider, widerAt } from './lanes.js';
 import { routeMaterial } from './roadsurface.js';
 import { waterBox, crossings, lakeLevel, riverShape, riverY, riverWidth, NARROW } from './waterways.js';
 import { mulberry32 } from './noise.js';
@@ -73,11 +74,14 @@ export function* routeSpans(route, waters, list = []) {
       }
     }
   }
+  // (as wide as the road is there, see lanes.js)
+  if (route.extra) for (const q of list) for (let s = q.a; s <= q.b; s += ds) q.half = Math.max(q.half, ROAD_HALF + widerAt(route, s));
   // (a river in two pieces: one bridge)
   list.sort((p, q) => p.a - q.a);
   for (let i = 1; i < list.length; ) {
     if (list[i].a - list[i - 1].b < 14) {
       list[i - 1].b = Math.max(list[i - 1].b, list[i].b);
+      list[i - 1].half = Math.max(list[i - 1].half, list[i].half);
       list.splice(i, 1);
     } else i++;
   }
@@ -123,9 +127,16 @@ function* bridgesJob(field) {
     for (const [a, c] of over(ws, at, cum[m - 1], half)) {
       const mid = at((a + c) / 2);
       if (field.routeDistance(mid[0], mid[1]) > REACH) continue;
-      // (it is the route itself)
+      // (it is the route itself; once that is as wide as this road of the map, it is
+      // enough that one lies over the other: a track is a few metres off)
       const q = field.roadQuery(mid[0], mid[1], 12);
-      if (q && q.d < ROAD_HALF + 1) continue;
+      if (q && q.d < ROAD_HALF + 1 && !wider(route, q.i)) continue;
+      if (q && wider(route, q.i) > 0 && q.d < ROAD_HALF + (r.lanes > 2 ? Math.max(1, half - 0.5) : 1)) {
+        // (the banks must know that nothing carries a road there: see shores.js)
+        const o = { a: Math.max(0, a - 5), b: Math.min(cum[m - 1], c + 5), half, at }, own = mains.find((g) => mid[0] > g.box[0] - 12 && mid[0] < g.box[2] + 12 && mid[1] > g.box[1] - 12 && mid[1] < g.box[3] + 12);
+        if (own) (own.under ||= []).push(Object.assign(o, { box: boxOf(o) }));
+        continue;
+      }
       const e0 = Math.max(0, a - 5), e1 = Math.min(cum[m - 1], c + 5), P = at(e0), Q = at(e1), y0 = field.height(P[0], P[1]), y1 = field.height(Q[0], Q[1]);
       const w = ws.find((v) => on(v, mid[0], mid[1])) || ws[0], o = { a: e0, b: e1, half, main: false, water: w };
       o.at = (s) => {
@@ -180,6 +191,56 @@ function join(m, o) {
   m.reach = Math.max(...[0.1, 0.3, 0.5, 0.7, 0.9].map((k) => Math.abs(over(o.a + (o.b - o.a) * k).across))) + o.half;
 }
 
+// What is painted on the part of such a deck that the ribbon of the route does
+// not cover: dashes along its far edge, and between its lanes. Pieces of road.js
+// (see marks() in sideroads.js): [x, y, z, across, along], two by two; on the
+// frame of the route's own lines, on a road of the usual width.
+export function* wingLines(field) {
+  const out = [];
+  for (const m of bridgesOf(field)) {
+    const o = m.wing, half = m.half;
+    if (!o) continue;
+    yield;
+    const line = [];
+    for (let s = o.a; s <= o.b; s += 1) line.push(o.at(s));
+    // from the route at s: its place, and the far edge line
+    const at = (s) => {
+      const [x, z, tx, tz] = m.at(s), nx = -tz * m.side, nz = tx * m.side;
+      let d = 4, p = null;
+      for (const q of line) {
+        const a = Math.abs((q[0] - x) * tx + (q[1] - z) * tz);
+        if (a < d) (d = a), (p = q);
+      }
+      if (d > 0.8) return null;
+      return { x, z, nx, nz, y: p[4] + 0.06, far: (p[0] - x) * nx + (p[1] - z) * nz + o.half - 0.3 };
+    };
+    const all = [];
+    for (let s = m.a; s <= m.b; s += 6) {
+      const q = at(s);
+      if (q) all.push(q.far);
+    }
+    const far = all.sort((a, b) => a - b)[all.length >> 1] || 0;
+    if (far < half + 0.4) continue;
+    const lanes = Math.max(1, Math.round(far / 3.6));
+    const dashes = (share, edge, first, every) => {
+      for (let s = Math.ceil((m.a - first) / every) * every + first; s + 3 <= m.b; s += every) {
+        const P = [], r0 = edge ? ROAD_HALF - 0.27 : 0;
+        for (let k = 0; k <= 4; k++) {
+          const q = at(s + k * 0.75);
+          if (!q || q.far < half * 0.9) break;
+          for (const r of [-0.09, 0.09]) P.push([q.x + q.nx * (q.far * share + r), q.y, q.z + q.nz * (q.far * share + r), r0 + r, s + k * 0.75]);
+        }
+        if (P.length < 10) continue;
+        P.dash = true;
+        out.push(P);
+      }
+    };
+    dashes(1, true, 0, 6.5);
+    for (let k = 1; k < lanes; k++) dashes(k / lanes, false, -1.5, 13);
+  }
+  return out;
+}
+
 function boxOf(q) {
   const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (let s = q.a; ; s = Math.min(q.b, s + 5)) {
@@ -195,7 +256,7 @@ function boxOf(q) {
 // The route around (x, z), without what lies on a bridge: { d, y } or null.
 export function roadBeside(field, x, z, R) {
   const r = field.route, C = field.cell, ds = r.ds, rr = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C);
-  let best = R * R, y = 0;
+  let best = R * R, y = 0, at = 0;
   for (let b = -rr; b <= rr; b++) {
     for (let a = -rr; a <= rr; a++) {
       for (const i of field.idx.get(field.key(cx + a, cz + b)) || []) {
@@ -215,12 +276,13 @@ export function roadBeside(field, x, z, R) {
         const ex = r.x[i] + vx * t - x, ez = r.z[i] + vz * t - z, d = ex * ex + ez * ez;
         if (d < best) {
           best = d;
+          at = i;
           y = r.y[i] + (r.y[i + 1] - r.y[i]) * t;
         }
       }
     }
   }
-  return best < R * R ? { d: Math.sqrt(best), y } : null;
+  return best < R * R ? { d: Math.max(0, Math.sqrt(best) - wider(r, at)), y } : null;
 }
 
 // --------------------------------------------------------------- built ---

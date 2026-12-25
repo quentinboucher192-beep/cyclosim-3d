@@ -148,7 +148,7 @@ export class RockCuts {
   }
 
   _at(i, e, d) {
-    const r = this.route, o = e ? d : -d;
+    const r = this.route, w = d + (r.extra ? r.extra[i] : 0), o = e ? w : -w;
     return [r.x[i] - r.tz[i] * o, r.z[i] + r.tx[i] * o];
   }
 
@@ -452,7 +452,7 @@ export class RockCuts {
         for (let s = 0; s < r.ds; s += 0.4) {
           const q = s / r.ds, w = mix(S.W[i], S.W[i + 1], q), F = mix(S.F[i], S.F[i + 1], q), H = mix(S.C[i], S.C[i + 1], q) * w, wall = S.T[i] === 2 || S.T[i + 1] === 2, p = spread(this.noise, mix(S.P[i], S.P[i + 1], q), (i + q) * r.ds, e) * (wall ? 0.4 : 0.8);
           for (let g = 3; g < F + 1.2; g += 0.4) {
-            const out = F - g, a = e ? g : -g, x = r.x[i] - r.tz[i] * a + r.tx[i] * s, z = r.z[i] + r.tx[i] * a + r.tz[i] * s, u = Math.floor((x - t.cover.x0) * k), v = Math.floor((z - t.cover.z0) * k);
+            const out = F - g, b = g + (r.extra ? r.extra[i] : 0), a = e ? b : -b, x = r.x[i] - r.tz[i] * a + r.tx[i] * s, z = r.z[i] + r.tx[i] * a + r.tz[i] * s, u = Math.floor((x - t.cover.x0) * k), v = Math.floor((z - t.cover.z0) * k);
             if (u < 0 || v < 0 || u >= C || v >= C) continue;
             const c = (v * C + u) * 4, far = (wall ? 0.5 : STRAY * (0.75 + 0.7 * this.noise.noise(x / 0.9, z / 0.9))) * w, soil = g < 4.1 || out > p + far ? 0 : 255 * (0.86 - 0.24 * clamp((out - p) / far, 0, 1)), hid = so < 0 && !shadows ? smoothstep(0.7, -0.5, (Math.max(0, out) / -so) * SUN[1] - H) : 0, dark = 255 * w * Math.max(0.8 * hid, 0.4 * smoothstep(1.1, 0, out));
             if (soil > d[c + 1]) {

@@ -416,14 +416,14 @@ export class Cover {
 
   // (a job, in small steps)
   *route(route, half) {
-    const { x0, z0, S, C, d } = this, m = half + E1, k = S / C;
+    const { x0, z0, S, C, d } = this, m = half + E1 + (route.extraMost || 0), k = S / C;
     const { x: X, z: Z } = route;
     let done = 0;
     for (let i = 0; i + 1 < route.n; i++) {
       const ax = X[i], az = Z[i], bx = X[i + 1], bz = Z[i + 1];
       if (Math.max(ax, bx) < x0 - m || Math.min(ax, bx) > x0 + S + m || Math.max(az, bz) < z0 - m || Math.min(az, bz) > z0 + S + m) continue;
       if (++done % 5 === 0) yield;
-      const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1e-9;
+      const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1e-9, h0 = half + (route.extra ? route.extra[i] : 0), dh = route.extra ? route.extra[i + 1] - route.extra[i] : 0;
       const u0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / k)), u1 = Math.min(C - 1, Math.ceil((Math.max(ax, bx) + m - x0) / k));
       const v0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / k)), v1 = Math.min(C - 1, Math.ceil((Math.max(az, bz) + m - z0) / k));
       for (let v = v0; v <= v1; v++) {
@@ -432,7 +432,7 @@ export class Cover {
           const x = x0 + (u + 0.5) * k;
           let t = ((x - ax) * vx + (z - az) * vz) / l2;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const px = ax + vx * t - x, pz = az + vz * t - z, e = Math.sqrt(px * px + pz * pz) - half;
+          const px = ax + vx * t - x, pz = az + vz * t - z, e = Math.sqrt(px * px + pz * pz) - (h0 + dh * t);
           if (e >= E1) continue;
           const q = e <= E0 ? 0 : (((e - E0) / (E1 - E0)) * 255 + 0.5) | 0, o = (v * C + u) * 4 + 2;
           if (q < d[o]) d[o] = q;
