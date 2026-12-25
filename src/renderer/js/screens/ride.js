@@ -1000,7 +1000,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       if (won.length) await state.save();
       for (const k of won) toast(wonText(k), 'ok', 14000);
       const got = broughtBy(rides, rideId, garageOf(S), shedWas);
-      for (const c of got.cols) toast(`Grand col gravi : ${c} !`, 'ok', 12000);
+      for (const c of got.cols) toast(`Col gravi : ${c} !`, 'ok', 12000);
       for (const t of got.trophies.slice(0, 4)) toast(`Trophée « ${t.name} » : ${METALS[t.metal].toLowerCase()} !`, 'ok', 12000);
       if (got.level) toast(`Niveau ${got.level.n} atteint : ${got.level.rank}`, 'ok', 12000);
       const meta = rideMeta(savedDoc);
