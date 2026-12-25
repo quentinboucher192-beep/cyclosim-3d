@@ -687,11 +687,12 @@ let waves = null;
 // -1..1, slowly along a hedge
 const wavy = (x, z) => (waves || (waves = new TileNoise(311, 16, 2))).fbm(x / 20, z / 20);
 
-// Builds what the plan says, in the frame of the tile: { solid, cut, marks }
+// Builds what the plan says, in the frame of the tile: { solid, cut, marks,
+// spots } (spots: the posts, [x, z, how thick])
 // (two shapes: all that is full, and what is cut out by its picture; the
 // outlines on the ground, and how high they are). (a job)
 export function* streetBuild(plan, field, t, S) {
-  const A = new Shape(), C = new Shape(), marks = [], trees = [], info = {}, info2 = {};
+  const A = new Shape(), C = new Shape(), marks = [], spots = [], trees = [], info = {}, info2 = {};
   const mine = (x, z) => x >= t.x0 && x < t.x0 + S && z >= t.z0 && z < t.z0 + S;
   const ground = (x, z) => field.height(x, z, info) + (t.lift && mine(x, z) ? t.lift(x, z) : 0);
   const X = (x) => x - t.cx, Z = (z) => z - t.cz;
@@ -1064,6 +1065,7 @@ export function* streetBuild(plan, field, t, S) {
   const things = {
     // a tall one with its arm over the road, or a lantern on a post of iron
     lamp: (p, old) => {
+      if (old !== 'wall' && old !== 'wall2') spots.push([p.x, p.z, 0.1]);
       if (old === 'globe') {
         // a white ball on a thin post, as in the housing estates
         const c = IRON[hash(Math.floor(p.s / 900), 7) < 0.6 ? 1 : 2];
@@ -1117,7 +1119,7 @@ export function* streetBuild(plan, field, t, S) {
       four(...[[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([i, j]) => [h.x + p.dx * 0.13 * i + p.nx * 0.31 * j, h.y, h.z + p.dz * 0.13 * i + p.nz * 0.31 * j]), 'paint', [1.4, 1.38, 1.25]);
     },
     // a post of iron, against the cars
-    post: (p) => turned(p.x, p.y, p.z, [[0.042, -0.15], [0.042, 0.82], [0.055, 0.83], [0.055, 0.9], [0.05, 0.96], [0.03, 1.0], [0.0, 1.02]], 7, 'paint', IRON[hash(Math.floor(p.s / 900), 5) < 0.5 ? 0 : 1]),
+    post: (p) => spots.push([p.x, p.z, 0.05]) && turned(p.x, p.y, p.z, [[0.042, -0.15], [0.042, 0.82], [0.055, 0.83], [0.055, 0.9], [0.05, 0.96], [0.03, 1.0], [0.0, 1.02]], 7, 'paint', IRON[hash(Math.floor(p.s / 900), 5) < 0.5 ? 0 : 1]),
     bench: (p, c = WOODS[1]) => {
       const q = (i, o, y) => ({ ...p, x: p.x + p.dx * i + p.nx * o, z: p.z + p.dz * i + p.nz * o, y: p.y + y }), L = 1.75, iron = IRON[0];
       for (const i of [-0.68, 0.68]) {
@@ -1187,11 +1189,13 @@ export function* streetBuild(plan, field, t, S) {
     },
     // a pot with a clipped bush
     pot: (p, k) => {
+      spots.push([p.x, p.z, 0.15]);
       turned(p.x, p.y, p.z, [[0.14, -0.02], [0.2, 0.34], [0.225, 0.35], [0.225, 0.42], [0.18, 0.42], [0.17, 0.36], [0, 0.35]], 10, 'slab', k < 0.6 ? [1.45, 0.72, 0.5] : [1.1, 1.08, 1.02]);
       bush(p.x, p.y + 0.36, p.z, 0.24, 0.5, 'privet', GREENS[1], k > 0.5 ? one(FLOWERS, k * 7) : null);
     },
     // a bin on wheels, waiting to be emptied
     bin: (p, k) => {
+      spots.push([p.x, p.z, 0.25]);
       const c = k < 0.5 ? [0.13, 0.22, 0.15] : [0.2, 0.21, 0.22], lid = k < 0.35 ? [1.05, 0.75, 0.08] : k < 0.5 ? c : k < 0.8 ? [0.16, 0.3, 0.17] : [1.05, 0.75, 0.08];
       crate(p, [0.46, 0.46], [0.56, 0.58], 0.05, 0.94, 'paint', c, { slope: 0.06, under: true });
       crate({ ...p, y: p.y + 0.94 }, [0.6, 0.64], [0.52, 0.54], 0, 0.05, 'paint', lid, { slope: 0.05, foot: 1 });
@@ -1221,6 +1225,7 @@ export function* streetBuild(plan, field, t, S) {
     const y0 = ground(G.x, G.z), cope = [1, 0.98, 0.94];
     for (const e of [-1, 1]) {
       const pw = solid ? 0.36 : 0.13, p = at0(e * (w + pw / 2), 0.13), y = Math.min(y0, ground(p.x, p.z));
+      if (!plain) spots.push([p.x, p.z, pw / 2]);
       if (solid) {
         const c = stone ? f.rock : f.coat;
         A.box(X(p.x), y - 0.3, Z(p.z), G.dx, G.dz, pw, pw, H + 0.42 + (y0 - y), stone ? 'stone' : 'render', c, { u: e * 1.7 + F.s0, foot: 0.8, top: false });
@@ -1751,7 +1756,7 @@ export function* streetBuild(plan, field, t, S) {
       if (p) things.post(p);
     }
   }
-  return { solid: A, cut: C, marks, trees, cars: parked };
+  return { solid: A, cut: C, marks, spots, trees, cars: parked };
 }
 
 // ------------------------------------------------------------- the ground ---
