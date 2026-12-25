@@ -378,7 +378,7 @@ button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
 .ctrl.sm { padding: 6px 10px; }
 .ctrl.danger { background: #b91c1ccc; border-color: #ef4444; }
 .ctrl-select { background: rgba(10, 14, 28, 0.75); color: #fff; border: 1px solid #ffffff22; border-radius: 10px; padding: 9px 10px; font: inherit; }
-.fx-pick { max-width: 132px; }
+.fx-pick { max-width: 150px; }
 .fx-sets { flex-wrap: wrap; }
 .fx-more { margin-top: 10px; }
 .fx-more summary { cursor: pointer; color: var(--muted); }

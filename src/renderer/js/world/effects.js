@@ -46,8 +46,8 @@ export const STYLES = [
 export const PRESETS = [
   { id: 'none', label: 'Aucun', cost: 'gratuit', about: 'l’image d’origine', fx: {} },
   { id: 'light', label: 'Léger', cost: 'léger', about: 'un peu de lumière en plus, rien de flou', fx: { rays: 40, halo: 35, vignette: 20 } },
-  { id: 'cinema', label: 'Cinéma', cost: 'léger', about: 'comme filmé depuis une moto suiveuse', fx: { rays: 55, halo: 45, flare: 30, focus: 25, speed: 40, vignette: 40, grain: 25, style: 'cinema', tone: 70 } },
-  { id: 'max', label: 'Maximum', cost: 'lourd', about: 'tous les effets, bien visibles', fx: { rays: 85, halo: 75, flare: 60, focus: 50, speed: 70, vignette: 55, grain: 40, style: 'vivid', tone: 80 } },
+  { id: 'cinema', label: 'Cinéma', cost: 'léger', about: 'comme filmé depuis une moto suiveuse', fx: { rays: 55, halo: 45, flare: 30, focus: 25, speed: 28, vignette: 40, grain: 25, style: 'cinema', tone: 70 } },
+  { id: 'max', label: 'Maximum', cost: 'léger', about: 'tous les effets, bien visibles', fx: { rays: 85, halo: 75, flare: 60, focus: 50, speed: 70, vignette: 55, grain: 40, style: 'vivid', tone: 80 } },
 ];
 
 // Whatever was saved, as it is used: every effect, from 0 to 100.
