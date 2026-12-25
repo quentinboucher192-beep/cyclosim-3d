@@ -11,8 +11,8 @@
 const WFS = process.env.CYCLOSIM_WFS_URL || 'https://data.geopf.fr/wfs/ows';
 const PAGE = 5000;
 // v2: + roads. A v1 tile is still read (buildings, rivers) but downloaded
-// again by an update of the relief. v3: + the fields.
-const VEC_VERSION = 3;
+// again by an update of the relief. v3: + the fields. v4: + the lanes of the roads.
+const VEC_VERSION = 4;
 
 function tileBBox(z, x, y) {
   const n = 2 ** z;

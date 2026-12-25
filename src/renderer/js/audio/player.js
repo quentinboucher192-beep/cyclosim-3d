@@ -64,14 +64,16 @@ export class MusicPlayer extends EventTarget {
     return vol;
   }
   _gain(soon) {
-    if (this.master) this.master.gain.setTargetAtTime(Math.pow(this.settings.volume / 100, 1.6) * (this.low ? 0.3 : 1), this.ctx.currentTime, soon);
+    if (this.master) this.master.gain.setTargetAtTime(Math.pow(this.settings.volume / 100, 1.6) * (this.cut ? 0 : this.low ? 0.3 : 1), this.ctx.currentTime, soon);
   }
-  // Lower while the coach speaks, or somebody of the same ride
-  duck(on, who = 'coach') {
-    const by = (this.lowFor ||= new Set());
-    if (on) by.add(who);
-    else by.delete(who);
-    on = by.size > 0;
+  // Silent while people of the same ride speak (cloud/talk.js); it goes on meanwhile
+  hush(on) {
+    if (!!this.cut === on) return;
+    this.cut = on;
+    this._gain(on ? 0.02 : 0.2);
+  }
+  // Lower while the coach speaks
+  duck(on) {
     if (!!this.low === on) return;
     this.low = on;
     this._gain(on ? 0.08 : 0.35);

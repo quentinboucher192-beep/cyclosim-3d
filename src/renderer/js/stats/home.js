@@ -50,8 +50,8 @@ export function fitness(rides, now) {
 }
 
 /** The trophy that is nearest: { name, what, left, unit, share, metal } or null */
-export function nearest(rides) {
-  const list = palmares(rides).trophies.filter((t) => t.got.length < 4 && t.value > 0).map((t) => {
+export function nearest(rides, shed = null) {
+  const list = palmares(rides, shed).trophies.filter((t) => t.got.length < 4 && t.value > 0).map((t) => {
     const goal = t.steps[t.got.length], was = t.got.length ? t.steps[t.got.length - 1] : 0;
     return { name: t.name, what: t.what, icon: t.icon, unit: t.unit, digits: t.digits, left: goal - t.value, goal, value: t.value, metal: t.got.length, share: (t.value - was) / (goal - was) };
   }).filter((t) => t.share > 0 && t.share < 1);

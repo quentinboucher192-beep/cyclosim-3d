@@ -44,6 +44,7 @@ export async function openLive(id) {
         }
         if (m.ears) say('ears', m.ears);
         if (m.in) say('in', m.in);
+        if ('out' in m) say('out', m.out);
         say('news');
       };
       mine.onclose = (e) => {
@@ -85,9 +86,11 @@ export async function openLive(id) {
   function speak(m) {
     if (ws && live.connected && ws.readyState === 1) ws.send(JSON.stringify(m));
   }
-  // A packet of my voice: dropped rather than late (the positions pass first)
+  // A packet of my voice: dropped rather than late (the positions pass first) -> did it leave?
   function voice(bytes) {
-    if (ws && live.connected && ws.readyState === 1 && ws.bufferedAmount < 6000) ws.send(bytes);
+    if (!ws || !live.connected || ws.readyState !== 1 || ws.bufferedAmount > 6000) return false;
+    ws.send(bytes);
+    return true;
   }
   function close() {
     over = true;

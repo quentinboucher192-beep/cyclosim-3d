@@ -17,7 +17,7 @@ export function readVoice(b) {
 
 // When the packets of one person are played: a little later than they come, so that one
 // that is slow is still in time. The wait grows when it was not enough, and shrinks again.
-const LEAST = 0.1, MOST = 0.5, FULL = 1; // s
+const LEAST = 0.1, MOST = 0.5, FULL = 2; // s
 export class Pace {
   constructor() {
     this.wait = LEAST;
@@ -51,4 +51,43 @@ export class Pace {
   end() {
     this.last = null;
   }
+}
+
+// How much of what the microphone heard is what the loudspeakers were saying, 0..1.
+// mic, out: [{ at (ms, clock of the computer), x (samples at 4 kHz) }]
+const LOW = 4, PART = 1200, LATE = 700, EARLY = 200; // samples in a ms; ms compared; ms the echo may come later, or seem earlier
+export const thin = (x, by) => Float32Array.from({ length: Math.floor(x.length / by) }, (_, i) => {
+  let v = 0;
+  for (let j = 0; j < by; j++) v += x[i * by + j];
+  return v / by;
+});
+export function alike(mic, out) {
+  if (!mic.length || !out.length) return 0;
+  const put = (list, from, many) => {
+    const y = new Float32Array(many);
+    for (const { at, x } of list) {
+      const k = Math.round((at - from) * LOW);
+      for (let i = Math.max(0, -k); i < x.length && k + i < many; i++) y[k + i] += x[i];
+    }
+    return y;
+  };
+  // the loudest part of what was heard
+  const start = mic[0].at, last = mic[mic.length - 1], n = PART * LOW, all = put(mic, start, Math.max(n, Math.round((last.at - start) * LOW) + last.x.length));
+  let sum = 0, most = 0, where = 0;
+  for (let i = 0; i < all.length; i++) {
+    sum += all[i] ** 2 - (i >= n ? all[i - n] ** 2 : 0);
+    if (i >= n - 1 && sum > most) (most = sum), (where = i - n + 1);
+  }
+  const a = all.subarray(where, where + n), many = (LATE + EARLY) * LOW, b = put(out, start + where / LOW - LATE, n + many);
+  let bb = 0, best = 0;
+  for (let i = 0; i < n; i++) bb += b[i] ** 2;
+  for (let k = 0; k < many; k++) {
+    if (bb > 1e-3) {
+      let ab = 0;
+      for (let i = 0; i < n; i++) ab += a[i] * b[i + k];
+      best = Math.max(best, Math.abs(ab) / Math.sqrt(most * bb + 1e-12));
+    }
+    bb += b[k + n] ** 2 - b[k] ** 2;
+  }
+  return best;
 }

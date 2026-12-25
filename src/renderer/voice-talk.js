@@ -112,7 +112,7 @@ export class Cutter {
 class Talk extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.cut = new Cutter((p) => (p ? this.port.postMessage(p, [p.buffer]) : this.port.postMessage({ end: true })));
+    this.cut = new Cutter((p) => (p ? this.port.postMessage({ sound: p, at: Date.now() }, [p.buffer]) : this.port.postMessage({ end: true })));
     this.x = new Float32Array(FRAME);
     this.n = this.frames = this.top = 0;
     this.port.onmessage = ({ data }) => Object.assign(this.cut, data);

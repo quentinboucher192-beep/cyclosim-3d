@@ -63,15 +63,35 @@ const MATERIAL_OF = (node, name) => {
 // sits and pedals are the same on all of them, and nothing else knows which one
 // is ridden. The first one is whole in bike.glb; the others have a file of their
 // own with the parts that are not those of the first (tools/blender/bike/models).
-export const BIKES = ['route', 'acier', 'grimpeur', 'gravel', 'chrono'];
-const known = (model) => (BIKES.includes(model) ? model : 'route');
+const known = (model) => (model in OWN ? model : 'route');
 const OWN = {
   // (each a file of its own, read when it is asked for: see build-renderer.mjs)
   acier: () => import('../../../../assets/models/bike/bike-acier.glb'),
   chrono: () => import('../../../../assets/models/bike/bike-chrono.glb'),
   gravel: () => import('../../../../assets/models/bike/bike-gravel.glb'),
   grimpeur: () => import('../../../../assets/models/bike/bike-grimpeur.glb'),
+  // --- made by tools/blender/bike/models/gamme.py: a frame, a fork, a post; the
+  // rest is in bike-kit.glb, the same for all of them
+  fleche: () => import('../../../../assets/models/bike/bike-fleche.glb'),
+  lame: () => import('../../../../assets/models/bike/bike-lame.glb'),
+  rafale: () => import('../../../../assets/models/bike/bike-rafale.glb'),
+  faucon: () => import('../../../../assets/models/bike/bike-faucon.glb'),
+  cobalt: () => import('../../../../assets/models/bike/bike-cobalt.glb'),
+  eclair: () => import('../../../../assets/models/bike/bike-eclair.glb'),
+  mistral: () => import('../../../../assets/models/bike/bike-mistral.glb'),
+  comete: () => import('../../../../assets/models/bike/bike-comete.glb'),
+  foudre: () => import('../../../../assets/models/bike/bike-foudre.glb'),
+  sommet: () => import('../../../../assets/models/bike/bike-sommet.glb'),
+  plume: () => import('../../../../assets/models/bike/bike-plume.glb'),
+  equilibre: () => import('../../../../assets/models/bike/bike-equilibre.glb'),
+  edelweiss: () => import('../../../../assets/models/bike/bike-edelweiss.glb'),
+  isard: () => import('../../../../assets/models/bike/bike-isard.glb'),
+  altitude: () => import('../../../../assets/models/bike/bike-altitude.glb'),
+  neve: () => import('../../../../assets/models/bike/bike-neve.glb'),
+  galibier: () => import('../../../../assets/models/bike/bike-galibier.glb'),
+  aigle: () => import('../../../../assets/models/bike/bike-aigle.glb'),
 };
+export const BIKES = ['route', ...Object.keys(OWN)];
 // What a bike changes in LOOK, and materials of the shared parts that become
 // others: { node: { name in the file: name in LOOK } }.
 const LOOKS = {
@@ -131,12 +151,37 @@ async function readPictures() {
 
 // The other bikes are packed, half the size (tools/models/squeeze.mjs): gzip, and
 // in each view of the file one column of numbers after the other, each as the
-// step from the one before it, their low bytes first.
+// step from the one before it, their low bytes first. The triangles are a walk from
+// neighbour to neighbour: two corners are those of the edge it came through.
 async function unpack(packed) {
   const glb = new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   const h = new DataView(glb.buffer).getUint32(12, true), { bufferViews } = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + h)));
-  for (const { byteOffset = 0, byteLength, byteStride, extras: { w } } of bufferViews) {
+  for (const { byteOffset = 0, byteLength, byteStride, extras: { w, walk, all } } of bufferViews) {
     const to = glb.subarray(28 + h + byteOffset, 28 + h + byteOffset + byteLength), from = to.slice();
+    if (walk) {
+      const T = byteLength / 6, open = [];
+      let high = 0, last = 0, o = 0, h = 0, s = T * 3;
+      const next = (low, up) => {
+        const d = from[low] + (from[up] << 8), x = (all ? high - d : last + d) & 65535;
+        if (x >= high) high = x + 1;
+        return (last = x);
+      };
+      const put = (x) => {
+        to[o++] = x & 255;
+        to[o++] = x >> 8;
+      };
+      for (let t = 0; t < T; t++) {
+        if (h === open.length) open.push(next(s, s++ + walk * 2), next(s, s++ + walk * 2));
+        const a = open[h++], b = open[h++], c = next(T + t, T * 2 + t), f = from[t];
+        put(a);
+        put(b);
+        put(c);
+        if (f & 1) open.push(c, b);
+        if (f & 2) open.push(a, c);
+        if (f & 4) open.push(b, a);
+      }
+      continue;
+    }
     const n = byteLength / w, cols = byteStride ? byteStride / w : 1, rows = n / cols;
     for (let c = 0, o = 0; c < cols; c++) for (let r = 0, x = 0; r < rows; r++, o++) {
       const k = (r * cols + c) * w;
@@ -164,17 +209,23 @@ async function load(model) {
     parse(import('../../../../assets/models/bike/bike.glb')), // (a file of its own as well)
     ...(OWN[model] ? [parse(OWN[model]())] : []),
   ]);
+  const data = Object.assign({}, ...files.map((f) => f.scene.userData));
+  const kit = data.kit && (await parse(import('../../../../assets/models/bike/bike-kit.glb')));
   // a node of the bike's own file takes the place of the one of the first bike,
   // of which it may keep some materials ({ share: { node: [names] } }), or take
   // some of another node of its own (the rim is the same on both wheels:
   // { same: { node: { other: [names] } } })
-  const pivots = {}, data = Object.assign({}, ...files.map((f) => f.scene.userData)), nodes = {};
+  const pivots = {}, nodes = {};
   for (const f of files) for (const pivot of f.scene.children) {
     const from = (pivots[pivot.name] || []).map((p) => ({ ...p, only: (data.share || {})[pivot.name] || [] }));
     pivots[pivot.name] = [...from, { pivot, parser: f.parser }];
   }
   for (const [name, l] of Object.entries(pivots)) {
+    // (all that is its own comes from the kit)
+    if (l.length === 1 && (data.kit || {})[name]) l[0].only = (data.share || {})[name] || [];
     const { position } = l[l.length - 1].pivot, more = Object.entries((data.same || {})[name] || {}).map(([k, only]) => ({ ...pivots[k][pivots[k].length - 1], only }));
+    // (parts of the kit, moved to where this bike has them)
+    for (const [part, ...at] of (data.kit || {})[name] || []) more.push({ pivot: kit.scene.children.find((p) => p.name === part), parser: kit.parser, at });
     nodes[name] = { origin: position.clone(), geometry: await merge(name, [...l, ...more], (TURNED[model] || {})[name] || {}) };
     await new Promise((go) => setTimeout(go)); // (the page may answer in between)
   }
@@ -187,9 +238,9 @@ async function load(model) {
 // geometry.userData.levels: [{ start, steady: all but that, all }, …]
 async function merge(name, from, turned) {
   const parts = [];
-  for (const { pivot, parser, only } of from) {
+  for (const { pivot, parser, only, at = [] } of from) {
     pivot.updateMatrixWorld(true);
-    const inv = pivot.matrixWorld.clone().invert();
+    const inv = pivot.matrixWorld.clone().invert().premultiply(new THREE.Matrix4().makeTranslation(at[0] || 0, at[1] || 0, at[2] || 0));
     pivot.traverse((o) => {
       if (o.isMesh && (!only || only.includes(o.material.name))) parts.push({ g: o.geometry, m: inv.clone().multiply(o.matrixWorld), id: ID[MATERIAL_OF(name, turned[o.material.name] || o.material.name)], parser });
     });
