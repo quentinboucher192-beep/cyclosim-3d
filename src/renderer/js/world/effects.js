@@ -1,9 +1,10 @@
 // The effects of the picture that the rider may turn on (Réglages, « Effets
 // d'image »): rays of the sun, halo, lens, depth of field, speed, corners, film,
-// styles of colour. Nothing of all this is there without them: the last pass is
+// and that is all: the colours stay those of the hour and of the weather, no filter
+// over them (the rider wants it natural). Nothing is there without them: the last pass is
 // then the one of pipeline.js as it always was, no program, no picture, no pass
 // more, and the screen the same to the last bit.
-//   world.setEffects({ rays: 40, style: 'cinema', … });   at any time (see DEFAULTS)
+//   world.setEffects({ rays: 40, halo: 30, … });   at any time (see DEFAULTS)
 // With some of them on, the last pass is another version of itself: what costs
 // nearly nothing is done in it, each behind a branch. Four have passes of their
 // own, small ones, made when the landscape is (at every second picture of the
@@ -16,7 +17,7 @@ import * as THREE from 'three';
 
 // ------------------------------------------------------------ what there is ---
 // (0: off, to 100)
-export const DEFAULTS = { rays: 0, halo: 0, flare: 0, focus: 0, speed: 0, vignette: 0, grain: 0, style: 'natural', tone: 100 };
+export const DEFAULTS = { rays: 0, halo: 0, flare: 0, focus: 0, speed: 0, vignette: 0, grain: 0 };
 
 // half: what an effect that is ticked begins with; cost: counted on a screen of
 // 1920 x 1080 (see the readings of each pass below)
@@ -30,32 +31,17 @@ export const EFFECTS = [
   { id: 'grain', label: 'Grain de pellicule', half: 40, cost: 'gratuit', about: 'une texture fine, comme une photo argentique' },
 ];
 
-// gain: of each colour; sat: how vivid; pale: the same, for what is dull already;
-// curve: contrast; black: the deepest dark; deep, light: a tint of the shade and of the
-// lights
-export const STYLES = [
-  { id: 'natural', label: 'Naturel' },
-  { id: 'vivid', label: 'Éclatant', gain: [1.015, 1.01, 1], sat: 1.1, pale: 0.3, curve: 0.16, black: 0, deep: [0, 0, 0], light: [0, 0, 0] },
-  { id: 'cinema', label: 'Cinéma', gain: [1, 1, 1], sat: 0.9, pale: 0.04, curve: 0.34, black: 0.012, deep: [-0.022, 0.004, 0.03], light: [0.032, 0.008, -0.034] },
-  { id: 'warm', label: 'Chaud', gain: [1.055, 1.004, 0.9], sat: 1.04, pale: 0.06, curve: 0.08, black: 0, deep: [0.006, 0, -0.006], light: [0.012, 0.004, -0.012] },
-  { id: 'cold', label: 'Froid', gain: [0.93, 0.995, 1.06], sat: 0.93, pale: 0.02, curve: 0.12, black: 0, deep: [-0.008, 0, 0.014], light: [-0.006, 0.002, 0.008] },
-  { id: 'retro', label: 'Rétro', gain: [1.04, 1, 0.9], sat: 0.74, pale: 0, curve: 0.06, black: 0.055, deep: [0.004, 0.006, 0.026], light: [0.02, 0.004, -0.045] },
-  { id: 'mono', label: 'Noir et blanc', gain: [1.12, 1, 0.82], sat: 0, pale: 0, curve: 0.3, black: 0.008, deep: [0, 0, 0], light: [0, 0, 0] },
-];
-
 export const PRESETS = [
   { id: 'none', label: 'Aucun', cost: 'gratuit', about: 'l’image d’origine', fx: {} },
   { id: 'light', label: 'Léger', cost: 'léger', about: 'un peu de lumière en plus, rien de flou', fx: { rays: 40, halo: 35, vignette: 20 } },
-  { id: 'cinema', label: 'Cinéma', cost: 'léger', about: 'comme filmé depuis une moto suiveuse', fx: { rays: 55, halo: 45, flare: 30, focus: 25, speed: 28, vignette: 40, grain: 25, style: 'cinema', tone: 70 } },
-  { id: 'max', label: 'Maximum', cost: 'léger', about: 'tous les effets, bien visibles', fx: { rays: 85, halo: 75, flare: 60, focus: 50, speed: 70, vignette: 55, grain: 40, style: 'vivid', tone: 80 } },
+  { id: 'medium', label: 'Moyen', cost: 'léger', about: 'comme filmé depuis une moto suiveuse', fx: { rays: 55, halo: 45, flare: 30, focus: 25, speed: 28, vignette: 40, grain: 25 } },
+  { id: 'max', label: 'Maximum', cost: 'léger', about: 'tous les effets, bien visibles', fx: { rays: 85, halo: 75, flare: 60, focus: 50, speed: 70, vignette: 55, grain: 40 } },
 ];
 
 // Whatever was saved, as it is used: every effect, from 0 to 100.
 export function effectsOf(saved) {
   const o = { ...DEFAULTS, ...(saved || {}) }, out = {}, part = (x) => Math.max(0, Math.min(100, Math.round(Number(x)) || 0));
   for (const e of EFFECTS) out[e.id] = part(o[e.id]);
-  out.style = STYLES.some((s) => s.id === o.style) ? o.style : 'natural';
-  out.tone = part(o.tone);
   return out;
 }
 export const presetFx = (id) => effectsOf((PRESETS.find((p) => p.id === id) || PRESETS[0]).fx);
@@ -64,7 +50,7 @@ export function presetOf(saved) {
   const a = effectsOf(saved);
   const same = PRESETS.find((p) => {
     const b = effectsOf(p.fx);
-    return EFFECTS.every((e) => a[e.id] === b[e.id]) && a.style === b.style && (a.style === 'natural' || a.tone === b.tone);
+    return EFFECTS.every((e) => a[e.id] === b[e.id]);
   });
   return same ? same.id : null;
 }
@@ -88,14 +74,12 @@ vec3 fxGrain(vec3 c, vec2 p, float much, float seed) {
 // pipeline.js)
 export const HEAD = `
 uniform vec4 uFxMuch;       // rays, halo, focus, speed
-uniform vec4 uFxLens;       // corners, lens, width over height, how much of the style
+uniform vec3 uFxLens;       // corners, lens, width over height
 uniform vec3 uFxBeam;       // the light of the rays, as the screen shows it
 uniform vec3 uFxSun;        // the colour of the sun
 uniform vec2 uFxAt;         // where it is on the screen
 uniform vec4 uFxFly;        // how far the eye goes while the shutter is open (on the screen, before its perspective)
 uniform vec2 uFxCam;        // (projection: 10, 14)
-uniform vec4 uFxTone;       // how vivid, the dull ones, contrast, black
-uniform vec3 uFxGain, uFxDeep, uFxLight;
 uniform sampler2D tFxBeams; // the rays
 uniform sampler2D tFxFocus; // the landscape blurred (alpha: how much of it shows)
 uniform sampler2D tFxSeen;  // how much of the sun is seen
@@ -114,15 +98,6 @@ vec3 fxFlare(vec2 uv) {
   }
   float r = length(p - a);
   return c * 0.07 + (0.16 / (1.0 + 90.0 * r * r) + 0.03 / (1.0 + 9.0 * r * r)) * vec3(1.0, 0.93, 0.82);
-}
-vec3 fxStyle(vec3 c) {
-  c = clamp(c * uFxGain, 0.0, 1.0);
-  float l = lum(c), hi = max(c.r, max(c.g, c.b)), v = hi - min(c.r, min(c.g, c.b));
-  c = max(mix(vec3(l), c, uFxTone.x + uFxTone.y * (1.0 - v) * smoothstep(0.02, 0.2, v)), 0.0);
-  c = mix(c, c * c * (3.0 - 2.0 * c), uFxTone.z);
-  l = clamp(lum(c), 0.0, 1.0);
-  c += uFxDeep * (1.0 - l) * (1.0 - l) + uFxLight * l * smoothstep(1.15, 0.75, l);
-  return clamp(uFxTone.w + c * (1.0 - 1.4 * uFxTone.w), 0.0, 1.0);
 }
 // c: as the screen shows it; uv: on the screen; s: in the landscape; far: metres
 vec3 fxLens(vec3 c, vec2 uv, vec2 s, float far) {
@@ -143,7 +118,6 @@ vec3 fxLens(vec3 c, vec2 uv, vec2 s, float far) {
   }
   vec2 p = (uv - 0.5) * vec2(uFxLens.z, 1.0);
   c /= 1.0 + uFxLens.x * dot(p, p) * 4.0 / (1.0 + uFxLens.z * uFxLens.z);
-  if (uFxLens.w > 0.0) c = mix(c, fxStyle(c), uFxLens.w);
   return c;
 }`;
 
@@ -331,7 +305,7 @@ export class Effects {
     this.going = 0;
     this.deep = !!this.r.capabilities.reversedDepthBuffer; // (else its metres are not known: no blur)
     const v = (x) => ({ value: x }), v2 = () => v(new THREE.Vector2()), v3 = () => v(new THREE.Vector3()), v4 = () => v(new THREE.Vector4());
-    this.u = { uFxMuch: v4(), uFxLens: v4(), uFxBeam: v3(), uFxSun: v3(), uFxAt: v2(), uFxFly: v4(), uFxCam: v2(), uFxTone: v4(), uFxGain: v3(), uFxDeep: v3(), uFxLight: v3(), tFxBeams: v(null), tFxFocus: v(null), tFxSeen: v(null), uFxGrain: v2() };
+    this.u = { uFxMuch: v4(), uFxLens: v3(), uFxBeam: v3(), uFxSun: v3(), uFxAt: v2(), uFxFly: v4(), uFxCam: v2(), tFxBeams: v(null), tFxFocus: v(null), tFxSeen: v(null), uFxGrain: v2() };
     this.at = v4(); // the sun on the landscape: where, width over height, exposure
     this.empty = v(this.deep ? 0 : 1);
     this._v = new THREE.Vector4();
@@ -341,13 +315,8 @@ export class Effects {
 
   // Seen at the next picture, or when its programs are ready.
   set(fx) {
-    const w = (this.want = effectsOf(fx)), s = STYLES.find((x) => x.id === w.style), u = this.u;
-    this.on = EFFECTS.some((e) => w[e.id] > 0) || (!!s.gain && w.tone > 0);
-    if (!s.gain) return;
-    u.uFxTone.value.set(s.sat, s.pale, s.curve, s.black);
-    u.uFxGain.value.set(...s.gain);
-    u.uFxDeep.value.set(...s.deep);
-    u.uFxLight.value.set(...s.light);
+    this.want = effectsOf(fx);
+    this.on = EFFECTS.some((e) => this.want[e.id] > 0);
   }
 
   // ---- programs
@@ -528,7 +497,7 @@ export class Effects {
       u.uFxFly.value.set(p.x, p.y, p.z, 0).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
     }
     u.uFxMuch.value.set(on('rays') * (this.close > 0 ? 1 : 0), (0.5 * w.halo) / 100, on('focus'), fast > 1 ? (w.speed / 100) * Math.min(1, (fast - 1) / 3) : 0);
-    u.uFxLens.value.set((0.95 * w.vignette) / 100, close > 0 ? on('flare') * Math.max(0, 1 - Math.max(0, this.beside) / 0.06) * 1.6 : 0, wide, w.style === 'natural' ? 0 : w.tone / 100);
+    u.uFxLens.value.set((0.95 * w.vignette) / 100, close > 0 ? on('flare') * Math.max(0, 1 - Math.max(0, this.beside) / 0.06) * 1.6 : 0, wide);
     // (another grain 25 times a second, whatever the pace of the pictures)
     u.uFxGrain.value.set((0.11 * w.grain) / 100, Math.floor(performance.now() / 40) % 512);
   }
