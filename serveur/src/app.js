@@ -11,6 +11,7 @@ import { page } from './legal.js';
 import { meetsOf } from './meets.js';
 import { openOf } from './open.js';
 import { seasonOf } from './season.js';
+import { ridesOf } from './rides.js';
 import { talksOf, tell } from './talks.js';
 import { cleanCode, newCode, no, number, print, random, Refusal, seen, shirtOf, text } from './tools.js';
 
@@ -194,7 +195,7 @@ async function serve(request, env) {
     // (the manager of the server opens a route of a clan only when somebody reported it)
     return r && (r.clan === null || r.clan === me.clan || r.member === me.id || (boss && r.told)) ? r : no(404, 'Ce parcours n’est plus partagé.');
   };
-  const season = seasonOf(base), meets = meetsOf({ ...tools, me, body, id }), talks = talksOf({ ...tools, me, body, id });
+  const season = seasonOf(base), meets = meetsOf({ ...tools, me, body, id }), talks = talksOf({ ...tools, me, body, id }), rides = ridesOf({ ...tools, me, body, id });
   const keeper = (r) => boss || (lead && r.clan === me.clan); // (may put order there)
   const mineOnly = (x, more) => x.member === me.id || more || no(403, 'Ce n’est pas à vous.');
   const dropSegments = (where, v) => [
@@ -222,6 +223,7 @@ async function serve(request, env) {
       ...['bests', 'efforts', 'reports', 'codes', 'tokens', 'asks', 'bans', 'notes'].map((x) => [`DELETE FROM ${x} WHERE member = ?`, m.id]),
       ['DELETE FROM reports WHERE route = ?', m.id],
       ...talks.drop(m.id),
+      ...rides.drop(m.id),
       ['DELETE FROM members WHERE id = ?', m.id],
       [RIDERS, on],
       ...then,
@@ -282,6 +284,7 @@ async function serve(request, env) {
         reports: await all('SELECT id, route, reason, created FROM reports WHERE member = ?', me.id),
         clan: await clans.of(me.clan),
         conversations: await talks.mine(),
+        rides: await rides.mine(),
         asks: await all('SELECT clan, words, created FROM asks WHERE member = ?', me.id),
       };
     case 'POST link': // another computer of the same rider
@@ -294,7 +297,8 @@ async function serve(request, env) {
       await run("DELETE FROM codes WHERE kind = 'invite' AND clan IS ?", me.clan);
       return null;
     case 'GET members':
-      return { members: me.clan ? await clans.members(me.clan) : [me] };
+      if (!me.clan) return { members: [me] };
+      return { members: await Promise.all([clans.members(me.clan), rides.counts()]).then(([list, n]) => list.map((m) => ({ ...m, rides: n.get(m.id) || 0 }))) };
 
     case 'GET routes': {
       // scope: group (my clan and me), all (for everybody), mine, or what I may see
@@ -465,7 +469,7 @@ async function serve(request, env) {
       return null;
     }
   }
-  for (const part of [() => clans.serve(at), () => meets.serve(at), () => talks.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season, meets })]) {
+  for (const part of [() => clans.serve(at), () => meets.serve(at), () => talks.serve(at), () => rides.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season, meets })]) {
     const done = await part();
     if (done !== undefined) return done;
   }

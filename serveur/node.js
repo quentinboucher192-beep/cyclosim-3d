@@ -42,9 +42,9 @@ function open(file) {
   };
 }
 
-// The connections of the rooms (WebSocket, RFC 6455): short texts only
+// The connections of the rooms (WebSocket, RFC 6455): short messages only, texts or bytes
 function wire(socket, onText, onEnd) {
-  let left = Buffer.alloc(0), over = false;
+  let left = Buffer.alloc(0), over = false, shut = false;
   const frame = (op, body) => {
     const n = body.length, head = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : null;
     if (head && socket.writable) socket.write(Buffer.concat([head, body]));
@@ -57,6 +57,8 @@ function wire(socket, onText, onEnd) {
     socket.destroy();
   };
   const close = (code, why = '') => {
+    if (shut) return; // (their answer to our own close)
+    shut = true;
     frame(8, Buffer.concat([Buffer.from([code >> 8, code & 255]), Buffer.from(why)]));
     setTimeout(end, 200);
   };
@@ -76,9 +78,10 @@ function wire(socket, onText, onEnd) {
       if (op === 8) return close(1000);
       if (op === 9) frame(10, body);
       if (op === 1) onText(body.toString('utf8'));
+      if (op === 2) onText(body);
     }
   });
-  return { send: (t) => frame(1, Buffer.from(t)), close };
+  return { send: (t) => frame(typeof t === 'string' ? 1 : 2, Buffer.from(t)), close };
 }
 
 async function start(port, file, ownerCode) {

@@ -537,6 +537,93 @@ is('refermé', await free('Tard', { seed: 'x', nonce: 'x' }).catch(() => ({ stat
   for (const u of [B, C, D]) is('compte des messages effacé', await call('DELETE', 'me', undefined, u.token), 200);
 }
 
+// ---- the rides that a clan may see
+{
+  const code = (await call('POST', 'invites', { uses: 4 }, chiefOf)).code, U = [];
+  for (const n of ['A', 'B', 'C']) U.push(await call('POST', 'join', { code, name: `Sorties ${n}` }));
+  const [A, B, C] = U, mark = (i) => i.toString(16).padStart(20, '0'), ride = (i, stats, day = '2026-12-20') => ({ mark: mark(i), day, stats });
+  for (const u of U) if ((await call('GET', 'me', undefined, u.token)).me.clan) await call('POST', 'quit', {}, u.token);
+  is('sans clan : refusé', await call('POST', 'rides', { rides: [ride(1, { km: 10 })] }, A.token), 409);
+  const K = await call('POST', 'clans', { name: 'Clan des sorties vues', tag: 'VUES', look: { shape: 0, sign: 0, a: '#112233', b: '#445566' }, about: '', kind: 'public' }, A.token);
+  await call('POST', `clans/${K.clan.id}/join`, {}, B.token);
+  is('envoyées', await call('POST', 'rides', { rides: [ride(1, { km: 42.123, sec: 5400, watts: 210, zones: [1, 2, 3], name: 'Tour du lac', weight: 62 }), ride(2, { km: 20 }, '2026-12-22')] }, A.token), 200, (r) => r.kept === 2);
+  const seenBy = (u, who) => call('GET', `rides/${who.me.id}`, undefined, u.token);
+  is('vues par le clan', await seenBy(B, A), 200, (r) => r.rides.length === 2 && r.rides[0].day === '2026-12-22' && r.rides[1].km === 42.12 && r.rides[1].name === 'Tour du lac' && !('weight' in r.rides[1]) && !('mark' in r.rides[1]) && !('hr' in r.rides[1]));
+  is('pas hors du clan', await seenBy(C, A), 404);
+  is('compte dans la liste', await call('GET', 'members', undefined, B.token), 200, (r) => r.members.find((m) => m.id === A.me.id).rides === 2 && r.members.find((m) => m.id === B.me.id).rides === 0);
+  is('rien de tel dans la fiche publique du clan', await call('GET', `clans/${K.clan.id}`, undefined, C.token), 200, (r) => r.members.every((m) => !('rides' in m)));
+  await call('POST', 'rides', { rides: [ride(1, { km: 42 })] }, A.token);
+  is('chiffre décoché : effacé', await seenBy(B, A), 200, (r) => r.rides.length === 2 && !('watts' in r.rides[1]) && !('name' in r.rides[1]));
+  await call('POST', 'rides', { rides: [], gone: [mark(2)] }, A.token);
+  is('sortie supprimée', await seenBy(B, A), 200, (r) => r.rides.length === 1);
+  await call('POST', 'rides', { rides: [], gone: [mark(1)] }, B.token);
+  is('jamais celles d’une autre personne', await seenBy(B, A), 200, (r) => r.rides.length === 1);
+  is('valeur impossible', await call('POST', 'rides', { rides: [ride(3, { watts: 9e9 })] }, A.token), 400);
+  is('trop d’un coup', await call('POST', 'rides', { rides: Array.from({ length: 41 }, (_, i) => ride(i, { km: 1 })) }, A.token), 400);
+  await call('POST', 'rides', { rides: [ride(4, { km: 5, name: 'voir www.exemple.com' }, '2026-12-23')] }, A.token);
+  is('nom refusé : la sortie sans nom', await seenBy(B, A), 200, (r) => r.rides[0].km === 5 && !('name' in r.rides[0]));
+  for (let k = 0; k < 8; k++) await call('POST', 'rides', { rides: Array.from({ length: 40 }, (_, i) => ride(100 + k * 40 + i, { km: 1 }, '2026-11-01')) }, A.token);
+  is('300 au plus, les dernières', await call('POST', 'rides', { rides: [] }, A.token), 200, (r) => r.kept === 300);
+  is('par pages', await seenBy(B, A), 200, (r) => r.more && r.rides.length === 30 && r.rides[0].day === '2026-12-23');
+  is('mes données', await call('GET', 'export', undefined, A.token), 200, (r) => r.rides.length === 300);
+  await call('POST', 'rides', { rides: [ride(1, { km: 9 })] }, B.token);
+  is('exclure', await call('DELETE', `members/${B.me.id}`, undefined, A.token), 200);
+  is('parti : rien ne reste', await call('GET', 'export', undefined, B.token), 200, (r) => r.rides.length === 0);
+  is('tout retirer', await call('DELETE', 'rides', undefined, A.token), 200);
+  is('plus rien', await seenBy(A, A), 200, (r) => r.rides.length === 0);
+  await call('POST', 'rides', { rides: [ride(1, { km: 9 })] }, A.token);
+  await call('DELETE', `clans/${K.clan.id}`, undefined, A.token);
+  is('clan dissous : rien ne reste', await call('GET', 'export', undefined, A.token), 200, (r) => r.rides.length === 0);
+  for (const u of U) is('compte des sorties montrées effacé', await call('DELETE', 'me', undefined, u.token), 200);
+}
+
+// ---- speaking during a ride together
+{
+  const code = (await call('POST', 'clans', { name: 'Clan des voix', tag: 'VOIX', look, about: '', kind: 'private' }, (await call('POST', 'quit', {}, chiefOf), chiefOf)), (await call('POST', 'invites', { uses: 10 }, chiefOf)).code), U = [];
+  for (let i = 0; i < 8; i++) U.push(await call('POST', 'join', { code, name: `Voix ${i}` }));
+  const R = await call('POST', 'routes', { name: 'Route des voix', points: packPoints(Array.from({ length: 50 }, (_, i) => [46 + i * 1e-3, 5, 300])), card: { ascent: 0, closed: false, prof: null, trk: null }, to: 'clan' }, U[0].token);
+  const M = await call('POST', 'meets', { route: R.id, laps: 1, at: Date.now(), to: 'clan' }, U[0].token), pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const go = async (u, hear) => {
+    const { ticket } = await call('POST', `meets/${M.id}/enter`, {}, u.token), s = { got: [], heard: [], closed: 0, ws: new WebSocket(`${base.replace(/^http/, 'ws')}/v1/meets/${M.id}/live?ticket=${ticket}`) };
+    s.ws.binaryType = 'arraybuffer';
+    s.ws.onmessage = (e) => (typeof e.data === 'string' ? s.got.push(JSON.parse(e.data)) : s.heard.push(new Uint8Array(e.data)));
+    s.ws.onclose = (e) => (s.closed = e.code);
+    for (let i = 0; i < 200 && !s.got.length; i++) await pause(15);
+    s.k = s.got[0].you;
+    if (hear !== undefined) s.ws.send(JSON.stringify({ hear }));
+    return s;
+  };
+  const a = await go(U[0], 1), b = await go(U[1], 1), old = await go(U[2]), deaf = await go(U[3], 0);
+  await pause(150);
+  a.ws.send(new Uint8Array([0, 0, 9, 11, 12, 13]));
+  await pause(200);
+  ok('la voix arrive', b.heard.length === 1 && [...b.heard[0]].join() === `${a.k},0,0,9,11,12,13`, JSON.stringify(b.heard));
+  ok('ni à soi, ni à qui ne l’a pas demandée', !a.heard.length && !old.heard.length && !deaf.heard.length);
+  ok('on sait qui écoute', a.got.some((m) => m.ears && m.ears.join() === `${a.k},${b.k}`) && !old.got.some((m) => m.ears), JSON.stringify(a.got.filter((m) => m.ears)));
+  for (let i = 0; i < 80; i++) a.ws.send(new Uint8Array([0, 1, i, 5]));
+  await pause(300);
+  ok('pas plus que ce qu’une voix demande', b.heard.length > 15 && b.heard.length < 40, b.heard.length);
+  b.ws.send(JSON.stringify({ hear: 0 }));
+  await pause(1300);
+  const n = b.heard.length;
+  a.ws.send(new Uint8Array([0, 2, 0, 5]));
+  await pause(200);
+  ok('le vocal coupé : plus rien', b.heard.length === n);
+  b.ws.send(JSON.stringify({ hear: 1 }));
+  const more = [];
+  for (let i = 4; i < 8; i++) more.push(await go(U[i], 1));
+  await pause(800);
+  b.heard.length = 0;
+  for (const s of [a, old, deaf, ...more]) s.ws.send(new Uint8Array([0, 0, 1, 7]));
+  await pause(250);
+  ok('six personnes à la fois au plus', new Set(b.heard.map((x) => x[0])).size === 6, b.heard.length);
+  a.ws.send(new Uint8Array(900));
+  await pause(600);
+  ok('paquet trop gros : dehors', a.closed === 4002 && !b.closed, a.closed);
+  for (const s of [b, old, deaf, ...more]) s.ws.close();
+  for (const u of U) is('compte des voix effacé', await call('DELETE', 'me', undefined, u.token), 200);
+}
+
 // ---- guessing a code
 let last = null;
 for (let i = 0; i < 14; i++) last = await call('POST', 'join', { code: `AAAABBBBCC${10 + i}`, name: 'Devin' });

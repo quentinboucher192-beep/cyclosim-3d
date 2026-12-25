@@ -6,6 +6,7 @@ import { crest, FIRST_LOOK, SHAPE_COUNT, SIGN_COUNT } from '../ui/crest.js';
 import { dateFormat, fmtNum } from '../ui/format.js';
 import * as group from '../cloud/group.js';
 import { reportDialog, reportsHtml, wireReports } from './serverpage.js';
+import { openShownRides } from './clanshow.js';
 import { look, newsText, show } from '../cloud/inbox.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
@@ -86,10 +87,11 @@ export async function clanPage(box, { link, live, again, go }) {
     <section class="card gr-part">
       <h3>${icon('users', 18)} ${plural(members.length, 'membre')}</h3>
       <div class="list">${members.map((m) => `<div class="list-row"><div>${shirt(m)} <b>${esc(m.name)}</b>${rankBadge(m)}${m.id === me.id ? ' <span class="muted small">vous</span>' : ''}</div>
-        <div class="row gap center"><span class="muted small">${m.routes ? plural(m.routes, 'parcours', 'parcours') : 'aucun parcours'}</span>${m.id === me.id ? '' : `<button class="btn sm" data-write="${esc(m.id)}">${icon('talk', 14)} Écrire</button>`}${may(m) ? `<button class="btn sm" data-rank="${esc(m.id)}">${chief ? 'Gérer' : 'Exclure'}</button>` : ''}</div></div>`).join('')}</div>
+        <div class="row gap center"><span class="muted small">${m.routes ? plural(m.routes, 'parcours', 'parcours') : 'aucun parcours'}</span>${m.rides ? `<button class="btn sm" data-rides="${esc(m.id)}">${icon('bike', 14)} Sorties (${m.rides})</button>` : ''}${m.id === me.id ? '' : `<button class="btn sm" data-write="${esc(m.id)}">${icon('talk', 14)} Écrire</button>`}${may(m) ? `<button class="btn sm" data-rank="${esc(m.id)}">${chief ? 'Gérer' : 'Exclure'}</button>` : ''}</div></div>`).join('')}</div>
     </section>`;
   const $ = (s) => box.querySelector(s), each = (key, run) => box.querySelectorAll(`[data-${key}]`).forEach((b) => act(b, () => run(b.dataset[key])));
   if (news.some((x) => x.fresh)) void look(); // (they are read)
+  each('rides', (id) => openShownRides({ id, name: members.find((m) => m.id === id).name, me: id === me.id }));
   each('write', (id) => show({ page: 'messages', who: id }));
   each('goto', (page) => go(page));
   act($('#clTalk'), () => show({ page: 'messages', who: 'clan' }));

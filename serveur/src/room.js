@@ -4,8 +4,11 @@
 //   all: the connections, each { data, send(text), close(code, why) }
 //   from a rider: { p: [metres, m/s, turns a minute, state], from, sec } or { c: clock }
 //   to a rider: { you, now, who, all }, { in }, { out }, { now, all }, { c, now }
+// Voices, as they are said (bytes; js/cloud/talkpack.js): they go to those who asked for
+// them, { hear: 1 }, and nothing of them stays. { ears } tells who hears.
 export const MOST_IN = 50;
 const BEAT = 900, FAST = 300; // ms between two lists; between two positions of one rider
+const WORDS = 600, A_SECOND = 25, VOICES = 6, STILL = 700; // bytes of a packet; packets; people at the same time; ms after which one is silent
 export const STATES = 4; // 0 at the start, 1 rides, 2 on pause, 3 arrived
 
 const say = (x, m) => {
@@ -38,11 +41,36 @@ export function enter(all, x, who, now) {
   for (const o of rest) say(o, news);
 }
 
-// memory: { beat }, lost without harm
+// A packet of voice. Too many, or too many people at once: it is dropped
+function speak(all, x, bytes, now, memory) {
+  const d = x.data, b = new Uint8Array(bytes);
+  if (b.length < 3 || b.length > WORDS) return x.close(4002, 'Message refusé.');
+  const said = (memory.said ||= new Map()), me = said.get(d.k) || said.set(d.k, { left: A_SECOND, at: now, last: 0 }).get(d.k);
+  me.left = Math.min(A_SECOND, me.left + ((now - me.at) / 1000) * A_SECOND);
+  me.at = now;
+  if (me.left < 1) return;
+  if (now - me.last > STILL && [...said.values()].filter((o) => now - o.last <= STILL).length >= VOICES) return;
+  me.left--;
+  me.last = now;
+  const out = new Uint8Array(b.length + 1);
+  out[0] = d.k;
+  out.set(b, 1);
+  for (const o of inside(all)) {
+    if (o === x || o.data.k === d.k || !o.data.hear) continue;
+    try {
+      o.send(out);
+    } catch {
+      /* gone */
+    }
+  }
+}
+
+// memory: { beat, said }, lost without harm
 export function hear(all, x, text, now, memory) {
   const d = x.data;
   if (!d || d.gone) return;
   if (now > d.until) return x.close(4000, 'Cette sortie est finie.');
+  if (text && typeof text !== 'string') return speak(all, x, text, now, memory);
   if (typeof text !== 'string' || text.length > 200) return x.close(4002, 'Message refusé.');
   let m;
   try {
@@ -51,6 +79,12 @@ export function hear(all, x, text, now, memory) {
     return x.close(4002, 'Message refusé.');
   }
   if (m && isNum(m.c, 0, 1e15)) return say(x, { c: m.c, now });
+  if (m && 'hear' in m) {
+    x.data = { ...d, hear: m.hear ? 1 : 0 };
+    const list = inside(all), ears = JSON.stringify({ ears: list.filter((o) => o.data.hear).map((o) => o.data.k).sort((a, b) => a - b) });
+    for (const o of list) if (o.data.hear !== undefined) say(o, ears);
+    return;
+  }
   const p = m && m.p;
   if (!Array.isArray(p) || p.length !== 4 || !isNum(p[0], 0, 5e6) || !isNum(p[1], 0, 45) || !isNum(p[2], 0, 250) || !(Number.isInteger(p[3]) && isNum(p[3], 0, STATES - 1))) return x.close(4002, 'Message refusé.');
   if (now - d.last < FAST && p[3] === d.p[3]) return;

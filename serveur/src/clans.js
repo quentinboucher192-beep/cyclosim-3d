@@ -38,7 +38,7 @@ export function clansOf({ spend, one, all, run, batch, now, me, body = {}, url =
     ['DELETE FROM clans WHERE id = ? AND size = 0', clan],
     ...['tickets', 'comers', 'meets'].map((t) => [`DELETE FROM ${t} WHERE ${t === 'meets' ? 'id' : 'meet'} IN (SELECT id FROM meets WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?))`, clan, clan]),
     ['DELETE FROM messages WHERE room = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)', chatOf(clan), clan],
-    ...['asks', 'bans', 'codes', 'season', 'news'].map((t) => [`DELETE FROM ${t} WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)`, clan, clan]),
+    ...['asks', 'bans', 'codes', 'season', 'news', 'shown'].map((t) => [`DELETE FROM ${t} WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)`, clan, clan]),
     // (the routes of a clan that is gone: seen by their author only)
     ["UPDATE routes SET clan = '-' WHERE clan = ? AND NOT EXISTS (SELECT 1 FROM clans WHERE id = ?)", clan, clan],
   ] : []);
@@ -53,7 +53,7 @@ export function clansOf({ spend, one, all, run, batch, now, me, body = {}, url =
     await batch([['DELETE FROM asks WHERE member = ?', member], ['DELETE FROM bans WHERE clan = ? AND member = ?', clan, member], tell(clan, 'in', member, now), ...settle(clan)]);
   }
   async function exit(m, more = []) {
-    await batch([['UPDATE members SET clan = NULL, rank = NULL, since = NULL WHERE id = ?', m.id], ...more, ...settle(m.clan)]);
+    await batch([['UPDATE members SET clan = NULL, rank = NULL, since = NULL WHERE id = ?', m.id], ['DELETE FROM shown WHERE member = ?', m.id], ...more, ...settle(m.clan)]);
   }
   const free2 = async (name, tag, not = '') => {
     if (await one('SELECT id FROM clans WHERE name = ? AND id <> ?', name, not)) no(409, 'Ce nom de clan est déjà pris.');

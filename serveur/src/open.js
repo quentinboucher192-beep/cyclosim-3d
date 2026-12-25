@@ -124,6 +124,7 @@ export function openOf({ one, all, run, batch, now, env, me = null, body = {}, u
             ['UPDATE efforts SET clan = NULL WHERE member = ?', id],
             ...(segs.length ? [season.add(segs)] : []),
             ['UPDATE members SET off = ?, clan = NULL, rank = NULL, since = NULL WHERE id = ?', said, id],
+            ['DELETE FROM shown WHERE member = ?', id],
             ["UPDATE routes SET clan = '-' WHERE member = ?", id],
             ...['bests', 'asks'].map((t) => [`DELETE FROM ${t} WHERE member = ?`, id]),
             [RIDERS, on],
