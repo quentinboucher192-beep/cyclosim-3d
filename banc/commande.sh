@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/m20'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('LOG=1' 'QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/m20' 'fzm20-medium' '/tmp/claude-0/s/259764356174/scratchpad/night/m/frozen-2.json' '1280' '720')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r250'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r250' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.8' '7.8' '0.2' 'low' 'r250-cha-low')

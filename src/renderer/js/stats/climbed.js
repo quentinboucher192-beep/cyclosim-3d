@@ -7,21 +7,23 @@ import { portionsOf } from '../route/portions.js';
 import { climbCategory } from '../route/sections.js';
 import { fmtKm, fmtNum, fmtTime } from '../ui/format.js';
 import { effortsOf, segmentLine, segmentPoints } from './segments.js';
-import { listSegments, updateRide } from './segmentlib.js';
+import { draftedIn, listSegments, updateRide } from './segmentlib.js';
 
 // -> [{ name, length, avg, own, passes: [{ t0, sec, w, wkg }] }] in the order of the ride
 export async function climbedIn(doc) {
   const S = doc.samples;
   if (!S || !S.t || !S.t.length || (doc.route && doc.route.synthetic)) return [];
   const out = [];
-  for (const s of await updateRide(await listSegments(), doc)) out.push({ name: s.name, length: s.length, avg: s.avg, own: true, passes: s.efforts.filter((e) => e.ride === doc.id) });
+  const all = await listSegments(), more = await draftedIn(all, doc), went = new Set([...(await updateRide(all, doc)), ...more.map((d) => d.seg)]);
+  // (those ridden in the wheels are no records, but they were ridden)
+  for (const s of went) out.push({ name: s.name, length: s.length, avg: s.avg, own: true, passes: [...(s.efforts || []).filter((e) => e.ride === doc.id), ...more.filter((d) => d.seg === s).flatMap((d) => d.passes)] });
   const taken = out.flatMap((s) => s.passes), lib = (doc.routeId && (await api.routes.get(doc.routeId).catch(() => null))) || doc.route;
   if (lib && lib.points && lib.points.length > 1) {
     const route = new Route(lib);
     for (const q of portionsOf(route, lib).list) {
       if (q.kind !== 'climb' || !climbCategory(q.length, q.avg)) continue;
       // (not twice the same road: a segment that covers most of it says it already)
-      const passes = effortsOf(segmentLine(segmentPoints(route, q.start, q.end)), q.length, doc).filter((e) => !taken.some((o) => Math.min(o.t0 + o.sec, e.t0 + e.sec) - Math.max(o.t0, e.t0) > 0.6 * e.sec));
+      const passes = effortsOf(segmentLine(segmentPoints(route, q.start, q.end)), q.length, doc, true).filter((e) => !taken.some((o) => Math.min(o.t0 + o.sec, e.t0 + e.sec) - Math.max(o.t0, e.t0) > 0.6 * e.sec));
       if (passes.length) out.push({ name: q.name, length: q.length, avg: q.avg, own: false, passes });
     }
   }

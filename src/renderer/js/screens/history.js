@@ -12,6 +12,10 @@ import { openRideDetails } from './ridedetail.js';
 import { openStravaImport } from './stravaimportui.js';
 import { loadRideMetas } from '../stats/records.js';
 import { climbedIn, climbedText } from '../stats/climbed.js';
+import { fromPlan, linkSent } from '../workout/allrides.js';
+import { state } from '../state.js';
+import { openSent } from './planride.js';
+import { dropTrack, loadPlanTracks } from './plantrack.js';
 import { dayOf, searched } from '../stats/yeardays.js';
 import { dayText, noteBadge, rideCalendar } from './ridecalendar.js';
 
@@ -107,7 +111,23 @@ export function dispose() {
 }
 let view = { day: null, text: '' }; // what is looked for in the list
 
-const rowHtml = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
+// (a ride that only the plan has: no watts second by second, so nothing to see again nor to send)
+const planRow = (r) => `<div class="card ride-row" data-id="${esc(r.id)}">
+        <div class="grow">
+          <div class="card-title">${esc(r.name)}</div>
+          <div class="muted small">${dayText(r.sent.date)}</div>
+          <div class="stats-row">
+            ${r.distance ? `<span>${icon('map', 14)} ${fmtKm(r.distance)}</span>` : ''}<span>${icon('clock', 14)} ${fmtDuration(r.duration)}</span>
+            <span>${icon('bolt', 14)} ${r.avgPower ? `${fmtNum(r.avgPower)} W` : 'sans watts'}</span>${r.ascent ? `<span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m</span>` : ''}
+            ${r.avgHr ? `<span>${icon('heart', 14)} ${r.avgHr} bpm</span>` : ''}
+            <span class="badge" title="Ajoutée depuis Mon plan">${icon('target', 12)} Du plan</span>
+            ${r.strava ? `<a href="#" class="badge strava" data-url="${esc(r.strava.url)}">${icon('strava', 12)} Importée de Strava</a>` : ''}
+          </div>
+        </div>
+        <div class="row gap wrap"><button class="btn" data-act="details">${icon('chart', 16)} Détails</button><button class="icon-btn" data-act="del" title="Supprimer">${icon('trash', 16)}</button></div>
+      </div>`;
+
+const rowHtml = (r) => r.sent ? planRow(r) : `<div class="card ride-row" data-id="${esc(r.id)}">
         <div class="grow">
           <div class="card-title">${esc(r.name)}</div>
           <div class="muted small">${fmtDate(r.createdAt)}</div>
@@ -147,8 +167,11 @@ const ROWS = 24; // written at a time: the screen is full with the first ones
 
 export async function render(root) {
   const mine = ++visit;
-  const every = await loadRideMetas();
+  const metas = await loadRideMetas(), plan = state.settings.ftpPlan;
   if (mine !== visit) return;
+  if (linkSent(plan, metas)) state.save();
+  // (the plan and the History are one list: what only the plan has is here too)
+  const every = [...metas, ...fromPlan(plan, metas)].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const list = searched(view.day ? every.filter((m) => dayOf(m) === view.day) : every, view.text);
   // (drawn again after a dialog: only the rows that have changed are, and never
   // over another screen opened meanwhile)
@@ -158,7 +181,7 @@ export async function render(root) {
   if (!box) {
     root.innerHTML = `
     <header class="page-head"><div><h1>Historique</h1><p class="muted">Vos sorties : revoyez-les en 3D, exportez une vidéo MP4, envoyez-les sur Strava.</p></div>
-      <div class="actions"><button class="btn" id="stravaImport" title="Sorties enregistrées avec un capteur de puissance, avec leur parcours">${icon('strava')} Importer depuis Strava</button></div></header>
+      <div class="actions"><button class="btn" id="stravaImport" title="Vos sorties à vélo, avec ou sans capteur de puissance">${icon('strava')} Importer depuis Strava</button></div></header>
     <section class="card pad hc" id="hcBox"></section>
     <div class="row gap wrap hc-find"><input class="input" type="search" id="hcText" placeholder="Chercher : nom, parcours, séance, mot du carnet…" value="${esc(view.text)}"><span class="muted small" id="hcSay"></span><button class="btn sm" id="hcAll" hidden>Tout revoir</button></div>
     <div class="list rides"></div>`;
@@ -196,11 +219,27 @@ export async function render(root) {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const a = b.dataset.act, id = b.closest('.ride-row').dataset.id, meta = list.find((r) => r.id === id);
+    const unplan = (test) => {
+      if (!plan || !(plan.sent || []).some(test)) return;
+      for (const x of plan.sent) if (test(x)) dropTrack(x.id);
+      plan.sent = plan.sent.filter((x) => !test(x));
+      state.save();
+    };
+    if (meta.sent) {
+      const gone = () => {
+        unplan((x) => x.id === meta.sent.id);
+        again();
+      };
+      if (a === 'details') return openSent(meta.sent, { title: 'Ajoutée depuis Mon plan', meta: (await loadPlanTracks())({ sent: meta.sent }), power: meta.sent.power || null, remove: gone, changed: again });
+      if (a === 'del' && (await confirmDialog(`Supprimer la sortie « ${meta.name} » ? Elle sera aussi retirée du plan.`, { ok: 'Supprimer', danger: true }))) gone();
+      return;
+    }
     if (a === 'replay') return app.openReplay(id);
     if (a === 'details') return openRideDetails(id, again);
     if (a === 'del') {
-      if (await confirmDialog(`Supprimer la sortie « ${meta.name} » ?`, { ok: 'Supprimer', danger: true })) {
+      if (await confirmDialog(`Supprimer la sortie « ${meta.name} » ? Elle disparaîtra aussi du plan.`, { ok: 'Supprimer', danger: true })) {
         await api.rides.remove(id);
+        unplan((x) => x.ride === id);
         again();
       }
       return;
