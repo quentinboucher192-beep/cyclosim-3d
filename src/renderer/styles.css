@@ -916,6 +916,14 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .sg-cmp[hidden] { display: none; }
 .sg-cmp b { margin-right: 6px; }
 .sg-cmp .ghost { margin-left: auto; }
+.sg-est { background: #ffffff14; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.sg-best .sg-est { display: inline-block; width: auto; margin: 2px 0 0; font-size: 11px; }
+.sg-table [data-out] { vertical-align: middle; padding: 3px 9px; margin: -4px 4px -4px 0; }
+.sg-left { padding: 4px 16px 0; font-size: 13px; }
+.sg-left > div { display: flex; align-items: center; gap: 12px; padding: 4px 8px; color: var(--muted); }
+#sgStrava { align-items: center; margin-bottom: 12px; }
+#sgStrava[hidden] { display: none; }
+#sgStrava > div { flex: 1; }
 .sg-foot { display: flex; gap: 10px; align-items: center; padding: 8px 16px 14px; }
 .sg-foot .icon-btn:disabled { opacity: .35; cursor: default; }
 #sgNote { margin-top: 16px; max-width: 900px; line-height: 1.5; }
@@ -1327,6 +1335,8 @@ button.fo-crumb:hover { background: #ffffff10; color: var(--text); }
 .fo-spot svg { pointer-events: none; }
 
 /* cards: folder path in the results, box of the selection */
+/* (hundreds of cards in « Cols »: the ones out of sight are not laid out) */
+#routeCards .route-card { content-visibility: auto; contain-intrinsic-size: auto 340px; }
 .route-card { position: relative; }
 .fo-path { display: inline-flex; align-items: center; max-width: 100%; margin: 4px 0 0 -5px; padding: 2px 5px; border: 0; border-radius: 6px; background: none; color: var(--accent2); font: inherit; font-size: 12px; cursor: pointer; }
 .fo-path:hover { background: #22d3ee1a; }

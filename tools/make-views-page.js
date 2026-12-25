@@ -265,7 +265,8 @@ window.makeViews = {
     const track = trackOf(routeOf(id)), plan = planOf(track, source, dz);
     const big = dz > 0 ? { ...plan, z: plan.z + dz, x0: plan.x0 * 2 ** dz, y0: plan.y0 * 2 ** dz, w: plan.w * 2 ** dz, h: plan.h * 2 ** dz } : plan; // (drawn at the size of its tiles, then reduced)
     const r = await drawTiles(big, plan.tiles.map((t, i) => [t, bytes(tiles[i])]), WIDTH);
-    if (r.missing) throw new Error(`${id}: ${(r.missing * 100).toFixed(1)} % of the picture is blank`);
+    // (snow and clouds are white too in the satellite pictures)
+    if (r.missing > (source === 's2' ? 0.01 : 0)) throw new Error(`${id}: ${(r.missing * 100).toFixed(1)} % of the picture is blank`);
     await enhance(r.data);
     return packed(r.data, max, facts(track, source, plan.box), widths || undefined);
   },

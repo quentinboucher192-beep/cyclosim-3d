@@ -65,13 +65,19 @@ async function main() {
     let r;
     if (kind === 'demo') r = await call('demo', id, MAX_BYTES);
     else {
-      const { source, dz } = { ...DEFAULT, ...CHOICE[id] };
-      const list = await call('tiles', id, source, dz), st = await tiles.download(`make-${id}`, list, () => {});
-      if (st.failed) {
-        console.log(`${id}: ${st.failed} tiles missing, no picture`);
-        continue;
+      const want = { ...DEFAULT, ...CHOICE[id] };
+      const shot = async (source, dz) => {
+        const list = await call('tiles', id, source, dz), st = await tiles.download(`make-${id}`, list, () => {});
+        if (st.failed) throw new Error(`${st.failed} tiles missing`);
+        return call('photo', id, source, dz, (await tiles.read(list)).map((b) => Buffer.from(b).toString('base64')), small ? SMALL_BYTES : MAX_BYTES, small ? SMALL : null);
+      };
+      try {
+        r = await shot(want.source, want.dz);
+      } catch (e) { // (no aerial photo beyond the border: the satellite)
+        console.log(`${id}: ${e.message}`);
+        r = await shot('s2', 0).catch((x) => console.log(`${id}: no picture, ${x.message}`));
       }
-      r = await call('photo', id, source, dz, (await tiles.read(list)).map((b) => Buffer.from(b).toString('base64')), small ? SMALL_BYTES : MAX_BYTES, small ? SMALL : null);
+      if (!r) continue;
     }
     const file = `${id}.webp`;
     fs.writeFileSync(path.join(OUT, file), Buffer.from(r.data, 'base64'));

@@ -2,6 +2,7 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.58.0', f: 'see', icon: 'strava', name: 'Vos sorties dehors dans les segments', text: 'Vos activités Strava qui passent sur un de vos segments y apparaissent, même sans capteur : la puissance est estimée à chaque seconde. Un passage estimé peut être ignoré.', tab: 'segments', words: 'strava segment sans capteur watts estimés puissance ignorer record dehors' },
   { v: '1.57.0', f: 'go', icon: 'mountain', name: 'Tous les cols de France', text: 'Des centaines de montées, triées par pente ou par difficulté, à chercher par % et par distance. Roulez-en une d’un clic.', tab: 'routes', at: '#filter', words: 'col cols montée ascension pente hors catégorie difficulté classement grands classiques massif alpes pyrénées' },
   { v: '1.57.0', f: 'see', icon: 'flag', name: 'Succès des cols', text: 'Seize nouveaux trophées. Une activité Strava roulée dehors valide aussi les cols qu’elle monte en entier.', tab: 'palmares', words: 'col trophée succès strava dehors importer valider palmarès' },
   { v: '1.56.0', f: 'ride', icon: 'mountain', name: 'Roches et éboulis au bord de la route', text: 'En montagne, le talus a de vraies parois fendues, avec des pierres tombées à leur pied.', tab: 'routes', words: 'roche rocher falaise éboulis pierre montagne décor' },
