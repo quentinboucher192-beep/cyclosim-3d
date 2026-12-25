@@ -1,0 +1,98 @@
+// The microphone, and what is understood of it. One ear at a time: a ride, or the
+// test of the Appareils screen.
+import { api } from '../api.js';
+import { state } from '../state.js';
+import { OTHERS, PHRASES, commandOf } from './commands.js';
+
+const RATE = 16000;
+export const isBluetooth = (label) => /bluetooth|hands-?free|mains[ -]libres|airpods|headset \(/i.test(label || '');
+const CLEAN = { default: 'Micro par défaut de Windows', communications: '' };
+
+// -> { mics: [{ id, label, bluetooth }], outs: [...] }, the names once the microphone
+// was allowed
+export async function soundDevices() {
+  const all = await navigator.mediaDevices.enumerateDevices(), seen = new Set();
+  const pick = (kind) => all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications' && !seen.has(kind + d.deviceId) && seen.add(kind + d.deviceId))
+    .map((d, i) => ({ id: d.deviceId, label: d.label || `${kind === 'audioinput' ? 'Micro' : 'Sortie'} ${i + 1}`, bluetooth: isBluetooth(d.label) }));
+  return { mics: pick('audioinput'), outs: pick('audiooutput'), usual: CLEAN.default };
+}
+
+const why = (e) => {
+  if (e && e.name === 'NotAllowedError') return 'Windows ne laisse pas le logiciel utiliser le micro : autorisez les applications de bureau dans Confidentialité › Microphone.';
+  if (e && e.name === 'NotFoundError') return 'Aucun micro trouvé.';
+  if (e && e.name === 'NotReadableError') return 'Le micro est pris par un autre logiciel.';
+  return (e && e.message) || String(e);
+};
+
+export async function openMic(id = '') {
+  // (the music that comes out of the software is taken away from what is heard)
+  const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: id ? { ...audio, deviceId: { exact: id } } : audio });
+  } catch (e) {
+    // a headset that is not there today: the usual microphone
+    if (id && e && e.name === 'OverconstrainedError') return openMic('');
+    throw new Error(why(e));
+  }
+}
+
+let current = null;
+
+/** Events: heard { text, command, sure }, level (0..1), stopped (why) */
+export class Ear extends EventTarget {
+  async open(mic = (state.settings.voice || {}).mic || '') {
+    if (current) current.close();
+    current = this;
+    try {
+      this.off = api.voice.onHeard((m) => {
+        if (m.stopped) return this.close(m.stopped);
+        this._tell('heard', { text: m.heard, command: m.command ? commandOf(m.command) : null, sure: m.sure });
+      });
+      this.stream = await openMic(mic);
+      if (this.over) return this._free();
+      this.name = this.stream.getAudioTracks()[0].label;
+      this.stream.getAudioTracks()[0].onended = () => this.close('Le micro a été débranché.');
+      await api.voice.start(PHRASES, OTHERS);
+      if (this.over) return this._free();
+      this.ctx = new AudioContext({ sampleRate: RATE, latencyHint: 'playback' });
+      await this.ctx.audioWorklet.addModule('voice-tap.js');
+      if (this.over) return this._free();
+      const tap = new AudioWorkletNode(this.ctx, 'tap', { numberOfOutputs: 0 });
+      tap.port.onmessage = ({ data }) => {
+        if (this.over) return;
+        const x = new Int16Array(data);
+        let m = 0;
+        for (let i = 0; i < x.length; i += 4) m = Math.max(m, Math.abs(x[i]));
+        this._tell('level', m / 32768);
+        api.voice.sound(data);
+      };
+      this.ctx.createMediaStreamSource(this.stream).connect(tap);
+      if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => {});
+    } catch (e) {
+      this.close();
+      throw new Error(why(e));
+    }
+  }
+
+  _tell(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, { detail }));
+  }
+
+  _free() {
+    if (this.off) this.off();
+    if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+    if (this.ctx && this.ctx.state !== 'closed') this.ctx.close().catch(() => {});
+    this.off = this.stream = this.ctx = null;
+  }
+
+  close(reason = '') {
+    if (this.over) return;
+    this.over = true;
+    this._free();
+    if (current === this) {
+      current = null;
+      api.voice.stop().catch(() => {});
+    }
+    if (reason) this._tell('stopped', reason);
+  }
+}

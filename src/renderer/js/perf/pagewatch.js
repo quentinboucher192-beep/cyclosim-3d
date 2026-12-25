@@ -12,10 +12,13 @@ import { stacks } from './stacks.js';
 // them). The first that fits wins. A new one that is not here has its own line
 // too, called « Autre fenêtre ».
 const DIALOGS = [
+  ['.vs', 'comparer'],
+  ['.nw', 'nouveautes'], ['.fd', 'recherche'],
+  ['.vo-list', 'voyage-choix'], ['.vo-in', 'voyage'],
   ['.pt-edit', 'portion-editeur'], ['#ptCut', 'portion-coupe'], ['.fo-name', 'dossier-nom'], ['.fo-tree', 'dossier-deplacer'],
-  ['.sg-edit', 'segment-editeur'], ['.setup', 'sortie-reglages'], ['.editor', 'seance-editeur'], ['.custom-wk', 'seance-mesure'],
+  ['.sg-edit', 'segment-editeur'], ['.gr-share', 'groupe-partage'], ['.gr-does', 'groupe-parcours'], ['.cl-form', 'clan-editeur'], ['.cl-legal', 'clan-regles'], ['#mtRoute', 'ensemble-proposer'], ['#mjWith', 'ensemble-rejoindre'], ['.setup', 'sortie-reglages'], ['.editor', 'seance-editeur'], ['.custom-wk', 'seance-mesure'],
   ['.rd-head', 'parcours-detail'], ['#rdRide', 'sortie-detail'], ['#btList', 'appareils-choix'], ['.rtest', 'appareils-test'],
-  ['.relief', 'relief'], ['.fix', 'sortie-correction'], ['.simp', 'strava-import'], ['.export-preview', 'video-export'],
+  ['.relief', 'relief'], ['.fix', 'sortie-correction'], ['.simp', 'strava-import'], ['.export-preview', 'video-export'], ['.story', 'story'],
 ];
 const TAIL = 200; // ms without a movement: it is over
 const raf = typeof window !== 'undefined' ? window.requestAnimationFrame : null;
@@ -135,7 +138,7 @@ let content = null;
 function watchContent(id) {
   stopContent();
   const main = document.getElementById('main'), old = main && main.firstElementChild;
-  if (!main || /^(?:sortie|replay|bilan)$/.test(id)) return;
+  if (!main || /^(?:sortie|replay|apercu|bilan)$/.test(id)) return;
   // (only until the first content is there; the screen that is still shown may
   // go on changing until then)
   content = new MutationObserver(safe(() => {
@@ -255,7 +258,8 @@ export function startScreens(on, hello) {
       const d = (h && h.depart) || {};
       rec.day.version = (h && h.version) || '';
       rec.day.hz = (h && h.hz) || 0;
-      rec.launching({ ...d, premier, page: performance.timeOrigin, code: nav ? nav.domContentLoadedEventStart : 0, surveille });
+      const [mark] = performance.getEntriesByName('code');
+      rec.launching({ ...d, premier, page: performance.timeOrigin, code: nav ? nav.domContentLoadedEventStart : 0, pret_page: mark ? mark.startTime : 0, surveille });
       const old = await api.perf.day(`${rec.day.jour}_${rec.day.version}`);
       safe(() => rec.resume(old))();
     })

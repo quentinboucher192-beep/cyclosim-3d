@@ -1,9 +1,10 @@
 // Ride screen: 3D world + live HUD + workout panel + end-of-ride summary.
 import { api } from '../api.js';
 import { app } from '../ctx.js';
+import { applyTest } from '../workout/planftp.js';
 import { state, riderLook } from '../state.js';
 import { RidePath } from '../route/ridepath.js';
-import { RideSession, rideMeta } from '../ride/session.js';
+import { CDA_PRESETS, RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { createWorld, goFirst, lost, cardThere } from './world3d.js';
@@ -23,6 +24,7 @@ import { getMusic } from '../audio/player.js';
 import { loadGeoData } from '../world/geodata.js';
 import { catLabel, KIND_LABEL } from '../route/sections.js';
 import { kindMark as secIcon, portionHud } from '../ride/portionhud.js';
+import { portionsOnPath } from '../route/portions.js';
 import { figures } from '../ui/figures.js';
 import { attachProfileHover } from '../ui/profilehover.js';
 import { resistanceGauge, paintResistance } from '../ui/resistance.js';
@@ -34,12 +36,35 @@ import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
+import { photoTitle, RidePhotos } from '../ride/photos.js';
+import * as group from '../cloud/group.js';
+import { startDuel } from '../ride/duel.js';
+import { startTogether } from '../ride/together.js';
+import { stageDone, tourSays } from './tour.js';
+import { questsWon } from './weekbox.js';
+import { garageSays } from './garage.js';
+import { voyageSays } from './voyage.js';
+import { Battery, batteryOf } from '../stats/battery.js';
+import { linesOf } from '../stats/trace.js';
+import { bestChase, openChase } from '../ride/chase.js';
+import { fieldRanking, openField } from '../ride/field.js';
+import { townHud } from '../ride/townhud.js';
+import { placeHud } from '../ride/placehud.js';
+import { rideVoice } from '../voice/ridevoice.js';
+import { rideJournal } from '../ride/journal.js';
+import { lookAgain } from '../ui/resume.js';
+import { METALS, broughtBy } from '../stats/palmares.js';
+import { openPhone, phoneRide } from '../ui/phonebox.js';
+import { coachSettings, rideCoach } from '../voice/coach.js';
+import { fuelHud } from '../ride/fuelhud.js';
 
-export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }, onExit) {
+export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null, chase = null, resume = null }, onExit) {
+  group.rest(true); // (nothing goes to the group during a ride)
   perf.screen('sortie');
   const S = state.settings;
   const devices = app.devices;
   const path = new RidePath(route, pathOpts);
+  if (resume && resume.st.legs && path.legs) path.back(resume.st.legs);
   root.innerHTML = `
   <div class="ride-screen">
     <div class="world-box" id="worldBox"></div>
@@ -53,10 +78,13 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         <div class="hud-sec hud-seg" id="hSeg" hidden><span class="sec-ico">${icon('trophy', 20)}</span><div class="sec-txt"><b id="hSegName"></b><span id="hSegNow"></span></div></div>
       </div>
       <div class="seg-ann" id="segAnn"></div>
+      <div class="town-sign" id="townSign" role="status"></div>
+      <div class="place-card" id="placeCard" role="status"></div>
       <div class="glass hud-power">
         <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
         <div class="hp-sub"><span id="hWkg">0,0</span> W/kg · <span id="hP3">3 s</span></div>
         <div class="hp-target" id="hTarget"></div>
+        <div class="hp-res" id="hRsv" title="Réserve estimée : ce que vous pouvez encore dépenser au-dessus du seuil" hidden><i><u></u></i><span></span></div>
       </div>
       <canvas class="glass hud-map" id="hMap"></canvas>
       <div class="glass hud-fps" id="hFps" title="Images par seconde — F pour masquer ou afficher" hidden><b id="fpsN">--</b><small>FPS</small><em id="fpsJerk"></em></div>
@@ -80,7 +108,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
         <canvas id="wChart"></canvas>
         <div class="row gap wrap small">
           <button class="btn sm" id="wMinus">−5 %</button><span id="wInt">100 %</span><button class="btn sm" id="wPlus">+5 %</button>
-          <label class="check"><input type="checkbox" id="wErg"> ERG</label>
+          <label class="check" title="Coché : le home trainer impose les watts, la pente ne se sent plus. Décoché : vous sentez les côtes et tenez les watts vous-même. (E)"><input type="checkbox" id="wErg"> ERG</label>
           <button class="btn sm" id="wSkip">${icon('skip', 14)} Passer</button>
         </div>
       </div>
@@ -101,9 +129,13 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
           <button class="ctrl sm" id="mcNext" title="Morceau suivant (L)">${icon('next', 14)}</button>
           <input type="range" min="0" max="100" step="1" id="mcVol" title="Volume (O / P)">
         </div>
+        <button class="ctrl" id="cVoice" hidden></button>
+        <button class="ctrl" id="cCoach"></button>
+        <button class="ctrl" id="cPhone" title="Téléphone : compteur et télécommande">${icon('phone', 20)}</button>
         <button class="ctrl" id="cFull" title="Plein écran (F11)">${icon('expand', 20)}</button>
         <button class="ctrl danger" id="cEnd" title="Terminer (Échap)">${icon('flag', 20)} Terminer</button>
       </div>
+      <div class="voice-said" id="voiceSaid" role="status"></div>
       <div class="center-msg" id="centerMsg"></div>
       <div class="glass no-3d" id="no3d" hidden></div>
       <div class="fade" id="fade"></div>
@@ -114,7 +146,25 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // Everything is ready before the start: nothing left to prepare on the road.
   const load = loadingScreen(root.querySelector('.ride-screen'), routeDoc.name);
   const notFirst = goFirst();
+  // a race against riders of the computer: they are shown as friends are
+  if (race && !path.infinite) {
+    const live = openField(path, { me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8 }, ...race });
+    meet = { live, from: 0, name: 'Vous' };
+    rivals = null;
+  } else race = null;
+  // a breakaway: a bunch of the computer is after me
+  if (chase && !race && !meet) {
+    const sim = S.sim, live = openChase(path, { kind: chase, best: bestChase(await loadRideMetas().catch(() => []), chase), me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8, cda: (CDA_PRESETS[sim.position] || CDA_PRESETS.hoods).cda, crr: sim.crr } });
+    meet = { live, from: 0, name: 'Vous' };
+    rivals = null;
+  } else chase = null;
+  const duel = rivals && rivals.length ? startDuel(root, path, rivals) : null;
+  // others, live: they all leave at the same moment
+  const together = meet ? startTogether(root, meet.live, { from: meet.from, name: meet.name, shirt: S.profile.jersey, quality: S.graphics.quality }) : null;
   const leave = () => {
+    if (resume) lookAgain(); // (not given up: it is proposed again)
+    if (together) together.close();
+    group.rest(false);
     notFirst();
     load.close();
     root.innerHTML = '';
@@ -133,14 +183,19 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
+  let where = () => (resume ? resume.st.s : 0); // (m: the place whose landscape is made first)
   let world = null, ready = false, missed = false, camera = S.graphics.camera; // (ready: the 3D can be drawn)
-  let started = false, ended = false;
+  let started = false, ended = false, raced = null, chased = null; // (raced: the ranking of the race; chased: how long the breakaway lasted)
   const make = async (quiet, making, report, stopped) => {
     world = await createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true, quiet }, leave, making, stopped);
     if (!world || stopped()) return;
     world.onLost = () => again();
     if (world.lost) missed = true; // (already)
+    if (where()) world.setState(where(), 0, 0, 0);
     await world.prepare(report, stopped, app.version);
+    if (!(duel || together) || stopped() || world.lost) return;
+    await world.setGhosts(duel ? duel.looks : together.looks()).catch((e) => console.warn('ghosts', e));
+    if (world.ghosts) world.ghosts.opacity = duel ? 0.55 : 1;
   };
   const setCamera = (id) => {
     camera = id;
@@ -156,18 +211,23 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   load.close();
   $('#cCam').value = S.graphics.camera;
   const session = new RideSession({ path, devices, settings: S, workout, erg, routeDoc });
+  if (resume) session.restore(resume);
+  where = () => session.s;
   const measure = () => startPerf('sortie', world, { longueur: path.cycleLength, boucle: path.infinite || path.laps > 1, session });
   measure();
   const ftp = S.profile.ftp;
-  const prof = path.profile(800);
+  let prof = path.legs ? path.legProfile() : path.profile(800);
   // the portions of the route on the road of this ride: strip, profile, banner
   const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
+  const towns = S.towns !== false ? townHud({ root, route, path, session, onTown: (n) => coach.town(n), count: !((app.devices.trainer || {}).kind === 'sim') }) : null;
+  const places = S.places !== false && routeDoc.id ? placeHud({ root, routeId: routeDoc.id, path, session }) : null;
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
   let raf = 0;
   let lastFrame = performance.now();
   let autosaveAt = performance.now() + 60000;
-  const rideId = 'r' + Date.now().toString(36);
+  const rideId = resume ? resume.head.id : 'r' + Date.now().toString(36);
+  const journal = rideJournal(session, { id: rideId, routeDoc, pathOpts, workout, others: !!(rivals || meet || race || chase) }, !!resume);
   api.power.keepAwake(true);
 
   const msg = (html, ms = 0) => {
@@ -177,7 +237,13 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     if (ms) setTimeout(() => el.innerHTML === html && el.classList.remove('show'), ms);
   };
   // what stays in the middle of the screen: how to start, the pause, or nothing
-  const standing = () => msg(!started ? '<div class="big-msg">Pédalez pour démarrer</div><div class="muted">ou appuyez sur Espace</div>' : session.paused ? '<div class="big-msg">Pause</div><div class="muted">Espace pour reprendre</div>' : '');
+  const waiting = () => {
+    const left = together.left, many = together.many;
+    if (left === Infinity) return `<div class="big-msg">Pédalez pour donner le départ</div><div class="muted">ou appuyez sur Espace. ${many - 1} adversaire${many > 2 ? 's vous attendent' : ' vous attend'} sur la ligne.</div>`;
+    if (left > 0 && left < 10.05) return `<div class="big-msg count">${Math.ceil(left)}</div>`;
+    return left > 0 ? `<div class="big-msg">Départ dans ${fmtTime(Math.ceil(left))}</div><div class="muted">${many > 1 ? `Vous êtes ${many} au départ` : 'Personne d’autre pour l’instant'}. Tout le monde part en même temps.</div>` : '<div class="big-msg">Pédalez pour rejoindre les autres</div><div class="muted">ou appuyez sur Espace</div>';
+  };
+  const standing = () => msg(!started && chase ? '<div class="big-msg">Pédalez pour vous échapper</div><div class="muted">Vous avez 20 secondes d’avance. Le peloton accélère sans cesse : tenez le plus longtemps possible.</div>' : !started && together ? waiting() : !started ? `<div class="big-msg">${resume ? `Pédalez pour repartir du km ${fmtNum(session.s / 1000, 1)}` : 'Pédalez pour démarrer'}</div><div class="muted">ou appuyez sur Espace</div>` : session.paused ? '<div class="big-msg">Pause</div><div class="muted">Espace pour reprendre</div>' : '');
   standing();
 
   // workout panel
@@ -189,6 +255,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     $('#wMinus').onclick = () => (session.workout.intensity = Math.max(50, session.workout.intensity - 5));
     $('#wPlus').onclick = () => (session.workout.intensity = Math.min(150, session.workout.intensity + 5));
     $('#wSkip').onclick = () => skipStep();
+  }
+  // on a whole route: where the next part begins, or until where it goes
+  function afterThis(w) {
+    const i = w.idx + 1, km = (m) => `km ${fmtNum(m / 1000, 1)}`;
+    if (w.toPlace(i)) return i === w.steps.length - 1 ? 'jusqu’à l’arrivée' : `jusqu’au ${km(w.marks[i + 1])}`;
+    return `(${fmtTime(w.next.duration)})${w.toPlace() ? ` au ${km(w.marks[i])}` : ''}`;
   }
   // ramp test: N / "Fin du test" stops the ramp, anywhere else it skips a block
   function skipStep() {
@@ -205,6 +277,15 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     msg('<div class="big-msg">Séance terminée ! 🎉</div><div class="muted">Continuez à rouler librement ou terminez la sortie.</div>', 6000);
   });
   session.addEventListener('lap', (e) => msg(`<div class="big-msg">Tour ${e.detail}${path.infinite ? '' : ' / ' + path.laps}</div>`, 2500));
+  // a session laid on the route: where its next part is ridden
+  const place = (q) => `km ${fmtNum(q.start / 1000, 1)} à ${fmtNum(q.to / 1000, 1)} · pente ${fmtNum(route.meanGrade(q.start, q.to), 1)} %`;
+  session.addEventListener('leg', (e) => {
+    const q = path.legs[e.detail];
+    prof = path.legProfile();
+    delete drawnAt.profile;
+    delete drawnAt.map;
+    msg(`<div class="big-msg">${esc(q.name)}</div><div class="muted">${place(q)} · ${fmtTime(q.sec)}</div>`, 5000);
+  });
   session.addEventListener('teleport', () => {
     const f = $('#fade');
     f.classList.add('on');
@@ -216,8 +297,35 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     world.terrain.ensure(p.x, p.z, 800);
   });
   session.addEventListener('finish', () => {
-    msg('<div class="big-msg">Arrivée ! 🏁</div>', 2500);
+    coach.end();
+    const placed = together ? together.arrived(session.s) : '';
+    if (chase && (chased = meet.live.end(true)) && chased.won) toast(`Échappée victorieuse ! Le peloton ne vous a jamais repris en ${fmtTime(chased.sec)}.`, 'ok', 15000);
+    if (race) {
+      const rows = fieldRanking(meet.live.field, together.sec, { name: 'Vous', shirt: S.profile.jersey });
+      raced = { level: race.level, place: rows.findIndex((r) => r.mine) + 1, rows };
+      if (race.tour) {
+        const { t, dist } = session.samples, over = race.marks.map((x) => t[dist.findIndex((d) => d >= x)] || 0), bots = meet.live.field.bots;
+        const tour = stageDone(race.tour, rows.map((r) => ({ k: r.mine ? 0 : r.k, sec: r.sec, tops: r.mine ? over : bots.find((b) => b.k === r.k).over })));
+        if (tour) raced.tour = tour;
+      }
+    }
+    msg(`<div class="big-msg">Arrivée ! 🏁</div>${placed ? `<div class="muted">${placed}</div>` : ''}`, 2500);
+    if (placed) toast(placed, 'ok', 15000);
     setTimeout(() => finish(), 1800);
+  });
+  // what happens in the breakaway
+  if (chase) meet.live.on.addEventListener('chase', (e) => {
+    if (ended || session.finished) return;
+    const [text, type, voice] = {
+      go: ['Le peloton est parti à votre poursuite !', 'info', 'Le peloton est parti. À vous de jouer !'],
+      surge: ['Coup d’accélération du peloton !', 'warn', 'Ils accélèrent !'],
+      close: ['Ils sont tout près : relancez !', 'warn', 'Ils reviennent, relancez !'],
+      free: ['Vous reprenez de l’avance.', 'ok', 'Bien joué, vous reprenez de l’avance.'],
+      record: ['Votre plus longue échappée : chaque seconde est un record !', 'ok', 'Nouveau record, tenez bon !'],
+      caught: [`Rattrapé après ${fmtTime(meet.live.chase.caught ? meet.live.chase.caught.sec : 0)}. Repartez quand vous voulez, ou finissez tranquillement.`, 'info', 'Le peloton vous a repris. Belle échappée.'],
+    }[e.detail];
+    toast(text, type, e.detail === 'caught' ? 9000 : 4000);
+    coach.say(voice, e.detail === 'caught' || e.detail === 'record' ? 7 : 5);
   });
   session.addEventListener('pause', (e) => {
     $('#cPause').innerHTML = icon(e.detail ? 'play' : 'pause', 20);
@@ -233,10 +341,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   });
 
   const start = () => {
-    if (started) return;
+    if (!started && race && together.left === Infinity) return meet.live.arm(5);
+    if (!started && chase && together.left === Infinity) meet.live.arm(0);
+    if (started || (together && together.left > 0)) return;
     started = true;
     session.start();
-    msg('<div class="big-msg">C’est parti !</div>', 1500);
+    msg(`<div class="big-msg">${resume ? 'On repart !' : 'C’est parti !'}</div>`, 1500);
     portions.hold(1700);
     if (S.music.enabled) music.start();
   };
@@ -245,6 +355,27 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   const music = getMusic();
   let musicHeldByPause = false; // paused because the ride is paused
   let volSave = 0;
+  // (the rhythm of the ambience, when it follows the legs or gives them the cadence)
+  const beatText = () => {
+    const t = S.music.tempo === 'hold' ? `Cadence à tenir : ${Math.round(music.rpm)}` : `Suit vos jambes · ${Math.round(music.rpm)}`;
+    if ($('#mcSub').textContent !== t) $('#mcSub').textContent = t;
+  };
+  // ---------------------------------------------------------- reserve ---
+  let battery = null, spent = 0, flat = false, mean = 0, wrote = 0;
+  const cell = S.reserve === false ? null : batteryOf(S.profile.ftp, S.profile.weightKg, await loadRideMetas().catch(() => []));
+  if (cell) (battery = new Battery(cell)), ($('#hRsv').hidden = false);
+  const reserve = () => {
+    const W = session.samples.power;
+    for (; spent < W.length; spent++) battery.step(W[spent]), (mean += ((W[spent] || 0) - mean) * 0.15);
+    if (performance.now() - wrote < 480) return;
+    wrote = performance.now();
+    const k = battery.share, t = session.paused || !started ? 0 : battery.time(mean), box = $('#hRsv'), say = `Réserve ${Math.round(k * 100)} %${t > 0 && t < 600 ? ` · ${fmtTime(Math.max(1, Math.round(t)))} à ce rythme` : t < 0 && t > -1800 ? ` · pleine dans ${fmtTime(Math.round(-t / 5) * 5)}` : ''}`;
+    box.className = `hp-res${k < 0.25 ? ' low' : k < 0.55 ? ' mid' : ''}`;
+    box.querySelector('u').style.width = `${(k * 100).toFixed(1)}%`;
+    if (box.lastElementChild.textContent !== say) box.lastElementChild.textContent = say;
+    if (!flat && k < 0.25) (flat = true), coach.say('Votre réserve est presque vide, relâchez un peu.');
+    else if (flat && k > 0.85) (flat = false), coach.say('Réserve refaite, vous pouvez y retourner.');
+  };
   const drawMusic = () => {
     const n = music.nowPlaying;
     $('#cMusic').classList.toggle('playing', !!n.playing);
@@ -327,7 +458,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     else if ((k === 'e' || k === 'E') && session.workout && devices.canControl) {
       session.setErg(!session.erg);
       $('#wErg').checked = session.erg;
-    } else if (k === 'm' || k === 'M') musicToggle();
+    } else if ((k === 'g' || k === 'G') && started && !ended) toast(fuel.take('eat'), 'ok', 2000);
+    else if ((k === 'b' || k === 'B') && started && !ended) toast(fuel.take('drink'), 'ok', 2000);
+    else if (k === 'm' || k === 'M') musicToggle();
     else if (k === 'l' || k === 'L') music.next();
     else if (k === 'k' || k === 'K') music.prev();
     else if (k === 'p' || k === 'P') musicVolume(S.music.volume + 5);
@@ -339,8 +472,85 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   };
   window.addEventListener('keydown', onKey);
 
+  // ------------------------------------------------------------ voice ---
+  // what a command said to the microphone does -> what is written of it
+  const spoken = (id) => {
+    if (ended || session.finished) return null;
+    if (id.startsWith('cam:')) {
+      const i = CAMERA_MODES.findIndex((c) => c.id === camera), c = id === 'cam:next' ? CAMERA_MODES[(i + 1) % CAMERA_MODES.length] : CAMERA_MODES.find((q) => q.id === id.slice(4));
+      setCamera(c.id);
+      return `Caméra : ${c.label}`;
+    }
+    const w = session.workout, volume = (v) => (musicVolume(S.music.volume + v), `Volume ${S.music.volume} %`);
+    const effort = (v) => {
+      if (w && !w.done && !w.inRamp) {
+        w.intensity = Math.max(50, Math.min(150, w.intensity + 5 * v));
+        return `Intensité ${w.intensity} %`;
+      }
+      setDiff(session.difficulty + 10 * v);
+      return `Ressenti des pentes ${session.difficulty} %`;
+    };
+    if (id === 'ate' || id === 'drank') return started ? fuel.take(id === 'ate' ? 'eat' : 'drink') : null;
+    if (id === 'pause') return started && !session.paused ? (session.togglePause(), 'Pause') : null;
+    if (id === 'go') return !started ? (start(), 'C’est parti') : session.paused ? (session.togglePause(), 'On repart') : null;
+    if (id === 'harder') return effort(1);
+    if (id === 'easier') return effort(-1);
+    if (id === 'skip') return w && !w.done && started && !session.paused ? (skipStep(), 'Étape suivante') : null;
+    if (id === 'next') return music.next(), 'Musique suivante';
+    if (id === 'prev') return music.prev(), 'Musique précédente';
+    if (id === 'quiet') return music.playing ? (musicToggle(), 'Musique coupée') : null;
+    if (id === 'music') return music.playing ? null : (musicToggle(), 'Musique');
+    if (id === 'louder') return volume(10);
+    if (id === 'softer') return volume(-10);
+    return null;
+  };
+  const voice = rideVoice({ button: $('#cVoice'), line: $('#voiceSaid'), act: spoken });
+  const coach = rideCoach({ session, path, ftp, watch: portions.watch, feeds: () => fuel.on() });
+  const fuel = fuelHud({ root, S, session, path, workout, say: (text) => coach.say(text, 2) });
+  if (meet) meet.live.on.addEventListener('attack', (e) => coach.attack(e.detail));
+  const coachButton = () => {
+    $('#cCoach').innerHTML = icon('talk', 20);
+    $('#cCoach').classList.toggle('listening', coach.on);
+    $('#cCoach').title = coach.on ? 'Coach vocal : il parle. Cliquez pour le faire taire.' : 'Coach vocal : muet. Cliquez pour l’écouter.';
+  };
+  // the phone: the same figures, the same commands as those said to the microphone
+  const phone = phoneRide({
+    act: spoken,
+    tell: () => {
+      const w = session.workout && !session.workout.done ? session.workout : null, c = w && w.current, round = (v) => (v == null ? null : Math.round(v));
+      return {
+        name: routeDoc.name, w: Math.round(session.power3s), kg: S.profile.weightKg, ftp: ftp || 200, v: session.speed * 3.6, hr: round(session.hr), cad: round(session.cadence), g: path.gradeAt(session.s),
+        s: session.s, left: path.infinite || path.legs ? null : Math.max(0, path.total - session.s), t: session.elapsed, run: started, pause: session.paused, music: music.playing,
+        ...(together && together.many > 1 ? { place: together.place, all: together.many } : {}),
+        step: c && { name: c.label, w: w.target, left: w.toPlace() ? null : w.stepRemaining, metres: w.metresLeft, i: w.intensity, next: w.next ? w.next.label : '' },
+      };
+    },
+  });
+  $('#cPhone').onclick = () => {
+    $('#cPhone').blur();
+    void openPhone();
+  };
+  coachButton();
+  $('#cCoach').onclick = () => {
+    coach.set(!coach.on);
+    S.coach = { ...coachSettings(), on: coach.on };
+    state.save();
+    coachButton();
+    if (coach.on) coach.say('Je vous accompagne.');
+    $('#cCoach').blur();
+  };
+
   // ------------------------------------------------------------ loops ---
   const motion = new RiderMotion(session.s);
+  const photos = S.photos !== false ? new RidePhotos(routeDoc.name) : null;
+  // (the top of a real climb)
+  const tops = photos ? portionsOnPath(path, routeDoc).filter((q) => q.kind === 'climb' && q.cat).map((q) => q.end - 30) : [];
+  let lastTop = session.s;
+  if (tops.length) session.addEventListener('tick', () => {
+    const at = path.infinite ? session.s % path.cycleLength : session.s;
+    if (tops.some((s) => lastTop < s && at >= s)) photos.soon(session.elapsed);
+    lastTop = at;
+  });
   // t: time of this picture; the ride itself advances in its own steps
   const fps = fpsMeter($('#hFps'), $('#fpsN'), $('#fpsJerk'), () => S.graphics.fps !== false);
   const frame = (t) => {
@@ -353,8 +563,13 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     if (!ready) return;
     world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
     world.update(dt);
+    if (duel) duel.move(world, dt, session.elapsed, !started || session.paused || session.finished);
+    if (together) together.move(world, dt);
     perf.draw();
     world.render();
+    if (duel) duel.names(world);
+    if (together) together.names(world);
+    if (photos && started && !ended && !session.paused) photos.look(world.canvas, session.elapsed, { power: session.power3s, kg: S.profile.weightKg, speed: session.speed, grade: path.gradeAt(session.s), s: session.s });
     perf.drawEnd();
     perf.frameEnd();
   };
@@ -426,18 +641,32 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
 
   const quality = qualityBadge($('#hQ'));
   const shown = figures(root); // (written only when they change)
+  let early = false, told = -1;
   const hudTimer = setInterval(() => {
     const $ = shown;
+    if (together) {
+      const left = together.left;
+      if (left > 0) early = true;
+      // (who was there leaves with the others, pedalling or not; who comes later leaves when ready)
+      if (!started && !left && early) start();
+      if (!started && (ready || !document.getElementById('no3d').hidden) && Math.ceil(left) !== told) (told = Math.ceil(left)), standing();
+      together.tell(session.s, session.speed, session.cadence, !started ? 0 : session.finished ? 3 : session.paused ? 2 : 1);
+      together.figures();
+      if (started && !chase && !session.finished && !session.paused && together.many > 1) coach.rank(together.place, together.many);
+    }
     if (!started && devices.getPower() > 25) start();
     if (ready) quality(world.shown);
     perf.begin('chiffres');
     const p3 = Math.round(session.power3s);
     // music follows the effort: ~40 % FTP = calm, ~120 % FTP = full energy
+    music.setCadence(session.cadence, session.paused || !started);
+    if (music.rpm && music.playing && (music.current || {}).song) beatText();
     music.setEnergy(session.paused || !started ? 0.15 : (p3 / Math.max(ftp, 50) - 0.4) / 0.8);
     $('#hPower').textContent = p3;
     $('#hPower').style.color = zoneColor(p3, ftp);
     $('#hWkg').textContent = fmtNum(p3 / S.profile.weightKg, 1);
     $('#hP3').textContent = `${Math.round(session.power)} W inst.`;
+    if (battery) reserve();
     $('#hSpeed').textContent = fmtNum(session.speed * 3.6, 1);
     $('#hDist').textContent = fmtNum(session.s / 1000, 2);
     $('#hTime').textContent = fmtTime(session.elapsed);
@@ -449,8 +678,13 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     $('#hHr').textContent = session.hr ? Math.round(session.hr) : '--';
     $('#hCad').textContent = session.cadence != null ? Math.round(session.cadence) : '--';
     $('#hAlt').textContent = fmtNum(session.altitude);
+    if (duel) duel.figures(session.s, session.elapsed);
     const loc = path.locate(session.s);
-    if (path.infinite) {
+    if (path.legs) {
+      const q = path.legs[path.now], len = q.to - q.start, r = Math.min(len, path.along(session.s));
+      $('#hProg').style.width = ((r / len) * 100).toFixed(1) + '%';
+      $('#hProgTxt').textContent = `${q.name} · ${place(q)}${loc.turn ? ` · tour ${loc.turn + 1}` : ''}`;
+    } else if (path.infinite) {
       const sc = session.s % path.cycleLength;
       $('#hProg').style.width = ((sc / path.cycleLength) * 100).toFixed(1) + '%';
       $('#hProgTxt').textContent = `Tour ${loc.lap} · ${fmtKm(sc)} / ${fmtKm(path.cycleLength)}`;
@@ -469,10 +703,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       const cur = w.current;
       const tgt = session.target;
       $('#wStep').textContent = w.done ? 'Séance terminée' : cur ? cur.label : '';
-      $('#wNext').textContent = w.next ? `Ensuite : ${w.next.label} (${fmtTime(w.next.duration)})` : '';
+      $('#wNext').textContent = w.next ? `Ensuite : ${w.next.label} ${afterThis(w)}` : w.marks && !w.done ? 'Jusqu’à l’arrivée' : '';
       $('#wTarget').textContent = tgt != null ? tgt : cur && cur.from == null ? 'Libre' : '--';
       $('#wTarget').style.color = tgt != null ? zoneColor(tgt, ftp) : '#fff';
-      $('#wRemain').textContent = fmtTime(w.stepRemaining);
+      const left = w.metresLeft;
+      $('#wRemain').textContent = left == null ? fmtTime(w.stepRemaining) : fmtKm(left, left < 10000 ? 2 : 1);
       $('#wBar').style.width = cur ? (((w.t - cur.start) / cur.duration) * 100).toFixed(1) + '%' : '100%';
       $('#wInt').textContent = `Intensité ${w.intensity} %`;
       // ramp test: the skip button stops the test while the ramp is running
@@ -488,6 +723,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
       } else $('#hTarget').innerHTML = '';
     }
     perf.end('chiffres');
+    if (started && !ended) journal.step();
     if (performance.now() > autosaveAt && started) {
       autosaveAt = performance.now() + 60000;
       perf.begin('sauvegarde');
@@ -500,7 +736,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   // The rider's segments on this road: announced in the middle of the screen
   // with the record to beat, followed on the left, summed up at their end.
   let watch = null;
-  const seen = { s: 0, t: 0 }; // what the watch already knows of the ride
+  const seen = { s: session.s, t: session.elapsed }; // what the watch already knows of the ride
   const km = (m) => fmtNum(m / 1000, m < 10000 ? 2 : 1);
   const facts = (e) => `<b>${fmtNum(e.wkg, 2)} W/kg</b> · ${fmtNum(e.w)} W · ${fmtNum(e.kmh, 1)} km/h`;
   async function loadSegments() {
@@ -521,6 +757,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     await updateEfforts([...new Set(places.map((p) => p.seg))], await loadRideMetas(), null, () => ended);
   }
   loadSegments().catch((e) => console.warn('segments', e));
+  if (duel) session.addEventListener('tick', () => duel.step(session.s, session.elapsed));
   session.addEventListener('tick', () => {
     if (!watch) return;
     perf.begin('segments');
@@ -536,6 +773,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   };
   function segmentIn({ place: { seg } }) {
     const kind = segmentKind(seg), rec = recordOf(seg);
+    coach.segmentIn(seg.name, rec && rec.time ? rec.time.sec : null);
     const best = rec && (rec.power || rec.time);
     const same = rec && best === rec.time;
     portions.segment(
@@ -547,9 +785,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     );
   }
   function segmentOut({ place: { seg }, sec, w }) {
+    if (photos) photos.soon(session.elapsed);
     const kind = segmentKind(seg), rec = recordOf(seg);
     const e = { ride: rideId, sec, w, wkg: w / S.profile.weightKg, kmh: (seg.length / sec) * 3.6 };
     const news = [];
+    coach.segmentOut(sec, rec ? rec.time.sec - sec : null);
     if (!rec) news.push('Premier passage : c’est votre record à battre');
     else {
       const dT = sec - rec.time.sec, dW = rec.power ? e.wkg - rec.power.wkg : null;
@@ -625,7 +865,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   const chartTimer = setInterval(() => {
     perf.begin('cartes');
     let ctx, { w, h } = fitCanvas($('#hProfile'));
-    const sProf = path.infinite ? session.s % path.cycleLength : session.s;
+    const sProf = path.legs ? Math.min(prof.length, path.along(session.s)) : path.infinite ? session.s % path.cycleLength : session.s;
     if (moved('profile', w, h, (sProf / prof.length) * w)) {
       ctx = $('#hProfile').getContext('2d');
       ctx.clearRect(0, 0, w, h);
@@ -676,9 +916,18 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     const doc = session.toRideDoc();
     doc.id = rideId;
     if (session.prs) doc.prs = session.prs;
+    if (chase && !partial) chased = chased || meet.live.end(false);
+    if (chased) doc.chase = chased;
+    if (cell) doc.battery = { cp: cell.cp, w: cell.w };
+    if (raced) {
+      const me = raced.rows.find((r) => r.mine);
+      me.wkg = Math.round((doc.summary.avgPower / (S.profile.weightKg || 70)) * 100) / 100;
+      doc.race = raced;
+    }
     if (partial) doc.name += ' (en cours)';
     try {
       await api.rides.save(doc, rideMeta(doc));
+      if (!partial) journal.end();
     } catch (e) {
       if (!partial) toast('Erreur d’enregistrement : ' + e.message, 'error', 8000);
     }
@@ -709,9 +958,36 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
     if (session.workout?.isRamp && !session.rampResult) session.endRamp('end');
     kept = true;
     savedDoc = await saveRide(false);
+    if (photos && photos.all.length) {
+      try {
+        savedDoc.photos = await api.photos.save(photoTitle(savedDoc), await photos.bytes());
+        await api.rides.save(savedDoc, rideMeta(savedDoc));
+      } catch (e) {
+        console.warn('photos', e); // (the ride itself is saved)
+      }
+    }
     if (session.rampResult) await offerFtp(session.rampResult);
+    else if (session.workout) await applyTest().catch((e) => console.warn(e));
     api.rides.saveFit && api.rides.saveFit(savedDoc.id, (await import('../io/fit.js')).encodeFit(savedDoc)).catch(() => {});
     showSummary(savedDoc);
+    if (raced && raced.tour) toast(tourSays(raced.tour), 'ok', 20000);
+    try {
+      const got = broughtBy([...(await loadRideMetas()).filter((m) => m.id !== rideId), rideMeta(savedDoc)], rideId);
+      for (const c of got.cols) toast(`Grand col gravi : ${c} !`, 'ok', 12000);
+      for (const t of got.trophies.slice(0, 4)) toast(`Trophée « ${t.name} » : ${METALS[t.metal].toLowerCase()} !`, 'ok', 12000);
+      if (got.level) toast(`Niveau ${got.level.n} atteint : ${got.level.rank}`, 'ok', 12000);
+      const meta = rideMeta(savedDoc);
+      for (const q of questsWon([...(await loadRideMetas()).filter((m) => m.id !== rideId), meta], rideId)) toast(`Défi de la semaine réussi : « ${q} » !`, 'ok', 12000);
+      await garageSays(meta);
+      await voyageSays(meta);
+      // (« Ma carte », once it has been opened)
+      if (meta.trace && !meta.sim && (await api.towns.names()).length) {
+        const { fresh, all } = await api.towns.ride(rideId, linesOf(meta.trace));
+        if (fresh.length) toast(`${fresh.length > 1 ? `${fresh.length} nouvelles communes` : 'Nouvelle commune'} sur votre carte : ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? '…' : ''} (${all} au total)`, 'ok', 12000);
+      }
+    } catch (e) {
+      console.warn('trophies', e);
+    }
   }
 
   async function offerFtp(r) {
@@ -744,14 +1020,25 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg }
   }
 
   function stopTimers() {
+    if (together) together.close();
     cancelAnimationFrame(raf);
     clearInterval(hudTimer);
     clearInterval(chartTimer);
     portions.destroy();
+    if (towns) towns.destroy();
+    if (places) places.destroy();
+    voice.destroy();
+    fuel.destroy();
+    coach.destroy();
+    phone.destroy();
   }
 
   function cleanup(exit) {
     ended = true;
+    if (started && !kept) journal.end(); // (not wanted)
+    else if (resume && !started) lookAgain();
+    group.rest(false);
+    group.soon(8000);
     session.stop();
     stopTimers();
     window.removeEventListener('keydown', onKey);
