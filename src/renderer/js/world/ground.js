@@ -1044,7 +1044,7 @@ export const GROUND_GLSL = `
   // (high up, a steep slope is bare: ribs of rock, stones in the hollows between
   // them, dry grass in what is left. Not where it is cut close to the road)
   #ifdef GROUND_NEAR
-  if (vWorldY > 1800.0 && nat.y < 0.86) gBare = smoothstep(1800.0, 1950.0, vWorldY) * (1.0 - smoothstep(0.76, 0.86, nat.y)) * smoothstep(3.0, 7.0, e) * (1.0 - paved) * (1.0 - smoothstep(0.35, 0.8, wGrass));
+  if (vWorldY > 1600.0 && nat.y < 0.86) gBare = smoothstep(1600.0, 1750.0, vWorldY) * (1.0 - smoothstep(0.76, 0.86, nat.y)) * smoothstep(3.0, 7.0, e) * (1.0 - paved) * (1.0 - smoothstep(0.35, 0.8, wGrass));
   if (gBare > 0.0) {
     ny += gBare * (0.5 * (n1.g - 0.5) + 0.25 * (n0.g - 0.5) - 0.07);
     float run2 = gBare * smoothstep(0.47, 0.58, n1.b + (n0.b - 0.5) * 0.5);
@@ -1641,7 +1641,6 @@ export const GROUND_GLSL = `
   gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.45, 0.4, 0.33), 0.75 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
   // (the plants take the colour of the ground: on stones and in a yard, their own)
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
-  gc = vec3(clamp((vWorldY - 1700.0) / 400.0, 0.0, 1.0), clamp((nat.y - 0.5) * 2.0, 0.0, 1.0), clamp((e) / 10.0, 0.0, 1.0)); gc *= gc; gdSun = 1.0; gdSky = 1.0; reliefN = vec3(0.0);
   diffuseColor.rgb = gc;
 }
 `;
