@@ -106,8 +106,9 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
 };
 
 // cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
-window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02, jpg = false, light = null, scale = null, detail = null, day = null, run = null } = {}) => {
+window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02, jpg = false, light = null, scale = null, detail = null, day = null, run = null, frames = 5, vary = null } = {}) => {
   const W = window.W;
+  if (vary) window.vary(vary);
   if (run) new Function('W', 'THREE', run)(W, THREE);
   if (day && W.setDay) W.setDay(day);
   if (scale != null) W.pipe.setSize(W.canvas.width, W.canvas.height, scale);
@@ -148,7 +149,33 @@ window.shot = ({ cam = 'chase', at = null, rider = true, time = null, dt = 0.02,
   W.render();
   const img = jpg ? W.canvas.toDataURL('image/jpeg', 0.93) : W.canvas.toDataURL('image/png');
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: W.stats };
+  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, varied: window.varied } };
 };
 
 window.frame = window.shot;
+
+// Another text for the programs of the landscape, without loading it again:
+// [[what is there, what takes its place], ...] ([]: as it is)
+let turn = 0;
+window.vary = (list) => {
+  const W = window.W, k = ++turn, seen = new Set(), used = list.map(() => 0);
+  window.varied = used;
+  W.scene.traverse((o) => {
+    for (const m of [o.material].flat()) {
+      if (!m || seen.has(m) || !m.isMaterial) continue;
+      seen.add(m);
+      const u = m.userData;
+      if (!u.first) u.first = { f: m.onBeforeCompile, k: m.customProgramCacheKey };
+      const { f, k: key } = u.first;
+      m.onBeforeCompile = function (sh, r) {
+        f.call(m, sh, r);
+        list.forEach(([a, b], i) => {
+          for (const w of ['vertexShader', 'fragmentShader']) if (sh[w].includes(a)) { sh[w] = sh[w].split(a).join(b); used[i]++; }
+        });
+      };
+      m.customProgramCacheKey = function () { return key.call(m) + '|v' + k; };
+      m.needsUpdate = true;
+    }
+  });
+  if (W.meadow) for (const m of W.meadow.maps) m.at = null;
+};
