@@ -162,7 +162,7 @@ function judge(id, x) {
   return { id, nom: screenName(id), ...f, note: why.length ? why[0][0] : 0, over, causes: notes, fonction: culprit(openingChains(x)), blocages: worstFirst(x) };
 }
 
-const STEPS = { programme: 'le lancement du programme', fenetre: 'la création de la fenêtre', code: 'le chargement de l’application', reglages: 'la lecture des réglages', ecran: 'l’affichage du premier écran' };
+const STEPS = { programme: 'le lancement du programme', fenetre: 'la création de la fenêtre', code: 'le chargement de l’application', lecture: 'la lecture du logiciel et sa préparation par le moteur', execution: 'la mise en route du logiciel', reglages: 'la lecture des réglages', ecran: 'l’affichage du premier écran' };
 function judgeStart(sum) {
   const d = sum.demarrage, n = d.d.n;
   if (!n) return null;
