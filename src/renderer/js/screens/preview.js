@@ -24,6 +24,7 @@ import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
+import { fxSelect } from '../ui/effects.js';
 
 const SPEEDS = [15, 30, 60, 120, 200]; // km/h
 const NEAR = 320; // m of ground that must be there before the rider is shown at a place
@@ -68,6 +69,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
         <button class="ctrl" id="pFwd10" title="Avancer de 100 m (→, avec Maj : 1 km)">${icon('next', 18)}</button>
         <select class="ctrl-select" id="pSpeed" title="Vitesse">${SPEEDS.map((v) => `<option value="${v}"${v === 30 ? ' selected' : ''}>${v} km/h</option>`).join('')}</select>
         <select class="ctrl-select" id="pCam" title="Caméra (C)">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}<option value="free">Libre (souris)</option></select>
+        <select class="ctrl-select" id="pFx"></select>
         <select class="ctrl-select" id="pGo" title="Aller à une portion" style="max-width:190px"></select>
         <button class="ctrl" id="pBare" title="Cacher les panneaux (H)">${icon('eye', 18)}</button>
         <button class="ctrl" id="pFull" title="Plein écran (F11)">${icon('expand', 18)}</button>
@@ -233,6 +235,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     setCamera(cam.value);
     cam.blur();
   };
+  const nextFx = fxSelect($('#pFx'));
   const bare = () => {
     const off = $('.pv').classList.toggle('bare');
     if (off) toast('Panneaux cachés : touche H pour les remettre.', 'info', 3500);
@@ -253,6 +256,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     else if (k === 'home') go(0);
     else if (k === 'end') go(L);
     else if (k === 'c') setCamera(CAMERA_MODES[(CAMERA_MODES.findIndex((c) => c.id === world.cameraMode) + 1) % CAMERA_MODES.length].id);
+    else if (k === 'x') nextFx();
     else if (k === 'h') bare();
     else if (k === 'escape') {
       if ($('.pv').classList.contains('bare')) bare();

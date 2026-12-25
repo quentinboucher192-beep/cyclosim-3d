@@ -35,6 +35,7 @@ import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } 
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
+import { fxSelect } from '../ui/effects.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { photoTitle, RidePhotos } from '../ride/photos.js';
@@ -124,6 +125,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       <div class="hud-controls">
         <button class="ctrl" id="cPause" title="Pause (Espace)">${icon('pause', 20)}</button>
         <select class="ctrl-select" id="cCam" title="Caméra (C)">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
+        <select class="ctrl-select fx-pick" id="cFx"></select>
         <div class="ctrl-group" title="Ressenti des pentes (+ / −)"><button class="ctrl sm" id="cDm">−</button><span id="cDiff"></span><button class="ctrl sm" id="cDp">+</button></div>
         <div class="ctrl-group" id="cSim" style="display:none" title="Puissance simulée (↑ / ↓)"><button class="ctrl sm" id="cSm">−</button><span id="cSimV"></span><button class="ctrl sm" id="cSp">+</button></div>
         <div class="ctrl-group music-ctrl" id="cMusic" title="Musique — M lecture / pause · K précédent · L suivant · O / P volume">
@@ -441,6 +443,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     setCamera(e.target.value);
     e.target.blur();
   };
+  const nextFx = fxSelect($('#cFx'));
   $('#cPause').onclick = () => (started ? session.togglePause() : start());
   $('#cFull').onclick = () => api.app.toggleFullscreen();
   $('#cEnd').onclick = () => askEnd();
@@ -477,7 +480,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     else if (k === 'f' || k === 'F') {
       S.graphics.fps = S.graphics.fps === false;
       state.save();
-    } else if (k === 'Escape') askEnd();
+    } else if (k === 'x' || k === 'X') nextFx();
+    else if (k === 'Escape') askEnd();
   };
   window.addEventListener('keydown', onKey);
 
