@@ -18,6 +18,7 @@ import { icon } from '../ui/icons.js';
 import { fmtTime, fmtNum, fmtKm } from '../ui/format.js';
 import { drawProfile, drawMinimap, drawWorkout, gradeColor, fitCanvas } from '../ui/charts.js';
 import { showRideDetails } from './ridedetail.js';
+import { loadEveryRide } from '../stats/everyride.js';
 import { loadRideMetas, newRecords } from '../stats/records.js';
 import { powerCurve } from '../stats/power.js';
 import { getMusic } from '../audio/player.js';
@@ -34,6 +35,7 @@ import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } 
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
+import { fxSelect } from '../ui/effects.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { photoTitle, RidePhotos } from '../ride/photos.js';
@@ -123,6 +125,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       <div class="hud-controls">
         <button class="ctrl" id="cPause" title="Pause (Espace)">${icon('pause', 20)}</button>
         <select class="ctrl-select" id="cCam" title="Caméra (C)">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
+        <select class="ctrl-select fx-pick" id="cFx"></select>
         <div class="ctrl-group" title="Ressenti des pentes (+ / −)"><button class="ctrl sm" id="cDm">−</button><span id="cDiff"></span><button class="ctrl sm" id="cDp">+</button></div>
         <div class="ctrl-group" id="cSim" style="display:none" title="Puissance simulée (↑ / ↓)"><button class="ctrl sm" id="cSm">−</button><span id="cSimV"></span><button class="ctrl sm" id="cSp">+</button></div>
         <div class="ctrl-group music-ctrl" id="cMusic" title="Musique — M lecture / pause · K précédent · L suivant · O / P volume">
@@ -440,6 +443,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     setCamera(e.target.value);
     e.target.blur();
   };
+  const nextFx = fxSelect($('#cFx'));
   $('#cPause').onclick = () => (started ? session.togglePause() : start());
   $('#cFull').onclick = () => api.app.toggleFullscreen();
   $('#cEnd').onclick = () => askEnd();
@@ -476,7 +480,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     else if (k === 'f' || k === 'F') {
       S.graphics.fps = S.graphics.fps === false;
       state.save();
-    } else if (k === 'Escape') askEnd();
+    } else if (k === 'x' || k === 'X') nextFx();
+    else if (k === 'Escape') askEnd();
   };
   window.addEventListener('keydown', onKey);
 
@@ -996,7 +1001,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (parts && parts.found.length) toast(partsSaid(parts.found), 'ok', 14000);
     if (raced && raced.tour) toast(tourSays(raced.tour), 'ok', 20000);
     try {
-      const rides = [...(await loadRideMetas()).filter((m) => m.id !== rideId), rideMeta(savedDoc)], won = award(S, rewards(rides));
+      const rides = [...(await loadEveryRide()).filter((m) => m.id !== rideId), rideMeta(savedDoc)], won = award(S, rewards(rides));
       if (won.length) await state.save();
       for (const k of won) toast(wonText(k), 'ok', 14000);
       const got = broughtBy(rides, rideId, garageOf(S), shedWas);
@@ -1004,7 +1009,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       for (const t of got.trophies.slice(0, 4)) toast(`Trophée « ${t.name} » : ${METALS[t.metal].toLowerCase()} !`, 'ok', 12000);
       if (got.level) toast(`Niveau ${got.level.n} atteint : ${got.level.rank}`, 'ok', 12000);
       const meta = rideMeta(savedDoc);
-      for (const q of questsWon([...(await loadRideMetas()).filter((m) => m.id !== rideId), meta], rideId)) toast(`Défi de la semaine réussi : « ${q} » !`, 'ok', 12000);
+      for (const q of questsWon(rides, rideId)) toast(`Défi de la semaine réussi : « ${q} » !`, 'ok', 12000);
       await garageSays(meta);
       await voyageSays(meta);
       // (« Ma carte », once it has been opened)

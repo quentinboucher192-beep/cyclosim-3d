@@ -121,6 +121,8 @@ export class World {
     this.first = new FirstDraws(this.renderer); // (what the card refuses is left out)
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
     if (this.pipe) this.pipe.grounds(groundGrain());
+    if (this.pipe) this.pipe.effects(this);
+    this.setEffects(opts.fx);
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -641,7 +643,7 @@ export class World {
       this._light(this.camera, true);
       this._shades();
       this._around(this.camera);
-      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt, this.ghosts && (() => this.ghosts.over(this.camera, true)));
+      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt, this.ghosts && ((to) => this.ghosts.over(this.camera, true, to)));
       else this.renderer.render(this.scene, this.camera);
     }
     this._dt = 0;
@@ -670,6 +672,11 @@ export class World {
     if (!terrain.crowd || !this.q.shadows) return;
     const near = sun.target.position;
     if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, sun.shadow.camera.right, 10);
+  }
+
+  // The effects of the picture, at any time: see effects.js (null: none).
+  setEffects(fx) {
+    if (this.pipe) this.pipe.more.set(fx);
   }
 
   // Riders of other passages beside this one, seen through (a comparison): looks:
