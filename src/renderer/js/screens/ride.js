@@ -500,6 +500,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (id === 'go') return !started ? (start(), 'C’est parti') : session.paused ? (session.togglePause(), 'On repart') : null;
     if (id === 'harder') return effort(1);
     if (id === 'easier') return effort(-1);
+    if (id === 'erg:on' || id === 'erg:off') {
+      const on = id === 'erg:on';
+      if (!w || w.done) return 'ERG : seulement pendant une séance';
+      if (!devices.canControl) return 'ERG : le home trainer n’est pas piloté';
+      session.setErg(on);
+      $('#wErg').checked = session.erg;
+      return on ? 'ERG activé : le home trainer tient les watts' : 'ERG coupé : vous sentez les pentes';
+    }
     if (id === 'skip') return w && !w.done && started && !session.paused ? (skipStep(), 'Étape suivante') : null;
     if (id === 'next') return music.next(), 'Musique suivante';
     if (id === 'prev') return music.prev(), 'Musique précédente';
@@ -657,7 +665,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       if (!started && !left && early) start();
       if (!started && (ready || !document.getElementById('no3d').hidden) && Math.ceil(left) !== told) (told = Math.ceil(left)), standing();
       together.tell(session.s, session.speed, session.cadence, !started ? 0 : session.finished ? 3 : session.paused ? 2 : 1);
-      together.figures();
+      session.follow(started && !session.paused ? together.draft : null);
+      together.figures({ save: session.shelter, watts: session.savedWatts });
       if (started && !chase && !session.finished && !session.paused && together.many > 1) coach.rank(together.place, together.many);
     }
     if (!started && devices.getPower() > 25) start();
@@ -764,10 +773,13 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   }
   loadSegments().catch((e) => console.warn('segments', e));
   if (duel) session.addEventListener('tick', () => duel.step(session.s, session.elapsed));
+  let sheltered = -9; // when somebody was in front of me for the last time
   session.addEventListener('tick', () => {
     if (!watch) return;
     perf.begin('segments');
+    if (session.behind) (watch.shelter(), (sheltered = session.elapsed));
     const events = watch.step(seen.s, seen.t, session.s, session.elapsed, session.power);
+    if (session.elapsed - sheltered < 1) watch.shelter();
     seen.s = session.s;
     seen.t = session.elapsed;
     for (const e of events) (e.type === 'in' ? segmentIn : segmentOut)(e);
@@ -790,13 +802,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       9000,
     );
   }
-  function segmentOut({ place: { seg }, sec, w }) {
+  function segmentOut({ place: { seg }, sec, w, drafted }) {
     if (photos) photos.soon(session.elapsed);
     const kind = segmentKind(seg), rec = recordOf(seg);
     const e = { ride: rideId, sec, w, wkg: w / S.profile.weightKg, kmh: (seg.length / sec) * 3.6 };
     const news = [];
-    coach.segmentOut(sec, rec ? rec.time.sec - sec : null);
-    if (!rec) news.push('Premier passage : c’est votre record à battre');
+    if (!drafted) coach.segmentOut(sec, rec ? rec.time.sec - sec : null);
+    if (drafted) news.push('Quelqu’un était devant vous : ce passage ne compte pas pour les records');
+    else if (!rec) news.push('Premier passage : c’est votre record à battre');
     else {
       const dT = sec - rec.time.sec, dW = rec.power ? e.wkg - rec.power.wkg : null;
       const t = Math.abs(dT) < 60 ? `${fmtNum(Math.abs(dT), 1)} s` : fmtTime(Math.abs(dT));
@@ -804,12 +817,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       if (dT <= -0.1) news.push(`Meilleur temps battu de ${t}`);
       if (!news.length) news.push(`À ${t} de votre meilleur temps${dW != null ? ` et ${fmtNum(Math.max(0, -dW), 2)} W/kg du record` : ''}`);
     }
-    const won = !rec || news[0].startsWith('Nouveau') || news[0].startsWith('Meilleur');
+    const won = !drafted && (!rec || news[0].startsWith('Nouveau') || news[0].startsWith('Meilleur'));
     portions.segment(kind, `${segTop(seg, kind)}
       <div class="sb-facts"><span><b>${fmtTime(sec)}</b></span></div>
       <div class="sb-sum">${facts(e)}</div>
       <div class="sb-rec${won ? ' won' : ''}">${icon('trophy', 18)} ${news.join('<br>')}</div>`, 10000);
-    (seg.efforts = seg.efforts || []).push(e); // to beat on the next lap
+    if (!drafted) (seg.efforts = seg.efforts || []).push(e); // to beat on the next lap
   }
   function updateSegment() {
     const o = watch && watch.current, $ = shown;

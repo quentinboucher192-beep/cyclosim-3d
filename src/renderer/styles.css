@@ -866,9 +866,11 @@ textarea.input { resize: vertical; font: inherit; min-height: 64px; }
 .sg-rec { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sg-star.on { color: var(--accent); }
 .sg-id.can { position: relative; }
-.sg-id.can h3 { padding-right: 74px; }
-.sg-act { position: absolute; right: 0; top: -4px; display: flex; gap: 2px; }
-.sg-act .sg-turn svg { transform: rotate(90deg); }
+.sg-id.can h3 { padding-right: 138px; }
+.sg-head:has(.sg-turn) { cursor: pointer; }
+.sg-head:has(.sg-turn) .sg-prof { cursor: default; }
+.sg-act { position: absolute; right: 0; top: -6px; display: flex; gap: 6px; align-items: center; }
+.sg-act .sg-turn svg { transform: rotate(-90deg); }
 @media (max-width: 1250px) { .sg-line { grid-template-columns: 30px 72px minmax(130px, 1fr) 62px 70px 140px 32px 16px; gap: 10px; } .sg-line .sg-many { display: none; } .sg-mini { width: 72px; } }
 .sg-head { display: grid; grid-template-columns: 132px minmax(240px, 1fr) minmax(280px, 1.35fr); gap: 16px; padding: 14px 16px 12px; align-items: center; }
 .sg-map { width: 132px; height: 104px; border-radius: 10px; display: block; }
@@ -2258,3 +2260,8 @@ nav button .nav-n { margin-left: -4px; }
 .cw-top, .cw-figs { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
 .cw-list { display: grid; gap: 8px; }
 .cw-more { margin-top: 12px; text-align: center; }
+.tg-draft { display: grid; gap: 1px; margin-top: 9px; padding-top: 8px; border-top: 1px solid #ffffff22; }
+.tg-draft[hidden] { display: none; }
+.tg-draft b { color: #4ade80; font-size: 14px; }
+.tg-draft b.off { color: inherit; }
+.tg-draft small { color: #cbd5e1; }

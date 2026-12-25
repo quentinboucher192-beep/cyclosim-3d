@@ -11,7 +11,7 @@ import { Ear, openMic, soundDevices } from '../voice/ear.js';
 import { openPhone } from '../ui/phonebox.js';
 import { Speaker, coachMute, coachSettings, frenchVoices, voiceName } from '../voice/coach.js';
 
-const say = (c) => `« Cyclo, ${c.say[0]} »`;
+const words = (c) => c.show || c.say, say = (c) => `« Cyclo, ${words(c)[0]} »`;
 
 export function voiceCard() {
   const el = document.createElement('section'), S = state.settings;
@@ -68,7 +68,7 @@ export function voiceCard() {
         </div>`}
       </div>
       <div class="coach-set row between wrap gap center"><div><b>${icon('phone', 16)} Téléphone</b> <span class="muted small">Vos watts, la séance et une télécommande sur le téléphone, par le Wi-Fi de la maison. Aucune application à installer.</span></div><button class="btn" id="ccPhone">Afficher le code</button></div>
-      <details><summary>Tout ce que vous pouvez dire</summary><div class="voice-all">${['Sortie', 'Musique', 'Caméra'].map((g) => `<div><b>${g}</b>${COMMANDS.filter((c) => c.group === g).map((c) => `<span>${esc(say(c))}<small>${esc(c.say.slice(1).join(' · '))}</small></span>`).join('')}</div>`).join('')}</div></details>`;
+      <details><summary>Tout ce que vous pouvez dire</summary><div class="voice-all">${['Sortie', 'Musique', 'Caméra'].map((g) => `<div><b>${g}</b>${COMMANDS.filter((c) => c.group === g).map((c) => `<span>${esc(say(c))}<small>${esc(words(c).slice(1).join(' · '))}</small></span>`).join('')}</div>`).join('')}</div></details>`;
     $('#ccPhone').onclick = () => openPhone();
     if ($('#ccWin')) $('#ccWin').onclick = () => api.voice.windowsPage('voix');
     if ($('#ccOn')) {

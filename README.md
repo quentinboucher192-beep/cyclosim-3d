@@ -102,6 +102,7 @@ Sources : relief Terrain Tiles (Mapzen, AWS Open Data : SRTM, EU-DEM Copernicus,
   - En roue libre, les manivelles se mettent à l'horizontale.
   - La posture suit le réglage « Position sur le vélo » : mains en haut, cocottes, en bas ou aéro.
 - **Profil → Apparence en 3D** : aperçu du cycliste qui tourne (glisser pour le faire pivoter), couleurs du maillot, du casque et du vélo, et teint de peau.
+- **Aspiration à plusieurs** : jusqu’à 36 % de résistance de l’air en moins dans les roues, gain affiché en direct ; un segment ne compte dans les records que si l’on est resté devant du début à la fin.
 - **Mon clan voit mes sorties** : dans Profil, un choix éteint au départ, avec les statistiques montrées cochées une par une.
 - **Sur ma montre** : le tracé, l’altitude et les montées d’un parcours dans un fichier pour montre ou compteur Garmin.
 - **Segments** : recherche, filtres, tri, favoris et groupes par parcours, pour s'y retrouver même avec 200 segments.

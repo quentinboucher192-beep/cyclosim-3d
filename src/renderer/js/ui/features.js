@@ -2,6 +2,8 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.49.0', f: 'ride', icon: 'mic', name: 'ERG à la voix', text: 'Dites « Cyclo, active l’ERG » ou « Cyclo, coupe l’ERG » pendant une séance.', tab: 'devices', words: 'commande vocale erg home trainer séance' },
+  { v: '1.49.0', f: 'with', icon: 'users', name: 'Aspiration à plusieurs', text: 'Dans la roue de quelqu’un, vous roulez plus vite pour les mêmes watts. Le gain est affiché.', tab: 'friends', words: 'drafting aspiration abri roue peloton segments records' },
   { v: '1.48.0', f: 'with', icon: 'users', name: 'Mon clan voit mes sorties', text: 'Dans Profil, montrez vos sorties à votre clan et choisissez les chiffres un par un.', tab: 'profile', at: '#clanShow', words: 'partager sorties statistiques membres visible confidentialité' },
   { v: '1.47.0', f: 'go', icon: 'watch', name: 'Un parcours sur la montre', text: 'Dans la fiche d’un parcours, « Sur ma montre » prépare le fichier pour votre montre Garmin, avec les montées.', tab: 'routes', words: 'garmin forerunner montre fit gpx compteur dehors edge fenix' },
   { v: '1.46.0', f: 'see', icon: 'flag', name: 'Segments : s’y retrouver', text: 'Recherche, filtres, tri, favoris et groupes par parcours : même avec 200 segments, le bon se trouve en deux secondes.', tab: 'segments', words: 'segment recherche filtre tri favori groupe parcours montee descente' },
