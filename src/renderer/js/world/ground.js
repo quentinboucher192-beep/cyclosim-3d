@@ -968,9 +968,12 @@ export const GROUND_GLSL = `
   }
   #endif
   // (the paint of a yard ends softly: there it is the yard still, worn at its
-  // border, not a ribbon of gravel around it)
-  paved = smoothstep(0.04, 0.42, paved + (n0.a - 0.5) * 0.3 * step(0.02, paved));
-  float rural = 1.0 - paved, slim = 0.0, weedy = 0.0;
+  // border, ragged: hem, where earth and dead leaves gather and grass comes in,
+  // not a clean line with a ribbon of gravel around it)
+  float ragged = paved + ((n0.a + n0.r - 1.0) * 0.4 + (n0.g + n0.b - 1.0) * 0.4) * smoothstep(0.01, 0.12, paved) * (1.0 - smoothstep(0.6, 1.0, paved));
+  float hem = smoothstep(0.08, 0.3, ragged) * (1.0 - smoothstep(0.45, 0.95, ragged + (n1.g - 0.5) * 0.5));
+  paved = smoothstep(0.06, 0.44, ragged);
+  float rural = 1.0 - paved, slim = 0.0, weedy = 0.0, dusty0 = 0.0;
   #ifdef ROADS
   if (uTownRoads > 0.5) rural = 0.0;
   // (slim: a strip of ground between two roads)
@@ -1123,11 +1126,19 @@ export const GROUND_GLSL = `
     // the one ends in the other once, not in a hundred islands)
     float court = smoothstep(0.28, 0.72, 0.5 + 0.3 * (n1.g - 0.5) + (n0.r - 0.5) * 0.12 + (0.5 - grey) * 0.9);
     // (weeds in it, in patches, most of them in the gravel)
-    weedy = paved * mix(0.3, 1.0, court) * smoothstep(0.55, 0.7, n1.g + (n0.g - 0.5) * 0.7);
+    float weeds = n1.g + (n0.g - 0.5) * 0.7 + (n0.b - 0.5) * 0.3 + (n0.a - 0.5) * 0.12;
+    weedy = paved * mix(0.3, 1.0, court) * smoothstep(0.53, 0.73, weeds);
+    // (earth around them)
+    dusty0 = paved * mix(0.4, 1.0, court) * smoothstep(0.36, 0.62, weeds + (n0.r - 0.5) * 0.3);
     wAsphalt = paved * (1.0 - court) * (1.0 - 0.6 * weedy);
     wFine = paved * court * (1.0 - 0.8 * weedy); // (a yard: small gravel, trodden down)
     wSprout += 0.4 * weedy;
-    wGrass += 0.55 * weedy;
+    wGrass += 0.85 * weedy;
+    wAsphalt *= 1.0 - 0.85 * hem;
+    wFine *= 1.0 - 0.75 * hem;
+    wSoil += 0.5 * dusty0 * (1.0 - weedy) + 0.8 * hem;
+    wSprout += 0.4 * hem;
+    gdMacro = mix(gdMacro, vec3(0.135, 0.115, 0.078) * (0.8 + 0.4 * n1.g), 0.7 * hem);
     // (green: their colour is not that of the gravel on the photo)
     gdMacro = mix(gdMacro, vergeC, 0.85 * weedy);
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
@@ -1318,7 +1329,7 @@ export const GROUND_GLSL = `
   #else
   bool foot1 = !snowy && !sandy && (gBank || nat.y < 0.82 && vWorldY < 1750.0);
   #endif
-  float grain = gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? 1.0 : 1.0 - (snowy || sandy ? smoothstep(80.0, 120.0, vd) : foot1 ? smoothstep(90.0, 150.0, vd) : smoothstep(30.0, 46.0, vd));
+  float grain = gK1 == ${layer('ROCK')} || gK1 == ${layer('CLIFF')} ? 1.0 : 1.0 - (snowy || sandy ? smoothstep(80.0, 120.0, vd) : foot1 ? smoothstep(90.0, 150.0, vd) : smoothstep(mix(30.0, 60.0, woods), mix(46.0, 95.0, woods), vd));
   if (grain > 0.0) {
     vec3 u, u2;
     vec2 dx, dy, dx2, dy2, sun, sun2;
@@ -1465,13 +1476,13 @@ export const GROUND_GLSL = `
     if (ka > 0.0) {
       vec4 q = textureGrad(uClumps, vWorldXZ * 0.08, wdx * 0.06, wdy * 0.06);
       reliefN.xz += (q.rg * 2.0 - 1.004) * (0.7 * ka * lit1 * mix(0.4, 1.0, open1));
-      dim = mix(1.0, 2.0 * q.b, ka * mix(0.16, 0.8, open1));
+      dim = mix(1.0, 2.0 * q.b, ka * mix(mix(0.16, 0.62, litter), 0.85, open1));
       gc *= mix(vec3(1.0), mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, q.a)), 0.7 * ka * hue1);
     }
     if (kb > 0.0) {
       vec4 q = textureGrad(uClumps, vec2(vWorldXZ.y, -vWorldXZ.x) * 0.0077 + 0.31, vec2(wdx.y, -wdx.x) * 0.0058, vec2(wdy.y, -wdy.x) * 0.0058);
       reliefN.xz += vec2(1.004 - q.g * 2.0, q.r * 2.0 - 1.004) * (0.45 * kb * lit1 * mix(0.5, 1.0, open1));
-      dim *= mix(1.0, 2.0 * q.b, kb * mix(0.22, 0.55, open1));
+      dim *= mix(1.0, 2.0 * q.b, kb * mix(mix(0.22, 0.6, litter), mix(0.55, 0.7, litter), open1));
       gc *= mix(vec3(1.0), mix(vec3(0.84, 0.98, 0.86), vec3(1.14, 1.03, 0.96), smoothstep(0.28, 0.75, q.a)), 0.75 * kb * hue1);
     }
     // (both together are never black)
@@ -1587,7 +1598,7 @@ export const GROUND_GLSL = `
   // (bare soil is never bare: weeds, in patches)
   gdBlades = max(gdBlades, (0.05 + 0.4 * smoothstep(0.45, 0.75, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
   gdBlades = max(gdBlades, 0.8 * tufts);
-  gdBlades *= grow * (1.0 - paved * (1.0 - 0.7 * weedy)) * (1.0 - wet);
+  gdBlades *= grow * (1.0 - paved * (1.0 - 0.95 * max(weedy, 0.35 * max(dusty0, hem)))) * (1.0 - wet);
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
   // (mown near the asphalt and in the villages, left alone at the foot of the
   // trees and of the bushes)
@@ -1614,6 +1625,12 @@ export const GROUND_GLSL = `
     vec2 bm = gdBloom(vWorldXZ, 0.6 * (n1.g - 0.5));
     gc = mix(gc, gdPetal(bm.y) * 0.62, bm.x * (1.0 - mown) * smoothstep(0.22, 0.38, gdTall) * min(gdBlades * 1.3, 1.0) * smoothstep(20.0, 55.0, vViewDist) * (0.03 + 0.1 * smoothstep(0.35, 0.75, n0.b)));
   }
+  // (a meadow from afar: what stands high is dark, what is short is pale)
+  gc *= mix(vec3(1.0), mix(vec3(1.1, 1.06, 0.93), vec3(0.7, 0.82, 0.63), smoothstep(0.2, 0.85, gdTall)), smoothstep(0.3, 0.75, gdBlades) * (1.0 - wSnow) * (1.0 - ldIn) * (1.0 - woods));
+  // (under the trees: black earth in the hollows, last year's leaves in drifts)
+  gc *= mix(vec3(1.0), mix(vec3(0.5, 0.53, 0.55), vec3(1.22, 1.15, 1.02), smoothstep(0.38, 0.62, n0.r * 0.4 + n0.b * 0.25 + n1.b * 0.35)), woods * (1.0 - wSnow) * (1.0 - paved) * smoothstep(0.1, 0.5, litter));
+  // (a yard: dust and earth in patches)
+  gc *= mix(vec3(1.0), mix(vec3(0.92), vec3(0.7, 0.665, 0.58), dusty0), paved * (1.0 - weedy) * (1.0 - strip) * smoothstep(0.0, 0.3, wFine + dusty0));
   gc *= mix(vec3(1.0), vec3(2.25, 2.12, 1.84) * (0.8 + 0.4 * n0.b), slab);
   // (where rock stands on its scree)
   gc *= 1.0 - 0.38 * shade * smoothstep(0.0, 0.12, fell);
