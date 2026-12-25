@@ -1607,7 +1607,7 @@ export const GROUND_GLSL = `
   gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
   gdTall = mix(gdTall, 0.3, smoothstep(0.0, 0.3, fell));
   // (tufts between the stones, fewer and fewer)
-  gdBlades = max(gdBlades, 0.7 * smoothstep(0.02, 0.12, fell)) * (1.0 - smoothstep(0.02, 0.2, fell) * (1.0 - 0.9 * smoothstep(0.0, 0.1, n1.g * 0.55 + n0.b * 0.45 - 0.43 - 0.2 * fell)));
+  gdBlades = max(gdBlades, 0.7 * smoothstep(0.02, 0.12, fell)) * (1.0 - smoothstep(0.02, 0.2, fell) * (1.0 - 0.9 * smoothstep(0.0, 0.1, n1.g * 0.55 + n0.b * 0.45 - 0.405 - 0.15 * fell)));
   // (a meadow in flower, beyond the plants themselves, see blades.js: from there
   // a flower is no longer a dot, only a tint)
   if (uCapture < 0.5 && wGrass > 0.35 && vViewDist > 20.0 && vWorldY < 1900.0) {
@@ -1615,6 +1615,8 @@ export const GROUND_GLSL = `
     gc = mix(gc, gdPetal(bm.y) * 0.62, bm.x * (1.0 - mown) * smoothstep(0.22, 0.38, gdTall) * min(gdBlades * 1.3, 1.0) * smoothstep(20.0, 55.0, vViewDist) * (0.03 + 0.1 * smoothstep(0.35, 0.75, n0.b)));
   }
   gc *= mix(vec3(1.0), vec3(2.25, 2.12, 1.84) * (0.8 + 0.4 * n0.b), slab);
+  // (where rock stands on its scree)
+  gc *= 1.0 - 0.38 * shade * smoothstep(0.0, 0.12, fell);
   #ifdef GROUND_LITE
   gdShade = shade;
   gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture));
