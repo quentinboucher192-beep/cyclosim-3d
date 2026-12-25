@@ -7,6 +7,7 @@ import { readActivity, readTrackOnly } from '../io/activity.js';
 import { loadOfRide, matchOf } from '../workout/planadapt.js';
 import { dayKey, addDays, rideDay } from '../workout/ftpplan.js';
 import { openRideDetails } from './ridedetail.js';
+import { keepRun } from '../stats/outside.js';
 import { keepTrack, dropTrack, mountTrack, trackHtml } from './plantrack.js';
 import { openPlanStrava } from './planstrava.js';
 import { esc, modal, toast } from '../ui/dom.js';
@@ -169,6 +170,7 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
     // (the same ride sent twice, or another one for the same session: the last counts)
     saving = true;
     if (r && r.track) await keepTrack(id, r.name, r.track).catch((e) => console.warn('route of a ride not kept', e));
+    if (r && r.track && r.streams && r.bike !== false) await keepRun({ id, name: r.name || 'Sortie', start: new Date(r.start).toISOString(), powerMeter: true }, r.streams).catch((e) => console.warn('ride outside not kept', e));
     for (const x of plan.sent || []) if (x.id !== id && to && x.for === to) dropTrack(x.id);
     plan.sent = [...(plan.sent || []).filter((x) => x.id !== id && !(to && x.for === to)), sent];
     if (to && plan.marks) delete plan.marks[to];

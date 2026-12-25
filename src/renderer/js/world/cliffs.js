@@ -425,9 +425,9 @@ export class RockCuts {
 
   // The ground at the foot of the rock, with those heaps: (x, z) => height.
   foot(sp) {
-    const f = this.field, r = this.route, like = this.drawn(sp);
+    const f = this.field, r = this.route, like = this.surface(sp);
     return (x, z) => {
-      const road = f.roadQuery(x, z, 30), y = like.height(x, z);
+      const road = f.roadQuery(x, z, 30), y = like(x, z);
       if (!road || road.d > 12) return y;
       const i = road.i, ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az, t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
       return y + this.heap((z - az) * vx - (x - ax) * vz > 0 ? 1 : 0, i + t, road.d) * lumps(this.noise, x, z);
@@ -447,7 +447,11 @@ export class RockCuts {
         this._need(i);
         this._need(i + 1);
         // (a steep bank where no cut is: its foot too)
-        const bank = S.W[i] + S.W[i + 1] <= 0 && t.dRoad < 40 ? this._bankFoot(i, e, sp) : null;
+        let bank = null;
+        if (S.W[i] + S.W[i + 1] <= 0 && t.dRoad < 40 && this._scarp(i, e, sp) > 0) {
+          yield* this._bankRuns(e, i, sp);
+          bank = this._bankFoot(i, e, sp);
+        }
         if (S.W[i] + S.W[i + 1] <= 0 && !bank) continue;
         if (++work % 6 === 0) yield;
         const o = e ? -1 : 1, so = (SUN[0] * r.tz[i] - SUN[2] * r.tx[i]) * -o; // (the sun is on the side of the road, or behind the rock)
@@ -456,7 +460,7 @@ export class RockCuts {
           for (let g = 3; g < F + 1.2; g += 0.4) {
             const out = F - g, b = g + (r.extra ? r.extra[i] : 0), a = e ? b : -b, x = r.x[i] - r.tz[i] * a + r.tx[i] * s, z = r.z[i] + r.tx[i] * a + r.tz[i] * s, u = Math.floor((x - t.cover.x0) * k), v = Math.floor((z - t.cover.z0) * k);
             if (u < 0 || v < 0 || u >= C || v >= C) continue;
-            const c = (v * C + u) * 4, far = (wall ? 0.5 : STRAY * (0.75 + 0.7 * this.noise.noise(x / 0.9, z / 0.9))) * w, soil = g < 4.1 || out > p + far ? 0 : 255 * (0.86 - 0.24 * clamp((out - p) / far, 0, 1)), hid = so < 0 && !shadows ? smoothstep(0.7, -0.5, (Math.max(0, out) / -so) * SUN[1] - H) : 0, dark = 255 * w * Math.max(0.8 * hid, 0.4 * smoothstep(1.1, 0, out));
+            const c = (v * C + u) * 4, far = (wall ? 0.5 : STRAY * (0.75 + 0.7 * this.noise.noise(x / 0.9, z / 0.9))) * w, soil = g < 4.1 || out > p + far ? 0 : 255 * (0.86 - 0.24 * clamp((out - p) / far, 0, 1)), hid = so < 0 && !shadows ? smoothstep(0.7, -0.5, (Math.max(0, out) / -so) * SUN[1] - H) : 0, dark = 255 * w * Math.max(0.8 * hid, (bank ? 0.8 : 0.4) * smoothstep(1.1, 0, bank ? bank.N - g : out));
             if (soil > d[c + 1]) {
               d[c + 1] = soil;
               fell.add(v * C + u);
@@ -485,10 +489,10 @@ export class RockCuts {
         // (without shadows, those in the shade of the rock are darker)
         const so = (SUN[0] * r.tz[i] - SUN[2] * r.tx[i]) * (e ? 1 : -1), dim = shadows || so > -0.1 ? 1 : 0.4;
         // (blocks that lie against it, by twos and threes)
-        for (let k = bank || S.T[i] === 1 ? (bank ? 1.5 : 3.4) * often * smoothstep(-0.25, 0.4, this._n(i, e, 17, 27)) : 0; k > 0; k--) {
-          const a = rnd(), b = rnd(), c = rnd(), g = rnd(), s = 0.24 + 0.62 * b * b;
-          if (a > k || foot - 0.5 * s < 4.7) continue;
-          const [x0, z0] = this._at(i, e, foot + 0.15 - 0.55 * c * s), x = x0 + r.tx[i] * g * r.ds, z = z0 + r.tz[i] * g * r.ds;
+        for (let k = bank || S.T[i] === 1 ? (bank ? 2.4 : 3.4) * often * smoothstep(-0.25, 0.4, this._n(i, e, 17, 27)) : 0; k > 0; k--) {
+          const a = rnd(), b = rnd(), c = rnd(), g = rnd(), s = (bank ? 0.34 : 0.24) + 0.62 * b * b, at = bank ? bank.N : foot;
+          if (a > k || at - 0.5 * s < (bank ? 4.45 : 4.7)) continue;
+          const [x0, z0] = this._at(i, e, at + 0.15 - 0.55 * c * s), x = x0 + r.tx[i] * g * r.ds, z = z0 + r.tz[i] * g * r.ds;
           if (x < t.x0 || z < t.z0 || x >= t.x0 + size || z >= t.z0 + size) continue;
           out.push({ x, y: 0, z, s, seed: Math.floor(a * 1e9), rock: STONES[this.kind], c: like, fresh: 0.3, dim, bank: !!bank });
         }
@@ -550,9 +554,17 @@ export class RockCuts {
         this._need(i);
         this._need(i + 1);
         const cut = S.W[i] + S.W[i + 1] > 0 && road.d <= S.G[i] + 2 + 3.7 && road.d >= S.F[i] - 3.7;
-        if (!cut && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6)) continue;
+        let bank = false;
+        if (!cut && road.d < 14 && road.d > 2.6) {
+          const e = S === this.sides[1] ? 1 : 0, k = this._scarp(i, e, sp) > 0 ? i : this._scarp(i + 1, e, sp) > 0 ? i + 1 : -1;
+          if (k >= 0) {
+            yield* this._bankRuns(e, k, sp);
+            bank = S.sB && S.sB[k] > 0 && road.d < S.sB[k] + 4.2;
+          }
+        }
+        if (!cut && !bank && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6)) continue;
         if (a >= 0 && b >= 0 && a < N && b < N && skip[b * N + a]) continue;
-        fine[(b + 1) * M + a + 1] = 1;
+        fine[(b + 1) * M + a + 1] = bank ? 2 : 1;
         any = true;
       }
     }
@@ -575,7 +587,10 @@ export class RockCuts {
               H[m * Q + l] = flat(a + (l - 1) / F, b + (m - 1) / F);
               continue;
             }
-            if (Number.isNaN(seen[g])) seen[g] = f.height(x0 + (a + (l - 1) / F) * sp, z0 + (b + (m - 1) / F) * sp);
+            if (Number.isNaN(seen[g])) {
+              const x = x0 + (a + (l - 1) / F) * sp, z = z0 + (b + (m - 1) / F) * sp;
+              seen[g] = is(b, a) > 1 ? this._low(x, z, flat(a + (l - 1) / F, b + (m - 1) / F)) : f.height(x, z);
+            }
             H[m * Q + l] = seen[g];
           }
         }
@@ -758,6 +773,23 @@ export class RockCuts {
     });
   }
 
+  // The ground beside such a bank, as it is drawn: low as far as the rock, where
+  // the large squares would climb to the next bend in front of it, and hide it.
+  // was: the height that the large squares have there.
+  _low(x, z, was) {
+    const f = this.field, r = this.route, q = f.roadQuery(x, z, 30);
+    if (!q || q.d > 15) return was;
+    const i = q.i, vx = r.x[i + 1] - r.x[i], vz = r.z[i + 1] - r.z[i], S = this.sides[(z - r.z[i]) * vx - (x - r.x[i]) * vz > 0 ? 1 : 0], a = S.sB ? S.sB[i] : 0, b = S.sB ? S.sB[i + 1] : 0;
+    if (!a && !b) return was;
+    const t = clamp(((x - r.x[i]) * vx + (z - r.z[i]) * vz) / (vx * vx + vz * vz || 1e-9), 0, 1), end = smoothstep(0, 1, a && b ? 1 : a ? 1 - t : t), F = a && b ? mix(a, b, t) : a || b;
+    return mix(was, Math.min(was, f.height(x, z)), end * smoothstep(F + 1.1, F + 0.6, q.d));
+  }
+
+  surface(sp) {
+    const f = this.drawn(sp);
+    return (x, z) => this._low(x, z, f.height(x, z));
+  }
+
   // A steep bank where no cut can be made, another bend of the road being just
   // above it: where its foot is beside the point i (m from the middle of the
   // road), how high it is, how far back its top. (high 0: none)
@@ -803,7 +835,8 @@ export class RockCuts {
   _bankFoot(i, e, sp) {
     const S = this.sides[e], H = this._scarp(i, e, sp);
     if (H <= 0 || (this._scarp(Math.max(0, i - 1), e, sp) <= 0 && this._scarp(Math.min(this.route.n - 1, i + 1), e, sp) <= 0)) return null;
-    return { w: 1, F: Math.max(5.7, S.sF[i] + 0.3), H, P: clamp(0.35 + 0.7 * this._n(i, e, 26, 33), 0, 1) };
+    const N = (S.sN && S.sN[i]) || S.sF[i];
+    return { w: 1, F: Math.max(5.2, 0.5 * (S.sF[i] + 0.3 + N)), N: Math.max(5, N), H, P: clamp(0.35 + 0.7 * this._n(i, e, 26, 33), 0, 1) };
   }
 
   // The rock of such a bank, from end to end; none when it is too short. A high
@@ -893,6 +926,36 @@ export class RockCuts {
     R.off = h(3) * R.S.L * R.size;
     R.dir = h(4) < 0.5 ? 1 : -1;
     R.last = 0;
+    if (tier) return R;
+    // (as deep as the ground lies under all that stands out at its foot)
+    if (!S.sN) {
+      S.sN = new Float32Array(r.n);
+      S.sB = new Float32Array(r.n);
+    }
+    for (let j = 0; j < m; j++) {
+      if (j % 4 === 3) yield;
+      let a = 0, g = Infinity;
+      for (let k = -2; k <= 2; k++) for (let v = 0; v < 1.3; v += 0.4) {
+        const U = R.U[j] + 0.8 * k;
+        a = Math.max(a, relief(R.S, (R.dir > 0 ? U + R.off : R.off - U) / R.size, (v - R.v0) / R.size) * R.size * 0.85);
+      }
+      a = Math.min(a, 0.8 * (R.F[j] - NEAR));
+      for (let d = 0; d <= 1; d += 0.25) {
+        const [x, z] = this._at(R.a + j, e, R.F[j] - a * d);
+        g = Math.min(g, f.height(x, z), this.field.height(x, z));
+      }
+      const down = clamp(R.Y[j] + 0.3 - g, 0, 2.6);
+      R.Y[j] -= down;
+      R.H[j] += down;
+      R.E[j] += down;
+      tall = Math.max(tall, R.H[j]);
+      // (where it stands, and where it meets the ground)
+      if (j && j < m - 1) S.sB[R.a + j] = R.F[j];
+      S.sN[R.a + j] = R.F[j] - 0.75 * a;
+    }
+    R.ground = this.surface(f.sp);
+    R.size = Math.max(R.size, Math.min(1.7, (tall + 2.2) / R.S.H));
+    R.v0 = -0.1 - h(2) * Math.max(0, R.S.H * R.size - tall - 2) * 0.8;
     return R;
   }
 
@@ -1432,7 +1495,14 @@ function point(R, s, v, rel, up, wide, out, { shadows, tone, noise }) {
     d = lean * h + back - a * (1 - q) * (wall ? 0.6 : 1);
     y = wall ? h + (p.e - h) * smoothstep(0.3, 1, q) + 0.4 * a * (1 - q) : 0.26 * (knob = smoothstep(0.08, 0.4, noise.noise(U / 1.6, back / 1.25 + R.a)) * smoothstep(0.1, 0.5, back) * smoothstep(2.7, 1.5, back)) + h + (p.e - h) * (q < 1 ? q ** 1.7 : q) + (0.24 + 0.12 * noise.noise(U / 0.9, back / 0.9 + 9)) * Math.sin(Math.min(1, q) * Math.PI);
   }
-  const x = p.x - p.ox * d, z = p.z - p.oz * d, w = p.y + y;
+  const x = p.x - p.ox * d, z = p.z - p.oz * d;
+  let w = p.y + y, near = 1;
+  // (its foot goes down into the ground, whatever stands out over it)
+  if (R.ground && v < 1.7 && back <= 0) {
+    const g = R.ground(x, z);
+    w = Math.min(w, mix(g - 0.35, w, smoothstep(0, 1.7, v)));
+    near = 0.5 + 0.5 * smoothstep(0, 0.9, w - g);
+  }
   // (along the strip, in the world)
   const o = (R.e ? -1 : 1) * dir, tx = p.oz * o, tz = -p.ox * o;
   // the light: does the sun reach it, past the rock around?
@@ -1458,7 +1528,7 @@ function point(R, s, v, rel, up, wide, out, { shadows, tone, noise }) {
   }
   if (!wall && up > 0.42) plants = Math.max(plants, 0.62 * smoothstep(0.42, 0.8, up) * (0.5 + 0.5 * noise.noise(x / 2.3, z / 2.3 + w)));
   // (quiet: what stands out over it takes the light of the sky from its hollows)
-  let sky = 0.62 + 0.38 * smoothstep(0.25, 1.65, v);
+  let sky = R.ground ? near : 0.62 + 0.38 * smoothstep(0.25, 1.65, v);
   if (R.quiet && back <= 0) sky *= 1 - 0.5 * clamp((relief(S, s / size, (v + 0.7 - v0) / size) + relief(S, s / size, (v + 1.5 - v0) / size)) * size * 0.42 - a, 0, 0.8);
   return out.add(x, w, z, p.ox * co, si, p.oz * co, s / (S.L * size), (v - v0) / (S.H * size), tx, tz, o * (1 - 0.5 * wide), rel / size / 2.5, sun, sky, plants, melt(R, U, w, d), tone ? tone(x, z, w) : GROUND);
 }
@@ -1481,7 +1551,7 @@ function* apron(R, j0, j1, out, { shadows, tone, noise, ds }, marks) {
       const y = 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + heapAt(q, d, wide) * lumps(noise, x, z) + (0.3 + 0.35 * Math.min(1, q)) * end * smoothstep(0.55, 0, l) * Math.max(-0.4, noise.noise(U / 1.15, R.a + 71) + 0.6 * noise.noise(U / 3.7, R.a + 73)) + 0.03 - 0.13 * smoothstep(0.8, 1.04, l);
       // (in the shade of the rock, when the sun is behind it)
       const sun = shadows || so >= 0 ? 1 : smoothstep(p.h - 0.4, p.h + 0.6, y + (Math.max(0, d) / Math.max(0.05, -so)) * SUN[1]);
-      out.add(x, p.y + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q + (p.y > HIGH ? 0.9 * smoothstep(0.3, 0.03, q) : 0)), 1, tone ? tone(x, z, p.y) : GROUND);
+      out.add(x, (R.ground ? R.ground(x, z) - 0.45 : p.y) + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q + (p.y > HIGH ? 0.9 * smoothstep(0.3, 0.03, q) : 0)), 1, tone ? tone(x, z, p.y) : GROUND);
     }
     const m = Math.floor((k * 0.75) / 2);
     if (m > bin) {
@@ -1567,7 +1637,7 @@ function hang(R, U, p, out, { shadows, tone, noise }, a, b, c, g, far) {
 function pebble(R, p, out, { noise, ds }, a, b, c, g) {
   const { S, size } = R, wide = spread(noise, p.p, (R.a + p.q) * ds, R.e), far = c ** 1.6, d = 0.55 * wide + (0.45 * wide + STRAY) * far, at = p.f - d, r = (0.035 + 0.12 * b * b * b) * (1.25 - 0.65 * far);
   if (at < 4.5) return;
-  const x = p.x + p.ox * d, z = p.z + p.oz * d, y = p.y + 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + (p.p > 0.02 ? heapAt(p.p, d, wide) * lumps(noise, x, z) : 0), turn = a * 40;
+  const x = p.x + p.ox * d, z = p.z + p.oz * d, y = (R.ground ? R.ground(x, z) - 0.45 : p.y) + 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + (p.p > 0.02 ? heapAt(p.p, d, wide) * lumps(noise, x, z) : 0), turn = a * 40;
   const put = (dx, dy, dz) => out.add(x + dx, y + dy, z + dz, p.ox * 0.5, 0.8, p.oz * 0.5, a * 5 + dx / (S.L * size), 0.25 + 0.5 * b + dz / (S.H * size), 1, 0, 1, 0, dy > 0 ? 1 : 0.55, dy > 0 ? 0.95 : 0.3, 0, 0.3, GROUND);
   const top = put((any(a, 1) - 0.5) * 0.9 * r, r * (0.55 + 0.5 * any(a, 2)), (any(a, 3) - 0.5) * 0.9 * r), first = out.n;
   for (let k = 0; k < 5; k++) {
@@ -1931,7 +2001,7 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
-  m.customProgramCacheKey = () => 'rock13' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock14' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }

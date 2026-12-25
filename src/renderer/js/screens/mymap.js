@@ -12,6 +12,8 @@ import { dateFormat, fmtKm, fmtNum } from '../ui/format.js';
 import { openPhone } from '../ui/phonebox.js';
 import { openRideDetails } from './ridedetail.js';
 import { voyageBand } from './voyage.js';
+import { loadPlanTracks, planRides } from './plantrack.js';
+import { openSent } from './planride.js';
 
 const day = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' }), HEAD = '<header class="page-head"><div><h1>Ma carte</h1><p class="muted">Chaque commune que vous traversez à vélo se colorie.</p></div></header>';
 const DEP = new Map(DEPARTMENTS.map((d) => [d[0], d]));
@@ -25,9 +27,9 @@ export function dispose() {
 export async function render(root) {
   dispose();
   const mine = visit;
-  const metas = await soon(loadRideMetas, root, () => mine === visit, { page: `${HEAD}<div class="spinner"></div><p class="muted center-text" id="upg"></p>`, say: (i, n) => `Lecture des anciennes sorties… ${i} / ${n}` });
+  const own = await soon(loadRideMetas, root, () => mine === visit, { page: `${HEAD}<div class="spinner"></div><p class="muted center-text" id="upg"></p>`, say: (i, n) => `Lecture des anciennes sorties… ${i} / ${n}` });
   if (mine !== visit) return;
-  const book = await api.towns.all();
+  const [book, more] = await Promise.all([api.towns.all(), planRides(own).catch((e) => (console.warn('rides of the plan', e), []))]), metas = [...own, ...more];
   if (mine === visit) draw(root, metas, book, mine);
 }
 
@@ -94,6 +96,13 @@ function draw(root, metas, book, mine) {
       else if (z > 6.4) for (const d of depShapes()) inside(d.box, w) && say(z > 7.6 ? d.name : d.code, d.box, '#b9c6ea');
     }
   }
+  // how many of the rides are here, and why the others are not
+  function counted() {
+    const all = metas.filter((m) => !year || new Date(m.createdAt).getFullYear() === year), n = all.filter((m) => m.trace && !m.sim).length, sim = all.filter((m) => m.sim).length, blind = all.length - n - sim, out = [];
+    if (sim) out.push(`${sim} faite${sim > 1 ? 's' : ''} avec le simulateur`);
+    if (blind) out.push(`${blind} sans tracé GPS`);
+    return `${fmtNum(n)} sortie${n > 1 ? 's' : ''} sur ${fmtNum(all.length)} ${n > 1 ? 'sont' : 'est'} sur cette carte, celles de l’Historique et de Mon plan réunies${out.length ? `. Il manque ${out.join(' et ')}` : ''}. Seules les communes de France se colorient.`;
+  }
   function side() {
     const n = towns.length, metro = [...x.deps.keys()].filter((d) => d.length === 2).length;
     const lately = [...towns].sort((a, b) => new Date(b.first) - new Date(a.first)).slice(0, 6), often = [...towns].sort((a, b) => b.rides.length - a.rides.length)[0];
@@ -103,13 +112,18 @@ function draw(root, metas, book, mine) {
       ${picked ? `<div class="my-one"><button class="icon-btn" id="myNo" title="Fermer">${icon('x', 14)}</button><h3>${esc(picked.name)}</h3><p class="muted small">${esc((DEP.get(picked.dep) || [])[1] || picked.dep)} · ${fmtNum(picked.people)} habitants<br>Première fois le ${day(new Date(picked.first))}</p>${picked.rides.slice(-5).reverse().map((m) => `<button class="my-ride" data-ride="${esc(m.id)}"><span>${esc(m.name)}</span><small>${day(new Date(m.createdAt))} · ${fmtKm(m.distance, 1)}</small></button>`).join('')}${picked.rides.length > 5 ? `<p class="muted small">et ${picked.rides.length - 5} de plus</p>` : ''}</div>` : `<p class="muted small my-hint">Cliquez sur une commune pour revoir les sorties qui y passent.${often && often.rides.length > 1 ? ` La plus fréquentée : <b>${esc(often.name)}</b>, ${often.rides.length} sorties.` : ''}</p>`}
       ${list.length ? `<h3>Vos départements</h3>${list.map((d) => `<button class="my-dep" data-dep="${esc(d.code)}"><span>${esc(d.name)}</span><b>${d.k} <small>/ ${fmtNum(d.many)}</small></b><i><u style="width:${Math.max(1.5, (100 * d.k) / d.many).toFixed(1)}%"></u></i></button>`).join('')}` : ''}
       ${lately.length ? `<h3>Dernières découvertes</h3>${lately.map((t) => `<button class="my-ride" data-town="${esc(t.code)}"><span>${esc(t.name)}</span><small>${day(new Date(t.first))}</small></button>`).join('')}` : ''}
-      <p class="muted tiny">Comptent vos sorties sur des parcours réels de France, sur home trainer comme dehors (fichiers venus de Strava). Pas celles du simulateur.</p>`;
+      <p class="muted tiny" id="myCount">${counted()}</p>`;
   }
+  const seeRide = async (id) => {
+    const r = metas.find((m) => m.id === id);
+    if (!r || !r.sent) return openRideDetails(id);
+    openSent(r.sent, { title: 'Ajoutée depuis Mon plan', meta: (await loadPlanTracks())({ sent: r.sent }), power: r.sent.power || null, remove: null, changed: () => mine === visit && render(root) });
+  };
   $('#mySide').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'myNo') pick(null);
-    else if (b.dataset.ride) void openRideDetails(b.dataset.ride);
+    else if (b.dataset.ride) void seeRide(b.dataset.ride);
     else if (b.dataset.town) pick(towns.find((t) => t.code === b.dataset.town), true);
     else if (b.dataset.dep) {
       const d = depShapes().find((q) => q.code === b.dataset.dep), its = towns.filter((t) => t.dep === b.dataset.dep);
@@ -209,9 +223,11 @@ function draw(root, metas, book, mine) {
   fit();
 
   // the rides whose communes are not known yet, the last ones first
+  let later = 0;
   async function learn() {
-    const todo = good.filter((m) => !book.rides[m.id]).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)), box = $('#myWork');
-    let had = towns.length > 0, drawn = 0;
+    clearTimeout(later);
+    const part = new Set(book.part || []), todo = good.filter((m) => !book.rides[m.id] || part.has(m.id)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)), box = $('#myWork');
+    let had = towns.length > 0, drawn = 0, lost = 0, row = 0, why = '';
     for (const [i, m] of todo.entries()) {
       if (mine !== visit) return;
       box.hidden = false;
@@ -219,12 +235,14 @@ function draw(root, metas, book, mine) {
       try {
         const r = await api.towns.ride(m.id, linesOf(m.trace));
         book.rides[m.id] = r.codes;
+        book.part = (book.part || []).filter((id) => id !== m.id);
+        if (r.lost) (book.part.push(m.id), lost++, row++, (why = r.lost));
+        else row = 0;
+        if (row > 2) return missing(todo.length - i + lost - 1, why, false); // (the service is down)
       } catch (e) {
         console.warn('communes', e.message || e);
         if (mine !== visit) return;
-        box.innerHTML = `<span>Internet est nécessaire pour retrouver les communes de ${todo.length - i} sortie${todo.length - i > 1 ? 's' : ''}.</span><button class="btn sm">Réessayer</button>`;
-        box.querySelector('button').onclick = () => void learn();
-        break;
+        return missing(todo.length - i, e.message || String(e), true);
       }
       if (performance.now() - drawn > 1500 || i === todo.length - 1) {
         const all = await api.towns.all();
@@ -236,6 +254,16 @@ function draw(root, metas, book, mine) {
       }
       if (i === todo.length - 1) (box.hidden = true), fit();
     }
+    if (lost) missing(lost, why, false);
+  }
+  // Some communes are still unknown: which side is silent, and it is tried again by itself
+  function missing(n, why, all) {
+    const box = $('#myWork'), rides = `${n} sortie${n > 1 ? 's' : ''}`, off = navigator.onLine === false || /ERR_(INTERNET|NAME_NOT|NETWORK_CH|ADDRESS_UN)/.test(why), code = (/HTTP \d+/.exec(why) || /ERR_\w+/.exec(why) || [/timeout|abort/i.test(why) ? 'trop long à répondre' : ''])[0];
+    box.hidden = false;
+    box.innerHTML = `<span title="${esc(why)}">${off ? `Pas de connexion pour l’instant : les communes de ${rides} seront cherchées dès son retour.` : `Le service de cartes de l’IGN ne répond pas bien en ce moment${code ? ` (${esc(code)})` : ''} : il manque des communes pour ${rides}. Votre connexion n’est pas en cause, un nouvel essai se fera tout seul.`}</span><button class="btn sm">Réessayer</button>`;
+    box.querySelector('button').onclick = () => void learn();
+    clearTimeout(later);
+    later = setTimeout(() => mine === visit && void learn(), all ? 30000 : 90000);
   }
   void learn();
 }

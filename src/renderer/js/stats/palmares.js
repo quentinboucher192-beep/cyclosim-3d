@@ -2,7 +2,7 @@
 // rides only: nothing is kept elsewhere, so a deleted ride takes back what it gave.
 // (The trophies of the garage also need what stats/parts.js says of it: garageOf.)
 import { weekStart, totals } from './records.js';
-import { CLASSICS } from '../route/classics.js';
+import { COLS } from '../route/cols.js';
 import { BIKES, CATS } from './parts.js';
 
 const DAY = 86400000;
@@ -37,7 +37,6 @@ export const FAMILIES = [
   ['hours', 'clock', 'Selle de marbre', 'Durée d’une sortie', 'h', 1, [1, 2, 4, 8], (s, m) => Math.max(s, m.duration / 3600)],
   ['rides', 'bike', 'Toujours en selle', 'Nombre de sorties', '', 0, [10, 50, 150, 365], (s) => s + 1],
   ['weeks', 'repeat', 'Réglé comme une horloge', 'Semaines de suite', '', 0, [2, 4, 12, 26], (s, m, side) => side.weeks],
-  ['cols', 'flag', 'Chasse aux cols', 'Grands cols gravis', '', 0, [1, 3, 6, 10], (s, m, side) => side.cols.size],
   ['five', 'bolt', 'Cinq minutes de feu', 'Meilleures 5 min', 'W/kg', 2, [3, 4, 5, 6], kilos(300)],
   ['twenty', 'gauge', 'Moteur diesel', 'Meilleures 20 min', 'W/kg', 2, [2.5, 3.5, 4.5, 5.5], kilos(1200)],
   ['sprint', 'trend', 'Coup de canon', 'Meilleures 5 s', 'W', 0, [500, 800, 1100, 1400], best(5)],
@@ -63,6 +62,30 @@ export const OF_BIKES = [
   ['gravel', 'map', 'Hors des routes', 'Heures sur un vélo Gravel', 'h', 1, [3, 15, 50, 150], only('gravel', (s, m) => s + m.duration / 3600)],
   ['classic', 'flag', 'Comme autrefois', 'Grands cols gravis sur un vélo Classique', '', 0, [1, 3, 6, 10], only('classic', (s, m, side) => side.old.size)],
 ].filter(([id]) => !CATS[id] || BIKES.some((k) => k.cat === id)); // (no trophy for a category that has no bike yet)
+// The climbs: each road up is one, a pass has one or several of them
+const massif = (id, icon, name, of, steps) => [id, icon, name, `Montées gravies : ${of}`, '', 0, steps, (s, m, side) => side.massifs.get(of) || 0];
+export const OF_COLS = [
+  ['cols', 'flag', 'Chasse aux cols', 'Montées gravies', '', 0, [1, 3, 6, 10], (s, m, side) => side.cols.size],
+  ['colmany', 'trophy', 'Collectionneur', 'Cols différents gravis', '', 0, [15, 40, 80, 150], (s, m, side) => side.names.size],
+  ['colhc', 'mountain', 'Hors catégorie', 'Montées hors catégorie gravies', '', 0, [1, 5, 15, 40], (s, m, side) => side.hc],
+  ['colpts', 'gauge', 'Maillot à pois', 'Points de difficulté gagnés', '', 0, [1000, 5000, 20000, 75000], (s, m, side) => side.points],
+  ['coltop', 'up', 'Au-dessus des nuages', 'Plus haut col gravi', 'm', 0, [1000, 1500, 2000, 2700], (s, m, side) => side.top],
+  ['colsteep', 'trend', 'Le mur', 'Plus forte pente moyenne gravie', '%', 1, [6, 7, 8, 9], (s, m, side) => side.steep],
+  ['colday', 'repeat', 'Étape reine', 'Cols différents en une sortie', '', 0, [2, 3, 4, 6], (s, m, side) => side.day],
+  ['colagain', 'heart', 'Mon col à moi', 'Fois en haut de la même montée', '', 0, [3, 10, 25, 50], (s, m, side) => side.again],
+  ['colout', 'bike', 'Pour de vrai', 'Montées gravies dehors (Strava, montre)', '', 0, [1, 5, 15, 40], (s, m, side) => side.out.size],
+  ['colall', 'target', 'Tour des massifs', 'Massifs où un col est gravi', '', 0, [2, 3, 5, 7], (s, m, side) => side.massifs.size],
+  massif('mAlpes', 'mountain', 'Maître des Alpes', 'Alpes', [3, 15, 40, 80]),
+  massif('mPyr', 'mountain', 'Maître des Pyrénées', 'Pyrénées', [3, 10, 25, 50]),
+  massif('mMc', 'mountain', 'Maître du Massif central', 'Massif central', [2, 6, 12, 22]),
+  massif('mVosges', 'mountain', 'Maître des Vosges', 'Vosges', [2, 5, 10, 16]),
+  massif('mJura', 'mountain', 'Maître du Jura', 'Jura', [1, 3, 6, 10]),
+  massif('mCorse', 'mountain', 'Maître de la Corse', 'Corse', [1, 3, 6, 9]),
+];
+const BY = new Map(COLS.map((c) => [c.id, c]));
+// (the rides that only the plan has: see colrides.js)
+let outside = [];
+export const setOutside = (list) => void (outside = list);
 export const METALS = ['Bronze', 'Argent', 'Or', 'Platine'];
 
 // The weeks in a row, the great climbs and the kilometres of each bike, ride after ride
@@ -70,21 +93,37 @@ function follow() {
   let week = null, run = 0, most = 0;
   const cols = new Map(), old = new Set(), km = new Map();
   return {
-    cols, old,
+    cols, old, names: new Set(), massifs: new Map(), out: new Set(), hc: 0, points: 0, top: 0, steep: 0, day: 0, again: 0,
     add(m) {
       const bike = bikeOf(m);
       if (bike) km.set(bike, (km.get(bike) || 0) + m.distance / 1000);
       if (catOf(m) === 'classic') for (const c of m.cols || []) old.add(c.id);
+      this.addCols(m);
       const w = +weekStart(m.createdAt);
       if (w !== week) run = week != null && Math.round((w - week) / DAY) === 7 ? run + 1 : 1;
       week = w;
       most = Math.max(most, run);
-      for (const c of m.cols || []) {
+    },
+    addCols(m) {
+      const list = (m.cols || []).filter((c) => BY.has(c.id));
+      this.day = Math.max(this.day, new Set(list.map((c) => BY.get(c.id).name)).size);
+      for (const c of list) {
+        const k = BY.get(c.id);
+        this.points += k.score;
+        if (m.only || m.from === 'strava') this.out.add(c.id);
         const had = cols.get(c.id);
-        if (!had) cols.set(c.id, { first: m.createdAt, sec: c.sec, times: 1, ride: m.id });
-        else {
+        if (!had) {
+          cols.set(c.id, { first: m.createdAt, sec: c.sec, times: 1, ride: m.id });
+          this.names.add(k.name);
+          this.massifs.set(k.massif, (this.massifs.get(k.massif) || 0) + 1);
+          if (k.cat === 'HC') this.hc++;
+          this.top = Math.max(this.top, k.top);
+          this.steep = Math.max(this.steep, k.avg);
+          this.again = Math.max(this.again, 1);
+        } else {
           had.times++;
-          if (c.sec < had.sec) (had.sec = c.sec), (had.ride = m.id);
+          this.again = Math.max(this.again, had.times);
+          if (c.sec != null && (had.sec == null || c.sec < had.sec)) (had.sec = c.sec), (had.ride = m.id);
         }
       }
     },
@@ -101,15 +140,18 @@ function follow() {
 }
 
 /** all: the summaries; shed: garageOf(settings), without it the trophies of the garage stay at 0 */
-export function palmares(all, shed = null) {
-  const ways = [...FAMILIES, ...OF_BIKES], list = sorted(all), side = follow(), out = ways.map(([id, icon, name, what, unit, digits, steps], i) => ({ id, icon, name, what, unit, digits, steps, value: 0, got: [], bikes: i >= FAMILIES.length }));
+export function palmares(all, shed = null, more = outside) {
+  const ways = [...FAMILIES, ...OF_COLS, ...OF_BIKES], kept = new Set(all.map((m) => m.id)), list = [...sorted(all), ...more.filter((m) => !kept.has(m.id))].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)), side = follow(), out = ways.map(([id, icon, name, what, unit, digits, steps], i) => ({ id, icon, name, what, unit, digits, steps, value: 0, got: [], cols: i >= FAMILIES.length && i < FAMILIES.length + OF_COLS.length, bikes: i >= FAMILIES.length + OF_COLS.length }));
   let points = 0;
   for (const m of list) {
-    points += pointsOf(m);
-    side.add(m);
+    if (m.only) side.addCols(m);
+    else {
+      points += pointsOf(m);
+      side.add(m);
+    }
     out.forEach((t, i) => {
       const add = ways[i][7];
-      if (typeof add === 'string') return;
+      if (typeof add === 'string' || (m.only && !t.cols)) return;
       t.value = add(t.value, m, side);
       while (t.got.length < 4 && t.value >= t.steps[t.got.length]) t.got.push({ at: m.createdAt, ride: m.id });
     });
@@ -120,7 +162,7 @@ export function palmares(all, shed = null) {
     t.value = shed[ways[i][7]] || 0;
     t.got = t.steps.filter((s) => t.value >= s).map(() => ({ at: null, ride: null }));
   });
-  return { rides: list.length, level: levelOf(points), trophies: out, cols: CLASSICS.map((c) => ({ id: c.id, name: c.name, from: c.from, km: c.km, up: c.up, ...(side.cols.get(c.id) || {}) })), won: out.reduce((n, t) => n + t.got.length, 0), most: out.length * 4 };
+  return { rides: sorted(all).length, level: levelOf(points), trophies: out, cols: COLS.map((c) => ({ id: c.id, name: c.name, from: c.from, km: c.km, up: c.up, avg: c.avg, cat: c.cat, rank: c.rank, massif: c.massif, ...(side.cols.get(c.id) || {}) })), won: out.reduce((n, t) => n + t.got.length, 0), most: out.length * 4 };
 }
 
 /** The rewards that the rides deserve: the ids of the bikes of the categories at « Or » */
@@ -133,7 +175,7 @@ export function broughtBy(all, id, shed = null, shedWas = shed) {
   return {
     level: now.level.n > was.level.n ? now.level : null,
     trophies: now.trophies.flatMap((t, i) => t.got.slice(was.trophies[i].got.length).map((_, k) => ({ id: t.id, name: t.name, icon: t.icon, metal: was.trophies[i].got.length + k }))),
-    cols: now.cols.filter((c, i) => c.first && !was.cols[i].first).map((c) => c.name),
+    cols: [...new Set(now.cols.filter((c, i) => c.first && !was.cols[i].first).map((c) => c.name))],
   };
 }
 
@@ -164,11 +206,12 @@ export function yearOf(all, year) {
     const w = mine.reduce(best(d), 0), was = before.reduce(best(d), 0), m = mine.find((x) => x.curve && x.curve[d] === w);
     return { d, w, was, wkg: m && m.weightKg ? w / m.weightKg : null };
   }).filter((p) => p.w > 0);
-  const p0 = palmares(before), p1 = palmares(list.filter((m) => new Date(m.createdAt).getFullYear() <= year));
+  const until = (y) => outside.filter((m) => new Date(m.createdAt).getFullYear() <= y);
+  const p0 = palmares(before, null, until(year - 1)), p1 = palmares(list.filter((m) => new Date(m.createdAt).getFullYear() <= year), null, until(year));
   return {
     year, rides: mine.length, days: days.size, distance: T.distance, ascent: T.ascent, duration: T.duration, kj: T.kj, months, hours, month: top(months), week, weekday: top(week), weeks: side.weeks,
     long: most((m) => m.distance), high: most((m) => m.ascent || 0), road: [...roads.values()].sort((a, b) => b.times - a.times || b.distance - a.distance)[0] || null,
-    power, records: mine.reduce((n, m) => n + (m.prs ? m.prs.length : 0), 0), cols: [...side.cols.keys()].map((id) => CLASSICS.find((c) => c.id === id).name),
+    power, records: mine.reduce((n, m) => n + (m.prs ? m.prs.length : 0), 0), cols: [...side.names],
     trophies: p1.won - p0.won, level: p1.level, was: before.length ? p0.level.n : 0,
   };
 }
