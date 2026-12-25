@@ -1044,9 +1044,9 @@ export const GROUND_GLSL = `
   // (high up, a steep slope is bare: ribs of rock, stones in the hollows between
   // them, dry grass in what is left. Not where it is cut close to the road)
   #ifdef GROUND_NEAR
-  if (gSteep) gBare = smoothstep(1800.0, 1950.0, vWorldY) * (1.0 - smoothstep(0.7, 0.8, nat.y)) * smoothstep(3.0, 7.0, e) * (1.0 - paved);
+  if (vWorldY > 1800.0 && nat.y < 0.86) gBare = smoothstep(1800.0, 1950.0, vWorldY) * (1.0 - smoothstep(0.76, 0.86, nat.y)) * smoothstep(3.0, 7.0, e) * (1.0 - paved) * (1.0 - smoothstep(0.35, 0.8, wGrass));
   if (gBare > 0.0) {
-    ny += gBare * (0.4 * (n1.g - 0.5) + 0.2 * (n0.g - 0.5) - 0.02);
+    ny += gBare * (0.5 * (n1.g - 0.5) + 0.25 * (n0.g - 0.5) - 0.07);
     float run2 = gBare * smoothstep(0.47, 0.58, n1.b + (n0.b - 0.5) * 0.5);
     wScree += 1.3 * run2 * (wDry + wSoil + 0.6 * wGrass);
     wDry *= 1.0 - 0.8 * run2;
@@ -1277,7 +1277,7 @@ export const GROUND_GLSL = `
     float road = 0.9 * (e - 1.6) + 3.6 * (n1.g - 0.5) + 2.2 * (n0.b - 0.5);
     d0 = min(d1, hold);
     // (what lies on its ledges: longer than high, cut sharp; in metres)
-    if (shelf > 0.0) d0 = max(d0, 5.0 * (shelf - 0.635 + 0.5 * (rib1 - 0.5) - 0.06 * smoothstep(0.0, 900.0, -left)) - 4.0 * (1.0 - steep2) - 2.0 * smoothstep(180.0, 420.0, vViewDist));
+    if (shelf > 0.0) d0 = max(d0, 5.0 * (shelf - 0.65 + 0.5 * (rib1 - 0.5) - 0.06 * smoothstep(0.0, 900.0, -left)) - 4.0 * (1.0 - steep2) - 2.0 * smoothstep(180.0, 420.0, vViewDist));
     d1 = min(d0, road);
     d1 = min(max(d1, min(d0 * 0.2, 0.3 * (n0.a - 0.7) + 0.12 * min(road, 0.0))), (e - 0.1) * 3.0) - 9.0 * paved;
     snowD = d1;
