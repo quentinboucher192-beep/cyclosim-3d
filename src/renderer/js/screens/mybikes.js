@@ -6,7 +6,7 @@ import { icon } from '../ui/icons.js';
 import { fmtNum } from '../ui/format.js';
 import { award, BIKES, build, CATS, PARTS, ride, shedOf, wonText } from '../stats/parts.js';
 import { palmares, rewards } from '../stats/palmares.js';
-import { loadEveryRide } from '../stats/everyride.js';
+import { loadRideMetas } from '../stats/records.js';
 
 // [id, title, bikes]: one group per category; the ones with a bike or two share the last
 const GROUPS = (() => {
@@ -50,7 +50,7 @@ export function mountBikes(el, changed) {
     }));
   };
   draw();
-  void loadEveryRide().then(async (all) => {
+  void loadRideMetas().then(async (all) => {
     const won = award(state.settings, rewards(all));
     for (const k of won) toast(wonText(k), 'ok', 14000);
     if (won.length) await state.save();
