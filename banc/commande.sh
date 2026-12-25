@@ -2,4 +2,4 @@ ID='15'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r232'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r232' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '12' 'low' 'r232-low-gre')
+CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r232' 'demo0' '1' 'low' 'r232-low-d0')
