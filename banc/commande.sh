@@ -1,5 +1,5 @@
 ID='15'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r268'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=()
-CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r268' 'demo2' '1' 'medium' 'r268-medium-d2')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r268' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.8' '7.8' '0.2' 'low' 'r268-cha-low')
