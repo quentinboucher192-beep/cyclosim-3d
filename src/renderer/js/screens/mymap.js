@@ -11,6 +11,7 @@ import { icon } from '../ui/icons.js';
 import { dateFormat, fmtKm, fmtNum } from '../ui/format.js';
 import { openPhone } from '../ui/phonebox.js';
 import { openRideDetails } from './ridedetail.js';
+import { voyageBand } from './voyage.js';
 
 const day = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' }), HEAD = '<header class="page-head"><div><h1>Ma carte</h1><p class="muted">Chaque commune que vous traversez à vélo se colorie.</p></div></header>';
 const DEP = new Map(DEPARTMENTS.map((d) => [d[0], d]));
@@ -33,10 +34,12 @@ export async function render(root) {
 function draw(root, metas, book, mine) {
   const S = state.settings, good = metas.filter((m) => m.trace && !m.sim), years = [...new Set(good.map((m) => new Date(m.createdAt).getFullYear()))].sort((a, b) => b - a);
   if (!good.length) {
-    root.innerHTML = `${HEAD}<div class="card pad empty">${icon('map', 34)}<p>Votre carte se remplira dès votre première sortie sur un parcours de France.</p><p class="muted small">Les sorties faites avec le simulateur ne comptent pas.</p></div>`;
+    root.innerHTML = `${HEAD}<section class="card pad vo-band" id="voBand"></section><div class="card pad empty">${icon('map', 34)}<p>Votre carte se remplira dès votre première sortie sur un parcours de France.</p><p class="muted small">Les sorties faites avec le simulateur ne comptent pas.</p></div>`;
+    void voyageBand(root.querySelector('#voBand'));
     return;
   }
   root.innerHTML = `${HEAD.replace('</header>', `<div class="toolbar"><select class="input" id="myYear" aria-label="Période"><option value="0">Depuis toujours</option>${years.map((y) => `<option>${y}</option>`).join('')}</select><button class="btn" id="myImage">${icon('download')} Enregistrer l’image</button><button class="btn" id="myPhone">${icon('phone')} Sur mon téléphone</button></div></header>`)}
+    <section class="card pad vo-band" id="voBand"></section>
     <div class="my-work" id="myWork" hidden></div>
     <div class="my">
       <div class="my-map"><canvas id="myCv" tabindex="0" aria-label="Carte des communes traversées"></canvas>
@@ -45,6 +48,7 @@ function draw(root, metas, book, mine) {
         <div class="my-tip" id="myTip" hidden></div><div class="my-ign">© IGN</div></div>
       <aside class="my-side" id="mySide"></aside>
     </div>`;
+  void voyageBand(root.querySelector('#voBand'));
   const $ = (q) => root.querySelector(q), cv = $('#myCv'), tip = $('#myTip'), shapes = new Map();
   let year = 0, x = null, towns = [], lines = [], picked = null, over = null;
   const base = () => (S.myMap === 'plan' || S.myMap === 'photo' ? S.myMap : 'none');

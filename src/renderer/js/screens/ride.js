@@ -43,6 +43,7 @@ import { startTogether } from '../ride/together.js';
 import { stageDone, tourSays } from './tour.js';
 import { questsWon } from './weekbox.js';
 import { garageSays } from './garage.js';
+import { voyageSays } from './voyage.js';
 import { Battery, batteryOf } from '../stats/battery.js';
 import { linesOf } from '../stats/trace.js';
 import { bestChase, openChase } from '../ride/chase.js';
@@ -973,6 +974,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       const meta = rideMeta(savedDoc);
       for (const q of questsWon([...(await loadRideMetas()).filter((m) => m.id !== rideId), meta], rideId)) toast(`Défi de la semaine réussi : « ${q} » !`, 'ok', 12000);
       await garageSays(meta);
+      await voyageSays(meta);
       // (« Ma carte », once it has been opened)
       if (meta.trace && !meta.sim && (await api.towns.names()).length) {
         const { fresh, all } = await api.towns.ride(rideId, linesOf(meta.trace));
