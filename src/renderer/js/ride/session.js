@@ -489,7 +489,7 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 11; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone; 10: which parts of its route; 11: on which bike
+export const RIDE_META_VERSION = 12; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone; 10: which parts of its route; 11: on which bike
 export function rideMeta(doc) {
   const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
   return {

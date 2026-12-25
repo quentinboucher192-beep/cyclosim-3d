@@ -10,18 +10,20 @@ import { drawProfile, fitCanvas, gradeColor } from '../ui/charts.js';
 import { attachProfileHover, miniToProfile } from '../ui/profilehover.js';
 import { loadRideMetas } from '../stats/records.js';
 import { RANKS, rankEfforts } from '../stats/segments.js';
-import { favourSegment, listSegments, renameSegment, removeSegment, refreshRelief, updateEfforts, withRides } from '../stats/segmentlib.js';
+import { favourSegment, listSegments, renameSegment, removeSegment, refreshRelief, updateEfforts, withRides, leaveOut } from '../stats/segmentlib.js';
+import { outsideRuns, searchStrava } from '../stats/outside.js';
 import { FEW, KINDS, SORTS, arrange, factsOf } from '../stats/segmentview.js';
 import { state } from '../state.js';
 import { openSegmentEditor } from './segmentedit.js';
 import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
 import { MOST } from '../stats/compare.js';
-import { againHtml, CardCurves, passageOf } from './segmentcurves.js';
+import { againHtml, CardCurves, guess, passageOf } from './segmentcurves.js';
 
 const TOP = 5; // passages shown before "all of them"
 let rank = 'wkg';
 const opened = new Set(); // cards that show all their passages
+const offShown = new Set(); // cards that show the passages left out
 const unfolded = new Map(); // id of a segment -> its card is open, or it is a line
 const folds = new Map(); // group -> folded by hand, or opened
 let want = { text: '', kind: 'all', route: '' }; // what is looked for, as long as the app is open
@@ -33,6 +35,7 @@ let curves = null; // of the passages shown in the cards
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const dash = '<span class="muted">—</span>';
+const about = (e) => (e.est ? '≈ ' : ''); // (watts that nobody measured)
 const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
 
 export function dispose() {
@@ -64,8 +67,9 @@ export async function render(root) {
       <div class="seg" id="sgRank">${RANKS.map((r) => `<button data-v="${r.id}" class="${r.id === rank ? 'on' : ''}">${r.label}</button>`).join('')}</div></span>
       <span class="muted small" id="sgState" role="status"></span>
     </div>
+    <div class="notice" id="sgStrava" hidden></div>
     <div class="sg-list" id="sgList"><div class="spinner"></div></div>
-    <p class="muted small" id="sgNote" hidden>W/kg bruts : la puissance moyenne réelle du passage divisée par votre poids ce jour-là, sans puissance normalisée. La vitesse est celle du segment entier. Un passage compte s’il va du début à la fin, dans le sens du parcours, les pauses étant exclues.</p>`;
+    <p class="muted small" id="sgNote" hidden>W/kg bruts : la puissance moyenne réelle du passage divisée par votre poids ce jour-là, sans puissance normalisée. La vitesse est celle du segment entier. Un passage compte s’il va du début à la fin, dans le sens du parcours, les pauses étant exclues. « ≈ » : sortie sans capteur de puissance, watts calculés à chaque seconde avec la vitesse, la pente et votre poids ; le vent et l’abri d’autres cyclistes ne sont pas connus, donc fiable en montée et approximatif sur le plat.</p>`;
   const $ = (q) => root.querySelector(q), view = (state.settings.segView ||= { sort: 'last', grouped: true });
   const few = () => segs.length <= FEW, isOpen = (s) => unfolded.get(s.id) ?? few();
   let shown = null; // the groups on the screen
@@ -76,11 +80,15 @@ export async function render(root) {
   // a passage again in 3D, or its film: the way back is here, where it was. (A
   // ride may have been corrected there, the relief of a route downloaded.)
   const lines = (curves = new CardCurves(() => segs, (s, e, film) => app.openReplay(e.ride, { passage: passageOf(s, e), film, back })));
+  const gather = async (metas) => {
+    const out = await outsideRuns(metas).catch((e) => (console.warn('rides made outside', e), []));
+    rides = new Map([...metas, ...out].map((m) => [m.id, m]));
+  };
   const back = async () => {
     const [all, metas] = await Promise.all([api.routes.list(), loadRideMetas()]);
     if (!live()) return;
     routes = all;
-    rides = new Map(metas.map((m) => [m.id, m]));
+    await gather(metas);
     follow();
   };
   // The passages ticked in a card, ridden together. The slowest is the one that is
@@ -300,13 +308,36 @@ export async function render(root) {
       else opened.add(s.id);
       repaint(s);
     });
+    on('.sg-offs', () => {
+      if (offShown.has(s.id)) offShown.delete(s.id);
+      else offShown.add(s.id);
+      repaint(s);
+    });
+    // an estimated passage left out, or put back
+    const keep = async (e, out) => {
+      await leaveOut(s, e, out);
+      if (!live()) return;
+      repaint(s);
+      if (out) toast('Passage ignoré : il ne compte plus dans vos records.', 'ok', 7000, { label: 'Annuler', run: () => keep(e, false) });
+    };
+    const gone = withRides(s, rides, true);
+    card.querySelectorAll('[data-out]').forEach((b) => (b.onclick = (ev) => {
+      ev.stopPropagation(); // (the line does not open)
+      void keep(list[b.dataset.out], true);
+    }));
+    card.querySelectorAll('[data-in]').forEach((b) => (b.onclick = () => keep(gone[b.dataset.in], false)));
+    card.querySelectorAll('[data-strava]').forEach((a) => (a.onclick = (ev) => {
+      ev.preventDefault();
+      api.shell.open('https://www.strava.com/activities/' + a.dataset.strava);
+    }));
     card.querySelectorAll('[data-ride]').forEach((a) => (a.onclick = (e) => {
       e.preventDefault();
       const t0 = +a.dataset.t0, sec = +a.dataset.sec;
       openRideDetails(a.dataset.ride, null, { portion: { t0, sec, name: s.name, watts: Math.round(+a.dataset.w) } });
     }));
     const list = rankEfforts(withRides(s, rides), rank);
-    on('.film', () => app.openReplay(list[0].ride, { passage: passageOf(s, list[0]), film: true, back }));
+    const own = list.find((e) => !e.outside);
+    on('.film', () => app.openReplay(own.ride, { passage: passageOf(s, own), film: true, back }));
     lines.attach(card, s, list, rank);
     ticks(card, s, list);
   };
@@ -326,13 +357,17 @@ export async function render(root) {
     running = true;
     do {
       again = false;
-      const changed = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos passages… sortie ${i} / ${n}`), () => !live());
+      const changed = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos passages… sortie ${i} / ${n}`), () => !live(), true);
       if (!live()) return;
       if (!few() && changed.size > FEW) paint(); // (the order and the numbers may change)
       else for (const s of segs) if (changed.has(s)) repaint(s);
     } while (again);
     running = false;
-    say(plural(segs.length, 'segment') + ' · ' + plural(rides.size, 'sortie analysée', 'sorties analysées'));
+    counted();
+  };
+  const counted = () => {
+    const out = [...rides.values()].filter((r) => r.outside).length;
+    say(`${plural(segs.length, 'segment')} · ${plural(rides.size, 'sortie analysée', 'sorties analysées')}${out ? `, dont ${out} hors du logiciel` : ''}`);
   };
 
   // (rides of an older version are read again once: the segments are shown meanwhile)
@@ -344,8 +379,8 @@ export async function render(root) {
   });
   [segs, routes] = await Promise.all([listSegments(), api.routes.list()]);
   const metas = await all;
+  await gather(metas);
   if (!live()) return;
-  rides = new Map(metas.map((m) => [m.id, m]));
   if (!few() && $('#sgText')) requestAnimationFrame(() => live() && !app.segment && $('#sgText').focus({ preventScroll: true }));
   paint();
   // (asked for from the sheet of a ride: the card of a segment, or a new one)
@@ -355,12 +390,46 @@ export async function render(root) {
   if (routeId !== undefined) openSegmentEditor({ routeId, onSaved: reload });
   // The page is there: what is new since the last visit comes in its place.
   if (segs.length) follow();
+  // The rides of the Strava account made outside: those that went over a segment
+  // are read second by second, once, and their passages join the others.
+  async function lookOutside() {
+    const note = $('#sgStrava'), metas = [...rides.values()].filter((r) => !r.outside);
+    note.hidden = true;
+    let got;
+    try {
+      got = await searchStrava(segs, metas, { say, stop: () => !live() });
+    } catch (e) {
+      console.warn('strava', e);
+      return say('Strava ne répond pas : vos sorties dehors seront cherchées la prochaine fois.');
+    }
+    if (!live()) return;
+    if (got.found) {
+      await gather(metas);
+      if (live()) await scan();
+    }
+    if (!live()) return;
+    if (got.state === 'later') say('Strava limite la lecture : la suite de vos sorties viendra à votre prochaine visite.');
+    else counted();
+    if (got.state !== 'off' && got.state !== 'scope') return;
+    note.innerHTML = `${icon('strava', 18)}<div>${got.state === 'off' ? 'Connectez Strava : vos sorties roulées dehors sur ces segments apparaîtront ici, même sans capteur de puissance.' : 'Pour trouver vos sorties roulées dehors, CycloSim doit pouvoir lire vos activités Strava.'}</div><button class="btn sm" id="sgLink">${got.state === 'off' ? 'Se connecter' : 'Autoriser'}</button>`;
+    note.hidden = false;
+    $('#sgLink').onclick = async () => {
+      try {
+        if (!(await api.strava.status()).configured) return app.navigate('settings');
+        await api.strava.connect();
+        if (live()) await lookOutside();
+      } catch (e) {
+        toast(esc(e.message), 'error', 7000);
+      }
+    };
+  }
   async function follow() {
     try {
       const moved = await refreshRelief(segs, routes);
       if (!live()) return;
       moved.forEach(repaint);
       await scan();
+      if (live()) await lookOutside();
     } catch (e) {
       console.warn('passages of the segments', e);
     }
@@ -372,7 +441,7 @@ export async function render(root) {
 // One segment in one line: what helps to find it, and its record.
 function lineHtml({ s, n, best, last }, route, routes) {
   const has = routes.some((r) => r.id === s.routeId), fresh = best && n > 1 && Date.now() - new Date(best.date) < 7 * 864e5;
-  const value = !best ? 'Jamais roulé' : rank === 'wkg' ? `<b>${fmtNum(best.wkg, 2)}</b> W/kg` : rank === 'kmh' ? `<b>${fmtNum(best.kmh, 1)}</b> km/h` : `<b>${fmtNum(best.w)}</b> W`;
+  const value = !best ? 'Jamais roulé' : rank === 'wkg' ? `${about(best)}<b>${fmtNum(best.wkg, 2)}</b> W/kg` : rank === 'kmh' ? `<b>${fmtNum(best.kmh, 1)}</b> km/h` : `${about(best)}<b>${fmtNum(best.w)}</b> W`;
   return `
     <div class="sg-line" data-id="${esc(s.id)}">
       ${starHtml(s)}
@@ -406,7 +475,8 @@ function cardHtml(s, rides, routes, folds = false) {
   const shown = all ? list : list.slice(0, TOP);
   const outs = new Set(list.map((e) => e.ride)).size;
   const th = (k, t, tip = '') => `<th class="num${rank === k ? ' on' : ''}"${tip ? ` title="${tip}"` : ''}>${t}</th>`;
-  const some = list.length > 1, mean = '<span class="sg-long"> moy.</span>'; // (two passages can be compared)
+  const own = list.filter((e) => !e.outside), off = withRides(s, rides, true);
+  const some = own.length > 1, mean = '<span class="sg-long"> moy.</span>'; // (two passages can be compared)
   return `
     <section class="card sg-card" data-id="${esc(s.id)}">
       <div class="sg-head">
@@ -422,30 +492,32 @@ function cardHtml(s, rides, routes, folds = false) {
       </div>
       ${list.length ? `
       <div class="sg-best">
-        <div><label>Meilleurs W/kg</label><b>${kg ? fmtNum(kg.wkg, 2) : '—'}<small>W/kg</small></b><span>${kg ? `${fmtNum(kg.w)} W à ${fmtKg(kg.kg)} · ${day(kg.date)}` : 'Poids inconnu'}</span></div>
+        <div><label>Meilleurs W/kg</label><b>${kg ? about(kg) + fmtNum(kg.wkg, 2) : '—'}<small>W/kg</small></b><span>${kg ? `${fmtNum(kg.w)} W à ${fmtKg(kg.kg)} · ${day(kg.date)}${guess(kg)}` : 'Poids inconnu'}</span></div>
         <div><label>Meilleure vitesse moyenne</label><b>${fmtNum(v.kmh, 1)}<small>km/h</small></b><span>${fmtTime(v.sec)} · ${day(v.date)}</span></div>
-        <div><label>Meilleure puissance moyenne</label><b>${fmtNum(w.w)}<small>W</small></b><span>${w.wkg ? fmtNum(w.wkg, 2) + ' W/kg · ' : ''}${day(w.date)}</span></div>
+        <div><label>Meilleure puissance moyenne</label><b>${about(w)}${fmtNum(w.w)}<small>W</small></b><span>${w.wkg ? fmtNum(w.wkg, 2) + ' W/kg · ' : ''}${day(w.date)}${guess(w)}</span></div>
       </div>
       <div class="sg-curves"></div>
       <table class="rec-table sg-table">
         <thead><tr>${some ? '<th class="sg-tick" title="Cochez plusieurs passages pour les comparer en 3D"></th>' : ''}<th>#</th>${th('wkg', 'W/kg', 'Puissance moyenne réelle ÷ votre poids ce jour-là')}${th('kmh', 'Vitesse' + mean, 'Vitesse moyenne du passage')}${th('w', 'Puissance' + mean, 'Puissance moyenne du passage')}<th class="num">Temps</th><th class="num">FC moy.</th><th>Date</th><th>Sortie</th><th></th></tr></thead>
-        <tbody>${shown.map((e, i) => `<tr data-k="${i}">${some ? `<td class="sg-tick"><input type="checkbox" value="${esc(idOf(e))}" title="Comparer ce passage avec d’autres" aria-label="Comparer le passage du ${day(e.date)}, ${fmtTime(e.sec)}"></td>` : ''}
+        <tbody>${shown.map((e, i) => `<tr data-k="${i}">${some ? `<td class="sg-tick">${e.outside ? '' : `<input type="checkbox" value="${esc(idOf(e))}" title="Comparer ce passage avec d’autres" aria-label="Comparer le passage du ${day(e.date)}, ${fmtTime(e.sec)}">`}</td>` : ''}
           <td>${i === 0 ? `<span class="badge" title="Votre meilleur passage">${icon('trophy', 12)}</span>` : i + 1}</td>
-          <td class="num${rank === 'wkg' ? ' on' : ''}">${e.wkg ? fmtNum(e.wkg, 2) : dash}</td>
+          <td class="num${rank === 'wkg' ? ' on' : ''}">${e.wkg ? about(e) + fmtNum(e.wkg, 2) : dash}</td>
           <td class="num${rank === 'kmh' ? ' on' : ''}">${fmtNum(e.kmh, 1)} km/h</td>
-          <td class="num${rank === 'w' ? ' on' : ''}">${fmtNum(e.w)} W</td>
+          <td class="num${rank === 'w' ? ' on' : ''}">${about(e)}${fmtNum(e.w)} W</td>
           <td class="num">${fmtTime(e.sec)}</td>
           <td class="num">${e.hr ? `${e.hr} bpm` : dash}</td>
           <td>${day(e.date)}</td>
-          <td><a href="#" data-ride="${esc(e.ride)}" data-t0="${e.t0}" data-sec="${e.sec}" data-w="${e.w}" title="Voir ce passage dans la sortie">${esc(e.name)}</a></td>
-          <td>${againHtml(false)}<button class="icon-btn crv-chev" aria-expanded="false" title="Voir les courbes de ce passage">${icon('chevron', 15)}</button></td>
+          <td>${e.outside ? `${guess(e)} ${e.activity ? `<a href="#" data-strava="${esc(e.activity)}" title="Voir la sortie sur Strava">${esc(e.name)}</a>` : esc(e.name)}` : `<a href="#" data-ride="${esc(e.ride)}" data-t0="${e.t0}" data-sec="${e.sec}" data-w="${e.w}" title="Voir ce passage dans la sortie">${esc(e.name)}</a>`}</td>
+          <td>${e.outside ? (e.est ? `<button class="btn ghost sm" data-out="${i}" title="Ne plus compter ce passage dans vos records">Ignorer</button>` : '') : againHtml(false)}<button class="icon-btn crv-chev" aria-expanded="false" title="Voir les courbes de ce passage">${icon('chevron', 15)}</button></td>
         </tr>`).join('')}</tbody>
       </table>${some ? '<div class="sg-cmp" hidden></div>' : ''}` : `<p class="muted sg-none">Aucun passage complet dans vos sorties pour l’instant. Roulez ce segment du début à la fin et il apparaîtra ici.</p>`}
+      ${off.length ? `<div class="sg-left"><button class="btn ghost sm sg-offs" aria-expanded="${offShown.has(s.id)}">${plural(off.length, 'passage ignoré', 'passages ignorés')} · ${offShown.has(s.id) ? 'masquer' : 'afficher'}</button>
+        ${offShown.has(s.id) ? off.map((e, i) => `<div><span>${day(e.date)} · ${fmtTime(e.sec)} · ${about(e)}${fmtNum(e.w)} W · ${esc(e.name)}</span><button class="btn sm" data-in="${i}">Rétablir</button></div>`).join('') : ''}</div>` : ''}
       <div class="sg-foot">
         <button class="btn primary sm ride"${has ? '' : ' disabled title="Le GPX de ce segment n’est plus dans vos parcours"'}>${icon('play', 13)} Rouler ce segment</button>
-        ${list.length ? `<button class="btn sm film" title="Faire une vidéo MP4 de votre meilleur passage (${fmtTime(list[0].sec)}, ${day(list[0].date)}). Pour un autre passage : le même bouton, au bout de sa ligne.">${icon('film', 13)} Exporter le record en MP4</button>` : ''}
+        ${own.length ? `<button class="btn sm film" title="Faire une vidéo MP4 de votre meilleur passage (${fmtTime(own[0].sec)}, ${day(own[0].date)}). Pour un autre passage : le même bouton, au bout de sa ligne.">${icon('film', 13)} Exporter le record en MP4</button>` : ''}
         ${list.length > TOP ? `<button class="btn sm more">${all ? 'Réduire' : `Voir les ${list.length} passages`}</button>` : ''}
-        <span class="muted small grow">${list.length ? `${plural(list.length, 'passage')} dans ${plural(outs, 'sortie')} · ${some ? 'cochez-en plusieurs pour les comparer' : 'refaites ce segment pour comparer deux passages'}` : ''}</span>
+        <span class="muted small grow">${list.length ? `${plural(list.length, 'passage')} dans ${plural(outs, 'sortie')} · ${some ? 'cochez-en plusieurs pour les comparer' : own.length ? 'refaites ce segment pour comparer deux passages' : 'roulés dehors'}` : ''}</span>
         <button class="icon-btn limits" title="${has ? 'Changer le début et la fin' : 'Le GPX de ce segment n’est plus dans vos parcours'}"${has ? '' : ' disabled'}>${icon('target', 16)}</button>
         <button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>

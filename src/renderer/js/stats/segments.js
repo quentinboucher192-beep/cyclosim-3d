@@ -5,6 +5,8 @@
 // used the same road: another GPX, laps, a portion, or an outdoor ride
 // imported from Strava. It has a direction: riding it backwards does not count.
 
+import { powerIn } from './roadpower.js';
+
 const EARTH_R = 6371008.8;
 const DEG = Math.PI / 180;
 
@@ -324,7 +326,8 @@ function mean(T, A, t0, t1, skipNull = false) {
 // the length of the segment.
 // A passage counts only when the rider was in front of their group from one end to the
 // other (samples.draft; sim/draft.js). any: the others too, marked « drafted ».
-export function effortsOf(line, length, doc, any = false) {
+// prof: the profile of the segment, for the rides whose watts are estimated.
+export function effortsOf(line, length, doc, any = false, prof = null) {
   const S = doc && doc.samples;
   if (!S || !S.t || (doc.route && doc.route.synthetic)) return [];
   const kg = (doc.profile && doc.profile.weightKg) || null;
@@ -332,7 +335,7 @@ export function effortsOf(line, length, doc, any = false) {
   for (const p of findPasses(line, S)) {
     const sec = p.t1 - p.t0, drafted = shelteredIn(S, p.t0, p.t1);
     if (drafted && !any) continue;
-    const w = mean(S.t, S.power, p.t0, p.t1);
+    const w = mean(S.t, doc.est ? powerIn(doc, p, { length, prof }) : S.power, p.t0, p.t1);
     if (w == null) continue;
     const hr = mean(S.t, S.hr, p.t0, p.t1, true), cad = mean(S.t, S.cad, p.t0, p.t1, true);
     const speed = length / sec;
@@ -348,6 +351,7 @@ export function effortsOf(line, length, doc, any = false) {
       hr: hr ? Math.round(hr) : null,
       cad: cad ? Math.round(cad) : null,
       ...(drafted ? { drafted } : {}),
+      ...(doc.est ? { est: true } : {}),
     });
   }
   return out;

@@ -6,7 +6,9 @@ import { app } from '../ctx.js';
 import { Route, routeMeta, miniProfile, ROUTE_META_VERSION } from '../route/route.js';
 import { parseTrackFile } from '../route/gpx.js';
 import { DEMO_ROUTES } from '../route/demo.js';
-import { CLASSICS, CLASSICS_CREDIT } from '../route/classics.js';
+import { CLASSICS_CREDIT } from '../route/classics.js';
+import { COLS, colOf, nameOf } from '../route/cols.js';
+import { allCards, bindBar, COL_SORTS, colBadges, colBar, colCards, colCount, colSort, colSub, readClimbed } from './colstab.js';
 import { newId } from '../workout/workout.js';
 import { esc, place, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -50,18 +52,25 @@ export async function seedDemoRoutes(folder) {
   }
 }
 
-// The great classic climbs (real roads and altitudes, IGN), added once; the
-// ones already in the library are not added again.
+// The first ten climbs (real roads and altitudes, IGN), added once; the ones
+// already in the library are not added again. The others are in the tab « Cols ».
 export async function seedClassicRoutes(folder) {
   const have = new Set((await api.routes.list()).filter((r) => r.classic).map((r) => r.classic));
   let n = 0;
-  for (const c of CLASSICS.slice().reverse()) {
+  for (const c of COLS.filter((x) => x.first).reverse()) {
     if (have.has(c.id)) continue;
-    const name = `${c.name} ${c.from.replace(/^depuis /, '(depuis ')})`;
-    await saveRouteFromPoints(name, c.points(), 'classic', { classic: c.id, folder });
+    await saveRouteFromPoints(nameOf(c), c.points(), 'classic', { classic: c.id, folder });
     n++;
   }
   return n;
+}
+
+// The route of a climb: the one of the library, put there now when it is not
+export async function climbRoute(id) {
+  const had = (await api.routes.list()).find((r) => r.classic === id);
+  if (had) return had.id;
+  const c = colOf(id);
+  return (await saveRouteFromPoints(nameOf(c), c.points(), 'classic', { classic: id })).doc.id;
 }
 
 // Summaries written by an older version (climbing and profile from the noisy
@@ -117,12 +126,14 @@ async function importFiles(files, onChange, folderOf) {
 
 // library view state (kept while the app runs)
 const view = { q: '', filter: 'all', sort: 'recent' };
+// The next visit opens on « Cols »
+export const openCols = () => void ((view.filter = 'classic'), (view.q = ''));
 const FILTERS = [
   { id: 'all', label: 'Tous' },
   { id: 'fav', label: 'Favoris' },
   { id: 'gpx', label: 'Mes GPX' },
   { id: 'strava', label: 'Strava' },
-  { id: 'classic', label: 'Grands classiques' },
+  { id: 'classic', label: 'Cols' },
   { id: 'friend', label: 'Du groupe' },
   { id: 'demo', label: 'Démo' },
 ];
@@ -169,7 +180,7 @@ function visible(list) {
 }
 
 function cardHtml(r) {
-  const n = r._rides.length;
+  const n = r._rides.length, col = r.source === 'classic' && r.classic;
   return `
     <div class="card route-card" data-id="${esc(r.id)}">
       <div class="prof-wrap">
@@ -181,17 +192,17 @@ function cardHtml(r) {
           <span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>
           <span>↑ ${fmtNum(r.maxEle)} m</span>
           ${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}
-          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? '<span class="badge classic">Classique</span>' : ''}${r.cloud ? `<span class="badge friend" title="${r.cloud.mine ? 'Vous le partagez avec le groupe' : `Partagé par ${esc(r.cloud.by || 'un ami')}`}">${icon('users', 12)} ${r.cloud.mine ? 'Partagé' : 'Du groupe'}</span>` : ''}
+          ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? colBadges(r) : ''}${r.cloud ? `<span class="badge friend" title="${r.cloud.mine ? 'Vous le partagez avec le groupe' : `Partagé par ${esc(r.cloud.by || 'un ami')}`}">${icon('users', 12)} ${r.cloud.mine ? 'Partagé' : 'Du groupe'}</span>` : ''}
           ${r.terrain ? `<span class="badge sat" title="Relief réel${r.terrain.imagery ? ' et photos aériennes' : ''} téléchargés">${icon('mountain', 12)} Relief réel</span>` : ''}
         </div>
-        <div class="muted small card-sub">${n ? `Roulé ${n} fois · dernière sortie le ${dayFr(r._last)}` : `Ajouté le ${dayFr(r.createdAt)}`}</div>
+        <div class="muted small card-sub">${col ? colSub(r) : n ? `Roulé ${n} fois · dernière sortie le ${dayFr(r._last)}` : `Ajouté le ${dayFr(r.createdAt)}`}</div>
       </div>
       <div class="card-actions">
         <button class="btn primary ride">${icon('play', 14)} Rouler</button>
         <button class="btn look" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye', 15)} Aperçu</button>
         <button class="icon-btn info" title="Détails, montées, export GPX">${icon('info', 16)}</button>
-        <button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
-        <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>
+        ${r.ghost ? '' : `<button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
+        <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>`}
       </div>
     </div>`;
 }
@@ -213,20 +224,33 @@ function cardOf(meta) {
   }
   if (c.meta !== meta) {
     c.meta = meta;
-    mountCardView(c.el, meta, () => routeDetails(c.meta, act.again));
+    mountCardView(c.el, meta, () => details(c));
   }
-  folders.card(c.el, meta);
+  if (!meta.ghost) folders.card(c.el, meta);
   return c.el;
 }
 
+// The route of a card; a climb seen in « Cols » only goes to the library first
+async function real(c) {
+  if (!c.meta.ghost) return c.meta;
+  const id = await climbRoute(c.meta.classic);
+  await act.again();
+  return (await api.routes.list()).find((r) => r.id === id);
+}
+const details = async (c) => routeDetails(await real(c), act.again);
+
 function bindCard(c) {
-  const on = (sel, run) => (c.el.querySelector(sel).onclick = run);
-  on('.ride', () => openSetup(c.meta.id));
-  on('.look', () => app.openPreview(c.meta.id, act.again));
-  on('.info', () => routeDetails(c.meta, act.again));
-  on('.card-title', () => routeDetails(c.meta, act.again));
+  const on = (sel, run) => c.el.querySelector(sel) && (c.el.querySelector(sel).onclick = run);
+  on('.ride', async () => openSetup((await real(c)).id));
+  on('.look', async () => app.openPreview((await real(c)).id, act.again));
+  on('.info', () => details(c));
+  on('.card-title', () => details(c));
   // (on the screen first, then on the disk)
   on('.fav-btn', async () => {
+    if (c.meta.ghost) {
+      await api.routes.patchMeta((await real(c)).id, { fav: true });
+      return void act.again();
+    }
     const meta = c.meta, put = (fav) => {
       meta.fav = fav;
       act.paint();
@@ -278,15 +302,39 @@ async function draw(root, mine) {
     <div class="toolbar">
       <label class="search">${icon('search', 16)}<input class="input" id="q" placeholder="Rechercher un parcours" value="${esc(view.q)}"></label>
       <div class="seg" id="filter">${FILTERS.map((f) => `<button data-v="${f.id}" class="${f.id === view.filter ? 'on' : ''}">${f.label}</button>`).join('')}</div>
-      <select class="input" id="sort">${SORTS.map((x) => `<option value="${x.id}"${x.id === view.sort ? ' selected' : ''}>${x.label}</option>`).join('')}</select>
+      <select class="input" id="sort"></select>
       <span class="muted small" id="count"></span>
     </div>
+    ${colBar()}
     <div class="cards" id="routeCards"></div>
-    <div class="row gap wrap" style="margin-top:18px"><button class="btn ghost" id="addClassics">${icon('mountain')} Ajouter les grands classiques</button><button class="btn ghost" id="addDemos">${icon('plus')} Ajouter les parcours de démonstration</button></div>
+    <div class="row gap wrap" style="margin-top:18px"><button class="btn ghost" id="addDemos">${icon('plus')} Ajouter les parcours de démonstration</button></div>
   `;
 
   const cardsBox = root.querySelector('#routeCards');
+  // (« Cols » shows the climbs of the application too, in or out of the library)
+  let inCols = null;
+  const tab = () => {
+    const now = view.filter === 'classic';
+    if (now === inCols) return;
+    inCols = now;
+    const [sorts, at] = now ? [COL_SORTS, colSort()] : [SORTS, view.sort];
+    root.querySelector('#sort').innerHTML = sorts.map((x) => `<option value="${x.id}"${x.id === at ? ' selected' : ''}>${x.label}</option>`).join('');
+    root.querySelector('#colBar').hidden = !now;
+    cardsShown(now ? allCards(list) : list);
+    if (now) readClimbed(() => cardsBox.isConnected && paint());
+  };
   const paint = () => {
+    tab();
+    if (inCols) {
+      folders.scope(list);
+      const climbs = colCards(list, view.q);
+      if (climbs.length) place(cardsBox, climbs.map(cardOf));
+      else cardsBox.innerHTML = '<div class="empty">Aucun col ne correspond à ces critères.</div>';
+      folders.paint(climbs);
+      root.querySelector('#count').textContent = colCount(climbs.length);
+      root.querySelector('#q').placeholder = 'Rechercher un col, une ville, un massif';
+      return;
+    }
     const shown = visible(folders.scope(list));
     if (shown.length) place(cardsBox, shown.map(cardOf));
     else cardsBox.innerHTML = folders.emptyHtml();
@@ -297,10 +345,10 @@ async function draw(root, mine) {
   const again = () => root.querySelector('#routeCards') && render(root);
   folders.mount(root, { list, view, paint, reload: again, importFiles: (files, folderOf) => importFiles(files, again, folderOf) });
   act = { paint, again };
-  for (const id of [...cards.keys()]) if (!byRoute[id]) cards.delete(id);
+  for (const id of [...cards.keys()]) if (!byRoute[id] && !id.startsWith('col:')) cards.delete(id);
+  bindBar(root, () => paint());
   paint();
   viewsBanner(cardsBox, root.querySelector('#addDemos').parentElement);
-  cardsShown(list);
   refreshSummaries(list, (r) => {
     const old = cards.get(r.id);
     cards.delete(r.id);
@@ -319,7 +367,8 @@ async function draw(root, mine) {
     paint();
   }));
   root.querySelector('#sort').onchange = (e) => {
-    view.sort = e.target.value;
+    if (inCols) colSort(e.target.value);
+    else view.sort = e.target.value;
     paint();
   };
   // one job at a time: a double click would do it twice
@@ -337,13 +386,6 @@ async function draw(root, mine) {
   job('#importGpx', async () => {
     const files = await api.files.open({ title: 'Importer des parcours', filters: [{ name: 'Traces GPS', extensions: ['gpx', 'tcx'] }] });
     return files.length && importFiles(files, again);
-  });
-  job('#addClassics', async () => {
-    const n = await seedClassicRoutes(folders.here());
-    if (!n && cardsBox.isConnected) folders.goTop(); // they may be in any folder
-    toast(n ? `${n} grand${n > 1 ? 's' : ''} classique${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} : relief réel et photos dans la fiche de chacun.` : 'Les grands classiques sont déjà dans vos parcours.', n ? 'ok' : 'info', 6000);
-    view.filter = 'classic';
-    return true;
   });
   job('#addDemos', async () => {
     await seedDemoRoutes(folders.here());
@@ -391,7 +433,7 @@ async function routeDetails(meta, onChange) {
   }
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
-  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Grand classique (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
+  const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Col (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
   let changed = false, portions = null, map = null, places = null;
   const m = modal({
     title: meta.name,

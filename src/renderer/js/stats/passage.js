@@ -172,6 +172,6 @@ export function standing(efforts, e) {
     of: efforts.length,
     best,
     gap: gap || Math.round((e.sec - best.sec) * 10) / 10,
-    wkg: e.wkg == null ? null : 1 + efforts.filter((x) => x.wkg != null && x.wkg > e.wkg).length,
+    wkg: e.wkg == null ? null : 1 + efforts.filter((x) => x.wkg != null && !x.est && x.wkg > e.wkg).length,
   };
 }
