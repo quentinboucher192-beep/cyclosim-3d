@@ -120,6 +120,25 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .stats-row span { display: inline-flex; gap: 5px; align-items: center; }
 .mini-prof, .wchart { width: 100%; height: 90px; display: block; background: #0e1526; }
 .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 32px; }
+.td-band { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 18px; margin-bottom: 14px; border-radius: 14px; border: 1px solid var(--line); background: linear-gradient(100deg, #ff6a2b26, #22d3ee1c); }
+.td-band > div:nth-child(2) { flex: 1 1 260px; min-width: 0; }
+.td-band b, .td-band span { display: block; }
+.td-band span { font-size: 13px; color: var(--muted); }
+.td, .td-list { display: grid; gap: 14px; }
+.td-legs { flex: 1 1 320px; min-width: 0; }
+.td-legs i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 10px; background: #fbbf24; }
+.td-legs.fresh i { background: #4ade80; }
+.td-legs.tired i { background: #f87171; }
+.td-one { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); }
+.td-one.first { border-color: var(--accent); }
+.td-i { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-content: center; background: #ffffff12; }
+.td-one.first .td-i { background: #ff6a2b2e; color: var(--accent); }
+.td-t { flex: 1 1 240px; min-width: 0; }
+.td-t b, .td-t span, .td-t small { display: block; }
+.td-t b { font-size: 17px; }
+.td-t small { color: var(--muted); margin-top: 4px; }
+.td-one canvas { flex: none; width: 190px; height: 52px; }
+.td-one .btn { flex: none; }
 .dropzone { border: 2px dashed var(--line); border-radius: var(--radius); padding: 16px; text-align: center; color: var(--muted); margin-bottom: 18px; display: flex; gap: 10px; justify-content: center; align-items: center; }
 .dropzone.over { border-color: var(--accent); color: var(--text); background: #ff6a2b11; }
 .list { display: flex; flex-direction: column; gap: 10px; }

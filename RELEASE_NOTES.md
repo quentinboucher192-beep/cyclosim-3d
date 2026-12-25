@@ -1,8 +1,7 @@
-**Votre réserve d'énergie, en direct sous les watts.**
+**« Que faire aujourd'hui ? »**
 
-- **Une jauge « Réserve »** montre ce que vous pouvez encore dépenser au-dessus du seuil : elle se vide quand vous forcez, elle se refait quand vous récupérez.
-- **Le temps restant à ce rythme** quand vous êtes au-dessus du seuil, et le temps qu'il faut pour refaire le plein quand vous êtes en dessous.
-- Elle est calculée d'après **vos meilleurs efforts des trois derniers mois** quand ils suffisent, sinon d'après votre FTP et votre poids. C'est une estimation, pas une mesure.
-- Le coach vocal prévient quand elle est presque vide, puis quand elle est refaite.
-- **La courbe de la réserve** s'ajoute au déroulé de chaque sortie, les anciennes aussi : on voit où vous avez tout donné.
-- On peut la masquer dans les réglages.
+- En haut de « Parcours », dites **le temps que vous avez** (de 30 minutes à 2 heures) : le logiciel propose quoi rouler, tout de suite.
+- Il regarde **votre fatigue** (vos dernières sorties, celles faites dehors et envoyées au plan aussi) et dit pourquoi il propose cela.
+- **Votre plan d'entraînement passe toujours en premier** : la séance du jour, la sortie dehors prévue, ou le repos. À côté du plan, il ne propose que du facile.
+- Sans plan : une séance adaptée à votre forme, un parcours de votre bibliothèque qui tient dans votre temps (plutôt un que vous n'avez pas roulé depuis longtemps), une course ou une échappée.
+- Et parfois, il conseille de ne rien faire. C'est voulu.

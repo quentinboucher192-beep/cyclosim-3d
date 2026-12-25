@@ -339,6 +339,8 @@ export async function openSetup(routeId, preset = {}) {
     if (preset.end != null) setEnd(preset.end / 1000);
     if (preset.start != null) setStart(preset.start / 1000);
   }
+  if (preset.race) ($('#race').checked = true), $('#race').onchange();
+  if (preset.chase) ($('#chase').checked = true), $('#chase').onchange();
   if (preset.mode) opts.mode = preset.mode;
   requestAnimationFrame(update);
 }

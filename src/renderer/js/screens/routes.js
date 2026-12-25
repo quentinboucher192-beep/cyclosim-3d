@@ -1,5 +1,6 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
 import { api } from '../api.js';
+import { todayBand, wireBand } from './today.js';
 import { app } from '../ctx.js';
 import { Route, routeMeta, miniProfile, ROUTE_META_VERSION } from '../route/route.js';
 import { parseTrackFile } from '../route/gpx.js';
@@ -268,6 +269,7 @@ async function draw(root, mine) {
         <button class="btn primary" id="importGpx">${icon('upload')} Importer GPX / TCX</button>
       </div>
     </header>
+    ${todayBand()}
     <div class="dropzone" id="drop">${icon('upload', 22)} Glissez-déposez des fichiers .gpx / .tcx ici</div>
     <div class="toolbar">
       <label class="search">${icon('search', 16)}<input class="input" id="q" placeholder="Rechercher un parcours" value="${esc(view.q)}"></label>
@@ -343,6 +345,7 @@ async function draw(root, mine) {
     await seedDemoRoutes(folders.here());
     return true;
   });
+  wireBand(root);
   root.querySelector('#inventRoute').onclick = () => openInvent({ into: folders.here(), onKept: again });
   root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
 }
