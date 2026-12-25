@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   workouts: collection('workouts'),
   segments: collection('segments'),
   tracks: collection('tracks'),
+  outside: collection('outside'),
   roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), loop: (pts, quick) => invoke('roads:loop', pts, quick), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text) },
   voice: {
     status: () => invoke('voice:status'),
@@ -174,6 +175,7 @@ contextBridge.exposeInMainWorld('cyclo', {
     routes: () => invoke('strava:routes'),
     routeGpx: (id) => invoke('strava:routeGpx', id),
     activities: (o) => invoke('strava:activities', o),
+    outside: () => invoke('strava:outside'),
     activityStreams: (id) => invoke('strava:activityStreams', id),
   },
 });

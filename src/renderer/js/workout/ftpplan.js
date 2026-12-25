@@ -121,7 +121,42 @@ export const startOf = (plan) => (plan.custom ? plan.custom.start : addDays(mond
 // The day of the ride: the first possible date (plan.event), or one put off
 // (without a great ride, the last day of the plan)
 export const rideDay = (plan) => addDays(plan.event, 7 * (plan.wait || 0));
-export const dateOf = (plan, s) => addDays(startOf(plan), s.week * 7 + s.day);
+const madeFor = (plan, s) => addDays(startOf(plan), s.week * 7 + s.day);
+// The ones the rider put on another day (planmove.js). When the dates of the plan
+// change, two could meet: those then go back to the day they were made for.
+let moves = { of: '', map: {} };
+export function movesOf(plan) {
+  if (!plan.moved || !Object.keys(plan.moved).length) return {};
+  const of = JSON.stringify([plan.event, plan.wait || 0, plan.km, plan.custom, plan.moved]);
+  if (moves.of === of) return moves.map;
+  const list = planOf(plan).sessions, map = {};
+  for (const s of list) if (plan.moved[s.id]) map[s.id] = plan.moved[s.id];
+  for (let clash = true; clash; ) {
+    const by = new Map(), n = Object.keys(map).length;
+    clash = false;
+    for (const s of list) {
+      if (map[s.id] === 'x') continue;
+      const day = map[s.id] ? addDays(madeFor(plan, s), map[s.id]) : madeFor(plan, s), wrong = map[s.id] && plan.km && day === rideDay(plan);
+      if (!wrong && !by.has(day)) {
+        by.set(day, s);
+        continue;
+      }
+      clash = true;
+      for (const x of [s, by.get(day)]) if (x) delete map[x.id];
+      for (const id of Object.keys(map)) if (map[id] === 'x') delete map[id];
+      break;
+    }
+    // (nothing left to take back: two sessions made for one day would be the plan's own doing)
+    if (Object.keys(map).length === n) clash = false;
+  }
+  moves = { of, map };
+  return map;
+}
+export const dateOf = (plan, s) => {
+  // (a copy of adapt() has the week it is shown in: its own is week0)
+  const first = addDays(startOf(plan), (s.week0 ?? s.week) * 7 + s.day), n = movesOf(plan)[s.id];
+  return n > 0 || n < 0 ? addDays(first, n) : first;
+};
 /** A plan of one's own, from the wishes of planmake.js; old: what was sent is kept */
 export function newPlan(wish, today, old = null) {
   const monday = mondayOf(today), weeks = wish.date ? Math.max(1, Math.round((fromKey(mondayOf(wish.date)) - fromKey(monday)) / 6048e5) + 1) : wish.weeks;
