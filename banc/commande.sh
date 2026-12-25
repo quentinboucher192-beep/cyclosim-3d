@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r267'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r268'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('SPAN=1')
-CMD=('node' 'look/progs-fx.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r267' 'demo0' '1' 'medium' 'r267-fx-medium')
+ENVS=('QUALITY=medium')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r268' 'f8medium' '/tmp/claude-0/s/259764356174/scratchpad/look/sol268f.json' '1920' '1009')

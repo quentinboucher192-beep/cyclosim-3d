@@ -391,8 +391,6 @@ button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
 .fx-row em { font-style: normal; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
 .fx-row input[type=range] { width: 100%; }
 .fx-row input[type=range]:disabled { opacity: .3; }
-.fx-style label { display: flex; align-items: center; gap: 8px; }
-.fx-style .input { width: auto; margin-left: auto; }
 .ctrl-group { display: inline-flex; gap: 6px; align-items: center; background: rgba(10, 14, 28, 0.75); border: 1px solid #ffffff22; border-radius: 10px; padding: 3px 6px; color: #fff; font-size: 13px; }
 .center-msg { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(.95); text-align: center; opacity: 0; transition: .25s; pointer-events: none; text-shadow: 0 2px 16px #000; }
 .center-msg.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
