@@ -13,7 +13,7 @@
 // at every picture.
 import * as THREE from 'three';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
-import { SUN_DIR } from './light.js';
+import { DAY_GLSL, SUN_DIR, whenSun } from './light.js';
 
 // A tree in numbers: x, height of the foot, z (from the middle of its tile),
 // how much it is widened (negative: mirrored) and stretched, then its kind and
@@ -22,7 +22,6 @@ export const TREE = 6;
 const CELLS = 4; // a tile is sorted in 4 x 4 squares
 const TINTS = 127 / 1.6;
 const SHADED = '0.24, 0.28, 0.35'; // what the sky alone gives a tree, of what it has in the sun
-const SUN_SIDE = [SUN_DIR.x, SUN_DIR.z].map((v) => v / Math.hypot(SUN_DIR.x, SUN_DIR.z));
 
 const level = (v) => Math.max(0, Math.min(127, Math.round(v * TINTS)));
 export const look = (kind, r, g, b) => kind + 8 * (level(r) + 128 * (level(g) + 128 * level(b)));
@@ -61,7 +60,7 @@ export function packTrees(list, cx, cz, size, cast) {
 // lists, and each tree is made of six numbers: the shaders of three.js find a
 // matrix of the instance as usual.
 export const POOL_GLSL = (points, kinds) => `#define USE_INSTANCING
-attribute vec4 aTree;
+${DAY_GLSL}attribute vec4 aTree;
 attribute vec2 aLook;
 uniform vec4 uOutline[${points * kinds}];
 uniform vec2 uWarp[${points * kinds}];
@@ -78,7 +77,7 @@ void treeInstance() {
   if (dim > 0.0) {
     // (against the sun we see the side that was in the shade already)
     vec3 to = cameraPosition - (modelMatrix * vec4(aTree.xyz, 1.0)).xyz;
-    float back = 0.5 - 0.5 * dot(to.xz, vec2(${SUN_SIDE.map((v) => v.toFixed(4)).join(', ')})) / max(length(to.xz), 1.0);
+    float back = 0.5 - 0.5 * dot(to.xz, normalize(SUN_AT.xz)) / max(length(to.xz), 1.0);
     vTreeTint *= mix(vec3(1.0), vec3(${SHADED}) * mix(vec3(1.0), vec3(1.65, 1.5, 2.0), back * back), dim * smoothstep(195.0, 268.0, length(to)));
   }
   instanceMatrix = mat4(aTree.w, 0.0, 0.0, 0.0, 0.0, high, 0.0, 0.0, 0.0, 0.0, abs(aTree.w), 0.0, aTree.xyz, 1.0);
@@ -127,7 +126,8 @@ const MOVE = 40; // (m) or move this much
 const CROWN = 9, TALL = 27; // (m) no tree is larger
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 // the axes of the shadow maps: their lines, then their columns
-const SX = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), SY = new THREE.Vector3().crossVectors(SUN_DIR, SX);
+const SX = new THREE.Vector3(), SY = new THREE.Vector3();
+whenSun(() => SY.crossVectors(SUN_DIR, SX.set(0, 1, 0).cross(SUN_DIR).normalize()));
 
 export class TreePool {
   constructor(set, { shadows = true, layer = 0 } = {}) {

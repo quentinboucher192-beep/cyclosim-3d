@@ -76,7 +76,7 @@ varying vec4 vBit;
 varying vec4 vEye;
 void main() {
   #include <logdepthbuf_fragment>
-  vec3 lit = vec3(0.285, 0.327, 0.398) + vec3(0.764, 0.685, 0.564) * 0.6 * uSunK;
+  vec3 lit = vec3(0.285, 0.327, 0.398) * dySkyK.rgb + vec3(0.764, 0.685, 0.564) * dySunK.rgb * (dySunK.w * 0.6 * uSunK);
   vec3 col;
   float a = vEye.w;
   if (vBit.w < 1.5) {
