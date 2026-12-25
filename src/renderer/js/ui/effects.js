@@ -17,8 +17,7 @@ function put(fx, save = true) {
 
 // What is on, all together.
 function costOf(fx) {
-  const own = EFFECTS.filter((e) => fx[e.id] > 0 && e.cost !== 'gratuit').length;
-  return own > 2 ? 'lourd' : own ? 'léger' : 'gratuit';
+  return EFFECTS.some((e) => fx[e.id] > 0 && e.cost !== 'gratuit') ? 'léger' : 'gratuit';
 }
 
 // el: a <select> of the ride, of the preview, of the replay. Returns what goes to the
@@ -28,7 +27,7 @@ export function fxSelect(el) {
   const show = () => {
     const now = fxNow(), id = presetOf(now);
     if (!id) mine = now;
-    el.innerHTML = PRESETS.map((p) => `<option value="${p.id}">${p.id === 'none' ? 'Sans effet' : `Effets : ${esc(p.label.toLowerCase())}`}</option>`).join('') + (mine ? `<option value="own">Effets : ${OWN.toLowerCase()}</option>` : '');
+    el.innerHTML = PRESETS.map((p) => `<option value="${p.id}">${p.id === 'none' ? 'Sans effet' : `Effet ${esc(p.label.toLowerCase())}`}</option>`).join('') + (mine ? `<option value="own">Effets choisis</option>` : '');
     el.value = id || 'own';
   };
   el.title = 'Effets d’image (X). Le détail est dans les réglages.';
