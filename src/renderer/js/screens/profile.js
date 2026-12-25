@@ -9,6 +9,7 @@ import { LineChart, SERIES } from '../ui/statcharts.js';
 import { loadRideMetas, inPeriod, recordsOf } from '../stats/records.js';
 import { ftpFrom20min } from '../stats/power.js';
 import { RiderPreview } from '../world/preview.js';
+import { mountGarage } from './garage.js';
 
 export const SKIN_TONES = [
   ['#f3d0b5', 'Très clair'],
@@ -121,6 +122,8 @@ export async function render(root) {
           ${log.length > 1 ? `<button class="icon-btn" data-del="${esc(e.date)}" title="Supprimer cette pesée">${icon('trash', 14)}</button>` : '<span></span>'}</div>`).join('')}</div>
       </section>
 
+      <section class="card pad ga-box" id="garage"></section>
+
       <section class="card pad">
         <h3>${icon('bolt')} Zones de puissance <span class="muted small">(FTP ${P.ftp} W)</span></h3>
         <table class="zone-table"><tbody>${ZONES.map((z, i) => {
@@ -151,6 +154,7 @@ export async function render(root) {
         </div>
       </section>
     </div>`;
+  loadRideMetas().then((l) => mine === visit && mountGarage(root.querySelector('#garage'), l)).catch((e) => console.warn('garage', e));
 
   root.querySelectorAll('[data-p]').forEach((inp) => {
     inp.value = String(P[inp.dataset.p]);

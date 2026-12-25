@@ -90,6 +90,7 @@ export function portionHud({ root, path, routeDoc, session, segments = () => nul
 
   return {
     list,
+    watch,
     bands,
     hold: (ms) => desk.hold(now() + ms / 1000),
     // the banner of a segment that begins or ends

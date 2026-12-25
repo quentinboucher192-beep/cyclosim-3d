@@ -20,7 +20,7 @@ import { LandShade, shadeMap, toGrid } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
-import { BLADES, forgetGround } from './ground.js';
+import { BLADES, forgetGround, groundGrain } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.js';
 import { follow } from '../ride/motion.js';
 import { paceOf, rhythmOf, keepPace } from './pace.js';
@@ -118,6 +118,7 @@ export class World {
     installLightShare();
     this.first = new FirstDraws(this.renderer); // (what the card refuses is left out)
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
+    if (this.pipe) this.pipe.grounds(groundGrain());
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;

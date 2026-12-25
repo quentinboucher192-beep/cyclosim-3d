@@ -9,9 +9,9 @@ import { drawWorkout, fitCanvas } from '../ui/charts.js';
 import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
 import { buildCustomWorkout, GOALS, LEVELS } from '../workout/builder.js';
 
-const hoverData = (w) => () => ({ workout: w, ftp: state.settings.profile.ftp, weight: state.settings.profile.weightKg });
+export const hoverData = (w) => () => ({ workout: w, ftp: state.settings.profile.ftp, weight: state.settings.profile.weightKg });
 
-function drawChart(canvas, w, size) {
+export function drawChart(canvas, w, size) {
   const { w: W, h: H } = fitCanvas(canvas, size);
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, W, H);
@@ -133,20 +133,9 @@ export async function render(root) {
   };
 }
 
-async function chooseRouteThenRide(w) {
-  const routes = await api.routes.list();
-  if (!routes.length) return toast('Importez d’abord un parcours.', 'warn');
-  const m = modal({
-    title: `Sur quel parcours rouler « ${w.name} » ?`,
-    content: `<div class="list">${routes.map((r) => `<div class="list-row"><div><b>${esc(r.name)}</b><div class="muted">${(r.distance / 1000).toFixed(1).replace('.', ',')} km · ${r.ascent} m D+</div></div><button class="btn primary sm" data-id="${esc(r.id)}">Choisir</button></div>`).join('')}</div>`,
-  });
-  m.body.querySelectorAll('button[data-id]').forEach((b) => {
-    b.onclick = async () => {
-      m.close();
-      const { openSetup } = await import('./setup.js');
-      openSetup(b.dataset.id, { workoutId: w.id });
-    };
-  });
+export async function chooseRouteThenRide(w, was, prep) {
+  const { openOnRoute } = await import('./sessionroute.js');
+  return openOnRoute(w, was, prep);
 }
 
 // --------------------------------------------------------------- editor ---

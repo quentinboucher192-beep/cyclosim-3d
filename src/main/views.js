@@ -6,12 +6,14 @@ const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
+const cloud = require('./cloud');
 
 const MARK = 'CycloSim view ';
 const MAX_BYTES = 4 * 1024 * 1024;
 
 const dir = () => path.join(app.getPath('userData'), 'views');
-const routeExists = (id) => fs.existsSync(path.join(store.root(), 'routes', id + '.json'));
+// (grp-…: a route shared in the group, that is not in the library)
+const routeExists = (id, shared = cloud.sharedIds()) => (/^grp-/.test(id) ? shared.has(id.slice(4)) : ['routes', 'tracks'].some((d) => fs.existsSync(path.join(store.root(), d, id + '.json'))));
 function file(id) {
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(id))) throw new Error('Identifiant invalide');
   return path.join(dir(), id + '.jpg');
@@ -37,7 +39,7 @@ function readInfo(f) {
 
 // { routeId: info } of every picture (those of routes that are gone are removed)
 function list() {
-  const out = {};
+  const out = {}, shared = cloud.sharedIds();
   let names = [];
   try {
     names = fs.readdirSync(dir());
@@ -49,7 +51,7 @@ function list() {
     try {
       if (n.endsWith('.part')) fs.rmSync(path.join(dir(), n)); // (the computer went off in the middle)
       if (!n.endsWith('.jpg')) continue;
-      const info = routeExists(id) ? readInfo(path.join(dir(), n)) : fs.rmSync(path.join(dir(), n));
+      const info = routeExists(id, shared) ? readInfo(path.join(dir(), n)) : fs.rmSync(path.join(dir(), n));
       if (info) out[id] = info;
     } catch {
       /* unreadable: made again */

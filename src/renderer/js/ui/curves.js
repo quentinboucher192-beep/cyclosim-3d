@@ -12,6 +12,7 @@ import { fmtNum, fmtTime } from './format.js';
 // (checked together on the dark surface, for every kind of colour vision)
 export const QUANTITIES = [
   { id: 'power', name: 'Puissance', unit: 'W', digits: 0, color: '#338ced', span: 100 },
+  { id: 'reserve', name: 'Réserve estimée', unit: '%', digits: 0, color: '#b8860b', span: 100, least: true },
   { id: 'hr', name: 'Fréquence cardiaque', unit: 'bpm', digits: 0, color: '#f2617a', span: 24 },
   { id: 'cad', name: 'Cadence', unit: 'rpm', digits: 0, color: '#ae6bcb', span: 24 },
   { id: 'speed', name: 'Vitesse', unit: 'km/h', digits: 1, color: '#64a03c', span: 6 },
@@ -30,7 +31,7 @@ function widthOf(text, font) {
 }
 
 const written = (q, v) => `${fmtNum(v, q.digits)}${nb}${q.unit}`;
-const headHtml = (q, c, tip) => `<div class="crv-head" title="${tip}"><i class="crv-key" style="background:${q.color}"></i><b>${q.name}</b><span class="crv-stat"><i class="crv-dash"></i>moy.${nb}${written(q, c.mean)}</span><span class="crv-stat">max${nb}${written(q, c.max)}</span></div>`;
+const headHtml = (q, c, tip) => `<div class="crv-head" title="${tip}"><i class="crv-key" style="background:${q.color}"></i><b>${q.name}</b><span class="crv-stat"><i class="crv-dash"></i>moy.${nb}${written(q, c.mean)}</span><span class="crv-stat">${q.least ? 'mini' : 'max'}${nb}${written(q, c.max)}</span></div>`;
 
 // The same head above the chart of the power of a ride, with a place for its value.
 export const powerHead = (mean, max) => `<div class="crv-row">${headHtml(QUANTITIES[0], { mean, max }, 'Courbe lissée sur 5 secondes ; maximum sur une seconde')}<output class="crv-val"></output></div>`;
@@ -144,7 +145,7 @@ export class Curves {
     Object.assign(this, { box, kind, data, ghost, names, above });
     this.rows = QUANTITIES.filter((q) => data.q[q.id]);
     const n = kind === 'ride' ? 5 : 3;
-    const tip = (q) => (q.id === 'hr' ? 'Mesure de votre ceinture, telle quelle' : `Courbe lissée sur ${n}${nb}secondes${q.id === 'cad' ? ' ; moyenne sans les moments où vous ne pédalez pas' : ''}`);
+    const tip = (q) => (q.id === 'reserve' ? 'Ce qu’il vous restait à dépenser au-dessus du seuil, d’après la puissance' : q.id === 'hr' ? 'Mesure de votre ceinture, telle quelle' : `Courbe lissée sur ${n}${nb}secondes${q.id === 'cad' ? ' ; moyenne sans les moments où vous ne pédalez pas' : ''}`);
     box.classList.add('crv');
     box.innerHTML = `${title || choice ? `<div class="crv-top"><div class="crv-title">${title}</div><div class="crv-legend" hidden></div>${choice ? seg(kind) : ''}</div>` : ''}
       <div class="crv-rows" tabindex="0" role="group" aria-label="Courbes : ${this.rows.map((q) => `${q.name}, moyenne ${written(q, data.q[q.id].mean)}, maximum ${written(q, data.q[q.id].max)}`).join(' ; ')}. Flèches gauche et droite pour lire les valeurs." style="height:${this.rows.length * ROW + FOOT}px">
