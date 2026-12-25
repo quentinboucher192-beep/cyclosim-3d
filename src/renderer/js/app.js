@@ -190,7 +190,7 @@ async function main() {
       const n = await routes.seedClassicRoutes();
       state.settings.classicsAdded = 1;
       await state.save();
-      if (n && !newcomer) toast(`${n} grands classiques ajoutés à vos parcours (Alpe d’Huez, Ventoux, Galibier…) : filtre « Grands classiques » dans Parcours.`, 'ok', 9000);
+      if (n && !newcomer) toast(`${n} cols ajoutés à vos parcours (Alpe d’Huez, Ventoux, Galibier…). Tous les autres : filtre « Cols » dans Parcours.`, 'ok', 9000);
     } catch (e) {
       console.error(e);
     }

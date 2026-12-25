@@ -9,7 +9,8 @@ import { Route } from '../route/route.js';
 import { batteryOf } from '../stats/battery.js';
 import { palmares } from '../stats/palmares.js';
 import { loadRideMetas } from '../stats/records.js';
-import { climbs, riderType, roadOf, timeOn, TYPES, wattsPerKilo } from '../stats/whatif.js';
+import { COLS, nameOf } from '../route/cols.js';
+import { climb, climbs, riderType, roadOf, timeOn, TYPES, wattsPerKilo } from '../stats/whatif.js';
 
 const LAST = { 5: '5 secondes', 60: '1 minute', 300: '5 minutes', 1200: '20 minutes' };
 const diff = (s) => (Math.abs(s) < 1 ? '=' : `${s < 0 ? '−' : '+'}${fmtTime(Math.abs(Math.round(s)))}`);
@@ -29,7 +30,7 @@ export async function openWhatIf() {
     <section class="wi-set">${slide('w', 'Puissance au seuil', -40, 60, 5)}${slide('kg', 'Votre poids', -4, 6, 0.5)}${slide('bike', 'Le vélo', -3, 5, 0.5)}
       <label><span>Position</span><select class="input" id="wi_pos">${Object.entries(CDA_PRESETS).map(([k, c]) => `<option value="${k}">${esc(c.label)}</option>`).join('')}</select></label></section>
     <div class="row wrap gap">${[['+10 W', { w: 10 }], ['+25 W', { w: 25 }], ['Un vélo 1 kg plus léger', { bike: -1 }], ['Deux gourdes et une sacoche', { bike: 2.5 }]].map(([n, q]) => `<button class="btn sm" data-set='${JSON.stringify(q)}'>${n}</button>`).join('')}<button class="btn sm ghost" id="wiBack">${icon('undo', 13)} Remettre à zéro</button></div>
-    <label class="wi-other">Ajouter un de vos parcours <select class="input" id="wiRoute"><option value="">Choisir…</option>${routes.filter((r) => r.source !== 'classic').map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select></label>
+    <label class="wi-other">Ajouter un parcours ou un col <select class="input" id="wiRoute"><option value="">Choisir…</option>${routes.filter((r) => r.source !== 'classic').map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}<optgroup label="Cols">${COLS.filter((c) => !c.first).map((c) => `<option value="col:${esc(c.id)}">${esc(nameOf(c))}</option>`).join('')}</optgroup></select></label>
     <table class="rec-table wi-table"><thead><tr><th>Montée</th><th class="num">Aujourd’hui</th><th class="num">Et si…</th><th class="num">Écart</th><th class="num">Votre record</th></tr></thead><tbody></tbody></table>
     <p class="muted small">Sur l’Alpe d’Huez, un kilo de moins vaut ${fmtNum(kilo, 1)} W de plus : les watts se gagnent, eux, en mangeant assez. Temps estimés sans vent, en gérant bien son effort, d’après ${mine.own ? 'vos meilleurs efforts des trois derniers mois' : 'votre FTP et votre poids'} (${mine.cp} W tenus longtemps). Rien n’est changé dans votre profil.</p></div>` });
   const $ = (q) => m.body.querySelector(q);
@@ -53,7 +54,12 @@ export async function openWhatIf() {
   $('#wiBack').onclick = () => (Object.assign(v, { w: 0, kg: 0, bike: 0, pos: first }), draw());
   $('#wiRoute').onchange = async (e) => {
     const id = e.target.value;
-    if (!id || rows.some((c) => c.id === id)) return;
+    if (!id || rows.some((c) => c.id === id || `col:${c.id}` === id)) return;
+    if (id.startsWith('col:')) {
+      const c = climb(id.slice(4));
+      rows.unshift({ ...c, now: timeOn(c.road, mine, base) });
+      return draw();
+    }
     try {
       const doc = await api.routes.get(id), route = new Route(doc), road = roadOf(route);
       rows.unshift({ id, name: doc.name, km: route.length / 1000, up: route.stats.ascent, road, now: timeOn(road, mine, base) });
