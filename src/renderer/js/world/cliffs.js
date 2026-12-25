@@ -488,7 +488,7 @@ export class RockCuts {
   *fallen(t, size, often, shadows, sp) {
     const r = this.route, out = [], rnd = mulberry32((t.i * 15485863) ^ (t.j * 32452843) ^ 0x3c6e);
     if (t.dRoad > 40) return out;
-    const S0 = strips()[this.kind], K = KINDS[this.kind], cold = tint(S0.cold, K), warm = tint(S0.warm, K), like = cold.map((v, k) => (K.dim ? 0.66 : 1.12) * mix(v, warm[k], 0.45)); // (as dark as the rock they come from)
+    const S0 = strips()[this.kind], K = KINDS[this.kind], cold = tint(S0.cold, K), warm = tint(S0.warm, K), like = cold.map((v, k) => 1.12 * mix(v, warm[k], 0.45));
     for (let i = 0; i + 1 < r.n; i++) {
       if (Math.abs(r.x[i] - t.cx) > size / 2 + 12 || Math.abs(r.z[i] - t.cz) > size / 2 + 12) continue;
       this._need(i);
@@ -1863,8 +1863,6 @@ const FRAG_BODY = (at, lite) => `
     k2 = vec4(0.502, 0.502, 0.5 * clamp(dot(k2.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('GRASS').toFixed(4)}, 0.45, 1.7), k2.a);`}
     float flat1 = smoothstep(0.3, 0.75, O.y);
     col = vRkC.rgb * vRkC.rgb * vec3(1.02, 1.14, 0.83) * mix(0.8, 1.0, flat1) * mix(0.8, 1.2, smoothstep(0.94, 1.1, vRkC.g / max(vRkC.r, 0.01))) * (0.45 + 0.55 * grain) * (0.86 + 0.28 * z1.g);
-    // (high up no turf is greener than the meadow around it)
-    col *= mix(vec3(1.0), vec3(0.98, 0.74, 0.7), smoothstep(1600.0, 1900.0, vRkP.y) * smoothstep(0.96, 1.12, vRkC.g / max(vRkC.r, 0.01)));
     col *= mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, k1.a)) * mix(vec3(0.86, 0.98, 0.88), vec3(1.12, 1.03, 0.96), smoothstep(0.28, 0.75, k2.a));
     col *= max(0.3, mix(1.0, 2.0 * k1.b, 0.4 + 0.4 * flat1) * mix(1.0, 2.0 * k2.b, 0.4));
     rkN = normalize(rkN + vec3(k1.r * 2.0 - 1.004, 0.0, k1.g * 2.0 - 1.004) * 0.5);
