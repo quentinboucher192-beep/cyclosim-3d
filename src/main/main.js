@@ -18,6 +18,7 @@ const stacks = require('./stacks');
 const programs = require('./programs');
 const photos = require('./photos');
 const towns = require('./towns');
+const watch = require('./watch');
 const places = require('./places');
 const townbook = require('./townbook');
 const voice = require('./voice');
@@ -341,6 +342,22 @@ handle('places:stop', () => places.stop());
 handle('towns:along', (pts) => towns.along(pts));
 handle('towns:ride', (id, lines) => townbook.ride(String(id), lines));
 handle('towns:all', () => townbook.all());
+handle('watch:find', () => watch.find());
+handle('watch:put', (root, name, bytes) => watch.put(String(root), name, bytes));
+handle('watch:keep', (name, text) => { // (a route, in the downloads, never over another file)
+  const base = path.basename(String(name)).replace(/\.gpx$/i, '').replace(/[^\w-]+/g, '-').slice(0, 60) || 'parcours', dir = app.getPath('downloads');
+  if (String(text).length > 3e7) throw new Error('Trace trop longue.');
+  for (let i = 1; i < 500; i++) {
+    const file = `${base}${i > 1 ? `-${i}` : ''}.gpx`, to = path.join(dir, file);
+    try {
+      fs.writeFileSync(to, String(text), { flag: 'wx' });
+      return { path: to, name: file };
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+  }
+  throw new Error('Trop de fichiers de ce nom.');
+});
 handle('towns:names', () => townbook.names());
 handle('roads:road', (a, b, ways) => roads.road(a, b, ways));
 handle('roads:loop', (pts, quick) => roads.loop(pts, quick));

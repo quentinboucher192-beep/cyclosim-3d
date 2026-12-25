@@ -91,7 +91,7 @@ export class SegmentWatch {
       }
       this._add(o, at(end) - t0, power);
       this.open.splice(this.open.indexOf(o), 1);
-      if (o.sec > 0) events.push({ type: 'out', place: o.place, sec: o.sec, w: o.joules / o.sec });
+      if (o.sec > 0) events.push({ type: 'out', place: o.place, sec: o.sec, w: o.joules / o.sec, drafted: !!o.drafted });
     }
     for (const place of this.places) {
       const k = this.cycle ? Math.max(0, Math.floor((s1 - place.s0) / this.cycle)) : 0;
@@ -109,6 +109,11 @@ export class SegmentWatch {
     if (!(dt > 0)) return;
     o.sec += dt;
     o.joules += dt * power;
+  }
+
+  // Somebody is in front: the passages in progress do not count
+  shelter() {
+    for (const o of this.open) o.drafted = true;
   }
 
   // The passage shown to the rider: the last one entered.

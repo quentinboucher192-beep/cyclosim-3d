@@ -123,7 +123,7 @@ export class Replay {
 
 const AROUND = 3; // s shown before and after a passage
 const HANDLE = 10; // px, those of the portion on the time line
-const SIDES = [0.9, -0.9, 1.8, -1.8, 2.7]; // m to the right of the one that is followed
+const SIDES = [-0.9, 0.9, -1.8, -2.7, -3.6]; // m to the right of the one that is followed
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 // « 5 min 01 » (a name of a file has no « : »)
 const inWords = (sec) => {

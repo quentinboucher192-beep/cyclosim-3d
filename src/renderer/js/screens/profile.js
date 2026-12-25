@@ -11,6 +11,7 @@ import { ftpFrom20min } from '../stats/power.js';
 import { RiderPreview } from '../world/preview.js';
 import { mountGarage } from './garage.js';
 import { mountBikes } from './mybikes.js';
+import { mountClanShow } from './clanshow.js';
 import { BIKES, paint, shedOf } from '../stats/parts.js';
 
 export const SKIN_TONES = [
@@ -124,6 +125,8 @@ export async function render(root) {
           ${log.length > 1 ? `<button class="icon-btn" data-del="${esc(e.date)}" title="Supprimer cette pesée">${icon('trash', 14)}</button>` : '<span></span>'}</div>`).join('')}</div>
       </section>
 
+      <section class="card pad cw-box" id="clanShow"></section>
+
       <section class="card pad ga-box" id="garage"></section>
 
       <section class="card pad">
@@ -157,6 +160,7 @@ export async function render(root) {
         </div>
       </section>
     </div>`;
+  void mountClanShow(root.querySelector('#clanShow'), () => mine === visit).catch((e) => console.warn('clan', e));
   loadRideMetas().then((l) => mine === visit && mountGarage(root.querySelector('#garage'), l)).catch((e) => console.warn('garage', e));
 
   root.querySelectorAll('[data-p]').forEach((inp) => {

@@ -4,7 +4,7 @@ import { state } from '../state.js';
 import { toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { api } from '../api.js';
-import { TalkMic, TalkVoices, canTalk, talkSettings } from '../cloud/talk.js';
+import { MusicRest, TalkMic, TalkVoices, canTalk, talkSettings } from '../cloud/talk.js';
 
 export function talkBar(box, live) {
   if (!canTalk()) return null;
@@ -14,13 +14,13 @@ export function talkBar(box, live) {
       <label>Volume des voix<input type="range" min="0" max="100" step="5" id="tkVol"></label>
       <label class="check"><input type="radio" name="tkWay" value="auto"> Dès que je parle</label>
       <label class="check"><input type="radio" name="tkWay" value="hold"> Tant que je tiens la touche V</label>
-      <p class="muted small">Un casque est conseillé : sans lui, votre micro peut reprendre le son des haut-parleurs. Rien n’est enregistré.</p>
+      <p class="muted small">Un casque est conseillé : sans lui, votre micro peut reprendre le son des haut-parleurs. La musique se tait quand quelqu’un parle. Rien n’est enregistré.</p>
       <button class="btn sm" id="tkOff">Fermer mon micro</button>
     </div>`);
   const $ = (s) => box.querySelector(s);
-  let S = talkSettings(), mic = null, opening = false, held = false, saying = false, ears = null, over = false, drawn = '';
+  let S = talkSettings(), mic = null, opening = false, held = false, key = '', saying = false, ears = null, over = false, drawn = '';
   const nameOf = (k) => (P.riders.get(k) || {}).name;
-  const voices = new TalkVoices({ volume: S.volume, off: (k) => hushed.has(nameOf(k)) });
+  const rest = new MusicRest(), voices = new TalkVoices({ volume: S.volume, rest, off: (k) => hushed.has(nameOf(k)) });
   const save = (patch) => {
     S = { ...S, ...patch };
     state.settings.talk = S;
@@ -55,7 +55,10 @@ export function talkBar(box, live) {
     if (mic || opening || over) return;
     opening = true;
     paint();
-    const m = (mic = new TalkMic((p) => live.voice(p)));
+    const m = (mic = new TalkMic((p) => {
+      // (my music is silent too while I speak, unless I turned the voices off)
+      if (live.voice(p) && p.length > 3 && S.hear) rest.speaks('me', 60);
+    }));
     m.held = held;
     m.addEventListener('saying', ({ detail }) => mic === m && ((saying = detail), paint()));
     m.addEventListener('stopped', ({ detail }) => {
@@ -74,10 +77,10 @@ export function talkBar(box, live) {
     paint();
     if (mic && !over && ears && !ears.some((k) => k !== P.me)) toast('Votre micro est ouvert, mais personne n’écoute le vocal pour l’instant.', 'info', 5000);
   }
-  const hold = (v) => {
+  const hold = (v, at) => {
     if (S.way !== 'hold' || held === v) return;
     held = v;
-    if (mic) mic.hold(v);
+    if (mic) mic.hold(v, at);
     else if (v) void openIt();
   };
   const press = () => (mic && !opening ? shut() : void openIt());
@@ -86,7 +89,7 @@ export function talkBar(box, live) {
     e.currentTarget.blur();
     if (S.way !== 'hold') press();
   };
-  $('#tkMic').onpointerdown = () => hold(true);
+  $('#tkMic').onpointerdown = (e) => hold(true, e.timeStamp);
   $('#tkHear').onclick = (e) => {
     e.currentTarget.blur();
     save({ hear: !S.hear });
@@ -120,20 +123,24 @@ export function talkBar(box, live) {
   const isV = (e) => (e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.altKey && !e.metaKey;
   const onDown = (e) => {
     if (!isV(e) || e.repeat || document.querySelector('.modal-back') || (e.target.tagName === 'INPUT' && !/radio|range|checkbox/.test(e.target.type)) || e.target.tagName === 'SELECT') return;
-    if (S.way === 'hold') hold(true);
+    key = e.code;
+    if (S.way === 'hold') hold(true, e.timeStamp);
     else press();
   };
-  const onUp = (e) => (e.type !== 'keyup' || isV(e)) && hold(false);
+  // (the key itself, whatever is held with it by then)
+  const onUp = (e) => (e.type !== 'keyup' || e.code === key || /^v$/i.test(e.key)) && hold(false, e.timeStamp);
   window.addEventListener('keydown', onDown);
   for (const t of ['keyup', 'pointerup', 'pointercancel', 'blur']) window.addEventListener(t, onUp);
   const onLink = (e) => {
     voices.reset();
     if (e.detail) listen();
   };
+  const onOut = (e) => voices.drop(e.detail);
   const onEars = (e) => (ears = e.detail);
   const onEnd = () => close();
   on.addEventListener('link', onLink);
   on.addEventListener('ears', onEars);
+  on.addEventListener('out', onOut);
   on.addEventListener('end', onEnd);
 
   function close() {
@@ -146,6 +153,7 @@ export function talkBar(box, live) {
     for (const t of ['keyup', 'pointerup', 'pointercancel', 'blur']) window.removeEventListener(t, onUp);
     on.removeEventListener('link', onLink);
     on.removeEventListener('ears', onEars);
+    on.removeEventListener('out', onOut);
     on.removeEventListener('end', onEnd);
     for (const b of box.querySelectorAll('.tk-bar button')) b.disabled = true;
   }

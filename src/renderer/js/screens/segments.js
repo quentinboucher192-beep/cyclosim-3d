@@ -162,7 +162,7 @@ export async function render(root) {
     if ($('#sgAll')) $('#sgAll').onclick = () => look({ text: '', kind: 'all', route: '' });
     requestAnimationFrame(drawAll);
   };
-  const itemHtml = (f, route) => (isOpen(f.s) ? cardHtml(f.s, rides, routes, !few()) : lineHtml(f, route, routes));
+  const itemHtml = (f, route) => (isOpen(f.s) ? cardHtml(f.s, rides, routes, true) : lineHtml(f, route, routes));
   const look = (o) => {
     Object.assign(want, o);
     if (o.text !== undefined) $('#sgText').value = o.text;
@@ -270,6 +270,8 @@ export async function render(root) {
       return;
     }
     if (turnIt) turnIt.onclick = () => turnOver(s, false);
+    // (a click on the name opened it: a click there closes it too)
+    if (turnIt) card.querySelector('.sg-head').onclick = (e) => !e.target.closest('button, a, .sg-prof') && window.getSelection().isCollapsed && turnOver(s, false);
     if (!drawn) attachProfileHover(card.querySelector('.sg-prof'), () => ({ prof, offset: s.start }));
     const on = (sel, fn) => {
       const el = card.querySelector(sel);
@@ -410,7 +412,7 @@ function cardHtml(s, rides, routes, folds = false) {
       <div class="sg-head">
         <canvas class="sg-map"></canvas>
         <div class="sg-id${folds ? ' can' : ''}">
-          ${folds ? `<span class="sg-act">${starHtml(s)}<button class="icon-btn sg-turn" aria-expanded="true" title="Refermer">${icon('chevron', 16)}</button></span>` : ''}
+          ${folds ? `<span class="sg-act">${starHtml(s)}<button class="btn sm sg-turn" aria-expanded="true">${icon('chevron', 14)} Replier</button></span>` : ''}
           <h3 title="${esc(s.name)}">${esc(s.name)}</h3>
           <div class="muted small sg-from">${icon('map', 13)} ${esc(s.routeName)} · km ${fmtNum(s.start / 1000, 1)} à ${fmtNum(s.end / 1000, 1)}</div>
           <div class="stats-row"><span>${fmtKm(s.length, s.length < 10000 ? 2 : 1)}</span><span>${icon('mountain', 14)} ${fmtNum(s.gain)} m D+</span>
