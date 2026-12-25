@@ -691,7 +691,7 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   u = vec3(vec2(dot(P, T), dot(P, B)) * s + (gTwo ? 0.37 : 0.0), uGL[k]);
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (k == ${layer('LEAVES')}) c.rgb = ${DULL};
-  if (gCrag > 0.0 && k == ${layer('CLIFF')}) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 2.6 * (l1 / 0.24 - 0.93), 0.25, 2.0) * vec3(1.55, 1.53, 1.5), min(1.0, 1.1 * gCrag)); }
+  if (gCrag > 0.0 && k == ${layer('CLIFF')}) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.55, 1.53, 1.5), min(1.0, 1.1 * gCrag)); }
   return c;
 }
 #endif
@@ -735,6 +735,7 @@ const int SIDEWAYS = 0;
 const int SIDEWAYS = ${layer('SCREE')};
 #endif
 const vec2 ROCK_NEAR = vec2(50.0, 130.0);
+const vec2 SHELF = vec2(0.48, 6.2); // (ledges of a steep face: 6 m long, 1.5 m high)
 vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
 vec2 gdWay = vec2(1.0, 0.0);
 ${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
@@ -757,7 +758,7 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (l > ${layer('LEAVES')}.0 - 0.5 && l < ${layer('LEAVES')}.0 + 0.5) c.rgb = ${DULL};
-  if (gCrag > 0.0 && wall) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 2.6 * (l1 / 0.24 - 0.93), 0.25, 2.0) * vec3(1.55, 1.53, 1.5), min(1.0, 1.1 * gCrag)); }
+  if (gCrag > 0.0 && wall) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.55, 1.53, 1.5), min(1.0, 1.1 * gCrag)); }
   // the higher one shows
   float a = w * w * exp2(8.0 * (c.a - 0.5));
   gSumC += a * c.rgb * tint;
@@ -1229,12 +1230,12 @@ export const GROUND_GLSL = `
     float d0 = left / gl1, d1 = d0 + 3.4 * (n0.b * 0.55 + n0.g * 0.45 - 0.5) + 4.0 * (n1.g - 0.5) + 8.0 * long1, thin1 = max(wide1, SNOW_THIN);
     float white = smoothstep(0.38, 0.62, gdL) * (1.0 - smoothstep(0.25, 0.5, (mx - mn) / mx)) * smoothstep(1900.0, 2150.0, vWorldY);
     d1 = max(d1, (white - 0.5) * 3.0 - 40.0 * max(0.2 - white, 0.0));
-    // (single patches beyond it, fewer and fewer)
-    d1 = max(d1, max(5.5 * (n0.r * 0.6 + n0.b * 0.4 - 0.62), 9.0 * long1 - 1.1 + 1.6 * (n0.g - 0.5)) + 0.25 * min(d1, 0.0));
+    float steep2 = (1.0 - smoothstep(0.62, 0.76, nat.y)) * off1, rib1 = 0.5, rib2 = 0.0, shelf = 0.0;
+    // (single patches beyond it, fewer and fewer; on a steep face its ledges hold them)
+    d1 = max(d1, -3.0 * steep2 + max(5.5 * (n0.r * 0.6 + n0.b * 0.4 - 0.62), 9.0 * long1 - 1.1 + 1.6 * (n0.g - 0.5)) + 0.25 * min(d1, 0.0));
     // (a bank holds it too; far away rock shows through on the steep faces. Near
     // the road it has melted, but for some crumbs; none on the asphalt)
     float steep1 = 0.16 * (1.0 - smoothstep(40.0, 160.0, vViewDist)), hold = mix(3.0, (nat.y + (n0.g - 0.5) * 0.14 - 0.58 + steep1) * 14.0, off1);
-    float steep2 = (1.0 - smoothstep(0.62, 0.76, nat.y)) * off1, rib1 = 0.5, rib2 = 0.0;
     if (steep2 > 0.0 && uCapture < 0.5) {
       // (from the side it faces; from both, a few degrees wide, where it turns)
       vec2 way2 = abs(nat.xz) / (abs(nat.x) + abs(nat.z));
@@ -1246,6 +1247,7 @@ export const GROUND_GLSL = `
         float r = textureGrad(uNz, vec2(at2, y2), gx, gy).r;
         rib1 += x2 * (r - 0.5);
         rib2 += x2 * (r - textureGrad(uNz, vec2(at2 + to2.y / 23.0, y2), gx, gy).r);
+        shelf += x2 * textureGrad(uNz, vec2(at2, y2) * SHELF + vec2(0.0, 0.6 * at2), gx * SHELF, gy * SHELF).g;
       }
       if (x2 < 1.0) {
         float at2 = vWorldXZ.x / 23.0 + 0.04 * sin(vWorldY * 0.21) + 0.37;
@@ -1253,12 +1255,15 @@ export const GROUND_GLSL = `
         float r = textureGrad(uNz, vec2(at2, y2), gx, gy).r;
         rib1 += (1.0 - x2) * (r - 0.5);
         rib2 += (1.0 - x2) * (r - textureGrad(uNz, vec2(at2 + to2.x / 23.0, y2), gx, gy).r);
+        shelf += (1.0 - x2) * textureGrad(uNz, vec2(at2, y2) * SHELF + vec2(0.0, 0.6 * at2), gx * SHELF, gy * SHELF).g;
       }
       hold = mix(hold, (nat.y - 0.56 + 0.4 * steep1 - 1.1 * (rib1 - 0.5) - 0.35 * (n1.g - 0.5)) * 7.0, steep2);
       fluted = steep2 * rib2;
     }
     float road = 0.9 * (e - 1.6) + 3.6 * (n1.g - 0.5) + 2.2 * (n0.b - 0.5);
     d0 = min(d1, hold);
+    // (what lies on its ledges: longer than high, cut sharp; in metres)
+    if (shelf > 0.0) d0 = max(d0, 5.0 * (shelf - 0.57 - 0.1 * smoothstep(0.0, 900.0, -left)) - 4.0 * (1.0 - steep2) - 2.0 * smoothstep(180.0, 420.0, vViewDist));
     d1 = min(d0, road);
     d1 = min(max(d1, min(d0 * 0.2, 0.3 * (n0.a - 0.7) + 0.12 * min(road, 0.0))), (e - 0.1) * 3.0) - 9.0 * paved;
     snowD = d1;
@@ -1389,7 +1394,7 @@ export const GROUND_GLSL = `
     if (gCrag > 0.3 && top1 == ${layer('CLIFF')}) {
       s9 = vd + 24.0 * n0.a > 40.0 ? 2.3 : 2.6;
       q9 = textureGrad(uGC, vec3(u.xy * s9 + 0.21, u.z), dx * s9, dy * s9);
-      float gc9 = clamp(1.05 + 2.2 * (dot(q9.rgb, GD_LUMA) / 0.24 - 0.95), 0.2, 1.8) * (0.6 + 0.8 * q9.a);
+      float gc9 = clamp(1.0 + 1.1 * (dot(q9.rgb, GD_LUMA) / 0.24 - 0.95), 0.5, 1.5) * (0.75 + 0.5 * q9.a);
       fine *= mix(1.0, gc9, min(1.0, 1.2 * gCrag));
     }
     if (top1 == ${layer('SNOW')}) fine = mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
@@ -1412,14 +1417,8 @@ export const GROUND_GLSL = `
       near *= 1.0 - 0.7 * damp;
       // (pale and soft ones: no black in their hollows)
       vec3 clear1 = top1 == ${layer('SNOW')} ? vec3(0.5, 0.8, 0.28) : top1 == ${layer('SAND')} ? vec3(0.55, 0.78, 0.4) : vec3(0.22, 0.5, 0.62);
-      gdSun *= clamp(1.0 + near * (gCrag > 0.3 ? 7.0 : 3.4) * (gBestH - h), clear1.x, 1.75);
+      gdSun *= clamp(1.0 + near * (gCrag > 0.3 ? 4.5 : 3.4) * (gBestH - h), clear1.x, 1.75);
       gdSky = mix(1.0, clear1.y + clear1.z * gBestH, near);
-      if (gCrag > 0.3 && top1 == ${layer('CLIFF')}) {
-        float on1 = near * smoothstep(0.12, 0.2, gBestH - h) * smoothstep(0.46, 0.58, n0.r * 0.5 + n1.g * 0.5);
-        gc = mix(gc, ${SNOW_TONE}, on1);
-        gdSun = mix(gdSun, 1.0, on1);
-        gdSky = mix(gdSky, 0.95, on1);
-      }
     }
     big9 *= 1.0 - smoothstep(60.0, 120.0, vd);
     if (top1 == ${layer('SNOW')} && big9 > 0.0) {
@@ -1501,7 +1500,7 @@ export const GROUND_GLSL = `
   if (gCrag > 0.3 && gBestU.z == ${layer('CLIFF')}.0) {
     float s9 = 2.3 / gS0;
     vec4 q9 = textureGrad(uGC, vec3(gBestU.xy * (s9 * gS0) + 0.21, gBestU.z), vec2(dot(gPx, gT0), dot(gPx, gB0)) * (0.7 * s9), vec2(dot(gPy, gT0), dot(gPy, gB0)) * (0.7 * s9));
-    float gc9 = clamp(1.05 + 2.2 * (dot(q9.rgb, GD_LUMA) / 0.24 - 0.95), 0.2, 1.8) * (0.6 + 0.8 * q9.a);
+    float gc9 = clamp(1.0 + 1.1 * (dot(q9.rgb, GD_LUMA) / 0.24 - 0.95), 0.5, 1.5) * (0.75 + 0.5 * q9.a);
     gc *= mix(1.0, gc9, min(1.0, 1.2 * gCrag) * (1.0 - wSnow));
   }
   #endif
