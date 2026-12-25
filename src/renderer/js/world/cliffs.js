@@ -488,7 +488,7 @@ export class RockCuts {
   *fallen(t, size, often, shadows, sp) {
     const r = this.route, out = [], rnd = mulberry32((t.i * 15485863) ^ (t.j * 32452843) ^ 0x3c6e);
     if (t.dRoad > 40) return out;
-    const S0 = strips()[this.kind], K = KINDS[this.kind], cold = tint(S0.cold, K), warm = tint(S0.warm, K), like = cold.map((v, k) => (K.dim ? 0.66 : 1.12) * mix(v, warm[k], 0.45)); // (as dark as the rock they come from)
+    const S0 = strips()[this.kind], K = KINDS[this.kind], cold = tint(S0.cold, K), warm = tint(S0.warm, K), like = cold.map((v, k) => 1.12 * mix(v, warm[k], 0.45));
     for (let i = 0; i + 1 < r.n; i++) {
       if (Math.abs(r.x[i] - t.cx) > size / 2 + 12 || Math.abs(r.z[i] - t.cz) > size / 2 + 12) continue;
       this._need(i);
@@ -1784,8 +1784,6 @@ const FRAG_BODY = (at, lite) => `
   float loam = vRkC.a > 0.3 && vRkP.y > ${HIGH}.0 ? lawn * scree : 0.0;
   if (vRkC.a > 0.3) lawn = mossy = 0.0; // (snow instead)
   float bare = (1.0 - lawn) * (1.0 - scree);
-  // (high up no turf is greener than the meadow around it, nor its blades)
-  vec3 dry1 = mix(vec3(1.0), vec3(1.05, 0.84, 0.76), smoothstep(1600.0, 1900.0, vRkP.y) * smoothstep(0.96, 1.12, vRkC.g / max(vRkC.r, 0.01)));
   // (unfolded too: laid from above, the turf that hangs would be a striped curtain)
   if (scree < 0.5 && lawn > 0.5) {
     vec2 to1 = uRkGrain.xy * 1.5625;
@@ -1865,7 +1863,6 @@ const FRAG_BODY = (at, lite) => `
     k2 = vec4(0.502, 0.502, 0.5 * clamp(dot(k2.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('GRASS').toFixed(4)}, 0.45, 1.7), k2.a);`}
     float flat1 = smoothstep(0.3, 0.75, O.y);
     col = vRkC.rgb * vRkC.rgb * vec3(1.02, 1.14, 0.83) * mix(0.8, 1.0, flat1) * mix(0.8, 1.2, smoothstep(0.94, 1.1, vRkC.g / max(vRkC.r, 0.01))) * (0.45 + 0.55 * grain) * (0.86 + 0.28 * z1.g);
-    col *= dry1;
     col *= mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, k1.a)) * mix(vec3(0.86, 0.98, 0.88), vec3(1.12, 1.03, 0.96), smoothstep(0.28, 0.75, k2.a));
     col *= max(0.3, mix(1.0, 2.0 * k1.b, 0.4 + 0.4 * flat1) * mix(1.0, 2.0 * k2.b, 0.4));
     rkN = normalize(rkN + vec3(k1.r * 2.0 - 1.004, 0.0, k1.g * 2.0 - 1.004) * 0.5);
@@ -1990,7 +1987,7 @@ const FRAG_BODY = (at, lite) => `
   if (uCapture > 0.5) {
     // (a blade here and there on the bare rock: it is no asphalt, the grass comes up to it)
     float gb = step(snow, 0.05) * max(lawn * smoothstep(0.45, 0.8, vRkA.w > 0.05 && vRkA.w < 0.15 ? 0.0 : O.y), 0.034 + 0.12 * mossy * O.y + 0.6 * scree * smoothstep(0.38, 0.85, vRkA.z * 0.8 + (z2.b - 0.5) * 1.3 + (z1.r - 0.5) * 0.9));
-    gl_FragColor = vec4(mix(col, vRkC.rgb * vRkC.rgb * dry1, step(0.03, gb)), floor(gb * 31.0 + 0.5) + mix(0.75, 0.45, scree) * 0.98);
+    gl_FragColor = vec4(mix(col, vRkC.rgb * vRkC.rgb, step(0.03, gb)), floor(gb * 31.0 + 0.5) + mix(0.75, 0.45, scree) * 0.98);
     return;
   }
 }
@@ -2016,7 +2013,7 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
-  m.customProgramCacheKey = () => 'rock16' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock15' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }

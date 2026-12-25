@@ -1,5 +1,6 @@
 // « Quoi de neuf ? » after an update, and the quick search (Ctrl+K): functions, screens, routes, rides.
 import { api } from '../api.js';
+import { planRides } from '../stats/everyride.js';
 import { app } from '../ctx.js';
 import { state } from '../state.js';
 import { FAMILIES, FEATURES, match, since } from '../ui/features.js';
@@ -103,7 +104,7 @@ export async function openFinder(tabs) {
   };
   draw();
   input.focus();
-  const [r, h] = await Promise.all([api.routes.list(), api.rides.list()]);
+  const [r, mine] = await Promise.all([api.routes.list(), api.rides.list()]), h = [...mine, ...(await planRides(mine).catch(() => []))].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   if (open !== m) return;
   routes = r.map((q) => ({ name: q.name, more: 'parcours', icon: 'map', kind: `Parcours · ${fmtKm(q.distance)}`, go: async () => (await import('./setup.js')).openSetup(q.id) }));
   rides = h.map((q) => ({ name: q.name, more: `sortie ${q.routeName || ''} ${fmtDate(q.createdAt)} ${(q.note && q.note.text) || ''}`, icon: 'clock', kind: fmtDate(q.createdAt), go: async () => (await import('./ridedetail.js')).openRideDetails(q.id) }));
