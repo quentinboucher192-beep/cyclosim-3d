@@ -29,6 +29,14 @@ export const COMMANDS = [
   { id: 'cam:drone', group: 'Caméra', label: 'Drone', say: ['vue drone', 'mode drone', 'caméra drone'] },
   { id: 'cam:fpv', group: 'Caméra', label: 'Vue cycliste', say: ['vue cycliste', 'mode cycliste', 'caméra cycliste'] },
   { id: 'cam:auto', group: 'Caméra', label: 'TV', say: ['vue télé', 'mode télé', 'caméra télé'] },
+  { id: 'day:12', group: 'Heure et météo', label: 'Le jour', say: ['mets le jour', 'il fait jour'] },
+  { id: 'day:6.55', group: 'Heure et météo', label: 'L’aube', say: ['mets l\'aube', 'lever du soleil'] },
+  { id: 'day:17.6', group: 'Heure et météo', label: 'Le soir', say: ['mets le soir', 'coucher du soleil'] },
+  { id: 'day:23', group: 'Heure et météo', label: 'La nuit', say: ['mets la nuit', 'il fait nuit'] },
+  { id: 'sky:clear', group: 'Heure et météo', label: 'Grand soleil', say: ['grand soleil', 'mets le soleil'] },
+  { id: 'sky:few', group: 'Heure et météo', label: 'Quelques nuages', say: ['quelques nuages', 'mets des nuages'] },
+  { id: 'sky:grey', group: 'Heure et météo', label: 'Temps couvert', say: ['temps couvert', 'temps gris'] },
+  { id: 'sky:mist', group: 'Heure et météo', label: 'Brume', say: ['mets la brume', 'mets du brouillard'] },
 ];
 export const PHRASES = COMMANDS.flatMap((c) => c.say);
 // (so that these are not taken for « Cyclo »)

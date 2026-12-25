@@ -12,6 +12,7 @@ import { CDA_PRESETS } from '../ride/session.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtDuration, fmtKm, fmtNum, fmtTime } from '../ui/format.js';
+import { weatherBox } from './weatherbox.js';
 import { drawProfile, drawWorkout, fitCanvas } from '../ui/charts.js';
 import { attachProfileHover, hideProfileHover } from '../ui/profilehover.js';
 import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
@@ -85,10 +86,12 @@ export async function openOnRoute(w, was = {}, prep = null) {
   const first = [was.routeId, S.sessionRoute].find((id) => routes.some((r) => r.id === id)) || (routes.find((r) => r.ascent > 250) || routes[0]).id;
   const v = { routeId: first, picks: was.picks || {}, erg: was.erg !== false, whole: !!was.whole && !w.segments.some((b) => b.type === 'ramptest') };
   const st = workoutStats(w, ftp);
+  let sky = null;
   const m = modal({
     title: prep ? `${w.name} · ${prep.when}` : w.name,
     wide: true,
     onClose: () => {
+      if (sky) sky.close();
       hideProfileHover();
       hideWorkoutHover();
     },
@@ -101,6 +104,7 @@ export async function openOnRoute(w, was = {}, prep = null) {
       <h4>Sur le parcours <small id="soWhere"></small></h4><canvas id="soProf"></canvas>
       <h4>Pendant la séance <small>vos watts, et dessous la route au même moment</small></h4><canvas id="soPow"></canvas><canvas id="soRoad"></canvas>
       <div class="so-axis" id="soAxis"></div>
+      <div id="soSky"></div>
       <div class="so-list" id="soList"></div>
       <div class="so-foot">
         <label class="check"><input type="checkbox" id="soErg"${v.erg ? ' checked' : ''}> Mode ERG : le home trainer impose la puissance, vous ne sentez plus les côtes</label>
@@ -111,6 +115,7 @@ export async function openOnRoute(w, was = {}, prep = null) {
       </div></div>`,
   });
   const B = m.body, $ = (q) => B.querySelector(q);
+  sky = weatherBox($('#soSky'), { date: prep ? prep.date : null, folded: true, inside: true });
   $('#soRoute').value = v.routeId;
   let doc = null, route = null, plan = null, prof = null, asked = 0;
 
@@ -221,6 +226,7 @@ export async function openOnRoute(w, was = {}, prep = null) {
       S.sessionRoute = id;
       state.save();
       lay();
+      sky.route(doc, route);
     } catch (e) {
       toast(esc(e.message), 'error');
     }
