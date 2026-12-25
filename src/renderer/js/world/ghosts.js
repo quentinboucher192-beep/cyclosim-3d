@@ -477,7 +477,7 @@ export class Ghosts {
   // the picture of the one that is followed (see twospeed.js), or null.
   lay(camera, target, rider) {
     if (!this.seen.length) return;
-    const W = this.world, { renderer, pipe } = W, mat = (this.quad.material = pipe.fx ? pipe.fx.ghost(this) : this.mat), u = mat.uniforms, P = camera.projectionMatrix.elements, gl = renderer.getContext(), auto = renderer.autoClear, old = renderer.getRenderTarget();
+    const W = this.world, { renderer, pipe } = W, mat = (this.quad.material = pipe.more ? pipe.more.ghost(this) : this.mat), u = mat.uniforms, P = camera.projectionMatrix.elements, gl = renderer.getContext(), auto = renderer.autoClear, old = renderer.getRenderTarget();
     const [w, h] = this.whole ? [pipe.ldr.width, pipe.ldr.height] : pipe.out, L = this._n, v = this._v, R = u.uRay.value.elements;
     u.uWhole.value.set(w, h);
     u.uCam.value.set(P[10], P[14]);
