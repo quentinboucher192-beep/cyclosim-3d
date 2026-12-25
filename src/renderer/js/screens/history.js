@@ -158,7 +158,7 @@ export async function render(root) {
   if (!box) {
     root.innerHTML = `
     <header class="page-head"><div><h1>Historique</h1><p class="muted">Vos sorties : revoyez-les en 3D, exportez une vidéo MP4, envoyez-les sur Strava.</p></div>
-      <div class="actions"><button class="btn" id="stravaImport" title="Sorties enregistrées avec un capteur de puissance, avec leur parcours">${icon('strava')} Importer depuis Strava</button></div></header>
+      <div class="actions"><button class="btn" id="stravaImport" title="Vos sorties à vélo, avec ou sans capteur de puissance">${icon('strava')} Importer depuis Strava</button></div></header>
     <section class="card pad hc" id="hcBox"></section>
     <div class="row gap wrap hc-find"><input class="input" type="search" id="hcText" placeholder="Chercher : nom, parcours, séance, mot du carnet…" value="${esc(view.text)}"><span class="muted small" id="hcSay"></span><button class="btn sm" id="hcAll" hidden>Tout revoir</button></div>
     <div class="list rides"></div>`;

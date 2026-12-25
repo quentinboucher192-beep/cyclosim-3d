@@ -35,6 +35,7 @@ import { pack } from './packed.js';
 import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
 import { isBuilt, streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disposeStreet, paintYards } from './street.js';
 import { perf } from '../perf/perf.js';
+import { wider } from './lanes.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
 import { stonesAlong } from './footing.js';
@@ -117,6 +118,7 @@ export class TerrainField {
   // Nearest point of the road centre line within maxR -> {d, y} or null.
   // When another part of the route (e.g. the next hairpin) is also close, the
   // road elevations are blended so the slope between both is smooth.
+  // (d: as if the road had its usual width there: see lanes.js)
   roadQuery(x, z, maxR = 150) {
     const r = this.route, C = this.cell;
     const X = r.x, Z = r.z, Y = r.y;
@@ -162,7 +164,12 @@ export class TerrainField {
       y = (cy[bk] * w1 + cy[k2] * w2) / (w1 + w2);
     }
     // (own: its height there; d2, y2: the other leg)
-    return { d: Math.sqrt(best), y, own: cy[bk], i: ci[bk], d2: k2 >= 0 ? Math.sqrt(b2) : maxR, y2: k2 >= 0 ? cy[k2] : 0 };
+    let d = Math.sqrt(best), d2 = k2 >= 0 ? Math.sqrt(b2) : maxR;
+    if (r.extra) {
+      d = Math.max(0, d - r.extra[ci[bk]]);
+      if (k2 >= 0) d2 = Math.max(0, d2 - r.extra[ci[k2]]);
+    }
+    return { d, y, own: cy[bk], i: ci[bk], d2, y2: k2 >= 0 ? cy[k2] : 0 };
   }
 
   *_buildCoarse() {
@@ -781,7 +788,7 @@ const SIDE = [[ROAD_HALF - 0.45, 0.035], [ROAD_HALF + 0.35, 0.035], [ROAD_HALF +
 // (a job)
 function* shoulder(field, x0, z0, S) {
   const route = field.route, walks = walkLevels(route), Q = SIDE.length, P = [], I = [];
-  const R = SIDE[Q - 1][0] + route.ds;
+  const R = SIDE[Q - 1][0] + route.ds + (route.extraMost || 0);
   const inside = (i) => {
     const x = (route.x[i] + route.x[i + 1]) / 2 - x0, z = (route.z[i] + route.z[i + 1]) / 2 - z0;
     // (nor on a bridge, see bridges.js)
@@ -789,9 +796,9 @@ function* shoulder(field, x0, z0, S) {
   };
   let last = -2, base = 0;
   const section = (i) => {
-    const tx = route.tx[i], tz = route.tz[i], X = route.x[i], Y = route.y[i], Z = route.z[i];
+    const tx = route.tx[i], tz = route.tz[i], X = route.x[i], Y = route.y[i], Z = route.z[i], more = wider(route, i);
     for (const e of [-1, 1]) {
-      const pt = SIDE.map(([d, y]) => [X - tz * d * e, y == null ? 0 : Y + y, Z + tx * d * e]);
+      const pt = SIDE.map(([d, y]) => [X - tz * (d + more) * e, y == null ? 0 : Y + y, Z + tx * (d + more) * e]);
       // (it ends in the ground, before a roundabout)
       if (atRing(route, i)) for (let c = 0; c < 3; c++) pt[c][1] = Math.min(pt[c][1], field.height(pt[c][0], pt[c][2]) - 0.02);
       // (the terrain there: never more than a gentle bank above or below)
@@ -1567,7 +1574,7 @@ export class TerrainTiles {
         const wd = (e > 0 ? W.wideRight : W.wideLeft)[i];
         if ((e > 0 ? W.right : W.left)[i] < 0.3 || wd > 1.7) continue;
         for (let s = 0; s < r.ds; s += 0.6) {
-          const n = Math.sin(i * 12.9898 + s * 78.233 + e) * 43758.5453, q = n - Math.floor(n), d = (ROAD_HALF + wd + 0.1 + 0.35 * q) * e;
+          const n = Math.sin(i * 12.9898 + s * 78.233 + e) * 43758.5453, q = n - Math.floor(n), d = (ROAD_HALF + wider(r, i) + wd + 0.1 + 0.35 * q) * e;
           t.cover.plant(r.x[i] + r.tx[i] * s - r.tz[i] * d, r.z[i] + r.tz[i] * s + r.tx[i] * d, { crown: 0.5, litter: 0.35 * q, foot: 0.5 + 0.55 * q, soil: 0.75 });
         }
       }
@@ -1727,7 +1734,7 @@ export class TerrainTiles {
       if (rx < t.x0 - 30 || rx > t.x0 + S + 30 || rz < t.z0 - 30 || rz > t.z0 + S + 30) continue;
       for (let k = 0.7 * route.ds * this.stones; k > 0; k--) {
         if (rnd() > k) continue;
-        const off = (near + 32 * rnd() ** 1.5) * (rnd() < 0.5 ? -1 : 1), al = (rnd() - 0.5) * route.ds, s = 0.1 + 0.6 * rnd() ** 5 + 0.12 * rnd();
+        const off = (near + wider(route, i) + 32 * rnd() ** 1.5) * (rnd() < 0.5 ? -1 : 1), al = (rnd() - 0.5) * route.ds, s = 0.1 + 0.6 * rnd() ** 5 + 0.12 * rnd();
         const x = rx - route.tz[i] * off + route.tx[i] * al, z = rz + route.tx[i] * off + route.tz[i] * al;
         if (!put(x, z, s)) continue;
         for (let m = Math.floor(3.4 * rnd() * rnd()); m > 0; m--) {

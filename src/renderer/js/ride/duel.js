@@ -6,7 +6,7 @@ import { gapText, gapWords } from '../ui/overlay.js';
 import { esc, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 
-const SIDES = [0.9, -0.9, 1.8]; // m to the right of the rider
+const SIDES = [-0.9, 0.9, -1.8]; // m to the right of the rider
 const WATTS = 200; // (only for the way they move: how hard they pushed is not known)
 
 // rivals: made by rivalOf() of cloud/group.js

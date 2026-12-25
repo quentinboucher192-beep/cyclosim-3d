@@ -334,7 +334,7 @@ export class Ghosts {
       g.lean = snap ? lean : g.lean + (lean - g.lean) * damp(4, dt);
       g.s = o.s;
       g.set = true;
-      const x = Math.cos(g.heading), z = Math.sin(g.heading), side = o.side || 0;
+      const x = Math.cos(g.heading), z = Math.sin(g.heading), side = W.lane.beside(p, o.side || 0);
       r.position.set(p.x - z * side, p.y + ROAD_SURFACE, p.z + x * side);
       r.rotation.set(-Math.atan(p.grade / 100), Math.atan2(x, z), 0, 'YXZ');
       r.updateMatrix();

@@ -7,7 +7,7 @@ import { icon } from '../ui/icons.js';
 import { fmtNum, fmtTime } from '../ui/format.js';
 import { animCadence } from '../world/world.js';
 
-const SIDES = [1, -1, 1.9, -1.9, 2.7, -2.7], SHOWN = { low: 3, medium: 4, high: 6 };
+const SIDES = [-1, 1, -1.9, -2.7, -3.5, -4.3], SHOWN = { low: 3, medium: 4, high: 6 };
 const ROWS = 9, WATTS = 180; // (only for the way they move: nobody's power is sent)
 const place = (n) => (n === 1 ? '1er' : `${n}e`);
 const gap = (m) => `${m > 0 ? '+' : '−'}${Math.abs(m) < 1000 ? `${Math.round(Math.abs(m))} m` : `${fmtNum(Math.abs(m) / 1000, 1)} km`}`;

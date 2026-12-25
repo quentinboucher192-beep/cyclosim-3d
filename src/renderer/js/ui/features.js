@@ -2,6 +2,8 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.51.0', f: 'train', icon: 'strava', name: 'Strava dans le plan', text: 'Ajoutez vos sorties Strava au plan, même sans capteur de puissance, et plusieurs le même jour.', tab: 'plan', at: '#fpSend', words: 'strava plan calendrier sortie sans watts plusieurs jour import' },
+  { v: '1.51.0', f: 'see', icon: 'map', name: 'Routes à 1, 2, 3 ou 4 voies', text: 'La largeur et les marquages suivent la vraie route, et vous roulez à droite. Retéléchargez le relief de vos parcours pour les voir.', tab: 'routes', words: 'voies marquage signalisation lignes route pont largeur' },
   { v: '1.49.0', f: 'ride', icon: 'mic', name: 'ERG à la voix', text: 'Dites « Cyclo, active l’ERG » ou « Cyclo, coupe l’ERG » pendant une séance.', tab: 'devices', words: 'commande vocale erg home trainer séance' },
   { v: '1.49.0', f: 'with', icon: 'users', name: 'Aspiration à plusieurs', text: 'Dans la roue de quelqu’un, vous roulez plus vite pour les mêmes watts. Le gain est affiché.', tab: 'friends', words: 'drafting aspiration abri roue peloton segments records' },
   { v: '1.48.0', f: 'with', icon: 'users', name: 'Mon clan voit mes sorties', text: 'Dans Profil, montrez vos sorties à votre clan et choisissez les chiffres un par un.', tab: 'profile', at: '#clanShow', words: 'partager sorties statistiques membres visible confidentialité' },

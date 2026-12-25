@@ -8,6 +8,7 @@ import { loadOfRide, matchOf } from '../workout/planadapt.js';
 import { dayKey, addDays, rideDay } from '../workout/ftpplan.js';
 import { openRideDetails } from './ridedetail.js';
 import { keepTrack, dropTrack, mountTrack, trackHtml } from './plantrack.js';
+import { openPlanStrava } from './planstrava.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtDuration, fmtKm, fmtNum } from '../ui/format.js';
@@ -16,12 +17,12 @@ const FEEL = ['', 'Facile', 'Comme prévu', 'Dure', 'À bout de forces'];
 const name = dateFormat({ weekday: 'short', day: 'numeric', month: 'short' });
 
 // Seconds in each fifth of the heart: under 60, 70, 80, 90 % of the maximum, and over
-const zonesOf = (beats, maxHr) => Object.entries(beats).reduce((z, [b, s]) => ((z[Math.max(0, Math.min(4, Math.floor((10 * b) / maxHr) - 5))] += Math.round(s)), z), [0, 0, 0, 0, 0]);
+export const heartZones = (beats, maxHr) => Object.entries(beats).reduce((z, [b, s]) => ((z[Math.max(0, Math.min(4, Math.floor((10 * b) / maxHr) - 5))] += Math.round(s)), z), [0, 0, 0, 0, 0]);
 const ZONES = [['Très facile', '#8a94a6'], ['Facile', '#3b82f6'], ['Soutenu', '#22c55e'], ['Difficile', '#f59e0b'], ['Maximal', '#ef4444']];
 
 // A ride that was sent, in detail. meta: the route ridden, if it is known;
 // remove(): the plan without it; changed(): its route has just been added
-export function openSent(r, { title, meta = null, power = null, remove, changed }) {
+export function openSent(r, { title, meta = null, power = null, remove, changed, more = null }) {
   let leave = () => {};
   const all = (r.zones || []).reduce((a, b) => a + b, 0), fact = (label, v) => (v ? `<div class="stat"><label>${label}</label><b>${v}</b></div>` : '');
   const m = modal({
@@ -32,7 +33,7 @@ export function openSent(r, { title, meta = null, power = null, remove, changed 
       <div class="stats-row">${fact('Durée', fmtDuration(r.min * 60))}${fact('Distance', r.km && `${fmtNum(r.km, 1)} km${meta && meta.parts ? `<small>sur ${fmtNum(meta.distance / 1000, 1)}</small>` : ''}`)}${fact('Vitesse moyenne', r.km && `${fmtNum(r.km / (r.min / 60), 1)} km/h`)}${fact('Puissance moyenne', power && `${power.w} W`)}${fact('Montée', r.up && `${fmtNum(r.up)} m`)}${fact('Cardio moyen', r.hr && `${r.hr} bpm`)}${fact('Cardio maximal', r.maxHr && `${r.maxHr} bpm`)}${fact('Ressenti', FEEL[r.feel])}${fact('Charge', `${r.load}`)}</div>
       ${power ? `<h4>Temps passé dans chaque zone de puissance</h4>${zoneTable(power.zones, power.ftp)}` : ''}
       ${all ? `<h4>Temps passé dans chaque zone cardiaque</h4><div class="fp-zones">${r.zones.map((s, i) => `<div><span>${ZONES[i][0]}</span><i><em style="width:${(100 * s) / all}%;background:${ZONES[i][1]}"></em></i><b>${s >= 60 ? fmtDuration(s) : `${s} s`}</b></div>`).join('')}</div>` : ''}
-      <div class="row end gap wrap"><button class="btn danger" id="psDrop">Retirer du planning</button>${meta || r.ride ? '' : `<button class="btn" id="psTrack">${icon('map', 14)} Ajouter le GPX de cette sortie</button>`}${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
+      <div class="row end gap wrap"><button class="btn danger" id="psDrop">Retirer du planning</button>${more ? `<button class="btn" id="psMore">${icon('plus', 14)} Autre sortie ce jour-là</button>` : ''}${meta || r.ride ? '' : `<button class="btn" id="psTrack">${icon('map', 14)} Ajouter le GPX de cette sortie</button>`}${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
   });
   if (meta) leave = mountTrack(m.body, meta);
   // (sent before the routes were kept, or typed in)
@@ -47,6 +48,10 @@ export function openSent(r, { title, meta = null, power = null, remove, changed 
     } catch (e) {
       toast(esc(e.message), 'warn', 7000);
     }
+  };
+  if (more) m.body.querySelector('#psMore').onclick = () => {
+    m.close();
+    more();
   };
   m.body.querySelector('#psDrop').onclick = () => {
     m.close();
@@ -78,6 +83,7 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
   function draw() {
     const r = f.file;
     box.innerHTML = `<button class="dropzone" id="psFile">${icon('upload', 22)} <span>${r ? `<b>${esc(r.name)}</b> · cliquez pour en choisir un autre` : 'Choisissez ou déposez le fichier de votre montre : .fit, .gpx, .tcx ou .zip'}</span></button>
+      <div class="fp-wide">Ou une activité Strava, même sans capteur de puissance<div><button class="btn" id="psStrava">${icon('strava', 15)} Choisir sur Strava${date ? ' ce jour-là' : ''}</button></div></div>
       ${mine.length ? `<div class="fp-wide">Ou une sortie du logiciel<div class="fp-mine"><select class="input" id="psRide"><option value="">Choisir une sortie enregistrée ici…</option>${mine.map((x) => `<option value="${esc(x.id)}">${esc(name(new Date(x.createdAt)))} · ${esc(x.name)} · ${fmtDuration(x.duration)} · ${fmtKm(x.distance)}</option>`).join('')}</select><button class="btn" id="psSee"${f.ride ? '' : ' disabled'}>${icon('chart', 14)} Voir le détail</button></div></div>` : ''}
       ${f.ride ? `<div class="muted small">${[f.ride.avgPower ? `${Math.round(f.ride.avgPower)} W de moyenne, ${Math.round(f.ride.np)} W normalisés` : '', f.ride.ascent ? `${fmtNum(f.ride.ascent)} m de montée` : '', f.ride.tss ? `${Math.round(f.ride.tss)} TSS` : ''].filter(Boolean).join(' · ')}</div>` : ''}
       ${r ? `<div class="muted small">${[`${fmtNum(r.km || 0, 1)} km`, r.up ? `${r.up} m de montée` : '', r.hr ? `cardio ${r.hr} bpm de moyenne, ${r.maxHr} au plus` : 'pas de cardio dans ce fichier : l’effort ressenti servira', r.track ? 'parcours affiché dans le calendrier' : 'pas de position GPS dans ce fichier'].filter(Boolean).join(' · ')}</div>` : '<div class="muted small">Pas de fichier ? Remplissez à la main, cela suffit.</div>'}
@@ -96,6 +102,10 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
     const $ = (q) => box.querySelector(q);
     $('#psFor').value = f.for;
     if ($('#psFor').selectedIndex < 0) $('#psFor').value = f.for = 'bonus';
+    $('#psStrava').onclick = () => {
+      m.close();
+      openPlanStrava({ plan, sessions, done, rides, date, after });
+    };
     $('#psFile').onclick = async () => {
       const [file] = await api.files.open({ title: 'Envoyer une sortie', binary: true, filters: [{ name: 'Sorties', extensions: ['fit', 'gpx', 'tcx', 'zip'] }] });
       if (file) take(file.name, file.bytes);
@@ -155,7 +165,7 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
     const r = f.file, beats = r && r.beats && f.hr === r.hr ? r.beats : null;
     const x = f.ride, id = x ? `r${x.id}` : r ? `f${Math.round(r.start / 1000)}` : `m${Date.now()}`;
     const bonus = f.for === 'bonus', to = bonus ? '' : f.for;
-    const sent = { id, ...(x ? { ride: x.id, name: x.name } : r ? { name: r.name, ...(r.beats ? { zones: zonesOf(r.beats, maxHr) } : {}) } : {}), ...(bonus ? { bonus } : {}), date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || (x && Math.round(x.ascent)) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: to, load: x && x.tss ? Math.round(x.tss) : Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
+    const sent = { id, ...(x ? { ride: x.id, name: x.name } : r ? { name: r.name, ...(r.beats ? { zones: heartZones(r.beats, maxHr) } : {}) } : {}), ...(bonus ? { bonus } : {}), date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || (x && Math.round(x.ascent)) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: to, load: x && x.tss ? Math.round(x.tss) : Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
     // (the same ride sent twice, or another one for the same session: the last counts)
     saving = true;
     if (r && r.track) await keepTrack(id, r.name, r.track).catch((e) => console.warn('route of a ride not kept', e));
