@@ -272,16 +272,24 @@ export function findPasses(line, S) {
 
   const passes = [];
   let free = -Infinity; // the end of the last passage
+  const off = (a, e) => Math.abs(e.D - a.D - L), fits = (a, e) => a.t < e.t - 3 && off(a, e) <= 0.15 * L + 60;
+  const better = (x, than) => x < than - 0.01 * L - 20;
   for (const e of ends) {
+    if (e.t <= free) continue;
+    // The last start that fits; an earlier one when the distance is clearly better
+    // (hairpins one above the other: the road goes by the same place twice).
+    let a = null;
     for (let k = starts.length - 1; k >= 0; k--) {
-      const a = starts[k], d = e.D - a.D;
-      if (a.t < free - 2 || a.t >= e.t) continue;
-      if (Math.abs(d - L) > 0.15 * L + 60 || e.t - a.t < 3) continue;
-      if (!follows(a, e)) continue;
-      passes.push({ t0: Math.max(0, a.t), t1: e.t });
-      free = e.t;
-      break;
+      const b = starts[k];
+      if (b.t < free - 2 || !fits(b, e) || (a && !better(off(b, e), off(a, e)))) continue;
+      if (follows(b, e)) a = b;
     }
+    if (!a) continue;
+    // The same for the end, further on
+    let z = e;
+    for (const f of ends) if (f.t > z.t && fits(a, f) && better(off(a, f), off(a, z)) && follows(a, f)) z = f;
+    passes.push({ t0: Math.max(0, a.t), t1: z.t });
+    free = z.t;
   }
   return passes;
 }

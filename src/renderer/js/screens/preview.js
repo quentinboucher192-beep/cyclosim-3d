@@ -31,7 +31,8 @@ const WAIT = 20000; // ms, at most, for the landscape of a new place
 const hop = (e, m) => (e.shiftKey ? 10 * m : m);
 
 // onExit(then): then is what comes next, once the screen before is back
-// opts: at (m): where it was
+// opts: at (m): where it was; tour: the stretches of a session [{ start, end, name, kind, length }],
+//   shown instead of the portions; ride(): what « Rouler » does then
 export async function openPreview(root, routeId, onExit, opts = {}) {
   perf.screen('apercu');
   const S = state.settings;
@@ -115,7 +116,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   startPerf('apercu', world, { longueur: path.cycleLength, boucle: false });
 
   // ------------------------------------------------------ the place ---
-  const prof = path.profile(1200), portions = portionsOnPath(path, doc);
+  const prof = path.profile(1200), portions = opts.tour || portionsOnPath(path, doc);
   const bands = portions.map((q) => ({ start: q.start, end: q.end, name: q.name, kind: q.kind }));
   let playing = false, holding = false, askedAt = 0, covered = 0, moved = true;
   const setPlaying = (on) => {
@@ -373,12 +374,12 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     if (closed) return;
     const todo = wasLost ? fell(world, 'aperçu') : 0;
     cleanup();
-    if (todo !== NONE) return openPreview(root, routeId, onExit, { at: want });
+    if (todo !== NONE) return openPreview(root, routeId, onExit, { ...opts, at: want });
     onExit();
     cardGone();
   };
   $('#pClose').onclick = () => close();
-  $('#pRide').onclick = () => close(() => openSetup(routeId));
+  $('#pRide').onclick = () => close(opts.tour ? undefined : () => openSetup(routeId)); // (a session: back to it, it has its own « Rouler »)
   // the real relief and the photographs of this route, when they are not there yet
   if (!doc.terrain && doc.source !== 'demo') {
     const el = $('#pRelief');
