@@ -82,7 +82,7 @@ export function analysisCsv(doc, appVersion = '') {
   meta('colonnes', 'pente_envoyee = pente × ressenti des montées (× ressenti des descentes en descente) · pente_confirmee = pente acceptée par le home trainer · vitesse et puissance home trainer = valeurs mesurées par le home trainer lui-même');
   L.push('');
 
-  const cols = ['temps_s', 'distance_m', 'position_parcours_m', 'vitesse_kmh', 'puissance_w', 'cadence_rpm', 'fc_bpm', 'pente_parcours_pct', 'altitude_m', 'objectif_w', 'mode', 'pente_envoyee_pct', 'pente_confirmee_pct', 'consigne_erg_confirmee_w', 'vitesse_home_trainer_kmh', 'puissance_home_trainer_w', 'resistance'];
+  const cols = ['temps_s', 'distance_m', 'position_parcours_m', 'vitesse_kmh', 'puissance_w', 'cadence_rpm', 'fc_bpm', 'pente_parcours_pct', 'altitude_m', 'objectif_w', 'mode', 'pente_envoyee_pct', 'pente_confirmee_pct', 'consigne_erg_confirmee_w', 'vitesse_home_trainer_kmh', 'puissance_home_trainer_w', 'resistance', 'aspiration_pct'];
   L.push(cols.join(';'));
   const at = (k, i) => (S[k] ? S[k][i] : null);
   for (let i = 0; i < n; i++) {
@@ -107,6 +107,7 @@ export function analysisCsv(doc, appVersion = '') {
         num(at('tspeed', i), 1),
         num(at('tpower', i)),
         CTL_LABEL[at('ctl', i)] || '',
+        num(at('draft', i)),
       ].join(';'),
     );
   }

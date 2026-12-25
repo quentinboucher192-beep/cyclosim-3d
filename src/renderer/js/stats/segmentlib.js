@@ -64,6 +64,11 @@ export async function renameSegment(meta, name) {
   await api.segments.saveMeta(meta);
 }
 
+export async function favourSegment(meta, on) {
+  meta.fav = on || undefined;
+  await api.segments.saveMeta(meta);
+}
+
 export async function removeSegment(id) {
   await api.segments.remove(id);
 }
@@ -196,6 +201,19 @@ export async function updateRide(segs, doc) {
     if (s.efforts.some((e) => e.ride === doc.id)) went.push(s);
   }
   return went;
+}
+
+// The passages of a ride that do not count, because somebody was in front. -> [{ seg, passes }]
+export async function draftedIn(segs, doc) {
+  const out = [];
+  if (!doc.samples || !(doc.samples.draft || []).some((v) => v != null)) return out;
+  const box = rideBox(doc);
+  for (const s of segs) {
+    if (!boxHolds(box, s.box)) continue;
+    const line = await api.segments.get(s.id), passes = line && line.points && line.points.length > 1 ? effortsOf(segmentLine(line.points), s.length, doc, true).filter((e) => e.drafted) : [];
+    if (passes.length) out.push({ seg: s, passes });
+  }
+  return out;
 }
 
 // Passages [{ id of the segment, t0 }] over one segment, of a ride that has just been

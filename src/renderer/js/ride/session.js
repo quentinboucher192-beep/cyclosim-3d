@@ -1,8 +1,10 @@
 // A ride in progress: reads the sensors, runs the physics on the ride path,
 // drives the home trainer (gradient or ERG), runs the workout and records.
 import { zonesOf } from '../stats/zones.js';
+import { partsOf } from '../stats/parts-ridden.js';
 import { traceOf } from '../stats/trace.js';
 import { climbedCols } from '../route/climbedcols.js';
+import { wattsSaved } from '../sim/draft.js';
 import { BikePhysics } from '../sim/physics.js';
 import { WorkoutRunner, RAMP } from '../workout/workout.js';
 import { newId } from '../workout/workout.js';
@@ -55,7 +57,12 @@ export class RideSession extends EventTarget {
       // home-trainer diagnostics (analysis file): gradient sent / confirmed by the
       // trainer, its own speed and power, sim|erg mode, resistance state
       tgrade: [], tconf: [], tspeed: [], tpower: [], mode: [], ctl: [],
+      // riding with others: null alone or in front, else the air saved by those in front (%)
+      draft: [],
     };
+    this.shelter = 0; // (the same, 0 to 1, now)
+    this._draft = null;
+    this._behind = false; // since the last sample
     this.events = [];
     this._onLog = (e) => this.events.length < 2000 && this.events.push({ t: Math.round(this.elapsed), msg: String(e.detail).replace(/^\S+ /, '') });
     this._tacc = { g: 0, n: 0, sp: 0, spn: 0, tp: 0, tpn: 0 };
@@ -139,6 +146,20 @@ export class RideSession extends EventTarget {
     this.erg = !!on && !!this.workout;
   }
 
+  // Who is around, ten times a second (draft.js), or null
+  follow(d) {
+    this._draft = d && { save: d.save, behind: d.behind, t: performance.now() };
+  }
+
+  // Somebody of my group is in front of me
+  get behind() {
+    return !!this._draft && this._draft.behind && performance.now() - this._draft.t < 2000;
+  }
+
+  get savedWatts() {
+    return this.shelter > 0.005 ? wattsSaved(this.physics, this.shelter, this.altitude) : 0;
+  }
+
   // Where the ride is at the time t (performance.now()), between two steps.
   positionAt(t) {
     if (this.paused || this.finished) return this.s;
@@ -211,7 +232,11 @@ export class RideSession extends EventTarget {
     // virtual speed
     const altBefore = this.path.elevationAt(this.s);
     const prevS = this.s;
-    this.s += this.physics.step(dt, power, this.grade, altBefore);
+    const behind = this.behind;
+    this._behind ||= behind;
+    this.shelter += ((behind ? this._draft.save : 0) - this.shelter) * Math.min(1, dt * 3);
+    if (this.shelter < 0.002) this.shelter = 0;
+    this.s += this.physics.step(dt, power, this.grade, altBefore, this.shelter);
     if (!this.path.infinite && this.s >= this.path.total) this.s = this.path.total;
     const loc = this.path.locate(this.s, this._loc);
     if (loc.lap !== this.lap) {
@@ -342,6 +367,8 @@ export class RideSession extends EventTarget {
     S.tpower.push(ta.tpn ? Math.round(ta.tp / ta.tpn) : fresh && tv.power != null ? Math.round(tv.power) : null);
     S.mode.push(this.devices.mode === 'erg' ? 'erg' : 'sim');
     S.ctl.push(ci.state);
+    S.draft.push(this._behind ? Math.round(this.shelter * 100) : null);
+    this._behind = false;
     this._acc = { p: 0, c: 0, cn: 0, hr: 0, hn: 0, n: 0 };
     this._tacc = { g: 0, n: 0, sp: 0, spn: 0, tp: 0, tpn: 0 };
   }
@@ -394,6 +421,7 @@ export class RideSession extends EventTarget {
       route: { name: this.routeDoc.name, points: this.routeDoc.points },
       pathOpts: this.path.legs ? this._legs() : { start: this.path.start, end: this.path.end, mode: this.path.mode, laps: this.path.laps === Infinity ? 'inf' : this.path.laps },
       profile: { ...this.settings.profile },
+      bike: this.bike || null, // (its look: for the trophies, never for the speed)
       workout: this.workoutDoc ? { name: this.workoutDoc.name, segments: this.workout.marks ? this.workout.ridden(this.finished) : this.workoutDoc.segments } : null,
       samples: S,
       summary,
@@ -461,7 +489,7 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 9; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone
+export const RIDE_META_VERSION = 11; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone; 10: which parts of its route; 11: on which bike
 export function rideMeta(doc) {
   const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
   return {
@@ -484,6 +512,9 @@ export function rideMeta(doc) {
     ftp: doc.profile?.ftp || null,
     curve: powerCurve(doc.samples?.power || []).curve,
     zones: zonesOf(doc.samples, doc.profile?.ftp),
+    parts: partsOf(doc.samples),
+    // (the first one of all for the rides older than the garage, none for the ones made elsewhere)
+    bike: doc.source === 'strava' ? null : doc.bike || 'route',
     prs: doc.prs || null,
     ...(doc.note ? { note: doc.note } : {}),
     chase: doc.chase ? { kind: doc.chase.kind, sec: doc.chase.sec, won: !!doc.chase.won } : null,

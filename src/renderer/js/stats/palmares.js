@@ -1,7 +1,9 @@
 // The trophies, the level and the year of the rider, from the summaries of the saved
 // rides only: nothing is kept elsewhere, so a deleted ride takes back what it gave.
+// (The trophies of the garage also need what stats/parts.js says of it: garageOf.)
 import { weekStart, totals } from './records.js';
 import { CLASSICS } from '../route/classics.js';
+import { BIKES, CATS } from './parts.js';
 
 const DAY = 86400000;
 // (the simulator does not count, nor what lasted less than two minutes)
@@ -19,16 +21,23 @@ export function levelOf(points) {
 
 const best = (d) => (s, m) => Math.max(s, (m.curve && m.curve[d]) || 0);
 const kilos = (d) => (s, m) => Math.max(s, m.weightKg > 0 && m.curve && m.curve[d] ? m.curve[d] / m.weightKg : 0);
-// [id, icon, name, what it counts, unit, digits, the four steps, how a ride adds to it]
+// The bike of a ride: the one there always was for the rides older than the garage,
+// null for a ride that was made elsewhere (imported)
+export const bikeOf = (m) => (m.from === 'strava' ? null : BIKES.some((k) => k.id === m.bike) ? m.bike : 'route');
+const catOf = (m) => (BIKES.find((k) => k.id === bikeOf(m)) || {}).cat;
+const only = (cat, add) => (s, m, side) => (catOf(m) === cat ? add(s, m, side) : s);
+const metres = (s, m) => s + m.distance / 1000, climbs = (s, m) => s + (m.ascent || 0), longest = (s, m) => Math.max(s, m.distance / 1000);
+// [id, icon, name, what it counts, unit, digits, the four steps, how a ride adds to it
+// (side: what is followed from one ride to the next)]
 export const FAMILIES = [
-  ['far', 'map', 'Avaleur de kilomètres', 'Distance totale', 'km', 0, [100, 500, 2000, 10000], (s, m) => s + m.distance / 1000],
-  ['up', 'mountain', 'Toit du monde', 'Dénivelé total', 'm', 0, [1000, 8849, 25000, 100000], (s, m) => s + (m.ascent || 0)],
-  ['long', 'expand', 'Au long cours', 'Plus longue sortie', 'km', 0, [40, 100, 180, 280], (s, m) => Math.max(s, m.distance / 1000)],
+  ['far', 'map', 'Avaleur de kilomètres', 'Distance totale', 'km', 0, [100, 500, 2000, 10000], metres],
+  ['up', 'mountain', 'Toit du monde', 'Dénivelé total', 'm', 0, [1000, 8849, 25000, 100000], climbs],
+  ['long', 'expand', 'Au long cours', 'Plus longue sortie', 'km', 0, [40, 100, 180, 280], longest],
   ['steep', 'up', 'Journée en altitude', 'Dénivelé d’une sortie', 'm', 0, [500, 1000, 2000, 4000], (s, m) => Math.max(s, m.ascent || 0)],
   ['hours', 'clock', 'Selle de marbre', 'Durée d’une sortie', 'h', 1, [1, 2, 4, 8], (s, m) => Math.max(s, m.duration / 3600)],
   ['rides', 'bike', 'Toujours en selle', 'Nombre de sorties', '', 0, [10, 50, 150, 365], (s) => s + 1],
-  ['weeks', 'repeat', 'Réglé comme une horloge', 'Semaines de suite', '', 0, [2, 4, 12, 26], null],
-  ['cols', 'flag', 'Chasse aux cols', 'Grands cols gravis', '', 0, [1, 3, 6, 10], null],
+  ['weeks', 'repeat', 'Réglé comme une horloge', 'Semaines de suite', '', 0, [2, 4, 12, 26], (s, m, side) => side.weeks],
+  ['cols', 'flag', 'Chasse aux cols', 'Grands cols gravis', '', 0, [1, 3, 6, 10], (s, m, side) => side.cols.size],
   ['five', 'bolt', 'Cinq minutes de feu', 'Meilleures 5 min', 'W/kg', 2, [3, 4, 5, 6], kilos(300)],
   ['twenty', 'gauge', 'Moteur diesel', 'Meilleures 20 min', 'W/kg', 2, [2.5, 3.5, 4.5, 5.5], kilos(1200)],
   ['sprint', 'trend', 'Coup de canon', 'Meilleures 5 s', 'W', 0, [500, 800, 1100, 1400], best(5)],
@@ -38,15 +47,34 @@ export const FAMILIES = [
   ['wins', 'medal', 'Bras levés', 'Courses gagnées', '', 0, [1, 5, 15, 50], (s, m) => s + (m.race && m.race.place === 1 && m.race.many > 1 ? 1 : 0)],
   ['chase', 'target', 'Insaisissable', 'Plus longue échappée', 'min', 0, [8, 15, 25, 45], (s, m) => Math.max(s, m.chase ? m.chase.sec / 60 : 0)],
 ];
+// The bikes: what is in the garage (the last item is read there), what is done with
+// them, and one trophy per category, whose gold gives a bike that no part builds
+export const OF_BIKES = [
+  ['owned', 'home', 'Garage bien rempli', 'Vélos dans votre garage', '', 0, [2, 10, 30, 60], 'bikes'],
+  ['parts', 'search', 'Chercheur de pièces', 'Pièces trouvées en route', '', 0, [6, 60, 150, 300], 'parts'],
+  ['kinds', 'swap', 'Un de chaque', 'Catégories avec un vélo gagné', '', 0, [1, 3, 5, 6], 'begun'],
+  ['full', 'check', 'Collection complète', 'Catégories complètes', '', 0, [1, 2, 4, 6], 'full'],
+  ['faithful', 'heart', 'Fidèle monture', 'Distance sur votre vélo préféré', 'km', 0, [100, 500, 1000, 5000], (s, m, side) => side.faithful],
+  ['others', 'repeat', 'Toujours un autre', 'Vélos menés sur 10 km au moins', '', 0, [2, 8, 20, 40], (s, m, side) => side.ridden],
+  ['aero', 'bolt', 'Fendre l’air', 'Distance sur un vélo Aéro', 'km', 0, [100, 500, 1500, 5000], only('aero', metres)],
+  ['grimp', 'mountain', 'En danseuse', 'Dénivelé sur un vélo Grimpeur', 'm', 0, [2000, 10000, 30000, 100000], only('grimp', climbs)],
+  ['endur', 'expand', 'Jusqu’au soir', 'Plus longue sortie sur un vélo Endurance', 'km', 0, [40, 80, 140, 200], only('endur', longest)],
+  ['tt', 'clock', 'Seul contre la montre', 'Meilleures 20 min sur un vélo Chrono', 'W/kg', 2, [2.5, 3.2, 4, 5], only('tt', kilos(1200))],
+  ['gravel', 'map', 'Hors des routes', 'Heures sur un vélo Gravel', 'h', 1, [3, 15, 50, 150], only('gravel', (s, m) => s + m.duration / 3600)],
+  ['classic', 'flag', 'Comme autrefois', 'Grands cols gravis sur un vélo Classique', '', 0, [1, 3, 6, 10], only('classic', (s, m, side) => side.old.size)],
+].filter(([id]) => !CATS[id] || BIKES.some((k) => k.cat === id)); // (no trophy for a category that has no bike yet)
 export const METALS = ['Bronze', 'Argent', 'Or', 'Platine'];
 
-// The weeks in a row, and the great climbs, ride after ride
+// The weeks in a row, the great climbs and the kilometres of each bike, ride after ride
 function follow() {
   let week = null, run = 0, most = 0;
-  const cols = new Map();
+  const cols = new Map(), old = new Set(), km = new Map();
   return {
-    cols,
+    cols, old,
     add(m) {
+      const bike = bikeOf(m);
+      if (bike) km.set(bike, (km.get(bike) || 0) + m.distance / 1000);
+      if (catOf(m) === 'classic') for (const c of m.cols || []) old.add(c.id);
       const w = +weekStart(m.createdAt);
       if (w !== week) run = week != null && Math.round((w - week) / DAY) === 7 ? run + 1 : 1;
       week = w;
@@ -63,27 +91,45 @@ function follow() {
     get weeks() {
       return most;
     },
+    get faithful() {
+      return Math.max(0, ...km.values());
+    },
+    get ridden() {
+      return [...km.values()].filter((d) => d >= 10).length;
+    },
   };
 }
 
-export function palmares(all) {
-  const list = sorted(all), side = follow(), out = FAMILIES.map(([id, icon, name, what, unit, digits, steps]) => ({ id, icon, name, what, unit, digits, steps, value: 0, got: [] }));
+/** all: the summaries; shed: garageOf(settings), without it the trophies of the garage stay at 0 */
+export function palmares(all, shed = null) {
+  const ways = [...FAMILIES, ...OF_BIKES], list = sorted(all), side = follow(), out = ways.map(([id, icon, name, what, unit, digits, steps], i) => ({ id, icon, name, what, unit, digits, steps, value: 0, got: [], bikes: i >= FAMILIES.length }));
   let points = 0;
   for (const m of list) {
     points += pointsOf(m);
     side.add(m);
     out.forEach((t, i) => {
-      const add = FAMILIES[i][7];
-      t.value = add ? add(t.value, m) : t.id === 'weeks' ? side.weeks : side.cols.size;
+      const add = ways[i][7];
+      if (typeof add === 'string') return;
+      t.value = add(t.value, m, side);
       while (t.got.length < 4 && t.value >= t.steps[t.got.length]) t.got.push({ at: m.createdAt, ride: m.id });
     });
   }
+  // (the garage is what it is today: no date)
+  if (shed) out.forEach((t, i) => {
+    if (typeof ways[i][7] !== 'string') return;
+    t.value = shed[ways[i][7]] || 0;
+    t.got = t.steps.filter((s) => t.value >= s).map(() => ({ at: null, ride: null }));
+  });
   return { rides: list.length, level: levelOf(points), trophies: out, cols: CLASSICS.map((c) => ({ id: c.id, name: c.name, from: c.from, km: c.km, up: c.up, ...(side.cols.get(c.id) || {}) })), won: out.reduce((n, t) => n + t.got.length, 0), most: out.length * 4 };
 }
 
+/** The rewards that the rides deserve: the ids of the bikes of the categories at « Or » */
+export const rewards = (all) => palmares(all).trophies.filter((t) => t.bikes && t.got.length > 2).flatMap((t) => BIKES.filter((k) => k.reward && k.cat === t.id).map((k) => k.id));
+
 // What one ride brought: { level: null | the new one, trophies: [{ name, metal, … }], cols: [name] }
-export function broughtBy(all, id) {
-  const now = palmares(all), was = palmares(all.filter((m) => m.id !== id));
+// (shed, shedWas: the garage after it and before it)
+export function broughtBy(all, id, shed = null, shedWas = shed) {
+  const now = palmares(all, shed), was = palmares(all.filter((m) => m.id !== id), shedWas);
   return {
     level: now.level.n > was.level.n ? now.level : null,
     trophies: now.trophies.flatMap((t, i) => t.got.slice(was.trophies[i].got.length).map((_, k) => ({ id: t.id, name: t.name, icon: t.icon, metal: was.trophies[i].got.length + k }))),

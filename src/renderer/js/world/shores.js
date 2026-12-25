@@ -296,7 +296,7 @@ function banks(field, x0, z0, x1, z1) {
     }
     // the roads keep their ground, up to the end of their bridge if they have one
     let gap = roads.length ? roadGap(roads, x, z) : 99;
-    if (gap < 3.4 && d > 1.2 && near.some((q) => sideGap(q, x, z) < q.half + 4)) gap = 99;
+    if (gap < 3.4 && d > 1.2 && near.some((q) => sideGap(q, x, z) < q.half + 4 || (q.under && q.under.some((o) => sideGap(o, x, z) < o.half + 4)))) gap = 99;
     if (route) {
       const r = bridges.length ? roadBeside(field, x, z, 12) : field.roadQuery(x, z, 12);
       if (r) gap = Math.min(gap, r.d - ROAD_HALF - 1.4);

@@ -76,7 +76,7 @@ async function along(pts) {
   for (let i = 0; i < line.length - 1; i += PART - 1) parts.push(line.slice(i, i + PART));
   const found = [];
   const ask = async (list) => {
-    for (let i = 0; i < list.length; i += 3) for (const f of await Promise.all(list.slice(i, i + 3).map(crossed))) found.push(...f);
+    for (let i = 0; i < list.length; i += 3) for (const f of await Promise.all(list.slice(i, i + 3).map((l) => crossed(l)))) found.push(...f);
   };
   await ask(parts);
   let list = runs(pts, shapes(found));

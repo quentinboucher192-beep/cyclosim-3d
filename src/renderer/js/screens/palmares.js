@@ -5,6 +5,7 @@ import { icon } from '../ui/icons.js';
 import { dateFormat, fmtNum, fmtTime } from '../ui/format.js';
 import { loadRideMetas } from '../stats/records.js';
 import { METALS, palmares, yearOf, yearsOf } from '../stats/palmares.js';
+import { BIKES, garageOf } from '../stats/parts.js';
 import { openYear } from './yearstory.js';
 import { openWeek, questCards, questsNow } from './weekbox.js';
 import { CDA_PRESETS } from '../ride/session.js';
@@ -48,14 +49,14 @@ function trophy(t) {
   return `<div class="pm-tro m${n}">
     <div class="pm-disc" aria-hidden="true">${icon(t.icon, 26)}</div>
     <div class="pm-what"><b>${esc(t.name)}</b><span class="muted small">${esc(t.what)} : <b class="pm-val">${fmtNum(t.value, t.digits)}${t.unit ? ` ${t.unit}` : ''}</b></span>
-      <div class="pm-steps">${t.steps.map((s, i) => `<span class="${i < n ? `on m${i + 1}` : ''}" title="${METALS[i]} : ${amount(t, s)}${t.got[i] ? `, le ${day(new Date(t.got[i].at))}` : ''}"></span>`).join('')}</div>
+      <div class="pm-steps">${t.steps.map((s, i) => `<span class="${i < n ? `on m${i + 1}` : ''}" title="${METALS[i]} : ${amount(t, s)}${t.got[i] && t.got[i].at ? `, le ${day(new Date(t.got[i].at))}` : ''}"></span>`).join('')}</div>
       <div class="pm-bar"><i style="width:${(part * 100).toFixed(1)}%"></i></div>
-      <span class="muted tiny">${to ? `${METALS[n]} à ${amount(t, to)}` : 'Tout est gagné'}${last ? ` · ${METALS[n - 1]} depuis le ${day(new Date(last.at))}` : ''}</span></div></div>`;
+      <span class="muted tiny">${to ? `${METALS[n]} à ${amount(t, to)}` : 'Tout est gagné'}${last && last.at ? ` · ${METALS[n - 1]} depuis le ${day(new Date(last.at))}` : ''}</span></div></div>`;
 }
 
 function draw(root, all) {
   const S = state.settings, B = batteryOf(S.profile.ftp, S.profile.weightKg, all), bike = { riderKg: S.profile.weightKg, bikeKg: S.profile.bikeKg, cda: (CDA_PRESETS[S.sim.position] || CDA_PRESETS.hoods).cda, crr: S.sim.crr }, guess = (id) => timeOn(climb(id).road, B, bike).sec;
-  const P = palmares(all), L = P.level, years = yearsOf(all), climbed = P.cols.filter((c) => c.first).length;
+  const P = palmares(all, garageOf(S)), L = P.level, years = yearsOf(all), gifts = P.trophies.filter((t) => t.bikes && BIKES.some((k) => k.reward && k.cat === t.id)), climbed = P.cols.filter((c) => c.first).length;
   root.innerHTML = `
     <header class="page-head"><div><h1>Palmarès</h1><p class="muted">Votre niveau, vos trophées, vos grands cols, d’après ${P.rides > 1 ? `vos ${fmtNum(P.rides)} sorties enregistrées` : 'vos sorties enregistrées'}.</p></div>
       ${years.length ? `<div class="row gap center"><button class="btn" id="pmWeek">${icon('chart', 16)} Ma semaine</button>${years.length > 1 ? `<select class="input" id="pmYear" aria-label="Année">${years.map((y) => `<option>${y}</option>`).join('')}</select>` : ''}<button class="btn primary" id="pmGo">${icon('play', 16)} <span>Mon année ${years[0]}</span></button></div>` : ''}</header>
@@ -68,7 +69,10 @@ function draw(root, all) {
     </section>
     ${questCards(questsNow(all))}
     <h3 class="pm-h">${icon('trophy', 18)} Trophées</h3>
-    <div class="pm-grid">${P.trophies.map(trophy).join('')}</div>
+    <div class="pm-grid">${P.trophies.filter((t) => !t.bikes).map(trophy).join('')}</div>
+    <h3 class="pm-h">${icon('bike', 18)} Vélos</h3>
+    <p class="muted small">L’or ${gifts.length > 1 ? 'des trophées' : 'du trophée'} ${gifts.map((t) => `« ${esc(t.name)} »`).join(', ').replace(/, ([^,]*)$/, ' et $1')} donne un vélo qui ne se construit pas avec des pièces.</p>
+    <div class="pm-grid">${P.trophies.filter((t) => t.bikes).map(trophy).join('')}</div>
     <h3 class="pm-h">${icon('mountain', 18)} Carnet de cols <span class="muted small">${climbed} sur ${P.cols.length}</span></h3>
     <p class="muted small">Un col est gravi quand vous allez de son pied à son sommet, ici ou dehors (sorties importées de Strava).</p>
     <div class="pm-cols">${P.cols.map((c) => `<${c.first ? `button data-ride="${esc(c.ride)}"` : 'div'} class="pm-col ${c.first ? 'on' : ''}"><b>${esc(c.name)}</b><span class="muted small">${esc(c.from)} · ${fmtNum(c.km, 1)} km · ${fmtNum(c.up)} m</span>

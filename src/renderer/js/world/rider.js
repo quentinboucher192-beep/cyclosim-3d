@@ -3,8 +3,8 @@
 // rider, bent to the joints that are worked out here.
 //  - pedalling with ankling, seated upper-body rock, hoods <-> drops posture,
 //    out-of-the-saddle climbing with bike sway, coasting with level cranks
-//   await preloadRider(quality);        // before the first one is built
-//   const rider = new RiderModel({ jersey, helmet, skin, bike, position }, { quality });
+//   await preloadRider(quality, model); // before the first one is built
+//   const rider = new RiderModel({ jersey, helmet, skin, bike, model, position }, { quality });
 //   rider.update(dt, speed, cadence, { grade, power, heart, distance });
 // Local frame: +Z forward, +Y up, -X = drive side (rider's right),
 // origin on the ground roughly mid-wheelbase.
@@ -39,8 +39,9 @@ const OFF = [0.0007, 0.0024, 0.006], SEEN = 0.45;
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// Both models, and the pictures of the body for one quality.
-export const preloadRider = (quality = 'medium') => Promise.all([preloadBike(), preloadBody({ quality })]).then(() => undefined);
+// The rider and his bikes (one model of BIKES, or a list), and the pictures of the
+// body for one quality.
+export const preloadRider = (quality = 'medium', models) => Promise.all([preloadBody({ quality }), ...[models].flat().map((m) => preloadBike(m))]).then(() => undefined);
 
 // The light that the landscape lets through (see landlight.js), read when the
 // programs are written.
@@ -66,7 +67,8 @@ function blobTexture() {
 }
 
 export class RiderModel extends THREE.Group {
-  // look: { jersey, helmet, bike, skin, position }; quality: of the pictures of
+  // look: { jersey, helmet, bike (its colour), model (one of BIKES), skin, position };
+  // quality: of the pictures of
   // the body; shadows: it may cast one; slowly: the work is left to who asked
   // for it (see `job` and slices.js)
   constructor(look = {}, opts = {}) {
@@ -82,15 +84,19 @@ export class RiderModel extends THREE.Group {
     const inner = (this.inner = new THREE.Group());
     inner.position.z = -0.09;
     this.add(inner);
-    this.bike = new Bike3D({ color: look.bike || PAINT, shadeLayer, land: LANDSCAPE });
+    this._bike = (color, model, after) => new Bike3D({ color, model, shadeLayer, land: LANDSCAPE, after });
+    this.bike = this._bike(look.bike || PAINT, look.model);
     inner.add(this.bike);
     yield;
     this.body = new Body3D({ jersey: look.jersey, helmet: look.helmet, skin: look.skin, bike: 'new', quality, shadeLayer, land: LANDSCAPE });
     inner.add(this.body);
     yield;
     // what only casts the shadow, on a layer of its own (see twospeed.js)
-    this.casters = [];
-    if (shadows) inner.traverse((o) => o.isMesh && o.layers.mask === 1 << LAYER_SHADE && this.casters.push(o));
+    this._casts = () => {
+      this.casters = [];
+      if (shadows) inner.traverse((o) => o.isMesh && o.layers.mask === 1 << LAYER_SHADE && this.casters.push(o));
+    };
+    this._casts();
 
     // ---- the joints: they are not drawn, the body is bent to them
     this.upper = new THREE.Object3D(); // turns about the hips
@@ -142,6 +148,19 @@ export class RiderModel extends THREE.Group {
     this.level = k;
     this.bike.detail(k);
     this.body.detail(k);
+  }
+
+  // Another bike under the same rider (see preloadRider). Returns the one before:
+  // to be disposed of once this one has been drawn, whose programs it then keeps.
+  setBike({ bike, model }, env, intensity = 0.9) {
+    const old = this.bike;
+    this.bike = this._bike(bike || PAINT, model, old);
+    if (env) this.bike.setEnvironment(env, intensity);
+    this.bike.detail(this.level);
+    this.inner.remove(old);
+    this.inner.add(this.bike);
+    this._casts();
+    return old;
   }
 
   // Other colours, at once: nothing is built again. (Another position: the hands
