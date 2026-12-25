@@ -18,7 +18,7 @@ export const feelOf = (k) => (k < 0.5 ? 2 : k < 0.68 ? 3 : k < 0.76 ? 4 : k < 0.
 const LOST = 1.04; // (bends, junctions, traffic lights)
 const PIECE = 250, FASTEST = 15.3, SHELTER = 0.6; // (m; 55 km/h downhill on an open road; the wind at the height of a rider is weaker than the one that is forecast)
 
-function piecesOf(route) {
+export function piecesOf(route) {
   const n = Math.max(1, Math.round(route.length / PIECE)), len = route.length / n, out = [], a = {}, b = {};
   route.sample(0, a);
   let x = a.x, z = a.z, y = a.y;
@@ -57,7 +57,7 @@ export function paceRoute(route, o) {
   const ride = (watts) => {
     let t = 0, p4 = 0, work = 0;
     out = list.map((p) => {
-      const g = p.grade, head = blow * (p.east * Math.sin(from) + p.north * Math.cos(from));
+      const g = p.grade, head = o.blows ? o.blows(p, t) * SHELTER : blow * (p.east * Math.sin(from) + p.north * Math.cos(from)); // (blows: the wind that is forecast there at that moment, m/s against)
       // a little more uphill and into the wind, much less downhill
       const k = (g > 0 ? Math.min(1.32, 1 + 0.05 * g) : Math.max(0.25, 1 + 0.11 * g)) + Math.max(-0.05, Math.min(0.06, head * 0.01));
       let w = watts * k;

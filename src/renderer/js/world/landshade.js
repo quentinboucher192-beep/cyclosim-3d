@@ -13,7 +13,7 @@
 //   land.step(camera, all);   before each picture of the landscape, from where
 //                             the eye will be. all: at once (a jump, a film)
 import * as THREE from 'three';
-import { SUN_DIR } from './light.js';
+import { SUN_DIR, whenSun } from './light.js';
 import { WEATHER } from './weather.js';
 import { TREE, sunTrees } from './treepool.js';
 import { LAND, GROUND, PART, PARTS, WIDE_DEPTH, noLand } from './landlight.js';
@@ -34,7 +34,8 @@ const STONES = new Set(['st', 'rk', 'street']); // (what gives a shadow without 
 const CALM = 0.6; // (s) new houses and trees: once nothing more has come for so long
 
 // the axes of the maps
-const X = new THREE.Vector3(SUN_DIR.z, 0, -SUN_DIR.x).normalize(), Y = new THREE.Vector3().crossVectors(SUN_DIR, X);
+const X = new THREE.Vector3(), Y = new THREE.Vector3();
+whenSun(() => Y.crossVectors(SUN_DIR, X.set(SUN_DIR.z, 0, -SUN_DIR.x).normalize()));
 const ONE = new THREE.Matrix4();
 // a place, moved by less than a pixel (cell: its size, m) to the whole pixels
 // of a map seen from the sun: the edges of the shadows do not move
@@ -185,6 +186,13 @@ void main() {
 
   get ready() {
     return !!this.views[0].at;
+  }
+
+  // The sun has moved: all of it again (it shows the old shadows until then).
+  turned() {
+    for (const v of this.views) v.version = -1;
+    this.job = null;
+    this.since = -9;
   }
 
   step(camera, all = false) {

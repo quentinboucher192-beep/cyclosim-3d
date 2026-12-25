@@ -35,6 +35,9 @@ import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } 
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
+import { change, changeAt, choice, dayAt } from '../ride/daylight.js';
+import { dayPanel, daySaid, nextHour } from '../ui/daypick.js';
+import { fxSelect } from '../ui/effects.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { photoTitle, RidePhotos } from '../ride/photos.js';
@@ -124,6 +127,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       <div class="hud-controls">
         <button class="ctrl" id="cPause" title="Pause (Espace)">${icon('pause', 20)}</button>
         <select class="ctrl-select" id="cCam" title="Caméra (C)">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
+        <button class="ctrl" id="cDay"></button>
+        <select class="ctrl-select fx-pick" id="cFx"></select>
         <div class="ctrl-group" title="Ressenti des pentes (+ / −)"><button class="ctrl sm" id="cDm">−</button><span id="cDiff"></span><button class="ctrl sm" id="cDp">+</button></div>
         <div class="ctrl-group" id="cSim" style="display:none" title="Puissance simulée (↑ / ↓)"><button class="ctrl sm" id="cSm">−</button><span id="cSimV"></span><button class="ctrl sm" id="cSp">+</button></div>
         <div class="ctrl-group music-ctrl" id="cMusic" title="Musique — M lecture / pause · K précédent · L suivant · O / P volume">
@@ -190,9 +195,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   await load.painted();
   let where = () => (resume ? resume.st.s : 0); // (m: the place whose landscape is made first)
   let world = null, ready = false, missed = false, camera = S.graphics.camera; // (ready: the 3D can be drawn)
+  // the hour and the weather: what was chosen, and its changes on the way
+  const light = { list: resume && resume.st.day ? resume.st.day : [changeAt(0, S.graphics.day)], t: () => 0 };
+  const lightNow = () => dayAt(light.list, light.t());
   let started = false, ended = false, raced = null, chased = null; // (raced: the ranking of the race; chased: how long the breakaway lasted)
   const make = async (quiet, making, report, stopped) => {
-    world = await createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true, quiet }, leave, making, stopped);
+    world = await createWorld($('#worldBox'), path, { quality: S.graphics.quality, cameraMode: camera, colors: riderLook(S), geo, wait: true, quiet, day: lightNow() }, leave, making, stopped);
     if (!world || stopped()) return;
     world.onLost = () => again();
     if (world.lost) missed = true; // (already)
@@ -441,6 +449,26 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     setCamera(e.target.value);
     e.target.blur();
   };
+  // the hour and the weather, changed while riding
+  session.day = light.list;
+  light.t = () => session.elapsed;
+  const chosen = () => {
+    const now = lightNow(), last = light.list[light.list.length - 1];
+    return { ...choice(S.graphics.day), hour: now.hour, sky: now.sky, pace: last[3] };
+  };
+  const setLight = (c) => {
+    change(light.list, session.elapsed, c);
+    S.graphics.day = choice(c);
+    state.save();
+  };
+  const day = dayPanel($('#cDay'), chosen, setLight, { key: 'J' });
+  const say = (more) => {
+    const c = { ...chosen(), real: false, ...more };
+    setLight(c);
+    day.paint(c);
+    return daySaid(c);
+  };
+  const nextFx = fxSelect($('#cFx'));
   $('#cPause').onclick = () => (started ? session.togglePause() : start());
   $('#cFull').onclick = () => api.app.toggleFullscreen();
   $('#cEnd').onclick = () => askEnd();
@@ -461,7 +489,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     } else if (k === 'c' || k === 'C') {
       const i = CAMERA_MODES.findIndex((c) => c.id === camera);
       setCamera(CAMERA_MODES[(i + 1) % CAMERA_MODES.length].id);
-    } else if (k === '+' || k === '=') setDiff(session.difficulty + 10);
+    } else if (k === 'j' || k === 'J') toast(say({ hour: nextHour(chosen().hour) }), 'info', 2000);
+    else if (k === '+' || k === '=') setDiff(session.difficulty + 10);
     else if (k === '-') setDiff(session.difficulty - 10);
     else if ((k === 'n' || k === 'N') && session.workout) skipStep();
     else if ((k === 'e' || k === 'E') && session.workout && devices.canControl) {
@@ -477,7 +506,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     else if (k === 'f' || k === 'F') {
       S.graphics.fps = S.graphics.fps === false;
       state.save();
-    } else if (k === 'Escape') askEnd();
+    } else if (k === 'x' || k === 'X') nextFx();
+    else if (k === 'Escape') askEnd();
   };
   window.addEventListener('keydown', onKey);
 
@@ -490,6 +520,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       setCamera(c.id);
       return `Caméra : ${c.label}`;
     }
+    if (id.startsWith('day:')) return say({ hour: +id.slice(4) });
+    if (id.startsWith('sky:')) return say({ sky: id.slice(4), ...(id === 'sky:clear' && (chosen().hour < 7 || chosen().hour > 18) ? { hour: 12 } : {}) });
     const w = session.workout, volume = (v) => (musicVolume(S.music.volume + v), `Volume ${S.music.volume} %`);
     const effort = (v) => {
       if (w && !w.done && !w.inRamp) {
@@ -580,6 +612,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
     if (!ready) return;
     world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
+    world.setDay(lightNow(), true);
     world.update(dt);
     if (duel) duel.move(world, dt, session.elapsed, !started || session.paused || session.finished);
     if (together) together.move(world, dt);
