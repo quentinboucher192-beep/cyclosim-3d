@@ -1662,7 +1662,7 @@ export const GROUND_GLSL = `
   gc *= 1.0 - 0.38 * shade * smoothstep(0.0, 0.12, fell);
   #ifdef GROUND_LITE
   gdShade = shade;
-  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.6 * uClose * home * smoothstep(0.5, 0.95, shade));
+  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.55 * uClose * home * smoothstep(0.45, 1.0, shade));
   #elif defined(GROUND_NEAR)
   gc *= (1.0 - (0.22 + 0.18 * home) * shade) * (1.0 - (0.2 - 0.12 * strip) * foot);
   #else
