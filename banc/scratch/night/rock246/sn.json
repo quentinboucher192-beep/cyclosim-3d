@@ -1,2 +1,0 @@
-[{"id":"g16","at":{"classic":"galibier","km":16.4,"span":1.4},"shots":{"x":{"cam":"chase","scale":0.5},"a":{"cam":"chase","at":350,"scale":0.5},"b":{"cam":"chase","at":800,"scale":0.5},"c":{"cam":"chase","at":1300,"scale":0.5}}},
-{"id":"g16r","at":{"classic":"galibier","km":16.4,"span":1.4,"relief":false},"shots":{"x":{"cam":"chase","scale":0.5},"a":{"cam":"chase","at":350,"scale":0.5},"b":{"cam":"chase","at":800,"scale":0.5}}}]
