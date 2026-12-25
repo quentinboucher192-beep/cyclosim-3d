@@ -2,10 +2,11 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { DEPARTMENTS } from '../route/departments.js';
-import { SlippyMap, latLonOf, world } from '../gpxmap/slippy.js';
+import { SlippyMap, latLonOf } from '../gpxmap/slippy.js';
 import { explored, linesOf } from '../stats/trace.js';
 import { loadEveryRide } from '../stats/everyride.js';
-import { depShapes, drawFrance, inside, joined, paint, townShape } from '../ui/franceart.js';
+import { depShapes, drawFrance, inside, joined, townShape } from '../ui/franceart.js';
+import { TownLayer, drawTown, holds, outline, road } from '../ui/townlayer.js';
 import { esc, soon, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtKm, fmtNum } from '../ui/format.js';
@@ -15,11 +16,13 @@ import { voyageBand } from './voyage.js';
 
 const day = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' }), HEAD = '<header class="page-head"><div><h1>Ma carte</h1><p class="muted">Chaque commune que vous traversez à vélo se colorie.</p></div></header>';
 const DEP = new Map(DEPARTMENTS.map((d) => [d[0], d]));
-let visit = 0, map = null;
+const shapes = new Map(); // code -> { polys, rings, box }
+let visit = 0, map = null, paper = null;
 export function dispose() {
   visit++;
   if (map) map.destroy();
-  map = null;
+  if (paper) paper.stop();
+  map = paper = null;
 }
 
 export async function render(root) {
@@ -49,50 +52,28 @@ function draw(root, metas, book, mine) {
       <aside class="my-side" id="mySide"></aside>
     </div>`;
   void voyageBand(root.querySelector('#voBand'));
-  const $ = (q) => root.querySelector(q), cv = $('#myCv'), tip = $('#myTip'), shapes = new Map();
-  let year = 0, x = null, towns = [], lines = [], picked = null, over = null;
+  const $ = (q) => root.querySelector(q), cv = $('#myCv'), tip = $('#myTip');
+  let year = 0, x = null, towns = [], picked = null, over = null;
   const base = () => (S.myMap === 'plan' || S.myMap === 'photo' ? S.myMap : 'none');
 
   function gather() {
     x = explored(metas, book, year);
     towns = x.towns.map((t) => {
-      if (!shapes.has(t.code)) shapes.set(t.code, townShape(t.polys));
+      if (!shapes.has(t.code)) shapes.set(t.code, outline(t.polys));
       return { ...t, ...shapes.get(t.code) };
     });
-    lines = x.lines.map((l) => l.map(([la, lo]) => world(la, lo)));
+    paper.set({ towns, lines: x.lines.map(road), deps: x.deps });
+    over = over && towns.find((t) => t.code === over.code) || null;
     if (picked && picked.code) picked = towns.find((t) => t.code === picked.code) || null;
     side();
     if (map) map.draw();
   }
+  const LIT = { fill: 'rgba(255,190,140,.8)', stroke: '#ffe0c8', width: 1.4 };
   function layer(c, m) {
-    const w = m.view(), dark = m.base === 'none', z = m.z;
-    // (their light outline would be wrong beside a real map seen from near)
-    if (dark || z < 9) for (const d of depShapes()) if (inside(d.box, w)) paint(c, m, d, { fill: dark ? (x.deps.has(d.code) ? '#24335a' : '#1c2540') : null, stroke: dark ? '#41527f' : 'rgba(60,70,110,.55)', width: z > 8 ? 1.6 : 1 });
-    for (const t of towns) if (inside(t.box, w)) paint(c, m, t, { fill: t === over || t === picked ? 'rgba(255,170,110,.85)' : dark ? 'rgba(255,106,43,.78)' : 'rgba(255,90,25,.42)', stroke: z > 8.5 ? (dark ? '#1c2540' : '#d9480f') : 'rgba(255,106,43,.8)', width: 1 });
-    if (z > 8.5) {
-      c.strokeStyle = dark ? '#fff' : '#1d3fbf';
-      c.lineWidth = z > 11 ? 2.4 : 1.4;
-      c.lineJoin = 'round';
-      c.beginPath();
-      for (const l of lines) l.forEach(([u, v], i) => c[i ? 'lineTo' : 'moveTo'](m.x(u), m.y(v)));
-      c.stroke();
-    }
-    if (dark) {
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.lineWidth = 3;
-      c.strokeStyle = 'rgba(14,20,40,.9)';
-      c.font = '600 12px "Segoe UI", Inter, sans-serif';
-      const say = (t, b, col) => {
-        const px = m.x((b[0] + b[2]) / 2), py = m.y((b[1] + b[3]) / 2);
-        if ((b[2] - b[0]) * m.scale < c.measureText(t).width + 8) return;
-        c.strokeText(t, px, py);
-        c.fillStyle = col;
-        c.fillText(t, px, py);
-      };
-      if (z > 9.5) for (const t of towns) inside(t.box, w) && say(t.name, t.box, '#fff');
-      else if (z > 6.4) for (const d of depShapes()) inside(d.box, w) && say(z > 7.6 ? d.name : d.code, d.box, '#b9c6ea');
-    }
+    paper.show(c, m);
+    const w = m.view();
+    c.lineJoin = 'round';
+    for (const t of new Set([picked, over])) if (t && t.rings && inside(t.box, w)) drawTown(c, m, t, LIT);
   }
   // how many of the rides are here, and why the others are not
   function counted() {
@@ -102,11 +83,12 @@ function draw(root, metas, book, mine) {
     return `${fmtNum(n)} sortie${n > 1 ? 's' : ''} sur ${fmtNum(all.length)} ${n > 1 ? 'sont' : 'est'} sur cette carte, celles de l’Historique et de Mon plan réunies${out.length ? `. Il manque ${out.join(' et ')}` : ''}. Seules les communes de France se colorient.`;
   }
   function side() {
+    const mineAll = metas.filter((m) => !year || new Date(m.createdAt).getFullYear() === year), real = mineAll.filter((m) => !m.sim), ridden = { m: real.reduce((s, m) => s + (m.distance || 0), 0), n: real.length, sim: mineAll.length - real.length };
     const n = towns.length, metro = [...x.deps.keys()].filter((d) => d.length === 2).length;
     const lately = [...towns].sort((a, b) => new Date(b.first) - new Date(a.first)).slice(0, 6), often = [...towns].sort((a, b) => b.rides.length - a.rides.length)[0];
     const list = [...x.deps].map(([code, k]) => ({ code, k, name: (DEP.get(code) || [])[1] || code, many: (DEP.get(code) || [])[2] || k })).sort((a, b) => b.k - a.k);
     $('#mySide').innerHTML = `<div class="my-big"><b>${fmtNum(n)}</b><span>${n > 1 ? 'communes traversées' : 'commune traversée'}</span></div>
-      <div class="my-two"><div><b>${metro}<small> / 96</small></b><span>départements</span></div><div><b>${fmtKm(x.road, 0)}</b><span>de routes différentes</span></div></div>
+      <div class="my-two"><div class="my-all" id="myKm" title="Toutes les sorties de l’Historique et de Mon plan, même sans tracé GPS${ridden.sim ? '. Celles du simulateur ne comptent pas' : ''}"><b>${fmtKm(ridden.m, 0)}</b><span>roulés au total${year ? ` en ${year}` : ''}, en ${fmtNum(ridden.n)} sortie${ridden.n > 1 ? 's' : ''}</span></div><div><b>${metro}<small> / 96</small></b><span>départements</span></div><div><b>${fmtKm(x.road, 0)}</b><span>de routes différentes</span></div></div>
       ${picked ? `<div class="my-one"><button class="icon-btn" id="myNo" title="Fermer">${icon('x', 14)}</button><h3>${esc(picked.name)}</h3><p class="muted small">${esc((DEP.get(picked.dep) || [])[1] || picked.dep)} · ${fmtNum(picked.people)} habitants<br>Première fois le ${day(new Date(picked.first))}</p>${picked.rides.slice(-5).reverse().map((m) => `<button class="my-ride" data-ride="${esc(m.id)}"><span>${esc(m.name)}</span><small>${day(new Date(m.createdAt))} · ${fmtKm(m.distance, 1)}</small></button>`).join('')}${picked.rides.length > 5 ? `<p class="muted small">et ${picked.rides.length - 5} de plus</p>` : ''}</div>` : `<p class="muted small my-hint">Cliquez sur une commune pour revoir les sorties qui y passent.${often && often.rides.length > 1 ? ` La plus fréquentée : <b>${esc(often.name)}</b>, ${often.rides.length} sorties.` : ''}</p>`}
       ${list.length ? `<h3>Vos départements</h3>${list.map((d) => `<button class="my-dep" data-dep="${esc(d.code)}"><span>${esc(d.name)}</span><b>${d.k} <small>/ ${fmtNum(d.many)}</small></b><i><u style="width:${Math.max(1.5, (100 * d.k) / d.many).toFixed(1)}%"></u></i></button>`).join('')}` : ''}
       ${lately.length ? `<h3>Dernières découvertes</h3>${lately.map((t) => `<button class="my-ride" data-town="${esc(t.code)}"><span>${esc(t.name)}</span><small>${day(new Date(t.first))}</small></button>`).join('')}` : ''}
@@ -132,6 +114,7 @@ function draw(root, metas, book, mine) {
     } else map.draw();
   }
 
+  paper = new TownLayer(() => map && map.draw());
   map = new SlippyMap(cv, { over: layer, base: base() });
   const bases = () => root.querySelectorAll('#myBase button').forEach((b) => b.classList.toggle('on', b.dataset.v === base()));
   $('#myBase').onclick = (e) => {
@@ -152,10 +135,10 @@ function draw(root, metas, book, mine) {
   $('#myAll').onclick = () => map.fit(joined(depShapes()), 20);
   root.querySelectorAll('.my-zoom [data-z]').forEach((b) => (b.onclick = () => map.zoom(+b.dataset.z)));
   const hit = (px, py) => {
-    const [u, v] = map.at(px, py), c = map.ctx;
-    return towns.find((t) => u >= t.box[0] && u <= t.box[2] && v >= t.box[1] && v <= t.box[3] && (c.save(), c.setTransform(1, 0, 0, 1, 0, 0), (px = c.isPointInPath(t.path, (u - t.u) * 1e7, (v - t.v) * 1e7, 'evenodd')), c.restore(), px)) || null;
+    const [u, v] = map.at(px, py);
+    return towns.find((t) => holds(t, u, v)) || null;
   };
-  let drag = null;
+  let drag = null, tipWide = 0;
   const at = (e) => {
     const r = cv.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
@@ -173,13 +156,16 @@ function draw(root, metas, book, mine) {
       tip.hidden = true;
       return;
     }
-    const t = hit(...p);
-    if (t !== over) (over = t), map.draw();
+    const t = hit(...p), other = t !== over;
+    if (other) (over = t), map.draw();
     cv.style.cursor = t ? 'pointer' : 'grab';
     tip.hidden = !t;
     if (!t) return;
-    tip.innerHTML = `<b>${esc(t.name)}</b><span>${t.rides.length} sortie${t.rides.length > 1 ? 's' : ''}</span>`;
-    tip.style.left = `${Math.min(p[0] + 14, map.w - tip.offsetWidth - 8)}px`;
+    if (other || !tipWide) {
+      tip.innerHTML = `<b>${esc(t.name)}</b><span>${t.rides.length} sortie${t.rides.length > 1 ? 's' : ''}</span>`;
+      tipWide = tip.offsetWidth;
+    }
+    tip.style.left = `${Math.min(p[0] + 14, map.w - tipWide - 8)}px`;
     tip.style.top = `${Math.max(8, p[1] - 44)}px`;
   };
   cv.onpointerup = (e) => {
@@ -205,7 +191,7 @@ function draw(root, metas, book, mine) {
     const c = document.createElement('canvas');
     c.width = 1080;
     c.height = 1350;
-    drawFrance(c.getContext('2d'), { towns, deps: x.deps, road: x.road, when: year ? `Année ${year}` : `Au ${day(new Date())}`, name: ((n) => (n === 'Cycliste' ? '' : n))((S.profile.name || '').trim()) });
+    drawFrance(c.getContext('2d'), { towns: towns.map((t) => ({ ...t, ...townShape(t.polys) })), deps: x.deps, road: x.road, when: year ? `Année ${year}` : `Au ${day(new Date())}`, name: ((n) => (n === 'Cycliste' ? '' : n))((S.profile.name || '').trim()) });
     const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.93));
     return api.photos.story(`Ma carte ${year || ''}`.trim(), new Uint8Array(await blob.arrayBuffer()));
   };
@@ -228,6 +214,9 @@ function draw(root, metas, book, mine) {
       try {
         const r = await api.towns.ride(m.id, linesOf(m.trace));
         book.rides[m.id] = r.codes;
+        Object.assign(book.towns, r.towns); // (the new ones, with their outline)
+        if (r.codes.some((c) => !book.towns[c])) Object.assign(book.towns, (await api.towns.all()).towns);
+        if (mine !== visit) return;
         book.part = (book.part || []).filter((id) => id !== m.id);
         if (r.lost) (book.part.push(m.id), lost++, row++, (why = r.lost));
         else row = 0;
@@ -238,9 +227,6 @@ function draw(root, metas, book, mine) {
         return missing(todo.length - i, e.message || String(e), true);
       }
       if (performance.now() - drawn > 1500 || i === todo.length - 1) {
-        const all = await api.towns.all();
-        if (mine !== visit) return;
-        Object.assign(book.towns, all.towns);
         gather();
         if (!had && towns.length) (had = true), fit();
         drawn = performance.now();

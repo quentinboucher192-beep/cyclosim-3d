@@ -2,6 +2,7 @@
 // exactly near the asphalt and blends into procedural hills and mountains,
 // streamed as tiles around the rider, plus a coarse far-away horizon mesh.
 import * as THREE from 'three';
+import { DAY } from './day.js';
 import { alongRoad } from './rows.js';
 import { makeTreeSet, NearTrees } from './trees3d.js';
 import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
@@ -978,7 +979,7 @@ export class TerrainTiles {
     this.far = new FarTerrain(scene, field, this.mid ? 'far' : 'all', { ...land, mask: this.mid ? null : this.nearMask, inside: this.mid });
     // (the trees of the tiles lie in the shade of the mountains, as the land there does)
     const land0 = this.mid || this.far;
-    if (this.crowd) this.crowd.sun = (x, z) => land0.sunAt(x, z);
+    if (this.crowd) this.crowd.sun = (x, z) => land0.sunAt(x, z) * (1 - DAY.off) + DAY.off; // (it was worked out for the afternoon)
     land0.onShow = () => {
       if (this.mid) this.far.cut();
       if (this.crowd) this.crowd.relight();

@@ -107,6 +107,7 @@ export async function render(root) {
     };
     const prep = {
       when: when(s),
+      date: s.date,
       saved: !!chosenRoute(s),
       keep: (c) => {
         put(c);
@@ -296,7 +297,7 @@ export async function render(root) {
     };
     m.body.querySelector('#fpMap').onclick = () => {
       m.close();
-      openOutside({ title: `${plan.km} km`, out: { min: Math.round(h * 60), steps: [{ label: 'Première heure, retenez-vous', time: '1 h', feel: '3', hr: [60, 68] }, { label: 'Le reste, régulier', time: '', feel: '3', hr: [62, 73] }, { label: 'Dans les côtes, au plus', time: '', feel: '5', hr: [73, 80] }] } });
+      openOutside({ title: `${plan.km} km`, date: day, out: { min: Math.round(h * 60), steps: [{ label: 'Première heure, retenez-vous', time: '1 h', feel: '3', hr: [60, 68] }, { label: 'Le reste, régulier', time: '', feel: '3', hr: [62, 73] }, { label: 'Dans les côtes, au plus', time: '', feel: '5', hr: [73, 80] }] } });
     };
     m.body.querySelector('#fpMark').onclick = () => {
       plan.marks = { ...plan.marks, event: !done.event };

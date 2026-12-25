@@ -7,7 +7,7 @@
 //   const open = new OpenSky(terrain);   open.step(x, z, all) before each
 //   picture of the landscape (a little of the work, or all of it at once)
 import * as THREE from 'three';
-import { shadeLeft, SUN_DIR, SUN_COLOR } from './light.js';
+import { shadeLeft, REF_DIR, SUN_COLOR } from './light.js';
 import { RIDER_SKY } from './landlight.js';
 import { TREE, kindOf } from './treepool.js';
 
@@ -28,7 +28,7 @@ let LOST = null;
 function lost() {
   if (LOST) return LOST;
   // (the light of the sky, from its share of the light in the sun)
-  const k = shadeLeft(1, new THREE.Color()), sky = [k.r / (1 - k.r) * SUN_COLOR.r, k.g / (1 - k.g) * SUN_COLOR.g, k.b / (1 - k.b) * SUN_COLOR.b].map((x) => x * SUN_DIR.y);
+  const k = shadeLeft(1, new THREE.Color()), sky = [k.r / (1 - k.r) * SUN_COLOR.r, k.g / (1 - k.g) * SUN_COLOR.g, k.b / (1 - k.b) * SUN_COLOR.b].map((x) => x * REF_DIR.y);
   const less = (c) => c.map((x, i) => 1 - Math.min(1, x / sky[i]));
   return (LOST = [less([0.55, 0.52, 0.5]), less([0.56, 0.68, 0.42])]);
 }

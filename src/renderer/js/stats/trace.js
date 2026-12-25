@@ -56,6 +56,17 @@ export function linesOf(text, unit = 1e4) {
   });
 }
 
+// The road of a ride read once: its lines, and the cell of each point
+const read = new Map();
+function roadOf(m) {
+  let r = read.get(m.id);
+  if (!r || r.trace !== m.trace) {
+    const lines = linesOf(m.trace);
+    read.set(m.id, (r = { trace: m.trace, lines, cells: lines.map((l) => Float64Array.from(l, (p) => cellOf(...p))) }));
+  }
+  return r;
+}
+
 /** Everything the page shows. metas: my rides; book: { towns, rides } (main/townbook.js); year: 0 for all */
 export function explored(metas, book, year = 0) {
   const rides = metas.filter((m) => m.trace && !m.sim && (!year || new Date(m.createdAt).getFullYear() === year)).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
@@ -68,15 +79,22 @@ export function explored(metas, book, year = 0) {
       if (!towns.has(code)) towns.set(code, { code, name: t.n, people: t.p, dep: t.d, polys: t.g, first: m.createdAt, rides: [] });
       towns.get(code).rides.push(m);
     }
-    for (const l of linesOf(m.trace)) {
-      lines.push(l);
-      // (a road ridden in several rides counts once)
-      l.forEach((p, i) => {
-        const c = cellOf(...p), fresh = !cells.has(c);
-        cells.add(c);
-        if (i && fresh) road += metres(p, l[i - 1]);
-      });
-    }
+    const got = roadOf(m);
+    got.lines.forEach((l, k) => {
+      // (a road ridden in several rides counts once, and is drawn once)
+      const at = got.cells[k];
+      let was = false, run = null;
+      for (let i = 0; i < l.length; i++) {
+        const fresh = !cells.has(at[i]);
+        if (fresh) cells.add(at[i]);
+        if (i && fresh) road += metres(l[i], l[i - 1]);
+        if (i && (fresh || was)) {
+          if (!run) lines.push((run = [l[i - 1]]));
+          run.push(l[i]);
+        } else run = null;
+        was = fresh;
+      }
+    });
   }
   const deps = new Map();
   for (const t of towns.values()) deps.set(t.dep, (deps.get(t.dep) || 0) + 1);

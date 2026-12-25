@@ -60,6 +60,7 @@ uniform vec2 uSize; // of tZ (pixels)
 uniform vec3 uSunV; // toward the sun, in the view
 uniform float uSeed;
 uniform float uFar;
+uniform float uMist; // how thick the air is (0: clear)
 ${IGN}
 float zAt(vec2 uv) { return textureLod(tZ, uv, 0.0).r; }
 vec3 at(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uInv * z, -z); }
@@ -107,7 +108,9 @@ void main() {
     }
     sun = mix(1.0, sun, fade);
   }
-  gl_FragColor = vec4(ao, sun, 0.0, 1.0);
+  // (nothing darkens the mist in front of it)
+  float clear = exp(-uMist * z);
+  gl_FragColor = vec4(mix(1.0, ao, clear), mix(1.0, sun, clear), 0.0, 1.0);
 }`;
 
 const BLUR = `
@@ -134,7 +137,11 @@ const DOWN = `
 varying vec2 vUv;
 uniform sampler2D tMap;
 uniform vec2 uPx;
-vec3 g(float x, float y) { return min(textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb, vec3(24.0)); }
+vec3 g(float x, float y) {
+  // (one pixel that is no number would spread over all of the picture)
+  vec3 c = textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb;
+  return c.r + c.g + c.b < 1e6 ? clamp(c, 0.0, 24.0) : vec3(0.0);
+}
 void main() {
   vec3 c = g(0.0, 0.0) * 0.125 + (g(-1.0, -1.0) + g(1.0, -1.0) + g(-1.0, 1.0) + g(1.0, 1.0)) * 0.125
     + (g(-2.0, 0.0) + g(2.0, 0.0) + g(0.0, -2.0) + g(0.0, 2.0)) * 0.0625 + (g(-2.0, -2.0) + g(2.0, -2.0) + g(-2.0, 2.0) + g(2.0, 2.0)) * 0.03125;
@@ -145,7 +152,10 @@ const QUARTER = `
 varying vec2 vUv;
 uniform sampler2D tMap;
 uniform vec2 uPx;
-vec3 g(float x, float y) { return min(textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb, vec3(24.0)); }
+vec3 g(float x, float y) {
+  vec3 c = textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb;
+  return c.r + c.g + c.b < 1e6 ? clamp(c, 0.0, 24.0) : vec3(0.0);
+}
 void main() { gl_FragColor = vec4((g(-1.0, -1.0) + g(1.0, -1.0) + g(-1.0, 1.0) + g(1.0, 1.0)) * 0.25, 1.0); }`;
 const UP = `
 varying vec2 vUv;
@@ -526,7 +536,7 @@ export class Pipeline {
     const inv = v2(), fxSize = v2();
     this.mats = {
       depth: mat(DEPTH, { tDepth: v(depthTexture), uCam: cam, uStep: v(new THREE.Vector2(1, 1)) }),
-      shade: mat(SHADE, { tZ: v(this.z.texture), uInv: inv, uSize: fxSize, uSunV: v(new THREE.Vector3()), uFar: v(1e4), uSeed: v(0) }, { DIRS: dirs, STEPS: steps, RAY: ray }),
+      shade: mat(SHADE, { tZ: v(this.z.texture), uInv: inv, uSize: fxSize, uSunV: v(new THREE.Vector3()), uFar: v(1e4), uMist: v(0), uSeed: v(0) }, { DIRS: dirs, STEPS: steps, RAY: ray }),
       blur: mat(BLUR, { tFx: v(this.fx[0].texture), tZ: v(this.z.texture), uSize: fxSize }),
       down: mat(DOWN, { tMap: v(null), uPx: v2() }),
       quarter: mat(QUARTER, { tMap: v(null), uPx: v2() }),
