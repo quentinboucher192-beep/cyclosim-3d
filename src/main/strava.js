@@ -3,6 +3,7 @@
 // with "Authorization Callback Domain" = localhost.
 const { BrowserWindow, session } = require('electron');
 const store = require('./store');
+const photos = require('./photos');
 
 const AUTH_URL = 'https://www.strava.com/oauth/authorize';
 const TOKEN_URL = 'https://www.strava.com/oauth/token';
@@ -169,7 +170,28 @@ async function api(pathname, opts = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function upload({ fit, name, description, externalId }) {
+// The pictures of the ride. Strava only opens this door to the applications it has
+// accepted for it: the answer to the upload then holds ready-made addresses, one for
+// each picture it takes (« photo_metadata »). Without them: 0, and the rider drops
+// the pictures on the page of the activity.
+async function sendPhotos(slots, dir) {
+  const open = (Array.isArray(slots) ? slots : []).filter((s) => s && s.method === 'PUT' && (/^https:\/\//.test(s.uri) || process.env.CYCLOSIM_STRAVA_API) && /^image\/jpe?g$/.test((s.header || {})['Content-Type'] || ''));
+  if (!dir || !open.length) return 0;
+  const all = photos.read(dir), n = Math.min(open.length, all.length);
+  let sent = 0;
+  for (let i = 0; i < n; i++) {
+    try {
+      // (spread over the ride; no key of Strava's goes to these addresses)
+      const r = await fetch(open[i].uri, { method: 'PUT', headers: open[i].header, body: all[Math.floor(((i + 0.5) * all.length) / n)] });
+      if (r.ok) sent++;
+    } catch {
+      /* the next one */
+    }
+  }
+  return sent;
+}
+
+async function upload({ fit, name, description, externalId, photos: dir }) {
   const fd = new FormData();
   fd.append('file', new Blob([Buffer.from(fit)], { type: 'application/octet-stream' }), (externalId || 'sortie') + '.fit');
   fd.append('data_type', 'fit');
@@ -199,7 +221,7 @@ async function upload({ fit, name, description, externalId }) {
   } catch {
     /* not critical */
   }
-  return { activityId: String(up.activity_id), url: 'https://www.strava.com/activities/' + up.activity_id };
+  return { activityId: String(up.activity_id), url: 'https://www.strava.com/activities/' + up.activity_id, photos: await sendPhotos(up.photo_metadata, dir) };
 }
 
 async function routes() {

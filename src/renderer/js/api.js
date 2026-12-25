@@ -50,7 +50,7 @@ function download(name, data, type = 'application/octet-stream') {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-function pickFiles(accept) {
+function pickFiles(accept, binary) {
   return new Promise((resolve) => {
     const inp = document.createElement('input');
     inp.type = 'file';
@@ -58,7 +58,7 @@ function pickFiles(accept) {
     inp.accept = accept;
     inp.onchange = async () => {
       const out = [];
-      for (const f of inp.files) out.push({ name: f.name, text: await f.text() });
+      for (const f of inp.files) out.push(binary ? { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } : { name: f.name, text: await f.text() });
       resolve(out);
     };
     inp.click();
@@ -299,8 +299,17 @@ const fallback = {
   rides: { ...memCollection('rides'), saveFit: async () => null },
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
+  tracks: memCollection('tracks'),
+  roads: { road: async () => [], loop: async () => [], altitudes: async (p) => p.map(() => null), find: async () => [] },
+  voice: { status: async () => ({ works: false, ready: false, bytes: 0 }), download: async () => {}, start: async () => {}, stop: async () => {}, sound: () => {}, windowsPage: async () => {}, onHeard: () => () => {}, onProgress: () => () => {} },
+  journal: { start: async () => {}, again: async () => {}, add: async () => {}, end: async () => {}, read: async () => null },
+  phone: { start: async () => { throw new Error('Disponible dans l’application seulement.'); }, stop: async () => {}, share: async () => {}, say: () => {}, answer: () => {}, onAsk: () => () => {}, onChange: () => () => {} },
+  places: { list: async () => [], image: async () => null, find: async () => ({ list: [], bytes: 0 }), download: async () => [], drop: async () => {}, stop: async () => {}, onProgress: () => () => {} },
+  towns: { along: async () => [], ride: async () => ({ codes: [], fresh: [], all: 0 }), all: async () => ({ towns: {}, rides: {} }), names: async () => [] },
+  photos: { save: async () => null, add: async () => null, story: async () => null, read: async () => [], open: async () => {} },
+  cloud: { state: async () => ({ joined: false }), look: async () => { throw new Error('Disponible dans l’application seulement.'); }, join: async () => { throw new Error('Disponible dans l’application seulement.'); }, call: async () => { throw new Error('Vous n’êtes dans aucun groupe.'); }, leave: async () => ({ joined: false }), memo: async () => ({}), setMemo: async () => {} },
   files: {
-    open: async (opts = {}) => pickFiles((opts.filters || []).flatMap((f) => f.extensions.map((e) => '.' + e)).join(',')),
+    open: async (opts = {}) => pickFiles((opts.filters || []).flatMap((f) => f.extensions.map((e) => '.' + e)).join(','), opts.binary),
     save: async (opts, data) => {
       download(opts.defaultName || 'fichier', data);
       return opts.defaultName;
@@ -330,6 +339,7 @@ const fallback = {
       return v.name;
     },
   },
+  backup: { conf: async () => ({ auto: false, dir: '', last: 0, files: [] }), set: async () => ({}), make: async () => null, choose: async () => null, restore: async () => null, folder: async () => null, weekly: async () => null, onProgress: () => () => {} },
   shell: { open: async (url) => window.open(url, '_blank'), reveal: async () => {} },
   power: { keepAwake: async () => {}, first: async () => {} },
   perf: browserPerf(),

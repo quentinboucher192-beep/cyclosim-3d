@@ -190,6 +190,7 @@ export function reviewRide(doc) {
       const drift = (r1 - r2) / r1;
       facts.hrDrift = Math.round(drift * 1000) / 10;
       const steady = hasTargets ? false : VI < 1.15;
+      facts.even = VI < 1.15; // (even enough for the drift to mean something)
       if (drift > 0.08 && steady) hit(8, `Dérive cardiaque de ${facts.hrDrift.toString().replace('.', ',')} % (le cœur monte pour la même puissance) : buvez, ventilez la pièce et travaillez l’endurance.`);
       else if (drift <= 0.05 && steady) keep.push(`Cardio stable pour la même puissance (dérive ${facts.hrDrift.toString().replace('.', ',')} %) : bonne endurance.`);
     }

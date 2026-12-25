@@ -174,7 +174,8 @@ export function* propsJob(scene, path, groundAt = null) {
   // ---- what there is
   const arch = (s, label, bg, finish) => arches.push({ s, text: sheet.text(label, { bg }), line: sheet.add(512, 64, (g) => paintLine(g, finish)), finish });
   arch(0.5, path.mode === 'outback' ? 'DÉPART · DEMI-TOUR' : 'DÉPART', '#e8501b', false);
-  if (!path.infinite && path.mode !== 'outback' && !(path.mode === 'loop' && !path.teleports)) {
+  if (path.legs); // (a session: no line to cross, no kilometres to count)
+  else if (!path.infinite && path.mode !== 'outback' && !(path.mode === 'loop' && !path.teleports)) {
     arch(path.cycleLength - 0.5, 'ARRIVÉE', '#1f8f5a', true);
   } else if (path.mode === 'loop' && path.teleports) {
     arch(path.cycleLength - 0.5, 'FIN DE BOUCLE', '#1f8f5a', true);
@@ -183,7 +184,7 @@ export function* propsJob(scene, path, groundAt = null) {
   // km signs along the first cycle, on the right-hand side
   const MOST = 400, step = path.cycleLength / 1000 > MOST ? 5000 : 1000;
   const count = Math.min(MOST, Math.ceil((path.cycleLength - 50) / step) - 1), k = count > 60 ? 0.5 : 1;
-  for (let s = step; s < path.cycleLength - 50 && signs.length < MOST; s += step) {
+  for (let s = step; !path.legs && s < path.cycleLength - 50 && signs.length < MOST; s += step) {
     signs.push({ s, text: sheet.text(`${Math.round(s / 1000)} km`, { w: 238 * k, h: 119 * k, bg: '#f5f5f0', fg: '#1d2430', font: `bold ${Math.round(60 * k)}px "Segoe UI", Arial` }) });
   }
 

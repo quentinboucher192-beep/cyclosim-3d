@@ -1,5 +1,9 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
 import { api } from '../api.js';
+import { backupBox } from './backup.js';
+import { secondBox } from './secondbox.js';
+import { RATES, fuelSettings } from '../ride/fuel.js';
+import { openNews } from './finder.js';
 import { forgetLight } from '../world/losses.js';
 import { state } from '../state.js';
 import { app } from '../ctx.js';
@@ -10,6 +14,9 @@ import { CREDITS } from '../world/geodata.js';
 import { fmtMB } from './reliefui.js';
 import { icon } from '../ui/icons.js';
 import { onUpdate, statusText, checkForUpdates, downloadUpdate, installUpdate } from '../ui/updates.js';
+import { batteryOf } from '../stats/battery.js';
+import { loadRideMetas } from '../stats/records.js';
+import { fmtNum } from '../ui/format.js';
 import { renderMusicCard, disposeMusicCard } from './musicsettings.js';
 
 let unsubscribe = null;
@@ -41,6 +48,8 @@ export async function render(root) {
         </div>
         <p class="muted small">La vitesse virtuelle est calculée à partir de vos watts, de votre poids + vélo, de la pente réelle, de l’aérodynamisme et de l’altitude.</p>
         <p class="muted small">Le ressenti règle seulement ce que le home trainer reçoit, jamais la vitesse. À 50 %, une montée à 8 % se pédale comme du 4 %, et une descente à −8 % comme du −2 % (encore la moitié). 100 % et 100 % = les vraies pentes, en montée comme en descente.</p>
+        <div class="row gap wrap fuel-set" id="fuelBox"><span>Rappels pour manger et boire</span><select class="input" id="fuelRate"><option value="auto">Automatique (dès 1 h 15 de sortie)</option>${RATES.map((g) => `<option value="${g}">${g} g de glucides par heure</option>`).join('')}<option value="off">Jamais</option></select><span>Une portion =</span><select class="input" id="fuelPart">${[15, 20, 25, 30, 40].map((g) => `<option value="${g}">${g} g</option>`).join('')}</select></div>
+        <p class="muted small">25 g : un gel, une banane ou une petite barre. Pendant la sortie : boutons « Mangé » et « Bu », touches G et B, téléphone, ou « cyclo, j’ai mangé ».</p>
       </section>
       <section class="card pad">
         <h3>${icon('camera')} Graphismes</h3>
@@ -49,6 +58,10 @@ export async function render(root) {
           <label>Caméra par défaut<select class="input" data-p="graphics.camera">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select></label>
         </div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="homeOn"${S.home !== false ? ' checked' : ''}> Ouvrir le logiciel sur l’Accueil (sinon sur les parcours)</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="townsOn"${S.towns !== false ? ' checked' : ''}> Annoncer les communes traversées pendant la sortie (en France, noms de l’IGN)</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="placesOn"${S.places !== false ? ' checked' : ''}> Montrer les photos des lieux en passant devant (à télécharger dans la fiche du parcours)</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="reserveOn"${S.reserve !== false ? ' checked' : ''}> <span>Afficher ma réserve d’énergie sous les watts <small class="muted" id="reserveT"></small></span></label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="twoSpeed"${S.graphics.twoSpeed !== false ? ' checked' : ''}> Image fluide : redessiner le décor une image sur deux</label>
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
@@ -74,6 +87,7 @@ export async function render(root) {
       </section>
       <section class="card pad">
         <h3>${icon('download')} Mises à jour du logiciel</h3>
+        <button class="btn" id="newsAll">${icon('starFill')} Tout ce que fait le logiciel</button>
         <div class="update-box" id="updBox"></div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="updAuto"${S.updates.auto ? ' checked' : ''}> Rechercher et télécharger les mises à jour automatiquement (installation à la fermeture du logiciel, jamais pendant une sortie)</label>
       </section>
@@ -81,7 +95,9 @@ export async function render(root) {
         <h3>${icon('folder')} Données</h3>
         <p class="muted small">Dossier : ${esc(info.dataDir)} · version ${esc(info.version)}</p>
         <button class="btn" id="openData">${icon('folder')} Ouvrir le dossier des données</button>
+        <div id="backupBox"></div>
       </section>
+      <section class="card pad" id="secondBox" hidden></section>
     </div>`;
 
   const get = (p) => p.split('.').reduce((o, k) => o[k], S);
@@ -106,7 +122,10 @@ export async function render(root) {
       state.save();
     };
   });
+  root.querySelector('#newsAll').onclick = () => openNews();
   root.querySelector('#openData').onclick = () => api.app.openDataDir();
+  backupBox(root.querySelector('#backupBox'));
+  secondBox(root.querySelector('#secondBox')).catch((e) => console.warn('second', e));
   root.querySelector('#toProfile').onclick = (e) => {
     e.preventDefault();
     app.navigate('profile');
@@ -146,6 +165,21 @@ export async function render(root) {
     S.graphics.fps = e.target.checked;
     await state.save();
   };
+  const eats = fuelSettings(S), rate = root.querySelector('#fuelRate'), part = root.querySelector('#fuelPart');
+  rate.value = String(eats.rate);
+  part.value = String(eats.portion);
+  rate.onchange = part.onchange = () => ((S.fuel = { rate: rate.value, portion: +part.value }), state.save());
+  root.querySelector('#homeOn').onchange = (e) => ((S.home = e.target.checked), state.save());
+  root.querySelector('#reserveOn').onchange = (e) => ((S.reserve = e.target.checked), state.save());
+  loadRideMetas().then((l) => {
+    const b = batteryOf(S.profile.ftp, S.profile.weightKg, l), el = root.querySelector('#reserveT');
+    if (el) el.textContent = `(${fmtNum(b.w / 1000, 1)} kJ au-dessus de ${b.cp} W, ${b.own ? 'd’après vos meilleurs efforts des trois derniers mois' : 'estimée d’après votre FTP et votre poids'})`;
+  }).catch(() => {});
+  root.querySelector('#townsOn').onchange = async (e) => {
+    S.towns = e.target.checked;
+    await state.save();
+  };
+  root.querySelector('#placesOn').onchange = (e) => ((S.places = e.target.checked), state.save());
   root.querySelector('#twoSpeed').onchange = async (e) => {
     S.graphics.twoSpeed = e.target.checked; // (the next 3D takes it)
     await state.save();

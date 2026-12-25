@@ -1,5 +1,8 @@
 // A ride in progress: reads the sensors, runs the physics on the ride path,
 // drives the home trainer (gradient or ERG), runs the workout and records.
+import { zonesOf } from '../stats/zones.js';
+import { traceOf } from '../stats/trace.js';
+import { climbedCols } from '../route/climbedcols.js';
 import { BikePhysics } from '../sim/physics.js';
 import { WorkoutRunner, RAMP } from '../workout/workout.js';
 import { newId } from '../workout/workout.js';
@@ -67,17 +70,49 @@ export class RideSession extends EventTarget {
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
 
+  // The figures of the ride at this moment, for its journal (ride/journal.js)
+  snapshot() {
+    const { s, elapsed, ascent, kj, maxPower, maxSpeed, difficulty, descentFactor, erg } = this;
+    return {
+      s, elapsed, ascent, kj, maxPower, maxSpeed, difficulty, descentFactor, erg,
+      ramp: this.workout?.isRamp ? { from: this._rampFrom ?? null, result: this.rampResult || null } : null,
+      workout: this.workout ? this.workout.snapshot() : null,
+      legs: this.path.legs ? this.path.legs.slice(0, this.path.now + 1).map((q) => [q.s0, q.t || 0]) : null,
+    };
+  }
+
+  // The same ride goes on: r = joined() of the journal
+  restore(r) {
+    const { workout, ramp, legs, erg, ...figures } = r.st;
+    Object.assign(this, figures);
+    if (legs && this.path.legs) this.path.back(legs);
+    if (workout && this.workout) this.workout.restore(workout);
+    if (ramp && ramp.from != null) {
+      this._rampFrom = ramp.from;
+      this._rampFail = 0;
+      if (ramp.result) this.rampResult = ramp.result;
+    }
+    for (const k in this.samples) this.samples[k] = r.samples[k] || r.samples.t.map(() => null);
+    this.events = r.events.slice();
+    this.startedAt = r.head.startedAt;
+    this.devicesAtStart = r.head.devices;
+    this.altitude = this.path.elevationAt(this.s);
+    this.lap = this.path.locate(this.s, {}).lap;
+    this._nextSample = Math.floor(this.elapsed) + 1;
+    this.resumed = true;
+  }
+
   start() {
-    this.startedAt = new Date().toISOString();
+    this.startedAt = this.startedAt || new Date().toISOString();
     this.devices.addEventListener('log', this._onLog);
-    this.devicesAtStart = this._devicesSnapshot();
-    const st = this.devicesAtStart;
+    const st = this._devicesSnapshot();
+    this.devicesAtStart = this.devicesAtStart || st;
     const name = st.trainer ? `${st.trainer.name} (${st.trainer.kind})` : 'aucun home trainer';
-    this.events.push({ t: 0, msg: `Départ – ${name}, résistance ${st.control.text}${st.control.message ? ' : ' + st.control.message : ''}` });
+    this.events.push({ t: Math.round(this.elapsed), msg: `${this.resumed ? 'Reprise' : 'Départ'} – ${name}, résistance ${st.control.text}${st.control.message ? ' : ' + st.control.message : ''}` });
     this.paused = false;
     this._last = performance.now();
     this._timer = setInterval(() => this._tick(), 50);
-    this._record(0); // first point
+    if (!this.resumed) this._record(0); // first point
   }
 
   pause() {
@@ -109,7 +144,7 @@ export class RideSession extends EventTarget {
     if (this.paused || this.finished) return this.s;
     const s = this.s + this.physics.v * Math.max(-0.1, Math.min(0.5, (t - this._last) / 1000));
     // (a lap restart or the finish is decided by the ride, not by the picture)
-    const end = this.path.teleports ? (Math.floor(this.s / this.path.cycleLength) + 1) * this.path.cycleLength - 0.01 : this.path.total;
+    const end = this.path.nextCut(this.s) - (this.path.teleports || this.path.legs ? 0.01 : 0);
     return Math.min(s, Math.max(this.s, end));
   }
 
@@ -126,7 +161,9 @@ export class RideSession extends EventTarget {
   }
 
   get target() {
-    return this.workout && !this.workout.done ? this.workout.target : null;
+    const w = this.workout && !this.workout.done ? this.workout.target : null;
+    // (an easy part that lasts until a place must get there, however steep the road)
+    return w == null || !this.workout.marks ? w : Math.round(this.physics.enough(w, this.path.gradeAt(this.s), this.path.elevationAt(this.s)));
   }
 
   _tick() {
@@ -146,10 +183,18 @@ export class RideSession extends EventTarget {
     // workout / ERG
     let target = null;
     if (this.workout && !this.workout.done) {
-      this.workout.advance(dt);
+      this.workout.advance(dt, this.s);
       if (this.workout.isRamp) this._rampWatch(dt, power);
-      target = this.workout.target;
+      target = this.target;
       if (this.workout.done) this._emit('workoutDone');
+      // (a session laid on the route: its next part has its own stretch of road)
+      const k = this.path.legs ? this.path.legOfStep(this.workout.idx) : 0;
+      if (this.path.legs && k > this.path.now) {
+        const from = this.path.locate(this.s, {}).d;
+        this.path.enter(k, this.s, this.elapsed);
+        this._emit('leg', k);
+        if (this.path.apart(from, this.path.legs[k].start)) this._emit('teleport');
+      }
     }
     if (this.erg && target != null) {
       d.setMode('erg');
@@ -328,6 +373,11 @@ export class RideSession extends EventTarget {
     this.devices.setSimulation({ grade: 0 });
   }
 
+  _legs() {
+    const legs = this.path.legs.slice(0, this.path.now + 1);
+    return { start: Math.min(...legs.map((q) => q.start)), end: Math.max(...legs.map((q) => q.end)), mode: 'seance', laps: 1, legs, total: this.s };
+  }
+
   // Build the document saved in the history.
   toRideDoc() {
     const S = this.samples;
@@ -342,9 +392,9 @@ export class RideSession extends EventTarget {
       routeId: this.routeDoc.id,
       routeName: this.routeDoc.name,
       route: { name: this.routeDoc.name, points: this.routeDoc.points },
-      pathOpts: { start: this.path.start, end: this.path.end, mode: this.path.mode, laps: this.path.laps === Infinity ? 'inf' : this.path.laps },
+      pathOpts: this.path.legs ? this._legs() : { start: this.path.start, end: this.path.end, mode: this.path.mode, laps: this.path.laps === Infinity ? 'inf' : this.path.laps },
       profile: { ...this.settings.profile },
-      workout: this.workoutDoc ? { name: this.workoutDoc.name, segments: this.workoutDoc.segments } : null,
+      workout: this.workoutDoc ? { name: this.workoutDoc.name, segments: this.workout.marks ? this.workout.ridden(this.finished) : this.workoutDoc.segments } : null,
       samples: S,
       summary,
       rampTest: this.rampResult || null,
@@ -411,9 +461,9 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 3; // 3: session analysis score
+export const RIDE_META_VERSION = 9; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone
 export function rideMeta(doc) {
-  const s = doc.summary;
+  const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
   return {
     v: RIDE_META_VERSION,
     id: doc.id,
@@ -433,11 +483,19 @@ export function rideMeta(doc) {
     weightKg: doc.profile?.weightKg || null,
     ftp: doc.profile?.ftp || null,
     curve: powerCurve(doc.samples?.power || []).curve,
+    zones: zonesOf(doc.samples, doc.profile?.ftp),
     prs: doc.prs || null,
+    ...(doc.note ? { note: doc.note } : {}),
+    chase: doc.chase ? { kind: doc.chase.kind, sec: doc.chase.sec, won: !!doc.chase.won } : null,
+    race: doc.race ? { place: doc.race.place, many: doc.race.rows.length, ...(doc.race.tour ? { tour: { of: doc.race.tour.of, place: doc.race.tour.place, last: doc.race.tour.last } } : {}) } : null,
     workout: doc.workout ? doc.workout.name : null,
     strava: doc.strava || null,
-    review: reviewScore(doc),
-    box: rideBox(doc),
+    ...reviewFacts(doc),
+    ...(doc.source === 'strava' ? { from: 'strava' } : {}),
+    box,
+    sim: !!(trainer && trainer.kind === 'sim'),
+    cols: climbedCols(doc.samples || {}, box),
+    trace: box ? traceOf(doc.samples) : '',
   };
 }
 
@@ -448,11 +506,11 @@ export function rideBox(doc) {
   return boxOf(doc.samples.lat || [], doc.samples.lon || []);
 }
 
-function reviewScore(doc) {
+function reviewFacts(doc) {
   try {
-    const r = reviewRide(doc);
-    return r.score == null ? null : { score: r.score, grade: r.grade };
+    const r = reviewRide(doc), { hrDrift, even, duration } = r.facts;
+    return { review: r.score == null ? null : { score: r.score, grade: r.grade }, ...(even && hrDrift != null && duration >= 2400 ? { drift: hrDrift } : {}) };
   } catch {
-    return null;
+    return { review: null };
   }
 }
