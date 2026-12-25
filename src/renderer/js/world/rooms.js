@@ -9,7 +9,7 @@
 // houses (256 x 256), 16 dressings of a window (256 x 224). In the rooms the
 // alpha is the light of the lamps (its square root), elsewhere how much of the
 // view is hidden.
-import { SUN_E, SUN_COLOR, SKY_E } from './light.js';
+import { DAY_GLSL, SUN_E, SUN_COLOR, SKY_E } from './light.js';
 import { roomsTex } from './photomats.js';
 
 const v3 = (r, g, b) => `vec3(${r.toFixed(4)}, ${g.toFixed(4)}, ${b.toFixed(4)})`;
@@ -17,7 +17,7 @@ const SUN_C = v3(SUN_COLOR.r * SUN_E, SUN_COLOR.g * SUN_E, SUN_COLOR.b * SUN_E);
 
 export const glassUniforms = (row) => ({ uRooms: { value: roomsTex() }, uRow: { value: row } });
 
-export const GLASS_HEAD = `
+export const GLASS_HEAD = `${DAY_GLSL}
 uniform sampler2D uRooms;
 uniform sampler2D uRow; // the houses across the street
 float gHash(vec2 p) {
@@ -49,7 +49,7 @@ vec4 gRoom(vec2 at, vec2 size, vec3 o, vec3 r, vec3 B, vec3 C, float eye, float 
 // its light: the street comes in, or not much of it; the lamps, when they are on
 vec3 gLight(vec4 p, float day, float lamps) {
   float l = dot(p.rgb, vec3(0.2126, 0.7152, 0.0722));
-  return p.rgb * day + mix(vec3(1.0), p.rgb / max(l, 1e-3), smoothstep(0.0, 0.03, l) * 0.75) * vec3(1.0, 0.86, 0.68) * (p.a * p.a * lamps);
+  return p.rgb * (day * dyAllK.rgb + vec3(0.3, 0.215, 0.13) * dySunC.w * step(0.01, lamps)) + mix(vec3(1.0), p.rgb / max(l, 1e-3), smoothstep(0.0, 0.03, l) * 0.75) * vec3(1.0, 0.86, 0.68) * (p.a * p.a * lamps);
 }
 // two sheets of glass: from in front a seventh of the light comes back, half
 // of it when they are seen at 15 degrees
@@ -61,23 +61,23 @@ float gBack(float c) {
 // ray it sends back; N, T: the way the wall faces, and runs; of: its building;
 // town: 1 where a house stands opposite, 0: grass, trees, then the sky
 vec3 gMirror(vec2 p, vec3 R, vec3 N, vec3 T, float eye, float foot, float of, float town) {
-  const vec3 sunC = ${SUN_C};
+  vec3 sunC = ${SUN_C} * dySunK.rgb;
   float over = 8.5 + 3.0 * gHash(vec2(of * 91.0, 4.0)) + 10.0 * (1.0 - town); // (across the street, m)
   float rz = max(dot(R, N), 0.03), t = over / rz, y = p.y + R.y * t, sh = dot(N, SUN_AT) / SUN_AT.y;
   if (y < 0.0) {
     // the pavement and the road, in the shadow of the houses
     float z = rz * p.y / max(-R.y, 1e-3), lit = sh < 0.0 ? smoothstep(-0.3, 0.3, z + 7.0 * sh) : smoothstep(-0.3, 0.3, over - z - 7.0 * sh * town);
-    return mix(vec3(0.075, 0.09, 0.04), mix(vec3(0.24, 0.23, 0.215), vec3(0.085), smoothstep(1.5, 1.6, z) * smoothstep(over - 1.5, over - 1.6, z)), town) * (sunC * SUN_AT.y * lit + ${v3(SKY_E * 0.88, SKY_E, SKY_E * 1.14)}) * 0.3183;
+    return mix(vec3(0.075, 0.09, 0.04), mix(vec3(0.24, 0.23, 0.215), vec3(0.085), smoothstep(1.5, 1.6, z) * smoothstep(over - 1.5, over - 1.6, z)), town) * (sunC * SUN_AT.y * lit + ${v3(SKY_E * 0.88, SKY_E, SKY_E * 1.14)} * dySkyK.rgb) * 0.3183;
   }
   vec4 row = y > 16.0 || town < 0.5 ? vec4(0.0) : textureLod(uRow, vec2((p.x + of * 640.0 + dot(R, T) * t) / 64.0, min(y / 16.0, 0.996)), max(log2((eye + t) * foot / max(rz, 0.15) * 32.0) + uFine.y, 0.0) + 0.7);
   float low = 7.0 - over / max(-sh, 0.05), open = (1.0 - row.a) * (town > 0.5 ? smoothstep(3.0, 7.0, y) : smoothstep(2.0, 3.4, y + 1.7 * sin((p.x + dot(R, T) * t) * 0.62 + 40.0 * of) * sin((p.x + dot(R, T) * t) * 0.23))); // (the shadow of this side of the street; the sky)
   // (between the houses, near the ground: hedges, not the sky)
   row.rgb += vec3(0.1, 0.12, 0.06) * (1.0 - row.a - open);
-  vec3 c = row.rgb * (sunC * 0.85 * max(-dot(N, SUN_AT), 0.0) * smoothstep(low - 0.3, low + 0.3, y) + ${v3(SKY_E * 0.62, SKY_E * 0.66, SKY_E * 0.7)}) * 0.3183;
+  vec3 c = row.rgb * (sunC * 0.85 * max(-dot(N, SUN_AT), 0.0) * smoothstep(low - 0.3, low + 0.3, y) + ${v3(SKY_E * 0.62, SKY_E * 0.66, SKY_E * 0.7)} * dySkyK.rgb) * 0.3183;
   if (open > 0.01) {
     vec3 up = normalize(vec3(R.x, max(R.y, 0.0), R.z)), sky = skyColor(up);
     vec2 q = up.xz / (up.y + 0.14) * 1.3 + 3.0;
-    sky = mix(sky, vec3(0.95, 0.92, 0.87), 0.8 * smoothstep(0.42, 0.68, gNoise(q) * 0.62 + gNoise(q * 2.7 + 4.0) * 0.38) * smoothstep(0.02, 0.2, up.y));
+    sky = mix(sky, mix(dyDark.rgb, dyLit.rgb, 0.63) * vec3(1.02), 0.8 * smoothstep(0.42, 0.68, gNoise(q) * 0.62 + gNoise(q * 2.7 + 4.0) * 0.38) * smoothstep(0.02, 0.2, up.y));
     c += sky * open;
   }
   return c;
@@ -104,8 +104,8 @@ if (fcGlass > 0.0) {
     if (e.x < fcHole.x || e.x > fcHole.z || e.y < fcHole.y || e.y > fcHole.w) mir = vec3(0.1, 0.092, 0.08);
   }
   // the sun itself, where it reaches the pane
-  float sunN = dot(Nw, SUN_AT), lit = clamp(reflectedLight.directDiffuse.g / (0.012 * fcGlass * ${(SUN_COLOR.g * SUN_E * 0.3183).toFixed(4)} * max(sunN, 0.05)), 0.0, 1.0) * step(0.05, sunN), gs = max(dot(R, SUN_AT), 0.0);
-  mir += vec3(1.0, 0.9, 0.74) * lit * (pow(gs, 1800.0) * 30.0 + pow(gs, 90.0) * 0.35);
+  float sunN = dot(Nw, SUN_AT), lit = clamp(reflectedLight.directDiffuse.g / (0.012 * fcGlass * max(dySunK.g, 1e-3) * ${(SUN_COLOR.g * SUN_E * 0.3183).toFixed(4)} * max(sunN, 0.05)), 0.0, 1.0) * step(0.05, sunN), gs = max(dot(R, SUN_AT), 0.0);
+  mir += vec3(1.0, 0.9, 0.74) * dySunK.rgb * lit * (pow(gs, 1800.0) * 30.0 + pow(gs, 90.0) * 0.35);
   vec3 room = vec3(0.0);
   if (uFStyle.z > 5.5) {
     // leaded glass, nearly black from outside
@@ -116,6 +116,7 @@ if (fcGlass > 0.0) {
     room *= 1.0 - 0.85 * lead;
     F *= 0.55 * (0.4 + 1.2 * fcHash(c + 11.0)) * (1.0 - lead);
   } else {
+    float lamp1 = floor(fcHash(vec2(fcWid, 8.1)) * 64.0) < 15.0 + 17.0 * dySunC.w ? mix(0.4, 0.62, dySunC.w) : 0.0;
     float bw = uFStyle.z, k = floor(fcHash(vec2(fcWid, 5.3)) * 64.0), m = floor(fcHash(vec2(fcWid, 8.1)) * 64.0);
     vec3 r = vec3(dot(Vw, Tw), -Vw.y, max(dot(Vw, Nw), 0.03)), o = vec3(bw - mod(fcMU, bw), mod(fcMV, uFStyle.w), 0.0), S = vec3(-dot(SUN_AT, Tw), SUN_AT.y, max(sunN, 0.05));
     // the opening, seen the same way; every other window the other way round
@@ -132,7 +133,7 @@ if (fcGlass > 0.0) {
       float up = floor(n / 8.0);
       drape = gPic(vec2((n - up * 8.0) * 256.0, 1600.0 + up * 224.0), vec2(256.0, 224.0), q, log2(max((eye + 0.2) * pa * 256.0 / O.z, 1.0)));
       vec2 e = o.xy + r.xy / r.z * back + ks * (back + fcDeep);
-      drape.rgb *= 0.17 + lit * 0.62 * step(O.x, e.x) * step(e.x, O.x + O.z) * step(O.y, e.y) * step(e.y, O.y + O.w);
+      drape.rgb *= 0.17 * dyAllK.rgb + vec3(0.2, 0.135, 0.07) * dySunC.w * step(0.01, lamp1) + dySunK.rgb * lit * 0.62 * step(O.x, e.x) * step(e.x, O.x + O.z) * step(O.y, e.y) * step(e.y, O.y + O.w);
     }
     // ---- the room (two neighbours never have the same)
     if (drape.a < 0.98) {
@@ -140,10 +141,10 @@ if (fcGlass > 0.0) {
       o.y = clamp(o.y - (uFStyle.w > 5.0 ? 2.6 : 0.05), 0.02, 2.58);
       float nx = mod(floor(fcMU / bw) * 3.0 + floor(fcHash(vec2(vBld.y * 97.0, vBld.w * 13.0)) * 8.0) + floor(fcMV / uFStyle.w) * 5.0, 8.0);
       vec4 p = gRoom(vec2(nx * 256.0, 1344.0), vec2(256.0), o, r, B, vec3(bw * 0.5, 1.5, 4.0), eye, pa, h);
-      room = gLight(p, 0.8, m < 15.0 ? 0.4 : 0.0);
+      room = gLight(p, 0.8, lamp1);
       // (the sun on its floor and its walls)
       vec2 e = h.xy + ks * (h.z + fcDeep);
-      room += p.rgb * lit * 1.6 * step(O.x, e.x) * step(e.x, O.x + O.z) * step(O.y - 0.05, e.y) * step(e.y, O.y - 0.05 + O.w);
+      room += p.rgb * dySunK.rgb * lit * 1.6 * step(O.x, e.x) * step(e.x, O.x + O.z) * step(O.y - 0.05, e.y) * step(e.y, O.y - 0.05 + O.w);
     }
     room = room * (1.0 - drape.a) + drape.rgb;
     room *= mix(vec3(1.0), fcGShade, 0.5);

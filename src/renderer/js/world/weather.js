@@ -2,7 +2,7 @@
 // material (clouds and their shadows, trees and grass bending in the wind).
 import * as THREE from 'three';
 import { cloudShadowGLSL, cloudShadowAt, WIND } from './sky.js';
-import { SUN_DIR } from './light.js';
+import { SUN_DIR, whenSun } from './light.js';
 import { LAND, landWay, landVertHead, landVert, landFragHead } from './landlight.js';
 import { OPEN, openHead } from './opensky.js';
 
@@ -11,8 +11,9 @@ export const WEATHER = {
   uCloudTime: { value: 0 },
   uShadowRef: { value: 1 }, // cloud shadow on the rider (the sun light is dimmed by it)
   uWindTime: { value: 0 },
-  uSunSlant: { value: new THREE.Vector2(SUN_DIR.x / SUN_DIR.y, SUN_DIR.z / SUN_DIR.y) },
+  uSunSlant: { value: new THREE.Vector2() },
 };
+whenSun(() => WEATHER.uSunSlant.value.set(SUN_DIR.x / SUN_DIR.y, SUN_DIR.z / SUN_DIR.y));
 
 // Pictures that complete one another (see temporal.js) show more than the
 // pixels of each: the textures are read finer (x: how much, y: its logarithm),
@@ -65,7 +66,7 @@ vec3 behind = (modelMatrix * vec4(transformed, 1.0)).xyz;
 { vec3 root1 = (modelMatrix * vec4(P0, 1.0)).xyz, e1 = behind - cameraPosition;
   float h1 = dot(behind - root1, objectNormal), b1 = dot(cameraPosition - root1, objectNormal);
   float k1 = clamp(h1 / max(b1 - h1, 1e-3), 0.0, 0.4) * (1.0 - smoothstep(0.6, 1.2, h1));
-  behind += k1 * e1 + vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.toFixed(5)}) * min(1.5 * k1 * length(e1), 0.6); }`;
+  behind += k1 * e1 + SUN_AT * min(1.5 * k1 * length(e1), 0.6); }`;
 const OUTSIDE = new Set(['far', 'farm']); // (what is beyond the houses and trees: under the whole sky)
 const HOUSE = /^(w\d|r|rk|frs|frc\d)$/;
 const SOLID = /^(w\d|r|rk|frs|frc\d|street|post)$/; // (no light goes through it: on its side away from the sun, the shade is not asked for)
