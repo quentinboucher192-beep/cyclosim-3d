@@ -10,6 +10,8 @@ import { openYear } from './yearstory.js';
 import { openWeek, questCards, questsNow } from './weekbox.js';
 import { CDA_PRESETS } from '../ride/session.js';
 import { batteryOf } from '../stats/battery.js';
+import { loadOutside } from '../stats/colrides.js';
+import { app } from '../ctx.js';
 import { climb, timeOn } from '../stats/whatif.js';
 import { openRideDetails } from './ridedetail.js';
 
@@ -28,6 +30,7 @@ export async function render(root) {
     page: '<header class="page-head"><div><h1>Palmarès</h1><p class="muted">Votre niveau, vos trophées, vos grands cols.</p></div></header><div class="spinner"></div><p class="muted center-text" id="upg"></p>',
     say: (i, n) => `Lecture des anciennes sorties… ${i} / ${n}`,
   });
+  await loadOutside(all).catch((e) => console.warn('climbs of the plan', e));
   if (mine === visit) draw(root, all);
 }
 
@@ -69,16 +72,20 @@ function draw(root, all) {
     </section>
     ${questCards(questsNow(all))}
     <h3 class="pm-h">${icon('trophy', 18)} Trophées</h3>
-    <div class="pm-grid">${P.trophies.filter((t) => !t.bikes).map(trophy).join('')}</div>
+    <div class="pm-grid">${P.trophies.filter((t) => !t.bikes && !t.cols).map(trophy).join('')}</div>
+    <h3 class="pm-h">${icon('mountain', 18)} Cols</h3>
+    <p class="muted small">Ici ou dehors : une activité importée de Strava, avec ou sans capteur de puissance, valide chaque col qu’elle monte du pied au sommet. Un col a parfois plusieurs montées, une par versant.</p>
+    <div class="pm-grid">${P.trophies.filter((t) => t.cols).map(trophy).join('')}</div>
     <h3 class="pm-h">${icon('bike', 18)} Vélos</h3>
     <p class="muted small">L’or ${gifts.length > 1 ? 'des trophées' : 'du trophée'} ${gifts.map((t) => `« ${esc(t.name)} »`).join(', ').replace(/, ([^,]*)$/, ' et $1')} donne un vélo qui ne se construit pas avec des pièces.</p>
     <div class="pm-grid">${P.trophies.filter((t) => t.bikes).map(trophy).join('')}</div>
     <h3 class="pm-h">${icon('mountain', 18)} Carnet de cols <span class="muted small">${climbed} sur ${P.cols.length}</span></h3>
-    <p class="muted small">Un col est gravi quand vous allez de son pied à son sommet, ici ou dehors (sorties importées de Strava).</p>
-    <div class="pm-cols">${P.cols.map((c) => `<${c.first ? `button data-ride="${esc(c.ride)}"` : 'div'} class="pm-col ${c.first ? 'on' : ''}"><b>${esc(c.name)}</b><span class="muted small">${esc(c.from)} · ${fmtNum(c.km, 1)} km · ${fmtNum(c.up)} m</span>
-      <span class="small">${c.first ? `${icon('check', 14)} ${fmtTime(c.sec)}${c.times > 1 ? ` · ${c.times} fois` : ''}` : `<span class="muted">À gravir<span data-guess="${esc(c.id)}"></span></span>`}</span></${c.first ? 'button' : 'div'}>`).join('')}</div>`;
+    <div class="row between gap wrap"><p class="muted small">${climbed ? 'Vos cols gravis, puis les plus célèbres qu’il vous reste.' : 'Les plus célèbres, pour commencer.'}</p><button class="btn sm" id="pmCols">${icon('mountain', 15)} Voir les ${P.cols.length} montées</button></div>
+    <div class="pm-cols">${[...P.cols.filter((c) => c.first).sort((a, b) => a.rank - b.rank), ...P.cols.filter((c) => !c.first).slice(0, climbed > 20 ? 3 : 10)].map((c) => `<${c.first && !c.ride.startsWith('plan:') ? `button data-ride="${esc(c.ride)}"` : 'div'} class="pm-col ${c.first ? 'on' : ''}"><b>${esc(c.name)} <span class="badge cat c${c.cat}">${c.cat === 'HC' ? 'HC' : `Cat. ${c.cat}`}</span></b><span class="muted small">${esc(c.from)} · ${fmtNum(c.km, 1)} km à ${fmtNum(c.avg, 1)} % · ${fmtNum(c.up)} m</span>
+      <span class="small">${c.first ? `${icon('check', 14)} ${c.sec ? fmtTime(c.sec) : 'Gravi'}${c.times > 1 ? ` · ${c.times} fois` : ''}` : `<span class="muted">À gravir<span data-guess="${esc(c.id)}"></span></span>`}</span></${c.first && !c.ride.startsWith('plan:') ? 'button' : 'div'}>`).join('')}</div>`;
   void guesses(root, guess);
   const $ = (q) => root.querySelector(q);
+  $('#pmCols').onclick = async () => ((await import('./routes.js')).openCols(), app.navigate('routes'));
   if ($('#pmYear')) $('#pmYear').onchange = (e) => ($('#pmGo span').textContent = `Mon année ${e.target.value}`);
   if ($('#pmWeek')) $('#pmWeek').onclick = () => void openWeek();
   if ($('#pmGo')) $('#pmGo').onclick = () => {

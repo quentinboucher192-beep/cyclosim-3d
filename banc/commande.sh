@@ -1,5 +1,5 @@
 ID='08'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r250'
-DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r250' 'demo0' '4.4' '5.2' '0.2' 'medium' 'r250-d0-med')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-rock4'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+ENVS=('QUALITY=high')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-rock4' 'q4high-w-rock4' '/tmp/claude-0/s/259764356174/scratchpad/night/rock246/sl.json' '1280' '720')

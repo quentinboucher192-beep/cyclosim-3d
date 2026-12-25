@@ -9,7 +9,7 @@ const store = require('./store');
 
 const deflate = promisify(zlib.deflateRaw), inflate = promisify(zlib.inflateRaw);
 const NOTE = 'cyclosim.json', KEEP = 4, WEEK = 7 * 864e5, MAX = 4e9, BIG = 4e8;
-const ALONE = ['settings.json', 'folders.json'], ITEM = /^(routes|rides|workouts|segments|tracks)\/([A-Za-z0-9_-]{1,80})(\.meta\.json|\.json|\.fit)$/;
+const ALONE = ['settings.json', 'folders.json'], ITEM = /^(routes|rides|workouts|segments|tracks|outside)\/([A-Za-z0-9_-]{1,80})(\.meta\.json|\.json|\.fit)$/;
 const conf = () => path.join(store.root(), 'sauvegarde.json');
 let busy = false;
 

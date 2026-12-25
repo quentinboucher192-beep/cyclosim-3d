@@ -56,10 +56,10 @@ export const segmentCategory = (seg) => (seg.avg >= 2.5 ? climbCategory(seg.leng
 
 // What there is to beat: best W/kg and best time, maybe on two different days.
 export function recordOf(seg) {
-  const E = (seg.efforts || []).filter((e) => e.sec > 0);
+  const off = seg.off || [], E = (seg.efforts || []).filter((e) => e.sec > 0 && !off.some((a) => a.ride === e.ride && Math.abs(a.t0 - e.t0) < 5));
   if (!E.length) return null;
   const best = (v) => E.reduce((a, b) => (v(b) > v(a) ? b : a));
-  const power = E.some((e) => e.wkg != null) ? best((e) => (e.wkg == null ? -1 : e.wkg)) : null;
+  const power = E.some((e) => e.wkg != null && !e.est) ? best((e) => (e.wkg == null || e.est ? -1 : e.wkg)) : null;
   return { power, time: best((e) => -e.sec), count: E.length };
 }
 

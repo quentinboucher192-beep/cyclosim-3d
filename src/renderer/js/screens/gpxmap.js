@@ -20,7 +20,7 @@ import { openSetup } from './setup.js';
 const COLORS = ['#e11d48', '#2563eb', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#4f46e5', '#b45309'], SEG = '#a21caf';
 const KINDS = [
   ['gpx', 'Mes GPX', (r) => r.source === 'gpx' || r.source === 'reverse'], ['strava', 'Strava', (r) => r.source === 'strava'], ['friend', 'Amis', (r) => r.source === 'friend'],
-  ['classic', 'Classiques', (r) => r.source === 'classic'], ['demo', 'Démos', (r) => r.source === 'demo'],
+  ['classic', 'Cols', (r) => r.source === 'classic'], ['demo', 'Démos', (r) => r.source === 'demo'],
 ];
 const SEGS = [['climb', 'Montées', (s) => s.avg >= 2.5], ['descent', 'Descentes', (s) => s.avg <= -2.5], ['flat', 'Plats', (s) => Math.abs(s.avg) < 2.5]];
 const LENGTHS = [['', 'Toutes les longueurs', 0, 1e9], ['a', 'Moins de 30 km', 0, 3e4], ['b', '30 à 60 km', 3e4, 6e4], ['c', '60 à 100 km', 6e4, 1e5], ['d', 'Plus de 100 km', 1e5, 1e9]];

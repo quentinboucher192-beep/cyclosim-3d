@@ -99,6 +99,27 @@ function look(lines) {
   return { seen, miss };
 }
 
+// One question to the IGN, asked again when it does not answer; a line it refuses is
+// cut in two, so that one bad place does not lose a whole ride. -> null when it gave up
+const WHAT = 'nom_officiel,population,code_insee,code_insee_du_departement,geometrie', pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const offline = (e) => /ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NETWORK_CHANGED|ADDRESS_UNREACHABLE)/.test(String((e && e.message) || e));
+async function told(line, tries = 2) {
+  let why = null;
+  for (let k = 0; k < tries; k++) {
+    if (k) await pause(700);
+    try {
+      return { features: await crossed(line, WHAT), lost: null };
+    } catch (e) {
+      if (offline(e)) throw e;
+      why = e;
+      if (/HTTP 4(?!29)/.test(e.message)) break; // (the same question would get the same answer)
+    }
+  }
+  if (line.length < 8 || !/HTTP|JSON|token/.test(why.message)) return { features: [], lost: why };
+  const half = line.length >> 1, a = await told(line.slice(0, half + 1), 1), b = a.lost && !/HTTP 4(?!29)|JSON|token/.test(a.lost.message) ? { features: [], lost: a.lost } : await told(line.slice(half), 1);
+  return { features: [...a.features, ...b.features], lost: a.lost || b.lost };
+}
+
 const usable = (lines) => (Array.isArray(lines) ? lines : []).slice(0, 5000).map((l) => (Array.isArray(l) ? l : []).slice(0, 5000).map((p) => [Number(p[0]), Number(p[1])]).filter((p) => Math.abs(p[0]) <= 85 && Math.abs(p[1]) <= 180)).filter((l) => l.length);
 
 /** lines: [[[lat, lon], …], …] of a ride -> { codes, fresh: names never seen before, all: how many in the book } */
@@ -112,6 +133,7 @@ function ride(id, lines) {
     // (a slip of a few points between two light outlines is no unknown commune)
     miss = miss.filter((m) => m.length >= LEAST);
     const asks = [];
+    let lost = null, gone = 0; // why a part of the ride is still unknown
     for (const m of miss) {
       const q = m.filter((_, i) => i % 4 === 0 || i === m.length - 1);
       for (let i = 0; i < q.length - 1; i += PART - 1) asks.push(q.slice(i, i + PART));
@@ -119,18 +141,20 @@ function ride(id, lines) {
     for (let i = 0; i < asks.length; i += 3) {
       // (what the last answers brought may hold the next ones)
       const still = asks.slice(i, i + 3).filter((a) => a.some((p) => !live.some((t) => holds(t, p[1], p[0]))));
-      for (const f of await Promise.all(still.map((a) => crossed(a, 'nom_officiel,population,code_insee,code_insee_du_departement,geometrie')))) learn(f);
+      for (const f of await Promise.all(still.map((a) => told(a)))) (learn(f.features), (lost ||= f.lost), (gone += !!f.lost));
+      if (gone > 5) break; // (nobody there: later)
     }
     if (asks.length) seen = look(lines).seen;
     const before = visited(), codes = [...seen].filter(([, n]) => n >= LEAST).map(([c]) => c);
-    book.rides[id] = { h, c: codes };
+    // (a part is missing: what is known is kept, and the ride is looked at again next time)
+    book.rides[id] = lost ? { h: '', c: codes, part: 1 } : { h, c: codes };
     if (!timer) timer = setTimeout(save, 2000);
-    return { codes, fresh: codes.filter((c) => !before.has(c)).map((c) => book.towns[c].n), all: new Set([...before, ...codes]).size };
+    return { codes, fresh: codes.filter((c) => !before.has(c)).map((c) => book.towns[c].n), all: new Set([...before, ...codes]).size, ...(lost ? { lost: String(lost.message || lost).slice(0, 120) } : {}) };
   };
   return (turn = turn.then(go, go));
 }
 const visited = () => new Set(Object.values(open().rides).flatMap((r) => r.c));
-const all = () => ({ towns: open().towns, rides: Object.fromEntries(Object.entries(book.rides).map(([k, r]) => [k, r.c])) });
+const all = () => ({ part: Object.entries(open().rides).filter(([, r]) => r.part).map(([k]) => k), towns: open().towns, rides: Object.fromEntries(Object.entries(book.rides).map(([k, r]) => [k, r.c])) });
 const names = () => [...visited()].map((c) => book.towns[c].n);
 
 module.exports = { ride, all, names, light };
