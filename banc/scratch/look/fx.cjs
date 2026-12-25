@@ -8,7 +8,7 @@ const [proj, prefix, file, w = 1920, h = 1009] = process.argv.slice(2);
 const scenes = JSON.parse(fs.readFileSync(file.endsWith('.json') ? file : `${SP}/look/${file}.json`, 'utf8'));
 const only = (process.env.ONLY || '').split(',').filter(Boolean);
 const out = `${SP}/look/out`, dir = fs.mkdtempSync(`${SP}/look/b-`);
-execFileSync(`${proj}/node_modules/.bin/esbuild`, [`${SP}/look/bench.js`, '--bundle', '--format=esm', '--target=chrome120', '--log-level=warning', `--alias:proj=${proj}/src/renderer/js`, '--loader:.glb=binary', `--outfile=${dir}/bench.js`], { stdio: 'inherit', env: { ...process.env, NODE_PATH: proj + '/node_modules' } });
+execFileSync(`${proj}/node_modules/.bin/esbuild`, [`${SP}/look/${fs.existsSync(`${proj}/src/renderer/js/world/effects.js`) ? 'fx-page' : 'bench'}.js`, '--bundle', '--format=esm', '--target=chrome120', '--log-level=warning', `--alias:proj=${proj}/src/renderer/js`, '--loader:.glb=binary', `--outfile=${dir}/bench.js`], { stdio: 'inherit', env: { ...process.env, NODE_PATH: proj + '/node_modules' } });
 fs.writeFileSync(`${dir}/index.html`, '<!doctype html><meta charset=utf-8><body style="margin:0;background:#222"><div id=box></div><script type=module src=bench.js></script>');
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => {
@@ -22,7 +22,7 @@ const srv = http.createServer((q, r) => {
 const draw = async ({ view: v, fx, again, n = again ? 4 : 10, scale = 0.72, turns = 2, jpg }) => {
   const W = window.W, gl = W.renderer.getContext(), T = window.THREE;
   const has = !!W.setEffects;
-  if (has) { W.setEffects(fx); W.pipe.more.now = true; }
+  if (has) { W.setEffects(fx); W.pipe.more.now = !v.later; }
   if (v.ghosts && !W.ghosts) await W.setGhosts(v.ghosts.map((g) => ({ jersey: g.jersey })));
   W.pipe.setSize(W.canvas.width, W.canvas.height, scale);
   if (W.two) W.two.turns = turns;
@@ -73,6 +73,14 @@ srv.listen(0, async () => {
       console.log(sc.id, log.ms, 'ms');
       for (const [vn, v] of Object.entries(sc.views)) for (const [fn, fx] of Object.entries(sc.fx)) {
         if (v.only && !v.only.includes(fn)) continue;
+        if (v.film) {
+          if (sc.last !== vn) await page.evaluate(() => window.filmGone());
+          sc.last = vn;
+          const t = Date.now(), r = await page.evaluate((o) => window.filmed(o), { ...v.film, fx });
+          if (r.img) fs.writeFileSync(`${out}/${prefix}-${sc.id}-${vn}-${fn}.jpg`, Buffer.from(r.img.split(',')[1], 'base64'));
+          console.log('  ', vn, fn, Date.now() - t, 'ms', r.err ? 'GLERR ' + r.err : '', JSON.stringify(r.said));
+          continue;
+        }
         // (the first of a view is drawn for nothing: then all are of the same place)
         if (sc.last !== vn) await page.evaluate(draw, { view: v, fx: null, again: false, ...(sc.draw || {}), jpg: true });
         sc.last = vn;
