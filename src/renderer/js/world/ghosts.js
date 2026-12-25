@@ -439,7 +439,12 @@ export class Ghosts {
       }
       g.rider.visible = true;
     }
-    for (const l of this.suns) l.intensity = W.sun.intensity;
+    for (const l of this.suns) {
+      l.intensity = W.sun.intensity;
+      l.color.copy(W.sun.color);
+      l.position.copy(W.sunDir);
+      l.updateMatrixWorld();
+    }
     this._picture(seen, W1, y, camera);
     for (const g of seen) g.rider.visible = false;
   }

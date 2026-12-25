@@ -118,12 +118,23 @@ const OWN = {
   pisteblanche: () => import('../../../../assets/models/bike/bike-pisteblanche.glb'),
   poussiere: () => import('../../../../assets/models/bike/bike-poussiere.glb'),
   boue: () => import('../../../../assets/models/bike/bike-boue.glb'),
+  // --- classic.py: old frames of steel
+  annees70: () => import('../../../../assets/models/bike/bike-annees70.glb'),
+  annees90: () => import('../../../../assets/models/bike/bike-annees90.glb'),
+  titane: () => import('../../../../assets/models/bike/bike-titane.glb'),
+  dolcevita: () => import('../../../../assets/models/bike/bike-dolcevita.glb'),
+  annees50: () => import('../../../../assets/models/bike/bike-annees50.glb'),
+  pionnier: () => import('../../../../assets/models/bike/bike-pionnier.glb'),
+  porteur: () => import('../../../../assets/models/bike/bike-porteur.glb'),
+  pignonfixe: () => import('../../../../assets/models/bike/bike-pignonfixe.glb'),
+  carbone99: () => import('../../../../assets/models/bike/bike-carbone99.glb'),
 };
 // What the bikes of one category share besides, read with the first of them
 const MORE = {
   road: () => import('../../../../assets/models/bike/bike-kit_road.glb'),
   tt: () => import('../../../../assets/models/bike/bike-kit_tt.glb'),
   gravel: () => import('../../../../assets/models/bike/bike-kit_gravel.glb'),
+  classic: () => import('../../../../assets/models/bike/bike-kit_classic.glb'),
 };
 export const BIKES = ['route', ...Object.keys(OWN)];
 // What a bike changes in LOOK, and materials of the shared parts that become
@@ -132,6 +143,19 @@ const FULL = { rim: [[0.0125, 0.0128, 0.0138], 0.5, 0.0, 1, 0.06, 0.3, 0.03, 0.0
 const GRIT = { tyre: [[0.042, 0.0412, 0.04], 0.93, 0.0, 0, 0.5, 0.5, 0.1, 0.22, 0, 0.3] }; // (the rubber of tyres with knobs)
 const CLOTH = { cap: [[0.150, 0.098, 0.050], 0.82, 0.0, 0, 0.5, 0.5, 0.16, 0.14, 0, 0.16] };
 const TAN = { cap: [[0.30, 0.185, 0.095], 0.72, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0] };
+// Polished alloy and chrome, leather, bare cotton on the flanks of the tyres
+// (`cap`), no print on the rims (`turned`)
+const OLD = {
+  metal: [[0.60, 0.60, 0.605], 0.2, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
+  turned: [[0.60, 0.60, 0.605], 0.24, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
+  steel: [[0.50, 0.50, 0.505], 0.28, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.2, 0],
+  darkmetal: [[0.34, 0.34, 0.345], 0.32, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.15, 0],
+  tape: [[0.125, 0.052, 0.022], 0.62, 0.0, 0, 0.5, 0.7, 0.12, 0.08, 0, 0.5],
+  saddle: [[0.108, 0.040, 0.016], 0.38, 0.0, 0, 0.5, 1, 0.14, 0.05, 0, 0.12],
+  cap: [[0.36, 0.215, 0.105], 0.66, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0],
+};
+const BLACK = [[0.030, 0.030, 0.030], 0.8, 0.0, 0, 0.5, 0.6, 0.12, 0.12, 0, 0];
+const BARE = [[1, 1, 1], 0.36, 1.0, 0, 0.5, 0.7, 0.12, 0.08, 0.1, 0];
 const LOOKS = {
   coursegravel: GRIT,
   aventure: { ...GRIT, ...CLOTH },
@@ -142,17 +166,25 @@ const LOOKS = {
   pisteblanche: GRIT,
   poussiere: { ...GRIT, ...TAN },
   boue: { ...GRIT, ...TAN },
-  // polished alloy and chrome, leather, bare cotton on the flanks of the tyres
-  // (`cap`), no print on its rims (`turned`)
-  acier: {
-    metal: [[0.60, 0.60, 0.605], 0.2, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
-    turned: [[0.60, 0.60, 0.605], 0.24, 1.0, 0, 0.5, 1, 0.16, 0.08, 0.2, 0],
-    steel: [[0.50, 0.50, 0.505], 0.28, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.2, 0],
-    darkmetal: [[0.34, 0.34, 0.345], 0.32, 1.0, 0, 0.5, 1, 0.2, 0.1, 0.15, 0],
-    tape: [[0.125, 0.052, 0.022], 0.62, 0.0, 0, 0.5, 0.7, 0.12, 0.08, 0, 0.5],
-    saddle: [[0.108, 0.040, 0.016], 0.38, 0.0, 0, 0.5, 1, 0.14, 0.05, 0, 0.12],
-    cap: [[0.36, 0.215, 0.105], 0.66, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0],
+  acier: OLD,
+  annees70: { ...OLD, cap: BLACK, tape: [[0.60, 0.59, 0.56], 0.55, 0.0, 0, 0.5, 0.7, 0.2, 0.14, 0, 0.4], hood: [[0.155, 0.060, 0.026], 0.6, 0.0, 0, 0.5, 0.9, 0.14, 0.05, 0, 0.1], saddle: [[0.0145, 0.0145, 0.0155], 0.40, 0.0, 0, 0.5, 1, 0.12, 0.05, 0, 0.14] },
+  annees90: { ...OLD, tape: [[0.60, 0.59, 0.57], 0.55, 0.0, 0, 0.5, 0.7, 0.2, 0.14, 0, 0.4], saddle: LOOK.saddle, satin: [[0.46, 0.46, 0.465], 0.3, 1.0, 0, 0.5, 1, 0.16, 0.1, 0.2, 0], cap: LOOK.cap },
+  // bare metal, brushed: no varnish
+  titane: { paint: BARE, decal: BARE, cap: [[0.30, 0.185, 0.095], 0.72, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0], tape: OLD.tape, saddle: OLD.saddle },
+  dolcevita: { ...OLD, tape: [[0.60, 0.59, 0.56], 0.55, 0.0, 0, 0.5, 0.7, 0.2, 0.14, 0, 0.4], hood: [[0.155, 0.060, 0.026], 0.6, 0.0, 0, 0.5, 0.9, 0.14, 0.05, 0, 0.1] },
+  annees50: { ...OLD, cap: [[0.50, 0.43, 0.32], 0.7, 0.0, 0, 0.5, 0.6, 0.14, 0.12, 0, 0], hood: [[0.155, 0.060, 0.026], 0.6, 0.0, 0, 0.5, 0.9, 0.14, 0.05, 0, 0.1] },
+  // brass, rims of wood (`plastic`: the rims of carbon have a print), pale rubber
+  pionnier: {
+    ...OLD,
+    turned: [[0.52, 0.36, 0.14], 0.3, 1.0, 0, 0.5, 1, 0.2, 0.12, 0.2, 0],
+    plastic: [[0.200, 0.088, 0.030], 0.5, 0.0, 0.8, 0.2, 0.7, 0.16, 0.1, 0, 0],
+    metal: [[0.36, 0.355, 0.34], 0.34, 1.0, 0, 0.5, 1, 0.24, 0.16, 0.2, 0],
+    cap: [[0.55, 0.48, 0.36], 0.75, 0.0, 0, 0.5, 0.6, 0.16, 0.14, 0, 0],
+    hood: [[0.105, 0.043, 0.018], 0.62, 0.0, 0, 0.5, 0.8, 0.14, 0.08, 0, 0.3],
   },
+  porteur: { ...OLD, cap: [[0.40, 0.31, 0.20], 0.78, 0.0, 0, 0.5, 0.6, 0.14, 0.12, 0, 0.1], hood: [[0.155, 0.060, 0.026], 0.6, 0.0, 0, 0.5, 0.9, 0.14, 0.05, 0, 0.1] },
+  pignonfixe: { cap: [[0.60, 0.60, 0.585], 0.4, 0.0, 1, 0.06, 0.3, 0.04, 0.05, 0, 0], turned: OLD.turned },
+  carbone99: { metal: OLD.metal, turned: OLD.turned },
   chrono: FULL,
   prologue: FULL,
   piste: FULL,
@@ -181,9 +213,18 @@ const LOOKS = {
   brevet: { cap: [[0.26, 0.165, 0.085], 0.76, 0.0, 0, 0.5, 0.6, 0.12, 0.1, 0, 0.08] },
   crepuscule: { steel: [[0.42, 0.012, 0.010], 0.25, 0.0, 1, 0.05, 0.4, 0.04, 0.04, 0, 0] },
 };
+const GEARED = { steer: { carbon: 'metal' }, cassette: { darkmetal: 'plastic' }, jockey_up: { darkmetal: 'plastic' }, jockey_low: { darkmetal: 'plastic' } };
 const TURNED = {
   monstre: { pedal_right: { metal: 'darkmetal' }, pedal_left: { metal: 'darkmetal' } },
-  acier: { steer: { carbon: 'metal' }, cassette: { darkmetal: 'plastic' }, jockey_up: { darkmetal: 'plastic' }, jockey_low: { darkmetal: 'plastic' } },
+  acier: GEARED,
+  annees70: GEARED,
+  annees50: GEARED,
+  porteur: GEARED,
+  dolcevita: { ...GEARED, steer: { carbon: 'metal', paint: 'metal' } }, // (its fork is all chrome)
+  annees90: { ...GEARED, steer: {}, wheel_rear: { satin: 'turned' }, wheel_front: { satin: 'turned' } },
+  pionnier: { wheel_rear: { turned: 'plastic' }, wheel_front: { turned: 'plastic' } },
+  pignonfixe: { wheel_rear: { rim: 'cap' }, wheel_front: { rim: 'cap' } },
+  carbone99: { steer: { paint: 'carbon' } },
   // (`steel` is a mudguard or a lamp on these)
   quatresaisons: { pedal_right: { metal: 'darkmetal' }, pedal_left: { metal: 'darkmetal' } },
   crepuscule: { pedal_right: { metal: 'darkmetal' }, pedal_left: { metal: 'darkmetal' } },

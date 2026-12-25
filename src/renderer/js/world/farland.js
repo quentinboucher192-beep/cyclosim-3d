@@ -5,7 +5,7 @@
 // drawing of trees or of rock (canopy.js): two readings.
 import * as THREE from 'three';
 import { mulberry32, TileNoise, smoothstep } from './noise.js';
-import { SUN_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js';
+import { REF_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js'; // (painted with the light of the afternoon, then brought to the hour: see relight)
 import { cloudShadowGLSL } from './sky.js';
 import { FINE, WEATHER } from './weather.js';
 import * as GROUND from './ground.js';
@@ -151,8 +151,8 @@ function skyAt(x, y, z, out) {
 }
 
 const SUN = [SUN_E * SUN_COLOR.r, SUN_E * SUN_COLOR.g, SUN_E * SUN_COLOR.b];
-const SUN_H = Math.hypot(SUN_DIR.x, SUN_DIR.z), SUN_T = SUN_DIR.y / SUN_H; // (how steep its rays are)
-const TOX = SUN_DIR.x / SUN_H, TOZ = SUN_DIR.z / SUN_H; // (toward the sun, on the map)
+const SUN_H = Math.hypot(REF_DIR.x, REF_DIR.z), SUN_T = REF_DIR.y / SUN_H; // (how steep its rays are)
+const TOX = REF_DIR.x / SUN_H, TOZ = REF_DIR.z / SUN_H; // (toward the sun, on the map)
 
 // The mean of the heights around each point (2 R + 1 of them a side).
 function* soft(H, W, R) {
@@ -310,7 +310,7 @@ function* lightOn(G, Out) {
       S[o] = Math.max(D[p] * (1 - t) + D[p + W] * t, S[p] * (1 - t) + S[p + W] * t) - fall * lerp(1, LATE, G.near[((b / COARSE) | 0) * V + ((a / COARSE) | 0)]);
     }
   }
-  const away = new Float32Array(W), sky = [0, 0, 0], { x: LX, y: LY, z: LZ } = SUN_DIR, T = (G.T = new Uint8Array(W * W)); // (T: the sun on its trees)
+  const away = new Float32Array(W), sky = [0, 0, 0], { x: LX, y: LY, z: LZ } = REF_DIR, T = (G.T = new Uint8Array(W * W)); // (T: the sun on its trees)
   for (let b = 0; b < W; b++) {
     if (b % 2 === 0) yield;
     const up = Math.max(0, b - 1), dn = Math.min(last, b + 1);
@@ -426,7 +426,7 @@ function* crowns() {
   }
   for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o++) {
     const gx = y[j * N + ((i + 1) & 511)] - y[j * N + ((i + 511) & 511)], gz = y[((j + 1) & 511) * N + i] - y[((j + 511) & 511) * N + i], ny = 1 / Math.sqrt(1 + 0.09 * (gx * gx + gz * gz));
-    out[o] = 0.3 + 0.78 * Math.max(0, SUN_DIR.y - 0.3 * (gx * SUN_DIR.x + gz * SUN_DIR.z)) * ny / SUN_DIR.y * (0.5 + 0.16 * y[o]);
+    out[o] = 0.3 + 0.78 * Math.max(0, REF_DIR.y - 0.3 * (gx * REF_DIR.x + gz * REF_DIR.z)) * ny / REF_DIR.y * (0.5 + 0.16 * y[o]);
   }
   let mean = 0;
   for (const v of out) mean += v / (N * N);
@@ -1138,7 +1138,7 @@ const v3 = (a) => `vec3(${a.map((x) => x.toFixed(5)).join(', ')})`;
 // move with it; one gives way to the next.
 const FRONT = `uniform sampler2D uFront;
 const float WS = ${(1 / WOOD_SIZE).toFixed(7)};
-const vec2 SLANT = vec2(${(SUN_DIR.x / SUN_DIR.y).toFixed(4)}, ${(SUN_DIR.z / SUN_DIR.y).toFixed(4)});
+const vec2 SLANT = vec2(${(REF_DIR.x / REF_DIR.y).toFixed(4)}, ${(REF_DIR.z / REF_DIR.y).toFixed(4)});
 float lookDown(vec3 V) {
   return smoothstep(0.7, 1.1, V.y / max(length(V.xz), 1e-3));
 }
@@ -1282,7 +1282,7 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   // the cows. (In the shade it is the sky that shows them.)
   vec2 t = (a.xy - 0.5) * (stony ? vec2(2.0) : vec2(1.4 - 0.5 * q.plain, 0.5 + 1.1 * smoothstep(0.97, 0.86, nat.y))) * fine + (q.b.xy - 0.5) * vec2(2.0, 1.6) * gully;
   vec3 off = vec3(q.T.x * t.x + q.D.x * 0.9 * t.y, -0.43 * t.y, q.T.y * t.x + q.D.y * 0.9 * t.y);
-  const vec3 TO_SUN = ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
+  const vec3 TO_SUN = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
   float turned = dot(off, TO_SUN) / max(dot(nat, TO_SUN), 0.3), sun = turned > 0.0 ? 1.0 + turned / (1.0 + 0.25 * turned) : exp(1.35 * turned);
   float deep = 1.0 + dot(stony ? vec2(0.85, 0.6) : vec2(0.6, 0.45), vec2(ha * fine, hb * gully));
   return mix(grass, stone, s) * deep * mix(1.0 + 1.4 * off.y + 0.5 * (ha * fine + hb * gully), 0.22 + 0.78 * sun, lit);
@@ -1294,7 +1294,7 @@ const { SNOW_FOLDS = '', SNOW_SHADE = 'vec3(0.8, 0.95, 1.15)' } = GROUND;
 // in the sun, the edge moved by them; y: how much they turn toward the sun; z: how much
 // they look up; w: how much of them there is.
 const SNOWY = `vec4 snowRibs(Slope q, vec3 nat, float much, float sunny) {
-  const vec3 TO_SUN = ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
+  const vec3 TO_SUN = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
   float face = much * smoothstep(0.985, 0.85, nat.y);
   vec2 t = (q.b.xy - 0.5) * vec2(2.3, 1.8) * face;
   vec3 off = vec3(q.T.x * t.x + q.D.x * 0.9 * t.y, -0.43 * t.y, q.T.y * t.x + q.D.y * 0.9 * t.y);
@@ -1323,6 +1323,10 @@ vec2 landAt(vec2 p) {
 }
 `;
 
+// c, painted in the afternoon, in the light of now (inSun: how much of the sun it had).
+const relight = (inSun, cloud) => `float faced = max(dot(nat, ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])}), 0.2), facing = smoothstep(-0.05, 0.25, dot(nat, SUN_AT)) * max(dot(nat, SUN_AT), 0.0);
+  c *= (1.0 - 0.86 * ${inSun}) * dySkyK.rgb + mix(0.86 * ${inSun}, facing * mix(3.6, 0.86 / faced, ${inSun}), dySun.w) * dySunK.rgb * ${cloud};`;
+
 // The tiles near the rider: from 200 m on (at 265 m wholly), their woods are those
 // of the land far away, behind the trees that stand there. So a tile changes nothing
 // in them when it comes nearer. (sh: the shader of the ground, with vWorldXZ,
@@ -1339,7 +1343,8 @@ export function farWoods(sh, u) {
     if (wood > 0.02) {
       vec4 t = frontWood(P, dx, dy, V);
       float l = dot(land.rgb, vec3(0.3, 0.59, 0.11)), lit = smoothstep(0.16, 0.42, l / 0.058);
-      vec3 c = woodColour(land.rgb, l, t, lit) * mix(1.0, vCloudS, 0.86 * lit);
+      vec3 c = woodColour(land.rgb, l, t, lit), nat = normalize(vNat);
+      ${relight('lit', 'vCloudS')}
       outgoingLight = mix(outgoingLight, c * ${(FULL / Math.PI).toFixed(5)}, smoothstep(0.0, 0.3, wood * 1.3 - (1.0 - t.z)));
     }
   }
@@ -1431,7 +1436,7 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     float left = vPos.y - 3010.0 - 900.0 * min(nat.z, 0.0) + 760.0 * (textureLod(uNz, vPos.xz / 410.0 + 0.4, 0.0).g - 0.5) + 500.0 * (textureLod(uNz, vPos.xz / 170.0 + 0.2, 0.7).r - 0.5) + 50.0 * n1.x;
     float lies = smoothstep(-14.0, 14.0, left + 50.0 * n1.y) * smoothstep(0.53, 0.63, nat.y + 0.1 * n1.y);
     // (its light, where the picture has none: the sun, the sky and the snow around)
-    vec3 fresh = vec3(${SNOW.map((v, e) => ((v * SUN[e]) / FULL).toFixed(4)).join(', ')}) * max(0.0, dot(nat, ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])})) * lit + vec3(${skyAt(0, 1, 0, []).map((v, e) => ((1.35 * v * SNOW[e]) / FULL).toFixed(4)).join(', ')});
+    vec3 fresh = vec3(${SNOW.map((v, e) => ((v * SUN[e]) / FULL).toFixed(4)).join(', ')}) * max(0.0, dot(nat, ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])})) * lit + vec3(${skyAt(0, 1, 0, []).map((v, e) => ((1.35 * v * SNOW[e]) / FULL).toFixed(4)).join(', ')});
     S = mix(fresh, S, smoothstep(0.1, 0.7, snow));
     sunny = mix(lit, sunny, smoothstep(0.1, 0.7, snow));
     snow = mix(snow, lies, own);
@@ -1499,7 +1504,7 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
       t = mix(t, q, ax);
       wall = mix(wall, vec3(0.0, s.y, s.x), ax);
     }
-    const vec3 SUN = ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])};
+    const vec3 SUN = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
     // (below 45 degrees it is broken rock and scree, not a wall)
     float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.3, 1.0, smoothstep(0.86, 0.64, nat.y));
     wall *= bold;
@@ -1530,7 +1535,7 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
     if (much > 0.01) {
       vec4 f = snowFolds(vPos.xz, 1.18 * uFine.x * max(length(dx), length(dy)), 0.5);
       f.xyz *= much;
-      float t = -dot(f.xy, vec2(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.z.toFixed(5)})), turned = t / max(dot(nat, ${v3([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])}), 0.3), part = 0.72 * sunny;
+      float t = -dot(f.xy, vec2(${REF_DIR.x.toFixed(5)}, ${REF_DIR.z.toFixed(5)})), turned = t / max(dot(nat, ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])}), 0.3), part = 0.72 * sunny;
       S *= ((1.0 - part) * (1.0 + 0.4 * t * (1.0 - sunny)) + part * max(0.0, 1.0 + turned) * (1.0 - 0.6 * f.z)) * mix(vec3(1.0), ${SNOW_SHADE}, f.z);
     }
 `}    // (in the sun the near ground shows its snow a third less bright than its light alone
@@ -1540,7 +1545,11 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
     c = mix(c, S, snow);
   }
   // (a cloud stops the sun, not the sky)
-  c *= mix(1.0, vCloud, 0.86 * mix(lit, sunny, snow));
+  float inSun = mix(lit, sunny, snow);
+  // What it takes of the sky and of the sun at this hour, against the afternoon it is painted
+  // in: the light turns with the sun on its slopes; those that were in the shade are lit
+  // when the sun has gone round (dySun.w).
+  ${relight('inSun', 'vCloud')}
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
 }`);
   };
