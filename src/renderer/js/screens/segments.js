@@ -10,7 +10,9 @@ import { drawProfile, fitCanvas, gradeColor } from '../ui/charts.js';
 import { attachProfileHover, miniToProfile } from '../ui/profilehover.js';
 import { loadRideMetas } from '../stats/records.js';
 import { RANKS, rankEfforts } from '../stats/segments.js';
-import { listSegments, renameSegment, removeSegment, refreshRelief, updateEfforts, withRides } from '../stats/segmentlib.js';
+import { favourSegment, listSegments, renameSegment, removeSegment, refreshRelief, updateEfforts, withRides } from '../stats/segmentlib.js';
+import { FEW, KINDS, SORTS, arrange, factsOf } from '../stats/segmentview.js';
+import { state } from '../state.js';
 import { openSegmentEditor } from './segmentedit.js';
 import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
@@ -19,7 +21,10 @@ import { againHtml, CardCurves, passageOf } from './segmentcurves.js';
 
 const TOP = 5; // passages shown before "all of them"
 let rank = 'wkg';
-const opened = new Set();
+const opened = new Set(); // cards that show all their passages
+const unfolded = new Map(); // id of a segment -> its card is open, or it is a line
+const folds = new Map(); // group -> folded by hand, or opened
+let want = { text: '', kind: 'all', route: '' }; // what is looked for, as long as the app is open
 const ticked = new Map(); // id of a segment -> its passages to compare (idOf)
 const idOf = (e) => e.ride + '|' + e.t0;
 let turn = 0; // the scan of the rides stops when the screen changes
@@ -48,12 +53,22 @@ export async function render(root) {
       <div class="actions"><button class="btn primary" id="sgNew">${icon('plus')} Nouveau segment</button></div>
     </header>
     <div class="toolbar" id="sgBar" hidden>
-      <span class="muted">Classer par</span>
-      <div class="seg" id="sgRank">${RANKS.map((r) => `<button data-v="${r.id}" class="${r.id === rank ? 'on' : ''}">${r.label}</button>`).join('')}</div>
+      <div class="sg-find" id="sgFind" hidden>
+        <label class="sg-search">${icon('search', 16)}<input class="input" id="sgText" type="search" placeholder="Chercher un segment ou un parcours" aria-label="Chercher un segment ou un parcours" autocomplete="off" spellcheck="false"></label>
+        <div class="seg" id="sgKinds"></div>
+        <select class="input" id="sgRoute" aria-label="Parcours"></select>
+      </div>
+      <span id="sgOrder" hidden><label class="muted">Trier par <select class="input" id="sgSort">${SORTS.map((o) => `<option value="${o.id}">${o.label}</option>`).join('')}</select></label>
+        <label class="check"><input type="checkbox" id="sgBy"> Grouper par parcours</label><button class="btn ghost sm" id="sgFold"></button></span>
+      <span class="sg-rk"><span class="muted" id="sgRankName">Classer par</span>
+      <div class="seg" id="sgRank">${RANKS.map((r) => `<button data-v="${r.id}" class="${r.id === rank ? 'on' : ''}">${r.label}</button>`).join('')}</div></span>
       <span class="muted small" id="sgState" role="status"></span>
     </div>
     <div class="sg-list" id="sgList"><div class="spinner"></div></div>
     <p class="muted small" id="sgNote" hidden>W/kg bruts : la puissance moyenne réelle du passage divisée par votre poids ce jour-là, sans puissance normalisée. La vitesse est celle du segment entier. Un passage compte s’il va du début à la fin, dans le sens du parcours, les pauses étant exclues.</p>`;
+  const $ = (q) => root.querySelector(q), view = (state.settings.segView ||= { sort: 'last', grouped: true });
+  const few = () => segs.length <= FEW, isOpen = (s) => unfolded.get(s.id) ?? few();
+  let shown = null; // the groups on the screen
   const box = root.querySelector('#sgList'), stateEl = root.querySelector('#sgState');
   const say = (t) => live() && (stateEl.textContent = t);
 
@@ -112,8 +127,7 @@ export async function render(root) {
     const i = segs.findIndex((s) => s.id === meta.id);
     if (i >= 0) segs[i] = meta;
     else segs.unshift(meta);
-    paint();
-    const card = box.querySelector(`[data-id="${meta.id}"]`);
+    const card = reveal(meta);
     if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     scan();
   };
@@ -130,18 +144,92 @@ export async function render(root) {
       box.querySelector('#sgFirst').onclick = () => openSegmentEditor({ onSaved: reload });
       return;
     }
-    box.innerHTML = segs.map((s) => cardHtml(s, rides, routes)).join('');
-    segs.forEach((s) => wire(box.querySelector(`[data-id="${s.id}"]`), s));
+    const facts = segs.map((s) => factsOf(s, rides, rank));
+    if (want.route && !segs.some((s) => s.routeId === want.route)) want.route = '';
+    shown = few() ? { groups: [{ key: 'all', name: '', list: facts, folded: false }], shown: facts.length } : arrange(facts, { ...want, ...view, folds });
+    tools();
+    box.innerHTML = shown.groups.map((g) => `<section class="sg-group" data-g="${esc(g.key)}">${g.name ? `<button class="sg-gh" aria-expanded="${!g.folded}">${icon(g.key === 'fav' ? 'starFill' : 'chevron', 15)}<b>${esc(g.name)}</b><span class="muted">${plural(g.list.length, 'segment')}</span></button>` : ''}
+      <div class="sg-items">${g.folded ? '' : g.list.map((f) => itemHtml(f, !g.key.startsWith('r:'))).join('')}</div></section>`).join('')
+      || '<div class="empty">Aucun segment ne correspond.<div style="margin-top:14px"><button class="btn" id="sgAll">Tout afficher</button></div></div>';
+    const by = new Map(segs.map((s) => [s.id, s]));
+    box.querySelectorAll('[data-id]').forEach((el) => wire(el, by.get(el.dataset.id)));
+    box.querySelectorAll('.sg-gh').forEach((b, i) => (b.onclick = () => {
+      const key = b.parentElement.dataset.g;
+      folds.set(key, b.getAttribute('aria-expanded') === 'true');
+      paint();
+      box.querySelectorAll('.sg-gh')[i].focus({ preventScroll: true });
+    }));
+    if ($('#sgAll')) $('#sgAll').onclick = () => look({ text: '', kind: 'all', route: '' });
     requestAnimationFrame(drawAll);
+  };
+  const itemHtml = (f, route) => (isOpen(f.s) ? cardHtml(f.s, rides, routes, !few()) : lineHtml(f, route, routes));
+  const look = (o) => {
+    Object.assign(want, o);
+    if (o.text !== undefined) $('#sgText').value = o.text;
+    folds.clear(); // (another list: folded or not as it suits it)
+    paint();
+  };
+  // the tools above the list follow it
+  const tools = () => {
+    $('#sgFind').hidden = $('#sgOrder').hidden = few();
+    $('#sgRankName').textContent = few() ? 'Classer par' : 'Record en';
+    if (few()) return;
+    $('#sgKinds').innerHTML = KINDS.filter((k) => k.id === 'all' || k.id === want.kind || segs.some((s) => k.has(factsOf(s, rides, rank)))).map((k) => `<button data-k="${k.id}" class="${k.id === want.kind ? 'on' : ''}" aria-pressed="${k.id === want.kind}">${k.label} <small>(${shown.counts[k.id]})</small></button>`).join('');
+    $('#sgKinds').querySelectorAll('button').forEach((b) => (b.onclick = () => look({ kind: b.dataset.k })));
+    const names = [...new Map(segs.map((s) => [s.routeId, s.routeName || 'Parcours sans nom']))].sort((a, b) => a[1].localeCompare(b[1], 'fr', { numeric: true }));
+    $('#sgRoute').hidden = names.length < 2;
+    $('#sgRoute').innerHTML = `<option value="">Tous les parcours</option>` + names.map(([id, n]) => `<option value="${esc(id)}"${id === want.route ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    const some = shown.groups.filter((g) => g.name), all = some.some((g) => !g.folded);
+    $('#sgFold').hidden = some.length < 2;
+    $('#sgFold').textContent = all ? 'Tout replier' : 'Tout déplier';
+    $('#sgFold').onclick = () => {
+      for (const g of some) folds.set(g.key, all);
+      paint();
+    };
+  };
+  let typing = 0;
+  $('#sgText').value = want.text;
+  $('#sgText').oninput = (e) => {
+    clearTimeout(typing);
+    typing = setTimeout(() => live() && look({ text: e.target.value }), 120);
+  };
+  $('#sgRoute').onchange = (e) => look({ route: e.target.value });
+  $('#sgSort').value = view.sort;
+  $('#sgSort').onchange = (e) => {
+    view.sort = e.target.value;
+    state.save();
+    paint();
+  };
+  $('#sgBy').checked = view.grouped;
+  $('#sgBy').onchange = (e) => {
+    view.grouped = e.target.checked;
+    state.save();
+    paint();
+  };
+  // a segment asked for from elsewhere: whatever is looked for, its card is there, open
+  const reveal = (s) => {
+    unfolded.set(s.id, true);
+    paint();
+    const seen = () => box.querySelector(`[data-id="${s.id}"]`);
+    if (!seen()) {
+      folds.set(s.fav ? 'fav' : 'r:' + s.routeId, false);
+      paint();
+    }
+    if (!seen()) {
+      look({ text: '', kind: 'all', route: '' });
+      folds.set(s.fav ? 'fav' : 'r:' + s.routeId, false);
+      paint();
+    }
+    return seen();
   };
   // one card again, without touching the others; its map and its profile, that
   // do not change with the passages, stay as they are drawn
   const repaint = (s) => {
     const old = box.querySelector(`[data-id="${s.id}"]`);
-    if (!old) return paint();
+    if (!old) return; // (in a folded group, or not looked for)
     const tmp = document.createElement('div');
-    tmp.innerHTML = cardHtml(s, rides, routes);
-    const card = tmp.firstElementChild, same = old._prof === s.prof;
+    tmp.innerHTML = itemHtml(factsOf(s, rides, rank), !old.closest('[data-g^="r:"]'));
+    const card = tmp.firstElementChild, same = old._prof === s.prof && old.className === card.className && !!old.querySelector('.sg-map');
     if (same) for (const c of ['.sg-map', '.sg-prof']) card.querySelector(c).replaceWith(old.querySelector(c));
     old.replaceWith(card);
     wire(card, s, same);
@@ -150,15 +238,38 @@ export async function render(root) {
   // (all the sizes, then all the drawings: a layout for all the cards instead of
   // two for each)
   const drawAll = () => {
-    const todo = [...box.querySelectorAll('.sg-card')].flatMap((c) => c._draw());
+    const todo = [...box.querySelectorAll('[data-id]')].flatMap((c) => c._draw());
     todo.forEach((t) => (t.size = measure(t.canvas)));
     todo.forEach((t) => t.draw());
   };
 
+  const turnOver = (s, open) => {
+    unfolded.set(s.id, open);
+    if (!open) lines.forget(s.id);
+    repaint(s);
+    const el = box.querySelector(`[data-id="${s.id}"]`);
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    el.querySelector('.sg-turn').focus({ preventScroll: true });
+  };
   const wire = (card, s, drawn = false) => {
-    const prof = miniToProfile(s.prof, s.length);
+    const prof = miniToProfile(s.prof, s.length), row = card.classList.contains('sg-line');
     card._prof = s.prof;
-    card._draw = () => drawCard(card, s, prof);
+    card._draw = () => (row ? drawLine(card, prof) : drawCard(card, s, prof));
+    const star = card.querySelector('.sg-star'), go = card.querySelector('.ride'), turnIt = card.querySelector('.sg-turn');
+    if (star) star.onclick = async (e) => {
+      e.stopPropagation();
+      await favourSegment(s, !s.fav);
+      paint();
+    };
+    if (row) {
+      card.onclick = () => turnOver(s, true);
+      go.onclick = (e) => {
+        e.stopPropagation();
+        openSetup(s.routeId, { start: s.start, end: s.end, mode: 'once' });
+      };
+      return;
+    }
+    if (turnIt) turnIt.onclick = () => turnOver(s, false);
     if (!drawn) attachProfileHover(card.querySelector('.sg-prof'), () => ({ prof, offset: s.start }));
     const on = (sel, fn) => {
       const el = card.querySelector(sel);
@@ -177,6 +288,7 @@ export async function render(root) {
       await removeSegment(s.id);
       segs = segs.filter((x) => x !== s);
       opened.delete(s.id);
+      unfolded.delete(s.id);
       lines.forget(s.id);
       paint();
       toast('Segment supprimé', 'ok');
@@ -200,7 +312,7 @@ export async function render(root) {
   root.querySelectorAll('#sgRank button').forEach((b) => (b.onclick = () => {
     rank = b.dataset.v;
     root.querySelectorAll('#sgRank button').forEach((x) => x.classList.toggle('on', x === b));
-    segs.forEach(repaint);
+    paint();
   }));
   onResize = drawAll;
   window.addEventListener('resize', onResize);
@@ -214,7 +326,8 @@ export async function render(root) {
       again = false;
       const changed = await updateEfforts(segs, [...rides.values()], (i, n) => say(`Recherche de vos passages… sortie ${i} / ${n}`), () => !live());
       if (!live()) return;
-      for (const s of segs) if (changed.has(s)) repaint(s);
+      if (!few() && changed.size > FEW) paint(); // (the order and the numbers may change)
+      else for (const s of segs) if (changed.has(s)) repaint(s);
     } while (again);
     running = false;
     say(plural(segs.length, 'segment') + ' · ' + plural(rides.size, 'sortie analysée', 'sorties analysées'));
@@ -231,9 +344,10 @@ export async function render(root) {
   const metas = await all;
   if (!live()) return;
   rides = new Map(metas.map((m) => [m.id, m]));
+  if (!few() && $('#sgText')) requestAnimationFrame(() => live() && !app.segment && $('#sgText').focus({ preventScroll: true }));
   paint();
   // (asked for from the sheet of a ride: the card of a segment, or a new one)
-  const { id, routeId } = app.segment || {}, asked = id && box.querySelector(`[data-id="${id}"]`);
+  const { id, routeId } = app.segment || {}, seg = id && segs.find((s) => s.id === id), asked = seg && reveal(seg);
   app.segment = null;
   if (asked) asked.scrollIntoView();
   if (routeId !== undefined) openSegmentEditor({ routeId, onSaved: reload });
@@ -253,7 +367,35 @@ export async function render(root) {
 
 // ------------------------------------------------------------------- card --
 
-function cardHtml(s, rides, routes) {
+// One segment in one line: what helps to find it, and its record.
+function lineHtml({ s, n, best, last }, route, routes) {
+  const has = routes.some((r) => r.id === s.routeId), fresh = best && n > 1 && Date.now() - new Date(best.date) < 7 * 864e5;
+  const value = !best ? 'Jamais roulé' : rank === 'wkg' ? `<b>${fmtNum(best.wkg, 2)}</b> W/kg` : rank === 'kmh' ? `<b>${fmtNum(best.kmh, 1)}</b> km/h` : `<b>${fmtNum(best.w)}</b> W`;
+  return `
+    <div class="sg-line" data-id="${esc(s.id)}">
+      ${starHtml(s)}
+      <canvas class="sg-mini"></canvas>
+      <button class="sg-turn sg-name" aria-expanded="false" title="${esc(s.name)}"><b>${esc(s.name)}</b><small>${route ? esc(s.routeName || '') + ' · ' : ''}km ${fmtNum(s.start / 1000, 1)} à ${fmtNum(s.end / 1000, 1)}</small></button>
+      <span class="num">${fmtKm(s.length, s.length < 10000 ? 2 : 1)}</span>
+      <span class="num"><i class="swatch" style="background:${gradeColor(s.avg)}"></i>${fmtNum(s.avg, 1)} %</span>
+      <span class="sg-rec${best ? '' : ' muted'}">${value}${fresh ? ' <em>récent</em>' : ''}<small>${best ? `${fmtTime(best.sec)} · ${day(best.date)}` : ''}</small></span>
+      <span class="num sg-many">${n ? plural(n, 'passage') : ''}<small>${last ? 'dernier ' + day(last) : ''}</small></span>
+      <button class="icon-btn ride" title="${has ? 'Rouler ce segment' : 'Le GPX de ce segment n’est plus dans vos parcours'}"${has ? '' : ' disabled'}>${icon('play', 15)}</button>
+      ${icon('chevron', 16)}
+    </div>`;
+}
+const starHtml = (s) => `<button class="icon-btn sg-star${s.fav ? ' on' : ''}" aria-pressed="${!!s.fav}" title="${s.fav ? 'Retirer des favoris' : 'Mettre en favori'}">${icon(s.fav ? 'starFill' : 'star', 16)}</button>`;
+
+function drawLine(line, prof) {
+  const canvas = line.querySelector('.sg-mini');
+  return [{ canvas, draw() {
+    const { w, h } = fitCanvas(canvas, this.size), ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    drawProfile(ctx, 0, 0, w, h, prof, null, { labels: false, background: '#0e1526', minRange: 30 });
+  } }];
+}
+
+function cardHtml(s, rides, routes, folds = false) {
   const list = rankEfforts(withRides(s, rides), rank);
   const best = (k) => rankEfforts(list, k).find((e) => e[k] != null);
   const kg = best('wkg'), v = best('kmh'), w = best('w');
@@ -267,7 +409,8 @@ function cardHtml(s, rides, routes) {
     <section class="card sg-card" data-id="${esc(s.id)}">
       <div class="sg-head">
         <canvas class="sg-map"></canvas>
-        <div class="sg-id">
+        <div class="sg-id${folds ? ' can' : ''}">
+          ${folds ? `<span class="sg-act">${starHtml(s)}<button class="icon-btn sg-turn" aria-expanded="true" title="Refermer">${icon('chevron', 16)}</button></span>` : ''}
           <h3 title="${esc(s.name)}">${esc(s.name)}</h3>
           <div class="muted small sg-from">${icon('map', 13)} ${esc(s.routeName)} · km ${fmtNum(s.start / 1000, 1)} à ${fmtNum(s.end / 1000, 1)}</div>
           <div class="stats-row"><span>${fmtKm(s.length, s.length < 10000 ? 2 : 1)}</span><span>${icon('mountain', 14)} ${fmtNum(s.gain)} m D+</span>

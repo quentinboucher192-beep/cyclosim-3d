@@ -49,6 +49,7 @@ import { linesOf } from '../stats/trace.js';
 import { bestChase, openChase } from '../ride/chase.js';
 import { fieldRanking, openField } from '../ride/field.js';
 import { townHud } from '../ride/townhud.js';
+import { partsHud, partsSaid } from '../ride/partshud.js';
 import { placeHud } from '../ride/placehud.js';
 import { rideVoice } from '../voice/ridevoice.js';
 import { rideJournal } from '../ride/journal.js';
@@ -80,6 +81,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       <div class="seg-ann" id="segAnn"></div>
       <div class="town-sign" id="townSign" role="status"></div>
       <div class="place-card" id="placeCard" role="status"></div>
+      <div class="part-tag" id="partTag" hidden></div>
+      <div class="part-card" id="partCard" role="status"></div>
       <div class="glass hud-power">
         <div class="hp-main"><span id="hPower">0</span><small>W</small></div>
         <div class="hp-sub"><span id="hWkg">0,0</span> W/kg · <span id="hP3">3 s</span></div>
@@ -177,7 +180,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // real relief / satellite imagery, when downloaded for this route
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  const pictures = () => [preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))];
+  const pictures = () => [preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality), riderLook(S).model)];
   const before = lightSince(); // (it did not hold in the last rides)
   await Promise.all([preloadTrees(), ...pictures()]);
   if (load.stopped) return leave();
@@ -221,9 +224,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   const portions = portionHud({ root, path, routeDoc, session, segments: () => watch });
   const towns = S.towns !== false ? townHud({ root, route, path, session, onTown: (n) => coach.town(n), count: !((app.devices.trainer || {}).kind === 'sim') }) : null;
   const places = S.places !== false && routeDoc.id ? placeHud({ root, routeId: routeDoc.id, path, session }) : null;
+  // (as for the trophies, a ride on the simulator does not count)
+  const parts = S.partsOn !== false && ((app.devices.trainer || {}).kind !== 'sim' || app.quiet) ? partsHud({ root, path, session }) : null;
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
-  let raf = 0;
+  let raf = 0, partsOver = false;
   let lastFrame = performance.now();
   let autosaveAt = performance.now() + 60000;
   const rideId = resume ? resume.head.id : 'r' + Date.now().toString(36);
@@ -500,6 +505,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (id === 'prev') return music.prev(), 'Musique précédente';
     if (id === 'quiet') return music.playing ? (musicToggle(), 'Musique coupée') : null;
     if (id === 'music') return music.playing ? null : (musicToggle(), 'Musique');
+    if (id === 'mic:on' || id === 'mic:off') return together && together.talk ? together.talk.mic(id === 'mic:on') : null;
     if (id === 'louder') return volume(10);
     if (id === 'softer') return volume(-10);
     return null;
@@ -569,6 +575,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     world.render();
     if (duel) duel.names(world);
     if (together) together.names(world);
+    if (parts) parts.draw(world, s);
     if (photos && started && !ended && !session.paused) photos.look(world.canvas, session.elapsed, { power: session.power3s, kg: S.profile.weightKg, speed: session.speed, grade: path.gradeAt(session.s), s: session.s });
     perf.drawEnd();
     perf.frameEnd();
@@ -970,6 +977,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     else if (session.workout) await applyTest().catch((e) => console.warn(e));
     api.rides.saveFit && api.rides.saveFit(savedDoc.id, (await import('../io/fit.js')).encodeFit(savedDoc)).catch(() => {});
     showSummary(savedDoc);
+    if (parts && parts.found.length) toast(partsSaid(parts.found), 'ok', 14000);
     if (raced && raced.tour) toast(tourSays(raced.tour), 'ok', 20000);
     try {
       const got = broughtBy([...(await loadRideMetas()).filter((m) => m.id !== rideId), rideMeta(savedDoc)], rideId);
@@ -1027,6 +1035,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     portions.destroy();
     if (towns) towns.destroy();
     if (places) places.destroy();
+    if (parts && !partsOver) {
+      partsOver = true;
+      parts.close();
+      void state.save();
+    }
     voice.destroy();
     fuel.destroy();
     coach.destroy();

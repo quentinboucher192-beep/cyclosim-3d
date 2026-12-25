@@ -64,6 +64,11 @@ export async function renameSegment(meta, name) {
   await api.segments.saveMeta(meta);
 }
 
+export async function favourSegment(meta, on) {
+  meta.fav = on || undefined;
+  await api.segments.saveMeta(meta);
+}
+
 export async function removeSegment(id) {
   await api.segments.remove(id);
 }
