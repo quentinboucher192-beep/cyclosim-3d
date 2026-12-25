@@ -6,7 +6,7 @@ import { esc, soon } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum, dateFormat } from '../ui/format.js';
 import { durLabel } from '../stats/power.js';
-import { loadEveryRide } from '../stats/everyride.js';
+import { loadRideMetas } from '../stats/records.js';
 import { LineChart, SERIES, legendHtml } from '../ui/statcharts.js';
 import { PROGRESS_PERIODS, WINDOW, dayIndex, dayDate, powerTrends, powerHistory, ftpHistory, loadSeries, formLabel, volumeTrend, change } from '../stats/progress.js';
 import { openRideDetails } from './ridedetail.js';
@@ -62,7 +62,7 @@ function clear() {
 export async function render(root) {
   dispose();
   const mine = visit;
-  const all = await soon(loadEveryRide, root, () => mine === visit, {
+  const all = await soon(loadRideMetas, root, () => mine === visit, {
     page: `<header class="page-head"><div><h1>Progression</h1><p class="muted">Ce qui progresse et ce qui régresse, sur toutes vos sorties.</p></div></header><div class="spinner"></div><p class="muted center-text" id="upg"></p>`,
     say: (i, n) => `Calcul des courbes de puissance des anciennes sorties… ${i} / ${n}`,
   });
