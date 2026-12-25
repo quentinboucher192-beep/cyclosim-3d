@@ -8,13 +8,14 @@ import parts as K
 from parts import DEG, V, aim, about, bolt, capsule, circle, curve, cut, cylinder, half_space, lathe, loft, near, pipe, plate, rounded, sleeve_end, smax, solid, stack, sym, tube, union, unit, whole, Sweep
 from common import BB, FA, HB, HD, HT, R, RA, SD, ST, join, rot, smoothstep
 import frame as F
+from classic import P  # (other numbers for the bikes of that file)
 
 # --- the lines
-R_TOP, R_DOWN, R_SEAT, R_HEAD = 0.0131, 0.0146, 0.0146, 0.0180
+R_TOP, R_DOWN, R_SEAT, R_HEAD = P['r']
 LUG = 0.0014  # thickness of the lugs
 T_HEAD = HT - HD * 0.0245  # where the top tube meets the head tube
-_k = (T_HEAD[1] - BB[1]) / SD[1]
-T_SEAT = BB + SD * _k  # (level)
+_k = (T_HEAD[1] - P['drop'] - BB[1]) / SD[1]
+T_SEAT = BB + SD * _k  # (level, unless it drops)
 SEAT_TOP = T_SEAT + SD * 0.0230
 D_HEAD = HB + HD * 0.0265
 D_DIR = unit(D_HEAD - BB)
@@ -32,7 +33,8 @@ chain_stay = Sweep([
     [0.0, 0.0105, 0.0112], [0.12, 0.0090, 0.0125], [0.32, 0.0074, 0.0118], [0.60, 0.0082, 0.0090], [0.88, 0.0066, 0.0066], [1.0, 0.0056, 0.0056],
 ], up=(0, 1, 0), ends=0.001)
 SS0 = T_SEAT + V(0.0178, 0.0050, -0.0060)
-seat_stay = Sweep([SS0, V(0.0733, 0.3650, -0.3990)], [[0, 0.0070, 0.0070], [0.75, 0.0068, 0.0068], [1, 0.0054, 0.0054]], up=(0, 0.7, 0.7), ends=0.001)
+_end = V(0.0733, 0.3650, -0.3990)
+seat_stay = Sweep([SS0, _end] if not P['arch'] else [SS0, 0.65 * SS0 + 0.35 * _end + V(0.0040, 0.35, -0.94) * [1, P['arch'], P['arch']], 0.3 * SS0 + 0.7 * _end - V(0, 0.35, -0.94) * P['arch'] * 0.7, _end], [[0, 0.0070, 0.0070], [0.75, 0.0068, 0.0068], [1, 0.0054, 0.0054]], up=(0, 0.7, 0.7), ends=0.001)
 
 # the fork: straight along the steering axis, then a sweep forwards
 AXIS = lambda t: HB - HD * t
@@ -40,12 +42,23 @@ FWD = V(0, -HD[2], HD[1])
 _off = (FA - HB) @ FWD
 _len = -(FA - HB) @ HD
 CROWN = 0.0130  # below the head tube: the top of the crown
-fork_blade = Sweep([
-    AXIS(CROWN + 0.006) + V(0.0268), AXIS(0.10) + V(0.0292), AXIS(0.17) + V(0.0346) + FWD * 0.0004, AXIS(0.235) + V(0.0406) + FWD * 0.0068,
-    AXIS(0.295) + V(0.0470) + FWD * 0.0218, AXIS(_len - 0.020) + V(0.0520) + FWD * (_off - 0.0125),
-], [
-    [0.0, 0.0088, 0.0142], [0.35, 0.0086, 0.0138], [0.7, 0.0072, 0.0098], [0.955, 0.0058, 0.0066], [0.985, 0.0044, 0.0062], [1.0, 0.0022, 0.0046],
-], up=(0, 0.3, 0.95), ends=0.001)
+def blade(kind=''):
+    """'' the first one, 'w' with room for fat tyres, 's' straight from the crown."""
+    line = [
+        AXIS(CROWN + 0.006) + V(0.0268), AXIS(0.10) + V(0.0292), AXIS(0.17) + V(0.0346) + FWD * 0.0004, AXIS(0.235) + V(0.0406) + FWD * 0.0068,
+        AXIS(0.295) + V(0.0470) + FWD * 0.0218, AXIS(_len - 0.020) + V(0.0520) + FWD * (_off - 0.0125),
+    ]
+    if kind == 'w':
+        line = [p + V(w) for p, w in zip(line, (0.0055, 0.0055, 0.0050, 0.0040, 0.0025, 0))]
+    if kind == 's':
+        line = [line[0], 0.5 * (line[0] + line[-1]) + V(0.0010, 0, 0), line[-1]]
+    return Sweep(line, [
+        [0.0, 0.0088, 0.0142], [0.35, 0.0086, 0.0138], [0.7, 0.0072, 0.0098], [0.955, 0.0058, 0.0066], [0.985, 0.0044, 0.0062], [1.0, 0.0022, 0.0046],
+    ], up=(0, 0.3, 0.95), ends=0.001)
+
+
+fork_blade = blade()
+WIDE = 0.0  # how much more room there is under the crown
 
 down_f = cylinder(BB, D_HEAD, R_DOWN)
 seat_f = cylinder(BB, SEAT_TOP, R_SEAT)
@@ -206,17 +219,17 @@ def fork():
     top, low = AXIS(CROWN), AXIS(CROWN + 0.0200)
     m = np.stack([V(1, 0, 0), HD, FWD])
     c = AXIS(CROWN + 0.0100)
-    f = K.box(c, (0.0350, 0.0100, 0.0128), 0.0020, m)
+    f = K.box(c, (0.0350 + WIDE, 0.0100, 0.0128), 0.0020, m)
     f = union(f, cylinder(AXIS(0.0060), AXIS(CROWN + 0.010), 0.0190, ends=0.0008), k=0.004)
     f = union(f, lambda P: sym(fork_blade)(P) - LUG, k=0.006)
     # (hollowed on both sides, under the shoulders)
     dip = capsule(c + V(0, 0, 0) + FWD * 0.0215 - V(0.012), c + FWD * 0.0215 + V(0.012), 0.0100)
     f = cut(f, lambda P: np.minimum(dip(P), dip(P - 2 * ((P - c) @ FWD)[:, None] * FWD)), k=0.003)
     over = lambda P: (R + 0.0075) - np.hypot(P[:, 1] - FA[1], P[:, 2] - FA[2])
-    room = lambda P: np.minimum(over(P), 0.0163 - np.abs(P[:, 0]))
+    room = lambda P: np.minimum(over(P), 0.0163 + WIDE - np.abs(P[:, 0]))
     a0, d0 = fork_blade.C[4], -HD
     ends = lambda P: sleeve_end(a0, d0, 0.0330, 0.0230, reach=0.030)(np.stack([np.abs(P[:, 0]), P[:, 1], P[:, 2]], 1))
-    crown = solid(f, (-0.0420, 0.5650, 0.4000), (0.0420, 0.6860, 0.4900), 0.0011, 1100, 'metal', name='crown', symmetric=True, lam=0.02,
+    crown = solid(f, (-0.0420 - WIDE, 0.5650, 0.4000), (0.0420 + WIDE, 0.6860, 0.4900), 0.0011, 1100, 'metal', name='crown', symmetric=True, lam=0.02,
                   cuts=[(half_space(HD, AXIS(0.0075)), 0.0004), (lambda P: np.minimum((P - top) @ HD, np.hypot(P[:, 0], (P - c) @ FWD) - 0.0200), 0.0006), (room, 0.0010), (ends, 0.0005)], pitch=0.0036, parts=1)
     return out + [crown]
 

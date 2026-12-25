@@ -17,7 +17,8 @@ sys.path.insert(0, os.path.join(HERE, '..'))
 if os.path.exists(os.path.join(HERE, model + '.py')):
     M = importlib.import_module(model)  # (first: it changes the frame that the others read)
 else:
-    M = importlib.import_module('gamme').setup(model)
+    import classic
+    M = (classic if model in classic.BIKES else importlib.import_module('gamme')).setup(model)
 import ao  # noqa: E402
 import decals  # noqa: E402
 import glb  # noqa: E402
@@ -68,10 +69,10 @@ def main():
         # the parts that come from the files they share are in the way too
         import wheels as W
         groups['still'] += [m.copy().move(a) for a in (RA, FA) for m in (W.rim(), W.tyre())]
-    jobs = [(k, [], 0.12) for k in ('wheel_rear', 'wheel_front') if k in nodes] + [('frame', ['steer', 'still'], 0.22), ('steer', ['frame', 'still'], 0.22)]
+    jobs = [(k, [], 0.12) for k in ('wheel_rear', 'wheel_front') if k in nodes] + [('frame', ['steer', 'still'] if 'steer' in nodes else ['still'], 0.22)] + ([('steer', ['frame', 'still'], 0.22)] if 'steer' in nodes else [])
     if KIT:
         import frame as F
-        groups['frame'] = F.build(0.5)['frame']
+        groups['frame'] = M.CONTEXT() if hasattr(M, 'CONTEXT') else F.build(0.5)['frame']
         turns = getattr(M, 'TURNING', lambda k: k[:3] in ('rim', 'hub'))
         jobs = [(k, [] if turns(k) else ['frame'] if k == 'saddle' else ['frame', 'still'], 0.12 if turns(k) else 0.22) for k in nodes]
     ao.bake(groups, jobs, 32 if quick else 256)
