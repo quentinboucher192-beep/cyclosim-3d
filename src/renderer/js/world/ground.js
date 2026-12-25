@@ -691,7 +691,7 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   u = vec3(vec2(dot(P, T), dot(P, B)) * s + (gTwo ? 0.37 : 0.0), uGL[k]);
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (k == ${layer('LEAVES')}) c.rgb = ${DULL};
-  if (gCrag > 0.0 && k == ${layer('CLIFF')}) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.62, 1.47, 1.29), min(1.0, 1.1 * gCrag)); }
+  if (gCrag > 0.0 && k == ${layer('CLIFF')}) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.82, 1.6, 1.4), min(1.0, 1.1 * gCrag)); }
   return c;
 }
 #endif
@@ -735,7 +735,7 @@ const int SIDEWAYS = 0;
 const int SIDEWAYS = ${layer('SCREE')};
 #endif
 const vec2 ROCK_NEAR = vec2(50.0, 130.0);
-const vec2 SHELF = vec2(0.42, 8.6); // (ledges of a steep face: 7 m long, 1 m high)
+const vec2 SHELF = vec2(0.55, 8.6); // (ledges of a steep face: 5 m long, 1 m high)
 vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
 vec2 gdWay = vec2(1.0, 0.0);
 ${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
@@ -758,7 +758,7 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (l > ${layer('LEAVES')}.0 - 0.5 && l < ${layer('LEAVES')}.0 + 0.5) c.rgb = ${DULL};
-  if (gCrag > 0.0 && wall) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.62, 1.47, 1.29), min(1.0, 1.1 * gCrag)); }
+  if (gCrag > 0.0 && wall) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.82, 1.6, 1.4), min(1.0, 1.1 * gCrag)); }
   // the higher one shows
   float a = w * w * exp2(8.0 * (c.a - 0.5));
   gSumC += a * c.rgb * tint;
@@ -1247,7 +1247,7 @@ export const GROUND_GLSL = `
         float r = textureGrad(uNz, vec2(at2, y2), gx, gy).r;
         rib1 += x2 * (r - 0.5);
         rib2 += x2 * (r - textureGrad(uNz, vec2(at2 + to2.y / 23.0, y2), gx, gy).r);
-        shelf += x2 * textureGrad(uNz, vec2(at2, y2) * SHELF + vec2(0.0, 0.15 * at2), gx * SHELF, gy * SHELF).g;
+        shelf += x2 * textureGrad(uNz, vec2(at2, y2) * SHELF + vec2(0.0, 0.5 * sin(1.3 * at2)), gx * SHELF, gy * SHELF).g;
       }
       if (x2 < 1.0) {
         float at2 = vWorldXZ.x / 23.0 + 0.04 * sin(vWorldY * 0.21) + 0.37;
@@ -1255,7 +1255,7 @@ export const GROUND_GLSL = `
         float r = textureGrad(uNz, vec2(at2, y2), gx, gy).r;
         rib1 += (1.0 - x2) * (r - 0.5);
         rib2 += (1.0 - x2) * (r - textureGrad(uNz, vec2(at2 + to2.x / 23.0, y2), gx, gy).r);
-        shelf += (1.0 - x2) * textureGrad(uNz, vec2(at2, y2) * SHELF + vec2(0.0, 0.15 * at2), gx * SHELF, gy * SHELF).g;
+        shelf += (1.0 - x2) * textureGrad(uNz, vec2(at2, y2) * SHELF + vec2(0.0, 0.5 * sin(1.3 * at2)), gx * SHELF, gy * SHELF).g;
       }
       hold = mix(hold, (nat.y - 0.56 + 0.4 * steep1 - 1.1 * (rib1 - 0.5) - 0.35 * (n1.g - 0.5)) * 7.0, steep2);
       fluted = steep2 * rib2;
@@ -1263,7 +1263,7 @@ export const GROUND_GLSL = `
     float road = 0.9 * (e - 1.6) + 3.6 * (n1.g - 0.5) + 2.2 * (n0.b - 0.5);
     d0 = min(d1, hold);
     // (what lies on its ledges: longer than high, cut sharp; in metres)
-    if (shelf > 0.0) d0 = max(d0, 5.0 * (shelf - 0.55 + 0.5 * (rib1 - 0.5) - 0.1 * smoothstep(0.0, 900.0, -left)) - 4.0 * (1.0 - steep2) - 2.0 * smoothstep(180.0, 420.0, vViewDist));
+    if (shelf > 0.0) d0 = max(d0, 5.0 * (shelf - 0.61 + 0.5 * (rib1 - 0.5) - 0.06 * smoothstep(0.0, 900.0, -left)) - 4.0 * (1.0 - steep2) - 2.0 * smoothstep(180.0, 420.0, vViewDist));
     d1 = min(d0, road);
     d1 = min(max(d1, min(d0 * 0.2, 0.3 * (n0.a - 0.7) + 0.12 * min(road, 0.0))), (e - 0.1) * 3.0) - 9.0 * paved;
     snowD = d1;
@@ -1627,6 +1627,10 @@ export const GROUND_GLSL = `
   gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.45, 0.4, 0.33), 0.75 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
   // (the plants take the colour of the ground: on stones and in a yard, their own)
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
+  #ifdef GROUND_LITE
+  { vec3 q0[2]; for (int i = 0; i < 2; i++) { int k = i == 0 ? gK1 : gK2; q0[i] = k == ${layer('SCREE')} ? vec3(1,0,0) : k == ${layer('ROCK')} ? vec3(0,0,1) : k == ${layer('CLIFF')} ? vec3(0,1,1) : k == ${layer('SOIL')} ? vec3(.3,.12,.02) : k == ${layer('GRASS')} ? vec3(0,.6,0) : k == ${layer('DRY')} ? vec3(1,1,0) : k == ${layer('GRAVEL')} ? vec3(1,0,1) : k == ${layer('SNOW')} ? vec3(1) : k == ${layer('NEEDLES')} || k == ${layer('LEAVES')} ? vec3(1,.4,0) : vec3(.1); }
+  gc = mix(q0[0], q0[1], gW2 / (gW1 + gW2)) * (gSteep ? 1.0 : 0.4); }
+  #endif
   diffuseColor.rgb = gc;
 }
 `;
