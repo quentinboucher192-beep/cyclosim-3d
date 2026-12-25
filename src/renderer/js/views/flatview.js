@@ -137,12 +137,15 @@ export class FlatView extends RouteView {
   _ink(ctx) {
     const line = new Path2D(this._path()), k = this.fine();
     ctx.lineJoin = ctx.lineCap = 'round';
-    for (const [color, width] of [[CASE, 3 * k + 3.4], [LINE, 3 * k]]) {
+    // (parts: what a ride did of it, the rest in grey; see stats/parts-ridden.js)
+    const parts = this.meta.parts, rode = parts && new Path2D(parts.map((r) => this._path(...r)).join(''));
+    for (const [color, width, path] of [[CASE, 3 * k + 3.4, line], [parts ? '#aab4cc' : LINE, (parts ? 2.2 : 3) * k, line], [LINE, 3.4 * k, rode]]) {
+      if (!path) continue;
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
-      ctx.stroke(line);
+      ctx.stroke(path);
     }
-    const n = this.x.length - 1, a = [this.x[0], this.y[0]], b = [this.x[n], this.y[n]];
+    const end = (d) => this.pos(d).slice(0, 2), a = end(parts ? parts[0][0] : 0), b = end(parts ? parts[parts.length - 1][1] : this.track.length);
     if (this.closes(a, b)) {
       finish(ctx, ...a, 7.4);
       disc(ctx, ...a, 3.6 + 0.8, '#fff');

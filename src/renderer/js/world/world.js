@@ -3,6 +3,8 @@ import { installShadowCascades } from './shadows.js';
 import * as THREE from 'three';
 import { atOnce, spread, painting, paintWith } from './slices.js';
 import { still } from './still.js';
+import { routeLanes } from './lanes.js';
+import { RightSide } from './rightside.js';
 import { TerrainField, TerrainTiles, ROAD_HALF, LAYER_GRASS, LAYER_TALL } from './terrain.js';
 import { setPhotoLevel } from './photomats.js';
 import { propsJob } from './props.js';
@@ -20,7 +22,7 @@ import { LandShade, shadeMap, toGrid } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
-import { BLADES, forgetGround } from './ground.js';
+import { BLADES, forgetGround, groundGrain } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.js';
 import { follow } from '../ride/motion.js';
 import { paceOf, rhythmOf, keepPace } from './pace.js';
@@ -118,6 +120,7 @@ export class World {
     installLightShare();
     this.first = new FirstDraws(this.renderer); // (what the card refuses is left out)
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
+    if (this.pipe) this.pipe.grounds(groundGrain());
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -200,6 +203,13 @@ export class World {
       } catch (e) {
         console.warn('roundabouts', e);
       }
+    }
+    yield;
+    try {
+      yield* routeLanes(this.route, opts.geo);
+    } catch (e) {
+      console.warn('lanes', e);
+      this.route.extra = this.route.lanes = null;
     }
     yield;
     this.field = new TerrainField(this.route, 1234, opts.geo || null, true);
@@ -299,6 +309,8 @@ export class World {
     this._prevHeading = null;
     this._p = {};
     this._heading = null;
+    this.lane = new RightSide(path);
+    this._right = 0;
     this._camHeading = null;
     this._camPos = new THREE.Vector3();
     this._look = new THREE.Vector3();
@@ -391,7 +403,7 @@ export class World {
     if (this.cameraMode !== 'free') {
       if (this.cameraMode === 'fpv' || this._camHeading === null) Object.assign(o, { yaw: 0, pitch: 0.2, far: 3 });
       else {
-        const p = this.path.sample(this.s, {}), c = this._camPos, x = c.x - p.x, y = c.y - p.y - ROAD_SURFACE - EYE, z = c.z - p.z;
+        const p = this.rider.position, c = this._camPos, x = c.x - p.x, y = c.y - p.y - EYE, z = c.z - p.z;
         o.far = Math.hypot(x, y, z);
         o.yaw = wrapAngle(Math.atan2(z, x) - this._camHeading - Math.PI);
         o.pitch = Math.asin(between(y / o.far, -1, 1));
@@ -437,8 +449,11 @@ export class World {
     else this._heading += wrapAngle(targetHeading - this._heading) * damp(9, span);
     const fx = Math.cos(this._heading), fz = Math.sin(this._heading);
     const pitch = Math.atan(p.grade / 100);
+    // the rider keeps to the right (see rightside.js)
+    const right = (this._right = this.lane.at(p));
+    p.x -= fz * right;
+    p.z += fx * right;
 
-    // rider in the middle of the road
     const ry = p.y + ROAD_SURFACE;
     const r = this.rider;
     r.position.set(p.x, ry, p.z);
@@ -510,10 +525,14 @@ export class World {
         target.set(p.x - cx * 3.2, ry + 1.55, p.z - cz * 3.2);
         look.set(p.x + fx * 2, ry + 1.0, p.z + fz * 2);
         break;
-      case 'side':
-        target.set(p.x + rx * 5.5 + cx * 0.8, ry + 1.4, p.z + rz * 5.5 + cz * 0.8);
+      case 'side': {
+        // (beside the road, not further in the trees)
+        const far = 5.5 - 0.6 * this._right, { route } = this, over = route.bridge && route.bridge[Math.min(route.n - 1, Math.round(p.d / route.ds))];
+        target.set(p.x + rx * far + cx * 0.8, ry + (over ? 2.7 : 1.4), // (above the railing of a bridge)
+          p.z + rz * far + cz * 0.8);
         k = 8;
         break;
+      }
       case 'front':
         target.set(p.x + cx * 6, ry + 1.5, p.z + cz * 6);
         k = 8;
@@ -524,7 +543,9 @@ export class World {
         k = 3;
         break;
       case 'fpv': {
-        const ahead = this.path.sample(this.s + 25, {});
+        const ahead = this.path.sample(this.s + 25, {}), right = this.lane.at(ahead);
+        ahead.x -= ahead.tz * right;
+        ahead.z += ahead.tx * right;
         target.set(p.x + fx * 0.2, ry + 1.62, p.z + fz * 0.2);
         look.set(ahead.x, ahead.y + 1.2, ahead.z);
         const { yaw, pitch } = this.glance;

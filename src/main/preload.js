@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   isElectron: true,
   app: {
     info: () => invoke('app:info'),
+    tell: (o) => invoke('app:tell', o),
     openSecond: (line) => invoke('app:openSecond', line),
     secondWants: () => invoke('app:secondWants'),
     forgetSecond: () => invoke('app:forgetSecond'),
@@ -121,6 +122,7 @@ contextBridge.exposeInMainWorld('cyclo', {
     memo: () => invoke('cloud:memo'),
     setMemo: (v) => invoke('cloud:setMemo', v),
   },
+  watch: { find: () => invoke('watch:find'), put: (root, name, bytes) => invoke('watch:put', root, name, bytes), keep: (name, text) => invoke('watch:keep', name, text) },
   files: {
     open: (opts) => invoke('files:open', opts),
     save: (opts, data) => invoke('files:save', opts, data),

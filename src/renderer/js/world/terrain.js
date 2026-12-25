@@ -20,6 +20,7 @@ import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUn
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
 import { sortWaters } from './waterways.js';
+import { routeSpans, wide } from './bridges.js';
 import { parcelMap } from './parcels.js';
 import { LAYER_GROUND } from './blades.js';
 import { walkLevels, drawnGround } from './pavement.js';
@@ -34,6 +35,7 @@ import { pack } from './packed.js';
 import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
 import { isBuilt, streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disposeStreet, paintYards } from './street.js';
 import { perf } from '../perf/perf.js';
+import { wider } from './lanes.js';
 import { LAND } from './landlight.js';
 import { footShade } from './contact.js';
 import { stonesAlong } from './footing.js';
@@ -116,6 +118,7 @@ export class TerrainField {
   // Nearest point of the road centre line within maxR -> {d, y} or null.
   // When another part of the route (e.g. the next hairpin) is also close, the
   // road elevations are blended so the slope between both is smooth.
+  // (d: as if the road had its usual width there: see lanes.js)
   roadQuery(x, z, maxR = 150) {
     const r = this.route, C = this.cell;
     const X = r.x, Z = r.z, Y = r.y;
@@ -147,7 +150,7 @@ export class TerrainField {
     }
     if (bk < 0) return null;
     // closest candidate belonging to another part of the route
-    const sep = 120 / r.ds;
+    const sep = 50 / r.ds;
     let b2 = max2, k2 = -1;
     for (let k = 0; k < nc; k++) {
       if (cd[k] < b2 && Math.abs(ci[k] - ci[bk]) > sep) {
@@ -160,7 +163,13 @@ export class TerrainField {
       const w1 = 1 / (best * best + 1e-6), w2 = 1 / (b2 * b2 + 1e-6); // 1/d^4
       y = (cy[bk] * w1 + cy[k2] * w2) / (w1 + w2);
     }
-    return { d: Math.sqrt(best), y, i: ci[bk] };
+    // (own: its height there; d2, y2: the other leg)
+    let d = Math.sqrt(best), d2 = k2 >= 0 ? Math.sqrt(b2) : maxR;
+    if (r.extra) {
+      d = Math.max(0, d - r.extra[ci[bk]]);
+      if (k2 >= 0) d2 = Math.max(0, d2 - r.extra[ci[k2]]);
+    }
+    return { d, y, own: cy[bk], i: ci[bk], d2, y2: k2 >= 0 ? cy[k2] : 0 };
   }
 
   *_buildCoarse() {
@@ -187,13 +196,22 @@ export class TerrainField {
       const all = Array.from({ length: 400 }, (_, k) => gap(Math.floor((k * r.n) / 400))).filter((v) => v !== null).sort((a, b) => a - b);
       this.sea = all.length ? all[all.length >> 1] : 0;
     }
+    // (a bridge stands high above the relief, which has only its river: there the
+    // gap goes straight from one bank to the other, or the river would rise with it)
+    let flat = null;
+    if (osum && this.geo.water) for (const q of yield* routeSpans(r, this.geo.water.filter(wide))) {
+      const a = Math.max(0, Math.floor((q.a - 90) / r.ds)), b = Math.min(r.n - 1, Math.ceil((q.b + 90) / r.ds)), ga = gap(a), gb = gap(b);
+      if (ga === null || gb === null) continue;
+      flat ??= new Map();
+      for (let i = a; i <= b; i++) flat.set(i, ga + ((gb - ga) * (i - a)) / Math.max(1, b - a));
+    }
     const dist = new Float32Array(N).fill(1e9);
     const step = Math.max(1, Math.round(cs / 3 / r.ds));
     for (let i = 0; i < r.n; i += step) {
       if (i % (512 * step) === 0) yield;
       let offs = 0;
       if (osum) {
-        const v = gap(i);
+        const v = flat && flat.has(i) ? flat.get(i) : gap(i);
         offs = v === null ? 0 : v - this.sea;
       }
       const fx = (r.x[i] - this.gx0) / cs, fz = (r.z[i] - this.gz0) / cs;
@@ -741,6 +759,7 @@ reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothste
       GROUND_VARS + '#define BED\nvarying vec2 vBed;\n' + (cover ? '#define COVER\n' : '') + (C ? 'uniform float uPhotoC;\n' + (far ? '' : '#define WARPED\n') : '') +
       (roads ? '#define ROADS\nuniform sampler2D uRoads;\nuniform float uRoadsC;\nuniform float uTownRoads;\n' : '') +
       groundHead(!far, lite) + fs;
+    if (lite && !far) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5 && gdTold >= 0 && gdMuch > 0.15) gl_FragColor.a = fineTell(1 + gdTold, (gTwo ? 8 : 0) + int(3.0 * min(gdMuch, 1.0) + 0.5) * 2, gl_FragColor.a);');
     if (woods) farWoods(sh, woods);
   };
   m.customProgramCacheKey = () => 'ground3' + (woods ? 'w' : '') + (map ? 'm' : '') + (roads ? 'r' : '') + (cover ? 'k' : '') + (C ? 'c' : '') + (far ? 'F' : '') + (lite ? 'L' : '');
@@ -769,7 +788,7 @@ const SIDE = [[ROAD_HALF - 0.45, 0.035], [ROAD_HALF + 0.35, 0.035], [ROAD_HALF +
 // (a job)
 function* shoulder(field, x0, z0, S) {
   const route = field.route, walks = walkLevels(route), Q = SIDE.length, P = [], I = [];
-  const R = SIDE[Q - 1][0] + route.ds;
+  const R = SIDE[Q - 1][0] + route.ds + (route.extraMost || 0);
   const inside = (i) => {
     const x = (route.x[i] + route.x[i + 1]) / 2 - x0, z = (route.z[i] + route.z[i + 1]) / 2 - z0;
     // (nor on a bridge, see bridges.js)
@@ -777,9 +796,9 @@ function* shoulder(field, x0, z0, S) {
   };
   let last = -2, base = 0;
   const section = (i) => {
-    const tx = route.tx[i], tz = route.tz[i], X = route.x[i], Y = route.y[i], Z = route.z[i];
+    const tx = route.tx[i], tz = route.tz[i], X = route.x[i], Y = route.y[i], Z = route.z[i], more = wider(route, i);
     for (const e of [-1, 1]) {
-      const pt = SIDE.map(([d, y]) => [X - tz * d * e, y == null ? 0 : Y + y, Z + tx * d * e]);
+      const pt = SIDE.map(([d, y]) => [X - tz * (d + more) * e, y == null ? 0 : Y + y, Z + tx * (d + more) * e]);
       // (it ends in the ground, before a roundabout)
       if (atRing(route, i)) for (let c = 0; c < 3; c++) pt[c][1] = Math.min(pt[c][1], field.height(pt[c][0], pt[c][2]) - 0.02);
       // (the terrain there: never more than a gentle bank above or below)
@@ -1475,7 +1494,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
@@ -1493,8 +1512,8 @@ export class TerrainTiles {
     if (f.cuts && dMin < 170) {
       yield 'falaises';
       try {
-        if (tile.cover) yield* f.cuts.foots(tile, S, this.shadows);
-        const rock = yield* f.cuts.faces(tile, { shadows: this.shadows, tone: (x, z, y) => terrainColor(f, x, z, y, 1, 99, tmpC), at: this._pos, ...rockSight(this.bumpCuts) });
+        if (tile.cover) yield* f.cuts.foots(tile, S, this.shadows, sp);
+        const rock = yield* f.cuts.faces(tile, { shadows: this.shadows, tone: (x, z, y) => terrainColor(f, x, z, y, 1, 99, tmpC), at: this._pos, grid: sp, ...rockSight(this.bumpCuts) });
         if (rock) {
           for (const m of rock.children) m.layers.enable(LAYER_GROUND);
           group.add(rock);
@@ -1555,7 +1574,7 @@ export class TerrainTiles {
         const wd = (e > 0 ? W.wideRight : W.wideLeft)[i];
         if ((e > 0 ? W.right : W.left)[i] < 0.3 || wd > 1.7) continue;
         for (let s = 0; s < r.ds; s += 0.6) {
-          const n = Math.sin(i * 12.9898 + s * 78.233 + e) * 43758.5453, q = n - Math.floor(n), d = (ROAD_HALF + wd + 0.1 + 0.35 * q) * e;
+          const n = Math.sin(i * 12.9898 + s * 78.233 + e) * 43758.5453, q = n - Math.floor(n), d = (ROAD_HALF + wider(r, i) + wd + 0.1 + 0.35 * q) * e;
           t.cover.plant(r.x[i] + r.tx[i] * s - r.tz[i] * d, r.z[i] + r.tz[i] * s + r.tx[i] * d, { crown: 0.5, litter: 0.35 * q, foot: 0.5 + 0.55 * q, soil: 0.75 });
         }
       }
@@ -1715,7 +1734,7 @@ export class TerrainTiles {
       if (rx < t.x0 - 30 || rx > t.x0 + S + 30 || rz < t.z0 - 30 || rz > t.z0 + S + 30) continue;
       for (let k = 0.7 * route.ds * this.stones; k > 0; k--) {
         if (rnd() > k) continue;
-        const off = (near + 32 * rnd() ** 1.5) * (rnd() < 0.5 ? -1 : 1), al = (rnd() - 0.5) * route.ds, s = 0.1 + 0.6 * rnd() ** 5 + 0.12 * rnd();
+        const off = (near + wider(route, i) + 32 * rnd() ** 1.5) * (rnd() < 0.5 ? -1 : 1), al = (rnd() - 0.5) * route.ds, s = 0.1 + 0.6 * rnd() ** 5 + 0.12 * rnd();
         const x = rx - route.tz[i] * off + route.tx[i] * al, z = rz + route.tx[i] * off + route.tz[i] * al;
         if (!put(x, z, s)) continue;
         for (let m = Math.floor(3.4 * rnd() * rnd()); m > 0; m--) {
@@ -1733,8 +1752,11 @@ export class TerrainTiles {
     const lots = [];
     if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift }));
     // (those that have fallen from the rock beside the road: sharp)
-    const fell = f.cuts ? yield* f.cuts.fallen(t, S, this.stones, this.shadows) : [];
-    if (fell.length) lots.push(yield* boulderJob(fell, { shadows: this.shadows, ground: f.cuts.foot(), cell: 0.625, worn: 0, one: true, most: this.stones < 1 ? 1 : 2, shade: this.shadows ? 0.24 : 0.32 }));
+    const fell = f.cuts ? yield* f.cuts.fallen(t, S, this.stones, this.shadows, t.sp) : [];
+    // (two lots: the nearest stone of a lot decides how fine all of it is drawn)
+    for (const some of [fell.filter((b) => !b.bank), fell.filter((b) => b.bank)]) if (some.length) lots.push(yield* boulderJob(some, { shadows: this.shadows, ground: f.cuts.foot(t.sp), cell: 0.625, worn: 0, one: true, most: this.stones < 1 || some[0].bank ? 1 : 2, shade: this.shadows ? 0.24 : 0.32 }));
+    // (those of a bank: the shade around them is enough)
+    if (fell.length && fell.some((b) => b.bank)) lots[lots.length - 1].traverse((o) => (o.castShadow = false));
     if (!lots.length) return;
     const g = new THREE.Group();
     for (const l of lots) {

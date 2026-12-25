@@ -9,15 +9,17 @@ import { getMusic } from '../audio/player.js';
 import { COMMANDS } from '../voice/commands.js';
 import { Ear, openMic, soundDevices } from '../voice/ear.js';
 import { openPhone } from '../ui/phonebox.js';
+import { MusicRest, TalkMic, TalkVoices, canTalk, talkSettings } from '../cloud/talk.js';
+import { readVoice } from '../cloud/talkpack.js';
 import { Speaker, coachMute, coachSettings, frenchVoices, voiceName } from '../voice/coach.js';
 
-const say = (c) => `« Cyclo, ${c.say[0]} »`;
+const words = (c) => c.show || c.say, say = (c) => `« Cyclo, ${words(c)[0]} »`;
 
 export function voiceCard() {
   const el = document.createElement('section'), S = state.settings;
   el.className = 'card voice-card';
   const V = () => (S.voice = S.voice || {});
-  let st = null, dev = { mics: [], outs: [] }, ear = null, part = null, named = false, voices = null;
+  let st = null, dev = { mics: [], outs: [] }, ear = null, trial = null, part = null, named = false, voices = null;
   const $ = (s) => el.querySelector(s);
   const save = (patch) => {
     S.voice = { ...V(), ...patch };
@@ -67,8 +69,10 @@ export function voiceCard() {
           <button class="btn" id="ccTry">${icon('play', 14)} Écouter un exemple</button>
         </div>`}
       </div>
+      ${canTalk() ? `<div class="coach-set" id="tkCard"><b>${icon('users', 16)} Vocal à plusieurs</b> <span class="muted small">Dans une sortie ensemble, ouvrez votre micro et parlez aux autres. Il est toujours fermé au départ. Un casque est conseillé. Rien n’est enregistré.</span>
+        <div class="tk-try"><button class="btn" id="tkTry">${icon('mic', 16)} Essayer mon micro</button><div class="voice-level" id="tkMeter" hidden><i></i></div><span class="muted small" id="tkSaid" role="status">Parlez quatre secondes, puis écoutez-vous comme les autres vous entendront.</span></div></div>` : ''}
       <div class="coach-set row between wrap gap center"><div><b>${icon('phone', 16)} Téléphone</b> <span class="muted small">Vos watts, la séance et une télécommande sur le téléphone, par le Wi-Fi de la maison. Aucune application à installer.</span></div><button class="btn" id="ccPhone">Afficher le code</button></div>
-      <details><summary>Tout ce que vous pouvez dire</summary><div class="voice-all">${['Sortie', 'Musique', 'Caméra'].map((g) => `<div><b>${g}</b>${COMMANDS.filter((c) => c.group === g).map((c) => `<span>${esc(say(c))}<small>${esc(c.say.slice(1).join(' · '))}</small></span>`).join('')}</div>`).join('')}</div></details>`;
+      <details><summary>Tout ce que vous pouvez dire</summary><div class="voice-all">${['Sortie', 'Musique', 'Vocal à plusieurs', 'Caméra'].map((g) => `<div><b>${g}</b>${COMMANDS.filter((c) => c.group === g).map((c) => `<span>${esc(say(c))}<small>${esc(words(c).slice(1).join(' · '))}</small></span>`).join('')}</div>`).join('')}</div></details>`;
     $('#ccPhone').onclick = () => openPhone();
     if ($('#ccWin')) $('#ccWin').onclick = () => api.voice.windowsPage('voix');
     if ($('#ccOn')) {
@@ -81,6 +85,7 @@ export function voiceCard() {
         speaker.say({ text: 'Dans dix secondes : 5 minutes à 280 watts. Allez !' });
       };
     }
+    if ($('#tkTry')) $('#tkTry').onclick = () => void tryMic();
     $('#vcMic').onchange = (e) => {
       save({ mic: e.target.value });
       const again = !!ear;
@@ -107,6 +112,44 @@ export function voiceCard() {
       } else void test();
     };
   };
+  // My voice as the others will have it: coded, decoded, then played to me alone
+  async function tryMic() {
+    if (trial) return;
+    const got = [], mic = new TalkMic((p) => got.push(p)), voices = new TalkVoices({ volume: talkSettings().volume, rest: new MusicRest() });
+    const say = (t) => $('#tkSaid') && ($('#tkSaid').textContent = t), rest = (ms) => new Promise((r) => setTimeout(r, ms));
+    trial = { close: () => (mic.close(), voices.close()) };
+    const show = (v) => {
+      if ($('#tkTry')) $('#tkTry').disabled = v;
+      if ($('#tkMeter')) $('#tkMeter').hidden = !v;
+    };
+    show(true);
+    mic.addEventListener('level', ({ detail }) => $('#tkMeter') && ($('#tkMeter i').style.width = `${Math.min(100, Math.round(Math.sqrt(detail) * 130))}%`));
+    try {
+      say('Un instant…');
+      await mic.open({ meter: true });
+      say('Parlez maintenant…');
+      await rest(4000);
+      mic.close();
+      show(false);
+      const words = got.map((b) => readVoice(new Uint8Array([0, ...b]))).filter((p) => !p.end);
+      if (!words.length) say('Rien n’a été entendu. Choisissez un autre micro ci-dessus, ou parlez plus près.');
+      else {
+        say('Voici ce que les autres entendront.');
+        for (let i = 0; i < words.length && !voices.over; i++) {
+          voices.hear(0, words[i]);
+          if (i > 3) await rest(58);
+        }
+        await rest(700);
+        say('C’est tout bon si vous vous êtes bien entendu. Sinon, rapprochez le micro.');
+      }
+    } catch (e) {
+      say('Le micro ne s’ouvre pas.');
+      toast(e.message, 'warn', 9000, /Confidentialité/.test(e.message) ? { label: 'Ouvrir ce réglage', run: () => api.voice.windowsPage('micro') } : null);
+    }
+    trial.close();
+    trial = null;
+    show(false);
+  }
   async function find(ask) {
     try {
       // (the names are only given to who may listen)
@@ -117,7 +160,7 @@ export function voiceCard() {
       toast(e.message, 'warn', 9000, /Confidentialité/.test(e.message) ? { label: 'Ouvrir ce réglage', run: () => api.voice.windowsPage('micro') } : null);
       dev = await soundDevices().catch(() => dev);
     }
-    if (!ear) draw();
+    if (!ear && !trial) draw();
   }
   async function beep() {
     const c = new AudioContext();
@@ -203,6 +246,7 @@ export function voiceCard() {
     dispose() {
       navigator.mediaDevices.removeEventListener('devicechange', changed);
       if (speaker) speaker.close();
+      if (trial) trial.close();
       stop();
     },
   };
