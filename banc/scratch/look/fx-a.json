@@ -1,0 +1,91 @@
+[
+ {
+  "id": "gre",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx",
+   "km": 4,
+   "span": 1.6
+  },
+  "views": {
+   "chase": {
+    "cam": "chase",
+    "only": [
+     "none",
+     "focus",
+     "cinema",
+     "light",
+     "max",
+     "grain"
+    ]
+   },
+   "sun": {
+    "eye": [
+     -6,
+     0,
+     1.6
+    ],
+    "yaw": 0,
+    "pitch": 22,
+    "sun": true,
+    "only": [
+     "none",
+     "rays",
+     "flare",
+     "cinema",
+     "light"
+    ]
+   }
+  },
+  "fx": {
+   "none": null,
+   "rays": {
+    "rays": 60
+   },
+   "halo": {
+    "halo": 60
+   },
+   "flare": {
+    "flare": 60
+   },
+   "focus": {
+    "focus": 60
+   },
+   "speed": {
+    "speed": 100
+   },
+   "vignette": {
+    "vignette": 40
+   },
+   "grain": {
+    "grain": 60
+   },
+   "cinema": {
+    "rays": 55,
+    "halo": 45,
+    "flare": 30,
+    "focus": 25,
+    "speed": 40,
+    "vignette": 40,
+    "grain": 25,
+    "style": "cinema",
+    "tone": 70
+   },
+   "max": {
+    "rays": 85,
+    "halo": 75,
+    "flare": 60,
+    "focus": 50,
+    "speed": 70,
+    "vignette": 55,
+    "grain": 40,
+    "style": "vivid",
+    "tone": 80
+   },
+   "light": {
+    "rays": 40,
+    "halo": 35,
+    "vignette": 20
+   }
+  }
+ }
+]
