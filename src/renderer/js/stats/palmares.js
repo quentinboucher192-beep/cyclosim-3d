@@ -23,7 +23,7 @@ const best = (d) => (s, m) => Math.max(s, (m.curve && m.curve[d]) || 0);
 const kilos = (d) => (s, m) => Math.max(s, m.weightKg > 0 && m.curve && m.curve[d] ? m.curve[d] / m.weightKg : 0);
 // The bike of a ride: the one there always was for the rides older than the garage,
 // null for a ride that was made elsewhere (imported)
-export const bikeOf = (m) => (m.from === 'strava' ? null : BIKES.some((k) => k.id === m.bike) ? m.bike : 'route');
+export const bikeOf = (m) => (m.from === 'strava' || m.sent ? null : BIKES.some((k) => k.id === m.bike) ? m.bike : 'route');
 const catOf = (m) => (BIKES.find((k) => k.id === bikeOf(m)) || {}).cat;
 const only = (cat, add) => (s, m, side) => (catOf(m) === cat ? add(s, m, side) : s);
 const metres = (s, m) => s + m.distance / 1000, climbs = (s, m) => s + (m.ascent || 0), longest = (s, m) => Math.max(s, m.distance / 1000);
@@ -110,7 +110,7 @@ function follow() {
       for (const c of list) {
         const k = BY.get(c.id);
         this.points += k.score;
-        if (m.only || m.from === 'strava') this.out.add(c.id);
+        if (m.only || m.sent || m.from === 'strava') this.out.add(c.id);
         const had = cols.get(c.id);
         if (!had) {
           cols.set(c.id, { first: m.createdAt, sec: c.sec, times: 1, ride: m.id });

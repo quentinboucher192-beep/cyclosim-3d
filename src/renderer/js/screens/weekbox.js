@@ -8,7 +8,7 @@ import { dateFormat, fmtKm, fmtNum, fmtTime } from '../ui/format.js';
 import { openPhone } from '../ui/phonebox.js';
 import { drawWeek } from '../ui/weekart.js';
 import { mondayKey, quests, weekReport } from '../stats/quests.js';
-import { loadRideMetas } from '../stats/records.js';
+import { loadEveryRide } from '../stats/everyride.js';
 import { addDays } from '../workout/ftpplan.js';
 import { formLabel, loadSeries } from '../stats/progress.js';
 import { openRideDetails } from './ridedetail.js';
@@ -26,7 +26,7 @@ export function questCards(q) {
 }
 
 export async function openWeek(key = null) {
-  const metas = await loadRideMetas(), last = metas.filter((m) => !m.sim).reduce((a, m) => (mondayKey(m.createdAt) > a ? mondayKey(m.createdAt) : a), '');
+  const metas = await loadEveryRide(), last = metas.filter((m) => !m.sim).reduce((a, m) => (mondayKey(m.createdAt) > a ? mondayKey(m.createdAt) : a), '');
   let w = weekReport(metas, key || last);
   if (!w) return toast('Pas encore de sortie à raconter.', 'info', 5000);
   const m = modal({ title: 'Ma semaine', wide: true, content: '<div class="wk"></div>' }), box = m.body.querySelector('.wk');
@@ -71,7 +71,7 @@ export async function openWeek(key = null) {
 export async function offerWeek() {
   const S = state.settings, now = mondayKey(new Date()), last = addDays(now, -7);
   if (S.weekSeen === now) return;
-  const w = weekReport(await loadRideMetas(), last);
+  const w = weekReport(await loadEveryRide(), last);
   S.weekSeen = now;
   await state.save();
   if (w) toast(`Votre semaine est prête : ${fmtKm(w.distance, 0)}, ${hm(w.duration)}, ${fmtNum(w.ascent)} m de dénivelé.`, 'info', 20000, { label: 'Voir', run: () => void openWeek(last) });
