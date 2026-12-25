@@ -11,7 +11,9 @@ import { drawProfile, fitCanvas } from '../ui/charts.js';
 import { attachProfileHover, hideProfileHover } from '../ui/profilehover.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum } from '../ui/format.js';
-import { traceOfPoints } from '../stats/everyride.js';
+import { state } from '../state.js';
+import { traceOf } from '../stats/trace.js';
+import { fromPlan } from '../workout/allrides.js';
 import { dropRun } from '../stats/outside.js';
 
 const metaOf = (route, more) => ({ ...routeMeta(route), prof: miniProfile(route), ...more });
@@ -26,6 +28,25 @@ export async function keepTrack(id, name, points) {
 }
 // (the ride of a file goes with it; one of the Strava account is still there)
 export const dropTrack = (id) => (/^f/.test(id) && dropRun(id), api.tracks.remove(id).catch((e) => console.warn('track not removed', e)));
+
+const traceOfPoints = (points) => traceOf({ lat: points.map((p) => p[0]), lon: points.map((p) => p[1]) });
+
+// The rides that only « Mon plan » has, for « Ma carte »: as summaries of the History,
+// with the road they took ('' without a GPS track)
+export async function planRides(rides) {
+  const only = fromPlan(state.settings.ftpPlan, rides), kept = new Map(only.length ? (await api.tracks.list()).map((t) => [t.id, t]) : []), out = [];
+  for (const r of only) {
+    const t = kept.get(r.sent.id);
+    if (t && t.trace === undefined) {
+      // (kept before its road was written with it)
+      const doc = await api.tracks.get(t.id).catch(() => null);
+      t.trace = doc ? traceOfPoints(doc.points) : '';
+      await api.tracks.patchMeta(t.id, { trace: t.trace }).catch((e) => console.warn('track', e));
+    }
+    out.push({ ...r, trace: (t && t.trace) || '' });
+  }
+  return out;
+}
 
 // -> of({ sent, ride }): the summary of the route that was ridden, or null
 export async function loadPlanTracks() {
