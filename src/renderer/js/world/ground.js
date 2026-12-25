@@ -119,6 +119,8 @@ const here = () => NAMES.filter((k) => !skip.split(',').includes(k));
 // While the ground is drawn from above for the grass (blades.js): its colour
 // and what grows there, without the light. And whether there is such grass.
 export const CAPTURE = { value: 0 }, BLADES = { value: 0 };
+// (1: no pass of the picture darkens what touches the ground, its shade must)
+export const CLOSE = { value: 0 };
 
 function noiseTexture() {
   if (noise && (noise.version || noise.userData.asked === painting.for)) return noise;
@@ -351,7 +353,7 @@ export const ROCK_TONE = { value: new THREE.Vector3(1, 1, 1) };
 export function groundUniforms(cover = null, land = null) {
   const p = pictures();
   for (const t of [p.col, p.nrm]) t.anisotropy = sharp();
-  return { uGC: { value: p.col }, uGN: { value: p.nrm }, uNz: { value: noiseTexture() }, uClumps: { value: clumpTexture() }, uCover: { value: cover || noCover() }, uLand: { value: land || noLand() }, uGL: { value: p.at }, uCapture: CAPTURE, uBlades: BLADES, uRock: ROCK_TONE };
+  return { uGC: { value: p.col }, uGN: { value: p.nrm }, uNz: { value: noiseTexture() }, uClumps: { value: clumpTexture() }, uCover: { value: cover || noCover() }, uLand: { value: land || noLand() }, uGL: { value: p.at }, uCapture: CAPTURE, uBlades: BLADES, uClose: CLOSE, uRock: ROCK_TONE };
 }
 
 // -------------------------------------------------------------- the cover ---
@@ -710,7 +712,7 @@ uniform float uGL[${NAMES.length + MORE.length}]; // where each layer lies in th
 uniform sampler2D uNz;
 uniform sampler2D uCover;
 uniform float uCapture;
-uniform float uBlades;
+uniform float uBlades, uClose;
 uniform vec3 uRock;
 const vec3 GD_LUMA = vec3(0.2126, 0.7152, 0.0722);
 ${DAY_GLSL}
@@ -1660,7 +1662,7 @@ export const GROUND_GLSL = `
   gc *= 1.0 - 0.38 * shade * smoothstep(0.0, 0.12, fell);
   #ifdef GROUND_LITE
   gdShade = shade;
-  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.5 * home * smoothstep(0.885, 0.97, shade));
+  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.6 * uClose * home * smoothstep(0.5, 0.95, shade));
   #elif defined(GROUND_NEAR)
   gc *= (1.0 - (0.22 + 0.18 * home) * shade) * (1.0 - (0.2 - 0.12 * strip) * foot);
   #else
