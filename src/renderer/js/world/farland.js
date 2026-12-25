@@ -975,10 +975,11 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
       const white = clamp01((Math.min(r[c], g[c], b[c]) - 0.5) * 8);
       let q = Math.max(clamp01(0.5 + left / Math.max(30, Math.sqrt(lx * lx + lz * lz))) * clamp01((h - 1900) / 50), white);
       if (q <= 0) continue;
-      // (rock comes through on the steep ribs, and only there, in thin broken lines)
+      // (rock comes through on the steep ribs, and only there, in thin broken lines; near the
+      // road where ground.js has it: the same slope, without the ribs)
       const n = gr[gz + (Math.round(x / 5) & 511)] - 0.5, bed = gr[((Math.round(h / 3 + 0.02 * x) & 511) * 512) + (Math.round((x + 1.4 * wz) / 11) & 511)] - 0.5;
-      const crest = Math.max(-8, Math.min(14, out1)), bare = lerp(0.67 + 0.014 * crest, 0.52 + 0.016 * crest + 1.15 * (ribs(O, c, x, wz, DX[c], DZ[c]) - 0.4), away), some = lerp(0.34, 0.24, away);
-      q *= 1 - clamp01((bare - 0.13 * clamp01(left / 350) - F[7][c] + some * (n + bed)) * 8);
+      const crest = Math.max(-8, Math.min(14, out1)), bare = lerp(0.57, 0.52 + 0.016 * crest + 1.15 * (ribs(O, c, x, wz, DX[c], DZ[c]) - 0.4), away), some = lerp(0.2, 0.24, away), slope = lerp(F[4][c], F[7][c], away);
+      q *= 1 - clamp01((bare - 0.13 * away * clamp01(left / 350) - slope + some * (n + bed)) * 8);
       q *= 1 - Math.max(0, k[c]);
       s[c] = q;
       O.a[c] = away;

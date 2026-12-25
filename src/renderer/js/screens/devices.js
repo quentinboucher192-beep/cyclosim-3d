@@ -6,6 +6,7 @@ import { ROLES } from '../ble/devices.js';
 import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum } from '../ui/format.js';
+import { voiceCard } from './voicecard.js';
 import { resistanceGauge, paintResistance } from '../ui/resistance.js';
 
 const KIND_LABEL = { ftms: 'FTMS (pente + ERG)', fec: 'Tacx FE-C (pente + ERG)', wahoo: 'Wahoo (pente + ERG)', cps: 'Puissance seule', csc: 'Cadence', hrm: 'Cardio', sim: 'Simulateur' };
@@ -155,13 +156,17 @@ function resistanceTest(d) {
   timer = setInterval(tick, 500);
 }
 
-let timer = null;
+let timer = null, voice = null;
 export function dispose() {
   clearInterval(timer);
+  if (voice) voice.dispose();
+  voice = null;
 }
 
 export async function render(root) {
   const d = app.devices;
+  if (voice) voice.dispose();
+  voice = voiceCard();
   const draw = () => {
     root.innerHTML = `
       <header class="page-head">
@@ -193,6 +198,8 @@ ${role === 'hr' && s.status !== 'connected' ? `<div class="muted small">Montre G
       </div>
       <details class="log"><summary>Journal Bluetooth</summary><pre id="btlog">${esc(d.log.join('\n'))}</pre></details>
       <div class="notice">${icon('bolt')} <div><b>Simulateur :</b> sans home trainer, réglez la puissance au clavier pendant la sortie (↑ / ↓ : ±10 W, Maj+↑/↓ : ±50 W). En mode ERG, il suit automatiquement les watts de la séance.</div></div>`;
+    // (kept as it is when a device changes: a test may be going on)
+    if (voice) root.querySelector('.device-grid').after(voice.el);
     root.querySelectorAll('.device').forEach((card) => {
       const role = card.dataset.role;
       card.querySelectorAll('[data-act]').forEach((b) => {

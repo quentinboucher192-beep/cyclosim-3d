@@ -124,18 +124,63 @@ export class WorkoutRunner {
     this.intensity = 100; // % multiplier set by the rider
     this.idx = 0;
     this.done = false;
+    // On a whole route (workout/onroute.js): where each step begins (m), then the end
+    // of the road. The easy parts last until the place of the next effort, whatever
+    // the speed of the day; the efforts keep their duration.
+    this.marks = workout.marks || null;
+    this.s = 0;
+    this.from = 0; // (m) where the step in progress was entered
+    this.real = this.steps.map(() => 0); // seconds really spent in each step
   }
-  advance(dt) {
+  // Does this step last until a place rather than for a time?
+  toPlace(i = this.idx) {
+    return !!this.marks && i < this.steps.length && (i === this.steps.length - 1 || !!this.workout.segments[this.steps[i].block].till);
+  }
+  advance(dt, s = this.s) {
     if (this.done) return;
-    this.t += dt;
-    while (this.idx < this.steps.length && this.t >= this.steps[this.idx].start + this.steps[this.idx].duration) this.idx++;
-    if (this.idx >= this.steps.length) this.done = true;
+    this.s = s;
+    this.real[this.idx] += dt;
+    if (!this.toPlace()) this.t += dt;
+    while (this.idx < this.steps.length) {
+      const c = this.steps[this.idx], end = c.start + c.duration;
+      if (this.toPlace()) {
+        const to = this.marks[this.idx + 1];
+        // (the clock of the session follows the road here)
+        this.t = Math.max(this.t, c.start + c.duration * (to > this.from ? Math.min(1, (s - this.from) / (to - this.from)) : 1));
+        if (s < to && this.t < end) return;
+        this.t = end;
+      } else if (this.t < end) return;
+      this.idx++;
+      this.from = s;
+    }
+    this.done = true;
+  }
+  // What a ride cut by a failure needs to go on at the same moment of its session
+  snapshot() {
+    const { t, intensity, idx, done, s, from, real, total } = this;
+    return { t, intensity, idx, done, s, from, real, total, ...(this.isRamp ? { steps: this.steps } : {}) };
+  }
+  restore(q) {
+    Object.assign(this, q);
   }
   skip() {
     if (this.done) return;
     const s = this.steps[this.idx];
     this.t = s.start + s.duration;
     this.advance(0);
+  }
+  // The metres left in a step that ends at a place (null: it ends with its time)
+  get metresLeft() {
+    return this.toPlace() ? Math.max(0, this.marks[this.idx + 1] - this.s) : null;
+  }
+  // The session as it was ridden, to be kept with the ride: the time spent in each
+  // step, and what was planned for those that were not finished
+  ridden(over) {
+    return this.steps.flatMap((s, i) => {
+      const sec = Math.round(i < this.idx || over ? this.real[i] : Math.max(this.real[i], s.duration));
+      if (sec < 1) return [];
+      return s.from == null ? [{ type: 'free', duration: sec, label: s.label }] : s.from === s.to ? [{ type: 'steady', duration: sec, power: s.from, unit: s.unit, label: s.label }] : [{ type: 'ramp', duration: sec, from: s.from, to: s.to, unit: s.unit, label: s.label }];
+    });
   }
   get current() {
     return this.steps[this.idx] || null;
