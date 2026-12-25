@@ -14,6 +14,8 @@ import { bigView } from '../views/bigview.js';
 import { batteryLine } from '../ui/battery.js';
 import * as group from '../cloud/group.js';
 import { LEVELS } from '../ride/field.js';
+import { CHASES, bestChase } from '../ride/chase.js';
+import { loadRideMetas } from '../stats/records.js';
 
 export async function openSetup(routeId, preset = {}) {
   const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
@@ -97,6 +99,9 @@ export async function openSetup(routeId, preset = {}) {
         <label class="check"><input type="checkbox" id="race"> <b>Course</b> contre des adversaires virtuels</label>
         <div class="race-more" hidden><select class="input" id="raceN">${[2, 3, 5, 8, 11].map((n) => `<option value="${n}">${n} adversaires</option>`).join('')}</select><select class="input" id="raceL">${LEVELS.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></div>
         <div class="muted small" id="raceT"></div>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="chase"> <b>Échappée</b> : un peloton vous prend en chasse, combien de temps tiendrez-vous ?</label>
+        <div class="race-more chase-more" hidden><select class="input" id="chaseK">${CHASES.map(([id, name, , , about]) => `<option value="${id}">${name} (${about})</option>`).join('')}</select></div>
+        <div class="muted small" id="chaseT"></div>
       </div>
       <div class="gr-against" hidden></div>
       <div class="notice warn setup-battery" hidden></div>
@@ -244,9 +249,17 @@ export async function openSetup(routeId, preset = {}) {
 
   // a race has an end
   const RACE = { close: 'Ils restent près de vous : la victoire se joue à la fin.', easy: 'Un peu moins forts que vous.', same: 'Même puissance par kilo que vous, à peu près.', hard: 'Environ 10 % de plus que vous.', pro: 'Près de 6 W/kg au seuil. Bonne chance.' };
+  const chaseShow = () => {
+    const on = $('#chase').checked, best = bestChase(mine, $('#chaseK').value);
+    if (on && $('#race').checked) ($('#race').checked = false), raceShow();
+    $('.chase-more').hidden = !on;
+    $('#chaseT').textContent = on ? `Vingt secondes d’avance au départ, puis il roule de plus en plus fort, avec des coups d’accélération. Même poids et même vélo que vous. ${best ? `Votre record : ${fmtTime(best)}.` : 'Pas encore de record.'}` : '';
+    $('.gr-against').style.display = on ? 'none' : '';
+  };
   const raceShow = () => {
     const on = $('#race').checked;
-    $('.race-more').hidden = !on;
+    if (on && $('#chase').checked) ($('#chase').checked = false), chaseShow();
+    $('.race-more:not(.chase-more)').hidden = !on;
     $('#raceT').textContent = on ? `${RACE[$('#raceL').value]} Grimpeurs, rouleurs, puncheurs et sprinteurs : chacun a sa façon de courir. Pas d’aspiration : vos temps restent comparables à vos autres sorties.` : '';
     const box = $('.gr-against');
     box.style.display = on ? 'none' : ''; // (one or the other)
@@ -256,6 +269,10 @@ export async function openSetup(routeId, preset = {}) {
   $('#raceN').value = String((S.race && S.race.many) || 5);
   $('#raceL').value = (S.race && S.race.level) || 'close';
   $('#race').onchange = $('#raceL').onchange = raceShow;
+  $('#chaseK').value = S.chase || 'normal';
+  $('#chase').onchange = $('#chaseK').onchange = chaseShow;
+  let mine = []; // (my rides, for the record)
+  void loadRideMetas().then((l) => (mine = l)).catch(() => {});
   B.querySelectorAll('#mode button').forEach((b) => (b.onclick = () => { opts.mode = b.dataset.v; update(); }));
   $('#laps').oninput = (e) => { opts.laps = Math.max(1, Math.min(99, +e.target.value || 1)); update(); };
   $('#inf').onchange = (e) => { opts.inf = e.target.checked; if (opts.inf && $('#race').checked) ($('#race').checked = false), raceShow(); update(); };
@@ -301,6 +318,8 @@ export async function openSetup(routeId, preset = {}) {
     }
     const race = $('#race').checked ? { many: +$('#raceN').value, level: $('#raceL').value } : null;
     if (race) S.race = race;
+    const chase = !race && $('#chase').checked ? $('#chaseK').value : null;
+    if (chase) S.chase = chase;
     S.sim.difficulty = opts.difficulty;
     state.save();
     m.close();
@@ -310,8 +329,9 @@ export async function openSetup(routeId, preset = {}) {
       pathOpts: { start: opts.start, end: opts.end, mode: opts.mode, laps: opts.inf ? Infinity : opts.laps },
       workout,
       erg: opts.erg,
-      rivals: race ? null : rivals,
+      rivals: race || chase ? null : rivals,
       race,
+      chase,
     });
   };
   // portion chosen elsewhere (e.g. a climb from the route details)

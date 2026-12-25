@@ -482,6 +482,7 @@ export function rideMeta(doc) {
     ftp: doc.profile?.ftp || null,
     curve: powerCurve(doc.samples?.power || []).curve,
     prs: doc.prs || null,
+    chase: doc.chase ? { kind: doc.chase.kind, sec: doc.chase.sec, won: !!doc.chase.won } : null,
     race: doc.race ? { place: doc.race.place, many: doc.race.rows.length } : null,
     workout: doc.workout ? doc.workout.name : null,
     strava: doc.strava || null,

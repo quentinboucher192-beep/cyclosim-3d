@@ -44,6 +44,8 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
   const onAttack = (e) => toast(`${e.detail} attaque !`, 'warn', 3500);
   live.on.addEventListener('end', onEnd);
   live.on.addEventListener('attack', onAttack);
+  // (another breakaway, once caught)
+  $('#tgRows').addEventListener('click', (e) => e.target.closest('[data-again]') && live.again(mine.s));
   choose();
   return {
     // seconds before the start given to everybody; 0: it was given
@@ -98,7 +100,7 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
     names(world) {
       const at = world && world.ghosts ? world.ghosts.places() : [];
       tags.forEach((el, i) => {
-        const p = at[i], r = P.riders.get(slots[i].k), on = !!r && !!p && p.shown > 0.05 && p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1;
+        const p = at[i], r = P.riders.get(slots[i].k), on = !!r && !!r.name && !!p && p.shown > 0.05 && p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1;
         if (el.hidden === on) el.hidden = !on;
         if (!on) return;
         if (el.firstChild.textContent !== r.name) {
@@ -110,6 +112,12 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
     },
     // the list, ten times a second at most
     figures() {
+      if (live.card) {
+        const html = live.card();
+        if (html !== drawn) $('#tgRows').innerHTML = drawn = html;
+        if ($('#tgHead').textContent !== live.title) $('#tgHead').textContent = live.title;
+        return;
+      }
       const all = P.order(mine), at = all.findIndex((r) => r.mine), first = Math.max(0, Math.min(at - (ROWS >> 1), all.length - ROWS));
       const html = all.slice(first, first + ROWS).map((r, i) => {
         const say = r.state === 3 ? (r.from > 0 ? 'à l’arrivée' : fmtTime(r.sec)) : r.mine ? (r.state === 2 ? 'en pause' : '') : r.quiet ? '…' : r.state === 0 ? 'au départ' : r.state === 2 ? 'en pause' : gap(r.s - mine.s);
@@ -125,7 +133,7 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
       mine = { ...mine, s: total + from, state: 3, sec: Math.max(1, Math.round((live.time() - live.at) / 100) / 10) };
       live.put([mine.s, 0, 0, 3], { from, sec: mine.sec }, true);
       const all = P.order(mine), n = all.findIndex((r) => r.mine) + 1;
-      return from > 0 || all.length < 2 ? '' : `Vous arrivez ${place(n)} sur ${all.length}, ${fmtTime(mine.sec)} après le départ.`;
+      return live.card || from > 0 || all.length < 2 ? '' : `Vous arrivez ${place(n)} sur ${all.length}, ${fmtTime(mine.sec)} après le départ.`;
     },
     close() {
       live.on.removeEventListener('in', onIn);

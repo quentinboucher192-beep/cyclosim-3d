@@ -16,6 +16,7 @@ import { openCorrectRide } from './correctride.js';
 import { curvesUnder, rideSegments } from './ridecurves.js';
 import { reviewRide } from '../stats/review.js';
 import { LEVELS } from '../ride/field.js';
+import { CHASES } from '../ride/chase.js';
 
 export async function openRideDetails(id, onClose, extra = {}) {
   const metas = loadRideMetas(); // (asked for with the ride, not after it)
@@ -76,6 +77,7 @@ export async function showRideDetails(doc, opts = {}) {
       </div>
 
       ${raceHtml(doc.race)}
+      ${chaseHtml(doc.chase)}
       ${reviewHtml(reviewRide(doc))}
 
       <div class="row between wrap gap" style="margin-top:18px"><h3 style="margin:0">${icon('chart')} Déroulé de la sortie</h3>
@@ -339,6 +341,13 @@ function reviewHtml(r) {
     </div>
     ${r.intervals.length ? `<div class="review-int">${r.intervals.map((i) => `<span class="${i.ok ? 'ok' : i.pct < 95 ? 'low' : 'high'}" title="${esc(i.label)} : ${fmtTime(i.duration)} · cible ${i.target} W · réalisé ${i.actual} W${i.cad ? ' · ' + i.cad + ' rpm' : ''}">${esc(i.label)} <b>${i.actual}</b>/${i.target} W · ${i.pct} %</span>`).join('')}</div>` : ''}
   </section>`;
+}
+
+// How long the breakaway lasted
+function chaseHtml(c) {
+  if (!c) return '';
+  const name = ((CHASES.find((k) => k[0] === c.kind) || [])[1] || '').toLowerCase();
+  return `<section class="race-end"><h3>${icon('target')} Échappée : ${fmtTime(c.sec)} <small class="muted">${esc(name)}</small>${c.record ? ' <span class="badge">Record</span>' : ''}</h3><p class="muted small" style="margin:0">${c.won ? 'Le peloton ne vous a jamais repris.' : 'Avant d’être repris par le peloton.'} ${fmtKm(c.dist, 1)} parcourus en tête ; à la fin, il roulait à ${c.level} % de votre FTP.</p></section>`;
 }
 
 // The ranking of a race against virtual riders

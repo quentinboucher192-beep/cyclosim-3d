@@ -1651,6 +1651,16 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .race-more { display: flex; gap: 10px; margin: 10px 0 6px; flex-wrap: wrap; }
 .race-more[hidden] { display: none; }
 .race-more .input { width: auto; min-width: 190px; }
+.ch-big { font-size: 38px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; margin: 4px 0 6px; color: #4ade80; }
+.ch-big.near { color: #f87171; }
+.ch-big.over { font-size: 24px; color: var(--text); }
+.ch-bar { height: 7px; border-radius: 4px; background: #ffffff24; overflow: hidden; margin-bottom: 8px; }
+.ch-bar i { display: block; height: 100%; border-radius: 4px; background: #4ade80; }
+.ch-bar i.near { background: #f87171; }
+.ch-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 1px 0; }
+.ch-line span { color: var(--muted); }
+.ch-line b { font-variant-numeric: tabular-nums; }
+.ch-again { margin-top: 8px; width: 100%; justify-content: center; pointer-events: auto; }
 .race-end { margin-top: 18px; padding: 14px 16px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; }
 .race-end h3 { margin: 0 0 8px; }
 .race-end h3 small { font-weight: 400; font-size: 13px; margin-left: 6px; }

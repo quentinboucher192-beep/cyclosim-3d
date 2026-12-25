@@ -1,10 +1,11 @@
-**L'application invente des parcours pour vous.**
+**Nouveau jeu : l'échappée.**
 
-Onglet « Parcours », bouton « **Inventer un parcours** ».
+Un peloton vous prend en chasse. Combien de temps tiendrez-vous ?
 
-- Choisissez un **départ** (une ville, une adresse, ou un clic sur la carte), une **distance** (10 à 200 km), un **relief** (plat, vallonné, montagneux) et une direction si vous voulez.
-- En quelques secondes, jusqu'à **six boucles** apparaissent sur la carte, avec leur profil : de vraies routes, jamais l'autoroute, sans aller-retour dans une impasse, et avec le nom des communes traversées.
-- « **Garder** » les ajoute à vos parcours : 3D, séances, feuille de route, export GPX, tout fonctionne comme avec vos propres traces.
-- « **Surprenez-moi** » vous emmène au hasard dans l'un des 42 coins de France à vélo choisis pour vous.
+- Dans « Rouler », cochez « **Échappée** ». Vous partez avec **20 secondes d'avance** ; derrière, le peloton roule de plus en plus fort, avec des coups d'accélération.
+- L'écran affiche votre avance en secondes et **la puissance à laquelle ils roulent** : même poids et même vélo que vous, donc c'est la puissance à tenir.
+- Trois formats : courte et violente, classique, longue haleine. À votre limite : environ 12, 24 ou 60 minutes.
+- Rattrapé ? Un bouton pour **repartir aussitôt**, ou finissez tranquillement. Arrivé au bout du parcours sans être repris : échappée victorieuse.
+- Votre record est gardé, le coach vous prévient quand ils reviennent, et un nouveau trophée apparaît dans le Palmarès : « Insaisissable ».
 
-France seulement (routes et altitudes de l'IGN) ; il faut Internet au moment d'inventer. Pour rouler dehors, vérifiez les petits chemins sur la carte : l'application ne connaît pas l'état de la route.
+Astuce : la caméra « Face » montre le peloton qui revient derrière vous.
