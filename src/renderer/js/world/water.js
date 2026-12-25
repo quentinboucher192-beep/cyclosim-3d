@@ -10,7 +10,8 @@
 //   the pebbles of its bed along the banks, then green, then dark. Its edge
 //   goes around the stones.
 import * as THREE from 'three';
-import { HORIZON, SKY_TOP, SKY_MID, WIND, NOISE_GLSL } from './sky.js';
+import { WIND, NOISE_GLSL } from './sky.js';
+import { DAY } from './day.js';
 import { LAYER_TALL } from './terrain.js';
 import { NARROW, waterBox, lakeLevel, riverShape, riverWidth, riverY } from './waterways.js';
 import { shoresOf, depthAt, sandAt, SHORE_R } from './shores.js';
@@ -416,7 +417,8 @@ varying vec2 vRun;
 #endif
 ${NOISE_GLSL}
 // what a white surface sends back: the lights of the scene (world.js) / pi
-const vec3 SUNLIGHT = vec3(0.764, 0.685, 0.564), SKYLIGHT = vec3(0.285, 0.327, 0.398);
+#define SUNLIGHT (vec3(0.764, 0.685, 0.564) * dySunK.rgb)
+#define SKYLIGHT (vec3(0.285, 0.327, 0.398) * dySkyK.rgb)
 // Waves of one size (a square of len metres) travelling along r at v m/s:
 // their slopes along the world's x and z and, in z, the variance of what is
 // too small to be seen from here. w: root mean square of the slopes.
@@ -451,7 +453,7 @@ vec3 mirrored(vec3 R, float spread) {
     vec4 q = uMirrorM * vec4(vWP + R * 500.0, 1.0);
     vec2 uv = clamp(q.xy / max(q.w, 1e-3), 0.002, 0.998);
     vec3 c = textureGrad(uMirror, uv, vec2(uMirrorK.z * 1.6, 0.0), vec2(0.0, uMirrorK.w * 1.6 + spread * uMirrorK.y)).rgb;
-    return min(c, vec3(6.0));
+    return c.r + c.g + c.b < 1e5 ? clamp(c, 0.0, 6.0) : fogColor;
   }
   #endif
   // (the land is not at the end of the world: the far shore is higher seen
@@ -464,10 +466,12 @@ vec3 mirrored(vec3 R, float spread) {
   vec3 q = R * ACROSS + vec3(vWP.x - uLandAt.x, 0.0, vWP.z - uLandAt.z);
   float h = clamp(q.y / max(length(q), 1e-3), 0.0, ${LAND_TOP.toFixed(1)}), v = sqrt(h / ${LAND_TOP.toFixed(1)});
   vec4 land = textureLod(uLand, vec2(atan(q.z, q.x) * 0.1591549, v), log2(1.0 + spread * ${(LAND_ROWS * 0.45).toFixed(1)} / max(v, 0.12)));
-  #ifndef LAKE
+  #ifdef LAKE
+  land.rgb *= dyAllK.rgb;
+  #else
   // (the banks of a river, their bushes, stand over it)
   float s = 0.5 * spread + 0.02;
-  land = mix(vec4(0.03, 0.042, 0.02, 1.0), land, smoothstep(vBank.x * 0.25 - s, vBank.x * 0.7 + s, R.y));
+  land = mix(vec4(vec3(0.03, 0.042, 0.02) * dyAllK.rgb, 1.0), vec4(land.rgb * dyAllK.rgb, land.a), smoothstep(vBank.x * 0.25 - s, vBank.x * 0.7 + s, R.y));
   #endif
   return mix(skyColor(R), land.rgb, land.a);
 }
@@ -667,7 +671,7 @@ void main() {
   #endif
   // (the waves gather the sun in bright lines on the bed)
   float net = 1.0 + (0.8 * smoothstep(0.35, 1.9, ripple) - 0.12) * smoothstep(0.03, 0.3, hs) * (1.0 - smoothstep(0.8, 2.4, hs)) * (1.0 - smoothstep(0.012, 0.05, px)) * uSunK;
-  vec3 under = bed.rgb * 0.62 * lit * net * through + body1 * mix(0.75, 1.0, uSunK) * (1.0 - through);
+  vec3 under = bed.rgb * 0.62 * lit * net * through + body1 * dyAllK.rgb * mix(0.75, 1.0, uSunK) * (1.0 - through);
   #ifdef LAKE
   under *= 1.0 - see;
   #endif
@@ -721,7 +725,7 @@ void main() {
   }
   glint *= 1.0 - 0.7 * white;
   #endif
-  col += vec3(2.4, 2.3, 2.05) * min(glint * (0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0)), 3.0) * uSunK;
+  col += vec3(2.4, 2.3, 2.05) * dySunK.rgb * min(glint * (0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0)), 3.0) * uSunK;
   col = mix(col, froth, foam);
   // ---- at the edge it thins out over the stones, which stay wet a little
   // further (not seen from low down: behind a bank the bed is turned away, and
@@ -794,10 +798,10 @@ export class Water {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       uTime: { value: 0 },
       uSunK: { value: 1 },
-      uSun: { value: sunDir.clone().normalize() },
-      uTop: { value: SKY_TOP.clone() },
-      uMid: { value: SKY_MID.clone() },
-      uHorizon: { value: HORIZON.clone() },
+      uSun: { value: sunDir },
+      uTop: { value: DAY.top },
+      uMid: { value: DAY.mid },
+      uHorizon: { value: DAY.low },
       uWaves: { value: this.waves },
       uShore: { value: this.shore.tex },
       uShoreAt: { value: this.shore.at },

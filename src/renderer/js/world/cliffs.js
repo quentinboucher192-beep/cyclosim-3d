@@ -13,7 +13,7 @@ import * as EARTH from './ground.js';
 import { groundUniforms, groundLite, layerOf, lookOf, layerLight, ROCK_TONE, FALLEN } from './ground.js';
 import { withCloudShadow } from './weather.js';
 import { photoLevel } from './photomats.js';
-import { SUN_DIR } from './light.js';
+import { SUN_DIR, whenSun } from './light.js';
 import { shapeOnceSent } from './sent.js';
 import { lastingMaterials } from './lent.js';
 import { roadsNear, roadGap } from './torrents.js';
@@ -1342,7 +1342,8 @@ function along(R, U) {
   return P;
 }
 
-const SUN = [SUN_DIR.x, SUN_DIR.y, SUN_DIR.z];
+let SUN;
+whenSun(() => (SUN = SUN_DIR.toArray()));
 const GROUND = [0.095, 0.105, 0.04, 0];
 
 // What grows on its ledges, from the colour of the ground there: a meadow, dry

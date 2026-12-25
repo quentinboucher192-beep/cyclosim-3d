@@ -17,6 +17,7 @@ import { Water } from './water.js';
 import { Torrents } from './torrents.js';
 import { askEnvironment } from './envmap.js';
 import { SUN_DIR, SUN_E, SUN_COLOR, installAir, installSkyLight, makeSkyLight } from './light.js';
+import { AFTERNOON, DAY, leaveScreen, lightScreen, setDay, shine } from './day.js';
 import { LAND } from './landlight.js';
 import { LandShade, shadeMap, toGrid } from './landshade.js';
 import { OpenSky } from './opensky.js';
@@ -117,12 +118,13 @@ export class World {
     this.packer = new Packer(this.renderer, { on: opts.packed === 'force', force: true });
     installAir();
     installSkyLight();
+    setDay(opts.day || AFTERNOON); // (the hour and the weather, see day.js)
+    this._dayOf = DAY.version;
+    lightScreen(this.renderer);
     installLightShare();
     this.first = new FirstDraws(this.renderer); // (what the card refuses is left out)
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
     if (this.pipe) this.pipe.grounds(groundGrain());
-    if (this.pipe) this.pipe.effects(this);
-    this.setEffects(opts.fx);
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -264,6 +266,8 @@ export class World {
     yield;
     this.birds = new Birds(scene, (x, z) => this.field.height(x, z));
     yield;
+    this.air = scene.fog.density;
+    this._relight();
     this.water = new Water(scene, this.field, water, sunDir, { mirror: q.mirror, anisotropy: this.renderer.capabilities.getMaxAnisotropy(), torrents: this.torrents, shadows: !!q.shadows, slices: this.terrain.slices, slowly: true });
     yield 0.62;
     yield* this.water.job;
@@ -286,6 +290,7 @@ export class World {
     try {
       // (its programs with the others, see finish and warmup.js)
       this.env = askEnvironment(this.renderer, sunDir, !!opts.slowly);
+      this._envAll = DAY.air;
       if (opts.slowly) this.rider.setEnvironment(this.env.texture);
       else this.reflections();
     } catch (e) {
@@ -492,7 +497,7 @@ export class World {
     this.sky.update(this.camera, this.time);
     // clouds passing over the rider dim the sun (their shadows move on the ground)
     const sunK = updateWeather(this.time, p.x, p.z);
-    this.sun.intensity = SUN_E * sunK;
+    this.sun.intensity = DAY.E * sunK;
     if (this.sunFar) {
       const far = this.sunFar;
       far.intensity = this.sun.intensity;
@@ -500,6 +505,51 @@ export class World {
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
     this.props.update(p.x, p.z);
+    // the lamp of the bike, when it is dark
+    if (DAY.lamps > 0 || this._lamp) {
+      const k = (this._lamp = DAY.lamps * (this.lamp === false ? 0 : 1)), at = this._lampAt || (this._lampAt = [new THREE.Vector3(), new THREE.Vector3()]);
+      at[0].set(p.x + fx * 0.62, ry + 0.98, p.z + fz * 0.62);
+      at[1].set(fx, Math.sin(pitch) - 0.075, fz).normalize();
+      shine(at[0], at[1], k * 1.5);
+      this.rider.setLamps(k);
+      if (this.pipe.temporal) this.pipe.temporal.lamp = k;
+    }
+  }
+
+  // Another hour, another weather, at once (see day.js). false: they are the same.
+  setDay(day, soft = false) {
+    setDay(day);
+    if (this._dayOf === DAY.version) return false;
+    this._dayOf = DAY.version; // (another world may have changed it)
+    this._relight();
+    const { terrain } = this;
+    if (terrain && terrain.crowd) terrain.crowd.relight();
+    if (this.landShade) this.landShade.turned();
+    if (this.water.mirror) this.water.mirror.level = null;
+    if (this.two) this.two.near.set = false;
+    if (!soft) this._dt = null; // (nothing of the last pictures is right any more)
+    return true;
+  }
+  _relight() {
+    const { sun, sunFar, scene, pipe, renderer } = this;
+    sun.color.copy(DAY.color);
+    sun.intensity = DAY.E;
+    if (sunFar) {
+      sunFar.color.copy(DAY.color);
+      sunFar.position.copy(SUN_DIR).multiplyScalar(600).add(sunFar.target.position);
+    }
+    if (scene.fog.isFogExp2) scene.fog.density = this.air * DAY.haze;
+    scene.fog.color.copy(DAY.low);
+    if (scene.background) scene.background.copy(DAY.low);
+    if (pipe) {
+      const u = pipe.mats.show.uniforms.uExposure;
+      this._seen = this._seen || u.value;
+      u.value = this._seen * DAY.see;
+      if (pipe.mats.shade) pipe.mats.shade.uniforms.uMist.value = DAY.haze > 5 && scene.fog.isFogExp2 ? scene.fog.density * 0.4 : 0;
+    } else renderer.toneMappingExposure = 0.8 * Math.min(4, Math.sqrt(1 / Math.max(DAY.all, 0.03)));
+    if (this.rider && (this.envRT || this.env)) {
+      this.rider.setEnvironment((this.envRT || this.env).texture, 0.9 * Math.min(3, DAY.air / this._envAll) * (1 + 0.5 * DAY.lamps));
+    }
   }
 
   _updateCamera(dt, p, ry, fx, fz) {
@@ -643,7 +693,7 @@ export class World {
       this._light(this.camera, true);
       this._shades();
       this._around(this.camera);
-      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt, this.ghosts && ((to) => this.ghosts.over(this.camera, true, to)));
+      if (this.pipe) this.pipe.render(this.scene, this.camera, this.sunDir, this._dt, this.ghosts && (() => this.ghosts.over(this.camera, true)));
       else this.renderer.render(this.scene, this.camera);
     }
     this._dt = 0;
@@ -672,11 +722,6 @@ export class World {
     if (!terrain.crowd || !this.q.shadows) return;
     const near = sun.target.position;
     if (sun.shadow.autoUpdate || sun.shadow.needsUpdate) terrain.crowd.shade(0, near.x, near.y, near.z, sun.shadow.camera.right, 10);
-  }
-
-  // The effects of the picture, at any time: see effects.js (null: none).
-  setEffects(fx) {
-    if (this.pipe) this.pipe.more.set(fx);
   }
 
   // Riders of other passages beside this one, seen through (a comparison): looks:
@@ -795,6 +840,7 @@ export class World {
 
   _close() {
     if (!this.renderer) return;
+    leaveScreen(this.renderer);
     this.renderer.dispose();
     if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
     this.canvas.remove();
