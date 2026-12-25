@@ -1,10 +1,9 @@
-## Roulez de jour ou de nuit
+## Effets d'image, à votre goût
 
-- **Choisissez l'heure** : aube, matin, plein midi, après-midi, soir doré, crépuscule ou nuit sous les étoiles, ou n'importe quelle heure avec le curseur.
-- **Choisissez le temps** : grand soleil, quelques nuages, couvert ou brume.
-- **Tout suit** : le soleil et les ombres tournent et s'allongent, le ciel et les montagnes changent de couleur, les fenêtres des maisons s'allument, et le vélo a ses feux avant et arrière.
-- **L'heure peut avancer pendant la sortie** : au rythme réel, six fois plus vite, ou un jour et une nuit en une heure. « Heure réelle » donne la même lumière que dehors.
-- **Où** : dans la fenêtre de départ, dans Réglages, dans l'aperçu d'un parcours, et en roulant avec le bouton soleil/lune ou la touche J. À la voix aussi, par exemple « mets la nuit ».
-- La relecture et la vidéo gardent la lumière de la sortie, et vous pouvez en choisir une autre.
-- Sans rien toucher, l'image est la même qu'avant.
-- **Météo du parcours** : les couleurs du vent suivent maintenant sa force. Un vent léger s'affiche en pâle, seul un vent fort est rouge vif.
+- **Quatre choix tout prêts** : Aucun, Léger, Moyen et Maximum.
+- **Ou chaque effet séparément**, de 0 à 100 : rayons du soleil, halo lumineux, reflets d'objectif, profondeur de champ, flou de vitesse, vignettage et grain de pellicule.
+- **Des couleurs toujours naturelles** : aucun filtre, elles ne changent qu'avec l'heure et la météo que vous choisissez.
+- **Où** : dans Réglages, carte « Effets d'image », et à côté de la caméra en roulant, dans l'aperçu et dans la relecture. La touche X passe au choix suivant.
+- Le cycliste reste toujours net. Au départ, tout est sur « Aucun » : l'image ne change pas.
+- Ils suivent l'heure choisie : le soir, les rayons sont dorés.
+- **Rochers en haute montagne** : plus de relief, des cassures et des éboulis plus naturels au Galibier et à l'Izoard.
