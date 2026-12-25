@@ -12,6 +12,7 @@ import { routeSelect, paintSpots, prepButtons, wirePrep } from './sessionroute.j
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtDuration, fmtKm, fmtNum, fmtTime } from '../ui/format.js';
+import { weatherBox } from './weatherbox.js';
 import { drawProfile, fitCanvas } from '../ui/charts.js';
 import { attachProfileHover, hideProfileHover } from '../ui/profilehover.js';
 
@@ -25,17 +26,19 @@ export async function openOutside(s, was = {}, prep = null) {
   // (at first: the one whose length is closest to the time that is planned)
   const near = routes.slice().sort((a, b) => Math.abs(a.distance - s.out.min * 430) - Math.abs(b.distance - s.out.min * 430))[0].id;
   const v = { routeId: [was.routeId, S.outsideRoute].find((id) => routes.some((r) => r.id === id)) || near, pick: was.pick || 0 };
+  let sky = null;
   const m = modal({
     title: `${s.title}${prep ? ` · ${prep.when}` : ' : le parcours'}`,
     wide: true,
-    onClose: hideProfileHover,
+    onClose: () => (sky ? sky.close() : hideProfileHover()),
     content: `<div class="so">${routeSelect(routes, 'ouRoute')}
       <div class="muted small">Dehors, sans capteur de puissance : suivez le cardio et le ressenti. Les durées sont des estimations pour votre forme du moment (FTP ${ftp} W, ${fmtNum(weightKg, 1)} kg), sans vent ni arrêts.</div>
       <div class="notice" id="ouNote" hidden></div>
-      <canvas id="ouProf"></canvas><div class="muted small" id="ouSum"></div><div class="so-list" id="ouList"></div>
+      <canvas id="ouProf"></canvas><div class="muted small" id="ouSum"></div><div id="ouSky"></div><div class="so-list" id="ouList"></div>
       <div class="so-foot"><span class="grow"></span><button class="btn" id="ouOther" hidden>Autres montées</button><button class="btn${prep ? '' : ' primary'}" id="ouSee">${icon('eye', 16)} Visiter en 3D</button>${prep ? prepButtons(prep) : ''}</div></div>`,
   });
   const B = m.body, $ = (q) => B.querySelector(q);
+  sky = weatherBox($('#ouSky'), { date: s.date || (prep && prep.date) || null });
   $('#ouRoute').value = v.routeId;
   let route = null, plan = null, prof = null, climbs = [], asked = 0;
   const colour = (p) => (p.climb ? CLIMB : p.hard ? HARD : EASY);
@@ -86,6 +89,7 @@ export async function openOutside(s, was = {}, prep = null) {
       S.outsideRoute = id;
       state.save();
       lay();
+      sky.route(doc, route, plan.dist > 0 ? (plan.time * route.length) / plan.dist : 0);
     } catch (e) {
       toast(esc(e.message), 'error');
     }
