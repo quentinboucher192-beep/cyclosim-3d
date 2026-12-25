@@ -2411,10 +2411,3 @@ nav button .nav-n { margin-left: -4px; }
 .tg-draft b { color: #4ade80; font-size: 14px; }
 .tg-draft b.off { color: inherit; }
 .tg-draft small { color: #cbd5e1; }
-/* two windows side by side: the group goes under the watts instead of over them */
-@media (max-width: 1240px) {
-  .hud-route { width: 230px; }
-  .hud-power { min-width: 190px; padding: 10px 16px; }
-  .hp-main { font-size: 52px; }
-  .hud-pack { top: 172px; max-width: 200px; }
-}
