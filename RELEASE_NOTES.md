@@ -1,9 +1,7 @@
-## Se parler en roulant
+## Le plan et l'historique montrent les mêmes sorties
 
-- Dans une sortie à plusieurs, le bouton « Parler » ouvre votre micro. Il ne transmet que quand vous parlez, ou seulement tant que vous tenez la touche V.
-- Le nom de la personne qui parle s'allume. Volume général, silence pour une personne, et « couper le vocal ».
-- Le micro est fermé à chaque départ. Rien n'est enregistré, ni sur le serveur ni sur les ordinateurs.
-- Dans Appareils, « Essayer mon micro » permet de s'écouter avant de rouler.
-- **La musique se coupe chez tout le monde dès que quelqu'un parle**, et revient doucement une seconde après. Elle ne se coupe pas chez les personnes qui ont coupé le vocal.
-- Les commandes « Cyclo, … » marchent aussi pendant le chat vocal. Avec un casque, c'est plus sûr : sur haut-parleurs, une commande peut être manquée si quelqu'un parle sans pause.
-- Le téléchargement de la reconnaissance vocale réessaie tout seul quand le serveur est occupé.
+- **Une seule liste de sorties.** Tout ce qui est dans l'Historique apparaît dans le calendrier de Mon plan, sans rien envoyer. Tout ce qui est dans le plan (Strava sans capteur, fichier de montre, sortie saisie à la main) apparaît dans l'Historique et dans son calendrier.
+- **Une même sortie ne compte qu'une fois**, même si elle vient de deux endroits, et les kilomètres, la durée et le dénivelé sont les mêmes des deux côtés.
+- Une sortie sans capteur porte la mention « sans watts ». Elle ne change ni vos watts moyens, ni vos zones, ni vos records.
+- Supprimer une sortie dans l'Historique la retire aussi du plan : le logiciel le dit avant.
+- À plusieurs, l'aspiration n'est plus annoncée au-delà de 10 m.

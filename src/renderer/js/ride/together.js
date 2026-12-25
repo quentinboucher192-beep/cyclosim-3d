@@ -153,7 +153,7 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
         wind = t;
         const d = draft, m = (v) => `${Math.max(1, Math.round(v))} m`;
         let html = '';
-        if (d && d.behind && saved && saved.save >= 0.01) html = `<b>Aspiration : −${Math.round(saved.save * 100)} %, ${Math.round(saved.watts)} W gagnés</b><small>Dans la roue de ${esc(d.name)}, à ${m(d.gap)}</small>`;
+        if (d && d.behind && d.gap < 10 && saved && saved.save >= 0.01) html = `<b>Aspiration : −${Math.round(saved.save * 100)} %, ${Math.round(saved.watts)} W gagnés</b><small>Dans la roue de ${esc(d.name)}, à ${m(d.gap)}</small>`;
         else if (d && d.behind) html = `<b class="off">${esc(d.name)} est à ${m(d.gap)}</b><small>Aspiration à moins de 10 m</small>`;
         else if (d && d.wheels) html = `<b class="off">Vous menez</b><small>${d.wheels > 1 ? `${d.wheels} personnes dans votre roue` : `${esc(d.wheel)} dans votre roue`}</small>`;
         if (html !== blown) $('#tgDraft').innerHTML = blown = html;

@@ -18,6 +18,7 @@ import { openReady, readyCard } from './ready.js';
 import { loadPlanTracks, mountCells, mountTrack, dropTrack, trackHtml } from './plantrack.js';
 import { loadRideMetas } from '../stats/records.js';
 import { esc, toast, modal, confirmDialog } from '../ui/dom.js';
+import { fromHistory, linkSent } from '../workout/allrides.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtDuration, fmtNum } from '../ui/format.js';
 import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
@@ -48,6 +49,7 @@ export async function render(root) {
   const plan = state.settings.ftpPlan, { weeks: PLAN } = planOf(plan), day = rideDay(plan), start = startOf(plan), { ftp, weightKg, maxHr } = state.settings.profile;
   const [rides, trackFor] = await Promise.all([loadRideMetas(), loadPlanTracks()]);
   if (mine !== visit) return;
+  if (linkSent(plan, rides)) state.save();
   const done = doneOf(plan, rides, ftp), { sessions: ALL, notes } = adapt(plan, rides, done, ftp, today);
   const SESSIONS = ALL.filter((s) => !s.gone).sort((a, b) => (a.date < b.date ? -1 : 1)), TESTS = ALL.filter((s) => s.kind === 'test'), count = SESSIONS.filter((s) => done[s.id]).length;
   const stats = new Map(SESSIONS.map((s) => [s.id, s.out ? { total: s.out.min * 60, tss: 0 } : workoutStats(s.workout, ftp)]));
@@ -77,6 +79,8 @@ export async function render(root) {
     render(root);
   };
 
+  // (what the History has and the plan was not given counts too, three months before it at most)
+  const SENT = [...(plan.sent || []), ...fromHistory(plan, rides, done, addDays(start, -91))];
   // the route of a day that was ridden, from above
   const shown = new Map(), rideOf = (sent) => (sent && sent.ride && rides.find((x) => x.id === sent.ride)) || null;
   const routeOf = (ok) => (ok && typeof ok === 'object' ? withParts(trackFor({ sent: ok.sent, ride: ok.ride || rideOf(ok.sent) }), ok.ride || rideOf(ok.sent)) : null);
@@ -128,13 +132,14 @@ export async function render(root) {
     const ride = ok.ride || rideOf(ok.sent);
     // (outside without a power meter: no watts, and none are made up)
     const power = ride && ride.avgPower > 0 ? { w: ride.avgPower, ftp: ride.ftp || ftp, zones: ride.zones } : (!ride && ok.sent && ok.sent.power) || null, load = (ride && ride.tss) || (ok.sent && ok.sent.load) || 0;
-    if (ok.sent) return { min: ok.sent.min, km: ok.sent.km || (ride ? ride.distance / 1000 : 0), up: ok.sent.up || (ride && ride.ascent) || 0, power, load };
+    // (a ride of the History: its own figures, so that both totals are the same)
+    if (ok.sent && !ride) return { min: ok.sent.min, km: ok.sent.km || (ride ? ride.distance / 1000 : 0), up: ok.sent.up || (ride && ride.ascent) || 0, power, load };
     return ride ? { min: ride.duration / 60, km: ride.distance / 1000, up: ride.ascent || 0, power, load } : null;
   };
   const ridden = [
     ...SESSIONS.map((s) => ({ date: s.date, ...riddenOf(done[s.id]) })),
     { date: day, ...riddenOf(done.event) },
-    ...(plan.sent || []).filter((x) => !x.for || (x.for !== 'event' && !SESSIONS.some((s) => s.id === x.for))).map((x) => ({ date: x.date, ...riddenOf({ sent: x }) })),
+    ...SENT.filter((x) => !x.for || (x.for !== 'event' && !SESSIONS.some((s) => s.id === x.for))).map((x) => ({ date: x.date, ...riddenOf({ sent: x }) })),
   ].filter((x) => x.min);
   const sumOf = (from = '', to = '9') => ridden.filter((x) => x.date >= from && x.date < to).reduce((a, x) => ({ ...a, min: a.min + x.min, km: a.km + x.km, up: a.up + (x.up || 0), n: a.n + 1, ...(x.power ? { on: a.on + x.min, kw: a.kw + x.power.w * x.min, part: a.part + (x.power.w / x.power.ftp) * x.min, many: a.many + 1, zones: addZones(a.zones, x.power.zones) } : {}) }), { min: 0, km: 0, up: 0, n: 0, on: 0, kw: 0, part: 0, many: 0, zones: null });
   const upOf = (m) => (m >= 1 ? `<span class="fp-up" title="Dénivelé positif">${icon('mountain', 12)} ${fmtNum(Math.round(m))} m D+</span>` : '');
@@ -145,7 +150,7 @@ export async function render(root) {
   const weekPower = (q) => (q.on ? wattsOf(q.kw / q.on, q.part / q.on, `Moyenne de ${q.many > 1 ? `${q.many} sorties` : 'la sortie'} avec capteur de puissance, chacune selon sa durée`) + zoneStrip(q.zones) + (q.n > q.many ? `<small class="muted">${q.n - q.many} sortie${q.n - q.many > 1 ? 's' : ''} sans watts, hors de cette moyenne</small>` : '') : '');
   const all = sumOf();
   // Everything ridden on a day beside its session, the longest first
-  const besides = (key) => (plan.sent || []).filter((x) => x.date === key && (!x.for || (x.for !== 'event' && !SESSIONS.some((s) => s.id === x.for)))).sort((a, b) => b.min - a.min);
+  const besides = (key) => SENT.filter((x) => x.date === key && (!x.for || (x.for !== 'event' && !SESSIONS.some((s) => s.id === x.for)))).sort((a, b) => b.min - a.min);
   const factsOf = (x) => {
     const r = riddenOf({ sent: x });
     return `<b>+ ${r.km ? `${fmtNum(r.km, 1)} km` : fmtDuration(r.min * 60)}</b>${[r.km ? fmtDuration(r.min * 60) : '', r.up >= 1 ? `${fmtNum(Math.round(r.up))} m D+` : '', r.power ? `${Math.round(r.power.w)} W` : 'sans watts'].filter(Boolean).map((t) => `<i>${t}</i>`).join(' ')}`;
@@ -169,7 +174,7 @@ export async function render(root) {
   };
   // The weeks before the plan: the last one until its first week is over, and
   // as far back as a ride was sent (three months at most)
-  const oldest = (plan.sent || []).map((x) => x.date).concat(today).sort()[0], past = [];
+  const oldest = SENT.map((x) => x.date).concat(today).sort()[0], past = [];
   for (let k = mondayOf([oldest, plan.custom ? start : addDays(start, -7)].sort()[0]); k < start; k = addDays(k, 7)) past.push(k);
   if (today >= addDays(start, 7) && oldest >= start) past.length = 0;
   past.splice(0, past.length - 13);
@@ -310,8 +315,8 @@ export async function render(root) {
   }, true);
   root.querySelectorAll('.fp-day[data-sent]').forEach((b) => (b.onclick = () => see(b.dataset.sent)));
   const see = (id) => {
-    const r = plan.sent.find((x) => x.id === id);
-    openSent(r, { title: r.bonus ? 'Bonus : le planning n’en tient pas compte' : 'En plus du planning', meta: routeOf({ sent: r }), power: (riddenOf({ sent: r }) || {}).power, remove: () => unsend(r.id), changed: () => render(root), more: () => send(null, r.date) });
+    const r = SENT.find((x) => x.id === id);
+    openSent(r, { title: r.bonus ? 'Bonus : le planning n’en tient pas compte' : 'En plus du planning', meta: routeOf({ sent: r }), power: (riddenOf({ sent: r }) || {}).power, remove: rideOf(r) ? null : () => unsend(r.id), changed: () => render(root), more: () => send(null, r.date) });
   };
   function unsend(id) {
     dropTrack(id);

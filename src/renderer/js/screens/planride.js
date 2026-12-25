@@ -33,7 +33,7 @@ export function openSent(r, { title, meta = null, power = null, remove, changed,
       <div class="stats-row">${fact('Durée', fmtDuration(r.min * 60))}${fact('Distance', r.km && `${fmtNum(r.km, 1)} km${meta && meta.parts ? `<small>sur ${fmtNum(meta.distance / 1000, 1)}</small>` : ''}`)}${fact('Vitesse moyenne', r.km && `${fmtNum(r.km / (r.min / 60), 1)} km/h`)}${fact('Puissance moyenne', power && `${power.w} W`)}${fact('Montée', r.up && `${fmtNum(r.up)} m`)}${fact('Cardio moyen', r.hr && `${r.hr} bpm`)}${fact('Cardio maximal', r.maxHr && `${r.maxHr} bpm`)}${fact('Ressenti', FEEL[r.feel])}${fact('Charge', `${r.load}`)}</div>
       ${power ? `<h4>Temps passé dans chaque zone de puissance</h4>${zoneTable(power.zones, power.ftp)}` : ''}
       ${all ? `<h4>Temps passé dans chaque zone cardiaque</h4><div class="fp-zones">${r.zones.map((s, i) => `<div><span>${ZONES[i][0]}</span><i><em style="width:${(100 * s) / all}%;background:${ZONES[i][1]}"></em></i><b>${s >= 60 ? fmtDuration(s) : `${s} s`}</b></div>`).join('')}</div>` : ''}
-      <div class="row end gap wrap"><button class="btn danger" id="psDrop">Retirer du planning</button>${more ? `<button class="btn" id="psMore">${icon('plus', 14)} Autre sortie ce jour-là</button>` : ''}${meta || r.ride ? '' : `<button class="btn" id="psTrack">${icon('map', 14)} Ajouter le GPX de cette sortie</button>`}${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
+      <div class="row end gap wrap">${remove ? `<button class="btn danger" id="psDrop">${r.ride ? 'Détacher de la séance' : 'Retirer du plan et de l’historique'}</button>` : ''}${more ? `<button class="btn" id="psMore">${icon('plus', 14)} Autre sortie ce jour-là</button>` : ''}${meta || r.ride ? '' : `<button class="btn" id="psTrack">${icon('map', 14)} Ajouter le GPX de cette sortie</button>`}${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
   });
   if (meta) leave = mountTrack(m.body, meta);
   // (sent before the routes were kept, or typed in)
@@ -53,7 +53,7 @@ export function openSent(r, { title, meta = null, power = null, remove, changed,
     m.close();
     more();
   };
-  m.body.querySelector('#psDrop').onclick = () => {
+  if (remove) m.body.querySelector('#psDrop').onclick = () => {
     m.close();
     remove();
   };

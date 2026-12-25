@@ -218,6 +218,18 @@ const tries = {
     seen('apercu', 'l’aperçu s’affiche');
   },
   async '2 quater. les commandes vocales'() {
+    // (the model of this very repository, by the same way: GitHub often refuses it
+    // to its own machines, « 503 », which says nothing of the application)
+    const zip = new URL('../modeles/vosk-model-small-fr-0.22.zip', import.meta.url), far = /'(https:[^']*vosk[^']*)'/.exec(fs.readFileSync(new URL('../src/main/voice.js', import.meta.url), 'utf8'))[1];
+    if (fs.existsSync(zip)) {
+      const http = await import('node:http'), server = http.createServer((q, a) => fs.createReadStream(zip).pipe(a));
+      await new Promise((r) => server.listen(0, '127.0.0.1', r));
+      server.unref();
+      process.env.CYCLOSIM_VOICE_URL = `http://127.0.0.1:${server.address().port}/modele.zip`;
+      const there = await fetch(far, { headers: { range: 'bytes=0-3' } }).then(async (q) => ({ status: q.status, size: +((q.headers.get('content-range') || '').split('/')[1] || 0) }), (e) => ({ status: 0, why: e.message }));
+      say('       le modèle en ligne : ' + JSON.stringify(there));
+      ok(there.status === 206 ? there.size === fs.statSync(zip).size : there.status === 0 || there.status === 429 || there.status >= 500, 'son adresse est la bonne' + (there.status === 206 ? '' : ' (non vérifiée : GitHub est occupé)'));
+    }
     await open('voix', null);
     // (a sentence said by a machine, when there is one beside this file)
     const wav = new URL('./essai-voix.wav', import.meta.url), said = fs.existsSync(wav) ? fs.readFileSync(wav).subarray(44).toString('base64') : '';
