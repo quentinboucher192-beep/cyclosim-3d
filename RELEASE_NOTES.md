@@ -1,12 +1,7 @@
-## Neige, roche, route, sols et bord de l'eau
+## Votre garage : plusieurs vélos, et des pièces à ramasser
 
-- **Neige** : des creux et des arêtes formés par le vent, des ombres bleutées, et de la neige posée aussi sur la roche.
-- **Neige et montagnes au loin** : elles sont un peu plus nettes, avec la même lumière.
-- **Roche** : les pentes rocheuses ont plus de relief et se fondent mieux avec le terrain autour.
-- **Route** : le grain du bitume reste visible à l'écran, au lieu d'une surface lisse.
-- **Sols** : l'herbe, la terre et les graviers gardent leur grain eux aussi, de près comme de loin.
-- **Bord de l'eau** : l'eau devient transparente en arrivant sur la rive. Sur le sable, elle ne semble plus flotter ; sur les galets, les trous sombres ont presque tous disparu.
-- **Roseaux** : leurs feuilles sont mieux placées sur les tiges.
-- **Ponts larges** : le marquage est peint sur toute la largeur du pont, des deux côtés, avec une ligne entre les voies.
+- **Cinq vélos** : aéro, acier, chrono, gravel et grimpeur, chacun avec sa couleur. On choisit le sien dans l'onglet Profil, « Mes vélos ».
+- **Des pièces au bord de la route** : pendant une sortie, une pièce attend quelques kilomètres plus loin, et un petit bandeau dit à quelle distance. Il suffit de passer dessus. Six pièces font un vélo.
+- **Le vélo choisi est partout** : sur la route, dans les replays, les vidéos et contre vos fantômes.
 
-La physique ne change pas : votre vitesse et vos watts sont calculés comme avant.
+Un vélo ne change que l'image. Votre vitesse, votre résistance et vos watts sont calculés exactement comme avant, avec le poids réglé dans votre profil.

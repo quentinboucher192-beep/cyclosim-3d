@@ -132,6 +132,7 @@ async function main() {
   app.devices.addEventListener('status', refreshSidebar);
   refreshSidebar();
   const info = await about;
+  app.quiet = !!info.quiet; // (under test)
   app.version = info.version;
   document.getElementById('sideFoot').textContent = `v${info.version}`;
   initUpdates();
