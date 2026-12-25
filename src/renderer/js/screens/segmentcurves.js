@@ -6,6 +6,8 @@ import { dateFormat, fmtTime } from '../ui/format.js';
 import { icon } from '../ui/icons.js';
 import { Curves, QUANTITIES } from '../ui/curves.js';
 import { passageCurves } from '../stats/passage.js';
+import { getRun, isOutside } from '../stats/outside.js';
+import { withPower } from '../stats/roadpower.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const BEST = { wkg: 'Votre meilleur passage en W/kg', kmh: 'Votre passage le plus rapide', w: 'Votre passage le plus puissant' };
@@ -25,7 +27,7 @@ export class Passages {
 
   // from a ride that is already there
   take(doc) {
-    for (const s of this.segs()) for (const e of s.efforts || []) if (e.ride === doc.id) this.kept.set(keyOf(s, e), passageCurves(doc.samples, e, s));
+    for (const s of this.segs()) for (const e of s.efforts || []) if (e.ride === doc.id) this.kept.set(keyOf(s, e), passageCurves(withPower(doc, e, s), e, s));
   }
 
   // first: before all the others (it has just been clicked)
@@ -45,9 +47,9 @@ export class Passages {
       const { key, s, e, done } = this.asked.shift();
       if (!this.kept.has(key)) {
         try {
-          const doc = await api.rides.get(e.ride);
+          const doc = await (isOutside(e.ride) ? getRun(e.ride) : api.rides.get(e.ride));
           if (doc) this.take(doc);
-          if (doc && !this.kept.has(key)) this.kept.set(key, passageCurves(doc.samples, e, s));
+          if (doc && !this.kept.has(key)) this.kept.set(key, passageCurves(withPower(doc, e, s), e, s));
         } catch (err) {
           console.warn('passage', e.ride, err);
         }
@@ -114,7 +116,8 @@ export function showPassage(box, s, e, { title, names, best = null, passages, fi
   };
 }
 
-const facts = (e) => `<span class="muted">${fmtTime(e.sec)} · ${day(e.date)}</span>`;
+export const guess = (e) => (e.est ? ' <span class="badge sg-est" title="Sans capteur de puissance : watts calculés à chaque seconde avec votre vitesse, la pente et votre poids. Le vent et l’abri d’autres cyclistes ne sont pas connus : fiable en montée, approximatif sur le plat.">watts estimés</span>' : '');
+const facts = (e) => `<span class="muted">${fmtTime(e.sec)} · ${day(e.date)}</span>${guess(e)}`;
 
 export class CardCurves {
   // again(s, e, film): a passage in 3D, or its film
@@ -168,7 +171,7 @@ export class CardCurves {
   show(box) {
     this.io.unobserve(box);
     const c = [...this.cards.values()].find((x) => x.box === box);
-    if (c && !c.view) c.view = showPassage(box, c.s, c.list[0], { title: `<b>${BEST[c.by]}</b> ${facts(c.list[0])}`, passages: this.passages, again: (film) => this.again(c.s, c.list[0], film) });
+    if (c && !c.view) c.view = showPassage(box, c.s, c.list[0], { title: `<b>${BEST[c.by]}</b> ${facts(c.list[0])}`, passages: this.passages, again: c.list[0].outside ? null : (film) => this.again(c.s, c.list[0], film) });
   }
 
   toggle(c, tr) {
@@ -181,7 +184,7 @@ export class CardCurves {
     tr.after(row);
     mark(tr, true);
     const view = showPassage(row.querySelector('div'), c.s, e, {
-      title: e === best ? `<b>${RECORD[c.by]}</b> ${facts(e)}` : `<b>Passage du ${day(e.date)}</b> <span class="muted">${fmtTime(e.sec)}</span>`,
+      title: e === best ? `<b>${RECORD[c.by]}</b> ${facts(e)}` : `<b>Passage du ${day(e.date)}</b> <span class="muted">${fmtTime(e.sec)}</span>${guess(e)}`,
       names: ['Ce passage', `${RECORD[c.by]} (${fmtTime(best.sec)}, ${day(best.date)})`],
       best: e === best ? null : best,
       passages: this.passages,
