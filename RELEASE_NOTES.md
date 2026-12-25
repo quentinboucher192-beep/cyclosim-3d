@@ -1,6 +1,7 @@
-## Des sols plus naturels, dans les trois qualités
+## Rouler à plusieurs : les mêmes places sur tous les écrans, et une vraie aspiration
 
-- **Bord de l'herbe** : plus de liseré clair ni de découpe nette sur le goudron. L'herbe s'éclaircit, un peu de terre apparaît, comme au bord d'une vraie route.
-- **Prés** : les herbes hautes se détachent des herbes courtes, et les touffes sont plus sombres au pied.
-- **Sous-bois** : le grain du sol se voit plus loin, avec de la terre dans les creux et des traînées de feuilles mortes.
-- Ces changements valent en qualité basse, moyenne et haute.
+- **Mêmes positions partout** : chaque écran montre les autres là où ils sont vraiment, au même moment et du même côté de la route. Tout le groupe doit avoir cette version.
+- **Un vrai peloton** : on se range dans une roue, on déboîte pour dépasser, et un grand groupe roule à deux ou trois de front quand la route le permet. Personne ne traverse plus personne.
+- **Aspiration plus juste** : l'abri est fort juste derrière une roue, un peu plus au milieu d'un groupe, et disparaît à 10 m ou sur le côté. Celui qui est devant n'est jamais aidé.
+- **Les watts qu'il faut** : le panneau du groupe indique ce qui suffit pour rester dans la roue, et ce qu'il faudrait sans abri.
+- **Panneau des watts plus petit**, et le panneau du groupe ne le recouvre plus dans une demi-fenêtre.

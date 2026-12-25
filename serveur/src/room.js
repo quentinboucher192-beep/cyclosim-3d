@@ -1,13 +1,15 @@
-// The room of a ride: who is there, and where each of them is, once a second. It keeps
+// The room of a ride: who is there, and where each of them is, at every moment. It keeps
 // nothing: all it knows hangs on the connections (data), so it may be put to sleep
 // between two messages. The same code runs at Cloudflare (index.js) and on Node (node.js).
 //   all: the connections, each { data, send(text), close(code, why) }
-//   from a rider: { p: [metres, m/s, turns a minute, state], from, sec } or { c: clock }
+//   from a rider: { p: [metres, m/s, turns a minute, state], from, sec, t, x } or { c: clock }
+//     (t: when they were there, on the clock of the server; x: metres to the right of the
+//     middle of their lane; without them: when it came, in the middle)
 //   to a rider: { you, now, who, all }, { in }, { out }, { now, all }, { c, now }
 // Voices, as they are said (bytes; js/cloud/talkpack.js): they go to those who asked for
 // them, { hear: 1 }, and nothing of them stays. { ears } tells who hears.
 export const MOST_IN = 50;
-const BEAT = 900, FAST = 300; // ms between two lists; between two positions of one rider
+const BEAT = 230, SLOW = 450, FAST = 300; // ms between two lists, the same with many people; between two positions of one rider
 const WORDS = 600, A_SECOND = 25, VOICES = 6, STILL = 700; // bytes of a packet; packets; people at the same time; ms after which one is silent
 export const STATES = 4; // 0 at the start, 1 rides, 2 on pause, 3 arrived
 
@@ -19,7 +21,7 @@ const say = (x, m) => {
   }
 };
 const card = ({ k, name, shirt, tag }) => [k, name, shirt, tag];
-const place = ({ k, p, at, from, sec }) => [k, ...p, at, from, sec];
+const place = ({ k, p, at, from, sec, x }) => [k, ...p, at, from, sec, x || 0];
 const inside = (all) => all.filter((x) => x.data && !x.data.gone);
 const isNum = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
 
@@ -88,10 +90,11 @@ export function hear(all, x, text, now, memory) {
   const p = m && m.p;
   if (!Array.isArray(p) || p.length !== 4 || !isNum(p[0], 0, 5e6) || !isNum(p[1], 0, 45) || !isNum(p[2], 0, 250) || !(Number.isInteger(p[3]) && isNum(p[3], 0, STATES - 1))) return x.close(4002, 'Message refusé.');
   if (now - d.last < FAST && p[3] === d.p[3]) return;
-  x.data = { ...d, p, at: now, last: now, from: isNum(m.from, 0, 5e6) ? m.from : 0, sec: p[3] === 3 && isNum(m.sec, 1, 1e6) ? m.sec : 0 };
-  if (now - (memory.beat || 0) < BEAT && p[3] === d.p[3]) return;
+  x.data = { ...d, p, at: isNum(m.t, now - 3000, now) ? Math.round(m.t) : now, x: isNum(m.x, -8, 8) ? Math.round(m.x * 100) / 100 : 0, last: now, from: isNum(m.from, 0, 5e6) ? m.from : 0, sec: p[3] === 3 && isNum(m.sec, 1, 1e6) ? m.sec : 0 };
+  const list = inside(all);
+  if (now - (memory.beat || 0) < (list.length > 12 ? SLOW : BEAT) && p[3] === d.p[3]) return;
   memory.beat = now;
-  const list = inside(all), news = JSON.stringify({ now, all: list.map((o) => place(o.data)) });
+  const news = JSON.stringify({ now, all: list.map((o) => place(o.data)) });
   for (const o of list) say(o, news);
 }
 
