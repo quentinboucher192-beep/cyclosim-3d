@@ -119,6 +119,8 @@ const here = () => NAMES.filter((k) => !skip.split(',').includes(k));
 // While the ground is drawn from above for the grass (blades.js): its colour
 // and what grows there, without the light. And whether there is such grass.
 export const CAPTURE = { value: 0 }, BLADES = { value: 0 };
+// (1: no pass of the picture darkens what touches the ground, its shade must)
+export const CLOSE = { value: 0 };
 
 function noiseTexture() {
   if (noise && (noise.version || noise.userData.asked === painting.for)) return noise;
@@ -351,7 +353,7 @@ export const ROCK_TONE = { value: new THREE.Vector3(1, 1, 1) };
 export function groundUniforms(cover = null, land = null) {
   const p = pictures();
   for (const t of [p.col, p.nrm]) t.anisotropy = sharp();
-  return { uGC: { value: p.col }, uGN: { value: p.nrm }, uNz: { value: noiseTexture() }, uClumps: { value: clumpTexture() }, uCover: { value: cover || noCover() }, uLand: { value: land || noLand() }, uGL: { value: p.at }, uCapture: CAPTURE, uBlades: BLADES, uRock: ROCK_TONE };
+  return { uGC: { value: p.col }, uGN: { value: p.nrm }, uNz: { value: noiseTexture() }, uClumps: { value: clumpTexture() }, uCover: { value: cover || noCover() }, uLand: { value: land || noLand() }, uGL: { value: p.at }, uCapture: CAPTURE, uBlades: BLADES, uClose: CLOSE, uRock: ROCK_TONE };
 }
 
 // -------------------------------------------------------------- the cover ---
@@ -710,7 +712,7 @@ uniform float uGL[${NAMES.length + MORE.length}]; // where each layer lies in th
 uniform sampler2D uNz;
 uniform sampler2D uCover;
 uniform float uCapture;
-uniform float uBlades;
+uniform float uBlades, uClose;
 uniform vec3 uRock;
 const vec3 GD_LUMA = vec3(0.2126, 0.7152, 0.0722);
 ${DAY_GLSL}
@@ -1624,10 +1626,13 @@ export const GROUND_GLSL = `
   gdTall = mix(0.45, 1.0, green) * (0.35 + 0.75 * smoothstep(0.32, 0.72, n1.g * 0.6 + n2.r * 0.4)) * mix(0.45, 1.0, smoothstep(0.7, 3.8, e + n0.g - 0.5)) * (1.0 - 0.45 * litter);
   // (in tufts, never like a brush)
   gdTall *= 0.7 + 0.75 * smoothstep(0.42, 0.72, n0.b * 0.6 + n0.r * 0.4);
+  // (short grass: what the cows or the mower have left stands in clumps)
+  float clump = smoothstep(0.54, 0.64, n0.g * 0.45 + n0.b * 0.25 + n1.b * 0.3) * (1.0 - woods) * (1.0 - paved);
   // (where the mower does not reach: against the asphalt, here and there)
   gdTall = max(gdTall, 0.62 * rural * smoothstep(-0.1, 0.12, e) * (1.0 - smoothstep(0.35, 0.8, e)) * smoothstep(0.42, 0.6, n1.b + (n0.g - 0.5) * 0.5));
   gdTall = mix(gdTall, 0.12 + 0.1 * n0.r, mown) * (1.0 - 0.55 * ldWorn);
   gdTall = mix(gdTall, 0.12 + 0.18 * n0.b, 0.9 * woods);
+  gdTall = max(gdTall, mix(0.6, 0.42, mown) * clump);
   gdLitter = (wLeaves + 0.2 * wNeedles) * (1.0 - paved) * (1.0 - wet);
   #ifdef ROADS
   gdTall *= 1.0 - 0.6 * beside;
@@ -1648,6 +1653,8 @@ export const GROUND_GLSL = `
   gc *= mix(vec3(1.0), mix(vec3(1.1, 1.06, 0.93), vec3(0.7, 0.82, 0.63), smoothstep(0.2, 0.85, gdTall)), smoothstep(0.3, 0.75, gdBlades) * (1.0 - wSnow) * (1.0 - ldIn) * (1.0 - woods));
   // (under the trees: black earth in the hollows, last year's leaves in drifts)
   gc *= mix(vec3(1.0), mix(vec3(0.5, 0.53, 0.55), vec3(1.22, 1.15, 1.02), smoothstep(0.38, 0.62, n0.r * 0.4 + n0.b * 0.25 + n1.b * 0.35)), woods * (1.0 - wSnow) * (1.0 - paved) * smoothstep(0.1, 0.5, litter));
+  // (what lies on a slope under the trees has lost its colour in a winter: brown, not orange)
+  gc = mix(gc, dot(gc, GD_LUMA) * vec3(1.13, 0.98, 0.82), 0.5 * min(1.0, wNeedles + wLeaves + wSoil + wDry) * woods * smoothstep(0.03, 0.15, 1.0 - nat.y) * (1.0 - wSnow) * (1.0 - paved));
   // (a yard: dust and earth in patches)
   gc *= mix(vec3(1.0), mix(vec3(0.92), vec3(0.7, 0.665, 0.58), dusty0), paved * (1.0 - weedy) * (1.0 - strip) * smoothstep(0.0, 0.3, wFine + dusty0));
   gc *= mix(vec3(1.0), vec3(2.25, 2.12, 1.84) * (0.8 + 0.4 * n0.b), slab);
@@ -1655,7 +1662,7 @@ export const GROUND_GLSL = `
   gc *= 1.0 - 0.38 * shade * smoothstep(0.0, 0.12, fell);
   #ifdef GROUND_LITE
   gdShade = shade;
-  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture));
+  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.55 * uClose * home * smoothstep(0.45, 1.0, shade));
   #elif defined(GROUND_NEAR)
   gc *= (1.0 - (0.22 + 0.18 * home) * shade) * (1.0 - (0.2 - 0.12 * strip) * foot);
   #else
