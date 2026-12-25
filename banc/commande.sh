@@ -1,5 +1,5 @@
 ID='05'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-fx'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r267'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('LIGHT=1' 'QUALITY=low')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/fx.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-fx' 'fxt' 'fx-t' '1920' '1009')
+ENVS=('SPAN=1')
+CMD=('node' 'look/progs-fx.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r267' 'demo0' '1' 'low' 'r267-fx-low')

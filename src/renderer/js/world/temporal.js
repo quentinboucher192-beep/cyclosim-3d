@@ -163,6 +163,7 @@ export class Temporal {
     this.n = 0;
     this.fresh = true;
     this.jitter = [0, 0]; // of the picture that is shown
+    this.lamp = 0; // (a light that goes with the eye: the road seen before had another one)
     const m = () => new THREE.Matrix4();
     Object.assign(this, { P: m(), PI: m(), view: m() }); // view: of the picture that is shown
   }
@@ -208,6 +209,7 @@ export class Temporal {
     u.uJit1.value.set(...this.jitter);
     u.uJit.value.set(...(this.jitter = this.at));
     u.uSeed.value = this.seed;
+    u.uClip.value = 0.3 + 0.7 * Math.min(1, this.lamp * 3);
     u.uKeep.value = this.fresh || jump ? 0 : 1;
     u.uBack.value.copy(view).invert().premultiply(this.view);
     u.uForth.value.copy(u.uBack.value).invert();

@@ -24,6 +24,8 @@ import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
+import { change, changeAt, choice, dayAt } from '../ride/daylight.js';
+import { dayPanel, nextHour } from '../ui/daypick.js';
 import { fxSelect } from '../ui/effects.js';
 
 const SPEEDS = [15, 30, 60, 120, 200]; // km/h
@@ -71,6 +73,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
         <select class="ctrl-select" id="pCam" title="Caméra (C)">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}<option value="free">Libre (souris)</option></select>
         <select class="ctrl-select" id="pFx"></select>
         <select class="ctrl-select" id="pGo" title="Aller à une portion" style="max-width:190px"></select>
+        <button class="ctrl" id="pDay"></button>
         <button class="ctrl" id="pBare" title="Cacher les panneaux (H)">${icon('eye', 18)}</button>
         <button class="ctrl" id="pFull" title="Plein écran (F11)">${icon('expand', 18)}</button>
         <button class="ctrl" id="pRide">${icon('bike', 18)} Rouler</button>
@@ -99,7 +102,8 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
-  const world = await createWorld($('#pWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave, load.part(0.15, 0.18), () => load.stopped);
+  const light = dayAt([changeAt(0, S.graphics.day)], 0);
+  const world = await createWorld($('#pWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true, day: light }, leave, load.part(0.15, 0.18), () => load.stopped);
   if (!world) return load.close();
   let down = !!world.lost, reopen = null; // (down: the graphics card lost everything)
   world.onLost = () => {
@@ -245,6 +249,13 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     e.currentTarget.blur();
     bare();
   };
+  const setLight = (c) => {
+    S.graphics.day = choice({ ...c, pace: choice(S.graphics.day).pace });
+    state.save();
+    world.setDay(dayAt([changeAt(0, S.graphics.day)], 0), true);
+    moved = true;
+  };
+  const day = dayPanel($('#pDay'), () => S.graphics.day, setLight, { pace: false, key: 'J', note: 'La prochaine sortie aura cette lumière.' });
   $('#pFull').onclick = () => api.app.toggleFullscreen();
 
   const onKey = (e) => {
@@ -258,6 +269,11 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     else if (k === 'c') setCamera(CAMERA_MODES[(CAMERA_MODES.findIndex((c) => c.id === world.cameraMode) + 1) % CAMERA_MODES.length].id);
     else if (k === 'x') nextFx();
     else if (k === 'h') bare();
+    else if (k === 'j') {
+      const c = { ...choice(S.graphics.day), real: false, hour: nextHour(dayAt([changeAt(0, S.graphics.day)], 0).hour) };
+      setLight(c);
+      day.paint(c);
+    }
     else if (k === 'escape') {
       if ($('.pv').classList.contains('bare')) bare();
       else close();
