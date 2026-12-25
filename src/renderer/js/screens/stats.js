@@ -5,7 +5,8 @@ import { esc, soon, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtDuration, dateFormat } from '../ui/format.js';
 import { RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick, ftpFrom20min } from '../stats/power.js';
-import { loadRideMetas, PERIODS, inPeriod, recordsOf, totals, buckets } from '../stats/records.js';
+import { loadEveryRide } from '../stats/everyride.js';
+import { PERIODS, inPeriod, recordsOf, totals, buckets } from '../stats/records.js';
 import { LineChart, ColumnChart, SERIES, legendHtml } from '../ui/statcharts.js';
 import { openRideDetails } from './ridedetail.js';
 
@@ -37,7 +38,7 @@ function clear() {
 export async function render(root) {
   dispose();
   const mine = visit;
-  const all = await soon(loadRideMetas, root, () => mine === visit, {
+  const all = await soon(loadEveryRide, root, () => mine === visit, {
     page: `<header class="page-head"><div><h1>Statistiques</h1><p class="muted">Vos records de puissance et votre volume d’entraînement.</p></div></header><div class="spinner"></div><p class="muted center-text" id="upg"></p>`,
     say: (i, n) => `Calcul des statistiques des anciennes sorties… ${i} / ${n}`,
   });
