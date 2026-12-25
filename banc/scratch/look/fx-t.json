@@ -1,0 +1,73 @@
+[
+ {
+  "id": "rou",
+  "at": {
+   "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx",
+   "km": 2.6,
+   "span": 1.2
+  },
+  "views": {
+   "t300": {
+    "sun": true,
+    "eye": [
+     -3,
+     2,
+     1.5
+    ],
+    "yaw": -9,
+    "pitch": 27,
+    "time": 300
+   },
+   "t700": {
+    "sun": true,
+    "eye": [
+     -3,
+     2,
+     1.5
+    ],
+    "yaw": -9,
+    "pitch": 27,
+    "time": 700
+   },
+   "t1500": {
+    "sun": true,
+    "eye": [
+     -3,
+     2,
+     1.5
+    ],
+    "yaw": -9,
+    "pitch": 27,
+    "time": 1500
+   },
+   "t2600": {
+    "sun": true,
+    "eye": [
+     -3,
+     2,
+     1.5
+    ],
+    "yaw": -9,
+    "pitch": 27,
+    "time": 2600
+   }
+  },
+  "fx": {
+   "none": null,
+   "flare": {
+    "flare": 60
+   },
+   "max": {
+    "rays": 85,
+    "halo": 75,
+    "flare": 60,
+    "focus": 50,
+    "speed": 70,
+    "vignette": 55,
+    "grain": 40,
+    "style": "vivid",
+    "tone": 80
+   }
+  }
+ }
+]
