@@ -10,7 +10,6 @@ import { app } from '../ctx.js';
 import { CDA_PRESETS } from '../ride/session.js';
 import { CAMERA_MODES } from '../world/world.js';
 import { esc, toast, confirmDialog } from '../ui/dom.js';
-import { renderFxCard } from '../ui/effects.js';
 import { CREDITS } from '../world/geodata.js';
 import { fmtMB } from './reliefui.js';
 import { icon } from '../ui/icons.js';
@@ -67,10 +66,6 @@ export async function render(root) {
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
         <p class="muted small">À cocher seulement si la 3D ne s’affiche pas du tout : le jeu devient beaucoup plus lent.</p>
-      </section>
-      <section class="card pad">
-        <h3>${icon('eye')} Effets d’image</h3>
-        <div id="fxBox"></div>
       </section>
       <section class="card pad">
         <h3>${icon('mountain')} Relief réel et photos aériennes</h3>
@@ -207,7 +202,6 @@ export async function render(root) {
   const ub = root.querySelector('#updBox');
   unsubscribe = onUpdate((u) => renderUpdate(ub, u, info.version));
   if (!ub.innerHTML) renderUpdate(ub, null, info.version);
-  renderFxCard(root.querySelector('#fxBox'));
   renderMusicCard(root.querySelector('#musicBox'));
   renderStrava(root.querySelector('#stravaBox'), st);
 }
