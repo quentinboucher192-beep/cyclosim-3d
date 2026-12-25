@@ -8,7 +8,7 @@ import { CDA_PRESETS } from '../ride/session.js';
 import { Route } from '../route/route.js';
 import { batteryOf } from '../stats/battery.js';
 import { palmares } from '../stats/palmares.js';
-import { loadRideMetas } from '../stats/records.js';
+import { loadEveryRide } from '../stats/everyride.js';
 import { COLS, nameOf } from '../route/cols.js';
 import { climb, climbs, riderType, roadOf, timeOn, TYPES, wattsPerKilo } from '../stats/whatif.js';
 
@@ -16,7 +16,7 @@ const LAST = { 5: '5 secondes', 60: '1 minute', 300: '5 minutes', 1200: '20 minu
 const diff = (s) => (Math.abs(s) < 1 ? '=' : `${s < 0 ? '−' : '+'}${fmtTime(Math.abs(Math.round(s)))}`);
 
 export async function openWhatIf() {
-  const S = state.settings, P = S.profile, [metas, routes] = await Promise.all([loadRideMetas(), api.routes.list()]);
+  const S = state.settings, P = S.profile, [metas, routes] = await Promise.all([loadEveryRide(), api.routes.list()]);
   const mine = batteryOf(P.ftp, P.weightKg, metas), base = { riderKg: P.weightKg, bikeKg: P.bikeKg, cda: (CDA_PRESETS[S.sim.position] || CDA_PRESETS.hoods).cda, crr: S.sim.crr };
   const done = new Map(palmares(metas).cols.map((c) => [c.id, c])), type = riderType(metas, P.weightKg), rows = climbs().map((c) => ({ ...c, now: timeOn(c.road, mine, base) }));
   const v = { w: 0, kg: 0, bike: 0, pos: CDA_PRESETS[S.sim.position] ? S.sim.position : 'hoods' }, first = v.pos;

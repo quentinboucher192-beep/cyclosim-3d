@@ -8,7 +8,7 @@ import { loadOfRide, matchOf } from '../workout/planadapt.js';
 import { dayKey, addDays, rideDay } from '../workout/ftpplan.js';
 import { openRideDetails } from './ridedetail.js';
 import { keepRun } from '../stats/outside.js';
-import { keepTrack, dropTrack, mountTrack, trackHtml } from './plantrack.js';
+import { keepTrack, dropTrack, loadPlanTracks, mountTrack, trackHtml } from './plantrack.js';
 import { openPlanStrava } from './planstrava.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -22,6 +22,13 @@ export const heartZones = (beats, maxHr) => Object.entries(beats).reduce((z, [b,
 const ZONES = [['Très facile', '#8a94a6'], ['Facile', '#3b82f6'], ['Soutenu', '#22c55e'], ['Difficile', '#f59e0b'], ['Maximal', '#ef4444']];
 
 // A ride that was sent, in detail. meta: the route ridden, if it is known;
+// The sheet of a ride that only the plan has, asked for from anywhere (id « plan:… »)
+export async function openAdded(id, changed = () => {}) {
+  const sent = ((state.settings.ftpPlan || {}).sent || []).find((x) => `plan:${x.id}` === id);
+  if (!sent) return toast('Sortie introuvable', 'error');
+  openSent(sent, { title: 'Ajoutée depuis Mon plan', meta: (await loadPlanTracks())({ sent }), power: sent.power || null, remove: null, changed });
+}
+
 // remove(): the plan without it; changed(): its route has just been added
 export function openSent(r, { title, meta = null, power = null, remove, changed, more = null }) {
   let leave = () => {};
