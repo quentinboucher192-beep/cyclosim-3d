@@ -1,5 +1,6 @@
 // A ride in progress: reads the sensors, runs the physics on the ride path,
 // drives the home trainer (gradient or ERG), runs the workout and records.
+import { zonesOf } from '../stats/zones.js';
 import { traceOf } from '../stats/trace.js';
 import { climbedCols } from '../route/climbedcols.js';
 import { BikePhysics } from '../sim/physics.js';
@@ -460,7 +461,7 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 8; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from
+export const RIDE_META_VERSION = 9; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone
 export function rideMeta(doc) {
   const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
   return {
@@ -482,6 +483,7 @@ export function rideMeta(doc) {
     weightKg: doc.profile?.weightKg || null,
     ftp: doc.profile?.ftp || null,
     curve: powerCurve(doc.samples?.power || []).curve,
+    zones: zonesOf(doc.samples, doc.profile?.ftp),
     prs: doc.prs || null,
     ...(doc.note ? { note: doc.note } : {}),
     chase: doc.chase ? { kind: doc.chase.kind, sec: doc.chase.sec, won: !!doc.chase.won } : null,
