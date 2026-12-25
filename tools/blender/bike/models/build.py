@@ -26,7 +26,7 @@ import numpy as np  # noqa: E402
 from common import FA, HT, RA, V, join  # noqa: E402
 
 ORIGIN = {'wheel_rear': RA, 'wheel_front': FA, 'steer': HT}
-KIT = model == 'kit'
+KIT = model.startswith('kit')
 quick = '--quick' in sys.argv
 say = lambda *a: print(f'[{time.time() - t0:.0f} s]', *a, flush=True)
 
@@ -72,7 +72,8 @@ def main():
     if KIT:
         import frame as F
         groups['frame'] = F.build(0.5)['frame']
-        jobs = [(k, [] if k[:3] in ('rim', 'hub') else ['frame'] if k == 'saddle' else ['frame', 'still'], 0.12 if k[:3] in ('rim', 'hub') else 0.22) for k in nodes]
+        turns = getattr(M, 'TURNING', lambda k: k[:3] in ('rim', 'hub'))
+        jobs = [(k, [] if turns(k) else ['frame'] if k == 'saddle' else ['frame', 'still'], 0.12 if turns(k) else 0.22) for k in nodes]
     ao.bake(groups, jobs, 32 if quick else 256)
     say('occlusion')
     for k in nodes:
@@ -87,6 +88,10 @@ def main():
     }
     if getattr(M, 'KIT', None):
         extras['kit'] = M.KIT
+    if getattr(M, 'MORE', None):
+        extras['more'] = M.MORE
+    if getattr(M, 'CHAIN', None):
+        extras['chain'] = M.CHAIN
     st = glb.write(path, data, {}, extras)
     total = 0
     for k, v in st.items():

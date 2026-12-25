@@ -1,12 +1,13 @@
 // Fewer triangles for the bike and the rider when they are small on the screen:
 // for each level, a list of indices over the same vertices, added to the GLB
 // (extras.lods of each primitive: see body3d.js and bike3d.js).
-//   node tools/models/lighter.mjs <in.glb> <out.glb> [--studs=<material>] [--far=<a>,<b>] [--near=<a>] [--round=<name>] [--print=<material>]
+//   node tools/models/lighter.mjs <in.glb> <out.glb> [--studs=<material>] [--far=<a>,<b>] [--near=<a>] [--round=<name>] [--full=<name>] [--print=<material>]
 // --studs: the flat faces of this material, on wheels, are the studs of a tyre.
 //   They are too small to be simplified: the first level loses their side walls,
 //   the second keeps only the tops of the middle rows, the third has none.
 // --far: the last two levels may move this many times more; --near: the first one.
 // --round: but not the nodes whose name begins so (a rim must stay round).
+// --full: a full wheel; the thin ring on it would seem to wobble: hardly any error.
 // --print: the letters of this material stay whole.
 import { MeshoptSimplifier as S } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { readGlb, accessor, addIndex, writeGlb } from './glb.mjs';
@@ -17,7 +18,8 @@ const LEVELS = [{ e: 0.0007, n: 0.09, f: [] }, { e: 0.0024, n: 0.17, f: ['Permis
 const [, , IN, OUT, ...more] = process.argv;
 const option = (name) => more.find((x) => x.startsWith(`--${name}=`))?.split('=')[1];
 const STUDS = option('studs');
-const FIRM = LEVELS.map((l) => ({ ...l })), ROUND = option('round');
+const FIRM = LEVELS.map((l) => ({ ...l })), ROUND = option('round'), FULL = option('full');
+const RING = LEVELS.map((l, i) => ({ ...l, e: [0.0009, 0.0012, 0.0022][i] }));
 LEVELS[0].e *= +(option('near') || 1);
 (option('far') || '1,1').split(',').forEach((x, i) => (LEVELS[i + 1].e *= +x));
 const g = readGlb(IN), { json } = g;
@@ -86,7 +88,7 @@ json.meshes.forEach((m, mi) => m.primitives.forEach((p) => {
   }
   const lods = [], tell = [];
   let last = idx;
-  for (const [level, l] of (ROUND && m.name.startsWith(ROUND) ? FIRM : LEVELS).entries()) {
+  for (const [level, l] of (FULL && m.name.startsWith(FULL) ? RING : ROUND && m.name.startsWith(ROUND) ? FIRM : LEVELS).entries()) {
     const w = cols.map((c) => l.e / (E * c.allow(l)));
     // (letters: at the last two levels they keep the triangles they had, or some would go)
     const print = option('print') && level > 0 && p.material != null && json.materials[p.material].name === option('print') && letters(last, U, n);
