@@ -11,28 +11,7 @@
     "cam": "chase",
     "only": [
      "none",
-     "focus",
-     "cinema",
-     "light",
-     "max",
-     "grain"
-    ]
-   },
-   "sun": {
-    "eye": [
-     -6,
-     0,
-     1.6
-    ],
-    "yaw": 0,
-    "pitch": 22,
-    "sun": true,
-    "only": [
-     "none",
-     "rays",
-     "flare",
-     "cinema",
-     "light"
+     "cinema"
     ]
    }
   },
