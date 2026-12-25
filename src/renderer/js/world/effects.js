@@ -174,7 +174,7 @@ export const LAND = (at, fit, map, free = null) => `
   // ---- out of focus
   if (uFxMuch.z > 0.0) {
     vec4 b = textureLod(tFxFocus, s, 0.0);
-    c = mix(c, b.rgb, b.a * min(1.0, 0.45 + 0.75 * uFxMuch.z));
+    c = mix(c, b.rgb, b.a * min(1.0, 0.3 + 0.75 * uFxMuch.z));
   }`;
 
 // A picture drawn whole, with the rider in it: he is told by his place and depth.
@@ -315,7 +315,7 @@ void main() {
 
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const ME = [new THREE.Vector3(-0.55, -0.1, -1.05), new THREE.Vector3(0.55, 2.05, 1.25)]; // around the rider and the bike
-const OPEN = 1 / 40; // (s) the shutter, at the most
+const OPEN = 1 / 50; // (s) the shutter, at the most
 const FULL = 4.7 * 1.3; // (the light of the sun at noon, as the screen shows it: see SUN_E in light.js)
 
 export class Effects {
@@ -516,7 +516,7 @@ export class Effects {
     const c = this._c || (this._c = new THREE.Color()), light = Math.min(1.1, Math.sqrt((sun.intensity * E) / FULL));
     c.copy(sun.color).multiplyScalar(1 / Math.max(sun.color.r, sun.color.g, sun.color.b, 1e-3));
     u.uFxSun.value.set(c.r, c.g, c.b).multiplyScalar(light);
-    u.uFxBeam.value.copy(u.uFxSun.value).multiplyScalar(0.95 * on('rays') * (this.close || 0));
+    u.uFxBeam.value.copy(u.uFxSun.value).multiplyScalar(0.68 * on('rays') * (this.close || 0));
     // (only when it moves: what is on pause is sharp)
     const goes = W.time !== this.time || !!W.exportSize;
     this.time = W.time;
