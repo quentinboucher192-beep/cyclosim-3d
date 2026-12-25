@@ -1,0 +1,5 @@
+[
+ { "id": "rou", "at": { "gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx", "km": 2.6, "span": 1.2 },
+   "views": { "sun": { "eye": [-3, 2, 1.5], "yaw": -5, "pitch": 24, "sun": true }, "fpv": { "cam": "fpv", "speed": 12 }, "side": { "cam": "side", "speed": 12, "only": ["none", "speed", "focus"] } },
+   "fx": { "none": null, "rays": { "rays": 60 }, "speed": { "speed": 100 }, "focus": { "focus": 60 } } }
+]
