@@ -1,5 +1,5 @@
 ID='09'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r172'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r228'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ONLY=vent,vent2' 'STILLS=0,0.5,1')
-CMD=('node' 'cine.cjs' '../snap/r172' 'cs' 'cine-a.json' '1920' '1080' '2')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r228' 'fzr228-medium' '/tmp/claude-0/s/259764356174/scratchpad/night/m/frozen-2.json' '1280' '720')

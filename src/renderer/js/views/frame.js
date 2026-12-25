@@ -13,6 +13,7 @@ const EARTH = 40075016.7; // m, around the equator
 // corner. A picture covers what all of them show.
 export const FRAMES = {
   card: { w: 362, h: 170, pad: [16, 24, 46, 24], corner: 46 },
+  cell: { w: 255, h: 120, pad: [16, 20, 42, 20] }, // (a day of the plan)
   sheet: { w: 560, h: 300, pad: [30, 34, 34, 34] },
   setup: { w: 380, h: 224, pad: [24, 26, 28, 26] },
 };

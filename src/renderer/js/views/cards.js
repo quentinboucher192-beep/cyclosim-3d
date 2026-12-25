@@ -41,15 +41,20 @@ const list = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFi
 const usable = (p) => (p && Array.isArray(p.e) && p.e.length > 1 && list(p.e, p.e.length) && list(p.g, p.e.length) ? p : null);
 
 class CardView {
-  constructor(meta) {
+  // small: a day of the plan. The same picture, drawn larger than its place so
+  // that everything in it gets smaller, and without the mouse.
+  // loose: in a dialog, that does not scroll with the page: always drawn.
+  constructor(meta, small = false, loose = false) {
+    this.small = small;
+    this.loose = loose;
     this.el = document.createElement('div');
-    this.el.className = 'cv';
+    this.el.className = small ? 'cv small' : 'cv';
     byEl.set(this.el, this);
     this.size = [0, 0, 0, 0];
     this.on = false;
     this.set(meta);
     sizes.observe(this.el, { box: 'device-pixel-content-box' });
-    far.observe(this.el);
+    if (!loose) far.observe(this.el);
   }
 
   set(meta) {
@@ -68,11 +73,13 @@ class CardView {
     this.prof = this.mini && miniToProfile(this.mini, meta.distance);
     // (where it is on the screen is asked again: observers only tell changes, and
     // the card it goes to is not in the page yet)
+    if (this.loose) return void requestAnimationFrame(() => this.show(true));
     near.unobserve(this.el);
     near.observe(this.el);
   }
 
-  resize(...size) {
+  resize(w, h, pw, ph) {
+    const k = this.small ? SMALL : 1, size = [w * k, h * k, pw, ph];
     this.size = size;
     if (this.view) this.view.resize(...size);
   }
@@ -82,9 +89,9 @@ class CardView {
     this.on = true;
     setOnScreen(this.meta.id, true);
     if (!this.view) {
-      this.view = new FlatView({ meta: this.meta, track: trackOf(this.meta), frame: 'card', prof: this.mini, over: (ctx) => this.mini && this._strip(ctx) });
+      this.view = new FlatView({ meta: this.meta, track: trackOf(this.meta), frame: this.small ? 'cell' : 'card', prof: this.mini, over: (ctx) => this.mini && this._strip(ctx) });
       this.el.prepend(this.view.el);
-      if (this.prof) this._hover();
+      if (this.prof && !this.small) this._hover();
     }
     this.view.resize(...this.size);
     this.view.show(soft);
@@ -170,6 +177,7 @@ class CardView {
     this.el.remove();
   }
 }
+const SMALL = 1.7;
 const STRIP = 54; // css pixels: the profile (33 at most) and some room above it for the mouse
 
 // Puts the view of a route in its card. open(): a click on the picture.
@@ -181,11 +189,31 @@ export function mountCardView(card, meta, open) {
   else pool.set(meta.id, (v = new CardView(meta)));
   if (v.el.parentElement !== host) host.prepend(v.el);
   v.hover(false); // (the card that was there went without a word from the mouse)
+  mouse(card, v, open);
+}
+function mouse(card, v, open) {
   if (open) v.el.onclick = () => open();
   // (said again for a card that has stayed: not once more)
   card.onmouseenter = () => v.hover(true);
   card.onmousemove = () => v.view && v.view.stir();
   card.onmouseleave = () => v.hover(false);
+}
+
+// A full card out of the library (routes of the group). -> { set(meta), destroy() }
+export function freeView(card, meta, open) {
+  observers();
+  const v = new CardView(meta, false, !card.closest('#main'));
+  card.querySelector('.prof-wrap').prepend(v.el);
+  mouse(card, v, open);
+  return v;
+}
+
+// The same picture somewhere else than in the library. -> { destroy() }
+export function cellView(host, meta) {
+  observers();
+  const v = new CardView(meta, true);
+  host.prepend(v.el);
+  return v;
 }
 
 // The library has been drawn with these routes: the views of others go, the
