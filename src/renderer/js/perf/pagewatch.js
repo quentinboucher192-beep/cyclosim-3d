@@ -258,7 +258,8 @@ export function startScreens(on, hello) {
       const d = (h && h.depart) || {};
       rec.day.version = (h && h.version) || '';
       rec.day.hz = (h && h.hz) || 0;
-      rec.launching({ ...d, premier, page: performance.timeOrigin, code: nav ? nav.domContentLoadedEventStart : 0, surveille });
+      const [mark] = performance.getEntriesByName('code');
+      rec.launching({ ...d, premier, page: performance.timeOrigin, code: nav ? nav.domContentLoadedEventStart : 0, pret_page: mark ? mark.startTime : 0, surveille });
       const old = await api.perf.day(`${rec.day.jour}_${rec.day.version}`);
       safe(() => rec.resume(old))();
     })

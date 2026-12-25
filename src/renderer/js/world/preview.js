@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { api } from '../api.js';
 import { RiderModel, preloadRider } from './rider.js';
-import { makeEnvironment } from './envmap.js';
+import { askEnvironment } from './envmap.js';
 import { LAYER_SHADE } from './fuse.js';
 import { firstCorner } from './programs.js';
 
@@ -32,7 +32,7 @@ export class RiderPreview {
   // failed(e): no 3D on this computer
   constructor(failed) {
     this.failed = failed;
-    this.steps = [() => preloadRider(), () => this._open(), () => this._light(), () => this._build(), () => this.renderer.compileAsync(this.scene, this.camera), () => this.frame(0)];
+    this.steps = [() => preloadRider('medium', this.look.model), () => this._open(), () => this._light(), () => this._ready(), () => this._sky(), () => this._build(), () => this.renderer.compileAsync(this.scene, this.camera), () => (this._parts = this._parts || this._first().finally(() => (this._parts = null))), () => this.frame(0)];
     this.angle = -2.2; // three-quarter view, drive side
     this.spin = 0.25;
     this.idle = 3;
@@ -161,10 +161,46 @@ export class RiderPreview {
     catcher.position.y = 0.002;
     catcher.receiveShadow = true;
     scene.add(catcher);
+    this.ask = null;
     try {
-      this.envRT = makeEnvironment(r, sunDir);
+      this.ask = askEnvironment(r, sunDir);
+    } catch {} // (no reflections)
+  }
+
+  // The programs are made beside the page: the first one asked too early would stop it.
+  async _ready() {
+    const r = this.renderer;
+    for (const end = performance.now() + 8000; this.renderer === r && performance.now() < end && !r.info.programs.every((p) => p.isReady()); ) await new Promise((go) => setTimeout(go, 20));
+  }
+
+  _sky() {
+    if (!this.ask) return;
+    try {
+      this.envRT = this.ask.draw();
     } catch {
       this.envRT = null;
+    }
+    this.ask = null;
+  }
+
+  // The first picture of all, one piece more at a time, then its shadow.
+  async _first() {
+    const r = this.renderer, list = [];
+    this.scene.traverse((o) => o.isMesh && o.visible && list.push(o));
+    const casts = list.filter((o) => o.castShadow);
+    for (const o of list) o.visible = o.castShadow = false;
+    try {
+      for (const [l, what] of [[list, 'visible'], [casts, 'castShadow']]) {
+        for (const o of l) {
+          o[what] = true;
+          r.render(this.scene, this.camera);
+          await breath();
+          if (this.renderer !== r) return;
+        }
+      }
+    } finally {
+      for (const o of list) o.visible = true;
+      for (const o of casts) o.castShadow = true;
     }
   }
 
@@ -184,14 +220,42 @@ export class RiderPreview {
     this._drag = () => drag;
   }
 
-  // (other colours: nothing is built again; another position: the hands go there)
+  // (other colours: nothing is built again; another position: the hands go there;
+  // another bike: once it has been read, in one picture)
   setLook(look) {
     this.look = look;
-    if (this.rider) this.rider.setLook(look);
+    if (!this.rider) return;
+    this.rider.setLook(look);
+    if (look.model !== this.model) this._change();
   }
 
-  _build() {
+  // The bike that is asked for, however often that changes while one is read.
+  async _change() {
+    if (this._changing) return;
+    this._changing = true;
+    try {
+      for (let r = this.renderer; this.rider && this.renderer === r && this.look.model !== this.model; ) {
+        const { model } = this.look;
+        await preloadRider('medium', model);
+        await breath();
+        if (!this.rider || this.renderer !== r || this.look.model !== model) continue;
+        const old = this.rider.setBike(this.look, this.envRT && this.envRT.texture);
+        this.model = model;
+        this.frame(0);
+        old.dispose(); // (last: the new one has taken over its programs)
+      }
+    } catch (e) {
+      console.warn('bike', e); // (the one before stays)
+    } finally {
+      this._changing = false;
+    }
+  }
+
+  async _build() {
+    // (another one may have been chosen since the first step)
+    for (let m; m !== this.look.model; ) await preloadRider('medium', (m = this.look.model));
     this.rider = new RiderModel(this.look);
+    this.model = this.look.model;
     if (this.envRT) this.rider.setEnvironment(this.envRT.texture);
     this.scene.add(this.rider);
     this._pose(0);
@@ -241,11 +305,12 @@ export class RiderPreview {
     this.catcher?.geometry.dispose();
     this.catcher?.material.dispose();
     this.floorTex?.dispose();
+    this.ask?.dispose();
     this.envRT?.dispose();
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();
     this.renderer?.domElement.remove();
-    this.rider = this.floor = this.catcher = this.floorTex = this.envRT = this.renderer = null;
+    this.rider = this.floor = this.catcher = this.floorTex = this.ask = this.envRT = this.renderer = null;
     this.done = this.w = this.h = 0;
   }
 }

@@ -123,7 +123,7 @@ export class Replay {
 
 const AROUND = 3; // s shown before and after a passage
 const HANDLE = 10; // px, those of the portion on the time line
-const SIDES = [0.9, -0.9, 1.8, -1.8, 2.7]; // m to the right of the one that is followed
+const SIDES = [-0.9, 0.9, -1.8, -2.7, -3.6]; // m to the right of the one that is followed
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 // « 5 min 01 » (a name of a file has no « : »)
 const inWords = (sec) => {
@@ -299,7 +299,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   preloadGround(S.graphics.quality, route).catch(() => {});
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))]);
+  await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality), riderLook(S).model)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();
@@ -838,7 +838,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       return false;
     };
     await worldsGone();
-    await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))]);
+    await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality), riderLook(S).model)]);
     forgetPhotos(); // (those of the film)
     await load.painted();
     if (load.stopped) return away();

@@ -107,5 +107,8 @@ export async function openFinder(tabs) {
   if (open !== m) return;
   routes = r.map((q) => ({ name: q.name, more: 'parcours', icon: 'map', kind: `Parcours · ${fmtKm(q.distance)}`, go: async () => (await import('./setup.js')).openSetup(q.id) }));
   rides = h.map((q) => ({ name: q.name, more: `sortie ${q.routeName || ''} ${fmtDate(q.createdAt)} ${(q.note && q.note.text) || ''}`, icon: 'clock', kind: fmtDate(q.createdAt), go: async () => (await import('./ridedetail.js')).openRideDetails(q.id) }));
+  // (the climbs that are not in the library yet)
+  const { COLS, nameOf } = await import('../route/cols.js'), own = new Set(r.map((q) => q.classic));
+  routes = [...routes, ...COLS.filter((c) => !own.has(c.id)).map((c) => ({ name: nameOf(c), more: `col ${c.massif}`, icon: 'mountain', kind: `Col · ${fmtKm(c.km * 1000)} à ${String(c.avg).replace('.', ',')} %`, go: async () => (await import('./setup.js')).openSetup(await (await import('./routes.js')).climbRoute(c.id)) }))];
   if (input.value.trim()) draw();
 }

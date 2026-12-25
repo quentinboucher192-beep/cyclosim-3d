@@ -11,8 +11,8 @@
 const WFS = process.env.CYCLOSIM_WFS_URL || 'https://data.geopf.fr/wfs/ows';
 const PAGE = 5000;
 // v2: + roads. A v1 tile is still read (buildings, rivers) but downloaded
-// again by an update of the relief. v3: + the fields.
-const VEC_VERSION = 3;
+// again by an update of the relief. v3: + the fields. v4: + the lanes of the roads.
+const VEC_VERSION = 4;
 
 function tileBBox(z, x, y) {
   const n = 2 ** z;
@@ -82,7 +82,8 @@ function compactBuilding(f, bb) {
 // Roads (BD TOPO "tronçons de route"): kind 1 road, 2 dual carriageway,
 // 3 roundabout, 4 slip road, 5 motorway, 6 gravel road, 7 track, 8 cycle path.
 // Paths and stairs are left out. width: carriageway in decimetres (0: unknown);
-// level: -1 tunnel, 0 ground, 1 bridge.
+// level: -1 tunnel, 0 ground, 1 bridge. Its number of lanes, when the map has it,
+// is kept with the kind: kind + 10 x lanes (none in the tiles of before).
 const ROAD_KIND = { 'Route à 1 chaussée': 1, 'Route à 2 chaussées': 2, 'Rond-point': 3, Bretelle: 4, 'Type autoroutier': 5, 'Route empierrée': 6, Chemin: 7, 'Piste cyclable': 8 };
 const ROAD_W = { 1: 55, 2: 70, 3: 70, 4: 45, 5: 75, 6: 35, 7: 28, 8: 25 };
 
@@ -96,9 +97,10 @@ function compactRoad(f, bb) {
   const lvl = Math.max(-1, Math.min(1, Math.round(Number(p.position_par_rapport_au_sol) || 0)));
   let w = Number(p.largeur_de_chaussee);
   w = Number.isFinite(w) && w >= 2 && w <= 30 ? Math.round(w * 10) : ROAD_W[kind] * (kind <= 2 && Number(p.nombre_de_voies) >= 3 ? 1.5 : 1) | 0;
+  const lanes = kind === 3 || kind > 5 ? 0 : Math.max(0, Math.min(9, Math.round(Number(p.nombre_de_voies)) || 0));
   lines.forEach((ln, k) => {
     if (!ln || ln.length < 2) return;
-    const r = [String(f.id || p.cleabs || '') + (k ? '/' + k : ''), kind, w, lvl];
+    const r = [String(f.id || p.cleabs || '') + (k ? '/' + k : ''), kind + 10 * lanes, w, lvl];
     for (const c of ln) r.push(Math.round((c[0] - bb.w) * 1e6), Math.round((bb.n - c[1]) * 1e6));
     out.push(r);
   });
