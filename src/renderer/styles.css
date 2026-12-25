@@ -1618,6 +1618,29 @@ button.hc-day { cursor: pointer; }
 .vo-next .grow { flex: 1 1 280px; min-width: 0; }
 .vo-next .grow b, .vo-next .grow span { display: block; }
 @media (max-width: 900px) { .vo-in { grid-template-columns: 1fr; height: auto; } .vo-map { height: 320px; } }
+.brand > div { min-width: 0; font-size: 18px; white-space: nowrap; }
+.brand #finder { margin-left: auto; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+.brand:has(#finder) { gap: 8px; padding-left: 4px; padding-right: 0; }
+.brand:has(#finder) img { width: 34px; height: 34px; }
+.nw h3 { margin: 18px 0 8px; }
+.nw .keys { white-space: nowrap; }
+.nw kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--card2); font: inherit; font-size: 12px; }
+.nw-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.nw-card { display: flex; flex-direction: column; gap: 6px; padding: 13px 15px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.nw-top { display: flex; gap: 9px; align-items: center; }
+.nw-top svg { flex: none; color: var(--accent); }
+.nw-card p { margin: 0; }
+.nw-card .btn { align-self: flex-start; margin-top: auto; }
+.here { animation: here 2.4s ease-out; border-radius: 12px; }
+@keyframes here { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.fd > .input { width: 100%; }
+#fdList { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; margin: 12px 0; overflow-y: auto; }
+.fd-row { display: flex; align-items: center; gap: 10px; flex: none; padding: 9px 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.fd-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-row small { flex: none; }
+.fd-row svg { flex: none; color: var(--muted); }
+.fd-row.on, .fd-row:hover { background: var(--card2); }
+.fd-row.on svg { color: var(--accent); }
 .ga-box { grid-column: 1 / -1; }
 .ga-say { flex: 1 1 340px; min-width: 0; margin: 0; }
 .ga-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 12px; }

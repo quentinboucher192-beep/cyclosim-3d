@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { app } from './ctx.js';
 import { state } from './state.js';
 import { weeklyBackup } from './screens/backup.js';
+import { offerNews, openFinder } from './screens/finder.js';
 import { DeviceManager, ROLES } from './ble/devices.js';
 import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
@@ -61,7 +62,7 @@ function shell() {
   document.body.innerHTML = `
     <div id="shell">
       <aside class="sidebar">
-        <div class="brand"><img src="assets/icon.png" alt=""><div>CycloSim <b>3D</b><small>Simulateur vélo</small></div></div>
+        <div class="brand"><img src="assets/icon.png" alt=""><div>CycloSim <b>3D</b><small>Simulateur vélo</small></div><button class="icon-btn" id="finder" title="Rechercher (Ctrl + K)" aria-label="Rechercher">${icon('search', 17)}</button></div>
         <nav>${TABS.map((t) => `<button data-tab="${t.id}">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')}</nav>
         <div class="update-banner" id="resumeBanner" hidden></div>
         <div class="update-banner" id="updateBanner" hidden aria-live="polite"></div>
@@ -172,6 +173,7 @@ async function main() {
       console.error(e);
     }
     state.settings.firstRun = false;
+    state.settings.newsSeen = info.version; // (everything is new: nothing to announce)
     await state.save();
   }
   // the great classic climbs, added once (new installs and updates)
@@ -186,9 +188,17 @@ async function main() {
     }
   }
   showFull(false);
+  document.getElementById('finder').onclick = () => openFinder(TABS);
+  document.addEventListener('keydown', (e) => {
+    // (never during a ride, a replay or over another window)
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'k' || document.getElementById('shell').style.display === 'none') return;
+    e.preventDefault();
+    if (!document.querySelector('.modal-back')) void openFinder(TABS);
+  });
   startWatch();
   ready = true;
   navigate(first);
+  setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
   setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
   setTimeout(() => weeklyBackup().catch((e) => console.warn('backup', e)), 45000);
   offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)

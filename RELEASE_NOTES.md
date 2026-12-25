@@ -1,7 +1,5 @@
-**Le grand voyage : traversez la France pour de vrai, un kilomètre après l'autre.**
+**Quoi de neuf ? Toutes les nouveautés en un coup d'œil, et une recherche pour tout retrouver.**
 
-- Dans « Ma carte », choisissez parmi cinq voyages sur de vraies routes : la Route des Grandes Alpes, la traversée des Pyrénées, de Royan à Sète, de Dunkerque à Perpignan, ou le grand tour du pays (4 359 km).
-- **Chaque kilomètre roulé vous avance**, sur home trainer comme dehors (Strava, ou sorties envoyées au plan). Vous pouvez compter à partir de maintenant ou depuis le 1er janvier.
-- La carte montre la commune où vous êtes, le prochain col et la date d'arrivée probable à votre rythme.
-- **« Rouler la suite pour de vrai »** : le logiciel retrouve la vraie route là où vous en êtes, avec son relief, sur 10 à 40 km, et la prépare pour le home trainer (Internet nécessaire).
-- Une image à partager, et l'avancée annoncée à la fin de chaque sortie.
+- Après une mise à jour, une page présente **ce qui a changé**, avec un bouton **« Essayer »** qui vous mène au bon endroit.
+- **La recherche** : la loupe en haut à gauche, ou `Ctrl` + `K`. Tapez « garage », « Ventoux » ou le nom d'une sortie, puis Entrée.
+- La liste de tout ce que fait le logiciel reste à portée dans « Réglages » → « Mises à jour ».

@@ -24,7 +24,7 @@ export async function backupBox(el) {
     try {
       return await fn();
     } catch (e) {
-      toast(esc(say(e)), 'error', 9000);
+      toast(say(e), 'error', 9000);
       return null;
     } finally {
       off();
@@ -40,7 +40,7 @@ export async function backupBox(el) {
       const q = await api.backup.choose();
       if (q) ask(q, work);
     } catch (e) {
-      toast(esc(say(e)), 'error', 9000);
+      toast(say(e), 'error', 9000);
     }
   };
   const folder = async () => {
@@ -87,6 +87,6 @@ function ask(q, work) {
 // At the start of the application, and when the choice has just been made
 export async function weeklyBackup() {
   const r = await api.backup.weekly();
-  if (r && r.missing) toast(`Sauvegarde de la semaine non faite : le dossier ${esc(r.missing)} est introuvable (clé USB débranchée ?).`, 'warn', 9000);
+  if (r && r.missing) toast(`Sauvegarde de la semaine non faite : le dossier ${r.missing} est introuvable (clé USB débranchée ?).`, 'warn', 9000);
   else if (r) toast(`Sauvegarde de la semaine faite (${mo(r.bytes)}).`, 'ok', 5000);
 }

@@ -12,6 +12,7 @@ export const SCREENS = {
   demarrage: 'Ouverture de l’application', routes: 'Parcours', gpxmap: 'Carte GPX', workouts: 'Séances', plan: 'Mon plan', devices: 'Appareils', history: 'Historique', stats: 'Statistiques',
   progress: 'Progression', palmares: 'Palmarès', mymap: 'Ma carte', segments: 'Segments', friends: 'Clans', profile: 'Profil', perf: TAB, settings: 'Réglages', sortie: 'Démarrage d’une sortie', bilan: 'Fin d’une sortie', replay: 'Démarrage d’un replay', apercu: 'Démarrage d’un aperçu',
   // the dialogs
+  nouveautes: 'Quoi de neuf ?', recherche: 'Recherche',
   'voyage-choix': 'Choix d’un grand voyage', voyage: 'Le grand voyage',
   'sortie-reglages': 'Réglages d’une sortie', 'sortie-detail': 'Détail d’une sortie', 'sortie-correction': 'Correction d’une sortie',
   'parcours-detail': 'Détail d’un parcours', relief: 'Relief et photos d’un parcours', 'seance-editeur': 'Éditeur de séance', 'seance-mesure': 'Séance sur mesure',

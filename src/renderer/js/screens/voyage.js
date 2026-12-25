@@ -143,7 +143,7 @@ function inside(rides, onChange) {
     const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.93));
     return api.photos.story(`Grand voyage ${V.name}`, new Uint8Array(await blob.arrayBuffer()));
   };
-  const press = (q, then) => ($(q).onclick = () => picture().then(then, (e) => toast(esc(e.message), 'error', 8000)));
+  const press = (q, then) => ($(q).onclick = () => picture().then(then, (e) => toast(e.message, 'error', 8000)));
   press('#voImage', (f) => toast('Image enregistrée ✓', 'ok', 8000, { label: 'Ouvrir le dossier', run: () => api.shell.reveal(f) }));
   press('#voPhone', (f) => openPhone(f));
   $('#voStop').onclick = async () => {
@@ -192,6 +192,6 @@ export async function voyageSays(meta) {
   if (!go || meta.sim) return;
   const V = voyageOf(VOYAGES.find((v) => v.id === go.id)), got = movedBy(go, V, [...(await loadRideMetas()).filter((m) => m.id !== meta.id), meta], sentOf(), meta.id, now());
   if (!got) return;
-  if (got.done) return void toast(`${esc(V.name)} : vous êtes au bout des ${kms(V.km)} ! À voir dans « Ma carte ».`, 'ok', 20000);
-  toast(`Grand voyage : + ${kms(got.km)}${got.places.length ? `, ${got.places.length > 1 ? 'étapes passées' : 'étape passée'} : ${got.places.slice(0, 3).map(esc).join(', ')}` : ''}. Vous êtes à ${esc(got.town)}${got.next ? `, ${esc(got.next.name)} est à ${kms(got.next.left)}` : ''}.`, 'ok', 14000);
+  if (got.done) return void toast(`${V.name} : vous êtes au bout des ${kms(V.km)} ! À voir dans « Ma carte ».`, 'ok', 20000);
+  toast(`Grand voyage : + ${kms(got.km)}${got.places.length ? `, ${got.places.length > 1 ? 'étapes passées' : 'étape passée'} : ${got.places.slice(0, 3).join(', ')}` : ''}. Vous êtes à ${got.town}${got.next ? `, ${got.next.name} est à ${kms(got.next.left)}` : ''}.`, 'ok', 14000);
 }

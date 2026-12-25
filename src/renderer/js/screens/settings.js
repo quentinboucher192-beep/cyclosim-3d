@@ -1,6 +1,7 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
 import { api } from '../api.js';
 import { backupBox } from './backup.js';
+import { openNews } from './finder.js';
 import { forgetLight } from '../world/losses.js';
 import { state } from '../state.js';
 import { app } from '../ctx.js';
@@ -81,6 +82,7 @@ export async function render(root) {
       </section>
       <section class="card pad">
         <h3>${icon('download')} Mises à jour du logiciel</h3>
+        <button class="btn" id="newsAll">${icon('starFill')} Tout ce que fait le logiciel</button>
         <div class="update-box" id="updBox"></div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="updAuto"${S.updates.auto ? ' checked' : ''}> Rechercher et télécharger les mises à jour automatiquement (installation à la fermeture du logiciel, jamais pendant une sortie)</label>
       </section>
@@ -114,6 +116,7 @@ export async function render(root) {
       state.save();
     };
   });
+  root.querySelector('#newsAll').onclick = () => openNews();
   root.querySelector('#openData').onclick = () => api.app.openDataDir();
   backupBox(root.querySelector('#backupBox'));
   root.querySelector('#toProfile').onclick = (e) => {
