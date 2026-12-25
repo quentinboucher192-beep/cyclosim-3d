@@ -25,6 +25,15 @@ async function road(a, b, ways = false) {
   return ((r.geometry && r.geometry.coordinates) || []).map((c) => [c[1], c[0]]);
 }
 
+// Through all these points, in their order; quick: by the main roads, else by the
+// shortest ones. Never by a motorway.
+async function loop(pts, quick = false) {
+  if (!Array.isArray(pts) || pts.length < 2 || pts.length > 12) throw new Error('Position invalide');
+  const never = encodeURIComponent('{"constraintType":"banned","key":"waytype","operator":"=","value":"autoroute"}');
+  const r = await json(`/navigation/itineraire?resource=bdtopo-osrm&start=${at(pts[0])}&end=${at(pts[pts.length - 1])}&intermediates=${encodeURIComponent(pts.slice(1, -1).map(at).join('|'))}&profile=car&optimization=${quick ? 'fastest' : 'shortest'}&getSteps=false&constraints=${never}`, {}, 25000);
+  return ((r.geometry && r.geometry.coordinates) || []).map((c) => [c[1], c[0]]);
+}
+
 // [[lat, lon], …] -> their altitudes (null where there is none)
 async function altitudes(pts) {
   const list = (Array.isArray(pts) ? pts : []).slice(0, 20000), out = [];
@@ -45,4 +54,4 @@ async function find(text) {
   return (r.features || []).map((f) => ({ name: f.properties.label, about: f.properties.context, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], town: f.properties.type === 'municipality' }));
 }
 
-module.exports = { road, altitudes, find };
+module.exports = { road, loop, altitudes, find };

@@ -24,6 +24,7 @@ import { mountCardView, cardsShown } from '../views/cards.js';
 import { viewsBanner } from '../views/library.js';
 import { holdDownloads, viewAdded } from '../views/manager.js';
 import { bigView } from '../views/bigview.js';
+import { openInvent } from './invent.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
@@ -260,8 +261,9 @@ async function draw(root, mine) {
   }
   root.innerHTML = `
     <header class="page-head">
-      <div><h1>Parcours</h1><p class="muted">Importez vos traces GPX / TCX (Strava, Komoot, Garmin, Openrunner…) et roulez-les en 3D.</p></div>
+      <div style="flex:1 1 340px;min-width:0"><h1>Parcours</h1><p class="muted">Importez vos traces GPX / TCX (Strava, Komoot, Garmin, Openrunner…) et roulez-les en 3D.</p></div>
       <div class="actions">
+        <button class="btn" id="inventRoute">${icon('target')} Inventer un parcours</button>
         <button class="btn" id="stravaRoutes">${icon('strava')} Itinéraires Strava</button>
         <button class="btn primary" id="importGpx">${icon('upload')} Importer GPX / TCX</button>
       </div>
@@ -341,6 +343,7 @@ async function draw(root, mine) {
     await seedDemoRoutes(folders.here());
     return true;
   });
+  root.querySelector('#inventRoute').onclick = () => openInvent({ into: folders.here(), onKept: again });
   root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
 }
 

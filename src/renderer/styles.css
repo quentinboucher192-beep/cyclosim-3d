@@ -1519,6 +1519,26 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 #main.gm-on { padding: 0; overflow: hidden; }
 .gm { display: grid; grid-template-columns: 320px minmax(0, 1fr); height: 100%; }
 .gm-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 16px 14px; border-right: 1px solid var(--line); }
+.iv { display: grid; grid-template-columns: 350px 1fr; gap: 16px; height: min(640px, 70vh); }
+.iv-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.iv-form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.iv-form label b { color: var(--accent); }
+.iv-form .btn { flex: 1 1 auto; justify-content: center; }
+.iv-form #ivSide { flex: 1 1 110px; width: auto; }
+.iv-map { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); min-height: 260px; }
+.iv-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; cursor: crosshair; }
+.iv-zoom { position: absolute; right: 8px; top: 8px; display: grid; gap: 6px; }
+.iv-zoom .icon-btn { background: #0f172ae6; font-size: 18px; }
+.iv-list { display: grid; gap: 10px; }
+.iv-one { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card2); cursor: pointer; }
+.iv-one.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.iv-top { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.iv-top i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.iv-one canvas { display: block; width: 100%; height: 44px; margin: 8px 0; border-radius: 6px; }
+.iv-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.iv-facts .btn { flex: none; margin-left: auto; }
+.iv-kept { display: inline-flex; align-items: center; gap: 4px; color: #4ade80; }
+@media (max-width: 900px) { .iv { grid-template-columns: 1fr; height: auto; } .iv-map { height: 320px; } }
 .gm-find .input { width: 100%; }
 .gm-places { display: grid; gap: 4px; }
 .gm-places:empty { display: none; }

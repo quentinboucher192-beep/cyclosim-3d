@@ -281,6 +281,7 @@ handle('photos:read', (dir) => photos.read(dir));
 handle('photos:open', (dir) => photos.open(dir));
 handle('towns:along', (pts) => towns.along(pts));
 handle('roads:road', (a, b, ways) => roads.road(a, b, ways));
+handle('roads:loop', (pts, quick) => roads.loop(pts, quick));
 handle('roads:altitudes', (pts) => roads.altitudes(pts));
 handle('roads:find', (text) => roads.find(text));
 handle('voice:status', () => voice.status());

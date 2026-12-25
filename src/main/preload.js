@@ -77,7 +77,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   workouts: collection('workouts'),
   segments: collection('segments'),
   tracks: collection('tracks'),
-  roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text) },
+  roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), loop: (pts, quick) => invoke('roads:loop', pts, quick), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text) },
   voice: {
     status: () => invoke('voice:status'),
     download: () => invoke('voice:download'),

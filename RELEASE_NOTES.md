@@ -1,10 +1,10 @@
-**Une sortie interrompue se reprend là où elle s'est arrêtée.**
+**L'application invente des parcours pour vous.**
 
-Coupure de courant, plantage, PC qui redémarre, fenêtre fermée par erreur : la sortie est écrite sur le disque toutes les 5 secondes.
+Onglet « Parcours », bouton « **Inventer un parcours** ».
 
-- Au lancement suivant, l'application propose « **Reprendre au même endroit** » : même kilomètre, même temps, même dénivelé, même étape de la séance, mêmes réglages.
-- À la fin, il n'y a **qu'une seule sortie** dans l'historique, avec toutes ses courbes.
-- Vous préférez en rester là ? « **La terminer ici** » l'enregistre telle quelle.
-- Le home trainer n'est pas encore connecté ? La proposition vous attend dans le menu de gauche.
+- Choisissez un **départ** (une ville, une adresse, ou un clic sur la carte), une **distance** (10 à 200 km), un **relief** (plat, vallonné, montagneux) et une direction si vous voulez.
+- En quelques secondes, jusqu'à **six boucles** apparaissent sur la carte, avec leur profil : de vraies routes, jamais l'autoroute, sans aller-retour dans une impasse, et avec le nom des communes traversées.
+- « **Garder** » les ajoute à vos parcours : 3D, séances, feuille de route, export GPX, tout fonctionne comme avec vos propres traces.
+- « **Surprenez-moi** » vous emmène au hasard dans l'un des 42 coins de France à vélo choisis pour vous.
 
-Une course ou un départ en groupe se finit sans les autres.
+France seulement (routes et altitudes de l'IGN) ; il faut Internet au moment d'inventer. Pour rouler dehors, vérifiez les petits chemins sur la carte : l'application ne connaît pas l'état de la route.

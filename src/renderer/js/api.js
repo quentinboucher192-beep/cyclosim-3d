@@ -300,7 +300,7 @@ const fallback = {
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
   tracks: memCollection('tracks'),
-  roads: { road: async () => [], altitudes: async (p) => p.map(() => null), find: async () => [] },
+  roads: { road: async () => [], loop: async () => [], altitudes: async (p) => p.map(() => null), find: async () => [] },
   voice: { status: async () => ({ works: false, ready: false, bytes: 0 }), download: async () => {}, start: async () => {}, stop: async () => {}, sound: () => {}, windowsPage: async () => {}, onHeard: () => () => {}, onProgress: () => () => {} },
   journal: { start: async () => {}, again: async () => {}, add: async () => {}, end: async () => {}, read: async () => null },
   phone: { start: async () => { throw new Error('Disponible dans l’application seulement.'); }, stop: async () => {}, share: async () => {}, say: () => {}, answer: () => {}, onAsk: () => () => {}, onChange: () => () => {} },
