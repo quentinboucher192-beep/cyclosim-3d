@@ -429,6 +429,7 @@ async function routeDetails(meta, onChange) {
         <button class="btn" id="rdRename">${icon('edit')} Renommer</button>
         <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
         <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
+        <button class="btn" id="rdWatch" title="Suivre ce parcours dehors avec une montre ou un compteur Garmin">${icon('watch')} Sur ma montre</button>
         <button class="btn" id="rdShare" title="Avec votre clan ou avec tout le monde">${icon('users')} Partager</button>
         <button class="btn" id="rdPace" title="Rouler ce parcours dehors : puissances, horaires, vent, ravitaillement">${icon('clock')} Feuille de route</button>
         <button class="btn" id="rdLook" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye')} Aperçu 3D</button>
@@ -463,6 +464,7 @@ async function routeDetails(meta, onChange) {
     m.close();
     openSetup(meta.id);
   };
+  B.querySelector('#rdWatch').onclick = async () => (await import('./towatch.js')).openToWatch(doc, route);
   B.querySelector('#rdPace').onclick = async () => {
     m.close();
     (await import('./pacing.js')).openPacing({ routeId: meta.id }).catch((e) => toast(e.message, 'error', 8000));

@@ -1,9 +1,4 @@
-## Segments : s'y retrouver, même avec 200
+## Un parcours sur votre montre Garmin
 
-- **Une ligne par segment** : son profil, sa longueur, sa pente, votre record et le nombre de passages. Un clic ouvre la fiche complète, comme avant.
-- **Recherche** : tapez quelques lettres du segment ou du parcours, sans vous soucier des accents.
-- **Filtres** : montées, plats, descentes, favoris, jamais roulés, ou un seul parcours.
-- **Tri** : dernier passage, record le plus récent, nombre de passages, longueur, pente ou nom.
-- **Groupes par parcours** qui se replient, et une étoile pour garder vos préférés en haut.
-
-Avec cinq segments ou moins, l'onglet reste comme avant.
+- Dans la fiche d'un parcours, le bouton « Sur ma montre » prépare un fichier de parcours : le tracé, l'altitude, le pied et le sommet des montées, et une allure calculée sur votre FTP.
+- Si la montre branchée en USB apparaît comme un disque, elle est reconnue et le fichier se copie en un clic. Sinon, il s'enregistre et se glisse à la main dans son dossier « NewFiles », ou s'importe dans Garmin Connect.

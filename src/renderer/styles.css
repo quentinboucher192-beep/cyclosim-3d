@@ -2245,3 +2245,5 @@ nav button .nav-n { margin-left: -4px; }
 @media (max-width: 1100px) { .ms { grid-template-columns: 230px minmax(0, 1fr); } }
 #grMail > * { max-width: 640px; }
 #grMail label:not(.check) { display: grid; gap: 6px; color: var(--muted); }
+.tw-usb { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-height: 58px; padding: 10px 14px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; }
+.tw-steps { margin: 6px 0 12px; padding-left: 20px; line-height: 1.6; }
