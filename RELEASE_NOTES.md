@@ -1,10 +1,9 @@
-## Watts et zones de puissance dans « Mon plan »
+## Une sortie qui n'a pas fait tout le parcours se voit tout de suite
 
-- **Watts moyens** : chaque sortie faite et chaque semaine montrent leurs watts moyens et la part de votre FTP. Une sortie longue compte plus qu'une courte dans la moyenne de la semaine.
-- **Temps dans chaque zone** : une barre de couleur et les pourcentages de Z1 à Z7, pour chaque sortie et pour la semaine. Ils sont calculés sur les watts de chaque seconde, pas sur la moyenne.
-- **Détail d'une sortie** : un tableau donne, pour chaque zone, ses watts, sa part et le temps passé.
-- **Séances à venir** sur home trainer : leurs watts moyens prévus.
-- Les sorties sans capteur de puissance n'affichent pas de watts et ne faussent pas la moyenne.
-- Une séance faite montre sa charge réelle (TSS), et non plus celle qui était prévue.
+Dans « Mon plan », la fiche d'une sortie arrêtée avant la fin montrait le parcours entier, comme si vous l'aviez terminé.
 
-À la première ouverture, le logiciel relit une fois vos anciennes sorties pour en tirer les zones.
+- **En tête de la fiche** : par exemple « 24,2 km roulés sur les 62,7 km du parcours (39 %) ».
+- **Sur la carte et le profil** : ce que vous avez roulé est en couleur, le reste est grisé.
+- **Dans le calendrier** : « 24,2 km sur 62,7 », et la petite carte ne met en orange que la partie faite.
+
+Vos anciennes sorties sont relues une fois, toutes seules, pour retrouver ce que vous aviez parcouru.

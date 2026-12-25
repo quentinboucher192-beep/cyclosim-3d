@@ -42,25 +42,45 @@ export function mountCells(root, metaFor) {
   return () => views.forEach((v) => v.destroy());
 }
 
+// Greys what was not ridden of a profile, and marks where the ride stopped
+function veil(ctx, w, h, parts, length) {
+  const X = (d) => Math.max(0, Math.min(w, (d / length) * w));
+  let from = 0;
+  ctx.save();
+  for (const [a, b] of [...parts, [length, length]]) {
+    ctx.fillStyle = '#0e1526d0';
+    ctx.fillRect(X(from), 0, X(a) - X(from), h);
+    ctx.fillStyle = '#fff';
+    if (from > 0) ctx.fillRect(X(from) - w / 900, 0, w / 450, h);
+    if (a > 60 && a < length) ctx.fillRect(X(a) - w / 900, 0, w / 450, h);
+    from = b;
+  }
+  ctx.restore();
+}
+
 export const trackHtml = '<div class="fp-track" hidden><div class="rd-view"></div><canvas class="fp-prof"></canvas><div class="stats-row"></div></div>';
 
 // Fills trackHtml. -> function to call when its window closes
 export function mountTrack(body, meta) {
   const box = body.querySelector('.fp-track');
+  const parts = meta.parts; // (only a part of it was ridden)
   let view = null, gone = false;
   (async () => {
     const doc = await (meta.kept ? api.tracks : api.routes).get(meta.id);
     if (!doc || gone) return;
     const route = new Route(doc), prof = new RidePath(route, {}).profile(900), canvas = box.querySelector('canvas');
     box.hidden = false;
-    box.querySelector('.stats-row').innerHTML = `<span>${icon('map', 14)} ${fmtKm(route.length, 1)}</span>${route.hasElevation ? `<span>${icon('mountain', 14)} ${fmtNum(route.stats.ascent)} m D+</span><span>↑ ${fmtNum(route.stats.maxEle)} m</span>` : ''}${route.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}`;
+    if (parts) box.insertAdjacentHTML('afterbegin', `<div class="notice fp-part">${icon('info', 18)}<div><b>${fmtNum(meta.rode / 1000, 1)} km roulés sur les ${fmtNum(route.length / 1000, 1)} km du parcours (${Math.round((100 * meta.rode) / route.length)} %)</b><br>En orange sur la carte et en couleur sur le profil : ce que vous avez fait. Le reste est grisé.</div></div>`);
+    box.querySelector('.stats-row').innerHTML = `${parts ? '<b>Parcours entier</b>' : ''}<span>${icon('map', 14)} ${fmtKm(route.length, 1)}</span>${route.hasElevation ? `<span>${icon('mountain', 14)} ${fmtNum(route.stats.ascent)} m D+</span><span>↑ ${fmtNum(route.stats.maxEle)} m</span>` : ''}${route.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}`;
     const draw = () => {
       const { w, h, dpr } = fitCanvas(canvas), ctx = canvas.getContext('2d');
       drawProfile(ctx, 0, 0, w, h, prof, null, { labels: true, labelSize: 12 * dpr, background: '#0e1526' });
+      if (parts) veil(ctx, w, h, parts, route.length);
     };
     draw();
     attachProfileHover(canvas, () => ({ prof }));
     view = bigView(box.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof, canvas, redraw: draw });
+    if (parts) view.parts(parts);
   })().catch((e) => console.warn('route of a ride', e));
   return () => {
     gone = true;

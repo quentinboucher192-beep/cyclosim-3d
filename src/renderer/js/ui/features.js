@@ -2,6 +2,7 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
+  { v: '1.42.1', f: 'train', icon: 'map', name: 'Partie roulée d’un parcours', text: 'Dans « Mon plan », une sortie arrêtée avant la fin montre en orange ce qui a été roulé et en gris le reste.', tab: 'plan', words: 'parcours pas fini terminé distance carte profil calendrier' },
   { v: '1.42.0', f: 'train', icon: 'bolt', name: 'Watts et zones dans le plan', text: 'Chaque sortie du calendrier et chaque semaine montrent leurs watts moyens et le temps passé dans chaque zone de puissance.', tab: 'plan', at: '.fp-cal', words: 'puissance moyenne intensité semaine calendrier zone z1 z2 z3 z4 z5' },
   { v: '1.41.0', f: 'train', icon: 'target', name: 'Un plan à votre mesure', text: 'Votre objectif, vos jours, votre temps, votre niveau : le logiciel écrit l’entraînement. À refaire quand vous voulez.', tab: 'plan', at: '#fpWish', words: 'objectif programme débutant semaines créer changer' },
   { v: '1.40.0', f: 'day', icon: 'home', name: 'Accueil', text: 'Votre journée d’un coup d’œil : séance, semaine, condition, défis et objectif.', tab: 'home', words: 'tableau de bord résumé jour' },

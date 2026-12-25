@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { workoutStats, zoneColor } from '../workout/workout.js';
 import { addZones } from '../stats/zones.js';
+import { withParts } from '../stats/parts-ridden.js';
 import { zoneStrip } from '../ui/zonebars.js';
 import { planOf, mondayOf, rideDay, WAITS, KINDS, dayKey, addDays, startOf, dateOf, doneOf, evolution } from '../workout/ftpplan.js';
 import { applyTest } from '../workout/planftp.js';
@@ -78,7 +79,7 @@ export async function render(root) {
 
   // the route of a day that was ridden, from above
   const shown = new Map(), rideOf = (sent) => (sent && sent.ride && rides.find((x) => x.id === sent.ride)) || null;
-  const routeOf = (ok) => (ok && typeof ok === 'object' ? trackFor({ sent: ok.sent, ride: ok.ride || rideOf(ok.sent) }) : null);
+  const routeOf = (ok) => (ok && typeof ok === 'object' ? withParts(trackFor({ sent: ok.sent, ride: ok.ride || rideOf(ok.sent) }), ok.ride || rideOf(ok.sent)) : null);
   const picture = (key, ok) => {
     const meta = routeOf(ok);
     if (!meta) return '';
@@ -136,7 +137,7 @@ export async function render(root) {
     ...(plan.sent || []).filter((x) => !x.for || (x.for !== 'event' && !SESSIONS.some((s) => s.id === x.for))).map((x) => ({ date: x.date, ...riddenOf({ sent: x }) })),
   ].filter((x) => x.min);
   const sumOf = (from = '', to = '9') => ridden.filter((x) => x.date >= from && x.date < to).reduce((a, x) => ({ ...a, min: a.min + x.min, km: a.km + x.km, n: a.n + 1, ...(x.power ? { on: a.on + x.min, kw: a.kw + x.power.w * x.min, part: a.part + (x.power.w / x.power.ftp) * x.min, many: a.many + 1, zones: addZones(a.zones, x.power.zones) } : {}) }), { min: 0, km: 0, n: 0, on: 0, kw: 0, part: 0, many: 0, zones: null });
-  const kmOf = (r) => (r && r.km ? `<b class="fp-km">${fmtNum(r.km, 1)} km</b>` : '');
+  const kmOf = (r, road) => (r && r.km ? `<b class="fp-km">${fmtNum(r.km, 1)} km${road && road.parts ? ` <small>sur ${fmtNum(road.distance / 1000, 1)}</small>` : ''}</b>` : '');
   // The mean watts, and the share of the FTP they were: the colour of the dot
   const wattsOf = (w, share, title) => `<span class="fp-w" title="${title}"><i style="background:${zoneColor(share, 1)}"></i><b>${Math.round(w)} W</b> <span>moy. · ${Math.round(share * 100)} %</span></span>`;
   const powerOf = (r) => (r && r.power ? wattsOf(r.power.w, r.power.w / r.power.ftp, `${Math.round((100 * r.power.w) / r.power.ftp)} % de votre FTP ce jour-là (${r.power.ftp} W)`) + zoneStrip(r.power.zones) : '');
@@ -147,7 +148,7 @@ export async function render(root) {
     if (plan.km && key === day) return `<button class="fp-day event${now}${done.event ? ' done' : ''}" data-event style="--k:${KINDS.event.color}"><span class="fp-date">${esc(short(at(key)))}${done.event ? `<i>${icon('check', 14)}</i>` : ''}</span>${picture(key, done.event)}<span class="fp-kind">${icon('flag', 12)} Le grand jour</span><b>${plan.km} km</b>${done.event && riddenOf(done.event) ? `<span>Fait : ${fmtNum(riddenOf(done.event).km, 1)} km${riddenOf(done.event).power ? ` · ${Math.round(riddenOf(done.event).power.w)} W` : ''}</span>` : ''}<span class="fp-num">Voir la stratégie</span></button>`;
     if (!s) {
       const more = (plan.sent || []).find((x) => x.date === key && !x.for), gone = ALL.find((x) => dateOf(plan, x) === key && (x.gone || x.date !== key));
-      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span>${picture(key, { sent: more })}<span class="fp-rest">${kmOf(riddenOf({ sent: more }))}${powerOf(riddenOf({ sent: more }))}${more.bonus ? 'Bonus' : 'En plus'} : ${fmtDuration(more.min * 60)}</span></button>`;
+      if (more) return `<button class="fp-day rest more${now}" data-sent="${more.id}"><span class="fp-date">${esc(short(at(key)))}</span>${picture(key, { sent: more })}<span class="fp-rest">${kmOf(riddenOf({ sent: more }), routeOf({ sent: more }))}${powerOf(riddenOf({ sent: more }))}${more.bonus ? 'Bonus' : 'En plus'} : ${fmtDuration(more.min * 60)}</span></button>`;
       // (a day that is over: what was ridden then can still be sent)
       if (key <= today) return `<button class="fp-day rest${now}" data-add="${key}" title="Ajouter une sortie faite ce jour-là"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? `${gone.gone || 'Déplacée'} · ` : ''}+ Sortie</span></button>`;
       return `<div class="fp-day rest${now}"><span class="fp-date">${esc(short(at(key)))}</span><span class="fp-rest">${gone ? gone.gone || 'Déplacée' : 'Repos'}</span></div>`;
@@ -156,7 +157,7 @@ export async function render(root) {
     return `<button class="fp-day${now}${ok ? ' done' : ''}${late ? ' late' : ''}${s === next ? ' next' : ''}${s.kind === 'test' ? ' test' : ''}${s.out ? ' out' : ''}" data-id="${s.id}" style="--k:${k.color}">
       <span class="fp-date">${esc(short(at(key)))}${ok ? `<i>${icon('check', 14)}</i>` : ''}</span>${road ? picture(key, { ride: { routeId: road.id } }) : picture(key, ok)}
       <span class="fp-kind">${s.kind === 'test' ? 'Test obligatoire' : k.name}</span><b>${esc(s.title)}</b>${road ? `<span class="fp-road">${roadLine(s)}</span>` : ''}
-      ${kmOf(riddenOf(ok))}${powerOf(riddenOf(ok))}<span class="fp-num">${fmtDuration(riddenOf(ok) ? riddenOf(ok).min * 60 : road && asRidden(s) ? asRidden(s).sec : st.total)} · ${s.out ? 'dehors' : `${riddenOf(ok) && riddenOf(ok).load ? riddenOf(ok).load : road && asRidden(s) ? asRidden(s).load : Math.round(st.tss)} TSS${ok || (road && asRidden(s)) ? '' : ` · ${Math.round(st.avg)} W`}`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span></button>`;
+      ${kmOf(riddenOf(ok), routeOf(ok))}${powerOf(riddenOf(ok))}<span class="fp-num">${fmtDuration(riddenOf(ok) ? riddenOf(ok).min * 60 : road && asRidden(s) ? asRidden(s).sec : st.total)} · ${s.out ? 'dehors' : `${riddenOf(ok) && riddenOf(ok).load ? riddenOf(ok).load : road && asRidden(s) ? asRidden(s).load : Math.round(st.tss)} TSS${ok || (road && asRidden(s)) ? '' : ` · ${Math.round(st.avg)} W`}`}${s.note && !ok ? ' · <em>adaptée</em>' : ''}</span></button>`;
   };
   // The weeks before the plan: the last one until its first week is over, and
   // as far back as a ride was sent (three months at most)
