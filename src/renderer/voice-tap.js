@@ -13,7 +13,7 @@ class Tap extends AudioWorkletProcessor {
       this.out[this.n++] = Math.max(-32768, Math.min(32767, x[i] * 32767));
       if (this.n === this.out.length) {
         const b = this.out.buffer;
-        this.port.postMessage(b, [b]);
+        this.port.postMessage({ sound: b, at: Date.now() - 100 }, [b]);
         this.out = new Int16Array(1600);
         this.n = 0;
       }

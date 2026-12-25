@@ -10,6 +10,7 @@ const P = {
   play: '<path d="M7 4v16l13-8z" fill="currentColor"/>',
   pause: '<rect x="6" y="4" width="4" height="16" fill="currentColor"/><rect x="14" y="4" width="4" height="16" fill="currentColor"/>',
   camera: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+  watch: '<circle cx="12" cy="12" r="6"/><path d="M12 9v3l2 1.5M9 6.6 9.5 2h5l.5 4.6M9 17.4l.5 4.6h5l.5-4.6"/>',
   flag: '<path d="M4 22V4M4 4h12l-2 4 2 4H4"/>',
   talk: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',

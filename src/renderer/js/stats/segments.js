@@ -322,13 +322,16 @@ function mean(T, A, t0, t1, skipNull = false) {
 // The efforts of one ride on a segment: average power as it was produced (no
 // normalised power), divided by the weight on that day; average speed over
 // the length of the segment.
-export function effortsOf(line, length, doc) {
+// A passage counts only when the rider was in front of their group from one end to the
+// other (samples.draft; sim/draft.js). any: the others too, marked « drafted ».
+export function effortsOf(line, length, doc, any = false) {
   const S = doc && doc.samples;
   if (!S || !S.t || (doc.route && doc.route.synthetic)) return [];
   const kg = (doc.profile && doc.profile.weightKg) || null;
   const out = [];
   for (const p of findPasses(line, S)) {
-    const sec = p.t1 - p.t0;
+    const sec = p.t1 - p.t0, drafted = shelteredIn(S, p.t0, p.t1);
+    if (drafted && !any) continue;
     const w = mean(S.t, S.power, p.t0, p.t1);
     if (w == null) continue;
     const hr = mean(S.t, S.hr, p.t0, p.t1, true), cad = mean(S.t, S.cad, p.t0, p.t1, true);
@@ -344,9 +347,17 @@ export function effortsOf(line, length, doc) {
       kmh: Math.round(speed * 3.6 * 100) / 100,
       hr: hr ? Math.round(hr) : null,
       cad: cad ? Math.round(cad) : null,
+      ...(drafted ? { drafted } : {}),
     });
   }
   return out;
+}
+
+// Was somebody in front at any moment between t0 and t1? (a sample tells the second before it)
+export function shelteredIn(S, t0, t1) {
+  if (!S.draft) return false;
+  for (let i = 0; i < S.t.length; i++) if (S.draft[i] != null && S.t[i] > t0 && S.t[i] - 1 < t1) return true;
+  return false;
 }
 
 // ---------------------------------------------------------------- ranking --
