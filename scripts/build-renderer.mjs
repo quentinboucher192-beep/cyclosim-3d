@@ -41,6 +41,7 @@ await build({
   // (only a label, nothing is fetched: without it the browser does not say which
   // function was slow, as it never names the scripts of a file:// page)
   footer: { js: '//# sourceURL=http://cyclosim/app.js' },
+  banner: { js: "performance.mark('code');" }, // (read and prepared: what follows is the start itself)
   loader: { '.glb': 'binary' }, // (the models: file:// pages cannot fetch)
   plugins: [apart],
   logLevel: 'info',

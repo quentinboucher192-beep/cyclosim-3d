@@ -9,7 +9,7 @@ import { openYear } from './yearstory.js';
 import { openWeek, questCards, questsNow } from './weekbox.js';
 import { CDA_PRESETS } from '../ride/session.js';
 import { batteryOf } from '../stats/battery.js';
-import { climbs, timeOn } from '../stats/whatif.js';
+import { climb, timeOn } from '../stats/whatif.js';
 import { openRideDetails } from './ridedetail.js';
 
 const day = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' });
@@ -30,6 +30,17 @@ export async function render(root) {
   if (mine === visit) draw(root, all);
 }
 
+// The time each climb would take: the page is there first, then one road after the other.
+async function guesses(root, guess) {
+  const mine = visit;
+  for (const el of root.querySelectorAll('[data-guess]')) {
+    await new Promise((go) => setTimeout(go, 30));
+    if (mine !== visit) return;
+    const sec = guess(el.dataset.guess);
+    el.textContent = ` · environ ${fmtTime(Math.round(sec / 60) * 60).replace(/:00$/, sec < 3570 ? ' min' : '')} pour vous`;
+  }
+}
+
 const amount = (t, v) => `${fmtNum(v, t.digits && v % 1 ? t.digits : 0)}${t.unit ? ` ${t.unit}` : ''}`;
 
 function trophy(t) {
@@ -43,7 +54,7 @@ function trophy(t) {
 }
 
 function draw(root, all) {
-  const S = state.settings, B = batteryOf(S.profile.ftp, S.profile.weightKg, all), bike = { riderKg: S.profile.weightKg, bikeKg: S.profile.bikeKg, cda: (CDA_PRESETS[S.sim.position] || CDA_PRESETS.hoods).cda, crr: S.sim.crr }, guess = (id) => timeOn(climbs().find((c) => c.id === id).road, B, bike).sec;
+  const S = state.settings, B = batteryOf(S.profile.ftp, S.profile.weightKg, all), bike = { riderKg: S.profile.weightKg, bikeKg: S.profile.bikeKg, cda: (CDA_PRESETS[S.sim.position] || CDA_PRESETS.hoods).cda, crr: S.sim.crr }, guess = (id) => timeOn(climb(id).road, B, bike).sec;
   const P = palmares(all), L = P.level, years = yearsOf(all), climbed = P.cols.filter((c) => c.first).length;
   root.innerHTML = `
     <header class="page-head"><div><h1>Palmarès</h1><p class="muted">Votre niveau, vos trophées, vos grands cols, d’après ${P.rides > 1 ? `vos ${fmtNum(P.rides)} sorties enregistrées` : 'vos sorties enregistrées'}.</p></div>
@@ -61,7 +72,8 @@ function draw(root, all) {
     <h3 class="pm-h">${icon('mountain', 18)} Carnet de cols <span class="muted small">${climbed} sur ${P.cols.length}</span></h3>
     <p class="muted small">Un col est gravi quand vous allez de son pied à son sommet, ici ou dehors (sorties importées de Strava).</p>
     <div class="pm-cols">${P.cols.map((c) => `<${c.first ? `button data-ride="${esc(c.ride)}"` : 'div'} class="pm-col ${c.first ? 'on' : ''}"><b>${esc(c.name)}</b><span class="muted small">${esc(c.from)} · ${fmtNum(c.km, 1)} km · ${fmtNum(c.up)} m</span>
-      <span class="small">${c.first ? `${icon('check', 14)} ${fmtTime(c.sec)}${c.times > 1 ? ` · ${c.times} fois` : ''}` : `<span class="muted">À gravir · environ ${fmtTime(Math.round(guess(c.id) / 60) * 60).replace(/:00$/, guess(c.id) < 3570 ? ' min' : '')} pour vous</span>`}</span></${c.first ? 'button' : 'div'}>`).join('')}</div>`;
+      <span class="small">${c.first ? `${icon('check', 14)} ${fmtTime(c.sec)}${c.times > 1 ? ` · ${c.times} fois` : ''}` : `<span class="muted">À gravir<span data-guess="${esc(c.id)}"></span></span>`}</span></${c.first ? 'button' : 'div'}>`).join('')}</div>`;
+  void guesses(root, guess);
   const $ = (q) => root.querySelector(q);
   if ($('#pmYear')) $('#pmYear').onchange = (e) => ($('#pmGo span').textContent = `Mon année ${e.target.value}`);
   if ($('#pmWeek')) $('#pmWeek').onclick = () => void openWeek();
