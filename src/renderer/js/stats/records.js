@@ -5,13 +5,18 @@ import { rideMeta, computeSummary, RIDE_META_VERSION } from '../ride/session.js'
 import { bestOf, RECORD_DURATIONS } from './power.js';
 
 let upgraded = null;
+const tried = new Set(); // summaries that could not be rebuilt: not asked for again
 
 // All ride summaries, newest first. Older summaries without a power curve are
 // rebuilt once from the full ride documents.
 export async function loadRideMetas(onProgress) {
-  if (upgraded) {
-    await upgraded;
-    return api.rides.list();
+  while (upgraded) {
+    const was = upgraded;
+    await was;
+    const list = await api.rides.list();
+    // (older rides came since: a backup put back)
+    if (!list.some((m) => (m.v || 0) < RIDE_META_VERSION && !tried.has(m.id))) return list;
+    if (was === upgraded) break;
   }
   upgraded = upgrade(onProgress);
   upgraded.catch(() => (upgraded = null));
@@ -21,10 +26,11 @@ export async function loadRideMetas(onProgress) {
 async function upgrade(onProgress) {
   const list = await api.rides.list(), date = (m) => +new Date(m.createdAt);
   // (the oldest first: the records that a ride has beaten are those of its day)
-  const old = list.filter((m) => (m.v || 0) < RIDE_META_VERSION).sort((a, b) => date(a) - date(b));
+  const old = list.filter((m) => (m.v || 0) < RIDE_META_VERSION && !tried.has(m.id)).sort((a, b) => date(a) - date(b));
   let done = 0;
   for (const m of old) {
     onProgress && onProgress(++done, old.length);
+    tried.add(m.id);
     try {
       const doc = await api.rides.get(m.id);
       if (!doc || !doc.samples) continue;
