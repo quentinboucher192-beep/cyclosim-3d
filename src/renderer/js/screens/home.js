@@ -6,7 +6,7 @@ import { usedOf, wheels } from '../stats/garage.js';
 import { fitness, nearest, planToday, weekNow } from '../stats/home.js';
 import { METALS, counts } from '../stats/palmares.js';
 import { garageOf } from '../stats/parts.js';
-import { loadRideMetas } from '../stats/records.js';
+import { loadEveryRide } from '../stats/everyride.js';
 import { ideas, legsNow, TIMES } from '../stats/today.js';
 import { linesOf } from '../stats/trace.js';
 import { nextStage, nth, standings } from '../stats/tour.js';
@@ -61,7 +61,7 @@ function fitBlock(F) {
 }
 
 // What goes on besides: one line each, the most pressing first
-function onTheWay(S, metas, now) {
+function onTheWay(S, metas, every, now) {
   const out = [], sent = (S.ftpPlan && S.ftpPlan.sent) || [], add = (i, name, text, share, tab, press = '') => out.push({ i, name, text, share, tab, press });
   if (S.garage) {
     const all = wheels(metas, sent), worn = S.garage.map((p) => [p, usedOf(p, all, now)]).filter(([, u]) => u.share >= 1);
@@ -76,7 +76,7 @@ function onTheWay(S, metas, now) {
     const V = voyageOf(V0), w = whereAmI(S.voyage, V, metas, sent, now);
     add('map', V.name, w.done ? 'Vous êtes au bout !' : `Vous êtes à ${w.town}${w.next ? ` · ${w.next.name} dans ${fmtNum(w.next.left, w.next.left < 10 ? 1 : 0)} km` : ''}`, w.share, 'mymap', '#voGo');
   }
-  const t = nearest(metas, garageOf(S));
+  const t = nearest(every, garageOf(S));
   if (t) add('medal', `Trophée « ${t.name} »`, `${METALS[t.metal]} : encore ${fmtNum(t.left, t.left < 10 && t.left % 1 ? 1 : 0)}${t.unit ? ` ${t.unit}` : ''}`, t.share, 'palmares');
   if (!V0) add('map', 'Le grand voyage', 'Vos kilomètres peuvent vous faire traverser la France.', null, 'mymap', '#voGo');
   return out.slice(0, 4);
@@ -114,10 +114,11 @@ function drawFit(c, pts) {
 export async function render(root) {
   dispose();
   const mine = visit, S = state.settings, now = new Date();
-  const [metas, routes] = await Promise.all([loadRideMetas(), api.routes.list()]);
+  // (every: with the rides that only the plan has; what takes them from the plan itself gets the others)
+  const [every, routes] = await Promise.all([loadEveryRide(), api.routes.list()]), metas = every.filter((m) => !m.sent);
   if (mine !== visit) return;
-  const P = planToday(S, metas, now), W = weekNow(metas, (S.ftpPlan && S.ftpPlan.sent) || [], now), F = fitness(metas, now), Q = questsNow(metas), D = dayBlock(P, S, metas, routes, now);
-  const real = metas.filter(counts), last = real.reduce((a, m) => (!a || m.createdAt > a.createdAt ? m : a), null), way = onTheWay(S, metas, now), name = (S.profile.name || '').trim(), hour = now.getHours();
+  const P = planToday(S, metas, now), W = weekNow(metas, (S.ftpPlan && S.ftpPlan.sent) || [], now), F = fitness(every, now), Q = questsNow(every), D = dayBlock(P, S, metas, routes, now);
+  const real = every.filter((m) => counts(m) || m.sent), last = real.reduce((a, m) => (!a || m.createdAt > a.createdAt ? m : a), null), way = onTheWay(S, metas, every, now), name = (S.profile.name || '').trim(), hour = now.getHours();
   root.innerHTML = `<div class="ho"><header><div><h1>${hour >= 18 || hour < 5 ? 'Bonsoir' : 'Bonjour'}${name && name !== 'Cycliste' ? ` ${esc(name)}` : ''} !</h1><p class="muted">${cap(day(now))}</p></div>${P && P.km && P.left >= 0 ? `<button class="ho-left" data-tab="plan"><b>${P.left ? `J − ${P.left}` : 'Jour J'}</b><span>${P.left ? 'avant ' : ''}vos ${fmtNum(P.km)} km</span></button>` : ''}</header>
     <div class="ho-grid"><section class="ho-c ho-day">${D.html}</section><section class="ho-c">${weekBlock(W, P)}</section><section class="ho-c">${fitBlock(F)}</section>
     <section class="ho-c">${head('check', 'Défis de la semaine', `<span class="muted small">encore ${Q.left} jour${s(Q.left)}</span>`)}<div class="ho-list">${Q.list.map((c) => `<button data-tab="palmares" class="${c.done ? 'done' : ''}">${icon(c.done ? 'check' : c.icon, 18)}<span><b>${esc(c.name)}</b><small class="muted">${esc(c.text)}</small>${bar(c.value / c.goal)}</span></button>`).join('')}</div></section>
