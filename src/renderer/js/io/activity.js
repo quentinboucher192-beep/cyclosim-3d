@@ -15,6 +15,12 @@ export async function readActivity(name, bytes) {
   return r;
 }
 
+// The same from what Strava gives second by second (a: its activity)
+export function readStreams(a, st) {
+  const { time = [], distance = [], heartrate = [], altitude = [], latlng = [] } = st, t0 = Date.parse(a.start) / 1000;
+  return sum(time.map((t, i) => ({ t: t0 + t, hr: heartrate[i], dist: distance[i] ?? null, alt: altitude[i] ?? null, lat: latlng[i] ? latlng[i][0] : NaN, lon: latlng[i] ? latlng[i][1] : NaN })));
+}
+
 // Only where it went: a planned route, without its hours, does too
 export async function readTrackOnly(name, bytes) {
   bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -85,7 +91,9 @@ function sum(points) {
     }
   }
   const dists = points.map((p) => p.dist).filter((d) => d != null);
-  return { start: points[0].t * 1000, seconds, km: dists.length ? dists[dists.length - 1] / 1000 : null, up: Math.round(up), ...heart(beats), track: trackIn(points), bike: true };
+  // the same second by second, for the segments
+  const t0 = points[0].t, streams = { time: points.map((p) => Math.round(p.t - t0)), latlng: points.map((p) => (Number.isFinite(p.lat) && Number.isFinite(p.lon) && (p.lat || p.lon) ? [p.lat, p.lon] : null)), altitude: points.map((p) => p.alt), distance: dists.length === points.length ? dists : null, heartrate: points.map((p) => p.hr), watts: points.map((p) => p.w) };
+  return { streams, start: points[0].t * 1000, seconds, km: dists.length ? dists[dists.length - 1] / 1000 : null, up: Math.round(up), ...heart(beats), track: trackIn(points), bike: true };
 }
 function heart(beats) {
   let n = 0, s = 0, maxHr = 0;
@@ -161,7 +169,7 @@ function readFit(b) {
     else if (m[253]) clock = m[253];
     if (d.num === 20) {
       const alt = m[78] ?? m[2];
-      points.push({ t: clock + FIT_EPOCH, hr: m[3], dist: m[5] == null ? null : m[5] / 100, alt: alt == null ? null : alt / 5 - 500, lat: m[0] == null ? NaN : (m[0] * 180) / 2 ** 31, lon: m[1] == null ? NaN : (m[1] * 180) / 2 ** 31 });
+      points.push({ t: clock + FIT_EPOCH, hr: m[3], w: m[7], dist: m[5] == null ? null : m[5] / 100, alt: alt == null ? null : alt / 5 - 500, lat: m[0] == null ? NaN : (m[0] * 180) / 2 ** 31, lon: m[1] == null ? NaN : (m[1] * 180) / 2 ** 31 });
     } else if (d.num === 18) rides.push(m);
   }
   const r = sum(points), s = rides[0];

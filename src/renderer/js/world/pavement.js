@@ -15,6 +15,7 @@ import { onceSent } from './sent.js';
 import { pack } from './packed.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
+import { wider, widerAt } from './lanes.js';
 
 const SURFACE = 0.06; // of the asphalt, above the route
 export const WALK_W = 1.45; // width, kerb included (m)
@@ -38,7 +39,7 @@ function stands(h, route, i) {
     const x = q < 0 ? h.cx : P[q], z = q < 0 ? h.cz : P[q + 1];
     for (let k = a; k < b; k++) {
       const vx = X[k + 1] - X[k], vz = Z[k + 1] - Z[k], u = Math.max(0, Math.min(1, ((x - X[k]) * vx + (z - Z[k]) * vz) / (vx * vx + vz * vz || 1e-9)));
-      if (Math.hypot(X[k] + vx * u - x, Z[k] + vz * u - z) < 4) return false;
+      if (Math.hypot(X[k] + vx * u - x, Z[k] + vz * u - z) < 4 + wider(route, k)) return false;
     }
   }
   return true;
@@ -54,7 +55,7 @@ function* findLevels(route, geo, junc, over, town) {
   const drawn = new Map(), field = junc && junc.roads && junc.roads.field;
   // (a square as wide as that: is the ground level enough?)
   const level = (i, lat, d) => [0.6, 1].every((k) => {
-    const o = Math.sign(lat) * (ROAD_HALF + d * k), up = field.height(route.x[i] - route.tz[i] * o, route.z[i] + route.tx[i] * o) - route.y[i];
+    const o = Math.sign(lat) * (ROAD_HALF + wider(route, i) + d * k), up = field.height(route.x[i] - route.tz[i] * o, route.z[i] + route.tx[i] * o) - route.y[i];
     return up > -0.7 && up < 0.45;
   });
   for (let i = 0; i < n; i++) {
@@ -70,7 +71,7 @@ function* findLevels(route, geo, junc, over, town) {
         for (let k = 0; k < c; k++) {
           const dx = ax + ((bx - ax) * k) / c - x, dz = az + ((bz - az) * k) / c - z;
           if (Math.abs(dx * tx + dz * tz) > ds * 0.75 + 1) continue;
-          const lat = dz * tx - dx * tz, d = Math.abs(lat) - ROAD_HALF;
+          const lat = dz * tx - dx * tz, d = Math.abs(lat) - ROAD_HALF - wider(route, i);
           if (d <= 0 || d >= reach) continue;
           if (!drawn.has(h)) drawn.set(h, stands(h, route, i));
           if (!drawn.get(h)) continue;
@@ -154,7 +155,7 @@ function turned(route, roads, k, dir, e, wide) {
   const ds = route.ds, p = {}, C = [], W = (m) => Math.max(WALK_W, m < ds ? wide[k] + ((wide[k + dir] - wide[k]) * m) / ds : wide[k + dir] - 0.7 * (m - ds));
   const free = (m, w) => {
     route.sample(k * ds + dir * m, p);
-    const d = (ROAD_HALF + w) * e;
+    const d = (ROAD_HALF + widerAt(route, k * ds + dir * m) + w) * e;
     return roads.edgeAt(p.x - p.tz * d, p.z + p.tx * d, w) > -0.003;
   };
   for (let q = 0, m = 0, last = !roads; !last; q++) {
@@ -212,7 +213,7 @@ export function drawnGround(field) {
 function lifted(route, ground, row, e) {
   const p = {}, need = (s, w) => {
     route.sample(s, p);
-    const d = (ROAD_HALF + w) * e;
+    const d = (ROAD_HALF + widerAt(route, s) + w) * e;
     return Math.min(0.4, ground(p.x - p.tz * d, p.z + p.tx * d) - p.y - SURFACE - 0.12);
   };
   for (const o of row) o.lift = [0, 0];
@@ -259,11 +260,11 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       const base = g.pos.length / 3;
       row.forEach((o, j) => {
         route.sample(o.s, p);
-        const tx = p.tx, tz = p.tz, rx = -tz * e, rz = tx * e, W = o.W, wider = 1 / Math.max(0.34, o.u);
+        const tx = p.tx, tz = p.tz, rx = -tz * e, rz = tx * e, W = o.W, slant = 1 / Math.max(0.34, o.u), half = ROAD_HALF + widerAt(route, o.s);
         let w = 0;
         ACROSS.forEach(([w0, y0, no, nu, unrolled], c) => {
-          w = c < 7 ? Math.min(o.off + w0 * wider, W) : Math.max(w, c === 7 ? W * 0.76 : w0 + W - WALK_W);
-          const d = ROAD_HALF + w, l = Math.hypot(no, nu), u = c < 7 ? o.u : 1, v = c < 7 ? o.v : 0, more = o.lift && c > 6 && c < Q - 1 ? o.lift[c - 7] : 0;
+          w = c < 7 ? Math.min(o.off + w0 * slant, W) : Math.max(w, c === 7 ? W * 0.76 : w0 + W - WALK_W);
+          const d = half + w, l = Math.hypot(no, nu), u = c < 7 ? o.u : 1, v = c < 7 ? o.v : 0, more = o.lift && c > 6 && c < Q - 1 ? o.lift[c - 7] : 0;
           // (behind it the ground may be lower)
           g.pos.push(p.x + rx * d - g.ox, p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more, p.z + rz * d - g.oz);
           g.nor.push(((rx * u - tx * v) * no) / l, nu / l, ((rz * u - tz * v) * no) / l);

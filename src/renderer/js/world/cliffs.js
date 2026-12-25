@@ -29,11 +29,13 @@ const mix = (a, b, t) => a + (b - a) * t;
 // colours of the scan is kept; tint: over it; grain: metres of the picture of
 // its grain, along and up; how much it shows, how strong the light and dark of
 // the scan are; beds: broken in beds and blocks (layer CLIFF), or grained (ROCK);
-// fine: metres of that grain on the ones in beds, from near.
+// fine: metres of that grain on the ones in beds, from near; of: the scan, if it
+// is not its own; dim: how much its relief shows in the shade, by the light of the
+// sky; slope: its tone on the slopes, if another.
 const KINDS = {
   lime: { tone: 0.225, hue: 0.6, tint: [0.98, 1, 1.03], grain: [4.2, 3.4, 0.5, 0.68], beds: 1, fine: [1.5, 1.5] }, // (pale, beige and grey)
   gran: { tone: 0.2, hue: 0.12, tint: [0.98, 1, 1.03], grain: [1.4, 1.4, 0.75, 0.85] }, // (grey, grained)
-  schi: { tone: 0.125, hue: 0.3, tint: [0.92, 1, 1.12], grain: [3.4, 1.3, 0.65, 0.85], beds: 1, fine: [1.7, 0.95] }, // (dark sheets)
+  schi: { of: 'gran', tone: 0.195, hue: 0.3, tint: [0.96, 1, 1.05], grain: [1.4, 1.4, 0.75, 0.85], dim: 0.5, slope: [0.126661, 0.122924, 0.121232] }, // (brown-grey blocks: the scan of the granite; that of the sheets was only a blur on a long cut)
   wall: { tone: 0.19, hue: 0.8, tint: [1, 1, 1], grain: [1.25, 1.25, 0.25, 0.85] }, // (built of stones)
 };
 const STONES = { lime: 2, gran: 0, schi: 3 }; // (which of the rocks of boulders.js)
@@ -74,6 +76,7 @@ function strips() {
     });
     STRIPS[name] = { name, L: q.L, H: q.H, lods, map: read(q.map[0]), mw: q.map[1], mh: q.map[2], cold: q.cold, warm: q.warm, top: q.top };
   }
+  for (const [name, K] of Object.entries(KINDS)) if (K.of && STRIPS[K.of]) STRIPS[name] = { ...STRIPS[K.of], name };
   return STRIPS;
 }
 
@@ -135,8 +138,8 @@ export class RockCuts {
     if (!strips()[this.kind]) this.kind = Object.keys(strips())[0];
     this.walls = !!strips().wall && r.stats.maxEle - r.stats.minEle > Math.max(60, 0.015 * r.length); // (in hilly country)
     // (the rock that the ground shows further away is the same)
-    const S = strips()[this.kind], K = KINDS[this.kind], a = tint(S.cold, K), b = tint(S.warm, K);
-    ROCK_TONE.value.set(...[0.207, 0.183, 0.17].map((v, k) => clamp((0.88 * [1.06, 1, 0.92][k] * mix(a[k], b[k], 0.5)) / v, 0.6, 1.5)));
+    const S = strips()[this.kind], K = KINDS[this.kind], a = tint(S.cold, K), b = tint(S.warm, K), on = K.slope || a.map((v, k) => mix(v, b[k], 0.5));
+    ROCK_TONE.value.set(...[0.207, 0.183, 0.17].map((v, k) => clamp((0.88 * [1.06, 1, 0.92][k] * on[k]) / v, 0.6, 1.5)));
     // (invented landscapes are flat beside the road: rocky knolls, mostly on one
     // side at a time, as on the flank of a mountain)
     this.knolls = !field.geo && r.stats.maxEle - r.stats.minEle > Math.max(60, Math.min(220, 0.035 * r.length)) ? 1 : 0;
@@ -148,7 +151,7 @@ export class RockCuts {
   }
 
   _at(i, e, d) {
-    const r = this.route, o = e ? d : -d;
+    const r = this.route, w = d + (r.extra ? r.extra[i] : 0), o = e ? w : -w;
     return [r.x[i] - r.tz[i] * o, r.z[i] + r.tx[i] * o];
   }
 
@@ -424,10 +427,10 @@ export class RockCuts {
   }
 
   // The ground at the foot of the rock, with those heaps: (x, z) => height.
-  foot() {
-    const f = this.field, r = this.route;
+  foot(sp) {
+    const f = this.field, r = this.route, like = this.surface(sp);
     return (x, z) => {
-      const road = f.roadQuery(x, z, 30), y = f.height(x, z);
+      const road = f.roadQuery(x, z, 30), y = like(x, z);
       if (!road || road.d > 12) return y;
       const i = road.i, ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az, t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
       return y + this.heap((z - az) * vx - (x - ax) * vz > 0 ? 1 : 0, i + t, road.d) * lumps(this.noise, x, z);
@@ -437,7 +440,7 @@ export class RockCuts {
   // The ground at the foot of the rock: earth, stones that have rolled into the
   // grass, and its shade (all of it when nothing else draws the shadows).
   // cover: see ground.js (more than 0.6 of bare soil where the litter says FALLEN)
-  *foots(t, size, shadows) {
+  *foots(t, size, shadows, sp) {
     const r = this.route, { d, C } = t.cover, k = C / t.cover.S, fell = new Set();
     let work = 0;
     for (let i = 0; i + 1 < r.n; i++) {
@@ -446,15 +449,27 @@ export class RockCuts {
         const S = this.sides[e];
         this._need(i);
         this._need(i + 1);
-        if (S.W[i] + S.W[i + 1] <= 0) continue;
+        // (a steep bank where no cut is: its foot too)
+        let bank = null, next = null, w0 = 0, w1 = 0;
+        if (S.W[i] + S.W[i + 1] <= 0 && t.dRoad < 40 && (this._scarp(i, e, sp) > 0 || this._scarp(i + 1, e, sp) > 0)) {
+          yield* this._bankRuns(e, this._scarp(i, e, sp) > 0 ? i : i + 1, sp);
+          // (less and less of it toward its ends)
+          const foot = (j) => (j >= 0 && j < r.n ? this._bankFoot(j, e, sp) : null), full = (j) => (foot(j) ? (foot(j - 1) && foot(j + 1) ? 1 : 0.4) : 0);
+          bank = foot(i);
+          next = foot(i + 1) || bank;
+          bank = bank || next;
+          w0 = full(i);
+          w1 = full(i + 1);
+        }
+        if (S.W[i] + S.W[i + 1] <= 0 && !bank) continue;
         if (++work % 6 === 0) yield;
         const o = e ? -1 : 1, so = (SUN[0] * r.tz[i] - SUN[2] * r.tx[i]) * -o; // (the sun is on the side of the road, or behind the rock)
         for (let s = 0; s < r.ds; s += 0.4) {
-          const q = s / r.ds, w = mix(S.W[i], S.W[i + 1], q), F = mix(S.F[i], S.F[i + 1], q), H = mix(S.C[i], S.C[i + 1], q) * w, wall = S.T[i] === 2 || S.T[i + 1] === 2, p = spread(this.noise, mix(S.P[i], S.P[i + 1], q), (i + q) * r.ds, e) * (wall ? 0.4 : 0.8);
+          const q = s / r.ds, w = bank ? mix(w0, w1, q) : mix(S.W[i], S.W[i + 1], q), F = bank ? mix(bank.F, next.F, q) : mix(S.F[i], S.F[i + 1], q), N = bank ? mix(bank.N, next.N, q) : 0, H = (bank ? mix(bank.H, next.H, q) : mix(S.C[i], S.C[i + 1], q)) * w, wall = S.T[i] === 2 || S.T[i + 1] === 2, p = (bank ? w : 1) * spread(this.noise, bank ? mix(bank.P, next.P, q) : mix(S.P[i], S.P[i + 1], q), (i + q) * r.ds, e) * (wall ? 0.4 : 0.8);
           for (let g = 3; g < F + 1.2; g += 0.4) {
-            const out = F - g, a = e ? g : -g, x = r.x[i] - r.tz[i] * a + r.tx[i] * s, z = r.z[i] + r.tx[i] * a + r.tz[i] * s, u = Math.floor((x - t.cover.x0) * k), v = Math.floor((z - t.cover.z0) * k);
+            const out = F - g, b = g + (r.extra ? r.extra[i] : 0), a = e ? b : -b, x = r.x[i] - r.tz[i] * a + r.tx[i] * s, z = r.z[i] + r.tx[i] * a + r.tz[i] * s, u = Math.floor((x - t.cover.x0) * k), v = Math.floor((z - t.cover.z0) * k);
             if (u < 0 || v < 0 || u >= C || v >= C) continue;
-            const c = (v * C + u) * 4, far = (wall ? 0.5 : STRAY * (0.75 + 0.7 * this.noise.noise(x / 0.9, z / 0.9))) * w, soil = g < 4.1 || out > p + far ? 0 : 255 * (0.86 - 0.24 * clamp((out - p) / far, 0, 1)), hid = so < 0 && !shadows ? smoothstep(0.7, -0.5, (Math.max(0, out) / -so) * SUN[1] - H) : 0, dark = 255 * w * Math.max(0.8 * hid, 0.4 * smoothstep(1.1, 0, out));
+            const c = (v * C + u) * 4, far = (wall ? 0.5 : STRAY * (0.75 + 0.7 * this.noise.noise(x / 0.9, z / 0.9))) * w, soil = g < 4.1 || out > p + far ? 0 : 255 * (0.86 - 0.24 * clamp(Math.max((out - p) / far, bank ? 0.9 - w : 0), 0, 1)), hid = so < 0 && !shadows ? smoothstep(0.7, -0.5, (Math.max(0, out) / -so) * SUN[1] - H) : 0, dark = 255 * w * Math.max(0.8 * hid, (bank ? 0.72 * smoothstep(1.9, 0.4, N - g) : 0.46 * smoothstep(1.2, 0, out)));
             if (soil > d[c + 1]) {
               d[c + 1] = soil;
               fell.add(v * C + u);
@@ -470,7 +485,7 @@ export class RockCuts {
 
   // The stones that have come down on a tile: [{ x, z, y, s, seed }], the
   // largest first; often: how many (0 to 1).
-  *fallen(t, size, often, shadows) {
+  *fallen(t, size, often, shadows, sp) {
     const r = this.route, out = [], rnd = mulberry32((t.i * 15485863) ^ (t.j * 32452843) ^ 0x3c6e);
     if (t.dRoad > 40) return out;
     const S0 = strips()[this.kind], K = KINDS[this.kind], cold = tint(S0.cold, K), warm = tint(S0.warm, K), like = cold.map((v, k) => 1.12 * mix(v, warm[k], 0.45));
@@ -478,26 +493,27 @@ export class RockCuts {
       if (Math.abs(r.x[i] - t.cx) > size / 2 + 12 || Math.abs(r.z[i] - t.cz) > size / 2 + 12) continue;
       this._need(i);
       for (let e = 0; e < 2; e++) {
-        const S = this.sides[e], p = S.P[i];
-        if (S.W[i] < 0.5) continue;
+        const S = this.sides[e], bank = S.W[i] <= 0 ? this._bankFoot(i, e, sp) : null, p = bank ? bank.P : S.P[i], foot = bank ? bank.F : S.F[i];
+        if (S.W[i] < 0.5 && !bank) continue;
         // (without shadows, those in the shade of the rock are darker)
         const so = (SUN[0] * r.tz[i] - SUN[2] * r.tx[i]) * (e ? 1 : -1), dim = shadows || so > -0.1 ? 1 : 0.4;
         // (blocks that lie against it, by twos and threes)
-        for (let k = S.T[i] === 1 ? 3.4 * often * smoothstep(-0.25, 0.4, this._n(i, e, 17, 27)) : 0; k > 0; k--) {
-          const a = rnd(), b = rnd(), c = rnd(), g = rnd(), s = 0.24 + 0.62 * b * b;
-          if (a > k || S.F[i] - 0.5 * s < 4.7) continue;
-          const [x0, z0] = this._at(i, e, S.F[i] + 0.15 - 0.55 * c * s), x = x0 + r.tx[i] * g * r.ds, z = z0 + r.tz[i] * g * r.ds;
+        for (let k = bank || S.T[i] === 1 ? (bank ? 2.4 : 3.4) * often * smoothstep(-0.25, 0.4, this._n(i, e, 17, 27)) : 0; k > 0; k--) {
+          const a = rnd(), b = rnd(), c = rnd(), g = rnd(), s = (bank ? 0.34 : 0.24) + 0.62 * b * b, at = bank ? bank.N : foot;
+          if (a > k || at - 0.5 * s < (bank ? 4.45 : 4.7)) continue;
+          const [x0, z0] = this._at(i, e, at + 0.15 - 0.55 * c * s), x = x0 + r.tx[i] * g * r.ds, z = z0 + r.tz[i] * g * r.ds;
           if (x < t.x0 || z < t.z0 || x >= t.x0 + size || z >= t.z0 + size) continue;
-          out.push({ x, y: 0, z, s, seed: Math.floor(a * 1e9), rock: STONES[this.kind], c: like, fresh: 0.3, dim });
+          out.push({ x, y: 0, z, s, seed: Math.floor(a * 1e9), rock: STONES[this.kind], c: like, fresh: 0.3, dim, bank: !!bank });
         }
-        for (let k = (S.T[i] === 2 ? 0.4 : 1 + 11 * p) * often; k > 0; k--) {
+        // (a bank: few, the ground shows the small ones)
+        for (let k = (bank ? 0.2 + 1.3 * p : S.T[i] === 2 ? 0.4 : 1 + 11 * p) * often; k > 0; k--) {
           const a = rnd(), b = rnd(), c = rnd(), g = rnd();
           if (a > k) continue;
-          const wide = spread(this.noise, p, (i + g) * r.ds, e), stray = c > 0.78 ? (c - 0.78) / 0.22 : 0, s = (0.1 + 0.2 * b) * (1 - 0.4 * stray) + (0.4 + 0.6 * p) * b ** 6, d = S.F[i] + 0.25 - (wide + 0.5) * Math.min(1, c / 0.78) ** 0.8 - 0.8 * STRAY * stray ** 1.4;
+          const wide = spread(this.noise, p, (i + g) * r.ds, e), stray = c > 0.78 ? (c - 0.78) / 0.22 : 0, s = (0.1 + 0.2 * b) * (1 - 0.4 * stray) + (0.4 + 0.6 * p) * b ** 6, d = foot + 0.25 - (wide + 0.5) * Math.min(1, c / 0.78) ** 0.8 - 0.8 * STRAY * stray ** 1.4;
           if (d - 0.6 * s < 4.45) continue;
           const [x0, z0] = this._at(i, e, d), x = x0 + r.tx[i] * g * r.ds, z = z0 + r.tz[i] * g * r.ds;
           if (x < t.x0 || z < t.z0 || x >= t.x0 + size || z >= t.z0 + size) continue;
-          out.push({ x, y: 0, z, s, seed: Math.floor(a * 1e9), rock: STONES[this.kind], c: like, fresh: 0.3, dim });
+          out.push({ x, y: 0, z, s, seed: Math.floor(a * 1e9), rock: STONES[this.kind], c: like, fresh: 0.3, dim, bank: !!bank });
         }
       }
       if (i % 40 === 0) yield;
@@ -547,9 +563,17 @@ export class RockCuts {
         this._need(i);
         this._need(i + 1);
         const cut = S.W[i] + S.W[i + 1] > 0 && road.d <= S.G[i] + 2 + 3.7 && road.d >= S.F[i] - 3.7;
-        if (!cut && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6)) continue;
+        let bank = false;
+        if (!cut && road.d < 14 && road.d > 2.6) {
+          const e = S === this.sides[1] ? 1 : 0, k = this._scarp(i, e, sp) > 0 ? i : this._scarp(i + 1, e, sp) > 0 ? i + 1 : -1;
+          if (k >= 0) {
+            yield* this._bankRuns(e, k, sp);
+            bank = S.sB && S.sB[k] > 0 && road.d < S.sB[k] + 4.2;
+          }
+        }
+        if (!cut && !bank && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6)) continue;
         if (a >= 0 && b >= 0 && a < N && b < N && skip[b * N + a]) continue;
-        fine[(b + 1) * M + a + 1] = 1;
+        fine[(b + 1) * M + a + 1] = bank ? 2 : 1;
         any = true;
       }
     }
@@ -572,7 +596,10 @@ export class RockCuts {
               H[m * Q + l] = flat(a + (l - 1) / F, b + (m - 1) / F);
               continue;
             }
-            if (Number.isNaN(seen[g])) seen[g] = f.height(x0 + (a + (l - 1) / F) * sp, z0 + (b + (m - 1) / F) * sp);
+            if (Number.isNaN(seen[g])) {
+              const x = x0 + (a + (l - 1) / F) * sp, z = z0 + (b + (m - 1) / F) * sp;
+              seen[g] = is(b, a) > 1 ? this._low(x, z, flat(a + (l - 1) / F, b + (m - 1) / F)) : f.height(x, z);
+            }
             H[m * Q + l] = seen[g];
           }
         }
@@ -712,8 +739,343 @@ export class RockCuts {
     return out;
   }
 
+  // The ground as the squares of the terrain draw it (sp: how wide they are):
+  // where a bank is higher than a square is wide, it lies well in front of the
+  // real one.
+  drawn(sp) {
+    if (this.seenAs && this.seenAs.sp === sp) return this.seenAs;
+    const f = this.field, at = new Map(), node = (a, b) => {
+      const k = a * 1048576 + b;
+      let h = at.get(k);
+      if (h === undefined) {
+        if (at.size > 60000) at.clear();
+        at.set(k, (h = f.height(a * sp, b * sp)));
+      }
+      return h;
+    }, cuts = new Map(), cut = (a, b) => {
+      const k = a * 1048576 + b;
+      let c = cuts.get(k);
+      if (c === undefined) {
+        // (as in squares(): these follow the ground)
+        const x = (a + 0.5) * sp, z = (b + 0.5) * sp, q = f.roadQuery(x, z, 40);
+        c = false;
+        if (q && q.d <= 17) {
+          const r = this.route, i = q.i, S = this.sides[(z - r.z[i]) * (r.x[i + 1] - r.x[i]) - (x - r.x[i]) * (r.z[i + 1] - r.z[i]) > 0 ? 1 : 0];
+          this._need(i);
+          this._need(i + 1);
+          c = (S.W[i] + S.W[i + 1] > 0 && q.d <= S.G[i] + 5.7 && q.d >= S.F[i] - 3.7) || (S.B[i] + S.B[i + 1] > 0.1 && q.d < 13.5 && q.d > 2.6);
+        }
+        if (cuts.size > 20000) cuts.clear();
+        cuts.set(k, c);
+      }
+      return c;
+    };
+    return (this.seenAs = {
+      sp,
+      height(x, z) {
+        const u = x / sp, v = z / sp, a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b;
+        if (cut(a, b)) return f.height(x, z);
+        return (node(a, b) * (1 - p) + node(a + 1, b) * p) * (1 - q) + (node(a, b + 1) * (1 - p) + node(a + 1, b + 1) * p) * q;
+      },
+      roadQuery: (x, z, r) => f.roadQuery(x, z, r),
+      routeDistance: (x, z) => f.routeDistance(x, z),
+    });
+  }
+
+  // The ground beside such a bank, as it is drawn: low as far as the rock, where
+  // the large squares would climb to the next bend in front of it, and hide it.
+  // was: the height that the large squares have there.
+  _low(x, z, was) {
+    const f = this.field, r = this.route, q = f.roadQuery(x, z, 30);
+    if (!q || q.d > 15) return was;
+    const i = q.i, vx = r.x[i + 1] - r.x[i], vz = r.z[i + 1] - r.z[i], S = this.sides[(z - r.z[i]) * vx - (x - r.x[i]) * vz > 0 ? 1 : 0], a = S.sB ? S.sB[i] : 0, b = S.sB ? S.sB[i + 1] : 0;
+    if (!a && !b) return was;
+    const t = clamp(((x - r.x[i]) * vx + (z - r.z[i]) * vz) / (vx * vx + vz * vz || 1e-9), 0, 1), end = smoothstep(0, 1, a && b ? 1 : a ? 1 - t : t), F = a && b ? mix(a, b, t) : a || b;
+    return mix(was, Math.min(was, f.height(x, z)), end * smoothstep(F + 1.1, F + 0.6, q.d));
+  }
+
+  surface(sp) {
+    const f = this.drawn(sp);
+    return (x, z) => this._low(x, z, f.height(x, z));
+  }
+
+  // A steep bank where no cut can be made, another bend of the road being just
+  // above it: where its foot is beside the point i (m from the middle of the
+  // road), how high it is, how far back its top. (high 0: none)
+  _scarp(i, e, sp) {
+    const S = this.sides[e], r = this.route;
+    if (!S.sF) {
+      S.sF = new Float32Array(r.n);
+      S.sH = new Float32Array(r.n);
+      S.sD = new Float32Array(r.n);
+      S.sS = new Uint8Array(r.n);
+    }
+    if (S.sS[i]) return S.sH[i];
+    S.sS[i] = 1;
+    this._need(i);
+    const a = Math.max(0, i - 2), b = Math.min(r.n - 1, i + 2), turn = ((r.tx[a] * r.tz[b] - r.tz[a] * r.tx[b]) / (Math.max(1, b - a) * r.ds)) * (e ? 1 : -1), geo = this.field.geo;
+    // (never where a cut is possible, nor on the inside of a hairpin)
+    if (S.free[i] || S.W[i] > 0 || i < 14 || i > r.n - 15 || turn > 1 / 13 || (r.onRing && r.onRing[i])) return 0;
+    const f = this.drawn(sp), step = 0.45, at = (d) => this._at(i, e, d), h = (d) => f.height(...at(d));
+    let d = 5.6;
+    while (d < 13 && h(d + 0.9) - h(d) < 0.75) d += step;
+    if (d >= 13) return 0;
+    const y = h(d);
+    let back = 0, rise = 0;
+    while (back < 7 && rise < 12.5) {
+      const [x, z] = at(d + back + step), q = this.field.roadQuery(x, z, 30), up = f.height(x, z) - y;
+      if (up < rise + 0.12 || (q && Math.abs(q.i - i) * r.ds > 30 && q.d < 4.7)) break;
+      if (geo && geo.waterAt(x, z) > 0) return 0;
+      back += step;
+      rise = up;
+    }
+    if (rise < 2 || rise / Math.max(back, 0.4) < 0.9) return 0;
+    if (geo) {
+      const [x, z] = at(d), A = Math.floor(x / 250), B = Math.floor(z / 250), roads = geo.roads && geo.roads.length ? roadsNear(geo.roads, x - 12, z - 12, x + 12, z + 12) : [];
+      if (isTown(geo, A, B) || (roads.length && roadGap(roads, x, z) < 3.2)) return 0;
+      for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) for (const o of geo.buildingsIn(A + p, B + q) || []) for (let k = 0; k < o.pts.length; k += 2) if (Math.hypot(o.pts[k] - x, o.pts[k + 1] - z) < 9) return 0;
+    }
+    S.sF[i] = d;
+    S.sD[i] = back;
+    return (S.sH[i] = rise);
+  }
+
+  // What lies at the foot of such a bank. (null: no bank there)
+  _bankFoot(i, e, sp) {
+    const S = this.sides[e], H = this._scarp(i, e, sp);
+    if (H <= 0 || (this._scarp(Math.max(0, i - 1), e, sp) <= 0 && this._scarp(Math.min(this.route.n - 1, i + 1), e, sp) <= 0)) return null;
+    const N = (S.sN && S.sN[i]) || S.sF[i];
+    return { w: 1, F: Math.max(5.2, 0.5 * (S.sF[i] + 0.3 + N)), N: Math.max(5, N), H, P: clamp(0.35 + 0.7 * this._n(i, e, 26, 33), 0, 1) };
+  }
+
+  // The rock of such a bank, from end to end; none when it is too short. A high
+  // one is in two tiers, the upper one further back: a ledge between them.
+  *_bankRuns(e, i, sp) {
+    const S = this.sides[e], n = this.route.n, r = this.route, f = this.drawn(sp), ok = (j) => j >= 0 && j < n && this._scarp(j, e, sp) > 0;
+    let a = i, b = i;
+    while (i - a < 120 && (ok(a - 1) || ok(a - 2))) {
+      a--;
+      if (a % 4 === 0) yield;
+    }
+    while (b - i < 120 && (ok(b + 1) || ok(b + 2))) {
+      b++;
+      if (b % 4 === 0) yield;
+    }
+    const key = 'b' + a + '/' + e;
+    if (this.runs.has(key)) return this.runs.get(key);
+    const m = b - a + 1;
+    const out = [];
+    this.runs.set(key, out);
+    if (m < 4) return out;
+    let most = 0;
+    for (let j = a; j <= b; j++) most = Math.max(most, S.sH[j]);
+    const two = most > 6.4;
+    for (let tier = 0; tier < (two ? 2 : 1); tier++) out.push(yield* this._scarpTier(e, a, b, tier, two, f));
+    return out;
+  }
+
+  *_scarpTier(e, a, b, tier, two, f) {
+    const S = this.sides[e], r = this.route, m = b - a + 1;
+    const R = { e, a, b, m, wall: false, quiet: true, tier, S: strips()[this.kind] }, h = (k) => ((Math.sin((a + 1) * 12.9898 + e * 78.233 + (k + 5 * tier) * 37.719) * 43758.5453) % 1 + 1) % 1;
+    for (const k of ['X', 'Z', 'OX', 'OZ', 'Y', 'H', 'D', 'E', 'U', 'F', 'P']) R[k] = new Float32Array(m);
+    R.lean = 0.1;
+    R.tilt = Math.atan(R.lean);
+    const o = e ? 1 : -1, near = (A, j, w) => {
+      let s = 0, c = 0;
+      for (let k = -w; k <= w; k++) if (j + k >= a && j + k <= b && S.sH[j + k] > 0) {
+        s += A[j + k];
+        c++;
+      }
+      return c ? s / c : 0;
+    }, nearest = (A, j) => {
+      let s = 99;
+      for (let k = -1; k <= 1; k++) if (j + k >= a && j + k <= b && S.sH[j + k] > 0) s = Math.min(s, A[j + k]);
+      return s < 99 ? s : near(A, j, 1);
+    };
+    let tall = 0;
+    for (let j = 0; j < m; j++) {
+      if (j % 4 === 3) yield;
+      // (a little in front of the bank, whose squares go in steps)
+      const q = a + j, end = smoothstep(0, 2.2, Math.min(j, m - 1 - j) + 0.35), F0 = Math.max(5.7, 0.35 * near(S.sF, q, 1) + 0.65 * nearest(S.sF, q) - 0.45 + 0.35 * this._n(q, e, 23, 31)), all = near(S.sH, q, 1), wide = near(S.sD, q, 1);
+      // (how much of it the lower tier takes; where the bank is low, all of it)
+      const part = two ? mix(1, 0.52 + 0.2 * this._n(q, e, 33, 35), smoothstep(4.2, 6, all)) : 1;
+      let F = F0, H = all * part, back = two ? wide * part + 0.9 + 0.5 * (1 - part) : wide + 0.9, y = 0;
+      if (tier) {
+        // (where the bank reaches that height)
+        const [x0, z0] = this._at(q, e, F0), y0 = Math.min(f.height(x0, z0), r.y[q] + 0.4);
+        let d = F0 + 0.4;
+        while (d < F0 + wide + 0.5 && f.height(...this._at(q, e, d)) - y0 < H) d += 0.3;
+        F = d - 0.25 + 0.3 * this._n(q, e, 17, 37);
+        y = y0 + H - 0.5;
+        H = all * (1 - part) + 0.4;
+        back = Math.max(0.8, F0 + wide + 0.9 - F);
+      }
+      H *= 0.2 + 0.8 * end;
+      const [x, z] = this._at(q, e, F);
+      R.X[j] = x;
+      R.Z[j] = z;
+      R.OX[j] = r.tz[q] * o;
+      R.OZ[j] = -r.tx[q] * o;
+      R.F[j] = F;
+      // (down to the ground a step in front too, for what stands out of it)
+      const y1 = f.height(x, z), low = tier ? 0 : clamp(Math.min(y1, r.y[q] + 0.4) - f.height(...this._at(q, e, F - 1.3)), 0, 1.4);
+      R.Y[j] = (tier ? y : Math.min(y1, r.y[q] + 0.4)) - 0.45 - low;
+      R.H[j] = H + 0.45 + low - (1 - end) * 0.7 - (tier ? 1.2 * smoothstep(0.86, 1, part) : 0);
+      const [ex, ez] = this._at(q, e, F + back);
+      R.D[j] = Math.max(0.9, back - R.lean * H);
+      R.E[j] = Math.min(f.height(ex, ez) - R.Y[j], R.H[j] + 1) - 0.4;
+      R.P[j] = tier ? 0 : clamp(0.3 + 0.75 * this._n(q, e, 26, 33), 0, 1) * smoothstep(0, 2, Math.min(j, m - 1 - j)) * smoothstep(5.9, 7, F);
+      if (j) R.U[j] = R.U[j - 1] + Math.hypot(x - R.X[j - 1], z - R.Z[j - 1]);
+      tall = Math.max(tall, R.H[j]);
+    }
+    R.from = 0;
+    R.to = R.U[m - 1];
+    R.size = clamp((tall + 2.2) / R.S.H, 0.8, 1.6);
+    R.v0 = -0.1 - h(2) * Math.max(0, R.S.H * R.size - tall - 2) * 0.8;
+    R.off = h(3) * R.S.L * R.size;
+    R.dir = h(4) < 0.5 ? 1 : -1;
+    R.last = 0;
+    if (tier) return R;
+    // (as deep as the ground lies under all that stands out at its foot)
+    if (!S.sN) {
+      S.sN = new Float32Array(r.n);
+      S.sB = new Float32Array(r.n);
+    }
+    for (let j = 0; j < m; j++) {
+      if (j % 4 === 3) yield;
+      let a = 0, g = Infinity;
+      for (let k = -2; k <= 2; k++) for (let v = 0; v < 1.3; v += 0.4) {
+        const U = R.U[j] + 0.8 * k;
+        a = Math.max(a, relief(R.S, (R.dir > 0 ? U + R.off : R.off - U) / R.size, (v - R.v0) / R.size) * R.size * 0.85);
+      }
+      a = Math.min(a, 0.8 * (R.F[j] - NEAR));
+      for (let d = 0; d <= 1; d += 0.25) {
+        const [x, z] = this._at(R.a + j, e, R.F[j] - a * d);
+        g = Math.min(g, f.height(x, z), this.field.height(x, z));
+      }
+      const down = clamp(R.Y[j] + 0.3 - g, 0, 2.6);
+      R.Y[j] -= down;
+      R.H[j] += down;
+      R.E[j] += down;
+      tall = Math.max(tall, R.H[j]);
+      // (where it stands, and where it meets the ground)
+      if (j && j < m - 1) S.sB[R.a + j] = R.F[j];
+      S.sN[R.a + j] = R.F[j] - 0.75 * a;
+    }
+    R.ground = this.surface(f.sp);
+    R.size = Math.max(R.size, Math.min(1.7, (tall + 2.2) / R.S.H));
+    R.v0 = -0.1 - h(2) * Math.max(0, R.S.H * R.size - tall - 2) * 0.8;
+    return R;
+  }
+
+  // Steep slopes near the road: the rock stands out of them in tiers, one over
+  // the other, each along the level; the ground shows between them.
+  *crags(t, size, sp) {
+    const f = this.drawn(sp), geo = this.field.geo, out = [], CELL = 5, n = Math.round(size / CELL), rnd = mulberry32((t.i * 49979687) ^ (t.j * 67867967) ^ 0x51ab), put = [];
+    if (t.dRoad > 60 || (geo && isTown(geo, t.i, t.j))) return out;
+    const roads = geo && geo.roads && geo.roads.length ? roadsNear(geo.roads, t.x0 - 12, t.z0 - 12, t.x0 + size + 12, t.z0 + size + 12) : [];
+    const homes = (geo && geo.buildingsIn(t.i, t.j)) || [], g = { x: 0, z: 0, t: 0 }, slope = (x, z) => {
+      g.x = (f.height(x + 2, z) - f.height(x - 2, z)) / 4;
+      g.z = (f.height(x, z + 2) - f.height(x, z - 2)) / 4;
+      g.t = Math.hypot(g.x, g.z);
+      return g;
+    };
+    const road = (x, z) => {
+      const q = f.roadQuery(x, z, 24);
+      return q ? q.d : 99;
+    };
+    const free = (x, z, d) => d > 14.5 && !this.inside(x, z) && !(roads.length && roadGap(roads, x, z) < 3) && !(geo && geo.waterAt(x, z) > 0) && !homes.some((h) => Math.hypot(h.cx - x, h.cz - z) < 16);
+    const list = [];
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+      const x = t.x0 + (a + rnd()) * CELL, z = t.z0 + (b + rnd()) * CELL;
+      list.push([f.routeDistance(x, z), x, z, rnd(), rnd(), rnd(), rnd()]);
+      if (a === 0) yield;
+    }
+    // (the nearest to the road first: they are the ones that are seen)
+    list.sort((p, q) => p[0] - q[0]);
+    let work = 0;
+    for (const [away, x, z, h1, h2, h3, h4] of list) {
+      if (away > 46 || out.length > 3) break;
+      if (++work % 10 === 0) yield;
+      const t0 = slope(x, z).t, grow = this.noise.noise(x / 19, z / 19);
+      if (t0 < 0.95 + 0.5 * h1 - 0.55 * grow) continue;
+      if (put.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2])) continue;
+      // (none under the road: nobody sees them)
+      // (nor where snow may lie)
+      if (f.height(x, z) > 1650) continue;
+      const near = f.roadQuery(x, z, 60);
+      if (near && f.height(x, z) < this.route.y[near.i] - 0.9) continue;
+      // How high it can be there: as far as the ground goes on rising behind it.
+      const tall = (1.7 + 3.6 * h2) * (0.75 + 0.35 * t0);
+      const at = (px, pz, want) => {
+        slope(px, pz);
+        const d = road(px, pz);
+        if (g.t < 0.7 || !free(px, pz, d)) return null;
+        const ox = -g.x / g.t, oz = -g.z / g.t;
+        // (its foot is where the ground begins to rise)
+        for (let k = 0; k < 5 && f.height(px - ox * 0.5, pz - oz * 0.5) - f.height(px, pz) < 0.3; k++) {
+          px -= ox * 0.4;
+          pz -= oz * 0.4;
+        }
+        const y = f.height(px, pz);
+        let back = 0, rise = 0;
+        while (back < 5.5 && rise < want) {
+          const r1 = f.height(px - ox * (back + 0.6), pz - oz * (back + 0.6)) - y;
+          if (r1 < rise + 0.2 || road(px - ox * (back + 0.6), pz - oz * (back + 0.6)) < 4.9) break;
+          back += 0.6;
+          rise = r1;
+        }
+        if (rise < 1) return null;
+        return [px, pz, ox, oz, y, Math.min(rise, want), Math.max(0.7, back), d];
+      };
+      const first = at(x, z, tall);
+      if (!first || put.some((p) => Math.hypot(p[0] - x, p[1] - z) < first[6] + 1)) continue;
+      const way = [[], []], long = 5 + 13 * h3;
+      for (const k of [0, 1]) {
+        let q = first;
+        for (let l = 0; l < long / 2; l += 1.5) {
+          const o = k ? 1 : -1, px = q[0] - q[3] * o * 1.5, pz = q[1] + q[2] * o * 1.5;
+          if (px < t.x0 || pz < t.z0 || px > t.x0 + size || pz > t.z0 + size) break;
+          q = at(px, pz, tall);
+          if (!q || put.some((p) => Math.hypot(p[0] - px, p[1] - pz) < Math.max(p[2], q[6] + 0.6))) break;
+          way[k].push(q);
+        }
+      }
+      yield;
+      const line = [...way[0].reverse(), first, ...way[1]], m = line.length;
+      if (m < 4) continue;
+      const R = { e: 0, a: Math.floor(h4 * 1e4), b: 0, m, S: strips()[this.kind], lean: 0.1 + 0.14 * h1, free: true, quiet: true, crag: away < 20 };
+      R.tilt = Math.atan(R.lean);
+      for (const k of ['X', 'Z', 'OX', 'OZ', 'Y', 'H', 'D', 'E', 'U', 'F']) R[k] = new Float32Array(m);
+      let high = 0;
+      for (let j = 0; j < m; j++) {
+        const [px, pz, ox, oz, y, h, back, d] = line[j], q = smoothstep(0, 0.3 * (m - 1), Math.min(j, m - 1 - j) + 0.6), H = h * (0.35 + 0.65 * q);
+        high = Math.max(high, H);
+        put.push([px, pz, back + 1 + 1.6 * h4]);
+        R.X[j] = px;
+        R.Z[j] = pz;
+        R.OX[j] = ox;
+        R.OZ[j] = oz;
+        R.Y[j] = y - 0.5;
+        R.H[j] = H + 0.5 - (1 - q) * 0.9;
+        const deep = Math.max(R.lean * H + 0.8, back * (0.45 + 0.55 * q) + 0.5);
+        R.D[j] = deep - R.lean * H;
+        R.E[j] = f.height(px - ox * deep, pz - oz * deep) - R.Y[j] - 0.35;
+        R.F[j] = d;
+        if (j) R.U[j] = R.U[j - 1] + Math.hypot(px - R.X[j - 1], pz - R.Z[j - 1]);
+      }
+      R.size = Math.max(0.8 + 0.35 * h3, Math.min(2, (high + 2.4) / R.S.H));
+      R.v0 = -h1 * Math.max(0, R.S.H * R.size - high - 2);
+      R.off = h2 * R.S.L * R.size;
+      R.dir = h3 < 0.5 ? 1 : -1;
+      R.last = 0;
+      out.push([R, 0, m - 1]);
+    }
+    return out;
+  }
+
   // The rock of a tile: one mesh, or null. (A job, see slices.js.)
-  *faces(t, { shadows = false, S: size = 250, tone = null, bare = null, at = null, reach = 36, mid = 160, sight = 520 } = {}) {
+  *faces(t, { shadows = false, S: size = 250, tone = null, bare = null, at = null, grid = 5, reach = 36, mid = 160, sight = 520 } = {}) {
     if (t.dRoad > 170) return null;
     const r = this.route, parts = [];
     for (let e = 0; e < 2 && t.dRoad < 40; e++) {
@@ -729,19 +1091,25 @@ export class RockCuts {
         this._need(i);
         this._need(i + 1);
         const W = this.sides[e].W;
+        let R = null, over = null;
         if (W[i] <= 0 && W[i + 1] <= 0) {
-          i++;
-          continue;
-        }
-        const R = yield* this._run(e, W[i] > 0 ? i : i + 1);
+          const k = this._scarp(i, e, grid) > 0 ? i : this._scarp(i + 1, e, grid) > 0 ? i + 1 : -1;
+          if (k % 4 === 0) yield;
+          if (k >= 0) [R, over] = yield* this._bankRuns(e, k, grid);
+          if (!R || i < R.a || i >= R.b) {
+            i++;
+            continue;
+          }
+        } else R = yield* this._run(e, W[i] > 0 ? i : i + 1);
         let j = i;
         while (j + 1 < r.n && j < R.b && inside(j)) j++;
         if (j === i) j = i + 1;
-        parts.push([R, Math.max(0, i - R.a), Math.min(R.m - 1, j - R.a)]);
+        for (const Q of over ? [R, over] : [R]) parts.push([Q, Math.max(0, i - R.a), Math.min(R.m - 1, j - R.a)]);
         i = j;
       }
     }
     yield;
+    if (reach > 30) parts.push(...(yield* this.crags(t, size, grid))); // (not in low quality)
     parts.push(...(yield* this.steps(t, size, bare)));
     if (!parts.length) return null;
     const ground = tone && groundTone(tone), group = new THREE.Group();
@@ -761,13 +1129,18 @@ export class RockCuts {
 
   *_mesh(t, size, parts, { shadows, tone, kind, at, reach, mid }) {
     const out = made(t), opts = { shadows, tone, noise: this.noise, ds: this.route.ds }, pieces = [];
-    for (const [R, j0, j1] of parts) {
+    // (quiet ones throw no shadow of their own: the ground right behind them does;
+    // the light in their hollows is reckoned here. They come last.)
+    let loud = -1;
+    for (const [R, j0, j1] of [...parts.filter(([q]) => !q.quiet), ...parts.filter(([q]) => q.quiet)]) {
       yield;
+      if (R.quiet && loud < 0) loud = out.end[1];
+      opts.shadows = shadows && !R.quiet;
       R.last = clamp(j0, 0, R.m - 2);
       const U0 = R.free ? -1 : R.U[j0], U1 = R.U[j1] + (j1 === R.m - 1 ? 1 : 0), marks = R.S.lods.map(() => []);
       // (seen from further away, the large forms are enough; they go a little
       // over the edge of the tile: no hole beside a finer one)
-      for (let l = R.free ? 1 : 0; l < marks.length; l++) yield* lay(R, U0 - l, U1 + l, l, out, opts, marks[l]);
+      for (let l = R.free && !R.crag ? 1 : 0; l < marks.length; l++) yield* lay(R, U0 - l, U1 + l, l, out, opts, marks[l]);
       cutUp(pieces, marks, out.end, R, U0, U1);
       if (j1 > j0 && !R.free) {
         const rows = [[], []];
@@ -806,7 +1179,9 @@ export class RockCuts {
       let now = '';
       for (const p of pieces) {
         const d = Math.hypot(p.x - x, p.z - z) - p.r;
-        now += p.level = d < reach && p.f1 > p.f0 ? 0 : d < (p.y1 > p.y0 ? mid : 1.4 * mid) ? 1 : 2;
+        // (one that turns its back: only its few large forms)
+        const back = p.y1 > p.y0 && (x - p.x) * p.ox + (z - p.z) * p.oz < (p.far < 1 ? -5 : -14) && d > (p.far < 1 ? 0 : 22);
+        now += p.level = back ? 2 : d < reach * (p.y1 > p.y0 ? p.far : p.far < 1 ? 0.2 : 1) && p.f1 > p.f0 ? 0 : d < (p.y1 > p.y0 ? (p.far < 1 ? 0.15 * mid : mid) : p.far < 1 ? 0.4 * mid : 1.4 * mid) ? 1 : 2;
       }
       if (now === state) return;
       state = now;
@@ -836,7 +1211,7 @@ export class RockCuts {
     mesh.castShadow = mesh.receiveShadow = shadows;
     mesh.userData.near = near;
     mesh.onBeforeRender = () => g.setDrawRange(0, drawn);
-    mesh.onBeforeShadow = () => g.setDrawRange(room, far);
+    mesh.onBeforeShadow = () => g.setDrawRange(room, loud < 0 ? far : loud);
     return mesh;
   }
 }
@@ -853,11 +1228,13 @@ function cutUp(pieces, marks, end, R, U0, U1) {
     return end[l];
   };
   for (let b = Math.floor(C[0][0] / LONG); b <= Math.floor(C[C.length - 1][0] / LONG); b++) {
-    const b0 = b * LONG, b1 = b0 + LONG, q = { of, f0: F.length ? at(F, 0, b0) : 0, f1: F.length ? at(F, 0, b1) : 0, c0: at(C, 1, b0), c1: at(C, 1, b1), x0: at(C, 1, b0 - 1), x1: at(C, 1, b1 + 1), d0: D.length ? at(D, 2, b0) : 0, d1: D.length ? at(D, 2, b1) : 0, y0: D.length ? at(D, 2, b0 - 1) : 0, y1: D.length ? at(D, 2, b1 + 1) : 0, x: 0, z: 0, r: 14, level: 1 };
+    const b0 = b * LONG, b1 = b0 + LONG, q = { of, f0: F.length ? at(F, 0, b0) : 0, f1: F.length ? at(F, 0, b1) : 0, c0: at(C, 1, b0), c1: at(C, 1, b1), x0: at(C, 1, b0 - 1), x1: at(C, 1, b1 + 1), d0: D.length ? at(D, 2, b0) : 0, d1: D.length ? at(D, 2, b1) : 0, y0: D.length ? at(D, 2, b0 - 1) : 0, y1: D.length ? at(D, 2, b1 + 1) : 0, x: 0, z: 0, ox: 0, oz: 0, r: 14, far: R.quiet ? (R.tier ? -0.25 : 0) : 1, level: 1 };
     if (q.c1 <= q.c0 && q.f1 <= q.f0) continue;
     const m = C.find(([k]) => k >= b0) || C[C.length - 1], p = along(R, clamp(m[2] + way * 10, U0, U1));
     q.x = p.x;
     q.z = p.z;
+    q.ox = p.ox;
+    q.oz = p.oz;
     pieces.push(q);
   }
 }
@@ -1127,7 +1504,14 @@ function point(R, s, v, rel, up, wide, out, { shadows, tone, noise }) {
     d = lean * h + back - a * (1 - q) * (wall ? 0.6 : 1);
     y = wall ? h + (p.e - h) * smoothstep(0.3, 1, q) + 0.4 * a * (1 - q) : 0.26 * (knob = smoothstep(0.08, 0.4, noise.noise(U / 1.6, back / 1.25 + R.a)) * smoothstep(0.1, 0.5, back) * smoothstep(2.7, 1.5, back)) + h + (p.e - h) * (q < 1 ? q ** 1.7 : q) + (0.24 + 0.12 * noise.noise(U / 0.9, back / 0.9 + 9)) * Math.sin(Math.min(1, q) * Math.PI);
   }
-  const x = p.x - p.ox * d, z = p.z - p.oz * d, w = p.y + y;
+  const x = p.x - p.ox * d, z = p.z - p.oz * d;
+  let w = p.y + y, near = 1;
+  // (its foot goes down into the ground, whatever stands out over it)
+  if (R.ground && v < 1.7 && back <= 0) {
+    const g = R.ground(x, z);
+    w = Math.min(w, mix(g - 0.35, w, smoothstep(0, 1.7, v)));
+    near = 0.5 + 0.5 * smoothstep(0, 0.9, w - g);
+  }
   // (along the strip, in the world)
   const o = (R.e ? -1 : 1) * dir, tx = p.oz * o, tz = -p.ox * o;
   // the light: does the sun reach it, past the rock around?
@@ -1152,7 +1536,10 @@ function point(R, s, v, rel, up, wide, out, { shadows, tone, noise }) {
     if (wall && back > 0) plants = Math.max(plants, smoothstep(0.2, 0.36, q + 0.12 * noise.noise(U / 1.1, back + 50)));
   }
   if (!wall && up > 0.42) plants = Math.max(plants, 0.62 * smoothstep(0.42, 0.8, up) * (0.5 + 0.5 * noise.noise(x / 2.3, z / 2.3 + w)));
-  return out.add(x, w, z, p.ox * co, si, p.oz * co, s / (S.L * size), (v - v0) / (S.H * size), tx, tz, o * (1 - 0.5 * wide), rel / size / 2.5, sun, 0.62 + 0.38 * smoothstep(0.25, 1.65, v), plants, melt(R, U, w, d), tone ? tone(x, z, w) : GROUND);
+  // (quiet: what stands out over it takes the light of the sky from its hollows)
+  let sky = R.ground ? near : 0.62 + 0.38 * smoothstep(0.25, 1.65, v);
+  if (R.quiet && back <= 0) sky *= 1 - 0.5 * clamp((relief(S, s / size, (v + 0.7 - v0) / size) + relief(S, s / size, (v + 1.5 - v0) / size)) * size * 0.42 - a, 0, 0.8);
+  return out.add(x, w, z, p.ox * co, si, p.oz * co, s / (S.L * size), (v - v0) / (S.H * size), tx, tz, o * (1 - 0.5 * wide), rel / size / 2.5, sun, sky, plants, melt(R, U, w, d), tone ? tone(x, z, w) : GROUND);
 }
 
 // What has fallen: gravel and stones heaped against its foot. (Its edge is
@@ -1173,7 +1560,7 @@ function* apron(R, j0, j1, out, { shadows, tone, noise, ds }, marks) {
       const y = 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + heapAt(q, d, wide) * lumps(noise, x, z) + (0.3 + 0.35 * Math.min(1, q)) * end * smoothstep(0.55, 0, l) * Math.max(-0.4, noise.noise(U / 1.15, R.a + 71) + 0.6 * noise.noise(U / 3.7, R.a + 73)) + 0.03 - 0.13 * smoothstep(0.8, 1.04, l);
       // (in the shade of the rock, when the sun is behind it)
       const sun = shadows || so >= 0 ? 1 : smoothstep(p.h - 0.4, p.h + 0.6, y + (Math.max(0, d) / Math.max(0.05, -so)) * SUN[1]);
-      out.add(x, p.y + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q + (p.y > HIGH ? 0.9 * smoothstep(0.3, 0.03, q) : 0)), 1, tone ? tone(x, z, p.y) : GROUND);
+      out.add(x, (R.ground ? R.ground(x, z) - 0.45 : p.y) + y, z, p.ox * si, up, p.oz * si, (x - out.cx) / 1.5625, (z - out.cz) / 1.5625, 1, 0, 1, 0, sun, 0.55 + 0.45 * smoothstep(0, 0.5, l), smoothstep(0.2, 1.4, l + 0.6 * noise.noise(x / 1.3, z / 1.3) - 0.08 * q + (p.y > HIGH ? 0.9 * smoothstep(0.3, 0.03, q) : 0)), 1, tone ? tone(x, z, p.y) : GROUND);
     }
     const m = Math.floor((k * 0.75) / 2);
     if (m > bin) {
@@ -1252,14 +1639,14 @@ function hang(R, U, p, out, { shadows, tone, noise }, a, b, c, g, far) {
     seen(out, l, back, first + 3, first, p);
     for (let k = 0; k < 3; k++) seen(out, l, first + k, first + k + 1, put(x0 + 0.03 + (x2 - x0) * any(a, k + 30), h - long * (0.4 + 0.8 * any(a, k + 20)), ((k + 0.5) / 1.5 - 1) * w + (any(b, k + 25) - 0.5 + 0.7 * (c - 0.5)) * long, 0.45 + 0.4 * any(c, k)), p);
   };
-  if (!R.free) tuft(0, 0.045 + 0.06 * b);
+  if (!R.free || R.crag) tuft(0, 0.045 + 0.06 * b);
   if (far) tuft(1, 0.14 + 0.1 * b);
 }
 
 function pebble(R, p, out, { noise, ds }, a, b, c, g) {
   const { S, size } = R, wide = spread(noise, p.p, (R.a + p.q) * ds, R.e), far = c ** 1.6, d = 0.55 * wide + (0.45 * wide + STRAY) * far, at = p.f - d, r = (0.035 + 0.12 * b * b * b) * (1.25 - 0.65 * far);
   if (at < 4.5) return;
-  const x = p.x + p.ox * d, z = p.z + p.oz * d, y = p.y + 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + (p.p > 0.02 ? heapAt(p.p, d, wide) * lumps(noise, x, z) : 0), turn = a * 40;
+  const x = p.x + p.ox * d, z = p.z + p.oz * d, y = (R.ground ? R.ground(x, z) - 0.45 : p.y) + 0.2 + 0.2 * smoothstep(3.8, 6.7, at) + (p.p > 0.02 ? heapAt(p.p, d, wide) * lumps(noise, x, z) : 0), turn = a * 40;
   const put = (dx, dy, dz) => out.add(x + dx, y + dy, z + dz, p.ox * 0.5, 0.8, p.oz * 0.5, a * 5 + dx / (S.L * size), 0.25 + 0.5 * b + dz / (S.H * size), 1, 0, 1, 0, dy > 0 ? 1 : 0.55, dy > 0 ? 0.95 : 0.3, 0, 0.3, GROUND);
   const top = put((any(a, 1) - 0.5) * 0.9 * r, r * (0.55 + 0.5 * any(a, 2)), (any(a, 3) - 0.5) * 0.9 * r), first = out.n;
   for (let k = 0; k < 5; k++) {
@@ -1285,7 +1672,7 @@ function picture(kind) {
   t.anisotropy = Math.max(4, lv.aniso);
   t.needsUpdate = true;
   PICS.set(key, t);
-  const il = new THREE.ImageLoader(), f = 'assets/materials/rock/' + kind;
+  const il = new THREE.ImageLoader(), f = 'assets/materials/rock/' + ((KINDS[kind] || {}).of || kind);
   t.userData.ready = Promise.all([il.loadAsync(f + '.jpg'), il.loadAsync(f + '_h.jpg')]).then(([a, b]) => {
     const k = lv.ground < 1024 ? 0.75 : 1, w = Math.round(a.naturalWidth * k), h = Math.round(a.naturalHeight * k), c = document.createElement('canvas');
     c.width = w;
@@ -1353,7 +1740,7 @@ uniform mediump sampler2DArray uGC;
 uniform vec3 uRkCold, uRkWarm, uRkSize; // (size: metres of a strip; how bright its picture may be)
 uniform vec4 uRkGrain; // (the grain of the stone: its picture, per metre; how much it shows; how strong the light and dark of the strip are)
 uniform float uRkBeds; // (1: broken in beds)
-uniform vec2 uRkFine; // (the stone of these from near, per metre)
+uniform vec3 uRkFine; // (the stone of these from near, per metre; its relief in the shade)
 uniform float uCapture;
 const vec3 RK_SUN = ${f3(SUN)};
 vec3 rkN = vec3(0.0, 1.0, 0.0);
@@ -1421,7 +1808,7 @@ const FRAG_BODY = (at, lite) => `
   // of its beds is soft there, and drawn with a brush
   float close = bare * uRkBeds * (1.0 - smoothstep(8.0, 16.0, far)), dark = pic.b;
   vec4 fine = vec4(1.0, 1.0, 1.0, 0.5);
-  vec2 qf = (at + sx * r) * uRkFine + 0.37, fx = (dFdx(at) + sx * rd.x) * uRkFine * 0.8, fy = (dFdy(at) + sx * rd.y) * uRkFine * 0.8;
+  vec2 qf = (at + sx * r) * uRkFine.xy + 0.37, fx = (dFdx(at) + sx * rd.x) * uRkFine.xy * 0.8, fy = (dFdy(at) + sx * rd.y) * uRkFine.xy * 0.8;
   if (close > 0.02) {
     fine = textureGrad(uGC, vec3(qf, ${at('ROCK')}), fx, fy);
     fine.r = clamp(dot(fine.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${layerLight('ROCK').toFixed(4)}, 0.3, 1.6);
@@ -1429,7 +1816,7 @@ const FRAG_BODY = (at, lite) => `
   // (the scan was taken in a hard light: its white and its black are softened)
   float light = mix(pow(dark * dark * uRkSize.z + 0.02, uRkGrain.w), 0.74, scree);
   light *= mix(1.0, fine.r, 0.85 * close);
-  light *= mix(1.0, clamp(grain, 0.3, 1.6), mix((uRkGrain.z + 0.12 * near) * (1.0 - 0.4 * close), 0.6, scree));
+  light *= mix(1.0, clamp(grain, 0.3, 1.6), mix((uRkGrain.z + 0.12 * near) * (1.0 - 0.4 * close), 0.95, scree));
   // seen from near: the sides of its grain that face the sun
   if (near > 0.0) {
     float loose = scree * (1.0 - lawn), rough = 0.0;
@@ -1448,6 +1835,10 @@ const FRAG_BODY = (at, lite) => `
   float hue = clamp(pic.a + (z2.r - 0.5) * 0.5, 0.0, 1.0), run = smoothstep(0.48, 0.7, z1.r) * worn, rust = smoothstep(0.56, 0.76, z1.g + (grain - 1.0) * 0.08) * worn;
   light *= (0.74 + 0.52 * z2.g) * (1.0 - 0.42 * run);
   vec3 col = mix(uRkCold, uRkWarm, hue) * mix(vec3(1.0), vec3(1.2, 0.9, 0.62), 0.5 * rust) * light;
+  // (each fallen stone its own hue)
+  if (scree * (1.0 - lawn) > 0.5) col *= mix(vec3(1.0), g.rgb * ${f3([0.2, 0.2, 0.2].map((v, k) => v / lookOf('SCREE').mean[k]))} / max(dot(g.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.01), 0.9);
+  // (dusty with the earth that lies between them, as those of the ground beside it)
+  col *= mix(vec3(1.0), vec3(0.98, 0.955, 0.84), scree * (1.0 - lawn) * step(vRkC.a, 0.3));
   // lichen, in pale crusts, on what stands out
   col = mix(col, vec3(0.31, 0.3, 0.245) * (0.35 + 0.65 * grain), 0.42 * bare * smoothstep(0.6, 0.74, z2.a + (mix(g.a, fine.a, 0.5 * close) - 0.5) * 0.36 + (pic.b - 0.6) * 0.12));
   // (between the fallen stones: earth, more or less)
@@ -1589,6 +1980,7 @@ const FRAG_BODY = (at, lite) => `
     }
   }
   rkSun *= vRkA.x;
+  rkSky *= clamp(1.0 + uRkFine.z * bare * (1.0 - snow) * (rkN.y - O.y), 0.45, 1.6);
   // (in a cut the light goes from one side to the other: the shade is warm)
   rkSky *= vRkA.y * 1.45;
   diffuseColor.rgb = col;
@@ -1610,7 +2002,7 @@ export function rockMaterial(kind) {
   const m = new THREE.MeshLambertMaterial();
   m.name = 'rock';
   m.shadowSide = THREE.DoubleSide;
-  const own = { uRkPic: { value: picture(kind) }, uRkCold: { value: new THREE.Vector3(...tint(S.cold, K)) }, uRkWarm: { value: new THREE.Vector3(...tint(S.warm, K)) }, uRkSize: { value: new THREE.Vector3(S.L, S.H, S.top) }, uRkGrain: { value: new THREE.Vector4(1 / K.grain[0], 1 / K.grain[1], K.grain[2], K.grain[3]) }, uRkBeds: { value: K.beds || 0 }, uRkFine: { value: new THREE.Vector2(...(K.fine || [1, 1]).map((v) => 1 / v)) } };
+  const own = { uRkPic: { value: picture(kind) }, uRkCold: { value: new THREE.Vector3(...tint(S.cold, K)) }, uRkWarm: { value: new THREE.Vector3(...tint(S.warm, K)) }, uRkSize: { value: new THREE.Vector3(S.L, S.H, S.top) }, uRkGrain: { value: new THREE.Vector4(1 / K.grain[0], 1 / K.grain[1], K.grain[2], K.grain[3]) }, uRkBeds: { value: K.beds || 0 }, uRkFine: { value: new THREE.Vector3(...(K.fine || [1, 1]).map((v) => 1 / v), K.dim || 0) } };
   m.onBeforeCompile = (sh) => {
     const g = groundUniforms(), moved = g.uGL; // (when only the layers that a route needs are kept)
     Object.assign(sh.uniforms, own, { uGC: g.uGC, uNz: g.uNz, uClumps: g.uClumps, uCapture: g.uCapture }, moved && { uGL: moved });
@@ -1621,7 +2013,7 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
-  m.customProgramCacheKey = () => 'rock12' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock15' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }

@@ -93,7 +93,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   preloadGround(S.graphics.quality, route).catch(() => {});
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
-  await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality))]);
+  await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality), riderLook(S).model)]);
   if (load.stopped) return leave();
   load.show(0.15, 'Tracé de la route');
   await load.painted();

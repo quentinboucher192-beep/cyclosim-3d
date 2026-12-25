@@ -1,4 +1,5 @@
 // Application settings (persisted through the API) with defaults.
+import { bikeLook } from './stats/parts.js';
 import { api } from './api.js';
 
 export const OVERLAY_FIELDS = [
@@ -90,5 +91,5 @@ export const state = {
 // Appearance of the 3D rider (colours from the profile, posture from the simulation settings).
 export function riderLook(S = state.settings) {
   const P = S.profile;
-  return { jersey: P.jersey, helmet: P.helmet, bike: P.bike, skin: P.skin, position: S.sim.position };
+  return { jersey: P.jersey, helmet: P.helmet, skin: P.skin, position: S.sim.position, ...bikeLook(S) };
 }

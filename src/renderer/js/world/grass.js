@@ -191,7 +191,7 @@ export function buildTileGrass(G, field, t, pixels, P, { density = 1, far = 30, 
     for (let side = -1; side <= 1; side += 2) {
       for (let k = 0; k < perPoint; k++) {
         const u = rnd();
-        const off = near + (far - near) * u ** 1.7;
+        const off = near + (far - near) * u ** 1.7 + (route.extra ? route.extra[i] : 0);
         const al = (rnd() - 0.5) * route.ds;
         const x = rx + nx * off * side + route.tx[i] * al, z = rz + nz * off * side + route.tz[i] * al;
         const r2 = rnd(), r3 = rnd(), r4 = rnd(), r5 = rnd(), r6 = rnd();
