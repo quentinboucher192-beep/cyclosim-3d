@@ -360,7 +360,9 @@ function meshVertex(src, shadow) {
         vec3 off = im * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
         float away = max(length(eye.xz), 1e-3), sx = dot(im[0], im[0]), sz = dot(im[2], im[2]);
         vec2 back = eye.xz / away, b0 = sz > sx * 1.0004 ? im[0].xz / sqrt(sx) : im[2].xz / sqrt(sz);
-        if (dot(b0, back) < 0.0) b0 = -b0;
+        float along = dot(b0, back);
+        if (along < 0.0) b0 = -b0;
+        flatten *= smoothstep(0.5, 0.8, abs(along));
         float x = dot(off.xz, vec2(b0.y, -b0.x)), z = dot(off.xz, b0);
         vec2 to = vec2(back.y, -back.x) * (x * max(0.3, (away - z) / away)) + back * z;
         off.xz = mix(off.xz, to, flatten);
