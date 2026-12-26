@@ -5,7 +5,7 @@ window.pix = async (w, h) => {
   W.pace = null; W.pipe.setSize(w, h, 1); await W.terrain.whenDraped(90000);
   const own = performance.now; let T = own.call(performance);
   const frozen = () => { performance.now = () => (T += 0.02); }, free = () => { performance.now = own; };
-  for (const mode of ['chase', 'side', 'drone', 'front', 'fpv']) {
+  for (const mode of ['side', 'drone', 'front', 'fpv', 'chase']) {
     W.cameraMode = mode; W.autoTimer = 0; W.time = 100;
     frozen(); W.setState(W.s, 8, 85, 220); W.snap(); W.update(0.05, { sync: true }); W.render(); free();
     await W.terrain.whenDraped(90000);
