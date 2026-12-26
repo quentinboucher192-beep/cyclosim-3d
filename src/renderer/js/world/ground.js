@@ -14,7 +14,7 @@ import { spread, paint, painting } from './slices.js';
 import { TileNoise, mulberry32 } from './noise.js';
 import { photoLevel, setPhotoLevel } from './photomats.js';
 import { DAY_GLSL, SUN_DIR } from './light.js';
-import { onceSent } from './sent.js';
+import { onceSent, letGo } from './sent.js';
 import { lent, given, forgetLent } from './lent.js';
 import { loadPlants } from './plants.js';
 import { preloadCars } from './cars.js';
@@ -306,7 +306,9 @@ function pictures() {
       if (lite && !clumpsDone && (k === 'SPROUT' || k === 'GRASS')) two[k] = both;
       const o4 = l * S * S * 4, o2 = l * S * S * 2;
       await photos(both, ([a, b]) => spread((function* () {
-        C.set(px(a), o4);
+        const p = px(a);
+        C.set(p, o4);
+        letGo(p);
         yield;
         const q = px(b);
         for (let i = 0; i < S * S; i++) {
@@ -316,15 +318,20 @@ function pictures() {
           N[o2 + i * 2] = q[i * 4];
           N[o2 + i * 2 + 1] = q[i * 4 + 1];
         }
+        letGo(q);
       })()), S);
     }));
     if (two.SPROUT && two.GRASS) await photos([...two.SPROUT, ...two.GRASS], bakeClumps, CN);
+    c.width = c.height = 0;
     for (const [t, data] of lite ? [[col, C]] : [[col, C], [nrm, N]]) {
       t.dispose(); // (another size: it is created again)
       t.image = { data, width: S, height: S, depth: n };
       t.anisotropy = sharp();
       t.needsUpdate = true;
-      onceSent(t, () => (set.sent = true));
+      onceSent(t, () => {
+        set.sent = true;
+        letGo(data);
+      });
     }
   })().catch((e) => console.warn('ground', e && e.message));
   return set;
