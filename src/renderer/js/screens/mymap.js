@@ -6,7 +6,7 @@ import { SlippyMap, latLonOf } from '../gpxmap/slippy.js';
 import { explored, linesOf } from '../stats/trace.js';
 import { loadEveryRide } from '../stats/everyride.js';
 import { depShapes, drawFrance, inside, joined, townShape } from '../ui/franceart.js';
-import { TownLayer, drawTown, holds, outline } from '../ui/townlayer.js';
+import { TownLayer, drawTown, holds, outline, road } from '../ui/townlayer.js';
 import { esc, soon, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { dateFormat, fmtKm, fmtNum } from '../ui/format.js';
@@ -34,15 +34,6 @@ export async function render(root) {
   if (mine === visit) draw(root, metas, book, mine);
 }
 
-// (the same rides as at the last visit: nothing to count again)
-let known = { of: '', by: new Map() };
-function seen(metas, book, year) {
-  const of = metas.map((m) => `${m.id} ${(m.trace || '').length} ${(book.rides[m.id] || []).length} ${m.createdAt}`).join() + Object.keys(book.towns).length;
-  if (known.of !== of) known = { of, by: new Map() };
-  if (!known.by.has(year)) known.by.set(year, explored(metas, book, year));
-  return known.by.get(year);
-}
-
 function draw(root, metas, book, mine) {
   const S = state.settings, good = metas.filter((m) => m.trace && !m.sim), years = [...new Set(good.map((m) => new Date(m.createdAt).getFullYear()))].sort((a, b) => b - a);
   if (!good.length) {
@@ -66,12 +57,12 @@ function draw(root, metas, book, mine) {
   const base = () => (S.myMap === 'plan' || S.myMap === 'photo' ? S.myMap : 'none');
 
   function gather() {
-    x = seen(metas, book, year);
+    x = explored(metas, book, year);
     towns = x.towns.map((t) => {
       if (!shapes.has(t.code)) shapes.set(t.code, outline(t.polys));
       return { ...t, ...shapes.get(t.code) };
     });
-    paper.set({ towns, lines: x.lines, deps: x.deps });
+    paper.set({ towns, lines: x.lines.map(road), deps: x.deps });
     over = over && towns.find((t) => t.code === over.code) || null;
     if (picked && picked.code) picked = towns.find((t) => t.code === picked.code) || null;
     side();

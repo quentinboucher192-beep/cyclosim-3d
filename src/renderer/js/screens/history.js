@@ -106,8 +106,6 @@ let visit = 0; // the rows that are still to be written stop when the screen cha
 let rows = new Map(); // id of a ride -> { html, el }: its row on the screen
 export function dispose() {
   visit++;
-  if (near) near.disconnect();
-  near = null;
   rows = new Map();
   view = { day: null, text: '' };
 }
@@ -166,7 +164,6 @@ function rowOf(r) {
 }
 
 const ROWS = 24; // written at a time: the screen is full with the first ones
-const AHEAD = 1200; // (px) written before they are in sight
 
 export async function render(root) {
   const mine = ++visit;
@@ -260,39 +257,12 @@ export async function render(root) {
   more(list, first, box, mine);
 }
 
-// The other rows are written when one comes near them (years of rides are tens of
-// thousands of elements); their place is kept, for the bar at the side.
-let near = null;
+// The other rows, a few at a time, once the first ones are on the screen.
 function more(list, from, box, mine) {
-  if (near) near.disconnect();
-  near = null;
-  const old = box.nextElementSibling;
-  if (old && old.classList.contains('rest')) old.remove();
   if (from >= list.length) return;
-  const rest = document.createElement('div');
-  rest.className = 'rest';
-  box.after(rest);
-  const size = () => {
-    const h = box.offsetHeight / Math.max(1, box.children.length);
-    rest.style.height = `${Math.round((list.length - from) * h)}px`;
-  };
-  size();
-  const write = () => {
-    if (mine !== visit) return near && near.disconnect();
-    // (the bar thrown far down: all that is above is written, in one go)
-    const far = Math.max(0, innerHeight + AHEAD - rest.getBoundingClientRect().top), h = rest.offsetHeight / (list.length - from);
-    const n = Math.min(list.length - from, Math.max(ROWS, Math.ceil(far / Math.max(20, h))));
-    box.append(...list.slice(from, from + n).map(rowOf));
-    from += n;
-    if (from < list.length) return size();
-    near.disconnect();
-    rest.remove();
-  };
-  near = new IntersectionObserver((l) => {
-    if (!l.at(-1).isIntersecting) return;
-    write();
-    // (still in sight: told again)
-    if (near && rest.isConnected) near.unobserve(rest), near.observe(rest);
-  }, { root: document.getElementById('main'), rootMargin: `${AHEAD}px` });
-  near.observe(rest);
+  setTimeout(() => {
+    if (mine !== visit) return;
+    box.append(...list.slice(from, from + ROWS).map(rowOf));
+    more(list, from + ROWS, box, mine);
+  });
 }
