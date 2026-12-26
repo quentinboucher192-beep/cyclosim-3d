@@ -1,12 +1,9 @@
 // Work done beside the page, on threads of their own, while a route opens: long
 // computations that only need numbers and give numbers back (the land far away, the
-// drawing of its forests, the arrays of pictures of the walls; for each tile, the
-// streets of its photo and the pictures of its roads: these on one thread while
-// riding). The same functions as on
+// drawing of its forests, the arrays of pictures of the walls). The same functions as on
 // the page, the same results, bit for bit: see besidework.js. The threads end by
 // themselves as soon as nothing is left to do: nothing of them stays in memory.
 const CORES = navigator.hardwareConcurrency || 4, MOST = Math.max(1, Math.min(CORES >= 8 ? 4 : 2, CORES - 1)), IDLE = 4000; // (threads; ms without work)
-let most = MOST; // (how many threads now: one while riding)
 let able = typeof Worker === 'function' && typeof OffscreenCanvas === 'function', timer = 0;
 const threads = [], queue = [];
 
@@ -40,7 +37,7 @@ function fresh() {
 function next() {
   if (!able) for (const j of queue.splice(0)) j.res(null);
   while (queue.length) {
-    const t = threads.find((q) => !q.job) || (threads.length < most ? fresh() : null);
+    const t = threads.find((q) => !q.job) || (threads.length < MOST ? fresh() : null);
     if (!t) break;
     const j = (t.job = queue.shift());
     try {
@@ -60,20 +57,15 @@ function next() {
 // there, the page has to do it. give: what goes over whole (nothing of it stays here).
 export function beside(what, data, give = []) {
   if (!able) return Promise.resolve(null);
-  if (what !== 'tile') most = MOST; // (a route opens: nothing moves yet)
   return new Promise((res) => {
     queue[what === 'land' ? 'unshift' : 'push']({ what, data, give, res }); // (the longest first)
     next();
   });
 }
 export const canBeside = () => able;
-// Is a thread free now, for a tile? (The page does it as well: nothing waits. Not on a
-// small machine.)
-export const spareBeside = () => able && MOST > 2 && !queue.length && (threads.length < most || threads.some((t) => !t.job));
 
 // Nothing more is needed, now.
 export function closeBeside() {
-  most = 1;
   clearTimeout(timer);
   for (const j of queue.splice(0)) j.res(null);
   for (const t of [...threads]) end(t);
