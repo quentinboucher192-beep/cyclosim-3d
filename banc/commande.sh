@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo3'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r270'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('STILLS=0.5')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/m3-cine.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo3' 'm3f' 'm3-cine.json' '1280' '720' '4')
+ENVS=('ONLY=ann3' 'QUALITY=high' 'TIMES=3')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-lanes.cjs' '/tmp/claude-0/s/259764356174/scratchpad/look/../snap/r270' 'c0a' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-scenes.json' '1920' '1009')

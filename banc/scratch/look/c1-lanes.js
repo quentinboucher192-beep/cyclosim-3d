@@ -141,6 +141,7 @@ window.cost = (spec) => {
       let fs = inc(sh.fragmentShader);
       for (const x of WORDS) fs = fs.replace(new RegExp(`(^|[^\\w])${x}(\\s*\\()`, 'g'), (a, b, c) => b + '@' + NAME[x] + c);
       fs = fs.replace(/@/g, '').replace(/\bdiscard\s*;/g, '{ _dis = 1.0; if (uC1m < 0.5) discard; }');
+      fs = fs.replace('gl_FragColor = vec4(0.0); return; }', () => FOOT + ' return; }');
       let k = fs.lastIndexOf('}');
       fs = fs.slice(0, k) + FOOT + fs.slice(k);
       sh.fragmentShader = HEAD + fs;
@@ -194,12 +195,12 @@ window.cost = (spec) => {
       const a2c = gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
-      const seen = u ? 1 : 0;
-      if (how) {
+      const seen = 1; // (every program tells; those without a hole have no uC1m)
+      if (how && u) {
         gl.uniform1f(u, 1); gl.depthMask(false); gl.colorMask(seen, seen, seen, seen);
         d(...a);
         gl.colorMask(false, false, false, false);
-      } else gl.colorMask(seen, seen, seen, seen);
+      } else gl.colorMask(true, true, true, true);
       if (u) gl.uniform1f(u, 0);
       gl.depthMask(dm);
       d(...a);
