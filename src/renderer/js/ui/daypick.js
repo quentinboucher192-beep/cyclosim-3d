@@ -1,8 +1,9 @@
-// The choice of the hour and of the weather: before a ride, during it, in the preview,
+// The choice of the hour, of the weather and of the season: before a ride, during it, in the preview,
 // in the replay and in the settings.
 import { icon } from './icons.js';
 import { HOURS, SKIES, clock, dayName, isNight, skyName } from '../world/day.js';
-import { PACES, choice, hourNow, wallClock } from '../ride/daylight.js';
+import { PACES, choice, hourNow, seasonThen, wallClock } from '../ride/daylight.js';
+import { SEASONS } from '../world/seasons.js';
 import { skyThere, sorry } from '../ride/outside.js';
 import { api } from '../api.js';
 import { toast } from './dom.js';
@@ -12,9 +13,10 @@ export const dayIcon = (c) => {
   const d = choice(c), hour = d.real ? hourNow() : d.hour;
   return isNight(hour) ? 'moon' : SKY_ICON[d.sky];
 };
+const seasonSaid = (d) => (d.season === 'summer' ? '' : `, ${SEASONS.find((s) => s.id === seasonThen(d)).name.toLowerCase()}`);
 export const daySaid = (c) => {
   const d = choice(c);
-  return (d.live ? 'Comme dehors : ' : '') + (d.real ? `${d.live ? 'h' : 'H'}eure réelle (${clock(wallClock())}), ${skyName(d.sky, hourNow()).toLowerCase()}` : dayName(d));
+  return (d.live ? 'Comme dehors : ' : '') + (d.real ? `${d.live ? 'h' : 'H'}eure réelle (${clock(wallClock())}), ${skyName(d.sky, hourNow()).toLowerCase()}` : dayName(d)) + seasonSaid(d);
 };
 // The next of the hours, for the key J
 export const nextHour = (hour) => (HOURS.find((h) => h.hour > hour + 0.05) || HOURS[0]).hour;
@@ -29,6 +31,7 @@ export function dayPicker(el, value, onChange, { pace = true, real = true, spot 
     <div class="dp-hours">${HOURS.map((h) => `<button type="button" data-h="${h.hour}">${h.name}</button>`).join('')}${real ? '<button type="button" data-h="real" title="La même lumière que dehors, à l’heure de votre ordinateur">Heure réelle</button>' : ''}</div>
     <div class="dp-line"><input type="range" class="dp-range" min="0" max="23.95" step="0.05" aria-label="Heure"><b class="dp-clock"></b></div>
     <div class="dp-skies">${SKIES.map((s) => `<button type="button" data-k="${s.id}">${icon(SKY_ICON[s.id], 16)}<span>${s.name}</span></button>`).join('')}${real ? `<button type="button" data-live title="La vraie météo du lieu, maintenant ou à l’heure choisie : ciel, pluie, neige ou brume (Open-Meteo). Sans effet sur la vitesse ni la résistance">${icon('mountain', 16)}<span>Comme dehors</span></button>` : ''}</div>
+    <div class="dp-hours" role="group" aria-label="Saison">${SEASONS.map((s) => `<button type="button" data-s="${s.id}">${s.name}</button>`).join('')}<button type="button" data-s="date" title="La saison du jour de la sortie, selon le lieu et l’altitude du parcours">Selon la date</button></div>
     ${pace ? `<select class="input dp-pace" aria-label="Le temps qui passe">${PACES.map(([v, name]) => `<option value="${v}">${name}</option>`).join('')}</select>` : ''}`;
   const $ = (q) => el.querySelector(q), range = $('.dp-range'), going = $('.dp-pace'), live = $('[data-live]');
   const show = () => {
@@ -40,6 +43,7 @@ export function dayPicker(el, value, onChange, { pace = true, real = true, spot 
       b.classList.toggle('on', b.dataset.k === d.sky);
       b.querySelector('span').textContent = skyName(b.dataset.k, hour);
     });
+    el.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === d.season));
     if (live) live.classList.toggle('on', d.live);
     if (going) going.value = String(d.pace);
   };
@@ -83,6 +87,12 @@ export function dayPicker(el, value, onChange, { pace = true, real = true, spot 
       set({ sky: b.dataset.k, live: false });
     };
   });
+  el.querySelectorAll('[data-s]').forEach((b) => {
+    b.onclick = () => {
+      b.blur();
+      set({ season: b.dataset.s });
+    };
+  });
   // (while it slides, the light only; then its sky)
   range.oninput = () => set({ real: false, hour: +range.value, ...(d.live ? { sky: d.sky } : {}) });
   range.onchange = () => {
@@ -109,14 +119,14 @@ export function dayPanel(button, value, onChange, opts = {}) {
   const box = document.createElement('div');
   box.className = 'glass day-panel';
   box.hidden = true;
-  box.innerHTML = '<div class="dp-head"><b>Heure et météo</b><button type="button" class="ctrl sm" title="Fermer">✕</button></div>';
+  box.innerHTML = '<div class="dp-head"><b>Heure, météo et saison</b><button type="button" class="ctrl sm" title="Fermer">✕</button></div>';
   const body = document.createElement('div');
   box.append(body);
   if (opts.note) box.insertAdjacentHTML('beforeend', `<div class="muted small dp-note">${opts.note}</div>`);
   button.closest('.ride-screen, .replay-screen, body').append(box);
   const paint = (c) => {
     button.innerHTML = icon(dayIcon(c), 20);
-    button.title = `Heure et météo : ${daySaid(c)}${opts.key ? ` (${opts.key})` : ''}`;
+    button.title = `Heure, météo et saison : ${daySaid(c)}${opts.key ? ` (${opts.key})` : ''}`;
   };
   let now = value();
   const set = dayPicker(body, now, (c) => {
