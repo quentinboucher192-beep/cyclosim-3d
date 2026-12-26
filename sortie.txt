@@ -1,0 +1,82 @@
+prepare {"demande":1005,"programmes":3,"decor":12555,"programmes_prets":[3,3,3,3],"programmes_derniers":[["picture view",3],["picture flags",3],["picture tiles",3],["picture temporal",3],["picture around",3],["picture blur",3]],"avance":null,"images":94,"compression":"carte sans ces formats","images_ms":17000,"dessin":10689,"total":41250,"nombre":73} monde 6505 ms {"tiles":28,"calls":80,"tris":678946}
+  2363 43 Construction du décor 0 %
+  6684 44 Construction du décor 1 %
+  6730 44 Construction du décor 4 %
+  6781 45 Construction du décor 6 %
+  6828 47 Construction du décor 13 %
+  8734 47 Construction du décor 15 %
+  8888 48 Construction du décor 17 %
+  9385 48 Construction du décor 19 %
+  11305 51 Construction du décor 28 %
+  11694 51 Construction du décor 30 %
+  12048 52 Construction du décor 32 %
+  12094 52 Construction du décor 34 %
+  12194 55 Construction du décor 44 %
+  12468 55 Construction du décor 46 %
+  12511 56 Construction du décor 48 %
+  12595 56 Construction du décor 50 %
+  12894 58 Construction du décor 52 %
+  12935 58 Construction du décor 57 %
+  12984 61 Construction du décor 62 %
+  13025 61 Construction du décor 63 %
+  13071 62 Construction du décor 65 %
+  13250 63 Construction du décor 67 %
+  13384 63 Construction du décor 69 %
+  13431 64 Construction du décor 71 %
+  13519 64 Construction du décor 73 %
+  13562 65 Construction du décor 75 %
+  13607 65 Construction du décor 77 %
+  13649 66 Construction du décor 79 %
+  13949 68 Construction du décor 86 %
+  14003 69 Construction du décor 89 %
+  14048 69 Construction du décor 90 %
+  14260 70 Construction du décor 92 %
+  14307 71 Construction du décor 96 %
+  14357 71 Construction du décor 98 %
+  14613 72 Construction du décor 100 %
+  31912 72 Envoi des images à la carte graphique 1 / 7
+  31914 74 Envoi des images à la carte graphique 2 / 7
+  31914 76 Envoi des images à la carte graphique 3 / 7
+  31914 78 Envoi des images à la carte graphique 4 / 7
+  31914 80 Envoi des images à la carte graphique 5 / 7
+  31914 82 Envoi des images à la carte graphique 6 / 7
+  31915 84 Envoi des images à la carte graphique 7 / 7
+  32695 86 Premières images
+  42604 100 C’est prêt
+73 programs
+7.00 73>73 tex 167>198 
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,2,0,0,0,1,0,0,2,0,0,0,0,1,0,0,0,3200,8388608,8533008,animalshade1
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,2,0,0,0,1,0,0,2,0,0,0,0,1,0,0,0,3200,8388608,8530960,onBeforeCompile() { }
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,2,0,0,0,1,0,0,2,0,0,0,0,1,0,0,0,3201,512,8530960,tree-pictures4-depthd|breezetpd|holes
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,2,0,0,0,1,0,0,2,0,0,0,0,1,0,0,0,3201,8389123,8530960,tree-mesh4-depthd|breezetd
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,2,0,0,0,1,0,0,2,0,0,0,0,1,0,0,0,3200,8388608,8533008,onBeforeCompile() { }
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,2,0,0,0,1,0,0,2,0,0,0,0,1,0,0,0,3201,8389120,8530960,front-cut-depth2
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,2,0,0,0,1,0,0,2,0,0,0,0,1,0,0,0,3200,8388609,8533008,onBeforeCompile() { }
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,2,0,0,0,1,0,0,2,0,0,0,0,1,0,0,0,3200,8388609,8528912,boulder2depth
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3201,512,8529936,tree-pictures4-depthd|breezetpd|holes
+   NEW    casts depth: used 1 depth,BODY_FIX,9,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-fabric
+   NEW    casts depth: used 1 depth,BODY_FIX,8,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-skin
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,onBeforeCompile() { }
+   NEW    casts ×34 Mesh   side 0 MeshLambertMaterial  walls-1|cloudsvw0 Group<Group<Group lay 4
+   NEW    casts ×11 Mesh   side 0 MeshLambertMaterial  shop-front|cloudsvw5 Group<Group<Group lay 4
+   NEW    casts ×34 Mesh   side 0 MeshLambertMaterial  roofs-1|cloudsvr Group<Group<Group lay 4
+   NEW    casts ×29 Mesh   side 0 MeshLambertMaterial  front-solid2|cloudsvfrs Group<Group<Group lay 4
+   NEW    casts ×17 Mesh   side 0 MeshLambertMaterial  street1|cloudsvstreet|s Group<Group<Scene lay 4
+   NEW    casts ×13 Mesh  shade of the cars side 0 MeshLambertMaterial  street1|cloudsvstreet|s Group<Group<Scene lay 96
+   NEW    casts ×7 Mesh inst  side 0 MeshLambertMaterial  onBeforeCompile() {
+      }|cloudsvpost Group<Scene lay 1
+   NEW    casts ×20 Mesh   side 0 MeshLambertMaterial  pavement9|cloudsvpave Group<Scene lay 9
+   NEW    casts ×17 Mesh   side 0 MeshLambertMaterial  onBeforeCompile() {
+      } Group<Scene lay 1
+7.20 73>73 tex 198>209 
+7.40 73>73 tex 209>228 
+7.60 73>73 tex 228>241 
+7.80 73>73 tex 241>253 
+8.00 73>73 tex 253>267 
+8.20 73>73 tex 267>276 
+8.40 73>73 tex 276>282 
+8.60 73>73 tex 282>282 
+8.80 73>73 tex 282>291 
+9.00 73>73 tex 291>286 
+LATE 0
+END
