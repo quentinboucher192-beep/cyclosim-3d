@@ -32,6 +32,16 @@ const PLANTS = [
 export const SIDES = PLANTS.length;
 const KINDS = [0, 1].flatMap((side) => PLANTS.map((k) => ({ ...k, side, far: k.name + (side ? '2' : '') + '_far' })));
 
+// The triangles of a near tree, from its front to its back: what is in front
+// hides the rest. (It turns its z to the camera, or its x for the picture of its
+// right side: see NearTrees. Between the two.)
+function frontFirst(g) {
+  const P = g.attributes.position, I = g.index.array, n = I.length / 3, key = new Float32Array(n), out = new I.constructor(I.length);
+  for (let t = 0; t < n; t++) for (let c = 0; c < 3; c++) key[t] -= P.getX(I[t * 3 + c]) + P.getZ(I[t * 3 + c]);
+  Uint32Array.from({ length: n }, (_, t) => t).sort((a, b) => key[a] - key[b]).forEach((t, k) => out.set(I.subarray(t * 3, t * 3 + 3), k * 3));
+  g.setIndex(new THREE.BufferAttribute(out, 1));
+}
+
 // Loaded once and kept: every ride uses the same assets.
 let LIB = null;
 let loading = null;
@@ -70,6 +80,7 @@ export function preloadTrees() {
       geos[o.name] = o.geometry;
       info[o.name] = o.userData;
     });
+    for (const k of PLANTS) for (const l of ['_0', '_1']) if (geos[k.name + l]) frontFirst(geos[k.name + l]);
     LIB = { geos, info, cards, cardsN, bark, barkN, far, farN, farSun };
     return true;
   })().catch((e) => {
@@ -108,25 +119,21 @@ void treeShape(inout vec3 p) {
   // (much broader than high: it has grown alone, in the open, see terrain.js)
   float alone = 1.0 - smoothstep(0.75, 0.8, length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz));
   if (alone > 0.0) {
-    // its crown comes further down (its trunk is shorter), about as high for its
-    // width as in its photograph, on a thick foot. By the height only, and
-    // straight between two rows of its outline: a picture has 16 points, and
-    // whatever moves them each in its own way smears the leaves between them
-    p.xz *= 1.0 + alone * (0.05 + 0.4 * (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, p.y)));
-    p.y = (p.y - alone * 1.7 * clamp(p.y / 5.2, 0.0, 1.0)) * (1.0 + 0.3 * alone);
+    // its lowest branches come further down and reach further out, its top is
+    // round, its trunk thick
+    float y = p.y, foot = (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, y));
+    p.xz *= 1.0 + alone * (0.14 * smoothstep(2.0, 5.0, y) * (1.0 - smoothstep(6.0, 12.5, y)) - 0.16 * smoothstep(10.5, 15.5, y) + 0.45 * foot);
+    p.y = (y - alone * 1.7 * smoothstep(0.3, 4.6, y) * (1.0 - smoothstep(5.0, 14.0, y))) * (1.0 + 0.22 * alone);
   }
-  #ifndef TREE_PICTURE
   // (its branches are not in tiers all round: on one side they hang lower and
-  // reach further than on the other, in another way at each height; gently, or
-  // the bunches of leaves would lean)
+  // reach further than on the other, in another way at each height)
   float out1 = length(p.xz);
   if (out1 > 0.5) {
-    vec2 c = p.xz / out1, a = vec2(0.55, 0.6) * p.y + vec2(40.0, 57.0) * s;
+    vec2 c = p.xz / out1, a = vec2(0.55, 0.9) * p.y + vec2(40.0, 57.0) * s;
     float k = smoothstep(0.5, 2.5, out1);
     p.y += 0.1 * k * min(out1, 4.0) * (2.0 * c.x * c.y * cos(a.x) + (c.x * c.x - c.y * c.y) * sin(a.x));
-    p.xz += c * (0.13 * k * min(out1, 3.0) * (c.x * cos(a.y) + c.y * sin(a.y)));
+    p.xz *= 1.0 + 0.13 * k * (c.x * cos(a.y) + c.y * sin(a.y));
   }
-  #endif
   float h = max(p.y, 0.0);
   // (slender or broad; wider at its foot or toward its top; some have fewer leaves)
   p.xz *= 1.0 + 0.30 * (s - 0.5) + 0.28 * (fract(r * 23.7) - 0.5) * (h - 5.0) / (h + 8.0);
@@ -516,7 +523,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4c'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4b'; // (one program for both)
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0');
 }
 
@@ -539,7 +546,7 @@ function meshDepth(lib, near) {
     if (abs(normalize(tFace).z) < 0.2) discard;
   }`);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4-depthc';
+  m.customProgramCacheKey = () => 'tree-mesh4-depthb';
   return withWind(m, 20, 0.34, 1.4, 'td');
 }
 
@@ -583,7 +590,6 @@ function pictureVertex(src, shadow, outline) {
     (shadow ? '' : `uniform vec4 uDeep[${outline.count * KINDS.length}];\n`) +
     'varying vec3 vFarR, vFarU, vFarB;\n' +
     (shadow ? '' : 'varying vec4 vSides, vFarSky;\nvarying vec3 vThin;\n') +
-    '#define TREE_PICTURE\n' +
     NEAR_GLSL +
     src
       .replace('#include <uv_vertex>', `treeInstance();
@@ -606,7 +612,7 @@ function pictureVertex(src, shadow, outline) {
     // goes a little its own way, and has its own share of the light)
     float afar = smoothstep(70.0, 240.0, treeDistance());
     float own = fract(length(instanceMatrix[1].xyz) * 91.7 * (1.0 + 0.37 * float(treePoint))) - 0.5;
-    p.x += 0.24 * afar * own * clamp(p.x, -4.0, 4.0);`}
+    p.x *= 1.0 + 0.24 * afar * own;`}
     p.x *= mirror;
     // the axes of the picture, in the frame of the instance
     mat3 im = mat3(instanceMatrix);
@@ -684,7 +690,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4c';
+  m.customProgramCacheKey = () => 'tree-pictures4b';
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp');
 }
 
@@ -695,7 +701,7 @@ function pictureDepth(lib, near, outline) {
     sh.vertexShader = pictureVertex(sh.vertexShader, true, outline);
     sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  if (treeDither(gl_FragCoord.xy) >= vShow) discard;\n  #include <map_fragment>');
   };
-  m.customProgramCacheKey = () => 'tree-pictures4-depthc';
+  m.customProgramCacheKey = () => 'tree-pictures4-depthb';
   return withWind(m, 20, 0.34, 1.4, 'tpd');
 }
 

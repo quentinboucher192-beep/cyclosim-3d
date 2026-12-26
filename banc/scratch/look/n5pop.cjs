@@ -46,6 +46,7 @@ srv.listen(0, async () => {
       const save = (k, u) => fs.writeFileSync(`${out}/${prefix}-${sc.id}-${k}.jpg`, Buffer.from(u.split(',')[1], 'base64'));
       await page.evaluate(() => {
         const W = window.W, near = W.terrain.near, up = near.update.bind(near);
+        W.pipe.single(true); // (each picture on its own)
         window.HOLD = null;
         near.update = (c) => up(window.HOLD || c);
         const cv = () => { const c = document.createElement('canvas'); c.width = W.canvas.width; c.height = W.canvas.height; return c; };
@@ -71,9 +72,9 @@ srv.listen(0, async () => {
           window.HOLD = window.LAST || null;
           const A = take({ at });
           window.HOLD = null;
-          const B = take({}), r = diff(A, B);
+          const B = take({ at }), r = diff(A, B);
           window.LAST = W.camera.clone();
-          return { ...r, noise: window.NOISE ? 0 : (window.NOISE = 1, diff(B, take({})).top), r0: +near.radius[0].toFixed(1), r1: +near.radius[1].toFixed(1), img: pair([A, B], r) };
+          return { ...r, noise: window.NOISE ? 0 : (window.NOISE = 1, diff(B, take({ at })).top), r0: +near.radius[0].toFixed(1), r1: +near.radius[1].toFixed(1), img: pair([A, B], r) };
         };
         // the same view with one level only, for all the trees up to 90 m
         window.levels = (at) => {
@@ -81,7 +82,7 @@ srv.listen(0, async () => {
           const L = [[90, 90], [0.01, 90], [0.01, 0.02]].map(([a, b], n) => {
             near.r = [a / (near.sharp || 1), b / (near.sharp || 1), old.r[2]]; near.least = 0; near.triangles = 1e9; near.screens = 1e9; near.time = 0;
             take({ at }); near.time = 0;
-            return take({});
+            return take({ at });
           });
           Object.assign(near, old); near.time = 0; take({ at });
           return { a: diff(L[0], L[1]), b: diff(L[1], L[2]), imgs: L.map((q) => q.c.toDataURL('image/jpeg', 0.9)) };
