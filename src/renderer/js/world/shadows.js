@@ -76,7 +76,7 @@ export function installShadowCascades() {
 					phi = interleavedGradientNoise( gl_FragCoord.xy + uFine.z ) * PI2;
 					#ifdef ON_GRASS
 					// (on grass two, opposite one another: on the edge of a shade one makes
-					// up for the other, and there is no more grain than with three)
+					// up for the other; a single one is seen as a grain)
 					vec2 turn = vogelDiskSample( int( mod( gl_FragCoord.x + 2.0 * gl_FragCoord.y + floor( uFine.z ), 3.0 ) ), 3, phi ) * radius;
 					return mix( 1.0, ( ${shadeAt('shadowMap', 'vec3( shadowCoord.xy + turn, shadowCoord.z )')} + ${shadeAt('shadowMap', 'vec3( shadowCoord.xy - turn, shadowCoord.z )')} ) * 0.5, shadowIntensity );
 					#else

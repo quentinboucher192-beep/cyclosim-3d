@@ -19,19 +19,90 @@ const halton = (i, b) => {
 const RING = Array.from({ length: 32 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5]);
 
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const YCC = `vec3 ycc(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), 0.5 * (c.r - c.b), dot(c, vec3(-0.25, 0.5, -0.25))); }`;
+// (which way a surface goes at a point of a picture, and what is in front beside
+// it. z: its depth, n4: that of the four around)
+const SLOPE = `  vec2 slope = vec2(abs(n4.y - z) < abs(z - n4.x) ? n4.y - z : z - n4.x, abs(n4.w - z) < abs(z - n4.z) ? n4.w - z : z - n4.z);
+  float even = z * 0.06 + 2.0 * (abs(slope.x) + abs(slope.y));
+  vec4 front = step(z + even, n4);`;
+
+// First, for each point of the small picture: the colours there are around it
+// (their mean, how far they go from it), and whether what is there was hidden in
+// the last one. (For each point of the screen this was half of all the work.)
+const AROUND = `
+varying vec2 vUv;
+layout(location = 0) out vec4 oMean;
+layout(location = 1) out vec4 oDev; // alpha: was it hidden?
+uniform sampler2D tMap;
+uniform highp sampler2D tDepth;
+uniform highp sampler2D tDepth1;
+uniform vec2 uSize;
+uniform vec2 uSize1;
+uniform vec2 uOut;
+uniform vec2 uJit;
+uniform vec2 uJit1;
+uniform mat4 uBack;
+uniform mat4 uForth;
+uniform float uStill;
+uniform vec4 uHide;
+${YCC}
+float deep(ivec2 p) { return texelFetch(tDepth, clamp(p, ivec2(0), ivec2(uSize) - 1), 0).r; }
+void main() {
+  ivec2 I = ivec2(gl_FragCoord.xy), M = ivec2(uSize) - 1;
+  vec3 a = vec3(0.0), b = vec3(0.0), sum = a, more = a;
+  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
+    vec3 c = texelFetch(tMap, clamp(I + ivec2(x, y), ivec2(0), M), 0).rgb, s = ycc(c);
+    // (the mean is read between its points, which spreads it by a sixth of a
+    // point: it is that much narrower here)
+    float g = (x == 0 ? 1.0 : 0.4066) * (y == 0 ? 1.0 : 0.4066) / ${((1 + 2 * 0.4066) ** 2).toFixed(6)}, h = (x == 0 ? 1.0 : 0.196) * (y == 0 ? 1.0 : 0.196) / ${((1 + 2 * 0.196) ** 2).toFixed(6)};
+    a += c * h;
+    sum += s * g;
+    more += s * s * g;
+  }
+  float hidden = 0.0;
+  if (uStill < 0.5) {
+    float z = deep(I);
+    vec4 n4 = vec4(deep(I - ivec2(1, 0)), deep(I + ivec2(1, 0)), deep(I - ivec2(0, 1)), deep(I + ivec2(0, 1)));
+${SLOPE}
+    vec2 here = gl_FragCoord.xy;
+    if (dot(front, vec4(1.0)) > 0.5) {
+      vec4 k = n4 * front;
+      z = max(max(k.x, k.y), max(k.z, k.w));
+      here += z == k.x ? vec2(-1.0, 0.0) : z == k.y ? vec2(1.0, 0.0) : z == k.z ? vec2(0.0, -1.0) : vec2(0.0, 1.0);
+    }
+    here = (here - uJit) / uSize;
+    vec4 c = uBack * vec4(here * 2.0 - 1.0, z, 1.0);
+    vec3 was = c.xyz / c.w;
+    vec2 at0 = was.xy * 0.5 + 0.5, move = at0 - here;
+    // (by something in front of it in the last picture, that went by at another
+    // speed: a blade of grass that moves with it hides nothing)
+    ivec2 J = ivec2(floor(at0 * uSize1 + uJit1)), M1 = ivec2(uSize1) - 1;
+    float gap = 0.0;
+    for (int k = 0; k < 5; k++) {
+      ivec2 o = J + (k == 0 ? ivec2(0) : k == 1 ? ivec2(1, 0) : k == 2 ? ivec2(-1, 0) : k == 3 ? ivec2(0, 1) : ivec2(0, -1));
+      float z1 = texelFetch(tDepth1, clamp(o, ivec2(0), M1), 0).r;
+      if (z1 < was.z * uHide.x + 1e-7) continue;
+      vec2 at = (vec2(o) + 0.5 - uJit1) / uSize1;
+      vec4 q = uForth * vec4(at * 2.0 - 1.0, z1, 1.0);
+      gap = max(gap, length((q.xy / q.w * 0.5 + 0.5 - at + move) * uOut));
+    }
+    hidden = smoothstep(uHide.y, uHide.z, gap);
+  }
+  oMean = vec4(a, 1.0);
+  oDev = vec4(sqrt(sqrt(max(more - sum * sum, 0.0)) * 2.0), hidden); // (the small ones matter)
+}`;
+
 const FRAG = `
 varying vec2 vUv;
 uniform sampler2D tMap;   // the new picture (small), as the screen shows it
 uniform sampler2D tLast;  // the ones before, together (alpha: how much there is in it)
 uniform highp sampler2D tDepth;
-uniform highp sampler2D tDepth1; // of the last one
+uniform sampler2D tMean;  // the colours around each of its points, see AROUND
+uniform sampler2D tDev;
 uniform vec2 uSize;       // of tMap
-uniform vec2 uSize1;      // of the last one
 uniform vec2 uOut;        // of the screen
 uniform vec2 uJit;        // how far the new picture was moved (its pixels)
-uniform vec2 uJit1;       // and the last one
 uniform mat4 uBack;       // from this view (-1 to 1) to the last one
-uniform mat4 uForth;      // and the other way
 uniform float uKeep;      // 0: a jump, nothing of the pictures before is right
 uniform float uStill;     // 1: the eye has not moved since the last one (a pause)
 uniform float uSeed;
@@ -40,7 +111,7 @@ uniform vec4 uQuick;
 uniform vec3 uSoft;
 uniform vec4 uHide;
 #define MOST 16.0         // pictures (those whose point falls right on the pixel)
-vec3 ycc(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), 0.5 * (c.r - c.b), dot(c, vec3(-0.25, 0.5, -0.25))); }
+${YCC}
 vec3 rgb(vec3 c) { float t = c.x - c.z; return vec3(t + c.y, c.x + c.z, t - c.y); }
 // A curve through four points each way (uSoft.z: -0.5 is Catmull-Rom, a little
 // more keeps what is lost when it is done over and over), in five readings.
@@ -59,13 +130,12 @@ vec4 before(vec2 uv) {
 float deep(ivec2 p) { return texelFetch(tDepth, clamp(p, ivec2(0), ivec2(uSize) - 1), 0).r; }
 void main() {
   vec2 grow = uOut / uSize, p = vUv * uSize + uJit, i = floor(p), f = p - i - 0.5;
-  ivec2 I = ivec2(i), O = ivec2(0), M = ivec2(uSize) - 1, M1 = ivec2(uSize1) - 1;
+  ivec2 I = ivec2(i), M = ivec2(uSize) - 1;
   // where this very point was: the depth goes evenly along a surface
   float z = deep(I);
   vec4 n4 = vec4(deep(I - ivec2(1, 0)), deep(I + ivec2(1, 0)), deep(I - ivec2(0, 1)), deep(I + ivec2(0, 1)));
-  vec2 slope = vec2(abs(n4.y - z) < abs(z - n4.x) ? n4.y - z : z - n4.x, abs(n4.w - z) < abs(z - n4.z) ? n4.w - z : z - n4.z), here = vUv;
-  float even = z * 0.06 + 2.0 * (abs(slope.x) + abs(slope.y));
-  vec4 front = step(z + even, n4);
+${SLOPE}
+  vec2 here = vUv;
   bool edge = any(greaterThan(abs(n4 - z), vec4(even)));
   if (dot(front, vec4(1.0)) > 0.5) {
     // (an edge goes with what is in front of it)
@@ -77,46 +147,34 @@ void main() {
   } else z = max(z + dot(slope, f), 0.0);
   vec4 c = uBack * vec4(here * 2.0 - 1.0, z, 1.0);
   vec3 was3 = c.xyz / c.w;
-  vec2 move = was3.xy * 0.5 + 0.5 - here, old = vUv + move;
+  vec2 move = (was3.xy * 0.5 + 0.5 - here) * (1.0 - uStill), old = vUv + move;
 
   // the new picture around this point: near the middle of the pixel (what is
-  // added), further around (what is shown when there is nothing else yet), and
-  // the colours there are
-  vec4 fine = vec4(0.0), mean = vec4(0.0);
-  vec3 more = vec3(0.0), sharp = vec3(0.0);
-  // (how much each of the nine counts: along x times along y)
+  // added), or a curve through three points (what is shown when there is nothing
+  // else yet); how much each of the nine counts: along x times along y
   const vec3 STEP = vec3(-1.0, 0.0, 1.0);
-  vec3 dx = STEP - f.x, dy = STEP - f.y;
-  vec3 ax = exp(dx * dx * (-2.6 * grow.x * grow.x)), ay = exp(dy * dy * (-2.6 * grow.y * grow.y)), gx = exp(-0.9 * dx * dx), gy = exp(-0.9 * dy * dy);
-  vec3 cx = vec3(0.5 * f.x * (f.x - 1.0), 1.0 - f.x * f.x, 0.5 * f.x * (f.x + 1.0)), cy = vec3(0.5 * f.y * (f.y - 1.0), 1.0 - f.y * f.y, 0.5 * f.y * (f.y + 1.0)); // (a curve through three points)
+  vec3 dx = STEP - f.x, dy = STEP - f.y, fine = vec3(0.0), sharp = vec3(0.0);
+  vec3 ax = exp(dx * dx * (-2.6 * grow.x * grow.x)), ay = exp(dy * dy * (-2.6 * grow.y * grow.y));
+  vec3 cx = vec3(0.5 * f.x * (f.x - 1.0), 1.0 - f.x * f.x, 0.5 * f.x * (f.x + 1.0)), cy = vec3(0.5 * f.y * (f.y - 1.0), 1.0 - f.y * f.y, 0.5 * f.y * (f.y + 1.0));
   float best = max(ax.x, max(ax.y, ax.z)) * max(ay.x, max(ay.y, ay.z));
-  for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) {
-    vec4 s = vec4(ycc(texelFetch(tMap, clamp(I + ivec2(x, y) - 1, O, M), 0).rgb), 1.0);
-    vec4 g = s * (gx[x] * gy[y]);
-    fine += s * (ax[x] * ay[y]);
-    sharp += s.rgb * (cx[x] * cy[y]);
-    mean += g;
-    more += s.rgb * g.rgb;
+  ivec3 X = clamp(I.x + ivec3(-1, 0, 1), 0, M.x), Y = clamp(I.y + ivec3(-1, 0, 1), 0, M.y);
+  for (int y = 0; y < 3; y++) {
+    vec3 a = texelFetch(tMap, ivec2(X.x, Y[y]), 0).rgb, b = texelFetch(tMap, ivec2(X.y, Y[y]), 0).rgb, c = texelFetch(tMap, ivec2(X.z, Y[y]), 0).rgb;
+    fine += (a * ax.x + b * ax.y + c * ax.z) * ay[y];
+    sharp += (a * cx.x + b * cx.y + c * cx.z) * cy[y];
   }
-  mean.rgb /= mean.a;
-  vec3 dev = sqrt(max(more / mean.a - mean.rgb * mean.rgb, 0.0));
+  fine /= max((ax.x + ax.y + ax.z) * (ay.x + ay.y + ay.z), 1e-6);
+  // (the colours there are, and was it hidden in the last picture?)
+  // Only the first goes evenly from one point to the next: between two leaves the
+  // others would be neither.
+  vec3 mean = ycc(textureLod(tMean, p / uSize, 0.0).rgb);
+  vec4 dev = texelFetch(tDev, ivec2(X.y, Y.y), 0);
+  dev.rgb *= dev.rgb * 0.5;
+  float hidden = dev.a;
 
-  vec4 h = uStill > 0.5 ? texelFetch(tLast, ivec2(gl_FragCoord.xy), 0) : before(old);
+  vec4 h = before(old);
   vec3 was = ycc(h.rgb);
   float n = h.a * MOST * uKeep * step(0.0, old.x) * step(old.x, 1.0) * step(0.0, old.y) * step(old.y, 1.0);
-  // was it hidden then? (by something in front of it in the last picture, that
-  // went by at another speed: a blade of grass that moves with it hides nothing)
-  ivec2 J = ivec2(floor((here + move) * uSize1 + uJit1));
-  float gap = 0.0;
-  if (uStill < 0.5) for (int k = 0; k < 5; k++) {
-    ivec2 o = J + (k == 0 ? O : k == 1 ? ivec2(1, 0) : k == 2 ? ivec2(-1, 0) : k == 3 ? ivec2(0, 1) : ivec2(0, -1));
-    float z1 = texelFetch(tDepth1, clamp(o, O, M1), 0).r;
-    if (z1 < was3.z * uHide.x + 1e-7) continue;
-    vec2 at = (vec2(o) + 0.5 - uJit1) / uSize1;
-    vec4 q = uForth * vec4(at * 2.0 - 1.0, z1, 1.0);
-    gap = max(gap, length((q.xy / q.w * 0.5 + 0.5 - at + move) * uOut));
-  }
-  float hidden = smoothstep(uHide.y, uHide.z, gap);
   // What has been carried many times is soft. A surface that goes by quickly
   // shows its grain in the new picture better; edges, leaves and grass need
   // the ones before. (Coming closer, what was seen from afar is stretched too,
@@ -127,13 +185,13 @@ void main() {
   // what the colours around do not allow has gone, or was hidden. (Something
   // thin is not in every picture: what has been seen there fades little by
   // little.)
-  vec3 e = was - mean.rgb, u = abs(e) / (dev * mix(1.6, 0.8, hidden) + 0.008);
+  vec3 e = was - mean, u = abs(e) / (dev.rgb * mix(1.6, 0.8, hidden) + 0.008);
   float k = max(max(u.x, u.y), u.z);
   // (in the open sky nothing is thin: what is left of a roof that went by goes at once)
-  if (k > 1.0) was = mix(was, mean.rgb + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
+  if (k > 1.0) was = mix(was, mean + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
   n *= 1.0 - 0.95 * hidden;
   float alone = max(smoothstep(3.0, 0.5, n), edge ? 0.0 : quick);
-  vec3 now = mix(fine.rgb / max(fine.a, 1e-6), sharp, alone);
+  vec3 now = ycc(mix(fine, sharp, alone));
   best = max(best, mix(0.02, uQuick.w, alone));
   vec3 o = rgb(mix(was, now, best / (n + best)));
   // (in 8 bits: a grain, always another one, so that small changes add up)
@@ -155,10 +213,17 @@ export class Temporal {
     // (what is not in it, at the edges of the screen: as in a mirror)
     const flat = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     this.both = [flat(), flat()];
+    const around = (this.around = new THREE.WebGLRenderTarget(4, 4, { count: 2, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
+    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)) }; // (the two read the same ones)
+    this.first = new THREE.ShaderMaterial({
+      name: 'picture around', glslVersion: THREE.GLSL3,
+      vertexShader: VERT, fragmentShader: AROUND, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
+      uniforms: { ...same, tDepth1: v(null), uSize1: v2(), uJit1: v2(), uForth: v(new THREE.Matrix4()) },
+    });
     this.mat = new THREE.ShaderMaterial({
       name: 'picture temporal',
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
-      uniforms: { tMap: v(null), tLast: v(null), tDepth: v(null), tDepth1: v(null), uSize: v2(), uSize1: v2(), uOut: v2(), uJit: v2(), uJit1: v2(), uBack: v(new THREE.Matrix4()), uKeep: v(0), uStill: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)), uForth: v(new THREE.Matrix4()) },
+      uniforms: { ...same, tLast: v(null), tMean: v(around.textures[0]), tDev: v(around.textures[1]), uKeep: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)) },
     });
     this.n = 0;
     this.fresh = true;
@@ -198,22 +263,24 @@ export class Temporal {
   }
 
   resolve(pass, map, scene, before, camera, jump) {
-    const u = this.mat.uniforms, [to, last] = this.both, view = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const u = this.mat.uniforms, a = this.first.uniforms, [to, last] = this.both, view = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     u.tMap.value = map;
     u.tLast.value = last.texture;
     u.tDepth.value = scene.depthTexture;
-    u.tDepth1.value = before.depthTexture;
+    a.tDepth1.value = before.depthTexture;
     u.uSize.value.set(scene.width, scene.height);
-    u.uSize1.value.set(before.width, before.height);
+    a.uSize1.value.set(before.width, before.height);
     u.uOut.value.set(to.width, to.height);
-    u.uJit1.value.set(...this.jitter);
+    a.uJit1.value.set(...this.jitter);
     u.uJit.value.set(...(this.jitter = this.at));
     u.uSeed.value = this.seed;
     u.uClip.value = 0.3 + 0.7 * Math.min(1, this.lamp * 3);
     u.uKeep.value = this.fresh || jump ? 0 : 1;
     u.uBack.value.copy(view).invert().premultiply(this.view);
-    u.uForth.value.copy(u.uBack.value).invert();
+    a.uForth.value.copy(u.uBack.value).invert();
     u.uStill.value = u.uBack.value.elements.every((x, i) => Math.abs(x - (i % 5 ? 0 : 1)) < 1e-6) ? 1 : 0;
+    this.around.setSize(scene.width, scene.height);
+    pass(this.first, this.around);
     pass(this.mat, to);
     this.view.copy(view);
     this.fresh = false;
@@ -221,7 +288,8 @@ export class Temporal {
   }
 
   dispose() {
-    for (const t of this.both) t.dispose();
+    for (const t of [...this.both, this.around]) t.dispose();
+    this.first.dispose();
     this.mat.dispose();
   }
 }
