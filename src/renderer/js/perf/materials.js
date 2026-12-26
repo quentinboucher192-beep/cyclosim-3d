@@ -7,6 +7,8 @@ const TABLE = [
   [/^land\d/, 'terres lointaines', 'terres lointaines'],
   [/^land shade/, 'ombres du paysage', 'ombres du paysage, gardées d’une image à l’autre'],
   [/^sun on the ground/, 'ombres du paysage', 'soleil et ombres sur le sol'],
+  [/^picture around/, 'image', 'couleurs autour de chaque point de l’image'],
+  [/^ground copy/, 'sol', 'carte du sol reprise de la précédente'],
   [/^ground/, 'sol', 'sol et photos aériennes'],
   [/^(?:blade|grass)/, 'herbe', 'herbe'],
   [/^tuft/, 'herbe', 'touffes d’herbe'],
