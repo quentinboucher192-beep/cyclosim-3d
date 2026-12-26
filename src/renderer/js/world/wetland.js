@@ -123,7 +123,7 @@ void main() {
   if (a >= 0.0 && a < 0.999) for (int i = 0; i < 4; i++) leaf = leaf || texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a > 1.2;
   bool lawn = !leaf && a > 0.915 && a < 0.975;
   if (!leaf && a > 0.4 && a < 0.915) for (int i = 0; i < 4; i++) lawn = lawn || abs(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a - 0.945) < 0.03;
-  bool flat1 = a >= 0.975 && a < 1.2; // (flat1: water, or what says nothing)
+  bool flat1 = a >= 0.975 && a < 1.2, hair = a > 1.04 && a < 1.12; // (flat1: water, or what says nothing; hair: no snow stays there, see animals.js)
   // ---- how it lies: the smaller step on each side
   float dl = metres(deep(I - ivec2(1, 0))), dr = metres(deep(I + ivec2(1, 0))), db = metres(deep(I - ivec2(0, 1))), dt = metres(deep(I + ivec2(0, 1)));
   // (beyond the picture: it goes on as it does)
@@ -178,7 +178,7 @@ void main() {
   float hollow = 0.0;
   bool laid = false;
   float bare = up; // (how it lies, seen from close: a stone is steep in a gentle slope)
-  if (white > 0.004 && !water && (leaf ? z < 60.0 : z < 4000.0)) {
+  if (white > 0.004 && !water && !hair && (leaf ? z < 60.0 : z < 4000.0)) {
     int R = int(clamp(2.0 / foot, 5.0 + 5.0 * smoothstep(120.0, 500.0, z), 20.0));
     vec2 q = px * float(R);
     float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
@@ -369,7 +369,7 @@ void main() {
       // (dark woods far away: their floor is not seen, their crowns hold less)
       float wood = kind < 0 && !leaf && !lawn && z > 140.0 ? smoothstep(0.02, 0.12, (c.g - c.r) / max(c.g, 1e-3)) * (1.0 - smoothstep(0.03, 0.12, L / max(dot(dyAllK.rgb, LUMA), 1e-3))) : 0.0;
       k *= 1.0 - 0.55 * wood;
-      cover = mix(k * lies, cover, road);
+      cover = hair ? 0.0 : mix(k * lies, cover, road);
     }
     if (cover > 0.003) {
       // its light: that of the sky and of the sun there. What was here says how dark the place is
