@@ -1,12 +1,13 @@
-## Moins d'à-coups et chargement plus rapide
+## Pluie et neige
 
-**Moins d'à-coups en roulant**
-- L'ombre proche du cycliste se prépare petit à petit, sur quatre images, au lieu d'un seul coup : huit fois moins de points à dessiner sur l'image la plus lourde.
-- Le sol qui arrive devant vous est dessiné par bandes : ce qui est déjà prêt n'est plus refait.
-- Le réglage automatique cherche d'abord un rythme régulier : beaucoup moins d'images en retard, quitte à garder un décor un peu plus petit.
-- Moins de mémoire prise par les ombres sur la carte graphique, sauf si le décor est affiché en taille complète.
-- Les poteaux et les bornes du bord de route restent entiers quand on roule : ils s'écrasaient une image sur trois.
+**Un nouveau temps à choisir**
+- Pluie : route mouillée avec ses reflets, ronds des gouttes, montagnes dans la brume. La route sèche peu à peu quand elle s'arrête.
+- Neige : elle se dépose sur les bas-côtés, l'herbe et les arbres, et la route garde ses traces de roues.
+- À choisir avant de partir, ou en roulant avec la touche J. Aucun effet sur votre vitesse ni sur vos watts.
 
-**Chargement**
-- Le relief lointain, les forêts et les murs se préparent sur les autres cœurs du processeur pendant l'ouverture d'un parcours : la page elle-même travaille deux fois moins.
-- Les grandes images partent vers la carte graphique par morceaux.
+**Villages**
+- Ombre douce sous les balcons et au pied des poteaux de trottoir.
+- Portails, voitures garées et chemins ne changent plus d'une ouverture à l'autre du même parcours.
+
+**Vitesse**
+- L'herbe à l'ombre coûte un quart de lectures en moins à la carte graphique.
