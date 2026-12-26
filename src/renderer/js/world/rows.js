@@ -99,6 +99,10 @@ function* inOrder(mesh, houses, main) {
     ball.set([(a + d) / 2, (b + e) / 2, (c + f) / 2, Math.hypot(d - a, e - b, f - c) / 2], h * 4);
   }
   const runs = { at, ball };
+  // (from this far, none of its small things is near)
+  const { center: mid } = g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere);
+  let reach = 0;
+  for (let o = 0; o < H * 4; o += 4) if (ball[o + 3] < Infinity) reach = Math.max(reach, Math.hypot(ball[o] - mid.x, ball[o + 1] - mid.y, ball[o + 2] - mid.z) + ball[o + 3]);
   // (while the programs are asked for: all of it, see warmup.js)
   const whole = () => !mesh.frustumCulled && !g.setDrawRange(0, n);
   mesh.onBeforeRender = (renderer, scene, camera) => {
@@ -106,7 +110,7 @@ function* inOrder(mesh, houses, main) {
     // From near, with their small things: those of the houses behind are left
     // out, or those of the houses far ahead, whichever are the more
     sides(camera, mesh);
-    const [a, b] = sight(runs, 0, main), [c, d] = sight(runs, main, n, photoLevel().gutters * SMALL);
+    const near = photoLevel().gutters * SMALL, [a, b] = sight(runs, 0, main), [c, d] = EYE.distanceTo(mid) > reach + near ? [n, main] : sight(runs, main, n, near);
     if (d <= c) range(g, a, b);
     else if (d - a < n + b - c) range(g, a, d);
     else range(g, c, n + b);
@@ -189,17 +193,24 @@ export function alongRoad(field, cx, cz, S) {
 // Of the corners from..to of an object, those from the first to the last run
 // that is in sight (of the camera given to sides()), and nearer to it than that.
 function sight({ at, ball }, from, to, near = Infinity) {
-  let a = to, b = from;
-  for (let h = 0, o = 0; h < at.length; h += 2, o += 4) {
-    if (at[h] === at[h + 1] || at[h] < from || at[h + 1] > to || (at[h] >= a && at[h + 1] <= b)) continue;
-    const x = ball[o], y = ball[o + 1], z = ball[o + 2], r = ball[o + 3];
-    let s = 0;
-    while (s < 16 && SIDES[s] * x + SIDES[s + 1] * y + SIDES[s + 2] * z + SIDES[s + 3] > -r) s += 4;
-    if (s < 16 || Math.hypot(x - EYE.x, y - EYE.y, z - EYE.z) - r > near) continue;
-    if (at[h] < a) a = at[h];
-    if (at[h + 1] > b) b = at[h + 1];
+  // (they come one after the other: the first from the start, the last from the end)
+  let a = to, b = from, h = 0, l = at.length - 2;
+  for (; h <= l; h += 2) if (at[h] >= from && at[h + 1] <= to && shown(at, ball, h, near)) {
+    a = at[h];
+    b = at[h + 1];
+    break;
+  }
+  for (; l > h; l -= 2) if (at[l] >= from && at[l + 1] <= to && shown(at, ball, l, near)) {
+    b = at[l + 1];
+    break;
   }
   return [a, b];
+}
+function shown(at, ball, h, near) {
+  if (at[h] === at[h + 1]) return false;
+  const o = h * 2, x = ball[o], y = ball[o + 1], z = ball[o + 2], r = ball[o + 3];
+  for (let s = 0; s < 16; s += 4) if (!(SIDES[s] * x + SIDES[s + 1] * y + SIDES[s + 2] * z + SIDES[s + 3] > -r)) return false;
+  return !(Math.hypot(x - EYE.x, y - EYE.y, z - EYE.z) - r > near);
 }
 // (fewer than nothing: three.js leaves it)
 const range = (g, a, b) => g.setDrawRange(a, b > a ? b - a : -1);
