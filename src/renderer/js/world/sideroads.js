@@ -1125,11 +1125,19 @@ export function sideRoadGLSL() {
   vec4 rd = texture2D(uRoads, rtc);
   float de = rd.r * 8.0 - 4.0, dt = rd.g * 8.0 - 4.0, raa = clamp(fwidth(de) * 0.75, 0.015, 0.6), rat = clamp(fwidth(dt) * 0.75, 0.015, 0.6);
   bool rdAsphalt = rd.r < 0.996;
-  // (their borders: no straight cut)
-  #ifdef GROUND_NEAR
-  float rag0 = (texture2D(uNz, vTileXZ / 3.125 + 0.2).g - 0.5) * 0.5 + (texture2D(uNz, vTileXZ / 0.78125).r - 0.5) * 0.3;
-  #else
+  // (their borders: no straight cut; read near a track only)
   float rag0 = 0.0;
+  #ifdef GROUND_NEAR
+  #ifndef GROUND_LITE
+  vec4 nf = texture2D(uNz, vTileXZ / 0.78125); // (ground.js wants it everywhere)
+  #endif
+  vec2 rgx = dFdx(vTileXZ), rgy = dFdy(vTileXZ);
+  if (dt < 1.4) {
+    #ifdef GROUND_LITE
+    vec4 nf = textureGrad(uNz, vTileXZ / 0.78125, rgx / 0.78125, rgy / 0.78125);
+    #endif
+    rag0 = (textureGrad(uNz, vTileXZ / 3.125 + 0.2, rgx / 3.125, rgy / 3.125).g - 0.5) * 0.5 + (nf.r - 0.5) * 0.3;
+  }
   #endif
   float rdE = rdAsphalt ? de : 99.0;
   float rdTrack = (1.0 - smoothstep(-rat - 0.15, rat + 0.15, dt + rag0 * 1.4)) * smoothstep(-0.1, 0.5, de + rag0);
