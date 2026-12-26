@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { withWind, withCloudShadow, FINE } from './weather.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
-import { TREE, kindOf, tintOf, outlines, POOL_GLSL } from './treepool.js';
+import { TREE, first, kindOf, tintOf, outlines, POOL_GLSL } from './treepool.js';
 import { pack } from './packed.js';
 
 const DIR = 'assets/models/trees/';
@@ -276,6 +276,33 @@ function eachPass(m, near) {
     near.uSamples.value = n;
     drawn = Math.max(drawn, (t ? t.height : renderer.domElement.height) / FINE.value.x);
     if (m.alphaToCoverage) m.blending = n > 1 ? THREE.CustomBlending : THREE.NoBlending;
+  };
+  return m;
+}
+
+// The same trees drawn before all the rest, as holes and leaves only (their
+// depth, no colour): then a card is lit where it is seen, and nowhere else.
+// Most of a crown is hidden by its own first leaves, and the light is two thirds
+// of the price. The two programs do not agree to the last digit on where a point
+// is: this one is a hair behind (0.5 mm per metre of distance).
+// m: another material like the one it goes with (`shown`). With several samples
+// per pixel each of them has its own leaves: nothing changes there.
+function leavesFirst(m, shown) {
+  const make = m.onBeforeCompile, key = m.customProgramCacheKey(), pass = m.onBeforeRender, then = shown.onBeforeRender;
+  Object.assign(m, { name: 'trees first', colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 4096 });
+  m.onBeforeCompile = (sh, r) => {
+    make(sh, r);
+    const s = sh.fragmentShader, end = s.indexOf(EDGE_GLSL) + EDGE_GLSL.length;
+    sh.fragmentShader = s.slice(0, end) + '  gl_FragColor = vec4(0.0);\n}\n';
+  };
+  m.customProgramCacheKey = () => key + '-first';
+  m.onBeforeRender = (...a) => {
+    pass(...a);
+    m.depthWrite = !(shown.userData.many = a[0].getRenderTarget() ? a[0].getRenderTarget().samples > 1 : !!canvas);
+  };
+  shown.onBeforeRender = (...a) => {
+    then(...a);
+    shown.depthWrite = shown.userData.many;
   };
   return m;
 }
@@ -657,14 +684,17 @@ export function makeTreeSet({ antialias = true } = {}) {
   Object.assign(outline.uniforms, depths(geos, kinds));
   // (three.js draws in the order in which the materials were made: the meshes
   // first, for they hide a good part of the pictures)
-  const fineMaterial = meshMaterial(LIB, 1, near, antialias), lightMaterial = meshMaterial(LIB, 0, near, antialias);
+  const fineMaterial = meshMaterial(LIB, 1, near, antialias), lightMaterial = meshMaterial(LIB, 0, near, antialias), material = pictureMaterial(LIB, near, antialias, outline);
+  // (see leavesFirst; the near ones first)
+  const firsts = [leavesFirst(meshMaterial(LIB, 1, near, antialias), fineMaterial), leavesFirst(meshMaterial(LIB, 0, near, antialias), lightMaterial), leavesFirst(pictureMaterial(LIB, near, antialias, outline), material)];
   return {
     kinds,
     near,
     nearShade,
     geos,
     outline,
-    material: pictureMaterial(LIB, near, antialias, outline),
+    material,
+    firsts,
     depth: pictureDepth(LIB, nearShade, outline),
     fine: kinds.map((k) => LIB.geos[k.name + '_0']),
     light: kinds.map((k) => LIB.geos[k.name + '_1']),
@@ -681,7 +711,7 @@ export function makeTreeSet({ antialias = true } = {}) {
     },
     // the geometries and the textures stay (LIB), for the next ride
     dispose() {
-      for (const m of [this.material, this.depth, this.fineMaterial, this.lightMaterial, this.meshDepth]) m.dispose();
+      for (const m of [this.material, this.depth, this.fineMaterial, this.lightMaterial, this.meshDepth, ...firsts]) m.dispose();
     },
   };
 }
@@ -758,6 +788,7 @@ export class NearTrees {
     const cap = (lod) => (k, i) => mesh(k, i, lod, Math.ceil((2 * triangles) / this.tris[lod][i]) + 8);
     this.meshes = [set.kinds.map(cap(0)), set.kinds.map(cap(1))];
     for (const m of this.meshes.flat()) m.receiveShadow = shadows;
+    this.meshes.forEach((l, lod) => l.forEach((m) => first(m, set.firsts[lod])));
     this.shades = !shadows || !shade ? [] : set.kinds.map((k, i) => {
       const m = mesh(k, i, 1, shade * 2 + 8);
       m.name = k.name + ' shadow';
