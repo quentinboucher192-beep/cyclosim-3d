@@ -3,6 +3,7 @@
 // crosses the road from time to time.
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
+import { DAY } from './day.js';
 
 // A bird: body + two wings (the wing tips flap in the vertex shader).
 function birdGeometry(span, body) {
@@ -164,7 +165,7 @@ export class Birds {
       this.aloft = this._homes(x + fx * 160, z + fz * 160);
     }
     for (let i = 0; i < 3; i++) {
-      const b = this.aloft[i];
+      const b = DAY.lamps > 0.6 ? null : this.aloft[i]; // (none by night)
       this._s.setScalar(b ? b.size : 0);
       if (!b) {
         this._set(this.raptors, i, x, -999, z, 0, 0);
