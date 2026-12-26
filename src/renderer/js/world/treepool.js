@@ -125,7 +125,6 @@ function room(m, cap) {
 // ------------------------------------------------------------ the pool ---
 const TURN = 0.2; // (radians) the view may turn this much before the next copy
 const MOVE = 40; // (m) or move this much
-const RANK = 4;
 const CROWN = 9, TALL = 27; // (m) no tree is larger
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 // the axes of the shadow maps: their lines, then their columns
@@ -141,8 +140,6 @@ export class TreePool {
     this.fresh = true;
     this.at = null; // where the view was when it was filled, and what it covers
     this.cells = [];
-    this.ranks = new Uint32Array(257);
-    this.rank = new Uint8Array(4096);
     const make = (l, cap, cast) => {
       const m = crowd(set.geos[0].index, set.outline.count, set.material, cast ? set.depth : null, l, cap);
       m.castShadow = cast;
@@ -201,58 +198,20 @@ export class TreePool {
       b = mesh.geometry.attributes.aTree.data;
     }
     const to = b.array;
-    if (mesh === this.view) return this._ranked(mesh, cells, n, x, z);
     let o = 0;
     for (const c of cells) {
-      const from = c.data, dx = c.cx - x, dz = c.cz - z;
+      const from = c.data, dx = c.cx - x, dz = c.cz - z, dim = mesh === this.view ? this._dim(c) : null;
       for (let i = c.a * TREE, e = c.b * TREE; i < e; i += TREE) {
         if (keep && !keep(from[i] + c.cx, from[i + 1], from[i + 2] + c.cz)) continue;
         to[o] = from[i] + dx;
         to[o + 1] = from[i + 1];
         to[o + 2] = from[i + 2] + dz;
         to[o + 3] = from[i + 3];
-        to[o + 4] = from[i + 4];
+        to[o + 4] = dim ? from[i + 4] + 8 * dim[i / TREE - c.a] : from[i + 4];
         to[o + 5] = from[i + 5];
         o += TREE;
       }
     }
-    this._sent(mesh, o, x, z);
-  }
-
-  // The same for the view, tree by tree from the nearest to the furthest, by
-  // steps of RANK metres (counted, not compared: a forest is 20 000 trees).
-  _ranked(mesh, cells, n, x, z) {
-    const to = mesh.geometry.attributes.aTree.data.array, at = this.ranks.fill(0);
-    if (this.rank.length < n) this.rank = new Uint8Array(Math.ceil(n * 1.25));
-    const { rank } = this;
-    let k = 0;
-    for (const c of cells) {
-      const from = c.data, dx = c.cx - x, dz = c.cz - z;
-      for (let i = c.a * TREE, e = c.b * TREE; i < e; i += TREE) {
-        const X = from[i] + dx, Z = from[i + 2] + dz, r = Math.min(255, Math.sqrt(X * X + Z * Z) / RANK) | 0;
-        rank[k++] = r;
-        at[r + 1]++;
-      }
-    }
-    for (let r = 0; r < 256; r++) at[r + 1] += at[r];
-    k = 0;
-    for (const c of cells) {
-      const from = c.data, dx = c.cx - x, dz = c.cz - z, dim = this._dim(c);
-      for (let i = c.a * TREE, e = c.b * TREE; i < e; i += TREE) {
-        const o = at[rank[k++]]++ * TREE;
-        to[o] = from[i] + dx;
-        to[o + 1] = from[i + 1];
-        to[o + 2] = from[i + 2] + dz;
-        to[o + 3] = from[i + 3];
-        to[o + 4] = dim ? from[i + 4] + 8 * dim[i / TREE - c.a] : from[i + 4];
-        to[o + 5] = from[i + 5];
-      }
-    }
-    this._sent(mesh, n * TREE, x, z);
-  }
-
-  _sent(mesh, o, x, z) {
-    const b = mesh.geometry.attributes.aTree.data;
     b.clearUpdateRanges();
     b.addUpdateRange(0, o);
     b.needsUpdate = o > 0;
