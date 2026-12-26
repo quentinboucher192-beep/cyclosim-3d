@@ -145,3 +145,18 @@ window.pieces = async ({ frames = 90, fps = 20, speed = 9, cam = 'chase', ...m }
   }
   return { ms: 0, lines, img: null };
 };
+// Out of the two speeds (as a film does) and back, and through the sizes: an error of the card, a hole?
+window.around2 = async ({ back = false } = {}) => {
+  const w = W(), r = w.renderer, gl = r.getContext(), lines = [], imgs = [];
+  const say = (n) => { const S = w.sun.shadow; lines.push([n, 'map', S.map.width, 'size', S.mapSize.x, 'half', S.camera.right, 'auto', S.autoUpdate, 'gl', gl.getError(), 'textures', r.info.memory.textures]); };
+  const go = async (n, m) => { await window.ride({ frames: 9, fps: 20, log: false, sync: true, ...m }); say(n); };
+  await go('ride 50 %', { light: 2 });
+  await go('ride 100 %', { light: 0, scale: 1 });
+  await go('ride 60 %', { light: 0, scale: 0.6 });
+  w.whole(true); w._dt = null; w.update(0.02, { sync: true }); w.render(); w.render(); say('whole');
+  imgs.push(['whole', w.canvas.toDataURL('image/png')]);
+  w.whole(false); w._dt = null;
+  await go('back 60 %', { light: 0, scale: 0.6 });
+  imgs.push(['back', w.canvas.toDataURL('image/png')]);
+  return { ms: 0, lines, imgs };
+};
