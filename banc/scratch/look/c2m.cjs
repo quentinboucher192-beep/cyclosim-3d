@@ -1,3 +1,4 @@
+const SKIP = ['v5a', 'v5b', 'cl5', 'ce5', 'cb5', 'cx5', 'cb0', 'cx0', 'v6b', 'cm0']; if (!process.env.FARM && SKIP.includes(process.argv[3])) { console.log('left out: another run does the same'); process.exit(0); }
 // node look.cjs <project> <prefix> <scenes file.json> [w] [h]
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
