@@ -14,7 +14,7 @@ import { spread, paint, painting } from './slices.js';
 import { TileNoise, mulberry32 } from './noise.js';
 import { photoLevel, setPhotoLevel } from './photomats.js';
 import { DAY_GLSL, SUN_DIR } from './light.js';
-import { onceSent, letGo } from './sent.js';
+import { onceSent } from './sent.js';
 import { lent, given, forgetLent } from './lent.js';
 import { loadPlants } from './plants.js';
 import { preloadCars } from './cars.js';
@@ -306,9 +306,7 @@ function pictures() {
       if (lite && !clumpsDone && (k === 'SPROUT' || k === 'GRASS')) two[k] = both;
       const o4 = l * S * S * 4, o2 = l * S * S * 2;
       await photos(both, ([a, b]) => spread((function* () {
-        const p = px(a);
-        C.set(p, o4);
-        letGo(p);
+        C.set(px(a), o4);
         yield;
         const q = px(b);
         for (let i = 0; i < S * S; i++) {
@@ -318,20 +316,15 @@ function pictures() {
           N[o2 + i * 2] = q[i * 4];
           N[o2 + i * 2 + 1] = q[i * 4 + 1];
         }
-        letGo(q);
       })()), S);
     }));
     if (two.SPROUT && two.GRASS) await photos([...two.SPROUT, ...two.GRASS], bakeClumps, CN);
-    c.width = c.height = 0;
     for (const [t, data] of lite ? [[col, C]] : [[col, C], [nrm, N]]) {
       t.dispose(); // (another size: it is created again)
       t.image = { data, width: S, height: S, depth: n };
       t.anisotropy = sharp();
       t.needsUpdate = true;
-      onceSent(t, () => {
-        set.sent = true;
-        letGo(data);
-      });
+      onceSent(t, () => (set.sent = true));
     }
   })().catch((e) => console.warn('ground', e && e.message));
   return set;
@@ -706,6 +699,31 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
 #endif
 `;
 
+// Open land from 40 m on: the tufts are gone, what shows there is larger. How it
+// goes up and down (50 to 80 m from one crest to the next), and what each piece of
+// it is used for: mown, grazed, left alone, with its edges. Drawn, not read; the
+// same here and in the land beyond the tiles (farland.js). p: metres in the world;
+// dx, dy: of a pixel. Given back: how steeply it rises (xy), how high (z, -1 to 1),
+// what it is used for (w: -0.5 long and dark, 0.5 short and pale).
+export const VALLEY_GLSL = `
+vec4 valleyAt(vec2 p, vec2 dx, vec2 dy) {
+  const vec2 A = vec2(0.083, 0.041), B = vec2(-0.038, 0.071), C = vec2(0.029, -0.117);
+  vec2 q = p + 11.0 * sin(p.yx * vec2(0.043, 0.037));
+  vec3 a = vec3(dot(q, A), dot(q, B), dot(q, C)), w = abs(vec3(dot(dx, A), dot(dx, B), dot(dx, C))) + abs(vec3(dot(dy, A), dot(dy, B), dot(dy, C))), k = 1.0 - smoothstep(0.8, 2.6, w), c = cos(a) * k;
+  vec2 g = vec2(dot(p, vec2(0.8, 0.6)), dot(p, vec2(-0.6, 0.8)));
+  g.x += 7.0 * sin(g.y * 0.021);
+  float row = floor(g.x / 58.0), wide = 90.0 + 50.0 * fract(sin(row * 12.9898) * 43758.5453), col = floor(g.y / wide + 0.37 * row);
+  float use = fract(sin(dot(vec2(row, col), vec2(39.346, 11.135))) * 24634.6345) - 0.5;
+  // (its edge: what no machine reaches, long grass, 2 m wide)
+  vec2 e = abs(fract(vec2(g.x / 58.0, g.y / wide + 0.37 * row)) - 0.5);
+  float edge = min((0.5 - e.x) * 58.0, (0.5 - e.y) * wide), px = min(length(dx), length(dy));
+  use = mix(use, -0.75, (1.0 - smoothstep(0.7, 1.6 + px, edge)) * min(1.0, 2.0 / (px + 1.0)));
+  float far = max(length(dx), length(dy));
+  return vec4((A * c.x + B * c.y) * 3.0 + C * (2.0 * c.z), dot(sin(a) * k, vec3(0.4, 0.35, 0.25)), use * (1.0 - smoothstep(25.0, 70.0, far)));
+}
+const float VALLEY_USE = 0.9;
+const vec3 VALLEY_LOW = vec3(0.52, 0.68, 0.54), VALLEY_TOP = vec3(1.52, 1.32, 1.1), VALLEY_LONG = vec3(0.58, 0.68, 0.54), VALLEY_SHORT = vec3(1.5, 1.34, 1.12);
+`;
 // Goes before main(). Needs the varyings vTileXZ (place in the tile, m),
 // vWorldXZ, vWorldY, vViewDist, vNat (normal of the terrain, in the world);
 // lite: vLarge too (GROUND_LARGE, at the vertices).
@@ -750,7 +768,7 @@ const vec2 SHELF = vec2(0.55, 8.6); // (ledges of a steep face: 5 m long, 1 m hi
 vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
 vec2 gdWay = vec2(1.0, 0.0);
 ${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
-${BLOOM_GLSL}${PETAL_GLSL}
+${BLOOM_GLSL}${PETAL_GLSL}${VALLEY_GLSL}
 ${LAND_HEAD}
 ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gain, vec2 like, float bump, float w, bool wall) {
   if (w < max(0.02, 0.07 * gTop)) return; // (it would count for less than a hundredth)
@@ -1001,6 +1019,10 @@ export const GROUND_GLSL = `
   float ragged = paved + ((n0.a + n0.r - 1.0) * 0.4 + (n0.g + n0.b - 1.0) * 0.4) * smoothstep(0.01, 0.12, paved) * (1.0 - smoothstep(0.6, 1.0, paved));
   float hem = smoothstep(0.08, 0.3, ragged) * (1.0 - smoothstep(0.45, 0.95, ragged + (n1.g - 0.5) * 0.5));
   paved = smoothstep(0.06, 0.44, ragged);
+  #ifdef ROADS
+  paved *= 1.0 - rdIsl; // (the island of a roundabout is no yard)
+  hem *= 1.0 - rdIsl;
+  #endif
   float rural = 1.0 - paved, slim = 0.0, weedy = 0.0, dusty0 = 0.0;
   #ifdef ROADS
   if (uTownRoads > 0.5) rural = 0.0;
@@ -1150,7 +1172,8 @@ export const GROUND_GLSL = `
   if (rdIsl > 0.0) {
     float k = 1.0 - rdIsl;
     wGrass = wGrass * k + rdIsl; wDry *= k; wSprout *= k; wSoil *= k; wGravel *= k; wLeaves *= k; wNeedles *= k; wRock *= k; wScree *= k;
-    gdMacro = mix(gdMacro, vec3(0.09, 0.125, 0.04), rdIsl);
+    wDry += 0.7 * rdIsl * smoothstep(0.45, 0.65, n0.b * 0.6 + n1.r * 0.4);
+    gdMacro = mix(gdMacro, mix(vec3(0.1, 0.122, 0.038), vec3(0.15, 0.142, 0.058), smoothstep(0.35, 0.65, n1.g * 0.5 + n0.g * 0.5)) * (0.8 + 0.4 * n0.r), rdIsl);
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
   }
   #endif
@@ -1632,6 +1655,23 @@ export const GROUND_GLSL = `
   gc *= mix(vec3(1.0), ${SNOW_BLUE}, wSnow * (1.0 - smoothstep(0.25, 0.85, dot(normalize(nat + 0.6 * reliefN), GD_SUN))));
   // (a yard is not one tone either)
   gc *= 1.0 + paved * ((n1.r - 0.5) * 0.36 + (n0.b - 0.5) * 0.22);
+  // the large shapes of open land, from 40 m on (see VALLEY_GLSL)
+  // (not seen from above: the grass has its own, blades.js)
+  float open2 = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn + mown) * (1.0 - wSnow) * smoothstep(2.0, 9.0, e) * (1.0 - smoothstep(1900.0, 2200.0, vWorldY)) * smoothstep(14.0, 36.0, vViewDist) * step(uCapture, 0.5);
+  #ifdef ROADS
+  open2 *= (1.0 - rdIsl) * (1.0 - rdTrack);
+  #endif
+  float path2 = (vWorldY + 1.5 * (n1.r - 0.5)) / 1.1, thin2 = fwidth(path2);
+  if (open2 > 0.01) {
+    vec4 v2 = valleyAt(vWorldXZ, wdx, wdy);
+    float flat2 = smoothstep(0.78, 0.92, nat.y);
+    reliefN.xz -= v2.xy * (open2 * (0.4 + 0.6 * flat2));
+    flat2 *= VALLEY_USE * (1.0 - mown);
+    gc *= mix(vec3(1.0), mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v2.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v2.w), flat2), open2);
+    // (where it is steep, the paths of the cows: along the level)
+    float much2 = open2 * (1.0 - smoothstep(0.88, 0.96, nat.y)) * smoothstep(0.35, 0.6, n1.b) * exp(-5.0 * thin2 * thin2);
+    gc *= 1.0 + 0.3 * much2 * sin(6.2831853 * path2);
+  }
   // the fields: their rows, their shade, and the plants when one sees no more between them
   gc = mix(gc * ldTone * ldShade, ldPlant, ldCover);
   if (mud > 0.0) {

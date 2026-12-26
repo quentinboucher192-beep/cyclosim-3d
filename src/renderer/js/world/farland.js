@@ -13,8 +13,6 @@ import { canopyTexture, frontTexture, CLIFF, drawMatter, matterBeside, rockWall,
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
 import { pack } from './packed.js';
-import { letGo } from './sent.js';
-import { photos } from './decoded.js';
 import { landBeside } from './beside.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
@@ -1128,7 +1126,6 @@ function landTexture(data, anisotropy) {
   t.onUpdate = () => {
     t.onUpdate = null;
     t.image = { data: null, width: PIC, height: PIC, depth: 1 };
-    letGo(data);
   };
   return pack(t, 'both');
 }
@@ -1196,7 +1193,7 @@ vec3 woodColour(vec3 c, float l, vec4 t, float lit) {
 const ALP = { value: new THREE.DataArrayTexture(new Uint8Array(12).fill(128), 1, 1, 3) };
 let alp = null;
 function alpGround() {
-  alp ??= photos(['assets/materials/ground/alp.jpg'], ([im]) => {
+  alp ??= new THREE.ImageLoader().loadAsync('assets/materials/ground/alp.jpg').then((im) => {
     const S = im.width, c = document.createElement('canvas'), t = ALP.value;
     c.width = S;
     c.height = 3 * S;
@@ -1293,7 +1290,7 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
 }
 `;
 // (the folds that the wind has laid in the snow near the road, if this ground has them)
-const { SNOW_FOLDS = '', SNOW_SHADE = 'vec3(0.8, 0.95, 1.15)' } = GROUND;
+const { VALLEY_GLSL = '', SNOW_FOLDS = '', SNOW_SHADE = 'vec3(0.8, 0.95, 1.15)' } = GROUND;
 // The ribs and the gullies of the slope (q: see slopeAt) on the snow of the picture. x: is it
 // in the sun, the edge moved by them; y: how much they turn toward the sun; z: how much
 // they look up; w: how much of them there is.
@@ -1395,7 +1392,7 @@ varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
 uniform vec3 uFarS;
-` + FRONT + ALPINE + SNOW_FOLDS + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
+` + FRONT + ALPINE + VALLEY_GLSL + SNOW_FOLDS + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
 {
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
@@ -1526,7 +1523,18 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     float rough = mix(0.62, 0.16, smoothstep(0.72, 0.95, nat.y)) * smoothstep(0.5, 0.3, l);
     vec4 t = textureGrad(uWood, vec2(vPos.z, -vPos.x) / 113.0 + 0.04 * sin(vPos.xz * vec2(0.023, 0.027)), vec2(dx.z, -dx.x) / 113.0, vec2(dy.z, -dy.x) / 113.0);
     c *= 1.0 + dot(vec2(1.008 - t.y * 2.008, t.x * 2.008 - 1.008), SLANT) * 0.075 * lit + (t.z - 0.55) * rough;
-  }
+${VALLEY_GLSL && `    // (the large shapes of open land, as ground.js has them nearer)
+    float open2 = smoothstep(1500.0, 700.0, away) * smoothstep(0.45, 0.3, l) * (1.0 - smoothstep(1900.0, 2200.0, vPos.y)) * smoothstep(0.0, 0.12, c.g - c.b) * smoothstep(0.86, 0.96, c.g / max(c.r, 1e-3)) * (1.0 - snow); // (what is green: no rock, no sand)
+    if (open2 > 0.01) {
+      vec4 v2 = valleyAt(vPos.xz, dx.xz, dy.xz);
+      float flat2 = smoothstep(0.78, 0.92, nat.y);
+      const vec3 TO_SUN2 = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
+      float turned = dot(v2.xy, TO_SUN2.xz) * (0.4 + 0.6 * flat2) / max(dot(nat, TO_SUN2), 0.3);
+      c *= 1.0 - open2 * lit * 0.8 * clamp(turned, -0.5, 0.6);
+      flat2 *= VALLEY_USE;
+      c *= mix(vec3(1.0), mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v2.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v2.w), flat2), open2);
+    }
+`}  }
   if (slope && beds > 0.0 && beds < 1.0) c = mix(c1, c, beds);
   // (the edges of the snow: as sharp as the pixel is small; uFine.x: when the pictures complete
   // one another, one sees finer than what each of them draws)
@@ -1702,7 +1710,6 @@ export class FarTerrain {
       if (gen !== this._gen || !L) return;
     }
     data ??= await this._run(gen, all || this.slices.now, paint(field, L, cx, cz, this.knots, read, this.sown));
-    if (ctx) ctx.canvas.width = ctx.canvas.height = 0; // (16 MB, now)
     if (gen !== this._gen || !data) return;
     g = await this._run(gen, all || this.slices.now, this._shape(L, cx, cz, drop, data));
     if (gen !== this._gen || !g) return;
