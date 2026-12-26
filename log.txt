@@ -1,0 +1,17 @@
+[   5.5] sun [ 42. -36.] irradiance [7.11 6.93 6.64] sky [0.73 1.1  1.81]
+asphalt: share mended 0.029
+[  28.9] near ground 256026
+[  31.1] all ground
+[  33.5] wall 2520 stones
+[  34.6] grass 363218
+[  34.7] blocks 109
+[  35.1] far grass 69078
+[  35.6] trees 9193 113140
+[  37.0] rider
+[  40.0] ready
+03:27.887  render           | Saved: '/tmp/out/0208.png'
+[ 207.6] picture 208 167.6 s
+06:13.827  render           | Saved: '/tmp/out/0209.png'
+[ 373.6] picture 209 165.9 s
+memory 6645 swap 0
+preparation 45 s, work 376 s
