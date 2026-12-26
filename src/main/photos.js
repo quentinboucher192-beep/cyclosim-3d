@@ -45,15 +45,16 @@ const names = (dir) => {
 };
 const read = (dir) => names(dir).map((n) => new Uint8Array(fs.readFileSync(path.join(folder(dir), n))));
 const open = (dir) => shell.openPath(folder(dir));
-// A story: <Images>/CycloSim 3D/Stories/<ride>.jpg -> its path
-function story(title, b) {
+// A story: <Images>/CycloSim 3D/Stories/<ride>.jpg -> its path; a view of a route: « Photos HD »
+const view = (title, b) => story(title, b, 'Photos HD');
+function story(title, b, dir = 'Stories') {
   const jpg = Buffer.from(b);
   if (!(jpg.length > 200 && jpg.readUInt16BE(0) === 0xffd8)) throw new Error('Photo illisible');
   const clean = String(title || 'Sortie').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').slice(0, 80).replace(/^[. ]+|[. ]+$/g, '') || 'Sortie';
-  fs.mkdirSync(folder('Stories'), { recursive: true });
-  let file = path.join(folder('Stories'), `${clean}.jpg`);
-  for (let i = 2; fs.existsSync(file); i++) file = path.join(folder('Stories'), `${clean} (${i}).jpg`);
+  fs.mkdirSync(folder(dir), { recursive: true });
+  let file = path.join(folder(dir), `${clean}.jpg`);
+  for (let i = 2; fs.existsSync(file); i++) file = path.join(folder(dir), `${clean} (${i}).jpg`);
   fs.writeFileSync(file, jpg);
   return file;
 }
-module.exports = { story, save, add, read, open };
+module.exports = { story, view, save, add, read, open };
