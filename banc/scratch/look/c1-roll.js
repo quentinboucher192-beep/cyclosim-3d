@@ -7,9 +7,9 @@ window.cost = async (spec) => {
   const W = window.W, R = W.renderer, gl = R.getContext(), size = spec.size ?? 0.5;
   W.pipe.setSize(W.canvas.width, W.canvas.height, size);
   W.lighten(spec.light ?? 2);
-  const x0 = W.rider.position.clone();
-  const got = await window.ride({ turns: 3, scale: size, light: 2, fps: 10, speed: 14, log: false, cam: typeof spec.cam === 'string' ? spec.cam : 'chase', sync: true, frames: 260, img: true });
-  const out = { diffs: {}, pics: { rode: got.img }, metres: Math.round(W.rider.position.distanceTo(x0)) };
+  const x0 = W.rider.position.clone(), tiles0 = [...W.terrain.tiles.values()].filter((t) => t.lod === 0).map((t) => t.i + ',' + t.j).join(' ');
+  const got = await window.ride({ turns: 3, scale: size, light: 2, fps: 3, speed: 14, log: false, cam: typeof spec.cam === 'string' ? spec.cam : 'chase', sync: true, frames: 85, img: true });
+  const out = { diffs: {}, pics: { rode: got.img }, metres: Math.round(W.rider.position.distanceTo(x0)), tiles0 };
   const T = W.terrain, first = [], near = [];
   T.group.traverse((o) => o.material && o.material.name === 'depth first' && (first.push(o), (o.userData.was = o.visible)));
   const pool = T.crowd, ranked = pool._ranked;
@@ -36,6 +36,7 @@ window.cost = async (spec) => {
   const un = THREE.DataUtils.fromHalfFloat, NEW = { G: true, p: true, b: true }, OLD = { G: false, p: false, b: false };
   out.first = first.filter((o) => o.userData.was).length;
   set(OLD); draw(); const A = draw();
+  { let m = 0, lo = 1e9, hi = -1e9, dark = 0; for (let i = 0; i < A.length; i += 4) { const v = un(A[i + 1]); m += v / (A.length / 4); lo = Math.min(lo, v); hi = Math.max(hi, v); } out.raw = { mean: m, lo, hi, values: new Set(A).size, err: got.err }; }
   const M = { again: OLD, ground: { ...OLD, G: true }, pictures: { ...OLD, p: true }, bunches: { ...OLD, b: true }, all: NEW };
   for (const [k, m] of Object.entries(M)) {
     set(m); draw(); const B = draw();
@@ -53,5 +54,6 @@ window.cost = async (spec) => {
   for (let i = 0; i < 15; i++) for (const k of ['cells', 'ranked']) { pool._ranked = k === 'cells' ? cellwise : ranked; pool.fresh = true; const s = performance.now(); pool.update(cam); cp[k].push(+(performance.now() - s).toFixed(2)); }
   out.copy = { trees: pool.view.geometry.instanceCount, cells: cp.cells.sort((a, b) => a - b)[7], ranked: cp.ranked.sort((a, b) => a - b)[7], worst: cp.ranked[14] };
   R.shadowMap.autoUpdate = auto; R.setRenderTarget(null); rt.dispose(); depthTexture.dispose();
+  out.tiles = [out.tiles0, [...W.terrain.tiles.values()].filter((t) => t.lod === 0).map((t) => t.i + ',' + t.j).join(' ')];
   return out;
 };

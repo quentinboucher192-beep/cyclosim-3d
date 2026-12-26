@@ -1151,8 +1151,8 @@ export function sideRoadGLSL() {
   #endif
   // roundabout islands: the grass inside a light kerb
   if (rdIsl > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.292, 0.268) * (0.8 + 0.4 * n0.g), rdIsl * smoothstep(-0.32 - raa, -0.32, di));
-  float flat0 = max(rdIsl, onA);
-  reliefN *= 1.0 - flat0; // (a road is flat)
+  float flat0 = max(rdIsl * smoothstep(-0.45 - raa, -0.32, di), onA);
+  reliefN *= 1.0 - flat0; // (a road is flat, and a kerb)
   gdSun = mix(gdSun, 1.0, flat0);
   gdSky = mix(gdSky, 1.0, flat0);
   gdBlades *= 1.0 - onA;
