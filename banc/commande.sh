@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature7'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n7'
-ENVS=('N=30' 'ONELEVEL=1' 'QUALITY=high' 'VARY=f')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/n7pop.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature7' 'n7L-h-f' '/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n5/rp15.json' '960' '504')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1j'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+ENVS=('OUT=jp-chamonix-high-w-carte1j.gz')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-pix.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1j' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '3' 'high')
