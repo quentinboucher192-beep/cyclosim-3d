@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { atOnce } from './slices.js';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
-import { CAPTURE, BLOOM_GLSL, PETAL_GLSL } from './ground.js';
+import { CAPTURE, BLOOM_GLSL, PETAL_GLSL, VALLEY_GLSL } from './ground.js';
 import { plantAtlas, PLANTS, PLANT_GAIN } from './plants.js';
 import { CROPS, WAYS } from './crops.js';
 import { GroundBands } from './groundbands.js';
@@ -523,6 +523,16 @@ const TUFT = `${ROOT}
         P0 += vec3(push.x, -dot(objectNormal.xz, push) / objectNormal.y, push.y);
         // (its colour: the ground's there, not the grey of the asphalt)
         if (!turf && bare.x + bare.y + bare.z + bare.w > 0.0) soil = textureLod(uGmMap, gu + vec2(push.x, -push.y) * (1.6 * uGmBox.z), uSoft).rgb;
+        // (from some distance: the large shapes of the land, as its ground has them)
+        if (!turf && leaves <= blades && d > 14.0 && uUp.x < 2200.0) {
+          vec4 v2 = valleyAt(wr, vec2(0.0), vec2(0.0));
+          float open2 = smoothstep(14.0, 36.0, d) * (1.0 - smoothstep(1900.0, 2200.0, uUp.x)) * (1.0 - smoothstep(1.02, 1.25, soil.r / max(soil.g, 1e-3))), flat2 = smoothstep(0.78, 0.92, objectNormal.y);
+          // (none on bare soil, whose tufts would shine; its shade: the normal stays, the shadows of the trees hold to it)
+          soil *= 1.0 - open2 * clamp(dot(v2.xy, SUN_AT.xz) * (0.4 + 0.6 * flat2) / max(dot(objectNormal, SUN_AT), 0.35), -0.4, 0.45);
+          // (not in what is mown already)
+          flat2 *= VALLEY_USE * smoothstep(0.2, 0.32, tall);
+          soil *= mix(vec3(1.0), valleyTint(soil, v2, flat2), open2);
+        }
         // (in the woods and on bare soil: dark leaves)
         deep = leaves > blades ? (kind == FERN ? 0.95 : 0.8) : mix(0.78, 1.0, smoothstep(0.15, 0.6, there));
       }
@@ -574,7 +584,7 @@ const TUFT = `${ROOT}
   // (from above they are the ground itself)
   if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
   // (dark at its foot, light at its tip)
-  if (!field) vBlade *= mix(vec3(1.0), mix(vec3(0.55, 0.6, 0.55), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07, 0.34, high));
+  if (!field) vBlade *= mix(vec3(1.0), mix(mix(vec3(0.55, 0.6, 0.55), vec3(0.95), smoothstep(0.13, 0.26, sl)), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07, 0.34, high));
   vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
@@ -637,6 +647,7 @@ export class Meadow {
     // view. The far one: a pixel is as wide as the clumps out there)
     const wide = (far, step) => 2 * (0.8 * far + step), near = Math.max(...this.rings.map((r) => (r.far > 24 ? 0 : r.far)));
     this.maps = [new GroundMap(wide(near, 5), 512, 5), new GroundMap(wide(last, 12), quality === 'high' ? 1024 : 512, 12)];
+    this.maps[1].bands.share(this.maps[0].bands);
     this.maps[0].ahead = 0.42 * near;
     this.maps[1].ahead = 0.42 * last;
     this.group = new THREE.Group();
@@ -690,7 +701,7 @@ export class Meadow {
     }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = VERT + (tuft ? BLOOM_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
+      sh.vertexShader = VERT + (tuft ? BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
   bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;

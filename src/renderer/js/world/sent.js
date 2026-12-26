@@ -6,6 +6,21 @@
 // screens/ride.js. Nothing here could be sent a second time.)
 import './bounds.js';
 
+// A large list of which nothing is read any more: its memory goes back now. (Dropped, it
+// stays until the browser cleans up: during a calm ride, minutes later.)
+// (held: packed.js still reads it, a layer after the other)
+const held = new WeakSet();
+export const hold = (a) => void held.add(a);
+export function letGo(a) {
+  const b = a && a.buffer;
+  if (b && !held.has(a) && b.byteLength === a.byteLength && b.transfer) b.transfer(0);
+}
+// (last: nobody else needs it)
+export function release(a, last) {
+  held.delete(a);
+  if (last) letGo(a);
+}
+
 // A picture. (then: once it is gone)
 export function onceSent(tex, then = null) {
   tex.onUpdate = () => {
@@ -14,6 +29,7 @@ export function onceSent(tex, then = null) {
     tex.image = { data: null, width: im.width, height: im.height, depth: im.depth || 1 };
     if (im.getContext) im.width = im.height = 0; // (a canvas)
     if (then) then();
+    else if (im.data && im.data.byteLength > 1048576) letGo(im.data);
   };
   return tex;
 }
