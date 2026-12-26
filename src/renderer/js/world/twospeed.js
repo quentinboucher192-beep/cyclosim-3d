@@ -80,9 +80,6 @@ export class TwoSpeeds {
       stage.add(t, t.target);
       return t;
     });
-    // (nothing moves there but the rider, whose places are worked out once: _shadow)
-    stage.updateMatrixWorld();
-    stage.matrixWorldAutoUpdate = false;
     this.picture = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.picture.scissorTest = true;
     // the rider seen from the sun
@@ -361,9 +358,7 @@ export class TwoSpeeds {
     on(s.foot, -0.408);
     on(s.wheels, 0.588).sub(s.foot);
     renderer.setRenderTarget(this.shade);
-    rider.matrixWorldAutoUpdate = false; // (they are)
     renderer.render(rider, c); // (its casters: all there is on that layer)
-    rider.matrixWorldAutoUpdate = true;
   }
 
   // the rider, in its part of the screen
@@ -418,7 +413,6 @@ export class TwoSpeeds {
         l.intensity = sun.intensity;
         l.color.copy(sun.color);
         l.position.copy(W.sunDir);
-        l.updateMatrixWorld();
       });
       const a = renderer.getClearAlpha(), c = renderer.getClearColor(this._c || (this._c = new THREE.Color()));
       renderer.setClearColor(0, 0);
