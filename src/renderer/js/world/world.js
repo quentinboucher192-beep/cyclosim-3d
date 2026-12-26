@@ -22,6 +22,7 @@ import { LAND } from './landlight.js';
 import { LandShade, shadeMap, toGrid } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
+import { Downpour } from './downpour.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
 import { BLADES, forgetGround, groundGrain } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.js';
@@ -113,9 +114,9 @@ export class World {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
-    // (pictures compressed on the card, see packed.js)
-    const force = opts.packed === 'force' || localStorage.getItem('cyclo:packed') === 'force';
-    this.packer = new Packer(this.renderer, { on: force || opts.packed !== false, force });
+    // (pictures compressed on the card: only when a test asks for it. It had never
+    // run on a real driver before 1.6, and there the card may let go of the 3D)
+    this.packer = new Packer(this.renderer, { on: opts.packed === 'force', force: true });
     installAir();
     installSkyLight();
     setDay(opts.day || AFTERNOON); // (the hour and the weather, see day.js)
@@ -126,6 +127,7 @@ export class World {
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
     if (this.pipe) this.pipe.grounds(groundGrain());
     if (this.pipe) this.pipe.effects(this);
+    if (this.pipe && this.renderer.capabilities.reversedDepthBuffer) (this.pipe.weather = new Downpour(this)).want(opts.day || AFTERNOON); // (the rain, the snow)
     this.setEffects(opts.fx);
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
@@ -480,6 +482,7 @@ export class World {
     r.rotation.z = this._lean;
     r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power, heart: this.heart, distance: this.s });
 
+    const jumped = this._snap;
     this._updateCamera(span, p, ry, fx, fz);
     // sun + shadow camera follow the rider, and look where the eye looks
     {
@@ -517,11 +520,13 @@ export class World {
       this.rider.setLamps(k);
       if (this.pipe.temporal) this.pipe.temporal.lamp = k;
     }
+    if (this.pipe && this.pipe.weather) this.pipe.weather.update(dt, span, jumped);
   }
 
   // Another hour, another weather, at once (see day.js). false: they are the same.
   setDay(day, soft = false) {
     setDay(day);
+    if (this.pipe && this.pipe.weather) this.pipe.weather.want(day, !soft);
     if (this._dayOf === DAY.version) return false;
     this._dayOf = DAY.version; // (another world may have changed it)
     this._relight();
@@ -550,9 +555,11 @@ export class World {
       u.value = this._seen * DAY.see;
       if (pipe.mats.shade) pipe.mats.shade.uniforms.uMist.value = DAY.haze > 5 && scene.fog.isFogExp2 ? scene.fog.density * 0.4 : 0;
     } else renderer.toneMappingExposure = 0.8 * Math.min(4, Math.sqrt(1 / Math.max(DAY.all, 0.03)));
-    if (this.rider && (this.envRT || this.env)) {
-      this.rider.setEnvironment((this.envRT || this.env).texture, 0.9 * Math.min(3, DAY.air / this._envAll) * (1 + 0.5 * DAY.lamps));
-    }
+    if (this.rider && (this.envRT || this.env)) this._reflect();
+  }
+  // (shine: how much more it does when it is wet, see downpour.js)
+  _reflect() {
+    this.rider.setEnvironment((this.envRT || this.env).texture, 0.9 * Math.min(3, DAY.air / this._envAll) * (1 + 0.5 * DAY.lamps) * (this.shine || 1));
   }
 
   _updateCamera(dt, p, ry, fx, fz) {
@@ -839,7 +846,7 @@ export class World {
     if (this.env) this.env.dispose();
     yield;
     if (this.terrain) yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe, this.packer]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe && this.pipe.weather, this.pipe, this.packer]) {
       if (part) part.dispose();
       yield;
     }
