@@ -145,7 +145,7 @@ window.cost = (spec) => {
       for (const x of WORDS) fs = fs.replace(new RegExp(`(^|[^\\w])${x}(\\s*\\()`, 'g'), (a, b, c) => b + '@' + NAME[x] + c);
       fs = fs.replace(/@/g, '').replace(/\bdiscard\s*;/g, '{ _dis = 1.0; if (uC1m < 0.5) discard; }');
       // (cats: of the lanes of the tree meshes, those that this cause alone takes away, in place of the reads)
-      if (spec.cats && /float show = clamp/.test(fs)) {
+      if (/^(hole|fade|edge|lens)$/.test(spec.cats) && /float show = clamp/.test(fs)) {
         const C = { hole: 'tCard.a < 0.1', fade: 'vShow * 1.2 <= vTree.w', edge: 'cE <= side', lens: 'tClear <= 0.0' }[spec.cats];
         fs = fs.replace('float show = clamp', 'float cE = edge; _rd = -99.0;\n _cat = (' + C + ') ? 1.0 : 0.0;\n float show = clamp').replace(/void main\(\) \{/, 'float _cat = 0.0;\nvoid main() {');
         fs = fs.replace('if (tLeaf > 0.5 && tCard.a < 0.1) { _dis = 1.0; if (uC1m < 0.5) discard; }', 'if (tLeaf > 0.5 && tCard.a < 0.1) { _dis = 1.0; if (uC1m < 0.5) discard; }');
@@ -155,6 +155,8 @@ window.cost = (spec) => {
       let k = fs.lastIndexOf('}');
       fs = fs.slice(0, k) + FOOT + fs.slice(k);
       sh.fragmentShader = HEAD + fs;
+      if (spec.cats === 'whole') sh.vertexShader = sh.vertexShader.replace('bt = clamp(1.0 - (1.0 - top1) / up1, 0.0, 1.0);', '');
+      if (spec.cats === 'tips') sh.vertexShader = sh.vertexShader.replace('/ 0.992 + 0.01', '/ 0.992 + 0.06');
       let vs = inc(sh.vertexShader).replace(/\bgl_VertexID\b/g, 'int(aC1v + 0.5)');
       k = vs.lastIndexOf('}');
       sh.vertexShader = (/int\(aC1v/.test(vs) ? 'attribute float aC1v;\n' : '') + 'varying vec4 vC1b;\n' + vs.slice(0, k) + '\n  { int q = gl_VertexID % 3; vC1b = vec4(q == 0, q == 1, q == 2, 1.0) * gl_Position.w; }\n' + vs.slice(k);
