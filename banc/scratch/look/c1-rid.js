@@ -26,7 +26,7 @@ window.garage = async (w, h, from, to) => {
     for (const [j, a] of [2.2, -0.9, 0.05].entries()) {
       P.angle = a; P.rider.crankAngle = 0.4 + i + j; P.rider.wheelAngle = i * 0.7 + j; P.rider._seed = 1; P.rider._standTimer = 4; P.rider.standing = false; P.rider.bike.shutter = 1 / 60;
       frozen();
-      if (j === 1) { const u = P.rider.update; P.rider.update = function (dt) { u.call(this, dt, 0.5, 60, { grade: 0, power: 100 }); }; P.frame(0); delete P.rider.update; } else P.frame(0);
+      if (j === 1) { const u = P.rider.update; P.rider.update = function (dt) { u.call(this, dt, 0.5, 60, { grade: 0, power: 100 }); }; P.frame(0); P.frame(0); delete P.rider.update; } else { P.frame(0); P.frame(0); }
       free();
       const W0 = gl.drawingBufferWidth, H0 = gl.drawingBufferHeight, px = new Uint8Array(W0 * H0 * 4); gl.readPixels(0, 0, W0, H0, gl.RGBA, gl.UNSIGNED_BYTE, px);
       let e; while ((e = gl.getError())) errors.push(m + j + ':' + e);
