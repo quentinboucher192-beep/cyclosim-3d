@@ -1,0 +1,1 @@
+[{"id": "alp0", "at": {"classic": "alpe", "km": 0.02, "span": 1.2, "relief": false}, "shots": {"chase": {"cam": "chase"}, "left": {"cam": [-2, -2, 2.2, 30, -60, 4], "rider": false}}}, {"id": "alp06", "at": {"classic": "alpe", "km": 0.6, "span": 1.2, "relief": false}, "shots": {"chase": {"cam": "chase"}, "right": {"cam": [-2, 2, 2.2, 30, 60, 4], "rider": false}}}]
