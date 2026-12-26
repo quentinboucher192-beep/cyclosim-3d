@@ -298,7 +298,6 @@ export class Film {
       pipe._passes(camera, sunDir, i ? 0 : dt, 0);
       const done = pipe.more.whole(camera); // (the same with its effects, or itself)
       if (W.ghosts) W.ghosts.over(camera, !i, done);
-      if (pipe.weather) pipe.weather.fall(camera, done, pipe.scene, [1, 1]);
       add.uniforms.tMap.value = done.texture;
       add.uniforms.uAt.value.set(EDGE + m.dx, EDGE + m.dy);
       add.blending = i ? THREE.CustomBlending : THREE.NoBlending;
