@@ -1,0 +1,7 @@
+TAG='t1'
+W=1920
+H=1080
+SPP=48
+FRAMES=('40,41' '170' '330')
+ENVS=('SKY=8k' 'FILM=1')
+SKY='8k'
