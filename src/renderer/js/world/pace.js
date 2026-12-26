@@ -91,25 +91,31 @@ export class Pace {
 // The same when the landscape is drawn in several goes, a part at each picture
 // of the screen, and carried in between (see twospeed.js). There is more to
 // choose from: how many pictures of the screen for one landscape (all the work
-// is divided, the processor's too), then its size, then its lightness.
-const SIZES = [1, 0.92, 0.85, 0.78, 0.72, 0.66, 0.6, 0.55, 0.5];
+// is divided, the processor's too), its size, its lightness.
 const LIGHTS = [1, 0.85, 0.75]; // what is left of the work, for each lightness
-// from the best to the least: [turns, size, lightness]
-const LEVELS = [[1, 1, 0], [1, 0.85, 0], ...SIZES.map((s) => [2, s, 0]), [2, 0.5, 1], [2, 0.5, 2], ...[0.72, 0.6, 0.5].map((s) => [3, s, 0]), [3, 0.5, 2]];
-const FIRST = { low: 0.72, medium: 0.6, high: 0.6 };
+// From the best to the least, each with less work than the one before: [turns,
+// size, lightness]. As sharp as can be: a third go rather than fewer pixels,
+// fewer pixels rather than a barer landscape.
+const at = (turns, ...sizes) => sizes.map((s) => [turns, s, 0]);
+const LEVELS = [...at(1, 1, 0.85), ...at(2, 1, 0.92, 0.85, 0.78, 0.72, 0.66), ...at(3, 0.85, 0.78, 0.72, 0.66, 0.6, 0.55, 0.5), [3, 0.5, 1], [3, 0.5, 2]];
+const work = ([n, s, l]) => ((0.31 + 0.69 * s * s) * LIGHTS[l]) / n;
+const FIRST = { low: 0.72, medium: 0.66, high: 0.66 };
 const REFRESH = 1000 / 60; // (ms) 60 pictures a second are enough
+const SMOOTH = 6; // (s) of smooth pictures before a better one is tried
+const HOLDS = 3; // (s) … and before that one is trusted
+const AGAIN = [45, 2.5, 900]; // one that failed on trial: not before so long (s), times so much each time, at most
+const WORSE = [20, 2, 240]; // the same for one that had held (a wood, another programme)
 
 export class Rhythm {
-  constructor(turns = 2, scale = 0.6, light = 0, known = false) {
+  constructor(turns = 2, scale = 0.66, light = 0, known = false) {
     Object.assign(this, { turns, scale, light, known }); // (known: it has suited this computer)
     this.waits = [];
     this.sum = this.slow = this.fine = this.rest = this.clock = 0;
-    const p = known ? 40 : 10; // (s) of smooth pictures before a better one is tried
-    this.wait = { turns: p, size: p };
-    this.not = { turns: 0, size: 0 }; // (not before this time)
-    this.tried = null; // what there was before, while a better one is on trial
-    this.before = null; // [turns, size, lightness, wait] before the last cuts
+    this.not = LEVELS.map(() => ({ until: 0, wait: 0 })); // the levels that have failed
+    this.tried = null; // the level before, while a better one is on trial
+    this.before = null; // [level, wait] before the last cuts
     this.found = false;
+    this.skip = 0; // (the first pictures after a change make their own targets)
   }
 
   // What the loading has measured (bench.js) tells where to begin.
@@ -121,93 +127,102 @@ export class Rhythm {
     // picture; the processor's work)
     const b = (E - H) / 0.75, a = Math.max(0, E - b - V), page = Math.max(0, P - Q);
     const fits = ([n, s, l]) => ((a + b * s * s) * LIGHTS[l]) / n + V < 13 && page / n + Q < 13;
-    return this._to(...(LEVELS.find(fits) || LEVELS[LEVELS.length - 1]));
+    const k = LEVELS.findIndex(fits);
+    return this._to(k < 0 ? LEVELS.length - 1 : k);
+  }
+
+  // where it is among the levels (the closest one)
+  get level() {
+    const w = work([this.turns, this.scale, this.light]), k = LEVELS.findIndex(([n, s, l]) => n === this.turns && Math.abs(s - this.scale) < 0.01 && l === this.light);
+    if (k >= 0) return k;
+    const next = LEVELS.findIndex((l) => work(l) <= w + 1e-3);
+    return next < 0 ? LEVELS.length - 1 : next;
   }
 
   // ms: since the last picture; returns true when something has to change
   next(ms) {
     if (!(ms > 0) || ms > 1000) return false;
+    if (this.skip) return this.skip--, false;
     this.waits.push(ms);
     this.sum += ms;
-    if (this.sum < (this.tried ? 600 : 1200) || this.waits.length < 5) return false;
+    if (this.sum < (this.tried ? 500 : 1200) || this.waits.length < 5) return false;
     // the usual wait, and how many pictures came late (a few long ones alone
     // are another programme's)
     const w = this.waits.sort((a, b) => a - b), n = Math.ceil(w.length * 0.94), secs = this.sum / 1000;
     let m = 0, late = 0;
-    for (let i = 0; i < n; i++) {
-      m += w[i] / n;
+    for (let i = 0; i < w.length; i++) {
+      if (i < n) m += w[i] / n;
       if (w[i] > REFRESH * 1.4) late++;
     }
+    // (on trial: one, no more)
+    const bad = this.tried !== null ? late > Math.max(1, w.length * 0.04) : late > w.length * 0.1;
     this.waits = [];
     this.sum = 0;
     this.found = true;
     this.clock += secs;
     this.rest = Math.max(0, this.rest - secs);
-    if (m > 21 || late > n * 0.08) return this._slower(m);
+    if (m > 21 || bad) return this._slower(m);
     this.slow = 0;
     this.before = null;
     if (m > 18.5) return false;
     this.fine += secs;
-    if (this.tried && this.fine > 8) this.tried = null; // (it holds)
-    return !this.tried && this.fine > 10 && this._better();
+    if (this.tried !== null) {
+      if (this.fine < HOLDS) return false;
+      this.tried = null; // (it holds)
+    }
+    if (this.fine > 120) this.not[this.level].wait = 0;
+    return this.fine > SMOOTH && this._better();
   }
 
   _slower(m) {
-    this.fine = 0;
+    const k = this.level;
     // a better picture was on trial: back at once, and not again so soon
-    if (this.tried) {
-      const { what, old } = this.tried;
+    if (this.tried !== null) {
+      const old = this.tried;
       this.tried = null;
-      this.not[what] = this.clock + this.wait[what];
-      this.wait[what] = Math.min(900, this.wait[what] * 2.5);
-      return this._to(...old);
+      this.fine = 0;
+      this._fails(k, AGAIN);
+      return this._to(old);
     }
+    // (one bad second alone does not undo the good ones before)
+    this.fine /= 2;
     if (++this.slow < 2 || this.rest > 0) return false;
-    this.slow = 0;
-    if (this.turns < 2) return this._to(2, this.scale, this.light);
-    const b = this.before, here = [this.turns, this.scale, this.light];
-    // much less to draw, and it did not help: the pixels are not what is slow.
-    // Fewer landscapes may help: they spare the processor too
-    const vain = b && m > b[3] * 0.93 && this._work(b) / this._work(here) > 1.4;
-    if (vain || (this.scale <= 0.501 && this.light > 1)) {
-      if (this.turns < 3) {
-        const [, s, l] = vain ? b : here;
-        this.before = [2, s, l, m];
-        return this._to(3, s, l);
-      }
-      // nothing helps: the computer is busy with something else
+    this.slow = this.fine = 0;
+    const b = this.before, last = LEVELS.length - 1;
+    // much less to draw, and it did not help: the pixels are not what is slow
+    if (b && m > b[1] * 0.93 && (k === last || work(LEVELS[b[0]]) / work(LEVELS[k]) > 1.8)) {
+      // the computer is busy with something else: as sharp as before, but in
+      // three goes, which spare the processor too
       this.before = null;
       this.rest = 120;
-      return vain && this._to(b[0], b[1], b[2]);
+      return this._to(Math.max(b[0], LEVELS.findIndex(([n]) => n === 3)));
     }
-    if (!b) this.before = [...here, m];
-    if (this.scale <= 0.501) return this._to(this.turns, this.scale, this.light + 1);
-    const i = SIZES.findIndex((s) => s <= this.scale + 1e-3);
-    return this._to(this.turns, SIZES[Math.min(SIZES.length - 1, i + (m > 32 ? 3 : m > 25 ? 2 : 1))], this.light);
+    if (k === last) return false;
+    if (!b) this.before = [k, m];
+    this._fails(k, WORSE);
+    return this._to(Math.min(last, k + (m > 32 ? 3 : m > 25 ? 2 : 1)));
   }
 
-  _work([n, s, l]) {
-    return ((0.31 + 0.69 * s * s) * LIGHTS[l]) / n;
+  _fails(k, [first, times, most]) {
+    const o = this.not[k];
+    o.wait = Math.min(most, o.wait ? o.wait * times : first);
+    o.until = this.clock + o.wait;
   }
 
-  // one step up: the first that has not just failed
+  // one level up, unless it has just failed
   _better() {
-    const { turns, scale, light } = this, i = SIZES.findIndex((s) => s <= scale + 1e-3);
-    const steps = [
-      turns > 2 && ['turns', [2, scale, light]],
-      light > 0 ? ['size', [turns, scale, light - 1]] : i > 0 && ['size', [turns, SIZES[i - 1], 0]],
-      turns === 2 && !i && !light && ['turns', [1, 1, 0]],
-    ];
-    const step = steps.find((x) => x && this.clock >= this.not[x[0]]);
-    if (!step) return false;
+    const k = this.level;
+    if (!k || this.clock < this.not[k - 1].until) return false;
     this.fine = 0;
-    this.tried = { what: step[0], old: [turns, scale, light] };
-    return this._to(...step[1]);
+    this.tried = k;
+    return this._to(k - 1);
   }
 
-  _to(turns, scale, light) {
+  _to(k) {
+    const [turns, scale, light] = LEVELS[k];
     if (turns === this.turns && Math.abs(scale - this.scale) < 1e-3 && light === this.light) return false;
     Object.assign(this, { turns, scale, light });
+    this.skip = 3;
     return true;
   }
 }
@@ -227,7 +242,7 @@ const nameOf = (quality, w, h) => `${quality} ${Math.round(Math.log2(w * h) * 4)
 
 export function rhythmOf(quality, w, h) {
   const o = store()['2 ' + nameOf(quality, w, h)];
-  return o && o.scale >= 0.5 && o.scale <= 1 && o.turns >= 1 && o.turns <= 3 && Date.now() - o.at < WEEK ? new Rhythm(o.turns, o.scale, Math.min(2, o.light | 0), true) : new Rhythm(2, FIRST[quality] || 0.6);
+  return o && o.scale >= 0.5 && o.scale <= 1 && o.turns >= 1 && o.turns <= 3 && Date.now() - o.at < WEEK ? new Rhythm(o.turns, o.scale, Math.min(2, o.light | 0), true) : new Rhythm(2, FIRST[quality] || 0.66);
 }
 
 export function paceOf(quality, w, h) {
