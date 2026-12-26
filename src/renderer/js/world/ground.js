@@ -34,7 +34,7 @@ const LAYERS = {
   SPROUT: { grass: 0.5, low: 0.6, file: 'brown_mud_leaves_01', size: 1.25, mean: [0.1445, 0.1049, 0.0396], gain: 0.95, ref: 0.16, like: [0.55, 0.7], bump: 1.1 },
   LEAVES: { low: 0.7, file: 'forest_leaves_03', size: 2.5, mean: [0.0705, 0.0534, 0.0345], gain: 1.3, ref: 0.05, like: [0.15, 0.25], bump: 1.1 }, // (its mean once dulled, see DULL)
   NEEDLES: { low: 0.5, file: 'needles', size: 1.5625, mean: [0.0996, 0.0603, 0.0321], gain: 1.25, ref: 0.05, like: [0.15, 0.25], bump: 1 },
-  MOSS: { grass: 0.15, low: 0.4, file: 'moss', size: 1.35, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
+  MOSS: { grass: 0.15, low: 0.4, file: 'moss', size: 2.5, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
   SOIL: { low: 0.65, file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
   GRAVEL: { low: 0.65, file: 'rock_ground_02', size: 1.5625, mean: [0.1946, 0.18, 0.1517], gain: 1.2, ref: 0.24, like: [0.4, 0.2], bump: 1 },
   SCREE: { low: 0.8, file: 'scree_mixed', size: 2.5, mean: [0.228, 0.1972, 0.1494], gain: 1, ref: 0.26, like: [0.5, 0.05], bump: 1.35 },
@@ -1639,8 +1639,6 @@ export const GROUND_GLSL = `
   // (bare soil is never bare: weeds, in patches)
   gdBlades = max(gdBlades, (0.05 + 0.4 * smoothstep(0.45, 0.75, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
   gdBlades = max(gdBlades, 0.8 * tufts);
-  // (pale sand between tufts: hardly any shade)
-  if (uCapture < 0.5) gdBlades *= 1.0 - 0.8 * shore1;
   gdBlades *= grow * (1.0 - paved * (1.0 - 0.95 * max(weedy, 0.35 * max(dusty0, hem)))) * (1.0 - wet);
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
   // (mown near the asphalt and in the villages, left alone at the foot of the
