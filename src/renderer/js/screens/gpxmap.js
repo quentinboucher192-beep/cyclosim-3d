@@ -1,12 +1,13 @@
 // « Carte GPX »: every route and every segment on one map, with filters; the gradient
-// where the mouse is; and a GPX to draw, or to change.
+// where the mouse is; and a GPX or a segment to draw, or to change.
 import { api } from '../api.js';
 import { app } from '../ctx.js';
 import { state } from '../state.js';
 import { Route } from '../route/route.js';
 import { toGpx } from '../route/gpx.js';
 import { trackOf } from '../views/manager.js';
-import { listSegments } from '../stats/segmentlib.js';
+import { DRAWN, listSegments, saveSegment } from '../stats/segmentlib.js';
+import { SEGMENT_MIN, segmentFacts } from '../stats/segments.js';
 import { climbCategory, catLabel } from '../route/sections.js';
 import { confirmDialog, esc, promptDialog, toast } from '../ui/dom.js';
 import { fillProfile, fitCanvas, gradeColor } from '../ui/charts.js';
@@ -17,6 +18,8 @@ import { Drawing, metres } from '../gpxmap/drawing.js';
 import { COLS, catName, colOf, nameOf } from '../route/cols.js';
 import { climbRoute, saveRouteFromPoints } from './routes.js';
 import { openSetup } from './setup.js';
+import { openSegmentEditor } from './segmentedit.js';
+import { rideSegment } from './segmentride.js';
 import { openLoops } from './loops.js';
 
 const COLORS = ['#e11d48', '#2563eb', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#4f46e5', '#b45309'], SEG = '#a21caf';
@@ -104,6 +107,7 @@ export async function render(root) {
     </div>`;
   const $ = (s) => root.querySelector(s), canvas = $('#gmMap');
   let sel = null, line = null, cursor = null, hover = null, drag = null, dead = false, find = '', length = '', editLine = null, editFacts = null, hold = -1, warned = 0;
+  let cut = null; // a segment being marked on the track that is chosen: { a, b, two }, positions in `line`
 
   const passes = (q) => {
     const L = LENGTHS.find((l) => l[0] === length);
@@ -149,6 +153,8 @@ export async function render(root) {
     ctx.strokeStyle = ring;
     ctx.stroke();
   };
+  // (whatever end was put first: a segment goes the way of its GPX)
+  const ends = () => (cut.a <= cut.b ? [cut.a, cut.b] : [cut.b, cut.a]);
   const over = (ctx, m) => {
     const view = m.view(20), dots = new Map();
     ctx.lineJoin = ctx.lineCap = 'round';
@@ -156,7 +162,7 @@ export async function render(root) {
       for (const q of all) {
         if (!!q.seg !== seg || !q.track || q === sel || !shown(q) || !meets(q.track.box, view)) continue;
         const on = q === hover;
-        ctx.globalAlpha = draft ? 0.35 : 1;
+        ctx.globalAlpha = draft || cut ? 0.35 : 1;
         // (from far away a climb is a dot: hundreds of them stay light)
         if (small(m, q)) {
           if (!dots.has(q.color)) dots.set(q.color, []);
@@ -171,7 +177,7 @@ export async function render(root) {
     }
     // (all the dots of a colour at once)
     if (dots.size) {
-      ctx.globalAlpha = draft ? 0.35 : 1;
+      ctx.globalAlpha = draft || cut ? 0.35 : 1;
       const rounds = (list, r, color) => {
         ctx.beginPath();
         for (const [x, y, on] of list) {
@@ -185,7 +191,16 @@ export async function render(root) {
       for (const [color, list] of dots) rounds(list, 3.5, color);
       ctx.globalAlpha = 1;
     }
-    if (line && !draft) {
+    if (line && cut) {
+      stroke(ctx, m, line, 7, 'rgba(255,255,255,.9)');
+      stroke(ctx, m, line, 3.5, '#64748b');
+      if (cut.b != null) {
+        const [i, k] = ends(), part = { n: k - i + 1, u: line.u.subarray(i, k + 1), v: line.v.subarray(i, k + 1), g: line.g.subarray(i, k + 1) };
+        if (part.n > 1) steep(ctx, m, part, 6);
+        dot(ctx, m.x(line.u[k]), m.y(line.v[k]), 8, '#111827');
+        dot(ctx, m.x(line.u[i]), m.y(line.v[i]), 8, '#16a34a');
+      } else if (cut.a != null) dot(ctx, m.x(line.u[cut.a]), m.y(line.v[cut.a]), 8, '#16a34a');
+    } else if (line && !draft) {
       steep(ctx, m, line, 5);
       dot(ctx, m.x(line.u[0]), m.y(line.v[0]), 6, '#16a34a');
       dot(ctx, m.x(line.u[line.n - 1]), m.y(line.v[line.n - 1]), 6, '#111827');
@@ -233,11 +248,11 @@ export async function render(root) {
   };
 
   // nearest position of a track to the mouse -> { i, px } (px: how far)
-  const near = (T, x, y, most = 12) => {
+  const near = (T, x, y, most = 12, from = 0) => {
     let best = null, d2 = most * most;
     const a = map.at(x - most, y - most), b = map.at(x + most, y + most);
     if (!meets(T.box, [...a, ...b])) return null;
-    for (let i = 0; i < T.n - 1; i++) {
+    for (let i = from; i < T.n - 1; i++) {
       const x0 = map.x(T.u[i]) - x, y0 = map.y(T.v[i]) - y, dx = map.x(T.u[i + 1]) - x - x0, dy = map.y(T.v[i + 1]) - y - y0, l = dx * dx + dy * dy;
       const t = l ? Math.max(0, Math.min(1, -(x0 * dx + y0 * dy) / l)) : 0, q = (x0 + t * dx) ** 2 + (y0 + t * dy) ** 2;
       if (q < d2) {
@@ -264,6 +279,18 @@ export async function render(root) {
     const top = 8 * dpr, tall = h - top, Y = (i) => top + (1 - (T.e[i] - lo + 4) / Math.max(24, hi - lo + 8)) * tall, X = (i) => (i / (T.n - 1)) * w;
     ctx.clearRect(0, 0, w, h);
     fillProfile(ctx, 0, T.n - 1, X, Y, (i) => T.g[i], h);
+    if (cut && cut.a != null) {
+      const [i, k] = cut.b == null ? [cut.a, cut.a] : ends();
+      ctx.fillStyle = 'rgba(8, 12, 24, .72)';
+      if (cut.b != null) {
+        ctx.fillRect(0, 0, X(i), h);
+        ctx.fillRect(X(k), 0, w - X(k), h);
+      }
+      for (const [at, color] of [[i, '#22c55e'], [k, '#fff']]) {
+        ctx.fillStyle = color;
+        ctx.fillRect(X(at) - dpr, 0, 2 * dpr, h);
+      }
+    }
     if (cursor == null) return;
     const x = X(cursor);
     ctx.fillStyle = '#fff';
@@ -277,7 +304,11 @@ export async function render(root) {
     const T = here();
     if (!T) return;
     const R = T.route, mean = ((T.e[T.n - 1] - T.e[0]) / T.length) * 100;
-    let html = `<b>${fmtKm(T.length)}</b><span>D+ ${fmtNum(R.stats.ascent)} m</span>${sel && sel.seg && !draft ? `<span>moyenne ${signed(mean)}</span>` : ''}<span>max ${fmtNum(R.steepest(0, T.length), 1)} %</span>`;
+    let html = `<b>${fmtKm(T.length)}</b><span>D+ ${fmtNum(R.stats.ascent)} m</span>${(sel && sel.seg && !draft) || (draft && draft.seg) ? `<span>moyenne ${signed(mean)}</span>` : ''}<span>max ${fmtNum(R.steepest(0, T.length), 1)} %</span>`;
+    if (cut && cut.b != null && cursor == null) {
+      const [i, k] = ends(), f = segmentFacts(R, T.d[i], T.d[k]), cat = f.avg > 0 ? climbCategory(f.length, f.avg) : null;
+      html = `<b>${fmtKm(f.length, 2)}</b><span>D+ ${fmtNum(f.gain)} m</span><span>moyenne ${signed(f.avg)}</span><span>max ${fmtNum(f.max, 1)} %</span>${cat ? `<span>${catLabel(cat)}</span>` : ''}`;
+    }
     if (cursor != null) {
       const d = T.d[cursor], g = T.g[cursor];
       html = `<b class="gm-live" style="color:${gradeColor(g)}">${signed(g)}</b><span>km ${fmtNum(d / 1000, 2)}</span><span>${fmtNum(T.e[cursor])} m</span>`;
@@ -301,6 +332,7 @@ export async function render(root) {
     if (T) point(Math.max(0, Math.min(T.n - 1, Math.round(((e.clientX - r.left) / r.width) * (T.n - 1)))));
   };
   prof.onpointerleave = () => point(null);
+  prof.onclick = () => cut && cursor != null && mark(cursor);
   const profSize = new ResizeObserver(() => drawProf());
   profSize.observe(prof);
 
@@ -386,6 +418,7 @@ export async function render(root) {
   async function choose(q, fit = false) {
     const mine = ++turn;
     sel = q;
+    cut = null;
     line = null;
     cursor = null;
     try {
@@ -408,11 +441,13 @@ export async function render(root) {
 
   // ------------------------------------------------------- the drawing ---
   const WAYS = [['road', 'Suivre les routes'], ['path', 'Routes et chemins'], ['line', 'Ligne droite']];
-  const begin = (doc = null) => {
+  const begin = (doc = null, seg = null) => {
+    cut = null;
     draft = new Drawing({
       heights: (pts) => api.roads.altitudes(pts.map((p) => [p[0], p[1]])),
     });
     if (doc) draft.open(doc);
+    draft.seg = seg; // (a segment, not a GPX; `old`: the one that is changed)
     hold = -1;
     listen();
   };
@@ -456,20 +491,65 @@ export async function render(root) {
     drawProf();
     map.draw();
   };
+  // An end of the segment put on the track that is chosen: the first click is the start
+  function mark(i) {
+    if (cut.a == null || cut.b != null) Object.assign(cut, { a: i, b: null });
+    else if (i !== cut.a) cut.b = i;
+    cursor = null;
+    remark();
+  }
+  const remark = () => {
+    tools();
+    facts();
+    drawProf();
+    map.draw();
+  };
+  const markBegin = () => {
+    cut = { a: null, b: null };
+    remark();
+  };
+  const grips = (x, y) => {
+    if (!cut || cut.b == null) return null;
+    const far = ['a', 'b'].map((k) => [k, Math.hypot(map.x(line.u[cut[k]]) - x, map.y(line.v[cut[k]]) - y)]).sort((p, q) => p[1] - q[1])[0];
+    return far[1] < 14 ? far[0] : null;
+  };
+  // (a road ridden both ways: the end is looked for after the start first)
+  const spot = (x, y) => {
+    const n = near(line, x, y, 22);
+    if (!n || cut.a == null || cut.b != null || n.i > cut.a) return n;
+    return near(line, x, y, Math.min(22, n.px + 6), cut.a + 2) || n;
+  };
   const run = (p) => p.catch((e) => toast(e.message, 'error'));
   function tools() {
     const T = $('#gmTools');
-    if (draft) {
-      const n = draft.anchors.length, two = n > 1;
+    if (cut) {
+      const two = cut.b != null, long = two ? Math.abs(line.d[cut.b] - line.d[cut.a]) : 0;
       T.innerHTML = `
-        <div class="gm-edit"><b>${draft.from ? `Modifier « ${esc(draft.from.name)} »` : 'Nouveau GPX'}</b>
-        <span class="muted small">${draft.waiting ? 'Calcul du tracé…' : !n ? 'Cliquez sur la carte pour poser le départ.' : !two ? 'Cliquez plus loin : le tracé suit la route.' : 'Cliquez pour prolonger, tirez un point ou la trace pour la déplacer, clic droit sur un point pour l’enlever.'}</span>
+        <div class="gm-edit"><b>Nouveau segment sur « ${esc(sel.name)} »</b>
+        <span class="muted small">${cut.a == null ? 'Cliquez le départ du segment, sur la trace ou sur le profil en bas.' : !two ? 'Cliquez maintenant l’arrivée.' : 'Tirez le départ ou l’arrivée pour les déplacer. Le segment compte dans le sens du GPX.'}</span>
+        ${two && long < SEGMENT_MIN ? `<span class="small gm-warn">Trop court : ${fmtNum(SEGMENT_MIN)} m au moins.</span>` : ''}
+        <div class="row gap wrap"><button class="btn primary sm" id="gcSave"${two && long >= SEGMENT_MIN ? '' : ' disabled'}>${icon('check', 14)} Enregistrer</button>
+          <button class="btn sm" id="gcFine"${two && long >= SEGMENT_MIN ? '' : ' disabled'} title="Ajuster le départ et l’arrivée à 10 m près">${icon('target', 14)} Régler finement</button><button class="btn sm" id="gcRoad" title="Tracer le segment sur les routes, sans GPX">Ailleurs sur la carte</button><button class="btn sm" id="gcQuit">Abandonner</button></div></div>`;
+      $('#gcSave').onclick = keepCut;
+      $('#gcFine').onclick = () => run(fine());
+      $('#gcRoad').onclick = () => begin(null, {});
+      $('#gcQuit').onclick = () => {
+        cut = null;
+        remark();
+      };
+      return;
+    }
+    if (draft) {
+      const n = draft.anchors.length, two = n > 1, seg = draft.seg;
+      T.innerHTML = `
+        <div class="gm-edit"><b>${draft.from ? `Modifier « ${esc(draft.from.name)} »` : seg ? 'Nouveau segment' : 'Nouveau GPX'}</b>
+        <span class="muted small">${draft.waiting ? 'Calcul du tracé…' : !n ? `Cliquez sur la carte pour poser le départ${seg ? ' du segment' : ''}.` : !two ? (seg ? 'Cliquez l’arrivée : le segment suit la route.' : 'Cliquez plus loin : le tracé suit la route.') : seg ? 'Tirez un point ou la trace pour les déplacer, cliquez plus loin pour prolonger. Le segment va du point vert au point noir.' : 'Cliquez pour prolonger, tirez un point ou la trace pour la déplacer, clic droit sur un point pour l’enlever.'}</span>
         ${editFacts ? '<span class="small gm-warn">Altitude manquante par endroits : les pentes y seront à zéro ou approchées.</span>' : ''}
         <div class="row gap wrap"><select class="input" id="geWays" aria-label="Tracé">${WAYS.map((w) => `<option value="${w[0]}"${w[0] === memo.ways ? ' selected' : ''}>${w[1]}</option>`).join('')}</select>
           <button class="btn sm" id="geUndo"${draft.past.length ? '' : ' disabled'}>${icon('undo', 14)} Annuler</button>
           ${hold >= 0 ? `<button class="btn sm" id="geDel">${icon('trash', 14)} Enlever le point</button>` : ''}
-          <button class="btn sm" id="geLoop"${two ? '' : ' disabled'} title="Revenir au départ par les routes">Boucler</button><button class="btn sm" id="geBack"${two ? '' : ' disabled'} title="Revenir par le même chemin">Aller-retour</button><button class="btn sm" id="geRev"${two ? '' : ' disabled'}>${icon('swap', 14)} Inverser</button></div>
-        <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting ? '' : ' disabled'}>${icon('check', 14)} Enregistrer</button><button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
+          ${seg ? '' : `<button class="btn sm" id="geLoop"${two ? '' : ' disabled'} title="Revenir au départ par les routes">Boucler</button><button class="btn sm" id="geBack"${two ? '' : ' disabled'} title="Revenir par le même chemin">Aller-retour</button>`}<button class="btn sm" id="geRev"${two ? '' : ' disabled'}>${icon('swap', 14)} Inverser</button></div>
+        <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting && (!seg || (editLine && editLine.length >= SEGMENT_MIN)) ? '' : ' disabled'}>${icon('check', 14)} Enregistrer</button><button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
       const act = (id, fn) => $(id) && ($(id).onclick = fn);
       $('#geWays').onchange = (e) => {
         memo.ways = e.target.value;
@@ -490,14 +570,22 @@ export async function render(root) {
       });
       return;
     }
-    T.innerHTML = `<div class="row gap wrap"><button class="btn primary sm" id="gtNew">${icon('plus', 14)} Créer un GPX</button><button class="btn sm" id="gtLoop">${icon('repeat', 14)} Générer une boucle</button>${!sel ? '' : sel.seg ? '' : `
+    T.innerHTML = `<div class="row gap wrap"><button class="btn primary sm" id="gtNew">${icon('plus', 14)} Créer un GPX</button><button class="btn sm" id="gtSeg" title="${sel && !sel.seg ? `Sur « ${esc(sel.name)} »` : 'Le départ puis l’arrivée, sur les routes'}">${icon('flag', 14)} Créer un segment</button><button class="btn sm" id="gtLoop">${icon('repeat', 14)} Générer une boucle</button>${!sel ? '' : sel.seg ? `
+      <button class="btn sm" id="gsRide">${icon('play', 14)} Rouler</button><button class="btn sm" id="gsSee">${icon('trophy', 14)} Mes passages</button><button class="btn sm" id="gsEdit">${icon('edit', 14)} Modifier</button>` : `
       <button class="btn sm" id="gtEdit">${icon('edit', 14)} Modifier</button><button class="btn sm" id="gtRide">${icon('play', 14)} Rouler</button><button class="btn sm" id="gtLook">${icon('eye', 14)} Aperçu 3D</button><button class="btn sm" id="gtOut">${icon('download', 14)} Exporter</button>`}${sel ? `<button class="btn sm" id="gtNone" aria-label="Fermer ${esc(sel.name)}">${icon('x', 14)} ${esc(sel.name.length > 34 ? sel.name.slice(0, 33) + '…' : sel.name)}</button>` : ''}</div>`;
     const act = (id, fn) => $(id) && ($(id).onclick = fn);
     act('#gtNew', () => begin());
     act('#gtLoop', () => openLoops({ onKept: () => !dead && render(root) }));
     act('#gtNone', () => void choose(null));
-    if (!sel || sel.seg) return;
+    act('#gtSeg', () => (line && !sel.seg ? markBegin() : begin(null, {})));
+    if (!sel) return;
     const q = sel;
+    if (q.seg) {
+      act('#gsRide', () => void rideSegment(q.meta));
+      act('#gsSee', () => passages(q.id));
+      act('#gsEdit', () => run(redraw(q)));
+      return;
+    }
     act('#gtEdit', async () => begin(await docOf(q)));
     const real = async () => (q.col ? climbRoute(q.col.id) : q.id);
     act('#gtRide', () => run(real().then(openSetup)));
@@ -511,7 +599,53 @@ export async function render(root) {
       }
     });
   }
+  // The segment is kept: it stays shown, and its passages are looked for in its tab
+  const kept = async (meta, old = null) => {
+    if (dead) return;
+    await render(root);
+    if (live) live.choose(meta.id);
+    toast(old ? `Segment « ${meta.name} » modifié.` : `Segment « ${meta.name} » créé.`, 'ok', 9000, { label: 'Voir mes passages', run: () => passages(meta.id) });
+  };
+  const passages = (id) => {
+    app.segment = { id };
+    app.navigate('segments');
+  };
+  const slope = (f) => `${f.avg >= 2.5 ? 'Montée' : f.avg <= -2.5 ? 'Descente' : 'Segment'} de ${fmtKm(f.length, 1)} à ${fmtNum(f.avg, 1)} %`;
+  const asked = async (first) => ((await promptDialog('Nom du segment', first)) || '').trim().slice(0, 90);
+  async function keepSeg() {
+    const mine = draft, L = editLine, old = mine.seg.old || null;
+    const name = old ? old.name : await asked(slope(segmentFacts(L.route, 0, L.length)));
+    if (!name || mine !== draft || L !== editLine) return;
+    try {
+      const meta = await saveSegment({ name, route: L.route, routeDoc: { id: DRAWN, name: 'Tracé sur la carte' }, start: 0, end: L.length, old });
+      draft = null;
+      await kept(meta, old);
+    } catch (e) {
+      toast(`Pas enregistré : ${e.message}`, 'error', 7000);
+    }
+  }
+  // (a climb of the application enters the library: the segment belongs to its GPX)
+  const owner = async () => api.routes.get(sel.col ? await climbRoute(sel.col.id) : sel.id);
+  async function keepCut() {
+    const mine = cut, L = line, [i, k] = ends(), name = await asked(`${sel.name.replace(/\s*\([^)]*\)\s*$/, '')} · km ${fmtNum(L.d[i] / 1000, 1)} à ${fmtNum(L.d[k] / 1000, 1)}`);
+    if (!name || mine !== cut || L !== line) return;
+    try {
+      await kept(await saveSegment({ name, route: L.route, routeDoc: await owner(), start: L.d[i], end: L.d[k] }));
+    } catch (e) {
+      toast(`Pas enregistré : ${e.message}`, 'error', 7000);
+    }
+  }
+  async function fine() {
+    const [i, k] = ends(), start = line.d[i], end = line.d[k];
+    await openSegmentEditor({ routeId: (await owner()).id, start, end, onSaved: (meta) => run(kept(meta)) });
+  }
+  // the way of a segment: on its GPX, or by the roads when it has none
+  const redraw = async (q) => {
+    if (routes.some((r) => r.id === q.meta.routeId)) return openSegmentEditor({ old: q.meta, onSaved: (meta) => run(kept(meta, q.meta)) });
+    begin({ ...(await docOf(q)), name: q.name }, { old: q.meta });
+  };
   async function keep() {
+    if (draft.seg) return keepSeg();
     const mine = draft, name = await promptDialog('Nom du GPX', mine.name || 'Mon parcours');
     if (!name || !name.trim() || mine !== draft) return;
     try {
@@ -559,7 +693,7 @@ export async function render(root) {
     if (e.button !== 0) return;
     const [x, y] = xy(e), a = anchorAt(x, y);
     canvas.setPointerCapture(e.pointerId);
-    drag = { x, y, x0: x, y0: y, anchor: a, leg: a < 0 && draft && !draft.waiting ? legAt(x, y) : null, moved: false };
+    drag = { x, y, x0: x, y0: y, anchor: a, grip: grips(x, y), leg: a < 0 && draft && !draft.waiting ? legAt(x, y) : null, moved: false };
     canvas.focus({ preventScroll: true });
   };
   canvas.onpointermove = (e) => {
@@ -577,6 +711,15 @@ export async function render(root) {
       if (drag.anchor >= 0) {
         drag.at = map.at(x, y);
         map.draw();
+      } else if (drag.grip && cut) {
+        const n = near(line, x, y, 60), other = cut[drag.grip === 'a' ? 'b' : 'a'];
+        if (n && n.i !== other && n.i !== cut[drag.grip]) {
+          cut[drag.grip] = n.i;
+          cursor = null;
+          facts();
+          drawProf();
+          map.draw();
+        }
       } else map.pan(x - drag.x, y - drag.y);
       drag.x = x;
       drag.y = y;
@@ -585,7 +728,7 @@ export async function render(root) {
     const T = here(), n = T && near(T, x, y, 14), tip = $('#gmTip');
     if (T) point(n ? n.i : null);
     let over = null, at = null;
-    if (!n && !draft) {
+    if (!n && !draft && !cut) {
       let best = 10;
       for (const q of all) {
         if (!q.track || q === sel || !shown(q)) continue;
@@ -597,7 +740,7 @@ export async function render(root) {
       hover = over;
       map.draw();
     }
-    canvas.style.cursor = draft ? (anchorAt(x, y) >= 0 || n ? 'grab' : 'crosshair') : over ? 'pointer' : '';
+    canvas.style.cursor = cut ? (grips(x, y) ? 'grab' : n ? 'pointer' : 'crosshair') : draft ? (anchorAt(x, y) >= 0 || n ? 'grab' : 'crosshair') : over ? 'pointer' : '';
     tip.hidden = !over && !n;
     if (n) tip.innerHTML = `<b style="color:${gradeColor(T.g[n.i])}">${signed(T.g[n.i])}</b> km ${fmtNum(T.d[n.i] / 1000, 2)}`;
     else if (over) {
@@ -621,6 +764,13 @@ export async function render(root) {
       else if (!g.moved) run(draft.add(...latLonOf(...map.at(x, y))));
       return;
     }
+    if (cut) {
+      const n = !g.moved && !g.grip && spot(x, y);
+      if (g.moved && g.grip) remark();
+      else if (n) mark(n.i);
+      else if (!g.moved && !g.grip) toast('Cliquez sur la trace du GPX. Pour un segment sans GPX : « Ailleurs sur la carte ».', 'warn', 4500);
+      return;
+    }
     if (!g.moved && hover) void choose(hover, small(map, hover));
   };
   canvas.onpointercancel = () => (drag = null);
@@ -639,7 +789,7 @@ export async function render(root) {
       run(draft.remove(i));
     }
   };
-  canvas.ondblclick = (e) => !draft && map.zoom(1, ...xy(e));
+  canvas.ondblclick = (e) => !draft && !cut && map.zoom(1, ...xy(e));
   const wheel = (e) => {
     e.preventDefault();
     map.zoom(Math.max(-1, Math.min(1, -e.deltaY / 240)), ...xy(e));
@@ -701,5 +851,13 @@ export async function render(root) {
   else fitAll();
   if (draft) listen();
   map.draw();
+  // (asked for from the tab Segments: a new one, or another way for one that has no GPX)
+  const want = app.segment;
+  if (want && (want.draw || want.change)) {
+    app.segment = null;
+    const q = byId.get(want.change);
+    if (q) void choose(q, true).then(() => !dead && run(redraw(q)));
+    else if (!draft) begin(null, {});
+  }
 }
 export const _test = { get live() { return live; }, get draft() { return draft; }, metres };

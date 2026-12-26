@@ -9,6 +9,7 @@ import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
 import * as home from './screens/home.js';
 import { openWelcome } from './screens/planwish.js';
+import { intro, unseen } from './ui/intro.js';
 import * as routes from './screens/routes.js';
 import * as workouts from './screens/workouts.js';
 import * as plan from './screens/plan.js';
@@ -176,6 +177,8 @@ async function main() {
   };
 
   const newcomer = state.settings.firstRun && !info.quiet && !info.softwareTrial;
+  // (its film and a few words, once; what is asked at the opening waits for the end)
+  const opened = unseen() && !info.quiet && !info.softwareTrial && !info.second ? intro() : Promise.resolve();
   if (state.settings.firstRun) {
     try {
       if (!(await api.routes.list()).length) await routes.seedDemoRoutes();
@@ -213,11 +216,13 @@ async function main() {
   startWatch();
   ready = true;
   navigate(first || (await home.opening()));
-  if (newcomer) openWelcome(() => navigate('plan'));
-  setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
-  setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
+  void opened.then(() => {
+    if (newcomer) openWelcome(() => navigate('plan'));
+    setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
+    setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
+    offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
+  });
   setTimeout(() => weeklyBackup().catch((e) => console.warn('backup', e)), 45000);
-  offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
   // (records of the rides saved by an older version: brought up to date once)
   group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} aux classements${v.doubts ? `, dont ${v.doubts} à vérifier (vous seul les voyez, et la personne qui gère)` : ''}.`, 'ok', 6000));
   group.soon(20000);

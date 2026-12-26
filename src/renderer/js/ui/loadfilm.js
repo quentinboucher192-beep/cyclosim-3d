@@ -19,13 +19,17 @@ const chip = async () => {
     return false;
   }
 };
+// Windows was asked for fewer animations: the film waits to be asked for (ticked in the settings,
+// or « Voir le film » at the opening)
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches && state.settings.graphics.film !== true;
 let tired = false; // (it was not smooth here: not tried again before the next start)
 
-/** el: the loading screen. Returns what stops it and gives its memory back (.hush(): the music
+/** el: the loading screen; always: nothing is being loaded (the opening), any computer may read
+ * it ('asked': by the rider). Returns what stops it and gives its memory back (.hush(): the music
  * dies away, the film still plays). */
-export function film(el) {
+export function film(el, always = false) {
   const g = state.settings.graphics;
-  if (tired || g.film === false || g.softwareGL || matchMedia('(prefers-reduced-motion: reduce)').matches) return Object.assign(() => {}, { hush() {} });
+  if ((!always && (tired || g.film === false || g.softwareGL)) || (always !== 'asked' && calm())) return Object.assign(() => {}, { hush() {} });
   const v = document.createElement('video');
   Object.assign(v, { className: 'load-film', muted: true, playsInline: true, disablePictureInPicture: true });
   v.setAttribute('aria-hidden', 'true');
@@ -70,6 +74,10 @@ export function film(el) {
     'playing',
     () => {
       el.classList.add('has-film');
+      if (!state.settings.filmSeen) {
+        state.settings.filmSeen = true; // (not shown at the opening any more)
+        void state.save();
+      }
       if (!score) return;
       face();
       el.append(key);
@@ -83,14 +91,14 @@ export function film(el) {
     const q = v.getVideoPlaybackQuality(), n = last ? q.totalVideoFrames - last.totalVideoFrames : 0, lost = last ? q.droppedVideoFrames - last.droppedVideoFrames : 0;
     last = q;
     if (n < 12) return;
-    bad = lost > n / 3 ? bad + 1 : 0;
+    bad = lost > n * (always ? 0.6 : 1 / 3) ? bad + 1 : 0;
     if (bad < 2) return;
-    tired = true;
+    if (!always) tired = true;
     clearInterval(watch);
     leave();
   }, 2000);
   el.prepend(v);
-  chip().then((yes) => {
+  (always ? Promise.resolve(true) : chip()).then((yes) => {
     if (over) return;
     if (!yes) return stop();
     const go = () => {

@@ -44,7 +44,7 @@ async function open(name, graphics, args = []) {
   if (graphics) {
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
     fs.mkdirSync(path.dirname(settings), { recursive: true });
-    fs.writeFileSync(settings, JSON.stringify({ graphics, updates: { auto: false } }));
+    fs.writeFileSync(settings, JSON.stringify({ graphics, filmSeen: name !== 'presentation', updates: { auto: false } }));
   }
   const log = fs.openSync(path.join(out, name + '.log'), 'w');
   const p = spawn(exe, [`--remote-debugging-port=${++port}`, '--enable-logging=stderr', ...args], { stdio: ['ignore', log, log] });
@@ -325,6 +325,18 @@ const tries = {
       return JSON.stringify({ duree: s.duration, voies: s.numberOfChannels });
     `, 30000));
     ok(m.duree > 28.5 && m.voies === 2, `sa musique se lit : ${m.duree.toFixed(2)} s`);
+  },
+  async 'la présentation à la première ouverture'() {
+    await open('presentation', { quality: 'low' });
+    const r = JSON.parse(await run(`
+      await until(() => $('.intro button.primary')); const calme = matchMedia('(prefers-reduced-motion: reduce)').matches; await wait(400); if (calme) $('.in-see').click();
+      await until(() => $('.intro.has-film .load-film')); await until(() => $('.load-film').currentTime > 2.5);
+      const v = $('.load-film'), a = { calme, t: v.currentTime, images: v.getVideoPlaybackQuality().totalVideoFrames, perdues: v.getVideoPlaybackQuality().droppedVideoFrames, texte: $('.intro p').textContent.length, musique: !!(window.__cycloFilm && window.__cycloFilm.live) };
+      $('.intro button.primary').click(); await until(() => !$('.intro')); a.vue = (await window.cyclo.settings.get()).filmSeen; a.libre = !document.getElementById('shell').inert; return JSON.stringify(a);
+    `, 90000));
+    say('       ' + JSON.stringify(r));
+    ok(r.images > 20 && r.texte > 50 && r.musique, 'le film, sa musique et le texte sont là');
+    ok(r.vue === true && r.libre, 'on entre, et elle ne revient pas');
   },
   async 'écran spectateur'() {
     await open('ecran', { quality: 'low' });

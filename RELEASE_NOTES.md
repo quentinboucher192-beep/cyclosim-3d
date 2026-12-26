@@ -1,7 +1,7 @@
-## Un film et sa musique pendant le chargement
+## Vos segments, tracés sur la carte
 
-- Pendant que votre parcours se prépare, un cycliste en danseuse passe un lacet de montagne : gros plan sur les pédales, tour du cycliste, visage, puis la route qui repart vers les sommets.
-- Une musique originale l'accompagne, jouée par un orchestre enregistré note à note et calée sur les coups de pédale et les changements de plan. Elle suit le volume de votre musique et s'éteint en douceur quand le parcours est prêt. Un bouton en haut à droite de l'écran la coupe.
-- Le film se montre seulement si votre puce graphique sait lire la vidéo : le processeur reste libre pour préparer le parcours. Sinon, l'écran habituel reste en place, sans musique.
-- Pour les couper : Réglages, « Film pendant le chargement » et « Avec sa musique ».
-- Sons du décor : pneus, roue libre et chaîne sont retirés, votre vrai vélo les fait déjà.
+- **Créer un segment sur la carte** : dans « Carte GPX », cliquez le départ puis l’arrivée. Le segment suit la route, avec sa longueur, sa pente moyenne et sa pente maximale. Tirez un point pour le déplacer.
+- **Sur un GPX** : choisissez-le sur la carte, puis marquez le départ et l’arrivée sur sa trace ou sur son profil.
+- **Vos passages** : les sorties déjà faites sur cette route sont retrouvées dans l’onglet « Segments ».
+- **Rouler un segment sans GPX** : son GPX se crée tout seul la première fois. C’est vrai aussi pour un segment dont le GPX a été supprimé.
+- **Une présentation à l’ouverture** : le film, sa musique et quelques mots, une seule fois. Pour la revoir : Réglages, « Revoir la présentation ».

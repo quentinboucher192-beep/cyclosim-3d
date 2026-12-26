@@ -15,7 +15,7 @@ import { outsideRuns, searchStrava } from '../stats/outside.js';
 import { FEW, KINDS, SORTS, arrange, factsOf } from '../stats/segmentview.js';
 import { state } from '../state.js';
 import { openSegmentEditor } from './segmentedit.js';
-import { openSetup } from './setup.js';
+import { rideSegment } from './segmentride.js';
 import { openRideDetails } from './ridedetail.js';
 import { MOST } from '../stats/compare.js';
 import { againHtml, CardCurves, guess, passageOf } from './segmentcurves.js';
@@ -53,7 +53,7 @@ export async function render(root) {
   root.innerHTML = `
     <header class="page-head">
       <div><h1>Segments</h1><p class="muted">Vos portions de route, choisies sur vos GPX, et vos meilleurs passages, toutes sorties confondues.</p></div>
-      <div class="actions"><button class="btn primary" id="sgNew">${icon('plus')} Nouveau segment</button></div>
+      <div class="actions"><button class="btn" id="sgMap">${icon('map')} Créer sur la carte</button><button class="btn primary" id="sgNew">${icon('plus')} Nouveau segment</button></div>
     </header>
     <div class="toolbar" id="sgBar" hidden>
       <div class="sg-find" id="sgFind" hidden>
@@ -140,6 +140,10 @@ export async function render(root) {
     scan();
   };
 
+  root.querySelector('#sgMap').onclick = () => {
+    app.segment = { draw: true };
+    app.navigate('gpxmap');
+  };
   root.querySelector('#sgNew').onclick = () => openSegmentEditor({ onSaved: reload });
 
   const paint = () => {
@@ -170,7 +174,7 @@ export async function render(root) {
     if ($('#sgAll')) $('#sgAll').onclick = () => look({ text: '', kind: 'all', route: '' });
     requestAnimationFrame(drawAll);
   };
-  const itemHtml = (f, route) => (isOpen(f.s) ? cardHtml(f.s, rides, routes, true) : lineHtml(f, route, routes));
+  const itemHtml = (f, route) => (isOpen(f.s) ? cardHtml(f.s, rides, routes, true) : lineHtml(f, route));
   const look = (o) => {
     Object.assign(want, o);
     if (o.text !== undefined) $('#sgText').value = o.text;
@@ -273,7 +277,7 @@ export async function render(root) {
       card.onclick = () => turnOver(s, true);
       go.onclick = (e) => {
         e.stopPropagation();
-        openSetup(s.routeId, { start: s.start, end: s.end, mode: 'once' });
+        rideSegment(s);
       };
       return;
     }
@@ -285,8 +289,12 @@ export async function render(root) {
       const el = card.querySelector(sel);
       if (el) el.onclick = fn;
     };
-    on('.ride', () => openSetup(s.routeId, { start: s.start, end: s.end, mode: 'once' }));
-    on('.limits', () => openSegmentEditor({ old: s, onSaved: reload }));
+    on('.ride', () => rideSegment(s));
+    on('.limits', () => {
+      if (routes.some((r) => r.id === s.routeId)) return void openSegmentEditor({ old: s, onSaved: reload });
+      app.segment = { change: s.id };
+      app.navigate('gpxmap');
+    });
     on('.rename', async () => {
       const name = ((await promptDialog('Nom du segment', s.name)) || '').trim();
       if (!name || name === s.name) return;
@@ -439,8 +447,8 @@ export async function render(root) {
 // ------------------------------------------------------------------- card --
 
 // One segment in one line: what helps to find it, and its record.
-function lineHtml({ s, n, best, last }, route, routes) {
-  const has = routes.some((r) => r.id === s.routeId), fresh = best && n > 1 && Date.now() - new Date(best.date) < 7 * 864e5;
+function lineHtml({ s, n, best, last }, route) {
+  const fresh = best && n > 1 && Date.now() - new Date(best.date) < 7 * 864e5;
   const value = !best ? 'Jamais roulé' : rank === 'wkg' ? `${about(best)}<b>${fmtNum(best.wkg, 2)}</b> W/kg` : rank === 'kmh' ? `<b>${fmtNum(best.kmh, 1)}</b> km/h` : `${about(best)}<b>${fmtNum(best.w)}</b> W`;
   return `
     <div class="sg-line" data-id="${esc(s.id)}">
@@ -451,7 +459,7 @@ function lineHtml({ s, n, best, last }, route, routes) {
       <span class="num"><i class="swatch" style="background:${gradeColor(s.avg)}"></i>${fmtNum(s.avg, 1)} %</span>
       <span class="sg-rec${best ? '' : ' muted'}">${value}${fresh ? ' <em>récent</em>' : ''}<small>${best ? `${fmtTime(best.sec)} · ${day(best.date)}` : ''}</small></span>
       <span class="num sg-many">${n ? plural(n, 'passage') : ''}<small>${last ? 'dernier ' + day(last) : ''}</small></span>
-      <button class="icon-btn ride" title="${has ? 'Rouler ce segment' : 'Le GPX de ce segment n’est plus dans vos parcours'}"${has ? '' : ' disabled'}>${icon('play', 15)}</button>
+      <button class="icon-btn ride" title="Rouler ce segment">${icon('play', 15)}</button>
       ${icon('chevron', 16)}
     </div>`;
 }
@@ -514,11 +522,11 @@ function cardHtml(s, rides, routes, folds = false) {
       ${off.length ? `<div class="sg-left"><button class="btn ghost sm sg-offs" aria-expanded="${offShown.has(s.id)}">${plural(off.length, 'passage ignoré', 'passages ignorés')} · ${offShown.has(s.id) ? 'masquer' : 'afficher'}</button>
         ${offShown.has(s.id) ? off.map((e, i) => `<div><span>${day(e.date)} · ${fmtTime(e.sec)} · ${about(e)}${fmtNum(e.w)} W · ${esc(e.name)}</span><button class="btn sm" data-in="${i}">Rétablir</button></div>`).join('') : ''}</div>` : ''}
       <div class="sg-foot">
-        <button class="btn primary sm ride"${has ? '' : ' disabled title="Le GPX de ce segment n’est plus dans vos parcours"'}>${icon('play', 13)} Rouler ce segment</button>
+        <button class="btn primary sm ride"${has ? '' : ' title="Son GPX sera ajouté à vos parcours"'}>${icon('play', 13)} Rouler ce segment</button>
         ${own.length ? `<button class="btn sm film" title="Faire une vidéo MP4 de votre meilleur passage (${fmtTime(own[0].sec)}, ${day(own[0].date)}). Pour un autre passage : le même bouton, au bout de sa ligne.">${icon('film', 13)} Exporter le record en MP4</button>` : ''}
         ${list.length > TOP ? `<button class="btn sm more">${all ? 'Réduire' : `Voir les ${list.length} passages`}</button>` : ''}
         <span class="muted small grow">${list.length ? `${plural(list.length, 'passage')} dans ${plural(outs, 'sortie')} · ${some ? 'cochez-en plusieurs pour les comparer' : own.length ? 'refaites ce segment pour comparer deux passages' : 'roulés dehors'}` : ''}</span>
-        <button class="icon-btn limits" title="${has ? 'Changer le début et la fin' : 'Le GPX de ce segment n’est plus dans vos parcours'}"${has ? '' : ' disabled'}>${icon('target', 16)}</button>
+        <button class="icon-btn limits" title="${has ? 'Changer le début et la fin' : 'Changer le tracé sur la carte'}">${icon('target', 16)}</button>
         <button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>
       </div>

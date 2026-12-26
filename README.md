@@ -17,6 +17,7 @@ Vos données (parcours, séances, sorties, réglages) sont dans `%APPDATA%\Cyclo
 ## Nouveautés de la version 1.4.2
 - **Onglet Segments** : marquez vos propres segments sur vos GPX et suivez vos meilleurs passages, toutes sorties confondues.
   - « Nouveau segment » : choisissez un parcours, faites glisser la souris sur le profil du début à la fin, ou partez d'une montée proposée, puis ajustez à 10 m près. Une montée peut aussi devenir un segment depuis la fiche d'un parcours.
+  - « Créer sur la carte » (aussi dans « Carte GPX ») : cliquez le départ puis l'arrivée, le segment suit la route ; sur un GPX choisi, il se marque sur sa trace.
   - Pour chaque segment : meilleurs W/kg bruts (puissance moyenne réelle ÷ votre poids ce jour-là), meilleure vitesse moyenne, meilleure puissance moyenne, puis le classement de vos passages (temps, cardio, date). Un clic sur une sortie y montre le passage.
   - Les sorties déjà faites comptent, même celles importées de Strava ou roulées sur un autre GPX de la même route. Un passage compte s'il va du début à la fin, dans le sens du parcours.
   - « Rouler ce segment » lance le parcours sur cette portion.
