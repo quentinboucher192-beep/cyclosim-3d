@@ -1,5 +1,5 @@
 ID='14'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r274'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=()
-CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r274' 'demo0' '1' 'high' 'r274b-high-d0')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r274' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '8.0' '9.2' '0.2' 'medium' 'r274-ann-med')
