@@ -352,13 +352,16 @@ function* cattleOf(t, f, S, look, much) {
     const a = rnd() * Math.PI * 2, r = wide * Math.sqrt(rnd()), x = cx + Math.cos(a) * r * 1.35, z = cz + Math.sin(a) * r * 0.85, lie = rnd() < rest, seed = rnd(), dir = way + (rnd() + rnd() - 1) * 1.5, tone = rnd(), size = rnd(), odd = rnd(), turn = lie ? 0 : R;
     // (they all go round, on circles of one size, as fast: none ever comes into another)
     if (list.some((q) => Math.hypot(q.x - x, q.z - z) < K.room + (lie && q.lie ? 0 : 0.5) + R * (lie || q.lie ? (lie && q.lie ? 0 : 1) : Math.abs(2 * Math.sin((q.dir - dir) / 2))))) continue;
-    if (!clear(x, z, FROM_ROAD[kind] + turn, 4 + turn) || !far(x, z, turn + 4) || !far(x, z, 13, 2) || !meadowAt(f, t, S, look, x, z, turn + 1.5)) continue;
+    if (!clear(x, z, FROM_ROAD[kind] + turn, 4 + turn) || !meadowAt(f, t, S, look, x, z, turn + 1.5)) continue;
+    // (the trees are not the same ones in each quality: one that would stand under them leaves its place empty, and the others stay where they are)
+    const free = far(x, z, turn + 4) && far(x, z, 13, 2);
     const coat = kind === 'cow' ? (odd < 0.1 ? pick(COWS, odd * 10) : breed) : odd < 0.035 ? 'brown' : breed;
     // (it goes round a small circle, a few steps at a time)
-    list.push({ kind, shape: lie ? K.lies : kind, K, lie, x, z, turn: spin, T, dir, seed, size: 0.9 + 0.16 * size, coat, tone, row: -1, level: -1, up: 0, yaw: 0, calm: 0, s: NaN, far: 0 });
+    list.push({ kind, free, shape: lie ? K.lies : kind, K, lie, x, z, turn: spin, T, dir, seed, size: 0.9 + 0.16 * size, coat, tone, row: -1, level: -1, up: 0, yaw: 0, calm: 0, s: NaN, far: 0 });
   }
   // (low quality: some of the same animals, at the same places)
-  return list.length > 2 ? (look.few ? list.slice(0, Math.max(3, Math.round(list.length * 0.6))) : list) : [];
+  const herd = (look.few ? list.slice(0, Math.max(3, Math.round(list.length * 0.6))) : list).filter((q) => q.free);
+  return herd.length > 2 ? herd : [];
 }
 
 // --------------------------------------------------------------- the bones ---
