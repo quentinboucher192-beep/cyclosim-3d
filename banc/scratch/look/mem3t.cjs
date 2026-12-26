@@ -7,6 +7,7 @@ const SP = '/tmp/claude-0/s/259764356174/scratchpad';
 const [proj, gpx, km, quality = 'low', snap = ''] = process.argv.slice(2);
 const dir = fs.mkdtempSync(`${SP}/look/b-`);
 execFileSync(`${proj}/node_modules/.bin/esbuild`, [`${SP}/look/jerk2.js`, '--bundle', '--format=esm', '--target=chrome120', '--log-level=warning', '--keep-names', `--alias:proj=${proj}/src/renderer/js`, '--loader:.glb=binary', `--outfile=${dir}/bench.js`], { stdio: 'inherit', env: { ...process.env, NODE_PATH: proj + '/node_modules' } });
+{ const f = `${dir}/bench.js`; fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/(var __copyProps = \(to, from, except, desc\) => \{)/, '$1 if (from instanceof Uint8Array) return to;')); } // (the models: not byte by byte)
 fs.writeFileSync(`${dir}/index.html`, '<!doctype html><meta charset=utf-8><body style="margin:0;background:#222"><div id=box></div><script type=module src=bench.js></script>');
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => {
