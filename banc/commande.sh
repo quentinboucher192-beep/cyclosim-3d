@@ -1,5 +1,5 @@
 ID='04'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('MODE=garage' 'OUT=jp-gar-l3.gz' 'TO=4')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-rid.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l' 'x' '1' 'high')
+ENVS=('CARD=1' 'COUNTS=0,10' 'ROUNDS=5' 'TIMES=4')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-ab2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '4' 'high' '200' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-oth.cjs')
