@@ -39,7 +39,6 @@ function partsOf(world) {
   home(birds.group, 'oiseaux');
   home(meadow && meadow.group, 'herbe');
   home(T.near && T.near.group, 'arbres_3d');
-  home(T.crowd && T.crowd.group, 'arbres_images');
   home(T.mid && T.mid.mesh, 'lointain');
   home(T.far && T.far.mesh, 'lointain');
   home(sky.dome, 'ciel');
