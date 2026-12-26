@@ -121,7 +121,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
 };
 
 // cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
-window.shot = async ({ cam = 'chase', at = null, rider = true, blink = null, near = 0, settle = 0, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
+window.shot = async ({ cam = 'chase', at = null, rider = true, blink = null, near = 0, settle = 0, texts = false, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
   const W = window.W;
   if (run) new Function('W', 'THREE', run)(W, THREE);
   if (day && W.setDay) { W.setDay(day); const t = performance.now(); if (W.seasonJob) { let on = true; W.seasonJob.then(() => (on = false)); while (on) { await new Promise((r) => setTimeout(r, 5)); } var took = Math.round(performance.now() - t); var redo = true; } }
@@ -185,6 +185,10 @@ window.shot = async ({ cam = 'chase', at = null, rider = true, blink = null, nea
     more.trees = L.sort((p, q) => p[1] - q[1]).slice(0, 60).map((v) => v.join('')).join(' ');
   }
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  if (texts) { // (the programs that know the seasons, for a compiler elsewhere)
+    const L = []; for (const p of W.renderer.info.programs) { const fs = gl.getShaderSource(p.fragmentShader), vs = gl.getShaderSource(p.vertexShader); L.push([p.name + '~' + p.usedTimes, vs, fs]); }
+    const z = await new Response(new Blob([JSON.stringify(L)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); let b = ''; for (const c of new Uint8Array(z)) b += String.fromCharCode(c); more.zip = btoa(b);
+  }
   return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more, took, meshes: W.terrain.near ? W.terrain.near.every.reduce((a, m) => a + (m.count || 0), 0) : -1, texts: TEXTS.size, sum: [...TEXTS.keys()].reduce((a, b) => (a + b) % 1e9, 0), progs: W.renderer.info.programs.length, tex: W.renderer.info.memory.textures, Mo: +([...BYTES.values()].reduce((a, b) => a + b, 0) / 1e6).toFixed(1), keys: more.keys } };
 };
 
