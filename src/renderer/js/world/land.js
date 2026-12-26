@@ -94,7 +94,7 @@ export class Fields {
     const forest = this.field.noise.fbm(x / 650, z / 650, 2);
     o.edge = Math.min(e1, e2, (d2 - d1) / (2 * Math.hypot(sx - qx, sz - qz)), (0.06 - forest) * 420);
     if (o.edge <= 0) return o;
-    const r = hash(seed, m, n), k = this._crop(sx + u * c - v * s, sz + u * s + v * c, a + ',' + b + ',' + m + ',' + n, hash(a, b, 8) < 0.17, r);
+    const r = hash(seed, m, n), k = this._crop(sx + u * c - v * s, sz + u * s + v * c, seed + ',' + m + ',' + n, hash(a, b, 8) < 0.17, r);
     if (k < 0) return o;
     o.kind = k + 1;
     o.dir = dir;

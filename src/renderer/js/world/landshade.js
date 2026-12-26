@@ -47,22 +47,16 @@ export function toGrid(v, cell) {
   return v;
 }
 
-// A shadow map: depths in 2 bytes, read with the comparison of the card.
-// Colours only when they are asked for (see the ground, below): a third of its
-// memory, that nothing reads. (Those that three.js makes take 8 bytes a pixel.)
-// Nothing in it yet: all in the sun.
-export function shadeMap(renderer, w, h, format = null, filter = THREE.NearestFilter) {
+// A shadow map: depths in 2 bytes, read with the comparison of the card; its
+// colours, which nothing writes (but see the ground, below), are the smallest
+// there are. (Those that three.js makes take 8 bytes a pixel.) Nothing in it
+// yet: all in the sun.
+export function shadeMap(renderer, w, h, format = THREE.RedFormat, filter = THREE.NearestFilter) {
   const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedShortType), old = renderer.getRenderTarget();
   depthTexture.compareFunction = renderer.capabilities.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
   depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter;
-  const t = new THREE.WebGLRenderTarget(w, h, { depthTexture, format: format || THREE.RedFormat, generateMipmaps: false, minFilter: filter, magFilter: filter });
+  const t = new THREE.WebGLRenderTarget(w, h, { depthTexture, format, generateMipmaps: false, minFilter: filter, magFilter: filter });
   renderer.setRenderTarget(t);
-  if (!format) {
-    // (three.js cannot make a target without any)
-    const gl = renderer.getContext();
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    gl.deleteTexture(renderer.properties.get(t.texture).__webglTexture);
-  }
   renderer.clear(false, true, false);
   renderer.setRenderTarget(old);
   return t;
@@ -463,11 +457,6 @@ void main() {
     this.scene.add(box);
     r.setRenderTarget(this.maps[0]);
     r.compile(this.scene, this.views[0].cam);
-    // (what has no normals, the shade of the stones: a program apart)
-    box.geometry.deleteAttribute('normal');
-    r.compile(this.scene, this.views[0].cam);
-    box.geometry.dispose();
-    box.geometry = new THREE.BoxGeometry();
     box.material = this.house;
     this.house.side = THREE.BackSide;
     r.compile(this.scene, this.views[0].cam);
