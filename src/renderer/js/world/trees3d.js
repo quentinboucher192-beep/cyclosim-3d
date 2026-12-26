@@ -352,7 +352,7 @@ function meshVertex(src, shadow) {
     float wood = step(_tree.z, 0.5), then = step(0.5, go);
     vShow = uDetail > 0.5
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
-      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - ${has('o') ? '0.8' : '0.5'} * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
+      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - ${has('o') ? '0.8' : '0.5'} * uNearFade.y, uNear.w, d), ${has('g') ? '1.0 - smoothstep(uNear.w - 0.8 * uNearFade.y, uNear.w - 0.1 * uNearFade.y, d)' : 'step(d, uNear.w - 0.3 * uNearFade.y)'}, wood));
     treeShape(treePos);
     ${has('p') && !shadow ? `{ float flatten = smoothstep((uNear.w - uNearFade.y) * 0.55, uNear.w - uNearFade.y, d);
       if (flatten > 0.0) {
