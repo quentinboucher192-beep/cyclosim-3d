@@ -1,0 +1,10 @@
+TAG='fulla1'
+W=1920
+H=1080
+SPP=48
+FRAMES=('0-5' '6-11')
+ENVS=('SKY=8k' 'NOISE=0.03' 'MINS=16' 'JPG=1' 'FILM=1')
+SKY='8k'
+NOISE='0.03'
+MINS='16'
+JPG='1'
