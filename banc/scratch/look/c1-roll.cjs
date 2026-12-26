@@ -45,7 +45,7 @@ srv.listen(0, async () => {
       for (const [k, v] of Object.entries(sc.shots)) {
         const r = await page.evaluate((v) => window.cost(v), { ...v, size: +(process.env.SIZE || 0.5), light: +(process.env.LIGHT || 2), turns: +(process.env.TURNS || 2), times: +(process.env.TIMES || 3), cats: '', modes: process.env.MODES || '', fine: process.env.FINE !== '0' });
         for (const [n, p] of Object.entries(r.pics)) fs.writeFileSync(`${out}/${prefix}-${sc.id}-${n}.png`, Buffer.from(p.split(',')[1], 'base64'));
-        console.log('first', r.first, 'rode', r.metres); for (const [n, d] of Object.entries(r.diffs)) console.log('  ', n, JSON.stringify(d));
+        console.log('first', r.first, 'rode', r.metres, JSON.stringify(r.raw), 'near tiles before / after', JSON.stringify(r.tiles)); for (const [n, d] of Object.entries(r.diffs)) console.log('  ', n, JSON.stringify(d));
         console.log('  ms', JSON.stringify(r.ms), 'copy', JSON.stringify(r.copy));
       }
     } catch (e) { console.log('FAIL', sc.id, e.message.slice(0, 600)); }
