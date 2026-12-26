@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { DAY } from './day.js';
 import { alongRoad } from './rows.js';
-import { makeTreeSet, NearTrees, SIDES } from './trees3d.js';
+import { makeTreeSet, NearTrees } from './trees3d.js';
 import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
 import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
@@ -17,7 +17,7 @@ import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
-import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover } from './ground.js';
+import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover, CLOSE } from './ground.js';
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
 import { sortWaters } from './waterways.js';
@@ -38,7 +38,7 @@ import { isBuilt, streetPlan, streetBuild, streetMaterial, streetSeen, streetSha
 import { perf } from '../perf/perf.js';
 import { wider } from './lanes.js';
 import { LAND } from './landlight.js';
-import { footShade } from './contact.js';
+import { footShade, spotShade } from './contact.js';
 import { stonesAlong } from './footing.js';
 
 export const ROAD_HALF = 3.2; // half width of the asphalt (m)
@@ -926,6 +926,7 @@ export class TerrainTiles {
     this.bumpCuts = opts.bumps || 4; // in how many parts the squares along the road are cut
     this.treeDensity = opts.treeDensity ?? 1;
     this.shadows = !!opts.shadows;
+    CLOSE.value = this.shadows ? 0 : 1;
     this.casts = this.shadows || LAND.on; // (one kind of shadow map or the other)
     this.tiles = new Map();
     this.detail = detailTexture();
@@ -1809,9 +1810,10 @@ export class TerrainTiles {
     // (no garden here: what lies along the houses all the same)
     if (!t.yards && t.dRoad < 45 && t.houses && t.houses.length) t.yards = { fronts: [], sides: [], bare: [] };
     if (!t.yards) return;
-    const { solid, cut, marks, trees, cars } = yield* streetBuild(t.yards, this.field, t, this.size);
+    const { solid, cut, marks, posts, trees, cars } = yield* streetBuild(t.yards, this.field, t, this.size);
     t.yards = null;
     t.planted = trees;
+    t.posts = posts;
     t.street = [];
     const along = alongRoad(this.field, t.cx, t.cz, this.size);
     for (const s of [solid, cut]) {
@@ -1923,33 +1925,27 @@ export class TerrainTiles {
       if (t.bmask && t.bmask[Math.min(S - 1, (z - z0) | 0) * S + Math.min(S - 1, (x - x0) | 0)]) continue;
       const h = f.height(x, z, info);
       if (info.d < 24 && f.cuts && f.cuts.inside(x, z)) continue; // (rock)
-      // (young ones and old ones; those of a kind stand together, by groups of 50 to
-      // 100 m, as they sow themselves; more birches higher up)
-      const sc = 0.62 + 0.82 * r3 ** 1.2, sy = Math.min(1.6, sc * (0.82 + r5 * 0.42));
-      const firs = f.noise.fbm(x / 170 + 9.3, z / 170, 2), pale = f.noise.fbm(x / 120, z / 120 + 5.1, 2);
-      let v = (r6 < (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) + 0.8 * firs ? 0 : 2) + (r7 < (h > 900 ? 0.42 : 0.5) + 0.9 * pale ? 0 : 1);
+      const sc = 0.75 + r3 * 0.55, sy = sc * (0.85 + r5 * 0.35);
+      let v = (r6 < (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) ? 0 : 2) + (r7 < 0.5 ? 0 : 1);
       // the trunk stays off the road, and so do the leaves that hang low (out
       // of the way of the camera beside the rider: roadGap in trees3d.js);
       // where it has no room, and here and there under the trees, a shrub
       const gap = (k) => (this.trees.roadGap ? this.trees.roadGap(k, sc, sy) : ROAD_HALF + 2.5 + kinds[k].width * 0.36 * sc);
       const tight = info.d < gap(v);
-      if (tight || (shrubs.length && info.d < 60 && r7 * 7.3 % 1 < (info.d < 26 ? 0.2 : 0.12))) {
+      if (tight || (shrubs.length && info.d < 60 && r7 * 7.3 % 1 < 0.12)) {
         if (!shrubs.length || (tight && r5 < 0.35)) continue;
         v = shrubs[(r6 * 5.7) % 1 < (h > 1300 ? 0.2 : 0.6) ? 0 : 1];
         if (info.d < gap(v)) continue;
       }
-      if (kinds[v + SIDES] && (r4 * 17.3) % 1 < 0.5) v += SIDES; // (seen from its other side)
       if (h > f.treeLine + (r2 - 0.5) * 120) continue;
       const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * sc;
       list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sy);
       // what lies under it: dead leaves, bare soil at its foot, its shade
-      if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, foot: 0.5 + 0.5 * r2, cone: kinds[v].group === 'conifer', high: kinds[v].height * sy, k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
+      if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, foot: 0.5 + 0.5 * r2, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc * (0.85 + r5 * 0.35), k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
       // colour: a little of the photo's own colour, so that the trees blend
       // with the forest seen from afar
-      const l = 0.74 + rnd() * 0.4;
-      tint.setRGB(l * (0.92 + rnd() * 0.17), l, l * (0.9 + rnd() * 0.14));
-      // (one conifer in a hundred has dried up where it stands)
-      if (kinds[v].group === 'conifer' && r2 * 31.7 % 1 < 0.01 && info.d > 14) tint.setRGB(1.3, 0.86, 1.15);
+      const l = 0.8 + rnd() * 0.3;
+      tint.setRGB(l * (0.95 + rnd() * 0.1), l, l * (0.92 + rnd() * 0.1));
       if (pixels) {
         const ref = kinds[v].ref;
         const k2 = (c, r) => Math.max(0.6, Math.min(1.45, Math.pow((c + 6) / (r + 6), 1.6)));
@@ -1960,8 +1956,7 @@ export class TerrainTiles {
       list.push(look(v, tint.r, tint.g, tint.b));
     }
     // (and those of the gardens and of the squares, see street.js)
-    for (const [x, z, kind, sc, r] of t.planted || []) {
-      const v = kinds[kind + SIDES] && (r * 17.3) % 1 < 0.5 ? kind + SIDES : kind;
+    for (const [x, z, v, sc, r] of t.planted || []) {
       const h = f.height(x, z, info), crown = kinds[v] ? kinds[v].width * 0.5 * sc : 0;
       if (!crown || info.d < ROAD_HALF + 0.6 + crown) continue;
       list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - 0.18, z - cz, r > 0.5 ? -sc : sc, sc * (0.9 + r * 0.25), look(v, 1, 1, 1));
@@ -1991,6 +1986,9 @@ export class TerrainTiles {
     if (!c || !c.d || (to.fed || (to.fed = new Set())).has(key)) return;
     to.fed.add(key);
     let n = 0;
+    // (the low quality: no pass of the picture darkens what touches the ground)
+    const close = this.shadows ? 0 : 255;
+    if (close) for (const [x, z, r] of from.posts || []) if (spotShade(c, x, z, r, close)) n++;
     for (const [pts, high, b0] of from.houses || []) {
       let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
       for (let q = 0; q < pts.length; q += 2) {
@@ -2002,7 +2000,7 @@ export class TerrainTiles {
       const R = high * 1.5;
       if (b < to.x0 - R || a > to.x0 + S + R || g < to.z0 - R || e > to.z0 + S + R) continue;
       c.house(pts, high, !this.casts, b0);
-      footShade(c, pts, high);
+      footShade(c, pts, high, close);
       n++;
       yield;
     }
@@ -2011,6 +2009,7 @@ export class TerrainTiles {
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
       c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
+      if (close && !p.bush) spotShade(c, x, z, 0.3, close);
       if (!this.casts) c.cast(x, z, { crown: crown * 0.92, lo: p.bush ? 0 : p.high * (p.cone ? 0.1 : 0.28), hi: p.high * 0.97, cone: p.cone, k: 0.92 * k });
       if (++n % 12 === 0) yield;
     }
