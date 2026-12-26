@@ -32,7 +32,7 @@ const FIELDS = {
 // (light with them) and how much.
 const LOOK = {
   autumn: { grass: hue(0.122, 0.112, 0.043), much: 0.5, light: 1, tired: 0.4, leaves: 1, fallen: [0.185, 0.115, 0.046], bloom: 1, vine: [3.2, 1.05, 0.8], wood: [hue(0.165, 0.095, 0.034).map((v) => v * 1.05), hue(0.185, 0.15, 0.04).map((v) => v * 1.4)], turned: 0.72, inside: 1, bare: 0, hedge: [0.15, 0.125, 0.035, 0.4], fern: 0.8, road: 0.1 },
-  winter: { grass: hue(0.12, 0.103, 0.056), much: 0.72, light: 0.98, tired: 0.62, leaves: 0.6, fallen: [0.12, 0.085, 0.052], inside: 0, bare: 1, hedge: [0.135, 0.082, 0.046, 0.85], fern: 1, road: 0.035, bloom: 1, vine: [1.1, 0.55, 1.5], wood: [hue(0.115, 0.095, 0.08).map((v) => v * 1.15), hue(0.135, 0.112, 0.093).map((v) => v * 1.4)], turned: 0.92 },
+  winter: { grass: hue(0.12, 0.103, 0.056), much: 0.84, light: 0.9, tired: 0.62, leaves: 0.6, fallen: [0.12, 0.085, 0.052], inside: 0, bare: 1, hedge: [0.135, 0.082, 0.046, 0.85], fern: 1, road: 0.035, bloom: 1, vine: [1.1, 0.55, 1.5], wood: [hue(0.115, 0.095, 0.08).map((v) => v * 1.15), hue(0.135, 0.112, 0.093).map((v) => v * 1.4)], turned: 0.92 },
   spring: { grass: hue(0.083, 0.132, 0.031), much: 0.45, light: 1.08, tired: 0, leaves: 0, fallen: [0.12, 0.09, 0.05], inside: 0, bare: 0, hedge: [0.1, 0.15, 0.04, 0.25], fern: 0, road: 0, bloom: -0.34, vine: [1.2, 1.25, 1], wood: [hue(0.085, 0.12, 0.03).map((v) => v * 1.25), hue(0.11, 0.14, 0.035).map((v) => v * 1.6)], turned: 0.7 },
 };
 const U = {
@@ -88,10 +88,10 @@ const CHANGE = {
   {
     // (leaves: under the trees and around them, and against the edge of the road, where the wind and the
     // wheels bring them, in drifts; fewer among the last trees)
-    float edge1 = (1.0 - smoothstep(0.15, 1.7, e + (n1.r - 0.5) * 1.6)) * smoothstep(0.36, 0.56, n2.r * 0.5 + n1.b * 0.3 + n0.r * 0.2);
-    float fall1 = uSeasonA.y * max(max(0.9 * woods, 0.8 * smoothstep(0.02, 0.2, rim)) * smoothstep(0.3, 0.52, n0.r * 0.55 + n1.g * 0.45), 0.85 * edge1) * (1.0 - paved) * (1.0 - 0.75 * needle);
+    float edge1 = (1.0 - smoothstep(0.15, 1.7, e + (n1.r - 0.5) * 1.6)) * smoothstep(0.3, 0.47, n2.r * 0.5 + n1.b * 0.3 + n0.r * 0.2);
+    float fall1 = uSeasonA.y * max(max(0.9 * woods, 0.8 * smoothstep(0.02, 0.2, rim)) * smoothstep(0.3, 0.52, n0.r * 0.55 + n1.g * 0.45), 0.95 * edge1) * (1.0 - paved) * (1.0 - 0.75 * needle);
     wLeaves = max(wLeaves, fall1);
-    wGrass *= 1.0 - 0.75 * fall1;
+    wGrass *= 1.0 - 0.88 * fall1;
     wDry *= 1.0 - 0.75 * fall1;
     wMoss *= 1.0 - fall1;
     gdMacro = mix(gdMacro, uSeasonL * (0.7 + 0.6 * n0.g), 0.85 * max(fall1, 0.5 * wLeaves * uSeasonA.y));
@@ -101,13 +101,13 @@ const CHANGE = {
     fs = put(fs, 'ldPlant = LD_C[crop];', `ldPlant = LD_C[crop] * (crop == ${cropOf('vine')} ? uSeasonV : vec3(1.0));`);
     return CHANGE.woods(blooming(fs));
   },
-  // the forests from afar, in farland.js: two trees in three have leaves in the valleys, one in ten under
-  // the last pastures. (t.w: the tint of each tree, the firs first)
+  // the forests from afar, in farland.js: two trees in three have leaves in the valleys, one in three under
+  // the last pastures (larches). (t.w: the tint of each tree, the firs first)
   woods(fs) {
     if (!fs.includes('vec3 woodColour(')) return fs;
     fs = put(fs, '// The colour of the trees, on the colour of the land', `float sHigh = 0.0;
 vec3 sWood(vec3 c, float tint) {
-  float leafy = uSeasonW[0].w * smoothstep(0.36, 0.5, tint) * (1.0 - 0.9 * smoothstep(850.0, 1450.0, sHigh));
+  float leafy = uSeasonW[0].w * smoothstep(0.3, 0.46, tint) * (1.0 - 0.5 * smoothstep(850.0, 1450.0, sHigh));
   return mix(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * mix(uSeasonW[0].rgb, uSeasonW[1].rgb, smoothstep(0.5, 0.85, tint)), leafy);
 }
 // The colour of the trees, on the colour of the land`);
@@ -128,18 +128,18 @@ vec3 sWood(vec3 c, float tint) {
 // The leaves on the asphalt: a few everywhere, more along its edge
 const road = (fs) => put(put(fs, 'if (held > 0.0 && er > -0.95) {', 'if (held > 0.0 && er > -0.95 || uSeasonB.z > 0.0) {'),
   'c = lpLeaves(c, p, held * smoothstep(-0.55, -0.02, lap) * smoothstep(0.4, 0.62, g2.a), foot);',
-  'c = lpLeaves(c, p, max(held * smoothstep(-0.55, -0.02, lap) * smoothstep(0.4, 0.62, g2.a), uSeasonB.z * (1.0 + 12.0 * smoothstep(-1.1, -0.1, er) * smoothstep(0.3, 0.6, g2.a))), foot);')
+  'c = lpLeaves(c, p, max(held * smoothstep(-0.55, -0.02, lap) * smoothstep(0.4, 0.62, g2.a), uSeasonB.z * (1.0 + 23.0 * smoothstep(-1.3, -0.25, er) * smoothstep(0.32, 0.55, g2.a))), foot);')
   .replace('mix(vec3(0.08, 0.058, 0.032), vec3(0.165, 0.13, 0.055), g)', 'mix(vec3(0.08, 0.058, 0.032), uSeasonL, g)');
 // The hedges: privet turns (and keeps its dry leaves, as hornbeam and beech do), laurel only dulls. (vBand.y: street.js)
 const street = (fs) => put(fs, 'diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);', `diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);
   { float row1 = vBand.y * 2048.0, leaf1 = smoothstep(0.98, 1.12, st.g / max(st.r, 1e-3)), l1 = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     bool turns1 = row1 > 352.0 && row1 < 704.0 || row1 > 1336.0 && row1 < 1392.0;
-    if (row1 < 704.0 || row1 > 1280.0 && row1 < 1480.0) diffuseColor.rgb = mix(diffuseColor.rgb, l1 * (turns1 ? uSeasonH.rgb : vec3(0.92, 1.03, 0.72) * (1.0 - 0.18 * uSeasonB.x)), leaf1 * (turns1 ? uSeasonH.w : 0.55 * uSeasonB.x)); }`);
+    if (row1 < 704.0 || row1 > 1280.0 && row1 < 1480.0) diffuseColor.rgb = mix(diffuseColor.rgb, l1 * (turns1 ? uSeasonH.rgb * (1.0 - 0.36 * uSeasonB.x) : vec3(0.92, 1.03, 0.72) * (1.0 - 0.18 * uSeasonB.x)), leaf1 * (turns1 ? uSeasonH.w : 0.55 * uSeasonB.x)); }`);
 // The window boxes without their flowers (3, 6: fronts.js)
 const boxes = (fs) => put(fs, 'float frFill(vec2 m, vec2 px, float kind, inout vec3 col) {', 'float frFill(vec2 m, vec2 px, float kind, inout vec3 col) {\n  if (uSeasonB.x > 0.5 && (kind > 2.5 && kind < 3.5 || kind > 5.5 && kind < 6.5)) return 0.0;');
 // The plants of the ground: ferns go brown, the last flowers with them
 const grass = (vs) => put(put(put(blooming(vs), 'aMore.z > 0.985 - 0.5 * bm.x', 'aMore.z > 0.985 - 0.5 * bm.x + max(uSeasonA.z, 0.0)'), 'aMore.w > 0.96 - 0.6 * bm.x', 'aMore.w > 0.96 - 0.6 * bm.x + max(uSeasonA.z, 0.0)'),
-  '  vThrough = dead1 ?', '  if (fern1) vBlade = mix(vBlade, dot(vBlade, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.75, 0.87, 0.42), uSeasonB.y);\n  vThrough = dead1 ?');
+  '  vThrough = dead1 ?', '  if (fern1) vBlade = mix(vBlade, dot(vBlade, vec3(0.2126, 0.7152, 0.0722)) * mix(vec3(1.62, 0.89, 0.46), vec3(1.05, 0.78, 0.52), uSeasonB.x), uSeasonB.y);\n  if (!field) vBlade = mix(vBlade, soil * 1.05, 0.85 * uSeasonA.y * smoothstep(1.1, 1.36, soil.r / max(soil.g, 1e-3)));\n  vThrough = dead1 ?');
 // A tree in autumn turns from its top and from its outside: greener low down and inside (y: m from its foot; open: 1 outside)
 const turning = (vs, tint, y, open) => {
   const i = vs.lastIndexOf('}');
@@ -180,7 +180,7 @@ export function painted(on, ask = null) {
 // ------------------------------------------------------------- the trees ---
 // The kinds of trees3d.js: their second picture (+ 6) is the same tree from its right side. Out of
 // the summer that of the spruce is a larch, and in spring that of the hornbeam is in blossom.
-const SPRUCE = 0, OAK = 2, BIRCH = 3, HORNBEAM = 4, SIDE = 6;
+const SPRUCE = 0, PINE = 1, OAK = 2, BIRCH = 3, HORNBEAM = 4, SIDE = 6;
 export const LARCH = SPRUCE + SIDE, BLOSSOM = HORNBEAM + SIDE;
 const FIRS = [0.82, 0.85, 0.68]; // (NEEDLES in trees3d.js)
 const fract = (x) => x - Math.floor(x);
@@ -189,7 +189,7 @@ const T = new THREE.Color();
 const LEAF = [0.205, 0.255, 0.042], NEEDLE = [0.235, 0.262, 0.045];
 const AUTUMN = {
   [OAK]: [[0.07, 0.1, 0.03], [0.078, 0.105, 0.031], [0.105, 0.112, 0.033], [0.145, 0.112, 0.036], [0.155, 0.092, 0.034], [0.118, 0.066, 0.032]],
-  [BIRCH]: [[0.085, 0.112, 0.032], [0.125, 0.135, 0.036], [0.178, 0.152, 0.04], [0.2, 0.152, 0.042], [0.178, 0.122, 0.04]],
+  [BIRCH]: [[0.085, 0.11, 0.032], [0.118, 0.12, 0.035], [0.162, 0.13, 0.038], [0.18, 0.13, 0.04], [0.16, 0.106, 0.038]],
   [HORNBEAM]: [[0.074, 0.1, 0.031], [0.09, 0.108, 0.032], [0.13, 0.118, 0.036], [0.155, 0.105, 0.036], [0.135, 0.066, 0.033]],
 };
 const along = (list, t, k) => {
@@ -201,8 +201,9 @@ const patch = (x, z) => 0.5 + 0.25 * (Math.sin(x * 0.021 + 1.7 * Math.sin(z * 0.
 
 function dress(v, x, y, z) {
   const k = kindOf(v), k0 = k % SIDE, r = fract(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453), r2 = fract(r * 97.31), id = SEASON.id;
-  if (k0 !== SPRUCE && k0 !== OAK && k0 !== BIRCH && k0 !== HORNBEAM) return v; // (pines, box: always the same)
+  if (k0 > HORNBEAM || (k0 === PINE && id !== 'winter')) return v; // (box: always the same)
   tintOf(v, T);
+  if (k0 === PINE) return look(k, T.r * 0.8, T.g * 0.88, T.b); // (its needles are duller and bluer in the cold)
   const old = Math.sqrt(Math.max(0.5, Math.min(1.5, 0.3 * T.r + 0.6 * T.g + 0.1 * T.b)));
   if (k0 === SPRUCE) {
     // (larches: high up, in groups, more and more toward the last trees)
