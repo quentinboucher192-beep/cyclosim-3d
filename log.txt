@@ -1,0 +1,24 @@
+[   6.4] sky on flat ground [0.72 0.97 1.31] round the sun [21.38  5.93  0.28]
+asphalt: share mended 0.029
+[  51.1] ground
+[  52.0] wheat 90377
+[  54.8] trees 4255
+[  55.1] verges 68816
+[  67.0] riders
+[  67.2] ready
+01:36.309  render           | Saved: '/tmp/out/0144.png'
+[  95.5] picture 144 28.3 s, memory 5982 MB
+02:05.069  render           | Saved: '/tmp/out/0200.png'
+[ 124.2] picture 200 28.8 s, memory 6158 MB
+02:34.740  render           | Saved: '/tmp/out/0227.png'
+[ 153.9] picture 227 29.7 s, memory 6233 MB
+03:06.608  render           | Saved: '/tmp/out/0228.png'
+[ 185.8] picture 228 31.9 s, memory 6261 MB
+03:38.258  render           | Saved: '/tmp/out/0260.png'
+[ 217.4] picture 260 31.6 s, memory 6284 MB
+04:09.074  render           | Saved: '/tmp/out/0300.png'
+[ 248.2] picture 300 30.8 s, memory 6325 MB
+04:40.696  render           | Saved: '/tmp/out/0335.png'
+[ 279.9] picture 335 31.6 s, memory 6342 MB
+memory 7169 swap 0
+preparation 38 s, work 282 s
