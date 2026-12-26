@@ -567,24 +567,14 @@ void main() {
   float broad = 1.0 - smoothstep(0.022, 0.057, vBank.x);
   vec2 LINES = vec2(1.0 / 12.0, 1.0 / 58.0) * (1.0 - 0.84 * broad);
   vec4 cur = textureGrad(uWaves, vec2(vRun.x * LINES.x, vRun.y * LINES.y - fract(1.1 * uTime * LINES.y)), rx * LINES, ry * LINES);
-  // (seen from afar, the square of waves shows as stripes, all alike: wide
-  // patches, calm or wrinkled, that never repeat take over)
-  float afar = smoothstep(16.0, 75.0, dist);
-  float patches = 1.6 * (vnoise(vRun * vec2(0.14, 0.031) + 3.7) + 0.6 * vnoise(vRun * vec2(0.37, 0.085) - vec2(0.0, 0.05 * uTime)) - 0.8);
-  cur = mix(cur, vec4(0.12 * cur.xyz, patches), afar);
   float run = smoothstep(0.002, 0.03, vBank.y), white = smoothstep(0.012, 0.06, vBank.y);
   float rough = smoothstep(-0.8, 1.5, cur.w + 1.1 * run + mix(0.35 - 0.6 * min(h, 1.2), 0.0, broad));
   vec3 g = vec3(0.0);
-  // (what a pixel no longer shows of the waves, it keeps as their roughness)
-  float seen = 1.0 - smoothstep(0.22, 0.85, px);
   for (int i = 0; i < 2; i++) {
     float w = i == 0 ? 1.0 - af : af;
     vec2 r = i == 0 ? r0 : r1;
     if (w > 0.0) {
-      if (seen > 0.0) {
-        vec3 s = waves(p, r, 6.1, 1.2, 0.085);
-        g += w * vec3(s.xy * seen, s.z + dot(s.xy, s.xy) * (1.0 - seen * seen));
-      } else g.z += w * 0.0072;
+      g += w * (px < 3.0 ? waves(p, r, 6.1, 1.2, 0.085) : vec3(0.0, 0.0, 0.0072));
       g += w * (px < 0.3 ? waves(p, r, 2.1, 1.5, 0.11) : vec3(0.0, 0.0, 0.0121));
     }
   }

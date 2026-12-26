@@ -335,7 +335,6 @@ handle('programs:list', (quality, from, count) => programs.list(String(quality),
 handle('photos:save', (title, list) => photos.save(title, list || []));
 handle('photos:add', (dir, title, b) => photos.add(dir, title, b));
 handle('photos:story', (title, b) => photos.story(title, b));
-handle('photos:view', (title, b) => photos.view(title, b));
 handle('photos:read', (dir) => photos.read(dir));
 handle('photos:open', (dir) => photos.open(dir));
 handle('places:list', (id) => places.list(id));
