@@ -316,13 +316,9 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       const lies = 16 * footAt(b, nrm[0], nrm[2]);
       // (the box of the meter and that of the letters, beside the door of a house)
       const meter = door < 31 && style === 0 && bw > 2.7 && ((brnd * 5.7) % 1 < 0.55) && lowAt((door + 0.5) / nb) > -0.5 ? 4194304 : 0;
-      // (what the roof hides from it of the sky: along the eaves, or up a gable
-      // the same on both sides)
-      const even = gEnd && Math.abs(peak[0] - 0.5) < 0.08 ? Math.round((40 * (peak[1] - low)) / len) : 0;
-      const hung = roofShape && (peak[1] - low < 0.25 || (even > 0 && even < 32)) ? 16 * Math.min(15, Math.round(roofShape.over * 10)) + 256 * (peak[1] - low < 0.25 ? 0 : even) : 0;
       wall.cur[0] = [fh, brnd, eaveRel, key / 4096 + (gable ? 2 : 0) + (balc ? 4 : 0) + (town ? 8 : 0) + lies];
       wall.cur[1] = [look.c0, look.c1, look.c2 + meter + door + 32 * (door < 31 ? thing(look.door) : 31) + 1024 * garage + 32768 * (garage < 31 ? thing(look.garage) : 31), look.c3 + 32768 * w.blank + 524288 * w.closed];
-      wall.cur[2] = [look.split, bw, len, Math.min(look.age, 1.99) + 2 * (balc ? deckOf(style, look, own) : 0) + hung];
+      wall.cur[2] = [look.split, bw, len, Math.min(look.age, 1.99) + 2 * (balc ? deckOf(style, look, own) : 0)];
       wall.cur[3] = along(w.g0, w.g1, swell, peakAt, attic, pace, from);
       if (open) {
         yield;
