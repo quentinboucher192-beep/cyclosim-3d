@@ -110,7 +110,7 @@ Sources : relief Terrain Tiles (Mapzen, AWS Open Data : SRTM, EU-DEM Copernicus,
 - **Segments** : recherche, filtres, tri, favoris et groupes par parcours, pour s'y retrouver même avec 200 segments.
 - **Plusieurs vélos** (aéro, acier, chrono, gravel, grimpeur) à gagner avec des pièces ramassées en roulant : seule l'image change, jamais la vitesse.
 - **Musique pendant la sortie**, avec une playlist modifiable (détails ci-dessous).
-- **Sons du décor** : pluie, vent, oiseaux, animaux de la nuit, torrents, pneus et roue libre, chacun réglable (Réglages → Sons du décor, ou le bouton oiseau en roulant).
+- **Sons du décor** : pluie, vent, oiseaux, animaux de la nuit, torrents, chacun réglable (Réglages → Sons du décor, ou le bouton oiseau en roulant).
 
 ## Musique
 

@@ -335,6 +335,9 @@ handle('tiles:clearCache', () => tiles.clearCache());
 
 handle('programs:list', (quality, from, count) => programs.list(String(quality), from >>> 0, count >>> 0));
 
+// The film of the loading screen, whole: the page lays it end to end (ui/reel.js)
+handle('film:read', () => fs.promises.readFile(path.join(__dirname, '../../dist/renderer/assets/film/chargement.mp4')));
+
 handle('photos:save', (title, list) => photos.save(title, list || []));
 handle('photos:add', (dir, title, b) => photos.add(dir, title, b));
 handle('photos:story', (title, b) => photos.story(title, b));

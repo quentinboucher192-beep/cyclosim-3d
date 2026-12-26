@@ -1451,6 +1451,17 @@ body:has(.modal.wide) .toasts:has(.has-act) { bottom: calc(4vh + 76px); }
 .load-bar { position: relative; height: 12px; border-radius: 6px; overflow: hidden; background: #ffffff1a; }
 .load-bar i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--accent), #ffb347); transform: scaleX(0); transform-origin: left; transition: transform .3s; }
 .load-bar s { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, transparent, #ffffff40, transparent); animation: load-shine 1.6s linear infinite; will-change: transform; }
+/* the film behind it (ui/loadfilm.js): the bar goes to the foot of the screen */
+.load-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; pointer-events: none; }
+.load-screen.has-film .load-film { opacity: 1; }
+.load-screen::after { content: ''; position: absolute; inset: auto 0 0; height: 46%; background: linear-gradient(#0a0f1f00, #0a0f1fe6); opacity: 0; transition: opacity .5s; pointer-events: none; }
+.load-screen.has-film::after { opacity: 1; }
+.load-card { position: relative; z-index: 1; }
+.load-screen.has-film { place-items: end center; }
+.load-screen.has-film .load-card { width: min(760px, 88%); margin-bottom: 34px; text-shadow: 0 1px 6px #000a; }
+.load-screen.has-film .load-back { background: #0a0f1fb3; }
+.load-sound { position: absolute; right: 22px; top: 22px; z-index: 1; background: #0a0f1fb3; opacity: 0; pointer-events: none; }
+.load-screen.has-film .load-sound { opacity: 1; pointer-events: auto; }
 @keyframes load-shine { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .load-line { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 20px; font-variant-numeric: tabular-nums; color: #c7d0e6; }
 .load-pct { color: #fff; }

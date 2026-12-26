@@ -1,5 +1,7 @@
-## Écouter les sons du décor
+## Un film et sa musique pendant le chargement
 
-- Réglages, « Sons du décor » : un bouton à côté de chaque son le fait entendre tout de suite, au volume choisi. Celui du volume général joue ensemble tous les sons cochés.
-- Les volumes se règlent pendant l'écoute. Un son décoché peut aussi être écouté.
-- Précision sur la 1.78.1 : en hiver, les branches les plus fines des arbres nus gardent un léger grain quand vous roulez.
+- Pendant que votre parcours se prépare, un cycliste en danseuse passe un lacet de montagne : gros plan sur les pédales, tour du cycliste, visage, puis la route qui repart vers les sommets.
+- Une musique originale l'accompagne, jouée par un orchestre enregistré note à note et calée sur les coups de pédale et les changements de plan. Elle suit le volume de votre musique et s'éteint en douceur quand le parcours est prêt. Un bouton en haut à droite de l'écran la coupe.
+- Le film se montre seulement si votre puce graphique sait lire la vidéo : le processeur reste libre pour préparer le parcours. Sinon, l'écran habituel reste en place, sans musique.
+- Pour les couper : Réglages, « Film pendant le chargement » et « Avec sa musique ».
+- Sons du décor : pneus, roue libre et chaîne sont retirés, votre vrai vélo les fait déjà.

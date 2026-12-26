@@ -1,12 +1,12 @@
 // The sounds of the place, while one rides, in the 3D preview and in the replay: the rain, the
-// wind of the speed, the water beside the road, the tyres, the freewheel, the chain (made on
+// wind of the speed, the water beside the road (made on
 // the way: ../../place-sound.js), the birds and the insects (recorded: calls.js).
 //
 //   const sounds = placeSound({ world, ride });
 //   sounds.close(s)      it ends, in s seconds, and everything is given back
 //
-// world(): the 3D, or null; ride(): { v (m/s), legs (turns per minute, or null), watts, rest: all
-// is silent, bike: false, the bike itself makes no sound (preview at a stop) }. It only listens:
+// world(): the 3D, or null; ride(): { v (m/s), rest: all is silent }. The bike itself makes no
+// sound: one hears the real one. It only listens:
 // nothing of it reaches the ride nor the trainer. It works eight times a second beside the
 // pictures, never in them; when all is off, or at rest, the sound itself sleeps.
 import { state } from '../state.js';
@@ -24,9 +24,6 @@ export const SOUNDS = [
   { id: 'birds', name: 'Oiseaux', icon: 'bird', about: 'le jour, selon les bois, les prés, les maisons et l’heure' },
   { id: 'night', name: 'Animaux de la nuit', icon: 'moon', about: 'les insectes des prés' },
   { id: 'water', name: 'Torrents et cascades', icon: 'drop', about: 'quand la route passe tout près' },
-  { id: 'tyres', name: 'Pneus', icon: 'bike', about: 'route sèche, mouillée ou enneigée' },
-  { id: 'free', name: 'Roue libre', icon: 'gear', about: 'quand vous cessez de pédaler' },
-  { id: 'chain', name: 'Chaîne', icon: 'repeat', about: 'à peine, pendant l’effort' },
 ];
 const usual = Object.fromEntries(SOUNDS.map((s) => [s.id, 70]));
 // { on, volume (0 to 100), mix: { rain: 0 to 100, … }, off: [the families that are silent] }
@@ -52,7 +49,7 @@ export const soundsHere = () => !!now;
 class PlaceSound {
   // scene: only to listen to them, without a ride (listen.js)
   constructor({ world, ride, mic = null, scene = null }) {
-    Object.assign(this, { world, ride, mic, scene, seen: 0, turn: 0, coast: 0, ear: new Earshot(), told: new Float32Array(17), L: { rain: 0, flakes: 0, wet: 0, snow: 0 }, lone: 0 });
+    Object.assign(this, { world, ride, mic, scene, seen: 0, turn: 0, ear: new Earshot(), told: new Float32Array(17), L: { rain: 0, flakes: 0, wet: 0, snow: 0 }, lone: 0 });
     this.awake = () => this._sleep();
     document.addEventListener('visibilitychange', this.awake);
     this.changed();
@@ -130,7 +127,7 @@ class PlaceSound {
     if (this.rest) return;
     this._volume();
     const w = this.world(), { part, told: q, L } = this, o = this.ear.out;
-    // (without the 3D for a while, only the bike is heard)
+    // (without the 3D for a while, only the wind is heard)
     this.lone = w || this.scene ? 0 : this.lone + TICK / 1000;
     if (w) {
       const now = w.pipe && w.pipe.weather ? w.pipe.weather.L : settled(DAY.sky);
@@ -139,11 +136,8 @@ class PlaceSound {
     } else if (this.lone > 5) o.wood = o.stream = o.fall = o.town = L.rain = L.flakes = 0;
     if (this.scene) this.scene.set(L, o, this.calls);
     if (!this.calls) return; // (that was the end of it)
-    const v = R.bike === false ? 0 : Math.max(0, R.v || 0), far = w && w.cameraMode === 'drone' ? 0.4 : 1; // (seen from up there, the bike is far)
-    const legs = R.legs == null ? (R.watts || 0) > 12 : R.legs > 12;
-    // (half a second without pedalling: not between two strokes)
-    this.coast = legs || v < 1.2 ? 0 : this.coast + TICK / 1000;
-    levels(q, { v, far, legs: R.legs, watts: R.watts || 0, turning: legs, coast: this.coast > 0.45, L, o, part });
+    const v = Math.max(0, R.v || 0), far = w && w.cameraMode === 'drone' ? 0.4 : 1; // (seen from up there, the bike is far)
+    levels(q, { v, far, L, o, part });
     this.node.port.postMessage(q);
     this.calls.tick(TICK / 1000, o, L, v, part.birds, part.night, this.scene ? this.scene.hour : DAY.hour);
     this.took = (this.took || 0) + performance.now() - t0; // (for the tests)

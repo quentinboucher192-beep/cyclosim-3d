@@ -842,7 +842,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     ride: () => {
       if (!playing || exporting || posing || closed) return { rest: true };
       const st = stateAt(t);
-      return { v: st.speed, legs: st.cadence, watts: st.power };
+      return { v: st.speed };
     },
   });
 

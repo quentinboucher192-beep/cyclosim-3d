@@ -1,0 +1,28 @@
+The film of the loading screen (chargement.mp4)
+
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering.
+Rendered with Blender 5.3.1 (Cycles, path tracing); the program's licence does not extend to its pictures.
+
+## Poly Haven (https://polyhaven.com), CC0 1.0
+Page of each one: https://polyhaven.com/a/<name>
+- Sky, sun and far mountains (HDRI): alps_field
+- Models: fir_sapling_medium, grass_medium_01, grass_medium_02, grass_bermuda_01, boulder_01,
+  rock_moss_set_01, namaqualand_boulder_04, namaqualand_rocks_01, dandelion_01, weed_plant_02
+- Textures: asphalt_02, aerial_grass_rock, leafy_grass, gravel_floor_02, stacked_stone_wall,
+  rocky_terrain_02, forrest_ground_01
+
+## Rider
+- Body: MakeHuman base mesh, shape targets, rig and weights, CC0 1.0 (Data Collection AB, Joel Palmius, Jonas Hauquier)
+  https://github.com/makehumancommunity/makehuman
+- Skin colours: MakeHuman skin "young caucasian male", CC0 1.0, from the npm package ara3d-data 1.4.0
+- Clothes, helmet, glasses, gloves, shoes, folds, veins, posture: original work of CycloSim
+
+## Bike, road, stone wall, terrain
+Original work of CycloSim, drawn by scripts. The bike takes no part, name or paint from a real one.
+
+The music of the film (musique.ogg)
+
+An original piece written for this film, played by the recorded notes of VSCO 2 Community Edition
+(Versilian Studios: Sam Gossner, Simon Dalzell; samples cut by Elan Hickler), in the public domain
+(CC0 1.0): https://github.com/sgossner/VSCO-2-CE
