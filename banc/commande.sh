@@ -1,5 +1,5 @@
 ID='04'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('COUNTS=0,10' 'ROUNDS=4' 'TIMES=2')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-ab2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '4' 'high' '150' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-oth.cjs')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux'
+ENVS=('QUALITY=high')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux' 'aw2' '/tmp/claude-0/s/259764356174/scratchpad/look/an-m2.json' '1920' '1009')
