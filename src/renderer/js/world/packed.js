@@ -13,7 +13,6 @@
 // missing or fails, the picture stays as three.js would have sent it.
 import * as THREE from 'three';
 import { cardString } from '../perf/gpu.js';
-import { mayPack, packs } from './losses.js';
 
 const WIDE = 512; // blocks in a row of the sheet they are drawn on
 const BAND = 96; // rows of it drawn at once: 49152 blocks, half of a picture of 1024 x 1024
@@ -267,13 +266,12 @@ const soon = () => new Promise((r) => setTimeout(r, 0));
 // One for each world. force: on a computer without a graphics card too (tests).
 export class Packer {
   constructor(renderer, { on = true, force = false } = {}) {
-    on = on && mayPack(); // (it fell once with them: not again)
     this.renderer = renderer;
     this.gl = renderer.getContext();
     this.can = on && (force || !SOFT.test(cardString(this.gl))) ? formats(this.gl) : null;
     this.on = !!this.can;
     this.good = false; // (after the trial)
-    this.patience = force ? 9e5 : 20000; // (a test waits for all of them)
+    this.patience = 20000;
     this.mine = new WeakMap(); // picture: what became of it
     this.jobs = []; // to be drawn on the sheets
     this.flying = []; // drawn, not yet in their texture
@@ -281,8 +279,6 @@ export class Packer {
     this.buffers = [];
     this.stats = { state: !on ? 'non demandé' : this.on ? '' : 'carte sans ces formats', pictures: 0, before: 0, after: 0, ms: 0, longest: 0 };
     if (!this.on) return;
-    packs(true);
-    this.told = performance.now() + 90000;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.quad = new THREE.Mesh(g);
@@ -319,10 +315,6 @@ export class Packer {
   update(bands = 1) {
     if (!this.on) return false;
     const t0 = performance.now();
-    if (this.told < t0) {
-      this.told = Infinity;
-      packs(true, true); // (it holds)
-    }
     try {
       if (this.gl.isContextLost()) this.on = false;
       else if (this._ready()) {
@@ -729,7 +721,6 @@ export class Packer {
   dispose() {
     if (!this.mats) return;
     this.on = false;
-    if (!this.gl.isContextLost()) packs(false);
     for (const ref of known) {
       const tex = ref.deref(), job = tex && this.mine.get(tex);
       if (!job) continue;

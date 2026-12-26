@@ -138,9 +138,6 @@ function createWindow() {
   setTimeout(show, 10000);
   const page = path.join(__dirname, '../../dist/renderer/index.html');
   win.loadFile(page);
-  // (at once, with « Chargement… »: on a busy computer the page needs seconds, and
-  // nothing on the screen looks like an application that does not start)
-  setTimeout(show, 0);
   // The page stopped (out of memory…): it starts again by itself instead of an
   // empty window, and tells the rider (ui/software.js). Not twice in a minute.
   let goneAt = -1e9;
