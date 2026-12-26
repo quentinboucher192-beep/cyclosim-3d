@@ -36,7 +36,7 @@ srv.listen(0, async () => {
   console.log(JSON.stringify(r0));
   const run = (n, mode, step) => page.evaluate(([n, step, mode]) => window.pics(n, step, mode), [n, step ?? 0.13, mode || '']);
   if (process.env.TABLE) {
-    const t = await run(+N, 'time', +(process.env.STEP || 1.5)), c = await run(+N, 'count', -(process.env.STEP || 1.5));
+    const t = await run(+N, 'time', +(process.env.STEP || 0.16)), c = await run(+N, 'count', +(process.env.STEP || 0.16));
     console.log('TABLE ' + JSON.stringify({ T: t.T, C: c.C, U: c.U, up: t.up, dr: t.dr }));
   }
   // in turn, in the same page: with, without
@@ -51,6 +51,12 @@ srv.listen(0, async () => {
   profile.samples.forEach((id, i) => { const n = by.get(id), k = n.callFrame.functionName || '(anonymous) ' + n.callFrame.lineNumber; self[k] = (self[k] || 0) + (profile.timeDeltas[i] || 0); });
   for (const n of profile.nodes) for (const c of n.children || []) by.get(c).parent = n;
   const incl = {}; profile.samples.forEach((id, i) => { const seen = new Set(); for (let p = by.get(id); p; p = p.parent) { const k = p.callFrame.functionName; if (k && !seen.has(k)) { seen.add(k); incl[k] = (incl[k] || 0) + (profile.timeDeltas[i] || 0); } } });
+  { // the tree of calls
+    const ms = new Map(); profile.samples.forEach((id, i) => { for (let p = by.get(id); p; p = p.parent) ms.set(p, (ms.get(p) || 0) + profile.timeDeltas[i] / 1000 / +N); });
+    const out = [], walk = (ns, d) => { const g = {}; for (const n of ns) { const f = n.callFrame, k = f.functionName || '(anonymous) ' + f.lineNumber; (g[k] ??= { t: 0, c: [] }).t += ms.get(n) || 0; g[k].c.push(...(n.children || []).map((c) => by.get(c))); }
+      for (const [k, v] of Object.entries(g).sort((a, b) => b[1].t - a[1].t)) if (v.t > +(process.env.LEAST || 0.025) && d < 22 && !/readPixels/.test(k)) { out.push('  '.repeat(d) + v.t.toFixed(3) + ' ' + k); walk(v.c, d + 1); } };
+    walk(profile.nodes.filter((n) => n.callFrame.functionName === 'window.pics' || (!process.env.ALLT && 0)), 0); console.log('TREE\n' + out.join('\n'));
+  }
   console.log('--- with what they call\n' + Object.entries(incl).filter(([k]) => !/^\((idle|program|garbage|root)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, v]) => `${(v / 1000 / +N).toFixed(3)} ms ${k}`).join('\n') + '\n--- alone');
   console.log(Object.entries(self).filter(([k]) => !/^\((idle|program|garbage)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 46).map(([k, v]) => `${(v / 1000 / +N).toFixed(3)} ms ${k}`).join('\n'));
   await browser.close(); srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
