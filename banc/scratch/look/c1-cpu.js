@@ -19,6 +19,10 @@ window.ready1 = (opt) => {
     return 'props: ' + n;
   };
   const R = W.renderer, gl = R.getContext(), P = Object.getPrototypeOf(gl), px = new Uint8Array(4);
+  // (each call as it is, but for one triangle: the software card is not what is measured)
+  { const a = P.drawElements, b = P.drawArrays, c = P.drawElementsInstanced, d = P.drawArraysInstanced;
+    P.drawElements = function (m, n, t, o) { a.call(this, m, n > 3 ? 3 : n, t, o); }; P.drawArrays = function (m, f, n) { b.call(this, m, f, n > 3 ? 3 : n); };
+    P.drawElementsInstanced = function (m, n, t, o, i) { c.call(this, m, n > 3 ? 3 : n, t, o, i ? 1 : 0); }; P.drawArraysInstanced = function (m, f, n, i) { d.call(this, m, f, n > 3 ? 3 : n, i ? 1 : 0); }; }
   const nap = (ms = 2) => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return new Promise((r) => setTimeout(r, ms)); };
   window.pics = async (n, step = 0.13, mode = '') => {
     const up = [], dr = [], T = {}, C = {}, U = {};
