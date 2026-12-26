@@ -539,9 +539,6 @@ function drive(F) {
   return { x, z, nx: p.nx, nz: p.nz, mx: x + p.nx * m, mz: z + p.nz * m, bx, bz };
 }
 
-// What was decided in front of each house: the same on the tile beside, which
-// reads the line from other points.
-const decided = new WeakMap();
 // Where (x, z) is on a line, between two of its points: metres along (null:
 // it does not pass there).
 function along(line, a, b, x, z) {
@@ -559,7 +556,17 @@ export function* streetPlan(field, t, S) {
   if (!field.geo || !field.geo.nBuildings) return null;
   const roads = field.roads, L = yield* frontLines(field, t, S);
   if (!L.length) return null;
-  const fronts = [], sides = [], bare = [], high = field.height(t.cx, t.cz) > 750, houses = L.houses;
+  const fronts = [], sides = [], bare = [], houses = L.houses;
+  // (Two tiles that read the same garden find the same line, to the point: each of
+  // them decides by itself, and the same thing, whichever comes first. So nothing
+  // here may depend on the tile: in the mountains or not, that is said of the square
+  // of the house.)
+  const decided = new Map(), up = new Map();
+  const high = (b) => {
+    const i = Math.floor(b.cx / S), j = Math.floor(b.cz / S), k = i + ',' + j;
+    if (!up.has(k)) up.set(k, field.height((i + 0.5) * S, (j + 0.5) * S) > 750);
+    return up.get(k);
+  };
   const track = (x, z) => {
     for (const g of (roads && roads.grid.get(Math.floor(x / roads.cell) + ',' + Math.floor(z / roads.cell))) || []) {
       if (g.asphalt || g.group === -1) continue;
@@ -609,13 +616,14 @@ export function* streetPlan(field, t, S) {
         let free = true;
         for (let q = 0.14; q < 0.8 && free; q += 0.09) free = edge(mix(p.x, o.b.cx, q), mix(p.z, o.b.cz, q)) > 0.4;
         if (free) {
+          // (a garden cut in two by a path: one fence, one gate)
           if (!decided.has(o.b)) decided.set(o.b, []);
           const known = decided.get(o.b);
           let D = known.find((d) => Math.hypot(d.x - p.x, d.z - p.z) < 5), gate = null;
           if (!D) {
             // (a few metres of fence between two open grounds: nobody builds that)
             const lonely = len < 9 && nobody(a - 1) && nobody(b + 1);
-            const bare = lonely || (o.own === 1 && nearRoute(field, o.b.cx, o.b.cz, 45, R).i >= 0), fence = bare ? { kind: 'none', gate: 'none' } : fenceOf(o.b, o.own, room, high), car = len > 8.5 && room > 4.4, wide = fence.gate === 'none' ? 2.4 : car ? 3.3 : 1.1;
+            const bare = lonely || (o.own === 1 && nearRoute(field, o.b.cx, o.b.cz, 45, R).i >= 0), fence = bare ? { kind: 'none', gate: 'none' } : fenceOf(o.b, o.own, room, high(o.b)), car = len > 8.5 && room > 4.4, wide = fence.gate === 'none' ? 2.4 : car ? 3.3 : 1.1;
             const side = wide / 2 + clamp((len - wide) / 2 - 0.1, 0.9, 2.6);
             if (len > wide + 2 && !bare) gate = clamp(p.s + (chance(o.b, 7) - 0.5) * Math.min(9, len * 0.5), A.s + side, Z.s - side);
             // (its yard: hard, or a lawn)
@@ -645,7 +653,7 @@ export function* streetPlan(field, t, S) {
         }
         yield;
         const who = chance(o.b, 9) > chance(next.b, 9) ? o : next;
-        if (pts.length > 4) sides.push({ pts, fence: fenceOf(who.b, 2, 9, high), pick: chance(who.b, 11), plain: plain(pts[0]) });
+        if (pts.length > 4) sides.push({ pts, fence: fenceOf(who.b, 2, 9, high(who.b)), pick: chance(who.b, 11), plain: plain(pts[0]) });
       }
       a = b + 1;
     }
@@ -1667,7 +1675,8 @@ export function* streetBuild(plan, field, t, S) {
   // along the walls of the houses: weeds and tall grass, in groups, not before
   // the doors (what lies there: see footing.js)
   for (const h of walls) {
-    if (!h.feet || field.height(h.cx, h.cz, info) === undefined || info.d > 60) continue;
+    // (those of this tile: whether what lies there is known for the others depends on who was built first)
+    if (!h.feet || Math.floor(h.cx / S) !== t.i || Math.floor(h.cz / S) !== t.j || field.height(h.cx, h.cz, info) === undefined || info.d > 60) continue;
     const P = h.pts, n = P.length;
     let turn = 0;
     for (let i = 0, j = n - 2; i < n; j = i, i += 2) turn += P[j] * P[i + 1] - P[i] * P[j + 1];
