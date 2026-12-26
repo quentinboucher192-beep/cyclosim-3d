@@ -98,7 +98,6 @@ export function preloadTrees() {
 // come one after the other, then those of the detailed one go, each leaf at
 // its own moment and never half transparent. Before the second radius the
 // picture of the tree appears over the light mesh, then the mesh goes.
-const TV = globalThis.TV || '', has = (k) => TV.includes(k);
 const NEAR_GLSL = /* glsl */ `
 uniform vec4 uNear;
 uniform vec2 uNearFade;
@@ -109,6 +108,12 @@ float treeThin; // share of its leaves that a tree does not have
 float treeOut; // metres to go toward the sun to be out of the crown
 float treeDistance() {
   return distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, uNear.xy);
+}
+// 1 where a mesh and its picture are both there: the mesh has the shape of the
+// picture; 0 near the camera, where it has its own.
+float treeFlat() {
+  float gone = uNear.w - uNearFade.y;
+  return smoothstep(0.2 * gone, gone, treeDistance());
 }
 // No two trees alike: each one leans, bends, widens and stretches a little in
 // its own way (its places move with their height only, so that the few points
@@ -124,22 +129,22 @@ void treeShape(inout vec3 p) {
     // width as in its photograph, on a thick foot. By the height only, and
     // straight between two rows of its outline: a picture has 16 points, and
     // whatever moves them each in its own way smears the leaves between them
-    ${has('t') ? `
     #ifdef TREE_PICTURE
-    p.xz *= 1.0 + alone * (0.05 + 0.4 * (1.0 - smoothstep(1.5, 5.0, p.y)));
-    #else` : ''}
-    p.xz *= 1.0 + alone * (0.05 + 0.4 * (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, p.y)));
-    ${has('t') ? `#endif` : ''}
+    float stem = 1.0; // (its points are all outside of the trunk, and carry it with them)
+    #else
+    float stem = 1.0 - smoothstep(0.5, 1.3, length(p.xz));
+    #endif
+    p.xz *= 1.0 + alone * (0.05 + 0.4 * stem * (1.0 - smoothstep(1.5, 5.0, p.y)));
     p.y = (p.y - alone * 1.7 * clamp(p.y / 5.2, 0.0, 1.0)) * (1.0 + 0.3 * alone);
   }
   #ifndef TREE_PICTURE
   // (its branches are not in tiers all round: on one side they hang lower and
   // reach further than on the other, in another way at each height; gently, or
-  // the bunches of leaves would lean)
+  // the bunches of leaves would lean; little by little, once the picture has gone)
   float out1 = length(p.xz);
   if (out1 > 0.5) {
     vec2 c = p.xz / out1, a = vec2(0.55, 0.6) * p.y + vec2(40.0, 57.0) * s;
-    float k = smoothstep(0.5, 2.5, out1)${has('w') ? ` * (1.0 - smoothstep((uNear.w - uNearFade.y) * ${has('q') ? '0.2' : '0.55'}, uNear.w - uNearFade.y, treeDistance()))` : ''};
+    float k = smoothstep(0.5, 2.5, out1) * (1.0 - treeFlat());
     p.y += 0.1 * k * min(out1, 4.0) * (2.0 * c.x * c.y * cos(a.x) + (c.x * c.x - c.y * c.y) * sin(a.x));
     p.xz += c * (0.13 * k * min(out1, 3.0) * (c.x * cos(a.y) + c.y * sin(a.y)));
   }
@@ -352,23 +357,25 @@ function meshVertex(src, shadow) {
     float wood = step(_tree.z, 0.5), then = step(0.5, go);
     vShow = uDetail > 0.5
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
-      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - ${has('o') ? '0.8' : '0.5'} * uNearFade.y, uNear.w, d), ${has('g') ? '1.0 - smoothstep(uNear.w - 0.8 * uNearFade.y, uNear.w - 0.1 * uNearFade.y, d)' : 'step(d, uNear.w - 0.3 * uNearFade.y)'}, wood));
+      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
     treeShape(treePos);
-    ${has('p') && !shadow ? `{ float flatten = smoothstep((uNear.w - uNearFade.y) * ${has('q') ? '0.2' : '0.55'}, uNear.w - uNearFade.y, d);
-      if (flatten > 0.0) {
-        mat3 im = mat3(instanceMatrix);
-        vec3 off = im * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
-        float away = max(length(eye.xz), 1e-3), sx = dot(im[0], im[0]), sz = dot(im[2], im[2]);
-        vec2 back = eye.xz / away, b0 = sz > sx * 1.0004 ? im[0].xz / sqrt(sx) : im[2].xz / sqrt(sz);
-        float along = dot(b0, back);
-        if (along < 0.0) b0 = -b0;
-        flatten *= smoothstep(0.5, 0.8, abs(along));
-        float x = dot(off.xz, vec2(b0.y, -b0.x)), z = dot(off.xz, b0);
-        vec2 to = vec2(back.y, -back.x) * (x * max(0.3, (away - z) / away)) + back * z;
-        off.xz = mix(off.xz, to, flatten);
-        treePos = transpose(im) * off / vec3(sx, dot(im[1], im[1]), sz);
-      } }
-` : ''}    // (whole cards are missing, none by halves: that would be dotted)
+    ${shadow ? '' : `// A picture is taken from far away: the branches in front are not larger
+    // in it than those behind, and it turns with the camera. So does the mesh as
+    // long as it is there (not across its own side), then it takes its depth.
+    float even = treeFlat();
+    if (even > 0.0) {
+      mat3 own = mat3(instanceMatrix);
+      vec3 off = own * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+      float away = max(length(eye.xz), 1e-3), sx = dot(own[0], own[0]), sz = dot(own[2], own[2]);
+      // (the axis that its picture was taken along: see TURNED)
+      vec2 back = eye.xz / away, face = sz > sx * 1.0004 ? own[0].xz / sqrt(sx) : own[2].xz / sqrt(sz);
+      float along = dot(face, back);
+      if (along < 0.0) face = -face;
+      float x = dot(off.xz, vec2(face.y, -face.x)), z = dot(off.xz, face);
+      off.xz = mix(off.xz, vec2(back.y, -back.x) * (x * clamp(1.0 - z / length(eye), 0.5, 1.5)) + back * z, even * smoothstep(0.5, 0.8, abs(along)));
+      treePos = transpose(own) * off / vec3(sx, dot(own[1], own[1]), sz);
+    }
+`}    // (whole cards are missing, none by halves: that would be dotted)
     vShow *= max(step(_tree.w, 1.0 - treeThin), wood);
     // the ends of the branches give way to the gust and come back, along the
     // wind and a little down; the movement goes through the crown with the
@@ -586,7 +593,7 @@ function meshDepth(lib, near) {
     if (abs(normalize(tFace).z) < 0.2) discard;
   }`);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4-depthe';
+  m.customProgramCacheKey = () => 'tree-mesh4-depthd';
   return withWind(m, 20, 0.34, 1.4, 'td');
 }
 
@@ -636,7 +643,7 @@ function pictureVertex(src, shadow, outline) {
       .replace('#include <uv_vertex>', `treeInstance();
   #include <uv_vertex>
   vMapUv = uOutline[treePoint].zw;
-  { vShow = smoothstep(uNear.w - uNearFade.y, uNear.w - ${has('o') ? '0.2' : '0.5'} * uNearFade.y, treeDistance());
+  { vShow = smoothstep(uNear.w - uNearFade.y, uNear.w - 0.5 * uNearFade.y, treeDistance());
     vec3 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
     vec3 to = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'cameraPosition - ip - vec3(0.0, 4.0, 0.0)'};
     float flat2 = max(length(to.xz), 1e-3);
@@ -742,7 +749,7 @@ function pictureDepth(lib, near, outline) {
     sh.vertexShader = pictureVertex(sh.vertexShader, true, outline);
     sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  if (treeDither(gl_FragCoord.xy) >= vShow) discard;\n  #include <map_fragment>');
   };
-  m.customProgramCacheKey = () => 'tree-pictures4-depthe';
+  m.customProgramCacheKey = () => 'tree-pictures4-depthd';
   return withWind(m, 20, 0.34, 1.4, 'tpd');
 }
 
@@ -818,15 +825,18 @@ const Q = new THREE.Quaternion();
 const P = new THREE.Vector3();
 const S = new THREE.Vector3();
 const Y = new THREE.Vector3(0, 1, 0);
+// (how the shader knows the trees that show their right side: a hair broader)
+const TURNED = 1.0005;
 const TINT = new THREE.Color();
 const F = new THREE.Frustum();
 const B = new THREE.Sphere();
 
 // The area of the meshes: its middle and its two radii, with wide transitions,
-// but the two must not meet.
-function place(z, x, y, a, b) {
+// but the two must not meet. (long, most: how long the second one is, a share
+// of what there is and in metres: the longer, the less a tree jumps)
+function place(z, x, y, a, b, long = 0.95, most = 24) {
   z.uNear.value.set(x, y, a, b);
-  z.uNearFade.value.set(Math.min(5, Math.max(0.5, a * 0.35)), Math.min(has('f') ? 24 : 14, Math.max(1, (b - Math.max(0, a)) * (has('f') ? 0.95 : 0.6))));
+  z.uNearFade.value.set(Math.min(5, Math.max(0.5, a * 0.35)), Math.min(most, Math.max(1, (b - Math.max(0, a)) * long)));
 }
 // The share of a - b … a + b that is in the picture (p: its scale).
 const inView = (a, b, p) => Math.max(0, Math.min(1, (a + b) * p) - Math.max(-1, (a - b) * p)) / (2 * b * p);
@@ -997,7 +1007,7 @@ export class NearTrees {
     for (let l = 0; l < 3; l++) radius[l] = jump ? want[l] : radius[l] + Math.max(-14 * dt, Math.min(5 * dt, want[l] - radius[l]));
     const r1 = radius[1], rs = radius[2], a0 = Math.min(radius[0], r1);
     place(this.set.near, fx, fz, a0, r1);
-    place(this.set.nearShade, fx, fz, -1000, this.shades.length ? rs : -1);
+    place(this.set.nearShade, fx, fz, -1000, this.shades.length ? rs : -1, 0.6, 14);
     // both: from here on, both meshes; hidden: no pictures yet, nor (free) in
     // the shadow maps
     const both = a0 - this.set.near.uNearFade.value.x, hidden = r1 - this.set.near.uNearFade.value.y, free = this.shades.length ? rs - this.set.nearShade.uNearFade.value.y : 1e9;
@@ -1023,7 +1033,7 @@ export class NearTrees {
       // (mirrored like its picture was: see pictureVertex)
       // (the picture of its right side: a quarter turn, and it is z that goes across)
       const w = Math.abs(T[o + 3]), m = w * t.side[i], turned = f.k >= SIDES;
-      f.m.compose(P.set(x - fx, T[o + 1], z - fz), Q.setFromAxisAngle(Y, turned ? t.yaw[i] - Math.PI / 2 : t.yaw[i]), turned ? S.set(w, T[o + 4], m * (has('p') ? 1.0005 : 1)) : S.set(m, T[o + 4], w));
+      f.m.compose(P.set(x - fx, T[o + 1], z - fz), Q.setFromAxisAngle(Y, turned ? t.yaw[i] - Math.PI / 2 : t.yaw[i]), turned ? S.set(w, T[o + 4], m * TURNED) : S.set(m, T[o + 4], w));
       if (mesh && f.d < a0) this._put(fine[k], f);
       if (mesh && f.d >= both) this._put(light[k], f);
       if (shade) this._put(this.shades[k], f);
