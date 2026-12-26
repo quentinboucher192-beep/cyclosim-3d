@@ -25,12 +25,65 @@ function birdGeometry(span, body) {
   ];
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill([0.0242, 0.0203, 0.0160]).flat(), 3)); // (#2b2722)
+  g.computeVertexNormals();
+  return g;
+}
+
+// A bird of prey seen from below or from the side: a round body, broad wings that
+// end in fingers, a fan for its tail; brown, gold on the nape, paler behind the wing.
+// (half its span: 1.05 m)
+function raptorGeometry() {
+  const P = [], C = [], I = [], add = (x, y, z, c) => (P.push(x, y, z), C.push(...c), P.length / 3 - 1);
+  const DARK = [0.030, 0.021, 0.014], BACK = [0.052, 0.036, 0.024], PALE = [0.105, 0.082, 0.060], GOLD = [0.17, 0.092, 0.034], BEAK = [0.12, 0.09, 0.03], TIP = [0.017, 0.013, 0.010];
+  // ---- the body: rings from the beak to the tail (z, height of its middle, radius)
+  const rings = [[0.375, -0.012, 0.004, BEAK], [0.345, 0.0, 0.016, BEAK], [0.315, 0.008, 0.033, GOLD], [0.27, 0.01, 0.038, GOLD], [0.21, 0.004, 0.047, GOLD], [0.11, -0.004, 0.078, BACK], [0.0, -0.008, 0.086, DARK], [-0.13, -0.004, 0.066, DARK], [-0.27, 0.0, 0.03, BACK], [-0.34, 0.0, 0.008, BACK]], N = 8;
+  rings.forEach(([z, y, q, c], i) => {
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * Math.PI * 2;
+      add(Math.cos(a) * q, y + Math.sin(a) * q * 0.9, z, c);
+      if (!i) continue;
+      const b = i * N, l = (k + 1) % N;
+      I.push(b - N + k, b + k, b - N + l, b - N + l, b + k, b + l);
+    }
+  });
+  // ---- the wings: [out, front, back], then six feathers apart from each other
+  const wing = [[0.03, 0.15, -0.19], [0.13, 0.17, -0.215], [0.28, 0.20, -0.25], [0.44, 0.245, -0.262], [0.58, 0.25, -0.235], [0.70, 0.225, -0.175], [0.78, 0.19, -0.115]];
+  const tips = [[0.985, 0.185], [1.045, 0.115], [1.05, 0.03], [1.015, -0.05], [0.95, -0.115], [0.87, -0.155]];
+  for (const e of [1, -1]) {
+    const from = P.length / 3, flat = (a, b, c) => I.push(...(e > 0 ? [a, b, c] : [a, c, b]));
+    for (const [x, f, b] of wing) for (const [t, y, c] of [[0, 0, DARK], [0.3, 0.028, BACK], [0.62, 0.014, PALE], [1, -0.006, DARK]]) add(e * x, y * (1 - x * 0.5) + 0.012, f + (b - f) * t, c);
+    for (let i = 0; i + 1 < wing.length; i++) for (let k = 0; k < 3; k++) {
+      const a = from + i * 4 + k;
+      flat(a, a + 1, a + 4);
+      flat(a + 4, a + 1, a + 5);
+    }
+    const [x0, f0, b0] = wing[6];
+    tips.forEach(([x, z], k) => {
+      const at = (t) => f0 + (b0 - f0) * t, a = at(k / 6 + 0.005), b = at((k + 1) / 6 - 0.005), up = 0.035 + 0.012 * (5 - k), dx = x - x0, dz = z - (a + b) / 2, l = Math.hypot(dx, dz), w = 0.021;
+      const A = add(e * x0, 0.014, a, BACK), B = add(e * x0, 0.010, b, PALE), m = [x0 + dx * 0.62, (a + b) / 2 + dz * 0.62], D = add(e * (m[0] + (w * -dz) / l), up * 0.4, m[1] + (w * dx) / l, TIP), E = add(e * (m[0] + (w * dz) / l), up * 0.4, m[1] - (w * dx) / l, TIP), F = add(e * x, up, z, TIP);
+      flat(A, B, D);
+      flat(D, B, E);
+      flat(D, E, F);
+    });
+  }
+  // ---- the tail
+  const mid = add(0, 0.004, -0.22, BACK), fan = [];
+  for (let k = 0; k <= 6; k++) {
+    const a = (k / 6 - 0.5) * 0.92;
+    fan.push([add(Math.sin(a) * 0.2, 0.004, -0.2 - Math.cos(a) * 0.29, PALE), add(Math.sin(a) * 0.29, 0.0, -0.2 - Math.cos(a) * (0.4 + 0.012 * (k % 2)), TIP)]);
+    if (k) I.push(mid, fan[k][0], fan[k - 1][0], fan[k - 1][0], fan[k][0], fan[k][1], fan[k - 1][0], fan[k][1], fan[k - 1][1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(I);
   g.computeVertexNormals();
   return g;
 }
 
 function birdMaterial(span, flap) {
-  const m = new THREE.MeshLambertMaterial({ color: '#2b2722', side: THREE.DoubleSide });
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     // (half its span, how fast it beats: one program for all the birds)
     sh.uniforms.uTime = BIRD_TIME;
@@ -63,10 +116,10 @@ export class Birds {
     this.rnd = mulberry32(2024);
     this.group = new THREE.Group();
     scene.add(this.group);
-    // birds of prey (kites, buzzards): 1.5 m wingspan
-    // (golden eagles and bearded vultures of the Alps: up to 2.5 m)
-    this.raptors = this._mesh(birdGeometry(2.3, 0.9), birdMaterial(2.3, 4.2), 3);
-    this.raptorState = Array.from({ length: 3 }, (_, i) => ({ cx: 0, cz: 0, r: 30 + i * 12, h: 38 + i * 20, w: (0.2 + i * 0.03) * (i % 2 ? -1 : 1), a: i * 2.1, flapT: 0, init: false }));
+    // birds of prey (eagles in the mountains, 2.1 m; buzzards lower down)
+    this.raptors = this._mesh(raptorGeometry(), birdMaterial(2.1, 4.2), 3);
+    this.aloft = [];
+    this.asked = null;
     // small birds (finches, swallows) in a flock
     this.flockN = 16;
     this.small = this._mesh(birdGeometry(0.32, 0.16), birdMaterial(0.32, 26), this.flockN);
@@ -102,30 +155,28 @@ export class Birds {
   // x, z: the rider; fx, fz: direction of travel; dt: seconds
   update(dt, time, x, z, fx, fz) {
     BIRD_TIME.value = time;
-    // ---- birds of prey: circle above a point ahead of the rider; a new
-    // point further on once the rider has passed it
+    // ---- birds of prey: each valley has its own, always over the same slopes; the
+    // three nearest to where the rider goes. Where they are on their circle only
+    // depends on the time.
     const flapAttr = this.raptors.geometry.getAttribute('aFlap');
-    this.raptorState.forEach((b, i) => {
-      const dx = b.cx - x, dz = b.cz - z;
-      const ahead = dx * fx + dz * fz;
-      if (!b.init || ahead < -120 || Math.hypot(dx, dz) > 900) {
-        const d = 90 + this.rnd() * 260, side = (this.rnd() - 0.5) * 240;
-        b.cx = x + fx * d - fz * side;
-        b.cz = z + fz * d + fx * side;
-        b.init = true;
+    if (!this.asked || Math.hypot(x - this.asked.x, z - this.asked.z) > 40) {
+      this.asked = { x, z };
+      this.aloft = this._homes(x + fx * 160, z + fz * 160);
+    }
+    for (let i = 0; i < 3; i++) {
+      const b = this.aloft[i];
+      this._s.setScalar(b ? b.size : 0);
+      if (!b) {
+        this._set(this.raptors, i, x, -999, z, 0, 0);
+        continue;
       }
-      b.a += b.w * dt;
-      // flap a few beats from time to time, otherwise glide
-      b.flapT -= dt;
-      if (b.flapT < -6 - this.rnd() * 8) b.flapT = 1.2 + this.rnd() * 1.5;
-      flapAttr.array[i] = b.flapT > 0 ? 1 : 0;
-      const px = b.cx + Math.cos(b.a) * b.r, pz = b.cz + Math.sin(b.a) * b.r;
-      const ground = this.heightAt(b.cx, b.cz);
-      const py = ground + b.h + Math.sin(b.a * 0.5 + i) * 6;
+      const a = b.a + b.w * time, sg = Math.sign(b.w), beat = (time / b.every + b.a) % 1;
+      // (a few beats from time to time, otherwise it glides)
+      flapAttr.array[i] = beat < 0.1 ? Math.sin((beat / 0.1) * Math.PI) ** 0.5 : 0;
       // heading along the circle (forward = +z), banked into the turn
-      const sg = Math.sign(b.w);
-      this._set(this.raptors, i, px, py, pz, Math.atan2(-Math.sin(b.a) * sg, Math.cos(b.a) * sg), 0.32 * sg);
-    });
+      this._set(this.raptors, i, b.x + Math.cos(a) * b.r, b.y + Math.sin(a * 0.5 + b.a) * 6, b.z + Math.sin(a) * b.r, Math.atan2(-Math.sin(a) * sg, Math.cos(a) * sg), 0.32 * sg);
+    }
+    this._s.setScalar(1);
     flapAttr.needsUpdate = true;
     this.raptors.instanceMatrix.needsUpdate = true;
 
@@ -169,6 +220,20 @@ export class Birds {
         this.small.visible = false;
       }
     }
+  }
+
+  // The three nearest to a place, of those that live around.
+  _homes(x, z) {
+    const S = 430, list = [], ci = Math.floor(x / S), cj = Math.floor(z / S);
+    for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) {
+      const rnd = mulberry32((i * 73856093) ^ (j * 19349663) ^ 0x2545f491), there = rnd(), px = (i + rnd()) * S, pz = (j + rnd()) * S, d = Math.hypot(px - x, pz - z);
+      if (d > 760) continue;
+      const g = this.heightAt(px, pz), high = g > 800;
+      if (there > (high ? 0.75 : 0.4)) continue;
+      const r = 26 + 34 * rnd(), up = (high ? 55 : 42) + 45 * rnd(), size = high ? 0.95 + 0.12 * rnd() : 0.6 + 0.08 * rnd(), w = ((rnd() < 0.5 ? -1 : 1) * (8.5 + 2 * rnd())) / r;
+      list.push({ x: px, z: pz, y: g + up, d, r, w, size, a: rnd() * 6.28, every: 14 + 12 * rnd() });
+    }
+    return list.sort((a, b) => a.d - b.d).slice(0, 3);
   }
 
   dispose() {
