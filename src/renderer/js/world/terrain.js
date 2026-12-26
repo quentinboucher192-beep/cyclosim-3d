@@ -1298,6 +1298,7 @@ export class TerrainTiles {
     } else out.push(patch(groundMaterial({ cover, key: 'near', woods: this.woods })), patch(this.material));
     out.push(patch(this.materialFar), patch(this.far.material));
     if (this.first) out.push(patch(this.first));
+    if (this.animals) out.push(...this.animals.samples());
     if (this.field.cuts) for (const k of this.field.cuts.walls ? [this.field.cuts.kind, 'wall'] : [this.field.cuts.kind]) out.push(casting(rockSample(k)));
     out.push(this.crowd ? poolSample(this.trees) : instance(this.trees.geos[0], this.trees.material, this.trees.depth));
     if (this.trees.fineMaterial) out.push(instance(this.trees.fine[0], this.trees.fineMaterial), instance(this.trees.light[0], this.trees.lightMaterial, this.trees.meshDepth));
