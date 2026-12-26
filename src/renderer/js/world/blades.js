@@ -151,7 +151,7 @@ const across = ({ size, tufts }) => Math.round(Math.sqrt(tufts) * size);
 function tuftGeometry(ring, seed, trim) {
   // (two corners at its foot, then those of its top, from one end to the other:
   // they go down to what is seen of the plants, see TUFT)
-  const m = across(ring), n = m * m, rnd = mulberry32(seed), tops = !trim || ring.size > 20 ? 1 : 3, V = tops + 3, pos = new Float32Array(n * V * 3), root = new Float32Array(n * V * 4), more = new Float32Array(n * V * 4), idx = [], half = tops >> 1;
+  const m = across(ring), n = m * m, rnd = mulberry32(seed), tops = !trim || ring.size > 20 ? 1 : 4, V = tops + 3, pos = new Float32Array(n * V * 3), root = new Float32Array(n * V * 4), more = new Float32Array(n * V * 4), idx = [], half = tops >> 1;
   const mix = (l) => {
     for (let k = l.length - 1; k > 0; k--) {
       const j = Math.floor(rnd() * (k + 1)), t = l[k];
@@ -534,7 +534,7 @@ const TUFT = `${ROOT}
     if (uBlade.x < 20.0 && last1 == 0.0) {
       end0 = tuftEnd(at0 + at1 * position.x, position.x, low1);
       for (int i = -1; i < 2; i += 2) {
-        float z2 = clamp(position.x + float(i) * 0.66667, -1.0, 1.0), end2 = tuftEnd(at0 + at1 * z2, z2, low1);
+        float z2 = clamp(position.x + float(i) * 0.5, -1.0, 1.0), end2 = tuftEnd(at0 + at1 * z2, z2, low1);
         for (int j = 1; j < 4; j++) {
           float t = 0.25 * float(j), z3 = mix(position.x, z2, t);
           rise1 = max(rise1, mix(end0, end2, t) - tuftEnd(at0 + at1 * z3, z3, low1));
