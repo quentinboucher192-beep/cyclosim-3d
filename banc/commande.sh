@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r279'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FILM=' 'OUT=jp-rain-a.gz' 'SKY=rain')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-pix.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r279' '/tmp/claude-0/s/259764356174/scratchpad/lac/rouget.gpx' '2' 'high')
+ENVS=('COUNTS=0,10' 'ROUNDS=5' 'TIMES=4')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-ab2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '2' 'medium' '200' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-oth.cjs')
