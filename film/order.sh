@@ -1,0 +1,9 @@
+TAG='fullc3'
+W=1920
+H=1080
+SPP=18
+FRAMES=('200-205' '206-211')
+ENVS=('SKY=8k' 'NOISE=0.05' 'JPG=1' 'FILM=1')
+SKY='8k'
+NOISE='0.05'
+JPG='1'
