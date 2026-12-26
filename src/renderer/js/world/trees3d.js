@@ -32,6 +32,16 @@ const PLANTS = [
 export const SIDES = PLANTS.length;
 const KINDS = [0, 1].flatMap((side) => PLANTS.map((k) => ({ ...k, side, far: k.name + (side ? '2' : '') + '_far' })));
 
+// The triangles of a near tree, from its front to its back: what is in front
+// hides the rest. (It turns its z to the camera, or its x for the picture of its
+// right side: see NearTrees. Between the two.)
+function frontFirst(g) {
+  const P = g.attributes.position, I = g.index.array, n = I.length / 3, key = new Float32Array(n), out = new I.constructor(I.length);
+  for (let t = 0; t < n; t++) for (let c = 0; c < 3; c++) key[t] -= P.getX(I[t * 3 + c]) + P.getZ(I[t * 3 + c]);
+  Uint32Array.from({ length: n }, (_, t) => t).sort((a, b) => key[a] - key[b]).forEach((t, k) => out.set(I.subarray(t * 3, t * 3 + 3), k * 3));
+  g.setIndex(new THREE.BufferAttribute(out, 1));
+}
+
 // Loaded once and kept: every ride uses the same assets.
 let LIB = null;
 let loading = null;
@@ -70,6 +80,7 @@ export function preloadTrees() {
       geos[o.name] = o.geometry;
       info[o.name] = o.userData;
     });
+    for (const k of PLANTS) for (const l of ['_0', '_1']) if (geos[k.name + l]) frontFirst(geos[k.name + l]);
     LIB = { geos, info, cards, cardsN, bark, barkN, far, farN, farSun };
     return true;
   })().catch((e) => {
@@ -838,9 +849,9 @@ export class NearTrees {
   }
 
   // The trees of a tile (the very ones of its pictures: see treepool.js).
-  // side: 1 or -1, the picture of the tree when it became a mesh. held: it keeps its angle.
+  // side: 1 or -1, the picture of the tree when it became a mesh.
   addTile(key, { cx, cz, n, data, cells, r }) {
-    this.tiles.set(key, { cx, cz, data, cells, r, yaw: new Float32Array(n), last: new Uint32Array(n), side: new Int8Array(n), turned: new Uint32Array(n), held: new Uint8Array(n) });
+    this.tiles.set(key, { cx, cz, data, cells, r, yaw: new Float32Array(n), last: new Uint32Array(n), side: new Int8Array(n), turned: new Uint32Array(n) });
   }
 
   removeTile(key) {
@@ -963,12 +974,8 @@ export class NearTrees {
       const { t, i, p: k } = f, T = t.data, o = i * TREE;
       const x = T[o] + t.cx, z = T[o + 2] + t.cz, ex = e[12] - x, ez = e[14] - z;
       // a tree appears with the side that its picture shows turned to the
-      // camera, follows it as long as that picture is still there (or they would
-      // show other branches, and one would go), then keeps that angle for as
-      // long as it is a mesh; at once if its shadow is on the ground
-      if (t.last[i] !== this.frame - 1) t.held[i] = 0;
-      if (!t.held[i]) {
-        if (f.d < hidden || (this.shades.length && f.d < rs)) t.held[i] = 1;
+      // camera, and keeps that angle for as long as it is a mesh
+      if (t.last[i] !== this.frame - 1) {
         t.yaw[i] = Math.atan2(ex, ez);
         t.side[i] = T[o + 3] < 0 ? -1 : 1;
       }
