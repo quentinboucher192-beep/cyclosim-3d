@@ -167,7 +167,7 @@ const turning = (vs, tint, y, open, more = '') => {
 ${vs.slice(i)}`;
 };
 // (a bare crown lets the light in: no leaf shades its twigs. The bare trees: their tint is 1)
-const BARE = '\n    if (uSeasonB.x > 0.5 && min(c1.r, min(c1.g, c1.b)) > 0.97) { vLit.x = mix(vLit.x, 1.0, 0.35); vTree.x = mix(vTree.x, 1.0, 0.35); }';
+const BARE = '\n    if (uSeasonB.x > 0.5 && min(c1.r, min(c1.g, c1.b)) > 0.97) { vLit.x = mix(vLit.x, 1.0, 0.5); vTree.x = mix(vTree.x, 1.0, 0.5); vColor.rgb *= 1.12; }';
 const POINTS = { grass, mesh: (vs) => turning(vs, 'vColor.rgb', 'position.y', '_tree.x', BARE), picture: (vs) => turning(vs, 'vTreeTint', 'uOutline[treePoint].y', '0.85') };
 Object.assign(CHANGE, { road, street, boxes });
 const live = new Set();
