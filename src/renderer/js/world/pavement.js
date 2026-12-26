@@ -247,12 +247,13 @@ const postsAt = (route, roads, urban, up, i, e) => {
     if (s < 14 || s > (n - 1) * ds - 30) return 0;
     route.sample(s, p);
     const l = Math.hypot(p.tx, p.tz) || 1, d = (ROAD_HALF + widerAt(route, s) + 0.36) * e, x = p.x - (p.tz / l) * d, z = p.z + (p.tx / l) * d;
-    let own = 0.36;
+    let own = 0.36, best = 1e9;
     for (let c = Math.max(0, k - 3); c < Math.min(n - 1, k + 4); c++) {
       const ax = route.x[c], az = route.z[c], ex = route.x[c + 1] - ax, ez = route.z[c + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9)));
-      own = Math.min(own, Math.hypot(ax + ex * t - x, az + ez * t - z) - ROAD_HALF - widerAt(route, (c + t) * ds));
+      const D = Math.hypot(ax + ex * t - x, az + ez * t - z);
+      if (D < best) own = (best = D) - ROAD_HALF - (route.extra ? route.extra[c] : 0);
     }
-    if (own < 0.25 || (roads && (roads.edgeAt(x, z, 99) < 0.4 || roads.edgeAt(x, z, own) < 0.32))) return 0;
+    if (own < 0.25 || (roads && (roads.edgeAt(x, z, 99) < 0.4 || roads.edgeAt(x, z, own) < 0.305))) return 0;
   }
   return way;
 };
@@ -298,6 +299,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
         return v;
       });
       if (far.some((v, j) => j && Math.max(v, far[j - 1]) > 0 && Math.min(v, far[j - 1]) < 5 && Math.abs(v - far[j - 1]) > Math.abs(row[j].s - row[j - 1].s) + 0.01)) far = far.fill(10);
+      for (const [s, way] of ends) for (let q = 0; q < 4; q++) if (far.some((v) => v < 10)) console.error('SPOT', ((s + way * (0.3 + q * 1.5)) / 1000).toFixed(4), e);
       row.forEach((o, j) => {
         const end = far[j];
         route.sample(o.s, p);
