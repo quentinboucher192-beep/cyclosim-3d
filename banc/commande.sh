@@ -2,4 +2,4 @@ ID='16'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r277'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=()
-CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r277' 'demo0' '1' 'low' 'r277-low-d0')
+CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r277' 'demo2' '1' 'low' 'r277-low-d2')
