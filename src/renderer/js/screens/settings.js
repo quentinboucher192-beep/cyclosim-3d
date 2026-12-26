@@ -1,4 +1,5 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
+import { filmBox } from '../ui/filmlib.js';
 import { intro } from '../ui/intro.js';
 import { calm } from '../ui/loadfilm.js';
 import { api } from '../api.js';
@@ -72,12 +73,16 @@ export async function render(root) {
         <label class="check" style="margin-top:10px"><input type="checkbox" id="reserveOn"${S.reserve !== false ? ' checked' : ''}> <span>Afficher ma réserve d’énergie sous les watts <small class="muted" id="reserveT"></small></span></label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="twoSpeed"${S.graphics.twoSpeed !== false ? ' checked' : ''}> Image fluide : redessiner le décor une image sur deux</label>
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
-        <label class="check" style="margin-top:10px"><input type="checkbox" id="loadFilm"${S.graphics.film !== false && !calm() ? ' checked' : ''}> Film pendant le chargement</label>
-        <label class="check" style="margin-top:10px"><input type="checkbox" id="filmMusic"${S.graphics.filmMusic !== false ? ' checked' : ''}> <span>Avec sa musique <small class="muted">au volume de la musique des sorties</small></span></label>
-        <button class="btn sm" id="seeIntro" style="margin-top:10px">Revoir la présentation</button>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="animalsOn"${S.graphics.animals !== false ? ' checked' : ''}> Animaux : vaches, moutons et marmottes (à la prochaine 3D)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
         <p class="muted small">À cocher seulement si la 3D ne s’affiche pas du tout : le jeu devient beaucoup plus lent.</p>
+      </section>
+      <section class="card pad">
+        <h3>${icon('film')} Films des chargements</h3>
+        <label class="check"><input type="checkbox" id="loadFilm"${S.graphics.film !== false && !calm() ? ' checked' : ''}> Film pendant le chargement</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="filmMusic"${S.graphics.filmMusic !== false ? ' checked' : ''}> <span>Avec sa musique <small class="muted">au volume de la musique des sorties</small></span></label>
+        <button class="btn sm" id="seeIntro" style="margin-top:10px">Revoir la présentation</button>
+        <div id="filmBox"></div>
       </section>
       <section class="card pad">
         <h3>${icon('eye')} Effets d’image</h3>
@@ -209,6 +214,7 @@ export async function render(root) {
     await state.save();
   };
   root.querySelector('#filmMusic').onchange = (e) => ((S.graphics.filmMusic = e.target.checked), state.save());
+  filmBox(root.querySelector('#filmBox'));
   root.querySelector('#seeIntro').onclick = () => void intro(true);
   root.querySelector('#loadFilm').onchange = (e) => ((S.graphics.film = e.target.checked), state.save());
   root.querySelector('#animalsOn').onchange = (e) => ((S.graphics.animals = e.target.checked), state.save());

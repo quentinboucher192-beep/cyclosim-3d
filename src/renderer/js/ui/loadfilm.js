@@ -1,13 +1,13 @@
-// The short film behind the loading screen: a rider in a hairpin. It is only played, by the
+// The short film behind the loading screen (which one: films.js). It is only played, by the
 // video chip of the computer, never computed: the loading must not wait for it. Where it
 // cannot run smoothly (3D without the card, too many pictures lost), it goes away and
 // the plain screen stays.
 import { state } from '../state.js';
 import { icon } from './icons.js';
 import { reel, LEAD, KIND as CODEC } from './reel.js';
+import { draw, FILMS, kept } from './films.js';
 import { FilmScore, chosen, wanted } from '../audio/filmscore.js';
 
-const SRC = 'assets/film/chargement.mp4';
 // Read by the processor, it takes a second or two from the loading: only shown where the
 // graphics chip reads it. (« smooth » is not looked at: Chromium answers it from the pictures lost
 // in earlier films, kept on the disk. One busy loading, and it says no for ever.)
@@ -25,17 +25,17 @@ const chip = async () => {
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches && state.settings.graphics.film !== true;
 
 /** el: the loading screen; always: nothing is being loaded (the opening), any computer may read
- * it ('asked': by the rider). Returns what stops it and gives its memory back (.hush(): the music
+ * it ('asked': by the rider); one: this film, else the first at the opening, one drawn when loading. Returns what stops it and gives its memory back (.hush(): the music
  * dies away, the film still plays). */
-export function film(el, always = false) {
+export function film(el, always = false, one = null) {
   const g = state.settings.graphics;
-  if ((!always && (g.film === false || g.softwareGL)) || (always !== 'asked' && calm())) return Object.assign(() => {}, { hush() {} });
-  const v = document.createElement('video');
+  if ((!always && (g.film === false || g.softwareGL || !FILMS.some(kept))) || (always !== 'asked' && calm())) return Object.assign(() => {}, { hush() {} });
+  const v = document.createElement('video'), which = one || (always ? FILMS[0] : draw());
   Object.assign(v, { className: 'load-film', muted: true, playsInline: true, disablePictureInPicture: true });
   v.setAttribute('aria-hidden', 'true');
   let watch = 0, over = false, unreel = null;
   // Its music, and a button to have it or not
-  const score = wanted() ? new FilmScore(() => (over || v.paused || v.seeking ? null : Math.max(0, v.currentTime - LEAD))) : null, key = document.createElement('button');
+  const score = wanted() ? new FilmScore(which, () => (over || v.paused || v.seeking ? null : Math.max(0, v.currentTime - LEAD))) : null, key = document.createElement('button');
   if (score) window.__cycloFilm = score;
   const face = () => {
     const on = chosen(), text = on ? 'Couper la musique du film' : 'Mettre la musique du film';
@@ -103,14 +103,14 @@ export function film(el, always = false) {
     if (!yes) return stop();
     const go = () => {
       if (over) return;
-      reel(v)
+      reel(v, which)
         .then((end) => {
           if (over) end();
           else unreel = end;
         })
         .catch((e) => {
           console.warn('film', e);
-          if (!over) Object.assign(v, { src: SRC, loop: true });
+          if (!over) Object.assign(v, { src: `assets/film/${which.video}`, loop: true });
         })
         .then(() => !over && v.play())
         .catch(() => {});
