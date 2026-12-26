@@ -10,7 +10,10 @@ import { app } from '../ctx.js';
 import { CDA_PRESETS } from '../ride/session.js';
 import { CAMERA_MODES } from '../world/world.js';
 import { esc, toast, confirmDialog } from '../ui/dom.js';
+import { renderFxCard } from '../ui/effects.js';
 import { CREDITS } from '../world/geodata.js';
+import { dayPicker } from '../ui/daypick.js';
+import { choice } from '../ride/daylight.js';
 import { fmtMB } from './reliefui.js';
 import { icon } from '../ui/icons.js';
 import { onUpdate, statusText, checkForUpdates, downloadUpdate, installUpdate } from '../ui/updates.js';
@@ -57,6 +60,7 @@ export async function render(root) {
           <label>Qualité 3D<select class="input" data-p="graphics.quality"><option value="low">Basse (PC portable)</option><option value="medium">Moyenne</option><option value="high">Haute (carte graphique dédiée)</option></select></label>
           <label>Caméra par défaut<select class="input" data-p="graphics.camera">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select></label>
         </div>
+        <div class="set-day"><b>Heure et météo des sorties</b> <small class="muted">aussi avant chaque départ, et en roulant avec la touche J</small><div id="setDay"></div></div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="homeOn"${S.home !== false ? ' checked' : ''}> Ouvrir le logiciel sur l’Accueil (sinon sur les parcours)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="townsOn"${S.towns !== false ? ' checked' : ''}> Annoncer les communes traversées pendant la sortie (en France, noms de l’IGN)</label>
@@ -66,6 +70,10 @@ export async function render(root) {
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
         <p class="muted small">À cocher seulement si la 3D ne s’affiche pas du tout : le jeu devient beaucoup plus lent.</p>
+      </section>
+      <section class="card pad">
+        <h3>${icon('eye')} Effets d’image</h3>
+        <div id="fxBox"></div>
       </section>
       <section class="card pad">
         <h3>${icon('mountain')} Relief réel et photos aériennes</h3>
@@ -161,6 +169,7 @@ export async function render(root) {
     terCache();
     toast('Cache des cartes vidé', 'ok');
   };
+  dayPicker(root.querySelector('#setDay'), S.graphics.day, (c) => ((S.graphics.day = choice(c)), state.save()));
   root.querySelector('#showFps').onchange = async (e) => {
     S.graphics.fps = e.target.checked;
     await state.save();
@@ -202,6 +211,7 @@ export async function render(root) {
   const ub = root.querySelector('#updBox');
   unsubscribe = onUpdate((u) => renderUpdate(ub, u, info.version));
   if (!ub.innerHTML) renderUpdate(ub, null, info.version);
+  renderFxCard(root.querySelector('#fxBox'));
   renderMusicCard(root.querySelector('#musicBox'));
   renderStrava(root.querySelector('#stravaBox'), st);
 }

@@ -8,10 +8,12 @@
 //   two.leave();                       (the rider back in the landscape: a film)
 import * as THREE from 'three';
 import { makeSkyLight, shadeLeft } from './light.js';
+import { DAY } from './day.js';
 import { reversed } from './temporal.js';
 import { LAYER_SHADE } from './fuse.js';
 import { RIDER_SKY } from './landlight.js';
 import { LAYER_GRASS, LAYER_TALL } from './terrain.js';
+import { NearShade } from './nearshade.js';
 
 const ALL = [0, LAYER_GRASS, LAYER_TALL];
 const GOES = { 1: [ALL], 2: [[LAYER_TALL, LAYER_GRASS], [0]], 3: [[LAYER_TALL], [LAYER_GRASS], [0]] };
@@ -30,7 +32,7 @@ const CLOSER = 1.5; // the most what the screen shows may have come closer, or g
 // picture: at each one it would be slower still, and the eye further each time.
 // (off for now, FAST was 0.8: the posts and the front of the road were smeared)
 const FAST = Infinity, FASTER = 6, WIDER = 0.5, SECOND = 2, BEND = 8; // (BEND: pictures)
-const STILL = 3, LEAVES = 0.1; // the shadows around the rider are drawn again after so many metres, or seconds
+const STILL = 3, LEAVES = 0.2; // the shadows around the rider are drawn again after so many metres, or seconds
 const QUICK = 0.8; // (so many metres at each picture, a replay at x4: nobody sees their leaves move)
 
 // Moves a shadow map by whole pixels only: the edges of the shadows stay where
@@ -89,6 +91,7 @@ export class TwoSpeeds {
     this.toShade = new THREE.Matrix4();
     this.shown = { map: this.picture.texture, place: new THREE.Vector4(), ahead: 0, shade: map, matrix: this.toShade, sun: null, dark: new THREE.Color(), foot: new THREE.Vector3(), wheels: new THREE.Vector3() };
     this.near = { x: 0, z: 0, t: 0, set: false };
+    this.shades = world.q.shadows ? new NearShade(world) : null;
     this.fit = [1, 1]; // the screen in the landscape being drawn
     this._at = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
     this._to = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
@@ -98,22 +101,22 @@ export class TwoSpeeds {
   }
 
   enter() {
-    const { rider, sun } = this.world;
+    const { rider } = this.world;
     this.on = true;
     this.fresh = true;
     this.stage.add(rider);
     rider.apart({ map: this.shade.depthTexture, matrix: this.toShade });
-    sun.shadow.autoUpdate = false;
+    if (this.shades) this.shades.enter();
     this.near.set = false;
   }
 
   leave() {
-    const { rider, sun, scene } = this.world;
+    const { rider, scene } = this.world;
     this.on = false;
     scene.add(rider);
     rider.apart(null);
     rider.sized(Infinity);
-    sun.shadow.autoUpdate = true;
+    if (this.shades) this.shades.leave();
   }
 
   // One picture of the screen. dt: since the last one (s); null: a jump
@@ -157,6 +160,7 @@ export class TwoSpeeds {
     if (!this.go && !this._start(jump, whole)) return;
     this.land.layers.mask = this.goes[this.go].reduce((m, l) => m | (1 << l), 0);
     map.autoUpdate = !this.go; // (the shadows: with the first go)
+    if (this.shades) this.shades.next(!this.go);
     pipe.part(scene, this.land, !this.go);
     if (++this.go < this.goes.length) return;
     pipe.close(this.land, sunDir, jump ? null : this.since, this.fit);
@@ -317,17 +321,16 @@ export class TwoSpeeds {
     return d / l;
   }
 
-  // the shadows of the landscape around the rider: now and then
+  // the shadows of the landscape around the rider: now and then, a band at each
+  // picture (see nearshade.js)
   _shadows(jump) {
-    const W = this.world, { sun, time } = W, n = this.near, at = sun.target.position;
+    const W = this.world, { sun, time } = W, n = this.near, at = sun.target.position, all = jump || !n.set;
     W._light(this.land, jump);
-    if (!W.q.shadows) return;
-    if (jump || !n.set || Math.hypot(at.x - n.x, at.z - n.z) > STILL || (this.far < QUICK && Math.abs(time - n.t) > LEAVES)) {
+    if (!this.shades || (this.shades.busy && !all)) return;
+    if (all || Math.hypot(at.x - n.x, at.z - n.z) > STILL || (this.far < QUICK && Math.abs(time - n.t) > LEAVES)) {
       Object.assign(n, { x: at.x, z: at.z, t: time, set: true });
-      steady(sun, W.sunDir);
-      sun.shadow.needsUpdate = true;
+      this.shades.begin(all);
     }
-    W._shades();
   }
 
   // the rider seen from the sun
@@ -374,7 +377,7 @@ export class TwoSpeeds {
     s.ahead = (P[14] - P[10] * near) / near;
     // the shade on the ground: what the sky alone gives
     const { sun } = W;
-    shadeLeft(sun.intensity, s.dark);
+    shadeLeft(sun.intensity, s.dark, DAY.left);
     // (less of it in a wood or a street: see opensky.js)
     for (const [c, k] of [['r', 'x'], ['g', 'y'], ['b', 'z']]) s.dark[c] = (s.dark[c] * RIDER_SKY.value[k]) / (1 - s.dark[c] * (1 - RIDER_SKY.value[k]));
     s.sun = W.q.shadows ? sun.shadow : W.landShade && W.landShade.ready ? W.landShade.shown : null;
@@ -395,7 +398,11 @@ export class TwoSpeeds {
       e._reversedDepth = camera._reversedDepth;
       e.setViewOffset(w, h, X, h - Y - DY, DX, DY);
       e.updateMatrixWorld();
-      this.suns.forEach((l) => (l.intensity = sun.intensity));
+      this.suns.forEach((l) => {
+        l.intensity = sun.intensity;
+        l.color.copy(sun.color);
+        l.position.copy(W.sunDir);
+      });
       const a = renderer.getClearAlpha(), c = renderer.getClearColor(this._c || (this._c = new THREE.Color()));
       renderer.setClearColor(0, 0);
       renderer.setRenderTarget(t);
@@ -406,6 +413,7 @@ export class TwoSpeeds {
   }
 
   dispose() {
+    if (this.shades) this.shades.dispose();
     this.picture.dispose();
     this.shade.depthTexture.dispose();
     this.shade.dispose();

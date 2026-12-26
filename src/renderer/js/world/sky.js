@@ -4,14 +4,13 @@
 // on the ground (see cloudShadowGLSL / cloudShadowAt).
 import * as THREE from 'three';
 
-import { HORIZON, SKY_MID, SKY_TOP, SUN_DIR, skyGLSL } from './light.js';
+import { DAY_GLSL, HORIZON, SKY_MID, SKY_TOP, SUN_DIR, skyGLSL } from './light.js';
+import { DAY } from './day.js';
 export { HORIZON, SKY_MID, SKY_TOP };
 
 // Wind (m/s, direction) shared by the clouds, their shadows and the trees.
 export const WIND = { x: 0.8, z: 0.6, speed: 9 };
 export const CLOUD_H = 2200; // height of the cloud layer above the rider (m)
-export const COVER = 0.45; // 0: clear sky, 1: overcast
-const SHADE = 0.6; // of the sun's light, what a thick cloud stops
 
 // Value noise identical in GLSL and JavaScript (float hash of Dave Hoskins).
 export const NOISE_GLSL = `
@@ -30,14 +29,14 @@ float cloudDensity(vec2 km, float cover, int oct){
 `;
 
 // For the ground: shadow of the clouds at a world position (1 = sun, ~0.6 = shade).
-export const cloudShadowGLSL = `${CLOUD_GLSL}
+export const cloudShadowGLSL = `${DAY_GLSL}${CLOUD_GLSL}
 uniform float uCloudTime;
 uniform vec2 uSunSlant;
 float cloudShadow(vec3 wp){
   // where the sun ray from this point crosses the cloud layer
   vec2 km = (wp.xz + uSunSlant * ${CLOUD_H.toFixed(1)}) / 1000.0 - vec2(${WIND.x.toFixed(3)}, ${WIND.z.toFixed(3)}) * uCloudTime * ${(WIND.speed / 1000).toFixed(5)};
-  float d = cloudDensity(km, ${COVER.toFixed(3)}, 3);
-  return 1.0 - ${SHADE.toFixed(2)} * smoothstep(0.15, 0.75, d);
+  float d = cloudDensity(km, dyTop.w, 3);
+  return 1.0 - dyDark.w * smoothstep(0.15, 0.75, d);
 }
 `;
 
@@ -79,8 +78,8 @@ export function cloudShadowAt(x, z, time) {
   const kx = (x + (SUN_DIR.x / SUN_DIR.y) * CLOUD_H) / 1000 - WIND.x * time * (WIND.speed / 1000);
   const kz = (z + (SUN_DIR.z / SUN_DIR.y) * CLOUD_H) / 1000 - WIND.z * time * (WIND.speed / 1000);
   // GLSL mat2(1.6, 1.2, -1.2, 1.6) * p = (1.6x - 1.2y, 1.2x + 1.6y)
-  const d = smooth(1 - COVER - 0.06, 1 - COVER + 0.32, cloudFbm(kx * 0.55, kz * 0.55, 3));
-  return 1 - SHADE * smooth(0.15, 0.75, d);
+  const { cover, stop } = DAY, d = smooth(1 - cover - 0.06, 1 - cover + 0.32, cloudFbm(kx * 0.55, kz * 0.55, 3));
+  return 1 - stop * smooth(0.15, 0.75, d);
 }
 
 // The air between us and the mountains (see installAir in light.js), for every
@@ -114,10 +113,32 @@ export class Sky {
       fragmentShader: `uniform float uTime; varying vec3 vDir;
         ${CLOUD_GLSL}
         ${skyGLSL()}
+        // The stars: one here and there in the squares of a cube around the eye, a few of
+        // them bright, with a pale band across the sky.
+        vec3 stars(vec3 d, float wide) {
+          vec3 a = abs(d), f = a.x > a.y && a.x > a.z ? d.zyx : a.y > a.z ? d.xzy : d;
+          vec2 q = f.xy / max(abs(f.z), 0.5);
+          float side = (a.x > a.y && a.x > a.z ? 3.0 : a.y > a.z ? 7.0 : 11.0) + (f.z > 0.0 ? 0.0 : 5.0);
+          vec3 sum = vec3(0.0);
+          for (int i = 0; i < 2; i++) {
+            float n = i == 0 ? 26.0 : 70.0;
+            vec2 g = q * n, c = floor(g);
+            float r = h12(c + side * 17.0), r2 = h12(c * 1.7 + side * 5.0 + 3.0), r3 = h12(c + side + 90.0);
+            if (r > (i == 0 ? 0.955 : 0.93)) {
+              vec2 o = (fract(g) - 0.5 - 0.7 * (vec2(r2, r3) - 0.5)) / (wide * n);
+              float b = i == 0 ? 0.35 + 1.9 * r2 * r2 * r2 * r2 : 0.1 + 0.3 * r3;
+              sum += b * exp(-dot(o, o) * 1.4) * mix(vec3(1.0, 0.86, 0.7), vec3(0.78, 0.88, 1.0), r3);
+            }
+          }
+          float way = dot(d, normalize(vec3(0.62, 0.35, -0.7))), cloud = vnoise(d.xz * 5.0 + d.y * 3.0) * 0.6 + vnoise(d.zx * 13.0 - d.y * 7.0) * 0.4;
+          return sum + vec3(0.62, 0.7, 0.9) * 0.05 * exp(-way * way * 26.0) * smoothstep(0.25, 0.85, cloud);
+        }
         void main(){
           vec3 d = normalize(vDir);
-          float h = d.y, s = max(dot(d, SUN_AT), 0.0);
-          vec3 c = skyColor(d);
+          float h = d.y, s = max(dot(d, dySee.xyz), 0.0);
+          vec3 c = skyColor(d), behind = vec3(0.0);
+          float wide = max(fwidth(d.x), max(fwidth(d.y), fwidth(d.z))) * 1.2 + 1e-6;
+          if (dyMid.w > 0.0 && h > -0.02) behind = stars(d, wide) * dyMid.w * smoothstep(0.0, 0.22, h);
           // the sun itself, far brighter than a screen can show
           float veil = 1.0;
           // ---- clouds on a layer ${CLOUD_H} m above the rider
@@ -126,14 +147,14 @@ export class Sky {
             vec2 km = (cameraPosition.xz + d.xz * t) / 1000.0 - vec2(${WIND.x.toFixed(3)}, ${WIND.z.toFixed(3)}) * uTime * ${(WIND.speed / 1000).toFixed(5)};
             float far = clamp(t / 45000.0, 0.0, 1.0);
             int oct = far > 0.5 ? 3 : 5;
-            float den = cloudDensity(km, ${COVER.toFixed(3)}, oct);
+            float den = cloudDensity(km, dyTop.w, oct);
             if (den > 0.002) {
               // light: less cloud toward the sun = bright edge; thick = grey base
-              float toward = cloudDensity(km + SUN_AT.xz * 0.2, ${COVER.toFixed(3)}, 3);
+              float toward = cloudDensity(km + dySee.xz * 0.2, dyTop.w, 3);
               float lit = clamp(0.55 + (den - toward) * 1.8 - 0.25 * den, 0.0, 1.0);
-              vec3 cc = mix(vec3(0.3, 0.35, 0.43), vec3(1.3, 1.22, 1.08), lit);
+              vec3 cc = mix(dyDark.rgb, dyLit.rgb, lit);
               // (thin edges let the sun through)
-              cc += vec3(1.6, 1.35, 1.0) * pow(s, 14.0) * (1.0 - den);
+              cc += dyGlow.rgb * 1.6 * pow(s, 14.0) * (1.0 - den);
               // far clouds melt into the haze of the horizon
               cc = mix(cc, skyColor(vec3(d.x, 0.0, d.z)), far * 0.85);
               float a = clamp(den * 1.35, 0.0, 1.0) * (1.0 - smoothstep(0.55, 1.0, far));
@@ -141,7 +162,17 @@ export class Sky {
               veil = 1.0 - a;
             }
           }
-          c += vec3(1.0, 0.88, 0.7) * (smoothstep(0.99994, 0.99998, s) * 60.0 + pow(s, 900.0) * 3.0) * veil;
+          if (dySee.w < 0.5) c += vec3(1.0, 0.88, 0.7) * dyLow.w * (smoothstep(0.99994, 0.99998, s) * 60.0 + pow(s, 900.0) * 3.0) * veil;
+          else {
+            // the moon, twice as wide as it is, with its grey seas
+            vec3 T = normalize(cross(dySee.xyz, vec3(0.0, 1.0, 0.0))), U = cross(T, dySee.xyz);
+            vec2 m = vec2(dot(d, T), dot(d, U)) / 0.0105;
+            float r = length(m), disc = s > 0.9 ? 1.0 - smoothstep(0.97, 1.0 + 1.5 * fwidth(r), r) : 0.0;
+            float seas = smoothstep(0.42, 0.68, vnoise(m * 1.7 + 4.0) * 0.65 + vnoise(m * 4.3) * 0.35);
+            c = mix(c + (pow(s, 1500.0) * 0.05 + pow(s, 90.0) * 0.012) * dyGlow.rgb * veil * dyLow.w, vec3(1.0, 0.97, 0.9) * (0.62 - 0.26 * seas) * dyLow.w * (1.0 - 0.25 * r * r), disc * veil);
+            behind *= 1.0 - disc;
+          }
+          c += behind * veil;
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

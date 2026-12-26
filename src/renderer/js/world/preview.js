@@ -4,6 +4,7 @@
 // page, and kept from one visit to the next (out of the page, nothing moves).
 // dispose() gives everything back: when a ride or a replay starts.
 import * as THREE from 'three';
+import { AFTERNOON, leaveScreen, lightScreen, setDay } from './day.js';
 import { api } from '../api.js';
 import { RiderModel, preloadRider } from './rider.js';
 import { askEnvironment } from './envmap.js';
@@ -124,6 +125,8 @@ export class RiderPreview {
   _open() {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }));
     firstCorner(r.getContext());
+    setDay(AFTERNOON); // (not the night of the last ride)
+    lightScreen(r);
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -308,6 +311,7 @@ export class RiderPreview {
     this.ask?.dispose();
     this.envRT?.dispose();
     this.renderer?.dispose();
+    if (this.renderer) leaveScreen(this.renderer);
     this.renderer?.forceContextLoss();
     this.renderer?.domElement.remove();
     this.rider = this.floor = this.catcher = this.floorTex = this.ask = this.envRT = this.renderer = null;
