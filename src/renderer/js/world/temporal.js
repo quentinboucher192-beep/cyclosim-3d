@@ -31,8 +31,8 @@ const SLOPE = `  vec2 slope = vec2(abs(n4.y - z) < abs(z - n4.x) ? n4.y - z : z 
 // the last one. (For each point of the screen this was half of all the work.)
 const AROUND = `
 varying vec2 vUv;
-layout(location = 0) out vec4 oMean; // alpha: was it hidden?
-layout(location = 1) out vec4 oDev;
+layout(location = 0) out vec4 oMean;
+layout(location = 1) out vec4 oDev; // alpha: was it hidden?
 uniform sampler2D tMap;
 uniform highp sampler2D tDepth;
 uniform highp sampler2D tDepth1;
@@ -88,8 +88,8 @@ ${SLOPE}
     }
     hidden = smoothstep(uHide.y, uHide.z, gap);
   }
-  oMean = vec4(a, hidden);
-  oDev = vec4(sqrt(sqrt(max(more - sum * sum, 0.0)) * 2.0), 1.0); // (the small ones matter)
+  oMean = vec4(a, 1.0);
+  oDev = vec4(sqrt(sqrt(max(more - sum * sum, 0.0)) * 2.0), hidden); // (the small ones matter)
 }`;
 
 const FRAG = `
@@ -165,11 +165,12 @@ ${SLOPE}
   }
   fine /= max((ax.x + ax.y + ax.z) * (ay.x + ay.y + ay.z), 1e-6);
   // (the colours there are, and was it hidden in the last picture?)
-  vec4 mean = textureLod(tMean, p / uSize, 0.0);
-  vec3 dev = textureLod(tDev, p / uSize, 0.0).rgb;
-  dev *= dev * 0.5;
-  mean.rgb = ycc(mean.rgb);
-  float hidden = mean.a;
+  // Only the first goes evenly from one point to the next: between two leaves the
+  // others would be neither.
+  vec3 mean = ycc(textureLod(tMean, p / uSize, 0.0).rgb);
+  vec4 dev = texelFetch(tDev, ivec2(X.y, Y.y), 0);
+  dev.rgb *= dev.rgb * 0.5;
+  float hidden = dev.a;
 
   vec4 h = before(old);
   vec3 was = ycc(h.rgb);
@@ -184,10 +185,10 @@ ${SLOPE}
   // what the colours around do not allow has gone, or was hidden. (Something
   // thin is not in every picture: what has been seen there fades little by
   // little.)
-  vec3 e = was - mean.rgb, u = abs(e) / (dev * mix(1.6, 0.8, hidden) + 0.008);
+  vec3 e = was - mean, u = abs(e) / (dev.rgb * mix(1.6, 0.8, hidden) + 0.008);
   float k = max(max(u.x, u.y), u.z);
   // (in the open sky nothing is thin: what is left of a roof that went by goes at once)
-  if (k > 1.0) was = mix(was, mean.rgb + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
+  if (k > 1.0) was = mix(was, mean + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
   n *= 1.0 - 0.95 * hidden;
   float alone = max(smoothstep(3.0, 0.5, n), edge ? 0.0 : quick);
   vec3 now = ycc(mix(fine, sharp, alone));
