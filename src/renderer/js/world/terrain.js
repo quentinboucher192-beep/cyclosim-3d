@@ -27,6 +27,7 @@ import { LAYER_GROUND } from './blades.js';
 import { touched } from './groundbands.js';
 import { walkLevels, drawnGround } from './pavement.js';
 import { Cars, carMaterial, parkCars, carShade } from './cars.js';
+import { herdOf } from './animals.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
 import { Hillside } from './hillside.js';
@@ -1086,6 +1087,7 @@ export class TerrainTiles {
     if (this.near && this.near.update(camera)) this.crowd.fresh = true; // (trees turned round, see trees3d.js)
     if (this.crowd) this.crowd.update(camera);
     this.cars.update(camera, this._film);
+    if (this.animals) this.animals.show(camera);
     if (this.nearMask.dirty) this._updateMask(this._pos.x, this._pos.z);
     const h = this.size / 2;
     for (const t of this.tiles.values()) {
@@ -1605,6 +1607,11 @@ export class TerrainTiles {
     this._grass(t, pixels, P);
     yield 'pierres';
     yield* this._stones(t, pixels, P);
+    if (this.animals && !t.disposed) {
+      yield 'animaux';
+      this.animals.addTile(t, yield* herdOf(t, this.field, this.size, { pixels, P, trunks: t.trunks, sown: !pixels && t.land ? (x, z) => this.fields.sown(x, z) : null, few: this.animals.quality === 'low' }, 1));
+    }
+    t.trunks = null;
   }
 
   // Behind a pavement: bare soil and weeds, no lawn cut with a ruler.
@@ -2044,6 +2051,7 @@ export class TerrainTiles {
       marks.push({ x, z, r4: r, bush: false, crown, foot: 0.6, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc, k: 1 });
     }
     yield;
+    if (this.animals) t.trunks = list; // (no animal in a tree)
     const trees = packTrees(list, cx, cz, S, this.casts && t.dRoad < 250);
     yield;
     if (this.crowd) {
@@ -2155,6 +2163,7 @@ export class TerrainTiles {
     if (this.near) this.near.removeTile(t);
     if (this.crowd) this.crowd.removeTile(t);
     this.cars.removeTile(t);
+    if (this.animals) this.animals.removeTile(t);
     if (t.ctl) t.ctl.abort();
     this.group.remove(t.group);
     t.group.traverse((o) => {
