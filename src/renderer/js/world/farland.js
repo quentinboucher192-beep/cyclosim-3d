@@ -1361,9 +1361,9 @@ export function farWoods(sh, u) {
 // tile: for the tiles that are far from the camera, the same matter as beyond
 // them; map: with the finer detail of their own photo (C points a side).
 export function landMaterial(u, { tile = false, map = null, C = 0 } = {}) {
-  const m = new THREE.MeshBasicMaterial(map ? { map } : {}), points = (m.userData.C = { value: C });
+  const m = new THREE.MeshBasicMaterial(map ? { map } : {});
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, map ? { uPhotoC: points, uNz: GROUND.groundUniforms().uNz } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: CLIFF, uAlp: ALP, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
+    Object.assign(sh.uniforms, u, map ? { uPhotoC: { value: C }, uNz: GROUND.groundUniforms().uNz } : null, { uWood: { value: canopyTexture() }, uFront: { value: frontTexture() }, uCliff: CLIFF, uAlp: ALP, uCloudTime: WEATHER.uCloudTime, uSunSlant: WEATHER.uSunSlant });
     sh.vertexShader = `uniform vec2 uFarO;
 uniform vec2 uFarK;
 uniform vec3 uFarS;
@@ -1570,26 +1570,6 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
   };
   m.customProgramCacheKey = () => 'land2' + (tile ? 't' : '') + (map ? 'm' : '');
   return m;
-}
-
-// The tiles that are far share one such material (land), each with its own photo
-// (mesh.userData.photo; none yet: blank): with a material each, all that they have in
-// common was sent again for each of them. They are drawn one after the other: from
-// the second on, only the photo changes.
-const LAST = { land: null, frame: 0, calls: 0 };
-export function eachItsPhoto(mesh, land, blank) {
-  mesh.onBeforeRender = (renderer, scene, camera, geometry, material) => {
-    if (material !== land) return;
-    const { map, C } = mesh.userData.photo || blank, { info, properties: P } = renderer, { frame, calls } = info.render, next = LAST.land === land && LAST.frame === frame && LAST.calls === calls;
-    land.map = map;
-    land.userData.C.value = C;
-    Object.assign(LAST, { land, frame, calls: calls + 1 });
-    if (!next) return;
-    const gl = renderer.getContext(), { currentProgram: program } = P.get(land), own = program ? program.getUniforms().map : {};
-    if (!own.map) return;
-    own.uPhotoC.setValue(gl, C);
-    renderer.state.bindTexture(gl.TEXTURE_2D, P.get(map).__webglTexture, gl.TEXTURE0 + own.map.cache[0]);
-  };
 }
 
 // --------------------------------------------------------------- the ground ---

@@ -36,16 +36,8 @@ export class NearShade {
     // The engine draws a shadow map at the start of a picture, when it knows the
     // lights and the programs: that is where a band is drawn too.
     const map = world.renderer.shadowMap, draw = map.render;
-    // (the tiles that the picture does not see are hidden by then: each map has its own)
-    const { terrain } = world;
-    terrain.apart = true;
     map.render = (lights, scene, camera) => {
-      const all = scene === world.scene;
-      if (this.armed && all) this._band((l) => {
-        terrain.only(this.sides);
-        draw.call(map, l, scene, camera);
-      });
-      if (all && (map.autoUpdate || map.needsUpdate) && lights.some((l) => l.shadow.autoUpdate || l.shadow.needsUpdate)) terrain._unhide();
+      if (this.armed && scene === world.scene) this._band((l) => draw.call(map, l, scene, camera));
       draw.call(map, lights, scene, camera);
     };
   }
