@@ -34,7 +34,7 @@ const LAYERS = {
   SPROUT: { grass: 0.5, low: 0.6, file: 'brown_mud_leaves_01', size: 1.25, mean: [0.1445, 0.1049, 0.0396], gain: 0.95, ref: 0.16, like: [0.55, 0.7], bump: 1.1 },
   LEAVES: { low: 0.7, file: 'forest_leaves_03', size: 2.5, mean: [0.0705, 0.0534, 0.0345], gain: 1.3, ref: 0.05, like: [0.15, 0.25], bump: 1.1 }, // (its mean once dulled, see DULL)
   NEEDLES: { low: 0.5, file: 'needles', size: 1.5625, mean: [0.0996, 0.0603, 0.0321], gain: 1.25, ref: 0.05, like: [0.15, 0.25], bump: 1 },
-  MOSS: { grass: 0.15, low: 0.4, file: 'moss', size: 1.35, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
+  MOSS: { grass: 0.15, low: 0.4, file: 'moss', size: 2.5, mean: [0.0586, 0.0734, 0.022], gain: 1, ref: 0.05, like: [0.15, 0.2], bump: 1.15 },
   SOIL: { low: 0.65, file: 'dry_mud_field_001', size: 3.125, mean: [0.1408, 0.1068, 0.0662], gain: 1.15, ref: 0.21, like: [0.6, 0.35], bump: 1.1 }, // (brown, even in a green meadow)
   GRAVEL: { low: 0.65, file: 'rock_ground_02', size: 1.5625, mean: [0.1946, 0.18, 0.1517], gain: 1.2, ref: 0.24, like: [0.4, 0.2], bump: 1 },
   SCREE: { low: 0.8, file: 'scree_mixed', size: 2.5, mean: [0.228, 0.1972, 0.1494], gain: 1, ref: 0.26, like: [0.5, 0.05], bump: 1.35 },
@@ -481,21 +481,6 @@ export class Cover {
         if (s > d[o + 3]) d[o + 3] = Math.min(s, LEAFY);
       }
     }
-  }
-
-  // no dead leaves nor bare soil, nor the ferns that stand there, around (x, z);
-  // true if some of it is here
-  clear(x, z, R) {
-    if (x < this.x0 - R || z < this.z0 - R || x > this.x0 + this.S + R || z > this.z0 + this.S + R) return false;
-    const { a, b, u0, u1, v0, v1, k } = this._box(x, z, R), { d, C } = this;
-    for (let v = v0; v <= v1; v++) {
-      for (let u = u0; u <= u1; u++) {
-        const o = (v * C + u) * 4, f = Math.min(1, Math.max(0, (R - Math.hypot(u - a, v - b) / k) / 0.5));
-        if (d[o] !== FALLEN) d[o] *= 1 - f;
-        d[o + 1] *= 1 - f;
-      }
-    }
-    return true;
   }
 
   // The shadow of a crown (its radius, from which height to which) and of its
@@ -1211,7 +1196,7 @@ export const GROUND_GLSL = `
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
     paved *= 1.0 - 0.75 * dirt * k;
   }
-  float wet = 0.0, damp = 0.0, tufts = 0.0, bits = 0.0, shore1 = 0.0, hole1 = 0.0, dry1 = 1.0;
+  float wet = 0.0, damp = 0.0, tufts = 0.0, bits = 0.0, shore1 = 0.0, dry1 = 1.0;
   #ifdef BED
   {
     // (sand thins out into the grass: tongues, drifts, single tufts)
@@ -1237,7 +1222,6 @@ export const GROUND_GLSL = `
     tufts = beach * (1.0 - 0.8 * smoothstep(0.12, 0.7, vBed.x)) * (1.0 - damp) * smoothstep(0.54, 0.64, n0.b * 0.6 + n1.r * 0.4);
     grow = max(grow, tufts);
     shore1 = beach;
-    hole1 = smoothstep(0.0, 0.25, own1 * smoothstep(0.0, 0.1, vBed.x) * (1.0 - stone) * (1.0 - cliff) * (1.0 - wet)); // (grass in the sand)
   }
   #endif
   {
@@ -1247,7 +1231,6 @@ export const GROUND_GLSL = `
   }
   // mole hills: a few together, here and there in a meadow
   float moles = smoothstep(0.6, 0.67, n1.b * 0.7 + n2.r * 0.3);
-  moles *= 1.0 - smoothstep(0.1, 0.4, wDry + hole1); // (none in poor ground)
   if (moles > 0.0 && wGrass + wDry > 0.7 && e > 1.0 && vWorldY < 1900.0 && (uCapture > 0.5 || vViewDist < 45.0)) {
     vec2 q = vWorldXZ / 1.6, c = mod(floor(q), 289.0), h = fract(sin(vec2(dot(c, vec2(12.9898, 78.233)), dot(c, vec2(39.346, 11.135)))) * 43758.5453), d = (fract(q) - 0.3 - 0.4 * h) * 1.6;
     float r = 0.13 + 0.12 * h.x, m = step(fract(h.x * 7.3 + h.y * 3.1), 0.35 * moles) * (1.0 - smoothstep(0.7, 1.15, (length(d) + 0.1 * (n0.r - 0.5)) / r));
@@ -1656,11 +1639,6 @@ export const GROUND_GLSL = `
   // (bare soil is never bare: weeds, in patches)
   gdBlades = max(gdBlades, (0.05 + 0.4 * smoothstep(0.45, 0.75, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
   gdBlades = max(gdBlades, 0.8 * tufts);
-  // (pale sand between and under the tufts: hardly any shade)
-  if (uCapture < 0.5) {
-    gdBlades *= 1.0 - 0.8 * max(shore1, hole1);
-    gc *= 1.0 + 0.6 * hole1 * (1.0 - smoothstep(0.1, 0.5, wSand));
-  }
   gdBlades *= grow * (1.0 - paved * (1.0 - 0.95 * max(weedy, 0.35 * max(dusty0, hem)))) * (1.0 - wet);
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
   // (mown near the asphalt and in the villages, left alone at the foot of the
