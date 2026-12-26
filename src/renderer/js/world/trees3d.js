@@ -469,7 +469,7 @@ const MESH_MAP = /* glsl */ `
     // crown, deep in the shade and with many small leaves)
     { float n2 = mix(n, 0.5, uQ.x); tSeen = mix(smoothstep(n2 - 0.2, n2 + 0.2, tSeen), mix(tSeen, smoothstep(0.1, 0.9, tSeen), uQ.x), max(tSoft, step(abs(vTree.z - 0.8), 0.04))) * tShade; }
     // a slightly different colour for each spray, lighter and warmer outside
-    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(vec3(0.53, 0.59, 0.67) * (1.0 - 0.45 * uQ.w), vec3(1.15, 1.12, 1.04) * (1.0 + 0.08 * uQ.w), vTree.x);
+    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(vec3(0.53, 0.59, 0.67) * (1.0 - 0.45 * uQ.w * clamp(2.0 * tThin - 1.0, 0.0, 1.0)), vec3(1.15, 1.12, 1.04) * (1.0 + 0.08 * uQ.w * clamp(2.0 * tThin - 1.0, 0.0, 1.0)), vTree.x);
     diffuseColor.a = tCard.a;
   } else {
     float dither = treeGrain;
