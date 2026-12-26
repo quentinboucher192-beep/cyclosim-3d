@@ -14,6 +14,11 @@ import * as pave from 'proj/world/pavement.js';
 import * as riders from 'proj/world/rider.js';
 
 window.THREE = THREE;
+{ // the texts of the programs, and the pictures sent to the card (bytes)
+  const P = WebGL2RenderingContext.prototype, S = P.shaderSource, h = (s) => { let a = 5381; for (let i = 0; i < s.length; i++) a = (a * 33 + s.charCodeAt(i)) | 0; return a >>> 0; };
+  const T = (window.TEXTS = new Map());
+  P.shaderSource = function (o, s) { T.set(h(s), s.length); return S.call(this, o, s); };
+}
 const R = 6371000, D = Math.PI / 180;
 const dist = (a, b) => Math.hypot((a[1] - b[1]) * D * Math.cos(a[0] * D), (a[0] - b[0]) * D) * R;
 
@@ -154,19 +159,19 @@ window.shot = ({ cam = 'chase', at = null, rider = true, blink = null, near = 0,
     // the kinds of the trees around, on the left and on the right: [kind, m, tint]
     const N = W.terrain && W.terrain.near, c = W.camera.position, d = W.camera.getWorldDirection(new THREE.Vector3()), seen = new Set(), all = [];
     const go = (o, k) => { if (!o || typeof o !== 'object' || seen.has(o) || k > 4) return; seen.add(o);
-      if (o.data instanceof Float32Array && o.n && o.cells) { all.push(o); return; }
+      if (o.data instanceof Float32Array && o.cells) { all.push(o); return; }
       if (o instanceof Map || o instanceof Set) { for (const v of o.values()) go(v, k + 1); return; }
       if (Array.isArray(o)) { if (o.length < 5000) for (const v of o) go(v, k + 1); return; }
       if (Object.getPrototypeOf(o) === Object.prototype || o === N) for (const q of Object.keys(o)) go(o[q], k + 1); };
     go(N, 0);
     const L = [];
-    for (const t of all) for (let i = 0; i < t.n; i++) { const o = i * 6, x = t.data[o] + t.cx - c.x, z = t.data[o + 2] + t.cz - c.z, m = Math.hypot(x, z), v = t.data[o + 5];
+    for (const t of all) for (let i = 0; i < t.data.length / 6; i++) { const o = i * 6, x = t.data[o] + t.cx - c.x, z = t.data[o + 2] + t.cz - c.z, m = Math.hypot(x, z), v = t.data[o + 5];
       if (m > near || x * d.x + z * d.z < 0.6 * m) continue;
       L.push([v & 15, Math.round(m), z * d.x - x * d.z < 0 ? 'g' : 'd']); }
     more.trees = L.sort((p, q) => p[1] - q[1]).slice(0, 60).map((v) => v.join('')).join(' ');
   }
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more } };
+  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more, texts: TEXTS.size, sum: [...TEXTS.keys()].reduce((a, b) => (a + b) % 1e9, 0), progs: W.renderer.info.programs.length, tex: W.renderer.info.memory.textures, keys: more.keys } };
 };
 
 window.frame = window.shot;
