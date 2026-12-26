@@ -310,17 +310,22 @@ ${fx ? '  o = fxGrain(o, gl_FragCoord.xy, uFxGrain.x, uFxGrain.y);\n' : ''}  gl_
 // at a point of it, and which point of it is here)
 // (read by its place: this texture is not smoothed, nor repeated)
 const DEEP = `float deep(vec2 s) { return textureLod(tDepth, s + uJit / uLow, 0.0).r; }`;
-const search = (told) => `  // which point of the landscape is here now? Followed along its depth, from
+// (near: what there is to look for here, see FLAGS)
+const search = (near) => `  // which point of the landscape is here now? Followed along its depth, from
   // what is in front around (its edges move with it)
   vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
   float d = deep(s);
   if (uMoves > 0.5) {
-    float n = d, told = ${told};
-    if (told > 0.25) n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
+    vec4 near = ${near};
+    float n = d;
+    if (near.x < 0.25) {
+      s += near.yz; // (nothing: from where the middle of the square was)
+      d = n = deep(s);
+    } else n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
     // (a post at the side of the road goes by faster than that: where was it, had
     // it been 6, 8.5, 12 or 17 m away? The closest one that is really there)
     vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-    if (told > 0.75) for (float z = 0.0417; z > 0.0145; z *= 0.71) {
+    if (near.x > 0.75) for (float z = near.y; z > near.z; z *= 0.71) {
       vec4 q = far + uTo[2] * z;
       float w = clamp(q.w, 0.1, 4.0);
       vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
@@ -352,7 +357,7 @@ const search = (told) => `  // which point of the landscape is here now? Followe
       d = rest.z;
     }
   }`;
-const SEARCH = search('1.0');
+const SEARCH = search('vec4(1.0, 0.0417, 0.0145, 1.0)');
 // Where there is something to look for, for squares of 8 x 8 pixels (most have
 // nothing: the sky, the road, what is far away). First, for each landscape: how
 // close and how far it is in each square of its small picture, and 2 pixels around;
@@ -369,8 +374,10 @@ void main() {
   }
   gl_FragColor = vec4(hi, lo, 0.0, 1.0);
 }`;
-// then for each picture of the screen: 0 nothing, 0.5 an edge, 1 something close
-// may have come here (the same places as in SEARCH, a little wider).
+// then for each picture of the screen, x: 0 nothing, 0.5 an edge, 1 something close
+// may have come here (the same places as in SEARCH, a little wider). yz: how far the
+// middle of the square is from its place in the landscape (0), or the first and the
+// last of the distances to try (1). w: the shade of the rider may be there.
 const FLAGS = `
 uniform sampler2D tTiles;
 uniform vec2 uOut;
@@ -379,23 +386,45 @@ uniform vec2 uLow;
 uniform vec2 uJit;
 uniform vec2 uFit;
 uniform mat4 uTo;
+uniform mat4 uShade;
 vec2 tile(vec2 s) {
   ivec2 i = ivec2(floor((s * uLow + uJit) / 8.0 - 0.5)), M = ivec2(ceil(uLow / 8.0)) - 1;
   vec2 a = texelFetch(tTiles, clamp(i, ivec2(0), M), 0).rg, b = texelFetch(tTiles, clamp(i + ivec2(1, 0), ivec2(0), M), 0).rg, c = texelFetch(tTiles, clamp(i + ivec2(0, 1), ivec2(0), M), 0).rg, d = texelFetch(tTiles, clamp(i + 1, ivec2(0), M), 0).rg;
   return vec2(max(max(a.r, b.r), max(c.r, d.r)), min(min(a.g, b.g), min(c.g, d.g)));
 }
+vec2 uv;
+vec2 from(vec2 s, float z) {
+  vec4 q = uTo * vec4(s * 2.0 - 1.0, z, 1.0);
+  float w = clamp(q.w, 0.1, 4.0);
+  return (uv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
+}
 void main() {
-  vec2 uv = gl_FragCoord.xy * 8.0 / uOut, s = (uv - 0.5) * uFit + 0.5, m = tile(s);
+  uv = gl_FragCoord.xy * 8.0 / uOut;
+  vec2 s = (uv - 0.5) * uFit + 0.5, m = tile(s), first = vec2(0.0);
   float told = m.x > 1.1 * m.y ? 0.5 : 0.0;
-  vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
   for (float z = 0.0417; z > 0.0145; z *= 0.71) {
-    vec4 q = far + uTo[2] * z;
-    float w = clamp(q.w, 0.1, 4.0);
-    vec2 o = (uv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
+    vec2 o = from(s, z);
     if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.8) break;
-    if (tile(s + o).x > max(1.17 * m.y, 0.8 * z)) told = 1.0;
+    if (tile(s + o).x > max(1.17 * m.y, 0.8 * z)) {
+      if (told < 0.75) first.x = z;
+      first.y = z * 0.85;
+      told = 1.0;
+    }
   }
-  gl_FragColor = vec4(told);
+  float shade = 1.0;
+  if (told < 0.25) {
+    first = from(s, 0.5 * (m.x + m.y));
+    // (what is seen there is within this box: is it all beside the map?)
+    vec2 a = vec2(1e9), b = -a, e = 6.0 / uOut * uFit;
+    m = tile(s + first);
+    for (int i = 0; i < 8; i++) {
+      vec4 q = uShade * vec4((s + first + e * vec2(float(i & 1) * 2.0 - 1.0, float(i >> 1 & 1) * 2.0 - 1.0)) * 2.0 - 1.0, i < 4 ? m.x * 1.01 : max(m.y * 0.99, 1e-6), 1.0);
+      a = min(a, q.xy / q.w);
+      b = max(b, q.xy / q.w);
+    }
+    if (any(lessThan(b, vec2(0.0))) || any(greaterThan(a, vec2(1.0)))) shade = 0.0;
+  }
+  gl_FragColor = vec4(told, first, shade);
 }`;
 const UNFILM = `// (and back: the light behind what the screen shows)
 vec3 unfilm(vec3 y) {
@@ -466,11 +495,13 @@ vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
   lo = min(m, min(min(a, b), min(c, d)));
   hi = max(m, max(max(a, b), max(c, d)));
   vec3 e = clamp(s.rgb / s.a, lo, hi);
-  n = 4.0 * e + (a - e) / (1.0 + f.y) + (b - e) / (1.0 + f.x) + (c - e) / (2.0 - f.x) + (d - e) / (2.0 - f.y);
+  vec2 g = 1.0 + f, h = 2.0 - f, r = 1.0 / (g * h);
+  n = 4.0 * e + (a - e) * (h.y * r.y) + (b - e) * (h.x * r.x) + (c - e) * (g.x * r.x) + (d - e) * (g.y * r.y);
   return e;
 }
 void main() {
-${search('texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).r')}
+  vec4 flags = texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0);
+${search('flags')}
   vec2 f;
   vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
   // (between two pixels it is a little softer: the more helped)
@@ -482,13 +513,16 @@ ${search('texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).r')}
   vec2 at0 = s * uLow + uJit, g = at0 - floor(at0) - 0.5;
   int told = int(texelFetch(tLow, clamp(ivec2(floor(at0)), ivec2(0), ivec2(uLow) - 1), 0).a * 255.0 + 0.5), kind = told >> 3;
   // (which way the surface goes: only where that is used)
-  vec2 slope = kind < KINDS ? slopeAt(s, d) : vec2(0.0);
-  {
-    vec2 p;
+  vec2 slope = vec2(0.0), sx = dFdx(s), sy = dFdy(s);
+  if (kind < KINDS) {
+    slope = slopeAt(s, d);
     // (a road is drawn a little closer than it is, see polygonOffset)
     vec4 q = uGround * vec4(s * 2.0 - 1.0, max(d + dot(slope, g) - (kind == 0 ? 2.0 : 0.0) * max(abs(slope.x), abs(slope.y)), 1e-9), 1.0);
-    p = q.xz / q.w;
-    vec2 dx = dFdx(p), dy = dFdy(p), k = uSize / uLow;
+    vec2 p = q.xz / q.w, k = uSize / uLow;
+    // (how far the next pixels are on the ground: along this surface)
+    vec3 ex = uGround[0].xzw * (2.0 * sx.x) + uGround[1].xzw * (2.0 * sx.y) + uGround[2].xzw * dot(slope, sx * uLow);
+    vec3 ey = uGround[0].xzw * (2.0 * sy.x) + uGround[1].xzw * (2.0 * sy.y) + uGround[2].xzw * dot(slope, sy * uLow);
+    vec2 dx = (ex.xy - p * ex.z) / q.w, dy = (ey.xy - p * ey.z) / q.w;
     if (kind == 0) {
       p /= 3.125;
       dx /= 3.125;
@@ -496,7 +530,7 @@ ${search('texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).r')}
       float bare = uGrain.x * float(told) / 7.0, a = textureGrad(tGrain, p, dx * 0.85, dy * 0.85).r, b = textureGrad(tGrain, p, dx * k.x, dy * k.y).r;
       vec2 grain = 1.0 + 0.74 * (max(1.0 + (vec2(a, b) * 3.0 - 1.0) * 0.9, 0.12) - 1.0);
       c = clamp(c * pow(grain.x / grain.y, bare), 0.0, 1.0);
-    } else if (kind < KINDS) {
+    } else {
       // (as gdRead does, see ground.js)
       float size = uKinds[kind].x, more = 0.0;
       if ((told & 4) > 0) {
@@ -515,7 +549,7 @@ ${search('texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).r')}
     }
   }
 ${fx ? LAND('uTo * vec4(s * 2.0 - 1.0, d, 1.0)', 'uFit', 'tMap') + '\n' : ''}  // ---- the shadow of the rider, where the sun shines
-  if (uCast.x > 0.5) {
+  if (uCast.x * flags.w > 0.5) {
     vec4 q = uShade * vec4(s * 2.0 - 1.0, d, 1.0);
     vec3 m = q.xyz / q.w;
     if (all(greaterThan(m.xy, vec2(0.0))) && all(lessThan(m.xy, vec2(1.0)))) {
@@ -608,7 +642,7 @@ export class Pipeline {
       this.up.push(flat(type, format, L));
     }
     this.tiles = flat(THREE.HalfFloatType, THREE.RGFormat, N);
-    this.flags = flat(THREE.UnsignedByteType, THREE.RedFormat, N);
+    this.flags = flat(THREE.HalfFloatType, THREE.RGBAFormat, N);
     this.eye = [flat(THREE.HalfFloatType, THREE.RGBAFormat, N), flat(THREE.HalfFloatType, THREE.RGBAFormat, N)];
     for (const e of this.eye) e.setSize(1, 1);
     this.ldr = flat(THREE.UnsignedByteType, THREE.RGBAFormat, L);
@@ -644,9 +678,9 @@ export class Pipeline {
         tFlags: v(this.flags.texture), tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.45, 0.4)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
       });
-      const { uSize, uLow, uJit, uFit, uTo } = this.mats.view.uniforms;
+      const { uSize, uLow, uJit, uFit, uTo, uShade } = this.mats.view.uniforms;
       this.mats.tiles = mat(TILES, { tDepth: v(null), uLow: v2() });
-      this.mats.flags = mat(FLAGS, { tTiles: v(this.tiles.texture), uOut: v2(), uSize, uLow, uJit, uFit, uTo });
+      this.mats.flags = mat(FLAGS, { tTiles: v(this.tiles.texture), uOut: v2(), uSize, uLow, uJit, uFit, uTo, uShade });
     }
     this.mats.depth.uniforms.uStep.value = [1, 1];
     for (const k in this.mats) this.mats[k].name = 'picture ' + k; // (for the reports)
@@ -883,12 +917,10 @@ export class Pipeline {
       u.uCast.value.set(1, rider.sun ? 1 : 0);
     }
     r.autoClear = false;
-    if (u.uMoves.value) {
-      const [w, h] = this.out;
-      this.flags.setSize(Math.ceil(w / 8), Math.ceil(h / 8));
-      this.mats.flags.uniforms.uOut.value.set(w, h);
-      this._pass(this.mats.flags, this.flags);
-    }
+    const [w, h] = this.out;
+    this.flags.setSize(Math.ceil(w / 8), Math.ceil(h / 8));
+    this.mats.flags.uniforms.uOut.value.set(w, h);
+    this._pass(this.mats.flags, this.flags);
     this._pass(this.more ? this.more.view(this.mats.view, camera) : this.mats.view, this.screen || null); // (screen: that of a film, see film.js)
     r.autoClear = auto;
   }
