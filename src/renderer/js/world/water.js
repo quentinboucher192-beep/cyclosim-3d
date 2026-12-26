@@ -569,7 +569,7 @@ void main() {
   vec4 cur = textureGrad(uWaves, vec2(vRun.x * LINES.x, vRun.y * LINES.y - fract(1.1 * uTime * LINES.y)), rx * LINES, ry * LINES);
   // (seen from afar, the square of waves shows as stripes, all alike: wide
   // patches, calm or wrinkled, that never repeat take over)
-  float afar = smoothstep(7.0, 32.0, dist);
+  float afar = smoothstep(16.0, 75.0, dist);
   float patches = 1.6 * (vnoise(vRun * vec2(0.14, 0.031) + 3.7) + 0.6 * vnoise(vRun * vec2(0.37, 0.085) - vec2(0.0, 0.05 * uTime)) - 0.8);
   cur = mix(cur, vec4(0.12 * cur.xyz, patches), afar);
   float run = smoothstep(0.002, 0.03, vBank.y), white = smoothstep(0.012, 0.06, vBank.y);
@@ -715,15 +715,11 @@ void main() {
     #endif
     if (amount > SOME && dist < 500.0) {
       const vec2 LA = vec2(2.6, 2.7), LW = vec2(0.9, 0.8);
-      // (from afar the square of foam, all alike, would draw stripes: its mean, in
-      // the patches of the current, and nothing to read)
-      float even = smoothstep(0.12, 0.5, px);
-      vec4 A = vec4(0.5);
-      if (even < 1.0) A = mix(textureGrad(uLace, vRun / LA - vec2(0.0, fract(1.25 * uTime / LA.y)), rx / LA, ry / LA), A, even);
+      vec4 A = textureGrad(uLace, vRun / LA - vec2(0.0, fract(1.25 * uTime / LA.y)), rx / LA, ry / LA);
       #ifdef LITE
       float e = ripple;
       #else
-      float e = even < 1.0 ? (1.0 - even) * textureGrad(uWaves, vRun / LW - vec2(0.0, fract(1.6 * uTime / LW.y)), rx / LW, ry / LW).w : 0.0;
+      float e = textureGrad(uWaves, vRun / LW - vec2(0.0, fract(1.6 * uTime / LW.y)), rx / LW, ry / LW).w;
       #endif
       // (in patches: the waves that stand on the bed break, green water
       // slides between them. Thin, one sees through it; the water around it is
