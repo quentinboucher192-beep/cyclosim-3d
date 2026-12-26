@@ -2,7 +2,7 @@
 // rides only: nothing is kept elsewhere, so a deleted ride takes back what it gave.
 // (The trophies of the garage also need what stats/parts.js says of it: garageOf.)
 import { weekStart, totals } from './records.js';
-import { COLS } from '../route/cols.js';
+import { COLS, colOf } from '../route/cols.js';
 import { BIKES, CATS } from './parts.js';
 
 const DAY = 86400000;
@@ -82,7 +82,6 @@ export const OF_COLS = [
   massif('mJura', 'mountain', 'Maître du Jura', 'Jura', [1, 3, 6, 10]),
   massif('mCorse', 'mountain', 'Maître de la Corse', 'Corse', [1, 3, 6, 9]),
 ];
-const BY = new Map(COLS.map((c) => [c.id, c]));
 // (the rides that only the plan has: see colrides.js)
 let outside = [];
 export const setOutside = (list) => void (outside = list);
@@ -105,17 +104,17 @@ function follow() {
       most = Math.max(most, run);
     },
     addCols(m) {
-      const list = (m.cols || []).filter((c) => BY.has(c.id));
-      this.day = Math.max(this.day, new Set(list.map((c) => BY.get(c.id).name)).size);
+      const list = (m.cols || []).filter((c) => colOf(c.id));
+      this.day = Math.max(this.day, new Set(list.map((c) => colOf(c.id).name)).size);
       for (const c of list) {
-        const k = BY.get(c.id);
+        const k = colOf(c.id);
         this.points += k.score;
         if (m.only || m.sent || m.from === 'strava') this.out.add(c.id);
         const had = cols.get(c.id);
         if (!had) {
           cols.set(c.id, { first: m.createdAt, sec: c.sec, times: 1, ride: m.id });
           this.names.add(k.name);
-          this.massifs.set(k.massif, (this.massifs.get(k.massif) || 0) + 1);
+          if (k.massif) this.massifs.set(k.massif, (this.massifs.get(k.massif) || 0) + 1);
           if (k.cat === 'HC') this.hc++;
           this.top = Math.max(this.top, k.top);
           this.steep = Math.max(this.steep, k.avg);
