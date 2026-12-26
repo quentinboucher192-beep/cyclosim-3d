@@ -20,13 +20,15 @@ import { DAY_GLSL, SUN_DIR, whenSun } from './light.js';
 // its tint in one.
 export const TREE = 6;
 const CELLS = 4; // a tile is sorted in 4 x 4 squares
-const TINTS = 127 / 1.6;
+const TINTS = 127 / 1.6, BLUES = 63 / 1.6;
 const SHADED = '0.24, 0.28, 0.35'; // what the sky alone gives a tree, of what it has in the sun
 
-const level = (v) => Math.max(0, Math.min(127, Math.round(v * TINTS)));
-export const look = (kind, r, g, b) => kind + 8 * (level(r) + 128 * (level(g) + 128 * level(b)));
-export const kindOf = (v) => v & 7;
-export const tintOf = (v, color) => color.setRGB(((v >> 3) & 127) / TINTS, ((v >> 10) & 127) / TINTS, ((v >> 17) & 127) / TINTS);
+// (24 bits, all that a number of 32 holds: 4 for the kind, 7 for the red, 7 for
+// the green, 6 for the blue)
+const level = (v, of = TINTS, top = 127) => Math.max(0, Math.min(top, Math.round(v * of)));
+export const look = (kind, r, g, b) => kind + 16 * (level(r) + 128 * (level(g) + 128 * level(b, BLUES, 63)));
+export const kindOf = (v) => v & 15;
+export const tintOf = (v, color) => color.setRGB(((v >> 4) & 127) / TINTS, ((v >> 11) & 127) / TINTS, ((v >> 18) & 63) / BLUES);
 
 // The trees of a tile whose middle is at (cx, cz): `list` holds the numbers of
 // all of them, one after the other. cast: they give a shadow.
@@ -71,8 +73,8 @@ void treeInstance() {
   uint l = uint(aLook.y);
   // (8 times 0 to 15 is how much of the sun the mountains hide: see _dim)
   float high = mod(aLook.x, 8.0), dim = (aLook.x - high) / 120.0;
-  treePoint = int(l & 7u) * ${points} + int(position.x + 0.5);
-  vTreeTint = vec3(float((l >> 3) & 127u), float((l >> 10) & 127u), float((l >> 17) & 127u)) * ${(1 / TINTS).toFixed(8)};
+  treePoint = int(l & 15u) * ${points} + int(position.x + 0.5);
+  vTreeTint = vec3(float((l >> 4) & 127u), float((l >> 11) & 127u), float((l >> 18) & 63u)) * vec3(${(1 / TINTS).toFixed(8)}, ${(1 / TINTS).toFixed(8)}, ${(1 / BLUES).toFixed(8)});
   // from as far as the land takes their shade (farWoods in farland.js)
   if (dim > 0.0) {
     // (against the sun we see the side that was in the shade already)
@@ -120,24 +122,6 @@ function room(m, cap) {
   m.visible = false;
 }
 
-// What `m` draws, once more and before all the rest, with the material that only
-// leaves its depth (leavesFirst in trees3d.js).
-export function first(m, material) {
-  const o = m.isInstancedMesh ? new THREE.InstancedMesh(m.geometry, material, 0) : new THREE.Mesh(m.geometry, material);
-  if (m.isInstancedMesh) {
-    o.instanceMatrix = m.instanceMatrix;
-    o.instanceColor = m.instanceColor;
-    Object.defineProperty(o, 'count', { get: () => m.count });
-  }
-  o.name = m.name;
-  o.receiveShadow = m.receiveShadow; // (the same program for all of them)
-  o.frustumCulled = false;
-  o.layers.mask = m.layers.mask;
-  o.renderOrder = -10;
-  m.add(o);
-  return m;
-}
-
 // ------------------------------------------------------------ the pool ---
 const TURN = 0.2; // (radians) the view may turn this much before the next copy
 const MOVE = 40; // (m) or move this much
@@ -162,7 +146,7 @@ export class TreePool {
       this.group.add(m);
       return m;
     };
-    this.view = first(make(layer, 4096, false), set.firsts[2]);
+    this.view = make(layer, 4096, false);
     this.shades = shadows ? [make(LAYER_SHADE, 1024, true), make(LAYER_SHADE_FAR, 4096, true)] : [];
     this.shaded = [null, null];
     this.sun = null; // (x, z): how much of it the mountains leave there, 0 to 1
@@ -316,5 +300,5 @@ export function poolSample(set) {
   b.array.set([0, 0, 0, 1, 1, look(0, 1, 1, 1)]);
   m.geometry.instanceCount = 1;
   m.visible = true;
-  return first(m, set.firsts[2]);
+  return m;
 }
