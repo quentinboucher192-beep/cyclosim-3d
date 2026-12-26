@@ -17,7 +17,6 @@ import * as THREE from 'three';
 import { atOnce } from './slices.js';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
-import { SUN_DIR } from './light.js';
 import { CAPTURE, BLOOM_GLSL, PETAL_GLSL } from './ground.js';
 import { plantAtlas, PLANTS, PLANT_GAIN } from './plants.js';
 import { CROPS, WAYS } from './crops.js';
@@ -395,7 +394,7 @@ const TUFT = `${ROOT}
           blades = 1.0;
           tall = 0.14;
           // (in the shade of the row beside it, as the ground: see land.js)
-          float s1 = dot(base + uOrigin, side) - 0.5 * C.y + ${(SUN_DIR.x / SUN_DIR.y * 1.1).toFixed(4)} * side.x + ${(SUN_DIR.z / SUN_DIR.y * 1.1).toFixed(4)} * side.y;
+          float s1 = dot(base + uOrigin, side) - 0.5 * C.y + 1.1 * SUN_AT.x / SUN_AT.y * side.x + 1.1 * SUN_AT.z / SUN_AT.y * side.y;
           deep = 1.0 - 0.62 * smoothstep(0.35, 0.8, 0.5 + 0.5 * cos(6.2831853 * s1 / C.y));
         }
       }
@@ -435,7 +434,7 @@ const TUFT = `${ROOT}
           kind = tall < 0.32 ? (f < 0.8 ? GRAZED : f < 0.93 ? MEADOW : f < 0.97 ? DRY : EARS) : tall < 0.62 ? (f < 0.4 ? GRAZED : f < 0.84 ? MEADOW : f < 0.92 ? DRY : EARS) : f < 0.45 ? MEADOW : f < 0.8 ? EARS : f < 0.88 ? DRY : MEADOW;
           // (flowers: together in a few places, and one here and there; none so
           // far away that the strips are twice as large, theirs would be too)
-          if (aMore.z > 0.985 - 0.5 * bm.x && tall > 0.25 && uBlade.z < 1.7 && dot(objectNormal, vec3(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.y.toFixed(4)}, ${SUN_DIR.z.toFixed(4)})) > 0.36) {
+          if (aMore.z > 0.985 - 0.5 * bm.x && tall > 0.25 && uBlade.z < 1.7 && dot(objectNormal, SUN_AT) > 0.36) {
             kind = BLOOM;
             sort1 = bm.y;
           }
@@ -458,7 +457,7 @@ const TUFT = `${ROOT}
         }
         // (little grass grows between dead leaves)
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
-        float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.72 : 0.58, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
+        float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
@@ -714,7 +713,7 @@ export class Meadow {
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
         // (against the sun, light shines through them)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  float gl = pow(clamp(dot(-geometryViewDir, normalize((viewMatrix * vec4(${SUN_DIR.x.toFixed(4)}, ${(SUN_DIR.y * 0.6).toFixed(4)}, ${SUN_DIR.z.toFixed(4)}, 0.0)).xyz)), 0.0, 1.0), 4.0);
+  float gl = pow(clamp(dot(-geometryViewDir, normalize((viewMatrix * vec4(SUN_AT * vec3(1.0, 0.6, 1.0), 0.0)).xyz)), 0.0, 1.0), 4.0);
   reflectedLight.directDiffuse *= 1.0 + 1.3 * gl * vThrough * vec3(1.0, 1.1, 0.5);`)
         // (they shade one another: see pipeline.js)
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;'));

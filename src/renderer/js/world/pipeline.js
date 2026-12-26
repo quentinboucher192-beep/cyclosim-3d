@@ -15,6 +15,7 @@ import { Temporal } from './temporal.js';
 import { FINE } from './weather.js';
 import { shadeAt } from './shadows.js';
 import { roadPhotoUniforms } from './photomats.js';
+import { Effects, HEAD, LAND, GRAIN } from './effects.js';
 
 // The alpha of the solid things says which share of their light comes
 // straight from the sun (0 to 0.9; 1: not known).
@@ -60,6 +61,7 @@ uniform vec2 uSize; // of tZ (pixels)
 uniform vec3 uSunV; // toward the sun, in the view
 uniform float uSeed;
 uniform float uFar;
+uniform float uMist; // how thick the air is (0: clear)
 ${IGN}
 float zAt(vec2 uv) { return textureLod(tZ, uv, 0.0).r; }
 vec3 at(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uInv * z, -z); }
@@ -107,7 +109,9 @@ void main() {
     }
     sun = mix(1.0, sun, fade);
   }
-  gl_FragColor = vec4(ao, sun, 0.0, 1.0);
+  // (nothing darkens the mist in front of it)
+  float clear = exp(-uMist * z);
+  gl_FragColor = vec4(mix(1.0, ao, clear), mix(1.0, sun, clear), 0.0, 1.0);
 }`;
 
 const BLUR = `
@@ -134,7 +138,11 @@ const DOWN = `
 varying vec2 vUv;
 uniform sampler2D tMap;
 uniform vec2 uPx;
-vec3 g(float x, float y) { return min(textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb, vec3(24.0)); }
+vec3 g(float x, float y) {
+  // (one pixel that is no number would spread over all of the picture)
+  vec3 c = textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb;
+  return c.r + c.g + c.b < 1e6 ? clamp(c, 0.0, 24.0) : vec3(0.0);
+}
 void main() {
   vec3 c = g(0.0, 0.0) * 0.125 + (g(-1.0, -1.0) + g(1.0, -1.0) + g(-1.0, 1.0) + g(1.0, 1.0)) * 0.125
     + (g(-2.0, 0.0) + g(2.0, 0.0) + g(0.0, -2.0) + g(0.0, 2.0)) * 0.0625 + (g(-2.0, -2.0) + g(2.0, -2.0) + g(-2.0, 2.0) + g(2.0, 2.0)) * 0.03125;
@@ -145,7 +153,10 @@ const QUARTER = `
 varying vec2 vUv;
 uniform sampler2D tMap;
 uniform vec2 uPx;
-vec3 g(float x, float y) { return min(textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb, vec3(24.0)); }
+vec3 g(float x, float y) {
+  vec3 c = textureLod(tMap, vUv + vec2(x, y) * uPx, 0.0).rgb;
+  return c.r + c.g + c.b < 1e6 ? clamp(c, 0.0, 24.0) : vec3(0.0);
+}
 void main() { gl_FragColor = vec4((g(-1.0, -1.0) + g(1.0, -1.0) + g(-1.0, 1.0) + g(1.0, 1.0)) * 0.25, 1.0); }`;
 const UP = `
 varying vec2 vUv;
@@ -264,13 +275,13 @@ void main() {
 
 // Enlarged if need be (Catmull-Rom), then sharpened: the more a detail is
 // faint, the more it is helped; edges that are sharp already are left alone.
-const SHARP = `
+const sharpText = (fx) => `
 varying vec2 vUv;
 uniform sampler2D tMap;
 uniform vec2 uSize; // of tMap
 uniform float uSharp;
 uniform float uGrow;
-${IGN}
+${IGN}${fx ? `\nuniform vec2 uFxGrain;${GRAIN}` : ''}
 vec3 bic(vec2 uv) {
   vec2 p = uv * uSize, i = floor(p - 0.5) + 0.5, f = p - i;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
@@ -290,7 +301,7 @@ void main() {
   vec3 lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d)));
   vec3 k = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0)) * -uSharp;
   vec3 o = clamp(((a + b + c + d) * k + e) / (1.0 + 4.0 * k), 0.0, 1.0);
-  gl_FragColor = vec4(o + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+${fx ? '  o = fxGrain(o, gl_FragCoord.xy, uFxGrain.x, uFxGrain.y);\n' : ''}  gl_FragColor = vec4(o + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
 }`;
 
 // (two pieces of the next one that ghosts.js needs too: how far the landscape is
@@ -312,11 +323,18 @@ const SEARCH = `  // which point of the landscape is here now? Followed along it
       d = n = deep(s);
     }
   }`;
-export const GLSL = { IGN, LUM, FILM, DEEP, SEARCH };
+const UNFILM = `// (and back: the light behind what the screen shows)
+vec3 unfilm(vec3 y) {
+  const float m = 0.2, S0 = m + (1.0 - m) * 0.25;
+  vec3 x = mix(m * pow(y / m, vec3(0.833)), y, smoothstep(0.0, m, y));
+  return mix(x, S0 - log(max((1.0 - y) / (1.0 - S0), 1e-3)) * (1.0 - S0), step(S0, y));
+}`;
+export const GLSL = { IGN, LUM, FILM, UNFILM, DEEP, SEARCH };
 
 // The landscape carried to where the eye is now (it was drawn a little before,
 // see twospeed.js), sharpened, with the shadow of the rider and the rider.
-const VIEW = `
+// (fx: with the effects that the rider turned on, see effects.js)
+const viewText = (fx) => `
 varying vec2 vUv;
 uniform sampler2D tMap;         // the landscape, a little wider than the screen
 uniform highp sampler2D tDepth; // how far it is (1: close, 0: far away)
@@ -354,13 +372,8 @@ uniform float uClear;
 ${IGN}
 ${LUM}
 ${FILM}
-// (and back: the light behind what the screen shows)
-vec3 unfilm(vec3 y) {
-  const float m = 0.2, S0 = m + (1.0 - m) * 0.25;
-  vec3 x = mix(m * pow(y / m, vec3(0.833)), y, smoothstep(0.0, m, y));
-  return mix(x, S0 - log(max((1.0 - y) / (1.0 - S0), 1e-3)) * (1.0 - S0), step(S0, y));
-}
-${DEEP}
+${UNFILM}
+${fx ? HEAD : ''}${DEEP}
 // (n: the light one pixel away on each side, all four together, from the same
 // readings; lo, hi: the darkest and the brightest)
 vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
@@ -420,7 +433,7 @@ ${SEARCH}
       c = clamp(c * pow((lum(a.rgb) + 0.01) / (lum(b.rgb) + 0.01), uGrain.y * much) * max(1.0 + uGrain.z * much * (a.a - b.a), 0.3), 0.0, 1.0);
     }
   }
-  // ---- the shadow of the rider, where the sun shines
+${fx ? LAND('uTo * vec4(s * 2.0 - 1.0, d, 1.0)', 'uFit', 'tMap') + '\n' : ''}  // ---- the shadow of the rider, where the sun shines
   if (uCast.x > 0.5) {
     vec4 q = uShade * vec4(s * 2.0 - 1.0, d, 1.0);
     vec3 m = q.xyz / q.w;
@@ -461,9 +474,9 @@ ${SEARCH}
       float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
       vec3 x = shown(t.rgb / t.a, textureLod(tGlow, s, 0.0).rgb, lum(textureLod(tSoft, s, 0.0).rgb), uExposure * clamp(sqrt(0.24 / eye), 0.75, 3.0), uGlow, uClear);
       c = mix(c, sRGBTransferOETF(vec4(x, 1.0)).rgb, min(t.a, 1.0));
-    }
+${fx ? '      fxFar = mix(fxFar, fxMetres(uAhead), min(t.a, 1.0));\n' : ''}    }
   }
-  gl_FragColor = vec4(c + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+${fx ? '  c = fxGrain(fxLens(c, vUv, s, fxFar), gl_FragCoord.xy, uFxGrain.x, uFxGrain.y);\n' : ''}  gl_FragColor = vec4(c + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
 }`;
 
 export class Pipeline {
@@ -526,7 +539,7 @@ export class Pipeline {
     const inv = v2(), fxSize = v2();
     this.mats = {
       depth: mat(DEPTH, { tDepth: v(depthTexture), uCam: cam, uStep: v(new THREE.Vector2(1, 1)) }),
-      shade: mat(SHADE, { tZ: v(this.z.texture), uInv: inv, uSize: fxSize, uSunV: v(new THREE.Vector3()), uFar: v(1e4), uSeed: v(0) }, { DIRS: dirs, STEPS: steps, RAY: ray }),
+      shade: mat(SHADE, { tZ: v(this.z.texture), uInv: inv, uSize: fxSize, uSunV: v(new THREE.Vector3()), uFar: v(1e4), uMist: v(0), uSeed: v(0) }, { DIRS: dirs, STEPS: steps, RAY: ray }),
       blur: mat(BLUR, { tFx: v(this.fx[0].texture), tZ: v(this.z.texture), uSize: fxSize }),
       down: mat(DOWN, { tMap: v(null), uPx: v2() }),
       quarter: mat(QUARTER, { tMap: v(null), uPx: v2() }),
@@ -537,17 +550,31 @@ export class Pipeline {
         { tScene: v(this.scene.texture), tFx: v(this.fx[1].texture), tGlow: v(this.up[this.first].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear) },
         this.shade ? { SHADED: 1 } : {}
       ),
-      sharp: mat(SHARP, { tMap: v(this.ldr.texture), uSize: v2(), uSharp: v(sharp), uGrow: v(0) }),
+      sharp: mat(sharpText(), { tMap: v(this.ldr.texture), uSize: v2(), uSharp: v(sharp), uGrow: v(0) }),
     };
     if (this.temporal) {
       const m4 = () => v(new THREE.Matrix4()), S = this.mats.show.uniforms;
-      this.mats.view = mat(VIEW, {
+      this.mats.view = mat(viewText(), {
         tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.45, 0.4)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
       });
     }
     this.mats.depth.uniforms.uStep.value = [1, 1];
     for (const k in this.mats) this.mats[k].name = 'picture ' + k; // (for the reports)
+    this.more = null; // see effects.js
+    this.weather = null; // see downpour.js
+    this.FILM = FILM;
+  }
+
+  // The effects of the picture, for this world: nothing is made until one is on.
+  effects(world) {
+    this.more = new Effects(world, GLSL);
+  }
+
+  // The last pass (view, sharp) with them, told the same things as the other one.
+  version(k, more) {
+    const { vertexShader, defines, uniforms, depthTest, depthWrite, blending, toneMapped } = this.mats[k];
+    return new THREE.ShaderMaterial({ name: `effect ${k}`, vertexShader, defines, fragmentShader: (k === 'view' ? viewText : sharpText)(true), uniforms: { ...uniforms, ...more }, depthTest, depthWrite, blending, toneMapped });
   }
 
   // the pictures of the ground, see groundGrain in ground.js (null: none)
@@ -637,6 +664,8 @@ export class Pipeline {
       r.compile(this.quad, this.cam);
     }
     r.setRenderTarget(old);
+    if (this.more) yield* this.more.compile();
+    if (this.weather) yield* this.weather.compile();
   }
 
   // One picture, whole. dt: seconds since the last one (null: a jump, the eye
@@ -647,9 +676,12 @@ export class Pipeline {
     r.render(scene, camera);
     r.autoClear = false;
     this._passes(camera, sunDir, dt, 0);
-    if (over) over();
+    const { more } = this, done = more ? more.whole(camera) : this.ldr;
+    if (over) over(done);
+    if (this.weather) this.weather.fall(camera, done, this.scene, [1, 1]);
     this.mats.sharp.uniforms.uSharp.value = this.sharp;
-    this._pass(this.mats.sharp, null);
+    this.mats.sharp.uniforms.tMap.value = done.texture;
+    this._pass(more ? more.sharp(this.mats.sharp) : this.mats.sharp, null);
     r.autoClear = auto;
   }
 
@@ -688,6 +720,7 @@ export class Pipeline {
     this._fit(scene.width, scene.height);
     this._passes(camera, sunDir, dt, this.temporal.seed);
     this.temporal.resolve((m, t) => this._pass(m, t), this.ldr.texture, scene, scene1.drawn ? scene1 : scene, camera, dt === null);
+    if (this.more) this.more.land(camera, this.temporal.both[1], scene, false);
     scene.drawn = true;
     this.seen = scene;
     this.mats.view.uniforms.uFit.value.set(...fit);
@@ -739,14 +772,16 @@ export class Pipeline {
       u.uCast.value.set(1, rider.sun ? 1 : 0);
     }
     r.autoClear = false;
-    this._pass(this.mats.view, this.screen || null); // (screen: that of a film, see film.js)
+    this._pass(this.more ? this.more.view(this.mats.view, camera) : this.mats.view, this.screen || null); // (screen: that of a film, see film.js)
     r.autoClear = auto;
   }
 
   // from the scene to what the screen shows of it (this.ldr)
   _passes(camera, sunDir, dt, seed) {
     const M = this.mats, P = camera.projectionMatrix.elements;
-    M.show.uniforms.tScene.value = this.scene.texture;
+    // (with what the rain or the snow has left on it)
+    const scene = this.weather ? this.weather.cover(this.scene, camera, this.alone ? null : this.temporal.at) : this.scene;
+    M.show.uniforms.tScene.value = scene.texture;
     M.show.uniforms.tDepth.value = M.depth.uniforms.tDepth.value = this.scene.depthTexture;
     M.show.uniforms.uCam.value.set(P[10], P[14], this.reversed ? 1 : 0, camera.far);
     if (this.shade && !this.plain) {
@@ -758,9 +793,9 @@ export class Pipeline {
       this._pass(M.shade, this.fx[0]);
       this._pass(M.blur, this.fx[1]);
     }
-    let from = this.scene;
+    let from = scene;
     for (let i = this.first; i < this.down.length; i++) {
-      const m = i && from === this.scene ? M.quarter : M.down;
+      const m = i && from === scene ? M.quarter : M.down;
       m.uniforms.tMap.value = from.texture;
       m.uniforms.uPx.value.set(1 / from.width, 1 / from.height);
       this._pass(m, this.down[i]);
@@ -791,6 +826,7 @@ export class Pipeline {
     }
     this.white.dispose();
     if (this.temporal) this.temporal.dispose();
+    if (this.more) this.more.dispose();
     for (const m of Object.values(this.mats)) m.dispose();
     this.quad.geometry.dispose();
   }

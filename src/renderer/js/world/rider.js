@@ -118,6 +118,17 @@ export class RiderModel extends THREE.Group {
     blob.renderOrder = 1;
     this.add(blob);
 
+    // the lamps, white in front and red at the back: on when it is dark
+    const lens = new THREE.SphereGeometry(1, 12, 8), glass = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), fog: false });
+    this.lamps = [[glass(0.9, 0.86, 0.78), 0, 0.985, 0.52, 0.021], [glass(1, 0.02, 0.012), 0, 0.79, -0.235, 0.019]].map(([mat, x, y, z, r]) => {
+      const m = new THREE.Mesh(lens, mat);
+      m.position.set(x, y, z);
+      m.scale.set(r, r * 1.25, r * 0.7);
+      m.visible = false;
+      this.inner.add(m);
+      return m;
+    });
+
     this.crankAngle = 0.4;
     this.wheelAngle = 0;
     this.time = 0;
@@ -129,6 +140,15 @@ export class RiderModel extends THREE.Group {
     this._standTimer = 4;
     this._seed = 1;
     this.update(0, 0, 0);
+  }
+
+  setLamps(k) {
+    if (this.lit === k) return;
+    this.lit = k;
+    for (const [i, m] of this.lamps.entries()) {
+      m.visible = k > 0.02;
+      m.material.color.setRGB(...(i ? [2.6, 0.03, 0.02] : [9, 8.4, 7.4])).multiplyScalar(Math.max(k, 0.15));
+    }
   }
 
   // Drawn apart from the landscape, with a shadow map of its own ({ map: seen

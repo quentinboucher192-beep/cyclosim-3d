@@ -8,6 +8,7 @@
 //   two.leave();                       (the rider back in the landscape: a film)
 import * as THREE from 'three';
 import { makeSkyLight, shadeLeft } from './light.js';
+import { DAY } from './day.js';
 import { reversed } from './temporal.js';
 import { LAYER_SHADE } from './fuse.js';
 import { RIDER_SKY } from './landlight.js';
@@ -148,6 +149,7 @@ export class TwoSpeeds {
     map.autoUpdate = auto;
     pipe.view(camera, shown);
     if (ghosts) ghosts.lay(camera, pipe.screen || null, shown);
+    if (pipe.weather) pipe.weather.fall(camera, pipe.screen || null, pipe.seen, this.world.pipe.mats.view.uniforms.uFit.value.toArray(), shown);
   }
 
   // the next go of the landscape (the whole of it after a jump, or when it is
@@ -374,7 +376,7 @@ export class TwoSpeeds {
     s.ahead = (P[14] - P[10] * near) / near;
     // the shade on the ground: what the sky alone gives
     const { sun } = W;
-    shadeLeft(sun.intensity, s.dark);
+    shadeLeft(sun.intensity, s.dark, DAY.left);
     // (less of it in a wood or a street: see opensky.js)
     for (const [c, k] of [['r', 'x'], ['g', 'y'], ['b', 'z']]) s.dark[c] = (s.dark[c] * RIDER_SKY.value[k]) / (1 - s.dark[c] * (1 - RIDER_SKY.value[k]));
     s.sun = W.q.shadows ? sun.shadow : W.landShade && W.landShade.ready ? W.landShade.shown : null;
@@ -395,7 +397,11 @@ export class TwoSpeeds {
       e._reversedDepth = camera._reversedDepth;
       e.setViewOffset(w, h, X, h - Y - DY, DX, DY);
       e.updateMatrixWorld();
-      this.suns.forEach((l) => (l.intensity = sun.intensity));
+      this.suns.forEach((l) => {
+        l.intensity = sun.intensity;
+        l.color.copy(sun.color);
+        l.position.copy(W.sunDir);
+      });
       const a = renderer.getClearAlpha(), c = renderer.getClearColor(this._c || (this._c = new THREE.Color()));
       renderer.setClearColor(0, 0);
       renderer.setRenderTarget(t);
