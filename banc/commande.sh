@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r277'
-DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r277' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3.2' '4.2' '0.2' 'low' 'r277-ann-low')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature7'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n7'
+ENVS=('QUALITY=low' 'VARY=wtpfog')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/n7pop.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature7' 'n7-l-wtpfog' '/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n5/rm4.json' '960' '504')

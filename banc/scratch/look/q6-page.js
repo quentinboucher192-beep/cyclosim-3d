@@ -202,7 +202,7 @@ window.q6 = async ({ km = 0, v = 15, n = 30, scale = 0.5, vary = null, temporal 
   if (hide) { const re = new RegExp(hide); W.scene.traverse((o) => { const t = o.material && !Array.isArray(o.material) && o.material.userData ? o.material.userData.tag : undefined; if (o.isMesh && o.visible && re.test('t:' + t + ' n:' + (o.name || '') + ' m:' + ((o.material && o.material.name) || ''))) { seen.push([o, o.layers.mask]); o.layers.mask = 0; } }); log.hidden = seen.length; }
   const open = OPEN.value;
   if (off === 'open') OPEN.value = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType), OPEN.value.needsUpdate = true;
-  const end = window.q6s + km * 1000;
+  const end = at != null ? at : window.q6s + km * 1000;
   W.setCameraMode(typeof cam === 'string' ? cam : 'chase');
   W.setState(end - (v * n) / 30, v, 85, 220);
   W.time = 100;
