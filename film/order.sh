@@ -1,0 +1,7 @@
+TAG='att3'
+W=1920
+H=1080
+SPP=64
+FRAMES=('26' '108' '160' '218')
+ENVS=('SKY=8k' 'FILM=1')
+SKY='8k'
