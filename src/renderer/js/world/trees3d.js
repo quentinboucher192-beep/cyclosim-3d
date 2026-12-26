@@ -716,8 +716,7 @@ function pictureMaterial(lib, near, antialias, outline) {
     tPixel = sqrt(max(dot(a, a), dot(b, b))) * tFine.x;
     tSoft = smoothstep(0.8, 2.2, tPixel); }
   tDense = 1.0;
-  // (a whole tree: 1 at its corners, a hair less in some pixels between them)
-  tShow = vShow > 0.999 ? 1.0 : vShow;
+  tShow = vShow;
   tLeaf = smoothstep(0.0, 0.25, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 1e-3) + 0.05);
   tThin = leafThin(diffuseColor.rgb);`)
         .replace('#include <color_fragment>', '  diffuseColor.rgb *= mix(vec3(1.0), vTreeTint, tLeaf);')
