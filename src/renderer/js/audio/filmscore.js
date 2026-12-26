@@ -1,27 +1,28 @@
-// The music of the loading film (assets/film/musique.ogg): written for it, its beats fall on the
+// The music of a loading film (ui/films.js): written for it, its beats fall on the
 // strokes of the legs and on the cuts. It lasts two passes of the film and goes round for as long
 // as the loading does. It goes out where the music of the rides does (same volume, same
 // device), and gives way to a track that already plays.
 import { state } from '../state.js';
 import { getMusic } from './player.js';
-import { FILM } from '../ui/reel.js';
+import { pass } from '../ui/reel.js';
 
-// The first time has a true start; from AGAIN + two passes it goes back to AGAIN, where the last
+// The first time has a true start; from again + two passes it goes back to again, where the last
 // notes of the end have died away: no seam
-const AGAIN = 4.6129375, ROUND = 2 * FILM;
 
 export const wanted = () => state.settings.music.enabled !== false && state.settings.music.volume > 0;
 export const chosen = () => state.settings.graphics.filmMusic !== false;
 
 export class FilmScore {
-  // at(): where the film is (s), or null when it does not play
-  constructor(at) {
+  // film: one of films.js; at(): where it is (s), or null when it does not play
+  constructor(film, at) {
+    this.film = film;
     this.at = at;
     this.on = false;
   }
   // Ready to be heard at once (read beside the film, never waited for)
   ready() {
-    return (this.reading ||= import('../../../../assets/film/musique.ogg')
+    return (this.reading ||= this.film
+      .music()
       .then(({ default: b }) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)))
       .catch((e) => (console.warn('film music', e), null)));
   }
@@ -30,7 +31,7 @@ export class FilmScore {
     this.on = true;
     const buffer = await this.ready(), music = getMusic();
     if (!buffer || !this.on || this.over || music.playing || this.at() === null) return void (this.on = false);
-    const ctx = music._ensureCtx(), s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.03;
+    const AGAIN = this.film.again, ROUND = 2 * pass(this.film), ctx = music._ensureCtx(), s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.03;
     // (what is heard now left the computer a little earlier)
     let from = this.at() + 0.03 + (ctx.outputLatency || ctx.baseLatency || 0);
     const late = from > 0.4, first = from < ROUND;
@@ -65,7 +66,7 @@ export class FilmScore {
   apart() {
     const q = this.live;
     if (!q) return null;
-    const d = (((q.ctx.currentTime - q.from - this.at()) % FILM) + FILM) % FILM;
+    const FILM = pass(this.film), d = (((q.ctx.currentTime - q.from - this.at()) % FILM) + FILM) % FILM;
     return d > FILM / 2 ? d - FILM : d;
   }
 }

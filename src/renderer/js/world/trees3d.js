@@ -238,6 +238,7 @@ float treeDither(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.
 // the other side (much more when looking toward the sun). (raster.py has the
 // same numbers: lit() and skylit().)
 const LIGHT_GLSL = /* glsl */ `
+uniform vec4 uQ;
 varying vec3 vViewPosition;
 float tLeaf;    // 1 = foliage, 0 = wood
 float tThin;    // how much light a leaf lets through
@@ -261,7 +262,7 @@ void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometr
   float w = 0.30 * tLeaf;
   vec3 sun = directLight.color * tSeen;
   float toward = saturate(-dot(geometryViewDir, L));
-  float thru = tLeaf * tThin * (0.12 + 0.45 * saturate(-nl) + 1.05 * toward * toward * toward);
+  float thru = tLeaf * tThin * (0.12 + 0.45 * saturate(-nl) + 1.05 * toward * toward * toward) * (1.0 + uQ.z);
   // (a leaf in the sun is deeper than it was photographed)
   reflectedLight.directDiffuse += sun * (saturate((nl + w) / (1.0 + w)) * (1.0 - 0.17 * tLeaf) + thru * mix(vec3(1.35, 1.30, 0.45), vec3(0.55, 0.52, 0.2), dySun.w)) * BRDF_Lambert(material.diffuseColor);
   // leaves are waxy: a weak, broad reflection of the sun
@@ -466,7 +467,7 @@ const MESH_MAP = /* glsl */ `
     // a leaf is in the sun or in the shade: small irregular spots, in place of
     // the even half-light that far away they add up to (not on the pieces of
     // crown, deep in the shade and with many small leaves)
-    tSeen = mix(smoothstep(n - 0.2, n + 0.2, tSeen), tSeen, max(tSoft, step(abs(vTree.z - 0.8), 0.04))) * tShade;
+    { float n2 = mix(n, 0.5, uQ.x); tSeen = mix(smoothstep(n2 - 0.2, n2 + 0.2, tSeen), mix(tSeen, smoothstep(0.1, 0.9, tSeen), uQ.x), max(tSoft, step(abs(vTree.z - 0.8), 0.04))) * tShade; }
     // a slightly different colour for each spray, lighter and warmer outside
     diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(vec3(0.53, 0.59, 0.67), vec3(1.15, 1.12, 1.04), vTree.x);
     diffuseColor.a = tCard.a;
@@ -520,7 +521,7 @@ const MESH_NORMAL = /* glsl */ `
     float s = det < 0.0 ? -1.0 : 1.0;
     vec3 T = normalize((tpx * tdy.y - tpy * tdx.y) * s + 1e-7);
     vec3 B = normalize((tpy * tdx.x - tpx * tdy.x) * s + 1e-7);
-    normal = normalize(normal * mix(1.0, 0.62, tLeaf) + (T * (tTilt.x * 2.0 - 1.0) + B * (tTilt.y * 2.0 - 1.0)) * mix(1.0, 0.75, tLeaf)); }
+    normal = normalize(normal * mix(1.0, 0.62, tLeaf) + (T * (tTilt.x * 2.0 - 1.0) + B * (tTilt.y * 2.0 - 1.0)) * mix(1.0, 0.75 - uQ.y, tLeaf)); }
   // (the trunk of a spruce is lit as its needles are, the same all round)
   normal = normalize(mix(normal, vec3(0.0, 0.35, 0.94), tWood));
   // (a leaf is green: the wood of the twigs is not lit from behind)
@@ -559,7 +560,7 @@ function meshMaterial(lib, detail, near, antialias) {
   const m = new THREE.MeshLambertMaterial({ map: lib.cards, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
   m.name = detail ? 'tree mesh, detailed' : 'tree mesh, light';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, { uCardsN: { value: lib.cardsN }, uBark: { value: lib.bark }, uBarkN: { value: lib.barkN }, uDetail: { value: detail } });
+    Object.assign(sh.uniforms, near, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uCardsN: { value: lib.cardsN }, uBark: { value: lib.bark }, uBarkN: { value: lib.barkN }, uDetail: { value: detail } });
     sh.vertexShader = meshVertex(sh.vertexShader, false);
     sh.fragmentShader =
       'varying vec4 vTree;\nvarying vec2 vLit;\nuniform sampler2D uCardsN, uBark, uBarkN;\nuniform float uDetail;\n' +
@@ -583,7 +584,7 @@ function meshMaterial(lib, detail, near, antialias) {
 function meshDepth(lib, near) {
   const m = new THREE.MeshDepthMaterial({ map: lib.cards, alphaTest: 0.4, depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, { uDetail: { value: 0 } });
+    Object.assign(sh.uniforms, near, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uDetail: { value: 0 } });
     sh.vertexShader = 'varying vec3 vTreeView;\n' + meshVertex(sh.vertexShader, true).replace('#include <project_vertex>', '#include <project_vertex>\n  vTreeView = mvPosition.xyz;');
     sh.fragmentShader =
       'varying vec4 vTree;\nvarying vec3 vTreeView;\n' +
@@ -702,7 +703,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   const m = new THREE.MeshLambertMaterial({ map: lib.far, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
   m.name = 'tree picture';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, outline.uniforms, { uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
+    Object.assign(sh.uniforms, near, outline.uniforms, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
     sh.vertexShader = pictureVertex(sh.vertexShader, false, outline);
     sh.fragmentShader =
       'varying vec3 vFarR, vFarU, vFarB, vTreeTint;\nvarying vec4 vSides, vFarSky;\nvarying vec3 vThin;\nuniform sampler2D uFarN, uFarSun;\n' +
