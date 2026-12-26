@@ -13,7 +13,6 @@ import { SUN_DIR } from './light.js';
 import { Numbers } from './numbers.js';
 import { plantShapes } from './blooms.js';
 import { plantsOf, fromAfar, Garden } from './flowers.js';
-import { seasoned } from './season.js';
 
 // kinds of surface: what the shaders paint on them
 export const CONCRETE = 0, WOOD = 1, IRON = 2, STRIPES = 3, CANVAS = 4, PAINT = 5;
@@ -204,7 +203,7 @@ function cutMaterial(antialias, cut) {
       ).replace('#include <lights_fragment_end>', OWN_SHADE);
   };
   m.customProgramCacheKey = () => 'front-cut2' + (antialias ? 1 : 0);
-  return seasoned(withCloudShadow(m, 'frc' + (antialias ? 1 : 0)), 'boxes');
+  return withCloudShadow(m, 'frc' + (antialias ? 1 : 0));
 }
 
 // the shadow of the pieces with holes: boards and flowers, not thin bars
