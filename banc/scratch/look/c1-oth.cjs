@@ -39,6 +39,16 @@ srv.listen(0, async () => {
   const run = (n, mode, G) => page.evaluate(([n, mode, G]) => window.pics(n, 0.02, mode, G), [n, mode, G]), L = (process.env.COUNTS || '0,1,5,10').split(',').map(Number);
   await run(60, '', 10);
   for (const G of L) { const t = await run(80, 'time', G), k = await run(6, 'count', G); console.log('CALLS', G, 'seen', t.seen, JSON.stringify(Object.fromEntries(Object.entries(t.T).filter(([k]) => /other|rider/.test(k)))), 'all', Object.values(t.T).reduce((a, x) => a + x[0], 0).toFixed(1), JSON.stringify(Object.fromEntries(Object.entries(k.C).filter(([k]) => /others|rider/.test(k))))); }
+  // (the work of the card's process: its main thread, in ticks of 10 ms)
+  const cards = () => { let n = 0; for (const p of fs.readdirSync('/proc')) { if (!/^\d+$/.test(p)) continue; try { const c = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8'); if (!c.includes('--type=gpu-process')) continue; const st = fs.readFileSync(`/proc/${p}/task/${p}/stat`, 'utf8').split(') ')[1].split(' '); n += +st[11] + +st[12]; } catch { /* gone */ } } return n * 10; };
+  if (process.env.CARD) for (let k = 0; k < 2; k++) for (const G of L) { const n = 1500, a = cards(); await run(n, '', G); console.log('CARD', G, ((cards() - a) / n).toFixed(3), 'ms a picture'); }
   if (process.env.ROUNDS !== '0') for (const G of L) { const r = []; for (let i = 0; i < +(process.env.ROUNDS || 6); i++) r.push(await run(+N, '', G)); const m = (f) => r.map(f).sort((a, b) => a - b)[r.length >> 1]; console.log('TIME', G, 'move', m((x) => x.mv[0]), 'update', m((x) => x.up[0]), 'draw', m((x) => x.dr[0]), 'draws of the rounds', r.map((x) => x.dr[0]).join(' ')); }
+  if (process.env.PROF) {
+    await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 100 }); await cdp.send('Profiler.start'); const n = 600; await run(n, '', 10); const { profile } = await cdp.send('Profiler.stop');
+    const by = new Map(profile.nodes.map((q) => [q.id, { ...q, t: 0, self: 0 }])), dt = profile.timeDeltas; profile.samples.forEach((id, i) => (by.get(id).self += (dt[i] || 0) / 1000 / n));
+    const tot = (q) => (q.t = q.self + (q.children || []).reduce((a, c) => a + tot(by.get(c)), 0)); tot(by.get(profile.nodes[0].id));
+    const top = new Map(); const walk = (q, d, under) => { const k = q.callFrame.functionName || '(anon)', on = under || /^(move|draw|_rider|_shadow|lay)$/.test(k) && k; if (on) { const m = top.get(on) || top.set(on, new Map()).get(on); m.set(k, (m.get(k) || 0) + q.self); if (q.t > 0.03 && d < 14) console.log('  '.repeat(d) + q.t.toFixed(3) + ' ' + k); } for (const c of q.children || []) walk(by.get(c), on ? d + 1 : 0, on); }; walk(by.get(profile.nodes[0].id), 0, '');
+    for (const [k, m] of top) console.log('SELF', k, [...m].sort((a, b) => b[1] - a[1]).slice(0, 22).map(([a, b]) => a + ' ' + b.toFixed(3)).join(', '));
+  }
   await browser.close(); srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
 });

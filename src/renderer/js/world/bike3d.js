@@ -1035,13 +1035,36 @@ function blurGeometry([n, hole, cross, fl0, fl1, rotor, disc, rim = 0.2705]) {
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(par, 2));
   g.setIndex(idx);
   g.userData = { patch, all: idx.length };
-  return { geometry: g, spokes: new THREE.Vector4(n / 2, hole, (cross * Math.PI) / 180, rim), track: [disc - 0.0147, disc + 0.0002] };
+  return { geometry: g, spokes: [n / 2, hole, (cross * Math.PI) / 180, rim], track: [disc - 0.0147, disc + 0.0002] };
+}
+
+// The veils of both wheels in one geometry: the one behind has to be drawn first,
+// so the list of their corners is rear, front, rear (all of it, then the patches
+// alone). userData: how many corners, [with the spokes, without].
+function bothVeils(list) {
+  const g = new THREE.BufferGeometry(), index = [], first = list[0].attributes.position.count;
+  for (const name of ['position', 'normal']) g.setAttribute(name, new THREE.Float32BufferAttribute(list.flatMap((v) => [...v.attributes[name].array]), 3));
+  g.setAttribute('aKind', new THREE.Float32BufferAttribute(list.flatMap((v, i) => Array.from({ length: v.attributes.aKind.count }, (_, k) => [v.attributes.aKind.getX(k), v.attributes.aKind.getY(k), i]).flat()), 3));
+  const runs = ['all', 'patch'].map((what) => {
+    const start = index.length, sizes = list.map((v) => v.userData[what]);
+    for (const i of [0, 1, 0]) for (let k = 0; k < sizes[i]; k++) index.push(list[i].index.array[k] + i * first);
+    return { start, sizes };
+  });
+  g.setIndex(index);
+  g.userData = { runs, mids: list.map((v) => (v.computeBoundingSphere(), v.boundingSphere.center)) };
+  return g;
 }
 
 const VEIL_VERT_HEAD = `
-attribute vec2 aKind;
-varying vec2 vKind;
+attribute vec3 aKind; // (its last one: 0 the rear wheel, 1 the front one)
+varying vec3 vKind;
 varying vec3 vObj;
+uniform mat4 uVeilSeen[2];
+uniform mat4 uVeilAt[2];
+uniform mat3 uVeilTurn[2];
+#define modelViewMatrix uVeilSeen[int(aKind.z + 0.5)]
+#define modelMatrix uVeilAt[int(aKind.z + 0.5)]
+#define normalMatrix uVeilTurn[int(aKind.z + 0.5)]
 `;
 
 const VEIL_VERT_BODY = `
@@ -1055,12 +1078,12 @@ if (aKind.x > 2.5) {
 `;
 
 const VEIL_HEAD = `
-varying vec2 vKind;
+varying vec3 vKind;
 varying vec3 vObj;
-uniform mat3 normalMatrix;
-uniform vec4 uSpokes; // per flange, radius of the holes, crossing, radius of the rim
+uniform mat3 uVeilTurn[2];
+uniform vec4 uSpokes[2]; // per flange, radius of the holes, crossing, radius of the rim
 uniform vec2 uTurn; // angle of the wheel, and how far it turns while the shutter is open
-uniform vec2 uTrack; // radii of the track of the rotor
+uniform vec2 uTrack[2]; // radii of the track of the rotor
 uniform float uOwn;
 float veilK; // how much spokes hide one another, seen from here
 ${SMEAR}
@@ -1073,6 +1096,9 @@ float veilArc(float period, float fine, float even) {
 `;
 
 const VEIL_BODY = `
+int wheel = int(vKind.z + 0.5);
+vec4 spokes = uSpokes[wheel];
+vec2 track = uTrack[wheel];
 float r = length(vObj.yz), th = atan(vObj.z, vObj.y);
 float fine = 1.3 * length(fwidth(vObj.yz)) / max(r, 0.01); // (no line is finer than the pixels)
 float even = smoothstep(0.1, 0.35, uTurn.y);
@@ -1081,10 +1107,10 @@ veilK = 0.0;
 diffuseColor.rgb = vec3(0.03, 0.031, 0.034);
 if (vKind.x < 0.5) {
   // the spokes are straight lines from the holes of the hub to the rim
-  float R1 = uSpokes.w, r0 = uSpokes.y, cr = uSpokes.z;
+  float R1 = spokes.w, r0 = spokes.y, cr = spokes.z;
   float d0 = r0 * R1 * sin(cr) / sqrt(r0 * r0 + R1 * R1 - 2.0 * r0 * R1 * cos(cr));
   float turn = acos(min(d0 / R1, 1.0)) - acos(min(d0 / max(r, d0 + 1e-4), 1.0));
-  float period = 12.5663706 / uSpokes.x, w = 0.0024 / r, arc = veilArc(period, fine, even);
+  float period = 12.5663706 / spokes.x, w = 0.0024 / r, arc = veilArc(period, fine, even);
   float lead = turn - (vKind.y > 0.0 ? period * 0.25 : 0.0), trail = -turn - (vKind.y > 0.0 ? period * 0.75 : period * 0.5);
   vec2 c = vec2(bikeSmear(th - uTurn.x + lead, period, w, arc), bikeSmear(th - uTurn.x + trail, period, w, arc));
   // (the eye keeps more of a blade that flashes past than a camera does)
@@ -1093,11 +1119,11 @@ if (vKind.x < 0.5) {
   veilK = 1.0;
 } else if (vKind.x < 1.5) {
   // the six swept arms of the rotor
-  float bend = 0.34 * pow(clamp((r - 0.0205) / (uTrack.x - 0.0187), 0.0, 1.2), 1.15);
+  float bend = 0.34 * pow(clamp((r - 0.0205) / (track.x - 0.0187), 0.0, 1.2), 1.15);
   cover = bikeSmear(th - uTurn.x - bend, 1.0471976, 2.0 * mix(0.0062, 0.0036, smoothstep(0.022, 0.036, r)) / r, veilArc(1.0471976, fine, even));
 } else if (vKind.x < 2.5) {
   // its slots leave a ring of light grey
-  float t = clamp((r - uTrack.x) / (uTrack.y - uTrack.x), 0.0, 1.0);
+  float t = clamp((r - track.x) / (track.y - track.x), 0.0, 1.0);
   cover = 0.62 - 0.20 * smoothstep(0.18, 0.32, t) * smoothstep(0.82, 0.68, t);
   diffuseColor.rgb = vec3(0.40, 0.40, 0.41);
 } else {
@@ -1121,12 +1147,12 @@ const VEIL_NORMAL = `
     float c = clamp(abs(dot(normal, V)), 0.1, 1.0);
     diffuseColor.a = 1.0 - pow(1.0 - min(diffuseColor.a, 0.98), sqrt(1.0 + 0.14 * (1.0 / (c * c) - 1.0)));
     // blades shine where they lie across the light: one soft bow tie
-    vec3 T = normalize(normalMatrix * vec3(0.0, vObj.y, vObj.z));
+    vec3 T = normalize(uVeilTurn[wheel] * vec3(0.0, vObj.y, vObj.z));
     float s = dot(T, H);
     diffuseColor.rgb += 0.055 * exp(-9.0 * s * s);
   } else if (vKind.x > 1.5 && vKind.x < 2.5) {
     // the fans of a turned disc stay where they are while it spins
-    vec3 T = normalize(normalMatrix * vec3(0.0, -vObj.z, vObj.y));
+    vec3 T = normalize(uVeilTurn[wheel] * vec3(0.0, -vObj.z, vObj.y));
     float s = dot(T, H);
     diffuseColor.rgb *= 0.75 + 0.9 * exp(-18.0 * s * s);
   }
@@ -1251,7 +1277,18 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-const SEEN = new THREE.Matrix4(), TURN = new THREE.Matrix3();
+const SEEN = new THREE.Matrix4(), TURN = new THREE.Matrix3(), MID = new THREE.Vector3();
+const DEPTH = ['uPartSeen'], ALL = ['uPartSeen', 'uPartAt', 'uPartTurn'], VEILS = ['uVeilSeen', 'uVeilAt', 'uVeilTurn'];
+// The matrices three.js has for a mesh, for the place i of these lists: from
+// there to the eye; and to the world, and for the normals. Returns the first one.
+function set(lists, [seen, at, turn], i, eye, world) {
+  SEEN.multiplyMatrices(eye.matrixWorldInverse, world).toArray(lists[seen].value, i * 16);
+  if (at) {
+    world.toArray(lists[at].value, i * 16);
+    TURN.getNormalMatrix(SEEN).toArray(lists[turn].value, i * 9);
+  }
+  return SEEN;
+}
 
 export class Bike3D extends THREE.Group {
   // shadeLayer: the shadow is cast by meshes of their own on this layer, for an
@@ -1279,7 +1316,7 @@ export class Bike3D extends THREE.Group {
     this.textures.push(...Object.values(tex));
     this.screen = new Screen();
     this.textures.push(this.screen.texture);
-    const look = { ...LOOK, ...LOOKS[this.model] }, table = (f) => NAMES.map((n) => new THREE.Vector4(...f(look[n])));
+    const look = { ...LOOK, ...LOOKS[this.model] }, table = (f) => new Float32Array(NAMES.flatMap((n) => f(look[n]))); // (plain lists: sent as they are)
     const u = (this.uniforms = {
       uMatA: { value: table((l) => [...l[0], l[1]]) },
       uMatB: { value: table((l) => [l[2], l[3], l[4], l[5]]) },
@@ -1293,7 +1330,7 @@ export class Bike3D extends THREE.Group {
       uInk: { value: new THREE.Color() },
       uAccent: { value: new THREE.Color() },
       uRide: { value: new THREE.Vector4(0, 1, 0, 1) },
-      uSplit: { value: data.split.at.map((a) => new THREE.Vector3(...a)) },
+      uSplit: { value: new Float32Array(data.split.at.flat()) },
       uSplitN: { value: new THREE.Vector3(...data.split.normal) },
       uArc: { value: 0 },
       uOwn: { value: 0 },
@@ -1355,20 +1392,29 @@ export class Bike3D extends THREE.Group {
       m.onBeforeShadow = (_, m, eye, sun) => this._places(sun, false);
     }
 
-    // veils of the blurred wheels: they do not turn, their shader does
-    this.veils = ['rear', 'front'].map((k, i) => {
-      const { geometry, spokes, track } = blurGeometry(data.spokes[k]);
-      this.geometries.push(geometry);
-      const m = blurMaterial({ uOwn: u.uOwn, uTurn: this.blur.uTurn, uSpokes: { value: spokes }, uTrack: { value: new THREE.Vector2(...track) } }, land);
-      this.materials.push(m);
-      const veil = new THREE.Mesh(geometry, m);
-      veil.name = 'veil';
-      veil.position.copy(this.wheels[i].position);
-      veil.receiveShadow = true;
-      veil.renderOrder = 2;
-      this.wheels[i].parent.add(veil);
-      return veil;
+    // the veils of the blurred wheels: they do not turn, their shader does
+    const parts = ['rear', 'front'].map((k) => blurGeometry(data.spokes[k])), hub = (n) => ({ value: new Float32Array(n * 2) });
+    const veils = bothVeils(parts.map((q) => q.geometry)), hubs = { uVeilSeen: hub(16), uVeilAt: hub(16), uVeilTurn: hub(9) };
+    this.geometries.push(veils);
+    const m = blurMaterial({ ...hubs, uOwn: u.uOwn, uTurn: this.blur.uTurn, uSpokes: { value: new Float32Array(parts.flatMap((q) => q.spokes)) }, uTrack: { value: new Float32Array(parts.flatMap((q) => q.track)) } }, land);
+    this.materials.push(m);
+    this.hubs = this.wheels.map((w) => {
+      const o = new THREE.Group();
+      o.position.copy(w.position);
+      w.parent.add(o);
+      return o;
     });
+    veils.boundingSphere = g.boundingSphere;
+    this.veils = new THREE.Mesh(veils, m);
+    this.veils.name = 'veils';
+    this.veils.receiveShadow = true;
+    this.veils.renderOrder = 2;
+    this.veils.onBeforeRender = (_, scene, eye) => {
+      const { runs, mids } = veils.userData, { start, sizes } = runs[this.blurred ? 0 : 1];
+      const [rear, front] = this.hubs.map((o, i) => MID.copy(mids[i]).applyMatrix4(set(hubs, VEILS, i, eye, o.matrixWorld)).z);
+      veils.setDrawRange(front < rear ? start + sizes[0] : start, sizes[0] + sizes[1]); // (the furthest first)
+    };
+    this.add(this.veils);
 
     // the chain: one instance per link
     const c = (this.chainData = data.chain);
@@ -1419,13 +1465,7 @@ export class Bike3D extends THREE.Group {
   // Where the parts are for an eye, as three.js works it out for a mesh. whole:
   // for the light on them too, else for the depth alone.
   _places(eye, whole) {
-    const { uPartSeen, uPartAt, uPartTurn } = this.places;
-    this.pivots.forEach(({ matrixWorld }, i) => {
-      SEEN.multiplyMatrices(eye.matrixWorldInverse, matrixWorld).toArray(uPartSeen.value, i * 16);
-      if (!whole) return;
-      matrixWorld.toArray(uPartAt.value, i * 16);
-      TURN.getNormalMatrix(SEEN).toArray(uPartTurn.value, i * 9);
-    });
+    this.pivots.forEach((o, i) => set(this.places, whole ? ALL : DEPTH, i, eye, o.matrixWorld));
     if (!whole) return;
     // (and the direction of travel, for the scenery in the reflections)
     const e = this.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, { value } = this.uniforms.uRide;
@@ -1515,7 +1555,6 @@ export class Bike3D extends THREE.Group {
     // pictures: nobody sees the lines take over from the blades)
     const blurred = this.blurred;
     this.blurred = speed > (blurred ? 1.15 : 1.4);
-    for (const v of this.veils) v.geometry.setDrawRange(0, this.blurred ? v.geometry.userData.all : v.geometry.userData.patch);
     if (blurred !== this.blurred) this.detail(this.level);
   }
 
