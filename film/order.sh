@@ -1,0 +1,8 @@
+TAG='nt-a'
+W=960
+H=540
+SPP=24
+FRAMES=('40,120' '196,290')
+ENVS=('JPG=1' 'SKY=8k' 'FILM=1')
+JPG='1'
+SKY='8k'
