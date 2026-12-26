@@ -17,7 +17,7 @@ import { LEVELS } from '../ride/field.js';
 import { CHASES, bestChase } from '../ride/chase.js';
 import { loadRideMetas } from '../stats/records.js';
 import { daySaid, dayPicker } from '../ui/daypick.js';
-import { choice } from '../ride/daylight.js';
+import { choice, rideIn } from '../ride/daylight.js';
 import { spotOf } from '../ride/outside.js';
 
 export async function openSetup(routeId, preset = {}) {
@@ -106,7 +106,7 @@ export async function openSetup(routeId, preset = {}) {
         <div class="race-more chase-more" hidden><select class="input" id="chaseK">${CHASES.map(([id, name, , , about]) => `<option value="${id}">${name} (${about})</option>`).join('')}</select></div>
         <div class="muted small" id="chaseT"></div>
       </div>
-      <div class="race-box"><h4>${icon('sun', 16)} Heure et météo <small class="muted" id="suDayT"></small></h4><div id="suDay"></div></div>
+      <div class="race-box"><h4>${icon('sun', 16)} Heure, météo et saison <small class="muted" id="suDayT"></small></h4><div id="suDay"></div></div>
       <div class="gr-against" hidden></div>
       <div class="notice warn setup-battery" hidden></div>
       <div class="row end gap" style="margin-top:18px">
@@ -279,6 +279,7 @@ export async function openSetup(routeId, preset = {}) {
   void loadRideMetas().then((l) => (mine = l)).catch(() => {});
   B.querySelectorAll('#mode button').forEach((b) => (b.onclick = () => { opts.mode = b.dataset.v; update(); }));
   const G = state.settings.graphics, light = (c) => ($('#suDayT').textContent = daySaid(c));
+  rideIn(route);
   dayPicker($('#suDay'), G.day, (c) => {
     G.day = choice(c);
     light(c);

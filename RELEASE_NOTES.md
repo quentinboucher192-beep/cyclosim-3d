@@ -1,6 +1,6 @@
-## Des animaux au bord des routes
+## Les saisons
 
-- Des vaches et des moutons paissent dans les prés, debout, broutant ou couchés. Au-dessus de 1 450 m, des marmottes dressées près de leur terrier y rentrent quand on approche. Des rapaces tournent au-dessus des vallées.
-- Ils sont toujours aux mêmes endroits d'une sortie à l'autre. Les troupeaux restent à l'écart de la route.
-- La nuit, marmottes et rapaces ne sont pas là ; sous la pluie, le pelage est mouillé ; quand il neige, les dos blanchissent.
-- Deux à quatre ordres de dessin en plus par image. Réglages, « Graphismes », « Animaux » pour les retirer.
+- Choisissez la saison avec l'heure et la météo : été, printemps, automne, hiver, ou « Selon la date ». L'été reste le réglage de départ, rien ne change si vous n'y touchez pas.
+- Automne : arbres dorés et roux, feuilles mortes au bord de la route. Hiver : arbres et haies nus, herbe sèche, sapins et pins toujours verts. Printemps : jeunes feuilles claires, davantage de fleurs, quelques arbres en fleurs.
+- « Selon la date » tient compte de l'altitude et, dans l'hémisphère sud, inverse les saisons.
+- La saison se change aussi en roulant (touche J). Le décor met alors quelques secondes à suivre. La revue de la sortie et le film gardent la saison choisie.
