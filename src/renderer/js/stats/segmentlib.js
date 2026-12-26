@@ -9,7 +9,6 @@ import { getRun, isOutside } from './outside.js';
 import { boxOf, boxHolds, effortsOf, segmentFacts, segmentLine, segmentPoints, segmentProfile } from './segments.js';
 
 const WATTS = 1; // the same for the estimated watts
-const FIGURES = 1; // raise it when the figures of a segment are worked out another way (1: its steepest gradient)
 const RULES = 3; // raise it when the passages are found another way: every ride is read again
 
 // What in a ride can change its efforts: another weight, another relief...
@@ -40,7 +39,6 @@ function describe(route, routeDoc, start, end) {
       loss: Math.round(f.loss),
       avg: r1(f.avg),
       max: r1(f.max),
-      fig: FIGURES,
       prof: segmentProfile(route, start, end),
       path,
       box: boxOf(points.map((p) => p[0]), points.map((p) => p[1])),
@@ -78,28 +76,18 @@ export async function removeSegment(id) {
 }
 
 // The relief of a route was downloaded after its segments were made: their
-// altitudes and gradients follow. So do the figures worked out in an older way
-// (FIGURES). Returns the segments that changed.
+// altitudes and gradients follow. Returns the segments that changed.
 export async function refreshRelief(segs, routes) {
   const changed = [];
   const byId = new Map(routes.map((r) => [r.id, r]));
   for (const s of segs) {
     const r = byId.get(s.routeId);
-    const old = (s.fig || 0) < FIGURES;
-    if (!old && (!r || ((r.terrain && r.terrain.at) || null) === (s.relief || null))) continue;
+    if (!r || ((r.terrain && r.terrain.at) || null) === (s.relief || null)) continue;
     try {
-      if (!r) {
-        // (its route is no longer in the library: from its own line)
-        const line = await api.segments.get(s.id), own = new Route({ points: line.points });
-        Object.assign(s, { max: Math.round(own.steepest() * 10) / 10, fig: FIGURES });
-        await api.segments.saveMeta(s);
-        changed.push(s);
-        continue;
-      }
       const doc = await api.routes.get(r.id);
       const route = new Route(doc);
       const { info } = describe(route, doc, Math.min(s.start, route.length - 1), Math.min(s.end, route.length));
-      Object.assign(s, { gain: info.gain, loss: info.loss, avg: info.avg, max: info.max, prof: info.prof, relief: info.relief, fig: FIGURES });
+      Object.assign(s, { gain: info.gain, loss: info.loss, avg: info.avg, max: info.max, prof: info.prof, relief: info.relief });
       await api.segments.saveMeta(s);
       changed.push(s);
     } catch (e) {
