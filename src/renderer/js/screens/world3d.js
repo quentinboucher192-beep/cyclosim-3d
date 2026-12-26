@@ -8,7 +8,10 @@ import { stacks } from '../perf/stacks.js';
 import { watching, noteError } from '../perf/watch.js';
 import { cardString } from '../perf/gpu.js';
 import { isSoftware } from '../perf/machine.js';
+import { askAnimals } from '../world/animals.js';
 import { letGo, letGoTimes, lightSince, qualityNow, lastGuilty, SAME, LIGHT, NONE } from '../world/losses.js';
+
+askAnimals(() => state.settings.graphics.animals !== false);
 
 // While a 3D screen is open, the application goes before the other programs of
 // the computer (src/main/priority.js), and the recorder looks at the functions
@@ -71,7 +74,7 @@ export function cardGone(onBack) {
 export async function createWorld(container, path, { quiet, ...opts }, onBack, report, stopped) {
   try {
     const G = state.settings.graphics;
-    const w = await World.make(container, path, { ...opts, quality: qualityNow(opts.quality), temporal: G.twoSpeed !== false && !lightSince(), light: !!lightSince(), packed: G.packed, fx: G.fx }, report, stopped);
+    const w = await World.make(container, path, { ...opts, quality: qualityNow(opts.quality), temporal: G.twoSpeed !== false && !lightSince(), light: !!lightSince(), packed: G.packed, animals: G.animals !== false, fx: G.fx }, report, stopped);
     first = first || (w.renderer ? cardString(w.renderer.getContext()) : '');
     if (!(stopped && stopped())) w.auto = true; // (the size of the picture follows the graphics card. Stopped half-way: the screen lets it go)
     window.__cycloWorld = w; // inspected by the automated tests
