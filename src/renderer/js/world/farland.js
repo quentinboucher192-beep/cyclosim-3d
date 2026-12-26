@@ -9,11 +9,10 @@ import { REF_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js'; // (painted wi
 import { cloudShadowGLSL } from './sky.js';
 import { FINE, WEATHER } from './weather.js';
 import * as GROUND from './ground.js';
-import { canopyTexture, frontTexture, CLIFF, drawMatter, matterBeside, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
+import { canopyTexture, frontTexture, CLIFF, drawMatter, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
 import { pack } from './packed.js';
-import { landBeside } from './beside.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
 const PIC = 2048; // points a side of the picture of the land
@@ -350,7 +349,7 @@ function* lightOn(G, Out) {
 // The picture has more points a metre near its middle. knots: metres from the
 // middle, and how far from the middle of the picture each of them is (0 to 0.5).
 const EVEN = (h) => [[h, 0.5]];
-export const INVENTED = [[3000, 0.3125], [6000, 0.40625], [11000, 0.5]];
+const INVENTED = [[3000, 0.3125], [6000, 0.40625], [11000, 0.5]];
 function placeOf(knots, u) {
   const s = u < 0.5 ? -1 : 1, v = Math.abs(u - 0.5);
   let m0 = 0, v0 = 0;
@@ -1637,7 +1636,6 @@ export class FarTerrain {
     const all = now || !this.slices || this.slices.now;
     this._make(gen, cx, cz, all).catch((e) => {
       console.warn('horizon', e);
-      if (this._apart) this._apart.drop();
       if (gen === this._gen) this._done();
     });
   }
@@ -1654,29 +1652,24 @@ export class FarTerrain {
   }
 
   async _make(gen, cx, cz, all) {
-    const { levels, drop } = this.kind, field = this.field, squares = levels.map(({ h, sp, sub }) => ({ h, s: sp / sub }));
-    // (before the start: on a thread beside the page, nothing is shown yet)
-    const apart = !all && this.slices.beside && !this.slices.now ? landBeside({ field, cx, cz, squares, reach: this.reach, ribs: this.kind.ribs, knots: this.knots, invented: this.knots === INVENTED, sown: !!this.sown, size: PIC }) : null;
-    let L = apart ? null : await this._run(gen, all, makeRelief(field, cx, cz, squares, this.reach, this.kind.ribs));
-    if (gen !== this._gen || (!L && !apart)) return;
+    const { levels, drop } = this.kind, field = this.field;
+    const L = await this._run(gen, all, makeRelief(field, cx, cz, levels.map(({ h, sp, sub }) => ({ h, s: sp / sub })), this.reach, this.kind.ribs));
+    if (gen !== this._gen || !L) return;
     let g = null;
-    if (!this.mesh && L) {
+    if (!this.mesh) {
       g = await this._run(gen, all, this._shape(L, cx, cz, drop));
       if (gen !== this._gen || !g) return;
     }
-    // (the thread that makes this land waits for its photo: nothing here may wait for a thread before)
-    const matter = apart ? matterBeside(this.anisotropy) : null;
-    this._apart = apart;
     await Promise.all([rockWall(), alpGround()]);
-    if (!apart) await this._run(gen, all, drawMatter(this.anisotropy));
-    if (gen !== this._gen) return void (apart && apart.drop());
+    await this._run(gen, all, drawMatter(this.anisotropy));
+    if (gen !== this._gen) return;
     // (the first one: something at once)
     if (g) this._show(g, null, cx, cz);
-    let read = null, ctx = null, data = null;
+    let read = null;
     if (field.hasImagery) {
       const geo = field.geo, E = this.extent, cv = document.createElement('canvas');
       cv.width = cv.height = PIC;
-      ctx = cv.getContext('2d', { willReadFrequently: true });
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
       ctx.fillStyle = '#6f7d52';
       ctx.fillRect(0, 0, PIC, PIC);
       const z = this.mask ? geo.midZ : geo.photo.length ? geo.photo[0].z : 0;
@@ -1685,20 +1678,10 @@ export class FarTerrain {
       } catch (e) {
         console.warn('horizon photos', e);
       }
-      if (gen !== this._gen) return void (apart && apart.drop());
+      if (gen !== this._gen) return;
       read = (y, rows) => ctx.getImageData(0, y, PIC, rows).data;
     }
-    if (apart) {
-      const made = await apart.paint(ctx);
-      this._apart = null; // (it holds the picture)
-      if (gen !== this._gen) return;
-      if (made) ({ L, data } = made);
-      else L = await this._run(gen, all, makeRelief(field, cx, cz, squares, this.reach, this.kind.ribs));
-      await matter;
-      await this._run(gen, all, drawMatter(this.anisotropy));
-      if (gen !== this._gen || !L) return;
-    }
-    data ??= await this._run(gen, all || this.slices.now, paint(field, L, cx, cz, this.knots, read, this.sown));
+    const data = await this._run(gen, all || this.slices.now, paint(field, L, cx, cz, this.knots, read, this.sown));
     if (gen !== this._gen || !data) return;
     g = await this._run(gen, all || this.slices.now, this._shape(L, cx, cz, drop, data));
     if (gen !== this._gen || !g) return;

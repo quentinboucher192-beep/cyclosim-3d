@@ -232,13 +232,13 @@ uniform vec2 uFxSize;
 uniform float uExposure;
 uniform float uGlow;
 uniform float uClear;
-uniform float uShades; // 0: there are none for now (they are not looked for)
 ${LUM}
 ${FILM}
 void main() {
-  vec4 hdr = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0);
+  vec4 hdr = textureLod(tScene, vUv, 0.0);
   // (what lies there, see fineTell in weather.js: that goes to the last pass)
   float told = 1.0;
+  hdr.a = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).a;
   if (hdr.a < 0.0) {
     uint m = floatBitsToUint(-hdr.a);
     int kind = int(m >> 23) - 113;
@@ -247,7 +247,6 @@ void main() {
   }
   vec3 c = hdr.rgb;
   #ifdef SHADED
-  if (uShades > 0.5) {
   // the four nearest shades, those at the same distance
   float d = textureLod(tDepth, vUv, 0.0).r, ndc = uCam.z > 0.5 ? d : 2.0 * d - 1.0, z = min(uCam.y / max(ndc + uCam.x, 1e-9), uCam.w);
   vec2 q = vUv * uFxSize - 0.5, f = fract(q), o = (floor(q) + 0.5) / uFxSize, px = 1.0 / uFxSize, fx = vec2(0.0);
@@ -267,7 +266,6 @@ void main() {
   // so has what is green under them: in a wood nothing is black)
   fx = mix(fx, vec2(1.0), 0.7 * max(smoothstep(0.915, 0.94, hdr.a), clamp((c.g / max(max(c.r, c.b), 1e-4) - 1.05) * 6.0, 0.0, 1.0)));
   c *= (1.0 - sun) * fx.x + sun * fx.y * mix(1.0, fx.x, 0.2);
-  }
   #endif
   float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
   c = shown(c, textureLod(tGlow, vUv, 0.0).rgb, lum(textureLod(tSoft, vUv, 0.0).rgb), uExposure * clamp(sqrt(0.24 / eye), 0.75, 3.0), uGlow, uClear);
@@ -308,95 +306,23 @@ ${fx ? '  o = fxGrain(o, gl_FragCoord.xy, uFxGrain.x, uFxGrain.y);\n' : ''}  gl_
 
 // (two pieces of the next one that ghosts.js needs too: how far the landscape is
 // at a point of it, and which point of it is here)
-// (read by its place: this texture is not smoothed, nor repeated)
-const DEEP = `float deep(vec2 s) { return textureLod(tDepth, s + uJit / uLow, 0.0).r; }`;
-const search = (told) => `  // which point of the landscape is here now? Followed along its depth, from
+const DEEP = `float deep(vec2 s) { return texelFetch(tDepth, clamp(ivec2(floor(s * uLow + uJit)), ivec2(0), ivec2(uLow) - 1), 0).r; }`;
+const SEARCH = `  // which point of the landscape is here now? Followed along its depth, from
   // what is in front around (its edges move with it)
   vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
   float d = deep(s);
   if (uMoves > 0.5) {
-    float n = d, told = ${told};
-    if (told > 0.25) n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
-    // (a post at the side of the road goes by faster than that: where was it, had
-    // it been 6, 8.5, 12 or 17 m away? The closest one that is really there)
-    vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-    if (told > 0.75) for (float z = 0.0417; z > 0.0145; z *= 0.71) {
-      vec4 q = far + uTo[2] * z;
-      float w = clamp(q.w, 0.1, 4.0);
-      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
-      if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 1.5) break; // (and less for what is behind)
-      float c = deep(s + o);
-      if (c > 1.2 * n && c > 0.82 * z && c < 1.22 * z) {
-        s += o;
-        d = n = c;
-        break;
-      }
-    }
-    vec3 rest = vec3(s, d); // (the furthest thing met on the way)
-    float left = 0.0;
+    float n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
     for (int i = 0; i < 3; i++) {
       vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
       // (what is closer now goes by faster than its place in the landscape does:
       // by the distance then over the one now, twice that for the ground)
-      float w = clamp(q.w, 0.1, 4.0);
-      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
-      left = max(abs(o.x) * uSize.x, abs(o.y) * uSize.y);
-      if (n == d && left < 0.1) break; // (found, to a tenth of a pixel)
+      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * pow(clamp(q.w, 0.1, 4.0), 1.5);
+      if (n == d && max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.1) break; // (found, to a tenth of a pixel)
       s += o;
       d = n = deep(s);
-      if (d < rest.z) rest = vec3(s, d);
-    }
-    // (it went away from here, and nobody saw what was behind it: what is beside)
-    if (left > 2.0 && rest.z < 0.8 * d) {
-      s = rest.xy;
-      d = rest.z;
     }
   }`;
-const SEARCH = search('1.0');
-// Where there is something to look for, for squares of 8 x 8 pixels (most have
-// nothing: the sky, the road, what is far away). First, for each landscape: how
-// close and how far it is in each square of its small picture, and 2 pixels around;
-const TILES = `
-uniform highp sampler2D tDepth;
-uniform vec2 uLow;
-void main() {
-  ivec2 I = ivec2(gl_FragCoord.xy) * 8, M = ivec2(uLow) - 1;
-  float hi = 0.0, lo = 1.0;
-  for (int y = -2; y < 10; y++) for (int x = -2; x < 10; x++) {
-    float d = texelFetch(tDepth, clamp(I + ivec2(x, y), ivec2(0), M), 0).r;
-    hi = max(hi, d);
-    lo = min(lo, d);
-  }
-  gl_FragColor = vec4(hi, lo, 0.0, 1.0);
-}`;
-// then for each picture of the screen: 0 nothing, 0.5 an edge, 1 something close
-// may have come here (the same places as in SEARCH, a little wider).
-const FLAGS = `
-uniform sampler2D tTiles;
-uniform vec2 uOut;
-uniform vec2 uSize;
-uniform vec2 uLow;
-uniform vec2 uJit;
-uniform vec2 uFit;
-uniform mat4 uTo;
-vec2 tile(vec2 s) {
-  ivec2 i = ivec2(floor((s * uLow + uJit) / 8.0 - 0.5)), M = ivec2(ceil(uLow / 8.0)) - 1;
-  vec2 a = texelFetch(tTiles, clamp(i, ivec2(0), M), 0).rg, b = texelFetch(tTiles, clamp(i + ivec2(1, 0), ivec2(0), M), 0).rg, c = texelFetch(tTiles, clamp(i + ivec2(0, 1), ivec2(0), M), 0).rg, d = texelFetch(tTiles, clamp(i + 1, ivec2(0), M), 0).rg;
-  return vec2(max(max(a.r, b.r), max(c.r, d.r)), min(min(a.g, b.g), min(c.g, d.g)));
-}
-void main() {
-  vec2 uv = gl_FragCoord.xy * 8.0 / uOut, s = (uv - 0.5) * uFit + 0.5, m = tile(s);
-  float told = m.x > 1.1 * m.y ? 0.5 : 0.0;
-  vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-  for (float z = 0.0417; z > 0.0145; z *= 0.71) {
-    vec4 q = far + uTo[2] * z;
-    float w = clamp(q.w, 0.1, 4.0);
-    vec2 o = (uv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
-    if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.8) break;
-    if (tile(s + o).x > max(1.17 * m.y, 0.8 * z)) told = 1.0;
-  }
-  gl_FragColor = vec4(told);
-}`;
 const UNFILM = `// (and back: the light behind what the screen shows)
 vec3 unfilm(vec3 y) {
   const float m = 0.2, S0 = m + (1.0 - m) * 0.25;
@@ -418,7 +344,6 @@ uniform vec2 uJit;              // how far its picture was moved (its pixels)
 uniform vec2 uFit;              // the screen in the landscape
 uniform mat4 uTo;               // from its view (-1 to 1) to the one of now
 uniform float uMoves;           // 0: that is the same one, there is nothing to look for
-uniform sampler2D tFlags;       // what there is to look for, see FLAGS
 uniform float uSharp;
 uniform float uMore;
 uniform sampler2D tLow;         // the last small picture (alpha: what lies there)
@@ -465,7 +390,7 @@ vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
   return e;
 }
 void main() {
-${search('texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).r')}
+${SEARCH}
   vec2 f;
   vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
   // (between two pixels it is a little softer: the more helped)
@@ -474,15 +399,11 @@ ${search('texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).r')}
   vec3 c = clamp((near4 * k + e) / (1.0 + 4.0 * k), 0.0, 1.0);
   // ---- the grain of the road and of the ground, finer than the pixels of the small picture: what
   // is missing there between its size and this one
-  vec2 at0 = s * uLow + uJit, o = 1.0 / uLow, g = at0 - floor(at0) - 0.5;
-  vec2 slope = vec2(0.0);
-  if (d > 0.0) { // (the sky has none)
-    float l = deep(s - vec2(o.x, 0.0)), r = deep(s + vec2(o.x, 0.0)), u = deep(s - vec2(0.0, o.y)), t = deep(s + vec2(0.0, o.y));
-    slope = vec2(abs(r - d) < abs(d - l) ? r - d : d - l, abs(t - d) < abs(d - u) ? t - d : d - u);
-  }
   {
-    vec2 p = at0;
+    vec2 p = s * uLow + uJit, o = 1.0 / uLow, g = p - floor(p) - 0.5;
     int told = int(texelFetch(tLow, clamp(ivec2(floor(p)), ivec2(0), ivec2(uLow) - 1), 0).a * 255.0 + 0.5), kind = told >> 3;
+    float l = deep(s - vec2(o.x, 0.0)), r = deep(s + vec2(o.x, 0.0)), u = deep(s - vec2(0.0, o.y)), t = deep(s + vec2(0.0, o.y));
+    vec2 slope = vec2(abs(r - d) < abs(d - l) ? r - d : d - l, abs(t - d) < abs(d - u) ? t - d : d - u);
     // (a road is drawn a little closer than it is, see polygonOffset)
     vec4 q = uGround * vec4(s * 2.0 - 1.0, max(d + dot(slope, g) - (kind == 0 ? 2.0 : 0.0) * max(abs(slope.x), abs(slope.y)), 1e-9), 1.0);
     p = q.xz / q.w;
@@ -518,7 +439,9 @@ ${fx ? LAND('uTo * vec4(s * 2.0 - 1.0, d, 1.0)', 'uFit', 'tMap') + '\n' : ''}  /
     vec3 m = q.xyz / q.w;
     if (all(greaterThan(m.xy, vec2(0.0))) && all(lessThan(m.xy, vec2(1.0)))) {
       // (closer: the depth goes evenly along a surface)
-      float z = max(d + dot(slope, g), 0.0);
+      vec2 p = s * uLow + uJit, o = 1.0 / uLow, g = p - floor(p) - 0.5;
+      float l = deep(s - vec2(o.x, 0.0)), r = deep(s + vec2(o.x, 0.0)), u = deep(s - vec2(0.0, o.y)), t = deep(s + vec2(0.0, o.y));
+      float z = max(d + dot(vec2(abs(r - d) < abs(d - l) ? r - d : d - l, abs(t - d) < abs(d - u) ? t - d : d - u), g), 0.0);
       q = uShade * vec4(s * 2.0 - 1.0, z, 1.0);
       m = q.xyz / q.w;
       float turn = ign(gl_FragCoord.xy) * 6.2832, lit = 0.0;
@@ -587,9 +510,6 @@ export class Pipeline {
     // (the depth of the last picture tells what could be seen in it)
     this.scene = picture();
     this.scene1 = this.temporal ? picture() : null;
-    // (of the one before only the depth is read: they share one picture)
-    this.blank = new THREE.Texture({ width: 4, height: 4 });
-    if (this.scene1) this.scene1.textures[0] = this.scene.texture;
     const depthTexture = this.scene.depthTexture;
     const flat = (type, format, filter) => new THREE.WebGLRenderTarget(4, 4, { type, format, depthBuffer: false, minFilter: filter, magFilter: filter, generateMipmaps: false });
     const N = THREE.NearestFilter, L = THREE.LinearFilter;
@@ -598,16 +518,14 @@ export class Pipeline {
     this.down = [];
     this.up = [];
     for (let i = 0; i < 6; i++) {
-      // (the largest are the lightest: nothing is rounded more than twice)
-      const { type, format } = i ? light : { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat };
-      this.down.push(flat(type, format, L));
-      this.up.push(flat(type, format, L));
+      this.down.push(flat(light.type, light.format, L));
+      this.up.push(flat(light.type, light.format, L));
     }
-    this.tiles = flat(THREE.HalfFloatType, THREE.RGFormat, N);
-    this.flags = flat(THREE.UnsignedByteType, THREE.RedFormat, N);
     this.eye = [flat(THREE.HalfFloatType, THREE.RGBAFormat, N), flat(THREE.HalfFloatType, THREE.RGBAFormat, N)];
     for (const e of this.eye) e.setSize(1, 1);
     this.ldr = flat(THREE.UnsignedByteType, THREE.RGBAFormat, L);
+    this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    this.white.needsUpdate = true;
     this.fresh = true;
 
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -629,7 +547,7 @@ export class Pipeline {
       eye: mat(EYE, { tMap: v(this.down[4].texture), tLast: v(null), uK: v(1) }),
       show: mat(
         SHOW,
-        { tScene: v(this.scene.texture), tFx: v(this.fx[1].texture), tGlow: v(this.up[this.first].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear), uShades: v(1) },
+        { tScene: v(this.scene.texture), tFx: v(this.fx[1].texture), tGlow: v(this.up[this.first].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear) },
         this.shade ? { SHADED: 1 } : {}
       ),
       sharp: mat(sharpText(), { tMap: v(this.ldr.texture), uSize: v2(), uSharp: v(sharp), uGrow: v(0) }),
@@ -637,12 +555,9 @@ export class Pipeline {
     if (this.temporal) {
       const m4 = () => v(new THREE.Matrix4()), S = this.mats.show.uniforms;
       this.mats.view = mat(viewText(), {
-        tFlags: v(this.flags.texture), tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.45, 0.4)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
+        tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.45, 0.4)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
       });
-      const { uSize, uLow, uJit, uFit, uTo } = this.mats.view.uniforms;
-      this.mats.tiles = mat(TILES, { tDepth: v(null), uLow: v2() });
-      this.mats.flags = mat(FLAGS, { tTiles: v(this.tiles.texture), uOut: v2(), uSize, uLow, uJit, uFit, uTo });
     }
     this.mats.depth.uniforms.uStep.value = [1, 1];
     for (const k in this.mats) this.mats[k].name = 'picture ' + k; // (for the reports)
@@ -672,7 +587,7 @@ export class Pipeline {
   // level: 0 the whole of it, 1 without the shades, 2 without smooth edges either
   lighten(level) {
     this.plain = level > 0;
-    this.mats.show.uniforms.uShades.value = this.plain ? 0 : 1;
+    this.mats.show.uniforms.tFx.value = this.plain ? this.white : this.fx[1].texture;
     this.light = level;
     this._samples();
   }
@@ -683,7 +598,7 @@ export class Pipeline {
     for (const t of [this.scene, this.scene1]) {
       if (!t) continue;
       t.samples = n;
-      this._resize(t, t.width, t.height, true); // (made again at the next picture)
+      t.dispose(); // (made again at the next picture)
       t.drawn = false;
     }
   }
@@ -702,23 +617,8 @@ export class Pipeline {
     const W = Math.max(8, Math.round(w * scale)), H = Math.max(8, Math.round(h * scale)), S = this.mats.sharp.uniforms;
     S.uSize.value.set(W, H);
     S.uGrow.value = W !== w || H !== h ? 1 : 0;
-    this._resize(this.scene, W, H);
+    this.scene.setSize(W, H);
     this._fit(W, H);
-  }
-
-  // Another size for one of the two landscapes: the colours they share stay.
-  _resize(t, w, h, again = false) {
-    if (!again && t.width === w && t.height === h) return;
-    const { scene1, blank } = this, colour = t.textures[0];
-    if (scene1) {
-      t.textures[0] = blank;
-      if (t._listeners && t._listeners.dispose && t._listeners.dispose.length) this.renderer.info.memory.textures--; // (it is counted again)
-    }
-    if (again) t.dispose();
-    else t.setSize(w, h);
-    t.textures[0] = colour;
-    colour.image.width = w;
-    colour.image.height = h;
   }
 
   // what comes after the scene, for one of this size
@@ -727,7 +627,6 @@ export class Pipeline {
     this.w = W;
     this.h = H;
     this.ldr.setSize(W, H);
-    this.tiles.setSize(Math.ceil(W / 8), Math.ceil(H / 8));
     const step = this.shade && this.shade < 1 ? 2 : 1, fw = Math.ceil(W / step), fh = Math.ceil(H / step);
     if (this.shade) {
       this.z.setSize(fw, fh);
@@ -754,12 +653,12 @@ export class Pipeline {
   // (a job, see slices.js)
   *compile() {
     const r = this.renderer, M = this.mats, old = r.getRenderTarget(), screen = this.alone ? M.sharp : M.view;
-    const list = [M.down, M.up, M.eye, M.show, ...(this.first ? [M.quarter] : []), ...(this.shade ? [M.depth, M.shade, M.blur] : []), ...(this.alone ? [] : [this.temporal.first, this.temporal.mat, M.tiles, M.flags])];
+    const list = [M.down, M.up, M.eye, M.show, ...(this.first ? [M.quarter] : []), ...(this.shade ? [M.depth, M.shade, M.blur] : []), ...(this.alone ? [] : [this.temporal.mat])];
     for (const m of [...list, screen]) {
       r.setRenderTarget(old);
       yield;
       this.quad.material = m;
-      r.setRenderTarget(m === screen ? null : this.temporal && m === this.temporal.first ? this.temporal.around : this.ldr);
+      r.setRenderTarget(m === screen ? null : this.ldr);
       r.compile(this.quad, this.cam);
     }
     r.setRenderTarget(old);
@@ -790,7 +689,7 @@ export class Pipeline {
     if (this.scene.drawn !== false) [this.scene, this.scene1] = [this.scene1, this.scene];
     const T = this.temporal, t = this.scene, [w, h] = this.out;
     T.next();
-    this._resize(t, Math.max(8, Math.round((w + 2 * EDGE) * this.scale)), Math.max(8, Math.round((h + 2 * EDGE) * this.scale)));
+    t.setSize(Math.max(8, Math.round((w + 2 * EDGE) * this.scale)), Math.max(8, Math.round((h + 2 * EDGE) * this.scale)));
     t.drawn = false;
   }
 
@@ -818,9 +717,6 @@ export class Pipeline {
     this._passes(camera, sunDir, dt, this.temporal.seed);
     this.temporal.resolve((m, t) => this._pass(m, t), this.ldr.texture, scene, scene1.drawn ? scene1 : scene, camera, dt === null);
     if (this.more) this.more.land(camera, this.temporal.both[1], scene, false);
-    this.mats.tiles.uniforms.tDepth.value = scene.depthTexture;
-    this.mats.tiles.uniforms.uLow.value.set(scene.width, scene.height);
-    this._pass(this.mats.tiles, this.tiles);
     scene.drawn = true;
     this.seen = scene;
     this.mats.view.uniforms.uFit.value.set(...fit);
@@ -872,12 +768,6 @@ export class Pipeline {
       u.uCast.value.set(1, rider.sun ? 1 : 0);
     }
     r.autoClear = false;
-    if (u.uMoves.value) {
-      const [w, h] = this.out;
-      this.flags.setSize(Math.ceil(w / 8), Math.ceil(h / 8));
-      this.mats.flags.uniforms.uOut.value.set(w, h);
-      this._pass(this.mats.flags, this.flags);
-    }
     this._pass(this.more ? this.more.view(this.mats.view, camera) : this.mats.view, this.screen || null); // (screen: that of a film, see film.js)
     r.autoClear = auto;
   }
@@ -922,12 +812,13 @@ export class Pipeline {
   }
 
   dispose() {
-    for (const t of [this.scene, this.tiles, this.flags, this.z, this.ldr, ...this.fx, ...this.down, ...this.up, ...this.eye]) t.dispose();
+    for (const t of [this.scene, this.z, this.ldr, ...this.fx, ...this.down, ...this.up, ...this.eye]) t.dispose();
     this.scene.depthTexture.dispose();
     if (this.scene1) {
       this.scene1.depthTexture.dispose();
       this.scene1.dispose();
     }
+    this.white.dispose();
     if (this.temporal) this.temporal.dispose();
     if (this.more) this.more.dispose();
     for (const m of Object.values(this.mats)) m.dispose();

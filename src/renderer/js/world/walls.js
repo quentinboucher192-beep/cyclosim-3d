@@ -14,7 +14,6 @@ import { pack } from './packed.js';
 import { photoLevel, cache } from './photomats.js';
 import { SUN_COLOR, shadeLeft } from './light.js';
 import { LAYERS, PIECES, SHEETS } from './wallkit.js';
-import { beside, canBeside } from './beside.js';
 
 const NAMES = Object.keys(LAYERS);
 export const layerOf = (name) => NAMES.indexOf(name);
@@ -88,16 +87,15 @@ async function picture(f, blob) {
   }
 }
 const BAND = 128, AHEAD = 3; // (rows read at once: a millisecond or two; pictures decoded before their turn: 9 to 16 MB each)
-// These pictures one after the other in an array. page: it is the page that does it, a
-// little at a time; elsewhere, all in one go (it fails when one of them cannot be read).
-export async function layers(blobs, size, open = async (k) => createImageBitmap(blobs[k], { colorSpaceConversion: 'none' }), page = false) {
-  const n = blobs.length, out = new Uint8Array(size * size * 4 * n), c = page ? document.createElement('canvas') : new OffscreenCanvas(size, size), next = [];
-  if (page) c.width = c.height = size;
+async function fill(t, files, size) {
+  const n = files.length, out = new Uint8Array(size * size * 4 * n), c = document.createElement('canvas'), next = [];
+  c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
+  const blobs = files.map((f) => fetch(fileOf(f)).then((r) => r.blob()).catch(() => null));
   let until = 0;
   for (let k = 0; k < n; k++) {
-    for (let j = k; j < Math.min(n, k + AHEAD); j++) next[j] ||= open(j);
+    for (let j = k; j < Math.min(n, k + AHEAD); j++) next[j] ||= picture(files[j], blobs[j]);
     const im = await next[k];
     next[k] = blobs[k] = null;
     const h = im ? im.width >> 1 : 0, at = size * size * 4 * k;
@@ -106,8 +104,8 @@ export async function layers(blobs, size, open = async (k) => createImageBitmap(
       continue;
     }
     for (let ch = 0; ch < 4; ch++) for (let top = 0; top < size; top += BAND) {
-      const a = page ? performance.now() : 0;
-      if (page && a > until) {
+      const a = performance.now();
+      if (a > until) {
         // (while a landscape is being built the page holds its turns for long: then longer pieces too)
         await turn();
         const b = performance.now();
@@ -125,12 +123,6 @@ export async function layers(blobs, size, open = async (k) => createImageBitmap(
     }
     if (im.close) im.close();
   }
-  return out;
-}
-async function fill(t, files, size) {
-  const blobs = files.map((f) => fetch(fileOf(f)).then((r) => r.blob()).catch(() => null)), n = files.length;
-  // (on a thread beside the page when there is one)
-  const out = (canBeside() && (await beside('walls', { blobs: await Promise.all(blobs), size }))) || (await layers(blobs, size, (k) => picture(files[k], blobs[k]), true));
   t.dispose(); // (another size: the texture is created again)
   t.image = { data: out, width: size, height: size, depth: n };
   t.needsUpdate = true;
@@ -204,7 +196,8 @@ float wlGrain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFine.z,
 //   aWal.w: paint of the door, of the garage, tint of the second material,
 //           share of the windows left out (4), of the shutters closed (4)
 //   aWaB: height of the second material (below it; negative: above), width of
-//         a bay, length of the wall, age
+//         a bay, length of the wall, age (+ 2 x its balconies, + 16 x how far
+//         the roof goes beyond it (0.1 m), + 256 x the slope of its gable (0.05))
 //   aGnd: the ground at both ends, the middle of the gable, its opening, and
 //     what runs on around the house: see along() in buildings.js
 const VERT_HEAD = `attribute vec4 aBld;
@@ -261,7 +254,7 @@ flat varying vec4 vWaB;
 flat varying vec4 vGnd;
 vec4 tO = vec4(0.0); // the opening: from, to (along, up)
 vec2 tLeaf = vec2(0.0); // 1: an open leaf on this side
-float tGap = 0.0, tRing = 0.0, tRec = 0.0, tHs = 0.0, tFade = 1.0;
+float tGap = 0.0, tRing = 0.0, tRec = 0.0, tDeep = 0.0, tHs = 0.0, tFade = 1.0;
 vec4 tS0 = vec4(0.0), tS1 = vec4(0.0), tLe = vec4(0.0), tFr = vec4(0.0); // its open leaves, its sill, its surround
 bool tAny = false, tSill = false, tArch = false;
 void fcBlock(vec2 p, vec2 k, vec4 r, float h, float part, inout vec4 H, inout float best) {
@@ -356,7 +349,8 @@ float fcSkyAt(vec4 H) {
     return a;
   }
   if (H.z < 1e-4 && part != FC_PART_PANE) return H.w >= 16.0 ? 0.8 : 1.0;
-  float D = max(tRec + tHs, 1e-3), z = H.z + tHs;
+  // (a pane: as deep as it is, even where the rays have stopped)
+  float D = max(tRec + tHs, 1e-3), z = part == FC_PART_PANE ? tDeep + tHs : H.z + tHs;
   vec2 c = clamp(H.xy, tO.xy, vec2(tO.z, 1e6));
   float top = max(tO.w - c.y, 0.0), l = min(c.x - tO.x, tO.z - c.x), b = c.y - tO.y, over = top / sqrt(top * top + z * z + 1e-5);
   float sky = (0.3 + 0.7 * over) * (0.65 + 0.35 * l / sqrt(l * l + z * z * 0.5 + 1e-5)) * (0.8 + 0.2 * b / sqrt(b * b + z * z * 0.5 + 1e-5));
@@ -389,6 +383,15 @@ float wlDeck(vec2 p, vec2 k, int deck, float bw, float fh, float len, float eave
     lit *= 1.0 - on * (i == 0 ? smoothstep(D + 0.02, D - 0.02, s) : (deck < 3 ? 0.8 : 0.3) * smoothstep(0.02, -0.02, p.y + k.y * D - y - 0.95));
   }
   return lit;
+}
+// How much of the sky is left on the wall under what hangs over it, h: how far
+// up, D: how far out (what the street sends back is not hidden).
+float wlUnder(float h, float D) { h = max(h, 0.0); return 1.0 - 0.8 * (1.0 - h / sqrt(h * h + D * D + 1e-4)); }
+float wlHung(vec2 p, int deck, float bw, float fh, float len, float eaves) {
+  float D = deck == 1 || deck == 4 ? 1.1 : deck == 2 ? 1.25 : deck == 3 ? 0.55 : 1.15, wide = deck == 3 ? 0.95 : deck == 4 ? 1.35 : 99.0, y = (floor(p.y / fh) + 1.0) * fh, h = y - 0.18 - p.y;
+  if (y < 1.0 || y + 2.2 > eaves) return 1.0;
+  float s = 0.05 + 0.4 * max(h, 0.0), on = smoothstep(-s, s, p.x - 0.1) * smoothstep(-s, s, len - p.x - 0.1) * smoothstep(wide + s, wide - s, abs(mod(p.x + 0.5 * bw, 2.0 * bw) - bw));
+  return mix(1.0, wlUnder(h, D), on);
 }
 `;
 
@@ -491,7 +494,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   tS1 = vec4(tO.z + tGap, tO.y - 0.015, tO.z + tGap + pw, tO.w + 0.015);
   tLe = vec4(tO.xy - 0.07, tO.z + 0.07, tO.y);
   tFr = vec4(tO.x - tRing, tO.y, tO.zw + tRing);
-  tRec = (closed ? 0.045 : garage ? 0.12 : holy ? 0.3 : lA == ${L('tole')} ? 0.05 : 0.17 + 0.06 * fract(rnd * 7.31)) * fade;
+  tDeep = closed ? 0.045 : garage ? 0.12 : holy ? 0.3 : lA == ${L('tole')} ? 0.05 : 0.17 + 0.06 * fract(rnd * 7.31);
+  tRec = tDeep * fade;
   float down = roller ? (h3 < 0.7 ? 0.0 : h3 < 0.8 ? 0.18 : h3 < 0.86 ? 0.42 : h3 < 0.9 ? 0.7 : h3 < 0.935 ? 1.0 : 0.1) : 0.0;
   // ---- the rays
   float wA = 0.0, wB = 0.0, cA = -1.0, cB = -1.0, litA = 0.0, litB = 0.0;
@@ -818,7 +822,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   }
   fcN = normalize(nAll + vec3(0.0, 0.0, 1e-4));
   if (tAny) fcHole = tArch ? vec4(tO.xyz, tO.w + 0.5 * (tO.z - tO.x)) : tO;
-  fcDeep = tAny ? tRec + tHs : 0.0;
+  fcDeep = tAny ? tDeep + tHs : 0.0;
   if (tAny && !closed && !onBalc && !door && !garage && cell.y > 0.5 && q0.z < 0.62) {
     // a guard rail in front of a window near the floor, and its shadow
     vec2 px = abs(fcGX) + abs(fcGY) + 1e-4;
@@ -830,8 +834,19 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
     skyAll = mix(skyAll, 1.0, rl);
   }
 #ifndef USE_SHADOWMAP
-  if (balc > 0.5) sunAll *= wlDeck(vec2(mu0, mv0), ks, int(vWaB.w * 0.5), bw, fh, len, eaveRel);
+  if (balc > 0.5) sunAll *= wlDeck(vec2(mu0, mv0), ks, int(vWaB.w * 0.5) & 7, bw, fh, len, eaveRel);
 #endif
+  // ---- what hangs over it: the balconies, the edge of the roof
+  if (balc > 0.5) skyAll *= wlHung(vec2(mu0, mv0), int(vWaB.w * 0.5) & 7, bw, fh, len, eaveRel);
+  int hung = int(vWaB.w * 0.0625);
+  float out1 = float(hung & 15) * 0.1;
+  if (out1 > 0.0) {
+    float h = eaveRel - 0.04 + float(hung >> 4) * 0.05 * min(mu0, len - mu0) - mv0;
+    skyAll *= wlUnder(h, out1);
+    // (its line of shade in the sun: as far as one sees the house)
+    // (not where it comes along the wall: there the roof ends before)
+    sunAll *= mix(1.0, smoothstep(-0.5, 0.5, (h - out1 * ks.y) / (0.05 + fcFW)), smoothstep(0.12, 0.3, dot(SUN_AT, wlNw)));
+  }
   sunAll = min(sunAll / max(dot(fcN, sunL), 0.02), 3.0);
   fcSun = sunAll;
   fcSky = skyAll;
