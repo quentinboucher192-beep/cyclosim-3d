@@ -79,7 +79,7 @@ const CHANGE = {
   {
     gdMacro = mix(gdMacro, gdL * uSeasonG.rgb, uSeasonG.w * clamp(green + 0.75 * straw, 0.0, 1.0));
     // (dry grass where there is some already: no other photo to read)
-    float dry1 = uSeasonA.x * green * smoothstep(0.2, 0.75, n1.g * 0.55 + n0.b * 0.45) * smoothstep(0.06, 0.16, straw);
+    float dry1 = uSeasonA.x * green * smoothstep(0.2, 0.75, n1.g * 0.55 + n0.b * 0.45) * smoothstep(0.1, 0.2, straw);
     green -= dry1;
     straw += dry1;
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
@@ -93,12 +93,13 @@ const CHANGE = {
     float fall1 = uSeasonA.y * max(max(0.9 * woods, 0.8 * smoothstep(0.02, 0.2, rim)) * smoothstep(0.3, 0.52, n0.r * 0.55 + n1.g * 0.45), 0.95 * edge1) * (1.0 - paved) * (1.0 - 0.75 * needle);
     // (the leaves in the place of the grass, not over it: one photo for another)
     fall1 *= smoothstep(0.24, 0.34, fall1);
-    float bare1 = 1.0 - smoothstep(0.3, 0.5, fall1);
+    float bare1 = 1.0 - smoothstep(0.34, 0.45, fall1);
     wLeaves = max(wLeaves, fall1);
     wGrass *= bare1;
     wDry *= bare1;
     wSprout *= bare1;
     wMoss *= bare1;
+    wSoil *= bare1;
     gdMacro = mix(gdMacro, uSeasonL * (0.7 + 0.6 * n0.g), 0.85 * max(fall1, 0.5 * wLeaves * uSeasonA.y));
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
   }`);
