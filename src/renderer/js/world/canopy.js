@@ -19,9 +19,43 @@ function picture() {
   t.needsUpdate = true;
   return t;
 }
-function fill(t, data, anisotropy) {
+// Its smaller sizes are made here: a plain mean is an even carpet from 1 km on,
+// where a crown is as small as a pixel, when a real wood stays a crowd of lit tops
+// and dark gaps. Each size keeps its own share (KEEP) of the contrast of the first.
+const KEEP = [1, 0.98, 0.94, 0.86, 0.72, 0.5, 0.3, 0.15, 0.05, 0];
+function* fill(t, data, anisotropy) {
+  const levels = [{ data, width: N, height: N }], spread = [], wide = (a, n, c, mean) => {
+    let s = 0;
+    for (let o = c; o < n * n * 4; o += 4) s += (a[o] - mean) ** 2;
+    return Math.sqrt(s / (n * n));
+  };
+  const mean = [0, 0, 0, 0];
+  for (let o = 0; o < N * N * 4; o++) mean[o & 3] += data[o] / (N * N);
+  for (let c = 0; c < 4; c++) {
+    yield;
+    spread[c] = wide(data, N, c, mean[c]);
+  }
+  for (let l = 1, n = N >> 1, from = data; n >= 1; l++, n >>= 1) {
+    const small = new Float32Array(n * n * 4), out = new Uint8Array(n * n * 4), w = n * 8;
+    for (let j = 0, o = 0; j < n; j++) {
+      if (j % 32 === 0) yield;
+      for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++, o++) {
+        const a = j * 2 * w + i * 8 + c;
+        small[o] = (from[a] + from[a + 4] + from[a + w] + from[a + w + 4]) / 4;
+      }
+    }
+    for (let c = 0; c < 4; c++) {
+      const k = Math.min(3.2, (KEEP[l] * spread[c]) / Math.max(1e-3, wide(small, n, c, mean[c])));
+      for (let o = c; o < n * n * 4; o += 4) out[o] = Math.max(0, Math.min(255, Math.round(mean[c] + (small[o] - mean[c]) * k)));
+    }
+    levels.push({ data: out, width: n, height: n });
+    from = small;
+  }
+  yield;
   t.dispose(); // (another size: it is created again)
   t.image = { data, width: N, height: N, depth: 1 };
+  t.mipmaps = levels;
+  t.generateMipmaps = false;
   t.anisotropy = anisotropy;
   t.needsUpdate = true;
 }
@@ -46,11 +80,11 @@ export function rockWall() {
 // Makes them (a job, see slices.js).
 export function* drawMatter(anisotropy = 4) {
   if (!wood.made) {
-    fill(canopyTexture(), yield* drawWood(), anisotropy);
+    yield* fill(canopyTexture(), yield* drawWood(), anisotropy);
     wood.made = true;
   }
   if (!front.made) {
-    fill(frontTexture(), yield* drawFront(), anisotropy);
+    yield* fill(frontTexture(), yield* drawFront(), anisotropy);
     front.made = true;
   }
 }
