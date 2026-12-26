@@ -501,11 +501,27 @@ const MESH_NORMAL = /* glsl */ `
   vec3 nonPerturbedNormal = normal;
 `;
 // The leaves do not read the shadow maps themselves: what they give one
-// another is in tSeen. The bark reads them close to the eye only.
+// another is in tSeen. The bark reads them close to the eye only, and goes from
+// there to tBake. The two maps (see shadows.js) are of one sun: it is worked
+// out once here, not once for each map.
+const LOOP = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
+const mapAt = (i) => `getShadow( directionalShadowMap[ ${i} ], directionalLightShadows[ ${i} ].shadowMapSize, directionalLightShadows[ ${i} ].shadowIntensity, directionalLightShadows[ ${i} ].shadowBias, directionalLightShadows[ ${i} ].shadowRadius, vDirectionalShadowCoord[ ${i} ] )`;
+const ONE_SUN = /* glsl */ `#if defined( RE_Direct ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHTS == 2 && NUM_DIR_LIGHT_SHADOWS == 2
+  getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+  if ( tReal > 0.0 && directLight.visible && receiveShadow ) {
+    vec3 csmP = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w;
+    float csmW0 = smoothstep( 0.0, 0.1, min( min( csmP.x, 1.0 - csmP.x ), min( csmP.y, 1.0 - csmP.y ) ) ) * step( csmP.z, 1.0 ), lit = 0.0;
+    if ( csmW0 > 0.0 ) lit += csmW0 * ${mapAt(0)};
+    if ( csmW0 < 1.0 ) lit += ( 1.0 - csmW0 ) * ${mapAt(1)};
+    directLight.color *= mix( tBake, lit, tReal );
+  }
+  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#el${LOOP.slice(1)}`;
 const onlyBark = () =>
   THREE.ShaderChunk.lights_fragment_begin
     .replaceAll('directLight.visible && receiveShadow', 'directLight.visible && receiveShadow && tReal > 0.0')
-    .replace(/\? (getShadow\( directionalShadowMap\[ i \][^;]*\)) : 1\.0;/g, '? mix(tBake, $1, tReal) : 1.0;');
+    .replace(/\? (getShadow\( directionalShadowMap\[ i \][^;]*\)) : 1\.0;/g, '? mix(tBake, $1, tReal) : 1.0;')
+    .replace(LOOP, ONE_SUN);
 
 function meshMaterial(lib, detail, near, antialias) {
   const m = new THREE.MeshLambertMaterial({ map: lib.cards, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
@@ -527,7 +543,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4c'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4d'; // (one program for both)
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0');
 }
 
@@ -695,7 +711,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4c';
+  m.customProgramCacheKey = () => 'tree-pictures4d';
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp');
 }
 
