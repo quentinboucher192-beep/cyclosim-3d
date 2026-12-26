@@ -238,7 +238,7 @@ float treeDither(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.
 // the other side (much more when looking toward the sun). (raster.py has the
 // same numbers: lit() and skylit().)
 const LIGHT_GLSL = /* glsl */ `
-uniform vec4 uQ;
+uniform vec4 uQ, uQ2;
 varying vec3 vViewPosition;
 float tLeaf;    // 1 = foliage, 0 = wood
 float tThin;    // how much light a leaf lets through
@@ -416,7 +416,7 @@ const MESH_MAP = /* glsl */ `
   vec4 tCard = tLeaves(map, vMapUv);
   // (needles are thin: close to the eye their picture, too coarse for them, keeps
   // the middle of each one only)
-  { float a = 0.45 * smoothstep(0.34, 0.40, tCard.b / max(tCard.g, 1e-3)) * step(0.5, vTree.z) * (1.0 - smoothstep(22.0, 55.0, length(vViewPosition)));
+  { float a = (0.45 + 0.13 * uQ2.y) * smoothstep(0.34, 0.40, tCard.b / max(tCard.g, 1e-3)) * step(0.5, vTree.z) * (1.0 - smoothstep(22.0 + 23.0 * uQ2.y, 55.0 + 50.0 * uQ2.y, length(vViewPosition)));
     tCard.a = max(0.0, (tCard.a - a) / (1.0 - a)); }
   tWidth = fwidth(tCard.a);
   vec2 tdx = dFdx(vMapUv), tdy = dFdy(vMapUv);
@@ -469,7 +469,7 @@ const MESH_MAP = /* glsl */ `
     // crown, deep in the shade and with many small leaves)
     { float n2 = mix(n, 0.5, uQ.x); tSeen = mix(smoothstep(n2 - 0.2, n2 + 0.2, tSeen), mix(tSeen, smoothstep(0.1, 0.9, tSeen), uQ.x), max(tSoft, step(abs(vTree.z - 0.8), 0.04))) * tShade; }
     // a slightly different colour for each spray, lighter and warmer outside
-    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(vec3(0.53, 0.59, 0.67), vec3(1.15, 1.12, 1.04), vTree.x);
+    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(vec3(0.53, 0.59, 0.67) * (1.0 - 0.45 * uQ.w * clamp(2.0 * tThin - 1.0, 0.0, 1.0)), vec3(1.15, 1.12, 1.04) * (1.0 + 0.08 * uQ.w * clamp(2.0 * tThin - 1.0, 0.0, 1.0)), vTree.x);
     diffuseColor.a = tCard.a;
   } else {
     float dither = treeGrain;
@@ -489,7 +489,7 @@ const MESH_MAP = /* glsl */ `
     tTilt.xy = textureGrad(uBarkN, uv, tdx * k, tdy * k).rg;
     // young wood: orange for the pine (greyer at its foot), plain brown for
     // the others
-    c = col == 1.0 ? c * mix(vec3(1.60, 1.28, 0.96), vec3(0.80, 1.00, 1.10), vTree.w) : mix(vec3(0.095, 0.068, 0.052), c, vTree.w);
+    c = col == 1.0 ? c * mix(mix(vec3(1.60, 1.28, 0.96), vec3(1.02, 0.9, 0.8), uQ2.x), vec3(0.80, 1.00, 1.10), vTree.w) : mix(vec3(0.095, 0.068, 0.052), c, vTree.w);
     // the trunk of a spruce goes up among its needles: from some distance, no
     // line through the tree
     if (col == 0.0) {
@@ -560,7 +560,7 @@ function meshMaterial(lib, detail, near, antialias) {
   const m = new THREE.MeshLambertMaterial({ map: lib.cards, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
   m.name = detail ? 'tree mesh, detailed' : 'tree mesh, light';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uCardsN: { value: lib.cardsN }, uBark: { value: lib.bark }, uBarkN: { value: lib.barkN }, uDetail: { value: detail } });
+    Object.assign(sh.uniforms, near, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uQ2: (globalThis.__q2 ??= { value: new THREE.Vector4() }), uCardsN: { value: lib.cardsN }, uBark: { value: lib.bark }, uBarkN: { value: lib.barkN }, uDetail: { value: detail } });
     sh.vertexShader = meshVertex(sh.vertexShader, false);
     sh.fragmentShader =
       'varying vec4 vTree;\nvarying vec2 vLit;\nuniform sampler2D uCardsN, uBark, uBarkN;\nuniform float uDetail;\n' +
@@ -584,7 +584,7 @@ function meshMaterial(lib, detail, near, antialias) {
 function meshDepth(lib, near) {
   const m = new THREE.MeshDepthMaterial({ map: lib.cards, alphaTest: 0.4, depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uDetail: { value: 0 } });
+    Object.assign(sh.uniforms, near, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uQ2: (globalThis.__q2 ??= { value: new THREE.Vector4() }), uDetail: { value: 0 } });
     sh.vertexShader = 'varying vec3 vTreeView;\n' + meshVertex(sh.vertexShader, true).replace('#include <project_vertex>', '#include <project_vertex>\n  vTreeView = mvPosition.xyz;');
     sh.fragmentShader =
       'varying vec4 vTree;\nvarying vec3 vTreeView;\n' +
@@ -703,7 +703,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   const m = new THREE.MeshLambertMaterial({ map: lib.far, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
   m.name = 'tree picture';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, outline.uniforms, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
+    Object.assign(sh.uniforms, near, outline.uniforms, { uQ: (globalThis.__q ??= { value: new THREE.Vector4() }), uQ2: (globalThis.__q2 ??= { value: new THREE.Vector4() }), uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
     sh.vertexShader = pictureVertex(sh.vertexShader, false, outline);
     sh.fragmentShader =
       'varying vec3 vFarR, vFarU, vFarB, vTreeTint;\nvarying vec4 vSides, vFarSky;\nvarying vec3 vThin;\nuniform sampler2D uFarN, uFarSun;\n' +
@@ -725,7 +725,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   tShow = vShow > 0.999 ? 1.0 : vShow;
   tLeaf = smoothstep(0.0, 0.25, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 1e-3) + 0.05);
   tThin = leafThin(diffuseColor.rgb);`)
-        .replace('#include <color_fragment>', '  diffuseColor.rgb *= mix(vec3(1.0), vTreeTint, tLeaf);')
+        .replace('#include <color_fragment>', '  diffuseColor.rgb *= mix(mix(vec3(1.0), vec3(0.5, 0.56, 0.66), uQ2.x * smoothstep(1.25, 1.6, diffuseColor.r / max(diffuseColor.g, 1e-3))), vTreeTint, tLeaf);')
         .replace('#include <alphatest_fragment>', EDGE_GLSL)
         .replace('#include <normal_fragment_begin>', `  vec4 tSun = texture2D(uFarSun, vMapUv);
   tReal = 0.0;
