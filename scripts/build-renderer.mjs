@@ -12,13 +12,13 @@ const watch = process.argv.includes('--dev');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-// A model asked for with import() is a file of its own beside the page, read when
-// a 3D is opened and not at each start: import('….glb') -> trees.glb.js.
+// A model or a recording asked for with import() is a file of its own beside the page,
+// read when a 3D is opened and not at each start: import('….glb') -> trees.glb.js.
 const models = new Set();
 const apart = {
   name: 'models apart',
   setup(b) {
-    b.onResolve({ filter: /\.glb$/ }, (a) => {
+    b.onResolve({ filter: /\.(glb|ogg)$/ }, (a) => {
       if (a.kind !== 'dynamic-import') return null;
       models.add(join(a.resolveDir, a.path));
       return { path: './' + basename(a.path) + '.js', external: true };
@@ -76,11 +76,24 @@ await build({
   plugins: [onlyUsed, apart],
   logLevel: 'info',
 });
-for (const f of models) await build({ entryPoints: [f], bundle: true, format: 'esm', target: 'chrome120', minify: true, loader: { '.glb': 'binary' }, outfile: join(out, basename(f) + '.js') });
+// What looks for the loops of « Générer une boucle » (route/loops.js), on a thread too
+await build({
+  entryPoints: [join(root, 'src/renderer/js/route/loopwork.js')],
+  bundle: true,
+  format: 'iife',
+  target: 'chrome120',
+  outfile: join(out, 'loopwork.js'),
+  minifyWhitespace: !watch,
+  minifySyntax: !watch,
+  legalComments: 'none',
+  plugins: [onlyUsed],
+  logLevel: 'info',
+});
+for (const f of models) await build({ entryPoints: [f], bundle: true, format: 'esm', target: 'chrome120', minify: true, loader: { '.glb': 'binary', '.ogg': 'binary' }, outfile: join(out, basename(f) + '.js') });
 
 writeNames(out);
 cpSync(join(root, 'src/renderer/index.html'), join(out, 'index.html'));
-for (const f of ['voice-tap.js', 'voice-talk.js']) cpSync(join(root, 'src/renderer', f), join(out, f));
+for (const f of ['voice-tap.js', 'voice-talk.js', 'place-sound.js']) cpSync(join(root, 'src/renderer', f), join(out, f));
 cpSync(join(root, 'src/renderer/styles.css'), join(out, 'styles.css'));
 cpSync(join(root, 'assets'), join(out, 'assets'), { recursive: true });
 console.log('Renderer built ->', out);
