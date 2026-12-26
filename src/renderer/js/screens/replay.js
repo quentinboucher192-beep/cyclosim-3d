@@ -28,7 +28,7 @@ import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
-import { changeAt, dayAt, rideIn } from '../ride/daylight.js';
+import { changeAt, dayAt } from '../ride/daylight.js';
 import { AFTERNOON } from '../world/day.js';
 import { dayPanel } from '../ui/daypick.js';
 import { fxSelect } from '../ui/effects.js';
@@ -311,7 +311,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   await load.painted();
   // the light of the ride, or another one
   let relit = null;
-  rideIn(route, doc.startedAt);
   const lightAt = (v) => relit || dayAt(doc.day, v) || AFTERNOON;
   let world = await createWorld($('#rWorld'), path, { day: lightAt(t), quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave, load.part(0.15, 0.18), () => load.stopped);
   if (!world) return load.close();
