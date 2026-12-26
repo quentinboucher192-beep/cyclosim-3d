@@ -483,7 +483,7 @@ export class Cover {
     }
   }
 
-  // bare soil, no dead leaves nor the ferns that stand among them, around (x, z);
+  // no dead leaves nor bare soil, nor the ferns that stand there, around (x, z);
   // true if some of it is here
   clear(x, z, R) {
     if (x < this.x0 - R || z < this.z0 - R || x > this.x0 + this.S + R || z > this.z0 + this.S + R) return false;
@@ -492,7 +492,7 @@ export class Cover {
       for (let u = u0; u <= u1; u++) {
         const o = (v * C + u) * 4, f = Math.min(1, Math.max(0, (R - Math.hypot(u - a, v - b) / k) / 0.5));
         if (d[o] !== FALLEN) d[o] *= 1 - f;
-        d[o + 1] = Math.max(d[o + 1], 153 * f);
+        d[o + 1] *= 1 - f;
       }
     }
     return true;
