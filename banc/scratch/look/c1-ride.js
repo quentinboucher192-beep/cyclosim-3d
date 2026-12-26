@@ -27,17 +27,36 @@ const vary = ({ whole, three }) => {
   if (W.meadow) for (const m of W.meadow.maps) m.at = null;
   return used;
 };
+// (one place, the wind held still: what differs is the change, and the grain from one picture to the next)
 window.cost = async (spec) => {
-  const pics = [], used = [], W = window.W, s0 = W.s, t0 = W.time ?? 0;
-  const base = { turns: spec.turns, scale: spec.size, light: spec.light, fps: 30, speed: 7, log: false, img: true, cam: typeof spec.cam === 'string' ? spec.cam : 'chase', sync: true };
-  await window.ride({ ...base, at: s0, frames: 3 });
+  const pics = [], used = [], W = window.W;
+  const base = { turns: 1, scale: spec.size, light: spec.light, fps: 30, speed: 0, log: false, cam: typeof spec.cam === 'string' ? spec.cam : 'chase', sync: true };
+  const still = W.update.bind(W);
+  await window.ride({ ...base, frames: 30 });
+  const t0 = W.time;
+  W.update = (dt, o) => { W.time = t0 - 1e-4; return still(1e-4, o); };
+  const w = W.canvas.width, h = W.canvas.height, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  c.width = w; c.height = h;
+  const load = async (src) => { const im = new Image(); im.src = src; await im.decode(); g.drawImage(im, 0, 0); return g.getImageData(0, 0, w, h).data; };
   for (const v of [{ whole: 1, three: 1 }, { whole: 1, three: 1 }, { whole: 0, three: 1 }, { whole: 0, three: 0 }]) {
-    used.push(vary(v));
-    W.time = t0;
-    await window.ride({ ...base, at: s0, frames: 1 });
-    W.time = t0;
-    pics.push((await window.ride({ ...base, at: s0, frames: 24 })).img);
-    pics.push((await window.ride({ ...base, at: null, frames: 3 })).img);
+    const u = vary(v);
+    W.pipe.temporal.n = 0; // (the same grain for all)
+    await window.ride({ ...base, frames: 10 });
+    const sum = new Uint32Array(w * h * 4);
+    let last = null, grain = 0, img = '';
+    for (let n = 0; n < 8; n++) {
+      img = (await window.ride({ ...base, frames: 1, img: true })).img;
+      const d = await load(img);
+      let s = 0;
+      for (let k = 0; k < d.length; k++) { sum[k] += d[k]; if (last) s += Math.abs(d[k] - last[k]); }
+      if (last) grain += s / (w * h * 3) / 7;
+      last = d;
+    }
+    const o = g.createImageData(w, h);
+    for (let k = 0; k < sum.length; k++) o.data[k] = Math.round(sum[k] / 8);
+    g.putImageData(o, 0, 0);
+    used.push([...u, +grain.toFixed(3)]);
+    pics.push(c.toDataURL('image/png'), img);
   }
   return { pics, used };
 };
