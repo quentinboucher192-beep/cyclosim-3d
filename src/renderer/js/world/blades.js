@@ -574,7 +574,7 @@ const TUFT = `${ROOT}
   // (from above they are the ground itself)
   if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
   // (dark at its foot, light at its tip)
-  if (!field) vBlade *= mix(vec3(1.0), mix(mix(vec3(0.55, 0.6, 0.55), vec3(0.95), smoothstep(0.13, 0.26, sl)), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07, 0.34, high));
+  if (!field) vBlade *= mix(vec3(1.0), mix(vec3(0.55, 0.6, 0.55), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07, 0.34, high));
   vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
