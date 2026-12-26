@@ -37,8 +37,6 @@ export const COMMANDS = [
   { id: 'sky:few', group: 'Heure et météo', label: 'Quelques nuages', say: ['quelques nuages', 'mets des nuages'] },
   { id: 'sky:grey', group: 'Heure et météo', label: 'Temps couvert', say: ['temps couvert', 'temps gris'] },
   { id: 'sky:mist', group: 'Heure et météo', label: 'Brume', say: ['mets la brume', 'mets du brouillard'] },
-  { id: 'sky:rain', group: 'Heure et météo', label: 'Pluie', say: ['mets la pluie', 'il pleut'] },
-  { id: 'sky:snow', group: 'Heure et météo', label: 'Neige', say: ['mets la neige', 'il neige'] },
 ];
 export const PHRASES = COMMANDS.flatMap((c) => c.say);
 // (so that these are not taken for « Cyclo »)
