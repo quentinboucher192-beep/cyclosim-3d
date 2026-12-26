@@ -10,7 +10,7 @@ import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
 import { withCloudShadow, withWind } from './weather.js';
 import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
-import { FarTerrain, landMaterial, farWoods, roundTop } from './farland.js';
+import { FarTerrain, landMaterial, eachItsPhoto, farWoods, roundTop } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
 import { SideRoads, noRoadTexture, sideRoadGLSL, waySample, bankTop } from './sideroads.js';
 import { atRing, turnsBack, turningPlace } from './turnback.js';
@@ -986,7 +986,15 @@ export class TerrainTiles {
     this.group = new THREE.Group();
     scene.add(this.group);
     this._hidden = [];
-    scene.onBeforeRender = (renderer, scene, camera) => this._hide(camera);
+    this.apart = false; // (true: who draws the shadows asks for their tiles, see nearshade.js)
+    scene.onBeforeRender = (renderer, scene, camera) => {
+      this._hide(camera);
+      // (the photos of the far ones are on the card before they are drawn: see eachItsPhoto)
+      if (this.blank) for (const t of this.tiles.values()) {
+        const map = t.lod && t.group.visible && (t.photo || this.blank).map;
+        if (map && renderer.properties.get(map).__version !== map.version) renderer.initTexture(map);
+      }
+    };
     scene.onAfterRender = () => this._unhide();
     // with the real relief: a middle ring for the mountains around
     // where the near tiles are built (32 x 32 tiles around the rider): the
@@ -1085,7 +1093,7 @@ export class TerrainTiles {
       const k = d < DETAIL_END + 5 ? 0 : 1;
       if (k === t.lod) continue;
       t.lod = k;
-      t.mesh.material = t.photo ? t.photo[k] : k ? this.materialFar : t.plain || this.material;
+      t.mesh.material = k ? this.materialFar : t.photo || t.plain || this.material;
       if (t.ways) t.ways.visible = !k;
       if (this.first) t.mesh.children[0].visible = !k;
     }
@@ -1183,18 +1191,22 @@ export class TerrainTiles {
   }
 
   // Before a drawing: the tiles that its camera does not see are passed over as a
-  // whole, with all that stands on them. (Those around it stay: their shadows
-  // are seen.)
+  // whole, with all that stands on them. (Those around it stay where their
+  // shadows are drawn with it: see `apart`.)
   _hide(camera) {
+    const e = camera.matrixWorld.elements;
+    this.only(SIGHT.setFromProjectionMatrix(VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), THREE.WebGLCoordinateSystem, camera.reversedDepth), e[12], e[14], this.size / 2 + (this.shadows && !this.apart ? 300 : 0));
+  }
+
+  // The tiles in these sides, and those less than `near` from (x, z).
+  only(sides, x = 0, z = 0, near = 0) {
     this._unhide();
-    const e = camera.matrixWorld.elements, near = this.size / 2 + (this.shadows ? 300 : 0);
-    SIGHT.setFromProjectionMatrix(VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), THREE.WebGLCoordinateSystem, camera.reversedDepth);
     for (const t of this.tiles.values()) {
       const b = t.mesh.geometry.boundingSphere;
-      if (!b || !t.group.visible || (Math.abs(e[12] - t.cx) < near && Math.abs(e[14] - t.cz) < near)) continue;
+      if (!b || !t.group.visible || (Math.abs(x - t.cx) < near && Math.abs(z - t.cz) < near)) continue;
       BALL.center.set(b.center.x + t.cx, b.center.y, b.center.z + t.cz);
       BALL.radius = b.radius + HIGH;
-      if (SIGHT.intersectsSphere(BALL)) continue;
+      if (sides.intersectsSphere(BALL)) continue;
       t.group.visible = false;
       this._hidden.push(t.group);
     }
@@ -1511,6 +1523,7 @@ export class TerrainTiles {
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, o), 1));
     shapeOnceSent(g);
     const mesh = new THREE.Mesh(g, this.material);
+    if (this.blank) eachItsPhoto(mesh, this.materialFar, this.blank);
     mesh.receiveShadow = this.shadows;
     mesh.layers.enable(LAYER_GROUND);
     mesh.renderOrder = 2; // (after all that stands on it: what they hide of it is not drawn)
@@ -1705,8 +1718,9 @@ export class TerrainTiles {
         t.land = land.tex;
         t.sown = land.sown;
       }
-      t.photo = [groundMaterial({ map: tex, C, roads, land: t.land, cover: t.cover && t.cover.tex, woods: this.woods }), landMaterial(this.woods, { map: tex, C })];
-      t.mesh.material = t.photo[t.lod || 0];
+      t.photo = groundMaterial({ map: tex, C, roads, land: t.land, cover: t.cover && t.cover.tex, woods: this.woods });
+      t.mesh.userData.photo = { map: tex, C };
+      if (!t.lod) t.mesh.material = t.photo;
       yield 'routes';
       t.ways = this.sideRoads ? yield* this.sideRoads.ways(t.mesh.geometry, t.shape, t.nGround, t.roadTex, S) : null;
       if (t.ways) {
@@ -2148,8 +2162,10 @@ export class TerrainTiles {
       else if (o.isMesh) o.geometry.dispose();
     });
     if (t.photo) {
-      t.photo[0].map && t.photo[0].map.dispose();
-      for (const m of t.photo) m.dispose();
+      const { map } = t.photo;
+      if (this.materialFar.map === map) this.materialFar.map = this.blank.map;
+      map.dispose();
+      t.photo.dispose();
     }
     if (t.plain) t.plain.dispose();
     if (t.land) t.land.dispose();
