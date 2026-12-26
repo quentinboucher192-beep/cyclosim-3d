@@ -14,7 +14,6 @@ import { coming, pixelsOf, withPixels } from './decoded.js';
 import { bench } from './bench.js';
 import { cardString } from '../perf/gpu.js';
 import { preparedFor } from './programs.js';
-import { closeBeside, manyBeside } from './beside.js';
 
 const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
 const BREATH = 8; // (ms) of work between two turns of the page
@@ -134,9 +133,9 @@ function* asking(renderer, root, camera, scene, target, list) {
 
 // Sends a picture to the graphics card (a job): the large ones a part at a
 // time, each call holds the page while it copies.
-function* sending(renderer, t, packed = false) {
+function* sending(renderer, t) {
   const im = t.image, data = im && im.data, depth = (im && im.depth) || 1;
-  if (!data || (packed && t.userData.pack) || data.byteLength <= PART * 1.5 || !(t.isDataTexture || t.isDataArrayTexture) || t.mipmaps.length || renderer.properties.get(t).__webglTexture) return renderer.initTexture(t);
+  if (!data || t.userData.pack || data.byteLength <= PART * 1.5 || !(t.isDataTexture || t.isDataArrayTexture) || t.mipmaps.length || renderer.properties.get(t).__webglTexture) return renderer.initTexture(t);
   const told = t.onUpdate, rows = Math.max(1, Math.floor(PART / (data.byteLength / depth / im.height)));
   t.onUpdate = null;
   t.source.dataReady = false;
@@ -162,7 +161,6 @@ function* sending(renderer, t, packed = false) {
 // Returns how long each part took (ms).
 export async function warmUp(world, report = () => {}, stopped = () => false, version = '') {
   const { renderer, scene, camera, terrain, water, packer, first } = world, gl = renderer.getContext();
-  const stage = world.two && world.two.on ? [world.two.stage] : []; // (the rider is drawn apart: see twospeed.js)
   const t0 = performance.now(), end = t0 + LONGEST, took = {};
   const over = () => stopped() || gl.isContextLost() || performance.now() > end;
   let last = t0;
@@ -171,8 +169,6 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     took[name] = Math.round(t - last);
     last = t;
   };
-  terrain.slices.beside = true; // (the land far away: see beside.js)
-  manyBeside();
   const p = world.path.sample(world.s || 0), near = Math.min(700, world.q.radius);
   let at = t0;
   // (between two pieces of work, `ms` after the last one)
@@ -216,20 +212,16 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   // ---- they are written while the landscape is built, and the pictures sent
   const send = (t, pixels) => withPixels(t, async () => {
     if (t.userData.pack && (await packer.send(t, over))) return; // (packed on the card)
-    for (const _ of sending(renderer, t, packer.on)) await rest(4);
+    for (const _ of sending(renderer, t)) await rest(4);
   }, pixels);
   let built = false, sent = 0;
   const early = (async () => {
-    // (then those that have come in the meantime, once each)
-    for (const had = new Set(); !built && !over(); await new Promise((f) => setTimeout(f, 300))) {
-      for (const t of pictures(renderer, [scene, extra, ...stage])) {
-        if (had.has(t) || (packer.on && t.userData.pack)) continue; // (packed on the card: it needs a program for that)
-        if (built || over()) return;
-        had.add(t);
-        await send(t);
-        sent++;
-        await rest(4);
-      }
+    for (const t of pictures(renderer, [scene, extra])) {
+      if (t.userData.pack) continue; // (packed on the card: it needs a program for that)
+      if (built || over()) return;
+      await send(t);
+      sent++;
+      await rest(4);
     }
   })().catch((e) => console.warn('pictures', e));
   const programs = renderer.info.programs, wait = 1.5; // (a program counts more than a tile)
@@ -258,8 +250,6 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     await (performance.now() - now < 2 ? breathe() : turn());
   }
   built = true;
-  terrain.slices.beside = false;
-  closeBeside();
   await early;
   // (what is made around the rider from all this: the first picture would do it
   // at once)
@@ -294,7 +284,7 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     x.getUniforms();
     await rest();
   }
-  const todo = pictures(renderer, [scene, extra, ...stage]), next = [];
+  const todo = pictures(renderer, [scene, extra]), next = [];
   for (let i = 0; i < todo.length && !over(); i++) {
     report(0.72 + (0.14 * i) / todo.length, `Envoi des images à la carte graphique ${i + 1} / ${todo.length}`);
     for (let j = i; j < Math.min(todo.length, i + 1 + AHEAD); j++) next[j] ||= pixelsOf(todo[j]);
