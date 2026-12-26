@@ -1,5 +1,5 @@
 ID='09'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=()
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-kit.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l' 'x' '1' 'medium')
+ENVS=('FILM=' 'OUT=jp-cha-l.gz' 'SKY=')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-pix.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '3' 'high')
