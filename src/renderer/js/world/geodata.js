@@ -382,6 +382,7 @@ export class GeoData {
       try {
         const bytes = await this._bytes({ s: this.source, z: L.z, x, y });
         if (!bytes) return null;
+        await new Promise((f) => setTimeout(f, ((x * 3 + y * 5) % 7) * 25));
         const bmp = await bitmapOf(bytes);
         L.bitmaps.set(k, bmp);
         this._lru.push([L, k]);
