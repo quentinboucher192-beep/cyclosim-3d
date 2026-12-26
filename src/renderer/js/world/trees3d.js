@@ -32,16 +32,6 @@ const PLANTS = [
 export const SIDES = PLANTS.length;
 const KINDS = [0, 1].flatMap((side) => PLANTS.map((k) => ({ ...k, side, far: k.name + (side ? '2' : '') + '_far' })));
 
-// The triangles of a near tree, from its front to its back: what is in front
-// hides the rest. (It turns its z to the camera, or its x for the picture of its
-// right side: see NearTrees. Between the two.)
-function frontFirst(g) {
-  const P = g.attributes.position, I = g.index.array, n = I.length / 3, key = new Float32Array(n), out = new I.constructor(I.length);
-  for (let t = 0; t < n; t++) for (let c = 0; c < 3; c++) key[t] -= P.getX(I[t * 3 + c]) + P.getZ(I[t * 3 + c]);
-  Uint32Array.from({ length: n }, (_, t) => t).sort((a, b) => key[a] - key[b]).forEach((t, k) => out.set(I.subarray(t * 3, t * 3 + 3), k * 3));
-  g.setIndex(new THREE.BufferAttribute(out, 1));
-}
-
 // Loaded once and kept: every ride uses the same assets.
 let LIB = null;
 let loading = null;
@@ -80,7 +70,6 @@ export function preloadTrees() {
       geos[o.name] = o.geometry;
       info[o.name] = o.userData;
     });
-    for (const k of PLANTS) for (const l of ['_0', '_1']) if (geos[k.name + l]) frontFirst(geos[k.name + l]);
     LIB = { geos, info, cards, cardsN, bark, barkN, far, farN, farSun };
     return true;
   })().catch((e) => {
@@ -324,7 +313,7 @@ function meshVertex(src, shadow) {
     float wood = step(_tree.z, 0.5), then = step(0.5, go);
     vShow = uDetail > 0.5
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
-      : min(mix(smoothstep(0.0, 0.6, go), then, wood), 1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d));
+      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
     treeShape(treePos);
     // (whole cards are missing, none by halves: that would be dotted)
     vShow *= max(step(_tree.w, 1.0 - treeThin), wood);
