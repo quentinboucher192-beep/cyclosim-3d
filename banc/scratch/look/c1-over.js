@@ -109,7 +109,7 @@ window.cost = (spec) => {
   const time = {}, order = [], tris = {};
   goes(rt); goes(rt);
   const N = spec.times ?? 3;
-  for (let i = 0; i < N; i++) for (const tiny of [0, 1]) {
+  for (let i = 0; i < 1; i++) for (const tiny of [0]) {
     hook((d, a, k) => {
       if (tiny) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); }
       wait();
@@ -180,83 +180,96 @@ window.cost = (spec) => {
   // (all in one drawing: the picture is read and emptied each time the material changes)
   const P = w * h;
   for (const k of order) res[k] = { lanes: 0, reads: 0, gone: 0, frags: 0, holes: false, kept: 0 };
-  // (2: nothing hides anything: all that the software drawing shades, it looks at the depth afterwards)
-  for (const how of [2, 1, 0, 4]) {
-    // (4: the depth of the finished picture is there from the start: what the best order there is would shade)
-    const clear = gl.clear;
-    if (how === 4) { goes(rt); gl.clear = (b) => clear.call(gl, b & ~gl.DEPTH_BUFFER_BIT); gl.bindFramebuffer(gl.FRAMEBUFFER, R.properties.get(rt).__webglFramebuffer); gl.colorMask(true, true, true, true); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); }
-    let last = null;
-    const flush = () => {
-      if (last === null) return;
-      const o = res[last];
-      gl.colorMask(true, true, true, true);
-      gl.readPixels(0, 0, w, h, gl.RGBA, gl.HALF_FLOAT, half);
-      gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
-      for (let i = 0; i < P; i++) {
-        const v = half[i * 4];
-        if (!v) continue;
-        const a = un(v);
-        if (!how) { o.kept += a / P; continue; }
-        if (how === 2) { o.all = (o.all || 0) + a / P; continue; }
-        const b = un(half[i * 4 + 1]);
-        if (how === 4) { o.best = (o.best || 0) + a / P; o.bestR = (o.bestR || 0) + b / P; continue; }
-        o.lanes += a / P; o.reads += b / P; o.gone += un(half[i * 4 + 2]) / P; o.frags += un(half[i * 4 + 3]) / P;
-        total[i] += a; totalR[i] += b;
-      }
-    };
-    hook((d, a) => {
+  // ---- one page, one place, several orders: what each of them shades
+  const cp = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+  const near = [], pics = [], first = new Map(swapped);
+  W.scene.traverse((o) => { if (o.isMesh && o.visible && o.layers.test(((l) => (l.mask = 7, l))(new THREE.Layers()))) { if (/^tree mesh/.test(o.material.name) && o.count) near.push(o); if (o.material.name === 'tree picture') pics.push(o); } });
+  const undo = [];
+  const spread = (m, attr, size, order) => { const A = attr.array, old = A.slice(); order.forEach((j, i) => { for (let c = 0; c < size; c++) A[i * size + c] = old[j * size + c]; }); (attr.data || attr).clearUpdateRanges?.(); (attr.data || attr).needsUpdate = true; undo.push(() => { A.set(old); (attr.data || attr).needsUpdate = true; }); };
+  const distN = (m, i) => { const A = m.instanceMatrix.array, g = m.matrixWorld.elements; return Math.hypot(A[i * 16 + 12] + g[12] - cp.x, A[i * 16 + 14] + g[14] - cp.z); };
+  const DO = {
+    n: () => near.forEach((m) => { const ix = [...Array(m.count).keys()].sort((a, b) => distN(m, a) - distN(m, b)); spread(m, m.instanceMatrix, 16, ix); spread(m, m.instanceColor, 3, ix); }),
+    k: () => { const by = near.map((m) => [m, Math.min(...[...Array(m.count).keys()].map((i) => distN(m, i)))]).sort((a, b) => a[1] - b[1]); by.forEach(([m], i) => { const o = m.renderOrder; m.renderOrder = -0.2 + i * 0.001; undo.push(() => (m.renderOrder = o)); }); },
+    p: () => pics.forEach((m) => { const d = m.geometry.attributes.aTree.data, n = m.geometry.instanceCount, A = d.array, g = m.matrixWorld.elements, D = Array.from({ length: n }, (_, i) => Math.hypot(A[i * 6] + g[12] - cp.x, A[i * 6 + 2] + g[14] - cp.z)), ix = [...Array(n).keys()].sort((a, b) => D[a] - D[b]); const old = A.slice(); ix.forEach((j, i) => { for (let c = 0; c < 6; c++) A[i * 6 + c] = old[j * 6 + c]; }); d.clearUpdateRanges(); d.needsUpdate = true; undo.push(() => { A.set(old); d.needsUpdate = true; }); }),
+    // the triangles of a tree: those that face its picture first (b), or from the outside to the inside (o)
+    b: () => leaves((x, y, z) => -(x + z)), z: () => leaves((x, y, z) => -z), o: () => leaves((x, y, z) => -Math.hypot(x, z)), m: () => leaves((x, y, z) => -(x + z) - 0.7 * Math.hypot(x, z)),
+  };
+  const leaves = (key) => near.forEach((m) => {
+    const g = first.get(m) || m.geometry, now1 = m.geometry;
+    if (!g.index) return;
+    const P1 = g.attributes.position, ix = g.index.array, n = ix.length / 3, K = new Float32Array(n);
+    for (let t = 0; t < n; t++) { let x = 0, y = 0, z = 0; for (let c = 0; c < 3; c++) { const v = ix[t * 3 + c]; x += P1.getX(v) / 3; y += P1.getY(v) / 3; z += P1.getZ(v) / 3; } K[t] = key(x, y, z); }
+    const o1 = [...Array(n).keys()].sort((a, b) => K[a] - K[b]), ni = new ix.constructor(ix.length);
+    o1.forEach((t, i) => { for (let c = 0; c < 3; c++) ni[i * 3 + c] = ix[t * 3 + c]; });
+    const g2 = g.clone(); g2.setIndex(new THREE.BufferAttribute(ni, 1));
+    m.geometry = unindexed(g2);
+    undo.push(() => { m.geometry = now1; });
+  });
+  const P = w * h, FILL = { G: /^ground/, L: /^(ground|land2)/, T: /^tree/, A: /./ }, modes = {};
+  const drawn = (d, a, count, tally) => {
       const cm = gl.getParameter(gl.COLOR_WRITEMASK);
-      if (now !== last) { flush(); last = now; }
-      const p = gl.getParameter(gl.CURRENT_PROGRAM), u = gl.getUniformLocation(p, 'uC1m'), o = res[now] || (res[now] = { lanes: 0, reads: 0, gone: 0, frags: 0, holes: false, kept: 0 });
+      const p = gl.getParameter(gl.CURRENT_PROGRAM), u = gl.getUniformLocation(p, 'uC1m');
       const dm = gl.getParameter(gl.DEPTH_WRITEMASK), bl = gl.isEnabled(gl.BLEND);
       const bf = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((x) => gl.getParameter(x)), be = [gl.BLEND_EQUATION_RGB, gl.BLEND_EQUATION_ALPHA].map((x) => gl.getParameter(x));
       const a2c = gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
-      const seen = 1; // (every program tells; those without a hole have no uC1m)
-      const dt = gl.isEnabled(gl.DEPTH_TEST);
-      if (how === 2) gl.disable(gl.DEPTH_TEST);
-      if (how && u) {
-        gl.uniform1f(u, 1); gl.depthMask(false); gl.colorMask(seen, seen, seen, seen);
-        d(...a);
-        gl.colorMask(false, false, false, false);
-        if (how === 2) gl.colorMask(false, false, false, false);
-      } else gl.colorMask(true, true, true, true);
+      if (count && u) { gl.uniform1f(u, 1); gl.depthMask(false); gl.colorMask(true, true, true, true); d(...a); gl.colorMask(false, false, false, false); }
+      else gl.colorMask(true, true, true, true);
       if (u) gl.uniform1f(u, 0);
       gl.depthMask(dm);
       d(...a);
       gl.colorMask(...cm);
-      if (dt) gl.enable(gl.DEPTH_TEST);
       gl.blendFuncSeparate(...bf); gl.blendEquationSeparate(...be);
       if (!bl) gl.disable(gl.BLEND);
       if (a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    });
-    goes(rt);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, R.properties.get(rt).__webglFramebuffer);
-    flush();
-    unhook();
-    delete gl.clear;
-    R.state.reset();
-    R.state.buffers.depth.setReversed(!!R.capabilities.reversedDepthBuffer); R.state.buffers.depth.setClear(1);
+  };
+  const tidy = () => { R.state.reset(); R.state.buffers.depth.setReversed(!!R.capabilities.reversedDepthBuffer); R.state.buffers.depth.setClear(1); };
+  let img0 = null;
+  for (const mode of (spec.modes || '-,G,L,T,n,k,p,b,z,o,m,nkpm,nkpmL,A').split(',')) {
+    for (const c of mode) DO[c]?.();
+    const fill = [...mode].map((c) => FILL[c]).find(Boolean), O = {};
+    for (const count of [1, 0]) {
+      const clear = gl.clear;
+      if (fill) {
+        hook((d, a) => { if (fill.test(now)) d(...a); });
+        goes(rt); unhook(); tidy();
+        gl.clear = (b) => clear.call(gl, b & ~gl.DEPTH_BUFFER_BIT);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, R.properties.get(rt).__webglFramebuffer); gl.colorMask(true, true, true, true); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+      let last = null;
+      const flush = () => {
+        if (last === null) return;
+        const o = (O[last] ??= { lanes: 0, reads: 0, gone: 0, kept: 0 });
+        gl.colorMask(true, true, true, true);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.HALF_FLOAT, half);
+        gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+        for (let i = 0; i < P; i++) {
+          const v = half[i * 4];
+          if (!v) continue;
+          const a = un(v);
+          if (!count) { o.kept += a / P; continue; }
+          o.lanes += a / P; o.reads += un(half[i * 4 + 1]) / P; o.gone += un(half[i * 4 + 2]) / P;
+        }
+      };
+      hook((d, a) => { if (now !== last) { flush(); last = now; } drawn(d, a, count); });
+      goes(rt);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, R.properties.get(rt).__webglFramebuffer);
+      flush();
+      unhook();
+      delete gl.clear;
+      tidy();
+    }
+    for (const u of undo.splice(0).reverse()) u();
+    const T = {};
+    for (const [k, o] of Object.entries(O)) { const f2 = o.lanes - o.gone > 0 ? Math.min(1, o.kept / (o.lanes - o.gone)) : 1; T[k] = [+(o.lanes * f2).toFixed(4), +(o.reads * f2).toFixed(4)]; }
+    modes[mode] = T;
   }
-  // (kept: lanes of what stays after the holes and what lies behind in the same draw)
-  for (const o of Object.values(res)) o.k = o.lanes - o.gone > 0 ? Math.min(1, o.kept / (o.lanes - o.gone)) : 1;
   R.renderBufferDirect = f;
   for (const [o, g] of swapped) o.geometry = g;
   R.shadowMap.autoUpdate = auto;
   R.setRenderTarget(null);
   W.scene.background = bg;
-  const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
-  const rows = order.map((k) => {
-    const T = [], V = [];
-    for (let i = 0; i < N; i++) { T.push(time[k][i * 2]); V.push(time[k][i * 2 + 1]); }
-    const o = res[k], f2 = o.k ?? 1;
-    return { k, calls: tris[k][0], tris: Math.round(tris[k][1]), ms: +(med(T) - med(V)).toFixed(1), vms: +med(V).toFixed(1), lanes: +(o.lanes * f2).toFixed(3), most: +o.lanes.toFixed(3), gone: +(o.gone * f2).toFixed(3), frags: +(o.frags * f2).toFixed(3), reads: +(o.reads * f2).toFixed(2), all: +(o.all || 0).toFixed(3), best: +(o.best || 0).toFixed(4), bestR: +(o.bestR || 0).toFixed(3), est: +((med(T) - med(V)) * Math.min(1, o.lanes * f2 / Math.max(o.all || 0, 1e-6))).toFixed(1) };
-  });
-  // the map of the lanes
-  const c = document.createElement('canvas'), map = new Uint8ClampedArray(w * h * 4);
-  for (let i = 0; i < w * h; i++) { const v = total[i] * 12, q = ((h - 1 - ((i / w) | 0)) * w + (i % w)) * 4; map[q] = v; map[q + 1] = v > 255 ? 255 - (v - 255) / 2 : v / 2; map[q + 2] = 255 - v * 2; map[q + 3] = 255; }
-  c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(map, w, h), 0, 0);
   rt.dispose(); depthTexture.dispose();
-  return { w, h, rows, bad: said, img: c.toDataURL('image/png'), pic: pic.img };
+  return { w, h, modes, tris, order, bad: said, pic: pic.img };
 };
