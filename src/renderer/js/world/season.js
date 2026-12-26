@@ -226,9 +226,10 @@ function dress(v, x, y, z) {
   }
   if (id === 'winter') return look(k, 1, 1, 1);
   if (id === 'spring') {
-    // (tender green, the birch first; and the hedges in blossom)
+    // (tender green, the birch first; and the hedges in blossom, with a wild cherry here and there among the oaks)
+    if (k0 === OAK && y < 900 && r2 > 0.9) return look(BLOSSOM, 0.98, 0.98, 0.96);
     if (k0 === HORNBEAM) {
-      if (y < 1200 && r2 < 0.2 + 0.4 * patch(x, z + 400)) return look(BLOSSOM, 0.95, 0.98, 0.95);
+      if (y < 1200 && r2 < 0.3 + 0.4 * patch(x, z + 400)) return look(BLOSSOM, 0.95, 0.98, 0.95);
       return look(HORNBEAM, T.r * 1.28, T.g * 1.27, T.b * 0.95);
     }
     const early = k0 === BIRCH ? 1.36 : 1.18 + 0.16 * r;
