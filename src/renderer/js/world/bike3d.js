@@ -1035,7 +1035,7 @@ function blurGeometry([n, hole, cross, fl0, fl1, rotor, disc, rim = 0.2705]) {
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(par, 2));
   g.setIndex(idx);
   g.userData = { patch, all: idx.length };
-  return { geometry: g, spokes: new THREE.Vector4(n / 2, hole, (cross * Math.PI) / 180, rim), track: [disc - 0.0147, disc + 0.0002] };
+  return { geometry: g, spokes: [n / 2, hole, (cross * Math.PI) / 180, rim], track: [disc - 0.0147, disc + 0.0002] };
 }
 
 // The veils of both wheels in one geometry: the one behind has to be drawn first,
@@ -1278,7 +1278,7 @@ const smooth = (a, b, x) => {
 };
 
 const SEEN = new THREE.Matrix4(), TURN = new THREE.Matrix3(), MID = new THREE.Vector3();
-const DEPTH = ['uPartSeen'], ALL = ['uPartSeen', 'uPartAt', 'uPartTurn'];
+const DEPTH = ['uPartSeen'], ALL = ['uPartSeen', 'uPartAt', 'uPartTurn'], VEILS = ['uVeilSeen', 'uVeilAt', 'uVeilTurn'];
 // The matrices three.js has for a mesh, for the place i of these lists: from
 // there to the eye; and to the world, and for the normals. Returns the first one.
 function set(lists, [seen, at, turn], i, eye, world) {
@@ -1316,7 +1316,7 @@ export class Bike3D extends THREE.Group {
     this.textures.push(...Object.values(tex));
     this.screen = new Screen();
     this.textures.push(this.screen.texture);
-    const look = { ...LOOK, ...LOOKS[this.model] }, table = (f) => NAMES.map((n) => new THREE.Vector4(...f(look[n])));
+    const look = { ...LOOK, ...LOOKS[this.model] }, table = (f) => new Float32Array(NAMES.flatMap((n) => f(look[n]))); // (plain lists: sent as they are)
     const u = (this.uniforms = {
       uMatA: { value: table((l) => [...l[0], l[1]]) },
       uMatB: { value: table((l) => [l[2], l[3], l[4], l[5]]) },
@@ -1330,7 +1330,7 @@ export class Bike3D extends THREE.Group {
       uInk: { value: new THREE.Color() },
       uAccent: { value: new THREE.Color() },
       uRide: { value: new THREE.Vector4(0, 1, 0, 1) },
-      uSplit: { value: data.split.at.map((a) => new THREE.Vector3(...a)) },
+      uSplit: { value: new Float32Array(data.split.at.flat()) },
       uSplitN: { value: new THREE.Vector3(...data.split.normal) },
       uArc: { value: 0 },
       uOwn: { value: 0 },
@@ -1396,7 +1396,7 @@ export class Bike3D extends THREE.Group {
     const parts = ['rear', 'front'].map((k) => blurGeometry(data.spokes[k])), hub = (n) => ({ value: new Float32Array(n * 2) });
     const veils = bothVeils(parts.map((q) => q.geometry)), hubs = { uVeilSeen: hub(16), uVeilAt: hub(16), uVeilTurn: hub(9) };
     this.geometries.push(veils);
-    const m = blurMaterial({ ...hubs, uOwn: u.uOwn, uTurn: this.blur.uTurn, uSpokes: { value: parts.map((q) => q.spokes) }, uTrack: { value: parts.map((q) => new THREE.Vector2(...q.track)) } }, land);
+    const m = blurMaterial({ ...hubs, uOwn: u.uOwn, uTurn: this.blur.uTurn, uSpokes: { value: new Float32Array(parts.flatMap((q) => q.spokes)) }, uTrack: { value: new Float32Array(parts.flatMap((q) => q.track)) } }, land);
     this.materials.push(m);
     this.hubs = this.wheels.map((w) => {
       const o = new THREE.Group();
@@ -1410,12 +1410,9 @@ export class Bike3D extends THREE.Group {
     this.veils.receiveShadow = true;
     this.veils.renderOrder = 2;
     this.veils.onBeforeRender = (_, scene, eye) => {
-      const E = eye.projectionMatrix.elements, { runs, mids } = veils.userData, { start, sizes } = runs[this.blurred ? 0 : 1];
-      const [rear, front] = mids.map((c, i) => {
-        const z = MID.copy(c).applyMatrix4(set(hubs, ['uVeilSeen', 'uVeilAt', 'uVeilTurn'], i, eye, this.hubs[i].matrixWorld)).z;
-        return (E[10] * z + E[14]) / -z; // (its depth on the screen: three.js draws in this order)
-      });
-      veils.setDrawRange(front > rear ? start + sizes[0] : start, sizes[0] + sizes[1]);
+      const { runs, mids } = veils.userData, { start, sizes } = runs[this.blurred ? 0 : 1];
+      const [rear, front] = this.hubs.map((o, i) => MID.copy(mids[i]).applyMatrix4(set(hubs, VEILS, i, eye, o.matrixWorld)).z);
+      veils.setDrawRange(front < rear ? start + sizes[0] : start, sizes[0] + sizes[1]); // (the furthest first)
     };
     this.add(this.veils);
 
