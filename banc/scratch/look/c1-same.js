@@ -9,12 +9,12 @@ window.cost = (spec) => {
   W.lighten(spec.light ?? 2);
   const out = { diffs: {}, pics: {} };
   const T = W.terrain, first = [], near = [];
-  T.group.traverse((o) => o.material && o.material.name === 'depth first' && first.push(o));
+  T.group.traverse((o) => o.material && o.material.name === 'depth first' && (first.push(o), (o.userData.was = o.visible)));
   const pool = T.crowd, ranked = pool._ranked;
   const cellwise = function (mesh, cells, n, x, z) { const to = mesh.geometry.attributes.aTree.data.array; let o = 0; for (const c of cells) { const dim = this._dim(c), f = c.data; for (let i = c.a * 6; i < c.b * 6; i += 6) { to.set([f[i] + c.cx - x, f[i + 1], f[i + 2] + c.cz - z, f[i + 3], dim ? f[i + 4] + 8 * dim[i / 6 - c.a] : f[i + 4], f[i + 5]], o); o += 6; } } this._sent(mesh, o, x, z); };
   const geos = [...new Set([...T.trees.fine, ...T.trees.light])], mine = geos.map((g) => g.index.array.slice());
   const back = (on) => geos.forEach((g, k) => { const a = mine[k], n = a.length / 3, b = g.index.array; for (let t = 0; t < n; t++) { const s = on ? n - 1 - t : t; for (let c = 0; c < 3; c++) b[t * 3 + c] = a[s * 3 + c]; } g.index.needsUpdate = true; });
-  const set = ({ G, p, b }) => { first.forEach((o) => (o.visible = G)); pool._ranked = p ? ranked : cellwise; pool.fresh = true; pool.update(W.two.land); back(!b); };
+  const set = ({ G, p, b }) => { first.forEach((o) => (o.visible = G && o.userData.was)); pool._ranked = p ? ranked : cellwise; pool.fresh = true; pool.update(W.two.land); back(!b); };
   W.pipe.setSize(W.canvas.width, W.canvas.height, size);
   window.shot(spec);
   const GOES = [[2, 1], [0]], cam = W.two.land, w = W.pipe.scene.width, h = W.pipe.scene.height;
@@ -33,7 +33,7 @@ window.cost = (spec) => {
     return a;
   };
   const un = THREE.DataUtils.fromHalfFloat, NEW = { G: true, p: true, b: true }, OLD = { G: false, p: false, b: false };
-  out.first = first.length;
+  out.first = first.filter((o) => o.userData.was).length;
   set(OLD); draw(); const A = draw();
   const M = { again: OLD, ground: { ...OLD, G: true }, pictures: { ...OLD, p: true }, bunches: { ...OLD, b: true }, all: NEW };
   for (const [k, m] of Object.entries(M)) {
