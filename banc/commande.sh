@@ -2,4 +2,4 @@ ID='10'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
 ENVS=('COUNTS=0,10' 'ROUNDS=4' 'TIMES=2')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-ab2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '4' 'high' '150' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-oth.cjs')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-ab2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '3' 'high' '150' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-oth.cjs')
