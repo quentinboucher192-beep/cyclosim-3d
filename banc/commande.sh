@@ -2,4 +2,4 @@ ID='03'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=('LOG=1' 'QUALITY=low')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/slook.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons' 'mt-low' '/tmp/claude-0/s/259764356174/scratchpad/look/b-met.json' '1920' '1009')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/slook.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons' 'mu-new' '/tmp/claude-0/s/259764356174/scratchpad/look/b-sno.json' '1920' '1009')
