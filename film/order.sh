@@ -1,0 +1,9 @@
+TAG='fullb1'
+W=1920
+H=1080
+SPP=18
+FRAMES=('60-65' '66-71' '72-77')
+ENVS=('SKY=8k' 'NOISE=0.05' 'JPG=1' 'FILM=1')
+SKY='8k'
+NOISE='0.05'
+JPG='1'
