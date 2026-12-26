@@ -1,5 +1,6 @@
 // The time the page's processor spends on one picture (the 3D engine only),
 // with the functions that take it: node cpu.cjs <project> <gpx> <km> <quality>
+if (require('fs').existsSync(__dirname + '/c1-pause')) { console.log('PAUSED'); process.exit(0); }
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const tiles = require('../tilesrv.cjs');
