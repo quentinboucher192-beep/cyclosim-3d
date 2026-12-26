@@ -46,6 +46,36 @@ await build({
   plugins: [apart],
   logLevel: 'info',
 });
+// (a module of which nothing is used is left out, whatever it does when it is read; and
+// there is nobody to talk to there: no api.js)
+const onlyUsed = {
+  name: 'only what is used',
+  setup(b) {
+    b.onResolve({ filter: /^\.\.?\/.*\.js$/ }, async (a) => {
+      if (a.pluginData) return null;
+      if (a.path.endsWith('/api.js')) return { path: 'api', namespace: 'none' };
+      const r = await b.resolve(a.path, { importer: a.importer, resolveDir: a.resolveDir, kind: a.kind, pluginData: 1 });
+      return a.kind === 'import-statement' ? { ...r, sideEffects: false } : r;
+    });
+    b.onLoad({ filter: /.*/, namespace: 'none' }, () => ({ contents: 'export const api = {};' }));
+  },
+};
+// What works beside the page while a route opens (world/beside.js): only what it uses of
+// the modules of the page.
+await build({
+  entryPoints: [join(root, 'src/renderer/js/world/besidework.js')],
+  bundle: true,
+  format: 'iife',
+  target: 'chrome120',
+  outfile: join(out, 'beside.js'),
+  minifyWhitespace: !watch,
+  minifySyntax: !watch,
+  legalComments: 'none',
+  loader: { '.glb': 'binary' },
+  logOverride: { 'ignored-bare-import': 'silent' },
+  plugins: [onlyUsed, apart],
+  logLevel: 'info',
+});
 for (const f of models) await build({ entryPoints: [f], bundle: true, format: 'esm', target: 'chrome120', minify: true, loader: { '.glb': 'binary' }, outfile: join(out, basename(f) + '.js') });
 
 writeNames(out);
