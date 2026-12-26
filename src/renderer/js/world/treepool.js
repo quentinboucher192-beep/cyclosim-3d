@@ -316,5 +316,5 @@ export function poolSample(set) {
   b.array.set([0, 0, 0, 1, 1, look(0, 1, 1, 1)]);
   m.geometry.instanceCount = 1;
   m.visible = true;
-  return first(m, set.firsts[2]);
+  return m;
 }

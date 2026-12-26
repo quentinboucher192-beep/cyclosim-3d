@@ -281,28 +281,23 @@ function eachPass(m, near) {
 }
 
 // The same trees drawn before all the rest, as holes and leaves only (their
-// depth, no colour): then a card is lit where it is seen, and nowhere else.
-// Most of a crown is hidden by its own first leaves, and the light is two thirds
-// of the price. The two programs do not agree to the last digit on where a point
-// is: this one is a hair behind (0.5 mm per metre of distance).
-// m: another material like the one it goes with (`shown`). With several samples
-// per pixel each of them has its own leaves: nothing changes there.
+// depth, no colour): then a leaf is lit where it is seen, and nowhere else. Most
+// of a crown is hidden by its first leaves, or a hole, and the light is most of
+// the price. m: another material like the one it goes with (`shown`), of the very
+// same program: a point must lie at the same depth to the last digit. With
+// several samples per pixel each of them has its own leaves: as before, there.
+const FIRST_GLSL = EDGE_GLSL + '  if (uFirst > 0.5) { gl_FragColor = vec4(0.0); return; }\n';
 function leavesFirst(m, shown) {
-  const make = m.onBeforeCompile, key = m.customProgramCacheKey(), pass = m.onBeforeRender, then = shown.onBeforeRender;
-  Object.assign(m, { name: 'trees first', colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 4096 });
-  m.onBeforeCompile = (sh, r) => {
-    make(sh, r);
-    const s = sh.fragmentShader, end = s.indexOf(EDGE_GLSL) + EDGE_GLSL.length;
-    sh.fragmentShader = s.slice(0, end) + '  gl_FragColor = vec4(0.0);\n}\n';
-  };
-  m.customProgramCacheKey = () => key + '-first';
+  const pass = m.onBeforeRender, then = shown.onBeforeRender, many = (r) => (r.getRenderTarget() ? r.getRenderTarget().samples : canvas) > 1;
+  m.colorWrite = false;
   m.onBeforeRender = (...a) => {
     pass(...a);
-    m.depthWrite = !(shown.userData.many = a[0].getRenderTarget() ? a[0].getRenderTarget().samples > 1 : !!canvas);
+    m.depthWrite = !many(a[0]);
   };
   shown.onBeforeRender = (...a) => {
     then(...a);
-    shown.depthWrite = shown.userData.many;
+    shown.depthWrite = many(a[0]);
+    shown.depthFunc = shown.depthWrite ? THREE.LessEqualDepth : THREE.EqualDepth;
   };
   return m;
 }
@@ -476,20 +471,20 @@ const onlyBark = () =>
     .replaceAll('directLight.visible && receiveShadow', 'directLight.visible && receiveShadow && tReal > 0.0')
     .replace(/\? (getShadow\( directionalShadowMap\[ i \][^;]*\)) : 1\.0;/g, '? mix(tBake, $1, tReal) : 1.0;');
 
-function meshMaterial(lib, detail, near, antialias) {
+function meshMaterial(lib, detail, near, antialias, uFirst = 0) {
   const m = new THREE.MeshLambertMaterial({ map: lib.cards, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
   m.name = detail ? 'tree mesh, detailed' : 'tree mesh, light';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, { uCardsN: { value: lib.cardsN }, uBark: { value: lib.bark }, uBarkN: { value: lib.barkN }, uDetail: { value: detail } });
+    Object.assign(sh.uniforms, near, { uCardsN: { value: lib.cardsN }, uBark: { value: lib.bark }, uBarkN: { value: lib.barkN }, uDetail: { value: detail }, uFirst: { value: uFirst } });
     sh.vertexShader = meshVertex(sh.vertexShader, false);
     sh.fragmentShader =
-      'varying vec4 vTree;\nvarying vec2 vLit;\nuniform sampler2D uCardsN, uBark, uBarkN;\nuniform float uDetail;\n' +
+      'varying vec4 vTree;\nvarying vec2 vLit;\nuniform sampler2D uCardsN, uBark, uBarkN;\nuniform float uDetail, uFirst;\n' +
       DITHER_GLSL +
       sh.fragmentShader
         .replace('#include <lights_lambert_pars_fragment>', LIGHT_GLSL)
         .replace('#include <map_fragment>', MESH_MAP)
         .replace('#include <color_fragment>', '#ifdef USE_COLOR\n  diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, tLeaf);\n#endif')
-        .replace('#include <alphatest_fragment>', EDGE_GLSL)
+        .replace('#include <alphatest_fragment>', FIRST_GLSL)
         .replace('#include <normal_fragment_begin>', MESH_NORMAL)
         .replace('#include <normal_fragment_maps>', '')
         .replace('#include <lights_fragment_begin>', onlyBark)
@@ -606,14 +601,14 @@ function pictureVertex(src, shadow, outline) {
   return shadow ? s : s.replace('#include <shadowmap_pars_vertex>', SUN_GLSL);
 }
 
-function pictureMaterial(lib, near, antialias, outline) {
+function pictureMaterial(lib, near, antialias, outline, uFirst = 0) {
   const m = new THREE.MeshLambertMaterial({ map: lib.far, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
   m.name = 'tree picture';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, near, outline.uniforms, { uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
+    Object.assign(sh.uniforms, near, outline.uniforms, { uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun }, uFirst: { value: uFirst } });
     sh.vertexShader = pictureVertex(sh.vertexShader, false, outline);
     sh.fragmentShader =
-      'varying vec3 vFarR, vFarU, vFarB, vTreeTint;\nvarying vec4 vSides, vFarSky;\nuniform sampler2D uFarN, uFarSun;\n' +
+      'varying vec3 vFarR, vFarU, vFarB, vTreeTint;\nvarying vec4 vSides, vFarSky;\nuniform sampler2D uFarN, uFarSun;\nuniform float uFirst;\n' +
       DITHER_GLSL +
       sh.fragmentShader
         .replace('#include <lights_lambert_pars_fragment>', LIGHT_GLSL)
@@ -630,7 +625,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   tLeaf = smoothstep(0.0, 0.25, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 1e-3) + 0.05);
   tThin = leafThin(diffuseColor.rgb);`)
         .replace('#include <color_fragment>', '  diffuseColor.rgb *= mix(vec3(1.0), vTreeTint, tLeaf);')
-        .replace('#include <alphatest_fragment>', EDGE_GLSL)
+        .replace('#include <alphatest_fragment>', FIRST_GLSL)
         .replace('#include <normal_fragment_begin>', `  vec4 tSun = texture2D(uFarSun, vMapUv);
   tReal = 0.0;
   tShade = clamp(vFarSky.z, 0.0, 1.0) * vFarSky.w;
@@ -686,7 +681,7 @@ export function makeTreeSet({ antialias = true } = {}) {
   // first, for they hide a good part of the pictures)
   const fineMaterial = meshMaterial(LIB, 1, near, antialias), lightMaterial = meshMaterial(LIB, 0, near, antialias), material = pictureMaterial(LIB, near, antialias, outline);
   // (see leavesFirst; the near ones first)
-  const firsts = [leavesFirst(meshMaterial(LIB, 1, near, antialias), fineMaterial), leavesFirst(meshMaterial(LIB, 0, near, antialias), lightMaterial), leavesFirst(pictureMaterial(LIB, near, antialias, outline), material)];
+  const firsts = [leavesFirst(meshMaterial(LIB, 1, near, antialias, 1), fineMaterial), leavesFirst(meshMaterial(LIB, 0, near, antialias, 1), lightMaterial), leavesFirst(pictureMaterial(LIB, near, antialias, outline, 1), material)];
   return {
     kinds,
     near,
