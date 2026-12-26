@@ -11,6 +11,7 @@ import { CDA_PRESETS } from '../ride/session.js';
 import { CAMERA_MODES } from '../world/world.js';
 import { esc, toast, confirmDialog } from '../ui/dom.js';
 import { renderFxCard } from '../ui/effects.js';
+import { soundPicker } from '../ui/soundpick.js';
 import { CREDITS } from '../world/geodata.js';
 import { dayPicker } from '../ui/daypick.js';
 import { choice } from '../ride/daylight.js';
@@ -88,6 +89,11 @@ export async function render(root) {
       <section class="card pad music-card">
         <h3>${icon('music')} Musique</h3>
         <div id="musicBox"></div>
+      </section>
+      <section class="card pad">
+        <h3>${icon('bird')} Sons du décor</h3>
+        <div id="soundBox"></div>
+        <p class="muted small">Ils baissent quand quelqu’un vous parle ou que le coach parle, et se taisent en pause. Pendant la sortie : touche <b>S</b>, le bouton oiseau, ou « cyclo, coupe les sons du décor ». Sans effet sur la vitesse ni la résistance. Oiseaux et animaux : enregistrements libres de Wikimedia Commons.</p>
       </section>
       <section class="card pad">
         <h3>${icon('strava')} Strava</h3>
@@ -212,6 +218,7 @@ export async function render(root) {
   unsubscribe = onUpdate((u) => renderUpdate(ub, u, info.version));
   if (!ub.innerHTML) renderUpdate(ub, null, info.version);
   renderFxCard(root.querySelector('#fxBox'));
+  soundPicker(root.querySelector('#soundBox'));
   renderMusicCard(root.querySelector('#musicBox'));
   renderStrava(root.querySelector('#stravaBox'), st);
 }

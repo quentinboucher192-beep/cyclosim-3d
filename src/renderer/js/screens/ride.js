@@ -22,6 +22,8 @@ import { loadEveryRide } from '../stats/everyride.js';
 import { loadRideMetas, newRecords } from '../stats/records.js';
 import { powerCurve } from '../stats/power.js';
 import { getMusic } from '../audio/player.js';
+import { placeSound } from '../audio/place.js';
+import { soundPanel, soundsOn } from '../ui/soundpick.js';
 import { loadGeoData } from '../world/geodata.js';
 import { catLabel, KIND_LABEL } from '../route/sections.js';
 import { kindMark as secIcon, portionHud } from '../ride/portionhud.js';
@@ -143,6 +145,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
           <button class="ctrl sm" id="mcNext" title="Morceau suivant (L)">${icon('next', 14)}</button>
           <input type="range" min="0" max="100" step="1" id="mcVol" title="Volume (O / P)">
         </div>
+        <button class="ctrl" id="cSound"></button>
         <button class="ctrl" id="cVoice" hidden></button>
         <button class="ctrl" id="cCoach"></button>
         <button class="ctrl" id="cPhone" title="Téléphone : compteur et télécommande">${icon('phone', 20)}</button>
@@ -486,7 +489,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     day.paint(c);
     return daySaid(c);
   };
-  const nextFx = fxSelect($('#cFx'));
+  const nextFx = fxSelect($('#cFx')), turnSounds = soundPanel($('#cSound'), 'S');
   $('#cPause').onclick = () => (started ? session.togglePause() : start());
   $('#cFull').onclick = () => api.app.toggleFullscreen();
   $('#cEnd').onclick = () => askEnd();
@@ -525,6 +528,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       S.graphics.fps = S.graphics.fps === false;
       state.save();
     } else if (k === 'x' || k === 'X') nextFx();
+    else if (k === 's' || k === 'S') toast(turnSounds() ? 'Sons du décor' : 'Sons du décor coupés', 'info', 1800);
     else if (k === 'Escape') askEnd();
   };
   window.addEventListener('keydown', onKey);
@@ -567,6 +571,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (id === 'prev') return music.prev(), 'Musique précédente';
     if (id === 'quiet') return music.playing ? (musicToggle(), 'Musique coupée') : null;
     if (id === 'music') return music.playing ? null : (musicToggle(), 'Musique');
+    if (id === 'place:on' || id === 'place:off') return soundsOn(id === 'place:on') ? 'Sons du décor' : 'Sons du décor coupés';
     if (id === 'mic:on' || id === 'mic:off') return together && together.talk ? together.talk.mic(id === 'mic:on') : null;
     if (id === 'tv:on' || id === 'tv:off') return screensVoice(id === 'tv:on');
     if (id === 'louder') return volume(10);
@@ -650,6 +655,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   };
   ready = true;
   raf = requestAnimationFrame(frame);
+  // the sounds of the place, beside the pictures (they rest with the ride)
+  const sounds = placeSound({
+    world: () => (ready ? world : null),
+    ride: () => ({ v: session.speed, legs: session.cadence, watts: session.power, rest: ended || (started && session.paused) }),
+    mic: () => !!(together && together.talk && together.talk.open),
+  });
 
   // The graphics card lost everything (its driver restarted, for instance): the
   // 3D is built again, and the ride goes on meanwhile. When it does not hold, it
@@ -1106,6 +1117,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   }
 
   function stopTimers() {
+    sounds.close(2.5);
     if (together) together.close();
     cancelAnimationFrame(raf);
     clearInterval(hudTimer);

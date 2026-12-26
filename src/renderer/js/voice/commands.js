@@ -21,6 +21,8 @@ export const COMMANDS = [
   { id: 'music', group: 'Musique', label: 'Mettre la musique', say: ['mets la musique', 'remets la musique'] },
   { id: 'louder', group: 'Musique', label: 'Plus fort', say: ['plus fort', 'monte le son', 'augmente le son'] },
   { id: 'softer', group: 'Musique', label: 'Moins fort', say: ['moins fort', 'baisse le son', 'diminue le son'] },
+  { id: 'place:off', group: 'Sons du décor', label: 'Couper les sons du décor', say: ['coupe les sons du décor', 'coupe le décor', 'arrête les sons du décor'] },
+  { id: 'place:on', group: 'Sons du décor', label: 'Remettre les sons du décor', say: ['remets les sons du décor', 'mets les sons du décor', 'remets le décor'] },
   { id: 'mic:on', group: 'Vocal à plusieurs', label: 'Ouvrir le micro', say: ['ouvre le micro', 'allume le micro'] },
   { id: 'mic:off', group: 'Vocal à plusieurs', label: 'Fermer le micro', say: ['ferme le micro', 'coupe le micro'] },
   { id: 'cam:next', group: 'Caméra', label: 'Changer de vue', say: ['change de vue', 'vue suivante', 'change de caméra'] },

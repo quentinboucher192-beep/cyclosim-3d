@@ -54,6 +54,7 @@ export const DEFAULT_SETTINGS = {
   updates: { auto: true },
   perf: { watch: true }, // the recorder of the slowdowns
   customWorkout: { goal: 'sweetspot', minutes: 60, level: 2 },
+  sounds: { on: true, volume: 50, mix: {}, off: [] }, // (of the place: audio/place.js)
   music: { enabled: true, volume: 55, shuffle: true, adaptive: true, tempo: 'free', hold: 90, pauseWithRide: true, playlist: defaultPlaylist() },
   firstRun: true,
 };
