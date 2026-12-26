@@ -17,6 +17,7 @@ import { ROAD_HALF } from './terrain.js';
 import { widerAt } from './lanes.js';
 import { footAt, uneven, PLANTS, HARD } from './footing.js';
 import { streetAt } from './shops.js';
+import { seasoned } from './season.js';
 
 // ------------------------------------------------------------- the picture ---
 // Bands, one above the other; each repeats along x (4 m). [first row, rows]
@@ -91,7 +92,7 @@ export function streetMaterial() {
     normal = normalize(normal * sqrt(max(0.04, 1.0 - dot(k, k))) + T * k.x + cross(normal, T) * (k.y * sign(vTan.w))); }`);
   };
   m.customProgramCacheKey = () => 'street1';
-  MATERIAL = withCloudShadow(m, 'street');
+  MATERIAL = seasoned(withCloudShadow(m, 'street'), 'street');
   return MATERIAL;
 }
 export function disposeStreet() {
