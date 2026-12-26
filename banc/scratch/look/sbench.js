@@ -185,7 +185,7 @@ window.shot = async ({ cam = 'chase', at = null, rider = true, blink = null, nea
     more.trees = L.sort((p, q) => p[1] - q[1]).slice(0, 60).map((v) => v.join('')).join(' ');
   }
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more, took, texts: TEXTS.size, sum: [...TEXTS.keys()].reduce((a, b) => (a + b) % 1e9, 0), progs: W.renderer.info.programs.length, tex: W.renderer.info.memory.textures, Mo: +([...BYTES.values()].reduce((a, b) => a + b, 0) / 1e6).toFixed(1), keys: more.keys } };
+  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more, took, meshes: W.terrain.near ? W.terrain.near.every.reduce((a, m) => a + (m.count || 0), 0) : -1, texts: TEXTS.size, sum: [...TEXTS.keys()].reduce((a, b) => (a + b) % 1e9, 0), progs: W.renderer.info.programs.length, tex: W.renderer.info.memory.textures, Mo: +([...BYTES.values()].reduce((a, b) => a + b, 0) / 1e6).toFixed(1), keys: more.keys } };
 };
 
 window.frame = window.shot;
