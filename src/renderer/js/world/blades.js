@@ -20,6 +20,7 @@ import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
 import { CAPTURE, BLOOM_GLSL, PETAL_GLSL } from './ground.js';
 import { plantAtlas, PLANTS, PLANT_GAIN } from './plants.js';
 import { CROPS, WAYS } from './crops.js';
+import { GroundBands } from './groundbands.js';
 
 export const LAYER_GROUND = 3; // what lies on the ground: the terrain, the road, the pavements
 
@@ -28,10 +29,8 @@ const UP = 200; // the camera hangs that much above the ground (m)
 class GroundMap {
   constructor(size, res, step) {
     Object.assign(this, { size, res, step });
-    this.rt = new THREE.WebGLRenderTarget(res, res, {
-      type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapNearestFilter, magFilter: THREE.LinearFilter, generateMipmaps: true,
-      depthTexture: new THREE.DepthTexture(res, res, THREE.FloatType),
-    });
+    this.rt = this.target();
+    this.bands = new GroundBands(this); // (while one rides: a piece at a time)
     const h = size / 2;
     this.cam = new THREE.OrthographicCamera(-h, h, h, -h, 1, UP * 2);
     this.cam.rotation.x = -Math.PI / 2; // (north up)
@@ -41,23 +40,57 @@ class GroundMap {
     this.uniforms = { map: { value: this.rt.texture }, z: { value: this.rt.depthTexture }, box: { value: new THREE.Vector4() }, y: { value: new THREE.Vector2() } };
   }
 
+  target() {
+    const { res } = this;
+    return new THREE.WebGLRenderTarget(res, res, {
+      type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapNearestFilter, magFilter: THREE.LinearFilter, generateMipmaps: true,
+      depthTexture: new THREE.DepthTexture(res, res, THREE.FloatType),
+    });
+  }
+
   stale(x, z, version) {
     return !this.at || version !== this.version || Math.hypot(x - this.at.x, z - this.at.z) > this.step;
   }
 
+  // The same a little at a time: true, as long as it is not whole.
+  slowly(renderer, scene, x, y, z, version, tiles) {
+    const { bands, at } = this, far = Math.hypot(x - at.x, z - at.z);
+    if (far > this.size * 0.4) return false; // (elsewhere: at once)
+    if (!bands.job && (far > this.step * 0.6 || !bands.same(version, tiles))) bands.begin(renderer, x, y, z, version, tiles);
+    return true;
+  }
+
   draw(renderer, scene, x, y, z, version) {
-    const px = this.size / this.res, cam = this.cam;
-    // (by whole pixels: the picture does not swim under the blades)
-    x = Math.round(x / px) * px;
-    z = Math.round(z / px) * px;
-    cam.position.set(x, y + UP, z);
+    this.bands.job = null;
+    const at = this.place(x, y, z);
+    this.shoot(renderer, scene, this.rt, at, [0, 0, this.res, this.res]);
+    this.use(this.rt, this.place(x, y, z), version);
+  }
+
+  use(rt, at, version) {
+    this.rt = rt;
+    this.uniforms.map.value = rt.texture;
+    this.uniforms.z.value = rt.depthTexture;
+    this.at = at;
+    this.version = version;
+  }
+
+  // One piece of it: [x, y, w, h], in pixels.
+  shoot(renderer, scene, rt, at, [px, py, pw, ph]) {
+    const cam = this.cam, h = this.size / 2, k = this.size / this.res;
+    Object.assign(cam, { left: px * k - h, right: (px + pw) * k - h, bottom: py * k - h, top: (py + ph) * k - h });
+    cam.updateProjectionMatrix();
+    cam.position.set(at.x, at.y + UP, at.z);
     cam.updateMatrixWorld();
+    rt.viewport.set(px, py, pw, ph);
+    rt.scissor.set(px, py, pw, ph);
+    rt.scissorTest = true;
     const old = { rt: renderer.getRenderTarget(), auto: renderer.shadowMap.autoUpdate, bg: scene.background, a: renderer.getClearAlpha(), c: renderer.getClearColor(new THREE.Color()) };
     renderer.shadowMap.autoUpdate = false;
     scene.background = null;
     renderer.setClearColor(0, 0);
     CAPTURE.value = 1;
-    renderer.setRenderTarget(this.rt);
+    renderer.setRenderTarget(rt);
     renderer.clear();
     renderer.render(scene, cam);
     CAPTURE.value = 0;
@@ -65,17 +98,24 @@ class GroundMap {
     renderer.setClearColor(old.c, old.a);
     scene.background = old.bg;
     renderer.shadowMap.autoUpdate = old.auto;
+  }
+
+  // Seen from there, by whole pixels: the picture does not swim under the blades.
+  place(x, y, z) {
+    const px = this.size / this.res, cam = this.cam;
+    x = Math.round(x / px) * px;
+    z = Math.round(z / px) * px;
     // its depth, read back as a height: a + b * depth
     const P = cam.projectionMatrix.elements, rev = !!cam.reversedDepth, d = (e) => {
       const n = P[10] * -e + P[14];
       return rev ? n : n * 0.5 + 0.5;
     };
     const d0 = d(100), d1 = d(300), b = 200 / (d0 - d1);
-    this.at = { x, y, z, a: y + UP - 100 - b * d0, b };
-    this.version = version;
+    return { x, y, z, a: y + UP - 100 - b * d0, b };
   }
 
   dispose() {
+    this.bands.dispose();
     this.rt.depthTexture.dispose();
     this.rt.dispose();
   }
@@ -734,7 +774,15 @@ export class Meadow {
 
   // Before the picture: the ground from above if the camera has moved on, and
   // the patches in its view.
-  update(renderer, camera) {
+  // A piece of what is made a little at a time, if there is any (true).
+  step(renderer) {
+    const m = this.maps.find((o) => o.bands.job && !o.bands.job.done);
+    if (m) m.bands.job.done = m.bands.step(renderer, this.scene);
+    return !!m;
+  }
+
+  // tiles: a little at a time, with what has changed of the ground; null: at once
+  update(renderer, camera, tiles = null) {
     camera.updateMatrixWorld();
     const e = camera.matrixWorld.elements, x = e[12], z = e[14], fx = -e[8], fz = -e[10], fl = Math.hypot(fx, fz) || 1;
     const ground = this.heightAt(x, z), up = e[13] - ground;
@@ -743,6 +791,8 @@ export class Meadow {
     let drawn = 0;
     for (const m of this.maps) {
       const cx = x + (fx / fl) * m.ahead, cz = z + (fz / fl) * m.ahead;
+      if (m.bands.job && m.bands.job.done) m.bands.show();
+      if (tiles && m.at && m.slowly(renderer, this.scene, cx, this.heightAt(cx, cz), cz, this.version, tiles)) continue;
       if (!m.stale(cx, cz, this.version) || (drawn && m.at)) continue;
       m.draw(renderer, this.scene, cx, this.heightAt(cx, cz), cz, this.version);
       drawn++;
