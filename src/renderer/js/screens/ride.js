@@ -8,7 +8,7 @@ import { CDA_PRESETS, RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { createWorld, goFirst, lost, cardThere } from './world3d.js';
-import { lightSince, qualityNow, forgetLight, tryAgain, lastGuilty, refused, SAME, LIGHT, NONE } from '../world/losses.js';
+import { lightSince, qualityNow, forgetLight, tryAgain, lastGuilty, refused, PACKED, SAME, LIGHT, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
 import { preloadRider } from '../world/rider.js';
@@ -680,7 +680,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       };
   }
   if (missed) again();
-  else if (refused().size)
+  else if ([...refused()].some((n) => n !== PACKED))
     toast('Une partie du décor est laissée de côté : votre carte graphique la refuse. Le détail est dans « Performances logicielles ».', 'warn', 12000);
   else if (before && S.graphics.quality !== 'low')
     toast(`Qualité basse pour cette sortie : en ${nameOf(S.graphics.quality)}, la carte graphique n’a pas tenu la dernière fois.`, 'warn', 12000, {

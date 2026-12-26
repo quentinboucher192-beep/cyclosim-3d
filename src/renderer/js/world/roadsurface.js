@@ -32,7 +32,7 @@ export const LAPS = `
 float lpHash(vec2 k) { return fract(sin(dot(mod(k, 509.0), vec2(12.9898, 78.233))) * 43758.5453); }
 float lpOver(float lap, float low, float f) { return smoothstep(-0.012 - 0.5 * f, 0.03 + 0.5 * f, lap + (low - 0.5) * 0.06); }
 vec3 lpMatter(float lap, float tone, float soft) {
-  return mix(vec3(0.1, 0.086, 0.058) * (0.45 + 1.1 * tone), mix(vec3(0.072, 0.1, 0.027), vec3(0.12, 0.118, 0.042), smoothstep(0.35, 0.7, soft)) * (0.45 + 1.8 * tone), smoothstep(0.015, 0.1, lap));
+  return mix(vec3(0.1, 0.086, 0.058) * (0.45 + 1.1 * tone), mix(vec3(0.076, 0.085, 0.042), vec3(0.112, 0.103, 0.058), smoothstep(0.35, 0.7, soft)) * (0.45 + 1.7 * tone), 0.8 * smoothstep(0.03, 0.22, lap + 0.12 * (soft - 0.5)));
 }
 // (seen from above, for the plants: how many, how tall; not from far)
 float lpPlants(float lap, float over, float tall, float f) { return over > 0.5 && f < 0.2 ? floor(24.0 * smoothstep(0.02, 0.09, lap) + 0.5) + 0.98 * clamp(tall, 0.0, 1.0) : 0.0; }
