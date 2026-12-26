@@ -76,6 +76,19 @@ await build({
   plugins: [onlyUsed, apart],
   logLevel: 'info',
 });
+// What looks for the loops of « Générer une boucle » (route/loops.js), on a thread too
+await build({
+  entryPoints: [join(root, 'src/renderer/js/route/loopwork.js')],
+  bundle: true,
+  format: 'iife',
+  target: 'chrome120',
+  outfile: join(out, 'loopwork.js'),
+  minifyWhitespace: !watch,
+  minifySyntax: !watch,
+  legalComments: 'none',
+  plugins: [onlyUsed],
+  logLevel: 'info',
+});
 for (const f of models) await build({ entryPoints: [f], bundle: true, format: 'esm', target: 'chrome120', minify: true, loader: { '.glb': 'binary' }, outfile: join(out, basename(f) + '.js') });
 
 writeNames(out);

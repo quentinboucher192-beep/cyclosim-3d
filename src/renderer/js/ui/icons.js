@@ -29,6 +29,7 @@ const P = {
   watch: '<circle cx="12" cy="12" r="6"/><path d="M12 9v3l2 1.5M9 6.6 9.5 2h5l.5 4.6M9 17.4l.5 4.6h5l.5-4.6"/>',
   flag: '<path d="M4 22V4M4 4h12l-2 4 2 4H4"/>',
   talk: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
+  tv: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v3.500M7.500 20.500h9"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>',

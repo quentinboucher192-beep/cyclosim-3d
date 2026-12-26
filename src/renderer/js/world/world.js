@@ -35,6 +35,7 @@ import { TwoSpeeds, steady } from './twospeed.js';
 import { Ghosts } from './ghosts.js';
 import { Packer } from './packed.js';
 import { firstCorner, spareScreen } from './programs.js';
+import { limit, onLimit } from './limit.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -364,6 +365,7 @@ export class World {
     let size = now();
     this._ro = new ResizeObserver(() => size !== (size = now()) && this.resize());
     this._ro.observe(container);
+    this._noLimit = onLimit(() => this.resize());
     this.resize();
   }
 
@@ -394,7 +396,7 @@ export class World {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
     // every pixel of the screen, unless that is more than the quality allows
     const all = Math.max(1, window.devicePixelRatio || 1);
-    this.renderer.setPixelRatio(Math.min(all, Math.max(1, Math.sqrt(this.q.pixels / (w * h)))));
+    this.renderer.setPixelRatio(Math.min(all, Math.max(1, Math.sqrt(this.q.pixels / (w * h))), limit.pixels ? Math.sqrt(limit.pixels / (w * h)) : 9));
     this.renderer.setSize(w, h, true);
     if (this.pipe) this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace && !this.fine ? this.pace.scale : 1);
     this.camera.aspect = w / h;
@@ -847,6 +849,7 @@ export class World {
   // belong to.)
   *_ending() {
     if (this._ro) this._ro.disconnect();
+    if (this._noLimit) this._noLimit();
     if (this.pace && this.pace.found) keepPace(this.quality, this.canvas.width, this.canvas.height, this.pace);
     if (this.landShade) this.landShade.dispose();
     if (this.openSky) this.openSky.dispose(); // (given up while it was being built)

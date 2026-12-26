@@ -13,6 +13,8 @@ export const COMMANDS = [
   { id: 'erg:off', group: 'Sortie', label: 'Couper l’ERG', ...erg('coupe', 'désactive', 'enlève') },
   { id: 'ate', group: 'Ravitaillement', label: 'J’ai mangé', say: ['j\'ai mangé', 'je mange'] },
   { id: 'drank', group: 'Ravitaillement', label: 'J’ai bu', say: ['j\'ai bu', 'je bois'] },
+  { id: 'tv:on', group: 'Sortie', label: 'Afficher sur la télé', say: ['affiche sur la télé', 'mets sur la télé'] },
+  { id: 'tv:off', group: 'Sortie', label: 'Arrêter la télé', say: ['arrête la télé', 'coupe la télé'] },
   { id: 'next', group: 'Musique', label: 'Musique suivante', say: ['musique suivante', 'change de musique', 'chanson suivante', 'morceau suivant'] },
   { id: 'prev', group: 'Musique', label: 'Musique précédente', say: ['musique précédente', 'chanson précédente', 'morceau précédent'] },
   { id: 'quiet', group: 'Musique', label: 'Couper la musique', say: ['coupe la musique', 'arrête la musique'] },
