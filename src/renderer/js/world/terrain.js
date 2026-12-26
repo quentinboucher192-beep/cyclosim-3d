@@ -712,7 +712,8 @@ export function sownAt(fields) {
 const DETAIL_END = 260;
 const GROUND_VARS = 'varying vec2 vWorldXZ;\nvarying vec2 vTileXZ;\nvarying float vViewDist;\nvarying float vWorldY;\nvarying vec3 vNat;\n';
 // The depth of the ground alone, before all the rest: the trees and the grass
-// behind a hill are not shaded, nor the ground behind itself. (A hair further
+// behind a hill are not shaded, nor the ground behind itself. (Of the tiles near
+// the eye: those beyond hide next to nothing. A hair further
 // than the ground, whose own program may round otherwise.)
 const depthFirst = () => {
   const m = new THREE.ShaderMaterial({
@@ -720,8 +721,8 @@ const depthFirst = () => {
     fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
     colorWrite: false,
     polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 4,
+    polygonOffsetFactor: 0.1,
+    polygonOffsetUnits: 8,
   });
   m.name = 'depth first';
   return m;
@@ -1086,6 +1087,7 @@ export class TerrainTiles {
       t.lod = k;
       t.mesh.material = t.photo ? t.photo[k] : k ? this.materialFar : t.plain || this.material;
       if (t.ways) t.ways.visible = !k;
+      if (this.first) t.mesh.children[0].visible = !k;
     }
   }
 
@@ -1516,6 +1518,7 @@ export class TerrainTiles {
       const m = new THREE.Mesh(g, this.first); // (seen when the ground is, and as much of it)
       m.layers.set(LAYER_TALL); // (drawn in the first go: see twospeed.js)
       m.renderOrder = -10;
+      m.visible = false; // (see lod)
       mesh.add(m);
     }
     const group = new THREE.Group();
