@@ -52,40 +52,24 @@ export function preloadBody({ quality = 'medium' } = {}) {
     set.loading = null;
     throw e;
   });
-  return Promise.all([shape, set.loading]).then(async () => {
-    // (with a rider they are on its card already)
-    if (!set.users) await Promise.all(Object.values(set.maps).map((t) => t.userData.again && t.userData.again()));
+  return Promise.all([shape, set.loading]).then(() => {
     level = k;
   });
 }
 
 // A picture, decoded away from the main thread: neither the frame that asks
 // for it nor the one that first draws it has to wait for the JPEG decoder.
-// Decoded it takes 16 MB: once on the graphics card only its file stays, and it is
-// decoded again for the next 3D (again). From the file, not from the <img>: the
-// browser would keep for itself what it decoded for that one.
 async function picture(url, anisotropy, color) {
-  const im = new Image(), how = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-  await new Promise((ok, no) => {
-    im.onload = ok;
-    im.onerror = () => no(new Error('picture ' + url));
-    im.src = url;
-  });
-  const t = new THREE.Texture(im);
-  t.userData.again = async () => {
-    if (t.image !== im) return;
-    const b = await fetch(url).then((r) => r.blob()).then((f) => createImageBitmap(f, how)).catch(() => createImageBitmap(im, how)).catch(() => null);
-    if (!b || t.image !== im) return void (b && b.close());
-    t.image = b;
+  const im = new Image();
+  im.src = url;
+  await im.decode();
+  let t;
+  try {
+    t = new THREE.Texture(await createImageBitmap(im, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     t.flipY = false; // (WebGL does not turn a bitmap over)
-    t.onUpdate = () => {
-      t.onUpdate = null;
-      t.image = im;
-      t.flipY = true;
-      b.close();
-    };
-  };
-  await t.userData.again();
+  } catch {
+    t = new THREE.Texture(im);
+  }
   t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = anisotropy;
   t.needsUpdate = true;
