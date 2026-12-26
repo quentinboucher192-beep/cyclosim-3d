@@ -178,8 +178,6 @@ window.cost = (spec) => {
   W.scene.background = null;
   R.setClearColor(0, 0);
   // (all in one drawing: the picture is read and emptied each time the material changes)
-  const P = w * h;
-  for (const k of order) res[k] = { lanes: 0, reads: 0, gone: 0, frags: 0, holes: false, kept: 0 };
   // ---- one page, one place, several orders: what each of them shades
   const cp = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
   const near = [], pics = [], first = new Map(swapped);
