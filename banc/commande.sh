@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r279'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('LOG=1' 'QUALITY=low')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/slook.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r279' 'old2l-summer' '/tmp/claude-0/s/259764356174/scratchpad/look/s-all.json' '1920' '1009')
+ENVS=()
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/warmsea.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.8' '7.8' '0.2' 'low' 'autumn')

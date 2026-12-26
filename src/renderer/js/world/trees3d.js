@@ -14,6 +14,7 @@ import { withWind, withCloudShadow, FINE } from './weather.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TREE, kindOf, tintOf, outlines, POOL_GLSL } from './treepool.js';
 import { pack } from './packed.js';
+import { seasoned } from './season.js';
 
 const DIR = 'assets/models/trees/';
 // The plants, by the number of their kind. `group`:
@@ -90,6 +91,9 @@ export function preloadTrees() {
   });
   return loading;
 }
+
+// (its textures, for the leaves of the seasons: seasontrees.js)
+export const treeLib = () => LIB;
 
 // ------------------------------------------------------------- shaders ---
 // The area where trees are meshes, shared by all the materials (uNear): x,
@@ -572,7 +576,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
   m.customProgramCacheKey = () => 'tree-mesh4e'; // (one program for both)
-  return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0');
+  return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
 }
 
 // The shadows of the near trees: the light meshes, for all of them.
@@ -741,7 +745,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
   m.customProgramCacheKey = () => 'tree-pictures4e';
-  return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp');
+  return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp'), 'picture');
 }
 
 function pictureDepth(lib, near, outline) {
@@ -892,8 +896,34 @@ export class NearTrees {
       return m;
     });
     this.every = [...this.meshes.flat(), ...this.shades];
+    this.others = null; // (kinds that only exist out of the summer: see wear)
+    this._more = (i, lod) => mesh(PLANTS[i], i, lod === 2 ? 1 : lod, lod === 2 ? shade * 2 + 8 : Math.ceil((2 * triangles) / this.tris[lod][i]) + 8);
     this.want = [r0, r1, rs]; // where the radii are going
     this.sharp = 1; // share of the radii for the size of the picture
+  }
+
+  // Another season. shape(geometry, kind): the mesh of this kind then, or null (seasonMesh in
+  // seasontrees.js); some: the kinds of the second pictures that may have one of their own.
+  wear(shape, some) {
+    const { set } = this, old = (this._kept ??= {}), all = [...this.meshes, this.shades], base = (lod, i) => (lod ? set.light : set.fine)[i];
+    all.forEach((list, lod) => list.forEach((m, i) => (m.geometry = shape(base(lod, i), i) || base(lod, i))));
+    this.others = null;
+    for (const k of some) {
+      const i = k % SIDES, own = all.map((list, lod) => list.length && shape(base(lod, i), k));
+      if (!own[0] || own[0] === this.meshes[0][i].geometry) continue;
+      const list = old[k] || own.map((g, lod) => {
+        if (!g) return null;
+        const m = this._more(i, lod), like = all[lod][i];
+        m.receiveShadow = like.receiveShadow;
+        m.castShadow = like.castShadow;
+        m.customDepthMaterial = like.customDepthMaterial;
+        m.layers.mask = like.layers.mask;
+        this.every.push(m);
+        return m;
+      });
+      list.forEach((m, lod) => m && (m.geometry = own[lod]));
+      (this.others ??= {})[k] = old[k] = list;
+    }
   }
 
   // The trees of a tile (the very ones of its pictures: see treepool.js).
@@ -1036,9 +1066,10 @@ export class NearTrees {
       // (the picture of its right side: a quarter turn, and it is z that goes across)
       const w = Math.abs(T[o + 3]), m = w * t.side[i], turned = f.k >= SIDES;
       f.m.compose(P.set(x - fx, T[o + 1], z - fz), Q.setFromAxisAngle(Y, turned ? t.yaw[i] - Math.PI / 2 : t.yaw[i]), turned ? S.set(w, T[o + 4], m * TURNED) : S.set(m, T[o + 4], w));
-      if (mesh && f.d < a0) this._put(fine[k], f);
-      if (mesh && f.d >= both) this._put(light[k], f);
-      if (shade) this._put(this.shades[k], f);
+      const own = this.others && this.others[f.k];
+      if (mesh && f.d < a0) this._put(own ? own[0] : fine[k], f);
+      if (mesh && f.d >= both) this._put(own ? own[1] : light[k], f);
+      if (shade) this._put(own ? own[2] : this.shades[k], f);
     }
     // instances are placed around the centre: no loss of precision far away
     this.group.position.set(fx, 0, fz);
