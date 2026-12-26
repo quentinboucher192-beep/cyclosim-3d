@@ -22,7 +22,10 @@ window.cost = async (spec) => {
   const one = (on) => { set(on); W._dt = null; W.render(); return { p: pixels(), m: mirror(), calls: R.info.render.calls }; };
   const tour = (name, keep) => {
     one(false); const a = one(false), b = one(false), c = one(true), d = one(true);
-    out.diffs[name] = { size: W.canvas.width + 'x' + W.canvas.height, samples: W.pipe.scene.samples, near: all.filter((o) => o.visible).length, calls: [a.calls, c.calls], L: down && { ...down.L }, on: down && down.on, mirror: W.water.mirror && [W.water.mirror.rt.width, W.water.mirror.rt.height, W.water.mirror.cam.layers.mask], again: differ(a.p, b.p), first: differ(b.p, c.p), firstAgain: differ(c.p, d.p), mirrorAgain: differ(a.m, b.m), mirrorFirst: differ(b.m, c.m), err: gl.getError() };
+    // (in turn, longer: is it the pass, or something that came meanwhile?)
+    const turn = []; for (let i = 0, was = d; i < 6; i++) { const now = one(i % 2 === 1); turn.push([i % 2 ? 'on' : 'off', differ(was.p, now.p).points, differ(b.p, now.p).points, differ(c.p, now.p).points, differ(b.m, now.m) && differ(b.m, now.m).points]); was = now; }
+    if (keep) { const n = a.p.length, D = new Uint8ClampedArray(n), w = W.canvas.width, h = W.canvas.height; for (let i = 0; i < n; i += 4) { const q = ((h - 1 - ((i / 4 / w) | 0)) * w + ((i / 4) % w)) * 4; for (let k = 0; k < 3; k++) D[q + k] = 8 * Math.abs(b.p[i + k] - c.p[i + k]); D[q + 3] = 255; } const v = document.createElement('canvas'); v.width = w; v.height = h; v.getContext('2d').putImageData(new ImageData(D, w, h), 0, 0); if (!name.startsWith('ride')) out.pics[name + '-where'] = v.toDataURL('image/png'); }
+    out.diffs[name] = { size: W.canvas.width + 'x' + W.canvas.height, samples: W.pipe.scene.samples, near: all.filter((o) => o.visible).length, calls: [a.calls, c.calls], L: down && { ...down.L }, on: down && down.on, mirror: W.water.mirror && [W.water.mirror.rt.width, W.water.mirror.rt.height, W.water.mirror.cam.layers.mask], turn, again: differ(a.p, b.p), first: differ(b.p, c.p), firstAgain: differ(c.p, d.p), mirrorAgain: differ(a.m, b.m), mirrorFirst: differ(b.m, c.m), err: gl.getError() };
     if (keep) { set(true); W._dt = null; W.render(); out.pics[name + '-on'] = url(); set(false); W._dt = null; W.render(); out.pics[name + '-off'] = url(); set(true); }
   };
   const calm = async (sky) => {
