@@ -302,25 +302,6 @@ const tries = {
     await run(`$('.modal button[data-v="1"]').click(); await wait(1500);`);
     ok(JSON.parse(fs.readFileSync(settings, 'utf8')).graphics.softwareOk, 'la réponse est gardée');
   },
-  async 'écran spectateur'() {
-    await open('ecran', { quality: 'low' });
-    await run(`await until(() => $('.route-card')); await wait(2500);`);
-    const s = JSON.parse(await run(`return JSON.stringify(await window.cyclo.ecran.state());`));
-    const real = powershell(`Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens.Count`);
-    ok(s.displays.length === +real, `écrans vus : ${s.displays.length}, Windows en a ${real}`);
-    ok(s.displays[0].width > 0 && s.displays[0].own, `écran : ${s.displays[0].name}, ${s.displays[0].width} × ${s.displays[0].height}, ${s.displays[0].scale} %`);
-    ok(s.twin === false, 'un seul écran : « Dupliquer » n’est pas annoncé');
-    // the call itself: at least one output, as many as screens here
-    const paths = powershell(`Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class D { [DllImport("user32.dll")] public static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m); }'; $p = 0; $m = 0; $r = [D]::GetDisplayConfigBufferSizes(2, [ref]$p, [ref]$m); "$r $p"`);
-    ok(/^0 [1-9]/.test(paths), `sorties actives lues par Windows (code, nombre) : ${paths}`);
-    ok(!/screens /.test(fs.readFileSync(path.join(out, 'ecran.log'), 'utf8')), 'l’appel de Windows marche aussi depuis l’application');
-    const shown = JSON.parse(await run(`const s = await window.cyclo.ecran.state(); return JSON.stringify(await window.cyclo.ecran.show(s.displays[0].id, { beside: true }));`));
-    ok(!!shown.show, 'la fenêtre de l’écran spectateur s’ouvre');
-    await wait(2500);
-    seen('ecran-spectateur', 'écran spectateur');
-    const left = JSON.parse(await run(`return JSON.stringify(await window.cyclo.ecran.hide());`));
-    ok(!left.show, 'elle se ferme');
-  },
   async '4. fermée sans avoir répondu'() {
     await open('sans-reponse', { quality: 'low', softwareGL: true });
     await run(`await until(() => $('.modal h2'));`);

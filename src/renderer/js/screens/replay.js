@@ -28,12 +28,10 @@ import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
-import { changeAt, dayAt } from '../ride/daylight.js';
+import { changeAt, dayAt, rideIn } from '../ride/daylight.js';
 import { AFTERNOON } from '../world/day.js';
 import { dayPanel } from '../ui/daypick.js';
 import { fxSelect } from '../ui/effects.js';
-import { placeSound } from '../audio/place.js';
-import { soundPanel } from '../ui/soundpick.js';
 import { rideMeta } from '../ride/session.js';
 import { photoTitle } from '../ride/photos.js';
 import { openStory } from './story.js';
@@ -230,7 +228,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         <span class="mono" id="rTime">0:00 / 0:00</span>
         <select class="ctrl-select" id="rSpeed">${[1, 2, 4, 8, 16, 32, 64].map((x) => `<option value="${x}" ${x === speed ? 'selected' : ''}>×${x}</option>`).join('')}</select>
         <button class="ctrl" id="rDay"></button>
-        <button class="ctrl" id="rSound"></button>
         <select class="ctrl-select" id="rCam">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select>
         <select class="ctrl-select" id="rFx"></select>
         <button class="ctrl" id="rPhoto" title="Enregistre l’image affichée avec les photos de la sortie. En pause, elle est plus fine.">Photo</button>
@@ -314,6 +311,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   await load.painted();
   // the light of the ride, or another one
   let relit = null;
+  rideIn(route, doc.startedAt);
   const lightAt = (v) => relit || dayAt(doc.day, v) || AFTERNOON;
   let world = await createWorld($('#rWorld'), path, { day: lightAt(t), quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true }, leave, load.part(0.15, 0.18), () => load.stopped);
   if (!world) return load.close();
@@ -549,7 +547,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   $('#oLayout').onchange = (e) => { ov.layout = e.target.value; state.save(); };
   $('#oScale').onchange = (e) => { ov.scale = +e.target.value; state.save(); };
   $('#rSpeed').onchange = (e) => { speed = +e.target.value; e.target.blur(); };
-  const nextFx = fxSelect($('#rFx')), turnSounds = soundPanel($('#rSound'), 'S');
+  const nextFx = fxSelect($('#rFx'));
   $('#rCam').onchange = (e) => { world.setCameraMode(e.target.value); e.target.blur(); };
   // A picture of what is on the screen, with the figures that are ticked. The canvas
   // of the 3D only holds it just after it was drawn: the loop calls takePhoto.
@@ -766,7 +764,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       t = Math.max(span()[0], t - 10);
       world.snap();
     } else if (e.key === 'x' || e.key === 'X') nextFx();
-    else if (e.key === 's' || e.key === 'S') toast(turnSounds() ? 'Sons du décor' : 'Sons du décor coupés', 'info', 1800);
   };
   window.addEventListener('keydown', onKey);
 
@@ -835,15 +832,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     perf.frameEnd();
   };
   raf = requestAnimationFrame(loop);
-  // (what one heard there, while it plays; a film has no sound)
-  const sounds = placeSound({
-    world: () => (exporting || lost ? null : world),
-    ride: () => {
-      if (!playing || exporting || posing || closed) return { rest: true };
-      const st = stateAt(t);
-      return { v: st.speed, legs: st.cadence, watts: st.power };
-    },
-  });
 
   // The preview gives its place to the landscape of a film (two of them do not
   // fit in the memory of every computer)…
@@ -919,7 +907,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         },
         path: newPath,
         quality: S.graphics.quality,
-        world: { geo, colors: riderLook(S), cameraMode: story ? story.camera : $('#rCam').value, ghosts: many ? looks() : null, fx: S.graphics.fx, animals: S.graphics.animals !== false },
+        world: { geo, colors: riderLook(S), cameraMode: story ? story.camera : $('#rCam').value, ghosts: many ? looks() : null, fx: S.graphics.fx },
         still: world.canvas,
         leave: leaveWorld,
         onStop: (f, left) => {
@@ -957,7 +945,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
 
   const cleanup = () => {
     closed = true;
-    sounds.close(0.8);
     hideProfileHover();
     stageRO.disconnect();
     cancelAnimationFrame(raf);

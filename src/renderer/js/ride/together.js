@@ -73,10 +73,6 @@ export function startTogether(root, live, { from = 0, name, shirt, quality }) {
     get many() {
       return P.others.length + 1;
     },
-    // everybody, the first one first (for the spectator screen, ride/onair.js)
-    get everybody() {
-      return { rows: P.order(mine), from, chase: !!live.card };
-    },
     get sec() {
       return mine.sec;
     },

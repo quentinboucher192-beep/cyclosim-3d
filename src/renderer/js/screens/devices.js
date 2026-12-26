@@ -7,7 +7,6 @@ import { esc, toast, modal } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum } from '../ui/format.js';
 import { voiceCard } from './voicecard.js';
-import { screensCard } from '../ui/screens.js';
 import { resistanceGauge, paintResistance } from '../ui/resistance.js';
 
 const KIND_LABEL = { ftms: 'FTMS (pente + ERG)', fec: 'Tacx FE-C (pente + ERG)', wahoo: 'Wahoo (pente + ERG)', cps: 'Puissance seule', csc: 'Cadence', hrm: 'Cardio', sim: 'Simulateur' };
@@ -201,7 +200,6 @@ ${role === 'hr' && s.status !== 'connected' ? `<div class="muted small">Montre G
       <div class="notice">${icon('bolt')} <div><b>Simulateur :</b> sans home trainer, réglez la puissance au clavier pendant la sortie (↑ / ↓ : ±10 W, Maj+↑/↓ : ±50 W). En mode ERG, il suit automatiquement les watts de la séance.</div></div>`;
     // (kept as it is when a device changes: a test may be going on)
     if (voice) root.querySelector('.device-grid').after(voice.el);
-    root.querySelector('.device-grid').after(screensCard());
     root.querySelectorAll('.device').forEach((card) => {
       const role = card.dataset.role;
       card.querySelectorAll('[data-act]').forEach((b) => {

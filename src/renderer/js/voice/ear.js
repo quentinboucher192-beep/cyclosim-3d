@@ -52,8 +52,6 @@ export async function openMic(id = '') {
 }
 
 let current = null;
-// (does the microphone hear what comes out of the loudspeakers? see audio/place.js)
-export const listening = () => !!current;
 
 /** Events: heard { text, command, sure }, level (0..1), stopped (why) */
 export class Ear extends EventTarget {

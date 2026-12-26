@@ -22,8 +22,6 @@ import { loadEveryRide } from '../stats/everyride.js';
 import { loadRideMetas, newRecords } from '../stats/records.js';
 import { powerCurve } from '../stats/power.js';
 import { getMusic } from '../audio/player.js';
-import { placeSound } from '../audio/place.js';
-import { soundPanel, soundsOn } from '../ui/soundpick.js';
 import { loadGeoData } from '../world/geodata.js';
 import { catLabel, KIND_LABEL } from '../route/sections.js';
 import { kindMark as secIcon, portionHud } from '../ride/portionhud.js';
@@ -37,7 +35,7 @@ import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } 
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
-import { change, changeAt, choice, dayAt } from '../ride/daylight.js';
+import { change, changeAt, choice, dayAt, rideIn } from '../ride/daylight.js';
 import { lookOutside, outside, spotOf } from '../ride/outside.js';
 import { dayPanel, daySaid, nextHour } from '../ui/daypick.js';
 import { fxSelect } from '../ui/effects.js';
@@ -64,15 +62,12 @@ import { lookAgain } from '../ui/resume.js';
 import { METALS, broughtBy, rewards } from '../stats/palmares.js';
 import { award, garageOf, shedOf, wonText } from '../stats/parts.js';
 import { openPhone, phoneRide } from '../ui/phonebox.js';
-import { screensButton, screensHome, screensRide, screensVoice } from '../ui/screens.js';
-import { onAir } from '../ride/onair.js';
 import { coachSettings, rideCoach } from '../voice/coach.js';
 import { fuelHud } from '../ride/fuelhud.js';
 
 export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null, chase = null, resume = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
   perf.screen('sortie');
-  await screensRide(); // (a television used at each ride)
   const S = state.settings;
   const devices = app.devices;
   const path = new RidePath(route, pathOpts);
@@ -145,11 +140,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
           <button class="ctrl sm" id="mcNext" title="Morceau suivant (L)">${icon('next', 14)}</button>
           <input type="range" min="0" max="100" step="1" id="mcVol" title="Volume (O / P)">
         </div>
-        <button class="ctrl" id="cSound"></button>
         <button class="ctrl" id="cVoice" hidden></button>
         <button class="ctrl" id="cCoach"></button>
         <button class="ctrl" id="cPhone" title="Téléphone : compteur et télécommande">${icon('phone', 20)}</button>
-        <button class="ctrl" id="cTv"></button>
         <button class="ctrl" id="cFull" title="Plein écran (F11)">${icon('expand', 20)}</button>
         <button class="ctrl danger" id="cEnd" title="Terminer (Échap)">${icon('flag', 20)} Terminer</button>
       </div>
@@ -207,6 +200,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   let world = null, ready = false, missed = false, camera = S.graphics.camera; // (ready: the 3D can be drawn)
   // the hour and the weather: what was chosen, and its changes on the way
   S.graphics.day = choice(await skyNow);
+  rideIn(route);
   const light = { list: resume && resume.st.day ? resume.st.day : [changeAt(0, S.graphics.day)], t: () => 0 };
   const lightNow = () => dayAt(light.list, light.t());
   let started = false, ended = false, raced = null, chased = null; // (raced: the ranking of the race; chased: how long the breakaway lasted)
@@ -373,7 +367,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (!started && chase && together.left === Infinity) meet.live.arm(0);
     if (started || (together && together.left > 0)) return;
     started = true;
-    air.go();
     session.start();
     msg(`<div class="big-msg">${resume ? 'On repart !' : 'C’est parti !'}</div>`, 1500);
     portions.hold(1700);
@@ -489,7 +482,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     day.paint(c);
     return daySaid(c);
   };
-  const nextFx = fxSelect($('#cFx')), turnSounds = soundPanel($('#cSound'), 'S');
+  const nextFx = fxSelect($('#cFx'));
   $('#cPause').onclick = () => (started ? session.togglePause() : start());
   $('#cFull').onclick = () => api.app.toggleFullscreen();
   $('#cEnd').onclick = () => askEnd();
@@ -528,7 +521,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       S.graphics.fps = S.graphics.fps === false;
       state.save();
     } else if (k === 'x' || k === 'X') nextFx();
-    else if (k === 's' || k === 'S') toast(turnSounds() ? 'Sons du décor' : 'Sons du décor coupés', 'info', 1800);
     else if (k === 'Escape') askEnd();
   };
   window.addEventListener('keydown', onKey);
@@ -571,9 +563,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (id === 'prev') return music.prev(), 'Musique précédente';
     if (id === 'quiet') return music.playing ? (musicToggle(), 'Musique coupée') : null;
     if (id === 'music') return music.playing ? null : (musicToggle(), 'Musique');
-    if (id === 'place:on' || id === 'place:off') return soundsOn(id === 'place:on') ? 'Sons du décor' : 'Sons du décor coupés';
     if (id === 'mic:on' || id === 'mic:off') return together && together.talk ? together.talk.mic(id === 'mic:on') : null;
-    if (id === 'tv:on' || id === 'tv:off') return screensVoice(id === 'tv:on');
     if (id === 'louder') return volume(10);
     if (id === 'softer') return volume(-10);
     return null;
@@ -604,8 +594,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     $('#cPhone').blur();
     void openPhone();
   };
-  // the other screens of the home
-  const air = onAir({ name: routeDoc.name, path, session, together, kg: S.profile.weightKg, ftp }), noTv = screensButton($('#cTv'));
   coachButton();
   $('#cCoach').onclick = () => {
     coach.set(!coach.on);
@@ -649,18 +637,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (together) together.names(world);
     if (parts) parts.draw(world, s);
     if (photos && started && !ended && !session.paused) photos.look(world.canvas, session.elapsed, { power: session.power3s, kg: S.profile.weightKg, speed: session.speed, grade: path.gradeAt(session.s), s: session.s });
-    air.look(world.canvas, t);
     perf.drawEnd();
     perf.frameEnd();
   };
   ready = true;
   raf = requestAnimationFrame(frame);
-  // the sounds of the place, beside the pictures (they rest with the ride)
-  const sounds = placeSound({
-    world: () => (ready ? world : null),
-    ride: () => ({ v: session.speed, legs: session.cadence, watts: session.power, rest: ended || (started && session.paused) }),
-    mic: () => !!(together && together.talk && together.talk.open),
-  });
 
   // The graphics card lost everything (its driver restarted, for instance): the
   // 3D is built again, and the ride goes on meanwhile. When it does not hold, it
@@ -1032,7 +1013,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     stopPerf();
     session.stop();
     music.stop(4);
-    air.end();
     // the 3D stops here: its last picture stays behind the summary
     stopTimers();
     if (ready) world.still();
@@ -1117,7 +1097,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   }
 
   function stopTimers() {
-    sounds.close(2.5);
     if (together) together.close();
     cancelAnimationFrame(raf);
     clearInterval(hudTimer);
@@ -1134,8 +1113,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     fuel.destroy();
     coach.destroy();
     phone.destroy();
-    air.destroy();
-    noTv();
   }
 
   function cleanup(exit) {
@@ -1146,7 +1123,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     group.soon(8000);
     session.stop();
     stopTimers();
-    void screensHome();
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('pagehide', onClosed);
     music.removeEventListener('change', drawMusic);

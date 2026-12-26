@@ -24,12 +24,10 @@ import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
-import { change, changeAt, choice, dayAt } from '../ride/daylight.js';
+import { change, changeAt, choice, dayAt, rideIn } from '../ride/daylight.js';
 import { lookOutside, spotOf } from '../ride/outside.js';
 import { dayPanel, nextHour } from '../ui/daypick.js';
 import { fxSelect } from '../ui/effects.js';
-import { placeSound } from '../audio/place.js';
-import { soundPanel } from '../ui/soundpick.js';
 
 const SPEEDS = [15, 30, 60, 120, 200]; // km/h
 const NEAR = 320; // m of ground that must be there before the rider is shown at a place
@@ -82,7 +80,6 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
         <select class="ctrl-select" id="pFx"></select>
         <select class="ctrl-select" id="pGo" title="Aller à une portion" style="max-width:190px"></select>
         <button class="ctrl" id="pDay"></button>
-        <button class="ctrl" id="pSound"></button>
         <button class="ctrl" id="pPhoto" title="Photo HD : l’image affichée, bien plus fine que l’écran (P)">${icon('photo', 18)}</button>
         <button class="ctrl" id="pBare" title="Cacher les panneaux (H)">${icon('eye', 18)}</button>
         <button class="ctrl" id="pFull" title="Plein écran (F11)">${icon('expand', 18)}</button>
@@ -113,6 +110,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   load.show(0.15, 'Tracé de la route');
   await load.painted();
   S.graphics.day = await lookOutside(api.weather.along, spotOf(route), S.graphics.day, (text) => toast(text, 'warn', 7000));
+  rideIn(route);
   const light = dayAt([changeAt(0, S.graphics.day)], 0);
   const world = await createWorld($('#pWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true, day: light }, leave, load.part(0.15, 0.18), () => load.stopped);
   if (!world) return load.close();
@@ -250,7 +248,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     setCamera(cam.value);
     cam.blur();
   };
-  const nextFx = fxSelect($('#pFx')), turnSounds = soundPanel($('#pSound'), 'S');
+  const nextFx = fxSelect($('#pFx'));
   const bare = () => {
     const off = $('.pv').classList.toggle('bare');
     if (off) toast('Panneaux cachés : touche H pour les remettre.', 'info', 3500);
@@ -279,7 +277,6 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     else if (k === 'end') go(L);
     else if (k === 'c') setCamera(CAMERA_MODES[(CAMERA_MODES.findIndex((c) => c.id === world.cameraMode) + 1) % CAMERA_MODES.length].id);
     else if (k === 'x') nextFx();
-    else if (k === 's') toast(turnSounds() ? 'Sons du décor' : 'Sons du décor coupés', 'info', 1800);
     else if (k === 'p') $('#pPhoto').click();
     else if (k === 'h') bare();
     else if (k === 'j') {
@@ -449,13 +446,10 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     perf.frameEnd();
   };
   raf = requestAnimationFrame(loop);
-  // (what one hears there; while he stands still, only the place)
-  const sounds = placeSound({ world: () => (down ? null : world), ride: () => ({ v: playing && !covered ? +$('#pSpeed').value / 3.6 : 0, legs: 85, watts: 200, bike: playing && !covered, rest: taking || closed }) });
 
   // -------------------------------------------------------- the end ---
   const cleanup = () => {
     closed = true;
-    sounds.close(0.8);
     clearTimeout(helpEnds);
     hideProfileHover();
     cancelAnimationFrame(raf);

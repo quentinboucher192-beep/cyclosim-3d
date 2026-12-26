@@ -91,19 +91,4 @@ async function along(pts) {
   return list;
 }
 
-// The commune of each of a few places, in one request -> [[name, people] or null, …]
-async function at(pts) {
-  pts = (Array.isArray(pts) ? pts : []).slice(0, 90).map((p) => [Number(p[0]), Number(p[1])]);
-  if (!pts.length || pts.some((p) => !(Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180))) return [];
-  const url = `${WFS}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=${LAYER}&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=100` +
-    `&PROPERTYNAME=nom_officiel,population,geometrie&CQL_FILTER=${encodeURIComponent(`INTERSECTS(geometrie,MULTIPOINT(${pts.map((p) => `(${p[0].toFixed(3)} ${p[1].toFixed(3)})`).join(',')}))`)}`;
-  const r = await net.fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'CycloSim3D/' + app.getVersion() } });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const towns = shapes((await r.json()).features || []);
-  return pts.map((p) => {
-    const t = towns.find((q) => holds(q, p[1], p[0]));
-    return t ? [t.name, t.people] : null;
-  });
-}
-
-module.exports = { along, at, runs, shapes, crossed, holds };
+module.exports = { along, runs, shapes, crossed, holds };

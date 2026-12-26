@@ -24,10 +24,8 @@ const places = require('./places');
 const townbook = require('./townbook');
 const voice = require('./voice');
 const phone = require('./phone');
-const ecran = require('./ecran');
 const journal = require('./journal');
 const roads = require('./roads');
-const roadnet = require('./roadnet');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -183,7 +181,6 @@ function createWindow() {
     if (!String(url || e.url).startsWith('file:')) e.preventDefault();
   });
   win.on('closed', () => (win = null));
-  ecran.init({ window: () => win, send: toPage, keep: { get: () => store.getSecrets().ecran || {}, set: (v) => store.setSecrets({ ...store.getSecrets(), ecran: v }) } });
 }
 
 app.on('second-instance', () => {
@@ -349,7 +346,6 @@ handle('places:drop', (id) => places.drop(id));
 handle('places:stop', () => places.stop());
 handle('weather:along', (pts) => weather.along(pts));
 handle('towns:along', (pts) => towns.along(pts));
-handle('towns:at', (pts) => towns.at(pts));
 handle('towns:ride', (id, lines) => townbook.ride(String(id), lines));
 handle('towns:all', () => townbook.all());
 handle('watch:find', () => watch.find());
@@ -373,8 +369,6 @@ handle('roads:road', (a, b, ways) => roads.road(a, b, ways));
 handle('roads:loop', (pts, quick) => roads.loop(pts, quick));
 handle('roads:altitudes', (pts) => roads.altitudes(pts));
 handle('roads:find', (text) => roads.find(text));
-handle('roads:squares', (id, keys) => roadnet.squares(id, keys, (p) => toPage('roads:progress', p)));
-handle('roads:stopSquares', (id) => roadnet.stop(id));
 handle('voice:status', () => voice.status());
 handle('voice:download', () => voice.download((p) => win && !win.isDestroyed() && win.webContents.send('voice:progress', p)));
 handle('voice:start', (phrases, others) => voice.start(phrases, others, (m) => win && !win.isDestroyed() && win.webContents.send('voice:heard', m)));
@@ -390,7 +384,6 @@ handle('phone:start', async (fresh) => {
 for (const k of ['start', 'again', 'add', 'end', 'read']) handle(`journal:${k}`, (x) => journal[k](x));
 handle('phone:stop', () => phone.stop());
 handle('phone:share', (file) => phone.share(file));
-ecran.register(handle, ipcMain);
 ipcMain.on('phone:say', (_e, ride) => phone.say(ride));
 ipcMain.on('phone:answer', (_e, n, text) => phone.answer(n, text));
 
@@ -470,7 +463,6 @@ handle('video:open', (filePath) => {
 app.on('will-quit', () => {
   voice.stop();
   phone.stop();
-  ecran.stop();
   for (const f of videoFiles.values()) {
     try {
       fs.closeSync(f.fd);

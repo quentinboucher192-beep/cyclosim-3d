@@ -139,4 +139,4 @@ function stop() {
 }
 const answer = (n, text) => answers.get(n) && answers.get(n)(text);
 
-module.exports = { start, stop, status, say, share, answer, near, addresses, same, HEAD };
+module.exports = { start, stop, status, say, share, answer, near };
