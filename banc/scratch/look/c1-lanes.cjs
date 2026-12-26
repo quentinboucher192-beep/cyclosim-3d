@@ -42,6 +42,7 @@ srv.listen(0, async () => {
     try {
       const log = await page.evaluate((s) => window.look(s), spec);
       console.log(sc.id, JSON.stringify(log));
+      if (process.env.FIRST === '0') console.log('depth first off:', await page.evaluate(() => { let n = 0; window.W.terrain.group.traverse((o) => { if (o.material && o.material.name === 'depth first') { o.material.visible = false; n++; } }); return n; }));
       for (const [k, v] of Object.entries(sc.shots)) {
         const r = await page.evaluate((v) => window.cost(v), { ...v, size: +(process.env.SIZE || 0.5), light: +(process.env.LIGHT || 2), turns: +(process.env.TURNS || 2), times: +(process.env.TIMES || 3), cats: process.env.CATS || '', fine: process.env.FINE !== '0' });
         if (process.env.HEAT) fs.writeFileSync(`${out}/${prefix}-${sc.id}-${k}-lanes.png`, Buffer.from(r.img.split(',')[1], 'base64'));
