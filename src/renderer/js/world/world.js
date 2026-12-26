@@ -13,7 +13,6 @@ import { RiderModel } from './rider.js';
 import { Sky, HORIZON } from './sky.js';
 import { updateWeather } from './weather.js';
 import { Birds } from './birds.js';
-import { Animals, haveAnimals } from './animals.js';
 import { Water } from './water.js';
 import { Torrents } from './torrents.js';
 import { askEnvironment } from './envmap.js';
@@ -259,7 +258,6 @@ export class World {
     });
     yield* terrain.job;
     this.terrain = terrain;
-    if (opts.animals !== false && haveAnimals()) terrain.animals = this.animals = new Animals(scene, { field: this.field, shadows: q.shadows, quality: this.quality, layer: LAYER_TALL });
     yield 0.6;
     const meadow = this.pipe ? new Meadow(scene, { quality: this.quality, shadows: q.shadows, height: (x, z) => this.field.height(x, z), slowly: true }) : null;
     if (meadow) yield* meadow.job;
@@ -519,7 +517,6 @@ export class World {
     }
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
-    if (this.animals) this.animals.update(dt, this.time, p);
     this.props.update(p.x, p.z);
     // the lamp of the bike, when it is dark
     if (DAY.lamps > 0 || this._lamp) {
@@ -857,7 +854,7 @@ export class World {
     if (this.env) this.env.dispose();
     yield;
     if (this.terrain) yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.animals, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe && this.pipe.weather, this.pipe, this.packer]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe && this.pipe.weather, this.pipe, this.packer]) {
       if (part) part.dispose();
       yield;
     }
