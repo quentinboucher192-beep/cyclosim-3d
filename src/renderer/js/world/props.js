@@ -293,8 +293,8 @@ export function* propsJob(scene, path, groundAt = null) {
     }
     // (a milestone: a white stone, its round head painted yellow)
     const parts = [
-      sheet.put(new THREE.BoxGeometry(0.64, 0.16 + foot, 0.42).translate(0, 0.13 - foot / 2, 0), paint.ballast),
-      sheet.put(new THREE.BoxGeometry(0.56, 0.66, 0.32).translate(0, 0.54, 0), paint.stone),
+      // (it goes straight into the ground, down to its lowest corner)
+      sheet.put(new THREE.BoxGeometry(0.56, 0.84 + foot, 0.32).translate(0, 0.45 - foot / 2, 0), paint.stone),
       sheet.put(new THREE.CylinderGeometry(0.28, 0.28, 0.32, 12, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.87, 0), paint.cap),
       sheet.put(new THREE.PlaneGeometry(0.52, 0.26), text).translate(0, 0.62, 0.165),
     ];
