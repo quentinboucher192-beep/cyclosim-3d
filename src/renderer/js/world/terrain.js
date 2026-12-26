@@ -696,7 +696,7 @@ function makeTrees(antialias) {
 const UNDER = 140; // (m from the road: the shade of the plants on the ground)
 // What is sown at (x, z), as it is seen from afar (farland.js): its colour, the
 // metres to its border; or null.
-function sownAt(fields) {
+export function sownAt(fields) {
   const out = [0, 0, 0, 0];
   return (x, z) => {
     const o = fields.at(x, z);
