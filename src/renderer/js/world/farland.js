@@ -1524,7 +1524,7 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     vec4 t = textureGrad(uWood, vec2(vPos.z, -vPos.x) / 113.0 + 0.04 * sin(vPos.xz * vec2(0.023, 0.027)), vec2(dx.z, -dx.x) / 113.0, vec2(dy.z, -dy.x) / 113.0);
     c *= 1.0 + dot(vec2(1.008 - t.y * 2.008, t.x * 2.008 - 1.008), SLANT) * 0.075 * lit + (t.z - 0.55) * rough;
 ${VALLEY_GLSL && `    // (the large shapes of open land, as ground.js has them nearer)
-    float open2 = smoothstep(1500.0, 700.0, away) * smoothstep(0.45, 0.3, l) * (1.0 - smoothstep(1900.0, 2200.0, vPos.y)) * smoothstep(0.0, 0.12, c.g - c.b) * (1.0 - snow);
+    float open2 = smoothstep(1500.0, 700.0, away) * smoothstep(0.45, 0.3, l) * (1.0 - smoothstep(1900.0, 2200.0, vPos.y)) * smoothstep(0.0, 0.12, c.g - c.b) * smoothstep(0.86, 0.96, c.g / max(c.r, 1e-3)) * (1.0 - snow); // (what is green: no rock, no sand)
     if (open2 > 0.01) {
       vec4 v2 = valleyAt(vPos.xz, dx.xz, dy.xz);
       float flat2 = smoothstep(0.78, 0.92, nat.y);
