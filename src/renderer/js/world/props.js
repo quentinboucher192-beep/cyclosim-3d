@@ -269,10 +269,31 @@ export function* propsJob(scene, path, groundAt = null) {
     // (nor on the asphalt of another road beside)
     while (W && W.roads && W.roads.edgeAt(p.x - p.tz * off, p.z + p.tx * off, off - half) < 0.3 && n++ < 14) off += 0.6;
     if (n > 14) continue;
-    p.y = n ? ground(p.x - p.tz * off, p.z + p.tx * off, p.y) : p.y + 0.2 * up;
+    // (standing on the ground: nearer to the road when the bank falls away,
+    // and its foot goes down to the lowest of its corners)
+    let foot = 0;
+    if (up > 0.02 && !n) p.y += 0.2 * up;
+    else {
+      // (what is seen beside the road: its shoulder, see terrain.js, or the ground when that is higher)
+      const X = (o) => p.x - p.tz * o, Z = (o) => p.z + p.tx * o, Y = p.y;
+      const y2 = Y - 0.05, y4 = Math.min(ground(X(half + 4.2), Z(half + 4.2), Y) - 0.22, Y - 0.35), y3 = Math.min((y2 + y4) / 2 + 0.04, ground(X(half + 2.2), Z(half + 2.2), Y) + 0.12);
+      const seen = (o) => {
+        const d = o - half, bank = d < 1.05 ? y2 : d < 2.2 ? y2 + ((y3 - y2) * (d - 1.05)) / 1.15 : y3 + ((y4 - y3) * Math.min(d - 2.2, 2)) / 2, h = ground(X(o), Z(o), Y);
+        return n ? h : Math.max(bank, h);
+      };
+      const stand = (o) => {
+        const mid = seen(o), low = Math.min(mid, seen(o - 0.32), seen(o + 0.32));
+        return { o, mid, foot: mid - low, fall: Math.max(Y - low, mid - low) };
+      };
+      let best = stand(off);
+      if (!n) for (const near of [1.3, 1.05]) if (best.fall > 0.3) { const t = stand(half + near); if (t.fall < best.fall) best = t; }
+      off = best.o;
+      p.y = best.mid;
+      foot = Math.min(1.2, best.foot);
+    }
     // (a milestone: a white stone, its round head painted yellow)
     const parts = [
-      sheet.put(new THREE.BoxGeometry(0.64, 0.16, 0.42).translate(0, 0.13, 0), paint.ballast),
+      sheet.put(new THREE.BoxGeometry(0.64, 0.16 + foot, 0.42).translate(0, 0.13 - foot / 2, 0), paint.ballast),
       sheet.put(new THREE.BoxGeometry(0.56, 0.66, 0.32).translate(0, 0.54, 0), paint.stone),
       sheet.put(new THREE.CylinderGeometry(0.28, 0.28, 0.32, 12, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.87, 0), paint.cap),
       sheet.put(new THREE.PlaneGeometry(0.52, 0.26), text).translate(0, 0.62, 0.165),
