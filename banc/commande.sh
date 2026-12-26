@@ -1,5 +1,5 @@
 ID='11'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux'
-ENVS=('QUALITY=low')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux' 'az2' '/tmp/claude-0/s/259764356174/scratchpad/look/an-cost.json' '1920' '1009')
+ENVS=('QUALITY=medium')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux' 'az3' '/tmp/claude-0/s/259764356174/scratchpad/look/an-n1.json' '1920' '1009')
