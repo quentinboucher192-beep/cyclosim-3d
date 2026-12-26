@@ -30,6 +30,7 @@ import { fxSelect } from '../ui/effects.js';
 
 const SPEEDS = [15, 30, 60, 120, 200]; // km/h
 const NEAR = 320; // m of ground that must be there before the rider is shown at a place
+const MOST_PIXELS = 3840, FINE = 28; // (Photo HD: across; how many drawings make it)
 const WAIT = 20000; // ms, at most, for the landscape of a new place
 const hop = (e, m) => (e.shiftKey ? 10 * m : m);
 
@@ -74,6 +75,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
         <select class="ctrl-select" id="pFx"></select>
         <select class="ctrl-select" id="pGo" title="Aller à une portion" style="max-width:190px"></select>
         <button class="ctrl" id="pDay"></button>
+        <button class="ctrl" id="pPhoto" title="Photo HD : l’image affichée, bien plus fine que l’écran (P)">${icon('photo', 18)}</button>
         <button class="ctrl" id="pBare" title="Cacher les panneaux (H)">${icon('eye', 18)}</button>
         <button class="ctrl" id="pFull" title="Plein écran (F11)">${icon('expand', 18)}</button>
         <button class="ctrl" id="pRide">${icon('bike', 18)} Rouler</button>
@@ -268,6 +270,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     else if (k === 'end') go(L);
     else if (k === 'c') setCamera(CAMERA_MODES[(CAMERA_MODES.findIndex((c) => c.id === world.cameraMode) + 1) % CAMERA_MODES.length].id);
     else if (k === 'x') nextFx();
+    else if (k === 'p') $('#pPhoto').click();
     else if (k === 'h') bare();
     else if (k === 'j') {
       const c = { ...choice(S.graphics.day), real: false, hour: nextHour(dayAt([changeAt(0, S.graphics.day)], 0).hour) };
@@ -281,6 +284,57 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     e.preventDefault();
   };
   window.addEventListener('keydown', onKey);
+
+  // A picture of what the eye sees, larger and finer than the screen: the same
+  // place is drawn until nothing in it gets finer. The loop waits meanwhile.
+  let taking = false, last = performance.now(), closed = false;
+  const takePhoto = async () => {
+    if (taking || covered || closed || down) return;
+    taking = true;
+    setPlaying(false);
+    const b = $('#pPhoto'), W = navigator.deviceMemory >= 16 ? 3840 : 2560, w = Math.min(W, MOST_PIXELS), h = Math.round((w * box.clientHeight) / box.clientWidth / 2) * 2;
+    b.disabled = true;
+    $('.pv').classList.add('taking');
+    const c = document.createElement('canvas');
+    try {
+      await world.terrain.whenDraped(6000);
+      world.beginExport(w, h);
+      world.finest = true;
+      world.setState(s, 0, 0, 0);
+      const t0 = performance.now();
+      for (let i = 0; i < FINE && !(i > 11 && performance.now() - t0 > 9000); i++) {
+        world.update(0, { sync: true });
+        world.render();
+        await new Promise((r) => setTimeout(r));
+        if (closed || down) return;
+      }
+      world.render(); // (the canvas only holds it just after it was drawn)
+      c.width = w;
+      c.height = h;
+      c.getContext('2d', { alpha: false }).drawImage(world.canvas, 0, 0, w, h);
+      world.endExport();
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95));
+      if (!blob) throw new Error('l’image n’a pas pu être écrite');
+      const file = await api.photos.view(`${doc.name} km ${fmtNum(s / 1000, 1)}`, new Uint8Array(await blob.arrayBuffer()));
+      if (file) toast(`Photo HD enregistrée ✓ ${w} × ${h}`, 'ok', 8000, { label: 'Ouvrir le dossier', run: () => api.shell.reveal(file) });
+    } catch (e) {
+      toast(`Photo impossible : ${e.message}`, 'error', 8000);
+    } finally {
+      c.width = c.height = 0;
+      taking = false;
+      if (!closed) {
+        if (!down && world.exportSize) world.endExport();
+        $('.pv').classList.remove('taking');
+        b.disabled = false;
+        moved = true;
+        last = performance.now();
+      }
+    }
+  };
+  $('#pPhoto').onclick = (e) => {
+    e.currentTarget.blur();
+    void takePhoto();
+  };
 
   // ------------------------------------------------------- pictures ---
   const quality = qualityBadge($('#pQ'), 'À l’arrêt, tout le décor est dessiné en détail ; quand le cycliste avance, vous voyez l’image exacte d’une sortie.');
@@ -313,9 +367,10 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     $('#pVeil').classList.toggle('on', on);
     $('#pVeilBar').style.width = '0%';
   };
-  let raf = 0, last = performance.now(), calm = last, drawnAt = 0, sizeKey = '';
+  let raf = 0, calm = last, drawnAt = 0, sizeKey = '';
   const loop = () => {
     raf = requestAnimationFrame(loop);
+    if (taking) return;
     perf.frame(world.s, s, !playing);
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), v = +$('#pSpeed').value / 3.6;
     last = now;
@@ -374,7 +429,6 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   raf = requestAnimationFrame(loop);
 
   // -------------------------------------------------------- the end ---
-  let closed = false;
   const cleanup = () => {
     closed = true;
     clearTimeout(helpEnds);
