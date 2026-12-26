@@ -203,7 +203,7 @@ void main() {
     // (the foot of what stands there, a hand high, is in the snow: so far above the ground in front)
     if (!laid && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
       float h = -(uTurn * C).y;
-      if (h > -0.02 && h < 0.1 + 0.03 * lc + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R) {
+      if (h > -0.02 && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R) {
         laid = true;
         m = vec3(0.0, 1.0, 0.0);
       }
