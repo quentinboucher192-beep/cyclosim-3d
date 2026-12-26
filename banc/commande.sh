@@ -1,5 +1,5 @@
 ID='11'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature5'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n5'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo4'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo4'
 ENVS=('QUALITY=low')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/n5pop.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature5' 'n5p2-l' '/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n5/ra0.json' '960' '504')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo4' 'm4ksl' '/tmp/claude-0/s/259764356174/scratchpad/look/m4k-s.json' '1920' '1009')
