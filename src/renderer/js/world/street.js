@@ -1754,9 +1754,6 @@ export function* streetBuild(plan, field, t, S) {
     for (let k = 0; k < 4; k++) {
       const p = beside((i + 0.02) * r.ds + way * (0.3 + k * 1.5), e, 0.36, 0.15);
       if (p) things.post(p);
-      { const S0 = (i + 0.02) * r.ds + way * (0.3 + k * 1.5), Q = {}; r.sample(S0, Q); const l = Math.hypot(Q.tx, Q.tz) || 1, h0 = ROAD_HALF + widerAt(r, S0) + 0.36, x = Q.x - (Q.tz / l) * e * h0, z = Q.z + (Q.tx / l) * e * h0;
-        if (mine(x, z)) { const own = nearRoute(field, x, z, 12, near).d - ROAD_HALF, i2 = Math.floor(S0 / r.ds); let w = 99; for (const h of walls) if (Math.abs(h.cx - x) < 40 && Math.abs(h.cz - z) < 40) w = Math.min(w, toHouse(h, x, z)); let g1 = 99; for (const g of gates) if (g) g1 = Math.min(g1, Math.hypot(g.x - x, g.z - z) - g.w);
-        console.error('POST', (S0 / 1000).toFixed(4), e, k, p ? 'ok' : 'NO', 'urban', urban[i2], 'up', up[i2], up[i2 + 1], 'own', own.toFixed(2), 'e99', field.roads ? field.roads.edgeAt(x, z, 99).toFixed(2) : '-', 'eown', field.roads ? field.roads.edgeAt(x, z, own).toFixed(2) : '-', 'wall', w.toFixed(2), 'gate', g1.toFixed(2)); } }
     }
   }
   return { solid: A, cut: C, marks, posts, trees, cars: parked };

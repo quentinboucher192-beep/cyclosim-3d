@@ -14,6 +14,7 @@ import { atOnce } from './slices.js';
 const BESIDE = 130; // only that near the route (m)
 const NEAR = 170, AGAIN = 45; // drawn that near the rider, chosen again every so many metres
 const BLOCKS = [5, 1, 5, 3, 2, 5]; // (see RECIPES in boulders.js)
+const ROLLED = [5, 4, 5, 5, 4, 5]; // (in the water only the top of a block comes out: a pale square, seen from above)
 const smooth = (a, b, v) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -35,7 +36,7 @@ export function* sowStones(field, shores, w) {
     // seen; well sunk in the stones of the bank)
     const bed = d > 0 ? y - Math.min(depthAt(d, w, x, z) + 0.12 * s, s * off + 0.1) : y - 0.1 * d - 0.12 * s;
     // (the large ones are blocks, half worn: a ball would look like one)
-    const shape = s > 0.55 ? BLOCKS[Math.floor(rnd() * BLOCKS.length)] : undefined;
+    const shape = s > 0.55 ? (d > 0.3 ? ROLLED : BLOCKS)[Math.floor(rnd() * BLOCKS.length)] : undefined;
     out.push({ x, y: bed, z, s, shape, seed: (rnd() * 1e9) | 0, water: y, fx: flow[k * 2], fz: flow[k * 2 + 1], fast, d });
   };
   for (let t = 0; t < T.length; t += 3) {
