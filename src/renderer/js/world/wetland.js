@@ -194,14 +194,6 @@ void main() {
       float l3 = metres(deep(I - ivec2(3, 0))), r3 = metres(deep(I + ivec2(3, 0))), b3 = metres(deep(I - ivec2(0, 3))), t3 = metres(deep(I + ivec2(0, 3)));
       if (min(abs(r3 - z - 3.0 * sx), abs(z - l3 - 3.0 * sx)) < e3 && min(abs(t3 - z - 3.0 * sy), abs(z - b3 - 3.0 * sy)) < e3) laid = false;
     }
-    // (the foot of what stands there, a hand high, is in the snow: so far above the ground in front)
-    if (!laid && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
-      float h = -(uTurn * C).y;
-      if (h > -0.02 && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 1.5 + 0.03 * z) {
-        laid = true;
-        m = vec3(0.0, 1.0, 0.0);
-      }
-    }
     // (the tip of a tuft, not a tree)
     if (laid) leaf = false;
     if (laid) {
@@ -350,14 +342,7 @@ void main() {
         bool hard = kind == 1 + ${layerOf('ROCK')} || kind == 1 + ${layerOf('CLIFF')} || kind == 1 + ${layerOf('SCREE')};
         k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : 0.6));
       }
-      else {
-        k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
-        // (and a little on its head: nothing above, the same thing below)
-        if (kind < 0 && z < 40.0) {
-          float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
-          if (t > 0.6 && abs(u) < 0.15) k = max(k, 0.92);
-        }
-      }
+      else k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
       if (lawn && laid) k = max(k, 0.94);
       float lies = smoothstep(-e, e, (patch1 - 0.5) * 0.9 + grown);
       // (dark woods far away: their floor is not seen, their crowns hold less)
