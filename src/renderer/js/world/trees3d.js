@@ -838,9 +838,9 @@ export class NearTrees {
   }
 
   // The trees of a tile (the very ones of its pictures: see treepool.js).
-  // side: 1 or -1, the picture of the tree when it became a mesh.
+  // side: 1 or -1, the picture of the tree when it became a mesh. held: it keeps its angle.
   addTile(key, { cx, cz, n, data, cells, r }) {
-    this.tiles.set(key, { cx, cz, data, cells, r, yaw: new Float32Array(n), last: new Uint32Array(n), side: new Int8Array(n), turned: new Uint32Array(n) });
+    this.tiles.set(key, { cx, cz, data, cells, r, yaw: new Float32Array(n), last: new Uint32Array(n), side: new Int8Array(n), turned: new Uint32Array(n), held: new Uint8Array(n) });
   }
 
   removeTile(key) {
@@ -963,8 +963,12 @@ export class NearTrees {
       const { t, i, p: k } = f, T = t.data, o = i * TREE;
       const x = T[o] + t.cx, z = T[o + 2] + t.cz, ex = e[12] - x, ez = e[14] - z;
       // a tree appears with the side that its picture shows turned to the
-      // camera, and keeps that angle for as long as it is a mesh
-      if (t.last[i] !== this.frame - 1) {
+      // camera, follows it as long as that picture is still there (or they would
+      // show other branches, and one would go), then keeps that angle for as
+      // long as it is a mesh; at once if its shadow is on the ground
+      if (t.last[i] !== this.frame - 1) t.held[i] = 0;
+      if (!t.held[i]) {
+        if (f.d < hidden || (this.shades.length && f.d < rs)) t.held[i] = 1;
         t.yaw[i] = Math.atan2(ex, ez);
         t.side[i] = T[o + 3] < 0 ? -1 : 1;
       }
