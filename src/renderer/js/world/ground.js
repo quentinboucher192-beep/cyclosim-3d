@@ -758,12 +758,6 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   if (gBank && l < ${layer('SCREE')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 28.0) size *= 2.0;
   vec2 dx = vec2(dot(gPx, T), dot(gPx, B)) / size, dy = vec2(dot(gPy, T), dot(gPy, B)) / size;
   vec3 u = vec3(vec2(dot(gP, T), dot(gP, B)) / size + (gTwo ? 0.37 : 0.0), l);
-  // (what shows through here and there only: read less finely along the line of sight)
-  if (w < 0.6 * gTop) {
-    float ax = dot(dx, dx), ay = dot(dy, dy);
-    if (ax > 4.0 * ay) dx *= 2.0 * sqrt(ay / ax);
-    else if (ay > 4.0 * ax) dy *= 2.0 * sqrt(ax / ay);
-  }
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (l > ${layer('LEAVES')}.0 - 0.5 && l < ${layer('LEAVES')}.0 + 0.5) c.rgb = ${DULL};
   if (gCrag > 0.0 && wall) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.04, 0.92, 0.82), min(1.0, 1.1 * gCrag)); }
