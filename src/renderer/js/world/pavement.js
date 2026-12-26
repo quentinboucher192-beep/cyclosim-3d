@@ -11,7 +11,8 @@ import { LAPS } from './roadsurface.js';
 import { groundUniforms, layerOf } from './ground.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
-import { onceSent } from './sent.js';
+import { onceSent, letGo } from './sent.js';
+import { photos } from './decoded.js';
 import { pack } from './packed.js';
 import { LAYER_GROUND } from './blades.js';
 import { ROAD_HALF } from './terrain.js';
@@ -363,8 +364,8 @@ function paving() {
   t.anisotropy = Math.min(16, photoLevel().aniso * 2);
   t.needsUpdate = true;
   sets.set(S, t);
-  const il = new THREE.ImageLoader(), f = 'assets/materials/street/walk_';
-  Promise.all([il.loadAsync(f + 'c.jpg'), il.loadAsync(f + 'h.jpg')]).then(([c, h]) => {
+  const f = 'assets/materials/street/walk_';
+  photos([f + 'c.jpg', f + 'h.jpg'], ([c, h]) => {
     const cv = document.createElement('canvas');
     cv.width = S;
     cv.height = 2 * S;
@@ -375,11 +376,13 @@ function paving() {
     g.drawImage(h, 0, 0, S, 2 * S);
     const q = g.getImageData(0, 0, S, 2 * S).data;
     for (let i = 3; i < px.length; i += 4) px[i] = q[i - 3];
+    letGo(q);
+    cv.width = cv.height = 0;
     t.dispose(); // (another size: it is created again)
     t.image = { data: px, width: S, height: S, depth: 2 };
     t.needsUpdate = true;
     pack(onceSent(t), 'both');
-  }).catch((e) => console.warn('paving', e && e.message));
+  }, S).catch((e) => console.warn('paving', e && e.message));
   return t;
 }
 
