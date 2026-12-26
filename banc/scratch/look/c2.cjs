@@ -47,7 +47,7 @@ srv.listen(0, async () => {
         for (const [n, o] of r.out || []) console.log('     ', n.padEnd(58), JSON.stringify(o));
         for (const l of r.lines || []) console.log('       ', l.join(' '));
         if (r.texts) fs.writeFileSync(`${out}/${prefix}-${sc.id}-${k}.txt`, JSON.stringify(r.texts));
-        if (r.json) console.log(JSON.stringify(r.json, null, 1));
+        if (r.json) console.log(JSON.stringify(r.json).replace(/},/g, "},\n "));
       }
     } catch (e) { console.log('FAIL', sc.id, e.message.slice(0, 600)); }
   }
