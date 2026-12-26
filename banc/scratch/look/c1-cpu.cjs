@@ -36,7 +36,7 @@ srv.listen(0, async () => {
   console.log(JSON.stringify(r0));
   const run = (n, mode, step) => page.evaluate(([n, step, mode]) => window.pics(n, step, mode), [n, step ?? 0.13, mode || '']);
   if (process.env.TABLE) {
-    const t = await run(+N, 'time'), c = await run(60, 'count');
+    const t = await run(+N, 'time', +(process.env.STEP || 1.5)), c = await run(+N, 'count', -(process.env.STEP || 1.5));
     console.log('TABLE ' + JSON.stringify({ T: t.T, C: c.C, U: c.U, up: t.up, dr: t.dr }));
   }
   // in turn, in the same page: with, without
