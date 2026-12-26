@@ -189,11 +189,12 @@ void main() {
     // (the tip of a tuft, not a tree)
     if (laid) leaf = false;
     if (laid) {
-      if (told && inside < -0.4 && inside > -3.0) road = 0.0;
+      // (beside the asphalt it is the ground, even where it is as flat as the road)
+      if (!told || inside > -3.0) road *= smoothstep(-0.6, -0.25, inside);
       if (bend > 0.012 && kind != 0 && (inside < -0.15 || inside > 8.9 && !told)) road = 0.0;
       // (a brink: nothing to read there)
       N = m.y > 0.3 ? m : normalize(mix(m, vec3(0.0, 1.0, 0.0), 0.7));
-      bare = bend < 0.01 && z < 90.0 ? min(up + 0.08, N.y) : N.y;
+      bare = kind > 0 && bend < 0.01 && z < 90.0 ? min(up + 0.08, N.y) : N.y;
       // (seen from the side, a crest: too little of it to say how steep it is)
       bare += 0.35 * max(1.0 - smoothstep(0.03, 0.14, dot(N, -dir)), all(ok) ? 0.0 : smoothstep(40.0, 80.0, z));
       // (nor does the small step of the verge stay bare)
@@ -311,7 +312,7 @@ void main() {
       float side = inside;
       // white at its edges, thin and dirty between the wheels, bare under them
       float rim = 1.0 - smoothstep(0.1, 0.95, side + 1.5 * (mid - 0.5) + 0.7 * (small - 0.5)) * (told ? smoothstep(-2.4, -1.5, side) : 1.0), ridge = known > 0.5 ? mix(0.45 * smoothstep(0.5, 0.7, patch1), smoothstep(0.3, 0.75, line) * smoothstep(0.42, 0.62, patch1 + 0.05), keeps) : 0.7 * smoothstep(0.46, 0.66, patch1);
-      cover = max(rim * smoothstep(0.1, 0.6, white), 0.55 * ridge * smoothstep(0.4, 1.0, white)) * road;
+      cover = max(rim * smoothstep(0.1, 0.6, white), 0.55 * ridge * smoothstep(0.4, 1.0, white)) * (road < 0.98 ? 1.0 : road);
       thick = mix(0.35, 1.0, rim);
     }
     if (road < 0.98) {
