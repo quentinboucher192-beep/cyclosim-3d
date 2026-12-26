@@ -1,0 +1,8 @@
+TAG='ch-a'
+W=960
+H=540
+SPP=16
+FRAMES=('30,100' '196,290')
+ENVS=('JPG=1' 'SKY=8k' 'FILM=1')
+JPG='1'
+SKY='8k'
