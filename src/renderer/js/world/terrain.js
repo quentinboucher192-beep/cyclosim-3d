@@ -722,7 +722,7 @@ const depthFirst = () => {
     colorWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: 0.1,
-    polygonOffsetUnits: 512, // (four times what a program rounded otherwise needs; 0.6 mm at 10 m)
+    polygonOffsetUnits: 512, // (0.6 mm at 10 m. Direct3D needs none; for a card that would round the two otherwise)
   });
   m.name = 'depth first';
   return m;
