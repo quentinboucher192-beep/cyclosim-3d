@@ -28,4 +28,5 @@ for group in spruce pine leaves foot; do "$BPY" "$HERE/sprays.py" "$SRC" "$WORK"
 "$PY" "$HERE/gather.py" "$WORK" "$WORK/last"
 for kind in spruce pine oak birch hornbeam box; do "$PY" "$HERE/sunmap.py" trace "$WORK/last" "$OUT" $kind; done
 "$PY" "$HERE/sunmap.py" write "$WORK/last" "$OUT"
+"$PY" "$HERE/pinholes.py" "$OUT"
 "$PY" "$HERE/pack.py" "$WORK/last" "$OUT"
