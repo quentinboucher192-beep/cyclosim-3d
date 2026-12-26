@@ -263,7 +263,6 @@ uniform vec2 uOrigin;
 uniform float uWindTime;
 uniform float uSoft; // how soft the colour of the ground is read
 uniform vec2 uUp; // how high up we are (m); the share of the tufts that is drawn
-uniform vec4 uGQ;
 varying vec3 vBlade;
 varying float vThrough;
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
@@ -363,7 +362,6 @@ const TUFT = `${ROOT}
   int kind = 0;
   ivec2 gi = ivec2(-1);
   bool field = false, turf = false;
-  float tus1 = 0.0; // (tussocks: 1 in the middle of one, -1 in the hollow beside it)
   vec2 way = vec2(cos(lean), sin(lean));
   if (gu.x > 0.01 && gu.y > 0.01 && gu.x < 0.99 && gu.y < 0.99) {
     ivec2 gp = ivec2(gu * uGmBox.w);
@@ -470,7 +468,6 @@ const TUFT = `${ROOT}
         vec2 wr = root + uOrigin;
         float grove = sin(wr.x * 0.31 + 2.1 * sin(wr.y * 0.17)) * sin(wr.y * 0.27 + 1.7 * sin(wr.x * 0.13));
         f = clamp(f + 0.22 * grove, 0.0, 0.999);
-        tus1 = clamp(1.8 * sin(wr.x * 2.3 + 1.9 * sin(wr.y * 1.1 + 0.4)) * sin(wr.y * 2.0 + 1.7 * sin(wr.x * 0.9)), -1.0, 1.0) * (1.0 - smoothstep(35.0, 75.0, d));
         const int GRAZED = ${PLANTS.pasture.at}, MEADOW = ${PLANTS.meadow.at}, EARS = ${PLANTS.ears.at}, DRY = ${PLANTS.dry.at}, BLOOM = ${PLANTS.flowers.at}, FERN = ${PLANTS.fern.at}, FALLEN = ${PLANTS.litter.at}, HEATH = ${PLANTS.heath.at};
         vec2 bm = gdBloom(wr, 0.2 * sin(wr.x * 0.61 + 1.7 * sin(wr.y * 0.23)) * sin(wr.y * 0.53 + 1.1 * sin(wr.x * 0.31)));
         if (leaves > blades) kind = grove > 0.22 ? (f < 0.55 ? FERN : GRAZED) : f < 0.46 ? FALLEN : f < 0.54 ? FERN : GRAZED;
@@ -503,7 +500,6 @@ const TUFT = `${ROOT}
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
         float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
-        size *= 1.0 + uGQ.y * (tus1 > 0.0 ? 0.7 : 0.35) * tus1;
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
         broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
@@ -589,8 +585,7 @@ const TUFT = `${ROOT}
   // (from above they are the ground itself)
   if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
   // (dark at its foot, light at its tip)
-  if (!field) vBlade *= mix(vec3(1.0), mix(mix(vec3(0.55, 0.6, 0.55), vec3(0.95 - 0.35 * uGQ.x, 0.95 - 0.29 * uGQ.x, 0.95 - 0.37 * uGQ.x), smoothstep(0.13, 0.26, sl)), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07 - 0.04 * uGQ.x, 0.34 - 0.14 * uGQ.x, high));
-  if (!field) vBlade *= mix(vec3(1.0), tus1 > 0.0 ? vec3(1.3, 1.22, 1.05) : vec3(0.6, 0.7, 0.72), uGQ.y * abs(tus1));
+  if (!field) vBlade *= mix(vec3(1.0), mix(mix(vec3(0.55, 0.6, 0.55), vec3(0.95), smoothstep(0.13, 0.26, sl)), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07, 0.34, high));
   vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
@@ -706,7 +701,7 @@ export class Meadow {
       u.uUp = this.up;
     }
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u, { uGQ: (globalThis.__gq ??= { value: new THREE.Vector4() }) });
+      Object.assign(sh.uniforms, u);
       sh.vertexShader = VERT + (tuft ? BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
