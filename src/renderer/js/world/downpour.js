@@ -325,7 +325,7 @@ export class Downpour {
     u.uOff.value = this._offs;
     u.uView.value.set(e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]);
     u.uProj.value.set(P[0], P[5], P[8], P[9]);
-    u.uKind.value.set(white ? 1 : 0, much, white ? 0.006 : 0.02, this.time % 600);
+    u.uKind.value.set(white ? 1 : 0, much, white ? 0.0045 : 0.02, this.time % 600);
     u.uScreen.value.set(w, h, (P[5] * h) / 2, pipe.mats.show.uniforms.uExposure.value);
     u.uFitCam.value.set(fit[0], fit[1], P[10], P[14]);
     u.tDepth.value = scene.depthTexture;

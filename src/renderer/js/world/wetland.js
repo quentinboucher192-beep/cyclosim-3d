@@ -106,10 +106,6 @@ void main() {
   if (d <= 0.0) return; // (the sky)
   float z = metres(d), wet = uHow.x, white = uHow.y;
   vec3 c = s.rgb, V0 = at(vUv, z), rel = uTurn * V0, dir = rel / max(length(rel), 1e-4);
-  if (uMe.w > 0.5) {
-    vec3 q = abs(rel - uMe.xyz - vec3(0.0, 1.0, 0.0));
-    if (q.y < 1.1 && max(q.x, q.z) < 1.1) { gl_FragColor.rgb *= 1.0 - 0.12 * wet; return; }
-  }
   // ---- what lies here (see fineTell)
   float a = s.a, share = 0.0;
   int kind = -1;
@@ -138,6 +134,13 @@ void main() {
   vec2 ro = (rel.xz - uRoute.xy) / uRoute.z;
   vec4 way = all(greaterThan(ro, vec2(0.004))) && all(lessThan(ro, vec2(0.996))) ? textureLod(tRoute, ro, 0.0) : vec4(0.0);
   float lat = way.x, half1 = way.y, lanes = max(1.0, floor(way.w + 0.5)), known = step(0.9, way.w) * (1.0 - smoothstep(0.3, 1.0, abs(lat) - half1));
+  if (uMe.w > 0.5) {
+    // (the rider: only a little darker. Not the road under the wheels)
+    vec3 q = abs(rel - uMe.xyz - vec3(0.0, 1.0, 0.0));
+    if (q.y < 1.1 && max(q.x, q.z) < 1.15 && (known < 0.5 ? up < 0.97 : rel.y - uRoute.w - way.z > 0.035)) { gl_FragColor.rgb *= 1.0 - 0.12 * wet; return; }
+  }
+  // (in the lowest quality leaves do not tell: what is green, and not flat)
+  if (flat1 && up < 0.93 && c.g > 1.06 * max(c.r, c.b)) leaf = true;
   // (its own height: not what stands on it)
   float onWay = known * (1.0 - smoothstep(0.1, 0.35, abs(rel.y - uRoute.w - way.z))) * (1.0 - smoothstep(0.0, 0.25, abs(lat) - half1));
   bool told = kind == 0 || kind == 1 + ${layerOf('ASPHALT')};
