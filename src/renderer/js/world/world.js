@@ -22,7 +22,6 @@ import { LAND } from './landlight.js';
 import { LandShade, shadeMap, toGrid } from './landshade.js';
 import { OpenSky } from './opensky.js';
 import { Pipeline, installLightShare } from './pipeline.js';
-import { Downpour } from './downpour.js';
 import { Meadow, LAYER_GROUND } from './blades.js';
 import { BLADES, forgetGround, groundGrain } from './ground.js';
 import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.js';
@@ -127,7 +126,6 @@ export class World {
     this.pipe = this.renderer.extensions.has('EXT_color_buffer_float') ? new Pipeline(this.renderer, { samples: q.samples, shade: q.shade, thrifty: !q.shade, temporal: opts.temporal !== false }) : null;
     if (this.pipe) this.pipe.grounds(groundGrain());
     if (this.pipe) this.pipe.effects(this);
-    if (this.pipe && this.renderer.capabilities.reversedDepthBuffer) (this.pipe.weather = new Downpour(this)).want(opts.day || AFTERNOON); // (the rain, the snow)
     this.setEffects(opts.fx);
     yield;
     this.renderer.shadowMap.enabled = q.shadows;
@@ -276,12 +274,6 @@ export class World {
     yield 0.62;
     yield* this.water.job;
     yield 0.65;
-    if (opts.wait && !opts.film) {
-      // (the land far away is the longest: begun now, on threads beside the page, see beside.js)
-      const { slices, far, mid } = terrain, at = path.sample(0);
-      slices.beside = true;
-      for (const f of [far, mid]) if (f) f.update(at.x, at.z);
-    }
     let junc = null;
     try {
       if (this.terrain.sideRoads) junc = this.terrain.sideRoads.junctionsAlong(this.route);
@@ -488,11 +480,10 @@ export class World {
     r.rotation.z = this._lean;
     r.update(dt, this.speed, this.cadence, { grade: p.grade, power: this.power, heart: this.heart, distance: this.s });
 
-    const jumped = this._snap;
     this._updateCamera(span, p, ry, fx, fz);
     // sun + shadow camera follow the rider, and look where the eye looks
     {
-      const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * (this.q.shadowSize >= 4096 ? 0.55 : 0.45)) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
+      const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
       const c = this.sun.target.position.set(x, ry, z);
       if (this.q.shadows) toGrid(c, (2 * this.sun.shadow.camera.right) / this.q.shadowSize);
       this.sun.position.copy(c).addScaledVector(this.sunDir, 200);
@@ -526,13 +517,11 @@ export class World {
       this.rider.setLamps(k);
       if (this.pipe.temporal) this.pipe.temporal.lamp = k;
     }
-    if (this.pipe && this.pipe.weather) this.pipe.weather.update(dt, span, jumped);
   }
 
   // Another hour, another weather, at once (see day.js). false: they are the same.
   setDay(day, soft = false) {
     setDay(day);
-    if (this.pipe && this.pipe.weather) this.pipe.weather.want(day, !soft);
     if (this._dayOf === DAY.version) return false;
     this._dayOf = DAY.version; // (another world may have changed it)
     this._relight();
@@ -561,11 +550,9 @@ export class World {
       u.value = this._seen * DAY.see;
       if (pipe.mats.shade) pipe.mats.shade.uniforms.uMist.value = DAY.haze > 5 && scene.fog.isFogExp2 ? scene.fog.density * 0.4 : 0;
     } else renderer.toneMappingExposure = 0.8 * Math.min(4, Math.sqrt(1 / Math.max(DAY.all, 0.03)));
-    if (this.rider && (this.envRT || this.env)) this._reflect();
-  }
-  // (shine: how much more it does when it is wet, see downpour.js)
-  _reflect() {
-    this.rider.setEnvironment((this.envRT || this.env).texture, 0.9 * Math.min(3, DAY.air / this._envAll) * (1 + 0.5 * DAY.lamps) * (this.shine || 1));
+    if (this.rider && (this.envRT || this.env)) {
+      this.rider.setEnvironment((this.envRT || this.env).texture, 0.9 * Math.min(3, DAY.air / this._envAll) * (1 + 0.5 * DAY.lamps));
+    }
   }
 
   _updateCamera(dt, p, ry, fx, fz) {
@@ -715,12 +702,11 @@ export class World {
     this._dt = 0;
   }
 
-  // What is made around the eye just before the landscape is drawn from there
-  // (all: at once, else a little at each picture).
-  _around(camera, all = true) {
+  // What is made around the eye just before the landscape is drawn from there.
+  _around(camera) {
     if (this.meadow) {
       this.meadow.version = this.terrain.version;
-      this.meadow.update(this.renderer, camera, all ? null : this.terrain.touched);
+      this.meadow.update(this.renderer, camera);
     }
     if (this.q.mirror) this.water.reflect(this.renderer, camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], (this.exportSize ? this.exportSize[0] : this.canvas.width) * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
   }
@@ -853,7 +839,7 @@ export class World {
     if (this.env) this.env.dispose();
     yield;
     if (this.terrain) yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe && this.pipe.weather, this.pipe, this.packer]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe, this.packer]) {
       if (part) part.dispose();
       yield;
     }
