@@ -165,3 +165,16 @@ window.told = async ({ frames = 14, skip = 6, fps = 30, speed = 9, cam = 'chase'
   lines.push(['sharp', (g / l.length).toFixed(3), 'light', (mean / l.length).toFixed(3), 'map', w.sun.shadow.map && w.sun.shadow.map.width, 'textures', w.renderer.info.memory.textures, 'gl', gl.getError()]);
   return { ms: 0, lines, imgs };
 };
+
+// Sizes that change, some for one landscape only, whole and back; each time the picture against the one of a calm ride there
+window.sizes = async ({ at = [0.6, 1, 0.6, 0.5, 0.6, 1, 0.8, 1], one = 1 } = {}) => {
+  const w = W(), P = w.pipe, gl = w.renderer.getContext(), lines = [], imgs = []; let s = w.s;
+  const step = (n) => { let L = null; for (let i = 0; i < n; i++) { s += 0.15; w.setState(s, 9, 85, 220); w.update(1 / 30, { sync: true }); w.render(); L = luma(w); } return L; };
+  const tell = (n, L) => { let m = 0, black = 0, g = 0; for (let i = 1; i < L.length; i++) { m += L[i]; if (L[i] < 2) black++; g += Math.abs(L[i] - L[i - 1]); } lines.push([n, 'light', (m / L.length).toFixed(2), 'black %', ((100 * black) / L.length).toFixed(2), 'sharp', (g / L.length).toFixed(2), 'size', P.scene.width, 'gl', gl.getError(), 'textures', w.renderer.info.memory.textures]); };
+  window.mode({ turns: 3, scale: 0.6, light: 0 }); tell('start', step(9));
+  for (const k of at) { P.setSize(P.out[0], P.out[1], k); tell('size ' + k + ', one landscape', step(3 * one)); }
+  P.setSize(P.out[0], P.out[1], 0.6); tell('0.6 calm', step(9)); w.render(); imgs.push(['calm', w.canvas.toDataURL('image/jpeg', 0.9)]);
+  w.whole(true); w._dt = null; tell('whole', step(1)); w.whole(false); w._dt = null; tell('back', step(4));
+  w.lighten(1); tell('light 1', step(4)); w.lighten(2); tell('light 2', step(4)); w.lighten(0); tell('light 0', step(4));
+  return { ms: 0, lines, imgs };
+};
