@@ -229,7 +229,7 @@ export class Birds {
       const rnd = mulberry32((i * 73856093) ^ (j * 19349663) ^ 0x2545f491), there = rnd(), px = (i + rnd()) * S, pz = (j + rnd()) * S, d = Math.hypot(px - x, pz - z);
       if (d > 760) continue;
       const g = this.heightAt(px, pz), high = g > 800;
-      if (there > (high ? 0.5 : 0.22)) continue;
+      if (there > (high ? 0.75 : 0.4)) continue;
       const r = 26 + 34 * rnd(), up = (high ? 55 : 42) + 45 * rnd(), size = high ? 0.95 + 0.12 * rnd() : 0.6 + 0.08 * rnd(), w = ((rnd() < 0.5 ? -1 : 1) * (8.5 + 2 * rnd())) / r;
       list.push({ x: px, z: pz, y: g + up, d, r, w, size, a: rnd() * 6.28, every: 14 + 12 * rnd() });
     }

@@ -143,8 +143,8 @@ function material(name, how) {
     vec4 A = ofRow(${COAT}), B = ofRow(${COAT + 1}), C = ofRow(${COAT + 2}), D = ofRow(${COAT + 3}), own = four(beastA.z), how = four(beastA.w);
     vec2 p = vec2(how.w, float(beastB.x & 255u) / 255.0) * 1.5 - 0.25;
     vRest.w = C.w * p.y;
-    vec3 soil = mix(vec3(0.60, 0.51, 0.39), vec3(1.0), smoothstep(-0.15, 1.0, vRest.y / D.w + 0.5 * p.x));
-    vCoat = vec4(mix(A.rgb, B.rgb, clamp(how.y * A.w, 0.0, 1.0)) * soil, how.z * B.w + (mix(p.x, p.y, C.z * (1.0 - C.w)) - 0.5) * C.x + C.y);
+    vec3 soil = mix(vec3(0.60, 0.51, 0.39), vec3(1.0), smoothstep(0.0, 1.1, vRest.y / D.w + 0.9 * (p.y - 0.3))) * (0.86 + 0.28 * mix(p.y, p.x, C.z));
+    vCoat = vec4(mix(A.rgb, B.rgb, clamp(how.y * A.w, 0.0, 1.0)) * soil, how.z * B.w + (dot(p - 0.5, vec2(cos(C.z * 6.283), sin(C.z * 6.283)))) * C.x * (1.0 - 0.75 * how.z) + C.y);
     vOwn = vec4(own.rgb * own.rgb, own.a);
     vPale = vec4(D.rgb * soil, how.x);
   } else {
@@ -167,11 +167,12 @@ function material(name, how) {
     vec3 px = dFdx(vRest.xyz), py = dFdy(vRest.xyz), way = abs(cross(px, py));
     bool side = way.z > way.x && way.z > way.y, top = way.y > way.x;
     vec2 at = side ? vRest.xy : top ? vRest.xz : vRest.zy, dx = side ? px.xy : top ? px.xz : px.zy, dy = side ? py.xy : top ? py.xz : py.zy;
-    float wool = clamp(vRest.w, 0.0, 1.0), many = wool > 0.5 ? 3.0 : 2.3;
+    float wool = clamp(vRest.w, 0.0, 1.0);
+    vec2 many = wool > 0.5 ? vec2(3.0) : side || top ? vec2(1.3, 3.1) : vec2(3.1, 1.3); // (short hair lies along the body, and down in front)
     vec3 on = textureGrad(uHair, at * many, dx * many, dy * many).rgb - 0.5;
-    float hair = mix(on.r, on.g, wool), pale = smoothstep(-0.045, 0.045, vCoat.a + on.b * 0.34 + on.r * 0.16);
-    vec3 coat = mix(vCoat.rgb, vPale.rgb, pale) * (1.0 + hair * mix(0.55, 1.0, wool) + on.b * 0.16);
-    diffuseColor.rgb = mix(vOwn.rgb, coat, vOwn.a) * mix(0.42, 1.0, vPale.a) * (1.0 - uWet * mix(0.38, 0.24, wool));
+    float hair = mix(on.r, on.g, wool), pale = smoothstep(-0.09, 0.09, vCoat.a + on.b * 0.16 + on.r * 0.6);
+    vec3 coat = mix(vCoat.rgb, vPale.rgb, pale) * (1.0 + hair * mix(0.8, 1.0, wool) + on.b * 0.3);
+    diffuseColor.rgb = mix(vOwn.rgb, coat, vOwn.a) * mix(0.36, 1.0, vPale.a) * (1.0 - uWet * mix(0.38, 0.24, wool));
   } else diffuseColor.rgb = vec3(1.0);`],
       ['#include <opaque_fragment>', `
   float beastSky = dot(reflectedLight.indirectDiffuse, vec3(0.33)), beastSun = dot(reflectedLight.directDiffuse, vec3(0.33));
@@ -216,11 +217,11 @@ function shadeMaterial() {
 // a, b: the coat, its dark points (how much of them); pale: the pale places. K: how
 // much is pale where it may be, by patches, at all. (linear colours)
 const COATS = {
-  fawn: { a: [0.30, 0.155, 0.068], b: [0.035, 0.024, 0.017], k: 0.95, pale: [0.42, 0.29, 0.17], K: [0.35, 0.3, -0.42], of: 0.16 },
-  mahogany: { a: [0.150, 0.043, 0.021], b: [0.045, 0.016, 0.010], k: 0.6, pale: [0.60, 0.56, 0.49], K: [1.5, 0.55, -0.85], of: 0.2 },
-  red: { a: [0.180, 0.070, 0.036], b: [0.34, 0.20, 0.145], k: 0.35, pale: [0.62, 0.585, 0.52], K: [1.5, 2.4, -0.4], of: 0.22 },
+  fawn: { a: [0.265, 0.150, 0.076], b: [0.035, 0.024, 0.017], k: 0.95, pale: [0.42, 0.29, 0.17], K: [0.35, 0.3, -0.42], of: 0.16 },
+  mahogany: { a: [0.112, 0.048, 0.030], b: [0.040, 0.016, 0.011], k: 0.6, pale: [0.52, 0.48, 0.41], K: [1.5, 1.5, -0.8], of: 0.2 },
+  red: { a: [0.138, 0.066, 0.042], b: [0.26, 0.15, 0.11], k: 0.4, pale: [0.53, 0.49, 0.42], K: [1.5, 2.6, -0.4], of: 0.22 },
   blond: { a: [0.46, 0.315, 0.18], b: [0.36, 0.215, 0.14], k: 0.5, pale: [0.56, 0.45, 0.31], K: [0.5, 0.4, -0.4], of: 0.12 },
-  black: { a: [0.019, 0.016, 0.0145], b: [0.012, 0.010, 0.009], k: 0.5, pale: [0.60, 0.575, 0.52], K: [1.3, 2.5, -0.3], of: 0.15 },
+  black: { a: [0.019, 0.016, 0.0145], b: [0.012, 0.010, 0.009], k: 0.5, pale: [0.53, 0.50, 0.44], K: [1.3, 2.6, -0.3], of: 0.15 },
   // sheep: a, the wool; b, the short hair of the head and the legs
   white: { a: [0.50, 0.435, 0.33], b: [0.52, 0.45, 0.365], k: 1, pale: [0.33, 0.22, 0.175], K: [1, 0, -0.5], of: 0.14 },
   darkface: { a: [0.47, 0.405, 0.30], b: [0.032, 0.025, 0.020], k: 1, pale: [0.05, 0.04, 0.034], K: [1, 0, -0.5], of: 0.14 },
@@ -239,8 +240,8 @@ const pick = (list, r) => {
 // stride (m), its time (s); soil: how high the earth of the meadow stains them; spot: half the length and the width of the shade, how dark
 const deg = Math.PI / 180;
 const KINDS = {
-  cow: { room: 2.7, turn: [3.2, 4.6], graze: [-38, -29, 37], up: [13, 6, -9], walk: [-8, -4, 0], stride: 0.78, pace: 2.1, spot: [1.35, 0.72, 0.62], high: 0.95, near: 1, chew: 1.05, soil: 0.75, herd: [4, 9], lies: 'cowlie' },
-  sheep: { room: 1.25, turn: [1.8, 2.6], graze: [-41, -28, 34], up: [14, 6, -8], walk: [-14, -6, 4], stride: 0.42, pace: 1.35, spot: [0.72, 0.42, 0.62], high: 0.5, near: 0.62, chew: 1.5, soil: 0.34, herd: [8, 17], lies: 'sheeplie' },
+  cow: { room: 2.7, turn: [3.2, 4.6], graze: [-45, -34, 34], up: [13, 6, -9], walk: [-8, -4, 0], stride: 0.78, pace: 2.1, spot: [1.35, 0.72, 0.62], high: 0.95, near: 1, chew: 1.05, soil: 0.9, herd: [4, 9], lies: 'cowlie' },
+  sheep: { room: 1.25, turn: [1.8, 2.6], graze: [-45, -34, 34], up: [14, 6, -8], walk: [-14, -6, 4], stride: 0.42, pace: 1.35, spot: [0.72, 0.42, 0.62], high: 0.5, near: 0.62, chew: 1.5, soil: 0.34, herd: [8, 17], lies: 'sheeplie' },
   // (it watches on its hind feet, feeds on its four, and is gone when one comes near)
   marmot: { spot: [0.17, 0.15, 2], high: 0.3, near: 0.36, small: true, seen: 150, soil: 0.02 },
 };
@@ -257,6 +258,12 @@ const chance = (a, b) => {
 // ----------------------------------------------------- where the herds are ---
 const FROM_ROAD = { cow: 9, sheep: 7 }; // (m) from the middle of the route, at least
 
+// How far the route is (the map of distances alone is too coarse near it).
+const fromRoute = (f, x, z) => {
+  const d = f.routeDistance(x, z), q = d < 400 ? f.roadQuery(x, z, 150) : null;
+  return q ? q.d : Math.max(d, 150);
+};
+
 // Is there a meadow here, open and gentle enough? r: that far around.
 function meadowAt(f, t, S, look, x, z, r, most = 0.3) {
   const { pixels, P } = look;
@@ -269,9 +276,9 @@ function meadowAt(f, t, S, look, x, z, r, most = 0.3) {
     const i = Math.min(P - 1, ((u / S) * P) | 0), j = Math.min(P - 1, ((v / S) * P) | 0), o = (j * P + i) * 4, R = pixels[o], G = pixels[o + 1], B = pixels[o + 2];
     if (forestScore(pixels, P, i, j, Math.max(1, Math.round((1.5 * P) / S))) > 0.3) return false;
     all++;
-    if (G > B * 1.12 && G > R * 0.93 && G > 58) green++;
+    if (G > B * 1.1 && G > R * 0.88 && G > 50) green++;
   }
-  if (all && green < all * 0.8) return false;
+  if (all && green < all * 0.7) return false;
   const h = f.height(x, z), e = r * 0.7, steep = Math.max(Math.abs(f.height(x + e, z) - h), Math.abs(f.height(x - e, z) - h), Math.abs(f.height(x, z + e) - h), Math.abs(f.height(x, z - e) - h)) / e;
   return steep < most;
 }
@@ -293,10 +300,10 @@ function* marmotsOf(t, f, S, look, others) {
   const h = f.height(t.cx, t.cz);
   if (h < 1450 || h > 2900) return [];
   const rnd = mulberry32((t.i * 19349663) ^ (t.j * 83492791) ^ 0x1b873593);
-  if (rnd() > 0.65) return [];
-  const roads = f.roads, clear = (x, z, d) => f.routeDistance(x, z) > d && (!roads || roads.edgeAt(x, z, 60) > 3) && !(t.sown && t.sown(x, z)) && awayFromTrees(t, look, x, z, 3.5);
+  if (rnd() > 0.4) return [];
+  const roads = f.roads, clear = (x, z, d) => fromRoute(f, x, z) > d && (!roads || roads.edgeAt(x, z, 60) > 3) && !(t.sown && t.sown(x, z)) && awayFromTrees(t, look, x, z, 3.5);
   for (let k = 0; k < 24; k++) {
-    const x = t.x0 + 16 + rnd() * (S - 32), z = t.z0 + 16 + rnd() * (S - 32), d = f.routeDistance(x, z), list = [], many = 2 + Math.floor(rnd() * 3);
+    const x = t.x0 + 16 + rnd() * (S - 32), z = t.z0 + 16 + rnd() * (S - 32), d = fromRoute(f, x, z), list = [], many = 2 + Math.floor(rnd() * 3);
     if (k % 6 === 5) yield;
     if (d < 12 || d > 42 || !clear(x, z, 12) || !meadowAt(f, t, S, look, x, z, 4, 0.6) || others.some((q) => Math.hypot(q.x - x, q.z - z) < 25)) continue;
     for (let n = 0; n < many * 5 && list.length < many; n++) {
@@ -316,28 +323,20 @@ const awayFromTrees = (t, look, x, z, m) => {
 };
 
 function* cattleOf(t, f, S, look, much) {
-  const why = (k) => ((globalThis.__why ??= {})[t.i + ',' + t.j] ??= {}, (__why[t.i + ',' + t.j][k] = (__why[t.i + ',' + t.j][k] || 0) + 1));
   const rnd = mulberry32((t.i * 83492791) ^ (t.j * 29986577) ^ 0x3c6ef372), lucky = rnd();
-  if (lucky > 0.9 * much) return [];
+  // (the high pastures are wide: some of them stay empty)
+  if (lucky > (f.height(t.cx, t.cz) > 1300 ? 0.55 : 0.95) * much) return [];
   const geo = f.geo, roads = f.roads, far = (x, z, m) => awayFromTrees(t, look, x, z, m);
-  const clear = (x, z, own, side) => f.routeDistance(x, z) > own && (!roads || roads.edgeAt(x, z, 60) > side) && !(t.sown && t.sown(x, z)) && !(look.sown && look.sown(x, z));
+  const clear = (x, z, own, side) => fromRoute(f, x, z) > own && (!roads || roads.edgeAt(x, z, 60) > side) && !(t.sown && t.sown(x, z)) && !(look.sown && look.sown(x, z));
   const parcels = ((geo && geo.parcels) || []).filter((p) => p.box && p.box[0] < t.x0 + S && p.box[2] > t.x0 && p.box[1] < t.z0 + S && p.box[3] > t.z0);
   let best = null;
   for (let k = 0; k < 60; k++) {
     const x = t.x0 + 30 + rnd() * (S - 60), z = t.z0 + 30 + rnd() * (S - 60), r = rnd();
     if (k % 6 === 5) yield;
-    const d = f.routeDistance(x, z);
-    why('try');
-    if (d < 20 || d > 130) continue;
-    why('near');
-    if (!clear(x, z, 20, 9)) continue;
-    why('clear');
-    if ((t.houses || []).some(([pts]) => (pts[0] - x) ** 2 + (pts[1] - z) ** 2 < 40 * 40)) continue;
-    why('house');
-    if (!far(x, z, 6)) continue;
-    why('trees');
-    if (!meadowAt(f, t, S, look, x, z, 10)) continue;
-    why('meadow');
+    const d = fromRoute(f, x, z);
+    if (d < 20 || d > 130 || !clear(x, z, 20, 9)) continue;
+    if ((t.houses || []).some(([pts]) => (pts[0] - x) ** 2 + (pts[1] - z) ** 2 < 32 * 32)) continue;
+    if (!far(x, z, 4.5) || !meadowAt(f, t, S, look, x, z, 8)) continue;
     // (rather in a meadow that is known to be one, and not too far from the road)
     const p = parcels.find((q) => !q.sows && (q.crop === 'g' || q.crop === 'p') && holds(q.pts, x, z)), good = (p ? 1 : 0) - Math.abs(d - 38) / 90 + 0.3 * r;
     if (!best || good > best.good) best = { x, z, good, p };
@@ -354,7 +353,7 @@ function* cattleOf(t, f, S, look, much) {
     if (!clear(x, z, FROM_ROAD[kind] + turn, 4 + turn) || !far(x, z, turn + 2.2) || !meadowAt(f, t, S, look, x, z, turn + 1.5)) continue;
     const coat = kind === 'cow' ? (odd < 0.1 ? pick(COWS, odd * 10) : breed) : odd < 0.035 ? 'brown' : breed;
     // (it goes round a small circle, a few steps at a time)
-    list.push({ kind, shape: lie ? K.lies : kind, K, lie, x, z, turn: spin, T, dir, seed, size: (kind === 'cow' ? 0.93 : 0.92) + 0.13 * size, coat, tone, row: -1, level: -1, up: 0, yaw: 0, calm: 0, s: NaN, far: 0 });
+    list.push({ kind, shape: lie ? K.lies : kind, K, lie, x, z, turn: spin, T, dir, seed, size: 0.9 + 0.16 * size, coat, tone, row: -1, level: -1, up: 0, yaw: 0, calm: 0, s: NaN, far: 0 });
   }
   return list.length > 2 ? list : [];
 }
@@ -591,7 +590,9 @@ export class Animals {
     let phase = 0, s = 0, going = 0;
     if (!q.lie) {
       const many = 2, t0 = T * 0.7, w = Math.max(0, Math.min(1, (u - t0) / (many * K.pace)));
-      s = (k % 4096) * many + many * (w * w * (3 - 2 * w));
+      // (it never stops twice on its feet in the same way)
+      const from = chance(k % 4096, seed + 3), to = chance((k + 1) % 4096, seed + 3);
+      s = (k % 4096) * many + from + (many + to - from) * (w * w * (3 - 2 * w));
       phase = s - Math.floor(s);
       going = w > 0 && w < 1 ? Math.sin(w * Math.PI) : 0;
     }
@@ -618,8 +619,8 @@ export class Animals {
     }
     if (fresh) this._coat(q, at);
     // ---- where it looks: the ground, around, the rider
-    const rx = this.rider.x - x, rz = this.rider.z - z, rd = Math.hypot(rx, rz), curious = chance(seed, 11) < 0.7 ? smooth(q.lie ? 45 : 60, 26, rd) : 0;
-    const looks = chance(k, seed) < 0.45 ? smooth(T * 0.12, T * 0.12 + 1.5, u) * smooth(T * 0.42, T * 0.42 - 1.8, u) : 0, idle = q.lie ? 1 : looks, up = Math.max(idle, curious);
+    const rx = this.rider.x - x, rz = this.rider.z - z, rd = Math.hypot(rx, rz), curious = chance(seed, 11) < (q.lie ? 0.6 : 0.3) ? smooth(30 + 30 * chance(seed, 12), 24, rd) : 0;
+    const looks = chance(k, seed) < 0.3 ? smooth(T * 0.12, T * 0.12 + 1.5, u) * smooth(T * 0.42, T * 0.42 - 1.8, u) : 0, idle = q.lie ? 1 : looks, up = Math.max(idle, curious);
     let to = Math.atan2(rz, rx) - a;
     to -= Math.round(to / (2 * Math.PI)) * 2 * Math.PI;
     to = Math.max(-1.25, Math.min(1.25, to)) * (Math.abs(to) > 2.6 ? 0.4 : 1);
@@ -632,13 +633,13 @@ export class Animals {
     const cp = Math.cos(q.pitch), sp = Math.sin(q.pitch), cr = Math.cos(q.roll), sr = Math.sin(q.roll), breathe = 1 + 0.006 * Math.sin(t * 2.1);
     // (x: forward; z: to the right)
     const X = [cx * cp, sp, cz * cp], Rr = [-cz, 0, cx], Y = [-cx * sp, cp, -cz * sp];
-    const yy = Y.map((v, i) => (v * cr - Rr[i] * sr) * size), zz = Y.map((v, i) => (v * sr + Rr[i] * cr) * size * breathe);
+    const yy = Y.map((v, i) => (v * cr - Rr[i] * sr) * size), zz = Y.map((v, i) => (v * sr + Rr[i] * cr) * size * breathe * (0.94 + 0.12 * chance(seed, 15)));
     const bob = going * 0.012 * Math.cos(phase * 4 * Math.PI) * size, down = q.lie ? LIB.kinds[q.shape].down * size : 0;
     put(0, X[0] * size, yy[0], zz[0], X[1] * size, yy[1], zz[1], X[2] * size, yy[2], zz[2], q.hx - o.x, q.y - o.y + bob, q.hz - o.z);
     // (lying: its bones are those of the one that stands, lower)
     const N = (name) => J[name][0], low = (p) => (q.lie ? [p[0], p[1] - LIB.kinds[q.shape].down, p[2]] : p);
     // ---- the neck and the head
-    const rest = q.lie ? [6, 3, -4] : K.up, mix = (i) => (K.graze[i] * G * (1 - going * 0.5) + rest[i] * U1 + K.walk[i] * going * 0.5 * G) * deg;
+    const rest = q.lie ? [6, 3, -4] : K.up, mix = (i) => ((K.graze[i] + (chance(seed, 20 + i) - 0.5) * 9) * G * (1 - going * 0.5) + rest[i] * U1 + K.walk[i] * going * 0.5 * G) * deg;
     const tear = G * (1 - going) * 0.05 * Math.sin(t * 2.3) * smooth(-0.2, 0.6, Math.sin(t * 0.31)), nod = going * 0.035 * Math.sin(phase * 4 * Math.PI);
     turn(1, 0, low(N('neck')), 1, mix(0) + nod, -q.yaw * 0.32, 0);
     turn(2, 1, low(N('nape')), 1, mix(1) + tear, -q.yaw * 0.34, 0);
@@ -676,7 +677,7 @@ export class Animals {
 
   _coat(q, at) {
     const C = COATS[q.coat], { seed } = q, v = 1 + (q.tone - 0.5) * 2 * C.of, warm = 1 + (chance(seed, 3) - 0.5) * 0.12;
-    this.bones.image.data.set([C.a[0] * v * warm, C.a[1] * v, (C.a[2] * v) / warm, C.k, C.b[0] * v, C.b[1] * v, C.b[2] * v, C.K[0], C.K[1], C.K[2] + (chance(seed, 5) - 0.5) * 0.3 * Math.min(1, C.K[1]), chance(seed, 7), q.kind === 'sheep' ? 1 : 0, ...C.pale, q.K.soil], at + COAT * 4);
+    this.bones.image.data.set([C.a[0] * v * warm, C.a[1] * v, (C.a[2] * v) / warm, C.k, C.b[0] * v, C.b[1] * v, C.b[2] * v, C.K[0], C.K[1], C.K[2] + (chance(seed, 5) - 0.5) * 0.5 * Math.min(1, C.K[1]), chance(seed, 7), q.kind === 'sheep' ? 1 : 0, ...C.pale, q.K.soil], at + COAT * 4);
   }
 
   // A marmot. mode: 0 out, 1 runs in, 2 gone, 3 comes out; at: since when (s)
