@@ -1,5 +1,5 @@
 ID='11'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons2'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r287'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('LOG=1' 'QUALITY=high')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/slook.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons2' 't-pwin' '/tmp/claude-0/s/259764356174/scratchpad/look/t-pwin.json' '1920' '1009')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r287' 'demo0' '4.4' '5.2' '0.2' 'medium' 'r287-d0-med')
