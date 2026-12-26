@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { DAY } from './day.js';
 import { alongRoad } from './rows.js';
 import { makeTreeSet, NearTrees, SIDES } from './trees3d.js';
+import { dressed, seasoned } from './season.js';
 import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
 import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
@@ -782,7 +783,7 @@ reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothste
     if (woods) farWoods(sh, woods);
   };
   m.customProgramCacheKey = () => 'ground3' + (woods ? 'w' : '') + (map ? 'm' : '') + (roads ? 'r' : '') + (cover ? 'k' : '') + (C ? 'c' : '') + (far ? 'F' : '') + (lite ? 'L' : '');
-  return withCloudShadow(m, key);
+  return seasoned(withCloudShadow(m, key), 'ground');
 }
 
 // a picture of one colour
@@ -2053,7 +2054,7 @@ export class TerrainTiles {
     }
     yield;
     if (this.animals) t.trunks = list; // (no animal in a tree)
-    const trees = packTrees(list, cx, cz, S, this.casts && t.dRoad < 250);
+    const trees = dressed(packTrees(list, cx, cz, S, this.casts && t.dRoad < 250));
     yield;
     if (this.crowd) {
       this.crowd.addTile(t, trees);

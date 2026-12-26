@@ -24,7 +24,7 @@ import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
 import { loadingScreen } from '../ui/loading.js';
 import { qualityBadge } from '../ui/quality.js';
-import { change, changeAt, choice, dayAt } from '../ride/daylight.js';
+import { change, changeAt, choice, dayAt, rideIn } from '../ride/daylight.js';
 import { lookOutside, spotOf } from '../ride/outside.js';
 import { dayPanel, nextHour } from '../ui/daypick.js';
 import { fxSelect } from '../ui/effects.js';
@@ -113,6 +113,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   load.show(0.15, 'Tracé de la route');
   await load.painted();
   S.graphics.day = await lookOutside(api.weather.along, spotOf(route), S.graphics.day, (text) => toast(text, 'warn', 7000));
+  rideIn(route);
   const light = dayAt([changeAt(0, S.graphics.day)], 0);
   const world = await createWorld($('#pWorld'), path, { quality: S.graphics.quality, cameraMode: 'chase', colors: riderLook(S), geo, wait: true, day: light }, leave, load.part(0.15, 0.18), () => load.stopped);
   if (!world) return load.close();
