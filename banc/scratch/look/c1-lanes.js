@@ -123,7 +123,7 @@ window.cost = (spec) => {
     unhook();
   }
   R.state.reset();
-  R.state.buffers.depth.setReversed(!!R.capabilities.reversedDepthBuffer); // (the reset forgets it: the far things would win)
+  R.state.buffers.depth.setReversed(!!R.capabilities.reversedDepthBuffer); R.state.buffers.depth.setClear(1); // (the reset forgets it: the far things would win)
   // ---- the counts
   const list = new Set(), swapped = [];
   W.scene.traverse((o) => {
@@ -213,7 +213,7 @@ window.cost = (spec) => {
     flush();
     unhook();
     R.state.reset();
-    R.state.buffers.depth.setReversed(!!R.capabilities.reversedDepthBuffer);
+    R.state.buffers.depth.setReversed(!!R.capabilities.reversedDepthBuffer); R.state.buffers.depth.setClear(1);
   }
   // (kept: lanes of what stays after the holes and what lies behind in the same draw)
   for (const o of Object.values(res)) o.k = o.lanes - o.gone > 0 ? Math.min(1, o.kept / (o.lanes - o.gone)) : 1;
