@@ -711,6 +711,22 @@ export function sownAt(fields) {
 // beyond DETAIL_END, a tile is made of what lies beyond the tiles (farland.js)
 const DETAIL_END = 260;
 const GROUND_VARS = 'varying vec2 vWorldXZ;\nvarying vec2 vTileXZ;\nvarying float vViewDist;\nvarying float vWorldY;\nvarying vec3 vNat;\n';
+// The depth of the ground alone, before all the rest: the trees and the grass
+// behind a hill are not shaded, nor the ground behind itself. (Of the tiles near
+// the eye: those beyond hide next to nothing. A hair further
+// than the ground, whose own program may round otherwise.)
+const depthFirst = () => {
+  const m = new THREE.ShaderMaterial({
+    vertexShader: 'void main() {\n  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);\n  gl_Position = projectionMatrix * mvPosition;\n}',
+    fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
+    colorWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: 0.1,
+    polygonOffsetUnits: 8,
+  });
+  m.name = 'depth first';
+  return m;
+};
 function groundMaterial({ map = null, C = 0, roads = null, cover = null, land = null, far = false, woods = null, key = '' } = {}) {
   const m = new THREE.MeshLambertMaterial(map ? { map } : { vertexColors: true });
   const lite = groundLite(); // (few readings: for a modest graphics card)
@@ -1014,6 +1030,7 @@ export class TerrainTiles {
     // nothing to prepare on the road
     if (this.photos) this.blank = this._blank();
     this.material = groundMaterial(this.blank ? { ...this.blank, woods: this.woods } : { key: 'near', woods: this.woods });
+    this.first = opts.depthFirst ? depthFirst() : null;
     this.materialFar = landMaterial(this.woods, this.blank ? { map: this.blank.map, C: 2 } : { tile: true });
   }
 
@@ -1070,6 +1087,7 @@ export class TerrainTiles {
       t.lod = k;
       t.mesh.material = t.photo ? t.photo[k] : k ? this.materialFar : t.plain || this.material;
       if (t.ways) t.ways.visible = !k;
+      if (this.first) t.mesh.children[0].visible = !k;
     }
   }
 
@@ -1265,6 +1283,7 @@ export class TerrainTiles {
       for (const c of [cover, null]) out.push(patch(groundMaterial({ ...this.blank, cover: c, woods: this.woods })));
     } else out.push(patch(groundMaterial({ cover, key: 'near', woods: this.woods })), patch(this.material));
     out.push(patch(this.materialFar), patch(this.far.material));
+    if (this.first) out.push(patch(this.first));
     if (this.field.cuts) for (const k of this.field.cuts.walls ? [this.field.cuts.kind, 'wall'] : [this.field.cuts.kind]) out.push(casting(rockSample(k)));
     out.push(this.crowd ? poolSample(this.trees) : instance(this.trees.geos[0], this.trees.material, this.trees.depth));
     if (this.trees.fineMaterial) out.push(instance(this.trees.fine[0], this.trees.fineMaterial), instance(this.trees.light[0], this.trees.lightMaterial, this.trees.meshDepth));
@@ -1495,6 +1514,13 @@ export class TerrainTiles {
     mesh.receiveShadow = this.shadows;
     mesh.layers.enable(LAYER_GROUND);
     mesh.renderOrder = 2; // (after all that stands on it: what they hide of it is not drawn)
+    if (this.first) {
+      const m = new THREE.Mesh(g, this.first); // (seen when the ground is, and as much of it)
+      m.layers.set(LAYER_TALL); // (drawn in the first go: see twospeed.js)
+      m.renderOrder = -10;
+      m.visible = false; // (see lod)
+      mesh.add(m);
+    }
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
@@ -2100,6 +2126,7 @@ export class TerrainTiles {
     if (this.mid) this.mid.dispose();
     this.material.dispose();
     this.materialFar.dispose();
+    if (this.first) this.first.dispose();
     if (this.blank) this.blank.map.dispose();
     if (this.near) {
       this.scene.remove(this.near.group, this.crowd.group);
