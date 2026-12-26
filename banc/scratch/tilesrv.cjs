@@ -79,7 +79,9 @@ const curlText = (u) => new Promise((res, rej) => execFile('curl', ['-sf', '--re
 const vecPending = new Map();
 function vecTile(z, x, y, cb) {
   const f = path.join(CACHE, 'vec', `${z}-${x}-${y}.json`);
-  if (fs.existsSync(f) && (process.env.VEC_V1 || /^\{"v":2/.test(fs.readFileSync(f, 'latin1').slice(0, 8)))) return cb(null, fs.readFileSync(f));
+  // (kept only if it is as new as those the project makes: an older one has neither the lanes nor the fields,
+  // and the same scene was drawn with or without them according to the copy at hand)
+  if (fs.existsSync(f) && (process.env.VEC_V1 || +(/^\{"v":(\d+)/.exec(fs.readFileSync(f, 'latin1').slice(0, 12)) || [])[1] >= vectiles.VEC_VERSION)) return cb(null, fs.readFileSync(f));
   const k = f;
   if (!vecPending.has(k)) vecPending.set(k, vectiles.buildVecTile(z, x, y, async (u) => { const t = await curlText(u); return { json: JSON.parse(t), bytes: Buffer.byteLength(t) }; }).then(({ data }) => {
     fs.mkdirSync(path.dirname(f), { recursive: true });
