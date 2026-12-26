@@ -119,22 +119,27 @@ for ($y = 40; $y -lt $b.Height - 70; $y += 9) { for ($x = 8; $x -lt $b.Width - 8
 $c.Count`);
   return n;
 }
-import zlib from 'node:zlib';
+
+const BODY = "\nconst beasts = async (W, say) => {\n  const R = W.renderer, gl = R.getContext(), A = W.animals, nap = (ms) => new Promise((r) => setTimeout(r, ms));\n  say('animaux : ' + !!A); if (!A) return { arret: 'pas d’animaux' };\n  const r = W.route; let best = null;\n  for (let s = 0; s < r.length && s < 9000 && !best; s += 300) {\n    W.setState(s, 8, 85, 220); W.snap(); for (let i = 0; i < 40; i++) { W.update(0.1); await nap(60); }\n    const all = [...A.tiles.values()].flat(); for (const k of ['cow', 'sheep', 'marmot']) { const q = all.find((x) => x.kind === k); if (q) best = best || q; }\n    say('km ' + (s / 1000).toFixed(1) + ' : ' + all.length + ' animaux');\n  }\n  if (!best) return { arret: 'aucun troupeau' };\n  W.pace = null; W.pipe.setSize(960, 540, 1);\n  const shot = () => { const c = document.createElement('canvas'); c.width = 480; c.height = 270; const g = c.getContext('2d'); g.drawImage(W.canvas, 0, 0, 480, 270); return g.getImageData(0, 0, 480, 270).data; };\n  const at = (d) => { const q = best, x = q.x + d, z = q.z + d * 0.4, c = W.camera, y = W.field.height(q.x, q.z); c.position.set(x, Math.max(W.field.height(x, z) + 0.6, y + 1.6), z); c.lookAt(q.x, y + 0.6, q.z); c.updateMatrixWorld(); };\n  const px = {};\n  for (const d of [8, 20]) {\n    const draw = () => { for (let i = 0; i < 3; i++) { W._dt = null; at(d); if (W.two) W.two.fresh = true; W.render(); } return shot(); };\n    A.group.visible = true; const a = draw(), n = R.info.render.calls; px['a' + d] = [...a].filter((_, i) => i % 4 < 3);\n    const own = A.show; A.show = () => {}; A.group.visible = false; const b = draw(), m = R.info.render.calls; A.group.visible = true; A.show = own;\n    let k = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) k++;\n    say(best.kind + ' à ' + d + ' m : ' + k + ' points changés sur 129600, appels ' + n + ' / sans ' + m + ', en vue ' + A.shown.length + ', erreur ' + gl.getError());\n  }\n  window.__pix = px;\n  let bad = 0; const mine = []; for (const p of R.info.programs) { const log = p.diagnostics; if (log && !log.runnable) { bad++; say('PROGRAMME ' + p.name + ' ' + JSON.stringify(log).slice(0, 600)); } if (/animal/.test(p.cacheKey + p.name)) mine.push(p.name + ' ' + gl.getProgramParameter(p.program, gl.LINK_STATUS) + ' ' + (gl.getProgramInfoLog(p.program) || '').slice(0, 300)); }\n  say('programmes ' + R.info.programs.length + ', refusés ' + bad + ' ; les miens : ' + mine.join(' | '));\n  return { images: Object.keys(px), card: (() => { const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?'; })() };\n};\n";
+const Q = process.env.Q || 'high', N = +(process.env.ROUTE || 0), PLACES = +(process.env.PLACES || 5);
 try {
-  await open('tous', { quality: 'low' }, ['--use-angle=d3d11-warp']);
-  const seen = new Set(); let n = 0, faults = 0;
-  for (const q of ['medium', 'high', 'low']) {
-    const d = JSON.parse(zlib.brotliDecompressSync(fs.readFileSync(`assets/programs/${q}.br`)));
-    const list = d.programs.filter((p) => { const k = p[0] + p[1]; if (seen.has(k)) return false; seen.add(k); return true; });
-    for (let i = 0; i < list.length; i += 6) {
-      const part = list.slice(i, i + 6);
-      const r = JSON.parse(await run(`window.__gl ??= document.createElement('canvas').getContext('webgl2'); const gl = window.__gl; for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'WEBGL_provoking_vertex', 'OES_texture_float_linear', 'EXT_clip_control', 'WEBGL_multi_draw', 'KHR_parallel_shader_compile', 'EXT_blend_func_extended']) gl.getExtension(e);
-        const pv = gl.getExtension('WEBGL_provoking_vertex'); if (pv) pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
-        const L = ${JSON.stringify(part)}, all = L.map(([v, f, b]) => { const s = (t, x) => { const o = gl.createShader(t); gl.shaderSource(o, x); gl.compileShader(o); return o; }; const p = gl.createProgram(); gl.attachShader(p, s(gl.VERTEX_SHADER, v)); gl.attachShader(p, s(gl.FRAGMENT_SHADER, f)); for (const [i, name] of b || []) gl.bindAttribLocation(p, i, name); gl.linkProgram(p); return p; });
-        return JSON.stringify(all.map((p) => { const ok = gl.getProgramParameter(p, gl.LINK_STATUS), j = gl.getProgramInfoLog(p) || ''; gl.deleteProgram(p); return [ok, j]; }));`, 400000));
-      r.forEach(([lie, j], k) => { n++; if (!lie || /error|failed/i.test(j)) { faults++; const v = part[k][0]; say(`FAUTE ${q} n°${d.programs.indexOf(part[k])} lié ${lie} : ` + j.replace(/\n/g, ' ').slice(0, 500) + ' | attributs ' + [...v.matchAll(/attribute \w+ (\w+)/g)].map((m) => m[1]).join(',').slice(0, 200)); } });
-    }
-    say(q + ' : ' + n + ' programmes vus, ' + faults + ' en faute');
+  await open('premier-' + Q + N, { quality: Q }, ['--use-angle=d3d11-warp']);
+  await run(`await until(() => $('nav button[data-tab=routes]')); await wait(1000); $('nav button[data-tab=routes]').click(); await until(() => $('.route-card .look')); await wait(800); const L = document.querySelectorAll('.route-card .look'), b = L[Math.min(${N}, L.length - 1)]; window.__n = L.length + ' ' + b.closest('.route-card').textContent.slice(0, 60); window.__t0 = performance.now(); b.click(); return 1`);
+  say(await run(`while (performance.now() - window.__t0 < 1200000) { const W = window.__cycloWorld; if (W && W.loaded && !$('.load-screen')) break; await wait(200); }
+    return 'prêt en ' + Math.round((performance.now() - window.__t0) / 1000) + ' s ; ' + window.__n`, 1300000));
+  await run(`window.__say = []; ${BODY}
+    beasts(window.__cycloWorld, (s) => window.__say.push(s)).then((r) => (window.__out = r), (e) => (window.__out = { arret: String(e.stack || e) })); return 1`);
+  const end = Date.now() + 1300000;
+  for (let n = 0; Date.now() < end; ) {
+    await wait(3000);
+    let r; try { r = JSON.parse(await run('return JSON.stringify([window.__say.slice(' + n + '), window.__out || null])', 240000)); } catch (e) { say('(' + e.message + ')'); continue; }
+    for (const s of r[0]) say(s); n += r[0].length;
+    if (r[1]) { say(JSON.stringify(r[1])); const all = {}; for (const k of r[1].images || []) all[k] = JSON.parse(await run('return JSON.stringify(window.__pix[' + JSON.stringify(k) + '])', 240000)); fs.writeFileSync(path.join(out, 'pix.json'), JSON.stringify(all));
+      if (process.env.LOSE) { say(await run(`const W = window.__cycloWorld; W.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); await wait(1500); const t = performance.now(); while (performance.now() - t < 400000) { const V = window.__cycloWorld; if (V && V !== W && V.loaded && !V.renderer.getContext().isContextLost() && !document.querySelector('.load-screen')) { await wait(4000); return 'carte perdue : revenue en ' + Math.round((performance.now() - t) / 1000) + ' s, appels ' + V.renderer.info.render.calls + ', erreur ' + V.renderer.getContext().getError(); } await wait(300); } return 'carte perdue : pas revenue ' + document.body.innerText.slice(0, 300);`, 420000)); }
+      break; }
   }
-} catch (e) { say('ARRET ' + (e.stack || e)); }
+  look('fin-' + Q + N);
+  const log = fs.readFileSync(path.join(out, 'premier-' + Q + N + '.log'), 'utf8').split('\n').filter((l) => /error|lost|D3D|HLSL/i.test(l)).slice(-12);
+  say(log.map((l) => '   ' + l.slice(0, 260)).join('\n'));
+} catch (e) { say('ARRET ' + (e.stack || e)); try { look('arret'); } catch { /* none */ } }
 await close(); process.exit(0);

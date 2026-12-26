@@ -9,6 +9,7 @@
 // While it is dry nothing is made, drawn nor read. Its four programs are written the first
 // time (with the others when the ride begins so; otherwise on the way: it begins to rain when
 // they are there, no freeze).
+import { soakAnimals } from './animals.js';
 import * as THREE from 'three';
 import { DAY } from './day.js';
 import { DRY, fallen, settled } from './fallen.js';
@@ -115,6 +116,7 @@ export class Downpour {
   // the rider is wet too: a little darker, and it shines more
   _rider() {
     const { world, L } = this, k = Math.round(L.wet * 20) / 20;
+    soakAnimals(L.wet * (1 - L.snow));
     if (this.soaked === k || !world.rider) return;
     this.soaked = k;
     if (world.two) world.two.stage.children.forEach((o) => o.isHemisphereLight && (o.intensity = 1 - 0.2 * k));
@@ -137,13 +139,18 @@ export class Downpour {
       const m = mesh.material;
       if (m.blending === THREE.CustomBlending) Object.assign(m, on ? { blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.ZeroFactor, blendAlpha: 0.95 } : { blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, blendAlpha: 0 });
     }
-    for (const t of [pipe.scene, pipe.scene1]) {
-      if (!t || (t.texture.format === THREE.RGBAFormat && !t.poor)) continue;
-      t.poor = true;
-      t.texture.format = on ? THREE.RGBAFormat : THREE.RGBFormat;
-      t.texture.type = on ? THREE.HalfFloatType : THREE.UnsignedInt101111Type;
-      t.dispose();
-      t.drawn = false;
+    // (the pictures share their colours: changed once, then each of them is made again around
+    // them. One that is not goes on drawing in what was thrown away)
+    const colour = pipe.scene.texture;
+    if (colour.format !== THREE.RGBAFormat || pipe.poor) {
+      pipe.poor = true;
+      colour.format = on ? THREE.RGBAFormat : THREE.RGBFormat;
+      colour.type = on ? THREE.HalfFloatType : THREE.UnsignedInt101111Type;
+      for (const t of [pipe.scene, pipe.scene1]) {
+        if (!t) continue;
+        pipe._resize(t, t.width, t.height, true);
+        t.drawn = false;
+      }
     }
     if (!on && this.world.meadow) this.world.meadow.group.position.y = 0;
     if (!on) for (const t of [this.over, this.small]) if (t) t.dispose(); // (its place is given back)
