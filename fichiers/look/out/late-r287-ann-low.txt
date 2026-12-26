@@ -1,0 +1,63 @@
+nice: warning: setpriority: Permission denied
+prepare {"demande":537,"programmes":9,"decor":16184,"programmes_prets":[9,9,9,9],"programmes_derniers":[["picture view",9],["picture flags",9],["picture tiles",9],["picture temporal",9],["picture around",9],["picture quarter",9]],"avance":null,"images":95,"compression":"carte sans ces formats","images_ms":8390,"dessin":11264,"total":36375,"nombre":62} monde 8146 ms {"tiles":26,"calls":58,"tris":172228}
+  547 43 Construction du décor 0 %
+  12225 46 Construction du décor 11 %
+  12270 49 Construction du décor 21 %
+  12318 50 Construction du décor 23 %
+  12372 51 Construction du décor 26 %
+  12418 51 Construction du décor 29 %
+  12827 52 Construction du décor 31 %
+  13255 53 Construction du décor 33 %
+  13423 53 Construction du décor 35 %
+  13550 54 Construction du décor 37 %
+  13758 55 Construction du décor 39 %
+  13848 56 Construction du décor 44 %
+  13936 57 Construction du décor 47 %
+  13978 58 Construction du décor 51 %
+  14330 58 Construction du décor 53 %
+  14419 59 Construction du décor 55 %
+  14593 60 Construction du décor 59 %
+  14638 61 Construction du décor 63 %
+  14691 62 Construction du décor 66 %
+  14745 63 Construction du décor 69 %
+  14790 64 Construction du décor 71 %
+  14964 64 Construction du décor 73 %
+  15268 66 Construction du décor 81 %
+  15315 67 Construction du décor 82 %
+  15358 68 Construction du décor 86 %
+  15401 69 Construction du décor 90 %
+  15443 70 Construction du décor 92 %
+  15570 70 Construction du décor 94 %
+  15732 71 Construction du décor 96 %
+  15774 71 Construction du décor 98 %
+  16268 72 Construction du décor 100 %
+  25108 72 Envoi des images à la carte graphique 1 / 5
+  25110 75 Envoi des images à la carte graphique 2 / 5
+  25111 78 Envoi des images à la carte graphique 3 / 5
+  25111 80 Envoi des images à la carte graphique 4 / 5
+  25111 83 Envoi des images à la carte graphique 5 / 5
+  25941 86 Premières images
+  36375 100 C’est prêt
+62 programs
+3.20 62>62 tex 160>170 
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3201,512,8529936,tree-pictures4-depthd|breezetpd|holes
+   NEW    casts depth: used 1 depth,BODY_FIX,9,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-fabric
+   NEW    casts depth: used 1 depth,BODY_FIX,8,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-skin
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,onBeforeCompile() { }
+   NEW    casts ×25 Mesh   side 0 MeshLambertMaterial  walls-1|cloudsvw0L Group<Group<Group lay 4
+   NEW    casts ×25 Mesh   side 0 MeshLambertMaterial  roofs-1|cloudsvrL Group<Group<Group lay 4
+   NEW    casts ×16 Mesh   side 0 MeshLambertMaterial  front-solid2|cloudsvfrsL Group<Group<Group lay 4
+   NEW    casts ×8 Mesh  shade of the cars side 0 MeshLambertMaterial  street1|cloudsvstreetL Group<Group<Scene lay 96
+   NEW    casts ×4 Mesh   side 0 MeshLambertMaterial  shop-front|cloudsvw5L Group<Group<Group lay 4
+   NEW    casts ×8 Mesh inst  side 0 MeshLambertMaterial  onBeforeCompile() {
+      }|cloudsvpostL Group<Scene lay 1
+   NEW    casts ×10 Mesh   side 0 MeshLambertMaterial  pavement9|cloudsvpaveL Group<Scene lay 9
+   NEW    casts ×15 Mesh   side 0 MeshLambertMaterial  onBeforeCompile() {
+      } Group<Scene lay 1
+3.40 62>62 tex 170>192 
+3.60 62>62 tex 192>200 
+3.80 62>62 tex 200>215 
+4.00 62>62 tex 215>217 
+4.20 62>62 tex 217>224 
+LATE 0
+END
