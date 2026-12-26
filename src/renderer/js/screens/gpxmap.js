@@ -17,6 +17,7 @@ import { Drawing, metres } from '../gpxmap/drawing.js';
 import { COLS, catName, colOf, nameOf } from '../route/cols.js';
 import { climbRoute, saveRouteFromPoints } from './routes.js';
 import { openSetup } from './setup.js';
+import { openLoops } from './loops.js';
 
 const COLORS = ['#e11d48', '#2563eb', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#4f46e5', '#b45309'], SEG = '#a21caf';
 const KINDS = [
@@ -489,10 +490,11 @@ export async function render(root) {
       });
       return;
     }
-    T.innerHTML = `<div class="row gap wrap"><button class="btn primary sm" id="gtNew">${icon('plus', 14)} Créer un GPX</button>${!sel ? '' : sel.seg ? '' : `
+    T.innerHTML = `<div class="row gap wrap"><button class="btn primary sm" id="gtNew">${icon('plus', 14)} Créer un GPX</button><button class="btn sm" id="gtLoop">${icon('repeat', 14)} Générer une boucle</button>${!sel ? '' : sel.seg ? '' : `
       <button class="btn sm" id="gtEdit">${icon('edit', 14)} Modifier</button><button class="btn sm" id="gtRide">${icon('play', 14)} Rouler</button><button class="btn sm" id="gtLook">${icon('eye', 14)} Aperçu 3D</button><button class="btn sm" id="gtOut">${icon('download', 14)} Exporter</button>`}${sel ? `<button class="btn sm" id="gtNone" aria-label="Fermer ${esc(sel.name)}">${icon('x', 14)} ${esc(sel.name.length > 34 ? sel.name.slice(0, 33) + '…' : sel.name)}</button>` : ''}</div>`;
     const act = (id, fn) => $(id) && ($(id).onclick = fn);
     act('#gtNew', () => begin());
+    act('#gtLoop', () => openLoops({ onKept: () => !dead && render(root) }));
     act('#gtNone', () => void choose(null));
     if (!sel || sel.seg) return;
     const q = sel;
