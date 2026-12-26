@@ -119,7 +119,8 @@ const BODY = `
     turn = (1.0 + (g2.a - 0.5) * 0.34 + (g1.a - 0.5) * 0.1) * (1.0 + marks * (0.75 + 0.6 * g2.a));
   }
   float tone = mix(turn, pow(wr.g * 2.0, 1.05) * (1.0 + (g2.a - 0.5) * 0.2), own);
-  // mended places: a rectangle of another coat, its joint sealed
+  // mended places: a rectangle whose joint is sealed (of the same tone: a darker
+  // one, cut straight across the lane, was taken for the edge of a shadow)
   float seam = 0.0;
   {
     float cell = floor(al / 26.0), n = mod(cell, 32.0), h1 = rsHash(n + 3.0), h2 = rsHash(n + 37.0), h3 = rsHash(n + 71.0);
@@ -127,8 +128,7 @@ const BODY = `
     vec2 q = vec2(abs(al - (cell + 0.5) * 26.0 + (h3 - 0.5) * 12.0) - half1, abs(lat * hw - (h1 < 0.28 ? -1.0 : 1.0) * (hw * 0.5 + (h3 < 0.45 ? 0.0 : 0.5 * (h2 - 0.4)))) - wide);
     // (cut by hand, its border crumbles: the stones of one in the other)
     float r = max(q.x, q.y) + (g1.a - 0.5) * 0.12 + (g2.a - 0.5) * 0.1, on = own * step(h1, 0.56);
-    float fr = max(foot, 0.012), into = r + (g1.r - 0.33) * 0.055;
-    tone *= 1.0 + (h3 < 0.3 ? 0.13 : -0.12 - 0.17 * h3) * on * (1.0 - smoothstep(-0.012 - 0.5 * fr, 0.012 + 0.5 * fr, into));
+    float fr = max(foot, 0.012);
     seam = on * rsStripe(r, 0.007, fr) * 0.5 * smoothstep(0.42, 0.62, g1.a);
   }
   // (the tar of a filled crack is smooth)
