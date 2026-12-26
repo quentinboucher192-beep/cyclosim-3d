@@ -1,0 +1,8 @@
+TAG='at2a'
+W=800
+H=450
+SPP=10
+FRAMES=('290')
+ENVS=('JPG=1' 'SKY=8k' 'FILM=1')
+JPG='1'
+SKY='8k'
