@@ -26,16 +26,7 @@ const ok = (good, what) => {
   if (!good) bad++;
   say((good ? 'ok     ' : 'ECHEC  ') + what);
 };
-const shellOnce = (cmd) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', timeout: 90000 }).trim();
-// (the machine is lent by the hour and sometimes stands still for a minute: asked again once then)
-const powershell = (cmd) => {
-  try {
-    return shellOnce(cmd);
-  } catch (e) {
-    if (e.code !== 'ETIMEDOUT') throw e;
-    return shellOnce(cmd);
-  }
-};
+const powershell = (cmd) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', timeout: 90000 }).trim();
 
 // ---- the page, through the debugging port of Chromium --------------------
 let port = 9400, app = null, socket = null, asked = 0;
