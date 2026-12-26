@@ -1,0 +1,29 @@
+prêt en 17 s ; 13 
+      
+        
+      
+        Alpe d'Huez (depuis Le Bourg
+autres 6
+chase8 appels 167 vus 6
+side8 appels 110 vus 1
+front8 appels 107 vus 1
+drone8 appels 140 vus 6
+chase0.6 appels 160 vus 6
+side0.6 appels 110 vus 1
+front0.6 appels 107 vus 1
+drone0.6 appels 140 vus 6
+PROGRAMME tree mesh, detailed {"runnable":true,"programLog":"(590,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(593,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(590,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(593,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME cars {"runnable":true,"programLog":"(547,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(550,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(547,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(550,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME  {"runnable":true,"programLog":"(549,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(552,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(549,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(552,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME  {"runnable":true,"programLog":"(605,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(608,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(605,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(608,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME  {"runnable":true,"programLog":"(528,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(531,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(528,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(531,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME  {"runnable":true,"programLog":"(683,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(686,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(683,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(686,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME  {"runnable":true,"programLog":"(526,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(529,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(526,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(529,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME  {"runnable":true,"programLog":"(1069,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(1072,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(1069,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(1072,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader
+PROGRAMME  {"runnable":true,"programLog":"(1068,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(1071,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(1068,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(1071,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader
+PROGRAMME rock {"runnable":true,"programLog":"(618,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(621,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(618,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(621,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME boulders {"runnable":true,"programLog":"(667,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(670,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(667,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(670,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+PROGRAMME boulder shade {"runnable":true,"programLog":"(498,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(501,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(498,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)\n(501,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)","vertexShader":{"
+{"programmes":54,"velo":4,"perdu":false,"images":["rider-chase8","autres-chase8","rider-side8","autres-side8","rider-front8","autres-front8","rider-drone8","autres-drone8","rider-chase0.6","autres-chase0.6","rider-side0.6","autres-side0.6","rider-front0.6","autres-front0.6","rider-drone0.6","autres-drone0.6"]}
+carte perdue : revenue en 18 s, appels 54, erreur 0
+   [9280:1226/085650.634:INFO:CONSOLE:23] "THREE.WebGLRenderer: Context Lost.", source: http://cyclosim/app.js (23)
