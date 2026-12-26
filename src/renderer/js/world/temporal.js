@@ -106,6 +106,7 @@ uniform mat4 uBack;       // from this view (-1 to 1) to the last one
 uniform float uKeep;      // 0: a jump, nothing of the pictures before is right
 uniform float uStill;     // 1: the eye has not moved since the last one (a pause)
 uniform float uSeed;
+uniform float uFew;       // 1: a pixel of the small picture is much larger than one of the screen
 uniform float uClip;
 uniform vec4 uQuick;
 uniform vec3 uSoft;
@@ -122,9 +123,9 @@ vec4 before(vec2 uv) {
   vec2 w12 = w1 + w2, p0 = (i - 1.0) / uOut, p3 = (i + 2.0) / uOut, p12 = (i + w2 / w12) / uOut;
   vec4 m = textureLod(tLast, p12, 0.0);
   vec3 a = textureLod(tLast, vec2(p12.x, p0.y), 0.0).rgb, b = textureLod(tLast, vec2(p0.x, p12.y), 0.0).rgb, c = textureLod(tLast, vec2(p3.x, p12.y), 0.0).rgb, d = textureLod(tLast, vec2(p12.x, p3.y), 0.0).rgb;
-  vec4 s = vec4(m.rgb, 1.0) * (w12.x * w12.y) + vec4(a, 1.0) * (w12.x * w0.y) + vec4(b, 1.0) * (w0.x * w12.y) + vec4(c, 1.0) * (w3.x * w12.y) + vec4(d, 1.0) * (w12.x * w3.y);
+  vec3 s = (m.rgb * (w12.x * w12.y) + a * (w12.x * w0.y) + b * (w0.x * w12.y) + c * (w3.x * w12.y) + d * (w12.x * w3.y)) / (w12.x + w12.y - w12.x * w12.y);
   vec3 lo = min(m.rgb, min(min(a, b), min(c, d))), hi = max(m.rgb, max(max(a, b), max(c, d))), more = (hi - lo) * uSoft.y;
-  return vec4(clamp(s.rgb / s.a, lo - more, hi + more), m.a);
+  return vec4(clamp(s, lo - more, hi + more), m.a);
 }
 // (a depth as three.js keeps it: 1 close to the eye, 0 far away)
 float deep(ivec2 p) { return texelFetch(tDepth, clamp(p, ivec2(0), ivec2(uSize) - 1), 0).r; }
@@ -149,26 +150,11 @@ ${SLOPE}
   vec3 was3 = c.xyz / c.w;
   vec2 move = (was3.xy * 0.5 + 0.5 - here) * (1.0 - uStill), old = vUv + move;
 
-  // the new picture around this point: near the middle of the pixel (what is
-  // added), or a curve through three points (what is shown when there is nothing
-  // else yet); how much each of the nine counts: along x times along y
-  const vec3 STEP = vec3(-1.0, 0.0, 1.0);
-  vec3 dx = STEP - f.x, dy = STEP - f.y, fine = vec3(0.0), sharp = vec3(0.0);
-  vec3 ax = exp(dx * dx * (-2.6 * grow.x * grow.x)), ay = exp(dy * dy * (-2.6 * grow.y * grow.y));
-  vec3 cx = vec3(0.5 * f.x * (f.x - 1.0), 1.0 - f.x * f.x, 0.5 * f.x * (f.x + 1.0)), cy = vec3(0.5 * f.y * (f.y - 1.0), 1.0 - f.y * f.y, 0.5 * f.y * (f.y + 1.0));
-  float best = max(ax.x, max(ax.y, ax.z)) * max(ay.x, max(ay.y, ay.z));
-  ivec3 X = clamp(I.x + ivec3(-1, 0, 1), 0, M.x), Y = clamp(I.y + ivec3(-1, 0, 1), 0, M.y);
-  for (int y = 0; y < 3; y++) {
-    vec3 a = texelFetch(tMap, ivec2(X.x, Y[y]), 0).rgb, b = texelFetch(tMap, ivec2(X.y, Y[y]), 0).rgb, c = texelFetch(tMap, ivec2(X.z, Y[y]), 0).rgb;
-    fine += (a * ax.x + b * ax.y + c * ax.z) * ay[y];
-    sharp += (a * cx.x + b * cx.y + c * cx.z) * cy[y];
-  }
-  fine /= max((ax.x + ax.y + ax.z) * (ay.x + ay.y + ay.z), 1e-6);
   // (the colours there are, and was it hidden in the last picture?)
   // Only the first goes evenly from one point to the next: between two leaves the
   // others would be neither.
   vec3 mean = ycc(textureLod(tMean, p / uSize, 0.0).rgb);
-  vec4 dev = texelFetch(tDev, ivec2(X.y, Y.y), 0);
+  vec4 dev = texelFetch(tDev, clamp(I, ivec2(0), M), 0);
   dev.rgb *= dev.rgb * 0.5;
   float hidden = dev.a;
 
@@ -191,7 +177,31 @@ ${SLOPE}
   if (k > 1.0) was = mix(was, mean + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
   n *= 1.0 - 0.95 * hidden;
   float alone = max(smoothstep(3.0, 0.5, n), edge ? 0.0 : quick);
-  vec3 now = ycc(mix(fine, sharp, alone));
+
+  // the new picture around this point: near the middle of the pixel (what is
+  // added), or a curve through three points (what is shown when there is nothing
+  // else yet: rarely); how much each of the nine counts: along x times along y
+  const vec3 STEP = vec3(-1.0, 0.0, 1.0);
+  vec3 now;
+  vec2 far = 2.6 * grow * grow;
+  float best = exp(-dot(f * f, far));
+  if (alone > 0.0 || uFew < 0.5) {
+    vec3 fine = vec3(0.0), sharp = vec3(0.0), dx = STEP - f.x, dy = STEP - f.y, ax = exp(dx * dx * -far.x), ay = exp(dy * dy * -far.y);
+    vec3 cx = vec3(0.5 * f.x * (f.x - 1.0), 1.0 - f.x * f.x, 0.5 * f.x * (f.x + 1.0)), cy = vec3(0.5 * f.y * (f.y - 1.0), 1.0 - f.y * f.y, 0.5 * f.y * (f.y + 1.0));
+    ivec3 X = clamp(I.x + ivec3(-1, 0, 1), 0, M.x), Y = clamp(I.y + ivec3(-1, 0, 1), 0, M.y);
+    for (int y = 0; y < 3; y++) {
+      vec3 a = texelFetch(tMap, ivec2(X.x, Y[y]), 0).rgb, b = texelFetch(tMap, ivec2(X.y, Y[y]), 0).rgb, c = texelFetch(tMap, ivec2(X.z, Y[y]), 0).rgb;
+      fine += (a * ax.x + b * ax.y + c * ax.z) * ay[y];
+      sharp += (a * cx.x + b * cx.y + c * cx.z) * cy[y];
+    }
+    fine /= max((ax.x + ax.y + ax.z) * (ay.x + ay.y + ay.z), 1e-6);
+    now = mix(fine, sharp, alone);
+  } else {
+    // (a small picture: the two closest each way are all that counts, one reading
+    // between them gives that)
+    now = textureLod(tMap, (i + 0.5 + sign(f) / (1.0 + exp(far * (1.0 - 2.0 * abs(f))))) / uSize, 0.0).rgb;
+  }
+  now = ycc(now);
   best = max(best, mix(0.02, uQuick.w, alone));
   vec3 o = rgb(mix(was, now, best / (n + best)));
   // (in 8 bits: a grain, always another one, so that small changes add up)
@@ -224,7 +234,7 @@ export class Temporal {
     this.mat = new THREE.ShaderMaterial({
       name: 'picture temporal',
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
-      uniforms: { ...same, tLast: v(null), tMean: v(around.textures[0]), tDev: v(around.textures[1]), uKeep: v(0), uSeed: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)) },
+      uniforms: { ...same, tLast: v(null), tMean: v(around.textures[0]), tDev: v(around.textures[1]), uKeep: v(0), uSeed: v(0), uFew: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)) },
     });
     this.n = 0;
     this.fresh = true;
@@ -275,6 +285,7 @@ export class Temporal {
     a.uJit1.value.set(...this.jitter);
     u.uJit.value.set(...(this.jitter = this.at));
     u.uSeed.value = this.seed;
+    u.uFew.value = Math.min(to.width / scene.width, to.height / scene.height) > 1.49 ? 1 : 0;
     u.uClip.value = 0.3 + 0.7 * Math.min(1, this.lamp * 3);
     u.uKeep.value = this.fresh || jump ? 0 : 1;
     u.uBack.value.copy(view).invert().premultiply(this.view);
