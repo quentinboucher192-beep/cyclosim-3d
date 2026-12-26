@@ -170,7 +170,8 @@ ${vs.slice(i)}`;
 const BARE = '\n    if (uSeasonB.x > 0.5 && min(c1.r, min(c1.g, c1.b)) > 0.97) { vLit.x = mix(vLit.x, 1.0, 0.5); vTree.x = mix(vTree.x, 1.0, 0.5); vColor.rgb *= 1.12; }';
 const POINTS = { grass, mesh: (vs) => turning(vs, 'vColor.rgb', 'position.y', '_tree.x', BARE), picture: (vs) => turning(vs, 'vTreeTint', 'uOutline[treePoint].y', '0.85') };
 // The bare twigs (in winter: twig1). Thinner than a pixel, they are a veil: with one sample in each pixel, the
-// cut (EDGE_GLSL in trees3d.js) goes evenly through its values from one picture to the next (not all: what is nearly whole must not flash), and the
+// cut (EDGE_GLSL in trees3d.js) goes evenly through its values from one picture to the next (not all: what is
+// nearly whole must not flash; fewer still on the meshes, close to the eye), and the
 // pictures that complete one another (temporal.js) show as much of the twig as there is. Round and thin,
 // they have a side in the sun wherever they are in the crown, that lets the sky in
 // (twig2: not the trunk nor the thick branches, that fill their pixels).
@@ -180,7 +181,7 @@ const twigs = (fs, is) => {
   fs = put(fs, 'saturate((nl + w) / (1.0 + w))', 'mix(saturate((nl + w) / (1.0 + w)), 0.42, 0.75 * twig2)');
   fs = put(fs, '  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);', '  tOpen = mix(tOpen, 1.0, 0.5 * twig2);\n  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);');
   fs = put(fs, '    if (diffuseColor.a * mix(1.0, tShow, tSoft) <', `    float cut1 = (0.18 + 0.58 * h) / tDense;
-    if (twig1 > 0.5) cut1 = (${is[3]} * fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715))) + tFine.z * (tFine.z < 1.0 ? 1.0 : 0.1105954))) / tDense;
+    if (twig1 > 0.5) cut1 = (${is[3]} * fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715))) + tFine.z * (tFine.z < 1.0 ? 1.0 : 0.0422437))) / tDense;
     if (diffuseColor.a * mix(1.0, tShow, tSoft) <`);
   return put(fs, 'mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft)', 'mix(tCut, cut1, tSoft)');
 };
