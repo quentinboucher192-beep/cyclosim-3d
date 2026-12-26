@@ -4,6 +4,7 @@
 import { CATS, catName, COLS, colOf, MASSIFS, nameOf } from '../route/cols.js';
 import { palmares } from '../stats/palmares.js';
 import { loadOutside } from '../stats/colrides.js';
+import { app } from '../ctx.js';
 import { loadRideMetas } from '../stats/records.js';
 import { fold } from '../route/folders.js';
 import { esc } from '../ui/dom.js';
@@ -11,6 +12,7 @@ import { icon } from '../ui/icons.js';
 import { dateFormat, fmtNum, fmtTime } from '../ui/format.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
+const MINE = '*'; // (the ones the rider made)
 const START = { sort: 'grade', massif: '', cats: [], done: '', g0: '', g1: '', k0: '', k1: '' };
 const view = { ...START };
 const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
@@ -42,9 +44,9 @@ export async function readClimbed(again) {
 }
 
 const ghosts = new Map();
-// The summary of a climb that is not in the library
+// The summary of a climb that is not in the library (made again when it changed)
 function ghost(c) {
-  if (!ghosts.has(c.id)) ghosts.set(c.id, { ...c.meta, id: `col:${c.id}`, name: nameOf(c), source: 'classic', classic: c.id, ghost: true, closed: false, hasElevation: true, _rides: [], _last: null });
+  if (!ghosts.has(c.id) || ghosts.get(c.id).of !== c) ghosts.set(c.id, { of: c, mine: !!c.mine, ...c.meta, id: `col:${c.id}`, name: nameOf(c), source: 'classic', classic: c.id, ghost: true, closed: false, hasElevation: true, _rides: [], _last: null });
   return ghosts.get(c.id);
 }
 
@@ -52,7 +54,7 @@ function ghost(c) {
 export function colCards(list, q) {
   const own = new Map(list.filter((r) => r.classic).map((r) => [r.classic, r])), words = fold(q).split(/\s+/).filter(Boolean), [g0, g1, k0, k1] = [view.g0, view.g1, view.k0, view.k1].map(num);
   return COLS.filter((c) => {
-    if (view.massif && c.massif !== view.massif) return false;
+    if (view.massif && (view.massif === MINE ? !c.mine : c.massif !== view.massif)) return false;
     if (view.cats.length && !view.cats.includes(c.cat)) return false;
     if (view.done && (view.done === 'yes') !== climbed.has(c.id)) return false;
     if ((g0 != null && c.avg < g0) || (g1 != null && c.avg > g1) || (k0 != null && c.km < k0) || (k1 != null && c.km > k1)) return false;
@@ -72,7 +74,7 @@ const peak = (meta, c) => meta.maxGrade ?? c.peak;
 // What a card says more when it is a climb
 export function colBadges(meta) {
   const c = colOf(meta.classic);
-  return c ? `<span class="col-avg" title="Pente moyenne ${fmtNum(c.avg, 1)} % ; pente max ${fmtNum(peak(meta, c), 1)} % ; kilomètre le plus raide à ${fmtNum(c.max, 1)} %"><b>${fmtNum(c.avg, 1)} %</b> · max ${fmtNum(peak(meta, c), 1)} %</span><span class="badge cat c${c.cat}" title="${catName(c.cat)} : ${fmtNum(c.score)} points de difficulté">${c.cat === 'HC' ? 'HC' : `Cat. ${c.cat}`}</span>` : '<span class="badge classic">Col</span>';
+  return c ? `${c.mine ? '<span class="badge" title="Créé par vous sur la carte">À moi</span>' : ''}<span class="col-avg" title="Pente moyenne ${fmtNum(c.avg, 1)} % ; pente max ${fmtNum(peak(meta, c), 1)} % ; kilomètre le plus raide à ${fmtNum(c.max, 1)} %"><b>${fmtNum(c.avg, 1)} %</b> · max ${fmtNum(peak(meta, c), 1)} %</span><span class="badge cat c${c.cat}" title="${catName(c.cat)} : ${fmtNum(c.score)} points de difficulté">${c.cat === 'HC' ? 'HC' : `Cat. ${c.cat}`}</span>` : '<span class="badge classic">Col</span>';
 }
 export function colSub(meta) {
   const c = colOf(meta.classic), g = climbed.get(meta.classic);
@@ -84,9 +86,9 @@ export const colBar = () => `<div class="col-bar" id="colBar">
   <label>Pente moyenne <input class="input" inputmode="decimal" data-n="g0" placeholder="de" aria-label="Pente moyenne, au moins"><input class="input" inputmode="decimal" data-n="g1" placeholder="à" aria-label="Pente moyenne, au plus"> %</label>
   <label>Distance <input class="input" inputmode="decimal" data-n="k0" placeholder="de" aria-label="Distance, au moins"><input class="input" inputmode="decimal" data-n="k1" placeholder="à" aria-label="Distance, au plus"> km</label>
   <div class="col-cats" title="Difficulté : pente et longueur ensemble">${CATS.map((c) => `<button class="badge cat c${c}" data-cat="${c}" title="${catName(c)}">${c === 'HC' ? 'HC' : `Cat. ${c}`}</button>`).join('')}</div>
-  <select class="input" id="colMassif" aria-label="Massif"><option value="">Tous les massifs</option>${MASSIFS.map((m) => `<option>${esc(m)}</option>`).join('')}</select>
+  <select class="input" id="colMassif" aria-label="Massif"><option value="">Tous les massifs</option><option value="${MINE}">Mes cols</option>${MASSIFS.map((m) => `<option>${esc(m)}</option>`).join('')}</select>
   <select class="input" id="colDone" aria-label="Gravis ou non"><option value="">Gravis ou non</option><option value="yes">Déjà gravis</option><option value="no">À gravir</option></select>
-  <button class="btn sm ghost" id="colAll">Tout afficher</button></div>`;
+  <button class="btn sm ghost" id="colAll">Tout afficher</button><button class="btn sm" id="colNew" title="Cliquez le pied et le sommet sur la carte">${icon('plus', 14)} Créer un col</button></div>`;
 
 export function bindBar(root, paint) {
   const bar = root.querySelector('#colBar'), show = () => {
@@ -105,6 +107,10 @@ export function bindBar(root, paint) {
   bar.querySelectorAll('[data-cat]').forEach((b) => (b.onclick = () => change('cats', view.cats.includes(b.dataset.cat) ? view.cats.filter((c) => c !== b.dataset.cat) : [...view.cats, b.dataset.cat])));
   bar.querySelector('#colMassif').onchange = (e) => change('massif', e.target.value);
   bar.querySelector('#colDone').onchange = (e) => change('done', e.target.value);
+  bar.querySelector('#colNew').onclick = () => {
+    app.segment = { col: true };
+    app.navigate('gpxmap');
+  };
   bar.querySelector('#colAll').onclick = () => {
     Object.assign(view, START, { sort: view.sort });
     show();
