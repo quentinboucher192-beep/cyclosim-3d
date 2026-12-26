@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { atOnce } from './slices.js';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
-import { CAPTURE, BLOOM_GLSL, PETAL_GLSL } from './ground.js';
+import { CAPTURE, BLOOM_GLSL, PETAL_GLSL, VALLEY_GLSL } from './ground.js';
 import { plantAtlas, PLANTS, PLANT_GAIN } from './plants.js';
 import { CROPS, WAYS } from './crops.js';
 import { GroundBands } from './groundbands.js';
@@ -287,6 +287,7 @@ const ROOT = `
   gu = vec2(gu.x + 0.5, 0.5 - gu.y);
   float tall = 0.0, blades = 0.0;
   vec3 objectNormal = vec3(0.0, 1.0, 0.0), P0 = vec3(root.x, 0.0, root.y), P1 = P0, P2 = P0, soil = vec3(0.0);
+  vec2 vale = vec2(0.0);
 `;
 const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) + (aRoot.w - 0.5) * 0.2 * uRing.x;
   if (d >= uRing.x && d < uRing.y && gu.x > 0.01 && gu.y > 0.01 && gu.x < 0.99 && gu.y < 0.99) {
@@ -523,6 +524,15 @@ const TUFT = `${ROOT}
         P0 += vec3(push.x, -dot(objectNormal.xz, push) / objectNormal.y, push.y);
         // (its colour: the ground's there, not the grey of the asphalt)
         if (!turf && bare.x + bare.y + bare.z + bare.w > 0.0) soil = textureLod(uGmMap, gu + vec2(push.x, -push.y) * (1.6 * uGmBox.z), uSoft).rgb;
+        // (from some distance: the large shapes of the land, as its ground has them)
+        if (!turf && leaves <= blades && d > 16.0 && uUp.x < 2200.0) {
+          vec4 v2 = valleyAt(wr, vec2(0.0), vec2(0.0));
+          float open2 = smoothstep(16.0, 48.0, d) * (1.0 - smoothstep(1900.0, 2200.0, uUp.x)), flat2 = smoothstep(0.78, 0.92, objectNormal.y);
+          vale = v2.xy * (open2 * (0.4 + 0.6 * flat2));
+          // (not in what is mown already)
+          flat2 *= VALLEY_USE * smoothstep(0.2, 0.32, tall);
+          soil *= mix(vec3(1.0), mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v2.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v2.w), flat2), open2);
+        }
         // (in the woods and on bare soil: dark leaves)
         deep = leaves > blades ? (kind == FERN ? 0.95 : 0.8) : mix(0.78, 1.0, smoothstep(0.15, 0.6, there));
       }
@@ -553,6 +563,7 @@ const TUFT = `${ROOT}
   vec3 bp = P0 + flat3 * (position.x * broad * mix(1.0, mix(0.84, 1.2, bt), taper));
   bp.y += -dot(objectNormal.xz, flat3.xz) / max(objectNormal.y, 0.5) * position.x * broad + high * up * (1.0 - 0.3 * taper * smoothstep(0.15, 0.7, over));
   bp.xz += tip * up;
+  objectNormal = normalize(objectNormal - vec3(vale.x, 0.0, vale.y));
   vTuft = vec4((!field && kind == ${PLANTS.fern.at} ? floor(aMore.w * 7.0) * 0.5 + 0.25 : aMore.w * 7.0) + position.x * (aMore.z > 0.5 ? 1.0 : -1.0) * broad / (TS[kind].x * max(mag, 0.05)), TR[kind].x + TR[kind].y * (0.996 - 0.992 * up), last1 != 0.0 ? 0.5 + 0.5 * last1 * position.x : position.x, taper * TR[kind].y * (!field && (kind == ${PLANTS.flowers.at} || kind == ${PLANTS.heath.at}) ? 0.22 : 1.0) + (field ? 1.0 : 0.0) + 0.1 * sort1);
   // --- its colour: the ground's, and its own green
   // (green leaves are dark: on pale, dry ground they are darker than it is; far
@@ -690,7 +701,7 @@ export class Meadow {
     }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = VERT + (tuft ? BLOOM_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
+      sh.vertexShader = VERT + (tuft ? BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
   bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;
