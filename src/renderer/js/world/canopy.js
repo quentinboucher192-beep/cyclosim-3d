@@ -22,7 +22,7 @@ function picture() {
 // Its smaller sizes are made here: a plain mean is an even carpet from 1 km on,
 // where a crown is as small as a pixel, when a real wood stays a crowd of lit tops
 // and dark gaps. Each size keeps its own share (KEEP) of the contrast of the first.
-const KEEP = [1, 0.98, 0.94, 0.86, 0.72, 0.5, 0.3, 0.15, 0.05, 0];
+const KEEP = [1, 1, 0.98, 0.94, 0.86, 0.7, 0.46, 0.22, 0.07, 0];
 function* fill(t, data, anisotropy) {
   const levels = [{ data, width: N, height: N }], spread = [], wide = (a, n, c, mean) => {
     let s = 0;

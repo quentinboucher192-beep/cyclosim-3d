@@ -643,7 +643,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
   m.customProgramCacheKey = () => 'tree-pictures4';
-  return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 3 }), 'tp');
+  return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp');
 }
 
 function pictureDepth(lib, near, outline) {
