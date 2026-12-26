@@ -1,5 +1,5 @@
-## Une application plus vive
+## Beaucoup moins de mémoire pour la 3D, et un sol plus rapide
 
-- **Elle se montre tout de suite** : au lancement, la fenêtre apparaît aussitôt, au lieu d'un écran vide pendant que tout se prépare.
-- **Historique** : même avec des centaines de sorties, il s'ouvre d'un coup. Les anciennes sorties arrivent quand vous descendez.
-- **Ma carte** : la première ouverture prend moitié moins de temps, et les suivantes sont presque immédiates. Elle demande aussi moins de mémoire.
+- **Les images du décor sont compressées sur la carte graphique.** Elles prennent quatre fois moins de place, pour la même image à l'écran. En haute qualité, dans nos essais sous Windows, la mémoire des images passe de 609 à 400 Mo sur un petit parcours ; avec les photos aériennes, l'écart est plus grand. C'est surtout utile aux ordinateurs dont la puce graphique partage la mémoire du PC.
+- **Un filet de sécurité.** Si une carte graphique ne supporte pas cette compression, la 3D revient toute seule, dans la même qualité, sans elle, et le jeu s'en souvient.
+- **Le sol en haute qualité demande moins de travail** : ce qui est trop faible ou trop loin pour se voir n'est plus calculé. En moyenne et en basse aussi, un peu moins.
