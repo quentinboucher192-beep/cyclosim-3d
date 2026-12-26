@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { HOURS, SKIES, clock, dayName, isNight, skyName } from '../world/day.js';
 import { PACES, choice, hourNow, wallClock } from '../ride/daylight.js';
 
-const SKY_ICON = { clear: 'sun', few: 'cloudsun', grey: 'cloud', mist: 'mist', rain: 'rain', snow: 'snow' };
+const SKY_ICON = { clear: 'sun', few: 'cloudsun', grey: 'cloud', mist: 'mist' };
 export const dayIcon = (c) => {
   const d = choice(c), hour = d.real ? hourNow() : d.hour;
   return isNight(hour) ? 'moon' : SKY_ICON[d.sky];
