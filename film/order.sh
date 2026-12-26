@@ -1,0 +1,8 @@
+TAG='s4'
+W=1920
+H=1080
+SPP=18
+FRAMES=('24' '112' '206' '262')
+ENVS=('SKY=8k' 'NOISE=0.05' 'FILM=1')
+SKY='8k'
+NOISE='0.05'
