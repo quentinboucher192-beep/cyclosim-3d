@@ -74,7 +74,13 @@ export function installShadowCascades() {
 				#ifdef FINE_GRAIN
 				if ( uFine.w > 0.5 ) {
 					phi = interleavedGradientNoise( gl_FragCoord.xy + uFine.z ) * PI2;
+					#ifdef ON_GRASS
+					// (on grass one of the three, any one: the same shade in the end, and
+					// its blades hide the grain of it)
+					return mix( 1.0, ${tap('int( fract( phi * 1.2732395 ) * 3.0 )')}, shadowIntensity );
+					#else
 					return mix( 1.0, ( ${tap(0)} + ${tap(1)} + ${tap(2)} ) / 3.0, shadowIntensity );
+					#endif
 				}
 				#endif
 				phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
