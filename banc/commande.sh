@@ -1,5 +1,5 @@
 ID='13'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('MODE=garage' 'OUT=jp-gar-l4.gz' 'TO=4')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-rid.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l' 'x' '1' 'high')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux'
+ENVS=('QUALITY=high')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux' 'ab' '/tmp/claude-0/s/259764356174/scratchpad/look/an-bird.json' '1920' '1009')
