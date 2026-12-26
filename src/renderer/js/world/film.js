@@ -245,7 +245,6 @@ export class Film {
     if (time !== null) W.time = time - Math.min(dt, 0.25);
     W.setState(state.s, state.speed, state.cadence, state.power, state.hr);
     if (state.day) W.setDay(state.day, true);
-    await W.seasonJob;
     if (jump) W.snap();
     W.update(dt, { sync: true, ride });
     if (W.ghosts && state.ghosts) {
