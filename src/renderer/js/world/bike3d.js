@@ -1282,7 +1282,9 @@ const DEPTH = ['uPartSeen'], ALL = ['uPartSeen', 'uPartAt', 'uPartTurn'], VEILS 
 // The matrices three.js has for a mesh, for the place i of these lists: from
 // there to the eye; and to the world, and for the normals. Returns the first one.
 function set(lists, [seen, at, turn], i, eye, world) {
-  SEEN.multiplyMatrices(eye.matrixWorldInverse, world).toArray(lists[seen].value, i * 16);
+  SEEN.multiplyMatrices(eye.matrixWorldInverse, world);
+  if (Number.isNaN(SEEN.elements[0])) return SEEN; // (nowhere: three.js would stop at a list that starts so)
+  SEEN.toArray(lists[seen].value, i * 16);
   if (at) {
     world.toArray(lists[at].value, i * 16);
     TURN.getNormalMatrix(SEEN).toArray(lists[turn].value, i * 9);
