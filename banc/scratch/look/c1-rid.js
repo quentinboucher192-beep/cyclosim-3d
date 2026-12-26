@@ -33,7 +33,13 @@ window.garage = async (w, h, from, to) => {
       out.push([m + j, b64(px), P.renderer.info.render.calls]);
     }
   }
-  return { out, errors, size: [gl.drawingBufferWidth, gl.drawingBufferHeight] };
+  if (from === 0) { // (the card is lost, the garage comes back)
+    const E = gl.getExtension('WEBGL_lose_context'), look = LOOKS(2, 'chrono'); E.loseContext(); await wait(500); P.attach(box, look, null); await wait(300);
+    for (let i = 0; i < 1200 && !(P.renderer && P.renderer.getContext() !== gl && P.rider && P.done >= P.steps.length); i++) await wait(50);
+    await wait(1000); const g2 = P.renderer.getContext(); P.idle = -1e9; P.angle = 2.2; P.rider.time = 0; P.rider.crankAngle = 1; P.rider.wheelAngle = 1; P.rider._standTimer = 4; P.rider.bike.shutter = 1 / 60; P.rider.bike.screen.age = 0;
+    frozen(); P.frame(0); P.frame(0); free(); const px = new Uint8Array(g2.drawingBufferWidth * g2.drawingBufferHeight * 4); g2.readPixels(0, 0, g2.drawingBufferWidth, g2.drawingBufferHeight, g2.RGBA, g2.UNSIGNED_BYTE, px); out.push(['lost' + (g2 !== gl), b64(px), g2.getError()]);
+  }
+  return { out, errors, size: [480, 480] };
 };
 window.ride = async (w, h, quality, others, opts = {}) => {
   await window.look({ demo: 0, km: 1, quality, w, h, opts });
