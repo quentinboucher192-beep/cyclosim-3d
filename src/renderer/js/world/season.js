@@ -163,8 +163,10 @@ export function seasoned(m, kind) {
   const write = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (sh, r) => {
     write.call(m, sh, r);
-    if (!SEASON.painted) return;
+    // (in summer too, though nothing reads them there: a material that comes back to a program it had
+    // keeps the uniforms of the last one that was written)
     Object.assign(sh.uniforms, U);
+    if (!SEASON.painted) return;
     if (POINTS[kind]) sh.vertexShader = HEAD + POINTS[kind](sh.vertexShader);
     else sh.fragmentShader = HEAD + CHANGE[kind](sh.fragmentShader);
   };
