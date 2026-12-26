@@ -114,3 +114,34 @@ window.texts = ({ like = '.' } = {}) => {
   }
   return { texts: L };
 };
+// The ground maps made in pieces, against the same drawn at once from the same place; the
+// near shadow map in bands, against the same whole. sum of the differences by point
+window.pieces = async ({ frames = 90, fps = 20, speed = 9, cam = 'chase', ...m } = {}) => {
+  const w = W(), r = w.renderer, lines = [];
+  const list = [], steps = w.meadow.step.bind(w.meadow);
+  const bands = w.meadow.maps.map((x) => x.bands), n = [0, 0], big = [0, 0], jobs = [0, 0];
+  bands.forEach((b, i) => {
+    const s = b.map.shoot.bind(b.map), g = b.begin.bind(b);
+    b.map.shoot = (...a) => { const p = a[4][2] * a[4][3]; n[i] += p; big[i] = Math.max(big[i], p); return s(...a); };
+    b.begin = (...a) => { jobs[i]++; return g(...a); };
+  });
+  const o = await window.ride({ frames, fps, speed, cam, log: false, sync: true, ...m });
+  lines.push(['pieces: jobs', jobs.join(' '), 'points drawn', n.join(' '), 'most at once', big.join(' ')]);
+  for (const b of bands) { while (b.job && !b.job.done) b.job.done = b.step(r, w.scene); if (b.job) b.show(); }
+  const read = (rt) => { const t = new THREE.WebGLRenderTarget(rt.width, rt.height, { type: THREE.FloatType }), a = new Float32Array(rt.width * rt.height * 4);
+    const mat = new THREE.ShaderMaterial({ vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D a; uniform highp sampler2D z; void main(){ivec2 p=ivec2(gl_FragCoord.xy); vec4 c=texelFetch(a,p,0); gl_FragColor=vec4(c.rgb*c.a, texelFetch(z,p,0).r);}', uniforms: { a: { value: rt.texture }, z: { value: rt.depthTexture } }, depthTest: false, blending: THREE.NoBlending, toneMapped: false });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), s = new THREE.Scene(); q.frustumCulled = false; s.add(q);
+    r.setRenderTarget(t); r.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); r.readRenderTargetPixels(t, 0, 0, rt.width, rt.height, a); r.setRenderTarget(null); t.dispose(); return a; };
+  for (const b of bands) {
+    const M = b.map, a = read(M.rt), at = M.at;
+    M.shoot(r, w.scene, M.rt, at, [0, 0, M.res, M.res]);
+    const c = read(M.rt); let bad = 0, sum = 0, zbad = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+    for (let i = 0; i < a.length; i += 4) {
+      const d = Math.abs(a[i] - c[i]) + Math.abs(a[i + 1] - c[i + 1]) + Math.abs(a[i + 2] - c[i + 2]), z = Math.abs(a[i + 3] - c[i + 3]) * Math.abs(at.b);
+      sum += d; if (z > 0.05) zbad++;
+      if (d > 0.02) { bad++; const p = i / 4, x = p % M.res, y = (p / M.res) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    }
+    lines.push([`map ${M.res}`, 'mean diff', (sum / a.length).toExponential(2), 'colour off', bad, 'height off', zbad, 'in', x0, x1, y0, y1]);
+  }
+  return { ms: 0, lines, img: null };
+};
