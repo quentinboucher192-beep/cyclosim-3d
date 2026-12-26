@@ -144,7 +144,7 @@ function material(name, how) {
     vec2 p = vec2(how.w, float(beastB.x & 255u) / 255.0) * 1.5 - 0.25;
     vRest.w = C.w * p.y;
     vec3 soil = mix(vec3(0.60, 0.51, 0.39), vec3(1.0), smoothstep(0.0, 1.1, vRest.y / D.w + 0.9 * (p.y - 0.3))) * (0.86 + 0.28 * mix(p.y, p.x, C.z));
-    vCoat = vec4(mix(A.rgb, B.rgb, clamp(how.y * A.w, 0.0, 1.0)) * soil, how.z * B.w + (mix(p.x, p.y, C.z * (1.0 - C.w)) - 0.5) * C.x + C.y);
+    vCoat = vec4(mix(A.rgb, B.rgb, clamp(how.y * A.w, 0.0, 1.0)) * soil, how.z * B.w + (dot(p - 0.5, vec2(cos(C.z * 6.283), sin(C.z * 6.283)))) * C.x * (1.0 - 0.75 * how.z) + C.y);
     vOwn = vec4(own.rgb * own.rgb, own.a);
     vPale = vec4(D.rgb * soil, how.x);
   } else {
@@ -218,8 +218,8 @@ function shadeMaterial() {
 // much is pale where it may be, by patches, at all. (linear colours)
 const COATS = {
   fawn: { a: [0.265, 0.150, 0.076], b: [0.035, 0.024, 0.017], k: 0.95, pale: [0.42, 0.29, 0.17], K: [0.35, 0.3, -0.42], of: 0.16 },
-  mahogany: { a: [0.122, 0.043, 0.024], b: [0.040, 0.016, 0.011], k: 0.6, pale: [0.52, 0.48, 0.41], K: [1.5, 0.55, -0.85], of: 0.2 },
-  red: { a: [0.150, 0.065, 0.037], b: [0.26, 0.15, 0.11], k: 0.4, pale: [0.53, 0.49, 0.42], K: [1.5, 2.6, -0.4], of: 0.22 },
+  mahogany: { a: [0.112, 0.048, 0.030], b: [0.040, 0.016, 0.011], k: 0.6, pale: [0.52, 0.48, 0.41], K: [1.5, 1.5, -0.8], of: 0.2 },
+  red: { a: [0.138, 0.066, 0.042], b: [0.26, 0.15, 0.11], k: 0.4, pale: [0.53, 0.49, 0.42], K: [1.5, 2.6, -0.4], of: 0.22 },
   blond: { a: [0.46, 0.315, 0.18], b: [0.36, 0.215, 0.14], k: 0.5, pale: [0.56, 0.45, 0.31], K: [0.5, 0.4, -0.4], of: 0.12 },
   black: { a: [0.019, 0.016, 0.0145], b: [0.012, 0.010, 0.009], k: 0.5, pale: [0.53, 0.50, 0.44], K: [1.3, 2.6, -0.3], of: 0.15 },
   // sheep: a, the wool; b, the short hair of the head and the legs
@@ -274,13 +274,12 @@ function meadowAt(f, t, S, look, x, z, r, most = 0.3) {
     if (t.bmask && t.bmask[(v | 0) * S + (u | 0)]) return false;
     if (!pixels) continue;
     const i = Math.min(P - 1, ((u / S) * P) | 0), j = Math.min(P - 1, ((v / S) * P) | 0), o = (j * P + i) * 4, R = pixels[o], G = pixels[o + 1], B = pixels[o + 2];
-    if (forestScore(pixels, P, i, j, Math.max(1, Math.round((1.5 * P) / S))) > 0.3) return (globalThis.__bad = 'wood'), false;
+    if (forestScore(pixels, P, i, j, Math.max(1, Math.round((1.5 * P) / S))) > 0.3) return false;
     all++;
     if (G > B * 1.1 && G > R * 0.88 && G > 50) green++;
   }
-  if (all && green < all * 0.7) return (globalThis.__bad = 'brown'), false;
+  if (all && green < all * 0.7) return false;
   const h = f.height(x, z), e = r * 0.7, steep = Math.max(Math.abs(f.height(x + e, z) - h), Math.abs(f.height(x - e, z) - h), Math.abs(f.height(x, z + e) - h), Math.abs(f.height(x, z - e) - h)) / e;
-  globalThis.__bad = 'steep';
   return steep < most;
 }
 const holds = (pts, x, z) => {
@@ -301,7 +300,7 @@ function* marmotsOf(t, f, S, look, others) {
   const h = f.height(t.cx, t.cz);
   if (h < 1450 || h > 2900) return [];
   const rnd = mulberry32((t.i * 19349663) ^ (t.j * 83492791) ^ 0x1b873593);
-  if (rnd() > 0.65) return [];
+  if (rnd() > 0.4) return [];
   const roads = f.roads, clear = (x, z, d) => fromRoute(f, x, z) > d && (!roads || roads.edgeAt(x, z, 60) > 3) && !(t.sown && t.sown(x, z)) && awayFromTrees(t, look, x, z, 3.5);
   for (let k = 0; k < 24; k++) {
     const x = t.x0 + 16 + rnd() * (S - 32), z = t.z0 + 16 + rnd() * (S - 32), d = fromRoute(f, x, z), list = [], many = 2 + Math.floor(rnd() * 3);
@@ -324,9 +323,9 @@ const awayFromTrees = (t, look, x, z, m) => {
 };
 
 function* cattleOf(t, f, S, look, much) {
-  const why = (k) => ((globalThis.__why ??= {})[t.i + ',' + t.j] ??= {}, (__why[t.i + ',' + t.j][k] = (__why[t.i + ',' + t.j][k] || 0) + 1));
   const rnd = mulberry32((t.i * 83492791) ^ (t.j * 29986577) ^ 0x3c6ef372), lucky = rnd();
-  if (lucky > 0.9 * much) return [];
+  // (the high pastures are wide: some of them stay empty)
+  if (lucky > (f.height(t.cx, t.cz) > 1300 ? 0.55 : 0.95) * much) return [];
   const geo = f.geo, roads = f.roads, far = (x, z, m) => awayFromTrees(t, look, x, z, m);
   const clear = (x, z, own, side) => fromRoute(f, x, z) > own && (!roads || roads.edgeAt(x, z, 60) > side) && !(t.sown && t.sown(x, z)) && !(look.sown && look.sown(x, z));
   const parcels = ((geo && geo.parcels) || []).filter((p) => p.box && p.box[0] < t.x0 + S && p.box[2] > t.x0 && p.box[1] < t.z0 + S && p.box[3] > t.z0);
@@ -335,18 +334,9 @@ function* cattleOf(t, f, S, look, much) {
     const x = t.x0 + 30 + rnd() * (S - 60), z = t.z0 + 30 + rnd() * (S - 60), r = rnd();
     if (k % 6 === 5) yield;
     const d = fromRoute(f, x, z);
-    why('try');
-    if (d < 20 || d > 130) continue;
-    why('near');
-    if (!clear(x, z, 20, 9)) continue;
-    why('clear');
-    if ((t.houses || []).some(([pts]) => (pts[0] - x) ** 2 + (pts[1] - z) ** 2 < 40 * 40)) continue;
-    why('house');
-    if (!far(x, z, 6)) continue;
-    why('trees');
-    globalThis.__bad = 'edge';
-    if (!meadowAt(f, t, S, look, x, z, 10)) { why(__bad); continue; }
-    why('meadow');
+    if (d < 20 || d > 130 || !clear(x, z, 20, 9)) continue;
+    if ((t.houses || []).some(([pts]) => (pts[0] - x) ** 2 + (pts[1] - z) ** 2 < 32 * 32)) continue;
+    if (!far(x, z, 4.5) || !meadowAt(f, t, S, look, x, z, 8)) continue;
     // (rather in a meadow that is known to be one, and not too far from the road)
     const p = parcels.find((q) => !q.sows && (q.crop === 'g' || q.crop === 'p') && holds(q.pts, x, z)), good = (p ? 1 : 0) - Math.abs(d - 38) / 90 + 0.3 * r;
     if (!best || good > best.good) best = { x, z, good, p };
@@ -687,7 +677,7 @@ export class Animals {
 
   _coat(q, at) {
     const C = COATS[q.coat], { seed } = q, v = 1 + (q.tone - 0.5) * 2 * C.of, warm = 1 + (chance(seed, 3) - 0.5) * 0.12;
-    this.bones.image.data.set([C.a[0] * v * warm, C.a[1] * v, (C.a[2] * v) / warm, C.k, C.b[0] * v, C.b[1] * v, C.b[2] * v, C.K[0], C.K[1], C.K[2] + (chance(seed, 5) - 0.5) * 0.3 * Math.min(1, C.K[1]), chance(seed, 7), q.kind === 'sheep' ? 1 : 0, ...C.pale, q.K.soil], at + COAT * 4);
+    this.bones.image.data.set([C.a[0] * v * warm, C.a[1] * v, (C.a[2] * v) / warm, C.k, C.b[0] * v, C.b[1] * v, C.b[2] * v, C.K[0], C.K[1], C.K[2] + (chance(seed, 5) - 0.5) * 0.5 * Math.min(1, C.K[1]), chance(seed, 7), q.kind === 'sheep' ? 1 : 0, ...C.pale, q.K.soil], at + COAT * 4);
   }
 
   // A marmot. mode: 0 out, 1 runs in, 2 gone, 3 comes out; at: since when (s)
