@@ -109,6 +109,12 @@ float treeOut; // metres to go toward the sun to be out of the crown
 float treeDistance() {
   return distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, uNear.xy);
 }
+// 1 where a mesh and its picture are both there: the mesh has the shape of the
+// picture; 0 near the camera, where it has its own.
+float treeFlat() {
+  float gone = uNear.w - uNearFade.y;
+  return smoothstep(0.2 * gone, gone, treeDistance());
+}
 // No two trees alike: each one leans, bends, widens and stretches a little in
 // its own way (its places move with their height only, so that the few points
 // of a picture follow the mesh exactly). The random number comes from the
@@ -123,17 +129,22 @@ void treeShape(inout vec3 p) {
     // width as in its photograph, on a thick foot. By the height only, and
     // straight between two rows of its outline: a picture has 16 points, and
     // whatever moves them each in its own way smears the leaves between them
-    p.xz *= 1.0 + alone * (0.05 + 0.4 * (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, p.y)));
+    #ifdef TREE_PICTURE
+    float stem = 1.0; // (its points are all outside of the trunk, and carry it with them)
+    #else
+    float stem = 1.0 - smoothstep(0.5, 1.3, length(p.xz));
+    #endif
+    p.xz *= 1.0 + alone * (0.05 + 0.4 * stem * (1.0 - smoothstep(1.5, 5.0, p.y)));
     p.y = (p.y - alone * 1.7 * clamp(p.y / 5.2, 0.0, 1.0)) * (1.0 + 0.3 * alone);
   }
   #ifndef TREE_PICTURE
   // (its branches are not in tiers all round: on one side they hang lower and
   // reach further than on the other, in another way at each height; gently, or
-  // the bunches of leaves would lean)
+  // the bunches of leaves would lean; little by little, once the picture has gone)
   float out1 = length(p.xz);
   if (out1 > 0.5) {
     vec2 c = p.xz / out1, a = vec2(0.55, 0.6) * p.y + vec2(40.0, 57.0) * s;
-    float k = smoothstep(0.5, 2.5, out1);
+    float k = smoothstep(0.5, 2.5, out1) * (1.0 - treeFlat());
     p.y += 0.1 * k * min(out1, 4.0) * (2.0 * c.x * c.y * cos(a.x) + (c.x * c.x - c.y * c.y) * sin(a.x));
     p.xz += c * (0.13 * k * min(out1, 3.0) * (c.x * cos(a.y) + c.y * sin(a.y)));
   }
@@ -348,7 +359,24 @@ function meshVertex(src, shadow) {
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
       : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
     treeShape(treePos);
-    // (whole cards are missing, none by halves: that would be dotted)
+    ${shadow ? '' : `// A picture is taken from far away: the branches in front are not larger
+    // in it than those behind, and it turns with the camera. So does the mesh as
+    // long as it is there (not across its own side), then it takes its depth. (Only
+    // where the pictures come close: beyond 45 m the difference is small.)
+    float even = treeFlat() * (1.0 - smoothstep(25.0, 45.0, uNear.w));
+    if (even > 0.0) {
+      mat3 own = mat3(instanceMatrix);
+      vec3 off = own * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+      float away = max(length(eye.xz), 1e-3), sx = dot(own[0], own[0]), sz = dot(own[2], own[2]);
+      // (the axis that its picture was taken along: see TURNED)
+      vec2 back = eye.xz / away, face = sz > sx * 1.0004 ? own[0].xz / sqrt(sx) : own[2].xz / sqrt(sz);
+      float along = dot(face, back);
+      if (along < 0.0) face = -face;
+      float x = dot(off.xz, vec2(face.y, -face.x)), z = dot(off.xz, face);
+      off.xz = mix(off.xz, vec2(back.y, -back.x) * (x * clamp(1.0 - z / length(eye), 0.5, 1.5)) + back * z, even * smoothstep(0.5, 0.8, abs(along)));
+      treePos = transpose(own) * off / vec3(sx, dot(own[1], own[1]), sz);
+    }
+`}    // (whole cards are missing, none by halves: that would be dotted)
     vShow *= max(step(_tree.w, 1.0 - treeThin), wood);
     // the ends of the branches give way to the gust and come back, along the
     // wind and a little down; the movement goes through the crown with the
@@ -501,11 +529,27 @@ const MESH_NORMAL = /* glsl */ `
   vec3 nonPerturbedNormal = normal;
 `;
 // The leaves do not read the shadow maps themselves: what they give one
-// another is in tSeen. The bark reads them close to the eye only.
+// another is in tSeen. The bark reads them close to the eye only, and goes from
+// there to tBake. The two maps (see shadows.js) are of one sun: it is worked
+// out once here, not once for each map.
+const LOOP = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
+const mapAt = (i) => `getShadow( directionalShadowMap[ ${i} ], directionalLightShadows[ ${i} ].shadowMapSize, directionalLightShadows[ ${i} ].shadowIntensity, directionalLightShadows[ ${i} ].shadowBias, directionalLightShadows[ ${i} ].shadowRadius, vDirectionalShadowCoord[ ${i} ] )`;
+const ONE_SUN = /* glsl */ `#if defined( RE_Direct ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHTS == 2 && NUM_DIR_LIGHT_SHADOWS == 2
+  getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+  if ( tReal > 0.0 && directLight.visible && receiveShadow ) {
+    vec3 csmP = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w;
+    float csmW0 = smoothstep( 0.0, 0.1, min( min( csmP.x, 1.0 - csmP.x ), min( csmP.y, 1.0 - csmP.y ) ) ) * step( csmP.z, 1.0 ), lit = 0.0;
+    if ( csmW0 > 0.0 ) lit += csmW0 * ${mapAt(0)};
+    if ( csmW0 < 1.0 ) lit += ( 1.0 - csmW0 ) * ${mapAt(1)};
+    directLight.color *= mix( tBake, lit, tReal );
+  }
+  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#el${LOOP.slice(1)}`;
 const onlyBark = () =>
   THREE.ShaderChunk.lights_fragment_begin
     .replaceAll('directLight.visible && receiveShadow', 'directLight.visible && receiveShadow && tReal > 0.0')
-    .replace(/\? (getShadow\( directionalShadowMap\[ i \][^;]*\)) : 1\.0;/g, '? mix(tBake, $1, tReal) : 1.0;');
+    .replace(/\? (getShadow\( directionalShadowMap\[ i \][^;]*\)) : 1\.0;/g, '? mix(tBake, $1, tReal) : 1.0;')
+    .replace(LOOP, ONE_SUN);
 
 function meshMaterial(lib, detail, near, antialias) {
   const m = new THREE.MeshLambertMaterial({ map: lib.cards, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
@@ -527,7 +571,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4c'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4e'; // (one program for both)
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0');
 }
 
@@ -550,7 +594,7 @@ function meshDepth(lib, near) {
     if (abs(normalize(tFace).z) < 0.2) discard;
   }`);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4-depthc';
+  m.customProgramCacheKey = () => 'tree-mesh4-depthd';
   return withWind(m, 20, 0.34, 1.4, 'td');
 }
 
@@ -695,7 +739,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4c';
+  m.customProgramCacheKey = () => 'tree-pictures4e';
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp');
 }
 
@@ -706,7 +750,7 @@ function pictureDepth(lib, near, outline) {
     sh.vertexShader = pictureVertex(sh.vertexShader, true, outline);
     sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  if (treeDither(gl_FragCoord.xy) >= vShow) discard;\n  #include <map_fragment>');
   };
-  m.customProgramCacheKey = () => 'tree-pictures4-depthc';
+  m.customProgramCacheKey = () => 'tree-pictures4-depthd';
   return withWind(m, 20, 0.34, 1.4, 'tpd');
 }
 
@@ -782,15 +826,18 @@ const Q = new THREE.Quaternion();
 const P = new THREE.Vector3();
 const S = new THREE.Vector3();
 const Y = new THREE.Vector3(0, 1, 0);
+// (how the shader knows the trees that show their right side: a hair broader)
+const TURNED = 1.0005;
 const TINT = new THREE.Color();
 const F = new THREE.Frustum();
 const B = new THREE.Sphere();
 
 // The area of the meshes: its middle and its two radii, with wide transitions,
-// but the two must not meet.
-function place(z, x, y, a, b) {
+// but the two must not meet. (long, most: how long the second one is, a share
+// of what there is and in metres: the longer, the less a tree jumps)
+function place(z, x, y, a, b, long = 0.95, most = 24) {
   z.uNear.value.set(x, y, a, b);
-  z.uNearFade.value.set(Math.min(5, Math.max(0.5, a * 0.35)), Math.min(14, Math.max(1, (b - Math.max(0, a)) * 0.6)));
+  z.uNearFade.value.set(Math.min(5, Math.max(0.5, a * 0.35)), Math.min(most, Math.max(1, (b - Math.max(0, a)) * long)));
 }
 // The share of a - b … a + b that is in the picture (p: its scale).
 const inView = (a, b, p) => Math.max(0, Math.min(1, (a + b) * p) - Math.max(-1, (a - b) * p)) / (2 * b * p);
@@ -961,7 +1008,7 @@ export class NearTrees {
     for (let l = 0; l < 3; l++) radius[l] = jump ? want[l] : radius[l] + Math.max(-14 * dt, Math.min(5 * dt, want[l] - radius[l]));
     const r1 = radius[1], rs = radius[2], a0 = Math.min(radius[0], r1);
     place(this.set.near, fx, fz, a0, r1);
-    place(this.set.nearShade, fx, fz, -1000, this.shades.length ? rs : -1);
+    place(this.set.nearShade, fx, fz, -1000, this.shades.length ? rs : -1, 0.6, 14);
     // both: from here on, both meshes; hidden: no pictures yet, nor (free) in
     // the shadow maps
     const both = a0 - this.set.near.uNearFade.value.x, hidden = r1 - this.set.near.uNearFade.value.y, free = this.shades.length ? rs - this.set.nearShade.uNearFade.value.y : 1e9;
@@ -987,7 +1034,7 @@ export class NearTrees {
       // (mirrored like its picture was: see pictureVertex)
       // (the picture of its right side: a quarter turn, and it is z that goes across)
       const w = Math.abs(T[o + 3]), m = w * t.side[i], turned = f.k >= SIDES;
-      f.m.compose(P.set(x - fx, T[o + 1], z - fz), Q.setFromAxisAngle(Y, turned ? t.yaw[i] - Math.PI / 2 : t.yaw[i]), turned ? S.set(w, T[o + 4], m) : S.set(m, T[o + 4], w));
+      f.m.compose(P.set(x - fx, T[o + 1], z - fz), Q.setFromAxisAngle(Y, turned ? t.yaw[i] - Math.PI / 2 : t.yaw[i]), turned ? S.set(w, T[o + 4], m * TURNED) : S.set(m, T[o + 4], w));
       if (mesh && f.d < a0) this._put(fine[k], f);
       if (mesh && f.d >= both) this._put(light[k], f);
       if (shade) this._put(this.shades[k], f);
