@@ -1,5 +1,5 @@
 ID='03'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1k'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FILM=1' 'OUT=jp-film-k.gz' 'SKY=')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-pix.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1k' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '4' 'high')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r278'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n8'
+ENVS=('QUALITY=high')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r278' 'n8ha' '/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n8/k.json' '1920' '1009')
