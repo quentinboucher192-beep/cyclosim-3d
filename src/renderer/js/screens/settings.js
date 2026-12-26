@@ -60,7 +60,7 @@ export async function render(root) {
           <label>Qualité 3D<select class="input" data-p="graphics.quality"><option value="low">Basse (PC portable)</option><option value="medium">Moyenne</option><option value="high">Haute (carte graphique dédiée)</option></select></label>
           <label>Caméra par défaut<select class="input" data-p="graphics.camera">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select></label>
         </div>
-        <div class="set-day"><b>Heure et météo des sorties</b> <small class="muted">aussi avant chaque départ, et en roulant avec la touche J</small><div id="setDay"></div></div>
+        <div class="set-day"><b>Heure, météo et saison des sorties</b> <small class="muted">aussi avant chaque départ, et en roulant avec la touche J</small><div id="setDay"></div></div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="homeOn"${S.home !== false ? ' checked' : ''}> Ouvrir le logiciel sur l’Accueil (sinon sur les parcours)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="townsOn"${S.towns !== false ? ' checked' : ''}> Annoncer les communes traversées pendant la sortie (en France, noms de l’IGN)</label>
@@ -68,7 +68,6 @@ export async function render(root) {
         <label class="check" style="margin-top:10px"><input type="checkbox" id="reserveOn"${S.reserve !== false ? ' checked' : ''}> <span>Afficher ma réserve d’énergie sous les watts <small class="muted" id="reserveT"></small></span></label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="twoSpeed"${S.graphics.twoSpeed !== false ? ' checked' : ''}> Image fluide : redessiner le décor une image sur deux</label>
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
-        <label class="check" style="margin-top:10px"><input type="checkbox" id="animalsOn"${S.graphics.animals !== false ? ' checked' : ''}> Animaux : vaches et moutons dans les prés (à la prochaine 3D)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
         <p class="muted small">À cocher seulement si la 3D ne s’affiche pas du tout : le jeu devient beaucoup plus lent.</p>
       </section>
@@ -194,7 +193,6 @@ export async function render(root) {
     S.graphics.twoSpeed = e.target.checked; // (the next 3D takes it)
     await state.save();
   };
-  root.querySelector('#animalsOn').onchange = (e) => ((S.graphics.animals = e.target.checked), state.save());
   root.querySelector('#softGL').onchange = async (e) => {
     const on = e.target.checked;
     if (on && !(await confirmDialog('Sans la carte graphique, la 3D devient beaucoup plus lente. À utiliser seulement si elle ne s’affiche pas du tout. L’application va redémarrer.', { ok: 'Activer et redémarrer' }))) {

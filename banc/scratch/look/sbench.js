@@ -106,7 +106,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
 };
 
 // cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
-window.shot = ({ cam = 'chase', at = null, rider = true, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
+window.shot = ({ cam = 'chase', at = null, rider = true, blink = null, near = 0, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
   const W = window.W;
   if (run) new Function('W', 'THREE', run)(W, THREE);
   if (day && W.setDay) W.setDay(day);
@@ -131,9 +131,42 @@ window.shot = ({ cam = 'chase', at = null, rider = true, frames = 6, move = 0, d
     W.rider.visible = rider;
     W.render();
   }
-  const img = W.canvas.toDataURL('image/png');
+  const img = W.canvas.toDataURL('image/png'), more = {};
+  if (blink) {
+    // nine pictures one after the other, moving: how many pixels flash (another way than the one before AND the one after)
+    const [x, y, w, h] = blink, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }), F = [];
+    for (let i = 1; i < 10; i++) {
+      W.setState(s0 + move * i, 8, 85, 220); W.update(1 / 60, { sync: true }); W.rider.visible = rider; W.render();
+      g.drawImage(W.canvas, x, y, w, h, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h).data, l = new Float32Array(w * h);
+      for (let k = 0; k < l.length; k++) l[k] = 0.3 * d[4 * k] + 0.59 * d[4 * k + 1] + 0.11 * d[4 * k + 2];
+      F.push(l);
+    }
+    let n = 0, big = 0, sum = 0, all = 0;
+    for (let i = 1; i < F.length - 1; i++) for (let k = 0; k < w * h; k++) {
+      const a = F[i][k] - F[i - 1][k], b = F[i][k] - F[i + 1][k]; all++; sum += Math.abs(a);
+      if (a * b > 0) { const m = Math.min(Math.abs(a), Math.abs(b)); if (m > 20) n++; if (m > 45) big++; }
+    }
+    more.blink = [+(100 * n / all).toFixed(3), +(100 * big / all).toFixed(3), +(sum / all).toFixed(2)];
+  }
+  if (near) {
+    // the kinds of the trees around, on the left and on the right: [kind, m, tint]
+    const N = W.terrain && W.terrain.near, c = W.camera.position, d = W.camera.getWorldDirection(new THREE.Vector3()), seen = new Set(), all = [];
+    const go = (o, k) => { if (!o || typeof o !== 'object' || seen.has(o) || k > 4) return; seen.add(o);
+      if (o.data instanceof Float32Array && o.n && o.cells) { all.push(o); return; }
+      if (o instanceof Map || o instanceof Set) { for (const v of o.values()) go(v, k + 1); return; }
+      if (Array.isArray(o)) { if (o.length < 5000) for (const v of o) go(v, k + 1); return; }
+      if (Object.getPrototypeOf(o) === Object.prototype || o === N) for (const q of Object.keys(o)) go(o[q], k + 1); };
+    go(N, 0);
+    const L = [];
+    for (const t of all) for (let i = 0; i < t.n; i++) { const o = i * 6, x = t.data[o] + t.cx - c.x, z = t.data[o + 2] + t.cz - c.z, m = Math.hypot(x, z), v = t.data[o + 5];
+      if (m > near || x * d.x + z * d.z < 0.6 * m) continue;
+      L.push([v & 15, Math.round(m), z * d.x - x * d.z < 0 ? 'g' : 'd']); }
+    more.trees = L.sort((p, q) => p[1] - q[1]).slice(0, 60).map((v) => v.join('')).join(' ');
+  }
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: W.stats };
+  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more } };
 };
 
 window.frame = window.shot;
