@@ -1,0 +1,1 @@
+[{"id": "ch", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 3.0, "span": 1.0}, "shots": {"ride2": {"fn": "ride", "log": false, "img": true, "sync": true, "fps": 30, "frames": 28, "light": 2}, "ride0": {"fn": "ride", "log": false, "img": true, "sync": true, "fps": 30, "frames": 18, "light": 0, "scale": 0.66, "turns": 3}}}]
