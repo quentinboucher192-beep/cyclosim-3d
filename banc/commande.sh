@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1f'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('MODE=ride' 'OTHERS=4' 'OUT=jp-rh-l2.gz')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-rid.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l' 'x' '1' 'high')
+ENVS=('H=270' 'MODE=ride' 'OTHERS=0' 'OUT=jp-rm-f.gz' 'W=480')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-rid.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1f' 'x' '1' 'medium')

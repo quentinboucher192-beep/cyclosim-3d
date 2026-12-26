@@ -1415,7 +1415,7 @@ export class Bike3D extends THREE.Group {
         const z = MID.copy(c).applyMatrix4(set(hubs, ['uVeilSeen', 'uVeilAt', 'uVeilTurn'], i, eye, this.hubs[i].matrixWorld)).z;
         return (E[10] * z + E[14]) / -z; // (its depth on the screen: three.js draws in this order)
       });
-      veils.setDrawRange(front > rear ? start + sizes[0] : start, sizes[0] + sizes[1]);
+      veils.setDrawRange(front <= rear ? start + sizes[0] : start, sizes[0] + sizes[1]);
     };
     this.add(this.veils);
 
