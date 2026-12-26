@@ -1,7 +1,7 @@
 // The road of a ride in a short text, for « Ma carte »: a point every 60 m or so, without
 // the laps after the first one. Lines are parted by a space; differences in ten-thousandths
 // of a degree, written like encoded polylines.
-const STEP = 60, JUMP = 1500, MOST = 4000, CELL = [0.0006, 0.0009], UNIT = 1e4;
+const STEP = 60, JUMP = 1500, MOST = 4000, CELL = [0.0006, 0.0009];
 const metres = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos((a[0] * Math.PI) / 180)) * 111320;
 const cellOf = (la, lo) => Math.round(la / CELL[0]) * 1e6 + Math.round(lo / CELL[1]);
 
@@ -40,67 +40,37 @@ export function traceOf({ lat = [], lon = [] }) {
     }).join('');
   }).join(' ');
 }
-// The numbers of a line: Int32Array latitude, longitude, latitude… in units of the text
-function unitsOf(s) {
-  const out = new Int32Array(s.length); // (a letter at least for each)
-  let q = 0, shift = 0, n = 0, a = 0, b = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i) - 63;
-    q |= (c & 31) << shift;
-    if (c & 32) {
-      shift += 5;
-      continue;
-    }
-    const d = q & 1 ? ~(q >>> 1) : q >>> 1;
-    out[n] = n & 1 ? (b += d) : (a += d);
-    n++;
-    q = shift = 0;
-  }
-  return out.slice(0, n - (n & 1));
-}
-const partsOf = (text) => (text || '').split(' ').filter(Boolean).map(unitsOf);
 // unit: what one degree is worth in the text -> [[[lat, lon], …], …]
-export function linesOf(text, unit = UNIT) {
-  return partsOf(text).map((v) => Array.from({ length: v.length / 2 }, (_, i) => [v[2 * i] / unit, v[2 * i + 1] / unit]));
+export function linesOf(text, unit = 1e4) {
+  return (text || '').split(' ').filter(Boolean).map((s) => {
+    const v = [], out = [];
+    let q = 0, shift = 0, a = 0, b = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i) - 63;
+      q |= (c & 31) << shift;
+      if (c & 32) shift += 5;
+      else v.push(q & 1 ? ~(q >>> 1) : q >>> 1), (q = shift = 0);
+    }
+    for (let i = 0; i + 1 < v.length; i += 2) out.push([(a += v[i]) / unit, (b += v[i + 1]) / unit]);
+    return out;
+  });
 }
 
-// The road of a ride, read once
+// The road of a ride read once: its lines, and the cell of each point
 const read = new Map();
 function roadOf(m) {
   let r = read.get(m.id);
-  if (!r || r.trace !== m.trace) read.set(m.id, (r = { trace: m.trace, lines: partsOf(m.trace) }));
-  return r.lines;
+  if (!r || r.trace !== m.trace) {
+    const lines = linesOf(m.trace);
+    read.set(m.id, (r = { trace: m.trace, lines, cells: lines.map((l) => Float64Array.from(l, (p) => cellOf(...p))) }));
+  }
+  return r;
 }
 
-// The cells already ridden: hundreds of thousands of numbers, too many for a Set (it is
-// ten times slower). A place holds its number, or nothing (0 is in the ocean).
-class Cells {
-  constructor(most) {
-    let bits = 10;
-    while (1 << bits < most * 1.6) bits++;
-    this.at = new Float64Array(1 << bits);
-    this.last = this.at.length - 1;
-    this.off = 32 - bits;
-  }
-
-  /** true if it was not there */
-  add(k) {
-    const { at, last } = this;
-    let i = Math.imul(k | 0, 0x9e3779b1) >>> this.off;
-    while (at[i] !== 0) {
-      if (at[i] === k) return false;
-      i = (i + 1) & last;
-    }
-    at[i] = k;
-    return true;
-  }
-}
-
-/** Everything the page shows. metas: my rides; book: { towns, rides } (main/townbook.js); year: 0 for all.
- * lines: Int32Array latitude, longitude… in ten-thousandths of a degree */
+/** Everything the page shows. metas: my rides; book: { towns, rides } (main/townbook.js); year: 0 for all */
 export function explored(metas, book, year = 0) {
   const rides = metas.filter((m) => m.trace && !m.sim && (!year || new Date(m.createdAt).getFullYear() === year)).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-  const towns = new Map(), roads = rides.map(roadOf), cells = new Cells(roads.reduce((n, l) => l.reduce((k, v) => k + v.length / 2, n), 0)), lines = [];
+  const towns = new Map(), cells = new Set(), lines = [];
   let road = 0;
   for (const m of rides) {
     for (const code of book.rides[m.id] || []) {
@@ -109,27 +79,22 @@ export function explored(metas, book, year = 0) {
       if (!towns.has(code)) towns.set(code, { code, name: t.n, people: t.p, dep: t.d, polys: t.g, first: m.createdAt, rides: [] });
       towns.get(code).rides.push(m);
     }
-  }
-  // (a road ridden in several rides counts once, and is drawn once)
-  for (const v of roads.flat()) {
-    let was = false, from = -1, la0 = 0, lo0 = 0;
-    for (let i = 0; i < v.length; i += 2) {
-      const la = v[i] / UNIT, lo = v[i + 1] / UNIT, fresh = cells.add(cellOf(la, lo));
-      if (i && fresh) {
-        const y = la - la0, x = (lo - lo0) * Math.cos((la * Math.PI) / 180);
-        road += Math.sqrt(y * y + x * x) * 111320;
+    const got = roadOf(m);
+    got.lines.forEach((l, k) => {
+      // (a road ridden in several rides counts once, and is drawn once)
+      const at = got.cells[k];
+      let was = false, run = null;
+      for (let i = 0; i < l.length; i++) {
+        const fresh = !cells.has(at[i]);
+        if (fresh) cells.add(at[i]);
+        if (i && fresh) road += metres(l[i], l[i - 1]);
+        if (i && (fresh || was)) {
+          if (!run) lines.push((run = [l[i - 1]]));
+          run.push(l[i]);
+        } else run = null;
+        was = fresh;
       }
-      if (i && (fresh || was)) {
-        if (from < 0) from = i - 2;
-      } else if (from >= 0) {
-        lines.push(v.subarray(from, i));
-        from = -1;
-      }
-      was = fresh;
-      la0 = la;
-      lo0 = lo;
-    }
-    if (from >= 0) lines.push(v.subarray(from));
+    });
   }
   const deps = new Map();
   for (const t of towns.values()) deps.set(t.dep, (deps.get(t.dep) || 0) + 1);
