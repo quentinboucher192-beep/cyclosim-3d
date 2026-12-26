@@ -1,5 +1,5 @@
-## L'hiver plus net au loin
+## Écouter les sons du décor
 
-- En hiver, les arbres nus vus de loin n'ont plus de points noirs ni de damier : les branches fines se dessinent et se fondent dans le paysage, dans les trois qualités.
-- Leurs rameaux reçoivent maintenant la lumière du soleil et du ciel : ils ne paraissent plus trop sombres.
-- Rien ne change dans les autres saisons.
+- Réglages, « Sons du décor » : un bouton à côté de chaque son le fait entendre tout de suite, au volume choisi. Celui du volume général joue ensemble tous les sons cochés.
+- Les volumes se règlent pendant l'écoute. Un son décoché peut aussi être écouté.
+- Précision sur la 1.78.1 : en hiver, les branches les plus fines des arbres nus gardent un léger grain quand vous roulez.

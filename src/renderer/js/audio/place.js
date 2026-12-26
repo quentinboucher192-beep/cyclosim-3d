@@ -50,8 +50,9 @@ export function soundsChanged() {
 export const soundsHere = () => !!now;
 
 class PlaceSound {
-  constructor({ world, ride, mic = null }) {
-    Object.assign(this, { world, ride, mic, seen: 0, turn: 0, coast: 0, ear: new Earshot(), told: new Float32Array(17), L: { rain: 0, flakes: 0, wet: 0, snow: 0 }, lone: 0 });
+  // scene: only to listen to them, without a ride (listen.js)
+  constructor({ world, ride, mic = null, scene = null }) {
+    Object.assign(this, { world, ride, mic, scene, seen: 0, turn: 0, coast: 0, ear: new Earshot(), told: new Float32Array(17), L: { rain: 0, flakes: 0, wet: 0, snow: 0 }, lone: 0 });
     this.awake = () => this._sleep();
     document.addEventListener('visibilitychange', this.awake);
     this.changed();
@@ -62,7 +63,8 @@ class PlaceSound {
     if (this.over) return;
     this.S = soundSettings();
     this.part = Object.fromEntries(SOUNDS.map((q) => [q.id, share(this.S, q.id)]));
-    if (silent(this.S)) return void this._free(0.5);
+    if (this.scene) this.scene.choose(this.part, (id) => curve(this.S.mix[id]) / curve(70));
+    else if (silent(this.S)) return void this._free(0.5);
     if (!this.timer) this.timer = setInterval(() => this.tick(), TICK);
     if (this.ctx) this._volume(0.15);
   }
@@ -129,19 +131,21 @@ class PlaceSound {
     this._volume();
     const w = this.world(), { part, told: q, L } = this, o = this.ear.out;
     // (without the 3D for a while, only the bike is heard)
-    this.lone = w ? 0 : this.lone + TICK / 1000;
+    this.lone = w || this.scene ? 0 : this.lone + TICK / 1000;
     if (w) {
       const now = w.pipe && w.pipe.weather ? w.pipe.weather.L : settled(DAY.sky);
       for (const k in L) L[k] = now[k];
       if (this.turn++ % LOOK === 0) this.ear.look(w);
     } else if (this.lone > 5) o.wood = o.stream = o.fall = o.town = L.rain = L.flakes = 0;
+    if (this.scene) this.scene.set(L, o, this.calls);
+    if (!this.calls) return; // (that was the end of it)
     const v = R.bike === false ? 0 : Math.max(0, R.v || 0), far = w && w.cameraMode === 'drone' ? 0.4 : 1; // (seen from up there, the bike is far)
     const legs = R.legs == null ? (R.watts || 0) > 12 : R.legs > 12;
     // (half a second without pedalling: not between two strokes)
     this.coast = legs || v < 1.2 ? 0 : this.coast + TICK / 1000;
     levels(q, { v, far, legs: R.legs, watts: R.watts || 0, turning: legs, coast: this.coast > 0.45, L, o, part });
     this.node.port.postMessage(q);
-    this.calls.tick(TICK / 1000, o, L, v, part.birds, part.night);
+    this.calls.tick(TICK / 1000, o, L, v, part.birds, part.night, this.scene ? this.scene.hour : DAY.hour);
     this.took = (this.took || 0) + performance.now() - t0; // (for the tests)
     this.ticks = (this.ticks || 0) + 1;
   }
@@ -167,6 +171,7 @@ class PlaceSound {
     if (this.over) return;
     this.over = true;
     if (now === this) now = null;
+    if (this.scene) this.scene.end();
     document.removeEventListener('visibilitychange', this.awake);
     this._free(s);
   }
