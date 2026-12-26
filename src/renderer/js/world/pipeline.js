@@ -62,18 +62,13 @@ uniform vec3 uSunV; // toward the sun, in the view
 uniform float uSeed;
 uniform float uFar;
 uniform float uMist; // how thick the air is (0: clear)
-uniform sampler2D tScene;
-uniform ivec2 uStep;
-uniform float uWide; // how far what is computed here is spread afterwards (pixels of it)
 ${IGN}
-// (trees have the shade of their own leaves: they take none of this one, see SHOW)
-bool tree(vec2 o) { return texelFetch(tScene, clamp(ivec2(gl_FragCoord.xy + o * uWide) * uStep, ivec2(0), textureSize(tScene, 0) - 1), 0).a >= 1.1; }
 float zAt(vec2 uv) { return textureLod(tZ, uv, 0.0).r; }
 vec3 at(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uInv * z, -z); }
 void main() {
   vec2 px = 1.0 / uSize;
   float z = zAt(vUv);
-  if (z > min(uFar * 0.9, 3000.0) || (tree(vec2(0.0)) && tree(vec2(-1.0)) && tree(vec2(1.0)) && tree(vec2(-1.0, 1.0)) && tree(vec2(1.0, -1.0)))) { gl_FragColor = vec4(1.0); return; }
+  if (z > min(uFar * 0.9, 3000.0)) { gl_FragColor = vec4(1.0); return; }
   vec3 P = at(vUv, z);
   // the slope of the surface: the smaller step on each side
   vec3 l = P - at(vUv - vec2(px.x, 0.0), zAt(vUv - vec2(px.x, 0.0))), r = at(vUv + vec2(px.x, 0.0), zAt(vUv + vec2(px.x, 0.0))) - P;
@@ -252,24 +247,7 @@ void main() {
   }
   vec3 c = hdr.rgb;
   #ifdef SHADED
-  // (trees carry the shade of their own leaves: over 1; far away there is none)
-  if (uShades > 0.5 && hdr.a < 1.1) {
-  #ifdef WHOLE
-  // (shades of this size: spread here, over four pixels each way where the ground
-  // is the same. Between four pixels: their mean)
-  float z = textureLod(tZ, vUv, 0.0).r, w = 0.0;
-  vec2 fx = vec2(0.0), px = 1.0 / uFxSize;
-  if (z > min(uCam.w * 0.9, 3000.0)) fx = vec2(1.0);
-  else {
-    for (int j = -2; j < 2; j++) for (int i = -2; i < 2; i++) {
-      vec2 uv = vUv + (vec2(i, j) + 0.5) * px;
-      float k = max(0.0, 1.0 - abs(textureLod(tZ, uv, 0.0).r - z) / (0.05 + 0.03 * z)) + 1e-4;
-      fx += textureLod(tFx, uv, 0.0).rg * k;
-      w += k;
-    }
-    fx /= w;
-  }
-  #else
+  if (uShades > 0.5) {
   // the four nearest shades, those at the same distance
   float d = textureLod(tDepth, vUv, 0.0).r, ndc = uCam.z > 0.5 ? d : 2.0 * d - 1.0, z = min(uCam.y / max(ndc + uCam.x, 1e-9), uCam.w);
   vec2 q = vUv * uFxSize - 0.5, f = fract(q), o = (floor(q) + 0.5) / uFxSize, px = 1.0 / uFxSize, fx = vec2(0.0);
@@ -281,9 +259,9 @@ void main() {
     w += k;
   }
   fx /= w;
-  #endif
   // (leaves and water do not say what they get from the sun)
   float sun = hdr.a > 0.93 ? 0.55 : hdr.a / 0.9;
+    // (trees carry the shade of their own leaves: over 1)
   fx = mix(fx, vec2(1.0), smoothstep(1.0, 1.1, hdr.a));
   // (nor does grass, 0.95; both have the shade of their own leaves already, and
   // so has what is green under them: in a wood nothing is black)
@@ -391,9 +369,8 @@ void main() {
   }
   gl_FragColor = vec4(hi, lo, 0.0, 1.0);
 }`;
-// then for each picture of the screen, r: 0 nothing, 0.5 an edge, 1 something close
-// may have come here (the same places as in SEARCH, a little wider); g: the shadow of
-// the rider may be there.
+// then for each picture of the screen: 0 nothing, 0.5 an edge, 1 something close
+// may have come here (the same places as in SEARCH, a little wider).
 const FLAGS = `
 uniform sampler2D tTiles;
 uniform vec2 uOut;
@@ -402,8 +379,6 @@ uniform vec2 uLow;
 uniform vec2 uJit;
 uniform vec2 uFit;
 uniform mat4 uTo;
-uniform mat4 uShade;
-uniform vec2 uCast;
 vec2 tile(vec2 s) {
   ivec2 i = ivec2(floor((s * uLow + uJit) / 8.0 - 0.5)), M = ivec2(ceil(uLow / 8.0)) - 1;
   vec2 a = texelFetch(tTiles, clamp(i, ivec2(0), M), 0).rg, b = texelFetch(tTiles, clamp(i + ivec2(1, 0), ivec2(0), M), 0).rg, c = texelFetch(tTiles, clamp(i + ivec2(0, 1), ivec2(0), M), 0).rg, d = texelFetch(tTiles, clamp(i + 1, ivec2(0), M), 0).rg;
@@ -411,7 +386,7 @@ vec2 tile(vec2 s) {
 }
 void main() {
   vec2 uv = gl_FragCoord.xy * 8.0 / uOut, s = (uv - 0.5) * uFit + 0.5, m = tile(s);
-  float told = m.x > 1.1 * m.y ? 0.5 : 0.0, shade = 0.0;
+  float told = m.x > 1.1 * m.y ? 0.5 : 0.0;
   vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
   for (float z = 0.0417; z > 0.0145; z *= 0.71) {
     vec4 q = far + uTo[2] * z;
@@ -420,20 +395,7 @@ void main() {
     if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.8) break;
     if (tile(s + o).x > max(1.17 * m.y, 0.8 * z)) told = 1.0;
   }
-  if (uCast.x > 0.5) {
-    // (is all that the eye has in this direction, close or far, beside that map? On
-    // each of its four sides, with a third of it around, that is so from one depth on)
-    far = uShade * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-    vec4 a = vec4(far.xy + 0.3 * far.w, 1.3 * far.w - far.xy), b = vec4(uShade[2].xy + 0.3 * uShade[2].w, 1.3 * uShade[2].w - uShade[2].xy);
-    vec2 all = vec2(0.0, 1.0);
-    for (int i = 0; i < 4; i++) {
-      if (abs(b[i]) < 1e-9) all.y = a[i] < 0.0 ? -1.0 : all.y;
-      else if (b[i] > 0.0) all.x = max(all.x, -a[i] / b[i]);
-      else all.y = min(all.y, -a[i] / b[i]);
-    }
-    shade = all.x < all.y ? 1.0 : 0.0;
-  }
-  gl_FragColor = vec4(told, shade, 0.0, 1.0);
+  gl_FragColor = vec4(told);
 }`;
 const UNFILM = `// (and back: the light behind what the screen shows)
 vec3 unfilm(vec3 y) {
@@ -500,17 +462,15 @@ vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
   vec2 w12 = w1 + w2, p0 = (i - 1.0) / uSize, p3 = (i + 2.0) / uSize, p12 = (i + w2 / w12) / uSize;
   vec3 m = textureLod(tMap, p12, 0.0).rgb, a = textureLod(tMap, vec2(p12.x, p0.y), 0.0).rgb, b = textureLod(tMap, vec2(p0.x, p12.y), 0.0).rgb, c = textureLod(tMap, vec2(p3.x, p12.y), 0.0).rgb, d = textureLod(tMap, vec2(p12.x, p3.y), 0.0).rgb;
-  vec3 s = (m * (w12.x * w12.y) + a * (w12.x * w0.y) + b * (w0.x * w12.y) + c * (w3.x * w12.y) + d * (w12.x * w3.y)) / (w12.x + w12.y - w12.x * w12.y);
+  vec4 s = vec4(m, 1.0) * (w12.x * w12.y) + vec4(a, 1.0) * (w12.x * w0.y) + vec4(b, 1.0) * (w0.x * w12.y) + vec4(c, 1.0) * (w3.x * w12.y) + vec4(d, 1.0) * (w12.x * w3.y);
   lo = min(m, min(min(a, b), min(c, d)));
   hi = max(m, max(max(a, b), max(c, d)));
-  vec3 e = clamp(s, lo, hi);
-  vec2 g = 1.0 / (1.0 + f), h = 1.0 / (2.0 - f);
-  n = e * (4.0 - g.x - g.y - h.x - h.y) + a * g.y + b * g.x + c * h.x + d * h.y;
+  vec3 e = clamp(s.rgb / s.a, lo, hi);
+  n = 4.0 * e + (a - e) / (1.0 + f.y) + (b - e) / (1.0 + f.x) + (c - e) / (2.0 - f.x) + (d - e) / (2.0 - f.y);
   return e;
 }
 void main() {
-  vec2 flags = texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).rg;
-${search('flags.x')}
+${search('texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).r')}
   vec2 f;
   vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
   // (between two pixels it is a little softer: the more helped)
@@ -522,18 +482,13 @@ ${search('flags.x')}
   vec2 at0 = s * uLow + uJit, g = at0 - floor(at0) - 0.5;
   int told = int(texelFetch(tLow, clamp(ivec2(floor(at0)), ivec2(0), ivec2(uLow) - 1), 0).a * 255.0 + 0.5), kind = told >> 3;
   // (which way the surface goes: only where that is used)
-  // (what is close grows as one rides toward it: how far the next pixels are is
-  // asked of the card, here where all of them come by)
-  vec2 slope = vec2(0.0), sx = dFdx(s), sy = dFdy(s);
-  if (kind < KINDS) {
-    slope = slopeAt(s, d);
+  vec2 slope = kind < KINDS ? slopeAt(s, d) : vec2(0.0);
+  {
+    vec2 p;
     // (a road is drawn a little closer than it is, see polygonOffset)
     vec4 q = uGround * vec4(s * 2.0 - 1.0, max(d + dot(slope, g) - (kind == 0 ? 2.0 : 0.0) * max(abs(slope.x), abs(slope.y)), 1e-9), 1.0);
-    vec2 p = q.xz / q.w, k = uSize / uLow;
-    // (how far the next pixels are on the ground: along this surface)
-    vec3 ex = uGround[0].xzw * (2.0 * sx.x) + uGround[1].xzw * (2.0 * sx.y) + uGround[2].xzw * dot(slope, sx * uLow);
-    vec3 ey = uGround[0].xzw * (2.0 * sy.x) + uGround[1].xzw * (2.0 * sy.y) + uGround[2].xzw * dot(slope, sy * uLow);
-    vec2 dx = (ex.xy - p * ex.z) / q.w, dy = (ey.xy - p * ey.z) / q.w;
+    p = q.xz / q.w;
+    vec2 dx = dFdx(p), dy = dFdy(p), k = uSize / uLow;
     if (kind == 0) {
       p /= 3.125;
       dx /= 3.125;
@@ -541,7 +496,7 @@ ${search('flags.x')}
       float bare = uGrain.x * float(told) / 7.0, a = textureGrad(tGrain, p, dx * 0.85, dy * 0.85).r, b = textureGrad(tGrain, p, dx * k.x, dy * k.y).r;
       vec2 grain = 1.0 + 0.74 * (max(1.0 + (vec2(a, b) * 3.0 - 1.0) * 0.9, 0.12) - 1.0);
       c = clamp(c * pow(grain.x / grain.y, bare), 0.0, 1.0);
-    } else {
+    } else if (kind < KINDS) {
       // (as gdRead does, see ground.js)
       float size = uKinds[kind].x, more = 0.0;
       if ((told & 4) > 0) {
@@ -560,7 +515,7 @@ ${search('flags.x')}
     }
   }
 ${fx ? LAND('uTo * vec4(s * 2.0 - 1.0, d, 1.0)', 'uFit', 'tMap') + '\n' : ''}  // ---- the shadow of the rider, where the sun shines
-  if (uCast.x * flags.y > 0.5) {
+  if (uCast.x > 0.5) {
     vec4 q = uShade * vec4(s * 2.0 - 1.0, d, 1.0);
     vec3 m = q.xyz / q.w;
     if (all(greaterThan(m.xy, vec2(0.0))) && all(lessThan(m.xy, vec2(1.0)))) {
@@ -653,7 +608,7 @@ export class Pipeline {
       this.up.push(flat(type, format, L));
     }
     this.tiles = flat(THREE.HalfFloatType, THREE.RGFormat, N);
-    this.flags = flat(THREE.UnsignedByteType, THREE.RGFormat, N);
+    this.flags = flat(THREE.UnsignedByteType, THREE.RedFormat, N);
     this.eye = [flat(THREE.HalfFloatType, THREE.RGBAFormat, N), flat(THREE.HalfFloatType, THREE.RGBAFormat, N)];
     for (const e of this.eye) e.setSize(1, 1);
     this.ldr = flat(THREE.UnsignedByteType, THREE.RGBAFormat, L);
@@ -667,10 +622,10 @@ export class Pipeline {
     this.quad.frustumCulled = false;
     const v = (x) => ({ value: x }), v2 = () => v(new THREE.Vector2()), cam = v(new THREE.Vector4());
     const mat = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, defines: { KINDS, ...defines }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
-    const inv = v2(), fxSize = v2(), whole = this.shade === 1; // (shades as large as the picture: no pass to spread them, SHOW does it)
+    const inv = v2(), fxSize = v2();
     this.mats = {
       depth: mat(DEPTH, { tDepth: v(depthTexture), uCam: cam, uStep: v(new THREE.Vector2(1, 1)) }),
-      shade: mat(SHADE, { tZ: v(this.z.texture), uInv: inv, uSize: fxSize, uSunV: v(new THREE.Vector3()), uFar: v(1e4), uMist: v(0), uSeed: v(0), tScene: v(this.scene.texture), uStep: v([1, 1]), uWide: v(whole ? 2 : 3) }, { DIRS: dirs, STEPS: steps, RAY: ray }),
+      shade: mat(SHADE, { tZ: v(this.z.texture), uInv: inv, uSize: fxSize, uSunV: v(new THREE.Vector3()), uFar: v(1e4), uMist: v(0), uSeed: v(0) }, { DIRS: dirs, STEPS: steps, RAY: ray }),
       blur: mat(BLUR, { tFx: v(this.fx[0].texture), tZ: v(this.z.texture), uSize: fxSize }),
       down: mat(DOWN, { tMap: v(null), uPx: v2() }),
       quarter: mat(QUARTER, { tMap: v(null), uPx: v2() }),
@@ -678,8 +633,8 @@ export class Pipeline {
       eye: mat(EYE, { tMap: v(this.down[4].texture), tLast: v(null), uK: v(1) }),
       show: mat(
         SHOW,
-        { tScene: v(this.scene.texture), tFx: v(this.fx[whole ? 0 : 1].texture), tGlow: v(this.up[this.first].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear), uShades: v(1) },
-        whole ? { SHADED: 1, WHOLE: 1 } : this.shade ? { SHADED: 1 } : {}
+        { tScene: v(this.scene.texture), tFx: v(this.fx[1].texture), tGlow: v(this.up[this.first].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear), uShades: v(1) },
+        this.shade ? { SHADED: 1 } : {}
       ),
       sharp: mat(sharpText(), { tMap: v(this.ldr.texture), uSize: v2(), uSharp: v(sharp), uGrow: v(0) }),
     };
@@ -689,9 +644,9 @@ export class Pipeline {
         tFlags: v(this.flags.texture), tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.45, 0.4)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
       });
-      const { uSize, uLow, uJit, uFit, uTo, uShade, uCast } = this.mats.view.uniforms;
+      const { uSize, uLow, uJit, uFit, uTo } = this.mats.view.uniforms;
       this.mats.tiles = mat(TILES, { tDepth: v(null), uLow: v2() });
-      this.mats.flags = mat(FLAGS, { tTiles: v(this.tiles.texture), uOut: v2(), uSize, uLow, uJit, uFit, uTo, uShade, uCast });
+      this.mats.flags = mat(FLAGS, { tTiles: v(this.tiles.texture), uOut: v2(), uSize, uLow, uJit, uFit, uTo });
     }
     this.mats.depth.uniforms.uStep.value = [1, 1];
     for (const k in this.mats) this.mats[k].name = 'picture ' + k; // (for the reports)
@@ -783,10 +738,9 @@ export class Pipeline {
     const step = this.shade && this.shade < 1 ? 2 : 1, fw = Math.ceil(W / step), fh = Math.ceil(H / step);
     if (this.shade) {
       this.z.setSize(fw, fh);
-      this.fx[0].setSize(fw, fh);
-      if (this.shade < 1) this.fx[1].setSize(fw, fh);
+      for (const t of this.fx) t.setSize(fw, fh);
     }
-    this.mats.depth.uniforms.uStep.value = this.mats.shade.uniforms.uStep.value = [step, step];
+    this.mats.depth.uniforms.uStep.value = [step, step];
     this.mats.blur.uniforms.uSize.value.set(fw, fh);
     let a = W, b = H;
     for (let i = 0; i < this.down.length; i++) {
@@ -807,7 +761,7 @@ export class Pipeline {
   // (a job, see slices.js)
   *compile() {
     const r = this.renderer, M = this.mats, old = r.getRenderTarget(), screen = this.alone ? M.sharp : M.view;
-    const list = [M.down, M.up, M.eye, M.show, ...(this.first ? [M.quarter] : []), ...(this.shade ? [M.depth, M.shade, ...(this.shade < 1 ? [M.blur] : [])] : []), ...(this.alone ? [] : [this.temporal.first, this.temporal.mat, M.tiles, M.flags])];
+    const list = [M.down, M.up, M.eye, M.show, ...(this.first ? [M.quarter] : []), ...(this.shade ? [M.depth, M.shade, M.blur] : []), ...(this.alone ? [] : [this.temporal.first, this.temporal.mat, M.tiles, M.flags])];
     for (const m of [...list, screen]) {
       r.setRenderTarget(old);
       yield;
@@ -929,10 +883,12 @@ export class Pipeline {
       u.uCast.value.set(1, rider.sun ? 1 : 0);
     }
     r.autoClear = false;
-    const [w, h] = this.out;
-    this.flags.setSize(Math.ceil(w / 8), Math.ceil(h / 8));
-    this.mats.flags.uniforms.uOut.value.set(w, h);
-    this._pass(this.mats.flags, this.flags);
+    if (u.uMoves.value) {
+      const [w, h] = this.out;
+      this.flags.setSize(Math.ceil(w / 8), Math.ceil(h / 8));
+      this.mats.flags.uniforms.uOut.value.set(w, h);
+      this._pass(this.mats.flags, this.flags);
+    }
     this._pass(this.more ? this.more.view(this.mats.view, camera) : this.mats.view, this.screen || null); // (screen: that of a film, see film.js)
     r.autoClear = auto;
   }
@@ -948,12 +904,11 @@ export class Pipeline {
     if (this.shade && !this.plain) {
       M.shade.uniforms.uInv.value.set(1 / P[0], 1 / P[5]);
       M.shade.uniforms.uFar.value = camera.far;
-      M.shade.uniforms.tScene.value = scene.texture;
       M.shade.uniforms.uSeed.value = seed;
       M.shade.uniforms.uSunV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
       this._pass(M.depth, this.z);
       this._pass(M.shade, this.fx[0]);
-      if (this.shade < 1) this._pass(M.blur, this.fx[1]);
+      this._pass(M.blur, this.fx[1]);
     }
     let from = scene;
     for (let i = this.first; i < this.down.length; i++) {
