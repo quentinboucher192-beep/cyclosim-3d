@@ -61,10 +61,17 @@ function unindexed(g) {
   return out;
 }
 
+const names = new WeakMap();
 const nameOf = (o, m) => {
+  if (names.has(m)) return names.get(m) + (o.name && !/^tree/.test(names.get(m)) ? '/' + o.name : '');
+  const n = nameOf1(o, m);
+  names.set(m, n);
+  return nameOf(o, m);
+};
+const nameOf1 = (o, m) => {
   let k = m.name || '';
   if (!k) { try { k = String(m.customProgramCacheKey()).replace(/\s+/g, ' '); } catch { k = ''; } if (k.length > 40) k = k.slice(0, 40); }
-  return (k || m.type) + (o.name ? '/' + o.name : '');
+  return k || m.type;
 };
 
 window.cost = (spec) => {
@@ -116,12 +123,13 @@ window.cost = (spec) => {
     unhook();
   }
   R.state.reset();
+  R.state.buffers.depth.setReversed(!!R.capabilities.reversedDepthBuffer); // (the reset forgets it: the far things would win)
   // ---- the counts
-  const list = new Set();
+  const list = new Set(), swapped = [];
   W.scene.traverse((o) => {
     if (!(o.isMesh || o.isPoints || o.isLine)) return;
     for (const m of [].concat(o.material || [])) list.add(m);
-    if (o.isMesh && o.visible) { const g = unindexed(o.geometry); if (g !== o.geometry) o.geometry = g; }
+    if (o.isMesh && o.visible) { const g = unindexed(o.geometry); if (g !== o.geometry) { swapped.push([o, o.geometry]); o.geometry = g; } }
   });
   for (const m of list) {
     if (m.userData.counted) continue;
@@ -156,24 +164,42 @@ window.cost = (spec) => {
   const bg = W.scene.background;
   W.scene.background = null;
   R.setClearColor(0, 0);
-  // the visible one first: which materials there are
-  const passes = [];
-  for (const cat of order) for (const how of [1, 0]) passes.push([cat, how]);
-  for (const [cat, how] of passes) {
-    let holes = false;
+  // (all in one drawing: the picture is read and emptied each time the material changes)
+  const P = w * h;
+  for (const k of order) res[k] = { lanes: 0, reads: 0, gone: 0, frags: 0, holes: false, kept: 0 };
+  for (const how of [1, 0]) {
+    let last = null;
+    const flush = () => {
+      if (last === null) return;
+      const o = res[last];
+      gl.colorMask(true, true, true, true);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.HALF_FLOAT, half);
+      gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+      for (let i = 0; i < P; i++) {
+        const v = half[i * 4];
+        if (!v) continue;
+        const a = un(v);
+        if (!how) { o.kept += a / P; continue; }
+        const b = un(half[i * 4 + 1]);
+        o.lanes += a / P; o.reads += b / P; o.gone += un(half[i * 4 + 2]) / P; o.frags += un(half[i * 4 + 3]) / P;
+        total[i] += a; totalR[i] += b;
+      }
+    };
     hook((d, a) => {
-      const p = gl.getParameter(gl.CURRENT_PROGRAM), u = gl.getUniformLocation(p, 'uC1m'), mine = now === cat;
-      const dm = gl.getParameter(gl.DEPTH_WRITEMASK), cm = gl.getParameter(gl.COLOR_WRITEMASK), bl = gl.isEnabled(gl.BLEND);
+      const cm = gl.getParameter(gl.COLOR_WRITEMASK);
+      if (now !== last) { flush(); last = now; }
+      const p = gl.getParameter(gl.CURRENT_PROGRAM), u = gl.getUniformLocation(p, 'uC1m'), o = res[now] || (res[now] = { lanes: 0, reads: 0, gone: 0, frags: 0, holes: false, kept: 0 });
+      const dm = gl.getParameter(gl.DEPTH_WRITEMASK), bl = gl.isEnabled(gl.BLEND);
       const bf = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((x) => gl.getParameter(x)), be = [gl.BLEND_EQUATION_RGB, gl.BLEND_EQUATION_ALPHA].map((x) => gl.getParameter(x));
       const a2c = gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
-      if (mine && how && u) {
-        holes = true;
-        gl.uniform1f(u, 1); gl.depthMask(false); gl.colorMask(true, true, true, true);
+      const seen = u ? 1 : 0;
+      if (how) {
+        gl.uniform1f(u, 1); gl.depthMask(false); gl.colorMask(seen, seen, seen, seen);
         d(...a);
         gl.colorMask(false, false, false, false);
-      } else gl.colorMask(mine, mine, mine, mine);
+      } else gl.colorMask(seen, seen, seen, seen);
       if (u) gl.uniform1f(u, 0);
       gl.depthMask(dm);
       d(...a);
@@ -182,18 +208,17 @@ window.cost = (spec) => {
       if (!bl) gl.disable(gl.BLEND);
       if (a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     });
-    if (how === 0 && !(res[cat] && res[cat].holes)) { unhook(); continue; }
     goes(rt);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, R.properties.get(rt).__webglFramebuffer);
+    flush();
     unhook();
-    R.readRenderTargetPixels(rt, 0, 0, w, h, half);
-    let L = 0, r = 0, dis = 0, on = 0;
-    const o = (res[cat] = res[cat] || {});
-    for (let i = 0; i < w * h; i++) { const a = un(half[i * 4]); if (a) { const b = un(half[i * 4 + 1]), c = un(half[i * 4 + 2]), e = un(half[i * 4 + 3]); L += a; r += b; dis += c; on += e; if (how) { total[i] += a; totalR[i] += b; } } }
-    const P = w * h;
-    if (how) Object.assign(o, { lanes: L / P, reads: r / P, gone: dis / P, frags: on / P, holes });
-    else { const k = o.lanes - o.gone > 0 ? L / (o.lanes - o.gone) : 1; o.k = k; o.fragsKept = on / P; }
+    R.state.reset();
+    R.state.buffers.depth.setReversed(!!R.capabilities.reversedDepthBuffer);
   }
+  // (kept: lanes of what stays after the holes and what lies behind in the same draw)
+  for (const o of Object.values(res)) o.k = o.lanes - o.gone > 0 ? Math.min(1, o.kept / (o.lanes - o.gone)) : 1;
   R.renderBufferDirect = f;
+  for (const [o, g] of swapped) o.geometry = g;
   R.shadowMap.autoUpdate = auto;
   R.setRenderTarget(null);
   W.scene.background = bg;
