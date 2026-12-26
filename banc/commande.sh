@@ -1,5 +1,5 @@
 ID='03'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r270'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n3'
-ENVS=('QUALITY=low')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r270' 'n3av-l' '/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n3/f/s-mon.json' '1920' '1009')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-mem3'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+ENVS=('PACK=1')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/mem3t.cjs' '/tmp/claude-0/s/259764356174/scratchpad/look/../snap/w-mem3' '/tmp/claude-0/s/259764356174/scratchpad/look/../files/gresivaudan.gpx' '2' 'medium')

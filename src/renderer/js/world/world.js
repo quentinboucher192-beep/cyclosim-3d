@@ -32,7 +32,7 @@ import { FirstDraws } from './firstdraw.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
 import { Ghosts } from './ghosts.js';
-import { Packer } from './packed.js';
+import { Packer, trusted } from './packed.js';
 import { firstCorner, spareScreen } from './programs.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
@@ -113,9 +113,10 @@ export class World {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
-    // (pictures compressed on the card: only when a test asks for it. It had never
-    // run on a real driver before 1.6, and there the card may let go of the 3D)
-    this.packer = new Packer(this.renderer, { on: opts.packed === 'force', force: true });
+    // (pictures compressed on the card, see packed.js: unless it fell once while
+    // some were on their way)
+    const force = opts.packed === 'force' || localStorage.getItem('cyclo:packed') === 'force';
+    this.packer = new Packer(this.renderer, { on: force || (opts.packed !== false && trusted()), force });
     installAir();
     installSkyLight();
     setDay(opts.day || AFTERNOON); // (the hour and the weather, see day.js)

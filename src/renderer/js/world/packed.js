@@ -262,6 +262,8 @@ const side = (n, l) => Math.max(1, n >> l), blocks = (n) => (n + 3) >> 2;
 const sizeOf = (im) => [im.naturalWidth || im.width || 0, im.naturalHeight || im.height || 0];
 const soon = () => new Promise((r) => setTimeout(r, 0));
 
+export const trusted = () => true;
+
 // ----------------------------------------------------------------- packer ---
 // One for each world. force: on a computer without a graphics card too (tests).
 export class Packer {
