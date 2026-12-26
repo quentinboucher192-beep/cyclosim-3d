@@ -15,12 +15,14 @@ import { fmtKm, fmtNum } from '../ui/format.js';
 import { icon } from '../ui/icons.js';
 import { SlippyMap, latLonOf, world } from '../gpxmap/slippy.js';
 import { Drawing, metres } from '../gpxmap/drawing.js';
-import { COLS, catName, colOf, nameOf } from '../route/cols.js';
+import { COLS, catName, catOf, colOf, nameOf } from '../route/cols.js';
 import { climbRoute, saveRouteFromPoints } from './routes.js';
 import { openSetup } from './setup.js';
 import { openSegmentEditor } from './segmentedit.js';
 import { rideSegment } from './segmentride.js';
 import { openLoops } from './loops.js';
+import { climbFacts, climbFault } from '../route/mycols.js';
+import { deleteCol, keepCol, renameCol } from './mycol.js';
 
 const COLORS = ['#e11d48', '#2563eb', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#4f46e5', '#b45309'], SEG = '#a21caf';
 const KINDS = [
@@ -85,7 +87,7 @@ export async function render(root) {
   }
   const byId = new Map(all.map((q) => [q.id, q]));
   let hidden = new Set(memo.hidden); // (asked for each of them at each picture)
-  const has = (k) => all.some((q) => q.kind === k);
+  const has = (k) => all.some((q) => q.kind === k), own = (q) => !!(q && q.climb && q.climb.mine);
   root.innerHTML = `
     <div class="gm">
       <aside class="gm-side">
@@ -441,13 +443,14 @@ export async function render(root) {
 
   // ------------------------------------------------------- the drawing ---
   const WAYS = [['road', 'Suivre les routes'], ['path', 'Routes et chemins'], ['line', 'Ligne droite']];
-  const begin = (doc = null, seg = null) => {
+  const begin = (doc = null, seg = null, col = null) => {
     cut = null;
     draft = new Drawing({
       heights: (pts) => api.roads.altitudes(pts.map((p) => [p[0], p[1]])),
     });
     if (doc) draft.open(doc);
     draft.seg = seg; // (a segment, not a GPX; `old`: the one that is changed)
+    draft.col = col; // (a climb, the same way)
     hold = -1;
     listen();
   };
@@ -540,16 +543,17 @@ export async function render(root) {
       return;
     }
     if (draft) {
-      const n = draft.anchors.length, two = n > 1, seg = draft.seg;
+      const n = draft.anchors.length, two = n > 1, seg = draft.seg, col = draft.col, F = col && editLine && !draft.waiting ? climbFacts(editLine.route) : null, fault = F && (editFacts ? 'L’altitude manque : un col ne peut pas être créé ici.' : climbFault(editLine.route));
       T.innerHTML = `
-        <div class="gm-edit"><b>${draft.from ? `Modifier « ${esc(draft.from.name)} »` : seg ? 'Nouveau segment' : 'Nouveau GPX'}</b>
-        <span class="muted small">${draft.waiting ? 'Calcul du tracé…' : !n ? `Cliquez sur la carte pour poser le départ${seg ? ' du segment' : ''}.` : !two ? (seg ? 'Cliquez l’arrivée : le segment suit la route.' : 'Cliquez plus loin : le tracé suit la route.') : seg ? 'Tirez un point ou la trace pour les déplacer, cliquez plus loin pour prolonger. Le segment va du point vert au point noir.' : 'Cliquez pour prolonger, tirez un point ou la trace pour la déplacer, clic droit sur un point pour l’enlever.'}</span>
-        ${editFacts ? '<span class="small gm-warn">Altitude manquante par endroits : les pentes y seront à zéro ou approchées.</span>' : ''}
+        <div class="gm-edit"><b>${draft.from ? `Modifier « ${esc(draft.from.name)} »` : seg ? 'Nouveau segment' : col ? 'Nouveau col' : 'Nouveau GPX'}</b>
+        <span class="muted small">${draft.waiting ? 'Calcul du tracé…' : col ? (!n ? 'Cliquez le pied du col sur la carte.' : !two ? 'Cliquez maintenant le sommet : le col suit la route.' : 'Tirez un point ou la route pour les déplacer. Le col va du point vert au point noir.') : !n ? `Cliquez sur la carte pour poser le départ${seg ? ' du segment' : ''}.` : !two ? (seg ? 'Cliquez l’arrivée : le segment suit la route.' : 'Cliquez plus loin : le tracé suit la route.') : seg ? 'Tirez un point ou la trace pour les déplacer, cliquez plus loin pour prolonger. Le segment va du point vert au point noir.' : 'Cliquez pour prolonger, tirez un point ou la trace pour la déplacer, clic droit sur un point pour l’enlever.'}</span>
+        ${F && F.avg > 0 ? `<div class="stats-row gm-col"><span class="badge cat c${catOf(F.score)}">${catName(catOf(F.score))}</span><span>${fmtNum(F.avg, 1)} % de moyenne</span><span>${fmtNum(F.score)} points</span><span>n° ${1 + COLS.filter((c) => c.score > F.score && c !== (col.old || 0)).length} en difficulté</span></div>` : ''}${fault ? `<span class="small gm-warn">${fault}</span>` : ''}
+        ${editFacts && !col ? '<span class="small gm-warn">Altitude manquante par endroits : les pentes y seront à zéro ou approchées.</span>' : ''}
         <div class="row gap wrap"><select class="input" id="geWays" aria-label="Tracé">${WAYS.map((w) => `<option value="${w[0]}"${w[0] === memo.ways ? ' selected' : ''}>${w[1]}</option>`).join('')}</select>
           <button class="btn sm" id="geUndo"${draft.past.length ? '' : ' disabled'}>${icon('undo', 14)} Annuler</button>
           ${hold >= 0 ? `<button class="btn sm" id="geDel">${icon('trash', 14)} Enlever le point</button>` : ''}
-          ${seg ? '' : `<button class="btn sm" id="geLoop"${two ? '' : ' disabled'} title="Revenir au départ par les routes">Boucler</button><button class="btn sm" id="geBack"${two ? '' : ' disabled'} title="Revenir par le même chemin">Aller-retour</button>`}<button class="btn sm" id="geRev"${two ? '' : ' disabled'}>${icon('swap', 14)} Inverser</button></div>
-        <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting && (!seg || (editLine && editLine.length >= SEGMENT_MIN)) ? '' : ' disabled'}>${icon('check', 14)} Enregistrer</button><button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
+          ${seg || col ? '' : `<button class="btn sm" id="geLoop"${two ? '' : ' disabled'} title="Revenir au départ par les routes">Boucler</button><button class="btn sm" id="geBack"${two ? '' : ' disabled'} title="Revenir par le même chemin">Aller-retour</button>`}<button class="btn sm" id="geRev"${two ? '' : ' disabled'}>${icon('swap', 14)} Inverser</button></div>
+        <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting && (!seg || (editLine && editLine.length >= SEGMENT_MIN)) && (!col || (F && !fault)) ? '' : ' disabled'}>${icon('check', 14)} Enregistrer</button><button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
       const act = (id, fn) => $(id) && ($(id).onclick = fn);
       $('#geWays').onchange = (e) => {
         memo.ways = e.target.value;
@@ -570,13 +574,14 @@ export async function render(root) {
       });
       return;
     }
-    T.innerHTML = `<div class="row gap wrap"><button class="btn primary sm" id="gtNew">${icon('plus', 14)} Créer un GPX</button><button class="btn sm" id="gtSeg" title="${sel && !sel.seg ? `Sur « ${esc(sel.name)} »` : 'Le départ puis l’arrivée, sur les routes'}">${icon('flag', 14)} Créer un segment</button><button class="btn sm" id="gtLoop">${icon('repeat', 14)} Générer une boucle</button>${!sel ? '' : sel.seg ? `
+    T.innerHTML = `<div class="row gap wrap"><button class="btn primary sm" id="gtNew">${icon('plus', 14)} Créer un GPX</button><button class="btn sm" id="gtSeg" title="${sel && !sel.seg ? `Sur « ${esc(sel.name)} »` : 'Le départ puis l’arrivée, sur les routes'}">${icon('flag', 14)} Créer un segment</button><button class="btn sm" id="gtCol" title="Le pied puis le sommet : votre col rejoint les autres">${icon('mountain', 14)} Créer un col</button><button class="btn sm" id="gtLoop">${icon('repeat', 14)} Générer une boucle</button>${!sel ? '' : sel.seg ? `
       <button class="btn sm" id="gsRide">${icon('play', 14)} Rouler</button><button class="btn sm" id="gsSee">${icon('trophy', 14)} Mes passages</button><button class="btn sm" id="gsEdit">${icon('edit', 14)} Modifier</button>` : `
-      <button class="btn sm" id="gtEdit">${icon('edit', 14)} Modifier</button><button class="btn sm" id="gtRide">${icon('play', 14)} Rouler</button><button class="btn sm" id="gtLook">${icon('eye', 14)} Aperçu 3D</button><button class="btn sm" id="gtOut">${icon('download', 14)} Exporter</button>`}${sel ? `<button class="btn sm" id="gtNone" aria-label="Fermer ${esc(sel.name)}">${icon('x', 14)} ${esc(sel.name.length > 34 ? sel.name.slice(0, 33) + '…' : sel.name)}</button>` : ''}</div>`;
+      <button class="btn sm" id="gtEdit">${icon('edit', 14)} Modifier</button><button class="btn sm" id="gtRide">${icon('play', 14)} Rouler</button><button class="btn sm" id="gtLook">${icon('eye', 14)} Aperçu 3D</button><button class="btn sm" id="gtOut">${icon('download', 14)} Exporter</button>${own(sel) ? `<button class="btn sm" id="gtName">Renommer</button><button class="btn sm" id="gtDel">${icon('trash', 14)} Supprimer</button>` : ''}`}${sel ? `<button class="btn sm" id="gtNone" aria-label="Fermer ${esc(sel.name)}">${icon('x', 14)} ${esc(sel.name.length > 34 ? sel.name.slice(0, 33) + '…' : sel.name)}</button>` : ''}</div>`;
     const act = (id, fn) => $(id) && ($(id).onclick = fn);
     act('#gtNew', () => begin());
     act('#gtLoop', () => openLoops({ onKept: () => !dead && render(root) }));
     act('#gtNone', () => void choose(null));
+    act('#gtCol', () => begin(null, null, {}));
     act('#gtSeg', () => (line && !sel.seg ? markBegin() : begin(null, {})));
     if (!sel) return;
     const q = sel;
@@ -586,7 +591,9 @@ export async function render(root) {
       act('#gsEdit', () => run(redraw(q)));
       return;
     }
-    act('#gtEdit', async () => begin(await docOf(q)));
+    act('#gtEdit', async () => begin({ ...(await docOf(q)), name: q.name }, null, own(q) ? { old: q.climb } : null));
+    act('#gtName', () => run(renameCol(q.climb.id).then((ok) => ok && shownCol(q.climb.id))));
+    act('#gtDel', () => run(deleteCol(q.climb.id).then((ok) => ok && !dead && render(root))));
     const real = async () => (q.col ? climbRoute(q.col.id) : q.id);
     act('#gtRide', () => run(real().then(openSetup)));
     act('#gtLook', () => run(real().then((id) => app.openPreview(id))));
@@ -644,8 +651,28 @@ export async function render(root) {
     if (routes.some((r) => r.id === q.meta.routeId)) return openSegmentEditor({ old: q.meta, onSaved: (meta) => run(kept(meta, q.meta)) });
     begin({ ...(await docOf(q)), name: q.name }, { old: q.meta });
   };
+  // (a climb of the library is there by its route)
+  async function shownCol(id) {
+    if (dead) return;
+    const had = (await api.routes.list()).find((r) => r.classic === id);
+    await render(root);
+    if (live) live.choose(had ? had.id : `col:${id}`);
+  }
+  async function saveCol() {
+    const mine = draft, L = editLine, old = mine.col.old || null;
+    try {
+      const id = await keepCol(mine.points, old);
+      if (!id || mine !== draft || L !== editLine) return;
+      draft = null;
+      toast(old ? `« ${colOf(id).name} » modifié.` : `« ${colOf(id).name} » a rejoint vos cols : n° ${colOf(id).rank} sur ${COLS.length} en difficulté.`, 'ok', 9000);
+      await shownCol(id);
+    } catch (e) {
+      toast(`Pas enregistré : ${e.message}`, 'error', 7000);
+    }
+  }
   async function keep() {
     if (draft.seg) return keepSeg();
+    if (draft.col) return saveCol();
     const mine = draft, name = await promptDialog('Nom du GPX', mine.name || 'Mon parcours');
     if (!name || !name.trim() || mine !== draft) return;
     try {
@@ -853,7 +880,10 @@ export async function render(root) {
   map.draw();
   // (asked for from the tab Segments: a new one, or another way for one that has no GPX)
   const want = app.segment;
-  if (want && (want.draw || want.change)) {
+  if (want && want.col) {
+    app.segment = null;
+    if (!draft) begin(null, null, {});
+  } else if (want && (want.draw || want.change)) {
     app.segment = null;
     const q = byId.get(want.change);
     if (q) void choose(q, true).then(() => !dead && run(redraw(q)));

@@ -8,6 +8,7 @@ import { parseTrackFile } from '../route/gpx.js';
 import { DEMO_ROUTES } from '../route/demo.js';
 import { CLASSICS_CREDIT } from '../route/classics.js';
 import { COLS, colOf, nameOf } from '../route/cols.js';
+import { deleteCol, renameCol } from './mycol.js';
 import { allCards, bindBar, COL_SORTS, colBadges, colBar, colCards, colCount, colSort, colSub, readClimbed } from './colstab.js';
 import { newId } from '../workout/workout.js';
 import { esc, place, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
@@ -204,7 +205,7 @@ function cardHtml(r) {
         <button class="btn primary ride">${icon('play', 14)} Rouler</button>
         <button class="btn look" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye', 15)} Aperçu</button>
         <button class="icon-btn info" title="Détails, montées, export GPX">${icon('info', 16)}</button>
-        ${r.ghost ? '' : `<button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
+        ${r.ghost && !r.mine ? '' : `<button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>`}
       </div>
     </div>`;
@@ -418,7 +419,15 @@ async function draw(root, mine) {
   root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
 }
 
+// (a climb the rider made goes with its route: in the library or not)
+const own = (meta) => (meta.classic && colOf(meta.classic) || {}).mine;
+
 async function renameRoute(meta) {
+  if (own(meta)) {
+    if (!(await renameCol(meta.classic))) return false;
+    if (!meta.ghost) meta.name = nameOf(colOf(meta.classic));
+    return true;
+  }
   const name = (await promptDialog('Nom du parcours', meta.name))?.trim();
   if (!name || name === meta.name) return false;
   const doc = await api.routes.get(meta.id);
@@ -430,6 +439,7 @@ async function renameRoute(meta) {
 }
 
 async function deleteRoute(meta) {
+  if (own(meta)) return deleteCol(meta.classic);
   if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.`, { ok: 'Supprimer', danger: true }))) return false;
   await api.routes.remove(meta.id);
   return true;

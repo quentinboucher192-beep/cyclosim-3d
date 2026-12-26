@@ -1,6 +1,7 @@
 // CycloSim 3D — application shell and navigation.
 import { api } from './api.js';
 import { app } from './ctx.js';
+import { setMine } from './route/cols.js';
 import { state } from './state.js';
 import { weeklyBackup } from './screens/backup.js';
 import { offerNews, openFinder } from './screens/finder.js';
@@ -131,6 +132,7 @@ async function main() {
   const about = api.app.info(); // (asked for with the settings, not after them)
   about.catch(() => {});
   await state.load();
+  setMine(state.settings.myCols);
   void phoneAgain();
   void screensStart();
   app.devices = new DeviceManager();
