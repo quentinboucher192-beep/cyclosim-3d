@@ -1,0 +1,18 @@
+[   7.8] sun [ 2.3 81. ] irradiance [0.02 0.01 0.  ] sky [0.17 0.25 0.58]
+asphalt: share mended 0.029
+[  49.7] town {'stone': 3326, 'wall': 12679, 'trim': 19226, 'lit': 594, 'frame': 67098, 'paint': 40272, 'glass': 1025, 'tiles': 3050, 'quaywall': 4, 'iron': 48738, 'bridge': 10489, 'lamp': 212} lamps 53
+Traceback (most recent call last):
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 106, in <module>
+    if __name__ == '__main__': shoot(build, camera)
+                               ~~~~~^^^^^^^^^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/base.py", line 129, in shoot
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.fps = FPS; RR = build(sc, D, A); co, C = key_camera(sc, camera, RR[0]); globals()["setup"](sc, W, H, spp)
+                                                                                                        ~~~~~^^^^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 102, in build
+    R = Rider(f'{D}/data', f'{K}/rider', 1); r = ride(path.instants()); R.key(R.root, np.array([bike_matrix(r, j) for j in range(len(r['h']))]) @ Z); lights(sc, R); say('rider'); return [R]
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/rider.py", line 11, in __init__
+    s.D = data; s.m = json.load(open(data + '/shape.json')); s.bin = open(data + '/shape.bin', 'rb').read(); s.maps = maps; s.sub = sub
+                                ~~~~^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'film/data/shape.json'
+memory 5038 swap 0
+preparation 33 s, work 50 s
