@@ -141,3 +141,27 @@ window.film = async ({ express = false, pictures = 4, w: X = 1280, h: Y = 720, d
   }
   return { ms: 0, lines, imgs };
 };
+
+// the view told where to look, against the same one told to look everywhere; then the memory of the targets
+window.told = async ({ frames = 14, skip = 6, fps = 30, speed = 9, cam = 'chase', fx = null, img = [], ...m } = {}) => {
+  const w = W(), P = w.pipe, lines = [], imgs = []; w.setCameraMode(cam); window.mode(m); if (fx) w.setEffects(presetFx(fx));
+  let s = w.s, on = false, i = 0; const view = P.view, pass = P._pass, gl = w.renderer.getContext(); let all = false, share = [0, 0, 0];
+  if (P.flags) {
+    P._pass = function (mat, t) { pass.call(this, mat, t); if (t === this.flags) { const c = w.renderer.getClearColor(new THREE.Color()), a = w.renderer.getClearAlpha(); if (all) { w.renderer.setClearColor(0xffffff, 1); w.renderer.clear(true, false, false); w.renderer.setClearColor(c, a); } else if (on) { const b = new Uint8Array(t.width * t.height * 4); w.renderer.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); share = [0, 0, 0]; for (let k = 0; k < b.length; k += 4) share[b[k] > 200 ? 2 : b[k] > 60 ? 1 : 0] += 400 / b.length; } } };
+    P.view = function (...a) {
+      if (!on) return view.apply(this, a);
+      const px = () => { const [x, y] = [w.canvas.width, w.canvas.height], b = new Uint8Array(x * y * 4); w.renderer.setRenderTarget(null); gl.readPixels(0, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+      view.apply(this, a); const one = px(), keep = img.includes(i) && w.canvas.toDataURL('image/png'); if (keep) imgs.push([`${i}`, keep]);
+      all = true; view.apply(this, a); const two = px(); all = false; view.apply(this, a);
+      let n = 0, big = 0, sum = 0, most = 0; for (let k = 0; k < one.length; k += 4) { const d = Math.max(Math.abs(one[k] - two[k]), Math.abs(one[k + 1] - two[k + 1]), Math.abs(one[k + 2] - two[k + 2])); if (d > 1) n++; if (d > 16) big++; sum += d; most = Math.max(most, d); }
+      const N = one.length / 4; lines.push([i, 'moves', this.mats.view.uniforms.uMoves.value, 'nothing/edge/close %', share.map((v) => v.toFixed(1)).join('/'), 'mean diff', (sum / N).toFixed(4), '>1 %', ((100 * n) / N).toFixed(3), '>16 %', ((100 * big) / N).toFixed(4), 'most', most]);
+    };
+  } else P.view = function (...a) { view.apply(this, a); if (on && img.includes(i)) imgs.push([`${i}`, w.canvas.toDataURL('image/png')]); };
+  for (i = -skip; i < frames; i++) { on = i >= 0; s += speed / fps; w.setState(s, speed, 85, 220); w.update(1 / fps, { sync: true }); w.render(); await new Promise((q) => setTimeout(q, 0)); }
+  P.view = view; P._pass = pass; w.setEffects && fx && w.setEffects(presetFx('none'));
+  const M = window.__rt, by = {}; let sum = 0;
+  if (M) { for (const t of M.values()) { sum += t.b; const k = `${t.w}x${t.h}`; by[k] = (by[k] || 0) + t.b; } lines.push(['targets MB', (sum / 1e6).toFixed(1), ...Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k}:${(v / 1e6).toFixed(1)}`)]); }
+  const l = luma(w); let g = 0, mean = 0; for (let k = 1; k < l.length; k++) { g += Math.abs(l[k] - l[k - 1]); mean += l[k]; }
+  lines.push(['sharp', (g / l.length).toFixed(3), 'light', (mean / l.length).toFixed(3), 'map', w.sun.shadow.map && w.sun.shadow.map.width, 'textures', w.renderer.info.memory.textures, 'gl', gl.getError()]);
+  return { ms: 0, lines, imgs };
+};
