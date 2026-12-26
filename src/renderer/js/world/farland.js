@@ -16,6 +16,7 @@ import { pack } from './packed.js';
 import { letGo } from './sent.js';
 import { photos } from './decoded.js';
 import { landBeside } from './beside.js';
+import { seasoned } from './season.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
 const PIC = 2048; // points a side of the picture of the land
@@ -1569,7 +1570,7 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
 }`);
   };
   m.customProgramCacheKey = () => 'land2' + (tile ? 't' : '') + (map ? 'm' : '');
-  return m;
+  return seasoned(m, 'land');
 }
 
 // The tiles that are far share one such material (land), each with its own photo
