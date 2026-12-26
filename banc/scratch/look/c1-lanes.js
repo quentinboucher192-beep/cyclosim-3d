@@ -168,7 +168,8 @@ window.cost = (spec) => {
   // (all in one drawing: the picture is read and emptied each time the material changes)
   const P = w * h;
   for (const k of order) res[k] = { lanes: 0, reads: 0, gone: 0, frags: 0, holes: false, kept: 0 };
-  for (const how of [1, 0]) {
+  // (2: nothing hides anything: all that the software drawing shades, it looks at the depth afterwards)
+  for (const how of [2, 1, 0]) {
     let last = null;
     const flush = () => {
       if (last === null) return;
@@ -181,6 +182,7 @@ window.cost = (spec) => {
         if (!v) continue;
         const a = un(v);
         if (!how) { o.kept += a / P; continue; }
+        if (how === 2) { o.all = (o.all || 0) + a / P; continue; }
         const b = un(half[i * 4 + 1]);
         o.lanes += a / P; o.reads += b / P; o.gone += un(half[i * 4 + 2]) / P; o.frags += un(half[i * 4 + 3]) / P;
         total[i] += a; totalR[i] += b;
@@ -196,15 +198,19 @@ window.cost = (spec) => {
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
       const seen = 1; // (every program tells; those without a hole have no uC1m)
+      const dt = gl.isEnabled(gl.DEPTH_TEST);
+      if (how === 2) gl.disable(gl.DEPTH_TEST);
       if (how && u) {
         gl.uniform1f(u, 1); gl.depthMask(false); gl.colorMask(seen, seen, seen, seen);
         d(...a);
         gl.colorMask(false, false, false, false);
+        if (how === 2) gl.colorMask(false, false, false, false);
       } else gl.colorMask(true, true, true, true);
       if (u) gl.uniform1f(u, 0);
       gl.depthMask(dm);
       d(...a);
       gl.colorMask(...cm);
+      if (dt) gl.enable(gl.DEPTH_TEST);
       gl.blendFuncSeparate(...bf); gl.blendEquationSeparate(...be);
       if (!bl) gl.disable(gl.BLEND);
       if (a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -228,7 +234,7 @@ window.cost = (spec) => {
     const T = [], V = [];
     for (let i = 0; i < N; i++) { T.push(time[k][i * 2]); V.push(time[k][i * 2 + 1]); }
     const o = res[k], f2 = o.k ?? 1;
-    return { k, calls: tris[k][0], tris: Math.round(tris[k][1]), ms: +(med(T) - med(V)).toFixed(1), vms: +med(V).toFixed(1), lanes: +(o.lanes * f2).toFixed(3), most: +o.lanes.toFixed(3), gone: +(o.gone * f2).toFixed(3), frags: +(o.frags * f2).toFixed(3), reads: +(o.reads * f2).toFixed(2) };
+    return { k, calls: tris[k][0], tris: Math.round(tris[k][1]), ms: +(med(T) - med(V)).toFixed(1), vms: +med(V).toFixed(1), lanes: +(o.lanes * f2).toFixed(3), most: +o.lanes.toFixed(3), gone: +(o.gone * f2).toFixed(3), frags: +(o.frags * f2).toFixed(3), reads: +(o.reads * f2).toFixed(2), all: +(o.all || 0).toFixed(3), est: +((med(T) - med(V)) * Math.min(1, o.lanes * f2 / Math.max(o.all || 0, 1e-6))).toFixed(1) };
   });
   // the map of the lanes
   const c = document.createElement('canvas'), map = new Uint8ClampedArray(w * h * 4);

@@ -289,7 +289,7 @@ function eachPass(m, near) {
 const FIRST_GLSL = EDGE_GLSL + '  if (uFirst > 0.5) { gl_FragColor = vec4(0.0); return; }\n';
 function leavesFirst(m, shown) {
   const pass = m.onBeforeRender, then = shown.onBeforeRender, many = (r) => (r.getRenderTarget() ? r.getRenderTarget().samples : canvas) > 1;
-  m.colorWrite = false;
+  Object.assign(m, { name: 'trees first', colorWrite: false });
   m.onBeforeRender = (...a) => {
     pass(...a);
     m.depthWrite = !many(a[0]);
