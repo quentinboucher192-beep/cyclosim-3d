@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import { mulberry32, TileNoise, smoothstep } from './noise.js';
 import { pack } from './packed.js';
-import { beside } from './beside.js';
 
 const N = 512; // points a side
 export const WOOD_SIZE = 240, CLIFF_SIZE = 320; // metres
@@ -78,18 +77,6 @@ export function rockWall() {
   return rock;
 }
 
-// The same on other threads (see beside.js). What could not be done there is still to be
-// made: drawMatter, after this.
-let coming = null;
-export function matterBeside(anisotropy = 4) {
-  return (coming ??= Promise.all([[wood, canopyTexture, 'wood'], [front, frontTexture, 'front']].map(async ([m, tex, what]) => {
-    const data = m.made ? null : await beside(what);
-    if (!data || m.made) return;
-    fill(tex(), data, anisotropy);
-    m.made = true;
-  })).finally(() => (coming = null)));
-}
-
 // Makes them (a job, see slices.js).
 export function* drawMatter(anisotropy = 4) {
   if (!wood.made) {
@@ -120,7 +107,7 @@ function* facing(H, data, size) {
 // broadleaves (lumpy domes) in others, the old ones above the young ones. x, y:
 // the way it faces; z: 0 on the ground between the trees, 1 at the top; w: tint,
 // dark firs first.
-export function* drawWood() {
+function* drawWood() {
   const rnd = mulberry32(2207), H = new Float32Array(N * N), T = new Uint8Array(N * N).fill(20), px = WOOD_SIZE / N, trees = [];
   const groups = new TileNoise(31, 5, 2), lumps = new TileNoise(9, 48, 3), age = new TileNoise(14, 7, 2);
   // (how many a side, their size, how many are missing)
@@ -165,7 +152,7 @@ export function* drawWood() {
 // The same forest from the front, as a slope that faces us shows it: 240 m wide, and
 // as much in height. The top of each tree stands before the tree above it. x, y: the
 // way it faces, along the slope and up; z: 1 at a top, 0 in the dark under it; w: tint.
-export function* drawFront() {
+function* drawFront() {
   const rnd = mulberry32(4211), D = new Float32Array(N * N), data = new Uint8Array(N * N * 4), px = WOOD_SIZE / N;
   const groups = new TileNoise(35, 5, 2), lumps = new TileNoise(10, 60, 3), A = 50, B = 70;
   for (let o = 0; o < N * N; o++) data.set([128, 176, 8, 90], o * 4);
