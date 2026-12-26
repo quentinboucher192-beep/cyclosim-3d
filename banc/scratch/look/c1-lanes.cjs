@@ -4,6 +4,8 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const tiles = require('../tilesrv.cjs');
 const SP = '/tmp/claude-0/s/259764356174/scratchpad';
+// (on this machine only through the queue: GATED=1 bash gate.sh node c1-lanes.cjs …; its memory is short)
+if (fs.existsSync(`${SP}/gate.sh`) && !process.env.GATED) { console.log('not here without the queue'); process.exit(75); }
 const [proj, prefix, file, w = 1280, h = 720] = process.argv.slice(2);
 const scenes = JSON.parse(fs.readFileSync(file.endsWith('.json') ? file : `${SP}/look/${file}.json`, 'utf8'));
 const only = (process.env.ONLY || '').split(',').filter(Boolean);
