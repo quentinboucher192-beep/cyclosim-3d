@@ -1,8 +1,10 @@
-## Moins de travail pour le processeur
+## Pentes max exactes partout
 
-**Vitesse**
-- Le dessin de chaque image demande moins de travail au processeur, sans rien changer à l'image : 6 à 15 % de temps en moins en qualité haute et 4 à 14 % en moyenne sur notre machine d'essai.
-- Les objets immobiles du décor ne sont plus revérifiés à chaque image, et les terrains lointains sont dessinés plus simplement.
+**Une seule règle**
+- La « pente max » affichée est maintenant la plus forte pente que montre le profil sous la souris, et que le home trainer fait sentir. Avant, les cartes des cols donnaient le kilomètre le plus raide, et les fiches les 100 mètres les plus raides.
+- Exemple : le Fort de la Bastille affichait 17,0 %, il affiche 20,5 %, comme au survol.
+- C'est vrai sur les cartes des cols, les fiches de parcours, la carte GPX, les segments, les portions et les sections. Vos segments déjà créés se corrigent quand vous ouvrez l'onglet « Segments ».
 
-**Images**
-- Les petits points clairs qui apparaissaient dans les sapins sombres ont disparu.
+**Cols**
+- Nouveau tri « Pente max ». Le kilomètre le plus raide reste indiqué au survol du chiffre.
+- Six montées avaient un saut d'altitude impossible, à cause d'un tunnel, d'un pont ou d'un ravin : leur profil est corrigé. Une montée déjà présente dans vos parcours garde son ancien tracé : supprimez-la et relancez-la depuis « Cols » pour avoir le nouveau.
