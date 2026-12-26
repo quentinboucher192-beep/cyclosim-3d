@@ -180,7 +180,7 @@ const twigs = (fs, is) => {
   fs = put(fs, 'saturate((nl + w) / (1.0 + w))', 'mix(saturate((nl + w) / (1.0 + w)), 0.42, 0.75 * twig2)');
   fs = put(fs, '  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);', '  tOpen = mix(tOpen, 1.0, 0.5 * twig2);\n  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);');
   fs = put(fs, '    if (diffuseColor.a * mix(1.0, tShow, tSoft) <', `    float cut1 = (0.18 + 0.58 * h) / tDense;
-    if (twig1 > 0.5) { h = fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715))) + tFine.z * (tFine.z < 1.0 ? 1.0 : 0.1105954)); cut1 = (0.18 + 0.58 * h) / tDense; }
+    if (twig1 > 0.5) cut1 = (0.18 + 0.58 * fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715))) + tFine.z * (tFine.z < 1.0 ? 1.0 : 0.1105954))) / tDense;
     if (diffuseColor.a * mix(1.0, tShow, tSoft) <`);
   return put(fs, 'mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft)', 'mix(tCut, cut1, tSoft)');
 };
