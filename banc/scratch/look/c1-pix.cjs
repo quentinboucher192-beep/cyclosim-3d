@@ -26,6 +26,6 @@ srv.listen(0, async () => {
   await page.waitForFunction(() => window.shot);
   await page.evaluate((s) => window.look(s), { gpx: '/abs' + gpx, km: +km, span: 1.2, quality, w: 320, h: 180 });
   const cdp = await ctx.newCDPSession(page);
-  const L = await page.evaluate(([w, h]) => window.pix(w, h), [+(process.env.W || 480), +(process.env.H || 270)]); fs.mkdirSync(`${SP}/look/out`, { recursive: true }); fs.writeFileSync(`${SP}/look/out/${process.env.OUT}`, require('zlib').gzipSync(JSON.stringify(L))); console.log('PIX', L.out.length, L.size, 'GL errors', L.errors.length, L.errors.slice(0, 5));
+  const L = await page.evaluate(([w, h, o]) => window.pix(w, h, o), [+(process.env.W || 480), +(process.env.H || 270), { sky: process.env.SKY || '', film: !!process.env.FILM }]); fs.mkdirSync(`${SP}/look/out`, { recursive: true }); fs.writeFileSync(`${SP}/look/out/${process.env.OUT}`, require('zlib').gzipSync(JSON.stringify(L))); console.log('PIX', L.out.length, L.size, 'GL errors', L.errors.length, L.errors.slice(0, 5));
   await browser.close(); srv.close(); fs.rmSync(dir, { recursive: true }); console.log('END');
 });
