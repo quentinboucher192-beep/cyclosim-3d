@@ -1,5 +1,5 @@
 ID='04'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r274'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r270'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=('QUALITY=high')
-CMD=('node' 'look/c2m.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r274' 'n1c0' 'look/c2nb.json' '1920' '1009')
+CMD=('node' 'look/c2m.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r270' 'n2h0' 'look/c2nc.json' '1920' '1009')

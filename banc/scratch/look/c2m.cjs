@@ -31,6 +31,7 @@ srv.listen(0, async () => {
   await ctx.addInitScript(`(() => { const P = WebGL2RenderingContext.prototype, M = (window.__rt = new Map()), at = {}; let u = 0; const w = (n, f) => { const o = P[n]; P[n] = function (...a) { f(a); return o.apply(this, a); }; };
     const bpp = { [P.RGBA8]: 4, [P.RG8]: 2, [P.R8]: 1, [P.RGBA16F]: 8, [P.R11F_G11F_B10F]: 4, [P.RG16F]: 4, [P.R16F]: 2, [P.R32F]: 4, [P.DEPTH_COMPONENT16]: 2 };
     w('activeTexture', (a) => (u = a[0])); w('bindTexture', (a) => (at[u + ':' + a[0]] = a[1])); w('deleteTexture', (a) => M.delete(a[0]));
+    w('texStorage2D', (a) => { if ([P.DEPTH_COMPONENT16, P.DEPTH_COMPONENT24, P.DEPTH_COMPONENT32F].includes(a[2])) M.set(at[u + ':' + a[0]], { w: a[3], h: a[4], b: a[3] * a[4] * (a[2] === P.DEPTH_COMPONENT16 ? 2 : 4) }); });
     w('texImage2D', (a) => { if (a.length === 9 && a[8] === null && a[1] === 0) M.set(at[u + ':' + a[0]], { w: a[3], h: a[4], b: a[3] * a[4] * (bpp[a[2]] || 4) }); });
   })()`);
   const page = await ctx.newPage();

@@ -10,9 +10,7 @@ let near = new Float64Array(0), W = new Float64Array(7 * 32);
 
 // cover: of the tile; pts: the outline of the house [x, z, x, z…]; high: its
 // walls. At d metres they hide (1 - d / √(d² + high²)) / 2 of the sky.
-// close: darker still in the last hand or two (of 255; where nothing else in the
-// picture shows that things touch: the low quality).
-export function footShade(cover, pts, high = 5, close = 0) {
+export function footShade(cover, pts, high = 5) {
   const H = Math.min(high, 9), wide = Math.min(WIDE, 1 + H), { d, C, S, x0, z0 } = cover, k = C / S, n = pts.length, w = wide * k;
   if (near.length < C) near = new Float64Array(C).fill(Infinity);
   if (W.length < 3.5 * n) W = new Float64Array(7 * n);
@@ -51,25 +49,9 @@ export function footShade(cover, pts, high = 5, close = 0) {
       const q = near[u];
       near[u] = Infinity;
       if (q >= end) continue;
-      const m = q * m2, s = Math.max(top - loss * Math.sqrt(m / (m + h2)), close * Math.min(1, 1.45 - 1.3 * Math.sqrt(m)));
+      const m = q * m2, s = top - loss * Math.sqrt(m / (m + h2));
       if (s > d[o]) d[o] = s;
       if (s > 6 && d[o - 2] < HOME) d[o - 2] = HOME;
     }
   }
-}
-
-// The same around a thing that stands alone, a post, a trunk: r metres thick.
-// Says if it is on this tile.
-export function spotShade(cover, x, z, r, close) {
-  const { d, C, S, x0, z0 } = cover, k = C / S, a = (x - x0) * k - 0.5, b = (z - z0) * k - 0.5, w = (r + 0.75) * k;
-  let on = false;
-  for (let v = Math.max(0, Math.ceil(b - w)); v <= Math.min(C - 1, Math.floor(b + w)); v++) {
-    for (let u = Math.max(0, Math.ceil(a - w)); u <= Math.min(C - 1, Math.floor(a + w)); u++) {
-      const s = close * Math.min(1, (r + 0.75 - Math.hypot(u - a, v - b) / k) / 0.55), o = (v * C + u) * 4 + 3;
-      if (s > d[o]) d[o] = s;
-      if (s > 6 && d[o - 2] < HOME) d[o - 2] = HOME;
-      on = true;
-    }
-  }
-  return on;
 }
