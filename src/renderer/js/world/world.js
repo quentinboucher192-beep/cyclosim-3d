@@ -274,6 +274,12 @@ export class World {
     yield 0.62;
     yield* this.water.job;
     yield 0.65;
+    if (opts.wait && !opts.film) {
+      // (the land far away is the longest: begun now, on threads beside the page, see beside.js)
+      const { slices, far, mid } = terrain, at = path.sample(0);
+      slices.beside = true;
+      for (const f of [far, mid]) if (f) f.update(at.x, at.z);
+    }
     let junc = null;
     try {
       if (this.terrain.sideRoads) junc = this.terrain.sideRoads.junctionsAlong(this.route);
@@ -483,7 +489,7 @@ export class World {
     this._updateCamera(span, p, ry, fx, fz);
     // sun + shadow camera follow the rider, and look where the eye looks
     {
-      const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
+      const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * (this.q.shadowSize >= 4096 ? 0.55 : 0.45)) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
       const c = this.sun.target.position.set(x, ry, z);
       if (this.q.shadows) toGrid(c, (2 * this.sun.shadow.camera.right) / this.q.shadowSize);
       this.sun.position.copy(c).addScaledVector(this.sunDir, 200);
@@ -702,11 +708,12 @@ export class World {
     this._dt = 0;
   }
 
-  // What is made around the eye just before the landscape is drawn from there.
-  _around(camera) {
+  // What is made around the eye just before the landscape is drawn from there
+  // (all: at once, else a little at each picture).
+  _around(camera, all = true) {
     if (this.meadow) {
       this.meadow.version = this.terrain.version;
-      this.meadow.update(this.renderer, camera);
+      this.meadow.update(this.renderer, camera, all ? null : this.terrain.touched);
     }
     if (this.q.mirror) this.water.reflect(this.renderer, camera, this.sky, [this.rider, this.road.group, this.props.group, this.birds.group], (this.exportSize ? this.exportSize[0] : this.canvas.width) * (this.q.mirror > 1 ? 0.5 : 0.34), !!this.exportSize);
   }

@@ -174,6 +174,15 @@ class PixelLevel {
     if (w !== this.w) return;
     this.tiles.set(x * this.n + y, data);
   }
+  // Its tiles between these latitudes and longitudes only (for a thread beside the page).
+  within(north, west, south, east) {
+    const a = mercator(north, west, this.z), b = mercator(south, east, this.z), tiles = new Map(), m = 1 / (this.w || 1);
+    for (let x = Math.floor(a.x - m); x <= Math.floor(b.x + m); x++) for (let y = Math.floor(a.y - m); y <= Math.floor(b.y + m); y++) {
+      const t = this.tiles.get(x * this.n + y);
+      if (t) tiles.set(x * this.n + y, t);
+    }
+    return { z: this.z, n: this.n, w: this.w, tiles };
+  }
   _tile(tx, ty) {
     const k = tx * this.n + ty;
     if (k !== this._k) {
