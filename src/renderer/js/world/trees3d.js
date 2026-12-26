@@ -352,7 +352,7 @@ function meshVertex(src, shadow) {
     float wood = step(_tree.z, 0.5), then = step(0.5, go);
     vShow = uDetail > 0.5
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
-      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - ${has('o') ? '0.8' : '0.5'} * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
+      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - ${has('o') ? '0.8' : '0.5'} * uNearFade.y, uNear.w, d), ${has('g') ? '1.0 - smoothstep(uNear.w - 0.8 * uNearFade.y, uNear.w - 0.1 * uNearFade.y, d)' : 'step(d, uNear.w - 0.3 * uNearFade.y)'}, wood));
     treeShape(treePos);
     ${has('p') && !shadow ? `{ float flatten = smoothstep((uNear.w - uNearFade.y) * 0.55, uNear.w - uNearFade.y, d);
       if (flatten > 0.0) {
@@ -360,7 +360,9 @@ function meshVertex(src, shadow) {
         vec3 off = im * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
         float away = max(length(eye.xz), 1e-3), sx = dot(im[0], im[0]), sz = dot(im[2], im[2]);
         vec2 back = eye.xz / away, b0 = sz > sx * 1.0004 ? im[0].xz / sqrt(sx) : im[2].xz / sqrt(sz);
-        if (dot(b0, back) < 0.0) b0 = -b0;
+        float along = dot(b0, back);
+        if (along < 0.0) b0 = -b0;
+        flatten *= smoothstep(0.5, 0.8, abs(along));
         float x = dot(off.xz, vec2(b0.y, -b0.x)), z = dot(off.xz, b0);
         vec2 to = vec2(back.y, -back.x) * (x * max(0.3, (away - z) / away)) + back * z;
         off.xz = mix(off.xz, to, flatten);
