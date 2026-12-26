@@ -1,7 +1,7 @@
 // The rider close by, points as they are: the garage with every bike, then a ride with others.
 import * as THREE from 'three';
 import './bench.js';
-import { Preview } from 'proj/world/preview.js';
+import { RiderPreview as Preview } from 'proj/world/preview.js';
 import { BIKES } from 'proj/world/bike3d.js';
 import * as riders from 'proj/world/rider.js';
 const own = performance.now; let T = own.call(performance);
@@ -14,8 +14,8 @@ const calls = () => { const r = calls.r.info.render; return r.calls; };
 window.garage = async (w, h, from, to) => {
   const box = document.getElementById('box'); box.style.width = w + 'px'; box.style.height = h + 'px';
   const main = document.createElement('div'); main.id = 'main'; document.body.append(main);
-  const out = [], errors = [], P = new Preview(LOOKS(0, BIKES[from])); window.P = P;
-  if (P.attach) P.attach(box); 
+  const out = [], errors = [], P = new Preview((e) => errors.push('' + (e.stack || e))); window.P = P;
+  P.attach(box, LOOKS(0, BIKES[from]), null); 
   for (let i = 0; i < 1200 && !(P.rider && P.done >= P.steps.length); i++) await wait(50);
   P._go = () => {}; const gl = P.renderer.getContext(); await wait(1500);
   const list = BIKES.slice(from, to);
