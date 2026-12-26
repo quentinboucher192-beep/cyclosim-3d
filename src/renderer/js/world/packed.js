@@ -273,7 +273,7 @@ export class Packer {
     this.can = on && (force || !SOFT.test(cardString(this.gl))) ? formats(this.gl) : null;
     this.on = !!this.can;
     this.good = false; // (after the trial)
-    this.patience = 20000;
+    this.patience = force ? 9e5 : 20000; // (a test waits for all of them)
     this.mine = new WeakMap(); // picture: what became of it
     this.jobs = []; // to be drawn on the sheets
     this.flying = []; // drawn, not yet in their texture
