@@ -1511,8 +1511,6 @@ export const GROUND_GLSL = `
     if (gdFlat(top1)) {
       gdTold = top1;
       gdMuch = grain * plain1 * (1.0 - wet);
-      // (a dark picture with a few pale leaves: on pale soil further on they were sparks)
-      if (top1 == ${layer('LEAVES')}) gdMuch *= 1.0 - 0.7 * smoothstep(10.0, 18.0, vViewDist);
     }
     // its relief: the sides that face the sun are bright, the others and the
     // bottom dark: one more reading, a little way toward the sun
