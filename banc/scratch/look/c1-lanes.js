@@ -4,6 +4,7 @@
 // texture reads of these lanes, and the time of the software drawing.
 import './bench.js';
 import * as THREE from 'three';
+import { FINE } from 'proj/world/weather.js';
 const WORDS = ['texture2DGradEXT', 'textureGrad', 'texture2DLodEXT', 'textureLod', 'texture2D', 'textureCube', 'texelFetch', 'texture'];
 const NAME = { texture2DGradEXT: 'rq_g', textureGrad: 'rq_g', texture2DLodEXT: 'rq_l', textureLod: 'rq_l', texture2D: 'rq_2', textureCube: 'rq_t', texelFetch: 'rq_f', texture: 'rq_t' };
 const HEAD = `
@@ -88,6 +89,7 @@ window.cost = (spec) => {
   R.renderBufferDirect = function (c, sc, g, m, o, grp) { now = nameOf(o, m); return f.apply(this, arguments); };
   const goes = (target) => {
     const bg = W.scene.background, a = R.autoClear;
+    if (spec.fine) FINE.value.set(size, Math.log2(size), 0.37, 1); // (as while riding: pictures that complete one another)
     R.setRenderTarget(target);
     GOES.forEach((l, k) => {
       cam.layers.mask = l.reduce((x, y) => x | (1 << y), 0);
@@ -96,6 +98,7 @@ window.cost = (spec) => {
       R.render(W.scene, cam);
     });
     R.autoClear = a; W.scene.background = bg;
+    FINE.value.set(1, 0, 0, 0);
   };
   const real = {}, KINDS = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'];
   for (const k of KINDS) real[k] = gl[k].bind(gl);
