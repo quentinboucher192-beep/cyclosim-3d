@@ -2,7 +2,7 @@
 // slowed it down, what the rider can do about it, and the file to send so that
 // the rest gets corrected. Written for someone who knows nothing of computers:
 // first the verdict and what to do, then the figures.
-import { refused, lightSince, forgetLosses } from '../world/losses.js';
+import { PACKED, refused, lightSince, forgetLosses } from '../world/losses.js';
 import { api } from '../api.js';
 import { app } from '../ctx.js';
 import { state, DEFAULT_SETTINGS } from '../state.js';
@@ -170,7 +170,10 @@ function drawDays(root) {
 
 // What the graphics card did not hold (world/losses.js).
 function held() {
-  const out = [...refused()], light = lightSince();
+  const all = [...refused()], out = all.filter((n) => n !== PACKED), light = lightSince();
+  if (all.length && !out.length && !light) return `<div class="notice">${icon('info')}<div><b>Les images ne sont plus compressées</b>
+    <p>Votre carte graphique a arrêté la 3D avec elles. Rien ne change à l’écran, mais le décor occupe plus de mémoire.</p>
+    <button class="btn sm" data-whole>Réessayer</button></div></div>`;
   if (!out.length && !light) return '';
   return `<div class="notice">${icon('info')}<div><b>${out.length ? 'Une partie du décor est laissée de côté' : 'La 3D est allégée'}</b>
     <p>${out.length ? `Votre carte graphique a arrêté la 3D en dessinant : ${esc(out.join(', '))}. CycloSim dessine le reste.` : 'Votre carte graphique a arrêté la 3D : elle est dessinée en qualité basse.'}</p>

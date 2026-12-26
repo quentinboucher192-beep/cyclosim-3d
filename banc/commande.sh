@@ -1,5 +1,5 @@
 ID='06'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo3'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo3/src/renderer/js/world'
-ENVS=('QUALITY=high')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo3' 'm3v' '/tmp/claude-0/s/259764356174/scratchpad/look/m3-mv.json' '1920' '1009')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-qual3'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
+ENVS=('QUALITY=low')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/lookqual.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-qual3' 'dbglow' '/tmp/claude-0/s/259764356174/scratchpad/night/lumi/qual-w/p1.json' '1920' '1009')

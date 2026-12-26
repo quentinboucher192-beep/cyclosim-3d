@@ -4,7 +4,6 @@
 // What a ride keeps: its changes, [[t (s), hour, sky, pace], ...], so that the replay
 // and the film have the same light at the same place.
 import { AFTERNOON, SKIES } from '../world/day.js';
-import { fallenAt } from '../world/fallen.js';
 import { sunOf } from '../stats/pacing.js';
 
 export const PACES = [
@@ -45,9 +44,7 @@ export function dayAt(list, t) {
   let q = list[0];
   for (const c of list) if (c[0] <= t) q = c;
   const hour = q[1] + (Math.max(0, t - q[0]) / 3600) * q[3];
-  // (fallen: how wet it is by then, how much snow lies there: see world/fallen.js)
-  const day = { hour: q[3] ? round(hour) : ((hour % 24) + 24) % 24, sky: q[2] }, left = fallenAt(list, t);
-  return left ? { ...day, fallen: left } : day;
+  return { hour: q[3] ? round(hour) : ((hour % 24) + 24) % 24, sky: q[2] };
 }
 // Another change in the list (two within a few seconds: only the last one is kept)
 export function change(list, t, c, now) {

@@ -24,18 +24,18 @@ export function outline(polys) {
   });
   return { rings, box };
 }
-/** A road: [[lat, lon], …] -> { rings: [one line], box } */
-export function road(line) {
-  const p = new Float64Array(line.length * 2), box = [Infinity, Infinity, -Infinity, -Infinity];
-  line.forEach(([la, lo], i) => {
-    const [u, v] = world(la, lo);
-    p[i * 2] = u;
-    p[i * 2 + 1] = v;
+/** A road: Int32Array latitude, longitude… (stats/trace.js) -> { rings: [one line], box } */
+function road(line) {
+  const p = new Float64Array(line.length), box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 2) {
+    const [u, v] = world(line[i] / UNIT, line[i + 1] / UNIT);
+    p[i] = u;
+    p[i + 1] = v;
     box[0] = Math.min(box[0], u);
     box[1] = Math.min(box[1], v);
     box[2] = Math.max(box[2], u);
     box[3] = Math.max(box[3], v);
-  });
+  }
   return { rings: [p], box };
 }
 /** Is a place of the world inside? (the rings of its holes count as outside) */
@@ -76,7 +76,7 @@ export function drawTown(c, m, t, { fill, stroke, width }) {
 }
 
 // The whole layer, in small steps
-function* steps(c, m, { towns, lines, deps }) {
+function* steps(c, m, { towns, lines, deps, drawn }) {
   const { z, view: w } = m, dark = m.base === 'none';
   c.lineJoin = 'round';
   // (their light outline would be wrong beside a real map seen from near)
@@ -98,7 +98,9 @@ function* steps(c, m, { towns, lines, deps }) {
     c.strokeStyle = dark ? '#fff' : '#1d3fbf';
     c.lineWidth = z > 11 ? 2.4 : 1.4;
     n = 0;
-    for (const l of lines) {
+    for (let i = 0; i < lines.length; i++) {
+      const l = (drawn[i] = drawn[i] || road(lines[i])); // (only once one comes this near)
+      if (i % 400 === 399) yield;
       if (!inside(l.box, w)) continue;
       c.beginPath();
       follow(c, m, l.rings, false);
@@ -131,12 +133,12 @@ function* steps(c, m, { towns, lines, deps }) {
 export class TownLayer {
   /** ready(): a new picture can be shown */
   constructor(ready) {
-    Object.assign(this, { ready, what: { towns: [], lines: [], deps: new Map() }, turn: 0, front: null, spare: null, job: null, frame: 0 });
+    Object.assign(this, { ready, what: { towns: [], lines: [], deps: new Map(), drawn: [] }, turn: 0, front: null, spare: null, job: null, frame: 0 });
   }
 
-  /** what: { towns, lines, deps } */
+  /** what: { towns, lines, deps }; lines: as stats/trace.js gives them */
   set(what) {
-    this.what = what;
+    this.what = { ...what, drawn: [] };
     this.turn++;
   }
 
