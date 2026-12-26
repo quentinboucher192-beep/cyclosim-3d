@@ -139,7 +139,7 @@ void treeShape(inout vec3 p) {
   float out1 = length(p.xz);
   if (out1 > 0.5) {
     vec2 c = p.xz / out1, a = vec2(0.55, 0.6) * p.y + vec2(40.0, 57.0) * s;
-    float k = smoothstep(0.5, 2.5, out1)${has('w') ? ' * (1.0 - smoothstep((uNear.w - uNearFade.y) * 0.55, uNear.w - uNearFade.y, treeDistance()))' : ''};
+    float k = smoothstep(0.5, 2.5, out1)${has('w') ? ` * (1.0 - smoothstep((uNear.w - uNearFade.y) * ${has('q') ? '0.2' : '0.55'}, uNear.w - uNearFade.y, treeDistance()))` : ''};
     p.y += 0.1 * k * min(out1, 4.0) * (2.0 * c.x * c.y * cos(a.x) + (c.x * c.x - c.y * c.y) * sin(a.x));
     p.xz += c * (0.13 * k * min(out1, 3.0) * (c.x * cos(a.y) + c.y * sin(a.y)));
   }
@@ -354,13 +354,15 @@ function meshVertex(src, shadow) {
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
       : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - ${has('o') ? '0.8' : '0.5'} * uNearFade.y, uNear.w, d), ${has('g') ? '1.0 - smoothstep(uNear.w - 0.8 * uNearFade.y, uNear.w - 0.1 * uNearFade.y, d)' : 'step(d, uNear.w - 0.3 * uNearFade.y)'}, wood));
     treeShape(treePos);
-    ${has('p') && !shadow ? `{ float flatten = smoothstep((uNear.w - uNearFade.y) * 0.55, uNear.w - uNearFade.y, d);
+    ${has('p') && !shadow ? `{ float flatten = smoothstep((uNear.w - uNearFade.y) * ${has('q') ? '0.2' : '0.55'}, uNear.w - uNearFade.y, d);
       if (flatten > 0.0) {
         mat3 im = mat3(instanceMatrix);
         vec3 off = im * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
         float away = max(length(eye.xz), 1e-3), sx = dot(im[0], im[0]), sz = dot(im[2], im[2]);
         vec2 back = eye.xz / away, b0 = sz > sx * 1.0004 ? im[0].xz / sqrt(sx) : im[2].xz / sqrt(sz);
-        if (dot(b0, back) < 0.0) b0 = -b0;
+        float along = dot(b0, back);
+        if (along < 0.0) b0 = -b0;
+        flatten *= smoothstep(0.5, 0.8, abs(along));
         float x = dot(off.xz, vec2(b0.y, -b0.x)), z = dot(off.xz, b0);
         vec2 to = vec2(back.y, -back.x) * (x * max(0.3, (away - z) / away)) + back * z;
         off.xz = mix(off.xz, to, flatten);
