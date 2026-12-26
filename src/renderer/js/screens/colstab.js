@@ -23,6 +23,7 @@ export const COL_SORTS = [
   { id: 'short', label: 'Distance (la plus courte)', fn: (a, b) => a.km - b.km },
   { id: 'up', label: 'Dénivelé', fn: (a, b) => b.up - a.up },
   { id: 'top', label: 'Altitude du sommet', fn: (a, b) => b.top - a.top },
+  { id: 'peak', label: 'Pente max', fn: (a, b) => b.peak - a.peak },
   { id: 'max', label: 'Kilomètre le plus raide', fn: (a, b) => b.max - a.max },
   { id: 'name', label: 'Nom (A → Z)', fn: (a, b) => byName.compare(a.name, b.name) },
 ];
@@ -64,10 +65,14 @@ export const allCards = (list) => {
   return [...list, ...COLS.filter((c) => !own.has(c.id)).map(ghost)];
 };
 
+// Its steepest gradient: the one of the route in the library (its relief may have
+// been downloaded), else the one of the climb
+const peak = (meta, c) => meta.maxGrade ?? c.peak;
+
 // What a card says more when it is a climb
 export function colBadges(meta) {
   const c = colOf(meta.classic);
-  return c ? `<span class="col-avg" title="Pente moyenne ; le kilomètre le plus raide est à ${fmtNum(c.max, 1)} %"><b>${fmtNum(c.avg, 1)} %</b> · max ${fmtNum(c.max, 1)} %</span><span class="badge cat c${c.cat}" title="${catName(c.cat)} : ${fmtNum(c.score)} points de difficulté">${c.cat === 'HC' ? 'HC' : `Cat. ${c.cat}`}</span>` : '<span class="badge classic">Col</span>';
+  return c ? `<span class="col-avg" title="Pente moyenne ${fmtNum(c.avg, 1)} % ; pente max ${fmtNum(peak(meta, c), 1)} % ; kilomètre le plus raide à ${fmtNum(c.max, 1)} %"><b>${fmtNum(c.avg, 1)} %</b> · max ${fmtNum(peak(meta, c), 1)} %</span><span class="badge cat c${c.cat}" title="${catName(c.cat)} : ${fmtNum(c.score)} points de difficulté">${c.cat === 'HC' ? 'HC' : `Cat. ${c.cat}`}</span>` : '<span class="badge classic">Col</span>';
 }
 export function colSub(meta) {
   const c = colOf(meta.classic), g = climbed.get(meta.classic);

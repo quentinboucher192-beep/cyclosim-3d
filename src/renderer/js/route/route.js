@@ -206,12 +206,13 @@ export class Route {
     return d1 - d0 > 1 ? ((this.elevationAt(d1) - this.elevationAt(d0)) / (d1 - d0)) * 100 : this.gradeAt(d0);
   }
 
-  // Steepest 100 m between two distances (%), as road books give it.
-  steepest(d0 = 0, d1 = this.length, len = 100) {
-    const w = Math.min(len, d1 - d0);
-    let max = -Infinity;
-    for (let d = d0; d < d1 - w; d += this.ds) max = Math.max(max, this.meanGrade(d, d + w));
-    return Math.max(max, this.meanGrade(d1 - w, d1));
+  // Steepest gradient between two distances (%): the greatest of those that the
+  // profile gives under the mouse and that the trainer makes felt (gradeAt), so
+  // that nothing steeper than the « max » of a road is ever read on it.
+  steepest(d0 = 0, d1 = this.length) {
+    let max = Math.max(this.gradeAt(d0), this.gradeAt(d1));
+    for (let i = Math.ceil(d0 / this.ds), n = Math.min(this.n - 1, Math.floor(d1 / this.ds)); i <= n; i++) max = Math.max(max, this.grade[i]);
+    return max;
   }
 
   // Ascent between two distances (d0 < d1)
@@ -229,7 +230,8 @@ export class Route {
 // Raised when the figures of the summaries are computed in another way: the
 // library brings the older ones up to date.
 // 2: altitude without its noise. 3: outline of the track, for its view from above.
-export const ROUTE_META_VERSION = 3;
+// 4: steepest gradient.
+export const ROUTE_META_VERSION = 4;
 
 export function routeMeta(route, extra = {}) {
   return {
@@ -240,6 +242,7 @@ export function routeMeta(route, extra = {}) {
     ascent: Math.round(route.stats.ascent),
     maxEle: Math.round(route.stats.maxEle),
     minEle: Math.round(route.stats.minEle),
+    maxGrade: Math.round(route.stats.maxGrade * 10) / 10,
     closed: route.closed,
     hasElevation: route.hasElevation,
     trk: routeOutline(route),
