@@ -36,7 +36,6 @@ import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
 import { change, changeAt, choice, dayAt } from '../ride/daylight.js';
-import { lookOutside, outside, spotOf } from '../ride/outside.js';
 import { dayPanel, daySaid, nextHour } from '../ui/daypick.js';
 import { fxSelect } from '../ui/effects.js';
 import { startPerf, stopPerf } from '../perf/session.js';
@@ -185,8 +184,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // (the pictures of the trees and of the ground come while the relief is read)
   preloadTrees();
   preloadGround(S.graphics.quality, route).catch(() => {});
-  // (« Comme dehors »: the sky there now, asked meanwhile)
-  const skyNow = resume && resume.st.day ? S.graphics.day : lookOutside(api.weather.along, spotOf(route, 0, path), S.graphics.day, (text) => toast(text, 'warn', 7000));
   // real relief / satellite imagery, when downloaded for this route
   const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
@@ -199,7 +196,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   let where = () => (resume ? resume.st.s : 0); // (m: the place whose landscape is made first)
   let world = null, ready = false, missed = false, camera = S.graphics.camera; // (ready: the 3D can be drawn)
   // the hour and the weather: what was chosen, and its changes on the way
-  S.graphics.day = choice(await skyNow);
   const light = { list: resume && resume.st.day ? resume.st.day : [changeAt(0, S.graphics.day)], t: () => 0 };
   const lightNow = () => dayAt(light.list, light.t());
   let started = false, ended = false, raced = null, chased = null; // (raced: the ranking of the race; chased: how long the breakaway lasted)
@@ -464,19 +460,10 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     change(light.list, session.elapsed, c);
     S.graphics.day = choice(c);
     state.save();
-    out.soon();
   };
-  const spot = () => spotOf(route, session.s, path);
-  // (every quarter of an hour, where one is by then; its sky comes slowly)
-  const out = outside({ ask: api.weather.along, spot, chosen, seen: !(resume && resume.st.day), fail: (text) => toast(text, 'warn', 7000), change: (c) => {
-    change(light.list, session.elapsed, c, undefined, true);
-    S.graphics.day = choice(c);
-    state.save();
-    day.paint(c);
-  } });
-  const day = dayPanel($('#cDay'), chosen, setLight, { key: 'J', spot });
+  const day = dayPanel($('#cDay'), chosen, setLight, { key: 'J' });
   const say = (more) => {
-    const c = { ...chosen(), real: false, ...(more.sky ? { live: false } : {}), ...more };
+    const c = { ...chosen(), real: false, ...more };
     setLight(c);
     day.paint(c);
     return daySaid(c);
@@ -626,7 +613,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (!ready) return;
     world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
     world.setDay(lightNow(), true);
-    void out.tick(session.elapsed);
     world.update(dt);
     if (duel) duel.move(world, dt, session.elapsed, !started || session.paused || session.finished);
     if (together) together.move(world, dt);
