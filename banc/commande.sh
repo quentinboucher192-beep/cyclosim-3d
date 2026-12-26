@@ -1,5 +1,5 @@
 ID='15'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r268'
-DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r268' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.8' '7.8' '0.2' 'low' 'r268-cha-low')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-mem3'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+ENVS=('PACK=1')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/mem3t.cjs' '/tmp/claude-0/s/259764356174/scratchpad/look/../snap/w-mem3' '/tmp/claude-0/s/259764356174/scratchpad/look/../files/gresivaudan.gpx' '2' 'medium')
