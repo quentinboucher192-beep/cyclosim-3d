@@ -78,7 +78,7 @@ srv.listen(0, async () => {
           window.HOLD = null;
           const B = take({ at }), r = diff(A, B), one = diff(C, B);
           window.LAST = W.camera.clone();
-          return { ...r, one, noise: window.NOISE ? 0 : (window.NOISE = 1, diff(B, take({ at })).top), r0: +near.radius[0].toFixed(1), r1: +near.radius[1].toFixed(1), img: pair([A, B], r) };
+          return { ...r, one: { ...one, img: pair([C, B], one) }, noise: window.NOISE ? 0 : (window.NOISE = 1, diff(B, take({ at })).top), r0: +near.radius[0].toFixed(1), r1: +near.radius[1].toFixed(1), img: pair([A, B], r) };
         };
         // the same view with one level only, for all the trees up to 90 m
         window.levels = (at) => {
@@ -104,6 +104,7 @@ srv.listen(0, async () => {
       console.log('  ', sc.id, 'tops', worst.map((r) => r.top).join(' '));
       console.log('  ', sc.id, 'mean top', (worst.reduce((a, r) => a + r.top, 0) / n).toFixed(2), 'max', Math.max(...worst.map((r) => r.top)), 'blocks over 6:', worst.reduce((a, r) => a + r.over, 0), 'radii', worst[0].r0, worst[0].r1, worst[n - 1].r0, worst[n - 1].r1, 'in', Math.round((Date.now() - t0) / 1000), 's');
       for (const r of worst.sort((a, b) => b.top - a.top).slice(0, 4)) { console.log('  ', 'worst', r.k, r.top, r.x, r.y); save('w' + String(r.k).padStart(2, '0'), r.img); }
+      for (const r of [...worst].sort((a, b) => b.one.top - a.one.top).slice(0, 6)) { console.log('  ', 'worst metre', r.k, r.one.top, r.one.over, r.one.x, r.one.y); save('m' + String(r.k).padStart(2, '0'), r.one.img); }
       for (const f of sc.levels || [0]) {
         const r = await page.evaluate((at) => window.levels(at), from + f);
         console.log('  ', 'levels at', f, 'fine/light', JSON.stringify(r.a), 'light/picture', JSON.stringify(r.b));

@@ -355,7 +355,7 @@ const search = (told) => `  // which point of the landscape is here now? Followe
       }
     }
     vec3 rest = vec3(s, d); // (the furthest thing met on the way)
-    float left = 0.0;
+    float left = 0.0, front = n, went = 0.0;
     for (int i = 0; i < 3; i++) {
       vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
       // (what is closer now goes by faster than its place in the landscape does:
@@ -363,6 +363,7 @@ const search = (told) => `  // which point of the landscape is here now? Followe
       float w = clamp(q.w, 0.1, 4.0);
       vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
       left = max(abs(o.x) * uSize.x, abs(o.y) * uSize.y);
+      if (i == 0) went = left;
       if (n == d && left < 0.1) break; // (found, to a tenth of a pixel)
       s += o;
       d = n = deep(s);
@@ -372,6 +373,17 @@ const search = (told) => `  // which point of the landscape is here now? Followe
     if (left > 2.0 && rest.z < 0.8 * d) {
       s = rest.xy;
       d = rest.z;
+    }
+    // (a crown that was in front beside it has gone by: its edge is still in the
+    // colours there, a thin outline in the sky. A little further from it, then)
+    if (went > 2.0 && d < 0.5 * front) {
+      vec4 a = step(0.5 * front, vec4(deep(s + b), deep(s - b), deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y))));
+      vec2 o = s + 2.0 * b * sign(vec2(a.y + a.w - a.x - a.z, a.y + a.z - a.x - a.w));
+      float c = deep(o);
+      if (c < 0.5 * front) {
+        s = o;
+        d = c;
+      }
     }
   }`;
 const SEARCH = search('1.0');
