@@ -1,0 +1,17 @@
+[   7.6] sun [ 18.5 -26. ] irradiance [15.48 13.4   8.3 ] sky [0.35 0.56 0.99]
+asphalt: share mended 0.029
+[  51.7] ground 220524 173900 158852
+[  52.1] rock faces 90 520
+[  53.4] stones of the walls 2437
+[  54.6] pines 4093
+[  55.1] scrub, grass, stones 136685
+[  57.2] rider
+[  57.5] ready
+01:22.796  render           | Saved: '/tmp/out/0200.png'
+[  82.5] picture 200 25.0 s
+01:47.595  render           | Saved: '/tmp/out/0250.png'
+[ 107.3] picture 250 24.8 s
+02:15.251  render           | Saved: '/tmp/out/0290.png'
+[ 134.9] picture 290 27.7 s
+memory 5241 swap 0
+preparation 37 s, work 136 s
