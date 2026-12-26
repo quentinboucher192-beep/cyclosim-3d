@@ -1,5 +1,18 @@
-## Beaucoup moins de mémoire pour la 3D, et un sol plus rapide
+## Forêts plus vraies et photo HD
 
-- **Les images du décor sont compressées sur la carte graphique.** Elles prennent quatre fois moins de place, pour la même image à l'écran. En haute qualité, dans nos essais sous Windows, la mémoire des images passe de 609 à 400 Mo sur un petit parcours ; avec les photos aériennes, l'écart est plus grand. C'est surtout utile aux ordinateurs dont la puce graphique partage la mémoire du PC.
-- **Un filet de sécurité.** Si une carte graphique ne supporte pas cette compression, la 3D revient toute seule, dans la même qualité, sans elle, et le jeu s'en souvient.
-- **Le sol en haute qualité demande moins de travail** : ce qui est trop faible ou trop loin pour se voir n'est plus calculé. En moyenne et en basse aussi, un peu moins.
+**Forêts et arbres**
+- Les arbres ne se ressemblent plus : hauteur, largeur, inclinaison, teinte et densité changent d'un arbre à l'autre, et les essences poussent par groupes, avec plus d'arbustes à la lisière.
+- La lumière passe à travers les feuilles à contre-jour, et le pied de la forêt est plus sombre, comme dans un vrai sous-bois.
+- Au loin, les pentes boisées ont enfin du grain partout.
+- En qualité basse, le voile de petits points devant le ciel a disparu.
+
+**Rivières et bords d'eau**
+- Beaucoup moins de rayures régulières sur l'eau, des pierres arrondies à la place des blocs plats, et des roseaux fins au loin.
+
+**Bords de route et talus**
+- La bordure est posée sur de la terre et de l'herbe sèche au lieu d'une bande nette.
+- L'ombre de contact existe maintenant aussi en qualité basse.
+- Les talus tirent moins vers l'orange.
+
+**Photo HD**
+- Dans « Aperçu 3D » : choisissez le lieu, l'heure et l'angle, puis touche P ou le bouton photo. L'image, bien plus fine que l'écran, est rangée dans Images › CycloSim 3D › Photos HD.

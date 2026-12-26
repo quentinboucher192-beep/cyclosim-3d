@@ -13,8 +13,8 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from raster import Tree, lit
-from impostor import CELLS, W, H, PAD, R, U, B, picture_light, mean_of
+from raster import lit
+from impostor import facing, CELLS, W, H, PAD, R, U, B, picture_light, mean_of
 from plant import SUNS
 from atlas import spread
 
@@ -44,14 +44,14 @@ def window_of(t, iw, ih):
 def trace(work, out, name):
     x, y, w, h = CELLS[name]
     iw, ih = w - 2 * PAD, h - 2 * PAD
-    t, t1 = Tree(work, name, 0), Tree(work, name, 1)
+    t, t1, kind = facing(work, name, 0), facing(work, name, 1), name.rstrip('2')
     win = window_of(t, iw, ih)
     _, tri, b1, b2 = t.draw(R, U, B, win, iw * SS, ih * SS)
     m = tri >= 0
     q, v, o = t.I[tri[m]], b1[m][:, None].astype(np.float32), b2[m][:, None].astype(np.float32)
     ip = lambda A: A[q[:, 0]] * (1 - v - o) + A[q[:, 1]] * v + A[q[:, 2]] * o
     P, soft, ao = ip(t.P), ip(t.S), ip(t.T[:, :1])
-    hard = np.stack([t.sun_seen(P, s, res=1100, bias=BIAS[name], jitter=5, spread=0.025) for s in SUNS], 1)
+    hard = np.stack([t.sun_seen(P, s, res=1100, bias=BIAS[kind], jitter=5, spread=0.025) for s in SUNS], 1)
     print(f'  {name}: mean share {soft.mean(0).round(2)} -> {hard.mean(0).round(2)}', flush=True)
     # (a sun behind the tree comes through the leaves: softer)
     k = np.array([0.88, 0.88, 0.88, 0.45], np.float32)
@@ -63,8 +63,8 @@ def trace(work, out, name):
     many = np.maximum(np.bincount(at, minlength=size), 1)
     small = lambda a: np.stack([np.bincount(at, a[:, i], size) / many for i in range(a.shape[1])], -1).reshape(ih // HALF, iw // HALF, -1)
     seen, sky = small(seen), small(ao)[..., 0]
-    if name in SHELVES:
-        more, fine, wide = SHELVES[name]
+    if kind in SHELVES:
+        more, fine, wide = SHELVES[kind]
         there = (small(np.ones((len(at), 1), np.float32)) > 0) * np.minimum(many.reshape(ih // HALF, iw // HALF, 1) / n ** 2, 1).astype(np.float32)
         blur = lambda x, r: gaussian_filter(x, (r * iw / HALF / (win[2] - win[0]),) * 2 + (0,))
         near = lambda r: blur(seen * there, r) / np.maximum(blur(there, r), 1e-3) if r else seen
@@ -91,7 +91,7 @@ def trace(work, out, name):
         g = []
         for j, L in enumerate(np.asarray(SUNS, float)):
             L = L / np.linalg.norm(L)
-            want = MORE.get(name, 1.0) * (mean_of(lit(s, L, B, seen_as(s['sun'][:, j]), s['ao'] * s['card']), one) @ GREY)
+            want = MORE.get(kind, 1.0) * (mean_of(lit(s, L, B, seen_as(s['sun'][:, j]), s['ao'] * s['card']), one) @ GREY)
             g.append(find(want, lambda z: mean_of(lit(p, L, B, seen_as(z * p['sun'][:, j]), p['sky']), p['w']) @ GREY, 0.15, 2.4))
         four = np.clip(seen * np.array(g) / 1.5, 0, 1)
         # the light that fills the crown and that of the sky: as much as in the

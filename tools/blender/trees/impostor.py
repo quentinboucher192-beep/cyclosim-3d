@@ -28,9 +28,23 @@ from atlas import spread
 WORK, OUT = sys.argv[1], sys.argv[2]
 SS = 4
 CELLS = {'spruce': (0, 0, 512, 1024), 'pine': (512, 0, 512, 1024), 'oak': (1024, 0, 1024, 1024), 'birch': (2048, 0, 512, 1024), 'hornbeam': (2560, 0, 512, 512), 'box': (2560, 512, 512, 512)}
-W, H = 3072, 1024
+W, H = 3072, 2048
+# The same plants seen from their right side, under the others: two pictures of
+# each kind. Nothing new to draw near the eye: their mesh is turned as much.
+CELLS.update({k + '2': (x, y + 1024, w, h) for k, (x, y, w, h) in list(CELLS.items())})
 PAD = 8
 R, U, B = np.eye(3, dtype=np.float32)
+
+
+def facing(work, name, lod):
+    """The mesh of a picture: for the second ones, turned to show its right side."""
+    t = Tree(work, name.rstrip('2'), lod)
+    if name.endswith('2'):
+        for k in ('P', 'N', 'tri_n'):
+            a = getattr(t, k)
+            setattr(t, k, np.stack([-a[:, 2], a[:, 1], a[:, 0]], 1))
+        t.S = t.S[:, [3, 0, 1, 2]]
+    return t
 
 
 def outline(alpha, window, base, rows=7):
@@ -194,7 +208,7 @@ def main():
     for name, (cx, cy, w, h) in CELLS.items():
         if only and name not in only:
             continue
-        t, t1 = Tree(WORK, name, 0), Tree(WORK, name, 1)
+        t, t1 = facing(WORK, name, 0), facing(WORK, name, 1)
         # the picture just around the tree
         zb, tri, *_ = t.draw(R, U, B, (-10, -0.35, 10, 24), 1000, 1218)
         ys, xs = np.nonzero(tri >= 0)
@@ -258,7 +272,7 @@ def main():
         lm = (a > 0.5) & (c[..., 1] > c[..., 0] * 1.05)
         ref = srgb(c[lm].mean(0)) * 255
         lowest = float(np.quantile(foliage[foliage > 0.45], 0.002))
-        z0, z1 = (float(np.load(os.path.join(WORK, f'{name}_{q}.npz'))['m2']) for q in (0, 1))
+        z0, z1 = (float(np.load(os.path.join(WORK, f"{name.rstrip('2')}_{q}.npz"))['m2']) for q in (0, 1))
         info = {'width': round(float(xb - xa), 2), 'height': round(float(top), 2), 'low': round(lowest if base > win[1] else 0.0, 2), 'ref': [round(float(z), 1) for z in ref], 'm2': [round(z0, 1), round(z1, 1), round(float(area), 1)]}
         np.savez_compressed(os.path.join(WORK, name + '_far.npz'), P=G, U=UV, I=I, W=warp)
         json.dump(info, open(os.path.join(WORK, name + '_far.json'), 'w'))

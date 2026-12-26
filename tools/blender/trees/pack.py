@@ -1,6 +1,6 @@
-# pack.py <work dir> <assets dir>: writes trees.glb, the 18 geometries: for each
-# kind <kind>_0 (detailed), <kind>_1 (light) and <kind>_far (the quads of its
-# picture). Vertex data of the meshes: see grow.py. Of the pictures: POSITION
+# pack.py <work dir> <assets dir>: writes trees.glb, the 24 geometries: for each
+# kind <kind>_0 (detailed), <kind>_1 (light), <kind>_far (the quads of its
+# picture) and <kind>2_far (of the one that shows its right side). Vertex data of the meshes: see grow.py. Of the pictures: POSITION
 # (z = the depth of the crown), TEXCOORD_0 and _WARP: how the point moves with
 # the height of the eye (see follow() in impostor.py), then a and b: light of
 # the sky = a + b x mean of the four shares of the sun. In the extras of
@@ -78,15 +78,17 @@ def write_glb(path, meshes, extras):
 
 meshes, extras = {}, {}
 for k in KINDS:
-    for s in ('0', '1', 'far'):
-        z = np.load(os.path.join(WORK, f'{k}_{s}.npz'))
-        meshes[f'{k}_{s}'] = {q: z[q] for q in z.files if z[q].ndim}
-    e = extras[k + '_far'] = json.load(open(os.path.join(WORK, k + '_far.json')))
-    if k in WIDE:
-        for s in ('0', '1', 'far'):
-            widen(meshes[f'{k}_{s}'], WIDE[k])
-        e['width'], e['m2'] = round(e['width'] * WIDE[k], 2), [round(a * WIDE[k], 1) for a in e['m2']]
-    print(f"{k:7s} {[len(meshes[f'{k}_{s}']['I']) // 3 for s in ('0', '1', 'far')]} triangles, {extras[k + '_far']}")
+    parts = [k + '_0', k + '_1', k + '_far', k + '2_far']
+    for n in parts:
+        z = np.load(os.path.join(WORK, n + '.npz'))
+        meshes[n] = {q: z[q] for q in z.files if z[q].ndim}
+        if k in WIDE:
+            widen(meshes[n], WIDE[k])
+    for n in parts[2:]:
+        e = extras[n] = json.load(open(os.path.join(WORK, n + '.json')))
+        if k in WIDE:
+            e['width'], e['m2'] = round(e['width'] * WIDE[k], 2), [round(a * WIDE[k], 1) for a in e['m2']]
+    print(f"{k:7s} {[len(meshes[n]['I']) // 3 for n in parts]} triangles, {extras[k + '_far']} {extras[k + '2_far']}")
 os.makedirs(OUT, exist_ok=True)
 write_glb(os.path.join(OUT, 'trees.glb'), meshes, extras)
 print('trees.glb', os.path.getsize(os.path.join(OUT, 'trees.glb')) // 1024, 'kB')
