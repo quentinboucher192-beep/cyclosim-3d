@@ -27,7 +27,7 @@ const raw = async (W, places, say) => {
     const a = new Uint16Array(w * h * 4); R.readRenderTargetPixels(rt, 0, 0, w, h, a); R.setRenderTarget(null);
     return a;
   };
-  const differ = (A, B) => { let n = 0, much = 0, most = 0; for (let i = 0; i < w * h; i++) { let e = 0; for (let c = 0; c < 3; c++) { const a = A[i * 4 + c], b = B[i * 4 + c]; if (a !== b) e = Math.max(e, Math.abs(Math.sqrt(Math.max(0, un(a))) - Math.sqrt(Math.max(0, un(b)))), 1e-6); } if (e) { n++; if (e > 0.03) much++; most = Math.max(most, e); } } return [n, much, +most.toFixed(3)]; };
+  const differ = (A, B) => { let n = 0, much = 0, most = 0, al = 0, alm = 0; for (let i = 0; i < w * h; i++) { let e = 0; const g = A[i * 4 + 3], q = B[i * 4 + 3]; if (g !== q) { al++; alm = Math.max(alm, Math.abs(un(g) - un(q))); } for (let c = 0; c < 3; c++) { const a = A[i * 4 + c], b = B[i * 4 + c]; if (a !== b) e = Math.max(e, Math.abs(Math.sqrt(Math.max(0, un(a))) - Math.sqrt(Math.max(0, un(b)))), 1e-6); } if (e) { n++; if (e > 0.03) much++; most = Math.max(most, e); } } return [n, much, +most.toFixed(3), al, +alm.toFixed(3)]; };
   const len = W.path.length || W.path.route.length || 3000;
   const shipped = (first(), [mat.polygonOffsetFactor, mat.polygonOffsetUnits]);
   out.shipped = shipped; out.relief = [1e9, -1e9];
@@ -55,7 +55,7 @@ const raw = async (W, places, say) => {
       for (const [k, a, b] of [['shipped', ...shipped], ['quarter', shipped[0] / 4, shipped[1] / 4], ['none', 0, 0], ['wrong', -shipped[0], -shipped[1]]]) { at(a, b); draw(cam, two); row[k] = differ(A, draw(cam, two)); }
       at(...shipped);
       const T = twist(l), own = mat;
-      for (const k of ['a', 'b']) for (const [n, f] of [['none', 0], ['tenth', 0.1], ['quarter', 0.25], ['shipped', 1]]) { const m = T[k]; m.polygonOffsetFactor = shipped[0] * f; m.polygonOffsetUnits = shipped[1] * f; l.forEach((o) => (o.material = m)); draw(cam, two); row['other ' + k + ' ' + n] = differ(A, draw(cam, two)); }
+      for (const k of ['a', 'b']) for (const [f, u] of [[0, 0], [0.1, 8], [0.1, 512], [0.25, 512], [0.5, 512], [1, 512], [2, 512]]) { const m = T[k], n = f + '/' + u; m.polygonOffsetFactor = f; m.polygonOffsetUnits = u; l.forEach((o) => (o.material = m)); draw(cam, two); row['other ' + k + ' ' + n] = differ(A, draw(cam, two)); }
       l.forEach((o) => (o.material = own)); mat = own;
       // (how much of the picture is ground: its points when it alone is hidden)
       const g = []; W.terrain.group.traverse((o) => { if (o.isMesh && o.renderOrder === 2 && o.visible) g.push(o); }); show(false); const ms = g.map((o) => o.layers.mask); g.forEach((o) => (o.layers.mask = 0)); row.ground = differ(A, draw(cam, two))[0]; g.forEach((o, i) => (o.layers.mask = ms[i])); show(true);
@@ -63,7 +63,7 @@ const raw = async (W, places, say) => {
       out.views.push(row); say && say(JSON.stringify(row));
     }
   }
-  const S = {}; for (const k of Object.keys(out.views[0]).filter((k) => Array.isArray(out.views[0][k]))) S[k] = [out.views.reduce((a, r) => a + r[k][0], 0), out.views.reduce((a, r) => a + r[k][1], 0), Math.max(...out.views.map((r) => r[k][2]))];
+  const S = {}; for (const k of Object.keys(out.views[0]).filter((k) => Array.isArray(out.views[0][k]))) S[k] = [out.views.reduce((a, r) => a + r[k][0], 0), out.views.reduce((a, r) => a + r[k][1], 0), Math.max(...out.views.map((r) => r[k][2])), out.views.reduce((a, r) => a + r[k][3], 0), Math.max(...out.views.map((r) => r[k][4]))];
   out.total = S; out.ground = out.views.reduce((a, r) => a + r.ground, 0); out.points = out.views.length * w * h;
   delete W.update; delete W.render; delete W.setState; delete W.snap; rt.dispose(); depthTexture.dispose();
   return out;
