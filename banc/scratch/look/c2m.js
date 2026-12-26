@@ -178,3 +178,35 @@ window.sizes = async ({ at = [0.6, 1, 0.6, 0.5, 0.6, 1, 0.8, 1], one = 1 } = {})
   w.lighten(1); tell('light 1', step(4)); w.lighten(2); tell('light 2', step(4)); w.lighten(0); tell('light 0', step(4));
   return { ms: 0, lines, imgs };
 };
+
+// What the pixels of the view really do, on average over some pictures of a ride: turns of its loops, kinds, shade of the rider; how much of the picture is flat; the passes and their sizes
+window.counts = async ({ frames = 6, skip = 9, fps = 20, speed = 9, cam = 'chase', at = null, ...m } = {}) => {
+  const w = W(), P = w.pipe, r = w.renderer, gl = r.getContext(), lines = [], imgs = []; if (at !== null) { w.setState(at, speed, 85, 220); w.snap(); } w.setCameraMode(cam); window.mode(m);
+  const M = P.mats.view; let text = M.fragmentShader;
+  const put = (a, b, all) => { if (!text.includes(a)) lines.push(['NOT FOUND', a.slice(0, 50)]); text = all ? text.split(a).join(b) : text.replace(a, b); };
+  text = text.replace('void main() {', 'float N0 = 0.0, N1 = 0.0, N2 = 0.0;\nvoid main() {');
+  put('float w = clamp(q.w, 0.1, 4.0);', 'N0 += 1.0; float w = clamp(q.w, 0.1, 4.0);', true);
+  put('if (all(greaterThan(m.xy, vec2(0.0)))', 'if (all(greaterThan(m.xy, vec2(0.0))) && all(lessThan(m.xy, vec2(1.0)))) N1 = 1.0;\n    if (all(greaterThan(m.xy, vec2(0.0)))');
+  const cut = text.lastIndexOf('gl_FragColor = vec4(c + ('); text = text.slice(0, cut) + 'gl_FragColor = vec4(N0 / 255.0, N1, float(kind) / 255.0, 1.0);\n}';
+  const probe = new THREE.ShaderMaterial({ vertexShader: M.vertexShader, fragmentShader: text, uniforms: M.uniforms, defines: M.defines, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
+  const X = w.canvas.width, Y = w.canvas.height, t = new THREE.WebGLRenderTarget(X, Y, { depthBuffer: false }), b = new Uint8Array(X * Y * 4), view = P.view, pass = P._pass, list = {};
+  let on = false, n = 0; const S = { turns: 0, shade: 0, road: 0, ground: 0, other: 0, sky: 0, flat1: 0, flat2: 0, flat4: 0 }, hist = {};
+  P._pass = function (mat, to) { if (on) { const k = mat.name + ' ' + (to ? to.width + 'x' + to.height : 'screen'); list[k] = (list[k] || 0) + 1; } pass.call(this, mat, to); };
+  P.view = function (...a) {
+    view.apply(this, a); if (!on) return; n++;
+    const real = gl; const px = new Uint8Array(X * Y * 4); r.setRenderTarget(null); real.readPixels(0, 0, X, Y, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (n === 1) imgs.push(['view', w.canvas.toDataURL('image/jpeg', 0.9)]);
+    pass.call(this, probe, t); r.readRenderTargetPixels(t, 0, 0, X, Y, b);
+    for (let i = 0; i < b.length; i += 4) { S.turns += b[i]; hist[b[i]] = (hist[b[i]] || 0) + 1; if (b[i + 1]) S.shade++; const k = b[i + 2]; if (k === 0) S.road++; else if (k < 20) S.ground++; else S.other++; }
+    let tiles = 0; const f = [0, 0, 0]; for (let y = 8; y + 24 < Y; y += 16) for (let x = 8; x + 24 < X; x += 16) { tiles++; let d = 0; for (let c = 0; c < 3; c++) { let lo = 255, hi = 0; for (let j = -4; j < 20; j++) for (let i = -4; i < 20; i++) { const v = px[((y + j) * X + x + i) * 4 + c]; if (v < lo) lo = v; if (v > hi) hi = v; } d = Math.max(d, hi - lo); } if (d <= 3) f[0]++; if (d <= 5) f[1]++; if (d <= 8) f[2]++; }
+    S.flat1 += f[0] / tiles; S.flat2 += f[1] / tiles; S.flat4 += f[2] / tiles;
+  };
+  let s = w.s;
+  for (let i = -skip; i < frames; i++) { on = i >= 0; s += speed / fps; w.setState(s, speed, 85, 220); w.update(1 / fps, { sync: true }); w.render(); await new Promise((q) => setTimeout(q, 0)); }
+  P.view = view; P._pass = pass; const A = n * X * Y, p = (v) => ((100 * v) / A).toFixed(1);
+  lines.push(['turns of the loops per pixel', (S.turns / A).toFixed(2), 'by number %', Object.entries(hist).map(([k, v]) => k + ':' + p(v)).join(' ')]);
+  lines.push(['road %', p(S.road), 'ground %', p(S.ground), 'other %', p(S.other), 'in the box of the shade %', p(S.shade), 'flat squares % (3, 5, 8 / 255)', [S.flat1, S.flat2, S.flat4].map((v) => ((100 * v) / n).toFixed(1)).join('/')]);
+  for (const [k, v] of Object.entries(list)) lines.push([k, 'x', v]);
+  lines.push(['rider picture', w.two.picture.width, w.two.picture.height, w.two.shown.place.toArray().join(' '), 'grain aniso', M.uniforms.tGrain.value && M.uniforms.tGrain.value.anisotropy, 'ground aniso', M.uniforms.tGround.value && M.uniforms.tGround.value.anisotropy, 'gl', gl.getError()]);
+  return { ms: 0, lines, imgs };
+};
