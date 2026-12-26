@@ -126,6 +126,12 @@ void main() {
   bool flat1 = a >= 0.975 && a < 1.2; // (flat1: water, or what says nothing)
   // ---- how it lies: the smaller step on each side
   float dl = metres(deep(I - ivec2(1, 0))), dr = metres(deep(I + ivec2(1, 0))), db = metres(deep(I - ivec2(0, 1))), dt = metres(deep(I + ivec2(0, 1)));
+  // (beyond the picture: it goes on as it does)
+  ivec2 last = textureSize(tScene, 0) - 1;
+  if (I.x == 0) dl = 2.0 * z - dr;
+  if (I.y == 0) db = 2.0 * z - dt;
+  if (I.x == last.x) dr = 2.0 * z - dl;
+  if (I.y == last.y) dt = 2.0 * z - db;
   // (a crack one pixel high between two pieces of the ground: the snow closes it)
   if (white > 0.004 && z > 1.05 * max(db, dt) && abs(db - dt) < 0.1 * db) {
     z = 0.5 * (db + dt);
@@ -180,7 +186,7 @@ void main() {
     float la = length(A), lb = length(B), lc = length(C), ld = length(D);
     // (on a plane one over the distance goes evenly over the picture: what stands in front of
     // one side breaks that, and that side is left out. Both do: it is this point that stands out)
-    vec4 w1 = abs(1.0 / vec4(l6, r6, b6, t6) - 1.0 / z) + 0.004 / z;
+    vec4 w1 = abs(1.0 / vec4(l6, r6, b6, t6) - 1.0 / z) + 0.004 / z + 1e3 * vec4(lessThan(ivec4(I, last - I).xzyw, ivec4(R))); // (nor beyond the picture)
     bvec4 ok = lessThan(w1, 2.5 * w1.yxwz);
     vec3 X6 = (ok.y ? B : vec3(0.0)) - (ok.x ? A : vec3(0.0)), Y6 = (ok.w ? D : vec3(0.0)) - (ok.z ? C : vec3(0.0));
     vec3 m = uTurn * normalize(cross(X6, Y6));
@@ -193,6 +199,14 @@ void main() {
       float sx = abs(dr - z) < abs(z - dl) ? dr - z : z - dl, sy = abs(dt - z) < abs(z - db) ? dt - z : z - db, e3 = foot + 0.001 * z;
       float l3 = metres(deep(I - ivec2(3, 0))), r3 = metres(deep(I + ivec2(3, 0))), b3 = metres(deep(I - ivec2(0, 3))), t3 = metres(deep(I + ivec2(0, 3)));
       if (min(abs(r3 - z - 3.0 * sx), abs(z - l3 - 3.0 * sx)) < e3 && min(abs(t3 - z - 3.0 * sy), abs(z - b3 - 3.0 * sy)) < e3) laid = false;
+    }
+    // (the foot of what stands there, a hand high, is in the snow: so far above the ground in front)
+    if (!laid && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
+      float h = -(uTurn * C).y;
+      if (h > -0.02 && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R) {
+        laid = true;
+        m = vec3(0.0, 1.0, 0.0);
+      }
     }
     // (the tip of a tuft, not a tree)
     if (laid) leaf = false;
@@ -342,7 +356,14 @@ void main() {
         bool hard = kind == 1 + ${layerOf('ROCK')} || kind == 1 + ${layerOf('CLIFF')} || kind == 1 + ${layerOf('SCREE')};
         k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : 0.6));
       }
-      else k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
+      else {
+        k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
+        // (and a little on its head: nothing above, the same thing below)
+        if (kind < 0 && z < 40.0) {
+          float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
+          if (t > 0.6 && abs(u) < 0.15) k = max(k, 0.92);
+        }
+      }
       if (lawn && laid) k = max(k, 0.94);
       float lies = smoothstep(-e, e, (patch1 - 0.5) * 0.9 + grown);
       // (dark woods far away: their floor is not seen, their crowns hold less)
