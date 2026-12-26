@@ -98,6 +98,7 @@ function pictures(renderer, roots) {
   const see = (t) => t && t.isTexture && !t.isRenderTargetTexture && t.version > 0 && P.get(t).__version !== t.version && out.add(t);
   for (const root of roots) {
     root.traverse((o) => {
+      see(o.userData.photo && o.userData.photo.map); // (a far tile: see eachItsPhoto in farland.js)
       for (const m of [...lists(o.material), ...lists(o.customDepthMaterial)]) {
         see(m.map);
         const u = P.has(m) && P.get(m).uniforms;
