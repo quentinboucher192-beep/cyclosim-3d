@@ -99,7 +99,6 @@ function detailPack(names) {
         for (const e = i + PART; i < e; i++) out[i * 4 + k] = Math.min(255, lum[i] * f + 0.5);
       }
     }
-    c.width = c.height = 0;
     t.dispose(); // (another size: the texture is created again)
     t.image = { data: out, width: size, height: size };
     t.needsUpdate = true;
@@ -137,7 +136,6 @@ function sheets(key, w, h, from, blank, aniso) {
         for (let o = 0; o < d.length; o += 4) out[at * 4 + o + k] = d[o];
       });
     }
-    c.width = c.height = 0;
     t.dispose(); // (another size: the texture is created again)
     t.image = { data: out, width: w, height: h };
     t.needsUpdate = true;
