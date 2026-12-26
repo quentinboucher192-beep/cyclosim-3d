@@ -1,0 +1,18 @@
+prêt en 31 s ; 13 
+      
+        
+      
+        Alpe d'Huez (depuis Le Bourg
+animaux : true
+km 0.0 : 38 animaux
+cow à 8 m : 110045 points changés sur 129600, appels 85 / sans 81, en vue 17, erreur 0
+cow à 20 m : 64813 points changés sur 129600, appels 83 / sans 80, en vue 17, erreur 0
+programmes 58, refusés 0 ; les miens : animals true (544,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)
+(547,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)
+(544,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)
+(547,1): warning X4000: use of potentia | shade of the animals true  | under the animals true (546,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)
+(549,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)
+(546,1): warning X4000: use of potentially uninitialized variable (f_getShadow_float4)
+(549,1): warning X4000: use of potentia
+{"images":["a8","a20"],"card":"ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)"}
+
