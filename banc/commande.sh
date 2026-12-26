@@ -1,5 +1,5 @@
 ID='15'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-mem3'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r272'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('OPTS={"packed":"force"}' 'QUALITY=high')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/lookp.cjs' '/tmp/claude-0/s/259764356174/scratchpad/look/../snap/w-mem3' 'pkF' '/tmp/claude-0/s/259764356174/scratchpad/look/pk.json' '1920' '1009')
+ENVS=()
+CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r272' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7' 'high' 'r272-high-cha')
