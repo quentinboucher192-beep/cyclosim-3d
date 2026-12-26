@@ -141,6 +141,13 @@ window.cost = (spec) => {
       let fs = inc(sh.fragmentShader);
       for (const x of WORDS) fs = fs.replace(new RegExp(`(^|[^\\w])${x}(\\s*\\()`, 'g'), (a, b, c) => b + '@' + NAME[x] + c);
       fs = fs.replace(/@/g, '').replace(/\bdiscard\s*;/g, '{ _dis = 1.0; if (uC1m < 0.5) discard; }');
+      // (cats: of the lanes of the tree meshes, those that this cause alone takes away, in place of the reads)
+      if (spec.cats && /float show = clamp/.test(fs)) {
+        const C = { hole: 'tCard.a < 0.1', fade: 'vShow * 1.2 <= vTree.w', edge: 'cE <= side', lens: 'tClear <= 0.0' }[spec.cats];
+        fs = fs.replace('float show = clamp', 'float cE = edge; _rd = -99.0;\n _cat = (' + C + ') ? 1.0 : 0.0;\n float show = clamp').replace(/void main\(\) \{/, 'float _cat = 0.0;\nvoid main() {');
+        fs = fs.replace('if (tLeaf > 0.5 && tCard.a < 0.1) { _dis = 1.0; if (uC1m < 0.5) discard; }', 'if (tLeaf > 0.5 && tCard.a < 0.1) { _dis = 1.0; if (uC1m < 0.5) discard; }');
+        fs = fs.slice(0, fs.lastIndexOf('}')) + ' _rd = _cat;\n}' + fs.slice(fs.lastIndexOf('}') + 1);
+      }
       fs = fs.replace('gl_FragColor = vec4(0.0); return; }', () => FOOT + ' return; }');
       let k = fs.lastIndexOf('}');
       fs = fs.slice(0, k) + FOOT + fs.slice(k);
