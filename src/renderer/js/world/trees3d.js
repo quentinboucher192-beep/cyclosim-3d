@@ -111,8 +111,8 @@ void treeShape(inout vec3 p) {
     // its lowest branches come further down and reach further out, its top is
     // round, its trunk thick
     float y = p.y, foot = (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, y));
-    p.xz *= 1.0 + alone * (0.24 * smoothstep(2.0, 5.0, y) * (1.0 - smoothstep(6.0, 12.5, y)) - 0.16 * smoothstep(10.5, 15.5, y) + 0.45 * foot);
-    p.y -= alone * 1.7 * smoothstep(0.3, 4.6, y) * (1.0 - smoothstep(5.0, 14.0, y));
+    p.xz *= 1.0 + alone * (0.14 * smoothstep(2.0, 5.0, y) * (1.0 - smoothstep(6.0, 12.5, y)) - 0.16 * smoothstep(10.5, 15.5, y) + 0.45 * foot);
+    p.y = (y - alone * 1.7 * smoothstep(0.3, 4.6, y) * (1.0 - smoothstep(5.0, 14.0, y))) * (1.0 + 0.22 * alone);
   }
   float h = max(p.y, 0.0);
   // (slender or broad; wider at its foot or toward its top; some have fewer leaves)

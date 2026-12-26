@@ -1896,9 +1896,12 @@ export class TerrainTiles {
     const info = {}, marks = [];
     const tint = new THREE.Color(), OAK = kinds.findIndex((k) => k.name === 'oak');
     // no wood around: in the photo, nor in the invented land
-    const lonely = (x, z) => {
+    const lonely = (x, z, r) => {
       if (OAK < 0) return false;
-      if (!pixels) return f.noise.fbm(x / 650, z / 650, 2) < -0.12;
+      if (!pixels) {
+        const wood = f.noise.fbm(x / 650, z / 650, 2);
+        return wood < -0.12 || (wood < 0.1 && r < 0.6);
+      }
       let n = 0;
       for (const [a, b] of [[12, 0], [-12, 0], [0, 12], [0, -12]]) {
         const u = x + a - x0, w = z + b - z0;
@@ -1955,8 +1958,8 @@ export class TerrainTiles {
       }
       // (in the open, away from the others: broad and round, on a thick trunk)
       let wide = sc, tall = sy;
-      if (!tight && kinds[v].group !== 'shrub' && r6 * 3.7 % 1 < 0.85 && h < 1300 && info.d < 900 && lonely(x, z)) {
-        const w = 1.05 + 0.4 * r3, k = info.d > gap(OAK, w, 0.72 * w) ? OAK : -1;
+      if (!tight && kinds[v].group !== 'shrub' && r6 * 3.7 % 1 < 0.85 && h < 1300 && info.d < 900 && lonely(x, z, r5)) {
+        const w = 0.88 + 0.36 * r3, k = info.d > gap(OAK, w, 0.72 * w) ? OAK : -1;
         if (k >= 0) {
           v = k;
           wide = w;
@@ -1968,7 +1971,7 @@ export class TerrainTiles {
       const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * wide, alone = tall < 0.75 * wide;
       list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -wide : wide, tall);
       // what lies under it: dead leaves, bare soil at its foot, its shade
-      if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, alone, foot: 0.5 + 0.5 * r2 + (alone ? 0.7 : 0), cone: kinds[v].group === 'conifer', high: kinds[v].height * tall, k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
+      if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, alone, foot: 0.5 + 0.5 * r2 + (alone ? 0.7 : 0), cone: kinds[v].group === 'conifer', high: kinds[v].height * tall * (alone ? 1.2 : 1), k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
       // colour: a little of the photo's own colour, so that the trees blend
       // with the forest seen from afar
       const l = 0.74 + rnd() * 0.4;
