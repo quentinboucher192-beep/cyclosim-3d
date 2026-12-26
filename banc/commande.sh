@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux'
-ENVS=('QUALITY=high')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-animaux' 'ax1' '/tmp/claude-0/s/259764356174/scratchpad/look/an-m1.json' '1920' '1009')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/slook.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons' 'sd-low-spring' '/tmp/claude-0/s/259764356174/scratchpad/look/s-spring.json' '1920' '1009')
