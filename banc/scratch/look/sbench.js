@@ -106,7 +106,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
 };
 
 // cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
-window.shot = ({ cam = 'chase', at = null, rider = true, frames = 8, move = 0, day = null, run = null, wait = 0 } = {}) => {
+window.shot = ({ cam = 'chase', at = null, rider = true, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
   const W = window.W;
   if (run) new Function('W', 'THREE', run)(W, THREE);
   if (day && W.setDay) W.setDay(day);
