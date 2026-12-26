@@ -156,6 +156,7 @@ export class TwoSpeeds {
     map.autoUpdate = auto;
     pipe.view(camera, shown);
     if (ghosts) ghosts.lay(camera, pipe.screen || null, shown);
+    if (pipe.weather) pipe.weather.fall(camera, pipe.screen || null, pipe.seen, this.world.pipe.mats.view.uniforms.uFit.value.toArray(), shown);
   }
 
   // the next go of the landscape (the whole of it after a jump, or when it is
