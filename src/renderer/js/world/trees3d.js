@@ -359,7 +359,24 @@ function meshVertex(src, shadow) {
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
       : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
     treeShape(treePos);
-    // (whole cards are missing, none by halves: that would be dotted)
+    ${shadow ? '' : `// A picture is taken from far away: the branches in front are not larger
+    // in it than those behind, and it turns with the camera. So does the mesh as
+    // long as it is there (not across its own side), then it takes its depth. (Only
+    // where the pictures come close: beyond 45 m the difference is small.)
+    float even = treeFlat() * (1.0 - smoothstep(25.0, 45.0, uNear.w));
+    if (even > 0.0) {
+      mat3 own = mat3(instanceMatrix);
+      vec3 off = own * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+      float away = max(length(eye.xz), 1e-3), sx = dot(own[0], own[0]), sz = dot(own[2], own[2]);
+      // (the axis that its picture was taken along: see TURNED)
+      vec2 back = eye.xz / away, face = sz > sx * 1.0004 ? own[0].xz / sqrt(sx) : own[2].xz / sqrt(sz);
+      float along = dot(face, back);
+      if (along < 0.0) face = -face;
+      float x = dot(off.xz, vec2(face.y, -face.x)), z = dot(off.xz, face);
+      off.xz = mix(off.xz, vec2(back.y, -back.x) * (x * clamp(1.0 - z / length(eye), 0.5, 1.5)) + back * z, even * smoothstep(0.5, 0.8, abs(along)));
+      treePos = transpose(own) * off / vec3(sx, dot(own[1], own[1]), sz);
+    }
+`}    // (whole cards are missing, none by halves: that would be dotted)
     vShow *= max(step(_tree.w, 1.0 - treeThin), wood);
     // the ends of the branches give way to the gust and come back, along the
     // wind and a little down; the movement goes through the crown with the
@@ -809,6 +826,8 @@ const Q = new THREE.Quaternion();
 const P = new THREE.Vector3();
 const S = new THREE.Vector3();
 const Y = new THREE.Vector3(0, 1, 0);
+// (how the shader knows the trees that show their right side: a hair broader)
+const TURNED = 1.0005;
 const TINT = new THREE.Color();
 const F = new THREE.Frustum();
 const B = new THREE.Sphere();
@@ -1015,7 +1034,7 @@ export class NearTrees {
       // (mirrored like its picture was: see pictureVertex)
       // (the picture of its right side: a quarter turn, and it is z that goes across)
       const w = Math.abs(T[o + 3]), m = w * t.side[i], turned = f.k >= SIDES;
-      f.m.compose(P.set(x - fx, T[o + 1], z - fz), Q.setFromAxisAngle(Y, turned ? t.yaw[i] - Math.PI / 2 : t.yaw[i]), turned ? S.set(w, T[o + 4], m) : S.set(m, T[o + 4], w));
+      f.m.compose(P.set(x - fx, T[o + 1], z - fz), Q.setFromAxisAngle(Y, turned ? t.yaw[i] - Math.PI / 2 : t.yaw[i]), turned ? S.set(w, T[o + 4], m * TURNED) : S.set(m, T[o + 4], w));
       if (mesh && f.d < a0) this._put(fine[k], f);
       if (mesh && f.d >= both) this._put(light[k], f);
       if (shade) this._put(this.shades[k], f);
