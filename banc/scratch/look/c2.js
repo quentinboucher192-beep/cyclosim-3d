@@ -131,7 +131,7 @@ window.pieces = async ({ frames = 90, fps = 20, speed = 9, cam = 'chase', ...m }
   const read = (rt) => { const t = new THREE.WebGLRenderTarget(rt.width, rt.height, { type: THREE.FloatType }), a = new Float32Array(rt.width * rt.height * 4);
     const mat = new THREE.ShaderMaterial({ vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D a; uniform highp sampler2D z; void main(){ivec2 p=ivec2(gl_FragCoord.xy); vec4 c=texelFetch(a,p,0); gl_FragColor=vec4(c.rgb*c.a, texelFetch(z,p,0).r);}', uniforms: { a: { value: rt.texture }, z: { value: rt.depthTexture } }, depthTest: false, blending: THREE.NoBlending, toneMapped: false });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), s = new THREE.Scene(); q.frustumCulled = false; s.add(q);
-    r.setRenderTarget(t); r.render(s, new THREE.Camera()); r.readRenderTargetPixels(t, 0, 0, rt.width, rt.height, a); r.setRenderTarget(null); t.dispose(); return a; };
+    r.setRenderTarget(t); r.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); r.readRenderTargetPixels(t, 0, 0, rt.width, rt.height, a); r.setRenderTarget(null); t.dispose(); return a; };
   for (const b of bands) {
     const M = b.map, a = read(M.rt), at = M.at;
     M.shoot(r, w.scene, M.rt, at, [0, 0, M.res, M.res]);
