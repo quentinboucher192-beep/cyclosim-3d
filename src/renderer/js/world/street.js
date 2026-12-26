@@ -1754,6 +1754,8 @@ export function* streetBuild(plan, field, t, S) {
     for (let k = 0; k < 4; k++) {
       const p = beside((i + 0.02) * r.ds + way * (0.3 + k * 1.5), e, 0.36, 0.15);
       if (p) things.post(p);
+      { const S0 = (i + 0.02) * r.ds + way * (0.3 + k * 1.5), Q = {}; r.sample(S0, Q); if (mine(Q.x, Q.z)) if (Math.abs(S0 - 285.4) < 0.3) { beside(S0, e, (w) => (console.error('HIS wide', w), 0.36), 0.15); const l = Math.hypot(Q.tx, Q.tz), h0 = ROAD_HALF + widerAt(r, S0) + 0.36, x = Q.x - (Q.tz / l) * e * h0, z = Q.z + (Q.tx / l) * e * h0, d = nearRoute(field, x, z, 12, near).d - ROAD_HALF; console.error('HIS', S0, e, 'own', d, 'i', near.i, 'eown', field.roads.edgeAt(x, z, d), 'x', x, z); }
+ if (mine(Q.x, Q.z)) console.error('POST', (S0 / 1000).toFixed(4), e, k, p ? 'ok' : 'NO'); }
     }
   }
   return { solid: A, cut: C, marks, posts, trees, cars: parked };

@@ -138,8 +138,7 @@ export function feetSample(material) {
 const FOOT = -0.06; // where a tuft begins, of its height
 // A tuft: stems with their long leaves, a plume on some of them. Both faces
 // of each blade share their corners.
-// (foot: how light it is down there)
-function tuft(stems, wide, leaves, seed, foot = 0.32) {
+function tuft(stems, wide, leaves, seed) {
   const p = [], n = [], c = [], idx = [], roots = [], rnd = mulberry32(seed);
   const at = (x, y, z, nx, nzz, col, k) => {
     const l = Math.hypot(nx, 1, nzz);
@@ -154,7 +153,7 @@ function tuft(stems, wide, leaves, seed, foot = 0.32) {
     const lean = (0.04 + 0.16 * rnd()) * h, b = a + (rnd() - 0.5) * 2, tx = x + Math.cos(b) * lean, tz = z + Math.sin(b) * lean, q = rnd() * 3.14, wx = Math.cos(q) * wide, wz = Math.sin(q) * wide;
     const col = rnd() < 0.16 ? DRY : STEM, ox = Math.cos(a) * 0.45, oz = Math.sin(a) * 0.45, k = 0.8 + 0.4 * rnd();
     const mx = x + (tx - x) * 0.35, mz = z + (tz - z) * 0.35;
-    const s0 = at(x - wx, FOOT, z - wz, ox, oz, col, foot * k), s1 = at(x + wx, FOOT, z + wz, ox, oz, col, foot * k);
+    const s0 = at(x - wx, FOOT, z - wz, ox, oz, col, 0.32 * k), s1 = at(x + wx, FOOT, z + wz, ox, oz, col, 0.32 * k);
     const s2 = at(mx - wx, h * 0.5, mz - wz, ox, oz, col, 0.75 * k), s3 = at(mx + wx, h * 0.5, mz + wz, ox, oz, col, 0.75 * k), s4 = at(tx, h, tz, ox, oz, col, 1.05 * k);
     roots.push([x, z, mx - x, h * 0.5 - FOOT, mz - z, wide, col, 0.45 * k]);
     tri(s0, s1, s3);
@@ -210,8 +209,7 @@ export class Reeds {
       return m;
     };
     this.a = lot(tuft(few ? 8 : 14, few ? 0.0095 : 0.007, few ? 2 : 3, 3), few ? 70 : 220);
-    // (from afar too they are thin, with leaves that fall over: a few wide ones look like dark sticks)
-    this.b = lot(tuft(few ? 5 : 7, few ? 0.013 : 0.011, few ? 1 : 2, 8, 0.6), few ? 500 : 700);
+    this.b = lot(tuft(few ? 4 : 6, few ? 0.028 : 0.02, 0, 8), few ? 500 : 700);
     const seen = new THREE.ShaderMaterial({ name: 'reedfeet', uniforms: { uTime: { value: 0 }, uSunK: { value: 1 } }, vertexShader: feetVert, fragmentShader: feetFrag, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     this.feet = [this.a, this.b].map((m) => {
       const g = feet(m.geometry.userData.roots), q = new THREE.InstancedMesh(g, seen, 1);
