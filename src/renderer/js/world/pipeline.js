@@ -232,13 +232,13 @@ uniform vec2 uFxSize;
 uniform float uExposure;
 uniform float uGlow;
 uniform float uClear;
-uniform float uShades; // 0: there are none for now (they are not looked for)
 ${LUM}
 ${FILM}
 void main() {
-  vec4 hdr = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0);
+  vec4 hdr = textureLod(tScene, vUv, 0.0);
   // (what lies there, see fineTell in weather.js: that goes to the last pass)
   float told = 1.0;
+  hdr.a = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).a;
   if (hdr.a < 0.0) {
     uint m = floatBitsToUint(-hdr.a);
     int kind = int(m >> 23) - 113;
@@ -247,7 +247,6 @@ void main() {
   }
   vec3 c = hdr.rgb;
   #ifdef SHADED
-  if (uShades > 0.5) {
   // the four nearest shades, those at the same distance
   float d = textureLod(tDepth, vUv, 0.0).r, ndc = uCam.z > 0.5 ? d : 2.0 * d - 1.0, z = min(uCam.y / max(ndc + uCam.x, 1e-9), uCam.w);
   vec2 q = vUv * uFxSize - 0.5, f = fract(q), o = (floor(q) + 0.5) / uFxSize, px = 1.0 / uFxSize, fx = vec2(0.0);
@@ -267,7 +266,6 @@ void main() {
   // so has what is green under them: in a wood nothing is black)
   fx = mix(fx, vec2(1.0), 0.7 * max(smoothstep(0.915, 0.94, hdr.a), clamp((c.g / max(max(c.r, c.b), 1e-4) - 1.05) * 6.0, 0.0, 1.0)));
   c *= (1.0 - sun) * fx.x + sun * fx.y * mix(1.0, fx.x, 0.2);
-  }
   #endif
   float eye = exp(textureLod(tEye, vec2(0.5), 0.0).r);
   c = shown(c, textureLod(tGlow, vUv, 0.0).rgb, lum(textureLod(tSoft, vUv, 0.0).rgb), uExposure * clamp(sqrt(0.24 / eye), 0.75, 3.0), uGlow, uClear);
@@ -308,8 +306,7 @@ ${fx ? '  o = fxGrain(o, gl_FragCoord.xy, uFxGrain.x, uFxGrain.y);\n' : ''}  gl_
 
 // (two pieces of the next one that ghosts.js needs too: how far the landscape is
 // at a point of it, and which point of it is here)
-// (read by its place: this texture is not smoothed, nor repeated)
-const DEEP = `float deep(vec2 s) { return textureLod(tDepth, s + uJit / uLow, 0.0).r; }`;
+const DEEP = `float deep(vec2 s) { return texelFetch(tDepth, clamp(ivec2(floor(s * uLow + uJit)), ivec2(0), ivec2(uLow) - 1), 0).r; }`;
 const SEARCH = `  // which point of the landscape is here now? Followed along its depth, from
   // what is in front around (its edges move with it)
   vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
@@ -320,8 +317,7 @@ const SEARCH = `  // which point of the landscape is here now? Followed along it
       vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
       // (what is closer now goes by faster than its place in the landscape does:
       // by the distance then over the one now, twice that for the ground)
-      float w = clamp(q.w, 0.1, 4.0);
-      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
+      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * pow(clamp(q.w, 0.1, 4.0), 1.5);
       if (n == d && max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.1) break; // (found, to a tenth of a pixel)
       s += o;
       d = n = deep(s);
@@ -403,12 +399,11 @@ ${SEARCH}
   vec3 c = clamp((near4 * k + e) / (1.0 + 4.0 * k), 0.0, 1.0);
   // ---- the grain of the road and of the ground, finer than the pixels of the small picture: what
   // is missing there between its size and this one
-  vec2 at0 = s * uLow + uJit, o = 1.0 / uLow, g = at0 - floor(at0) - 0.5;
-  float l = deep(s - vec2(o.x, 0.0)), r = deep(s + vec2(o.x, 0.0)), u = deep(s - vec2(0.0, o.y)), t = deep(s + vec2(0.0, o.y));
-  vec2 slope = vec2(abs(r - d) < abs(d - l) ? r - d : d - l, abs(t - d) < abs(d - u) ? t - d : d - u);
   {
-    vec2 p = at0;
+    vec2 p = s * uLow + uJit, o = 1.0 / uLow, g = p - floor(p) - 0.5;
     int told = int(texelFetch(tLow, clamp(ivec2(floor(p)), ivec2(0), ivec2(uLow) - 1), 0).a * 255.0 + 0.5), kind = told >> 3;
+    float l = deep(s - vec2(o.x, 0.0)), r = deep(s + vec2(o.x, 0.0)), u = deep(s - vec2(0.0, o.y)), t = deep(s + vec2(0.0, o.y));
+    vec2 slope = vec2(abs(r - d) < abs(d - l) ? r - d : d - l, abs(t - d) < abs(d - u) ? t - d : d - u);
     // (a road is drawn a little closer than it is, see polygonOffset)
     vec4 q = uGround * vec4(s * 2.0 - 1.0, max(d + dot(slope, g) - (kind == 0 ? 2.0 : 0.0) * max(abs(slope.x), abs(slope.y)), 1e-9), 1.0);
     p = q.xz / q.w;
@@ -444,7 +439,9 @@ ${fx ? LAND('uTo * vec4(s * 2.0 - 1.0, d, 1.0)', 'uFit', 'tMap') + '\n' : ''}  /
     vec3 m = q.xyz / q.w;
     if (all(greaterThan(m.xy, vec2(0.0))) && all(lessThan(m.xy, vec2(1.0)))) {
       // (closer: the depth goes evenly along a surface)
-      float z = max(d + dot(slope, g), 0.0);
+      vec2 p = s * uLow + uJit, o = 1.0 / uLow, g = p - floor(p) - 0.5;
+      float l = deep(s - vec2(o.x, 0.0)), r = deep(s + vec2(o.x, 0.0)), u = deep(s - vec2(0.0, o.y)), t = deep(s + vec2(0.0, o.y));
+      float z = max(d + dot(vec2(abs(r - d) < abs(d - l) ? r - d : d - l, abs(t - d) < abs(d - u) ? t - d : d - u), g), 0.0);
       q = uShade * vec4(s * 2.0 - 1.0, z, 1.0);
       m = q.xyz / q.w;
       float turn = ign(gl_FragCoord.xy) * 6.2832, lit = 0.0;
@@ -527,6 +524,8 @@ export class Pipeline {
     this.eye = [flat(THREE.HalfFloatType, THREE.RGBAFormat, N), flat(THREE.HalfFloatType, THREE.RGBAFormat, N)];
     for (const e of this.eye) e.setSize(1, 1);
     this.ldr = flat(THREE.UnsignedByteType, THREE.RGBAFormat, L);
+    this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    this.white.needsUpdate = true;
     this.fresh = true;
 
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -548,7 +547,7 @@ export class Pipeline {
       eye: mat(EYE, { tMap: v(this.down[4].texture), tLast: v(null), uK: v(1) }),
       show: mat(
         SHOW,
-        { tScene: v(this.scene.texture), tFx: v(this.fx[1].texture), tGlow: v(this.up[this.first].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear), uShades: v(1) },
+        { tScene: v(this.scene.texture), tFx: v(this.fx[1].texture), tGlow: v(this.up[this.first].texture), tSoft: v(this.up[2].texture), tEye: v(null), tZ: v(this.z.texture), tDepth: v(depthTexture), uCam: cam, uFxSize: fxSize, uExposure: v(exposure), uGlow: v(glow), uClear: v(clear) },
         this.shade ? { SHADED: 1 } : {}
       ),
       sharp: mat(sharpText(), { tMap: v(this.ldr.texture), uSize: v2(), uSharp: v(sharp), uGrow: v(0) }),
@@ -588,7 +587,7 @@ export class Pipeline {
   // level: 0 the whole of it, 1 without the shades, 2 without smooth edges either
   lighten(level) {
     this.plain = level > 0;
-    this.mats.show.uniforms.uShades.value = this.plain ? 0 : 1;
+    this.mats.show.uniforms.tFx.value = this.plain ? this.white : this.fx[1].texture;
     this.light = level;
     this._samples();
   }
@@ -654,12 +653,12 @@ export class Pipeline {
   // (a job, see slices.js)
   *compile() {
     const r = this.renderer, M = this.mats, old = r.getRenderTarget(), screen = this.alone ? M.sharp : M.view;
-    const list = [M.down, M.up, M.eye, M.show, ...(this.first ? [M.quarter] : []), ...(this.shade ? [M.depth, M.shade, M.blur] : []), ...(this.alone ? [] : [this.temporal.first, this.temporal.mat])];
+    const list = [M.down, M.up, M.eye, M.show, ...(this.first ? [M.quarter] : []), ...(this.shade ? [M.depth, M.shade, M.blur] : []), ...(this.alone ? [] : [this.temporal.mat])];
     for (const m of [...list, screen]) {
       r.setRenderTarget(old);
       yield;
       this.quad.material = m;
-      r.setRenderTarget(m === screen ? null : this.temporal && m === this.temporal.first ? this.temporal.around : this.ldr);
+      r.setRenderTarget(m === screen ? null : this.ldr);
       r.compile(this.quad, this.cam);
     }
     r.setRenderTarget(old);
@@ -819,6 +818,7 @@ export class Pipeline {
       this.scene1.depthTexture.dispose();
       this.scene1.dispose();
     }
+    this.white.dispose();
     if (this.temporal) this.temporal.dispose();
     if (this.more) this.more.dispose();
     for (const m of Object.values(this.mats)) m.dispose();
