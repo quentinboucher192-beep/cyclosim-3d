@@ -5,7 +5,7 @@
 // card fall is known by its name. It goes into the report, and the next 3D does
 // without it (losses.js).
 import * as THREE from 'three';
-import { PACKED, blame, refused } from './losses.js';
+import { blame, refused } from './losses.js';
 
 const MARK = 201;
 // What one rides on: in one colour rather than not at all.
@@ -30,7 +30,6 @@ export class FirstDraws {
     this.direct = renderer.renderBufferDirect;
     this.seen = new Set();
     this.out = refused();
-    this.out.delete(PACKED); // (not a material)
     this.plain = new Map();
     this.pixel = new Uint8Array(4);
     this.spot = null;
