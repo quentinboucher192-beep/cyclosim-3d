@@ -162,7 +162,7 @@ function tuft(stems, wide, leaves, seed, foot = 0.32) {
     tri(s2, s3, s4);
     for (let j = 0; j < leaves; j++) {
       // (they start from the stem, go up, and fall over)
-      const t = 0.3 + (0.6 * (j + rnd())) / leaves, e = rnd() * 6.283, L = (0.17 + 0.13 * rnd()) * (1.2 - 0.5 * t), dx = Math.cos(e) * L, dz = Math.sin(e) * L, bx = x + (tx - x) * t, bz = z + (tz - z) * t, by = h * t, v = wide * 0.95, l1 = (0.75 + 0.5 * rnd()) * (0.6 + 0.5 * t);
+      const t = 0.3 + (0.6 * (j + rnd())) / leaves, e = rnd() * 6.283, L = (0.17 + 0.13 * rnd()) * (1.2 - 0.5 * t), dx = Math.cos(e) * L, dz = Math.sin(e) * L, bx = x + (tx - x) * t, bz = z + (tz - z) * t, by = h * t, v = foot < 0.5 ? Math.min(wide * 0.95, 0.0067) : wide * 0.95, l1 = (0.75 + 0.5 * rnd()) * (0.6 + 0.5 * t);
       const f0 = at(bx, by, bz, dx, dz, LEAF, l1 * 0.8), f1 = at(bx + dx * 0.55 - dz * (v / L), by + L * 0.62, bz + dz * 0.55 + dx * (v / L), dx, dz, LEAF, l1 * 1.15), f2 = at(bx + dx * 0.55 + dz * (v / L), by + L * 0.62, bz + dz * 0.55 - dx * (v / L), dx, dz, LEAF, l1 * 1.15), f3 = at(bx + dx * 1.25, by + L * 0.52, bz + dz * 1.25, dx, dz, LEAF, l1 * 1.3);
       tri(f0, f1, f2);
       tri(f1, f3, f2);
@@ -209,7 +209,7 @@ export class Reeds {
       this.group.add(m);
       return m;
     };
-    this.a = lot(tuft(few ? 8 : 14, few ? 0.0095 : 0.007, few ? 2 : 3, 3), few ? 70 : 220);
+    this.a = lot(tuft(few ? 8 : 14, few ? 0.008 : 0.007, few ? 2 : 3, 3), few ? 70 : 220);
     // (from afar too they are thin, with leaves that fall over: a few wide ones look like dark sticks)
     this.b = lot(tuft(few ? 5 : 7, few ? 0.013 : 0.011, few ? 1 : 2, 8, 0.6), few ? 500 : 700);
     const seen = new THREE.ShaderMaterial({ name: 'reedfeet', uniforms: { uTime: { value: 0 }, uSunK: { value: 1 } }, vertexShader: feetVert, fragmentShader: feetFrag, transparent: true, depthWrite: false, side: THREE.DoubleSide });
