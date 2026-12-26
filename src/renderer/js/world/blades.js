@@ -21,7 +21,6 @@ import { CAPTURE, BLOOM_GLSL, PETAL_GLSL, VALLEY_GLSL } from './ground.js';
 import { plantAtlas, PLANTS, PLANT_GAIN } from './plants.js';
 import { CROPS, WAYS } from './crops.js';
 import { GroundBands } from './groundbands.js';
-import { seasoned } from './season.js';
 
 export const LAYER_GROUND = 3; // what lies on the ground: the terrain, the road, the pavements
 
@@ -771,7 +770,7 @@ export class Meadow {
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;'));
     };
     m.customProgramCacheKey = () => key + (smooth ? 's' : '');
-    return tuft ? seasoned(withCloudShadow(m, 'blade'), 'grass') : withCloudShadow(m, 'blade');
+    return withCloudShadow(m, 'blade');
   }
 
   // Only a share k of the blades, a little wider (the graphics card is too slow).
