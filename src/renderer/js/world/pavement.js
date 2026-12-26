@@ -374,7 +374,7 @@ ${LAPS}
         // one picture, and once more a little way toward the sun: its relief
         float size = tar ? 3.125 : setts ? 1.5625 : stone && !kerb ? 3.2 : 2.0;
         vec3 u = tar ? vec3(p / size, ${layerOf('ASPHALT')}.0) : setts ? vec3(q / size, 1.0) : kerb ? vec3(q.x / size, 0.006 + vSun.z / size, 0.0) : vec3(q.x / size, (q.y - 0.17) / size, 0.0);
-        s = (tar ? vec2(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.z.toFixed(4)}) : s) / size;
+        s = (tar ? SUN_AT.xz : s) / size;
         // (outside of the branches: the card needs both)
         vec2 dx = dFdx(p), dy = dFdy(p), dx2 = dFdx(q), dy2 = dFdy(q);
         dx = (tar ? dx : dx2) / size;

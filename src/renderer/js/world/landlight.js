@@ -5,7 +5,6 @@
 // ground, and the grass on it, read what was made of it once for all: how much
 // of the sun gets to the ground, with edges as soft as those of the sun.
 import * as THREE from 'three';
-import { SUN_DIR } from './light.js';
 import { shadeAt } from './shadows.js';
 
 export const PART = 1024, PARTS = 3; // pixels of each part of the map; one is always being drawn
@@ -52,7 +51,7 @@ float landLit(vec3 p, float n) {
 }
 `;
 const HEAD = (soft = null) => `uniform ${soft ? 'sampler2D uLandSoft' : 'highp sampler2DShadow uLandMap'};\nuniform vec3 uLandS, uLandO;\nuniform vec2 uLandAt;\n`;
-const SUN = `vec3(${SUN_DIR.x.toFixed(5)}, ${SUN_DIR.y.toFixed(5)}, ${SUN_DIR.z.toFixed(5)})`;
+const SUN = 'SUN_AT'; // (see light.js)
 
 // What reads it, by the tag of its material: a plant at its points, the far
 // land nowhere, all others at each pixel; and how many metres nearer to the sun
