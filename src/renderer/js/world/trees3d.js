@@ -361,8 +361,9 @@ function meshVertex(src, shadow) {
     treeShape(treePos);
     ${shadow ? '' : `// A picture is taken from far away: the branches in front are not larger
     // in it than those behind, and it turns with the camera. So does the mesh as
-    // long as it is there (not across its own side), then it takes its depth.
-    float even = treeFlat();
+    // long as it is there (not across its own side), then it takes its depth. (Only
+    // where the pictures come close: beyond 45 m the difference is small.)
+    float even = treeFlat() * (1.0 - smoothstep(25.0, 45.0, uNear.w));
     if (even > 0.0) {
       mat3 own = mat3(instanceMatrix);
       vec3 off = own * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
