@@ -49,6 +49,7 @@ srv.listen(0, async () => {
   console.log('empty page', await mb());
   await page.evaluate((s) => window.look(s), { gpx: '/abs' + gpx, km: +km, span: +(process.env.SPAN || 28), quality, w: 640, h: 336 });
   await page.evaluate(async () => { const W = window.W; W.setState(W.s + 3, 8, 85, 220); W.snap(); W.update(0.05, { sync: true }); await W.terrain.whenDraped(90000); for (let i = 0; i < 6; i++) { W.update(0.016); W.render(); } });
+  console.log('packer', await page.evaluate(async () => { const P = window.W.packer; if (!P || !P.on) return ''; P.turn = 15; for (let q = 0, i = 0; q < 40 && i < 60000 && P.on; i++) { P.update(8); P.gl.flush(); P.renderer.info.reset(); await new Promise((r) => setTimeout(r, 0)); q = P.busy ? 0 : q + 1; } return P.summary + ' ' + P.stats.state; }));
   console.log('world', await mb());
   const r = await page.evaluate(() => {
     const W = window.W, { T, B, R } = window.__mem, MB = (b) => +(b / 1048576).toFixed(1), sum = (m, f = (x) => x) => { let s = 0; for (const v of m.values()) s += f(v); return s; };
