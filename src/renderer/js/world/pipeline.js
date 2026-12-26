@@ -651,6 +651,8 @@ export class Pipeline {
     this.mats.depth.uniforms.uStep.value = [1, 1];
     for (const k in this.mats) this.mats[k].name = 'picture ' + k; // (for the reports)
     this.more = null; // see effects.js
+    this.weather = null; // see downpour.js
+    this.FILM = FILM;
   }
 
   // The effects of the picture, for this world: nothing is made until one is on.
@@ -770,6 +772,7 @@ export class Pipeline {
     }
     r.setRenderTarget(old);
     if (this.more) yield* this.more.compile();
+    if (this.weather) yield* this.weather.compile();
   }
 
   // One picture, whole. dt: seconds since the last one (null: a jump, the eye
@@ -782,6 +785,7 @@ export class Pipeline {
     this._passes(camera, sunDir, dt, 0);
     const { more } = this, done = more ? more.whole(camera) : this.ldr;
     if (over) over(done);
+    if (this.weather) this.weather.fall(camera, done, this.scene, [1, 1]);
     this.mats.sharp.uniforms.uSharp.value = this.sharp;
     this.mats.sharp.uniforms.tMap.value = done.texture;
     this._pass(more ? more.sharp(this.mats.sharp) : this.mats.sharp, null);
@@ -892,7 +896,9 @@ export class Pipeline {
   // from the scene to what the screen shows of it (this.ldr)
   _passes(camera, sunDir, dt, seed) {
     const M = this.mats, P = camera.projectionMatrix.elements;
-    M.show.uniforms.tScene.value = this.scene.texture;
+    // (with what the rain or the snow has left on it)
+    const scene = this.weather ? this.weather.cover(this.scene, camera, this.alone ? null : this.temporal.at) : this.scene;
+    M.show.uniforms.tScene.value = scene.texture;
     M.show.uniforms.tDepth.value = M.depth.uniforms.tDepth.value = this.scene.depthTexture;
     M.show.uniforms.uCam.value.set(P[10], P[14], this.reversed ? 1 : 0, camera.far);
     if (this.shade && !this.plain) {
@@ -904,9 +910,9 @@ export class Pipeline {
       this._pass(M.shade, this.fx[0]);
       this._pass(M.blur, this.fx[1]);
     }
-    let from = this.scene;
+    let from = scene;
     for (let i = this.first; i < this.down.length; i++) {
-      const m = i && from === this.scene ? M.quarter : M.down;
+      const m = i && from === scene ? M.quarter : M.down;
       m.uniforms.tMap.value = from.texture;
       m.uniforms.uPx.value.set(1 / from.width, 1 / from.height);
       this._pass(m, this.down[i]);

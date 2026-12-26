@@ -28,6 +28,8 @@ export const SKIES = [
   { id: 'few', name: 'Quelques nuages' },
   { id: 'grey', name: 'Couvert' },
   { id: 'mist', name: 'Brume' },
+  { id: 'rain', name: 'Pluie' },
+  { id: 'snow', name: 'Neige' },
 ];
 export const AFTERNOON = { hour: 15, sky: 'few' };
 
@@ -129,11 +131,33 @@ export function shine(at, to, strong) {
 }
 
 const clean = (d) => ({ hour: Number.isFinite(+(d && d.hour)) ? ((+d.hour % 24) + 24) % 24 : 15, sky: SKIES.some((s) => s.id === (d && d.sky)) ? d.sky : 'few' });
+const KEYS = ['E', 'cover', 'stop', 'off', 'haze', 'lamps', 'see', 'all', 'air'];
 
 // Changes the hour and the weather. true: something has changed.
 export function setDay(want) {
-  const { hour, sky } = clean(want), id = `${hour.toFixed(3)} ${sky}`;
+  const part = want && want.was && want.was !== want.sky ? want.part : 1, id = idOf(want) + (part < 1 ? ` ${want.was} ${part}` : '');
   if (id === DAY.id) return false;
+  if (part >= 1) return setSky(want);
+  // from one sky to another: both are made, then mixed
+  setSky({ hour: want.hour, sky: want.was });
+  const D = DATA.slice(), K = KEYS.map((k) => DAY[k]), C = ['color', 'low', 'mid', 'top'].map((k) => DAY[k].clone()), above = DAY.left.above.clone();
+  setSky(want);
+  for (let i = 0; i < D.length; i++) DATA[i] = mix(D[i], DATA[i], part);
+  KEYS.forEach((k, i) => (DAY[k] = mix(K[i], DAY[k], part)));
+  ['color', 'low', 'mid', 'top'].forEach((k, i) => DAY[k].copy(C[i].lerp(DAY[k], part)));
+  DAY.left.above.copy(above.lerp(DAY.left.above, part));
+  DAY.id = id;
+  DAY.version++;
+  sunMoved();
+  send();
+  return true;
+}
+const idOf = (want) => {
+  const { hour, sky } = clean(want);
+  return `${hour.toFixed(3)} ${sky}`;
+};
+function setSky(want) {
+  const { hour, sky } = clean(want), id = `${hour.toFixed(3)} ${sky}`;
   const sun = sunNow(hour, new THREE.Vector3()), moon = moonNow(hour, new THREE.Vector3());
   const deg = Math.asin(sun.y) / RAD, moonDeg = Math.asin(moon.y) / RAD;
   const same = Math.abs(hour - 15) < 1e-3; // (the very numbers of light.js)
@@ -182,7 +206,24 @@ export function setDay(want) {
     glow = glow.map((v) => v * 1.15);
     disc = 0.25;
     haze = 85;
+  } else if (sky === 'rain' || sky === 'snow') {
+    // (as when it is overcast: darker and lower under the rain; paler under the snow, that
+    // lies on the ground too, and sends the light back)
+    const white = sky === 'snow', k = dim * (white ? 1 : 0.66), c = (v, e) => v * k * mix(1, low[e] / lum(low), white ? 0.3 : 0.22);
+    cover = 1.04;
+    stop = 0;
+    veil = 0.5;
+    light = light.map((v, e) => mix(lum(light), v, 0.35) * (white ? 0.08 : 0.05));
+    low = (white ? [0.6, 0.617, 0.64] : [0.535, 0.556, 0.582]).map(c);
+    mid = (white ? [0.6, 0.62, 0.65] : [0.54, 0.564, 0.595]).map(c);
+    top = (white ? [0.62, 0.64, 0.672] : [0.56, 0.586, 0.62]).map(c);
+    glow = glow.map((v) => v * 0.08);
+    dark = (white ? [0.56, 0.576, 0.6] : [0.43, 0.45, 0.48]).map(c);
+    lit = (white ? [0.66, 0.68, 0.71] : [0.63, 0.655, 0.69]).map(c);
+    disc = 0;
+    haze = white ? 8 : 4.6;
   }
+  const dull = sky === 'grey' || sky === 'rain' || sky === 'snow';
 
   // ---- the direction for the shadows: never quite flat on the ground
   const from = byMoon ? moon : sun, dir = from.clone(), least = Math.sin((byMoon ? 14 : 7) * RAD);
@@ -196,7 +237,8 @@ export function setDay(want) {
   if (same && sky === 'few') DAY.color.copy(SUN_COLOR), (DAY.E = SUN_E);
   DAY.off = smooth(0.08, 0.7, dir.angleTo(REF_DIR));
   Object.assign(DAY, { hour, sky, id, cover, stop, haze, lamps: smooth(3, -4, deg) });
-  if (sky === 'grey' || sky === 'mist') DAY.lamps = Math.max(DAY.lamps, 0.75 * smooth(12, 2, deg));
+  if (dull || sky === 'mist') DAY.lamps = Math.max(DAY.lamps, 0.75 * smooth(12, 2, deg));
+  if (sky === 'rain' || sky === 'snow') DAY.lamps = Math.max(DAY.lamps, 0.3); // (one is seen from further away)
   DAY.low.setRGB(...low);
   DAY.mid.setRGB(...mid);
   DAY.top.setRGB(...top);
@@ -208,6 +250,7 @@ export function setDay(want) {
   // (the land sends back what it gets: a first guess of it, from the sky and the sun)
   const got = light.map((v, e) => (v * dir.y + 0.8 * dim) / (SUN_E * R(SUN_COLOR)[e] * REF_DIR.y + 0.8));
   S.land.setRGB(part.r * got[0], part.g * got[1], part.b * got[2]);
+  if (sky === 'snow') S.land.lerp(new THREE.Color(...low), 0.45);
   const plain = same && sky === 'few', sh = plain ? skyHarmonics() : skyHarmonics(S, 700), above = skyOver(sh);
   DAY.left = { above, y: dir.y, color: DAY.color };
   const a0 = [flat0.above.x, flat0.above.y, flat0.above.z], a1 = [above.x, above.y, above.z], c0 = R(SUN_COLOR);
@@ -222,9 +265,9 @@ export function setDay(want) {
   put('sunC', light, DAY.lamps);
   put('see', [from.x, from.y, from.z], byMoon ? 1 : 0);
   put('low', low, byMoon ? smooth(-4, -7, deg) * (disc < 1 ? disc * 0.6 : 1) : disc * (plain ? 1 : mix(0.12, 1, smooth(0, 14, deg))));
-  put('mid', mid, 0.32 * smooth(-5, -12, deg) * (sky === 'grey' ? 0 : sky === 'mist' ? 0.35 : 1));
+  put('mid', mid, 0.32 * smooth(-5, -12, deg) * (dull ? 0 : sky === 'mist' ? 0.35 : 1));
   put('top', top, cover);
-  put('glow', byMoon ? [0.045, 0.055, 0.07].map((v) => v * smooth(-4, -9, deg)).map((v, e) => v + glow[e]) : glow, sky === 'grey' || sky === 'mist' ? 0.35 : 1);
+  put('glow', byMoon ? [0.045, 0.055, 0.07].map((v) => v * smooth(-4, -9, deg)).map((v, e) => v + glow[e]) : glow, dull || sky === 'mist' ? 0.35 : 1);
   put('dark', dark, stop);
   put('lit', lit, up);
   put('sunK', sunK, dir.y / REF_DIR.y);
