@@ -109,12 +109,6 @@ float treeOut; // metres to go toward the sun to be out of the crown
 float treeDistance() {
   return distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, uNear.xy);
 }
-// 1 where a mesh and its picture are both there: the mesh has the shape of the
-// picture; 0 near the camera, where it has its own.
-float treeFlat() {
-  float gone = uNear.w - uNearFade.y;
-  return smoothstep(0.2 * gone, gone, treeDistance());
-}
 // No two trees alike: each one leans, bends, widens and stretches a little in
 // its own way (its places move with their height only, so that the few points
 // of a picture follow the mesh exactly). The random number comes from the
@@ -129,22 +123,17 @@ void treeShape(inout vec3 p) {
     // width as in its photograph, on a thick foot. By the height only, and
     // straight between two rows of its outline: a picture has 16 points, and
     // whatever moves them each in its own way smears the leaves between them
-    #ifdef TREE_PICTURE
-    float stem = 1.0; // (its points are all outside of the trunk, and carry it with them)
-    #else
-    float stem = 1.0 - smoothstep(0.5, 1.3, length(p.xz));
-    #endif
-    p.xz *= 1.0 + alone * (0.05 + 0.4 * stem * (1.0 - smoothstep(1.5, 5.0, p.y)));
+    p.xz *= 1.0 + alone * (0.05 + 0.4 * (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, p.y)));
     p.y = (p.y - alone * 1.7 * clamp(p.y / 5.2, 0.0, 1.0)) * (1.0 + 0.3 * alone);
   }
   #ifndef TREE_PICTURE
   // (its branches are not in tiers all round: on one side they hang lower and
   // reach further than on the other, in another way at each height; gently, or
-  // the bunches of leaves would lean; little by little, once the picture has gone)
+  // the bunches of leaves would lean)
   float out1 = length(p.xz);
   if (out1 > 0.5) {
     vec2 c = p.xz / out1, a = vec2(0.55, 0.6) * p.y + vec2(40.0, 57.0) * s;
-    float k = smoothstep(0.5, 2.5, out1) * (1.0 - treeFlat());
+    float k = smoothstep(0.5, 2.5, out1);
     p.y += 0.1 * k * min(out1, 4.0) * (2.0 * c.x * c.y * cos(a.x) + (c.x * c.x - c.y * c.y) * sin(a.x));
     p.xz += c * (0.13 * k * min(out1, 3.0) * (c.x * cos(a.y) + c.y * sin(a.y)));
   }
@@ -554,7 +543,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4e'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4d'; // (one program for both)
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0');
 }
 
@@ -577,7 +566,7 @@ function meshDepth(lib, near) {
     if (abs(normalize(tFace).z) < 0.2) discard;
   }`);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4-depthd';
+  m.customProgramCacheKey = () => 'tree-mesh4-depthc';
   return withWind(m, 20, 0.34, 1.4, 'td');
 }
 
@@ -722,7 +711,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4e';
+  m.customProgramCacheKey = () => 'tree-pictures4d';
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp');
 }
 
@@ -733,7 +722,7 @@ function pictureDepth(lib, near, outline) {
     sh.vertexShader = pictureVertex(sh.vertexShader, true, outline);
     sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  if (treeDither(gl_FragCoord.xy) >= vShow) discard;\n  #include <map_fragment>');
   };
-  m.customProgramCacheKey = () => 'tree-pictures4-depthd';
+  m.customProgramCacheKey = () => 'tree-pictures4-depthc';
   return withWind(m, 20, 0.34, 1.4, 'tpd');
 }
 
@@ -814,11 +803,10 @@ const F = new THREE.Frustum();
 const B = new THREE.Sphere();
 
 // The area of the meshes: its middle and its two radii, with wide transitions,
-// but the two must not meet. (long, most: how long the second one is, a share
-// of what there is and in metres: the longer, the less a tree jumps)
-function place(z, x, y, a, b, long = 0.95, most = 24) {
+// but the two must not meet.
+function place(z, x, y, a, b) {
   z.uNear.value.set(x, y, a, b);
-  z.uNearFade.value.set(Math.min(5, Math.max(0.5, a * 0.35)), Math.min(most, Math.max(1, (b - Math.max(0, a)) * long)));
+  z.uNearFade.value.set(Math.min(5, Math.max(0.5, a * 0.35)), Math.min(14, Math.max(1, (b - Math.max(0, a)) * 0.6)));
 }
 // The share of a - b … a + b that is in the picture (p: its scale).
 const inView = (a, b, p) => Math.max(0, Math.min(1, (a + b) * p) - Math.max(-1, (a - b) * p)) / (2 * b * p);
@@ -989,7 +977,7 @@ export class NearTrees {
     for (let l = 0; l < 3; l++) radius[l] = jump ? want[l] : radius[l] + Math.max(-14 * dt, Math.min(5 * dt, want[l] - radius[l]));
     const r1 = radius[1], rs = radius[2], a0 = Math.min(radius[0], r1);
     place(this.set.near, fx, fz, a0, r1);
-    place(this.set.nearShade, fx, fz, -1000, this.shades.length ? rs : -1, 0.6, 14);
+    place(this.set.nearShade, fx, fz, -1000, this.shades.length ? rs : -1);
     // both: from here on, both meshes; hidden: no pictures yet, nor (free) in
     // the shadow maps
     const both = a0 - this.set.near.uNearFade.value.x, hidden = r1 - this.set.near.uNearFade.value.y, free = this.shades.length ? rs - this.set.nearShade.uNearFade.value.y : 1e9;
