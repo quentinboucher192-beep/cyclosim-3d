@@ -1,0 +1,13 @@
+[   8.6] sun [ 2.3 18. ] irradiance [0.01 0.01 0.  ] sky [0.11 0.17 0.41]
+asphalt: share mended 0.029
+[  50.3] town {'stone': 3326, 'wall': 12679, 'trim': 19226, 'lit': 594, 'frame': 67098, 'paint': 40272, 'glass': 1025, 'tiles': 3050, 'quaywall': 4, 'iron': 48738, 'bridge': 10489, 'lamp': 212} lamps 53
+[  52.7] rider
+[  52.9] ready
+01:21.769  render           | Saved: '/tmp/out/0008.png'
+[  81.5] picture 8 28.6 s
+01:47.776  render           | Saved: '/tmp/out/0070.png'
+[ 107.5] picture 70 26.0 s
+02:20.413  render           | Saved: '/tmp/out/0146.png'
+[ 140.1] picture 146 32.6 s
+memory 4887 swap 0
+preparation 34 s, work 141 s
