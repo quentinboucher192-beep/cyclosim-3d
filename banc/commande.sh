@@ -1,5 +1,5 @@
 ID='09'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/warmsea.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '3.6' '4.4' '0.2' 'high' 'winter')
+ENVS=('LOG=1' 'QUALITY=low')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/sreads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons' 'rz-low' '/tmp/claude-0/s/259764356174/scratchpad/look/r-winter.json' '1920' '1009')
