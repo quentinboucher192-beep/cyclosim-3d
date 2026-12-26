@@ -7,6 +7,7 @@ import { RidePath } from 'proj/route/ridepath.js';
 import { CLASSICS } from 'proj/route/classics.js';
 import { DEMO_ROUTES } from 'proj/route/demo.js';
 import { routeTiles, loadGeoData, imagerySource } from 'proj/world/geodata.js';
+import { parseTrackFile } from 'proj/route/gpx.js';
 import { api } from 'proj/api.js';
 const R = 6371000, D = Math.PI / 180;
 const dist = (a, b) => Math.hypot((a[1] - b[1]) * D * Math.cos(a[0] * D), (a[0] - b[0]) * D) * R;
@@ -17,7 +18,7 @@ window.open3d = async (shot, w, h, draws) => {
   const t0 = performance.now(), log = {}, span = shot.span || 3;
   let pts;
   if (shot.classic) pts = CLASSICS.find((c) => c.id.includes(shot.classic)).points();
-  else pts = [...(await (await fetch('/abs' + shot.gpx)).text()).matchAll(/<trkpt[^>]*?lat="([-\d.]+)"[^>]*?lon="([-\d.]+)"[^>]*>[\s\S]*?<ele>([-\d.]+)/g)].map((m) => [+m[1], +m[2], +m[3]]);
+  else pts = parseTrackFile(await (await fetch('/abs' + shot.gpx)).text(), 'x.gpx').points;
   let s = 0, s0 = null, part = [];
   for (let i = 0; i < pts.length; i++) {
     if (i) s += dist(pts[i - 1], pts[i]);
