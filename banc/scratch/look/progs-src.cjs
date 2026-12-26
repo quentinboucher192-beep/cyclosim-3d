@@ -38,6 +38,8 @@ srv.listen(0, async () => {
   const src = gpx.startsWith('demo') ? { demo: +gpx.slice(4) } : { gpx: '/abs' + gpx };
   const log = await page.evaluate((s) => window.look(s), { ...src, km: +km, span: +(process.env.SPAN || 60), quality, w: 320, h: 180, warm: true });
   console.log('prepare', JSON.stringify(log.warm));
+  // (those of the rain and of the snow)
+  await page.evaluate(() => { const w = window.W.pipe && window.W.pipe.weather; if (!w || !w._ask) return; for (const sky of ['rain', 'snow']) { window.W.setDay({ hour: 15, sky }); for (let k = 0; k < 6; k++) { window.W.update(0.05, { sync: true }); window.W.render(); w._ready(); } } });
   const list = await page.evaluate(() => { const seen = new Set(), o = []; for (const p of window.__progs) { const k = p.src.join('\u0001') + JSON.stringify(p.bind); if (!seen.has(k)) { seen.add(k); o.push(p); } } return JSON.stringify(o); });
   fs.writeFileSync(`${SP}/look/out/progs-${name}.json`, list);
   console.log(name, JSON.parse(list).length, 'programmes');
