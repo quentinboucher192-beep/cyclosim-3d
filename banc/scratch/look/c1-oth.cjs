@@ -7,7 +7,7 @@ const tiles = require('../tilesrv.cjs');
 const SP = '/tmp/claude-0/s/259764356174/scratchpad';
 const [proj, gpx, km, quality = 'low', N = '150'] = process.argv.slice(2);
 const dir = fs.mkdtempSync(`${SP}/look/b-`);
-execFileSync(`${proj}/node_modules/.bin/esbuild`, [`${SP}/look/${process.env.BENCH || 'c1-oth.js'}`, '--bundle', '--format=esm', '--target=chrome120', '--log-level=warning', '--keep-names', `--alias:proj=${proj}/src/renderer/js`, '--loader:.glb=binary', `--outfile=${dir}/bench.js`], { stdio: 'inherit', env: { ...process.env, NODE_PATH: proj + '/node_modules' } });
+execFileSync(`${proj}/node_modules/.bin/esbuild`, [`${SP}/look/${process.env.BENCH || 'c1-oth.js'}`, '--bundle', '--format=esm', '--target=chrome120', '--log-level=warning', '--keep-names', `--alias:proj=${proj}/src/renderer/${process.env.PJS || 'js'}`, '--loader:.glb=binary', `--outfile=${dir}/bench.js`], { stdio: 'inherit', env: { ...process.env, NODE_PATH: proj + '/node_modules' } });
 fs.writeFileSync(`${dir}/index.html`, '<!doctype html><meta charset=utf-8><body style="margin:0;background:#222"><div id=box></div><script type=module src=bench.js></script>');
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => {
