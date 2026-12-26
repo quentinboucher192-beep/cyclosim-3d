@@ -144,7 +144,7 @@ function material(name, how) {
     vec4 A = ofRow(${COAT}), B = ofRow(${COAT + 1}), C = ofRow(${COAT + 2}), D = ofRow(${COAT + 3}), own = four(beastA.z), how = four(beastA.w);
     vec2 p = vec2(how.w, float(beastB.x & 255u) / 255.0) * 1.5 - 0.25;
     vRest.w = C.w * p.y;
-    vec3 soil = mix(vec3(0.50, 0.42, 0.31), vec3(1.0), smoothstep(0.0, 1.1, vRest.y / D.w + 0.9 * (p.y - 0.3))) * (0.86 + 0.28 * mix(p.y, p.x, C.z));
+    vec3 soil = mix(vec3(0.50, 0.42, 0.31), vec3(1.0), smoothstep(0.0, 1.1, vRest.y / D.w + (C.w > 0.5 ? 0.4 : 0.9 * (p.y - 0.3)))) * (1.0 + (1.0 - C.w) * 0.28 * (mix(p.y, p.x, C.z) - 0.5));
     vCoat = vec4(mix(A.rgb, B.rgb, clamp(how.y * A.w, 0.0, 1.0)) * soil, how.z * B.w + (dot(p - 0.5, vec2(cos(C.z * 6.283), sin(C.z * 6.283)))) * C.x * (1.0 - 0.75 * how.z) + C.y);
     vOwn = vec4(own.rgb * own.rgb, own.a);
     vPale = vec4(D.rgb * soil, how.x);
@@ -171,8 +171,8 @@ function material(name, how) {
     float wool = clamp(vRest.w, 0.0, 1.0);
     vec2 many = wool > 0.5 ? vec2(3.0) : side || top ? vec2(1.3, 3.1) : vec2(3.1, 1.3); // (short hair lies along the body, and down in front)
     vec3 on = textureGrad(uHair, at * many, dx * many, dy * many).rgb - 0.5;
-    float hair = mix(on.r, on.g, wool), edge = vCoat.a + on.b * 0.16, pale = smoothstep(-0.09, 0.09, edge + on.r * 0.6 * smoothstep(0.2, 0.05, abs(edge)));
-    vec3 coat = mix(vCoat.rgb, vPale.rgb, pale) * (1.0 + hair * mix(0.8, 1.0, wool) + on.b * 0.3);
+    float hair = mix(on.r, on.g, wool), edge = vCoat.a + on.b * 0.16, pale = smoothstep(-0.09, 0.09, edge + on.r * 0.3 * smoothstep(0.2, 0.05, abs(edge)));
+    vec3 coat = mix(vCoat.rgb, vPale.rgb, pale) * (1.0 + hair * mix(0.8, 1.0, wool) + on.b * mix(0.3, 0.16, wool));
     diffuseColor.rgb = mix(vOwn.rgb, coat, vOwn.a) * mix(0.36, 1.0, vPale.a) * (1.0 - uWet * mix(0.38, 0.24, wool));
   } else diffuseColor.rgb = vec3(1.0);`],
       ['#include <opaque_fragment>', `
@@ -257,7 +257,7 @@ const chance = (a, b) => {
 };
 
 // ----------------------------------------------------- where the herds are ---
-const FROM_ROAD = { cow: 9, sheep: 7 }; // (m) from the middle of the route, at least
+const FROM_ROAD = { cow: 15, sheep: 8 }; // (m) from the middle of the route, at least
 
 // How far the route is (the map of distances alone is too coarse near it).
 const fromRoute = (f, x, z) => {
@@ -306,10 +306,10 @@ function* marmotsOf(t, f, S, look, others) {
   for (let k = 0; k < 24; k++) {
     const x = t.x0 + 16 + rnd() * (S - 32), z = t.z0 + 16 + rnd() * (S - 32), d = fromRoute(f, x, z), list = [], many = 2 + Math.floor(rnd() * 3);
     if (k % 6 === 5) yield;
-    if (d < 12 || d > 42 || !clear(x, z, 12) || !meadowAt(f, t, S, look, x, z, 4, 0.6) || others.some((q) => Math.hypot(q.x - x, q.z - z) < 25)) continue;
+    if (d < 12 || d > 42 || !clear(x, z, 12) || !meadowAt(f, t, S, look, x, z, 4, 0.45) || others.some((q) => Math.hypot(q.x - x, q.z - z) < 25)) continue;
     for (let n = 0; n < many * 5 && list.length < many; n++) {
       const a = rnd() * Math.PI * 2, r = 8 * Math.sqrt(rnd()), hx = x + Math.cos(a) * r, hz = z + Math.sin(a) * r, b = rnd() * Math.PI * 2, l = 0.35 + 3 * rnd() * rnd(), seed = rnd(), tone = rnd(), size = 0.92 + 0.16 * rnd(), shy = 13 + 13 * rnd();
-      if (list.some((q) => Math.hypot(q.hole.x - hx, q.hole.z - hz) < 2.2) || !clear(hx, hz, 9) || !meadowAt(f, t, S, look, hx, hz, 3, 0.7)) continue;
+      if (list.some((q) => Math.hypot(q.hole.x - hx, q.hole.z - hz) < 2.2) || !clear(hx, hz, 9) || !meadowAt(f, t, S, look, hx, hz, 3, 0.5)) continue;
       const px = hx + Math.cos(b) * l, pz = hz + Math.sin(b) * l;
       list.push({ kind: 'marmot', shape: 'marmot', K: KINDS.marmot, lie: false, x: px, z: pz, hole: { x: hx, z: hz }, shy, dir: b, turn: 0, T: 30, seed, size, coat: 'marmot', tone, row: -1, level: -1, up: 0, yaw: 0, mode: 0, at: 0, s: NaN });
     }
@@ -394,7 +394,9 @@ function set(n, m, p, sign, a, qx, qy, dz) {
 }
 // A leg whose foot goes to its place (x, y further than at rest).
 function leg(o, H, K, F, sign, bend, dx, dy, tip) {
-  const l1 = Math.hypot(K[0] - H[0], K[1] - H[1]), l2 = Math.hypot(F[0] - K[0], F[1] - K[1]), tx = F[0] + dx, ty = F[1] + dy, X = tx - H[0], Y = ty - H[1];
+  const l1 = Math.hypot(K[0] - H[0], K[1] - H[1]), l2 = Math.hypot(F[0] - K[0], F[1] - K[1]), E = [F[0] + dx - H[0], F[1] + dy - H[1]];
+  // (a fore leg that carries stands straight, were its foot a little deeper in the grass)
+  const l = Math.hypot(E[0], E[1]), more = bend > 0 && !tip ? Math.max(1, Math.min(1 + 0.07 / l, Math.hypot(F[0] - H[0], F[1] - H[1]) / l)) : 1, X = E[0] * more, Y = E[1] * more, tx = H[0] + X, ty = H[1] + Y;
   const d = Math.min(Math.hypot(X, Y), l1 + l2 - 1e-4), a = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))) * bend, way = Math.atan2(Y, X) + a;
   const kx = H[0] + Math.cos(way) * l1, ky = H[1] + Math.sin(way) * l1;
   set(o, 0, H, sign, way - Math.atan2(K[1] - H[1], K[0] - H[0]), H[0], H[1], 0);
