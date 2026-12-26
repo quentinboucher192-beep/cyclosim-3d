@@ -1,0 +1,9 @@
+TAG='fullc4'
+W=1920
+H=1080
+SPP=18
+FRAMES=('194-199')
+ENVS=('SKY=8k' 'NOISE=0.05' 'JPG=1' 'FILM=1')
+SKY='8k'
+NOISE='0.05'
+JPG='1'
