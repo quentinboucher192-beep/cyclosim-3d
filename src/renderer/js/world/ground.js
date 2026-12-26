@@ -724,7 +724,7 @@ float gdTall = 0.0;
 float gdLitter = 0.0;      // dead leaves
 vec4 n0 = vec4(0.5), n1 = vec4(0.5), n2 = vec4(0.5); // soft noises
 vec3 gP, gPx, gPy, gdMacro, gSumC = vec3(0.0), gSumN = vec3(0.0), gT0, gB0;
-float gdL, gdFine, gSumH = 0.0, gSum = 0.0, gBest = 0.0, gBestH = 0.5, gS0 = 1.0;
+float gdL, gdFine, gTop = 0.0, gSumH = 0.0, gSum = 0.0, gBest = 0.0, gBestH = 0.5, gS0 = 1.0;
 vec4 gBestU = vec4(0.0);
 bool gTwo = false, gSteep = false, gBank = false; // (gBank: a steep face below the snow, all of it read from the side)
 float gBare = 0.0; // (a steep slope high up: stones and rock)
@@ -744,7 +744,7 @@ ${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
 ${BLOOM_GLSL}${PETAL_GLSL}
 ${LAND_HEAD}
 ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gain, vec2 like, float bump, float w, bool wall) {
-  if (w < 0.02) return;
+  if (w < max(0.02, 0.07 * gTop)) return; // (it would count for less than a hundredth)
   vec3 hue = clamp((gdMacro / gdL) * (dot(mean, GD_LUMA) / mean), 0.5, 1.9);
   vec3 tint = (gain * pow(clamp(gdL / ref, 0.3, 2.4), like.x)) * mix(vec3(1.0), hue, like.y);
   if (l > ${layer('SCREE')}.0 - 0.5 && l < ${layer('CLIFF')}.0 + 0.5) tint *= uRock;
@@ -764,7 +764,7 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   // the higher one shows
   float a = w * w * exp2(8.0 * (c.a - 0.5));
   gSumC += a * c.rgb * tint;
-  if (gdFine > 0.0 && w > 0.08) {
+  if (gdFine > 0.0 && w > max(0.08, 0.2 * gTop)) {
     vec2 n = (textureGrad(uGN, u, dx, dy).rg - 0.502) * 4.0;
     gSumN += (a * bump) * (T * n.x - B * n.y);
   }
@@ -837,7 +837,8 @@ export const GROUND_GLSL = `
   gP = vec3(vTileXZ.x, vWorldY, vTileXZ.y);
   gPx = dFdx(gP);
   gPy = dFdy(gP);
-  gdFine = 1.0 - smoothstep(70.0, 160.0, vViewDist);
+  // (as far as a pixel can show it: 6 to 14 cm wide)
+  gdFine = 1.0 - max(smoothstep(70.0, 160.0, vViewDist), smoothstep(0.06, 0.14, min(length(wdx), length(wdy))));
   #ifndef WARPED
   n0 = texture2D(uNz, vTileXZ / 6.25);
   #endif
@@ -950,7 +951,12 @@ export const GROUND_GLSL = `
       #ifdef GROUND_LITE
       vec4 q0 = n0, q1 = n0.bbbb;
       #else
-      vec4 q0 = texture2D(uNz, vWorldXZ / 6.25), q1 = texture2D(uNz, vWorldXZ / 1.6);
+      vec4 q0 = vec4(0.5), q1 = q0;
+      // (no leaves here: nothing to read)
+      if (litter > 0.0) {
+        q0 = textureGrad(uNz, vWorldXZ / 6.25, wdx / 6.25, wdy / 6.25);
+        q1 = textureGrad(uNz, vWorldXZ / 1.6, wdx / 1.6, wdy / 1.6);
+      }
       #endif
       litter = clamp(litter + ((q0.r - 0.5) * 1.7 + (q1.g - 0.5) * 1.1 + (n1.b - 0.5) * 0.9) * smoothstep(0.0, 0.2, litter) * (1.0 - 0.75 * litter), 0.0, 1.0);
     }
@@ -1509,6 +1515,7 @@ export const GROUND_GLSL = `
   // large patches, drier and greener, lighter and darker
   gc *= mix(vec3(1.0), mix(vec3(0.88, 0.96, 0.9), vec3(1.1, 1.04, 0.98), clamp(0.5 + soft * ((n1.r - 0.5) * 1.2 + (n2.b - 0.5) * 1.1), 0.0, 1.0)), 1.0 - max(wSnow, 0.75 * ldIn));
   #else
+  ${['Grass', 'Dry', 'Sprout', 'Leaves', 'Needles', 'Soil', 'Gravel', 'Fine', 'Scree', 'Pebbles', 'Asphalt', 'Field', 'Straw', 'Sand', 'Snow', 'Moss', 'Rock'].map((n) => `gTop = max(gTop, w${n});`).join(' ')}
   ${add('GRASS', 'wGrass')}
   ${add('DRY', 'wDry')}
   ${add('SPROUT', 'wSprout')}
@@ -1541,9 +1548,15 @@ export const GROUND_GLSL = `
   // larger clumps take over, each at its distance
   {
     float k1 = smoothstep(7.0, 32.0, vViewDist) * (1.0 - smoothstep(260.0, 480.0, vViewDist)), k2 = smoothstep(35.0, 130.0, vViewDist) * (1.0 - smoothstep(1100.0, 2000.0, vViewDist));
-    float c1 = dot(texture(uGC, vec3(vTileXZ / 12.5, ${layer('SPROUT')}.0)).rgb, GD_LUMA) / ${F(0.2126 * LAYERS.SPROUT.mean[0] + 0.7152 * LAYERS.SPROUT.mean[1] + 0.0722 * LAYERS.SPROUT.mean[2])};
-    vec4 g2 = texture(uGC, vec3(vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17, ${layer('GRASS')}.0));
-    float c2 = dot(g2.rgb, GD_LUMA) / ${F(0.2126 * LAYERS.GRASS.mean[0] + 0.7152 * LAYERS.GRASS.mean[1] + 0.0722 * LAYERS.GRASS.mean[2])};
+    float c1 = 1.0, c2 = 1.0;
+    vec4 g2 = vec4(0.5);
+    // (each only where it can be seen)
+    vec2 tx = dFdx(vTileXZ) / uFine.x, ty = dFdy(vTileXZ) / uFine.x;
+    if (k1 * soft > 0.0) c1 = dot(textureGrad(uGC, vec3(vTileXZ / 12.5, ${layer('SPROUT')}.0), tx / 12.5, ty / 12.5).rgb, GD_LUMA) / ${F(0.2126 * LAYERS.SPROUT.mean[0] + 0.7152 * LAYERS.SPROUT.mean[1] + 0.0722 * LAYERS.SPROUT.mean[2])};
+    if (max(k1, k2) * soft > 0.0) {
+      g2 = textureGrad(uGC, vec3(vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17, ${layer('GRASS')}.0), vec2(tx.y, -tx.x) / 50.0, vec2(ty.y, -ty.x) / 50.0);
+      c2 = dot(g2.rgb, GD_LUMA) / ${F(0.2126 * LAYERS.GRASS.mean[0] + 0.7152 * LAYERS.GRASS.mean[1] + 0.0722 * LAYERS.GRASS.mean[2])};
+    }
     gc *= mix(1.0, clamp(c1, 0.4, 1.9), 0.6 * k1 * soft) * mix(1.0, clamp(c2, 0.45, 1.8), 0.7 * k2 * soft);
     // (drier on the hummocks, greener in the hollows)
     gc *= mix(vec3(1.0), mix(vec3(0.9, 1.05, 0.85), vec3(1.12, 0.99, 0.95), smoothstep(0.35, 0.65, g2.a)), 0.6 * soft * max(k1, k2));
@@ -1552,9 +1565,12 @@ export const GROUND_GLSL = `
   reliefN += gSumN / max(gSum, 1e-4) * (gdFine * mix(1.0, 0.25 + 0.75 * folds.w, wSnow));
   // it goes up and down: clods and hummocks, seen from further away
   {
+    vec2 tx = dFdx(vTileXZ), ty = dFdy(vTileXZ);
     float bump = max(soft, 0.6 * wSnow * folds.w) * (1.0 - smoothstep(150.0, 260.0, vViewDist));
-    vec2 b1 = texture2D(uGN, vec3(vTileXZ / 12.5, ${layer('SPROUT')}.0)).rg - 0.502, b2 = texture2D(uGN, vec3(vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17, ${layer('GRASS')}.0)).rg - 0.502;
-    reliefN += vec3(b1.x - b2.y, 0.0, -b1.y - b2.x) * vec3(1.0, 1.0, 1.0) * (1.1 * bump);
+    if (bump > 0.0) {
+      vec2 b1 = textureGrad(uGN, vec3(vTileXZ / 12.5, ${layer('SPROUT')}.0), tx / 12.5, ty / 12.5).rg - 0.502, b2 = textureGrad(uGN, vec3(vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17, ${layer('GRASS')}.0), vec2(tx.y, -tx.x) / 50.0, vec2(ty.y, -ty.x) / 50.0).rg - 0.502;
+      reliefN += vec3(b1.x - b2.y, 0.0, -b1.y - b2.x) * vec3(1.0, 1.0, 1.0) * (1.1 * bump);
+    }
   }
   // the sun does not reach the bottom of the relief
   float close = (1.0 - smoothstep(12.0, 45.0, vViewDist)) * mix(1.0, folds.w, wSnow);
