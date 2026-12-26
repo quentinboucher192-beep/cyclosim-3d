@@ -254,6 +254,7 @@ export class World {
       roadMap: sharedRoadTexture(),
       roadVerge: ROAD_VERGE,
       roadTexLen: ROAD_TEX_LEN,
+      depthFirst: this.renderer.capabilities.reversedDepthBuffer, // (else each point writes its own depth: nothing hidden is skipped)
     });
     yield* terrain.job;
     this.terrain = terrain;
