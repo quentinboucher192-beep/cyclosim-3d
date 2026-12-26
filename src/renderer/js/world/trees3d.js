@@ -119,21 +119,25 @@ void treeShape(inout vec3 p) {
   // (much broader than high: it has grown alone, in the open, see terrain.js)
   float alone = 1.0 - smoothstep(0.75, 0.8, length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz));
   if (alone > 0.0) {
-    // its lowest branches come further down and reach further out, its top is
-    // round, its trunk thick
-    float y = p.y, foot = (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, y));
-    p.xz *= 1.0 + alone * (0.14 * smoothstep(2.0, 5.0, y) * (1.0 - smoothstep(6.0, 12.5, y)) - 0.16 * smoothstep(10.5, 15.5, y) + 0.45 * foot);
-    p.y = (y - alone * 1.7 * smoothstep(0.3, 4.6, y) * (1.0 - smoothstep(5.0, 14.0, y))) * (1.0 + 0.22 * alone);
+    // its crown comes further down (its trunk is shorter), about as high for its
+    // width as in its photograph, on a thick foot. By the height only, and
+    // straight between two rows of its outline: a picture has 16 points, and
+    // whatever moves them each in its own way smears the leaves between them
+    p.xz *= 1.0 + alone * (0.05 + 0.4 * (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, p.y)));
+    p.y = (p.y - alone * 1.7 * clamp(p.y / 5.2, 0.0, 1.0)) * (1.0 + 0.3 * alone);
   }
+  #ifndef TREE_PICTURE
   // (its branches are not in tiers all round: on one side they hang lower and
-  // reach further than on the other, in another way at each height)
+  // reach further than on the other, in another way at each height; gently, or
+  // the bunches of leaves would lean)
   float out1 = length(p.xz);
   if (out1 > 0.5) {
-    vec2 c = p.xz / out1, a = vec2(0.55, 0.9) * p.y + vec2(40.0, 57.0) * s;
+    vec2 c = p.xz / out1, a = vec2(0.55, 0.6) * p.y + vec2(40.0, 57.0) * s;
     float k = smoothstep(0.5, 2.5, out1);
     p.y += 0.1 * k * min(out1, 4.0) * (2.0 * c.x * c.y * cos(a.x) + (c.x * c.x - c.y * c.y) * sin(a.x));
-    p.xz *= 1.0 + 0.13 * k * (c.x * cos(a.y) + c.y * sin(a.y));
+    p.xz += c * (0.13 * k * min(out1, 3.0) * (c.x * cos(a.y) + c.y * sin(a.y)));
   }
+  #endif
   float h = max(p.y, 0.0);
   // (slender or broad; wider at its foot or toward its top; some have fewer leaves)
   p.xz *= 1.0 + 0.30 * (s - 0.5) + 0.28 * (fract(r * 23.7) - 0.5) * (h - 5.0) / (h + 8.0);
@@ -497,11 +501,27 @@ const MESH_NORMAL = /* glsl */ `
   vec3 nonPerturbedNormal = normal;
 `;
 // The leaves do not read the shadow maps themselves: what they give one
-// another is in tSeen. The bark reads them close to the eye only.
+// another is in tSeen. The bark reads them close to the eye only, and goes from
+// there to tBake. The two maps (see shadows.js) are of one sun: it is worked
+// out once here, not once for each map.
+const LOOP = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
+const mapAt = (i) => `getShadow( directionalShadowMap[ ${i} ], directionalLightShadows[ ${i} ].shadowMapSize, directionalLightShadows[ ${i} ].shadowIntensity, directionalLightShadows[ ${i} ].shadowBias, directionalLightShadows[ ${i} ].shadowRadius, vDirectionalShadowCoord[ ${i} ] )`;
+const ONE_SUN = /* glsl */ `#if defined( RE_Direct ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHTS == 2 && NUM_DIR_LIGHT_SHADOWS == 2
+  getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+  if ( tReal > 0.0 && directLight.visible && receiveShadow ) {
+    vec3 csmP = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w;
+    float csmW0 = smoothstep( 0.0, 0.1, min( min( csmP.x, 1.0 - csmP.x ), min( csmP.y, 1.0 - csmP.y ) ) ) * step( csmP.z, 1.0 ), lit = 0.0;
+    if ( csmW0 > 0.0 ) lit += csmW0 * ${mapAt(0)};
+    if ( csmW0 < 1.0 ) lit += ( 1.0 - csmW0 ) * ${mapAt(1)};
+    directLight.color *= mix( tBake, lit, tReal );
+  }
+  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#el${LOOP.slice(1)}`;
 const onlyBark = () =>
   THREE.ShaderChunk.lights_fragment_begin
     .replaceAll('directLight.visible && receiveShadow', 'directLight.visible && receiveShadow && tReal > 0.0')
-    .replace(/\? (getShadow\( directionalShadowMap\[ i \][^;]*\)) : 1\.0;/g, '? mix(tBake, $1, tReal) : 1.0;');
+    .replace(/\? (getShadow\( directionalShadowMap\[ i \][^;]*\)) : 1\.0;/g, '? mix(tBake, $1, tReal) : 1.0;')
+    .replace(LOOP, ONE_SUN);
 
 function meshMaterial(lib, detail, near, antialias) {
   const m = new THREE.MeshLambertMaterial({ map: lib.cards, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: !!antialias, ...(antialias && KEEP_ALPHA) });
@@ -523,7 +543,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4b'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4d'; // (one program for both)
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0');
 }
 
@@ -546,7 +566,7 @@ function meshDepth(lib, near) {
     if (abs(normalize(tFace).z) < 0.2) discard;
   }`);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4-depthb';
+  m.customProgramCacheKey = () => 'tree-mesh4-depthc';
   return withWind(m, 20, 0.34, 1.4, 'td');
 }
 
@@ -590,6 +610,7 @@ function pictureVertex(src, shadow, outline) {
     (shadow ? '' : `uniform vec4 uDeep[${outline.count * KINDS.length}];\n`) +
     'varying vec3 vFarR, vFarU, vFarB;\n' +
     (shadow ? '' : 'varying vec4 vSides, vFarSky;\nvarying vec3 vThin;\n') +
+    '#define TREE_PICTURE\n' +
     NEAR_GLSL +
     src
       .replace('#include <uv_vertex>', `treeInstance();
@@ -612,7 +633,7 @@ function pictureVertex(src, shadow, outline) {
     // goes a little its own way, and has its own share of the light)
     float afar = smoothstep(70.0, 240.0, treeDistance());
     float own = fract(length(instanceMatrix[1].xyz) * 91.7 * (1.0 + 0.37 * float(treePoint))) - 0.5;
-    p.x *= 1.0 + 0.24 * afar * own;`}
+    p.x += 0.24 * afar * own * clamp(p.x, -4.0, 4.0);`}
     p.x *= mirror;
     // the axes of the picture, in the frame of the instance
     mat3 im = mat3(instanceMatrix);
@@ -690,7 +711,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4b';
+  m.customProgramCacheKey = () => 'tree-pictures4d';
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp');
 }
 
@@ -701,7 +722,7 @@ function pictureDepth(lib, near, outline) {
     sh.vertexShader = pictureVertex(sh.vertexShader, true, outline);
     sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  if (treeDither(gl_FragCoord.xy) >= vShow) discard;\n  #include <map_fragment>');
   };
-  m.customProgramCacheKey = () => 'tree-pictures4-depthb';
+  m.customProgramCacheKey = () => 'tree-pictures4-depthc';
   return withWind(m, 20, 0.34, 1.4, 'tpd');
 }
 
