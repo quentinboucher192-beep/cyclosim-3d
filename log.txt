@@ -1,0 +1,16 @@
+[   5.7] sun [12.8 24.8] irradiance [4.21 3.76 2.43] sky [0.46 0.52 0.7 ]
+[   8.3] sun and sky on flat ground [1.23 1.1  0.87]
+asphalt: share mended 0.029
+[  37.5] all ground 160801 191844
+[  37.7] rock faces 31 367
+[  37.7] edge
+[  38.4] stones 306143
+[  39.3] tufts too 508804
+[  42.6] riders
+[  42.9] ready
+01:39.034  render           | Saved: '/tmp/out/0040.png'
+[  98.8] picture 40 55.9 s
+02:38.361  render           | Saved: '/tmp/out/0200.png'
+[ 158.1] picture 200 59.3 s
+memory 6774 swap 0
+preparation 32 s, work 159 s
