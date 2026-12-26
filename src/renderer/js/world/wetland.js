@@ -240,7 +240,7 @@ void main() {
       float nv1 = clamp(dot(n, v), 0.0, 1.0), one = 1.0 - nv1, F = 0.02 + 0.98 * one * one * one * one * one;
       // (between the stones the film is broken: less of it is seen there)
       float film = damp * mix(0.24 + 0.3 * wet + 0.16 * wheels, 1.0, pool) * mix(1.0, 0.72 + 0.84 * g.r, fine * (1.0 - pool) * (1.0 - calm));
-      F = mix(min(F * 1.6 + 0.02, 0.54), min(F, 0.9), pool) * film;
+      F = mix(min(F * 1.6 + 0.02, 0.54), min(F, 0.9), pool) * film * (1.0 - 0.7 * white); // (melting snow breaks the film)
       if (F > 0.004) {
         vec3 r = reflect(dir, n);
         r.y = abs(r.y);
