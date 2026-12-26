@@ -1,6 +1,7 @@
-## La carte des installations
+## Les routes d'un parcours
 
-- **Accepter d'être compté ?** Le logiciel pose la question une fois, dans un coin de l'écran. Avec votre accord seulement, ce PC est compté sur une carte que seule la personne qui fait CycloSim 3D regarde.
-- **Ce qui part**, une fois par jour au plus : un numéro tiré au hasard, la version du logiciel, et la ville approximative de la connexion. Ni votre nom, ni vos sorties, ni vos parcours ; votre adresse Internet n'est pas gardée.
-- **Changer d'avis** : dans les Réglages, « Carte des installations ». Décocher efface aussitôt la ligne de ce PC. Refuser ne change rien au logiciel.
-- **Pour la personne qui gère le serveur** : la page « Serveur » de l'onglet Clans montre la carte, les lieux, les versions et les dernières ouvertures.
+- **Le type de route, en un rond et en %** : dans la fiche d'un parcours, la part de grande route, de route secondaire, de petite route, de piste cyclable et de chemin, avec les kilomètres.
+- **La qualité à attendre** : bonne, correcte, moyenne ou non revêtue, avec la largeur moyenne. C'est une estimation faite avec la classe et la largeur de chaque route : la carte ne connaît pas l'état réel du bitume.
+- **Sur chaque parcours de la liste**, un petit rond rappelle le type principal. Vos GPX se comptent tout seuls pendant que l'onglet Parcours est ouvert ; pour un col, ouvrez sa fiche.
+- D'après la BD TOPO de l'IGN : parcours de France seulement, et Internet la première fois.
+- **Le film du chargement revient à chaque fois** : après quelques images perdues, il ne se montrait plus jamais, même en relançant le logiciel.

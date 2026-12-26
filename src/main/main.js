@@ -379,6 +379,7 @@ handle('roads:loop', (pts, quick) => roads.loop(pts, quick));
 handle('roads:altitudes', (pts) => roads.altitudes(pts));
 handle('roads:find', (text) => roads.find(text));
 handle('roads:squares', (id, keys) => roadnet.squares(id, keys, (p) => toPage('roads:progress', p)));
+handle('roads:under', (id, line) => roadnet.under(id, line));
 handle('roads:stopSquares', (id) => roadnet.stop(id));
 handle('voice:status', () => voice.status());
 handle('voice:download', () => voice.download((p) => win && !win.isDestroyed() && win.webContents.send('voice:progress', p)));

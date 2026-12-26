@@ -9,12 +9,13 @@ import { FilmScore, chosen, wanted } from '../audio/filmscore.js';
 
 const SRC = 'assets/film/chargement.mp4';
 // Read by the processor, it takes a second or two from the loading: only shown where the
-// graphics chip reads it.
+// graphics chip reads it. (« smooth » is not looked at: Chromium answers it from the pictures lost
+// in earlier films, kept on the disk. One busy loading, and it says no for ever.)
 const KIND = { type: 'media-source', video: { contentType: CODEC, width: 1920, height: 1080, bitrate: 1e7, framerate: 24 } };
 const chip = async () => {
   try {
     const r = await navigator.mediaCapabilities.decodingInfo(KIND);
-    return r.supported && r.smooth && r.powerEfficient;
+    return r.supported && r.powerEfficient;
   } catch {
     return false;
   }
@@ -22,14 +23,13 @@ const chip = async () => {
 // Windows was asked for fewer animations: the film waits to be asked for (ticked in the settings,
 // or « Voir le film » at the opening)
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches && state.settings.graphics.film !== true;
-let tired = false; // (it was not smooth here: not tried again before the next start)
 
 /** el: the loading screen; always: nothing is being loaded (the opening), any computer may read
  * it ('asked': by the rider). Returns what stops it and gives its memory back (.hush(): the music
  * dies away, the film still plays). */
 export function film(el, always = false) {
   const g = state.settings.graphics;
-  if ((!always && (tired || g.film === false || g.softwareGL)) || (always !== 'asked' && calm())) return Object.assign(() => {}, { hush() {} });
+  if ((!always && (g.film === false || g.softwareGL)) || (always !== 'asked' && calm())) return Object.assign(() => {}, { hush() {} });
   const v = document.createElement('video');
   Object.assign(v, { className: 'load-film', muted: true, playsInline: true, disablePictureInPicture: true });
   v.setAttribute('aria-hidden', 'true');
@@ -85,15 +85,15 @@ export function film(el, always = false) {
     },
     { once: true }
   );
-  // Every two seconds: more than one picture in three lost, twice in a row
+  // Every two seconds: more than six pictures in ten lost, twice in a row: not this time (the next
+  // loading tries again)
   let last = null, bad = 0;
   watch = setInterval(() => {
     const q = v.getVideoPlaybackQuality(), n = last ? q.totalVideoFrames - last.totalVideoFrames : 0, lost = last ? q.droppedVideoFrames - last.droppedVideoFrames : 0;
     last = q;
     if (n < 12) return;
-    bad = lost > n * (always ? 0.6 : 1 / 3) ? bad + 1 : 0;
+    bad = lost > n * 0.6 ? bad + 1 : 0;
     if (bad < 2) return;
-    if (!always) tired = true;
     clearInterval(watch);
     leave();
   }, 2000);
