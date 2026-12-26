@@ -1,0 +1,64 @@
+
+1. ouverture normale
+ok     la fenêtre s’affiche : 174 couleurs à l’écran
+  météo : 384 heures, 2 lieux, vides temp 0, feels 0, prob 23, rain 0, wind 0, dir 0, gust 0, cloud 0, code 0 ; à midi 9 6.6 18 0.2 9.5 259 20.9 100 61
+ok     premier lancement : le plan se crée
+       voix : Microsoft David - English (United States) (en-US, sur le PC) ; Microsoft Mark - English (United States) (en-US, sur le PC) ; Microsoft Zira - English (United States) (en-US, sur le PC) : erreur synthesis-failed
+       son : aucune carte son Running
+       téléphone : Ethernet 3 10.1.0.7:8765 ; vEthernet (nat) 172.20.96.1:8765
+ok     la page du téléphone répond (200, mauvais code : 404)
+ok     un second lancement rend la main (0)
+ok     la fenêtre du compte de test s’ouvre à côté (CycloSim 3D (compte de test))
+ok     avec ses propres données
+
+2. une sortie
+       {"avance":99,"programmes":[47,47],"chargement_ms":24761,"dont":{"demande":94,"programmes":8468,"decor":8886,"programmes_prets":[8145,8145,8145,8468],"programmes_derniers":[["picture view",8468],["picture flags",8145],["picture tiles",8145],["picture temporal",8145],["picture around",8145],["picture quarter",8145]],"avance":null,"images":47,"compression":"carte sans ces formats","images_ms":1372,"dessin":4372,"mesure":{"taille":[1024,697],"ms":5404,"entiere":[280.73,2.9,75],"trois_quarts":[204.33,2.4,75],"moitie":[140.83,1.4,75],"passes":[-1,0.5,16],"vue":[-1,0.5,14],"parties":{"ciel":[10.41,-0.1,1],"arbres_3d":[1.93,0,0],"arbres_images":[3.61,0,1],"autres":[20.99,-0.1,5],"sol":[42.24,0.3,10],"herbe":[-1,0.4,5],"oiseaux":[-1,0.1,1],"route":[-1,0.3,21],"panneaux":[-1,0.1,2],"lointain":[-1,-187.7,1],"cycliste":[-1,-0.4,12]}},"mesure_ms":5406,"total":22882,"nombre":47},"images":195,"milieu_ms":82,"pire_ms":450,"carte":"ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)","taille":[1024,697],"erreurs":[]}
+ok     le cycliste avance (99 m)
+ok     les 47 programmes 3D fonctionnent avec Direct3D
+ok     tous sont prêts avant le départ
+ok     la 3D s’affiche : 174 couleurs à l’écran
+       la fois suivante : {"chargement_ms":9039,"dont":{"demande":94,"programmes":549,"decor":2931,"programmes_prets":[549,549,549,549],"programmes_derniers":[["picture view",549],["picture flags",549],["picture tiles",549],["picture temporal",549],["picture around",549],["picture quarter",549]],"avance":null,"images":48,"compression":"carte sans ces formats","images_ms":1051,"dessin":3157,"total":7248,"nombre":47}}
+
+2 ter. un aperçu
+       {"ecart":0,"change_de_lieu_ms":3850,"erreurs":[]}
+ok     un clic sur le profil mène au milieu du parcours (3850 ms)
+ok     l’aperçu s’affiche : 5899 couleurs à l’écran
+
+2 quater. les commandes vocales
+       le modèle en ligne : {"status":206,"size":42233323}
+ok     son adresse est la bonne
+       {"before":{"works":true,"ready":false,"bytes":42233323,"listening":false},"telecharge_ms":656,"pret_ms":366,"heard":[],"ecoute":true}
+ok     la reconnaissance vocale s’ouvre (366 ms) et écoute
+
+2 bis. les programmes qui occupent le processeur
+       en 4210 ms (direct) : [{"nom":"powershell","part":24.8,"mo":110},{"nom":"WindowsTerminal","part":1.3,"mo":14},{"nom":"svchost","part":0.9,"mo":19},{"nom":"System","part":0.8,"mo":0},{"nom":"Runner.Listener","part":0.7,"mo":7}] ; petit calcul : 0.95 ms
+ok     Windows donne leurs noms
+ok     et leur mémoire
+
+2 ter. une montre que seul l’Explorateur connaît
+       en 287 ms : [{"root":"explorateur:Forerunner 745","name":"Forerunner 745"}]
+ok     elle est trouvée, pas le téléphone
+ok     le parcours y est copié : essai-lx6hj.fit
+ok     débranchée : le dit
+ok     rien de branché : aucune montre (352 ms)
+
+3. sans la carte graphique
+ok     la fenêtre s’affiche : 797 couleurs à l’écran
+ok     la question est posée
+ok     la réponse est gardée
+
+écran spectateur
+ok     écrans vus : 1, Windows en a 1
+ok     écran : HyperVMonitor, 1024 × 768, 100 %
+ok     un seul écran : « Dupliquer » n’est pas annoncé
+ok     sorties actives lues par Windows (code, nombre) : 0 1
+ok     l’appel de Windows marche aussi depuis l’application
+ok     la fenêtre de l’écran spectateur s’ouvre
+ok     écran spectateur : 48 couleurs à l’écran
+ok     elle se ferme
+
+4. fermée sans avoir répondu
+ok     le lancement suivant revient à la carte graphique
+ok     la fenêtre s’affiche : 1519 couleurs à l’écran
+
+Tout va bien.

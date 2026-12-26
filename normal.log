@@ -1,0 +1,7 @@
+
+
+DevTools listening on ws://127.0.0.1:9401/devtools/browser/2dcb8642-843a-49bd-b92c-b9d065b511f8
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+(electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isAsyncEncryptionAvailable' instead.
+(electron) 'safeStorage.encryptString' is deprecated and will be removed. Please use 'safeStorage.encryptStringAsync' instead.
+[6528:1226/155730.078:INFO:CONSOLE:23] "THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.", source: http://cyclosim/app.js (23)
