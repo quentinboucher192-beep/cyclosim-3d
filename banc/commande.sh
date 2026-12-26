@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r279'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FIRST=0' 'ONLY=mon4,cha3' 'QUALITY=medium' 'TIMES=1')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-lanes.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r279' 'ka-medium-0-mon4' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-scenes.json' '1920' '1009')
+ENVS=('COUNTS=0,10' 'ROUNDS=4' 'TIMES=2')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-ab2.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1b' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '4' 'high' '150' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-oth.cjs')
