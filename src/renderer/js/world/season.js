@@ -89,6 +89,7 @@ const CHANGE = {
   }
   // --- how much of each ---`);
     fs = put(fs, '  wNeedles *= 1.0 - 0.7 * wMoss;', `  wNeedles *= 1.0 - 0.7 * wMoss;
+  float loose1 = 0.0; // (leaves that the wind brought out of the woods)
   {
     // (leaves: under the trees and around them, and against the edge of the road, where the wind and the
     // wheels bring them, in drifts; fewer among the last trees)
@@ -97,6 +98,7 @@ const CHANGE = {
     // (the leaves in the place of the grass, not over it: one photo for another)
     fall1 *= SEASON_UP(0.25, 12.0, fall1);
     float bare1 = 1.0 - SEASON_UP(0.35, 11.0, fall1);
+    loose1 = max(0.0, fall1 - wLeaves) * (1.0 - SEASON_UP(0.25, 3.0, woods));
     wLeaves = max(wLeaves, fall1);
     wGrass *= bare1;
     wDry *= bare1;
@@ -108,6 +110,8 @@ const CHANGE = {
   }`);
     fs = put(fs, 'int crop = int(ld.r * 255.0 + 0.5) - 1;', 'int crop = int(ld.r * 255.0 + 0.5) - 1;\n    if (crop >= 0) crop = int((uSeasonF >> uint(4 * (crop & 7))) & 15u);');
     fs = put(fs, 'ldPlant = LD_C[crop];', `ldPlant = LD_C[crop] * (crop == ${cropOf('vine')} ? uSeasonV : vec3(1.0));`);
+    // (no fern, no plant of the woods where only the wind brought leaves: blades.js)
+    fs = put(fs, 'gdLitter = (wLeaves + 0.2 * wNeedles)', 'gdLitter = (max(0.0, wLeaves - loose1) + 0.2 * wNeedles)');
     // (and the hue of the grass itself, laid over it)
     fs = put(fs, '  gc = mix(gc, dot(gc, GD_LUMA) * vec3(1.13, 0.98, 0.82),', '  gc = mix(gc, dot(gc, GD_LUMA) * uSeasonG.rgb, 0.7 * uSeasonG.w * clamp(wGrass + wDry + 0.6 * wSprout, 0.0, 1.0) * (1.0 - wSnow));\n  gc = mix(gc, dot(gc, GD_LUMA) * vec3(1.13, 0.98, 0.82),');
     return CHANGE.woods(blooming(fs));
@@ -143,6 +147,8 @@ const road = (fs) => put(put(fs, 'if (held > 0.0 && er > -0.95) {', 'if (held > 
   .replace('mix(vec3(0.08, 0.058, 0.032), vec3(0.165, 0.13, 0.055), g)', 'mix(vec3(0.08, 0.058, 0.032), uSeasonL, g)');
 // The hedges: privet turns (and keeps its dry leaves, as hornbeam and beech do), laurel only dulls. (vBand.y: street.js)
 const street = (fs) => put(fs, 'diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);', `diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);
+  // (in winter no flower is left on a bush, in a pot: blossom() in street.js, one line of the picture)
+  if (uSeasonB.x > 0.5 && abs(vBand.y * 2048.0 - 1916.58) < 0.03 && fwidth(vBand.y) < 1e-6) discard;
   { float row1 = vBand.y * 2048.0, leaf1 = smoothstep(0.98, 1.12, st.g / max(st.r, 1e-3)), l1 = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     bool turns1 = row1 > 352.0 && row1 < 704.0 || row1 > 1336.0 && row1 < 1392.0;
     if (row1 < 704.0 || row1 > 1280.0 && row1 < 1480.0) diffuseColor.rgb = mix(diffuseColor.rgb, l1 * (turns1 ? uSeasonH.rgb * (1.0 - 0.42 * uSeasonB.x) : vec3(0.92, 1.03, 0.72) * (1.0 - 0.18 * uSeasonB.x)), leaf1 * (turns1 ? uSeasonH.w : 0.55 * uSeasonB.x)); }`);
