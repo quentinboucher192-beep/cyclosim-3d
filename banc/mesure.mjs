@@ -1,6 +1,6 @@
 process.env.Q ??= 'medium';
-process.env.ROUTE ??= '0';
-process.env.PLACES ??= '4';
+process.env.ROUTE ??= '1';
+process.env.PLACES ??= '8';
 // Before a version is published: the built application is opened on a real
 // Windows (GitHub's), as a rider would. It must show something, start a ride
 // without any shader error, and still show something without the graphics card.
