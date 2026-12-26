@@ -232,7 +232,8 @@ export class Ghosts {
       rider.apart(this.apart);
       rider.blob.removeFromParent(); // (its shade: see FRAG)
       const shapes = this._share(rider.bike);
-      const g = { rider, shapes, k: i + 1, cam: new THREE.PerspectiveCamera(), road: new THREE.Matrix4(), eye: new THREE.Vector3(), p: {}, shown: 0, fade: 0, set: false, hidden: false, query: null, asked: false, lens: rider.body.meshes.find((m) => m.name === 'lens') };
+      const { bike, body } = rider, part = (l) => l.map((o) => o.mesh);
+      const g = { rider, shapes, k: i + 1, cam: new THREE.PerspectiveCamera(), road: new THREE.Matrix4(), eye: new THREE.Vector3(), p: {}, shown: 0, fade: 0, set: false, hidden: false, query: null, asked: false, small: [bike.chain, ...part([bike.cassette, ...bike.jockeys]), body.meshes.find((m) => m.name === 'lens')], tiny: part(bike.pedals) };
       rider.traverse((o) => {
         o.layers.set(g.k);
         o.frustumCulled = false;
@@ -266,7 +267,7 @@ export class Ghosts {
   // one that is followed (another model has points of its own). Returns the shapes
   // that have none of their own.
   _share(bike) {
-    const one = this.world.rider.bike, own = (b) => [b.rigid, b.cassette.mesh, ...b.veils, b.chain].map((m) => m.geometry);
+    const one = this.world.rider.bike, own = (b) => [...[b.frame, b.steer, b.crank, ...b.pedals, b.cassette, ...b.jockeys, ...b.wheels].map((o) => o.mesh), ...b.veils, b.chain].map((m) => m.geometry);
     for (const k of ['uAtlas', 'uDetail', 'uBump']) bike.uniforms[k].value = one.uniforms[k].value;
     if (bike.model !== one.model) return [];
     const all = own(one), shapes = own(bike);
@@ -436,8 +437,8 @@ export class Ghosts {
       g.rider.sized(Math.min(px * LIGHTER, FINEST));
       if (g.sized !== (px < TINY ? 2 : px < SMALL ? 1 : 0)) {
         g.sized = px < TINY ? 2 : px < SMALL ? 1 : 0;
-        g.rider.bike.without(g.sized);
-        g.lens.visible = g.sized < 1;
+        for (const o of g.small) o.visible = g.sized < 1;
+        for (const o of g.tiny) o.visible = g.sized < 2;
       }
       g.rider.visible = true;
     }
