@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { cardString } from '../perf/gpu.js';
 import { mayPack, packs } from './losses.js';
+import { hold, release } from './sent.js';
 
 const WIDE = 512; // blocks in a row of the sheet they are drawn on
 const BAND = 96; // rows of it drawn at once: 49152 blocks, half of a picture of 1024 x 1024
@@ -450,6 +451,7 @@ export class Packer {
     // from: the texture to read; out: the compressed one; lent: one of ours,
     // which shows the picture in the meantime
     const job = { tex, how, w, h, levels, depth, rows, version: tex.version, format: this.can[how][tex.colorSpace === THREE.SRGBColorSpace ? 1 : 0], data: depth ? im.data : null, row: 0, layer: 0, left: Math.max(1, depth), from: null, out: null, lent: null, dead: false, done: false };
+    if (depth) hold(im.data);
     this.mine.set(tex, job);
     tex.addEventListener('dispose', this._gone);
     this.jobs.push(job);
@@ -481,6 +483,8 @@ export class Packer {
       return;
     }
     this.jobs.shift();
+    // (three.js sent it in the meantime: this was the last to read it)
+    if (job.depth) release(job.data, tex.image.data !== job.data);
     job.data = null;
     if (job.depth) this._back(job);
   }
