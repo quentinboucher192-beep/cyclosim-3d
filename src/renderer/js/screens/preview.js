@@ -291,7 +291,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
 
   // A picture of what the eye sees, larger and finer than the screen: the same
   // place is drawn until nothing in it gets finer. The loop waits meanwhile.
-  let taking = false, shotAt = -1e9, last = performance.now(), closed = false;
+  let taking = false, last = performance.now(), closed = false;
   const over = () => closed || down || !world.renderer || world.renderer.getContext().isContextLost();
   // (one drawing at a time for the graphics card, never a long list of them)
   const drawn = async () => {
@@ -315,7 +315,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
       world.finest = true;
       world.setState(s, 0, 0, 0);
       const t0 = performance.now();
-      for (let i = 0; i < FINE && !(i > 7 && performance.now() - t0 > 9000); i++) {
+      for (let i = 0; i < FINE && !(i > 11 && performance.now() - t0 > 9000); i++) {
         world.update(0, { sync: true });
         world.render();
         await drawn();
@@ -336,7 +336,6 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     } finally {
       c.width = c.height = 0;
       taking = false;
-      shotAt = performance.now(); // (the card says a little later that it gave up)
       if (!closed) {
         if (!over() && world.exportSize) world.endExport();
         $('.pv').classList.remove('taking');
@@ -463,7 +462,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     if (closed) return;
     // (lost over a photo, far larger than the game: the photo is to blame, not the
     // quality of the landscape)
-    const shot = wasLost && (taking || performance.now() - shotAt < 8000) && (+localStorage.getItem(SMALLER) || 0) < SIZES.length - 1;
+    const shot = wasLost && taking && (+localStorage.getItem(SMALLER) || 0) < SIZES.length - 1;
     if (shot) {
       localStorage.setItem(SMALLER, (+localStorage.getItem(SMALLER) || 0) + 1);
       toast('Photo trop grande pour la carte graphique : la prochaine sera plus petite.', 'info', 9000);

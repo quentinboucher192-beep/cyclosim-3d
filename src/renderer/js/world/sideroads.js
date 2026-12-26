@@ -812,20 +812,27 @@ export class SideRoads {
   // uv   R, G: along the road (two phases), B: across it, A: how much this
   //      frame counts, above 0.5 for a road with lines, below without
   // `on`: the squares of 2 m that have asphalt of their own (see ways).
+  // done: the two of them, if they were drawn elsewhere (see roadsToDraw)
   // (a job, see slices.js)
-  *tileTexture(x0, z0, S, C) {
-    // (six megabytes to work with, the same ones for the next tile)
-    const free = (this.sheets ||= {}), n = C * C;
-    const w = free[C] || { d1: new Float32Array(n), d2: new Float32Array(n), g1: new Int32Array(n), route: new Float32Array(n), track: new Float32Array(n), grav: new Uint8Array(n) };
-    free[C] = null;
-    try {
-      return yield* this._texture(x0, z0, S, C, w);
-    } finally {
-      free[C] = w;
-    }
+  *tileTexture(x0, z0, S, C, done) {
+    const what = done || (yield* this.roadsToDraw(x0, z0, S, C));
+    if (!what) return null;
+    const { data, uv, on, M } = done || (yield* SideRoads.drawn(what, (this.sheets ||= {})));
+    const mk = (d) => {
+      const tex = new THREE.DataTexture(d, C, C, THREE.RGBAFormat);
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = true;
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.needsUpdate = true;
+      return onceSent(tex, () => given(d));
+    };
+    return { tex: mk(data), uv: mk(uv), C, on, M, x0, z0 };
   }
 
-  *_texture(x0, z0, S, C, { d1, d2, g1, route, track, grav }) {
+  // What has to be known to draw them (null: no road there), only numbers: they may go
+  // to a thread beside the page.
+  *roadsToDraw(x0, z0, S, C) {
     const cs = this.cell;
     const segs = new Set();
     let others = false;
@@ -842,6 +849,21 @@ export class SideRoads {
       return rb.x + m > x0 && rb.x - m < x0 + S && rb.z + m > z0 && rb.z - m < z0 + S;
     });
     if (!others && !rings.length) return null;
+    // (the towns, every 12.5 m, the same nodes for two tiles that meet)
+    const K = 20, tw = yield* this._towns(x0, z0, S, K), lines = new Float64Array(segs.size * 10);
+    let q = 0;
+    for (const g of segs) {
+      lines.set([g.ax, g.az, g.bx, g.bz, g.ha, g.hb, g.s, g.edge, g.group, (g.asphalt ? 1 : 0) + (g.gravel ? 2 : 0)], q);
+      q += 10;
+    }
+    return { x0, z0, S, C, K, tw, lines, rings: rings.map(({ x, z, R, hw, group }) => ({ x, z, R, hw, group })), uv: lent(C * C * 4), data: lent(C * C * 4) };
+  }
+
+  // The two pictures, from these numbers.
+  static *drawn({ x0, z0, S, C, K, tw, lines, rings, uv, data }, free) {
+    // (six megabytes to work with, the same ones for the next tile)
+    const w = free[C] || { d1: new Float32Array(C * C), d2: new Float32Array(C * C), g1: new Int32Array(C * C), route: new Float32Array(C * C), track: new Float32Array(C * C), grav: new Uint8Array(C * C) }, { d1, d2, g1, route, track, grav } = w;
+    free[C] = null;
     // texel u at x0 + u * px: the first and last texels lie on the tile's
     // edges, shared with the neighbouring tiles (no seam between tiles)
     const px = S / (C - 1), n = C * C, L = WEAR_LEN;
@@ -853,7 +875,6 @@ export class SideRoads {
     route.fill(REACH);
     track.fill(MARGIN);
     grav.fill(0);
-    const uv = lent(n * 4);
     new Uint32Array(uv.buffer).fill(0x80000000); // (0, 0, 0, 128: far from all roads)
     yield;
     let work = 0;
@@ -879,7 +900,11 @@ export class SideRoads {
       uv[q + 2] = Math.round((Math.max(-LAT, Math.min(LAT, lat)) / (2 * LAT) + 0.5) * 255);
       uv[q + 3] = edge;
     };
-    for (const g of segs) {
+    const g = {};
+    for (let q = 0; q < lines.length; q += 10) {
+      [g.ax, g.az, g.bx, g.bz, g.ha, g.hb, g.s, g.edge, g.group] = lines.subarray(q, q + 9);
+      g.asphalt = (lines[q + 9] & 1) > 0;
+      g.gravel = (lines[q + 9] & 2) > 0;
       const m = Math.max(g.ha, g.hb) + (g.asphalt ? REACH : MARGIN);
       const u0 = Math.max(0, Math.floor((Math.min(g.ax, g.bx) - m - x0) / px)), u1 = Math.min(C - 1, Math.ceil((Math.max(g.ax, g.bx) + m - x0) / px));
       const v0 = Math.max(0, Math.floor((Math.min(g.az, g.bz) - m - z0) / px)), v1 = Math.min(C - 1, Math.ceil((Math.max(g.az, g.bz) + m - z0) / px));
@@ -929,8 +954,6 @@ export class SideRoads {
       }
     }
     yield;
-    // (the towns, every 12.5 m, the same nodes for two tiles that meet)
-    const K = 20, tw = yield* this._towns(x0, z0, S, K);
     // (the same in all of a square, most often: 0 or 255; -1: it changes)
     const flat = new Int16Array(K * K), col = new Uint8Array(C), part = new Float64Array(C), towns = tw.some((k) => k !== 0);
     for (let b = 0; b < K; b++) for (let a = 0; a < K; a++) {
@@ -942,7 +965,6 @@ export class SideRoads {
       col[u] = Math.min(K - 1, fx | 0);
       part[u] = fx - col[u];
     }
-    const data = lent(n * 4);
     new Uint32Array(data.buffer).fill(0xff00ffff); // (255, 255, 0, 255: no road, no town)
     const M = Math.ceil(S / 2), on = new Uint8Array(M * M), byte = (d) => Math.round(((Math.max(-MARGIN, Math.min(MARGIN, d)) + MARGIN) / (2 * MARGIN)) * 255);
     let any = false;
@@ -988,16 +1010,8 @@ export class SideRoads {
         }
       }
     }
-    const mk = (d) => {
-      const tex = new THREE.DataTexture(d, C, C, THREE.RGBAFormat);
-      tex.magFilter = THREE.LinearFilter;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.generateMipmaps = true;
-      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.needsUpdate = true;
-      return onceSent(tex, () => given(d));
-    };
-    return { tex: mk(data), uv: mk(uv), C, on: any ? on : null, M, x0, z0 };
+    free[C] = w;
+    return { data, uv, on: any ? on : null, M };
   }
 
   // The asphalt of these roads on a tile: the very triangles of its ground

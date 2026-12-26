@@ -27,6 +27,12 @@ srv.listen(0, async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await browser.newContext({ viewport: { width: +w, height: +h }, deviceScaleFactor: +(process.env.DSF || 1) });
   await ctx.addInitScript(`localStorage.setItem('cyclo:tileUrls', JSON.stringify({ dem: '/tiles/dem/{z}/{x}/{y}.png', ign: '/tiles/ign/{z}/{x}/{y}.jpg', s2: '/tiles/s2/{z}/{x}/{y}.jpg', vec: '/tiles/vec/{z}/{x}/{y}.json' }));`);
+  // (the pictures that the card draws in: bytes)
+  await ctx.addInitScript(`(() => { const P = WebGL2RenderingContext.prototype, M = (window.__rt = new Map()), at = {}; let u = 0; const w = (n, f) => { const o = P[n]; P[n] = function (...a) { f(a); return o.apply(this, a); }; };
+    const bpp = { [P.RGBA8]: 4, [P.RG8]: 2, [P.R8]: 1, [P.RGBA16F]: 8, [P.R11F_G11F_B10F]: 4, [P.RG16F]: 4, [P.R16F]: 2, [P.R32F]: 4, [P.DEPTH_COMPONENT16]: 2 };
+    w('activeTexture', (a) => (u = a[0])); w('bindTexture', (a) => (at[u + ':' + a[0]] = a[1])); w('deleteTexture', (a) => M.delete(a[0]));
+    w('texImage2D', (a) => { if (a.length === 9 && a[8] === null && a[1] === 0) M.set(at[u + ':' + a[0]], { w: a[3], h: a[4], b: a[3] * a[4] * (bpp[a[2]] || 4) }); });
+  })()`);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || process.env.LOG) console.log('  [' + m.type() + ']', m.text().slice(0, 1500)); });
