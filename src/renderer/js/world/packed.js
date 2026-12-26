@@ -267,7 +267,7 @@ const soon = () => new Promise((r) => setTimeout(r, 0));
 // One for each world. force: on a computer without a graphics card too (tests).
 export class Packer {
   constructor(renderer, { on = true, force = false } = {}) {
-    on = on && (force || mayPack()); // (it fell once with them: not again)
+    on = on && mayPack(); // (it fell once with them: not again)
     this.renderer = renderer;
     this.gl = renderer.getContext();
     this.can = on && (force || !SOFT.test(cardString(this.gl))) ? formats(this.gl) : null;
