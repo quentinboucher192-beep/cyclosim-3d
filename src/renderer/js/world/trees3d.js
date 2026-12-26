@@ -105,28 +105,10 @@ float treeDistance() {
 void treeShape(inout vec3 p) {
   float r = fract(length(instanceMatrix[1].xyz) * 91.7);
   float s = fract(r * 7.13);
-  // (much broader than high: it has grown alone, in the open, see terrain.js)
-  float alone = 1.0 - smoothstep(0.75, 0.8, length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz));
-  if (alone > 0.0) {
-    // its lowest branches come further down and reach further out, its top is
-    // round, its trunk thick
-    float y = p.y, foot = (1.0 - smoothstep(0.5, 1.3, length(p.xz))) * (1.0 - smoothstep(1.5, 5.0, y));
-    p.xz *= 1.0 + alone * (0.14 * smoothstep(2.0, 5.0, y) * (1.0 - smoothstep(6.0, 12.5, y)) - 0.16 * smoothstep(10.5, 15.5, y) + 0.45 * foot);
-    p.y = (y - alone * 1.7 * smoothstep(0.3, 4.6, y) * (1.0 - smoothstep(5.0, 14.0, y))) * (1.0 + 0.22 * alone);
-  }
-  // (its branches are not in tiers all round: on one side they hang lower and
-  // reach further than on the other, in another way at each height)
-  float out1 = length(p.xz);
-  if (out1 > 0.5) {
-    vec2 c = p.xz / out1, a = vec2(0.55, 0.9) * p.y + vec2(40.0, 57.0) * s;
-    float k = smoothstep(0.5, 2.5, out1);
-    p.y += 0.1 * k * min(out1, 4.0) * (2.0 * c.x * c.y * cos(a.x) + (c.x * c.x - c.y * c.y) * sin(a.x));
-    p.xz *= 1.0 + 0.13 * k * (c.x * cos(a.y) + c.y * sin(a.y));
-  }
   float h = max(p.y, 0.0);
   // (slender or broad; wider at its foot or toward its top; some have fewer leaves)
   p.xz *= 1.0 + 0.30 * (s - 0.5) + 0.28 * (fract(r * 23.7) - 0.5) * (h - 5.0) / (h + 8.0);
-  treeThin = 0.22 * (1.0 - 0.8 * alone) * smoothstep(0.5, 1.0, fract(r * 41.3));
+  treeThin = 0.22 * smoothstep(0.5, 1.0, fract(r * 41.3));
   // (along both axes: it is seen on the picture of each of its sides)
   treeLean = h * ((r - 0.5) * 0.045 + 0.016 * sin(h * 0.25 + s * 6.283));
   p.xz += treeLean;
@@ -331,7 +313,7 @@ function meshVertex(src, shadow) {
     float wood = step(_tree.z, 0.5), then = step(0.5, go);
     vShow = uDetail > 0.5
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
-      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
+      : min(mix(smoothstep(0.0, 0.6, go), then, wood), 1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d));
     treeShape(treePos);
     // (whole cards are missing, none by halves: that would be dotted)
     vShow *= max(step(_tree.w, 1.0 - treeThin), wood);
@@ -366,10 +348,6 @@ const MESH_MAP = /* glsl */ `
   float tCut = 0.5, tPixel = 0.0, tWood = 0.0;
   const vec2 tTexels = vec2(2048.0);
   vec4 tCard = tLeaves(map, vMapUv);
-  // (needles are thin: close to the eye their picture, too coarse for them, keeps
-  // the middle of each one only)
-  { float a = 0.45 * smoothstep(0.34, 0.40, tCard.b / max(tCard.g, 1e-3)) * step(0.5, vTree.z) * (1.0 - smoothstep(22.0, 55.0, length(vViewPosition)));
-    tCard.a = max(0.0, (tCard.a - a) / (1.0 - a)); }
   tWidth = fwidth(tCard.a);
   vec2 tdx = dFdx(vMapUv), tdy = dFdy(vMapUv);
   vec3 tpx = -dFdx(vViewPosition), tpy = -dFdy(vViewPosition);
@@ -512,7 +490,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4b'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4'; // (one program for both)
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0');
 }
 
@@ -535,7 +513,7 @@ function meshDepth(lib, near) {
     if (abs(normalize(tFace).z) < 0.2) discard;
   }`);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4-depthb';
+  m.customProgramCacheKey = () => 'tree-mesh4-depth';
   return withWind(m, 20, 0.34, 1.4, 'td');
 }
 
@@ -555,13 +533,6 @@ function meshDepth(lib, near) {
 const AFAR = { spruce: [-0.1, -0.1], pine: [0, 0.25], oak: [0.12, 0.45], birch: [0.08, 0.45], hornbeam: [0.1, 0.45], box: [0.05, 0.4] };
 // The conifers are deeper than the photographs of their twigs, near and far.
 const NEEDLES = [0.82, 0.85, 0.68];
-// Which way the leaves of a picture face, as a whole (measured on far_nrm.jpg):
-// to the right by [0] for each metre and [1], up by [2] for each metre and [3].
-// A crown of a few dozen pixels shows no more than that.
-const ROUND = [
-  [0.335, -0.06, 0.059, -0.02], [0.221, -0.08, 0.059, -0.08], [0.083, -0.01, 0.045, 0.16], [0.236, -0.1, 0.071, -0.04], [0.41, 0.02, 0.254, 0.15], [0.642, 0.03, 0.458, 0.22],
-  [0.334, 0.19, 0.058, -0.01], [0.207, 0.01, 0.059, -0.09], [0.09, -0.02, 0.044, 0.17], [0.241, -0.03, 0.074, -0.08], [0.444, 0.12, 0.242, 0.17], [0.695, 0.05, 0.4, 0.29],
-];
 function depths(geos, kinds) {
   const n = geos[0].attributes.position.count, deep = new Float32Array(geos.length * n * 4);
   geos.forEach(({ attributes: { position: P, _warp: W } }, k) => {
@@ -578,7 +549,7 @@ function pictureVertex(src, shadow, outline) {
     POOL_GLSL(outline.count, KINDS.length) +
     (shadow ? '' : `uniform vec4 uDeep[${outline.count * KINDS.length}];\n`) +
     'varying vec3 vFarR, vFarU, vFarB;\n' +
-    (shadow ? '' : 'varying vec4 vSides, vFarSky;\nvarying vec3 vThin;\n') +
+    (shadow ? '' : 'varying vec4 vSides, vFarSky;\nvarying float vThin;\n') +
     NEAR_GLSL +
     src
       .replace('#include <uv_vertex>', `treeInstance();
@@ -620,9 +591,7 @@ function pictureVertex(src, shadow, outline) {
     treeOut = uDeep[treePoint].x * sx + 1.0;
     // (AFAR; and leaves are greener there: the light went through several)
     vFarSky = vec4(uDeep[treePoint].yz, treeShade(ip + off + sun * treeOut), (1.0 - afar * uDeep[treePoint].w) * mix(treeFoot(p.y * sy), 1.0, afar) * (1.0 + 0.6 * afar * own));
-    const vec4 ROUND[${ROUND.length}] = vec4[](${ROUND.map((v) => `vec4(${v.map((x) => x.toFixed(3))})`)});
-    vec4 round1 = ROUND[treePoint / ${outline.count}];
-    vThin = vec3(2.0 * treeThin, round1.xz * uOutline[treePoint].xy + round1.yw);
+    vThin = 2.0 * treeThin;
     vTreeTint *= treePoint % ${SIDES * outline.count} < ${PLANTS.filter((k) => k.group === 'conifer').length * outline.count} ? vec3(${NEEDLES}) : mix(vec3(1.0), vec3(0.95, 1.02, 0.88), afar);`}
     off = transpose(mat3(im[0] / sx, im[1] / sy, im[2] / sx)) * off;
     treePos = vec3(off.x / sx, off.y / sy, off.z / sx);
@@ -641,7 +610,7 @@ function pictureMaterial(lib, near, antialias, outline) {
     Object.assign(sh.uniforms, near, outline.uniforms, { uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
     sh.vertexShader = pictureVertex(sh.vertexShader, false, outline);
     sh.fragmentShader =
-      'varying vec3 vFarR, vFarU, vFarB, vTreeTint;\nvarying vec4 vSides, vFarSky;\nvarying vec3 vThin;\nuniform sampler2D uFarN, uFarSun;\n' +
+      'varying vec3 vFarR, vFarU, vFarB, vTreeTint;\nvarying vec4 vSides, vFarSky;\nvarying float vThin;\nuniform sampler2D uFarN, uFarSun;\n' +
       DITHER_GLSL +
       sh.fragmentShader
         .replace('#include <lights_lambert_pars_fragment>', LIGHT_GLSL)
@@ -650,7 +619,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   const vec2 tTexels = vec2(3072.0, 2048.0);
   #include <map_fragment>
   // (fewer leaves: the gaps between them are wider)
-  diffuseColor.a = max(0.0, diffuseColor.a - vThin.x * (1.0 - diffuseColor.a));
+  diffuseColor.a = max(0.0, diffuseColor.a - vThin * (1.0 - diffuseColor.a));
   tWidth = fwidth(diffuseColor.a);
   { vec2 a = dFdx(vMapUv) * tTexels, b = dFdy(vMapUv) * tTexels;
     tPixel = sqrt(max(dot(a, a), dot(b, b))) * tFine.x;
@@ -669,9 +638,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   tOpen = clamp((vFarSky.x + vFarSky.y * dot(tSun, vec4(0.375))) * vFarSky.w, 0.0, 1.0);
   tOpen *= sqrt(tOpen);
   tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);
-  // (small in the picture, a crown is round and nothing more: nothing to read)
-  vec2 tn = vThin.yz;
-  if (tPixel < 7.0) tn = mix(textureLod(uFarN, vMapUv, log2(max(tPixel, 1.0))).rg * 2.0 - 1.0, tn, smoothstep(4.0, 7.0, tPixel));
+  vec2 tn = texture2D(uFarN, vMapUv).rg * 2.0 - 1.0;
   vec3 normal = normalize(normalize(vFarR) * tn.x + normalize(vFarU) * tn.y + normalize(vFarB) * sqrt(max(0.03, 1.0 - dot(tn, tn))) + 1e-5);
   vec3 nonPerturbedNormal = normal;`)
         .replace('#include <normal_fragment_maps>', '')
@@ -679,7 +646,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4b';
+  m.customProgramCacheKey = () => 'tree-pictures4';
   return withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp');
 }
 
@@ -690,7 +657,7 @@ function pictureDepth(lib, near, outline) {
     sh.vertexShader = pictureVertex(sh.vertexShader, true, outline);
     sh.fragmentShader = DITHER_GLSL + sh.fragmentShader.replace('#include <map_fragment>', '  if (treeDither(gl_FragCoord.xy) >= vShow) discard;\n  #include <map_fragment>');
   };
-  m.customProgramCacheKey = () => 'tree-pictures4-depthb';
+  m.customProgramCacheKey = () => 'tree-pictures4-depth';
   return withWind(m, 20, 0.34, 1.4, 'tpd');
 }
 
