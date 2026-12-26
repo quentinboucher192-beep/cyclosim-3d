@@ -120,6 +120,24 @@ function room(m, cap) {
   m.visible = false;
 }
 
+// What `m` draws, once more and before all the rest, with the material that only
+// leaves its depth (leavesFirst in trees3d.js).
+export function first(m, material) {
+  const o = m.isInstancedMesh ? new THREE.InstancedMesh(m.geometry, material, 0) : new THREE.Mesh(m.geometry, material);
+  if (m.isInstancedMesh) {
+    o.instanceMatrix = m.instanceMatrix;
+    o.instanceColor = m.instanceColor;
+    Object.defineProperty(o, 'count', { get: () => m.count });
+  }
+  o.name = m.name;
+  o.receiveShadow = m.receiveShadow; // (the same program for all of them)
+  o.frustumCulled = false;
+  o.layers.mask = m.layers.mask;
+  o.renderOrder = -10;
+  m.add(o);
+  return m;
+}
+
 // ------------------------------------------------------------ the pool ---
 const TURN = 0.2; // (radians) the view may turn this much before the next copy
 const MOVE = 40; // (m) or move this much
@@ -144,7 +162,7 @@ export class TreePool {
       this.group.add(m);
       return m;
     };
-    this.view = make(layer, 4096, false);
+    this.view = first(make(layer, 4096, false), set.firsts[2]);
     this.shades = shadows ? [make(LAYER_SHADE, 1024, true), make(LAYER_SHADE_FAR, 4096, true)] : [];
     this.shaded = [null, null];
     this.sun = null; // (x, z): how much of it the mountains leave there, 0 to 1
