@@ -38,7 +38,7 @@ window.cost = async (spec) => {
   window.shot({ cam: spec.cam });
   for (const sky of (spec.modes || 'few,rain,snow').split(',')) {
     await calm(sky);
-    tour('ride-' + sky, true);
+    if (spec.ride) tour('ride-' + sky, true); else { set(true); for (let i = 0; i < 4; i++) { W.update(0.02, { sync: true }); W.render(); } out.pics['ride-' + sky] = url(); }
     W.beginExport(cw, ch);
     first(); W.update(0.02, { sync: true });
     tour('film-' + sky, true);
