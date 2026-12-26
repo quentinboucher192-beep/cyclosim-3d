@@ -33,7 +33,7 @@ import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js
 import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
 import { pack } from './packed.js';
-import { TreePool, poolSample, first, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
+import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './treepool.js';
 import { isBuilt, streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disposeStreet, paintYards } from './street.js';
 import { perf } from '../perf/perf.js';
 import { wider } from './lanes.js';
@@ -1264,7 +1264,7 @@ export class TerrainTiles {
     out.push(patch(this.materialFar), patch(this.far.material));
     if (this.field.cuts) for (const k of this.field.cuts.walls ? [this.field.cuts.kind, 'wall'] : [this.field.cuts.kind]) out.push(casting(rockSample(k)));
     out.push(this.crowd ? poolSample(this.trees) : instance(this.trees.geos[0], this.trees.material, this.trees.depth));
-    if (this.trees.fineMaterial) out.push(first(instance(this.trees.fine[0], this.trees.fineMaterial), this.trees.firsts[0]), instance(this.trees.light[0], this.trees.lightMaterial, this.trees.meshDepth));
+    if (this.trees.fineMaterial) out.push(instance(this.trees.fine[0], this.trees.fineMaterial), instance(this.trees.light[0], this.trees.lightMaterial, this.trees.meshDepth));
     if (this.bmats) {
       const { walls, roof, fronts } = this.bmats;
       for (const m of [...walls, roof, fronts.solid]) out.push(casting(patch(m)));
