@@ -55,11 +55,16 @@ const against = (w, n, map, matrix) => {
   H.armed = armed;
   const b = depths(w, t), M = N >> 1, bands = [0, 0, 0, 0]; let off = 0, full = 0;
   for (let i = 0; i < a.length; i++) { if (b[i] !== 0 && b[i] !== 1) full++; if (Math.abs(a[i] - b[i]) > 0.002) { off++; bands[Math.min(3, ((i / M) | 0) * 4 / M | 0)]++; } }
+  // (missing, too much: something in one and nothing in the other; blocks: squares of 32 x 32 with more than half of their points off)
+  let miss = 0, more1 = 0, solid = 0; const none = (v) => v === 0 || v === 1, blk = new Uint16Array(((M >> 5) + 1) ** 2), W1 = (M >> 5) + 1;
+  for (let i = 0; i < a.length; i++) { const p = none(a[i]), q = none(b[i]); if (p && !q) miss++; if (q && !p) more1++; if (Math.abs(a[i] - b[i]) > 0.002) blk[((((i / M) | 0) >> 5) * W1) + ((i % M) >> 5)]++; }
+  for (const v of blk) if (v > 512) solid++;
+  const extra = ['missing %', +(100 * miss / a.length).toFixed(3), 'too much %', +(100 * more1 / a.length).toFixed(3), 'solid blocks', solid + '/' + blk.length];
   let same = 0; for (let i = 0; i < 16; i++) same = Math.max(same, Math.abs(m.elements[i] - matrix.elements[i]));
   t.depthTexture.dispose(); t.dispose(); tiny.dispose();
   // (the way of the light in the matrix against the sun of now)
   const e = matrix.elements, z = new THREE.Vector3(e[2], e[6], e[10]).normalize();
-  return [n, 'map', N, 'covered %', +(100 * full / a.length).toFixed(1), 'off %', +(100 * off / a.length).toFixed(3), 'by band', bands.map((x) => +(400 * x / a.length).toFixed(2)).join('/'), 'matrix', same.toExponential(1), 'sun', Math.abs(z.dot(w.sunDir)).toFixed(6), 'gl', r.getContext().getError()];
+  return [n, 'map', N, 'covered %', +(100 * full / a.length).toFixed(1), 'off %', +(100 * off / a.length).toFixed(3), 'by band', bands.map((x) => +(400 * x / a.length).toFixed(2)).join('/'), ...extra, 'matrix', same.toExponential(1), 'sun', Math.abs(z.dot(w.sunDir)).toFixed(6), 'gl', r.getContext().getError()];
 };
 const wind = async () => { const { WEATHER } = await import('proj/world/weather.js'); window.__wind = WEATHER.uWindTime; };
 
