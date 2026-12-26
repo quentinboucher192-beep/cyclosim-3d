@@ -1,0 +1,16 @@
+
+
+DevTools listening on ws://127.0.0.1:9401/devtools/browser/327668f3-944a-4a53-ae4d-f9278da105c4
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+[10004:1226/102314.156:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.158:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.159:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.161:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.161:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.161:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.161:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.161:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.161:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.162:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.162:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
+[10004:1226/102314.162:INFO:CONSOLE:0] "[.WebGL-0x17ec001d5200] GL_INVALID_VALUE: glGetProgramiv: Program object expected.", source: file:///D:/a/cyclosim-3d/cyclosim-3d/release/win-unpacked/resources/app.asar/dist/renderer/index.html (0)
