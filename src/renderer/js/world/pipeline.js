@@ -316,39 +316,15 @@ const SEARCH = `  // which point of the landscape is here now? Followed along it
   float d = deep(s);
   if (uMoves > 0.5) {
     float n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
-    // (a post at the side of the road goes by faster than that: where was it, had
-    // it been 6, 8.5, 12 or 17 m away? The closest one that is really there)
-    vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-    for (float z = 0.0417; z > 0.0145; z *= 0.71) {
-      vec4 q = far + uTo[2] * z;
-      float w = clamp(q.w, 0.1, 4.0);
-      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
-      if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 1.5) break; // (and less for what is behind)
-      float c = deep(s + o);
-      if (c > 1.2 * n && c > 0.82 * z && c < 1.22 * z) {
-        s += o;
-        d = n = c;
-        break;
-      }
-    }
-    vec3 rest = vec3(s, d); // (the furthest thing met on the way)
-    float left = 0.0;
     for (int i = 0; i < 3; i++) {
       vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
       // (what is closer now goes by faster than its place in the landscape does:
       // by the distance then over the one now, twice that for the ground)
       float w = clamp(q.w, 0.1, 4.0);
       vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
-      left = max(abs(o.x) * uSize.x, abs(o.y) * uSize.y);
-      if (n == d && left < 0.1) break; // (found, to a tenth of a pixel)
+      if (n == d && max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.1) break; // (found, to a tenth of a pixel)
       s += o;
       d = n = deep(s);
-      if (d < rest.z) rest = vec3(s, d);
-    }
-    // (it went away from here, and nobody saw what was behind it: what is beside)
-    if (left > 2.0 && rest.z < 0.8 * d) {
-      s = rest.xy;
-      d = rest.z;
     }
   }`;
 const UNFILM = `// (and back: the light behind what the screen shows)
@@ -587,6 +563,8 @@ export class Pipeline {
     this.mats.depth.uniforms.uStep.value = [1, 1];
     for (const k in this.mats) this.mats[k].name = 'picture ' + k; // (for the reports)
     this.more = null; // see effects.js
+    this.weather = null; // see downpour.js
+    this.FILM = FILM;
   }
 
   // The effects of the picture, for this world: nothing is made until one is on.
@@ -688,6 +666,7 @@ export class Pipeline {
     }
     r.setRenderTarget(old);
     if (this.more) yield* this.more.compile();
+    if (this.weather) yield* this.weather.compile();
   }
 
   // One picture, whole. dt: seconds since the last one (null: a jump, the eye
@@ -700,6 +679,7 @@ export class Pipeline {
     this._passes(camera, sunDir, dt, 0);
     const { more } = this, done = more ? more.whole(camera) : this.ldr;
     if (over) over(done);
+    if (this.weather) this.weather.fall(camera, done, this.scene, [1, 1]);
     this.mats.sharp.uniforms.uSharp.value = this.sharp;
     this.mats.sharp.uniforms.tMap.value = done.texture;
     this._pass(more ? more.sharp(this.mats.sharp) : this.mats.sharp, null);
@@ -800,7 +780,9 @@ export class Pipeline {
   // from the scene to what the screen shows of it (this.ldr)
   _passes(camera, sunDir, dt, seed) {
     const M = this.mats, P = camera.projectionMatrix.elements;
-    M.show.uniforms.tScene.value = this.scene.texture;
+    // (with what the rain or the snow has left on it)
+    const scene = this.weather ? this.weather.cover(this.scene, camera, this.alone ? null : this.temporal.at) : this.scene;
+    M.show.uniforms.tScene.value = scene.texture;
     M.show.uniforms.tDepth.value = M.depth.uniforms.tDepth.value = this.scene.depthTexture;
     M.show.uniforms.uCam.value.set(P[10], P[14], this.reversed ? 1 : 0, camera.far);
     if (this.shade && !this.plain) {
@@ -812,9 +794,9 @@ export class Pipeline {
       this._pass(M.shade, this.fx[0]);
       this._pass(M.blur, this.fx[1]);
     }
-    let from = this.scene;
+    let from = scene;
     for (let i = this.first; i < this.down.length; i++) {
-      const m = i && from === this.scene ? M.quarter : M.down;
+      const m = i && from === scene ? M.quarter : M.down;
       m.uniforms.tMap.value = from.texture;
       m.uniforms.uPx.value.set(1 / from.width, 1 / from.height);
       this._pass(m, this.down[i]);
