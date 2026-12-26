@@ -1,0 +1,221 @@
+// What the scenery pass costs, material by material, as it is drawn on the road
+// (two or three goes, half the size, lightest): lanes = invocations of the
+// fragment program with the helpers of each 2 x 2 square of small triangles,
+// texture reads of these lanes, and the time of the software drawing.
+import './bench.js';
+import * as THREE from 'three';
+const WORDS = ['texture2DGradEXT', 'textureGrad', 'texture2DLodEXT', 'textureLod', 'texture2D', 'textureCube', 'texelFetch', 'texture'];
+const NAME = { texture2DGradEXT: 'rq_g', textureGrad: 'rq_g', texture2DLodEXT: 'rq_l', textureLod: 'rq_l', texture2D: 'rq_2', textureCube: 'rq_t', texelFetch: 'rq_f', texture: 'rq_t' };
+const HEAD = `
+varying vec4 vC1b;
+uniform float uC1m;
+float _rd = 0.0, _dis = 0.0;
+vec4 rq_t(sampler2D s, vec2 u) { _rd += 1.0; return texture(s, u); }
+vec4 rq_2(sampler2D s, vec2 u) { _rd += 1.0; return texture(s, u); }
+vec4 rq_2(sampler2D s, vec2 u, float b) { _rd += 1.0; return texture(s, u, b); }
+vec4 rq_t(sampler2D s, vec2 u, float b) { _rd += 1.0; return texture(s, u, b); }
+vec4 rq_t(mediump sampler2DArray s, vec3 u) { _rd += 1.0; return texture(s, u); }
+vec4 rq_t(mediump sampler2DArray s, vec3 u, float b) { _rd += 1.0; return texture(s, u, b); }
+vec4 rq_t(samplerCube s, vec3 u) { _rd += 1.0; return texture(s, u); }
+float rq_t(mediump sampler2DShadow s, vec3 u) { _rd += 1.0; return texture(s, u); }
+vec4 rq_g(sampler2D s, vec2 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
+vec4 rq_g(mediump sampler2DArray s, vec3 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
+float rq_g(mediump sampler2DShadow s, vec3 u, vec2 a, vec2 b) { _rd += 1.0; return textureGrad(s, u, a, b); }
+float rq_l(mediump sampler2DShadow s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
+vec4 rq_l(sampler2D s, vec2 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
+vec4 rq_l(mediump sampler2DArray s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
+vec4 rq_l(samplerCube s, vec3 u, float l) { _rd += 1.0; return textureLod(s, u, l); }
+vec4 rq_f(highp sampler2D s, ivec2 u, int l) { _rd += 1.0; return texelFetch(s, u, l); }
+vec4 rq_f(mediump sampler2DArray s, ivec3 u, int l) { _rd += 1.0; return texelFetch(s, u, l); }
+`;
+const FOOT = `
+  { vec3 l = vC1b.xyz * gl_FragCoord.w, dx = dFdx(l), dy = dFdy(l);
+    vec2 s = 1.0 - 2.0 * vec2(ivec2(gl_FragCoord.xy) & 1);
+    float n = 1.0;
+    vec3 a = l + s.x * dx, b = l + s.y * dy, c = a + s.y * dy;
+    n += step(-1e-6, min(a.x, min(a.y, a.z))) + step(-1e-6, min(b.x, min(b.y, b.z))) + step(-1e-6, min(c.x, min(c.y, c.z)));
+    gl_FragColor = vec4(4.0 / n, _rd * 4.0 / n, _dis * 4.0 / n, 1.0 - _dis); }
+`;
+
+const flat = new Map();
+function unindexed(g) {
+  if (!g.index) return g;
+  if (flat.has(g)) return flat.get(g);
+  const n = g.index.count, ix = g.index.array, out = g.isInstancedBufferGeometry ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) {
+    if (a.isInstancedBufferAttribute || (a.isInterleavedBufferAttribute && a.data.isInstancedInterleavedBuffer)) { out.setAttribute(k, a); continue; }
+    const s = a.itemSize, src = a.isInterleavedBufferAttribute ? a.data.array : a.array, st = a.isInterleavedBufferAttribute ? a.data.stride : s, o0 = a.isInterleavedBufferAttribute ? a.offset : 0;
+    if (!src || !src.length) return g; // (given back to the memory)
+    const arr = new src.constructor(n * s);
+    for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) arr[i * s + c] = src[ix[i] * st + o0 + c];
+    const b = new THREE.BufferAttribute(arr, s, a.normalized);
+    b.gpuType = a.gpuType;
+    out.setAttribute(k, b);
+  }
+  const vid = new Float32Array(n);
+  for (let i = 0; i < n; i++) vid[i] = ix[i];
+  out.setAttribute('aC1v', new THREE.BufferAttribute(vid, 1));
+  out.groups = g.groups; out.drawRange = g.drawRange; out.boundingSphere = g.boundingSphere; out.boundingBox = g.boundingBox;
+  if (g.isInstancedBufferGeometry) Object.defineProperty(out, 'instanceCount', { get: () => g.instanceCount, set: (v) => { g.instanceCount = v; } });
+  flat.set(g, out);
+  return out;
+}
+
+const names = new WeakMap();
+const nameOf = (o, m) => {
+  if (names.has(m)) return names.get(m) + (o.name && !/^tree/.test(names.get(m)) ? '/' + o.name : '');
+  const n = nameOf1(o, m);
+  names.set(m, n);
+  return nameOf(o, m);
+};
+const nameOf1 = (o, m) => {
+  let k = m.name || '';
+  if (!k) { try { k = String(m.customProgramCacheKey()).replace(/\s+/g, ' '); } catch { k = ''; } if (k.length > 40) k = k.slice(0, 40); }
+  return k || m.type;
+};
+
+window.cost = (spec) => {
+  const W = window.W, R = W.renderer, gl = R.getContext(), size = spec.size ?? 0.5, light = spec.light ?? 2, turns = spec.turns ?? 2;
+  W.pipe.setSize(W.canvas.width, W.canvas.height, size);
+  W.lighten(light);
+  const pic = window.shot(spec);
+  const GOES = { 1: [[0, 1, 2]], 2: [[2, 1], [0]], 3: [[2], [1], [0]] }[turns], cam = W.two.land, w = W.pipe.scene.width, h = W.pipe.scene.height;
+  const depthTexture = new THREE.DepthTexture(w, h, THREE.FloatType);
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthTexture, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const f = R.renderBufferDirect, auto = R.shadowMap.autoUpdate;
+  R.shadowMap.autoUpdate = false;
+  let now = null;
+  R.renderBufferDirect = function (c, sc, g, m, o, grp) { now = nameOf(o, m); return f.apply(this, arguments); };
+  const goes = (target) => {
+    const bg = W.scene.background, a = R.autoClear;
+    R.setRenderTarget(target);
+    GOES.forEach((l, k) => {
+      cam.layers.mask = l.reduce((x, y) => x | (1 << y), 0);
+      R.autoClear = !k;
+      W.scene.background = k ? null : bg;
+      R.render(W.scene, cam);
+    });
+    R.autoClear = a; W.scene.background = bg;
+  };
+  const real = {}, KINDS = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'];
+  for (const k of KINDS) real[k] = gl[k].bind(gl);
+  const hook = (fn) => { for (const k of KINDS) gl[k] = (...a) => fn(real[k], a, k); };
+  const unhook = () => { for (const k of KINDS) delete gl[k]; };
+  const px = new Uint8Array(4), t4 = new Uint16Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.HALF_FLOAT, t4);
+  // ---- the time of the software drawing, each draw waited for
+  const time = {}, order = [], tris = {};
+  goes(rt); goes(rt);
+  const N = spec.times ?? 3;
+  for (let i = 0; i < N; i++) for (const tiny of [0, 1]) {
+    hook((d, a, k) => {
+      if (tiny) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); }
+      wait();
+      const t = performance.now();
+      d(...a);
+      wait();
+      const e = performance.now() - t;
+      if (tiny) { gl.disable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); }
+      if (!(now in time)) { time[now] = []; order.push(now); tris[now] = [0, 0]; }
+      const T = (time[now][i * 2 + tiny] = (time[now][i * 2 + tiny] || 0) + e);
+      if (!i && !tiny) { tris[now][0]++; tris[now][1] += (k.startsWith('drawElements') ? a[1] : a[2]) / 3 * (k.endsWith('Instanced') ? a[a.length - 1] : 1); }
+    });
+    goes(rt);
+    unhook();
+  }
+  R.state.reset();
+  // ---- the counts
+  const list = new Set(), swapped = [];
+  W.scene.traverse((o) => {
+    if (!(o.isMesh || o.isPoints || o.isLine)) return;
+    for (const m of [].concat(o.material || [])) list.add(m);
+    if (o.isMesh && o.visible) { const g = unindexed(o.geometry); if (g !== o.geometry) { swapped.push([o, o.geometry]); o.geometry = g; } }
+  });
+  for (const m of list) {
+    if (m.userData.counted) continue;
+    m.userData.counted = true;
+    const old = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.onBeforeCompile = function (sh, r) {
+      old.call(this, sh, r);
+      const inc = (s) => { for (let i = 0; i < 3; i++) s = s.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (a, n) => THREE.ShaderChunk[n] ?? a); return s; };
+      let fs = inc(sh.fragmentShader);
+      for (const x of WORDS) fs = fs.replace(new RegExp(`(^|[^\\w])${x}(\\s*\\()`, 'g'), (a, b, c) => b + '@' + NAME[x] + c);
+      fs = fs.replace(/@/g, '').replace(/\bdiscard\s*;/g, '{ _dis = 1.0; if (uC1m < 0.5) discard; }');
+      let k = fs.lastIndexOf('}');
+      fs = fs.slice(0, k) + FOOT + fs.slice(k);
+      sh.fragmentShader = HEAD + fs;
+      let vs = inc(sh.vertexShader).replace(/\bgl_VertexID\b/g, 'int(aC1v + 0.5)');
+      k = vs.lastIndexOf('}');
+      sh.vertexShader = (/int\(aC1v/.test(vs) ? 'attribute float aC1v;\n' : '') + 'varying vec4 vC1b;\n' + vs.slice(0, k) + '\n  { int q = gl_VertexID % 3; vC1b = vec4(q == 0, q == 1, q == 2, 1.0) * gl_Position.w; }\n' + vs.slice(k);
+    };
+    m.customProgramCacheKey = () => key + '|lanes';
+    m.needsUpdate = true;
+  }
+  let said = 0;
+  R.debug.onShaderError = (g, p, vs, fs) => {
+    const why = g.getShaderInfoLog(fs) || g.getShaderInfoLog(vs) || g.getProgramInfoLog(p) || '';
+    if (said++ < 3) console.error('BAD ' + now + ' ' + why.slice(0, 400));
+  };
+  // (every surface that passes the depth, those without a hole; then the same with the holes)
+  const px4 = new Float32Array(w * h * 4), half = new Uint16Array(w * h * 4), un = THREE.DataUtils.fromHalfFloat;
+  const maps = {}, res = {};
+  const total = new Float32Array(w * h), totalR = new Float32Array(w * h);
+  gl.getExtension('EXT_float_blend');
+  const bg = W.scene.background;
+  W.scene.background = null;
+  R.setClearColor(0, 0);
+  // the visible one first: which materials there are
+  const passes = [];
+  for (const cat of order) for (const how of [1, 0]) passes.push([cat, how]);
+  for (const [cat, how] of passes) {
+    let holes = false;
+    hook((d, a) => {
+      const p = gl.getParameter(gl.CURRENT_PROGRAM), u = gl.getUniformLocation(p, 'uC1m'), mine = now === cat;
+      const dm = gl.getParameter(gl.DEPTH_WRITEMASK), cm = gl.getParameter(gl.COLOR_WRITEMASK), bl = gl.isEnabled(gl.BLEND);
+      const bf = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((x) => gl.getParameter(x)), be = [gl.BLEND_EQUATION_RGB, gl.BLEND_EQUATION_ALPHA].map((x) => gl.getParameter(x));
+      const a2c = gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
+      if (mine && how && u) {
+        holes = true;
+        gl.uniform1f(u, 1); gl.depthMask(false); gl.colorMask(true, true, true, true);
+        d(...a);
+        gl.colorMask(false, false, false, false);
+      } else gl.colorMask(mine, mine, mine, mine);
+      if (u) gl.uniform1f(u, 0);
+      gl.depthMask(dm);
+      d(...a);
+      gl.colorMask(...cm);
+      gl.blendFuncSeparate(...bf); gl.blendEquationSeparate(...be);
+      if (!bl) gl.disable(gl.BLEND);
+      if (a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    });
+    if (how === 0 && !(res[cat] && res[cat].holes)) { unhook(); continue; }
+    goes(rt);
+    unhook();
+    R.readRenderTargetPixels(rt, 0, 0, w, h, half);
+    let L = 0, r = 0, dis = 0, on = 0;
+    const o = (res[cat] = res[cat] || {});
+    for (let i = 0; i < w * h; i++) { const a = un(half[i * 4]); if (a) { const b = un(half[i * 4 + 1]), c = un(half[i * 4 + 2]), e = un(half[i * 4 + 3]); L += a; r += b; dis += c; on += e; if (how) { total[i] += a; totalR[i] += b; } } }
+    const P = w * h;
+    if (how) Object.assign(o, { lanes: L / P, reads: r / P, gone: dis / P, frags: on / P, holes });
+    else { const k = o.lanes - o.gone > 0 ? L / P / (o.lanes - o.gone) : 1; o.k = k; o.fragsKept = on / P; }
+  }
+  R.renderBufferDirect = f;
+  for (const [o, g] of swapped) o.geometry = g;
+  R.shadowMap.autoUpdate = auto;
+  R.setRenderTarget(null);
+  W.scene.background = bg;
+  const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  const rows = order.map((k) => {
+    const T = [], V = [];
+    for (let i = 0; i < N; i++) { T.push(time[k][i * 2]); V.push(time[k][i * 2 + 1]); }
+    const o = res[k], f2 = o.k ?? 1;
+    return { k, calls: tris[k][0], tris: Math.round(tris[k][1]), ms: +(med(T) - med(V)).toFixed(1), vms: +med(V).toFixed(1), lanes: +(o.lanes * f2).toFixed(3), most: +o.lanes.toFixed(3), gone: +(o.gone * f2).toFixed(3), frags: +(o.frags * f2).toFixed(3), reads: +(o.reads * f2).toFixed(2) };
+  });
+  // the map of the lanes
+  const c = document.createElement('canvas'), map = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const v = total[i] * 12, q = ((h - 1 - ((i / w) | 0)) * w + (i % w)) * 4; map[q] = v; map[q + 1] = v > 255 ? 255 - (v - 255) / 2 : v / 2; map[q + 2] = 255 - v * 2; map[q + 3] = 255; }
+  c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(map, w, h), 0, 0);
+  rt.dispose(); depthTexture.dispose();
+  return { w, h, rows, bad: said, img: c.toDataURL('image/png'), pic: pic.img };
+};
