@@ -43,12 +43,10 @@ srv.listen(0, async () => {
       const log = await page.evaluate((s) => window.look(s), spec);
       console.log(sc.id, JSON.stringify(log));
       for (const [k, v] of Object.entries(sc.shots)) {
-        const r = await page.evaluate((v) => window.cost(v), { ...v, size: +(process.env.SIZE || 0.5), light: +(process.env.LIGHT || 2), turns: +(process.env.TURNS || 2), times: +(process.env.TIMES || 3), cats: process.env.CATS || '', fine: process.env.FINE !== '0' });
-        if (process.env.HEAT) fs.writeFileSync(`${out}/${prefix}-${sc.id}-${k}-lanes.png`, Buffer.from(r.img.split(',')[1], 'base64'));
+        const r = await page.evaluate((v) => window.cost(v), { ...v, size: +(process.env.SIZE || 0.5), light: +(process.env.LIGHT || 2), turns: +(process.env.TURNS || 2), times: +(process.env.TIMES || 3), cats: '', modes: process.env.MODES || '', fine: process.env.FINE !== '0' });
         fs.writeFileSync(`${out}/${prefix}-${sc.id}-${k}.png`, Buffer.from(r.pic.split(',')[1], 'base64'));
-        const S = (f) => r.rows.reduce((a, x) => a + x[f], 0);
-        console.log('  ', k, r.w + 'x' + r.h, 'bad', r.bad, 'TOTAL lanes', S('lanes').toFixed(2), 'reads', S('reads').toFixed(1), 'ms', S('ms').toFixed(0), 'vms', S('vms').toFixed(0), 'tris', S('tris'));
-        for (const x of r.rows) if (x.lanes > 0.005 || x.ms > 2) console.log('     ', JSON.stringify(x));
+        console.log('  ', k, r.w + 'x' + r.h, 'bad', r.bad, 'draws', JSON.stringify(r.tris));
+        for (const [m, t] of Object.entries(r.modes)) console.log('MODE ' + JSON.stringify([m, t]));
       }
     } catch (e) { console.log('FAIL', sc.id, e.message.slice(0, 600)); }
   }
