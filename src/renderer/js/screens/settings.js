@@ -61,7 +61,7 @@ export async function render(root) {
           <label>Qualité 3D<select class="input" data-p="graphics.quality"><option value="low">Basse (PC portable)</option><option value="medium">Moyenne</option><option value="high">Haute (carte graphique dédiée)</option></select></label>
           <label>Caméra par défaut<select class="input" data-p="graphics.camera">${CAMERA_MODES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}</select></label>
         </div>
-        <div class="set-day"><b>Heure et météo des sorties</b> <small class="muted">aussi avant chaque départ, et en roulant avec la touche J</small><div id="setDay"></div></div>
+        <div class="set-day"><b>Heure, météo et saison des sorties</b> <small class="muted">aussi avant chaque départ, et en roulant avec la touche J</small><div id="setDay"></div></div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="showFps"${S.graphics.fps !== false ? ' checked' : ''}> Afficher les images par seconde (FPS) pendant la sortie (touche F)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="homeOn"${S.home !== false ? ' checked' : ''}> Ouvrir le logiciel sur l’Accueil (sinon sur les parcours)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="townsOn"${S.towns !== false ? ' checked' : ''}> Annoncer les communes traversées pendant la sortie (en France, noms de l’IGN)</label>
