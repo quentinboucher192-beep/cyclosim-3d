@@ -1,0 +1,14 @@
+[   4.6] sun [ 42. -36.] irradiance [7.11 6.93 6.64] sky [0.73 1.1  1.81]
+[   8.9] near ground 256026
+[  10.6] all ground
+[  13.1] wall 2520 stones
+[  14.1] grass 363218
+[  14.2] blocks 109
+[  14.6] far grass 69078
+[  15.0] trees 11532 139850
+[  16.6] rider
+[  20.0] ready
+03:01.439  render           | Saved: '/tmp/out/0024.png'
+[ 181.1] picture 24 161.1 s
+memory 6929 swap 0
+preparation 62 s, work 183 s
