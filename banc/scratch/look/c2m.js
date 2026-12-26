@@ -144,10 +144,10 @@ window.film = async ({ express = false, pictures = 4, w: X = 1280, h: Y = 720, d
 
 // the view told where to look, against the same one told to look everywhere; then the memory of the targets
 window.told = async ({ frames = 14, skip = 6, fps = 30, speed = 9, cam = 'chase', fx = null, img = [], ...m } = {}) => {
-  const w = W(), P = w.pipe, lines = [], imgs = []; w.setCameraMode(cam); window.mode(m); if (fx) w.setEffects(presetFx(fx));
+  const w = W(), P = w.pipe, lines = [], imgs = []; await wind(); w.setCameraMode(cam); window.mode(m); if (fx) w.setEffects(presetFx(fx));
   let s = w.s, on = false, i = 0; const view = P.view, pass = P._pass, gl = w.renderer.getContext(); let all = false, share = [0, 0, 0];
   if (P.flags) {
-    P._pass = function (mat, t) { pass.call(this, mat, t); if (t === this.flags) { const c = w.renderer.getClearColor(new THREE.Color()), a = w.renderer.getClearAlpha(); if (all) { if (t.texture.type === THREE.HalfFloatType) w.renderer.setClearColor(new THREE.Color().setRGB(1, 0.0417, 0.0145), 1); else w.renderer.setClearColor(0xffffff, 1); w.renderer.clear(true, false, false); w.renderer.setClearColor(c, a); } else if (on) { const half = t.texture.type === THREE.HalfFloatType, h = half ? new Uint16Array(t.width * t.height * 4) : null, b = half ? new Uint8Array(h.length) : new Uint8Array(t.width * t.height * 4); w.renderer.readRenderTargetPixels(t, 0, 0, t.width, t.height, h || b); if (h) { let no = 0; for (let k = 0; k < h.length; k += 4) { b[k] = 255 * THREE.DataUtils.fromHalfFloat(h[k]); if (!(THREE.DataUtils.fromHalfFloat(h[k + 3]) > 0.5)) no++; } if (i === 0) lines.push(['no shade of the rider there %', ((400 * no) / h.length).toFixed(1)]); } share = [0, 0, 0]; for (let k = 0; k < b.length; k += 4) share[b[k] > 200 ? 2 : b[k] > 60 ? 1 : 0] += 400 / b.length; } } };
+    P._pass = function (mat, t) { pass.call(this, mat, t); if (t === this.flags) { const c = w.renderer.getClearColor(new THREE.Color()), a = w.renderer.getClearAlpha(); if (all) { if (t.texture.type === THREE.HalfFloatType) w.renderer.setClearColor(new THREE.Color().setRGB(1, 0.0417, 0.0145), 1); else w.renderer.setClearColor(0xffffff, 1); w.renderer.clear(true, false, false); w.renderer.setClearColor(c, a); } else if (on) { const half = t.texture.type === THREE.HalfFloatType, h = half ? new Uint16Array(t.width * t.height * 4) : null, b = half ? new Uint8Array(h.length) : new Uint8Array(t.width * t.height * 4); w.renderer.readRenderTargetPixels(t, 0, 0, t.width, t.height, h || b); if (h) { let no = 0; for (let k = 0; k < h.length; k += 4) { b[k] = 255 * THREE.DataUtils.fromHalfFloat(h[k]); if (!(THREE.DataUtils.fromHalfFloat(h[k + 3]) > 0.5)) no++; } if (i === 0) lines.push(['no shade of the rider there %', ((400 * no) / h.length).toFixed(1)]); } { const c = t.texture.format === THREE.RedFormat ? 1 : t.texture.format === THREE.RGFormat ? 2 : 4, n = t.width * t.height; share = [0, 0, 0]; for (let k = 0; k < n; k++) share[b[k * c] > 200 ? 2 : b[k * c] > 60 ? 1 : 0] += 100 / n; if (c === 2) { let no = 0; for (let k = 0; k < n; k++) if (b[k * 2 + 1] < 128) no++; if (i % 4 === 0) lines.push(['no shade of the rider there %', ((100 * no) / n).toFixed(1)]); } } } } };
     P.view = function (...a) {
       if (!on) return view.apply(this, a);
       const px = () => { const [x, y] = [w.canvas.width, w.canvas.height], b = new Uint8Array(x * y * 4); w.renderer.setRenderTarget(null); gl.readPixels(0, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
@@ -209,4 +209,20 @@ window.counts = async ({ frames = 6, skip = 9, fps = 20, speed = 9, cam = 'chase
   for (const [k, v] of Object.entries(list)) lines.push([k, 'x', v]);
   lines.push(['rider picture', w.two.picture.width, w.two.picture.height, w.two.shown.place.toArray().join(' '), 'grain aniso', M.uniforms.tGrain.value && M.uniforms.tGrain.value.anisotropy, 'ground aniso', M.uniforms.tGround.value && M.uniforms.tGround.value.anisotropy, 'gl', gl.getError()]);
   return { ms: 0, lines, imgs };
+};
+
+// What the passes of the landscape skip: how much of it are trees, sky, or shaded for nothing; how often the temporal pass reads its nine points
+window.skips = async ({ frames = 9, skip = 9, fps = 60, speed = 9, cam = 'chase', ...m } = {}) => {
+  const w = W(), P = w.pipe, r = w.renderer, gl = r.getContext(), lines = []; w.setCameraMode(cam); window.mode(m);
+  const pass = P._pass, S = { shade: [0, 0], nine: [0, 0] }; let on = false;
+  const probe = (M, change) => new THREE.ShaderMaterial({ vertexShader: M.vertexShader, fragmentShader: change(M.fragmentShader), uniforms: M.uniforms, defines: M.defines, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
+  const one = P.mats.shade && probe(P.mats.shade, (t) => t.replace(/gl_FragColor = vec4\(1\.0\); return;/, 'gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return;').replace(/gl_FragColor = vec4\(mix\(1\.0, ao[^\n]*/, 'gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0);'));
+  const two = probe(P.temporal.mat, (t) => t.replace(/gl_FragColor = vec4\(o [^\n]*/, 'gl_FragColor = vec4(alone > 0.0 ? 1.0 : 0.0, 0.0, 0.0, 1.0);'));
+  const count = (mat, to) => { const t = new THREE.WebGLRenderTarget(to.width, to.height, { depthBuffer: false }), b = new Uint8Array(to.width * to.height * 4); pass.call(P, mat, t); r.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); t.dispose(); let n = 0; for (let k = 0; k < b.length; k += 4) if (b[k] > 128) n++; return n / (b.length / 4); };
+  P._pass = function (mat, to) { if (on && mat === P.mats.shade) { S.shade[0] += count(one, to); S.shade[1]++; } if (on && mat === P.temporal.mat) { S.nine[0] += count(two, to); S.nine[1]++; } pass.call(this, mat, to); };
+  let s = w.s;
+  for (let i = -skip; i < frames; i++) { on = i >= 0; s += speed / fps; w.setState(s, speed, 85, 220); w.update(1 / fps, { sync: true }); w.render(); await new Promise((q) => setTimeout(q, 0)); }
+  P._pass = pass;
+  lines.push(['shade: left at once %', ((100 * S.shade[0]) / Math.max(1, S.shade[1])).toFixed(1), 'temporal: nine readings %', ((100 * S.nine[0]) / Math.max(1, S.nine[1])).toFixed(1), 'landscapes', S.nine[1], 'gl', gl.getError()]);
+  return { ms: 0, lines, imgs: [] };
 };
