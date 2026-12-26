@@ -1,0 +1,1 @@
+[{"id": "gre8", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx", "km": 8, "span": 0.9}, "ride": {"at": 900, "v": 8, "n": 10}, "cases": {"eps": {"vary": [["  tDense = 1.0;\n  tShow = vShow;", "  tDense = 1.0;\n  tShow = vShow > 0.999 ? 1.0 : vShow;"]]}}}]
