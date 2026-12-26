@@ -111,10 +111,10 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
 };
 
 // cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
-window.shot = ({ cam = 'chase', at = null, rider = true, blink = null, near = 0, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
+window.shot = async ({ cam = 'chase', at = null, rider = true, blink = null, near = 0, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
   const W = window.W;
   if (run) new Function('W', 'THREE', run)(W, THREE);
-  if (day && W.setDay) W.setDay(day);
+  if (day && W.setDay) { W.setDay(day); const t = performance.now(); if (W.seasonJob) { let on = true; W.seasonJob.then(() => (on = false)); while (on) { W.update(1 / 60, { sync: true }); W.render(); await new Promise((r) => setTimeout(r, 5)); } var took = Math.round(performance.now() - t); } }
   const s0 = at ?? W.s;
   W.setState(s0 - move * (frames - 1), 8, 85, 220);
   W.snap();
@@ -171,7 +171,7 @@ window.shot = ({ cam = 'chase', at = null, rider = true, blink = null, near = 0,
     more.trees = L.sort((p, q) => p[1] - q[1]).slice(0, 60).map((v) => v.join('')).join(' ');
   }
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more, texts: TEXTS.size, sum: [...TEXTS.keys()].reduce((a, b) => (a + b) % 1e9, 0), progs: W.renderer.info.programs.length, tex: W.renderer.info.memory.textures, keys: more.keys } };
+  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more, took, texts: TEXTS.size, sum: [...TEXTS.keys()].reduce((a, b) => (a + b) % 1e9, 0), progs: W.renderer.info.programs.length, tex: W.renderer.info.memory.textures, keys: more.keys } };
 };
 
 window.frame = window.shot;
