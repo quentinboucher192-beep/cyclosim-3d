@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SEASON, LARCH, BLOSSOM, dressed, painted, setSeason } from './season.js';
 import { bringLeaves, seasonMesh, wearLeaves } from './seasontrees.js';
 import { treeLib } from './trees3d.js';
+import { touched } from './groundbands.js';
 
 const turn = () => new Promise((f) => requestAnimationFrame(f));
 
@@ -82,6 +83,9 @@ export async function wearSeason(world, id) {
     await wearLeaves(world.renderer, treeLib(), turn, () => !over());
     if (over()) return;
     if (world.landShade) world.landShade.turned();
+    // (the ground seen from above, whose colours the grass takes: again, a piece at a time)
+    const { terrain } = world;
+    if (terrain._pos) touched(terrain.touched, ++terrain.version, terrain._pos.x, terrain._pos.z, 1000);
     world._dt = null; // (nothing of the last pictures is right any more)
     await turn();
     await turn();
