@@ -1,5 +1,5 @@
 ID='16'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r277'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('QUALITY=medium')
-CMD=('node' 'look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/look/../snap/r277' 'r277m' 'p277.json' '1920' '1009')
+ENVS=()
+CMD=('node' 'progs-src.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r277' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '12' 'low' 'r277-low-gre')
