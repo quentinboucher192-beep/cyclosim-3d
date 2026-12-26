@@ -1535,7 +1535,7 @@ ${VALLEY_GLSL && `    // (the large shapes of open land, as ground.js has them n
       float turned = dot(v2.xy, TO_SUN2.xz) * (0.4 + 0.6 * flat2) / max(dot(nat, TO_SUN2), 0.3);
       c *= 1.0 - open2 * lit * 0.8 * clamp(turned, -0.5, 0.6);
       flat2 *= VALLEY_USE;
-      c *= mix(vec3(1.0), valleyTint(c, v2, flat2), open2);
+      c *= mix(vec3(1.0), mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v2.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v2.w), flat2), open2);
     }
 `}  }
   if (slope && beds > 0.0 && beds < 1.0) c = mix(c1, c, beds);

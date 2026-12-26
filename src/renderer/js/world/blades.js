@@ -526,12 +526,12 @@ const TUFT = `${ROOT}
         // (from some distance: the large shapes of the land, as its ground has them)
         if (!turf && leaves <= blades && d > 14.0 && uUp.x < 2200.0) {
           vec4 v2 = valleyAt(wr, vec2(0.0), vec2(0.0));
-          float open2 = smoothstep(14.0, 36.0, d) * (1.0 - smoothstep(1900.0, 2200.0, uUp.x)) * (1.0 - smoothstep(1.02, 1.25, soil.r / max(soil.g, 1e-3))), flat2 = smoothstep(0.78, 0.92, objectNormal.y);
-          // (none on bare soil, whose tufts would shine; its shade: the normal stays, the shadows of the trees hold to it)
+          float open2 = smoothstep(14.0, 36.0, d) * (1.0 - smoothstep(1900.0, 2200.0, uUp.x)), flat2 = smoothstep(0.78, 0.92, objectNormal.y);
+          // (its shade: the normal stays, the shadows of the trees hold to it)
           soil *= 1.0 - open2 * clamp(dot(v2.xy, SUN_AT.xz) * (0.4 + 0.6 * flat2) / max(dot(objectNormal, SUN_AT), 0.35), -0.4, 0.45);
           // (not in what is mown already)
           flat2 *= VALLEY_USE * smoothstep(0.2, 0.32, tall);
-          soil *= mix(vec3(1.0), valleyTint(soil, v2, flat2), open2);
+          soil *= mix(vec3(1.0), mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v2.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v2.w), flat2), open2);
         }
         // (in the woods and on bare soil: dark leaves)
         deep = leaves > blades ? (kind == FERN ? 0.95 : 0.8) : mix(0.78, 1.0, smoothstep(0.15, 0.6, there));

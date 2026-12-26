@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-qual5e'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo4'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('LEAST=840' 'QUALITY=high')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/q5-ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-qual5e' 'u2high' '/tmp/claude-0/s/259764356174/scratchpad/night/lumi/qual-w/v-hill.json' '1920' '1009')
+ENVS=('GATED=1' 'MODES=snow' 'ONLY=ann3' 'QUALITY=low')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-fall.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-meteo4' 'm4kzlowsnow' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-scenes.json' '800' '450')
