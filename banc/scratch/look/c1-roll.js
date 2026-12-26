@@ -1,5 +1,5 @@
 // Is the picture of the landscape the same, point by point, whatever the order it is drawn in?
-import './bench.js';
+import './c2.js';
 import * as THREE from 'three';
 import { FINE } from 'proj/world/weather.js';
 
