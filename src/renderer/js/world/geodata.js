@@ -227,6 +227,11 @@ class PixelLevel {
 
 // ------------------------------------------------------------- GeoData ---
 import { lanesOf } from './lanes.js';
+// (told: the tile has the number of its lanes)
+const roadOf = ([, code, w]) => {
+  const lanes = lanesOf(code);
+  return { kind: code % 10, width: lanes > 2 ? Math.max(w / 10, 2.9 * lanes) : w / 10, lanes, told: code > 9 };
+};
 export class GeoData {
   constructor(route) {
     this.route = route;
@@ -245,7 +250,7 @@ export class GeoData {
     this.water = []; // { kind: 'l' (lake) | 'r' (river), pts: Float32Array x,z }
     this._waterIds = new Set();
     this.roads = []; // { kind (see main/vectiles.js), width (m), level, pts: Float32Array x,z }
-    this._roadIds = new Set();
+    this._roadIds = new Map(); // (id -> road)
     this.parcels = []; // { crop (a letter, see main/vectiles.js), pts: Float32Array x,z }
   }
   // IGN BD TOPO tile (see main/vectiles.js) -> local coordinates
@@ -292,8 +297,13 @@ export class GeoData {
       this._wg = null;
     }
     for (const rd of d.r || []) {
-      if (rd[0] && this._roadIds.has(rd[0])) continue;
-      this._roadIds.add(rd[0]);
+      // (the same road in two tiles, one of them of before the lanes: those of the other,
+      // whichever of the two comes first)
+      const had = rd[0] && this._roadIds.get(rd[0]);
+      if (had) {
+        if (!had.told && rd[1] > 9) Object.assign(had, roadOf(rd));
+        continue;
+      }
       const m = (rd.length - 4) >> 1;
       if (m < 2) continue;
       const pts = new Float32Array(m * 2);
@@ -301,8 +311,9 @@ export class GeoData {
         pts[k * 2] = X(w + rd[4 + k * 2] / 1e6);
         pts[k * 2 + 1] = Z(nth - rd[5 + k * 2] / 1e6);
       }
-      const lanes = lanesOf(rd[1]);
-      this.roads.push({ kind: rd[1] % 10, width: lanes > 2 ? Math.max(rd[2] / 10, 2.9 * lanes) : rd[2] / 10, lanes, level: rd[3], pts });
+      const road = { ...roadOf(rd), level: rd[3], pts };
+      if (rd[0]) this._roadIds.set(rd[0], road);
+      this.roads.push(road);
     }
     for (const f of d.f || []) {
       const pts = new Float32Array(f.length - 1);
@@ -374,7 +385,7 @@ export class GeoData {
         const bmp = await bitmapOf(bytes);
         L.bitmaps.set(k, bmp);
         this._lru.push([L, k]);
-        while (this._lru.length > 360) {
+        while (this._lru.length > 120) {
           const [l2, k2] = this._lru.shift();
           const b = l2.bitmaps.get(k2);
           l2.bitmaps.delete(k2);
