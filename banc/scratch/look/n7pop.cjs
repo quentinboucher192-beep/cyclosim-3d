@@ -30,7 +30,7 @@ srv.listen(0, async () => {
   const port = srv.address().port;
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await browser.newContext({ viewport: { width: +w, height: +h }, deviceScaleFactor: +(process.env.DSF || 1) });
-  await ctx.addInitScript(`window.TV = ${JSON.stringify(process.env.VARY || '')}`);
+  await ctx.addInitScript(`window.TV = ${JSON.stringify(process.env.VARY || '')}; window.LIGHTONLY = ${!!process.env.ONELEVEL}`);
   await ctx.addInitScript(`localStorage.setItem('cyclo:tileUrls', JSON.stringify({ dem: '/tiles/dem/{z}/{x}/{y}.png', ign: '/tiles/ign/{z}/{x}/{y}.jpg', s2: '/tiles/s2/{z}/{x}/{y}.jpg', vec: '/tiles/vec/{z}/{x}/{y}.json' }));`);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
@@ -49,6 +49,7 @@ srv.listen(0, async () => {
         const W = window.W, near = W.terrain.near, up = near.update.bind(near);
         W.pipe.single(true); // (each picture on its own)
         window.HOLD = null;
+        if (window.LIGHTONLY) near.r[0] = 0.01;
         near.update = (c) => up(window.HOLD || c);
         const cv = () => { const c = document.createElement('canvas'); c.width = W.canvas.width; c.height = W.canvas.height; return c; };
         const take = (o) => { window.shot({ cam: 'chase', jpg: true, dt: 1e-4, ...o }); const c = cv(), g = c.getContext('2d'); g.drawImage(W.canvas, 0, 0); return { c, d: g.getImageData(0, 0, c.width, c.height).data }; };
