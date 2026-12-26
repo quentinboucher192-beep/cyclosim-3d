@@ -3,11 +3,11 @@
 import { Peloton } from '../ride/peloton.js';
 import * as group from './group.js';
 
-const EVERY = 1000, WAITS = [1, 2, 4, 8, 15, 30]; // ms between two positions; s before each new try
+const EVERY = 1000, NEAR = 450, WAITS = [1, 2, 4, 8, 15, 30]; // ms between two positions, the same with somebody around; s before each new try
 
 export async function openLive(id) {
   const link = await group.where(), others = new Peloton(), on = new EventTarget(), here = () => performance.timeOrigin + performance.now();
-  let ws = null, over = false, tries = 0, last = null, sent = 0, wait = 0, watch = 0, heard = 0;
+  let ws = null, over = false, asked = 0, first = 0, tries = 0, last = null, sent = 0, wait = 0, watch = 0, heard = 0;
   const say = (type, detail) => on.dispatchEvent(new CustomEvent(type, { detail }));
   const live = { id, others, on, at: 0, laps: 1, route: null, connected: false, here, time: () => others.time(here()), put, close, say: speak, voice, onVoice: null };
 
@@ -33,11 +33,15 @@ export async function openLive(id) {
         }
         if (mine !== ws || !m) return;
         heard = performance.now();
-        others.take(m, here());
+        if (typeof m.c === 'number') others.sync(m.now, performance.now() - m.c, here());
+        else others.take(m, here());
         if (m.who) {
           clearTimeout(late);
           tries = 0;
           live.connected = true;
+          // (what time is it there? A few times now, then once in a while)
+          first = 6;
+          ask();
           if (last) mine.send(last);
           say('link', true);
           ok();
@@ -74,11 +78,19 @@ export async function openLive(id) {
       tries++;
     }, WAITS[Math.min(tries, WAITS.length - 1)] * 1000);
   }
-  // [metres, m/s, turns a minute, state]
-  function put(p, more = {}, now = false) {
-    last = JSON.stringify({ p: [Math.round(p[0] * 10) / 10, Math.round(Math.min(45, Math.max(0, p[1])) * 100) / 100, Math.round(Math.min(250, Math.max(0, p[2] || 0))), p[3]], ...more });
+  // What time is it at the server? (peloton.js)
+  function ask() {
+    clearTimeout(asked);
+    if (over || !ws || !live.connected || ws.readyState !== 1) return;
+    ws.send(JSON.stringify({ c: Math.round(performance.now() * 10) / 10 }));
+    asked = setTimeout(ask, first-- > 0 ? 350 : 10000);
+  }
+  // [metres, m/s, turns a minute, state]. more: from, sec, t: when I was there (clock of the
+  // server), x: metres to the right of the middle of my lane. near: somebody is around
+  function put(p, more = {}, now = false, near = false) {
+    last = JSON.stringify({ p: [Math.round(p[0] * 100) / 100, Math.round(Math.min(45, Math.max(0, p[1])) * 100) / 100, Math.round(Math.min(250, Math.max(0, p[2] || 0))), p[3]], ...more });
     const t = performance.now();
-    if (!now && t - sent < EVERY) return;
+    if (!now && t - sent < (near ? NEAR : EVERY)) return;
     sent = t;
     if (ws && live.connected && ws.readyState === 1) ws.send(last);
   }
@@ -95,6 +107,7 @@ export async function openLive(id) {
   function close() {
     over = true;
     clearTimeout(wait);
+    clearTimeout(asked);
     clearInterval(watch);
     if (ws) ws.close();
   }
@@ -105,7 +118,7 @@ export async function openLive(id) {
   watch = setInterval(() => {
     if (!ws || !live.connected) return;
     if (performance.now() - heard > 25000) ws.close();
-    else if (performance.now() - heard > 8000 && ws.readyState === 1) ws.send(JSON.stringify({ c: Math.round(performance.now()) }));
+    else if (performance.now() - heard > 8000) ask();
   }, 4000);
   return live;
 }
