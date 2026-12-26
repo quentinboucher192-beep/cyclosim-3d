@@ -266,7 +266,7 @@ export class Ghosts {
   // one that is followed (another model has points of its own). Returns the shapes
   // that have none of their own.
   _share(bike) {
-    const one = this.world.rider.bike, own = (b) => [b.rigid, b.cassette.mesh, ...b.veils, b.chain].map((m) => m.geometry);
+    const one = this.world.rider.bike, own = (b) => [b.rigid, b.cassette.mesh, b.veils, b.chain].map((m) => m.geometry);
     for (const k of ['uAtlas', 'uDetail', 'uBump']) bike.uniforms[k].value = one.uniforms[k].value;
     if (bike.model !== one.model) return [];
     const all = own(one), shapes = own(bike);
