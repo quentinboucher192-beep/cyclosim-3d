@@ -9,6 +9,7 @@
 // While it is dry nothing is made, drawn nor read. Its four programs are written the first
 // time (with the others when the ride begins so; otherwise on the way: it begins to rain when
 // they are there, no freeze).
+import { soakAnimals } from './animals.js';
 import * as THREE from 'three';
 import { DAY } from './day.js';
 import { DRY, fallen, settled } from './fallen.js';
@@ -115,6 +116,7 @@ export class Downpour {
   // the rider is wet too: a little darker, and it shines more
   _rider() {
     const { world, L } = this, k = Math.round(L.wet * 20) / 20;
+    soakAnimals(L.wet * (1 - L.snow));
     if (this.soaked === k || !world.rider) return;
     this.soaked = k;
     if (world.two) world.two.stage.children.forEach((o) => o.isHemisphereLight && (o.intensity = 1 - 0.2 * k));
