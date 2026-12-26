@@ -6,8 +6,7 @@
 import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
 import { mulberry32 } from './noise.js';
-import { onceSent, letGo } from './sent.js';
-import { photos } from './decoded.js';
+import { onceSent } from './sent.js';
 import { pack } from './packed.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR } from './light.js';
@@ -73,7 +72,8 @@ function cutTex() {
   cut.colorSpace = THREE.SRGBColorSpace;
   cut.needsUpdate = true;
   cut.anisotropy = photoLevel().aniso;
-  photos(['cut', 'flowers'].map((name) => `assets/materials/rooms/${name}.webp`), ([im, plants]) => {
+  const picture = (name) => new THREE.ImageLoader().loadAsync(`assets/materials/rooms/${name}.webp`);
+  Promise.all([picture('cut'), picture('flowers')]).then(([im, plants]) => {
     const c = document.createElement('canvas');
     c.width = LW * 2;
     c.height = LH;
@@ -89,9 +89,7 @@ function cutTex() {
         out[o + 2] = d[i + 2];
         out[o + 3] = d[i + LW * 4];
       }
-      letGo(d);
     }
-    c.width = c.height = 0;
     cut.dispose(); // (another size: the texture is created again)
     cut.image = { data: out, width: LW, height: LH, depth: LAYERS };
     cut.needsUpdate = true;
