@@ -237,12 +237,30 @@ const hash = (x, z, k = 0) => {
   const v = Math.sin(x * 12.9898 + z * 78.233 + k * 41.37) * 43758.5453;
   return v - Math.floor(v);
 };
-const postsAt = (up, i, e, n) => (i < 2 || i > n - 3 || up[i] < 0.99 || (up[i - 1] >= 0.99 && up[i + 1] >= 0.99) || hash(i, e, 7) > 0.5 ? 0 : up[i - 1] < 0.99 ? 1 : -1);
+const postsAt = (route, roads, urban, up, i, e) => {
+  const n = route.n, ds = route.ds, way = up[i - 1] < 0.99 ? 1 : -1, k = way > 0 ? i : i - 1, p = {};
+  if (i < 2 || i > n - 3 || up[i] < 0.99 || (up[i - 1] >= 0.99 && up[i + 1] >= 0.99) || hash(i, e, 7) > 0.5) return 0;
+  // (none where street.js puts none: all four of them stand, or no shade at all)
+  if (!urban[k] || Math.min(up[k], up[k + 1]) <= 0.97) return 0;
+  for (let q = 0; q < 4; q++) {
+    const s = (i + 0.02) * ds + way * (0.3 + q * 1.5);
+    if (s < 14 || s > (n - 1) * ds - 30) return 0;
+    route.sample(s, p);
+    const l = Math.hypot(p.tx, p.tz) || 1, d = (ROAD_HALF + widerAt(route, s) + 0.36) * e, x = p.x - (p.tz / l) * d, z = p.z + (p.tx / l) * d;
+    let own = 0.36;
+    for (let c = Math.max(0, k - 3); c < Math.min(n - 1, k + 4); c++) {
+      const ax = route.x[c], az = route.z[c], ex = route.x[c + 1] - ax, ez = route.z[c + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9)));
+      own = Math.min(own, Math.hypot(ax + ex * t - x, az + ez * t - z) - ROAD_HALF - widerAt(route, (c + t) * ds));
+    }
+    if (own < 0.25 || (roads && (roads.edgeAt(x, z, 99) < 0.4 || roads.edgeAt(x, z, own) < 0.3))) return 0;
+  }
+  return way;
+};
 // (one object for both sides of 500 m of street: a street has many pieces)
 const PIECE = 500;
 // (a job, see slices.js)
 export function* pavements(route, geo, junc, over = null, town = null) {
-  const levels = yield* findLevels(route, geo, junc, over, town), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map();
+  const levels = yield* findLevels(route, geo, junc, over, town), urban = yield* urbanJob(route, geo), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map();
   for (const [side, up] of [levels.left, levels.right].entries()) {
     const e = side ? 1 : -1, wide = side ? levels.wideRight : levels.wideLeft;
     for (let i0 = 0, i1; i0 < n - 1; i0 = i1) {
@@ -266,13 +284,23 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       if (roads && roads.field) lifted(route, drawnGround(roads.field), row, e);
       const base = g.pos.length / 3, ends = [];
       for (let i = i0; i <= i1; i++) {
-        const way = postsAt(up, i, e, n);
+        const way = postsAt(route, roads, urban, up, i, e);
         if (way) ends.push([(i + 0.02) * route.ds, way]);
       }
+      // (metres from the nearest end where posts stand, 10 at the most; from one
+      // end to the next it may not pass where posts would be)
+      let far = row.map((o) => {
+        let d = 1e9, v = 10;
+        for (const [s, way] of ends) if (Math.abs(o.s - s) < d) {
+          d = Math.abs(o.s - s);
+          v = Math.max(-10, Math.min(10, (o.s - s) * way));
+        }
+        return v;
+      });
+      if (far.some((v, j) => j && Math.max(v, far[j - 1]) > 0 && Math.min(v, far[j - 1]) < 5 && Math.abs(v - far[j - 1]) > Math.abs(row[j].s - row[j - 1].s) + 0.01)) far = far.fill(10);
+      if (globalThis.__posts !== 0) for (const [s, way] of ends) for (let q = 0; q < 4; q++) if (far.some((v) => v < 10)) console.error('SPOT', ((s + way * (0.3 + q * 1.5)) / 1000).toFixed(4), e);
       row.forEach((o, j) => {
-        // (metres from the end where posts stand, 10 at the most)
-        let end = 10;
-        for (const [s, way] of ends) if (Math.abs(o.s - s) < Math.abs(end)) end = (o.s - s) * way;
+        const end = far[j];
         route.sample(o.s, p);
         const tx = p.tx, tz = p.tz, rx = -tz * e, rz = tx * e, W = o.W, slant = 1 / Math.max(0.34, o.u), half = ROAD_HALF + widerAt(route, o.s);
         let w = 0;
@@ -442,7 +470,7 @@ ${LAPS}
         }
         // (its posts touch it)
         vec2 post = vec2(vSun.w - 0.3 - 1.5 * clamp(floor((vSun.w - 0.3) / 1.5 + 0.5), 0.0, 3.0), x - 0.36);
-        c *= 1.0 - 0.6 * smoothstep(0.34, 0.03, length(post));
+        c *= 1.0 - 0.5 * smoothstep(0.3, 0.03, length(post));
         diffuseColor.rgb = c;
         if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
       }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;\n{\n  // at the foot of a front: half of the sky, less and less of it hidden\n  float d = max(vWalk.w - 0.35 - vWalk.x, 0.0);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.45 * smoothstep(0.4, 0.95, vLies.z) * (1.0 - d / sqrt(d * d + 1.0));\n}');
