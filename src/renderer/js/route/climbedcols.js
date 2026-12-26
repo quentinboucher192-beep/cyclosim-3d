@@ -6,11 +6,11 @@ import { COLS } from './cols.js';
 const NEAR = 120;
 // S: { lat, lon, t }: samples or points of a track, without t when the times are
 // not known; box: [minLat, minLon, maxLat, maxLon] of it -> [{ id, sec }], sec null
-// when the time from the very foot is not known
-export function climbedCols(S, box) {
+// when the time from the very foot is not known; cols: the climbs looked for
+export function climbedCols(S, box, cols = COLS) {
   if (!box || !S.lat) return [];
   const out = [], n = S.lat.length;
-  for (const { id, marks } of COLS) {
+  for (const { id, marks } of cols) {
     if (marks.some(([a, b]) => a < box[0] - 0.002 || a > box[2] + 0.002 || b < box[1] - 0.003 || b > box[3] + 0.003)) continue;
     const kx = 111320 * Math.cos((marks[0][0] * Math.PI) / 180), X = (i) => S.lon[i] * kx, Y = (i) => S.lat[i] * 111320;
     // (the points of a track can be far from each other: the line between them counts)

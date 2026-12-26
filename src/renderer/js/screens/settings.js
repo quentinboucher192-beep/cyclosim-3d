@@ -1,7 +1,10 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
+import { intro } from '../ui/intro.js';
+import { calm } from '../ui/loadfilm.js';
 import { api } from '../api.js';
 import { backupBox } from './backup.js';
 import { secondBox } from './secondbox.js';
+import { countBox } from '../ui/counted.js';
 import { RATES, fuelSettings } from '../ride/fuel.js';
 import { openNews } from './finder.js';
 import { forgetLight } from '../world/losses.js';
@@ -69,6 +72,9 @@ export async function render(root) {
         <label class="check" style="margin-top:10px"><input type="checkbox" id="reserveOn"${S.reserve !== false ? ' checked' : ''}> <span>Afficher ma réserve d’énergie sous les watts <small class="muted" id="reserveT"></small></span></label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="twoSpeed"${S.graphics.twoSpeed !== false ? ' checked' : ''}> Image fluide : redessiner le décor une image sur deux</label>
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="loadFilm"${S.graphics.film !== false && !calm() ? ' checked' : ''}> Film pendant le chargement</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="filmMusic"${S.graphics.filmMusic !== false ? ' checked' : ''}> <span>Avec sa musique <small class="muted">au volume de la musique des sorties</small></span></label>
+        <button class="btn sm" id="seeIntro" style="margin-top:10px">Revoir la présentation</button>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="animalsOn"${S.graphics.animals !== false ? ' checked' : ''}> Animaux : vaches, moutons et marmottes (à la prochaine 3D)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
         <p class="muted small">À cocher seulement si la 3D ne s’affiche pas du tout : le jeu devient beaucoup plus lent.</p>
@@ -112,6 +118,7 @@ export async function render(root) {
         <button class="btn" id="openData">${icon('folder')} Ouvrir le dossier des données</button>
         <div id="backupBox"></div>
       </section>
+      <section class="card pad" id="countBox" hidden></section>
       <section class="card pad" id="secondBox" hidden></section>
     </div>`;
 
@@ -140,6 +147,7 @@ export async function render(root) {
   root.querySelector('#newsAll').onclick = () => openNews();
   root.querySelector('#openData').onclick = () => api.app.openDataDir();
   backupBox(root.querySelector('#backupBox'));
+  countBox(root.querySelector('#countBox')).catch((e) => console.warn('count', e));
   secondBox(root.querySelector('#secondBox')).catch((e) => console.warn('second', e));
   root.querySelector('#toProfile').onclick = (e) => {
     e.preventDefault();
@@ -200,6 +208,9 @@ export async function render(root) {
     S.graphics.twoSpeed = e.target.checked; // (the next 3D takes it)
     await state.save();
   };
+  root.querySelector('#filmMusic').onchange = (e) => ((S.graphics.filmMusic = e.target.checked), state.save());
+  root.querySelector('#seeIntro').onclick = () => void intro(true);
+  root.querySelector('#loadFilm').onchange = (e) => ((S.graphics.film = e.target.checked), state.save());
   root.querySelector('#animalsOn').onchange = (e) => ((S.graphics.animals = e.target.checked), state.save());
   root.querySelector('#softGL').onchange = async (e) => {
     const on = e.target.checked;
