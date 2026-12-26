@@ -1,0 +1,1 @@
+[{"id": "vi", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx", "km": 6.8, "span": 1.0}, "shots": {"few": {"cam": "chase", "day": {"hour": 15, "sky": "few"}}, "grey": {"cam": "chase", "day": {"hour": 15, "sky": "grey"}}, "night": {"cam": "front", "day": {"hour": 23, "sky": "few"}}}}]
