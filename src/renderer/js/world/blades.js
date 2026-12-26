@@ -148,10 +148,10 @@ function patchGeometry(ring, seed) {
 // Tufts: one upright strip each, one to a cell of a grid (m x m of them in a
 // patch), so that no ground is left bare between them by chance.
 const across = ({ size, tufts }) => Math.round(Math.sqrt(tufts) * size);
-function tuftGeometry(ring, seed) {
+function tuftGeometry(ring, seed, trim) {
   // (two corners at its foot, then those of its top, from one end to the other:
   // they go down to what is seen of the plants, see TUFT)
-  const m = across(ring), n = m * m, rnd = mulberry32(seed), tops = ring.size > 20 ? 1 : 3, V = tops + 3, pos = new Float32Array(n * V * 3), root = new Float32Array(n * V * 4), more = new Float32Array(n * V * 4), idx = [], half = tops >> 1;
+  const m = across(ring), n = m * m, rnd = mulberry32(seed), tops = !trim || ring.size > 20 ? 1 : 4, V = tops + 3, pos = new Float32Array(n * V * 3), root = new Float32Array(n * V * 4), more = new Float32Array(n * V * 4), idx = [], half = tops >> 1;
   const mix = (l) => {
     for (let k = l.length - 1; k > 0; k--) {
       const j = Math.floor(rnd() * (k + 1)), t = l[k];
@@ -523,21 +523,20 @@ const TUFT = `${ROOT}
     float s = max(dot(-look, objectNormal) / max(length(look), 0.1), 0.0);
     up1 = clamp(1.7 * tops * s / sqrt(max(1.0 - s * s, 0.04)) / max(high, 0.05), 0.25, 1.0);
   }
-  // (its top goes down to what is seen of its plants, never lower: what is empty
-  // above them would be read for nothing. Between two corners it stays above
-  // three places in between)
+  // (its top goes down to what is seen of its plants: what is empty above them
+  // would be read for nothing. Between two corners it stays above three places.
+  // Not in the low quality: its corners read the shade)
   float at0 = !field && kind == ${PLANTS.fern.at} ? floor(aMore.w * 7.0) * 0.5 + 0.25 : aMore.w * 7.0, at1 = (aMore.z > 0.5 ? 1.0 : -1.0) * broad / (TS[kind].x * max(mag, 0.05));
   float low1 = taper * (!field && (kind == ${PLANTS.flowers.at} || kind == ${PLANTS.heath.at}) ? 0.22 : 1.0);
+  #ifdef TRIMMED
   if (bt > 0.5 && high > 0.0) {
     float end0 = 0.0, rise1 = 0.0;
     if (uBlade.x < 20.0 && last1 == 0.0) {
       end0 = tuftEnd(at0 + at1 * position.x, position.x, low1);
-      for (float s = -1.0; s < 1.5; s += 2.0) {
-        float z2 = position.x + s * 0.66667;
-        if (abs(z2) > 1.01) continue;
-        float end2 = tuftEnd(at0 + at1 * z2, z2, low1);
-        for (float t = 0.25; t < 0.8; t += 0.25) {
-          float z3 = mix(position.x, z2, t);
+      for (int i = -1; i < 2; i += 2) {
+        float z2 = clamp(position.x + float(i) * 0.5, -1.0, 1.0), end2 = tuftEnd(at0 + at1 * z2, z2, low1);
+        for (int j = 1; j < 4; j++) {
+          float t = 0.25 * float(j), z3 = mix(position.x, z2, t);
           rise1 = max(rise1, mix(end0, end2, t) - tuftEnd(at0 + at1 * z3, z3, low1));
         }
       }
@@ -545,6 +544,7 @@ const TUFT = `${ROOT}
     float top1 = (0.996 - TE[kind] - max(end0 - rise1, 0.0)) / 0.992 + 0.01 + 0.002 * length(look) / (projectionMatrix[1][1] * high);
     bt = clamp(1.0 - (1.0 - top1) / up1, 0.0, 1.0);
   }
+  #endif
   float up = mix(1.0, bt, up1);
   // (its foot follows the slope)
   // (its blades spread out from the foot)
@@ -649,7 +649,7 @@ export class Meadow {
     const shapes = [];
     for (const [k, r] of this.rings.entries()) {
       yield;
-      shapes.push(r.tufts ? tuftGeometry(r, 5 + k) : patchGeometry(r, 5 + k));
+      shapes.push(r.tufts ? tuftGeometry(r, 5 + k, this.smooth) : patchGeometry(r, 5 + k));
     }
     yield;
     this.list = this.rings.map((r, k) => {
@@ -689,7 +689,7 @@ export class Meadow {
     }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = VERT + (tuft ? BLOOM_GLSL + TUFT_END : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
+      sh.vertexShader = (smooth ? '#define TRIMMED\n' : '') + VERT + (tuft ? BLOOM_GLSL + TUFT_END : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
   bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;
