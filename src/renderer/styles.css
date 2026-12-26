@@ -30,7 +30,12 @@ h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #2f3b5e content-box; border: 3px solid transparent; border-radius: 8px; }
 ::-webkit-scrollbar-thumb:hover { background-color: #465686; }
-.boot { display: grid; place-items: center; height: 100%; color: var(--muted); }
+.boot { display: grid; place-items: center; height: 100%; color: var(--muted); text-align: center; font-size: 13px; }
+.boot img { width: 84px; height: 84px; border-radius: 20px; }
+.boot p { margin: 14px 0 20px; font-size: 26px; font-weight: 700; color: #fff; }
+.boot b { color: var(--accent); }
+.boot i { display: block; width: 190px; height: 3px; margin: 0 auto 12px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat 0 0 / 45% 100%, rgba(255, 255, 255, 0.08); animation: boot 1.3s ease-in-out infinite alternate; }
+@keyframes boot { to { background-position: 100% 0, 0 0; } }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
 .mono { font-variant-numeric: tabular-nums; }
@@ -192,6 +197,8 @@ input[type=range] { accent-color: var(--accent); flex: 1; }
 .list { display: flex; flex-direction: column; gap: 10px; }
 .list-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; background: var(--card2); border-radius: 10px; }
 .modal .list { max-height: 55vh; overflow: auto; }
+/* (the rows still to be written: never what the page holds on to when they come) */
+.rides + .rest { overflow-anchor: none; }
 .ride-row { flex-direction: row; align-items: center; gap: 16px; padding: 14px 18px; content-visibility: auto; contain-intrinsic-size: auto 96px; }
 /* (a narrow window: the buttons of a ride stay on one line) */
 @media (max-width: 1240px) {
