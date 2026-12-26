@@ -325,7 +325,7 @@ export class Downpour {
     const { land, small } = this._make(), { width: w, height: h } = scene, P = camera.projectionMatrix.elements, e = camera.matrixWorld.elements, u = land.uniforms, c = this._v.setFromMatrixPosition(camera.matrixWorld);
     this._lay(c);
     const jx = jitter ? (2 * jitter[0]) / w : 0, jy = jitter ? (2 * jitter[1]) / h : 0;
-    if (L.wet > 0.004) {
+    if (L.wet > 0.004 || L.snow > 0.004) {
       this.small.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
       small.uniforms.tMap.value = scene.texture;
       small.uniforms.uPx.value.set(1 / w, 1 / h);
