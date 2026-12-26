@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 281, in <module>
+    F = [int(x) for x in fr.split(',')] if '-' not in fr else list(range(int(fr.split('-')[0]), int(fr.split('-')[1]) + 1)); os.makedirs(O, exist_ok=True); sc, RR, co, C = build(D, A); setup(sc, W, H, spp)
+                                                                                                                                                                            ~~~~~^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 265, in build
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; global SUN; SUN = sky(sc, A); make_road(sc, A); G, M, F = make_ground(sc, A); make_wall(sc, A)
+                                                                                                ~~~^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 54, in sky
+    a = read_hdr(f'{A}/sky_{E("SKY", "2k")}.hdr'); h, w = a.shape[:2]; TURN = 197.9                     # (row 0: straight down; TURN: the sky turned so that the sun stands on the left, a little ahead)
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 45, in read_hdr
+    im = bpy.data.images.load(f); im.colorspace_settings.name = 'Non-Color'; w, h = im.size; a = np.empty(w * h * 4, 'f4'); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(h, w, 4)[..., :3]
+RuntimeError: Error: Cannot read '/tmp/assets/sky_2k.hdr': No such file or directory
+
+preparation 56 s, work 1 s
