@@ -27,9 +27,9 @@ vec4 rq_f(mediump sampler2DArray s, ivec3 u, int l) { _rd += 1.0; return texelFe
 const NAME = { texture2DGradEXT: 'rq_g', textureGrad: 'rq_g', texture2DLodEXT: 'rq_l', textureLod: 'rq_l', texture2D: 'rq_2', textureCube: 'rq_t', texelFetch: 'rq_f', texture: 'rq_t' };
 
 // over: every surface drawn counts, those hidden afterwards by a nearer one too
-window.reads = (shotSpec) => {
+window.reads = async (shotSpec) => {
   const W = window.W, R = W.renderer, list = new Set();
-  window.shot(shotSpec);
+  await window.shot(shotSpec);
   W.scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (o.visible) list.add(m); });
   for (const m of list) {
     if (m.userData.counted) continue;
