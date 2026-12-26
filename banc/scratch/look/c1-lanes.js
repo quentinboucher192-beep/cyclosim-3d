@@ -61,10 +61,17 @@ function unindexed(g) {
   return out;
 }
 
+const names = new WeakMap();
 const nameOf = (o, m) => {
+  if (names.has(m)) return names.get(m) + (o.name && !/^tree/.test(names.get(m)) ? '/' + o.name : '');
+  const n = nameOf1(o, m);
+  names.set(m, n);
+  return nameOf(o, m);
+};
+const nameOf1 = (o, m) => {
   let k = m.name || '';
   if (!k) { try { k = String(m.customProgramCacheKey()).replace(/\s+/g, ' '); } catch { k = ''; } if (k.length > 40) k = k.slice(0, 40); }
-  return (k || m.type) + (o.name ? '/' + o.name : '');
+  return k || m.type;
 };
 
 window.cost = (spec) => {
@@ -117,11 +124,11 @@ window.cost = (spec) => {
   }
   R.state.reset();
   // ---- the counts
-  const list = new Set();
+  const list = new Set(), swapped = [];
   W.scene.traverse((o) => {
     if (!(o.isMesh || o.isPoints || o.isLine)) return;
     for (const m of [].concat(o.material || [])) list.add(m);
-    if (o.isMesh && o.visible) { const g = unindexed(o.geometry); if (g !== o.geometry) o.geometry = g; }
+    if (o.isMesh && o.visible) { const g = unindexed(o.geometry); if (g !== o.geometry) { swapped.push([o, o.geometry]); o.geometry = g; } }
   });
   for (const m of list) {
     if (m.userData.counted) continue;
@@ -191,9 +198,10 @@ window.cost = (spec) => {
     for (let i = 0; i < w * h; i++) { const a = un(half[i * 4]); if (a) { const b = un(half[i * 4 + 1]), c = un(half[i * 4 + 2]), e = un(half[i * 4 + 3]); L += a; r += b; dis += c; on += e; if (how) { total[i] += a; totalR[i] += b; } } }
     const P = w * h;
     if (how) Object.assign(o, { lanes: L / P, reads: r / P, gone: dis / P, frags: on / P, holes });
-    else { const k = o.lanes - o.gone > 0 ? L / (o.lanes - o.gone) : 1; o.k = k; o.fragsKept = on / P; }
+    else { const k = o.lanes - o.gone > 0 ? L / P / (o.lanes - o.gone) : 1; o.k = k; o.fragsKept = on / P; }
   }
   R.renderBufferDirect = f;
+  for (const [o, g] of swapped) o.geometry = g;
   R.shadowMap.autoUpdate = auto;
   R.setRenderTarget(null);
   W.scene.background = bg;
