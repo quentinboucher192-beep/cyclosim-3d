@@ -1,5 +1,5 @@
 ID='02'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r279'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('OUT=jp-cha-a2.gz' 'SKY=')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-pix.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r279' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '3' 'high')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
+ENVS=('LOG=1' 'QUALITY=high')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons' 'sa-winter' '/tmp/claude-0/s/259764356174/scratchpad/look/a-winter.json' '1920' '1009')
