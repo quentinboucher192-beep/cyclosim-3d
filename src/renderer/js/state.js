@@ -34,7 +34,7 @@ export const DEFAULT_SETTINGS = {
   // difficulty: share of the slope of a climb sent to the trainer; descentFactor:
   // of that, what is left in a descent (as the well-known applications do)
   sim: { difficulty: 50, descentFactor: 50, feel: 1, position: 'hoods', crr: 0.004 },
-  graphics: { quality: 'medium', camera: 'chase', softwareGL: false, fps: true, twoSpeed: true, packed: true, day: { real: false, hour: 15, sky: 'few', pace: 0 }, fx: {} }, // (fx: the effects of the picture, none; see world/effects.js)
+  graphics: { quality: 'medium', camera: 'chase', softwareGL: false, fps: true, twoSpeed: true, packed: true, animals: true, day: { real: false, hour: 15, sky: 'few', pace: 0 }, fx: {} }, // (fx: the effects of the picture, none; see world/effects.js)
   terrain: { imagery: 'auto', imageryUrl: '', offerOnImport: true },
   devices: { trainer: '', power: '', hr: '', cadence: '' },
   overlay: {
@@ -54,6 +54,7 @@ export const DEFAULT_SETTINGS = {
   updates: { auto: true },
   perf: { watch: true }, // the recorder of the slowdowns
   customWorkout: { goal: 'sweetspot', minutes: 60, level: 2 },
+  sounds: { on: true, volume: 50, mix: {}, off: [] }, // (of the place: audio/place.js)
   music: { enabled: true, volume: 55, shuffle: true, adaptive: true, tempo: 'free', hold: 90, pauseWithRide: true, playlist: defaultPlaylist() },
   firstRun: true,
 };

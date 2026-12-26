@@ -1,0 +1,13 @@
+Animals of CycloSim 3D. The animals (shapes, coats, bones, movements) are
+original and are modelled by tools/blender/animals; no other model was used.
+The short hair and the wool on them come from two photographs, both CC0 1.0
+(public domain): https://creativecommons.org/publicdomain/zero/1.0/
+
+ambientCG (https://ambientcg.com), CC0
+  Fabric084            https://ambientcg.com/view?id=Fabric084
+                       the hair of the cows and of the marmots
+
+Poly Haven (https://polyhaven.com), CC0
+  curly_teddy_natural  https://polyhaven.com/a/curly_teddy_natural
+                       colormass (photography), Rico Cilliers (processing)
+                       the wool of the sheep
