@@ -2,4 +2,4 @@ ID='16'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r276'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r276' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.8' '7.8' '0.2' 'medium' 'r276-cha-med')
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r276' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '3.6' '4.4' '0.2' 'high' 'r276-gre-high')
