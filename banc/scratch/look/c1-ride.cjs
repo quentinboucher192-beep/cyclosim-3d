@@ -44,6 +44,7 @@ srv.listen(0, async () => {
       console.log(sc.id, JSON.stringify(log));
       for (const [k, v] of Object.entries(sc.shots)) {
         const r = await page.evaluate((v) => window.cost(v), { ...v, size: +(process.env.SIZE || 0.5), light: +(process.env.LIGHT || 2), turns: +(process.env.TURNS || 3), times: +(process.env.TIMES || 3), cats: process.env.CATS || '', fine: process.env.FINE !== '0' });
+        console.log(JSON.stringify(r.used));
         r.pics.forEach((p, n) => fs.writeFileSync(`${out}/${prefix}-${sc.id}-r${n}.png`, Buffer.from(p.split(',')[1], 'base64')));
       }
     } catch (e) { console.log('FAIL', sc.id, e.message.slice(0, 600)); }
