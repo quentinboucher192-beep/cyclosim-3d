@@ -1,5 +1,5 @@
 ID='09'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r279'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('H=270' 'MODE=ride' 'OTHERS=2' 'OUT=jp-rl-a.gz' 'W=480')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-rid.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r279' 'x' '1' 'low')
+ENVS=()
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-bld.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r279' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3' 'high')
