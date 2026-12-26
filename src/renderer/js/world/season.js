@@ -158,16 +158,17 @@ const boxes = (fs) => put(fs, 'float frFill(vec2 m, vec2 px, float kind, inout v
 const grass = (vs) => put(put(put(blooming(vs), 'aMore.z > 0.985 - 0.5 * bm.x', 'aMore.z > 0.985 - 0.5 * bm.x + max(uSeasonA.z, 0.0)'), 'aMore.w > 0.96 - 0.6 * bm.x', 'aMore.w > 0.96 - 0.6 * bm.x + max(uSeasonA.z, 0.0)'),
   '  vThrough = dead1 ?', '  if (fern1) vBlade = mix(vBlade, dot(vBlade, vec3(0.2126, 0.7152, 0.0722)) * mix(vec3(1.62, 0.89, 0.46), vec3(1.05, 0.78, 0.52), uSeasonB.x), uSeasonB.y);\n  if (!field && !fern1 && !dead1) vBlade = mix(vBlade, dot(vBlade, vec3(0.2126, 0.7152, 0.0722)) * uSeasonG.rgb, 0.7 * uSeasonG.w);\n  if (!field) vBlade = mix(vBlade, soil * 1.05, 0.85 * uSeasonA.y * smoothstep(1.1, 1.36, soil.r / max(soil.g, 1e-3)));\n  vThrough = dead1 ?');
 // A tree in autumn turns from its top and from its outside: greener low down and inside (y: m from its foot; open: 1 outside)
-// bare: the bare trees (their tint is 1) as light near as in their picture
-const turning = (vs, tint, y, open, bare) => {
+// more: other lines at the end
+const turning = (vs, tint, y, open, more = '') => {
   const i = vs.lastIndexOf('}');
   return `${vs.slice(0, i)}  { vec3 c1 = ${tint};
     float k1 = uSeasonA.w * smoothstep(0.98, 1.25, c1.r / max(c1.g, 1e-3)) * clamp(0.62 * (1.0 - smoothstep(2.0, 10.0, ${y})) + 0.6 * (1.0 - ${open}), 0.0, 0.85);
-    ${tint} = mix(c1, min(c1, vec3(0.42, 0.47, 0.72)), k1);
-    if (uSeasonB.x > 0.5 && min(c1.r, min(c1.g, c1.b)) > 0.97) ${tint} *= ${bare}; }
+    ${tint} = mix(c1, min(c1, vec3(0.42, 0.47, 0.72)), k1);${more} }
 ${vs.slice(i)}`;
 };
-const POINTS = { grass, mesh: (vs) => turning(vs, 'vColor.rgb', 'position.y', '_tree.x', '1.08'), picture: (vs) => turning(vs, 'vTreeTint', 'uOutline[treePoint].y', '0.85', '0.95') };
+// (a bare crown lets the light in: no leaf shades its twigs. The bare trees: their tint is 1)
+const BARE = '\n    if (uSeasonB.x > 0.5 && min(c1.r, min(c1.g, c1.b)) > 0.97) { vLit.x = mix(vLit.x, 1.0, 0.5); vTree.x = mix(vTree.x, 1.0, 0.5); vColor.rgb *= 1.12; }';
+const POINTS = { grass, mesh: (vs) => turning(vs, 'vColor.rgb', 'position.y', '_tree.x', BARE), picture: (vs) => turning(vs, 'vTreeTint', 'uOutline[treePoint].y', '0.85') };
 Object.assign(CHANGE, { road, street, boxes });
 const live = new Set();
 // A material of the ground (kind: of CHANGE or of POINTS), the same in summer. To call last.
