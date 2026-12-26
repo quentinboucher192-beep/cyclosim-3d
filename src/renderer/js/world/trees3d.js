@@ -329,13 +329,12 @@ const MESH_MAP = /* glsl */ `
   const vec2 tTexels = vec2(2048.0);
   vec4 tCard = tLeaves(map, vMapUv);
   tWidth = fwidth(tCard.a);
+  vec3 tTilt = tLeaves(uCardsN, vMapUv).yzx;
   vec2 tdx = dFdx(vMapUv), tdy = dFdy(vMapUv);
   vec3 tpx = -dFdx(vViewPosition), tpy = -dFdy(vViewPosition);
   tLeaf = step(0.5, vTree.z);
   tThin = leafThin(tCard.rgb);
   if (tLeaf > 0.5 && tCard.a < 0.1) discard;
-  // (after it: half of what a crown covers is holes)
-  vec3 tTilt = tLeaves(uCardsN, vMapUv).yzx;
   float tFar = length(vViewPosition);
   // Nothing in the lens. From the air, nothing either between the camera and
   // the rider, in the middle of the picture: a crown opens when it comes
