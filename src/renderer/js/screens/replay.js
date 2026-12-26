@@ -906,7 +906,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         },
         path: newPath,
         quality: S.graphics.quality,
-        world: { geo, colors: riderLook(S), cameraMode: story ? story.camera : $('#rCam').value, ghosts: many ? looks() : null, fx: S.graphics.fx },
+        world: { geo, colors: riderLook(S), cameraMode: story ? story.camera : $('#rCam').value, ghosts: many ? looks() : null, fx: S.graphics.fx, animals: S.graphics.animals !== false },
         still: world.canvas,
         leave: leaveWorld,
         onStop: (f, left) => {

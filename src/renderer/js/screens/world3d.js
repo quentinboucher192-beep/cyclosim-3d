@@ -8,7 +8,10 @@ import { stacks } from '../perf/stacks.js';
 import { watching, noteError } from '../perf/watch.js';
 import { cardString } from '../perf/gpu.js';
 import { isSoftware } from '../perf/machine.js';
+import { askAnimals } from '../world/animals.js';
 import { letGo, letGoTimes, lightSince, qualityNow, lastGuilty, SAME, LIGHT, NONE } from '../world/losses.js';
+
+askAnimals(() => state.settings.graphics.animals !== false);
 
 // While a 3D screen is open, the application goes before the other programs of
 // the computer (src/main/priority.js), and the recorder looks at the functions
