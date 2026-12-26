@@ -1,0 +1,1 @@
+[{"id": "mo", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx", "km": 2.0, "span": 1.0}, "shots": {"t50": {"fn": "told", "scale": 0.5, "light": 0, "turns": 3, "fps": 60, "frames": 9, "img": [1, 2, 4]}, "t51": {"fn": "told", "scale": 0.5, "light": 2, "turns": 3, "fps": 30, "frames": 9, "img": [2]}}}]
