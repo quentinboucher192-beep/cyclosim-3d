@@ -1,7 +1,6 @@
-## Les sons du décor
+## Des animaux au bord des routes
 
-- On entend le paysage : pluie, vent, oiseaux, insectes des prés, torrents au bord de la route, pneus et roue libre. Les sons suivent l'endroit, l'heure et la météo de la sortie, dans la sortie, l'aperçu et le revoir.
-- Chaque son se règle ou se coupe, avec un volume général : Réglages, « Sons du décor », ou le bouton oiseau pendant la sortie. Touche S pour tout couper ou remettre.
-- Par-dessus la musique, sans la changer. Ils baissent quand quelqu'un parle dans le chat vocal.
-- Les films MP4 restent sans son.
-- Oiseaux et insectes : enregistrements du domaine public, auteurs cités dans le logiciel.
+- Des vaches et des moutons paissent dans les prés, debout, broutant ou couchés. Au-dessus de 1 450 m, des marmottes dressées près de leur terrier y rentrent quand on approche. Des rapaces tournent au-dessus des vallées.
+- Ils sont toujours aux mêmes endroits d'une sortie à l'autre. Les troupeaux restent à l'écart de la route.
+- La nuit, marmottes et rapaces ne sont pas là ; sous la pluie, le pelage est mouillé ; quand il neige, les dos blanchissent.
+- Deux à quatre ordres de dessin en plus par image. Réglages, « Graphismes », « Animaux » pour les retirer.
