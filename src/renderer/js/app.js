@@ -30,6 +30,7 @@ import { initUpdates } from './ui/updates.js';
 import * as palmares from './screens/palmares.js';
 import * as mymap from './screens/mymap.js';
 import { phoneAgain } from './ui/phonebox.js';
+import { screensStart } from './ui/screens.js';
 import { keepCut, offerResume } from './ui/resume.js';
 import { offerWeek } from './screens/weekbox.js';
 import { loadRideMetas } from './stats/records.js';
@@ -129,6 +130,7 @@ async function main() {
   about.catch(() => {});
   await state.load();
   void phoneAgain();
+  void screensStart();
   app.devices = new DeviceManager();
   app.navigate = navigate;
   app.refreshSidebar = refreshSidebar;
