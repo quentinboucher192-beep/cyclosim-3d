@@ -42,31 +42,6 @@ export const refused = () => new Set(kept() ? known.out : []);
 
 // How many times it has let go since the application was opened.
 export const letGoTimes = () => times.length;
-// Its pictures are compressed on the card (packed.js). If it falls then, and nothing
-// else is known for it, or if the whole application went away in the first
-// minute of it, they are sent as they are from there on.
-export const PACKED = 'compression des images';
-const TRIAL = 'cyclo:compression';
-let packing = false;
-// (closed by the rider: nothing went wrong)
-addEventListener('pagehide', () => packs(false));
-export function packs(on, done = false) {
-  packing = on;
-  try {
-    if (on && !done) localStorage.setItem(TRIAL, app.version);
-    else localStorage.removeItem(TRIAL);
-  } catch {}
-}
-export function mayPack() {
-  let left = null;
-  try {
-    left = !packing && localStorage.getItem(TRIAL);
-    if (left) localStorage.removeItem(TRIAL);
-  } catch {}
-  if (left && left === app.version && !refused().has(PACKED)) keep({ out: [...refused(), PACKED] });
-  return !refused().has(PACKED);
-}
-
 // Told by firstdraw.js. leave: the 3D can be made without it.
 export function blame(name, leave) {
   guilty ||= { name, leave };
@@ -79,8 +54,6 @@ export function letGo(age) {
   last = guilty;
   guilty = null;
   times.push(now);
-  if (packing && !(last && last.leave)) last = { name: PACKED, leave: true };
-  packs(false);
   if (last && last.leave && !refused().has(last.name)) {
     keep({ out: [...refused(), last.name] });
     return before + 1 < MOST ? SAME : NONE;
@@ -96,8 +69,6 @@ export function fellInFilm() {
   last = guilty;
   guilty = null;
   times.push(Date.now());
-  if (packing && !(last && last.leave)) last = { name: PACKED, leave: true };
-  packs(false);
   if (last && last.leave && !refused().has(last.name)) keep({ out: [...refused(), last.name] });
   return last ? last.name : '';
 }
