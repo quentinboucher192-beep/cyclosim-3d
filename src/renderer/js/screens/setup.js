@@ -18,7 +18,6 @@ import { CHASES, bestChase } from '../ride/chase.js';
 import { loadRideMetas } from '../stats/records.js';
 import { daySaid, dayPicker } from '../ui/daypick.js';
 import { choice } from '../ride/daylight.js';
-import { spotOf } from '../ride/outside.js';
 
 export async function openSetup(routeId, preset = {}) {
   const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
@@ -283,7 +282,7 @@ export async function openSetup(routeId, preset = {}) {
     G.day = choice(c);
     light(c);
     state.save();
-  }, { spot: () => spotOf(route, opts.start) });
+  });
   light(G.day);
   $('#laps').oninput = (e) => { opts.laps = Math.max(1, Math.min(99, +e.target.value || 1)); update(); };
   $('#inf').onchange = (e) => { opts.inf = e.target.checked; if (opts.inf && $('#race').checked) ($('#race').checked = false), raceShow(); update(); };
