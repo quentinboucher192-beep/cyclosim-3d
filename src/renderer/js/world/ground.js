@@ -1653,8 +1653,11 @@ export const GROUND_GLSL = `
   gc *= mix(vec3(1.0), mix(vec3(1.1, 1.06, 0.93), vec3(0.7, 0.82, 0.63), smoothstep(0.2, 0.85, gdTall)), smoothstep(0.3, 0.75, gdBlades) * (1.0 - wSnow) * (1.0 - ldIn) * (1.0 - woods));
   // (under the trees: black earth in the hollows, last year's leaves in drifts)
   gc *= mix(vec3(1.0), mix(vec3(0.5, 0.53, 0.55), vec3(1.22, 1.15, 1.02), smoothstep(0.38, 0.62, n0.r * 0.4 + n0.b * 0.25 + n1.b * 0.35)), woods * (1.0 - wSnow) * (1.0 - paved) * smoothstep(0.1, 0.5, litter));
+<<<<<<< /tmp/claude-0/s/259764356174/scratchpad/snap/w-qual/src/renderer/js/world/ground.js
   // (what lies on a slope under the trees has lost its colour in a winter: brown, not orange)
   gc = mix(gc, dot(gc, GD_LUMA) * vec3(1.13, 0.98, 0.82), 0.5 * min(1.0, wNeedles + wLeaves + wSoil + wDry) * woods * smoothstep(0.03, 0.15, 1.0 - nat.y) * (1.0 - wSnow) * (1.0 - paved));
+=======
+>>>>>>> /tmp/claude-0/s/259764356174/scratchpad/snap/r270/src/renderer/js/world/ground.js
   // (a yard: dust and earth in patches)
   gc *= mix(vec3(1.0), mix(vec3(0.92), vec3(0.7, 0.665, 0.58), dusty0), paved * (1.0 - weedy) * (1.0 - strip) * smoothstep(0.0, 0.3, wFine + dusty0));
   gc *= mix(vec3(1.0), vec3(2.25, 2.12, 1.84) * (0.8 + 0.4 * n0.b), slab);
@@ -1662,7 +1665,7 @@ export const GROUND_GLSL = `
   gc *= 1.0 - 0.38 * shade * smoothstep(0.0, 0.12, fell);
   #ifdef GROUND_LITE
   gdShade = shade;
-  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.55 * uClose * home * smoothstep(0.45, 1.0, shade));
+  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.62 * uClose * home * smoothstep(0.35, 0.92, shade));
   #elif defined(GROUND_NEAR)
   gc *= (1.0 - (0.22 + 0.18 * home) * shade) * (1.0 - (0.2 - 0.12 * strip) * foot);
   #else

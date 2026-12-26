@@ -1,0 +1,1 @@
+[{"id": "cha3", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx", "km": 3, "span": 0.9}, "shots": {"chase-o": {"cam": "chase", "at": 900}, "chase-z": {"cam": "chase", "at": 900, "vary": [["(1.0 - 0.62 * uClose * home", "(1.0 - 0.0 * uClose * home"]]}}}]

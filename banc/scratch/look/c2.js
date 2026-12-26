@@ -67,41 +67,43 @@ window.shadowCost = ({ at = null, cam = 'chase', ...m } = {}) => {
   const S = w.sun.shadow, N = S.mapSize.x, draw = r.renderBufferDirect, info = r.info.render, res = [], q = 1024;
   // (a smaller colour target that adds up; the same matrices)
   const t = new THREE.WebGLRenderTarget(q, q, { type: THREE.FloatType, format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(q, q, THREE.FloatType) });
-  const list = [];
+  const by = {}, LN = Math.log(0.98);
+  let calls = 0;
+  const read1 = () => { const a = new Float32Array(q * q); r.readRenderTargetPixels(t, 0, 0, q, q, a); let s = 0, c = 0; for (const v of a) { const n = Math.log(v) / LN; s += n; if (n > 0.5) c++; } return [s / q / q, c / q / q]; };
+  gl.getExtension('EXT_float_blend');
   r.renderBufferDirect = function (cam, scene, geo, mat, obj, grp) {
     const x = info.triangles;
     draw.apply(this, arguments);
-    if (scene === null && cam === S.camera) list.push([geo, mat, obj, grp, info.triangles - x]);
-  };
-  S.needsUpdate = true;
-  w.two.fresh = true;
-  w.render();
-  r.renderBufferDirect = draw;
-  const old = r.getRenderTarget(), by = {};
-  gl.getExtension('EXT_float_blend');
-  const LN = Math.log(0.98), read1 = () => { const a = new Float32Array(q * q); r.readRenderTargetPixels(t, 0, 0, q, q, a); let s = 0, c = 0; for (const v of a) { const n = Math.log(v) / LN; s += n; if (n > 0.5) c++; } return [s / q / q, c / q / q]; };
-  for (const [geo, mat, obj, grp, tris] of list) {
+    if (scene !== null || cam !== S.camera) return;
+    calls++;
+    const back = r.getRenderTarget(), tris = info.triangles - x;
     const keep = [mat.depthTest, mat.depthWrite, mat.blending, mat.blendSrc, mat.blendDst, mat.transparent, mat.colorWrite, mat.alphaTest];
     const key = `${obj.name || obj.material.name || obj.material.type}|${mat.name || mat.type}${mat.alphaTest ? '|alpha' : ''}`;
     const o = (by[key] ||= { calls: 0, ktris: 0, drawn: 0, kept: 0, cover: 0 });
     o.calls++; o.ktris += tris / 1000;
     for (const all of [1, 0]) {
       r.setRenderTarget(t);
+      const c = new THREE.Color(), al = r.getClearAlpha(); r.getClearColor(c);
       r.setClearColor(0xffffff, 1);
       r.clear();
+      r.setClearColor(c, al);
       Object.assign(mat, { depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.ConstantColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true, colorWrite: true, alphaTest: all && keep[7] ? 1e-6 : keep[7] });
       mat.blendColor.setRGB(0.98, 0.98, 0.98, THREE.LinearSRGBColorSpace);
-      obj.modelViewMatrix.multiplyMatrices(S.camera.matrixWorldInverse, obj.matrixWorld);
-      draw.call(r, S.camera, null, geo, mat, obj, grp);
+      draw.call(r, cam, null, geo, mat, obj, grp);
       const [sum, cover] = read1();
       if (all) o.drawn += sum;
       else { o.kept += sum; o.cover += cover; }
     }
     [mat.depthTest, mat.depthWrite, mat.blending, mat.blendSrc, mat.blendDst, mat.transparent, mat.colorWrite, mat.alphaTest] = keep;
-  }
-  r.setRenderTarget(old);
+    r.setRenderTarget(back);
+  };
+  S.needsUpdate = true;
+  w.two.fresh = true;
+  w.render();
+  r.renderBufferDirect = draw;
   t.dispose();
-  return { json: { map: N, half: S.camera.right, calls: list.length, by } };
+  for (const o of Object.values(by)) for (const k in o) o[k] = +o[k].toFixed(3);
+  return { json: { map: N, half: S.camera.right, calls, by } };
 };
 // The texts of the programs in use whose name has `like`: { json: [[name, vertex, fragment]] }
 window.texts = ({ like = '.' } = {}) => {
