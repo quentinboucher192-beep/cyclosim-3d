@@ -131,11 +131,33 @@ export function shine(at, to, strong) {
 }
 
 const clean = (d) => ({ hour: Number.isFinite(+(d && d.hour)) ? ((+d.hour % 24) + 24) % 24 : 15, sky: SKIES.some((s) => s.id === (d && d.sky)) ? d.sky : 'few' });
+const KEYS = ['E', 'cover', 'stop', 'off', 'haze', 'lamps', 'see', 'all', 'air'];
 
 // Changes the hour and the weather. true: something has changed.
 export function setDay(want) {
-  const { hour, sky } = clean(want), id = `${hour.toFixed(3)} ${sky}`;
+  const part = want && want.was && want.was !== want.sky ? want.part : 1, id = idOf(want) + (part < 1 ? ` ${want.was} ${part}` : '');
   if (id === DAY.id) return false;
+  if (part >= 1) return setSky(want);
+  // from one sky to another: both are made, then mixed
+  setSky({ hour: want.hour, sky: want.was });
+  const D = DATA.slice(), K = KEYS.map((k) => DAY[k]), C = ['color', 'low', 'mid', 'top'].map((k) => DAY[k].clone()), above = DAY.left.above.clone();
+  setSky(want);
+  for (let i = 0; i < D.length; i++) DATA[i] = mix(D[i], DATA[i], part);
+  KEYS.forEach((k, i) => (DAY[k] = mix(K[i], DAY[k], part)));
+  ['color', 'low', 'mid', 'top'].forEach((k, i) => DAY[k].copy(C[i].lerp(DAY[k], part)));
+  DAY.left.above.copy(above.lerp(DAY.left.above, part));
+  DAY.id = id;
+  DAY.version++;
+  sunMoved();
+  send();
+  return true;
+}
+const idOf = (want) => {
+  const { hour, sky } = clean(want);
+  return `${hour.toFixed(3)} ${sky}`;
+};
+function setSky(want) {
+  const { hour, sky } = clean(want), id = `${hour.toFixed(3)} ${sky}`;
   const sun = sunNow(hour, new THREE.Vector3()), moon = moonNow(hour, new THREE.Vector3());
   const deg = Math.asin(sun.y) / RAD, moonDeg = Math.asin(moon.y) / RAD;
   const same = Math.abs(hour - 15) < 1e-3; // (the very numbers of light.js)
