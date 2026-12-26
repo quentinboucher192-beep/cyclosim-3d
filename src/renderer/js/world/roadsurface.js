@@ -5,7 +5,6 @@
 // where two roads meet. Then comes the wear of each road, in its own frame
 // (wheel paths, joints, cracks, mended places), and last what is painted on
 // it, measured from the edge and from the axis: exact at any distance.
-import { seasoned } from './season.js';
 import * as THREE from 'three';
 import { withCloudShadow } from './weather.js';
 import { CAPTURE } from './ground.js';
@@ -206,7 +205,7 @@ function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5) gl_FragColor.a = fineTell(0, int(7.0 * rsBare + 0.5), gl_FragColor.a);');
   };
   m.customProgramCacheKey = () => key;
-  return seasoned(withCloudShadow(m, key), 'road');
+  return withCloudShadow(m, key);
 }
 
 // The ribbon of the route. aRoad: metres to the edge of all the asphalt,
