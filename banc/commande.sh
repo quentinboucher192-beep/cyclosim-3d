@@ -1,5 +1,5 @@
 ID='07'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1k'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('FILM=' 'OUT=jp-low-k.gz' 'SKY=')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-pix.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1k' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '2' 'low')
+ENVS=('MODE=ride' 'OTHERS=4' 'OUT=jp-rh-l.gz')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-rid.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1l' 'x' '1' 'high')
