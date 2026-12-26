@@ -1,0 +1,3 @@
+[{"id":"ch","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx","km":5.5,"span":1.0},"shots":{"chase":{"cam":"chase"},"close":{"cam":"close"}}},
+{"id":"gr","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx","km":7.2,"span":1.0},"shots":{"chase":{"cam":"chase"},"drone":{"cam":"drone"}}},
+{"id":"mo","at":{"gpx":"/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx","km":2.0,"span":1.0},"shots":{"chase":{"cam":"chase"}}}]
