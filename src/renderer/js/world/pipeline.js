@@ -316,15 +316,39 @@ const SEARCH = `  // which point of the landscape is here now? Followed along it
   float d = deep(s);
   if (uMoves > 0.5) {
     float n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
+    // (a post at the side of the road goes by faster than that: where was it, had
+    // it been 6, 8.5, 12 or 17 m away? The closest one that is really there)
+    vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
+    for (float z = 0.0417; z > 0.0145; z *= 0.71) {
+      vec4 q = far + uTo[2] * z;
+      float w = clamp(q.w, 0.1, 4.0);
+      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
+      if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 1.5) break; // (and less for what is behind)
+      float c = deep(s + o);
+      if (c > 1.2 * n && c > 0.82 * z && c < 1.22 * z) {
+        s += o;
+        d = n = c;
+        break;
+      }
+    }
+    vec3 rest = vec3(s, d); // (the furthest thing met on the way)
+    float left = 0.0;
     for (int i = 0; i < 3; i++) {
       vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
       // (what is closer now goes by faster than its place in the landscape does:
       // by the distance then over the one now, twice that for the ground)
       float w = clamp(q.w, 0.1, 4.0);
       vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
-      if (n == d && max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.1) break; // (found, to a tenth of a pixel)
+      left = max(abs(o.x) * uSize.x, abs(o.y) * uSize.y);
+      if (n == d && left < 0.1) break; // (found, to a tenth of a pixel)
       s += o;
       d = n = deep(s);
+      if (d < rest.z) rest = vec3(s, d);
+    }
+    // (it went away from here, and nobody saw what was behind it: what is beside)
+    if (left > 2.0 && rest.z < 0.8 * d) {
+      s = rest.xy;
+      d = rest.z;
     }
   }`;
 const UNFILM = `// (and back: the light behind what the screen shows)
