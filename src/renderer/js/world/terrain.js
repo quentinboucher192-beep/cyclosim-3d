@@ -1894,7 +1894,18 @@ export class TerrainTiles {
     const list = []; // (see treepool.js)
     const shrubs = kinds.flatMap((k, i) => (k.group === 'shrub' ? [i] : []));
     const info = {}, marks = [];
-    const tint = new THREE.Color();
+    const tint = new THREE.Color(), OAK = kinds.findIndex((k) => k.name === 'oak');
+    // no wood around: in the photo, nor in the invented land
+    const lonely = (x, z) => {
+      if (OAK < 0) return false;
+      if (!pixels) return f.noise.fbm(x / 650, z / 650, 2) < -0.12;
+      let n = 0;
+      for (const [a, b] of [[12, 0], [-12, 0], [0, 12], [0, -12]]) {
+        const u = x + a - x0, w = z + b - z0;
+        n += u < 0 || w < 0 || u >= S || w >= S ? 0.12 : forestScore(pixels, C, ((u / S) * C) | 0, ((w / S) * C) | 0, step);
+      }
+      return n < 0.3;
+    };
     for (let k = 0; k < cand; k++) {
       if (k % 48 === 47) yield;
       let x = x0 + rnd() * S, z = z0 + rnd() * S;
@@ -1935,19 +1946,29 @@ export class TerrainTiles {
       // the trunk stays off the road, and so do the leaves that hang low (out
       // of the way of the camera beside the rider: roadGap in trees3d.js);
       // where it has no room, and here and there under the trees, a shrub
-      const gap = (k) => (this.trees.roadGap ? this.trees.roadGap(k, sc, sy) : ROAD_HALF + 2.5 + kinds[k].width * 0.36 * sc);
+      const gap = (k, a = sc, b = sy) => (this.trees.roadGap ? this.trees.roadGap(k, a, b) : ROAD_HALF + 2.5 + kinds[k].width * 0.36 * a);
       const tight = info.d < gap(v);
       if (tight || (shrubs.length && info.d < 60 && r7 * 7.3 % 1 < (info.d < 26 ? 0.15 : 0.12))) {
         if (!shrubs.length || (tight && r5 < 0.35)) continue;
         v = shrubs[(r6 * 5.7) % 1 < (h > 1300 ? 0.2 : 0.6) ? 0 : 1];
         if (info.d < gap(v)) continue;
       }
+      // (in the open, away from the others: broad and round, on a thick trunk)
+      let wide = sc, tall = sy;
+      if (!tight && kinds[v].group !== 'shrub' && r6 * 3.7 % 1 < 0.85 && h < 1300 && info.d < 900 && lonely(x, z)) {
+        const w = 1.05 + 0.4 * r3, k = info.d > gap(OAK, w, 0.72 * w) ? OAK : -1;
+        if (k >= 0) {
+          v = k;
+          wide = w;
+          tall = 0.72 * w;
+        }
+      }
       if (kinds[v + SIDES] && (r4 * 17.3) % 1 < 0.5) v += SIDES; // (seen from its other side)
       if (h > f.treeLine + (r2 - 0.5) * 120) continue;
-      const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * sc;
-      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sy);
+      const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * wide, alone = tall < 0.75 * wide;
+      list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -wide : wide, tall);
       // what lies under it: dead leaves, bare soil at its foot, its shade
-      if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, foot: 0.5 + 0.5 * r2, cone: kinds[v].group === 'conifer', high: kinds[v].height * sy, k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
+      if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, alone, foot: 0.5 + 0.5 * r2 + (alone ? 0.7 : 0), cone: kinds[v].group === 'conifer', high: kinds[v].height * tall, k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
       // colour: a little of the photo's own colour, so that the trees blend
       // with the forest seen from afar
       const l = 0.74 + rnd() * 0.4;
@@ -2017,11 +2038,14 @@ export class TerrainTiles {
       const R = Math.max(p.crown * 1.3 + 1, this.casts ? 0 : p.high * 1.5 + p.crown);
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
-      c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: 0.36 * k, foot: p.foot, soil: 0.9 * k, shade: 0.22 * k });
+      c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: (p.alone ? 0.12 : 0.36) * k, foot: p.foot, soil: 0.9 * k, shade: (p.alone ? 0.55 : 0.22) * k });
       if (close && !p.bush) spotShade(c, x, z, 0.3, close);
       if (!this.casts) c.cast(x, z, { crown: crown * 0.92, lo: p.bush ? 0 : p.high * (p.cone ? 0.1 : 0.28), hi: p.high * 0.97, cone: p.cone, k: 0.92 * k });
       if (++n % 12 === 0) yield;
     }
+    // (the blocks under the arches, see props.js: nothing grows through them)
+    const R1 = this.field.route, side1 = ROAD_HALF + 1.65;
+    for (const i of [0, R1.n - 1]) for (const e of [-side1, side1]) if (c.clear(R1.x[i] - R1.tz[i] * e, R1.z[i] + R1.tx[i] * e, 1.5)) n++;
     // (1 MB for the graphics card: not each time)
     if (n) to.stale = true;
     to.painted = (to.painted || 0) + 1;
