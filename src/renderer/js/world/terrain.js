@@ -722,7 +722,7 @@ const depthFirst = () => {
     colorWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: 0.1,
-    polygonOffsetUnits: 8,
+    polygonOffsetUnits: 512, // (four times what a program rounded otherwise needs; 0.6 mm at 10 m)
   });
   m.name = 'depth first';
   return m;
