@@ -38,7 +38,8 @@ srv.listen(0, async () => {
     if (spec.gpx) spec.gpx = '/abs' + spec.gpx;
     try {
       const log = await page.evaluate((s) => window.look(s), spec);
-      console.log(sc.id, JSON.stringify(log)); if (process.env.EVAL) console.log(await page.evaluate(fs.readFileSync(process.env.EVAL, 'utf8')));
+      console.log(sc.id, JSON.stringify(log));
+      await page.evaluate((v) => window.shot(v), Object.values(sc.shots)[0]); console.log('packer', await page.evaluate(async () => { const P = window.W.packer; if (!P || !P.on) return ''; P.turn = 15; for (let q = 0, i = 0; q < 40 && i < 60000 && P.on; i++) { P.update(8); P.gl.flush(); P.renderer.info.reset(); await new Promise((r) => setTimeout(r, 0)); q = P.busy ? 0 : q + 1; } return P.summary + ' ' + P.stats.state; }));
       for (const [k, v] of Object.entries(sc.shots)) {
         if (v.film) {
           // a few seconds, frame after frame: { cam, film: { seconds, fps, speed } }
