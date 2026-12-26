@@ -13,7 +13,7 @@ const LOOKS = (i, model) => ({ jersey: ['#b5121b', '#1d4ed8', '#f5f5f5', '#f2c20
 const calls = () => { const r = calls.r.info.render; return r.calls; };
 window.garage = async (w, h, from, to) => {
   const box = document.getElementById('box'); box.style.width = w + 'px'; box.style.height = h + 'px';
-  const main = document.createElement('div'); main.id = 'main'; document.body.append(main);
+  const main = document.createElement('div'); main.id = 'main'; main.style.cssText = 'height:700px;overflow:auto'; document.body.append(main); main.append(box);
   const out = [], errors = [], P = new Preview((e) => errors.push('' + (e.stack || e))); window.P = P;
   P.attach(box, LOOKS(0, BIKES[from]), null); 
   for (let i = 0; i < 1200 && !(P.rider && P.done >= P.steps.length); i++) await wait(50);
