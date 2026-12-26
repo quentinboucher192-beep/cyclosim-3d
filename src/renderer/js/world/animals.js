@@ -143,7 +143,7 @@ function material(name, how) {
     beast(0.0, vRest.xyz, beastAt, objectNormal);
     vec4 A = ofRow(${COAT}), B = ofRow(${COAT + 1}), C = ofRow(${COAT + 2}), D = ofRow(${COAT + 3}), own = four(beastA.z), how = four(beastA.w);
     vec2 p = vec2(how.w, float(beastB.x & 255u) / 255.0) * 1.5 - 0.25;
-    vRest.w = C.w * p.y;
+    vRest.w = vRest.y < 0.6 * D.w || (C.w < 0.5 && vRest.x > 0.62) ? -1.0 : C.w * p.y; // (less than 0: feet, head; no snow stays there)
     vec3 soil = mix(vec3(0.50, 0.42, 0.31), vec3(1.0), smoothstep(0.0, 1.1, vRest.y / D.w + (C.w > 0.5 ? 0.4 : 0.9 * (p.y - 0.3)))) * (1.0 + (1.0 - C.w) * 0.28 * (mix(p.y, p.x, C.z) - 0.5));
     vCoat = vec4(mix(A.rgb, B.rgb, clamp(how.y * A.w, 0.0, 1.0)) * soil, how.z * B.w + (dot(p - 0.5, vec2(cos(C.z * 6.283), sin(C.z * 6.283)))) * C.x * (1.0 - 0.75 * how.z) + C.y);
     vOwn = vec4(own.rgb * own.rgb, own.a);
@@ -178,7 +178,7 @@ function material(name, how) {
       ['#include <opaque_fragment>', `
   float beastSky = dot(reflectedLight.indirectDiffuse, vec3(0.33)), beastSun = dot(reflectedLight.directDiffuse, vec3(0.33));
   #include <opaque_fragment>
-  gl_FragColor.a = 1.0;`],
+  gl_FragColor.a = vOwn.a > -0.5 && vRest.w < -0.4 ? 1.08 : 1.0;`], // (see wetland.js)
       ['#include <dithering_fragment>', `#include <dithering_fragment>
   if (vOwn.a < -0.5) {
     // under the body a part of the sky is hidden; and the sun, where no map says it
@@ -457,7 +457,7 @@ export class Animals {
       this.group.add(o);
       return o;
     };
-    this.body = make(material('animals', {}), 2.5, 'animals');
+    this.body = make(material('animals', { blendDst: THREE.ZeroFactor }), 2.5, 'animals');
     this.under = make(material('under the animals', { depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 2.4, 'shade under the animals');
     this.body.receiveShadow = this.under.receiveShadow = shadows;
     if (shadows) {
