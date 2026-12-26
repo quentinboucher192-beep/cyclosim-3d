@@ -24,12 +24,14 @@ import { sortWaters } from './waterways.js';
 import { routeSpans, wide } from './bridges.js';
 import { parcelMap } from './parcels.js';
 import { LAYER_GROUND } from './blades.js';
+import { touched } from './groundbands.js';
 import { walkLevels, drawnGround } from './pavement.js';
 import { Cars, carMaterial, parkCars, carShade } from './cars.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
 import { Hillside } from './hillside.js';
-import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
+import { paintBanks, isTown, cleanStreets, streetsPhoto, streetsToClean } from './groundphoto.js';
+import { beside, spareBeside } from './beside.js';
 import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
 import { pack } from './packed.js';
@@ -696,7 +698,7 @@ function makeTrees(antialias) {
 const UNDER = 140; // (m from the road: the shade of the plants on the ground)
 // What is sown at (x, z), as it is seen from afar (farland.js): its colour, the
 // metres to its border; or null.
-function sownAt(fields) {
+export function sownAt(fields) {
   const out = [0, 0, 0, 0];
   return (x, z) => {
     const o = fields.at(x, z);
@@ -921,6 +923,7 @@ export class TerrainTiles {
     this.segs = 50;
     this.radius = opts.radius || 1300;
     this.version = 0; // (goes up when the ground changes)
+    this.touched = []; // (where it did, lately)
     this.torrents = opts.torrents || null; // (the beds of the streams)
     this.stones = opts.stones || 0; // along the road: how many
     this.bumpCuts = opts.bumps || 4; // in how many parts the squares along the road are cut
@@ -1311,7 +1314,7 @@ export class TerrainTiles {
 
   // The ground has changed: what is drawn from it is drawn again, if near.
   _changed(t) {
-    if (Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 420) this.version++;
+    if (Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 420) touched(this.touched, ++this.version, t.cx, t.cz, this.size / 2);
   }
 
   // Makes a tile (a job, see slices.js).
@@ -1635,11 +1638,23 @@ export class TerrainTiles {
     } catch (e) {
       console.warn('drape', e);
     }
-    if (!t.disposed) await this.slices.do(this._dress(t, ok ? ctx : null, read, streets, hx), 'photo', () => t.disposed);
+    // (what only needs numbers: while riding, on a thread beside the page; or null and the
+    // page does it. Before the start the threads have the land far away to do)
+    const apart = ok && !t.disposed && !this.slices.now && !this.slices.beside && spareBeside() ? await this._apart(t, streets) : null;
+    if (!t.disposed) await this.slices.do(this._dress(t, ok ? ctx : null, read, streets, hx, apart || {}), 'photo', () => t.disposed);
+  }
+  // The pictures of its roads and the streets of its photo cleaned, elsewhere.
+  async _apart(t, g) {
+    const S = this.size, f = this.field;
+    const what = await this.slices.do((function* (side) {
+      return { roads: side ? yield* side.roadsToDraw(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256) : null, streets: g ? yield* streetsToClean(f.geo, t, S, g, (x, z) => f.routeDistance(x, z), (h) => isBuilt(h, f)) : null };
+    })(this.sideRoads), 'routes', () => t.disposed);
+    if (!what || !(what.roads || what.streets)) return null;
+    return beside('tile', what, [...(what.roads ? [what.roads.uv, what.roads.data] : []), ...(what.streets ? [what.streets.px] : [])].map((a) => a.buffer));
   }
 
   // Lays its photo on a tile and builds what stands there (a job).
-  *_dress(t, ctx, read, streets, hx) {
+  *_dress(t, ctx, read, streets, hx, { drawn, clean } = {}) {
     const S = this.size, geo = this.photos;
     let pixels = null;
     if (ctx) {
@@ -1650,7 +1665,7 @@ export class TerrainTiles {
       pixels = read.getImageData(0, 0, P, P).data;
       if (streets) {
         yield 'rues';
-        yield* cleanStreets(ctx, C, geo, t, S, hx, streets, (x, z) => this.field.routeDistance(x, z), (h) => isBuilt(h, this.field));
+        yield* cleanStreets(ctx, C, geo, t, S, hx, streets, (x, z) => this.field.routeDistance(x, z), (h) => isBuilt(h, this.field), clean);
       }
       if (t.dRoad < 45 && this.bmats) {
         yield 'jardins';
@@ -1658,7 +1673,7 @@ export class TerrainTiles {
         if (t.yards) yield* paintYards(ctx, C, t, S, hx, t.yards, this.field);
       }
       yield 'routes';
-      t.roadTex = this.sideRoads ? yield* this.sideRoads.tileTexture(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256) : null;
+      t.roadTex = this.sideRoads ? yield* this.sideRoads.tileTexture(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256, drawn) : null;
       yield 'photo';
       const tex = new THREE.CanvasTexture(ctx.canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
