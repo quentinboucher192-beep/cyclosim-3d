@@ -13,6 +13,8 @@ import { canopyTexture, frontTexture, CLIFF, drawMatter, matterBeside, rockWall,
 import { digWater } from './waterways.js';
 import { atOnce } from './slices.js';
 import { pack } from './packed.js';
+import { letGo } from './sent.js';
+import { photos } from './decoded.js';
 import { landBeside } from './beside.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
@@ -1126,6 +1128,7 @@ function landTexture(data, anisotropy) {
   t.onUpdate = () => {
     t.onUpdate = null;
     t.image = { data: null, width: PIC, height: PIC, depth: 1 };
+    letGo(data);
   };
   return pack(t, 'both');
 }
@@ -1193,7 +1196,7 @@ vec3 woodColour(vec3 c, float l, vec4 t, float lit) {
 const ALP = { value: new THREE.DataArrayTexture(new Uint8Array(12).fill(128), 1, 1, 3) };
 let alp = null;
 function alpGround() {
-  alp ??= new THREE.ImageLoader().loadAsync('assets/materials/ground/alp.jpg').then((im) => {
+  alp ??= photos(['assets/materials/ground/alp.jpg'], ([im]) => {
     const S = im.width, c = document.createElement('canvas'), t = ALP.value;
     c.width = S;
     c.height = 3 * S;
@@ -1532,7 +1535,7 @@ ${VALLEY_GLSL && `    // (the large shapes of open land, as ground.js has them n
       float turned = dot(v2.xy, TO_SUN2.xz) * (0.4 + 0.6 * flat2) / max(dot(nat, TO_SUN2), 0.3);
       c *= 1.0 - open2 * lit * 0.8 * clamp(turned, -0.5, 0.6);
       flat2 *= VALLEY_USE;
-      c *= mix(vec3(1.0), mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v2.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v2.w), flat2), open2);
+      c *= mix(vec3(1.0), valleyTint(c, v2, flat2), open2);
     }
 `}  }
   if (slope && beds > 0.0 && beds < 1.0) c = mix(c1, c, beds);
@@ -1710,6 +1713,7 @@ export class FarTerrain {
       if (gen !== this._gen || !L) return;
     }
     data ??= await this._run(gen, all || this.slices.now, paint(field, L, cx, cz, this.knots, read, this.sown));
+    if (ctx) ctx.canvas.width = ctx.canvas.height = 0; // (16 MB, now)
     if (gen !== this._gen || !data) return;
     g = await this._run(gen, all || this.slices.now, this._shape(L, cx, cz, drop, data));
     if (gen !== this._gen || !g) return;
