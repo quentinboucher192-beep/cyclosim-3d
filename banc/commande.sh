@@ -1,5 +1,5 @@
 ID='11'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature7f'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n7'
-ENVS=('QUALITY=high')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature7f' 'n7q-h' '/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n5/pla.json' '1920' '1009')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r278'
+DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
+ENVS=('OUT=jp-montee-high-r278.gz')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-pix.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r278' '/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx' '4' 'high')
