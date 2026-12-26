@@ -315,7 +315,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
       world.finest = true;
       world.setState(s, 0, 0, 0);
       const t0 = performance.now();
-      for (let i = 0; i < FINE && !(i > 11 && performance.now() - t0 > 9000); i++) {
+      for (let i = 0; i < FINE && !(i > 7 && performance.now() - t0 > 9000); i++) {
         world.update(0, { sync: true });
         world.render();
         await drawn();
