@@ -24,6 +24,7 @@ import { sortWaters } from './waterways.js';
 import { routeSpans, wide } from './bridges.js';
 import { parcelMap } from './parcels.js';
 import { LAYER_GROUND } from './blades.js';
+import { touched } from './groundbands.js';
 import { walkLevels, drawnGround } from './pavement.js';
 import { Cars, carMaterial, parkCars, carShade } from './cars.js';
 import { hummocks } from './hummocks.js';
@@ -696,7 +697,7 @@ function makeTrees(antialias) {
 const UNDER = 140; // (m from the road: the shade of the plants on the ground)
 // What is sown at (x, z), as it is seen from afar (farland.js): its colour, the
 // metres to its border; or null.
-export function sownAt(fields) {
+function sownAt(fields) {
   const out = [0, 0, 0, 0];
   return (x, z) => {
     const o = fields.at(x, z);
@@ -921,6 +922,7 @@ export class TerrainTiles {
     this.segs = 50;
     this.radius = opts.radius || 1300;
     this.version = 0; // (goes up when the ground changes)
+    this.touched = []; // (where it did, lately)
     this.torrents = opts.torrents || null; // (the beds of the streams)
     this.stones = opts.stones || 0; // along the road: how many
     this.bumpCuts = opts.bumps || 4; // in how many parts the squares along the road are cut
@@ -1310,7 +1312,7 @@ export class TerrainTiles {
 
   // The ground has changed: what is drawn from it is drawn again, if near.
   _changed(t) {
-    if (Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 420) this.version++;
+    if (Math.hypot(t.cx - this._pos.x, t.cz - this._pos.z) < 420) touched(this.touched, ++this.version, t.cx, t.cz, this.size / 2);
   }
 
   // Makes a tile (a job, see slices.js).
