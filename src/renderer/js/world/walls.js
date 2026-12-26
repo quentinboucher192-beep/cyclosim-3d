@@ -14,7 +14,6 @@ import { pack } from './packed.js';
 import { photoLevel, cache } from './photomats.js';
 import { SUN_COLOR, shadeLeft } from './light.js';
 import { LAYERS, PIECES, SHEETS } from './wallkit.js';
-import { beside, canBeside } from './beside.js';
 
 const NAMES = Object.keys(LAYERS);
 export const layerOf = (name) => NAMES.indexOf(name);
@@ -88,16 +87,15 @@ async function picture(f, blob) {
   }
 }
 const BAND = 128, AHEAD = 3; // (rows read at once: a millisecond or two; pictures decoded before their turn: 9 to 16 MB each)
-// These pictures one after the other in an array. page: it is the page that does it, a
-// little at a time. (null: one of them could not be read beside the page)
-export async function layers(blobs, size, open = async (k) => createImageBitmap(blobs[k], { colorSpaceConversion: 'none' }), page = false) {
-  const n = blobs.length, out = new Uint8Array(size * size * 4 * n), c = page ? document.createElement('canvas') : new OffscreenCanvas(size, size), next = [];
-  if (page) c.width = c.height = size;
+async function fill(t, files, size) {
+  const n = files.length, out = new Uint8Array(size * size * 4 * n), c = document.createElement('canvas'), next = [];
+  c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
+  const blobs = files.map((f) => fetch(fileOf(f)).then((r) => r.blob()).catch(() => null));
   let until = 0;
   for (let k = 0; k < n; k++) {
-    for (let j = k; j < Math.min(n, k + AHEAD); j++) next[j] ||= open(j);
+    for (let j = k; j < Math.min(n, k + AHEAD); j++) next[j] ||= picture(files[j], blobs[j]);
     const im = await next[k];
     next[k] = blobs[k] = null;
     const h = im ? im.width >> 1 : 0, at = size * size * 4 * k;
@@ -106,8 +104,8 @@ export async function layers(blobs, size, open = async (k) => createImageBitmap(
       continue;
     }
     for (let ch = 0; ch < 4; ch++) for (let top = 0; top < size; top += BAND) {
-      const a = page ? performance.now() : 0;
-      if (page && a > until) {
+      const a = performance.now();
+      if (a > until) {
         // (while a landscape is being built the page holds its turns for long: then longer pieces too)
         await turn();
         const b = performance.now();
@@ -125,12 +123,6 @@ export async function layers(blobs, size, open = async (k) => createImageBitmap(
     }
     if (im.close) im.close();
   }
-  return out;
-}
-async function fill(t, files, size) {
-  const blobs = files.map((f) => fetch(fileOf(f)).then((r) => r.blob()).catch(() => null)), n = files.length;
-  // (on a thread beside the page when there is one)
-  const out = (canBeside() && (await beside('walls', { blobs: await Promise.all(blobs), size }))) || (await layers(blobs, size, (k) => picture(files[k], blobs[k]), true));
   t.dispose(); // (another size: the texture is created again)
   t.image = { data: out, width: size, height: size, depth: n };
   t.needsUpdate = true;

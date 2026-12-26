@@ -457,11 +457,6 @@ void main() {
     this.scene.add(box);
     r.setRenderTarget(this.maps[0]);
     r.compile(this.scene, this.views[0].cam);
-    // (what has no normals, the shade of the stones: a program apart)
-    box.geometry.deleteAttribute('normal');
-    r.compile(this.scene, this.views[0].cam);
-    box.geometry.dispose();
-    box.geometry = new THREE.BoxGeometry();
     box.material = this.house;
     this.house.side = THREE.BackSide;
     r.compile(this.scene, this.views[0].cam);

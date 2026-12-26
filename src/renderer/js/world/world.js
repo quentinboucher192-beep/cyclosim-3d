@@ -274,12 +274,6 @@ export class World {
     yield 0.62;
     yield* this.water.job;
     yield 0.65;
-    if (opts.wait) {
-      // (the land far away is the longest: begun now, on threads beside the page, see beside.js)
-      const { slices, far, mid } = terrain, at = path.sample(0);
-      slices.beside = true;
-      for (const f of [far, mid]) if (f) f.update(at.x, at.z);
-    }
     let junc = null;
     try {
       if (this.terrain.sideRoads) junc = this.terrain.sideRoads.junctionsAlong(this.route);
