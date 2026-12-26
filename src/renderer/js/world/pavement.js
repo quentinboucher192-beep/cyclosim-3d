@@ -231,6 +231,13 @@ function lifted(route, ground, row, e) {
 // (and slabs of pale stone)
 const LAID = [0, 0, 1, 0, 3, 4, 2, 0, 3, 1];
 const laidAt = (m, route) => LAID[((Math.floor(m / 1300) * 7 + Math.round(route.length || 0)) % 10 + 10) % 10];
+// (where its posts begin: the same choice as at the end of street.js, whose posts
+// stand 0.36 m from the edge of the road, the first at 0.3 m, then each 1.5 m)
+const hash = (x, z, k = 0) => {
+  const v = Math.sin(x * 12.9898 + z * 78.233 + k * 41.37) * 43758.5453;
+  return v - Math.floor(v);
+};
+const postsAt = (up, i, e, n) => (i < 2 || i > n - 3 || up[i] < 0.99 || (up[i - 1] >= 0.99 && up[i + 1] >= 0.99) || hash(i, e, 7) > 0.5 ? 0 : up[i - 1] < 0.99 ? 1 : -1);
 // (one object for both sides of 500 m of street: a street has many pieces)
 const PIECE = 500;
 // (a job, see slices.js)
@@ -257,8 +264,15 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       if (up[i1] < 0.01) row.splice(row.length - 2, 2, ...turned(route, roads, i1 - 1, 1, e, wide));
       if (up[i0] < 0.01) row.splice(0, 2, ...turned(route, roads, i0 + 1, -1, e, wide).reverse());
       if (roads && roads.field) lifted(route, drawnGround(roads.field), row, e);
-      const base = g.pos.length / 3;
+      const base = g.pos.length / 3, ends = [];
+      for (let i = i0; i <= i1; i++) {
+        const way = postsAt(up, i, e, n);
+        if (way) ends.push([(i + 0.02) * route.ds, way]);
+      }
       row.forEach((o, j) => {
+        // (metres from the end where posts stand, 10 at the most)
+        let end = 10;
+        for (const [s, way] of ends) if (Math.abs(o.s - s) < Math.abs(end)) end = (o.s - s) * way;
         route.sample(o.s, p);
         const tx = p.tx, tz = p.tz, rx = -tz * e, rz = tx * e, W = o.W, slant = 1 / Math.max(0.34, o.u), half = ROAD_HALF + widerAt(route, o.s);
         let w = 0;
@@ -271,7 +285,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
           g.walk.push(c < 7 ? w0 : w - o.off, o.s - from, w, W - o.off);
           g.lies.push(p.x + rx * d - g.gx, p.z + rz * d - g.gz, o.wall || 0, laid);
           // (where the sun is, along it and across)
-          g.sun.push(SUN_DIR.x * tx + SUN_DIR.z * tz, SUN_DIR.x * rx + SUN_DIR.z * rz, unrolled);
+          g.sun.push(SUN_DIR.x * tx + SUN_DIR.z * tz, SUN_DIR.x * rx + SUN_DIR.z * rz, unrolled, end);
         });
         if (!j) return;
         for (let c = 0; c + 1 < Q; c++) {
@@ -291,7 +305,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
     set('normal', p.nor, 3);
     set('aWalk', p.walk, 4);
     set('aGround', p.lies, 4);
-    set('aSun', p.sun, 3);
+    set('aSun', p.sun, 4);
     g.setIndex(p.idx);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
@@ -352,14 +366,14 @@ function material() {
   });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uPhPack: roadPhotoUniforms().uPhPack, uGC: g.uGC, uPaving: { value: stones }, uCapture: CAPTURE });
-    sh.vertexShader = 'attribute vec4 aWalk;\nattribute vec4 aGround;\nattribute vec3 aSun;\nvarying vec4 vWalk;\nvarying vec4 vLies;\nvarying vec3 vSun;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWalk = aWalk;\nvLies = aGround;\nvSun = aSun;');
+    sh.vertexShader = 'attribute vec4 aWalk;\nattribute vec4 aGround;\nattribute vec4 aSun;\nvarying vec4 vWalk;\nvarying vec4 vLies;\nvarying vec4 vSun;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWalk = aWalk;\nvLies = aGround;\nvSun = aSun;');
     sh.fragmentShader = `uniform sampler2D uPhPack; // asphalt, gravel, cracks, soft patches
 uniform mediump sampler2DArray uGC; // the ground: its asphalt
 uniform mediump sampler2DArray uPaving; // slabs, setts
 uniform float uCapture;
 varying vec4 vWalk;
 varying vec4 vLies;
-varying vec3 vSun;
+varying vec4 vSun;
 float wkSun = 1.0;
 float wkHash(float n) { return fract(sin(mod(n, 191.0) * 12.9898) * 43758.5453); }
 ${LAPS}
@@ -426,9 +440,12 @@ ${LAPS}
           over = open * lpOver(lap, 1.0 - t.a, foot);
           c = mix(c, lpMatter(lap, 0.66 * t.a, soft4.g * 1.5), over);
         }
+        // (its posts touch it)
+        vec2 post = vec2(vSun.w - 0.3 - 1.5 * clamp(floor((vSun.w - 0.3) / 1.5 + 0.5), 0.0, 3.0), x - 0.36);
+        c *= 1.0 - 0.6 * smoothstep(0.34, 0.03, length(post));
         diffuseColor.rgb = c;
         if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
-      }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;');
+      }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;\n{\n  // at the foot of a front: half of the sky, less and less of it hidden\n  float d = max(vWalk.w - 0.35 - vWalk.x, 0.0);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.45 * smoothstep(0.4, 0.95, vLies.z) * (1.0 - d / sqrt(d * d + 1.0));\n}');
   };
   m.customProgramCacheKey = () => 'pavement9';
   return withCloudShadow(m, 'pave');
