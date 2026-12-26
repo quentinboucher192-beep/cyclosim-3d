@@ -1,0 +1,31 @@
+[   3.9] sun [ 42. -36.] irradiance [7.11 6.93 6.64] sky [0.73 1.1  1.81]
+asphalt: share mended 0.029
+[  28.8] near ground 256026
+[  30.2] all ground
+[  32.2] wall 2520 stones
+[  33.1] grass 363218
+[  33.2] blocks 109
+[  33.5] far grass 69078
+[  33.8] trees 9193 113140
+[  35.1] rider
+[  37.8] ready
+[  38.2] reflector 200 0.8 0.0
+03:26.230  render           | Saved: '/tmp/out/0200.png'
+[ 206.0] picture 200 168.2 s
+[ 206.4] reflector 201 0.8 0.0
+06:05.918  render           | Saved: '/tmp/out/0201.png'
+[ 365.7] picture 201 159.7 s
+[ 366.1] reflector 202 0.81 0.0
+08:40.639  render           | Saved: '/tmp/out/0202.png'
+[ 520.4] picture 202 154.7 s
+[ 520.8] reflector 203 0.82 0.0
+11:15.447  render           | Saved: '/tmp/out/0203.png'
+[ 675.2] picture 203 154.8 s
+[ 675.6] reflector 204 0.82 0.0
+13:47.998  render           | Saved: '/tmp/out/0204.png'
+[ 827.8] picture 204 152.6 s
+[ 828.3] reflector 205 0.83 0.0
+16:20.313  render           | Saved: '/tmp/out/0205.png'
+[ 980.1] picture 205 152.3 s
+memory 7574 swap 0
+preparation 32 s, work 982 s
