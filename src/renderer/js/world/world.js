@@ -113,9 +113,9 @@ export class World {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
-    // (pictures compressed on the card: only when a test asks for it. It had never
-    // run on a real driver before 1.6, and there the card may let go of the 3D)
-    this.packer = new Packer(this.renderer, { on: opts.packed === 'force', force: true });
+    // (pictures compressed on the card, see packed.js)
+    const force = opts.packed === 'force' || localStorage.getItem('cyclo:packed') === 'force';
+    this.packer = new Packer(this.renderer, { on: force || opts.packed !== false, force });
     installAir();
     installSkyLight();
     setDay(opts.day || AFTERNOON); // (the hour and the weather, see day.js)
@@ -320,6 +320,7 @@ export class World {
     this._heading = null;
     this.lane = new RightSide(path);
     this._right = 0;
+    this.aside = 0; // (among other people: metres to the right of my own place, see sim/pack.js)
     this._camHeading = null;
     this._camPos = new THREE.Vector3();
     this._look = new THREE.Vector3();
@@ -459,7 +460,7 @@ export class World {
     const fx = Math.cos(this._heading), fz = Math.sin(this._heading);
     const pitch = Math.atan(p.grade / 100);
     // the rider keeps to the right (see rightside.js)
-    const right = (this._right = this.lane.at(p));
+    const right = (this._right = this.aside ? this.lane.beside(p, this.aside) : this.lane.at(p));
     p.x -= fz * right;
     p.z += fx * right;
 
@@ -597,7 +598,7 @@ export class World {
         k = 3;
         break;
       case 'fpv': {
-        const ahead = this.path.sample(this.s + 25, {}), right = this.lane.at(ahead);
+        const ahead = this.path.sample(this.s + 25, {}), right = this.aside ? this.lane.beside(ahead, this.aside) : this.lane.at(ahead);
         ahead.x -= ahead.tz * right;
         ahead.z += ahead.tx * right;
         target.set(p.x + fx * 0.2, ry + 1.62, p.z + fz * 0.2);

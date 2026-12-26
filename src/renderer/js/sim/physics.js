@@ -21,6 +21,12 @@ export class BikePhysics {
     return 1.225 * Math.exp(-Math.max(-400, altitude) / 8434);
   }
 
+  // All that holds the bike back at speed v (N); under 0 on a descent that goes by itself.
+  force(v, gradePct, altitude = 0, shelter = 0) {
+    const theta = Math.atan(gradePct / 100), m = this.mass;
+    return m * G * Math.sin(theta) + this.crr * m * G * Math.cos(theta) + 0.5 * BikePhysics.airDensity(altitude) * this.cda * (1 - shelter) * v * v;
+  }
+
   // Advance by dt seconds; returns distance travelled during the step.
   // shelter: share of the resistance of the air taken away by a rider in front (draft.js)
   step(dt, power, gradePct, altitude = 0, shelter = 0) {
