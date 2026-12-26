@@ -1,5 +1,5 @@
 ID='08'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature4'
-DIR='/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n4'
-ENVS=('QUALITY=low')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-nature4' 'n4d-l' '/tmp/claude-0/s/259764356174/scratchpad/night/nuit3/n4/pla.json' '1920' '1009')
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r275'
+DIR='/tmp/claude-0/s/259764356174/scratchpad'
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r275' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '3.6' '4.4' '0.2' 'high' 'r275-gre-high')
