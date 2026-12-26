@@ -745,6 +745,12 @@ vec4 valleyAt(vec2 p, vec2 dx, vec2 dy) {
 }
 const float VALLEY_USE = 0.9;
 const vec3 VALLEY_LOW = vec3(0.52, 0.68, 0.54), VALLEY_TOP = vec3(1.52, 1.32, 1.1), VALLEY_LONG = vec3(0.58, 0.68, 0.54), VALLEY_SHORT = vec3(1.5, 1.34, 1.12);
+// (what it does to a colour, c; flat2: how flat it lies there. What is yellow already, in
+// flower or dry, grows lighter or darker, not more golden)
+vec3 valleyTint(vec3 c, vec4 v, float flat2) {
+  vec3 k = mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v.w), flat2);
+  return mix(k, vec3(0.2 + 0.8 * k.g), smoothstep(0.72, 1.0, c.r / max(c.g, 1e-3)));
+}
 `;
 // Goes before main(). Needs the varyings vTileXZ (place in the tile, m),
 // vWorldXZ, vWorldY, vViewDist, vNat (normal of the terrain, in the world);
@@ -1691,7 +1697,7 @@ export const GROUND_GLSL = `
     float flat2 = smoothstep(0.78, 0.92, nat.y);
     reliefN.xz -= v2.xy * (open2 * (0.4 + 0.6 * flat2));
     flat2 *= VALLEY_USE * (1.0 - mown);
-    gc *= mix(vec3(1.0), mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v2.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v2.w), flat2), open2);
+    gc *= mix(vec3(1.0), valleyTint(gc, v2, flat2), open2);
     // (where it is steep, the paths of the cows: along the level)
     float much2 = open2 * (1.0 - smoothstep(0.88, 0.96, nat.y)) * smoothstep(0.35, 0.6, n1.b) * exp(-5.0 * thin2 * thin2);
     gc *= 1.0 + 0.3 * much2 * sin(6.2831853 * path2);
