@@ -143,6 +143,8 @@ const road = (fs) => put(put(fs, 'if (held > 0.0 && er > -0.95) {', 'if (held > 
   .replace('mix(vec3(0.08, 0.058, 0.032), vec3(0.165, 0.13, 0.055), g)', 'mix(vec3(0.08, 0.058, 0.032), uSeasonL, g)');
 // The hedges: privet turns (and keeps its dry leaves, as hornbeam and beech do), laurel only dulls. (vBand.y: street.js)
 const street = (fs) => put(fs, 'diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);', `diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);
+  // (in winter no flower is left on a bush, in a pot: blossom() in street.js, one line of the picture)
+  if (uSeasonB.x > 0.5 && abs(vBand.y * 2048.0 - 1916.58) < 0.03 && fwidth(vBand.y) < 1e-6) discard;
   { float row1 = vBand.y * 2048.0, leaf1 = smoothstep(0.98, 1.12, st.g / max(st.r, 1e-3)), l1 = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     bool turns1 = row1 > 352.0 && row1 < 704.0 || row1 > 1336.0 && row1 < 1392.0;
     if (row1 < 704.0 || row1 > 1280.0 && row1 < 1480.0) diffuseColor.rgb = mix(diffuseColor.rgb, l1 * (turns1 ? uSeasonH.rgb * (1.0 - 0.42 * uSeasonB.x) : vec3(0.92, 1.03, 0.72) * (1.0 - 0.18 * uSeasonB.x)), leaf1 * (turns1 ? uSeasonH.w : 0.55 * uSeasonB.x)); }`);
