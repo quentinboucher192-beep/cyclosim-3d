@@ -126,6 +126,12 @@ void main() {
   bool flat1 = a >= 0.975 && a < 1.2; // (flat1: water, or what says nothing)
   // ---- how it lies: the smaller step on each side
   float dl = metres(deep(I - ivec2(1, 0))), dr = metres(deep(I + ivec2(1, 0))), db = metres(deep(I - ivec2(0, 1))), dt = metres(deep(I + ivec2(0, 1)));
+  // (beyond the picture: it goes on as it does)
+  ivec2 last = textureSize(tScene, 0) - 1;
+  if (I.x == 0) dl = 2.0 * z - dr;
+  if (I.y == 0) db = 2.0 * z - dt;
+  if (I.x == last.x) dr = 2.0 * z - dl;
+  if (I.y == last.y) dt = 2.0 * z - db;
   // (a crack one pixel high between two pieces of the ground: the snow closes it)
   if (white > 0.004 && z > 1.05 * max(db, dt) && abs(db - dt) < 0.1 * db) {
     z = 0.5 * (db + dt);
@@ -180,7 +186,7 @@ void main() {
     float la = length(A), lb = length(B), lc = length(C), ld = length(D);
     // (on a plane one over the distance goes evenly over the picture: what stands in front of
     // one side breaks that, and that side is left out. Both do: it is this point that stands out)
-    vec4 w1 = abs(1.0 / vec4(l6, r6, b6, t6) - 1.0 / z) + 0.004 / z;
+    vec4 w1 = abs(1.0 / vec4(l6, r6, b6, t6) - 1.0 / z) + 0.004 / z + 1e3 * vec4(lessThan(ivec4(I, last - I).xzyw, ivec4(R))); // (nor beyond the picture)
     bvec4 ok = lessThan(w1, 2.5 * w1.yxwz);
     vec3 X6 = (ok.y ? B : vec3(0.0)) - (ok.x ? A : vec3(0.0)), Y6 = (ok.w ? D : vec3(0.0)) - (ok.z ? C : vec3(0.0));
     vec3 m = uTurn * normalize(cross(X6, Y6));
@@ -197,7 +203,7 @@ void main() {
     // (the foot of what stands there, a hand high, is in the snow: so far above the ground in front)
     if (!laid && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
       float h = -(uTurn * C).y;
-      if (h > -0.02 && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z) {
+      if (h > -0.02 && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R) {
         laid = true;
         m = vec3(0.0, 1.0, 0.0);
       }
