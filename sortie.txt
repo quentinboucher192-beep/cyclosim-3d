@@ -1,0 +1,25 @@
+taille app.asar 122302777, coeurs 4
+premier                            avant la page 1440 · code prêt 248 · écran 1093 ms   [248]
+   {"avant":1440,"code":248,"vu":1093,"dcl":331,"html":[6,6,82,681],"peint":[752,752],"fichiers":[]}
+actuel, calme                      avant la page 176 · code prêt 271 · écran 505 ms   [271 280 286 244 237]
+   {"avant":178,"code":286,"vu":492,"dcl":374,"html":[11,11,84,681],"peint":[472,472],"fichiers":[]}
+  Command failed: taskkill /F /T /PID 7368
+  Command failed: taskkill /F /T /PID 6032
+actuel, ordinateur occupé          avant la page 324 · code prêt 444 · écran 694 ms   [444 418 10220]
+   {"avant":328,"code":418,"vu":647,"dcl":520,"html":[63,63,185,681],"peint":[808,808],"fichiers":[]}
+trace : Unexpected token ',', "
+,2#
+	"... is not valid JSON
+sans archive, calme                avant la page 173 · code prêt 268 · écran 491 ms   [261 268 268 271 257]
+   {"avant":179,"code":268,"vu":508,"dcl":342,"html":[6,6,89,681],"peint":[448,448],"fichiers":[]}
+  Command failed: taskkill /F /T /PID 6484
+  Command failed: taskkill /F /T /PID 8084
+sans archive, occupé               avant la page 327 · code prêt 470 · écran 680 ms   [465 470 483]
+   {"avant":341,"code":470,"vu":680,"dcl":575,"html":[50,50,196,681],"peint":[848,848],"fichiers":[]}
+app.js 6990655 -> 5365914
+plus léger, calme                  avant la page 174 · code prêt 264 · écran 490 ms   [266 264 261 257]
+   {"avant":169,"code":261,"vu":491,"dcl":338,"html":[7,7,86,681],"peint":[432,432],"fichiers":[]}
+  Command failed: taskkill /F /T /PID 2320
+  Command failed: taskkill /F /T /PID 4728
+plus léger, occupé                 avant la page 330 · code prêt 482 · écran 700 ms   [492 434 482]
+   {"avant":330,"code":434,"vu":700,"dcl":533,"html":[49,49,199,681],"peint":[812,812],"fichiers":[]}
