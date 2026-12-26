@@ -50,7 +50,7 @@ const raw = async (W, places, say) => {
       for (const [k, a, b] of [['shipped', ...shipped], ['quarter', shipped[0] / 4, shipped[1] / 4], ['none', 0, 0], ['wrong', -shipped[0], -shipped[1]]]) { at(a, b); draw(cam, two); row[k] = differ(A, draw(cam, two)); }
       at(...shipped);
       const T = twist(l), own = mat;
-      for (const k of ['a', 'b']) for (const [n, f] of [['none', 0], ['tenth', 0.1], ['quarter', 0.25], ['shipped', 1]]) { const m = T[k]; m.polygonOffsetFactor = shipped[0] * f; m.polygonOffsetUnits = shipped[1] * f; l.forEach((o) => (o.material = m)); draw(cam, two); row['other ' + k + ' ' + n] = differ(A, draw(cam, two)); }
+      for (const k of ['a', 'b']) for (const [f, u] of [[0, 0], [0.1, 8], [0.1, 32], [0.1, 128], [0.1, 512], [0.1, 2048], [0.1, 8192], [0.4, 512]]) { const m = T[k], n = f + '/' + u; m.polygonOffsetFactor = f; m.polygonOffsetUnits = u; l.forEach((o) => (o.material = m)); draw(cam, two); row['other ' + k + ' ' + n] = differ(A, draw(cam, two)); }
       l.forEach((o) => (o.material = own)); mat = own;
       // (how much of the picture is ground: its points when it alone is hidden)
       const g = []; W.terrain.group.traverse((o) => { if (o.isMesh && o.renderOrder === 2 && o.visible) g.push(o); }); show(false); const ms = g.map((o) => o.layers.mask); g.forEach((o) => (o.layers.mask = 0)); row.ground = differ(A, draw(cam, two))[0]; g.forEach((o, i) => (o.layers.mask = ms[i])); show(true);

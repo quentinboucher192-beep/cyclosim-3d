@@ -9,7 +9,6 @@
 // Its smaller versions are made beside it: as much of a strip stays, however
 // small it is seen, and with less contrast.
 import * as THREE from 'three';
-import { photos } from './decoded.js';
 
 // w, h: metres of a picture. y, r: its rows in the atlas (px, of 2048). hue: its
 // own mean colour, for a light of 1. own: how light it is outdoors (a crop, that
@@ -56,7 +55,8 @@ export function plantAtlas() {
 // another.
 export function loadPlants() {
   if (asked) return asked;
-  return (asked = photos(['assets/materials/ground/plants.webp'], async ([im]) => {
+  return (asked = (async () => {
+    const im = await new THREE.ImageLoader().loadAsync('assets/materials/ground/plants.webp');
     const c = document.createElement('canvas'), t = plantAtlas(), levels = [];
     c.width = 2 * W;
     c.height = H;
@@ -85,7 +85,7 @@ export function loadPlants() {
     t.image = { data: levels[0].data, width: W, height: H };
     t.mipmaps = levels;
     t.needsUpdate = true;
-  }).catch((e) => {
+  })().catch((e) => {
     asked = null;
     console.warn('plants', e && e.message);
   }));
