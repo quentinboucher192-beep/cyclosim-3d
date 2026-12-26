@@ -113,9 +113,9 @@ export class World {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
-    // (pictures compressed on the card: only when a test asks for it. It had never
-    // run on a real driver before 1.6, and there the card may let go of the 3D)
-    this.packer = new Packer(this.renderer, { on: opts.packed === 'force', force: true });
+    // (pictures compressed on the card, see packed.js)
+    const force = opts.packed === 'force' || localStorage.getItem('cyclo:packed') === 'force';
+    this.packer = new Packer(this.renderer, { on: force || opts.packed !== false, force });
     installAir();
     installSkyLight();
     setDay(opts.day || AFTERNOON); // (the hour and the weather, see day.js)
