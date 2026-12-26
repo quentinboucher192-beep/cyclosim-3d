@@ -491,10 +491,6 @@ button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
 .pv-veil > div { width: 300px; text-align: center; }
 .pv-veil .progress { margin-top: 10px; }
 .pv.bare .hud > :not(.pv-veil) { display: none; }
-.pv.taking .hud { pointer-events: none; }
-.pv.taking #pPhoto { opacity: 1; background: var(--accent); }
-.pv.taking #pPhoto .icon, .pv.taking #pPhoto svg { animation: pvshot 1s ease-in-out infinite alternate; }
-@keyframes pvshot { to { opacity: .35; } }
 @media (max-width: 1240px) { .pv-help { top: auto; bottom: 200px; } }
 .card-actions .btn.look { padding-left: 11px; padding-right: 11px; }
 
