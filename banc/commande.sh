@@ -1,5 +1,5 @@
 ID='10'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1e'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-qual3'
 DIR='/tmp/claude-0/s/259764356174/scratchpad/look'
-ENVS=('ONLY=cha3' 'QUALITY=high')
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-ride.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-carte1e' 'e6h' '/tmp/claude-0/s/259764356174/scratchpad/look/c1-scenes.json' '1920' '1009')
+ENVS=('QUALITY=low')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-qual3' 'rvloww-qual3' '/tmp/claude-0/s/259764356174/scratchpad/night/lumi/qual-w/rd3.json' '960' '540')
