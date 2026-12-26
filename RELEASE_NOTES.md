@@ -1,13 +1,8 @@
-## Pluie et neige
-
-**Un nouveau temps à choisir**
-- Pluie : route mouillée avec ses reflets, ronds des gouttes, montagnes dans la brume. La route sèche peu à peu quand elle s'arrête.
-- Neige : elle se dépose sur les bas-côtés, l'herbe et les arbres, et la route garde ses traces de roues.
-- À choisir avant de partir, ou en roulant avec la touche J. Aucun effet sur votre vitesse ni sur vos watts.
-
-**Villages**
-- Ombre douce sous les balcons et au pied des poteaux de trottoir.
-- Portails, voitures garées et chemins ne changent plus d'une ouverture à l'autre du même parcours.
+## Image plus légère
 
 **Vitesse**
-- L'herbe à l'ombre coûte un quart de lectures en moins à la carte graphique.
+- L'étape qui assemble l'image à chaque affichage coûte moins cher : l'écran est partagé en petits carrés, et le logiciel ne calcule le mouvement que là où il y en a besoin.
+- Moins de mémoire de carte graphique en moyenne et en haute qualité, quand le décor est affiché en taille 100 %.
+
+**Corrigé**
+- Les poteaux et les bornes du bord de route pouvaient paraître écrasés par moments en roulant : la correction de la 1.69.0 avait sauté dans la 1.70.0, elle est de retour.
