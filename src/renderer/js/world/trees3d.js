@@ -313,7 +313,7 @@ function meshVertex(src, shadow) {
     float wood = step(_tree.z, 0.5), then = step(0.5, go);
     vShow = uDetail > 0.5
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
-      : min(mix(smoothstep(0.0, 0.6, go), then, wood), 1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d));
+      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
     treeShape(treePos);
     // (whole cards are missing, none by halves: that would be dotted)
     vShow *= max(step(_tree.w, 1.0 - treeThin), wood);
