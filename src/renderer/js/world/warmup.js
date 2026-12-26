@@ -14,7 +14,7 @@ import { coming, pixelsOf, withPixels } from './decoded.js';
 import { bench } from './bench.js';
 import { cardString } from '../perf/gpu.js';
 import { preparedFor } from './programs.js';
-import { closeBeside, manyBeside } from './beside.js';
+import { closeBeside } from './beside.js';
 
 const LONGEST = 180000; // (ms) after that the ride starts: the rest comes on the road (a program written then stops the picture for up to a second)
 const BREATH = 8; // (ms) of work between two turns of the page
@@ -172,7 +172,6 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     last = t;
   };
   terrain.slices.beside = true; // (the land far away: see beside.js)
-  manyBeside();
   const p = world.path.sample(world.s || 0), near = Math.min(700, world.q.radius);
   let at = t0;
   // (between two pieces of work, `ms` after the last one)

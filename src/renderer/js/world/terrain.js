@@ -30,8 +30,7 @@ import { Cars, carMaterial, parkCars, carShade } from './cars.js';
 import { hummocks } from './hummocks.js';
 import { RockCuts, rockSample, rockSight } from './cliffs.js';
 import { Hillside } from './hillside.js';
-import { paintBanks, isTown, cleanStreets, streetsPhoto, streetsToClean } from './groundphoto.js';
-import { beside, spareBeside } from './beside.js';
+import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
 import { onceSent, shapeOnceSent } from './sent.js';
 import { pack } from './packed.js';
@@ -1107,9 +1106,7 @@ export class TerrainTiles {
     do {
       if (!this.slices.busy) {
         while (list.length && this.tiles.has(this._key(list[0].i, list[0].j))) list.shift();
-        // (before the start, those that are needed first: none far away while one of them
-        // is worked on elsewhere)
-        if (list.length && !(this.slices.beside && this.draping && list[0].d > 900)) {
+        if (list.length) {
           const { i, j } = list.shift();
           this.slices.do(this._make(i, j), 'tuile').catch((e) => this._broken(i, j, e));
         } else if (this.draping || this.drapeQueue.length || !this._garden()) break;
@@ -1640,22 +1637,11 @@ export class TerrainTiles {
     } catch (e) {
       console.warn('drape', e);
     }
-    // (what only needs numbers: on a thread beside the page, or null and the page does it)
-    const apart = ok && !t.disposed && !this.slices.now && spareBeside() ? await this._apart(t, streets) : null;
-    if (!t.disposed) await this.slices.do(this._dress(t, ok ? ctx : null, read, streets, hx, apart || {}), 'photo', () => t.disposed);
-  }
-  // The pictures of its roads and the streets of its photo cleaned, elsewhere.
-  async _apart(t, g) {
-    const S = this.size, f = this.field;
-    const what = await this.slices.do((function* (side) {
-      return { roads: side ? yield* side.roadsToDraw(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256) : null, streets: g ? yield* streetsToClean(f.geo, t, S, g, (x, z) => f.routeDistance(x, z), (h) => isBuilt(h, f)) : null };
-    })(this.sideRoads), 'routes', () => t.disposed);
-    if (!what || !(what.roads || what.streets)) return null;
-    return beside('tile', what, [...(what.roads ? [what.roads.uv, what.roads.data] : []), ...(what.streets ? [what.streets.px] : [])].map((a) => a.buffer));
+    if (!t.disposed) await this.slices.do(this._dress(t, ok ? ctx : null, read, streets, hx), 'photo', () => t.disposed);
   }
 
   // Lays its photo on a tile and builds what stands there (a job).
-  *_dress(t, ctx, read, streets, hx, { drawn, clean } = {}) {
+  *_dress(t, ctx, read, streets, hx) {
     const S = this.size, geo = this.photos;
     let pixels = null;
     if (ctx) {
@@ -1666,7 +1652,7 @@ export class TerrainTiles {
       pixels = read.getImageData(0, 0, P, P).data;
       if (streets) {
         yield 'rues';
-        yield* cleanStreets(ctx, C, geo, t, S, hx, streets, (x, z) => this.field.routeDistance(x, z), (h) => isBuilt(h, this.field), clean);
+        yield* cleanStreets(ctx, C, geo, t, S, hx, streets, (x, z) => this.field.routeDistance(x, z), (h) => isBuilt(h, this.field));
       }
       if (t.dRoad < 45 && this.bmats) {
         yield 'jardins';
@@ -1674,7 +1660,7 @@ export class TerrainTiles {
         if (t.yards) yield* paintYards(ctx, C, t, S, hx, t.yards, this.field);
       }
       yield 'routes';
-      t.roadTex = this.sideRoads ? yield* this.sideRoads.tileTexture(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256, drawn) : null;
+      t.roadTex = this.sideRoads ? yield* this.sideRoads.tileTexture(t.x0, t.z0, S, t.dRoad < 400 ? 512 : 256) : null;
       yield 'photo';
       const tex = new THREE.CanvasTexture(ctx.canvas);
       tex.colorSpace = THREE.SRGBColorSpace;

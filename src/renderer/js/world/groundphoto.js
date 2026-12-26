@@ -53,71 +53,20 @@ export async function streetsPhoto(geo, t, S, signal) {
   return (await geo.drawPhotos(g, S + 2 * M, t.x0 - M, t.z0 - M, S + 2 * M, 17, signal)) ? g : null;
 }
 
-// (jobs, see slices.js; g: the photo above)
-// What has to be known for it, only numbers: they may go to a thread beside the page.
+// (a job, see slices.js; g: the photo above)
 // stands(house): is it built?
-export function* streetsToClean(geo, t, S, g, far, stands = () => true) {
-  const N = S + 2 * M, G = N / STEP + 1, near = [];
-  const px = g.getImageData(0, 0, N, N).data;
-  yield;
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of geo.buildingsIn(t.i + a, t.j + b) || []) near.push(h);
-  // (each house: how many numbers, is it built; its outline)
-  const many = new Int32Array(near.length * 2), pts = new Float32Array(near.reduce((n, h) => n + h.pts.length, 0));
-  for (let k = 0, o = 0; k < near.length; k++) {
-    if (k % 40 === 39) yield;
-    many[k * 2] = near[k].pts.length;
-    many[k * 2 + 1] = stands(near[k]) ? 1 : 2;
-    pts.set(near[k].pts, o);
-    o += near[k].pts.length;
-  }
-  yield;
-  // (paving fades out away from the route, and towards the tiles that are not
-  // in the town: these keep their photo as it is)
-  const road = new Float32Array(G * G);
-  for (let j = 0; j < G; j++) {
-    if (j % 4 === 3) yield;
-    for (let i = 0; i < G; i++) road[j * G + i] = 1 - step(35, 55, far(t.x0 - M + i * STEP, t.z0 - M + j * STEP));
-  }
-  const open = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => !isTown(geo, t.i + a, t.j + b));
-  return { px, many, pts, road, open, S, x0: t.x0, z0: t.z0 };
-}
-const step = (a, b, x) => {
-  const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return u * u * (3 - 2 * u);
-};
-// done: what cleaned() gave, if it was done elsewhere
-export function* cleanStreets(ctx, C, geo, t, S, hx, g, far, stands, done) {
+export function* cleanStreets(ctx, C, geo, t, S, hx, g, far, stands = () => true) {
   const E = S + 2 * M, N = E, cv = g.canvas;
-  const { px, tp, paved } = done || (yield* cleaned(yield* streetsToClean(geo, t, S, g, far, stands)));
-  const k = C / (S + 2 * hx), img = new ImageData(px, N, N), tint = new ImageData(tp, N, N);
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  const lay = (data, op) => {
-    g.putImageData(data, 0, 0);
-    ctx.globalCompositeOperation = op;
-    ctx.drawImage(cv, (hx - M) * k, (hx - M) * k, E * k, E * k);
-  };
-  lay(tint, 'color');
+  const img = g.getImageData(0, 0, N, N), px = img.data;
   yield;
-  lay(img, 'source-over');
-  yield;
-  for (let o = 0; o < N * N; o++) tp[o * 4 + 3] = paved[o];
-  lay(tint, 'destination-out');
-  ctx.restore();
-}
-// The photo cleaned (px), its hue where it changes (tp) and how much each place is
-// paved: from numbers only.
-export function* cleaned({ px, many, pts, road, open, S, x0, z0 }) {
-  const E = S + 2 * M, N = E, t = { x0, z0 };
   // ---- the houses, 1 on their footprints
   // (2: on the photo only)
   const house = new Uint8Array(N * N), xs = [];
   let gone = false;
-  for (let e = 0, from = 0; e < many.length; from += many[e], e += 2) {
-    if (e % 60 === 0) yield;
-    {
-      const p = pts.subarray(from, from + many[e]), m = p.length, is = many[e + 1];
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    yield;
+    for (const h of geo.buildingsIn(t.i + a, t.j + b) || []) {
+      const p = h.pts, m = p.length, is = stands(h) ? 1 : 2;
       let z0 = Infinity, z1 = -Infinity;
       if (is === 2) gone = true;
       for (let k = 1; k < m; k += 2) {
@@ -249,9 +198,18 @@ export function* cleaned({ px, many, pts, road, open, S, x0, z0 }) {
     }
   }
   // ---- what does not look like it is painted over
+  const step = (a, b, x) => {
+    const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return u * u * (3 - 2 * u);
+  };
   const lush = (r, v, b) => step(1.0, 1.05, v / (r + 1)) * step(1.02, 1.1, v / (b + 1));
   const A = new Float32Array(N * N), P = new Float32Array(N * N), paved = new Uint8Array(N * N);
-  const tp = new Uint8ClampedArray(N * N * 4);
+  const tint = g.createImageData(N, N), tp = tint.data;
+  // (paving fades out away from the route, and towards the tiles that are not
+  // in the town: these keep their photo as it is)
+  const road = new Float32Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) road[j * G + i] = 1 - step(35, 55, far(t.x0 - M + i * STEP, t.z0 - M + j * STEP));
+  const open = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => !isTown(geo, t.i + a, t.j + b));
   const edge = (k, a, b) => Math.min(a ? step(M, M + 25, k) : 1, b ? step(M, M + 25, N - 1 - k) : 1);
   // (paved up to some 8 m from the walls: beyond, what is not a road is grass,
   // or the whole town would lie on one car park. Its hue changes slowly)
@@ -319,7 +277,23 @@ export function* cleaned({ px, many, pts, road, open, S, x0, z0 }) {
       paved[o] = Math.round((p / n) * 127);
     }
   }
-  return { px, tp, paved };
+  yield;
+  const k = C / (S + 2 * hx);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const lay = (data, op) => {
+    g.putImageData(data, 0, 0);
+    ctx.globalCompositeOperation = op;
+    ctx.drawImage(cv, (hx - M) * k, (hx - M) * k, E * k, E * k);
+  };
+  lay(tint, 'color');
+  yield;
+  lay(img, 'source-over');
+  yield;
+  for (let o = 0; o < N * N; o++) tp[o * 4 + 3] = paved[o];
+  lay(tint, 'destination-out');
+  ctx.restore();
 }
 
 // Points of the route that go through a village or a town (houses on

@@ -8,8 +8,6 @@ import { Fields } from './land.js';
 import { INVENTED, makeRelief, paint } from './farland.js';
 import { drawWood, drawFront } from './canopy.js';
 import { layers } from './walls.js';
-import { cleaned } from './groundphoto.js';
-import { SideRoads } from './sideroads.js';
 import { atOnce } from './slices.js';
 
 const as = (Type, o) => Object.assign(Object.create(Type.prototype), o);
@@ -28,7 +26,6 @@ function ground({ geo, hill, noise, noise2, ...o }) {
   return f;
 }
 
-const sheets = {}; // (to draw the roads on: they go with the thread)
 const WORK = {
   async land({ cx, cz, squares, reach, ribs, knots, invented, sown, size, ground: g, photo }) {
     const pixels = new Promise((f) => (photo.onmessage = (e) => f(e.data)));
@@ -49,10 +46,6 @@ const WORK = {
   front() {
     const d = atOnce(drawFront());
     return [d, [d.buffer]];
-  },
-  tile({ roads, streets }) {
-    const r = roads && atOnce(SideRoads.drawn(roads, sheets)), s = streets && atOnce(cleaned(streets));
-    return [{ drawn: r, clean: s }, [...(r ? [r.data, r.uv] : []), ...(s ? [s.px, s.tp, s.paved] : [])].map((a) => a.buffer)];
   },
   async walls({ blobs, size }) {
     const d = await layers(blobs, size);
