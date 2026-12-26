@@ -214,8 +214,7 @@ export function cutRoad(elevAt, length) {
 
 /**
  * Figures of a stretch ridden from `start` to `end` on this altitude function.
- * `max`: steepest gradient (over 20 m, as gradeAt in route.js), downhill for a
- * stretch that goes down (`steep`: both).
+ * `max`: steepest 100 m, downhill for a stretch that goes down (`steep`: both).
  */
 export function stretchFacts(elevAt, start, end) {
   const length = Math.max(1, end - start), n = Math.max(2, Math.round(length / 5)), ds = length / n;
@@ -227,7 +226,7 @@ export function stretchFacts(elevAt, start, end) {
     if (e[i] > e[i - 1]) gain += e[i] - e[i - 1];
     else loss += e[i - 1] - e[i];
   }
-  const w = Math.min(n, Math.max(1, Math.round(20 / ds)));
+  const w = Math.min(n, Math.max(1, Math.round(100 / ds)));
   let up = -Infinity, down = Infinity;
   for (let i = 0; i + w <= n; i++) {
     const g = ((e[i + w] - e[i]) / (w * ds)) * 100;
