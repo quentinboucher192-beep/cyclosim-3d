@@ -1,1 +1,0 @@
-[{"id": "mo", "at": {"gpx": "/tmp/claude-0/s/259764356174/scratchpad/files/montee.gpx", "km": 2.0, "span": 1.0}, "shots": {"m": {"fn": "motion", "frames": 24, "fps": 30, "scale": 0.6, "light": 0, "turns": 3, "keep": [0, 1, 2], "check": 4}, "ev": {"fn": "events", "scale": 0.6, "light": 0, "turns": 3, "days": [[19, "few"], [15, "few"]]}}}]
