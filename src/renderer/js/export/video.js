@@ -78,6 +78,24 @@ async function pickEncoder(width, height, fps, bitrate) {
   throw new Error('Aucun encodeur vidéo disponible sur cet ordinateur.');
 }
 
+// The H.264 encoder of the processor shares its bits between eight pictures at a
+// time. A key picture takes most of them, the very first one more than all of
+// them: those that follow were left with nothing, and smeared. So these eight
+// have more than the others, which have a little less: the film weighs the same.
+const SHARED = 8, KEY = 1.5;
+// (what this picture weighs as the first one of a film)
+async function weightOf(cfg, f) {
+  let bytes = 0;
+  const e = new VideoEncoder({ output: (chunk) => (bytes = chunk.byteLength), error: () => {} });
+  try {
+    e.configure(cfg);
+    e.encode(f, { keyFrame: true });
+    await e.flush();
+  } catch {}
+  if (e.state !== 'closed') e.close();
+  return bytes;
+}
+
 // The tables an H.264 encoder begins with (avcC), as they stand in a picture:
 // those of a second encoder cannot be written at the head of the file.
 function tables(d) {
@@ -114,7 +132,29 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
   const need = Math.ceil(budget / 1e6), room = await api.video.room(path);
   if (room.disk !== null && room.disk < need + 200) throw new Error(`il faut environ ${need} Mo pour cette vidéo et il ne reste que ${room.disk} Mo sur ce disque.`);
   let cfg = await pickEncoder(width, height, fps, bitrate);
-  const avc = cfg.codec.startsWith('avc'), fileId = await api.video.open(path);
+  const avc = cfg.codec.startsWith('avc');
+  // card: the graphics card has an encoder of its own (nothing is changed for it)
+  const card = !avc || (await VideoEncoder.isConfigSupported({ ...cfg, hardwareAcceleration: 'prefer-hardware' }).then((r) => r.supported, () => false));
+  let sharing = avc;
+  const shares = () => sharing && (!card || cfg.hardwareAcceleration === 'prefer-software');
+  if (!card) cfg = { ...cfg, codec: cfg.codec.slice(0, -2) + levelOf(width, height, fps, bitrate * 3) };
+  // times: what the eight pictures of the last key one have; pace: the bitrate of
+  // the moment; due: what the pictures should weigh since they were last weighed
+  let begun = false, times = 1, pace = 0, due = 0;
+  const share = async (i, f) => {
+    const n = (i - from) % gap;
+    if (shares() && (n === 0 || n === SHARED)) {
+      const left = frames - i + n, keys = Math.ceil(left / gap);
+      // (the two after the very first one weigh nearly as much as it does, together)
+      if (!n) times = begun ? KEY : Math.max(1, Math.min(3, (0.6 * left) / SHARED, ((1.8 * 8 * fps * (await weightOf(cfg, f))) / cfg.bitrate + SHARED - 2) / SHARED));
+      const others = Math.max(0.5, (left - SHARED * (times + (keys - 1) * KEY)) / Math.max(1, left - SHARED * keys));
+      pace = Math.round(cfg.bitrate * (n ? 0.98 * others : times));
+      if (encoder.state === 'configured') encoder.configure({ ...cfg, bitrate: pace });
+      begun = true;
+    }
+    due += (shares() ? pace : cfg.bitrate) / fps / 8;
+  };
+  const fileId = await api.video.open(path);
   let writing = 0, chain = Promise.resolve(), bad = null, bytes = 0, done = false, saved = null, known = false;
   const target = new StreamTarget({
     chunked: true,
@@ -138,7 +178,7 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
   const weigh = async (i) => {
     await encoder.flush().catch((e) => (broken = broken || e));
     if (broken || out !== i) return;
-    const rate = ((bytes - weighed.bytes) * 8 * fps) / (i - weighed.at), k = rate / cfg.bitrate;
+    const rate = ((bytes - weighed.bytes) * 8 * fps) / (i - weighed.at), k = (bytes - weighed.bytes) / due;
     const left = Math.min(bitrate * 1.5, (Math.max(budget - bytes, budget * 0.02) * 8 * fps) / (frames - i));
     const want = Math.round(Math.max(150e3, left / Math.min(Math.max(k, 1), 6)));
     Object.assign(weighed, { at: i, bytes, next: i + fps * (k > 1.3 ? 2 : 10), over: k > 1.6 ? weighed.over + 1 : 0 });
@@ -146,8 +186,11 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
     // asked for: fewer fine details then, rather than a file without end)
     const soft = rate > left * 1.15 && weighed.over > 2 ? Math.min(3, weighed.soft + 1) : rate < left * 0.4 ? Math.max(0, weighed.soft - 1) : weighed.soft;
     if (soft !== weighed.soft && soften) soften((weighed.soft = soft));
-    if (Math.abs(want / cfg.bitrate - 1) < 0.1) return;
+    due = 0;
     let to = { ...cfg, bitrate: want };
+    // (the same one goes on: another would begin with a heavy picture again)
+    if (shares()) return void (cfg = to);
+    if (Math.abs(want / cfg.bitrate - 1) < 0.1) return;
     if (weighed.over > 1 && cfg.hardwareAcceleration !== 'prefer-software') {
       // (it does not listen: the one of the processor does)
       const other = { ...cfg, bitrate: Math.round(left), hardwareAcceleration: 'prefer-software' };
@@ -159,6 +202,7 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
   };
   const start = () => {
     broken = null;
+    begun = false;
     from = out;
     const mine = (encoder = new VideoEncoder({
       output: (chunk, meta) => {
@@ -191,6 +235,7 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
         // one, on the processor, goes on from the last picture of the file)
         console.warn('encoder', broken);
         if (++failed > 2) throw broken;
+        if (shares()) sharing = false;
         if (encoder.state !== 'closed') encoder.close();
         cfg = { ...cfg, hardwareAcceleration: 'prefer-software' };
         start();
@@ -226,6 +271,7 @@ export async function exportVideo({ fileName, width, height, fps, speed, tStart,
       known = src instanceof Uint8Array;
       const f = frameOf(src, width, height, i, fps);
       try {
+        await share(i, f);
         encoder.encode(f, { keyFrame: (i - from) % gap === 0 });
       } catch (e) {
         broken = broken || e;
