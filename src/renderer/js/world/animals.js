@@ -171,7 +171,7 @@ function material(name, how) {
     float wool = clamp(vRest.w, 0.0, 1.0);
     vec2 many = wool > 0.5 ? vec2(3.0) : side || top ? vec2(1.3, 3.1) : vec2(3.1, 1.3); // (short hair lies along the body, and down in front)
     vec3 on = textureGrad(uHair, at * many, dx * many, dy * many).rgb - 0.5;
-    float hair = mix(on.r, on.g, wool), edge = vCoat.a + on.b * 0.16, pale = smoothstep(-0.09, 0.09, edge + on.r * 0.6 * smoothstep(0.2, 0.05, abs(edge)));
+    float hair = mix(on.r, on.g, wool), edge = vCoat.a + on.b * 0.16, pale = smoothstep(-0.09, 0.09, edge + on.r * 0.3 * smoothstep(0.2, 0.05, abs(edge)));
     vec3 coat = mix(vCoat.rgb, vPale.rgb, pale) * (1.0 + hair * mix(0.8, 1.0, wool) + on.b * mix(0.3, 0.16, wool));
     diffuseColor.rgb = mix(vOwn.rgb, coat, vOwn.a) * mix(0.36, 1.0, vPale.a) * (1.0 - uWet * mix(0.38, 0.24, wool));
   } else diffuseColor.rgb = vec3(1.0);`],
@@ -257,7 +257,7 @@ const chance = (a, b) => {
 };
 
 // ----------------------------------------------------- where the herds are ---
-const FROM_ROAD = { cow: 9, sheep: 7 }; // (m) from the middle of the route, at least
+const FROM_ROAD = { cow: 15, sheep: 8 }; // (m) from the middle of the route, at least
 
 // How far the route is (the map of distances alone is too coarse near it).
 const fromRoute = (f, x, z) => {
