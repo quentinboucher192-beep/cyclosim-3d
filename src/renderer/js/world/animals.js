@@ -564,6 +564,7 @@ export class Animals {
       q.y = (g[0] + g[1] + g[2] + g[3]) / 4 - (up * (fore + back)) / 2;
       q.hx = x;
       q.hz = z;
+      q.a = a;
       // the shade on the ground: 16 heights
       const [l, w] = K.spot, far = U.uCast.value ? K.high * 1.6 : 0, hl = l * size + far, hw = w * size + far;
       for (let i = 0; i < 16; i++) D[at + SPOT * 4 + i] = H(((i & 3) / 1.5 - 1) * hl, ((i >> 2) / 1.5 - 1) * hw) + 0.015 - o.y;
