@@ -43,7 +43,7 @@ const U = {
   uSeasonW: { value: [new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4(1, 1, 1, 0)] },
   uSeasonH: { value: new THREE.Vector4() },
   uSeasonB: { value: new THREE.Vector4() },
-  uSeasonF: { value: new Float32Array(8) },
+  uSeasonF: { value: 0 },
 };
 // The numbers of a season, for all that is drawn with them.
 export function setSeason(id) {
@@ -57,14 +57,18 @@ export function setSeason(id) {
   U.uSeasonL.value.set(...L.fallen);
   U.uSeasonV.value.set(...L.vine);
   L.wood.forEach((w, i) => U.uSeasonW.value[i].set(...w, L.turned));
-  U.uSeasonF.value.forEach((_, i, a) => (a[i] = i));
-  for (const [from, to] of Object.entries(FIELDS[SEASON.id])) U.uSeasonF.value[cropOf(from)] = cropOf(to);
+  // (the crop that stands in the place of each: four bits for each one)
+  const fields = [0, 1, 2, 3, 4, 5, 6, 7];
+  for (const [from, to] of Object.entries(FIELDS[SEASON.id])) fields[cropOf(from)] = cropOf(to);
+  U.uSeasonF.value = fields.reduce((a, c, i) => a + c * 16 ** i, 0);
 }
 
 // ------------------------------------------------- the lines of the programs ---
 const HEAD = `uniform vec4 uSeasonG, uSeasonA, uSeasonH, uSeasonB, uSeasonW[2];
 uniform vec3 uSeasonL, uSeasonV;
-uniform float uSeasonF[8];
+uniform highp uint uSeasonF;
+// (a straight step: from a, 1/k further)
+#define SEASON_UP(a, k, x) clamp((x) * (k) - (a) * (k), 0.0, 1.0)
 `;
 const put = (src, from, to) => {
   if (!src.includes(from)) console.warn('season:', from.slice(0, 60));
@@ -79,21 +83,20 @@ const CHANGE = {
   {
     gdMacro = mix(gdMacro, gdL * uSeasonG.rgb, uSeasonG.w * clamp(green + 0.75 * straw, 0.0, 1.0));
     // (dry grass where there is some already: no other photo to read)
-    float dry1 = uSeasonA.x * green * smoothstep(0.2, 0.75, n1.g * 0.55 + n0.b * 0.45) * smoothstep(0.1, 0.2, straw);
+    float dry1 = uSeasonA.x * green * SEASON_UP(0.24, 2.2, n1.g * 0.55 + n0.b * 0.45) * SEASON_UP(0.1, 10.0, straw);
     green -= dry1;
     straw += dry1;
-    gdL = max(dot(gdMacro, GD_LUMA), 0.004);
   }
   // --- how much of each ---`);
     fs = put(fs, '  wNeedles *= 1.0 - 0.7 * wMoss;', `  wNeedles *= 1.0 - 0.7 * wMoss;
   {
     // (leaves: under the trees and around them, and against the edge of the road, where the wind and the
     // wheels bring them, in drifts; fewer among the last trees)
-    float edge1 = (1.0 - smoothstep(0.15, 1.7, e + (n1.r - 0.5) * 1.6)) * smoothstep(0.3, 0.47, n2.r * 0.5 + n1.b * 0.3 + n0.r * 0.2);
-    float fall1 = uSeasonA.y * max(max(0.9 * woods, 0.8 * smoothstep(0.02, 0.2, rim)) * smoothstep(0.3, 0.52, n0.r * 0.55 + n1.g * 0.45), 0.95 * edge1) * (1.0 - paved) * (1.0 - 0.75 * needle);
+    float edge1 = SEASON_UP(-1.6, 0.75, -e - n1.r * 1.6 + 0.8) * SEASON_UP(0.315, 7.0, n2.r * 0.5 + n1.b * 0.3 + n0.r * 0.2);
+    float fall1 = uSeasonA.y * max(max(0.9 * woods, 0.8 * SEASON_UP(0.035, 6.6, rim)) * SEASON_UP(0.32, 5.5, n0.r * 0.55 + n1.g * 0.45), 0.95 * edge1) * (1.0 - paved) * (1.0 - 0.75 * needle);
     // (the leaves in the place of the grass, not over it: one photo for another)
-    fall1 *= smoothstep(0.24, 0.34, fall1);
-    float bare1 = 1.0 - smoothstep(0.34, 0.45, fall1);
+    fall1 *= SEASON_UP(0.25, 12.0, fall1);
+    float bare1 = 1.0 - SEASON_UP(0.35, 11.0, fall1);
     wLeaves = max(wLeaves, fall1);
     wGrass *= bare1;
     wDry *= bare1;
@@ -103,7 +106,7 @@ const CHANGE = {
     gdMacro = mix(gdMacro, uSeasonL * (0.7 + 0.6 * n0.g), 0.85 * max(fall1, 0.5 * wLeaves * uSeasonA.y));
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
   }`);
-    fs = put(fs, 'int crop = int(ld.r * 255.0 + 0.5) - 1;', 'int crop = int(ld.r * 255.0 + 0.5) - 1;\n    if (crop >= 0) crop = int(uSeasonF[crop & 7] + 0.5);');
+    fs = put(fs, 'int crop = int(ld.r * 255.0 + 0.5) - 1;', 'int crop = int(ld.r * 255.0 + 0.5) - 1;\n    if (crop >= 0) crop = int((uSeasonF >> uint(4 * (crop & 7))) & 15u);');
     fs = put(fs, 'ldPlant = LD_C[crop];', `ldPlant = LD_C[crop] * (crop == ${cropOf('vine')} ? uSeasonV : vec3(1.0));`);
     // (and the hue of the grass itself, laid over it)
     fs = put(fs, '  gc = mix(gc, dot(gc, GD_LUMA) * vec3(1.13, 0.98, 0.82),', '  gc = mix(gc, dot(gc, GD_LUMA) * uSeasonG.rgb, 0.7 * uSeasonG.w * clamp(wGrass + wDry + 0.6 * wSprout, 0.0, 1.0) * (1.0 - wSnow));\n  gc = mix(gc, dot(gc, GD_LUMA) * vec3(1.13, 0.98, 0.82),');
@@ -115,8 +118,8 @@ const CHANGE = {
     if (!fs.includes('vec3 woodColour(')) return fs;
     fs = put(fs, '// The colour of the trees, on the colour of the land', `float sHigh = 0.0;
 vec3 sWood(vec3 c, float tint) {
-  float leafy = uSeasonW[0].w * smoothstep(0.3, 0.46, tint) * (1.0 - 0.5 * smoothstep(850.0, 1450.0, sHigh));
-  return mix(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * mix(uSeasonW[0].rgb, uSeasonW[1].rgb, smoothstep(0.5, 0.85, tint)), leafy);
+  float leafy = uSeasonW[0].w * SEASON_UP(0.315, 7.5, tint) * (1.0 - 0.5 * SEASON_UP(900.0, 0.002, sHigh));
+  return mix(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * mix(uSeasonW[0].rgb, uSeasonW[1].rgb, SEASON_UP(0.53, 3.4, tint)), leafy);
 }
 // The colour of the trees, on the colour of the land`);
     fs = put(fs, 'return c * mix(sky, 0.3 * sky + 0.78 * t.x * (0.45 + 0.92 * t.z), lit) * mix(', 'return sWood(c, t.w) * mix(sky, 0.3 * sky + 0.78 * t.x * (0.45 + 0.92 * t.z), lit) * mix(');
