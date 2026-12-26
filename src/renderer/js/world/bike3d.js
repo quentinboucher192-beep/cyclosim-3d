@@ -1278,7 +1278,7 @@ const smooth = (a, b, x) => {
 };
 
 const SEEN = new THREE.Matrix4(), TURN = new THREE.Matrix3(), MID = new THREE.Vector3();
-const DEPTH = ['uPartSeen'], ALL = ['uPartSeen', 'uPartAt', 'uPartTurn'];
+const DEPTH = ['uPartSeen'], ALL = ['uPartSeen', 'uPartAt', 'uPartTurn'], VEILS = ['uVeilSeen', 'uVeilAt', 'uVeilTurn'];
 // The matrices three.js has for a mesh, for the place i of these lists: from
 // there to the eye; and to the world, and for the normals. Returns the first one.
 function set(lists, [seen, at, turn], i, eye, world) {
@@ -1410,12 +1410,9 @@ export class Bike3D extends THREE.Group {
     this.veils.receiveShadow = true;
     this.veils.renderOrder = 2;
     this.veils.onBeforeRender = (_, scene, eye) => {
-      const E = eye.projectionMatrix.elements, { runs, mids } = veils.userData, { start, sizes } = runs[this.blurred ? 0 : 1];
-      const [rear, front] = mids.map((c, i) => {
-        const z = MID.copy(c).applyMatrix4(set(hubs, ['uVeilSeen', 'uVeilAt', 'uVeilTurn'], i, eye, this.hubs[i].matrixWorld)).z;
-        return (E[10] * z + E[14]) / -z; // (its depth on the screen: three.js draws in this order)
-      });
-      veils.setDrawRange(front > rear ? start + sizes[0] : start, sizes[0] + sizes[1]);
+      const { runs, mids } = veils.userData, { start, sizes } = runs[this.blurred ? 0 : 1];
+      const [rear, front] = this.hubs.map((o, i) => MID.copy(mids[i]).applyMatrix4(set(hubs, VEILS, i, eye, o.matrixWorld)).z);
+      veils.setDrawRange(front < rear ? start + sizes[0] : start, sizes[0] + sizes[1]); // (the furthest first)
     };
     this.add(this.veils);
 
