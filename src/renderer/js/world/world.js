@@ -113,9 +113,9 @@ export class World {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
     this.renderer.info.autoReset = false;
-    // (pictures compressed on the card: only when a test asks for it. It had never
-    // run on a real driver before 1.6, and there the card may let go of the 3D)
-    this.packer = new Packer(this.renderer, { on: opts.packed === 'force', force: true });
+    // (pictures compressed on the card, see packed.js)
+    const force = opts.packed === 'force' || localStorage.getItem('cyclo:packed') === 'force';
+    this.packer = new Packer(this.renderer, { on: force || opts.packed !== false, force });
     installAir();
     installSkyLight();
     setDay(opts.day || AFTERNOON); // (the hour and the weather, see day.js)
@@ -274,12 +274,6 @@ export class World {
     yield 0.62;
     yield* this.water.job;
     yield 0.65;
-    if (opts.wait && !opts.film) {
-      // (the land far away is the longest: begun now, on threads beside the page, see beside.js)
-      const { slices, far, mid } = terrain, at = path.sample(0);
-      slices.beside = true;
-      for (const f of [far, mid]) if (f) f.update(at.x, at.z);
-    }
     let junc = null;
     try {
       if (this.terrain.sideRoads) junc = this.terrain.sideRoads.junctionsAlong(this.route);
