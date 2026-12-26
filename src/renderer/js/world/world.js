@@ -13,6 +13,7 @@ import { RiderModel } from './rider.js';
 import { Sky, HORIZON } from './sky.js';
 import { updateWeather } from './weather.js';
 import { Birds } from './birds.js';
+import { Animals, haveAnimals } from './animals.js';
 import { Water } from './water.js';
 import { Torrents } from './torrents.js';
 import { askEnvironment } from './envmap.js';
@@ -29,15 +30,13 @@ import { findRoundabouts, snapRouteToRoundabouts, SideRoads } from './sideroads.
 import { follow } from '../ride/motion.js';
 import { paceOf, rhythmOf, keepPace } from './pace.js';
 import { warmUp, cardDone, LAYER_WARM } from './warmup.js';
-import { SEASON, painted, setSeason } from './season.js';
-import { seasonOf } from './seasons.js';
-import { dressWorld, wearSeason } from './seasonchange.js';
 import { FirstDraws } from './firstdraw.js';
 import { LAYER_SHADE, LAYER_SHADE_FAR } from './fuse.js';
 import { TwoSpeeds, steady } from './twospeed.js';
 import { Ghosts } from './ghosts.js';
 import { Packer } from './packed.js';
 import { firstCorner, spareScreen } from './programs.js';
+import { limit, onLimit } from './limit.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -124,8 +123,6 @@ export class World {
     installSkyLight();
     setDay(opts.day || AFTERNOON); // (the hour and the weather, see day.js)
     this._dayOf = DAY.version;
-    setSeason((this.season = seasonOf(opts.day && opts.day.season))); // (before any program is written)
-    painted(SEASON.id !== 'summer');
     lightScreen(this.renderer);
     installLightShare();
     this.first = new FirstDraws(this.renderer); // (what the card refuses is left out)
@@ -263,6 +260,7 @@ export class World {
     });
     yield* terrain.job;
     this.terrain = terrain;
+    if (opts.animals !== false && haveAnimals()) terrain.animals = this.animals = new Animals(scene, { field: this.field, shadows: q.shadows, quality: this.quality, layer: LAYER_TALL });
     yield 0.6;
     const meadow = this.pipe ? new Meadow(scene, { quality: this.quality, shadows: q.shadows, height: (x, z) => this.field.height(x, z), slowly: true }) : null;
     if (meadow) yield* meadow.job;
@@ -369,6 +367,7 @@ export class World {
     let size = now();
     this._ro = new ResizeObserver(() => size !== (size = now()) && this.resize());
     this._ro.observe(container);
+    this._noLimit = onLimit(() => this.resize());
     this.resize();
   }
 
@@ -385,7 +384,6 @@ export class World {
   // warmup.js). report(0 to 1, what is going on); stopped(): the rider went
   // back; version: to measure what each part of the picture costs (bench.js).
   async prepare(report, stopped, version) {
-    if (SEASON.id !== 'summer') await dressWorld(this);
     this._preparing = warmUp(this, report, stopped, version);
     this.loaded = await this._preparing;
     if (this.pace && this.pace.guess && this.loaded && this.pace.guess(this.loaded.mesure)) this._fit(); // (where to begin)
@@ -400,7 +398,7 @@ export class World {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
     // every pixel of the screen, unless that is more than the quality allows
     const all = Math.max(1, window.devicePixelRatio || 1);
-    this.renderer.setPixelRatio(Math.min(all, Math.max(1, Math.sqrt(this.q.pixels / (w * h)))));
+    this.renderer.setPixelRatio(Math.min(all, Math.max(1, Math.sqrt(this.q.pixels / (w * h))), limit.pixels ? Math.sqrt(limit.pixels / (w * h)) : 9));
     this.renderer.setSize(w, h, true);
     if (this.pipe) this.pipe.setSize(this.canvas.width, this.canvas.height, this.pace && !this.fine ? this.pace.scale : 1);
     this.camera.aspect = w / h;
@@ -523,6 +521,7 @@ export class World {
     }
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
+    if (this.animals) this.animals.update(dt, this.time, p);
     this.props.update(p.x, p.z);
     // the lamp of the bike, when it is dark
     if (DAY.lamps > 0 || this._lamp) {
@@ -539,7 +538,6 @@ export class World {
   // Another hour, another weather, at once (see day.js). false: they are the same.
   setDay(day, soft = false) {
     setDay(day);
-    if (seasonOf(day.season) !== this.season) this.seasonJob = wearSeason(this, seasonOf(day.season));
     if (this.pipe && this.pipe.weather) this.pipe.weather.want(day, !soft);
     if (this._dayOf === DAY.version) return false;
     this._dayOf = DAY.version; // (another world may have changed it)
@@ -854,6 +852,7 @@ export class World {
   // belong to.)
   *_ending() {
     if (this._ro) this._ro.disconnect();
+    if (this._noLimit) this._noLimit();
     if (this.pace && this.pace.found) keepPace(this.quality, this.canvas.width, this.canvas.height, this.pace);
     if (this.landShade) this.landShade.dispose();
     if (this.openSky) this.openSky.dispose(); // (given up while it was being built)
@@ -861,7 +860,7 @@ export class World {
     if (this.env) this.env.dispose();
     yield;
     if (this.terrain) yield* this.terrain.ending();
-    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe && this.pipe.weather, this.pipe, this.packer]) {
+    for (const part of [this.meadow, this.road, this.props, this.sky, this.birds, this.animals, this.water, this.two, this.ghosts, this.rider, this.envRT, this.pipe && this.pipe.weather, this.pipe, this.packer]) {
       if (part) part.dispose();
       yield;
     }

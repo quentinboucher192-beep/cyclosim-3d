@@ -18,6 +18,7 @@ import { onceSent, letGo } from './sent.js';
 import { lent, given, forgetLent } from './lent.js';
 import { loadPlants } from './plants.js';
 import { preloadCars } from './cars.js';
+import { preloadAnimals } from './animals.js';
 import { noLand, LAND_HEAD, LAND_GLSL } from './land.js';
 import { pack } from './packed.js';
 import { paintAt, throwFor, unevenHere } from './footing.js';
@@ -352,7 +353,7 @@ export function forgetGround() {
 export function preloadGround(quality, route = null) {
   setPhotoLevel(quality);
   needed(route);
-  return Promise.all([pictures().ready, loadPlants(), preloadCars()]);
+  return Promise.all([pictures().ready, loadPlants(), preloadCars(), preloadAnimals()]);
 }
 
 // (the rock of the country, over the layers of rock and of scree: see cliffs.js)

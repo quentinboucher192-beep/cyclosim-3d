@@ -29,6 +29,7 @@ import { viewsBanner } from '../views/library.js';
 import { holdDownloads, viewAdded } from '../views/manager.js';
 import { bigView } from '../views/bigview.js';
 import { openInvent } from './invent.js';
+import { openLoops } from './loops.js';
 import { placesBox } from './places.js';
 
 
@@ -291,7 +292,8 @@ async function draw(root, mine) {
       <div style="flex:1 1 340px;min-width:0"><h1>Parcours</h1><p class="muted">Importez vos traces GPX / TCX (Strava, Komoot, Garmin, Openrunner…) et roulez-les en 3D.</p></div>
       <div class="actions">
         <button class="btn" id="tourNew">${icon('trophy')} Mon Tour</button>
-        <button class="btn" id="inventRoute">${icon('target')} Inventer un parcours</button>
+        <button class="btn" id="loopRoute" title="Pour rouler dehors : trois boucles selon la distance, la montée et le vent du jour">${icon('repeat')} Générer une boucle</button>
+        <button class="btn" id="inventRoute" title="Pour rouler chez vous : des boucles au hasard sur de vraies routes">${icon('target')} Inventer un parcours</button>
         <button class="btn" id="stravaRoutes">${icon('strava')} Itinéraires Strava</button>
         <button class="btn primary" id="importGpx">${icon('upload')} Importer GPX / TCX</button>
       </div>
@@ -400,6 +402,7 @@ async function draw(root, mine) {
   drawTour();
   root.querySelector('#tourNew').onclick = race;
   root.querySelector('#tourBand').parentElement.addEventListener('tour', () => root.querySelector('#tourBand') && drawTour());
+  root.querySelector('#loopRoute').onclick = () => openLoops({ into: folders.here(), onKept: again });
   root.querySelector('#inventRoute').onclick = () => openInvent({ into: folders.here(), onKept: again });
   root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
 }

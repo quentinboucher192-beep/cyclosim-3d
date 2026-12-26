@@ -182,13 +182,6 @@ export class TreePool {
     if (trees.cast) this.shaded[0] = null;
   }
 
-  // Another season (dress: dressed, in season.js).
-  redress(dress) {
-    for (const t of this.tiles.values()) dress(t);
-    this.shaded.fill(null);
-    this.fresh = true;
-  }
-
   removeTile(key) {
     const t = this.tiles.get(key);
     if (!t) return;
