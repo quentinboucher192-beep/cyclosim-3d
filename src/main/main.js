@@ -8,6 +8,7 @@ const store = require('./store');
 const backup = require('./backup');
 const strava = require('./strava');
 const cloud = require('./cloud');
+const installs = require('./installs');
 const updater = require('./updater');
 const music = require('./music');
 const tiles = require('./tiles');
@@ -196,6 +197,7 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   if (!first) return;
+  installs.start();
   // Accept "just works" BLE pairing prompts (Windows / Linux).
   try {
     session.defaultSession.setBluetoothPairingHandler((details, callback) => {
@@ -540,6 +542,9 @@ ipcMain.on('bt:select', (_e, id) => {
   }
 });
 
+// the count of the installations (installs.js)
+handle('installs:state', () => installs.state());
+handle('installs:say', (yes) => installs.say(yes === true));
 // the group of friends (cloud.js)
 handle('cloud:state', () => cloud.state());
 handle('cloud:look', (text) => cloud.look(String(text || '')));

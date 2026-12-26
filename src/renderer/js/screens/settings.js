@@ -4,6 +4,7 @@ import { calm } from '../ui/loadfilm.js';
 import { api } from '../api.js';
 import { backupBox } from './backup.js';
 import { secondBox } from './secondbox.js';
+import { countBox } from '../ui/counted.js';
 import { RATES, fuelSettings } from '../ride/fuel.js';
 import { openNews } from './finder.js';
 import { forgetLight } from '../world/losses.js';
@@ -117,6 +118,7 @@ export async function render(root) {
         <button class="btn" id="openData">${icon('folder')} Ouvrir le dossier des données</button>
         <div id="backupBox"></div>
       </section>
+      <section class="card pad" id="countBox" hidden></section>
       <section class="card pad" id="secondBox" hidden></section>
     </div>`;
 
@@ -145,6 +147,7 @@ export async function render(root) {
   root.querySelector('#newsAll').onclick = () => openNews();
   root.querySelector('#openData').onclick = () => api.app.openDataDir();
   backupBox(root.querySelector('#backupBox'));
+  countBox(root.querySelector('#countBox')).catch((e) => console.warn('count', e));
   secondBox(root.querySelector('#secondBox')).catch((e) => console.warn('second', e));
   root.querySelector('#toProfile').onclick = (e) => {
     e.preventDefault();

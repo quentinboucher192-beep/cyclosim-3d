@@ -9,6 +9,7 @@ import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
 import * as home from './screens/home.js';
 import { openWelcome } from './screens/planwish.js';
+import { offerCount } from './ui/counted.js';
 import { intro, unseen } from './ui/intro.js';
 import * as routes from './screens/routes.js';
 import * as workouts from './screens/workouts.js';
@@ -220,6 +221,7 @@ async function main() {
     if (newcomer) openWelcome(() => navigate('plan'));
     setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
     setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
+    setTimeout(() => offerCount().catch((e) => console.warn('count', e)), 9000); // (after what is asked above)
     offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
   });
   setTimeout(() => weeklyBackup().catch((e) => console.warn('backup', e)), 45000);

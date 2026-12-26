@@ -5,6 +5,7 @@
 // What it never receives: an e-mail, a password, a heart rate, a weight, the hours
 // of a ride. A device proves who it is with a long random key, of which only the
 // fingerprint is kept here.
+import { installsOf } from './installs.js';
 import { unpackInts, unpackPoints } from '../../src/renderer/js/cloud/pack.js';
 import { clansOf } from './clans.js';
 import { page } from './legal.js';
@@ -136,6 +137,11 @@ async function serve(request, env) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) no(400, 'Envoi illisible.');
   }
 
+  // ---- the computers that have the application (their user agreed; no account)
+  const installs = installsOf(tools);
+  if (at === 'POST installs') return installs.count(body, request.cf || env.PLACE, await print(`ip ${request.headers.get('cf-connecting-ip') || env.IP || ''} ${new Date(now).toISOString().slice(0, 10)}`));
+  if (at === 'DELETE installs/:') return installs.forget(id);
+
   // ---- without an account: a code is asked for, few tries an hour
   if (at === 'POST join' || at === 'POST enter') {
     const who = await print(`ip ${request.headers.get('cf-connecting-ip') || env.IP || ''} ${new Date(now).toISOString().slice(0, 10)}`);
@@ -196,6 +202,7 @@ async function serve(request, env) {
     return r && (r.clan === null || r.clan === me.clan || r.member === me.id || (boss && r.told)) ? r : no(404, 'Ce parcours n’est plus partagé.');
   };
   const season = seasonOf(base), meets = meetsOf({ ...tools, me, body, id }), talks = talksOf({ ...tools, me, body, id }), rides = ridesOf({ ...tools, me, body, id });
+  if (at === 'GET installs') return only(boss) && installs.list();
   const keeper = (r) => boss || (lead && r.clan === me.clan); // (may put order there)
   const mineOnly = (x, more) => x.member === me.id || more || no(403, 'Ce n’est pas à vous.');
   const dropSegments = (where, v) => [

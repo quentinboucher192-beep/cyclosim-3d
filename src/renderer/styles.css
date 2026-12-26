@@ -2534,3 +2534,22 @@ nav button .nav-n { margin-left: -4px; }
 .tv-web .phone-code { width: 210px; }
 .tv-web .phone-say { flex: 1; min-width: 300px; }
 .tv-url { font-size: 27px; font-weight: 700; letter-spacing: .02em; margin: 6px 0 10px; color: #fff; user-select: all; overflow-wrap: anywhere; }
+/* the count of the installations: the question in its corner, the map of whoever manages */
+.count-ask { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; width: min(620px, calc(100vw - 40px)); padding: 16px 20px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); box-shadow: 0 14px 40px #000a; }
+.count-ask h3 { margin: 0 0 6px; font-size: 16px; }
+.count-ask p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.in-sums { display: flex; flex-wrap: wrap; gap: 10px 34px; }
+.in-sums div { display: grid; }
+.in-sums b { font-size: 26px; line-height: 1.1; }
+.in-sums span { color: var(--muted); font-size: 13px; }
+.in-row { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; }
+.in-map { height: 430px; }
+.in-side { max-height: 430px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.in-side h4 { margin: 8px 0 4px; }
+.in-side h4:first-child { margin-top: 0; }
+.in-side .my-ride { flex: none; }
+.in-ver { display: grid; grid-template-columns: 62px 1fr 34px; align-items: center; gap: 10px; font-size: 13px; }
+.in-ver i { height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
+.in-ver u { display: block; height: 100%; border-radius: 3px; background: #ff6a2b; }
+.in-ver b { text-align: right; }
+@media (max-width: 1000px) { .in-row { grid-template-columns: 1fr; } }

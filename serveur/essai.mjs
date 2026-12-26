@@ -58,6 +58,40 @@ const link = is('autre ordinateur', await call('POST', 'link', {}, a.token), 200
 is('code d’ordinateur ≠ invitation', await call('POST', 'join', { code: link.code, name: 'Voleur' }), 403);
 const a2 = is('relié', await call('POST', 'enter', { code: link.code }), 200, (r) => r.me.id === a.me.id && r.token !== a.token);
 is('une seule fois', await call('POST', 'enter', { code: link.code }), 403);
+
+// ---- the computers counted
+{
+  const id = 'ab'.repeat(16), id2 = 'cd'.repeat(16), pc = (more) => call('POST', 'installs', { id, version: '1.81.0', agreed: true, ...more });
+  const place = (v) => server && (server.place = v);
+  place({ country: 'FR', region: 'Isère', city: 'Grenoble', latitude: '45.18756', longitude: '5.73578' });
+  is('sans accord', await pc({ agreed: undefined }), 400);
+  is('accord écrit', await pc({ agreed: 'oui' }), 400);
+  is('numéro refusé', await pc({ id: 'x' }), 400);
+  is('version refusée', await pc({ version: '<b>' }), 400);
+  is('compté', await pc(), 200);
+  is('deux fois', await pc(), 200);
+  is('liste : sans compte', await call('GET', 'installs'), 401);
+  is('liste : pas pour tous', await call('GET', 'installs', undefined, a.token), 403);
+  const mine = (r, n) => r.installs.filter((x) => x.version === n);
+  is('liste', await call('GET', 'installs', undefined, boss.token), 200, (r) => {
+    const l = mine(r, '1.81.0'), x = l[0];
+    return l.length === 1 && x.id.length === 6 && !JSON.stringify(r).includes(id) && !/127\.0|"ip/i.test(JSON.stringify(r)) && (!server || (r.total === 1 && x.town === 'Grenoble' && x.lat === 45.2 && x.lon === 5.7 && x.country === 'FR'));
+  });
+  place({ country: 'T1', region: 7, city: 'x'.repeat(300), latitude: 'zz', longitude: 400 });
+  is('mise à jour', await pc({ version: '1.82.0' }), 200);
+  is('un seul', await call('GET', 'installs', undefined, boss.token), 200, (r) => !mine(r, '1.81.0').length && mine(r, '1.82.0').length === 1 && (!server || (mine(r, '1.82.0')[0].lat === null && mine(r, '1.82.0')[0].region === null && mine(r, '1.82.0')[0].country === null && mine(r, '1.82.0')[0].town.length === 80)));
+  place(null);
+  is('sans lieu', await pc({ id: id2, version: '1.82.0' }), 200);
+  is('refus : effacé', await call('DELETE', `installs/${id}`), 200);
+  is('refus : pas l’autre', await call('GET', 'installs', undefined, boss.token), 200, (r) => mine(r, '1.82.0').length === 1);
+  is('encore', await call('DELETE', `installs/${id}`), 200);
+  is('effacer : numéro refusé', await call('DELETE', 'installs/xyz'), 400);
+  is('effacer l’autre', await call('DELETE', `installs/${id2}`), 200);
+  let n = 0;
+  for (let i = 0; i < 24; i++) n += (await pc({ id: i.toString(16).padStart(32, '0'), version: '1.83.0' })).status === 200 ? 1 : 0;
+  ok('pas trop d’une même connexion', n === 18, n);
+  for (let i = 0; i < 24; i++) await call('DELETE', `installs/${i.toString(16).padStart(32, '0')}`);
+}
 is('quitter cet appareil', await call('POST', 'leave', {}, a2.token), 200);
 is('appareil parti', await call('GET', 'me', undefined, a2.token), 401);
 is('l’autre reste', await call('GET', 'me', undefined, a.token), 200);
@@ -279,7 +313,7 @@ is('ouvrir sans contact', await call('PATCH', 'admin', { open: true }, chiefOf),
 is('contact faux', await call('PATCH', 'admin', { contact: 'moi' }, chiefOf), 400);
 is('régler', await call('PATCH', 'admin', { who: 'Essai <i>', contact: 'contact@exemple.fr' }, chiefOf), 200);
 is('textes, pas encore ouvert', await call('GET', 'open'), 200, (r) => !r.open && r.parts.length === 3 && !r.task);
-is('inscription refusée', await call('POST', 'join', { name: 'Libre', agreed: '2026-12-25' }), 403);
+is('inscription refusée', await call('POST', 'join', { name: 'Libre', agreed: '2026-12-26' }), 403);
 is('ouvrir', await call('PATCH', 'admin', { open: true }, chiefOf), 200);
 ok('page des règles', (await front()).includes('Essai &lt;i&gt;'));
 const free = async (name, more = {}) => {

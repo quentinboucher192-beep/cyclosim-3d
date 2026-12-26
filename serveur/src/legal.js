@@ -1,7 +1,7 @@
 // What a server open to everybody has to say: who runs it, the rules, and what
 // becomes of the data. The same text for the web page and for the application.
 // who: a name, or empty for a private person who stays anonymous. contact: an e-mail.
-export const VERSION = '2026-12-25'; // (accepted when an account is made)
+export const VERSION = '2026-12-26'; // (accepted when an account is made)
 
 export function legal({ who, contact, most }) {
   return [
@@ -35,7 +35,8 @@ export function legal({ who, contact, most }) {
       'Où : chez Cloudflare, avec une base placée en Europe. Cloudflare est une société américaine : elle voit passer votre adresse Internet et peut traiter des données hors d’Europe, avec les garanties de son contrat de protection des données.',
       'Combien de temps : jusqu’à ce que vous les retiriez ou supprimiez votre compte, tout de suite. Un compte qui n’a pas servi pendant trois ans est effacé. Les sauvegardes de l’hébergeur disparaissent en un mois environ.',
       'Vos droits : voir, corriger, récupérer, effacer, limiter ou vous opposer. Presque tout se fait dans « Mon compte » ; pour le reste, écrivez au contact. Vous pouvez aussi vous plaindre à la CNIL : cnil.fr.',
-      'Ni cookie ni mesure d’audience.',
+      'À part des comptes, avec votre accord demandé dans l’application et retiré quand vous voulez dans les Réglages : le comptage des installations. Une fois par jour au plus, un numéro au hasard, la version de l’application et le lieu approximatif de votre connexion (ville, à une dizaine de kilomètres près). Votre adresse Internet n’est pas gardée avec, ni aucun lien avec votre compte. Seule la personne qui gère le service voit cette carte. Effacé dès que vous refusez, ou après treize mois sans ouverture.',
+      'Ni cookie, ni autre mesure d’audience.',
     ] },
   ];
 }

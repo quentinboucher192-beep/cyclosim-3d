@@ -96,7 +96,7 @@ async function start(port, file, ownerCode) {
     });
     const headers = { ...req.headers };
     delete headers['cf-connecting-ip'];
-    const out = await handle(new Request(`http://localhost${req.url}`, { method: req.method, headers, body, duplex: 'half' }), { DB, OWNER_CODE: ownerCode, IP: req.socket.remoteAddress });
+    const out = await handle(new Request(`http://localhost${req.url}`, { method: req.method, headers, body, duplex: 'half' }), { DB, OWNER_CODE: ownerCode, IP: req.socket.remoteAddress, PLACE: server.place });
     res.writeHead(out.status, Object.fromEntries(out.headers));
     res.end(await out.text());
   });
