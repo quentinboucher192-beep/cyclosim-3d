@@ -17,6 +17,7 @@
 // closer). The shapes lie in a texture that never changes; another one holds, for each
 // animal in sight, where its bones are and the colours of its coat.
 import * as THREE from 'three';
+import { patch, casting } from './warmup.js';
 import { withCloudShadow } from './weather.js';
 import { SUN_DIR } from './light.js';
 import { DAY } from './day.js';
@@ -447,7 +448,12 @@ export class Animals {
     this._mine();
     this.bones = T[2];
     const make = (m, order, name) => {
-      const o = new THREE.Mesh(new THREE.BufferGeometry(), m);
+      const g = new THREE.BufferGeometry(), none = new THREE.BufferAttribute(new Uint16Array(12), 4);
+      // (nothing yet, but with all that it will have: its program is asked for before the start, and must be the right one)
+      g.setAttribute('position', none);
+      g.setAttribute('normal', none);
+      g.setIndex(new THREE.BufferAttribute(new Uint32Array(3), 1));
+      const o = new THREE.Mesh(g, m);
       o.name = name;
       o.frustumCulled = false;
       o.renderOrder = order;
@@ -469,6 +475,11 @@ export class Animals {
       m.layers.enable(LAYER_SHADE_FAR);
     }
     scene.add(this.group);
+  }
+
+  // What the graphics card must have before the start, herd in sight or not (see warmup.js).
+  samples() {
+    return this.caster ? [casting(patch(this.body.material, this.caster.customDepthMaterial))] : [];
   }
 
   addTile(t, list) {
