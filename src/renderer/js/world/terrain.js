@@ -992,7 +992,7 @@ export class TerrainTiles {
       // (the photos of the far ones are on the card before they are drawn: see eachItsPhoto)
       if (this.blank) for (const t of this.tiles.values()) {
         const map = t.lod && t.group.visible && (t.photo || this.blank).map;
-        if (map && renderer.properties.get(map).__version !== map.version) renderer.initTexture(map);
+        if (map && renderer.properties.get(map).__version !== map.version && t.mesh.visible && SIGHT.intersectsObject(t.mesh)) renderer.initTexture(map);
       }
     };
     scene.onAfterRender = () => this._unhide();
