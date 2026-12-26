@@ -114,7 +114,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   },
   weather: { along: (pts) => invoke('weather:along', pts) },
   towns: { along: (pts) => invoke('towns:along', pts), ride: (id, lines) => invoke('towns:ride', id, lines), all: () => invoke('towns:all'), names: () => invoke('towns:names') },
-  photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
+  photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), view: (title, b) => invoke('photos:view', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
   cloud: {
     state: () => invoke('cloud:state'),
     look: (text) => invoke('cloud:look', text),
