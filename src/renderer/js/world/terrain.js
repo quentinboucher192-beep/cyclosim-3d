@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { DAY } from './day.js';
 import { alongRoad } from './rows.js';
-import { makeTreeSet, NearTrees } from './trees3d.js';
+import { makeTreeSet, NearTrees, SIDES } from './trees3d.js';
 import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
 import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
@@ -1925,27 +1925,33 @@ export class TerrainTiles {
       if (t.bmask && t.bmask[Math.min(S - 1, (z - z0) | 0) * S + Math.min(S - 1, (x - x0) | 0)]) continue;
       const h = f.height(x, z, info);
       if (info.d < 24 && f.cuts && f.cuts.inside(x, z)) continue; // (rock)
-      const sc = 0.75 + r3 * 0.55, sy = sc * (0.85 + r5 * 0.35);
-      let v = (r6 < (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) ? 0 : 2) + (r7 < 0.5 ? 0 : 1);
+      // (young ones and old ones; those of a kind stand together, by groups of 50 to
+      // 100 m, as they sow themselves; more birches higher up)
+      const sc = 0.62 + 0.82 * r3 ** 1.2, sy = Math.min(1.6, sc * (0.82 + r5 * 0.42));
+      const firs = f.noise.fbm(x / 170 + 9.3, z / 170, 2), pale = f.noise.fbm(x / 120, z / 120 + 5.1, 2);
+      let v = (r6 < (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) + 0.8 * firs ? 0 : 2) + (r7 < (h > 900 ? 0.42 : 0.5) + 0.9 * pale ? 0 : 1);
       // the trunk stays off the road, and so do the leaves that hang low (out
       // of the way of the camera beside the rider: roadGap in trees3d.js);
       // where it has no room, and here and there under the trees, a shrub
       const gap = (k) => (this.trees.roadGap ? this.trees.roadGap(k, sc, sy) : ROAD_HALF + 2.5 + kinds[k].width * 0.36 * sc);
       const tight = info.d < gap(v);
-      if (tight || (shrubs.length && info.d < 60 && r7 * 7.3 % 1 < 0.12)) {
+      if (tight || (shrubs.length && info.d < 60 && r7 * 7.3 % 1 < (info.d < 26 ? 0.15 : 0.12))) {
         if (!shrubs.length || (tight && r5 < 0.35)) continue;
         v = shrubs[(r6 * 5.7) % 1 < (h > 1300 ? 0.2 : 0.6) ? 0 : 1];
         if (info.d < gap(v)) continue;
       }
+      if (kinds[v + SIDES] && (r4 * 17.3) % 1 < 0.5) v += SIDES; // (seen from its other side)
       if (h > f.treeLine + (r2 - 0.5) * 120) continue;
       const bush = kinds[v].group === 'shrub', crown = kinds[v].width * 0.5 * sc;
       list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - (bush ? 0.12 : 0.18), z - cz, r4 > 0.5 ? -sc : sc, sy);
       // what lies under it: dead leaves, bare soil at its foot, its shade
-      if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, foot: 0.5 + 0.5 * r2, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc * (0.85 + r5 * 0.35), k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
+      if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, foot: 0.5 + 0.5 * r2, cone: kinds[v].group === 'conifer', high: kinds[v].height * sy, k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
       // colour: a little of the photo's own colour, so that the trees blend
       // with the forest seen from afar
-      const l = 0.8 + rnd() * 0.3;
-      tint.setRGB(l * (0.95 + rnd() * 0.1), l, l * (0.92 + rnd() * 0.1));
+      const l = 0.74 + rnd() * 0.4;
+      tint.setRGB(l * (0.92 + rnd() * 0.17), l, l * (0.9 + rnd() * 0.14));
+      // (one conifer in a hundred has dried up where it stands)
+      if (kinds[v].group === 'conifer' && r2 * 31.7 % 1 < 0.01 && info.d > 14) tint.setRGB(1.3, 0.86, 1.15);
       if (pixels) {
         const ref = kinds[v].ref;
         const k2 = (c, r) => Math.max(0.6, Math.min(1.45, Math.pow((c + 6) / (r + 6), 1.6)));
@@ -1956,7 +1962,8 @@ export class TerrainTiles {
       list.push(look(v, tint.r, tint.g, tint.b));
     }
     // (and those of the gardens and of the squares, see street.js)
-    for (const [x, z, v, sc, r] of t.planted || []) {
+    for (const [x, z, kind, sc, r] of t.planted || []) {
+      const v = kinds[kind + SIDES] && (r * 17.3) % 1 < 0.5 ? kind + SIDES : kind;
       const h = f.height(x, z, info), crown = kinds[v] ? kinds[v].width * 0.5 * sc : 0;
       if (!crown || info.d < ROAD_HALF + 0.6 + crown) continue;
       list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - 0.18, z - cz, r > 0.5 ? -sc : sc, sc * (0.9 + r * 0.25), look(v, 1, 1, 1));
