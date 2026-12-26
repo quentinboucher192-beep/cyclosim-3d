@@ -2,7 +2,6 @@
 // v: the version that brought it; tab, then: at (shown) or press (clicked); words: other names one may type.
 export const FAMILIES = { ride: 'Rouler', train: 'S’entraîner', go: 'Explorer', see: 'Se mesurer', with: 'Avec les autres', day: 'Au quotidien' };
 export const FEATURES = [
-  { v: '1.68.0', f: 'go', icon: 'photo', name: 'Photo HD', text: 'Dans « Aperçu 3D », choisissez le lieu, l’heure et l’angle, puis touche P : une image bien plus fine que l’écran est rangée dans vos Images.', tab: 'routes', words: 'photo image capture hd 4k aperçu paysage' },
   { v: '1.67.1', f: 'go', icon: 'mountain', name: 'Tous les cols sur la carte', text: 'La Carte GPX montre les 393 cols de l’application. Un clic donne le profil, puis « Aperçu 3D » ou « Rouler ».', tab: 'gpxmap', words: 'col cols carte montée france alpes pyrénées vosges corse' },
   { v: '1.67.0', f: 'with', icon: 'users', name: 'Un vrai peloton', text: 'À plusieurs, chaque écran montre les mêmes places au même moment, et l’abri suit la réalité : les watts qui suffisent dans la roue sont affichés.', tab: 'friends', words: 'groupe peloton drafting aspiration abri roue position synchro amis file dépasser watts' },
   { v: '1.65.0', f: 'ride', icon: 'camera', name: 'Effets d’image', text: 'Rayons du soleil, halo, flou de vitesse, profondeur de champ et grain, sans toucher aux couleurs. Un choix tout prêt ou chaque effet à votre goût, touche X en roulant.', tab: 'settings', at: '#fxBox', words: 'shader effets image cinéma rayons halo flou vitesse vignettage grain' },
