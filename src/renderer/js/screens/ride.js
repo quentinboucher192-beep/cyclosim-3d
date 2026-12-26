@@ -35,7 +35,7 @@ import { SegmentWatch, recordOf, segmentCategory, segmentKind, segmentsOnPath } 
 import { perf } from '../perf/perf.js';
 import { fpsMeter } from '../ui/fps.js';
 import { qualityBadge, nameOf } from '../ui/quality.js';
-import { change, changeAt, choice, dayAt, rideIn } from '../ride/daylight.js';
+import { change, changeAt, choice, dayAt } from '../ride/daylight.js';
 import { lookOutside, outside, spotOf } from '../ride/outside.js';
 import { dayPanel, daySaid, nextHour } from '../ui/daypick.js';
 import { fxSelect } from '../ui/effects.js';
@@ -200,7 +200,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   let world = null, ready = false, missed = false, camera = S.graphics.camera; // (ready: the 3D can be drawn)
   // the hour and the weather: what was chosen, and its changes on the way
   S.graphics.day = choice(await skyNow);
-  rideIn(route);
   const light = { list: resume && resume.st.day ? resume.st.day : [changeAt(0, S.graphics.day)], t: () => 0 };
   const lightNow = () => dayAt(light.list, light.t());
   let started = false, ended = false, raced = null, chased = null; // (raced: the ranking of the race; chased: how long the breakaway lasted)
