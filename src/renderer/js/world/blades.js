@@ -637,7 +637,6 @@ export class Meadow {
     // view. The far one: a pixel is as wide as the clumps out there)
     const wide = (far, step) => 2 * (0.8 * far + step), near = Math.max(...this.rings.map((r) => (r.far > 24 ? 0 : r.far)));
     this.maps = [new GroundMap(wide(near, 5), 512, 5), new GroundMap(wide(last, 12), quality === 'high' ? 1024 : 512, 12)];
-    this.maps[1].bands.share(this.maps[0].bands);
     this.maps[0].ahead = 0.42 * near;
     this.maps[1].ahead = 0.42 * last;
     this.group = new THREE.Group();

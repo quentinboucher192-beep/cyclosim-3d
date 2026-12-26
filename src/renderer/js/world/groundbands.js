@@ -58,19 +58,8 @@ export function touched(list, version, x, z, half) {
 export class GroundBands {
   constructor(map) {
     this.map = map;
-    this.spare = { rt: null, of: [this] }; // where the next one is made
+    this.back = null;
     this.job = null; // { at, version, list: [x, y, w, h] in points, … }
-  }
-
-  get back() {
-    return this.spare.rt;
-  }
-
-  // Two maps of the same size need one spare between them: each in its turn.
-  share(other) {
-    if (other.map.res !== this.map.res || this.back || other.back) return;
-    this.spare = other.spare;
-    this.spare.of.push(this);
   }
 
   // What has changed since the map in use was drawn, in points of a map seen
@@ -97,10 +86,9 @@ export class GroundBands {
   }
 
   begin(renderer, x, y, z, version, tiles) {
-    if (this.spare.of.some((o) => o.job)) return;
     const { map } = this, N = map.res, was = map.at, at = map.place(x, y, z), px = map.size / N, dx = Math.round((at.x - was.x) / px), dy = Math.round((was.z - at.z) / px);
     if (!this.back) {
-      this.spare.rt = map.target();
+      this.back = map.target();
       renderer.initRenderTarget(this.back);
     }
     let list = version === map.version ? [] : this._changes(tiles, at.x, at.z), kept = null;
@@ -163,7 +151,7 @@ export class GroundBands {
   show() {
     const { job, map } = this, was = map.rt;
     map.use(this.back, job.at, job.version);
-    this.spare.rt = was;
+    this.back = was;
     this.job = null;
   }
 
@@ -172,6 +160,6 @@ export class GroundBands {
       this.back.depthTexture.dispose();
       this.back.dispose();
     }
-    this.spare.rt = this.job = null;
+    this.back = this.job = null;
   }
 }
