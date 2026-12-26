@@ -176,7 +176,7 @@ const POINTS = { grass, mesh: (vs) => turning(vs, 'vColor.rgb', 'position.y', '_
 const twigs = (fs, is) => {
   fs = put(fs, 'float tBake;    // the sun without it', 'float tBake;    // the sun without it\nfloat twig1 = 0.0;');
   fs = put(fs, is[0], `${is[0]}\n  twig1 = uSeasonB.x * ${is[1]};`);
-  fs = put(fs, 'saturate((nl + w) / (1.0 + w))', 'mix(saturate((nl + w) / (1.0 + w)), 0.36, 0.75 * twig1)');
+  fs = put(fs, 'saturate((nl + w) / (1.0 + w))', 'mix(saturate((nl + w) / (1.0 + w)), 0.42, 0.75 * twig1)');
   fs = put(fs, '  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);', '  tOpen = mix(tOpen, 1.0, 0.5 * twig1);\n  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);');
   fs = put(fs, '    if (diffuseColor.a * mix(1.0, tShow, tSoft) <', `    float cut1 = (0.18 + 0.58 * h) / tDense;
     if (twig1 > 0.5) h = cut1 = fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715))) + tFine.z * (tFine.z < 1.0 ? 1.0 : 0.1105954));
