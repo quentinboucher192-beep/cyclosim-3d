@@ -719,10 +719,10 @@ vec4 valleyAt(vec2 p, vec2 dx, vec2 dy) {
   float edge = min((0.5 - e.x) * 58.0, (0.5 - e.y) * wide), px = min(length(dx), length(dy));
   use = mix(use, -0.75, (1.0 - smoothstep(0.7, 1.6 + px, edge)) * min(1.0, 2.0 / (px + 1.0)));
   float far = max(length(dx), length(dy));
-  return vec4((A * c.x + B * c.y) * 2.2 + C * (1.4 * c.z), dot(sin(a) * k, vec3(0.4, 0.35, 0.25)), use * (1.0 - smoothstep(25.0, 70.0, far)));
+  return vec4((A * c.x + B * c.y) * 3.0 + C * (2.0 * c.z), dot(sin(a) * k, vec3(0.4, 0.35, 0.25)), use * (1.0 - smoothstep(25.0, 70.0, far)));
 }
-const float VALLEY_USE = 0.7;
-const vec3 VALLEY_LOW = vec3(0.64, 0.8, 0.66), VALLEY_TOP = vec3(1.34, 1.18, 1.02), VALLEY_LONG = vec3(0.68, 0.78, 0.64), VALLEY_SHORT = vec3(1.36, 1.24, 1.06);
+const float VALLEY_USE = 0.9;
+const vec3 VALLEY_LOW = vec3(0.52, 0.68, 0.54), VALLEY_TOP = vec3(1.52, 1.32, 1.1), VALLEY_LONG = vec3(0.58, 0.68, 0.54), VALLEY_SHORT = vec3(1.5, 1.34, 1.12);
 `;
 // Goes before main(). Needs the varyings vTileXZ (place in the tile, m),
 // vWorldXZ, vWorldY, vViewDist, vNat (normal of the terrain, in the world);
@@ -1657,7 +1657,7 @@ export const GROUND_GLSL = `
   gc *= 1.0 + paved * ((n1.r - 0.5) * 0.36 + (n0.b - 0.5) * 0.22);
   // the large shapes of open land, from 40 m on (see VALLEY_GLSL)
   // (not seen from above: the grass has its own, blades.js)
-  float open2 = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn + mown) * (1.0 - wSnow) * smoothstep(2.0, 9.0, e) * (1.0 - smoothstep(1900.0, 2200.0, vWorldY)) * smoothstep(16.0, 48.0, vViewDist) * step(uCapture, 0.5);
+  float open2 = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn + mown) * (1.0 - wSnow) * smoothstep(2.0, 9.0, e) * (1.0 - smoothstep(1900.0, 2200.0, vWorldY)) * smoothstep(14.0, 36.0, vViewDist) * step(uCapture, 0.5);
   #ifdef ROADS
   open2 *= (1.0 - rdIsl) * (1.0 - rdTrack);
   #endif

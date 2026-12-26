@@ -524,9 +524,9 @@ const TUFT = `${ROOT}
         // (its colour: the ground's there, not the grey of the asphalt)
         if (!turf && bare.x + bare.y + bare.z + bare.w > 0.0) soil = textureLod(uGmMap, gu + vec2(push.x, -push.y) * (1.6 * uGmBox.z), uSoft).rgb;
         // (from some distance: the large shapes of the land, as its ground has them)
-        if (!turf && leaves <= blades && d > 16.0 && uUp.x < 2200.0) {
+        if (!turf && leaves <= blades && d > 14.0 && uUp.x < 2200.0) {
           vec4 v2 = valleyAt(wr, vec2(0.0), vec2(0.0));
-          float open2 = smoothstep(16.0, 48.0, d) * (1.0 - smoothstep(1900.0, 2200.0, uUp.x)), flat2 = smoothstep(0.78, 0.92, objectNormal.y);
+          float open2 = smoothstep(14.0, 36.0, d) * (1.0 - smoothstep(1900.0, 2200.0, uUp.x)), flat2 = smoothstep(0.78, 0.92, objectNormal.y);
           // (its shade: the normal stays, the shadows of the trees hold to it)
           soil *= 1.0 - open2 * clamp(dot(v2.xy, SUN_AT.xz) * (0.4 + 0.6 * flat2) / max(dot(objectNormal, SUN_AT), 0.35), -0.4, 0.45);
           // (not in what is mown already)
