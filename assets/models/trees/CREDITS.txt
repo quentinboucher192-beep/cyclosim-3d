@@ -37,7 +37,6 @@ Files
   cards_nrm.jpg   R: under 0.35 wood, over it a number for each leaf; G, B:
                   tilt of the leaves of the cards
   bark_col.jpg, bark_nrm.jpg   the four barks: spruce, pine, oak, birch
-  far_col.webp    pictures of the six plants, without any light in them, from the
-                  front (upper row) and from their right side (lower row)
+  far_col.webp    pictures of the six plants, without any light in them
   far_nrm.jpg     their normals (R, G)
   far_sun.webp    how much of the sun reaches each place, for four directions

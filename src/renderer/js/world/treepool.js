@@ -20,15 +20,13 @@ import { DAY_GLSL, SUN_DIR, whenSun } from './light.js';
 // its tint in one.
 export const TREE = 6;
 const CELLS = 4; // a tile is sorted in 4 x 4 squares
-const TINTS = 127 / 1.6, BLUES = 63 / 1.6;
+const TINTS = 127 / 1.6;
 const SHADED = '0.24, 0.28, 0.35'; // what the sky alone gives a tree, of what it has in the sun
 
-// (24 bits, all that a number of 32 holds: 4 for the kind, 7 for the red, 7 for
-// the green, 6 for the blue)
-const level = (v, of = TINTS, top = 127) => Math.max(0, Math.min(top, Math.round(v * of)));
-export const look = (kind, r, g, b) => kind + 16 * (level(r) + 128 * (level(g) + 128 * level(b, BLUES, 63)));
-export const kindOf = (v) => v & 15;
-export const tintOf = (v, color) => color.setRGB(((v >> 4) & 127) / TINTS, ((v >> 11) & 127) / TINTS, ((v >> 18) & 63) / BLUES);
+const level = (v) => Math.max(0, Math.min(127, Math.round(v * TINTS)));
+export const look = (kind, r, g, b) => kind + 8 * (level(r) + 128 * (level(g) + 128 * level(b)));
+export const kindOf = (v) => v & 7;
+export const tintOf = (v, color) => color.setRGB(((v >> 3) & 127) / TINTS, ((v >> 10) & 127) / TINTS, ((v >> 17) & 127) / TINTS);
 
 // The trees of a tile whose middle is at (cx, cz): `list` holds the numbers of
 // all of them, one after the other. cast: they give a shadow.
@@ -73,8 +71,8 @@ void treeInstance() {
   uint l = uint(aLook.y);
   // (8 times 0 to 15 is how much of the sun the mountains hide: see _dim)
   float high = mod(aLook.x, 8.0), dim = (aLook.x - high) / 120.0;
-  treePoint = int(l & 15u) * ${points} + int(position.x + 0.5);
-  vTreeTint = vec3(float((l >> 4) & 127u), float((l >> 11) & 127u), float((l >> 18) & 63u)) * vec3(${(1 / TINTS).toFixed(8)}, ${(1 / TINTS).toFixed(8)}, ${(1 / BLUES).toFixed(8)});
+  treePoint = int(l & 7u) * ${points} + int(position.x + 0.5);
+  vTreeTint = vec3(float((l >> 3) & 127u), float((l >> 10) & 127u), float((l >> 17) & 127u)) * ${(1 / TINTS).toFixed(8)};
   // from as far as the land takes their shade (farWoods in farland.js)
   if (dim > 0.0) {
     // (against the sun we see the side that was in the shade already)
