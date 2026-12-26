@@ -317,9 +317,10 @@ function* marmotsOf(t, f, S, look, others) {
   }
   return [];
 }
-const awayFromTrees = (t, look, x, z, m) => {
+// (no more than so many trunks within m metres)
+const awayFromTrees = (t, look, x, z, m, most = 0) => {
   const trunks = look.trunks || [], step = look.step || 6;
-  for (let k = 0; k < trunks.length; k += step) if ((trunks[k] + t.cx - x) ** 2 + (trunks[k + 2] + t.cz - z) ** 2 < m * m) return false;
+  for (let k = 0; k < trunks.length; k += step) if ((trunks[k] + t.cx - x) ** 2 + (trunks[k + 2] + t.cz - z) ** 2 < m * m && --most < 0) return false;
   return true;
 };
 
@@ -327,7 +328,7 @@ function* cattleOf(t, f, S, look, much) {
   const rnd = mulberry32((t.i * 83492791) ^ (t.j * 29986577) ^ 0x3c6ef372), lucky = rnd();
   // (the high pastures are wide: some of them stay empty)
   if (lucky > (f.height(t.cx, t.cz) > 1300 ? 0.55 : 0.95) * much) return [];
-  const geo = f.geo, roads = f.roads, far = (x, z, m) => awayFromTrees(t, look, x, z, m);
+  const geo = f.geo, roads = f.roads, far = (x, z, m, most) => awayFromTrees(t, look, x, z, m, most);
   const clear = (x, z, own, side) => fromRoute(f, x, z) > own && (!roads || roads.edgeAt(x, z, 60) > side) && !(t.sown && t.sown(x, z)) && !(look.sown && look.sown(x, z));
   const parcels = ((geo && geo.parcels) || []).filter((p) => p.box && p.box[0] < t.x0 + S && p.box[2] > t.x0 && p.box[1] < t.z0 + S && p.box[3] > t.z0);
   let best = null;
@@ -337,26 +338,30 @@ function* cattleOf(t, f, S, look, much) {
     const d = fromRoute(f, x, z);
     if (d < 20 || d > 130 || !clear(x, z, 20, 9)) continue;
     if ((t.houses || []).some(([pts]) => (pts[0] - x) ** 2 + (pts[1] - z) ** 2 < 32 * 32)) continue;
-    if (!far(x, z, 4.5) || !meadowAt(f, t, S, look, x, z, 8)) continue;
+    if (!far(x, z, 4.5) || !far(x, z, 20, 3) || !meadowAt(f, t, S, look, x, z, 8)) continue; // (nor in a wood)
     // (rather in a meadow that is known to be one, and not too far from the road)
     const p = parcels.find((q) => !q.sows && (q.crop === 'g' || q.crop === 'p') && holds(q.pts, x, z)), good = (p ? 1 : 0) - Math.abs(d - 38) / 90 + 0.3 * r;
     if (!best || good > best.good) best = { x, z, good, p };
   }
   if (!best || (parcels.length && !best.p && rnd() > 0.6)) return [];
   const { x: cx, z: cz } = best, h = f.height(cx, cz), kind = rnd() < (h > 1400 ? 0.45 : 0.3) ? 'sheep' : 'cow', K = KINDS[kind];
-  const many = Math.round((K.herd[0] + rnd() * (K.herd[1] - K.herd[0])) * (look.few ? 0.6 : 1)), wide = K.room * 1.9 * Math.sqrt(many), R = K.turn[0] + rnd() * (K.turn[1] - K.turn[0]), spin = rnd() < 0.5 ? -R : R, T = 38 + 26 * rnd(), way = rnd() * Math.PI * 2, rest = rnd() < 0.3 ? 0.6 : 0.16;
+  const many = Math.round(K.herd[0] + rnd() * (K.herd[1] - K.herd[0])), wide = K.room * 1.9 * Math.sqrt(many), R = K.turn[0] + rnd() * (K.turn[1] - K.turn[0]), spin = rnd() < 0.5 ? -R : R, T = 38 + 26 * rnd(), way = rnd() * Math.PI * 2, rest = rnd() < 0.3 ? 0.6 : 0.16;
   const breed = pick(kind === 'cow' ? COWS : SHEEP, rnd()), list = [];
   for (let k = 0; k < many * 7 && list.length < many; k++) {
     if (k % 8 === 7) yield;
     const a = rnd() * Math.PI * 2, r = wide * Math.sqrt(rnd()), x = cx + Math.cos(a) * r * 1.35, z = cz + Math.sin(a) * r * 0.85, lie = rnd() < rest, seed = rnd(), dir = way + (rnd() + rnd() - 1) * 1.5, tone = rnd(), size = rnd(), odd = rnd(), turn = lie ? 0 : R;
     // (they all go round, on circles of one size, as fast: none ever comes into another)
     if (list.some((q) => Math.hypot(q.x - x, q.z - z) < K.room + (lie && q.lie ? 0 : 0.5) + R * (lie || q.lie ? (lie && q.lie ? 0 : 1) : Math.abs(2 * Math.sin((q.dir - dir) / 2))))) continue;
-    if (!clear(x, z, FROM_ROAD[kind] + turn, 4 + turn) || !far(x, z, turn + 4) || !meadowAt(f, t, S, look, x, z, turn + 1.5)) continue;
+    if (!clear(x, z, FROM_ROAD[kind] + turn, 4 + turn) || !meadowAt(f, t, S, look, x, z, turn + 1.5)) continue;
+    // (the trees are not the same ones in each quality: one that would stand under them leaves its place empty, and the others stay where they are)
+    const free = far(x, z, turn + 4) && far(x, z, 13, 2);
     const coat = kind === 'cow' ? (odd < 0.1 ? pick(COWS, odd * 10) : breed) : odd < 0.035 ? 'brown' : breed;
     // (it goes round a small circle, a few steps at a time)
-    list.push({ kind, shape: lie ? K.lies : kind, K, lie, x, z, turn: spin, T, dir, seed, size: 0.9 + 0.16 * size, coat, tone, row: -1, level: -1, up: 0, yaw: 0, calm: 0, s: NaN, far: 0 });
+    list.push({ kind, free, shape: lie ? K.lies : kind, K, lie, x, z, turn: spin, T, dir, seed, size: 0.9 + 0.16 * size, coat, tone, row: -1, level: -1, up: 0, yaw: 0, calm: 0, s: NaN, far: 0 });
   }
-  return list.length > 2 ? list : [];
+  // (low quality: some of the same animals, at the same places)
+  const herd = (look.few ? list.slice(0, Math.max(3, Math.round(list.length * 0.6))) : list).filter((q) => q.free);
+  return herd.length > 2 ? herd : [];
 }
 
 // --------------------------------------------------------------- the bones ---
@@ -689,7 +694,7 @@ export class Animals {
     q.at += dt;
     const go = (m) => ((q.mode = m), (q.at = 0));
     if (fresh && q.mode === 1) go(2);
-    if (DAY.lamps > 0.6) go(2); // (they sleep at night)
+    if (DAY.lamps > 0.6 || DAY.sky === 'snow') go(2); // (they sleep at night, and under the snow)
     else if (q.mode === 0 && rd < q.shy) go(1);
     else if (q.mode === 1 && q.at > l / RUN + 0.45) go(2);
     else if (q.mode === 2 && rd > 60 && q.at > 6) go(3);
