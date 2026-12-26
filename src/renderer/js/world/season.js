@@ -32,7 +32,7 @@ const FIELDS = {
 // (light with them) and how much.
 const LOOK = {
   autumn: { grass: hue(0.122, 0.112, 0.043), much: 0.5, light: 1, tired: 0.4, leaves: 1, fallen: [0.185, 0.115, 0.046], bloom: 1, vine: [3.2, 1.05, 0.8], wood: [hue(0.165, 0.095, 0.034).map((v) => v * 1.05), hue(0.185, 0.15, 0.04).map((v) => v * 1.4)], turned: 0.72, inside: 1, bare: 0, hedge: [0.15, 0.125, 0.035, 0.4], fern: 0.8, road: 0.1 },
-  winter: { grass: hue(0.12, 0.103, 0.056), much: 0.84, light: 0.9, tired: 0.62, leaves: 0.6, fallen: [0.12, 0.085, 0.052], inside: 0, bare: 1, hedge: [0.135, 0.082, 0.046, 0.85], fern: 1, road: 0.035, bloom: 1, vine: [1.1, 0.55, 1.5], wood: [hue(0.115, 0.095, 0.08).map((v) => v * 1.15), hue(0.135, 0.112, 0.093).map((v) => v * 1.4)], turned: 0.92 },
+  winter: { grass: hue(0.12, 0.103, 0.056), much: 0.84, light: 0.9, tired: 0.62, leaves: 0.6, fallen: [0.12, 0.085, 0.052], inside: 0, bare: 1, hedge: [0.125, 0.083, 0.052, 0.85], fern: 1, road: 0.035, bloom: 1, vine: [1.1, 0.55, 1.5], wood: [hue(0.115, 0.095, 0.08).map((v) => v * 1.15), hue(0.135, 0.112, 0.093).map((v) => v * 1.4)], turned: 0.92 },
   spring: { grass: hue(0.083, 0.132, 0.031), much: 0.45, light: 1.08, tired: 0, leaves: 0, fallen: [0.12, 0.09, 0.05], inside: 0, bare: 0, hedge: [0.1, 0.15, 0.04, 0.25], fern: 0, road: 0, bloom: -0.34, vine: [1.2, 1.25, 1], wood: [hue(0.085, 0.12, 0.03).map((v) => v * 1.25), hue(0.11, 0.14, 0.035).map((v) => v * 1.6)], turned: 0.7 },
 };
 const U = {
@@ -99,6 +99,8 @@ const CHANGE = {
   }`);
     fs = put(fs, 'int crop = int(ld.r * 255.0 + 0.5) - 1;', 'int crop = int(ld.r * 255.0 + 0.5) - 1;\n    if (crop >= 0) crop = int(uSeasonF[crop & 7] + 0.5);');
     fs = put(fs, 'ldPlant = LD_C[crop];', `ldPlant = LD_C[crop] * (crop == ${cropOf('vine')} ? uSeasonV : vec3(1.0));`);
+    // (and the hue of the grass itself, laid over it)
+    fs = put(fs, '  gc = mix(gc, dot(gc, GD_LUMA) * vec3(1.13, 0.98, 0.82),', '  gc = mix(gc, dot(gc, GD_LUMA) * uSeasonG.rgb, 0.7 * uSeasonG.w * clamp(wGrass + wDry + 0.6 * wSprout, 0.0, 1.0) * (1.0 - wSnow));\n  gc = mix(gc, dot(gc, GD_LUMA) * vec3(1.13, 0.98, 0.82),');
     return CHANGE.woods(blooming(fs));
   },
   // the forests from afar, in farland.js: two trees in three have leaves in the valleys, one in three under
@@ -134,12 +136,12 @@ const road = (fs) => put(put(fs, 'if (held > 0.0 && er > -0.95) {', 'if (held > 
 const street = (fs) => put(fs, 'diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);', `diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);
   { float row1 = vBand.y * 2048.0, leaf1 = smoothstep(0.98, 1.12, st.g / max(st.r, 1e-3)), l1 = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     bool turns1 = row1 > 352.0 && row1 < 704.0 || row1 > 1336.0 && row1 < 1392.0;
-    if (row1 < 704.0 || row1 > 1280.0 && row1 < 1480.0) diffuseColor.rgb = mix(diffuseColor.rgb, l1 * (turns1 ? uSeasonH.rgb * (1.0 - 0.36 * uSeasonB.x) : vec3(0.92, 1.03, 0.72) * (1.0 - 0.18 * uSeasonB.x)), leaf1 * (turns1 ? uSeasonH.w : 0.55 * uSeasonB.x)); }`);
+    if (row1 < 704.0 || row1 > 1280.0 && row1 < 1480.0) diffuseColor.rgb = mix(diffuseColor.rgb, l1 * (turns1 ? uSeasonH.rgb * (1.0 - 0.42 * uSeasonB.x) : vec3(0.92, 1.03, 0.72) * (1.0 - 0.18 * uSeasonB.x)), leaf1 * (turns1 ? uSeasonH.w : 0.55 * uSeasonB.x)); }`);
 // The window boxes without their flowers (3, 6: fronts.js)
 const boxes = (fs) => put(fs, 'float frFill(vec2 m, vec2 px, float kind, inout vec3 col) {', 'float frFill(vec2 m, vec2 px, float kind, inout vec3 col) {\n  if (uSeasonB.x > 0.5 && (kind > 2.5 && kind < 3.5 || kind > 5.5 && kind < 6.5)) return 0.0;');
 // The plants of the ground: ferns go brown, the last flowers with them
 const grass = (vs) => put(put(put(blooming(vs), 'aMore.z > 0.985 - 0.5 * bm.x', 'aMore.z > 0.985 - 0.5 * bm.x + max(uSeasonA.z, 0.0)'), 'aMore.w > 0.96 - 0.6 * bm.x', 'aMore.w > 0.96 - 0.6 * bm.x + max(uSeasonA.z, 0.0)'),
-  '  vThrough = dead1 ?', '  if (fern1) vBlade = mix(vBlade, dot(vBlade, vec3(0.2126, 0.7152, 0.0722)) * mix(vec3(1.62, 0.89, 0.46), vec3(1.05, 0.78, 0.52), uSeasonB.x), uSeasonB.y);\n  if (!field) vBlade = mix(vBlade, soil * 1.05, 0.85 * uSeasonA.y * smoothstep(1.1, 1.36, soil.r / max(soil.g, 1e-3)));\n  vThrough = dead1 ?');
+  '  vThrough = dead1 ?', '  if (fern1) vBlade = mix(vBlade, dot(vBlade, vec3(0.2126, 0.7152, 0.0722)) * mix(vec3(1.62, 0.89, 0.46), vec3(1.05, 0.78, 0.52), uSeasonB.x), uSeasonB.y);\n  if (!field && !fern1 && !dead1) vBlade = mix(vBlade, dot(vBlade, vec3(0.2126, 0.7152, 0.0722)) * uSeasonG.rgb, 0.7 * uSeasonG.w);\n  if (!field) vBlade = mix(vBlade, soil * 1.05, 0.85 * uSeasonA.y * smoothstep(1.1, 1.36, soil.r / max(soil.g, 1e-3)));\n  vThrough = dead1 ?');
 // A tree in autumn turns from its top and from its outside: greener low down and inside (y: m from its foot; open: 1 outside)
 const turning = (vs, tint, y, open) => {
   const i = vs.lastIndexOf('}');
