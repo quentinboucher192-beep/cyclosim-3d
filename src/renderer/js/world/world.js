@@ -483,7 +483,7 @@ export class World {
     this._updateCamera(span, p, ry, fx, fz);
     // sun + shadow camera follow the rider, and look where the eye looks
     {
-      const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * 0.45) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
+      const dx = this._look.x - this._camPos.x, dz = this._look.z - this._camPos.z, a = this.q.shadows ? (this.sun.shadow.camera.right * (this.q.shadowSize >= 4096 ? 0.55 : 0.45)) / (Math.hypot(dx, dz) || 1) : 0, x = p.x + dx * a, z = p.z + dz * a;
       const c = this.sun.target.position.set(x, ry, z);
       if (this.q.shadows) toGrid(c, (2 * this.sun.shadow.camera.right) / this.q.shadowSize);
       this.sun.position.copy(c).addScaledVector(this.sunDir, 200);
