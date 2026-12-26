@@ -10,7 +10,7 @@
 //    ground.js), in patches first; the road keeps it on its edges and between the wheels.
 //  - The air: rain and snow hide what is far away.
 import { DAY_GLSL, skyGLSL } from './light.js';
-import { SNOW_TONE, SNOW_BLUE, SNOW_DIRT, SNOW_FOLDS, layerOf } from './ground.js';
+import { SNOW_TONE, SNOW_BLUE, SNOW_DIRT, SNOW_SHADE, SNOW_FOLDS, layerOf } from './ground.js';
 
 export const WETLAND = `
 varying vec2 vUv;
@@ -126,6 +126,20 @@ void main() {
   bool flat1 = a >= 0.975 && a < 1.2; // (flat1: water, or what says nothing)
   // ---- how it lies: the smaller step on each side
   float dl = metres(deep(I - ivec2(1, 0))), dr = metres(deep(I + ivec2(1, 0))), db = metres(deep(I - ivec2(0, 1))), dt = metres(deep(I + ivec2(0, 1)));
+  // (beyond the picture: it goes on as it does)
+  ivec2 last = textureSize(tScene, 0) - 1;
+  if (I.x == 0) dl = 2.0 * z - dr;
+  if (I.y == 0) db = 2.0 * z - dt;
+  if (I.x == last.x) dr = 2.0 * z - dl;
+  if (I.y == last.y) dt = 2.0 * z - db;
+  // (a crack one pixel high between two pieces of the ground: the snow closes it)
+  if (white > 0.004 && z > 1.05 * max(db, dt) && abs(db - dt) < 0.1 * db) {
+    z = 0.5 * (db + dt);
+    V0 = at(vUv, z);
+    rel = uTurn * V0;
+    kind = -1;
+    leaf = flat1 = false;
+  }
   vec2 px = 1.0 / vec2(textureSize(tScene, 0));
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
@@ -139,7 +153,9 @@ void main() {
   if (uMe.w > 0.5) {
     // (the rider: only a little darker. Not the road under the wheels)
     vec3 q = abs(rel - uMe.xyz - vec3(0.0, 1.0, 0.0));
-    if (q.y < 1.1 && max(q.x, q.z) < 1.15 && (known < 0.5 ? up < 0.97 : rel.y - uRoute.w - way.z > 0.035)) { gl_FragColor.rgb *= 1.0 - 0.12 * wet; return; }
+    // (the road that says it is one, or what is flat and close to its height: never the rider, or a
+    // dry patch goes along under the wheels)
+    if (q.y < 1.1 && max(q.x, q.z) < 1.15 && kind != 0 && kind != 1 + ${layerOf('ASPHALT')} && (known < 0.5 ? up < 0.97 : rel.y - uRoute.w - way.z > (up > 0.95 ? 0.4 : 0.035))) { gl_FragColor.rgb *= 1.0 - 0.12 * wet; return; }
   }
   // (torn: a leaf, a blade, a wire: no surface there that could shine)
   float bend = (abs(dl + dr - 2.0 * z) + abs(db + dt - 2.0 * z)) / (1.0 + 0.03 * z), torn = kind < 0 ? smoothstep(0.03, 0.1, bend) : 0.0;
@@ -156,16 +172,58 @@ void main() {
   vec2 rim2 = vec2(lawn ? -9.0 : 9.0, 1.0);
   if (all(greaterThan(ro, vec2(0.004))) && all(lessThan(ro, vec2(0.996)))) rim2 = textureLod(tEdge, ro, 0.0).rg;
   float inside = rim2.x, keeps = rim2.y;
-  // (blades and ground in one pixel, or blades of the lowest quality: what they tell is neither.
-  // What is ragged, and close to a wide surface that lies there: grass)
-  if (white > 0.004 && !lawn && a < 1.2 && bend > 0.01 && z < 90.0) {
-    const int R = 6;
-    float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
+  // ---- the ground under the snow, read further apart (some two metres on each side): what lies
+  // on it has no small step, no joint, no blade. One side alone where the other one is another
+  // hill, or the sky. hollow: more than 0 where the ground around is higher
+  float hollow = 0.0;
+  bool laid = false;
+  float bare = up; // (how it lies, seen from close: a stone is steep in a gentle slope)
+  if (white > 0.004 && !water && (leaf ? z < 60.0 : z < 4000.0)) {
+    int R = int(clamp(2.0 / foot, 5.0 + 5.0 * smoothstep(120.0, 500.0, z), 20.0));
     vec2 q = px * float(R);
-    vec3 m = uTurn * normalize(cross(at(vUv + vec2(q.x, 0.0), r6) - at(vUv - vec2(q.x, 0.0), l6), at(vUv + vec2(0.0, q.y), t6) - at(vUv - vec2(0.0, q.y), b6)));
-    if (m.y > 0.6 && abs(0.25 * (l6 + r6 + b6 + t6) - z) < 0.5 + 0.03 * z) {
-      if (inside < -0.15 || inside > 8.9 && !told) { lawn = true; leaf = false; road = 0.0; }
-      else { N = m; up = m.y; } // (the small step at the edge of a road: the snow goes over it)
+    float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
+    vec3 A = at(vUv - vec2(q.x, 0.0), l6) - V0, B = at(vUv + vec2(q.x, 0.0), r6) - V0, C = at(vUv - vec2(0.0, q.y), b6) - V0, D = at(vUv + vec2(0.0, q.y), t6) - V0;
+    float la = length(A), lb = length(B), lc = length(C), ld = length(D);
+    // (on a plane one over the distance goes evenly over the picture: what stands in front of
+    // one side breaks that, and that side is left out. Both do: it is this point that stands out)
+    vec4 w1 = abs(1.0 / vec4(l6, r6, b6, t6) - 1.0 / z) + 0.004 / z + 1e3 * vec4(lessThan(ivec4(I, last - I).xzyw, ivec4(R))); // (nor beyond the picture)
+    bvec4 ok = lessThan(w1, 2.5 * w1.yxwz);
+    vec3 X6 = (ok.y ? B : vec3(0.0)) - (ok.x ? A : vec3(0.0)), Y6 = (ok.w ? D : vec3(0.0)) - (ok.z ? C : vec3(0.0));
+    vec3 m = uTurn * normalize(cross(X6, Y6));
+    // (how far this point is from the plane of the others: a stone, a tuft; or a wall, a mast)
+    vec4 far4 = mix(vec4(1e9), abs(vec4(dot(uTurn * A, m), dot(uTurn * B, m), dot(uTurn * C, m), dot(uTurn * D, m))), vec4(ok));
+    float out1 = min(min(far4.x, far4.y), min(far4.z, far4.w));
+    laid = leaf ? m.y > 0.8 && out1 < 0.15 : kind >= 0 || m.y > 0.35 && out1 < 0.25 + 0.006 * z;
+    // (steep, and it goes on some points further, across and up or down: a wall, a stone, a hedge)
+    if (laid && kind < 0 && up < 0.45 && m.y - up > 0.12 && z < 800.0) {
+      float sx = abs(dr - z) < abs(z - dl) ? dr - z : z - dl, sy = abs(dt - z) < abs(z - db) ? dt - z : z - db, e3 = foot + 0.001 * z;
+      float l3 = metres(deep(I - ivec2(3, 0))), r3 = metres(deep(I + ivec2(3, 0))), b3 = metres(deep(I - ivec2(0, 3))), t3 = metres(deep(I + ivec2(0, 3)));
+      if (min(abs(r3 - z - 3.0 * sx), abs(z - l3 - 3.0 * sx)) < e3 && min(abs(t3 - z - 3.0 * sy), abs(z - b3 - 3.0 * sy)) < e3) laid = false;
+    }
+    // (the foot of what stands there, a hand high, is in the snow: so far above the ground in front)
+    if (!laid && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
+      float h = -(uTurn * C).y;
+      if (h > -0.02 && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R) {
+        laid = true;
+        m = vec3(0.0, 1.0, 0.0);
+      }
+    }
+    // (the tip of a tuft, not a tree)
+    if (laid) leaf = false;
+    if (laid) {
+      // (beside the asphalt it is the ground, even where it is as flat as the road)
+      if (!told || inside > -3.0) road *= smoothstep(-0.6, -0.25, inside);
+      if (bend > 0.012 && kind != 0 && (inside < -0.15 || inside > 8.9 && !told)) road = 0.0;
+      // (a brink: nothing to read there)
+      N = m.y > 0.3 ? m : normalize(mix(m, vec3(0.0, 1.0, 0.0), 0.7));
+      bare = kind > 0 && bend < 0.01 && z < 90.0 ? min(up + 0.08, N.y) : N.y;
+      // (seen from the side, a crest: too little of it to say how steep it is)
+      bare += 0.35 * max(1.0 - smoothstep(0.03, 0.14, dot(N, -dir)), all(ok) ? 0.0 : smoothstep(40.0, 80.0, z));
+      // (nor does the small step of the verge stay bare)
+      bare += 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5);
+      up = N.y;
+      vec4 rise = vec4(dot(uTurn * A, N) / max(la, 1e-3), dot(uTurn * B, N) / max(lb, 1e-3), dot(uTurn * C, N) / max(lc, 1e-3), dot(uTurn * D, N) / max(ld, 1e-3)) * vec4(ok);
+      hollow = clamp(dot(clamp(rise, -0.3, 0.3), vec4(1.6)), -1.0, 1.0) * smoothstep(0.7, 2.5, foot * float(R)) * (1.0 - smoothstep(250.0, 700.0, z));
     }
   }
   // (far away a point of the picture holds many stones and ripples: only how much they
@@ -204,7 +262,7 @@ void main() {
       float nv1 = clamp(dot(n, v), 0.0, 1.0), one = 1.0 - nv1, F = 0.02 + 0.98 * one * one * one * one * one;
       // (between the stones the film is broken: less of it is seen there)
       float film = damp * mix(0.24 + 0.3 * wet + 0.16 * wheels, 1.0, pool) * mix(1.0, 0.72 + 0.84 * g.r, fine * (1.0 - pool) * (1.0 - calm));
-      F = mix(min(F * 1.6 + 0.02, 0.54), min(F, 0.9), pool) * film;
+      F = mix(min(F * 1.6 + 0.02, 0.54), min(F, 0.9), pool) * film * (1.0 - 0.7 * white); // (melting snow breaks the film)
       if (F > 0.004) {
         vec3 r = reflect(dir, n);
         r.y = abs(r.y);
@@ -275,8 +333,8 @@ void main() {
     if (road > 0.02) {
       float side = inside;
       // white at its edges, thin and dirty between the wheels, bare under them
-      float rim = 1.0 - smoothstep(0.1, 0.95, side + 1.5 * (mid - 0.5) + 0.7 * (small - 0.5)) * (told ? smoothstep(-0.9, -0.1, side) : 1.0), ridge = known > 0.5 ? mix(0.45 * smoothstep(0.5, 0.7, patch1), smoothstep(0.3, 0.75, line) * smoothstep(0.42, 0.62, patch1 + 0.05), keeps) : 0.7 * smoothstep(0.46, 0.66, patch1);
-      cover = max(rim * smoothstep(0.1, 0.6, white), 0.55 * ridge * smoothstep(0.4, 1.0, white)) * road;
+      float rim = 1.0 - smoothstep(0.1, 0.95, side + 1.5 * (mid - 0.5) + 0.7 * (small - 0.5)) * (told ? smoothstep(-2.4, -1.5, side) : 1.0), ridge = known > 0.5 ? mix(0.45 * smoothstep(0.5, 0.7, patch1), smoothstep(0.3, 0.75, line) * smoothstep(0.42, 0.62, patch1 + 0.05), keeps) : 0.7 * smoothstep(0.46, 0.66, patch1);
+      cover = max(rim * smoothstep(0.1, 0.6, white), 0.55 * ridge * smoothstep(0.4, 1.0, white)) * (road < 0.98 ? 1.0 : road);
       thick = mix(0.35, 1.0, rim);
     }
     if (road < 0.98) {
@@ -291,9 +349,22 @@ void main() {
         }
         k = leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
           // (the grass is laid under it: one blanket beside the road, a few ends that come through)
-          : mix(0.8, 0.98, smoothstep(-8.0, -2.0, inside)) * mix(0.88, 1.0, smoothstep(0.1, 0.6, over)) * mix(0.8, 1.0, smoothstep(0.36, 0.56, 0.6 * mid + 0.4 * big));
+          : max(mix(0.86, 0.98, smoothstep(-8.0, -2.0, inside)) * mix(0.9, 1.0, smoothstep(0.1, 0.6, over)) * mix(0.88, 1.0, smoothstep(0.36, 0.56, 0.6 * mid + 0.4 * big)), 0.97 * smoothstep(8.0, 30.0, z));
       }
-      else k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
+      else if (laid) {
+        // (the ground holds it until it is steep; ribs and rocks come out first)
+        bool hard = kind == 1 + ${layerOf('ROCK')} || kind == 1 + ${layerOf('CLIFF')} || kind == 1 + ${layerOf('SCREE')};
+        k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : 0.6));
+      }
+      else {
+        k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
+        // (and a little on its head: nothing above, the same thing below)
+        if (kind < 0 && z < 40.0) {
+          float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
+          if (t > 0.6 && abs(u) < 0.15) k = max(k, 0.92);
+        }
+      }
+      if (lawn && laid) k = max(k, 0.94);
       float lies = smoothstep(-e, e, (patch1 - 0.5) * 0.9 + grown);
       // (dark woods far away: their floor is not seen, their crowns hold less)
       float wood = kind < 0 && !leaf && !lawn && z > 140.0 ? smoothstep(0.02, 0.12, (c.g - c.r) / max(c.g, 1e-3)) * (1.0 - smoothstep(0.03, 0.12, L / max(dot(dyAllK.rgb, LUMA), 1e-3))) : 0.0;
@@ -302,23 +373,39 @@ void main() {
     }
     if (cover > 0.003) {
       // its light: that of the sky and of the sun there. What was here says how dark the place is
-      vec3 n = lawn ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.8)) : N, sky = skyFrom(n);
+      // (close to the eye it is one blanket: the small steps under it do not show)
+      vec3 n = laid && road < 0.5 ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.75 * (1.0 - smoothstep(10.0, 40.0, z)))) : N, sky = skyFrom(n);
+      // (dull: the whole sky lights it, no sun: as light as that sky, and lighter)
+      float dull = 1.0 - smoothstep(0.35, 1.4, dot(dySunC.rgb, LUMA) / max(dot(sky, LUMA), 1e-4));
       vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), 0.0) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
-      if (kind > 0 && z < 400.0) {
-        folds = snowFolds(p, max(foot / facing, 0.8), 0.5 * mid + 0.25);
-        folds.xyz *= 0.5 * smoothstep(0.7, 1.0, white);
+      if (laid && road < 0.5 && z < 900.0) {
+        // (the wind: in the high open land above all)
+        folds = snowFolds(p, max(foot / max(facing, 0.12), 0.8), 0.5 * mid + 0.25);
+        folds.xyz *= mix(0.4, 1.0, smoothstep(700.0, 1700.0, uEye.z + rel.y)) * smoothstep(0.7, 1.0, white);
       }
-      float flat0 = max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4), open1 = mix(lawn ? 0.93 : leaf ? 0.76 : 0.55, 1.0, smoothstep(0.04, 0.5, L * 3.1416 / (flat0 * (leaf || lawn ? 0.07 : 0.11))));
+      float flat0 = max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4), seen = (laid ? dot(textureLod(tSoft, vUv, 2.0).rgb, LUMA) : L) * 3.1416 / flat0;
+      // (what was here says how dark the place is: under a tree, against a wall. Bare earth is not a shade)
+      float open1 = laid ? mix(0.84, 1.0, smoothstep(0.008, 0.075, seen)) : mix(leaf ? 0.76 : 0.55, 1.0, smoothstep(0.04, 0.5, seen / (leaf ? 0.07 : 0.11)));
+      // the relief, when nothing throws a shadow: what faces up sees all of the sky, and the
+      // side where the sun is behind the clouds is a little lighter; the hollows see less of it
+      vec2 to = normalize(SUN_AT.xz + 1e-4);
+      float form = 1.0 + 0.25 * dot(folds.xy, to);
+      if (laid) {
+        vec3 b = normalize(n - vec3(folds.x, 0.0, folds.y) * 0.8);
+        form = mix(1.0 - 0.9 * dot(b - n, vec3(-to.x, 0.0, -to.y)) * 0.6, (0.5 + 0.5 * b.y) * (1.0 + 0.3 * dot(b.xz, to)) * 1.02, dull);
+        form *= 1.0 - 0.3 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
+      }
       vec3 lamp = vec3(0.0);
       if (uLampAt.w > 0.0) {
         vec3 l = rel - uLampAt.xyz;
         float q = max(length(l), 0.4), k = dot(l, dyLampD.xyz) / q;
         if (k > 0.4) lamp = vec3(1.0, 0.93, 0.82) * (uLampAt.w * (0.7 * smoothstep(0.955, 0.998, k) + 0.24 * smoothstep(0.8, 0.98, k) + 0.06 * smoothstep(0.4, 0.85, k)) * clamp(-dot(n, l) / q * 0.8 + 0.2, 0.0, 1.0) * 220.0 / (40.0 + q * q));
       }
-      vec3 tone = ${SNOW_TONE} * mix(vec3(1.0), ${SNOW_BLUE}, 0.35) * (0.9 + 0.2 * small) * (1.0 - 0.14 * folds.z);
+      vec3 tone = ${SNOW_TONE} * mix(vec3(1.0), ${SNOW_BLUE}, 0.35) * (0.94 + 0.12 * small);
+      tone *= mix(vec3(1.0), ${SNOW_SHADE}, clamp(0.5 * folds.z + 0.4 * max(hollow, 0.0), 0.0, 0.5)) * mix(vec3(1.0), vec3(1.66, 1.7, 1.78), dull);
       tone *= mix(mix(vec3(1.0), ${SNOW_DIRT}, 0.75) * 0.72, vec3(1.0), thick);
-      vec3 snow = tone * (E * open1 * (1.0 + 0.25 * dot(folds.xy, normalize(SUN_AT.xz + 1e-4))) + lamp) * 0.35;
+      vec3 snow = tone * (E * open1 * form + lamp) * 0.35;
       c = mix(c, snow, cover * (0.55 + 0.45 * min(1.0, white * 1.3)));
       keep *= 1.0 - cover;
       share = mix(share, 0.1, cover);

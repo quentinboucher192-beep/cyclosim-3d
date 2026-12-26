@@ -3,6 +3,7 @@
 // card, 10 to 100 ms for each one, one after the other, and nothing moves in the
 // meantime. Here the browser does it on other threads.
 import * as THREE from 'three';
+import { letGo } from './sent.js';
 
 const AT_ONCE = 3; // (a decoded picture takes 4 to 16 MB, until it is closed)
 let able = typeof createImageBitmap === 'function', files = null, busy = 0;
@@ -59,7 +60,7 @@ async function make(srcs, use, to = 0) {
 
 // The pixels of a picture (its rows from `y`, `rows` of them) drawn `w` by `h`, a
 // band at a time (a job): to read them all at once holds the page for 30 to 100 ms.
-// use(bytes, which pixel the band starts at)
+// use(bytes, which pixel the band starts at): they are gone after it.
 const BAND = 128;
 export function* bands(g, im, y, rows, w, h, use) {
   for (let top = 0; top < h; top += BAND) {
@@ -70,7 +71,9 @@ export function* bands(g, im, y, rows, w, h, use) {
     g.clip();
     g.drawImage(im, 0, y, im.width, rows, 0, 0, w, h);
     g.restore();
-    use(g.getImageData(0, top, w, n).data, top * w);
+    const d = g.getImageData(0, top, w, n).data;
+    use(d, top * w);
+    letGo(d);
     yield;
   }
 }
