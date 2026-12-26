@@ -27,17 +27,18 @@ const vary = ({ whole, three }) => {
   if (W.meadow) for (const m of W.meadow.maps) m.at = null;
   return used;
 };
+// (one place, the wind held still: what differs is the change, and the grain from one picture to the next)
 window.cost = async (spec) => {
-  const pics = [], used = [], W = window.W, s0 = W.s, t0 = W.time ?? 0;
-  const base = { turns: spec.turns, scale: spec.size, light: spec.light, fps: 30, speed: 7, log: false, img: true, cam: typeof spec.cam === 'string' ? spec.cam : 'chase', sync: true };
-  await window.ride({ ...base, at: s0, frames: 3 });
+  const pics = [], used = [], W = window.W;
+  const base = { turns: 1, scale: spec.size, light: spec.light, fps: 30, speed: 0, log: false, cam: typeof spec.cam === 'string' ? spec.cam : 'chase', sync: true };
+  const still = W.update.bind(W);
+  await window.ride({ ...base, frames: 30 });
+  const t0 = W.time;
+  W.update = (dt, o) => { W.time = t0 - 1e-4; return still(1e-4, o); };
   for (const v of [{ whole: 1, three: 1 }, { whole: 1, three: 1 }, { whole: 0, three: 1 }, { whole: 0, three: 0 }]) {
     used.push(vary(v));
-    W.time = t0;
-    await window.ride({ ...base, at: s0, frames: 1 });
-    W.time = t0;
-    pics.push((await window.ride({ ...base, at: s0, frames: 24 })).img);
-    pics.push((await window.ride({ ...base, at: null, frames: 3 })).img);
+    pics.push((await window.ride({ ...base, frames: 16, img: true })).img);
+    pics.push((await window.ride({ ...base, frames: 1, img: true })).img);
   }
   return { pics, used };
 };
