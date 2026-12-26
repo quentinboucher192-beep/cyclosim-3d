@@ -17,6 +17,16 @@ window.THREE = THREE;
 { // the texts of the programs, and the pictures sent to the card (bytes)
   const P = WebGL2RenderingContext.prototype, S = P.shaderSource, h = (s) => { let a = 5381; for (let i = 0; i < s.length; i++) a = (a * 33 + s.charCodeAt(i)) | 0; return a >>> 0; };
   const T = (window.TEXTS = new Map());
+  // (the memory of the pictures, as they are asked for)
+  const B = window.BYTES = new Map(), at = new Map(); let unit = 0;
+  const per = (f) => ({ 0x8229: 1, 0x822B: 2, 0x8C43: 4, 0x8058: 4, 0x8051: 4, 0x881A: 8, 0x8C3A: 4, 0x8C3D: 4, 0x822D: 2, 0x822F: 4, 0x8814: 16, 0x822E: 4, 0x8230: 8, 0x8CAC: 4, 0x81A6: 4, 0x81A5: 2, 0x88F0: 4 })[f] || 4;
+  const wrap = (n, f) => { const o = P[n]; P[n] = function (...a) { f.apply(this, a); return o.apply(this, a); }; };
+  wrap('activeTexture', (u) => (unit = u)); wrap('bindTexture', (t, x) => at.set(unit + ':' + t, x));
+  const now = (t) => at.get(unit + ':' + (t >= 0x8515 && t <= 0x851A ? 0x8513 : t));
+  const size = (l, f, w, h, d) => { let n = 0; for (let i = 0; i < l; i++) n += Math.max(1, w >> i) * Math.max(1, h >> i) * d * per(f); return n; };
+  wrap('texStorage2D', (t, l, f, w, h) => B.set(now(t), size(l, f, w, h, t === 0x8513 ? 6 : 1))); wrap('texStorage3D', (t, l, f, w, h, d) => B.set(now(t), size(l, f, w, h, d)));
+  wrap('texImage2D', function (t, l, f, w, h) { if (l === 0 && typeof w === 'number' && arguments.length > 6) B.set(now(t), size(1, f, w, h, 1)); });
+  wrap('deleteTexture', (x) => B.delete(x));
   P.shaderSource = function (o, s) { T.set(h(s), s.length); return S.call(this, o, s); };
 }
 const R = 6371000, D = Math.PI / 180;
@@ -111,15 +121,19 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
 };
 
 // cam: a mode of the application, or [x forward, y right, up, look forward, look right, look up] (m, from the rider)
-window.shot = ({ cam = 'chase', at = null, rider = true, blink = null, near = 0, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
+window.shot = async ({ cam = 'chase', at = null, rider = true, blink = null, near = 0, settle = 0, texts = false, frames = 6, move = 0, day = null, run = null, wait = 0 } = {}) => {
   const W = window.W;
   if (run) new Function('W', 'THREE', run)(W, THREE);
-  if (day && W.setDay) W.setDay(day);
+  if (day && W.setDay) { W.setDay(day); const t = performance.now(); if (W.seasonJob) { let on = true; W.seasonJob.then(() => (on = false)); while (on) { await new Promise((r) => setTimeout(r, 5)); } var took = Math.round(performance.now() - t); var redo = true; } }
   const s0 = at ?? W.s;
   W.setState(s0 - move * (frames - 1), 8, 85, 220);
   W.snap();
   W.setCameraMode(typeof cam === 'string' ? cam : 'chase');
   for (let i = 0; i < 6; i++) W.update(0.02, { sync: true });
+  if (redo && W._around) for (let i = 0; i < 3; i++) W._around(W.camera);
+  // (all that comes a little at a time is there)
+  for (let i = 0; i < settle; i++) { W.update(0.02, { sync: true }); await new Promise((r) => setTimeout(r, 30)); }
+  if (settle) for (let i = 0; i < 4; i++) W._around(W.camera);
   const gl = W.renderer.getContext(), t = performance.now(), px = new Uint8Array(4);
   for (let i = 0; i < frames; i++) {
     W.setState(s0 - move * (frames - 1 - i), 8, 85, 220);
@@ -171,7 +185,11 @@ window.shot = ({ cam = 'chase', at = null, rider = true, blink = null, near = 0,
     more.trees = L.sort((p, q) => p[1] - q[1]).slice(0, 60).map((v) => v.join('')).join(' ');
   }
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more, texts: TEXTS.size, sum: [...TEXTS.keys()].reduce((a, b) => (a + b) % 1e9, 0), progs: W.renderer.info.programs.length, tex: W.renderer.info.memory.textures, keys: more.keys } };
+  if (texts) { // (the programs that know the seasons, for a compiler elsewhere)
+    const L = []; for (const p of W.renderer.info.programs) { const fs = gl.getShaderSource(p.fragmentShader), vs = gl.getShaderSource(p.vertexShader); L.push([p.name + '~' + p.usedTimes, vs, fs]); }
+    const z = await new Response(new Blob([JSON.stringify(L)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); let b = ''; for (const c of new Uint8Array(z)) b += String.fromCharCode(c); more.zip = btoa(b);
+  }
+  return { img, ms: Math.round(performance.now() - t), err: gl.getError(), stats: { ...W.stats, ...more, took, meshes: W.terrain.near ? W.terrain.near.every.reduce((a, m) => a + (m.count || 0), 0) : -1, texts: TEXTS.size, sum: [...TEXTS.keys()].reduce((a, b) => (a + b) % 1e9, 0), progs: W.renderer.info.programs.length, tex: W.renderer.info.memory.textures, Mo: +([...BYTES.values()].reduce((a, b) => a + b, 0) / 1e6).toFixed(1), keys: more.keys } };
 };
 
 window.frame = window.shot;
