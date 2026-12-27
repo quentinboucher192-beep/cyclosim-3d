@@ -503,7 +503,7 @@ const TUFT = `${ROOT}
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
         float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
-        size *= 1.0 + uGQ.y * (tus1 > 0.0 ? 0.7 : 0.35) * tus1;
+        size *= 1.0 + uGQ.y * (tus1 > 0.0 ? 0.7 - 0.6 * smoothstep(0.35, 0.62, tall) : 0.35) * tus1;
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
         broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
@@ -590,7 +590,7 @@ const TUFT = `${ROOT}
   if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
   // (dark at its foot, light at its tip)
   if (!field) vBlade *= mix(vec3(1.0), mix(mix(vec3(0.55, 0.6, 0.55), vec3(0.95 - 0.35 * uGQ.x, 0.95 - 0.29 * uGQ.x, 0.95 - 0.37 * uGQ.x), smoothstep(0.13, 0.26, sl)), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07 - 0.04 * uGQ.x, 0.34 - 0.14 * uGQ.x, high));
-  if (!field) vBlade *= mix(vec3(1.0), tus1 > 0.0 ? vec3(1.3, 1.22, 1.05) : vec3(0.6, 0.7, 0.72), uGQ.y * abs(tus1));
+  if (!field) vBlade *= mix(vec3(1.0), tus1 > 0.0 ? vec3(1.22, 1.2, 1.1) : vec3(0.6, 0.69, 0.7), uGQ.y * abs(tus1));
   vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
