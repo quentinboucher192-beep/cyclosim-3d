@@ -1,0 +1,8 @@
+TAG='dsc-u'
+W=960
+H=540
+SPP=10
+FRAMES=('108,114,120,128,133,134,146')
+ENVS=('JPG=1' 'SKY=8k' 'FILM=1')
+JPG='1'
+SKY='8k'
