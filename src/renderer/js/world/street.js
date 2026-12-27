@@ -90,7 +90,7 @@ export function streetMaterial() {
   vec2 lump = vec2(0.0), lumpX = dFdx(vBand), lumpY = dFdy(vBand);
   float leaf1 = 1.0; // (how much of its single leaves is seen: from some metres on, only the cushions)
   if (vBand.y < ${((BANDS.stone[0] - 1) / PY).toFixed(5)}) {
-    leaf1 = 1.0 - smoothstep(7.0, 13.0, length(vViewPosition));
+    leaf1 = 1.0 - smoothstep(14.0, 22.0, length(vViewPosition));
     float h = mod(vBand.y * ${PY}.0, ${BANDS.laurel[1]}.0);
     lump = textureGrad(uStN, vec2(vBand.x * 0.7 + 0.13 * floor(vBand.y * ${(PY / BANDS.laurel[1]).toFixed(4)}), (${BANDS.stone[0] + 20}.0 + 0.7 * h) / ${PY}.0), lumpX * 3.5, lumpY * 3.5).rg * 2.0 - 1.004;
     diffuseColor.rgb *= clamp(1.0 + 1.5 * lump.y - 0.5 * dot(lump, lump), 0.42, 1.4);
