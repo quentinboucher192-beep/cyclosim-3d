@@ -195,7 +195,7 @@ export function card(el, meta) {
     move.setAttribute('aria-label', `Déplacer « ${meta.name} » vers un dossier`);
     move.innerHTML = icon('folderMove', 16);
     move.onclick = () => askMove([meta.id]);
-    const next = el.querySelector('.card-actions .rename');
+    const next = el.querySelector('.card-actions .del');
     if (next) next.before(move);
     else el.querySelector('.card-actions').append(move);
   }
@@ -229,7 +229,7 @@ export function card(el, meta) {
   el.classList.toggle('picks', picking);
   el.classList.toggle('picked', on);
   // the whole card ticks the box: its buttons are out of the way
-  for (const x of el.querySelectorAll('.card-actions, .fav-btn, .fo-path')) x.inert = picking;
+  for (const x of el.querySelectorAll('.card-actions, .rename, .fav-btn, .fo-path')) x.inert = picking;
 }
 
 // In the details of a route: the folder under its name, and "Déplacer vers…".
@@ -378,6 +378,7 @@ const DO = {
   move: () => askMove(pickedRoutes().map((r) => r.id)),
   fav: () => favPicked(),
   del: () => deletePicked(),
+  relief: async () => (await import('./reliefmany.js')).openReliefMany(pickedRoutes().map((r) => r.id), { onDone: (ch) => ch && void reload() }),
   end: () => endPicking(),
 };
 
@@ -442,6 +443,7 @@ function cardMenu(el, meta, pos) {
     { label: meta.fav ? 'Retirer des favoris' : 'Ajouter aux favoris', icon: 'star', run: press('.fav-btn') },
     null,
     { label: 'Déplacer vers…', icon: 'folderMove', run: press('.move') },
+    ...(el.querySelector('.track') ? [{ label: 'Modifier le tracé', icon: 'route', run: press('.track') }] : []),
     { label: 'Renommer', icon: 'edit', run: press('.rename') },
     { label: 'Supprimer', icon: 'trash', danger: true, run: press('.del') },
   ], pos);
@@ -661,6 +663,7 @@ function startPicking() {
     <span class="grow"></span>
     <button class="btn sm" data-do="move">${icon('folderMove', 15)} Déplacer</button>
     <button class="btn sm" data-do="fav">${icon('star', 15)} <span></span></button>
+    <button class="btn sm" data-do="relief" title="Relief réel et photos aériennes, en un seul téléchargement">${icon('mountain', 15)} Relief réel</button>
     <button class="btn sm danger" data-do="del">${icon('trash', 15)} Supprimer</button>
     <button class="icon-btn" data-do="end" title="Quitter la sélection (Échap)" aria-label="Quitter la sélection">${icon('x', 16)}</button>`;
   scr.paint();
@@ -690,7 +693,7 @@ function paintPick() {
   $('[data-do="all"]').textContent = all ? 'Tout désélectionner' : `Tout sélectionner (${scr.shown.length})`;
   $('[data-do="all"]').disabled = !scr.shown.length;
   $('[data-do="fav"] span').textContent = n && list.every((r) => r.fav) ? 'Retirer des favoris' : 'Ajouter aux favoris';
-  for (const k of ['move', 'fav', 'del']) $(`[data-do="${k}"]`).disabled = !n;
+  for (const k of ['move', 'fav', 'del', 'relief']) $(`[data-do="${k}"]`).disabled = !n;
 }
 
 // the boxes and the bar follow, the cards are not drawn again
