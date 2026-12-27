@@ -1876,6 +1876,7 @@ const FRAG_BODY = (at, lite) => `
     col *= max(0.3, mix(1.0, 2.0 * k1.b, 0.4 + 0.4 * flat1) * mix(1.0, 2.0 * k2.b, 0.4));
     rkN = normalize(rkN + vec3(k1.r * 2.0 - 1.004, 0.0, k1.g * 2.0 - 1.004) * 0.5);
   }
+  if (lawn > 0.5) col = scree > 0.5 ? vec3(0.6, 0.0, 0.0) : vec3(0.6, 0.0, 0.6);
   if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
   // Snow: what the summer has left of it, on the flat tops, on the ledges and in
   // the hollows, on nothing steeper than 50 degrees; none on a pebble. All that is
