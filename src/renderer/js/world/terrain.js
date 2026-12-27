@@ -2052,15 +2052,6 @@ export class TerrainTiles {
       list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - 0.18, z - cz, r > 0.5 ? -sc : sc, sc * (0.9 + r * 0.25), look(v, 1, 1, 1));
       marks.push({ x, z, r4: r, bush: false, crown, foot: 0.6, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc, k: 1 });
     }
-    // (the lawn goes on under a tree or two, in a garden, along a street: only from the
-    // fourth within 11 m on is there the floor of a wood; near the edge of the tile some
-    // of them are not known here)
-    for (const p of marks) {
-      if (p.bush || p.alone) continue;
-      let n = Math.abs(p.x - cx) > S / 2 - 8 || Math.abs(p.z - cz) > S / 2 - 8 ? 1 : 0;
-      for (const q of marks) if (q !== p && !q.bush && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 121 && ++n > 3) break;
-      p.lawn = n < 2 ? 1 : n < 3 ? 0.6 : 0;
-    }
     yield;
     if (this.animals) t.trunks = list; // (no animal in a tree)
     const trees = dressed(packTrees(list, cx, cz, S, this.casts && t.dRoad < 250));
@@ -2126,7 +2117,7 @@ export class TerrainTiles {
       const R = Math.max(p.crown * 1.3 + 1, this.casts ? 0 : p.high * 1.5 + p.crown);
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
-      c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: (p.alone ? 0.12 : 0.36 - 0.25 * (p.lawn || 0)) * k, foot: p.foot, soil: 0.9 * k, shade: (p.alone ? 0.55 : 0.22) * k });
+      c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: (p.alone ? 0.12 : 0.36) * k, foot: p.foot, soil: 0.9 * k, shade: (p.alone ? 0.55 : 0.22) * k });
       if (close && !p.bush) spotShade(c, x, z, 0.3, close);
       if (!this.casts) c.cast(x, z, { crown: crown * 0.92, lo: p.bush ? 0 : p.high * (p.cone ? 0.1 : 0.28), hi: p.high * 0.97, cone: p.cone, k: 0.92 * k });
       if (++n % 12 === 0) yield;
