@@ -1,0 +1,139 @@
+[   8.6] sun [ 2.3 18. ] irradiance [0.01 0.01 0.  ] sky [0.11 0.17 0.41]
+asphalt: share mended 0.029
+[  50.4] town {'stone': 3326, 'wall': 12679, 'trim': 24986, 'lit': 594, 'frame': 67098, 'paint': 40272, 'glass': 1025, 'tiles': 3050, 'quaywall': 4, 'iron': 48738, 'bridge': 10489, 'lamp': 212} lamps 53
+[  52.7] rider
+[  52.9] ready
+01:28.438  render           | Saved: '/tmp/out/0198.png'
+[  88.2] picture 198 35.3 s
+02:02.821  render           | Saved: '/tmp/out/0199.png'
+[ 122.6] picture 199 34.4 s
+02:37.226  render           | Saved: '/tmp/out/0200.png'
+[ 157.0] picture 200 34.4 s
+03:11.425  render           | Saved: '/tmp/out/0201.png'
+[ 191.2] picture 201 34.2 s
+03:45.469  render           | Saved: '/tmp/out/0202.png'
+[ 225.2] picture 202 34.0 s
+04:19.462  render           | Saved: '/tmp/out/0203.png'
+[ 259.2] picture 203 34.0 s
+04:53.410  render           | Saved: '/tmp/out/0204.png'
+[ 293.2] picture 204 33.9 s
+05:27.262  render           | Saved: '/tmp/out/0205.png'
+[ 327.0] picture 205 33.9 s
+06:00.975  render           | Saved: '/tmp/out/0206.png'
+[ 360.7] picture 206 33.7 s
+06:34.763  render           | Saved: '/tmp/out/0207.png'
+[ 394.5] picture 207 33.8 s
+07:08.455  render           | Saved: '/tmp/out/0208.png'
+[ 428.2] picture 208 33.7 s
+07:41.977  render           | Saved: '/tmp/out/0209.png'
+[ 461.7] picture 209 33.5 s
+08:15.544  render           | Saved: '/tmp/out/0210.png'
+[ 495.3] picture 210 33.6 s
+08:49.022  render           | Saved: '/tmp/out/0211.png'
+[ 528.8] picture 211 33.5 s
+09:22.570  render           | Saved: '/tmp/out/0212.png'
+[ 562.3] picture 212 33.5 s
+09:55.908  render           | Saved: '/tmp/out/0213.png'
+[ 595.7] picture 213 33.3 s
+10:29.141  render           | Saved: '/tmp/out/0214.png'
+[ 628.9] picture 214 33.2 s
+11:02.529  render           | Saved: '/tmp/out/0215.png'
+[ 662.3] picture 215 33.4 s
+11:35.707  render           | Saved: '/tmp/out/0216.png'
+[ 695.5] picture 216 33.2 s
+12:08.829  render           | Saved: '/tmp/out/0217.png'
+[ 728.6] picture 217 33.1 s
+12:41.913  render           | Saved: '/tmp/out/0218.png'
+[ 761.7] picture 218 33.1 s
+13:14.874  render           | Saved: '/tmp/out/0219.png'
+[ 794.6] picture 219 33.0 s
+13:48.146  render           | Saved: '/tmp/out/0220.png'
+[ 827.9] picture 220 33.3 s
+14:21.271  render           | Saved: '/tmp/out/0221.png'
+[ 861.0] picture 221 33.1 s
+14:54.552  render           | Saved: '/tmp/out/0222.png'
+[ 894.3] picture 222 33.3 s
+15:27.704  render           | Saved: '/tmp/out/0223.png'
+[ 927.4] picture 223 33.2 s
+16:00.776  render           | Saved: '/tmp/out/0224.png'
+[ 960.5] picture 224 33.1 s
+16:33.567  render           | Saved: '/tmp/out/0225.png'
+[ 993.3] picture 225 32.8 s
+17:06.311  render           | Saved: '/tmp/out/0226.png'
+[1026.1] picture 226 32.7 s
+17:39.208  render           | Saved: '/tmp/out/0227.png'
+[1059.0] picture 227 32.9 s
+18:11.978  render           | Saved: '/tmp/out/0228.png'
+[1091.7] picture 228 32.8 s
+18:44.710  render           | Saved: '/tmp/out/0229.png'
+[1124.5] picture 229 32.7 s
+19:17.438  render           | Saved: '/tmp/out/0230.png'
+[1157.2] picture 230 32.7 s
+19:50.144  render           | Saved: '/tmp/out/0231.png'
+[1189.9] picture 231 32.7 s
+20:15.401  render           | Saved: '/tmp/out/0232.png'
+[1215.1] picture 232 25.3 s
+20:40.860  render           | Saved: '/tmp/out/0233.png'
+[1240.6] picture 233 25.5 s
+21:06.233  render           | Saved: '/tmp/out/0234.png'
+[1266.0] picture 234 25.4 s
+21:31.695  render           | Saved: '/tmp/out/0235.png'
+[1291.4] picture 235 25.5 s
+21:57.257  render           | Saved: '/tmp/out/0236.png'
+[1317.0] picture 236 25.6 s
+22:22.606  render           | Saved: '/tmp/out/0237.png'
+[1342.4] picture 237 25.3 s
+22:48.017  render           | Saved: '/tmp/out/0238.png'
+[1367.8] picture 238 25.4 s
+23:13.454  render           | Saved: '/tmp/out/0239.png'
+[1393.2] picture 239 25.4 s
+23:39.030  render           | Saved: '/tmp/out/0240.png'
+[1418.8] picture 240 25.6 s
+24:04.528  render           | Saved: '/tmp/out/0241.png'
+[1444.3] picture 241 25.5 s
+24:30.081  render           | Saved: '/tmp/out/0242.png'
+[1469.8] picture 242 25.6 s
+24:55.891  render           | Saved: '/tmp/out/0243.png'
+[1495.6] picture 243 25.8 s
+25:21.925  render           | Saved: '/tmp/out/0244.png'
+[1521.7] picture 244 26.0 s
+25:47.968  render           | Saved: '/tmp/out/0245.png'
+[1547.7] picture 245 26.0 s
+26:13.938  render           | Saved: '/tmp/out/0246.png'
+[1573.7] picture 246 26.0 s
+26:40.086  render           | Saved: '/tmp/out/0247.png'
+[1599.8] picture 247 26.1 s
+27:06.016  render           | Saved: '/tmp/out/0248.png'
+[1625.8] picture 248 25.9 s
+27:32.013  render           | Saved: '/tmp/out/0249.png'
+[1651.8] picture 249 26.0 s
+27:58.172  render           | Saved: '/tmp/out/0250.png'
+[1677.9] picture 250 26.2 s
+28:24.352  render           | Saved: '/tmp/out/0251.png'
+[1704.1] picture 251 26.2 s
+28:50.629  render           | Saved: '/tmp/out/0252.png'
+[1730.4] picture 252 26.3 s
+29:16.975  render           | Saved: '/tmp/out/0253.png'
+[1756.7] picture 253 26.3 s
+29:43.516  render           | Saved: '/tmp/out/0254.png'
+[1783.3] picture 254 26.5 s
+30:10.065  render           | Saved: '/tmp/out/0255.png'
+[1809.8] picture 255 26.5 s
+30:36.558  render           | Saved: '/tmp/out/0256.png'
+[1836.3] picture 256 26.5 s
+31:03.175  render           | Saved: '/tmp/out/0257.png'
+[1862.9] picture 257 26.6 s
+31:29.673  render           | Saved: '/tmp/out/0258.png'
+[1889.4] picture 258 26.5 s
+31:56.155  render           | Saved: '/tmp/out/0259.png'
+[1915.9] picture 259 26.5 s
+32:22.608  render           | Saved: '/tmp/out/0260.png'
+[1942.4] picture 260 26.5 s
+32:49.164  render           | Saved: '/tmp/out/0261.png'
+[1968.9] picture 261 26.6 s
+33:15.671  render           | Saved: '/tmp/out/0262.png'
+[1995.4] picture 262 26.5 s
+33:42.169  render           | Saved: '/tmp/out/0263.png'
+[2021.9] picture 263 26.5 s
+memory 4716 swap 0
+preparation 35 s, work 2023 s
