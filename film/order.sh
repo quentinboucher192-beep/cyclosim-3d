@@ -1,0 +1,8 @@
+TAG='paves-p1'
+W=960
+H=540
+SPP=10
+FRAMES=('0-80' '81-143' '144-233' '234-323')
+ENVS=('SKY=4k' 'JPG=1' 'FILM=1')
+SKY='4k'
+JPG='1'
