@@ -796,6 +796,17 @@ const vec2 ROCK_NEAR = vec2(50.0, 130.0);
 const vec2 SHELF = vec2(0.55, 8.6); // (ledges of a steep face: 5 m long, 1 m high)
 vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
 vec2 gdWay = vec2(1.0, 0.0);
+// (h: which way it falls, up: how flat it is; rag: the borders between them are ragged)
+void gdWays(vec2 h, float up, float rag) {
+  h += (rag - 0.5) * 0.7 * vec2(-h.y, h.x);
+  vec2 q = abs(h);
+  q = max(q.x, q.y) * 0.333 > min(q.x, q.y) ? step(q.yx, q) : 0.6 + 0.2 * step(q.yx, q);
+  h = q * vec2(h.x < 0.0 ? -1.0 : 1.0, h.y < 0.0 ? -1.0 : 1.0);
+  up += (rag - 0.5) * 0.3;
+  vec2 sl = up < 0.316 ? vec2(0.0, 1.0) : gSteep ? vec2(0.6, 0.8) : vec2(0.8, 0.6);
+  gWT = vec3(h.y, 0.0, -h.x);
+  gWB = vec3(h.x * sl.x, -sl.y, h.y * sl.x);
+}
 ${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
 ${BLOOM_GLSL}${PETAL_GLSL}${VALLEY_GLSL}
 ${LAND_HEAD}
@@ -934,15 +945,11 @@ export const GROUND_GLSL = `
     #else
     vec2 h = face.xz / max(length(face.xz), 1e-3);
     #endif
-    h += (rag - 0.5) * 0.7 * vec2(-h.y, h.x);
-    vec2 q = abs(h);
-    q = max(q.x, q.y) * 0.333 > min(q.x, q.y) ? step(q.yx, q) : 0.6 + 0.2 * step(q.yx, q);
-    h = q * vec2(h.x < 0.0 ? -1.0 : 1.0, h.y < 0.0 ? -1.0 : 1.0);
-    float up = lie.y + (rag - 0.5) * 0.3;
-    gSteep = up < 0.707;
-    vec2 sl = up < 0.316 ? vec2(0.0, 1.0) : up < 0.707 ? vec2(0.6, 0.8) : vec2(0.8, 0.6);
-    gWT = vec3(h.y, 0.0, -h.x);
-    gWB = vec3(h.x * sl.x, -sl.y, h.y * sl.x);
+    gSteep = lie.y + (rag - 0.5) * 0.3 < 0.707;
+    #ifdef USE_MAP
+    // (its noises are read on the face: which one it is must not hang on them)
+    gdWays(h, gSteep ? min(lie.y, 0.7) : max(lie.y, 0.71), 0.5);
+    #endif
     // (what shares them out too: from above, it runs down the slope in stripes)
     #ifdef USE_MAP
     if (gSteep) {
@@ -956,10 +963,13 @@ export const GROUND_GLSL = `
       #else
       // (one plane for many triangles, or their edges would show)
       gBank = true;
-      sideT = abs(nat.x) + (rag - 0.5) * 0.4 > abs(nat.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      sideT = abs(nat.x) + (n1.g - 0.5) * 0.5 > abs(nat.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
       vec2 wu = vec2(dot(w, sideT), -1.2 * w.y), wx = vec2(dot(gPx, sideT), -1.2 * gPx.y), wy = vec2(dot(gPy, sideT), -1.2 * gPy.y);
       #endif
       n0 = textureGrad(uNz, wu / 6.25, wx / 6.25, wy / 6.25);
+      // (its borders too as they lie on the face: from above each of them ran down
+      // it as a plumb line, and the rock was a patchwork of squares)
+      rag = n0.g + (n0.a - 0.5) * 0.2;
       // (drawn out along the level: ledges, with their grass)
       const vec2 WIDE = 1.0 / vec2(50.0, 20.0);
       n1 = textureGrad(uNz, wu * WIDE, wx * WIDE, wy * WIDE);
@@ -976,6 +986,7 @@ export const GROUND_GLSL = `
       stand = min(nat.y, 0.85 * nat.y + 0.15 * lie.y) - 0.045;
       #endif
     }
+    gdWays(h, gSteep ? min(lie.y, 0.7) : max(lie.y, 0.71), rag);
   }
   #else
   gdFine = 0.0;
