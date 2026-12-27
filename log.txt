@@ -1,0 +1,149 @@
+[   7.2] sun [ 18.5 -26. ] irradiance [15.48 13.4   8.3 ] sky [0.35 0.56 0.99]
+asphalt: share mended 0.029
+[  53.0] ground 220524 173900 158852
+[  53.4] rock faces 90 520
+[  55.0] stones of the walls 2437
+[  56.2] pines 4093
+[  56.7] scrub, grass, stones 138036
+[  59.0] rider
+[  59.5] ready
+01:21.915  render           | Saved: '/tmp/out/0205.png'
+[  81.6] picture 205 22.1 s
+01:42.644  render           | Saved: '/tmp/out/0206.png'
+[ 102.3] picture 206 20.7 s
+02:02.992  render           | Saved: '/tmp/out/0207.png'
+[ 122.7] picture 207 20.3 s
+02:23.163  render           | Saved: '/tmp/out/0208.png'
+[ 142.9] picture 208 20.2 s
+02:43.702  render           | Saved: '/tmp/out/0209.png'
+[ 163.4] picture 209 20.5 s
+03:03.677  render           | Saved: '/tmp/out/0210.png'
+[ 183.4] picture 210 20.0 s
+03:23.709  render           | Saved: '/tmp/out/0211.png'
+[ 203.4] picture 211 20.0 s
+03:43.952  render           | Saved: '/tmp/out/0212.png'
+[ 223.6] picture 212 20.2 s
+04:03.983  render           | Saved: '/tmp/out/0213.png'
+[ 243.7] picture 213 20.0 s
+04:23.993  render           | Saved: '/tmp/out/0214.png'
+[ 263.7] picture 214 20.0 s
+04:44.423  render           | Saved: '/tmp/out/0215.png'
+[ 284.1] picture 215 20.4 s
+05:04.486  render           | Saved: '/tmp/out/0216.png'
+[ 304.2] picture 216 20.1 s
+05:24.466  render           | Saved: '/tmp/out/0217.png'
+[ 324.2] picture 217 20.0 s
+05:44.832  render           | Saved: '/tmp/out/0218.png'
+[ 344.5] picture 218 20.4 s
+06:04.872  render           | Saved: '/tmp/out/0219.png'
+[ 364.6] picture 219 20.0 s
+06:24.874  render           | Saved: '/tmp/out/0220.png'
+[ 384.6] picture 220 20.0 s
+06:44.895  render           | Saved: '/tmp/out/0221.png'
+[ 404.6] picture 221 20.0 s
+07:04.793  render           | Saved: '/tmp/out/0222.png'
+[ 424.5] picture 222 19.9 s
+07:24.694  render           | Saved: '/tmp/out/0223.png'
+[ 444.4] picture 223 19.9 s
+07:44.692  render           | Saved: '/tmp/out/0224.png'
+[ 464.4] picture 224 20.0 s
+08:04.529  render           | Saved: '/tmp/out/0225.png'
+[ 484.2] picture 225 19.8 s
+08:24.190  render           | Saved: '/tmp/out/0226.png'
+[ 503.9] picture 226 19.7 s
+08:44.081  render           | Saved: '/tmp/out/0227.png'
+[ 523.8] picture 227 19.9 s
+09:03.681  render           | Saved: '/tmp/out/0228.png'
+[ 543.4] picture 228 19.6 s
+09:23.197  render           | Saved: '/tmp/out/0229.png'
+[ 562.9] picture 229 19.5 s
+09:43.122  render           | Saved: '/tmp/out/0230.png'
+[ 582.8] picture 230 19.9 s
+10:02.711  render           | Saved: '/tmp/out/0231.png'
+[ 602.4] picture 231 19.6 s
+10:22.197  render           | Saved: '/tmp/out/0232.png'
+[ 621.9] picture 232 19.5 s
+10:42.123  render           | Saved: '/tmp/out/0233.png'
+[ 641.8] picture 233 19.9 s
+11:01.691  render           | Saved: '/tmp/out/0234.png'
+[ 661.4] picture 234 19.6 s
+11:21.261  render           | Saved: '/tmp/out/0235.png'
+[ 681.0] picture 235 19.6 s
+11:41.044  render           | Saved: '/tmp/out/0236.png'
+[ 700.7] picture 236 19.8 s
+12:00.400  render           | Saved: '/tmp/out/0237.png'
+[ 720.1] picture 237 19.4 s
+12:19.978  render           | Saved: '/tmp/out/0238.png'
+[ 739.7] picture 238 19.6 s
+12:39.931  render           | Saved: '/tmp/out/0239.png'
+[ 759.6] picture 239 20.0 s
+13:01.458  render           | Saved: '/tmp/out/0240.png'
+[ 781.2] picture 240 21.5 s
+13:22.947  render           | Saved: '/tmp/out/0241.png'
+[ 802.6] picture 241 21.5 s
+13:44.788  render           | Saved: '/tmp/out/0242.png'
+[ 824.5] picture 242 21.8 s
+14:06.507  render           | Saved: '/tmp/out/0243.png'
+[ 846.2] picture 243 21.7 s
+14:28.378  render           | Saved: '/tmp/out/0244.png'
+[ 868.1] picture 244 21.9 s
+14:49.988  render           | Saved: '/tmp/out/0245.png'
+[ 889.7] picture 245 21.6 s
+15:11.803  render           | Saved: '/tmp/out/0246.png'
+[ 911.5] picture 246 21.8 s
+15:34.030  render           | Saved: '/tmp/out/0247.png'
+[ 933.7] picture 247 22.2 s
+15:55.856  render           | Saved: '/tmp/out/0248.png'
+[ 955.5] picture 248 21.8 s
+16:17.676  render           | Saved: '/tmp/out/0249.png'
+[ 977.4] picture 249 21.8 s
+16:40.039  render           | Saved: '/tmp/out/0250.png'
+[ 999.7] picture 250 22.4 s
+17:02.114  render           | Saved: '/tmp/out/0251.png'
+[1021.8] picture 251 22.1 s
+17:24.186  render           | Saved: '/tmp/out/0252.png'
+[1043.9] picture 252 22.1 s
+17:46.700  render           | Saved: '/tmp/out/0253.png'
+[1066.4] picture 253 22.5 s
+18:09.168  render           | Saved: '/tmp/out/0254.png'
+[1088.9] picture 254 22.5 s
+18:31.927  render           | Saved: '/tmp/out/0255.png'
+[1111.6] picture 255 22.8 s
+18:54.611  render           | Saved: '/tmp/out/0256.png'
+[1134.3] picture 256 22.7 s
+19:17.357  render           | Saved: '/tmp/out/0257.png'
+[1157.1] picture 257 22.7 s
+19:40.647  render           | Saved: '/tmp/out/0258.png'
+[1180.3] picture 258 23.3 s
+20:03.683  render           | Saved: '/tmp/out/0259.png'
+[1203.4] picture 259 23.0 s
+20:26.726  render           | Saved: '/tmp/out/0260.png'
+[1226.4] picture 260 23.0 s
+20:50.134  render           | Saved: '/tmp/out/0261.png'
+[1249.8] picture 261 23.4 s
+21:13.701  render           | Saved: '/tmp/out/0262.png'
+[1273.4] picture 262 23.6 s
+21:37.657  render           | Saved: '/tmp/out/0263.png'
+[1297.4] picture 263 24.0 s
+22:01.495  render           | Saved: '/tmp/out/0264.png'
+[1321.2] picture 264 23.8 s
+22:25.670  render           | Saved: '/tmp/out/0265.png'
+[1345.4] picture 265 24.2 s
+22:50.301  render           | Saved: '/tmp/out/0266.png'
+[1370.0] picture 266 24.6 s
+23:14.527  render           | Saved: '/tmp/out/0267.png'
+[1394.2] picture 267 24.2 s
+23:39.644  render           | Saved: '/tmp/out/0268.png'
+[1419.3] picture 268 25.1 s
+24:04.335  render           | Saved: '/tmp/out/0269.png'
+[1444.0] picture 269 24.7 s
+24:29.706  render           | Saved: '/tmp/out/0270.png'
+[1469.4] picture 270 25.4 s
+24:54.671  render           | Saved: '/tmp/out/0271.png'
+[1494.4] picture 271 25.0 s
+25:19.516  render           | Saved: '/tmp/out/0272.png'
+[1519.2] picture 272 24.8 s
+25:44.773  render           | Saved: '/tmp/out/0273.png'
+[1544.5] picture 273 25.3 s
+memory 5328 swap 0
+preparation 38 s, work 1546 s
