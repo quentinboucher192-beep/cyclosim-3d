@@ -296,7 +296,7 @@ export function screensLines(days) {
 
 // How many tabs, and how many other screens and dialogs, were measured; the
 // functions seen in them. sums: documents of days.js.
-const TABS = new Set(['home', 'routes', 'gpxmap', 'workouts', 'plan', 'devices', 'history', 'stats', 'progress', 'palmares', 'mymap', 'segments', 'friends', 'profile', 'perf', 'settings']);
+const TABS = new Set(['home', 'routes', 'gpxmap', 'tiles', 'workouts', 'plan', 'devices', 'history', 'stats', 'progress', 'palmares', 'mymap', 'segments', 'friends', 'profile', 'perf', 'settings']);
 export function screenCount(sums) {
   const ids = new Set(), functions = new Set(), freezes = new Set(); // (freezes: their moments)
   for (const d of sums) {
