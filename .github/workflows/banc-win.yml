@@ -1,0 +1,41 @@
+# Mesures faites sur un vrai Windows (branche temporaire « banc-win/… »).
+name: Banc Windows
+on:
+  push:
+    branches: ['banc-win/**']
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  banc:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:renderer
+      - run: npx electron-builder --win --dir --publish never
+      - name: Banc
+        continue-on-error: true
+        shell: bash
+        run: node banc/mesure.mjs release/win-unpacked/CycloSim3D.exe essai > essai.txt 2>&1
+      - name: Résultats
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p essai && mv essai.txt essai/sortie.txt && cd essai
+          echo "$GITHUB_SHA" > demande.txt
+          git init -q -b r
+          git config user.name Claude
+          git config user.email noreply@anthropic.com
+          git add -A
+          git commit -q -m "Mesures du banc Windows"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/banc-res/win-${GITHUB_REF_NAME##*/}
