@@ -960,6 +960,7 @@ export const GROUND_GLSL = `
       vec3 w = vec3(vWorldXZ.x, vWorldY, vWorldXZ.y);
       #ifdef USE_MAP
       vec2 wu = vec2(dot(w, gWT), dot(w, gWB)), wx = vec2(dot(gPx, gWT), dot(gPx, gWB)), wy = vec2(dot(gPy, gWT), dot(gPy, gWB));
+      sideT = gWT;
       #else
       // (one plane for many triangles, or their edges would show)
       gBank = true;
@@ -1561,7 +1562,6 @@ export const GROUND_GLSL = `
     // (from the side their light and shade would be long streaks: a meadow has
     // none, its plants stand up)
     float open1 = smoothstep(0.12, 0.5, min(l1, l2) / max(max(l1, l2), 1e-6)) * (1.0 - wSnow);
-    #ifndef USE_MAP
     // (a face of rock: its ribs and its hollows, some metres wide)
     if (beds > 1.0) {
       vec4 q = textureGrad(uClumps, sideP * vec2(0.055, 0.032) + 0.13, sideX * vec2(0.04, 0.024), sideY * vec2(0.04, 0.024));
@@ -1569,7 +1569,6 @@ export const GROUND_GLSL = `
       reliefN += (sideT * (q.r * 2.0 - 1.004) + gWB * (q.g * 2.0 - 1.004)) * (0.9 * k * mix(0.5, 1.0, wRock));
       gc *= mix(1.0, 0.4 + 1.2 * q.b, k * mix(0.35, 0.7, wRock)) * mix(1.0, 0.5 + n0.g, green1 * smoothstep(12.0, 40.0, vd));
     }
-    #endif
     if (beds > 1.0 || gCrag > 0.3) ka = kb = 0.0; // (nor has a face of rock)
     ka *= (1.0 - 0.6 * max(wSnow, wSand)) * mix(1.0, smoothstep(0.22, 0.85, folds.w), wSnow);
     kb *= 1.0 - 0.6 * wSnow;
