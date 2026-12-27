@@ -8,6 +8,7 @@ import { parseTrackFile } from '../route/gpx.js';
 import { DEMO_ROUTES } from '../route/demo.js';
 import { CLASSICS_CREDIT } from '../route/classics.js';
 import { COLS, colOf, nameOf } from '../route/cols.js';
+import { deleteCol, renameCol } from './mycol.js';
 import { allCards, bindBar, COL_SORTS, colBadges, colBar, colCards, colCount, colSort, colSub, readClimbed } from './colstab.js';
 import { newId } from '../workout/workout.js';
 import { esc, place, toast, modal, confirmDialog, promptDialog } from '../ui/dom.js';
@@ -31,6 +32,7 @@ import { bigView } from '../views/bigview.js';
 import { openInvent } from './invent.js';
 import { openLoops } from './loops.js';
 import { placesBox } from './places.js';
+import { countRoads, roadBadge, roadBox } from './roadkinds.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
@@ -195,6 +197,7 @@ function cardHtml(r) {
           ${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}
           ${r.source === 'demo' ? '<span class="badge dim">Démo</span>' : r.source === 'strava' ? '<span class="badge strava">Strava</span>' : r.source === 'classic' ? colBadges(r) : ''}${r.cloud ? `<span class="badge friend" title="${r.cloud.mine ? 'Vous le partagez avec le groupe' : `Partagé par ${esc(r.cloud.by || 'un ami')}`}">${icon('users', 12)} ${r.cloud.mine ? 'Partagé' : 'Du groupe'}</span>` : ''}
           ${r.terrain ? `<span class="badge sat" title="Relief réel${r.terrain.imagery ? ' et photos aériennes' : ''} téléchargés">${icon('mountain', 12)} Relief réel</span>` : ''}
+          ${roadBadge(r)}
         </div>
         <div class="muted small card-sub">${col ? colSub(r) : n ? `Roulé ${n} fois · dernière sortie le ${dayFr(r._last)}` : `Ajouté le ${dayFr(r.createdAt)}`}</div>
       </div>
@@ -202,7 +205,7 @@ function cardHtml(r) {
         <button class="btn primary ride">${icon('play', 14)} Rouler</button>
         <button class="btn look" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye', 15)} Aperçu</button>
         <button class="icon-btn info" title="Détails, montées, export GPX">${icon('info', 16)}</button>
-        ${r.ghost ? '' : `<button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
+        ${r.ghost && !r.mine ? '' : `<button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>`}
       </div>
     </div>`;
@@ -359,6 +362,15 @@ async function draw(root, mine) {
     viewAdded(r);
   });
 
+  // the kinds of road of those not counted yet, once the screen is at rest
+  const fresh = (m) => {
+    const old = cards.get(m.id);
+    if (!old || !old.el.isConnected) return;
+    cards.delete(m.id);
+    old.el.replaceWith(cardOf(m));
+  };
+  setTimeout(() => void countRoads(list, () => cardsBox.isConnected && !!cardsBox.offsetParent, fresh), 6000);
+
   root.querySelector('#q').oninput = (e) => {
     view.q = e.target.value;
     paint();
@@ -407,7 +419,15 @@ async function draw(root, mine) {
   root.querySelector('#stravaRoutes').onclick = () => stravaRoutesDialog(again);
 }
 
+// (a climb the rider made goes with its route: in the library or not)
+const own = (meta) => (meta.classic && colOf(meta.classic) || {}).mine;
+
 async function renameRoute(meta) {
+  if (own(meta)) {
+    if (!(await renameCol(meta.classic))) return false;
+    if (!meta.ghost) meta.name = nameOf(colOf(meta.classic));
+    return true;
+  }
   const name = (await promptDialog('Nom du parcours', meta.name))?.trim();
   if (!name || name === meta.name) return false;
   const doc = await api.routes.get(meta.id);
@@ -419,6 +439,7 @@ async function renameRoute(meta) {
 }
 
 async function deleteRoute(meta) {
+  if (own(meta)) return deleteCol(meta.classic);
   if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.`, { ok: 'Supprimer', danger: true }))) return false;
   await api.routes.remove(meta.id);
   return true;
@@ -437,7 +458,7 @@ async function routeDetails(meta, onChange) {
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
   const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Col (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
-  let changed = false, portions = null, map = null, places = null;
+  let changed = false, portions = null, map = null, places = null, roads = null;
   const m = modal({
     title: meta.name,
     wide: true,
@@ -445,6 +466,7 @@ async function routeDetails(meta, onChange) {
       if (map) map.destroy();
       if (portions) portions.destroy();
       if (places) places.destroy();
+      if (roads) roads.destroy();
       if (changed && onChange) onChange();
     },
     content: `
@@ -463,6 +485,7 @@ async function routeDetails(meta, onChange) {
       </div>
       ${route.hasElevation ? '' : `<div class="notice warn">${icon('info', 18)} Ce fichier ne contient pas d’altitude : le parcours est plat.</div>`}
       ${reliefSection(doc, meta)}
+      <div id="rdRoads"></div>
       <div id="rdPortions"></div>
       <div id="rdPlaces" class="pl-box"></div>
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
@@ -487,6 +510,7 @@ async function routeDetails(meta, onChange) {
     // (the map goes with the profile of the portions)
     if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
   });
+  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true));
   places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {

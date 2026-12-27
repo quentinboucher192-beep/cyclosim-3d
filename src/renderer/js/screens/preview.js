@@ -451,7 +451,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   };
   raf = requestAnimationFrame(loop);
   // (what one hears there; while he stands still, only the place)
-  const sounds = placeSound({ world: () => (down ? null : world), ride: () => ({ v: playing && !covered ? +$('#pSpeed').value / 3.6 : 0, legs: 85, watts: 200, bike: playing && !covered, rest: taking || closed }) });
+  const sounds = placeSound({ world: () => (down ? null : world), ride: () => ({ v: playing && !covered ? +$('#pSpeed').value / 3.6 : 0, rest: taking || closed }) });
 
   // -------------------------------------------------------- the end ---
   const cleanup = () => {

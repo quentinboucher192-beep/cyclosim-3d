@@ -6,6 +6,7 @@ import { icon } from '../ui/icons.js';
 import { dateFormat, fmtNum } from '../ui/format.js';
 import * as group from '../cloud/group.js';
 import { act, lineDialog, plural } from './clanpage.js';
+import { installsCard } from './installs.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const again = (f) => (f ? f() : undefined);
@@ -100,9 +101,11 @@ export async function serverPage(box, { link, live, again: redo }) {
       </section>
     </div>
     ${reportsHtml(reports)}
+    <section class="card gr-part" id="svPcs"><div class="spinner"></div></section>
     <section class="card gr-part"><h3>${icon('user', 18)} Les comptes</h3><label class="search">${icon('search', 16)}<input class="input" id="svQ" placeholder="Chercher un nom"></label><div class="list" id="svList"></div></section>`;
   const $ = (s) => box.querySelector(s);
   wireReports(box, reports, redo);
+  installsCard($('#svPcs')).catch((e) => ($('#svPcs').innerHTML = `<h3>${icon('pin', 18)} Installations</h3><p class="muted">${esc(e.message)}</p>`));
   const save = (more = {}) => group.call('PATCH', 'admin', { who: $('#svWho').value, contact: $('#svMail').value, most: +$('#svMost').value || 300, ...more });
   act($('#svSave'), async () => {
     await save();
