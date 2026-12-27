@@ -1770,7 +1770,9 @@ export const GROUND_GLSL = `
   gc *= 1.0 - 0.38 * shade * smoothstep(0.0, 0.12, fell);
   #ifdef GROUND_LITE
   gdShade = shade;
-  gc *= (1.0 - 0.56 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.62 * uClose * home * smoothstep(0.35, 0.92, shade));
+  // (what grows there stands up out of the shade of its own foot: against a wall in the sun
+  // it was black)
+  gc *= (1.0 - 0.24 * shade * uCapture) * (1.0 - (0.36 - 0.24 * strip) * foot * (1.0 - 0.7 * uCapture)) * (1.0 - 0.34 * shade * home * (1.0 - uCapture)) * (1.0 - 0.62 * uClose * home * smoothstep(0.35, 0.92, shade));
   #elif defined(GROUND_NEAR)
   gc *= (1.0 - (0.22 + 0.18 * home) * shade) * (1.0 - (0.2 - 0.12 * strip) * foot);
   #else
