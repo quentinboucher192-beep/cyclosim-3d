@@ -1,0 +1,35 @@
+[   3.9] sun [48. 68.] on flat ground: sun [3.44 3.45 3.14] sky [1.15 1.36 2.05]
+asphalt: share mended 0.029
+[  36.0] all ground 160801 236621
+[  36.2] fence 65
+[  37.3] grass 551194
+[  37.4] ferns ['00-fern_02_a', '01-fern_02_b', '02-fern_02_c', '03-fern_02_d'] bushes ['00-shrub_04_a_LOD1', '01-shrub_04_b_LOD1', '02-shrub_04_c_LOD1', '03-shrub_04_d_LOD1']
+[  37.4] bracken 14335
+[  37.6] trees 35970
+[  37.7] trees 38193
+[  40.5] riders
+[  41.4] ready
+01:03.333  render           | Saved: '/tmp/out/0178.png'
+[  63.0] picture 178 21.6 s
+01:23.813  render           | Saved: '/tmp/out/0179.png'
+[  83.5] picture 179 20.5 s
+01:44.001  render           | Saved: '/tmp/out/0180.png'
+[ 103.7] picture 180 20.2 s
+02:04.572  render           | Saved: '/tmp/out/0181.png'
+[ 124.3] picture 181 20.6 s
+02:24.792  render           | Saved: '/tmp/out/0182.png'
+[ 144.5] picture 182 20.2 s
+02:45.109  render           | Saved: '/tmp/out/0183.png'
+[ 164.8] picture 183 20.3 s
+03:05.388  render           | Saved: '/tmp/out/0184.png'
+[ 185.1] picture 184 20.3 s
+03:25.499  render           | Saved: '/tmp/out/0185.png'
+[ 205.2] picture 185 20.1 s
+03:45.771  render           | Saved: '/tmp/out/0186.png'
+[ 225.5] picture 186 20.3 s
+04:06.079  render           | Saved: '/tmp/out/0187.png'
+[ 245.8] picture 187 20.3 s
+04:26.840  render           | Saved: '/tmp/out/0188.png'
+[ 266.5] picture 188 20.8 s
+memory 6480 swap 0
+preparation 37 s, work 269 s
