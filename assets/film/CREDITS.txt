@@ -1,6 +1,3 @@
-The films of the loading screens and their music. One part per film.
-
-=== « Le lacet »
 The film of the loading screen (chargement.mp4)
 
 Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
@@ -29,16 +26,3 @@ The music of the film (musique.ogg)
 An original piece written for this film, played by the recorded notes of VSCO 2 Community Edition
 (Versilian Studios: Sam Gossner, Simon Dalzell; samples cut by Elan Hickler), in the public domain
 (CC0 1.0): https://github.com/sgossner/VSCO-2-CE
-
-=== « L'attaque » (attaque.mp4, attaque.ogg)
-Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
-https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
-
-## Poly Haven (https://polyhaven.com), CC0 1.0. Page of each one: https://polyhaven.com/a/<name>
-- Sky and sun (HDRI): table_mountain_1_puresky
-- Models: mountainside, rock_face_01, rock_face_02, boulder_01, namaqualand_boulder_04, namaqualand_rocks_01, grass_medium_01, grass_bermuda_01
-- Textures: asphalt_02, gravel_floor_02, rocky_terrain_02
-
-## Riders (both): as in « Le lacet » (MakeHuman, CC0 1.0; clothes and gear original work)
-## Bikes, road, kerb stones, poles, mountains: original work of CycloSim, drawn by scripts
-## Music: an original piece, played by the recorded notes of VSCO 2 Community Edition, CC0 1.0 (as above)
