@@ -1827,11 +1827,14 @@ const FRAG_BODY = (at, lite) => `
     if (close > 0.02) rough += close * 1.7 * (fine.a - textureGrad(uGC, vec3(qf + sd * (0.012 + 0.0006 * far), ${at('ROCK')}), fx, fy).a);
     rkSun *= clamp(1.0 + near * rough, 0.42, 1.5);
     // (each of the loose stones throws its shadow on the next)
+    // (in the shade too: the sky is brightest around the sun, the side of a stone that
+    // looks there is lighter than the other)
+    if (loose > 0.5) rkSky *= clamp(1.0 + 0.8 * near * rough, 0.55, 1.4);
     if (loose > 0.5) rkSun *= 1.0 - 0.38 * near * smoothstep(0.0, 0.12, max(textureGrad(uGC, vec3(q + sd * 0.04, layer), gx * 0.8, gy * 0.8).a - 0.2, textureGrad(uGC, vec3(q + sd * 0.09, layer), gx * 0.8, gy * 0.8).a - 0.4) - g.a);
     rkSky *= mix(1.0, 0.62 + 0.65 * mix(g.a, 0.5 * (g.a + fine.a), close), near * 0.8);
   }
   // (loose stones: deep shade between them)
-  light *= mix(1.0, (0.76 + 0.32 * smoothstep(0.15, 0.62, g.a)) * (0.74 + 0.52 * z1.g), scree * (1.0 - lawn));
+  light *= mix(1.0, (0.44 + 0.58 * smoothstep(0.08, 0.6, g.a)) * (0.74 + 0.52 * z1.g), scree * (1.0 - lawn));
   // water has run down it, iron has rusted; paler and darker stretches
   // (less on a wall)
   float wild = step(3.0, uRkSize.y), worn = (1.0 - scree) * (0.1 + 0.9 * wild);
@@ -1845,8 +1848,10 @@ const FRAG_BODY = (at, lite) => `
   // lichen, in pale crusts, on what stands out
   col = mix(col, vec3(0.31, 0.3, 0.245) * (0.35 + 0.65 * grain), 0.42 * bare * smoothstep(0.6, 0.74, z2.a + (mix(g.a, fine.a, 0.5 * close) - 0.5) * 0.36 + (pic.b - 0.6) * 0.12));
   // (between the fallen stones: earth, more or less)
-  float low = (z2.b - 0.5) * 0.9 + 0.12;
-  col = mix(col, mix(mix(uRkCold, uRkWarm, 0.6) * 0.4, vec3(0.12, 0.1, 0.07), 0.3 + 0.5 * z2.a) * (0.45 + 0.55 * grain), scree * (1.0 - lawn) * (1.0 - smoothstep(0.2 + low, 0.36 + low, g.a)));
+  // (it lies between them, not over them: with only their tops out of it they were
+  // flat flakes)
+  float low = (z2.b - 0.5) * 0.6 - 0.06;
+  col = mix(col, mix(mix(uRkCold, uRkWarm, 0.6) * 0.4, vec3(0.12, 0.1, 0.07), 0.3 + 0.5 * z2.a) * (0.45 + 0.55 * grain), scree * (1.0 - lawn) * (1.0 - smoothstep(0.16 + low, 0.4 + low, g.a)));
   // earth and small plants in its cracks
   col = mix(col, mix(vec3(0.05, 0.043, 0.03), vRkC.rgb * vRkC.rgb * 0.62, smoothstep(0.45, 0.6, z2.r)) * (0.5 + 0.5 * grain), 0.75 * wild * bare * smoothstep(0.46, 0.27, pic.b) * smoothstep(0.4, 0.58, z2.b + (z1.a - 0.5) * 0.3) * smoothstep(-0.35, 0.05, rkN.y));
   // (toward the grass: moss, and earth in its hollows)

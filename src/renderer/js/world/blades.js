@@ -268,6 +268,12 @@ varying float vThrough;
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
 ${windGLSL}
 float gmY(ivec2 p) { return uGmY.x + uGmY.y * texelFetch(uGmZ, p, 0).r; }
+// (does anything grow there, and halfway there? Under a wall and a hedge nothing does)
+float gmFree(vec2 from, vec2 to) {
+  vec4 q = (vec4(from + to, 0.5 * (from + from + to)) - uGmBox.xyxy) * uGmBox.z * vec4(1.0, -1.0, 1.0, -1.0) + 0.5;
+  ivec4 p = ivec4(clamp(q, 0.0, 0.999) * uGmBox.w);
+  return min(step(0.999, abs(texelFetch(uGmMap, p.xy, 0).a)), step(0.999, abs(texelFetch(uGmMap, p.zw, 0).a)));
+}
 // which way the ground faces there (y: its height). At a brink, as on its gentler
 // side: a plant leans out over nothing otherwise, black against the sky
 vec3 gmN(ivec2 p, float y, float s) {
@@ -526,6 +532,12 @@ const TUFT = `${ROOT}
         vec4 bare = step(abs(vec4(texelFetch(uGmMap, gp + ivec2(r, 0), 0).a, texelFetch(uGmMap, gp - ivec2(r, 0), 0).a, texelFetch(uGmMap, gp + ivec2(0, r), 0).a, texelFetch(uGmMap, gp - ivec2(0, r), 0).a)), vec4(0.999));
         vec2 push = vec2(bare.y - bare.x, bare.z - bare.w);
         push *= back / max(1.0, length(push));
+        // (there none is so tall that its picture is drawn out)
+        if (kind != FERN && bare.x + bare.y + bare.z + bare.w > 0.0) {
+          float k = min(1.0, 0.45 / max(high, 0.01));
+          high *= k;
+          mag *= k;
+        }
         P0 += vec3(push.x, -dot(objectNormal.xz, push) / objectNormal.y, push.y);
         // (its colour: the ground's there, not the grey of the asphalt)
         if (!turf && bare.x + bare.y + bare.z + bare.w > 0.0) soil = textureLod(uGmMap, gu + vec2(push.x, -push.y) * (1.6 * uGmBox.z), uSoft).rgb;
