@@ -40,7 +40,6 @@ import { TreePool, poolSample, packTrees, look, kindOf, tintOf, TREE } from './t
 import { isBuilt, streetPlan, streetBuild, streetMaterial, streetSeen, streetShadow, disposeStreet, paintYards } from './street.js';
 import { perf } from '../perf/perf.js';
 import { wider } from './lanes.js';
-import { firsAt, firstAt, toneAt } from './stands.js';
 import { LAND } from './landlight.js';
 import { footShade, spotShade } from './contact.js';
 import { stonesAlong } from './footing.js';
@@ -1989,12 +1988,9 @@ export class TerrainTiles {
       if (info.d < 24 && f.cuts && f.cuts.inside(x, z)) continue; // (rock)
       // (young ones and old ones; those of a kind stand together, by groups of 50 to
       // 100 m, as they sow themselves; more birches higher up)
-      // (from 40 m of the road on, by whole stands, and of one age: see stands.js)
-      const far = smoothstep(30, 90, info.d), tone = far * toneAt(f.noise, x, z);
-      const sc = (0.62 + 0.82 * r3 ** 1.2) * (1 - 0.13 * tone), sy = Math.min(1.6, sc * (0.82 + r5 * 0.42));
+      const sc = 0.62 + 0.82 * r3 ** 1.2, sy = Math.min(1.6, sc * (0.82 + r5 * 0.42));
       const firs = f.noise.fbm(x / 170 + 9.3, z / 170, 2), pale = f.noise.fbm(x / 120, z / 120 + 5.1, 2);
-      const p6 = (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) + 0.8 * firs, p7 = (h > 900 ? 0.42 : 0.5) + 0.9 * pale;
-      let v = (r6 < p6 + (firsAt(f.noise, x, z, h) - p6) * far ? 0 : 2) + (r7 < p7 + (firstAt(f.noise, x, z, h) - p7) * far ? 0 : 1);
+      let v = (r6 < (h > 1300 ? 0.92 : h > 800 ? 0.72 : 0.3) + 0.8 * firs ? 0 : 2) + (r7 < (h > 900 ? 0.42 : 0.5) + 0.9 * pale ? 0 : 1);
       // the trunk stays off the road, and so do the leaves that hang low (out
       // of the way of the camera beside the rider: roadGap in trees3d.js);
       // where it has no room, and here and there under the trees, a shrub
@@ -2023,8 +2019,8 @@ export class TerrainTiles {
       if (info.d < UNDER) marks.push({ x, z, r4, bush, crown, alone, foot: 0.5 + 0.5 * r2 + (alone ? 0.7 : 0), cone: kinds[v].group === 'conifer', high: kinds[v].height * tall * (alone ? 1.2 : 1), k: 1 - Math.max(0, (info.d - UNDER + 35) / 35) });
       // colour: a little of the photo's own colour, so that the trees blend
       // with the forest seen from afar
-      const l = (0.74 + rnd() * 0.4) * (1 + 0.27 * tone);
-      tint.setRGB(l * (0.92 + rnd() * 0.17) * (1 + 0.07 * tone), l, l * (0.9 + rnd() * 0.14) * (1 - 0.06 * tone));
+      const l = 0.74 + rnd() * 0.4;
+      tint.setRGB(l * (0.92 + rnd() * 0.17), l, l * (0.9 + rnd() * 0.14));
       // (one conifer in a hundred has dried up where it stands)
       if (kinds[v].group === 'conifer' && r2 * 31.7 % 1 < 0.01 && info.d > 14) tint.setRGB(1.3, 0.86, 1.15);
       if (pixels) {
@@ -2055,6 +2051,15 @@ export class TerrainTiles {
       if (!crown || info.d < ROAD_HALF + 0.6 + crown) continue;
       list.push(x - cx, h + (t.lift ? t.lift(x, z) : 0) - 0.18, z - cz, r > 0.5 ? -sc : sc, sc * (0.9 + r * 0.25), look(v, 1, 1, 1));
       marks.push({ x, z, r4: r, bush: false, crown, foot: 0.6, cone: kinds[v].group === 'conifer', high: kinds[v].height * sc, k: 1 });
+    }
+    // (the lawn goes on under a tree or two, in a garden, along a street: only from the
+    // fourth within 11 m on is there the floor of a wood; near the edge of the tile some
+    // of them are not known here)
+    for (const p of marks) {
+      if (p.bush || p.alone) continue;
+      let n = Math.abs(p.x - cx) > S / 2 - 8 || Math.abs(p.z - cz) > S / 2 - 8 ? 1 : 0;
+      for (const q of marks) if (q !== p && !q.bush && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 121 && ++n > 3) break;
+      p.lawn = n < 2 ? 1 : n < 3 ? 0.6 : 0;
     }
     yield;
     if (this.animals) t.trunks = list; // (no animal in a tree)
@@ -2121,7 +2126,7 @@ export class TerrainTiles {
       const R = Math.max(p.crown * 1.3 + 1, this.casts ? 0 : p.high * 1.5 + p.crown);
       if (p.x < to.x0 - R || p.x > to.x0 + S + R || p.z < to.z0 - R || p.z > to.z0 + S + R) continue;
       const { x, z, crown, k } = p;
-      c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: (p.alone ? 0.12 : 0.36) * k, foot: p.foot, soil: 0.9 * k, shade: (p.alone ? 0.55 : 0.22) * k });
+      c.plant(x, z, p.bush ? { crown, litter: 0.4 * k, foot: crown * 0.7, soil: 0.75 * k, shade: (this.casts ? 0.75 : 0.9) * k } : { crown: crown * 0.95, litter: (p.alone ? 0.12 : 0.36 - 0.25 * (p.lawn || 0)) * k, foot: p.foot, soil: 0.9 * k, shade: (p.alone ? 0.55 : 0.22) * k });
       if (close && !p.bush) spotShade(c, x, z, 0.3, close);
       if (!this.casts) c.cast(x, z, { crown: crown * 0.92, lo: p.bush ? 0 : p.high * (p.cone ? 0.1 : 0.28), hi: p.high * 0.97, cone: p.cone, k: 0.92 * k });
       if (++n % 12 === 0) yield;

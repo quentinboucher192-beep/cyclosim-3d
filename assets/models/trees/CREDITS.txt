@@ -33,7 +33,7 @@ ambientCG (https://ambientcg.com), CC0
 Files
   trees.glb       six plants: detailed mesh (_0), light mesh (_1), outline of
                   the distant picture (_far); no textures inside
-                  (the light of each bough: masses.py)
+                  (the light of each bough: masses.py; the cushions of the pines: pines.py)
   cards_col.webp  colour and coverage of the foliage cards
   cards_nrm.jpg   R: under 0.35 wood, over it a number for each leaf; G, B:
                   tilt of the leaves of the cards
