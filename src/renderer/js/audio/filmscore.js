@@ -29,9 +29,18 @@ export class FilmScore {
   async start() {
     if (this.on || this.over) return;
     this.on = true;
-    const buffer = await this.ready(), music = getMusic();
-    if (!buffer || !this.on || this.over || music.playing || this.at() === null) return void (this.on = false);
-    const AGAIN = this.film.again, ROUND = 2 * pass(this.film), ctx = music._ensureCtx(), s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.03;
+    const turn = (this.turn = (this.turn || 0) + 1), buffer = await this.ready(), music = getMusic();
+    const free = () => buffer && this.on && !this.over && turn === this.turn && !music.playing && this.at() !== null, no = () => void (turn === this.turn && (this.on = false));
+    if (!free()) return no();
+    // The clock of the sound stands at 0 until the device is awake (a Bluetooth headset: seconds),
+    // and the film goes on meanwhile: where it is, is read once the clock runs
+    const ctx = music._ensureCtx(), c0 = ctx.currentTime, p0 = performance.now();
+    while (ctx.currentTime === c0) {
+      if (performance.now() - p0 > 10000) return no();
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    if (!free()) return no();
+    const AGAIN = this.film.again, ROUND = 2 * pass(this.film), s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.03;
     // (what is heard now left the computer a little earlier)
     let from = this.at() + 0.03 + (ctx.outputLatency || ctx.baseLatency || 0);
     const late = from > 0.4, first = from < ROUND;
@@ -42,7 +51,14 @@ export class FilmScore {
     if (late) g.gain.linearRampToValueAtTime(1, t + 0.5);
     s.connect(g).connect(music.master);
     s.start(t, from);
-    this.live = { s, g, ctx, from: t - from };
+    const q = (this.live = { s, g, ctx, from: t - from });
+    // (a device that stumbles as it starts: put back in its place)
+    setTimeout(() => {
+      if (this.live !== q || this.at() === null || (this.again = (this.again || 0) + 1) > 3) return;
+      if (Math.abs(this.apart() - (ctx.outputLatency || ctx.baseLatency || 0)) < 0.15) return;
+      this.hush(0.2);
+      void this.start();
+    }, 1500);
   }
   // It dies away in `s` seconds; it may be started again
   hush(s = 0.9) {

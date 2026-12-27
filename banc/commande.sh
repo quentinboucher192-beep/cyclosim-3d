@@ -1,5 +1,5 @@
 ID='03'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/look/w189/fern'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r306'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('OVER=1' 'QUALITY=medium')
-CMD=('node' 'look/reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/look/w189/fern' 'raN-medium' 'look/w189/rfin.json' '1280' '672')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r306' 'w196v8' 'look/w196/v8.json' '1920' '1009')
