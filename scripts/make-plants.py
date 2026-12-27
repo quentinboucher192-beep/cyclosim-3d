@@ -12,7 +12,7 @@ HERE=os.path.dirname(os.path.abspath(__file__)); OUT=os.path.join(HERE,'..','ass
 R=tempfile.mkdtemp()+os.sep
 subprocess.run(['g++','-O3','-march=native','-o',R+'plants',os.path.join(HERE,'plants.cpp')],check=True)
 K='pasture meadow ears dry flowers fern litter wheat stubble heath maize vine sunflower'.split()
-FLAT=dict(pasture=.8,meadow=.8,ears=.65,dry=.75,flowers=.7,fern=0,litter=.6,heath=.8,stubble=.55,wheat=.25)
+FLAT=dict(pasture=.8,meadow=.8,ears=.65,dry=.75,flowers=.7,fern=.55,litter=.6,heath=.8,stubble=.55,wheat=.25)
 enc=lambda c: np.where(c<=.0031308,c*12.92,1.055*np.clip(c,1e-9,None)**(1/2.4)-.055)
 rows=[];hue=[];petals=[]
 LUM=[.2126,.7152,.0722]
