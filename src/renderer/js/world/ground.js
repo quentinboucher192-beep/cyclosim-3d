@@ -1487,6 +1487,19 @@ export const GROUND_GLSL = `
         float grown = gK1 == ${layer('SCREE')} ? over : -over;
         fine = mix(fine, GD_A[${layer('SOIL')}].rgb * gdTint(${layer('SOIL')}) * (0.45 + 0.8 * (gK1 == ${layer('SCREE')} ? q.a : c.a)), 0.75 * smoothstep(-0.02, 0.02, grown) * (1.0 - smoothstep(0.04, 0.17, grown + 0.12 * (n0.b - 0.5))));
       }
+      #ifdef USE_MAP
+      // (turf on the ledges of a steep face: it thins out over the rock, moss and earth between
+      // its last tufts, and hangs a little over it: a shade under its border)
+      if (gBank) {
+        bool rock1 = gK1 == ${layer('CLIFF')} || gK1 == ${layer('ROCK')}, rock2 = gK2 == ${layer('CLIFF')} || gK2 == ${layer('ROCK')};
+        int soft1 = rock1 ? gK2 : gK1;
+        if (rock1 != rock2 && (soft1 == ${layer('GRASS')} || soft1 == ${layer('DRY')} || soft1 == ${layer('SPROUT')} || soft1 == ${layer('MOSS')})) {
+          float on = rock1 ? over : -over, tuft1 = rock1 ? q.a : c.a;
+          fine = mix(fine, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), n0.b) * (0.4 + tuft1), 0.7 * smoothstep(-0.03, 0.03, on) * (1.0 - smoothstep(0.06, 0.3, on)));
+          fine *= mix(1.0, on > 0.0 ? 0.62 + 0.76 * smoothstep(0.3, 0.7, 0.6 * n0.g + 0.4 * tuft1) : 1.0 - 0.5 * smoothstep(-0.16, -0.01, on), 1.0 - smoothstep(60.0, 120.0, vd));
+        }
+      }
+      #endif
       if (over > 0.0) { u = u2; dx = dx2; dy = dy2; sun = sun2; gBestH = q.a; top1 = gK2; }
       // (thin sand is damp and darker)
       if (sandy && top1 == ${layer('SAND')}) fine *= 0.76 + 0.24 * smoothstep(0.0, 0.6, abs(over));
