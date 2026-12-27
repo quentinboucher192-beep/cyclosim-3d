@@ -433,7 +433,7 @@ ${LAPS}
           t = textureGrad(uPaving, u, dx, dy);
           if (near > 0.0) h1 = textureGrad(uPaving, u + vec3(s, 0.0), dx, dy).a;
         }
-        wkSun = clamp(1.0 + near * (tar ? 2.4 : 1.5) * (t.a - h1), 0.3, 1.5);
+        wkSun = clamp(1.0 + near * (tar ? 1.6 : 1.5) * (t.a - h1), 0.3, 1.5);
         vec3 c = t.rgb;
         // where people walk it is polished and pale, along its sides the dirt
         // stays; at the foot of a wall it is damp
@@ -450,11 +450,7 @@ ${LAPS}
           c *= 0.82 + 0.36 * old;
         } else if (tar) {
           // laid at another time than the road, greyer; mended here and there
-          // (its stones stand out of it: pale, the tar between them dark; and it is grey, not mauve)
-          float bit = dot(c, vec3(0.2126, 0.7152, 0.0722)) / 0.2255;
-          c *= vec3(0.63, 0.672, 0.67) * (0.75 + 0.5 * old) * mix(1.0, clamp(bit, 0.4, 1.8), 0.6) * (0.8 + 0.4 * t.a);
-          // (worn pale where one walks, and rough where the finest of it is gone)
-          c *= mix(0.86, 1.1, walked) * (1.0 - 0.22 * smoothstep(0.42, 0.62, soft4.g));
+          c *= vec3(0.66, 0.665, 0.655) * (0.78 + 0.44 * old);
           float cell = floor(q.x / 31.0), a = wkHash(cell + 3.0), b = wkHash(cell + 40.0), d = abs(q.x - (cell + 0.25 + 0.5 * b) * 31.0) - (0.35 + 1.5 * a * a), fr = max(foot, 0.01);
           float on = step(a, 0.6), seam = 1.0 - smoothstep(0.004, 0.004 + fr, abs(d));
           c *= mix(1.0, a < 0.3 ? 0.68 : 1.16, on * (1.0 - smoothstep(-0.5 * fr, 0.5 * fr, d)));
@@ -481,6 +477,6 @@ ${LAPS}
         if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
       }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;\n{\n  // at the foot of a front: half of the sky, less and less of it hidden\n  float d = max(vWalk.w - 0.35 - vWalk.x, 0.0);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.45 * smoothstep(0.4, 0.95, vLies.z) * (1.0 - d / sqrt(d * d + 1.0));\n}');
   };
-  m.customProgramCacheKey = () => 'pavement10';
+  m.customProgramCacheKey = () => 'pavement9';
   return withCloudShadow(m, 'pave');
 }
