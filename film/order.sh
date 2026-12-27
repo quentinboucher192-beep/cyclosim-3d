@@ -1,0 +1,8 @@
+TAG='nt-u'
+W=960
+H=540
+SPP=16
+FRAMES=('0,10,20,30,44,64,83')
+ENVS=('JPG=1' 'SKY=8k' 'FILM=1')
+JPG='1'
+SKY='8k'
