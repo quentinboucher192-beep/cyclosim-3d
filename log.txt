@@ -1,0 +1,30 @@
+[   5.5] sun [ 18.5 -26. ] irradiance [15.48 13.4   8.3 ] sky [0.35 0.56 0.99]
+asphalt: share mended 0.029
+[  42.8] ground 220524 173900 158852
+[  43.1] rock faces 89 519
+[  44.2] stones of the walls 2437
+[  45.1] pines 4093
+[  45.6] pines on the steep slope 146
+[  45.9] boulders, whole sizes [1.83] [0.83 0.82 0.94 0.9  0.91 0.54 0.82 0.74 0.64 0.67 0.87 1.02 1.02 0.75
+ 0.53 0.54 0.54 0.52]
+[  45.9] scrub, grass, stones 162055
+[  47.6] rider
+[  47.9] ready
+02:22.562  render           | Saved: '/tmp/out/0126.png'
+[ 142.3] picture 126 94.4 s
+03:56.904  render           | Saved: '/tmp/out/0127.png'
+[ 236.7] picture 127 94.3 s
+05:32.622  render           | Saved: '/tmp/out/0128.png'
+[ 332.4] picture 128 95.7 s
+07:10.669  render           | Saved: '/tmp/out/0129.png'
+[ 430.4] picture 129 98.0 s
+08:49.198  render           | Saved: '/tmp/out/0130.png'
+[ 529.0] picture 130 98.5 s
+10:29.469  render           | Saved: '/tmp/out/0131.png'
+[ 629.2] picture 131 100.3 s
+12:09.635  render           | Saved: '/tmp/out/0132.png'
+[ 729.4] picture 132 100.2 s
+13:50.177  render           | Saved: '/tmp/out/0133.png'
+[ 829.9] picture 133 100.5 s
+memory 6698 swap 0
+preparation 39 s, work 831 s
