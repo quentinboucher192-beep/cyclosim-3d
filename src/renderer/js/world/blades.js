@@ -546,6 +546,7 @@ const TUFT = `${ROOT}
   }
   // --- how it stands: upright, turned to the eye, bent by the wind
   vec2 w0 = root + uOrigin;
+  tus1 = max(tus1, 0.0);
   float gust = windGust(w0), bt = position.y;
   vec2 sway = windSway(w0 + aMore.xy * 3.0, gust, 2.3) * 0.3, tip = (vec2(cos(lean), sin(lean)) * 0.16 + WIND_DIR * sway.x + vec2(-WIND_DIR.y, WIND_DIR.x) * sway.y) * (high * bends);
   vec3 look = P0 - (cameraPosition - modelMatrix[3].xyz), flat3 = vec3(way.x, 0.0, way.y);
