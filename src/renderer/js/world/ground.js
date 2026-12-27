@@ -796,17 +796,6 @@ const vec2 ROCK_NEAR = vec2(50.0, 130.0);
 const vec2 SHELF = vec2(0.55, 8.6); // (ledges of a steep face: 5 m long, 1 m high)
 vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
 vec2 gdWay = vec2(1.0, 0.0);
-// (h: which way it falls, up: how flat it is; rag: the borders between them are ragged)
-void gdWays(vec2 h, float up, float rag) {
-  h += (rag - 0.5) * 0.7 * vec2(-h.y, h.x);
-  vec2 q = abs(h);
-  q = max(q.x, q.y) * 0.333 > min(q.x, q.y) ? step(q.yx, q) : 0.6 + 0.2 * step(q.yx, q);
-  h = q * vec2(h.x < 0.0 ? -1.0 : 1.0, h.y < 0.0 ? -1.0 : 1.0);
-  up += (rag - 0.5) * 0.3;
-  vec2 sl = up < 0.316 ? vec2(0.0, 1.0) : gSteep ? vec2(0.6, 0.8) : vec2(0.8, 0.6);
-  gWT = vec3(h.y, 0.0, -h.x);
-  gWB = vec3(h.x * sl.x, -sl.y, h.y * sl.x);
-}
 ${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
 ${BLOOM_GLSL}${PETAL_GLSL}${VALLEY_GLSL}
 ${LAND_HEAD}
@@ -945,11 +934,15 @@ export const GROUND_GLSL = `
     #else
     vec2 h = face.xz / max(length(face.xz), 1e-3);
     #endif
-    gSteep = lie.y + (rag - 0.5) * 0.3 < 0.707;
-    #ifdef USE_MAP
-    // (its noises are read on the face: which one it is must not hang on them)
-    gdWays(h, gSteep ? min(lie.y, 0.7) : max(lie.y, 0.71), 0.5);
-    #endif
+    h += (rag - 0.5) * 0.7 * vec2(-h.y, h.x);
+    vec2 q = abs(h);
+    q = max(q.x, q.y) * 0.333 > min(q.x, q.y) ? step(q.yx, q) : 0.6 + 0.2 * step(q.yx, q);
+    h = q * vec2(h.x < 0.0 ? -1.0 : 1.0, h.y < 0.0 ? -1.0 : 1.0);
+    float up = lie.y + (rag - 0.5) * 0.3;
+    gSteep = up < 0.707;
+    vec2 sl = up < 0.316 ? vec2(0.0, 1.0) : up < 0.707 ? vec2(0.6, 0.8) : vec2(0.8, 0.6);
+    gWT = vec3(h.y, 0.0, -h.x);
+    gWB = vec3(h.x * sl.x, -sl.y, h.y * sl.x);
     // (what shares them out too: from above, it runs down the slope in stripes)
     #ifdef USE_MAP
     if (gSteep) {
@@ -960,17 +953,13 @@ export const GROUND_GLSL = `
       vec3 w = vec3(vWorldXZ.x, vWorldY, vWorldXZ.y);
       #ifdef USE_MAP
       vec2 wu = vec2(dot(w, gWT), dot(w, gWB)), wx = vec2(dot(gPx, gWT), dot(gPx, gWB)), wy = vec2(dot(gPy, gWT), dot(gPy, gWB));
-      sideT = gWT;
       #else
       // (one plane for many triangles, or their edges would show)
       gBank = true;
-      sideT = abs(nat.x) + (n1.g - 0.5) * 0.5 > abs(nat.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      sideT = abs(nat.x) + (rag - 0.5) * 0.4 > abs(nat.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
       vec2 wu = vec2(dot(w, sideT), -1.2 * w.y), wx = vec2(dot(gPx, sideT), -1.2 * gPx.y), wy = vec2(dot(gPy, sideT), -1.2 * gPy.y);
       #endif
       n0 = textureGrad(uNz, wu / 6.25, wx / 6.25, wy / 6.25);
-      // (its borders too as they lie on the face: from above each of them ran down
-      // it as a plumb line, and the rock was a patchwork of squares)
-      rag = n0.g + (n0.a - 0.5) * 0.2;
       // (drawn out along the level: ledges, with their grass)
       const vec2 WIDE = 1.0 / vec2(50.0, 20.0);
       n1 = textureGrad(uNz, wu * WIDE, wx * WIDE, wy * WIDE);
@@ -987,7 +976,6 @@ export const GROUND_GLSL = `
       stand = min(nat.y, 0.85 * nat.y + 0.15 * lie.y) - 0.045;
       #endif
     }
-    gdWays(h, gSteep ? min(lie.y, 0.7) : max(lie.y, 0.71), rag);
   }
   #else
   gdFine = 0.0;
@@ -1562,15 +1550,15 @@ export const GROUND_GLSL = `
     // (from the side their light and shade would be long streaks: a meadow has
     // none, its plants stand up)
     float open1 = smoothstep(0.12, 0.5, min(l1, l2) / max(max(l1, l2), 1e-6)) * (1.0 - wSnow);
+    #ifndef USE_MAP
     // (a face of rock: its ribs and its hollows, some metres wide)
     if (beds > 1.0) {
       vec4 q = textureGrad(uClumps, sideP * vec2(0.055, 0.032) + 0.13, sideX * vec2(0.04, 0.024), sideY * vec2(0.04, 0.024));
       float k = smoothstep(6.0, 20.0, vd) * (1.0 - smoothstep(180.0, 400.0, vd));
       reliefN += (sideT * (q.r * 2.0 - 1.004) + gWB * (q.g * 2.0 - 1.004)) * (0.9 * k * mix(0.5, 1.0, wRock));
-      gc *= mix(1.0, 0.4 + 1.2 * q.b, k * mix(0.35, 0.95, wRock)) * mix(1.0, 0.5 + n0.g, green1 * smoothstep(12.0, 40.0, vd));
-      // (its beds: some stand out, pale and dry, some lie back in the shade)
-      gc *= 1.0 + 0.9 * k * wRock * (n1.r + 0.6 * n0.b - 0.8);
+      gc *= mix(1.0, 0.4 + 1.2 * q.b, k * mix(0.35, 0.7, wRock)) * mix(1.0, 0.5 + n0.g, green1 * smoothstep(12.0, 40.0, vd));
     }
+    #endif
     if (beds > 1.0 || gCrag > 0.3) ka = kb = 0.0; // (nor has a face of rock)
     ka *= (1.0 - 0.6 * max(wSnow, wSand)) * mix(1.0, smoothstep(0.22, 0.85, folds.w), wSnow);
     kb *= 1.0 - 0.6 * wSnow;
