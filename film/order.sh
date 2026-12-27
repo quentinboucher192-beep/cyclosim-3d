@@ -1,0 +1,8 @@
+TAG='neige-p1'
+W=960
+H=540
+SPP=10
+FRAMES=('0-83' '84-160' '161-240' '241-319')
+ENVS=('SKY=4k' 'JPG=1' 'FILM=1')
+SKY='4k'
+JPG='1'
