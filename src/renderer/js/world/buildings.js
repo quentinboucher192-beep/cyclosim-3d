@@ -393,7 +393,6 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     const mesh = yield* b.mesh(mat);
     if (!mesh) continue;
     mesh.castShadow = mesh.receiveShadow = !!shadows;
-    mesh.renderOrder = -0.3; // (before the trees behind them)
     group.add(mesh);
     yield;
   }

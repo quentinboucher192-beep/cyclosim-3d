@@ -1872,7 +1872,7 @@ export class TerrainTiles {
       const g = yield* s.geometry(along);
       if (!g) continue;
       const m = new THREE.Mesh(shapeOnceSent(g), streetMaterial());
-      m.renderOrder = -0.5; // (along the road, before what they hide: houses, trees)
+      m.renderOrder = s === solid ? -0.5 : 0; // (along the road, before what they hide: houses, trees)
       m.receiveShadow = this.shadows;
       m.castShadow = this.shadows && s === solid;
       streetShadow(m, t.cx, t.cz, this.size, s === solid);
