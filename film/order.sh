@@ -1,0 +1,9 @@
+TAG='nt-w'
+W=1920
+H=1080
+SPP=16
+FRAMES=('26,232,329')
+ENVS=('NOISE=0.05' 'JPG=1' 'SKY=8k' 'FILM=1')
+NOISE='0.05'
+JPG='1'
+SKY='8k'
