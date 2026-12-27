@@ -170,6 +170,9 @@ async function estimate(list) {
 }
 
 const jobs = new Map();
+// The tiles that are coming, for all the jobs: file -> promise. Two routes that
+// share a road, two downloads at the same time: each tile is asked for once.
+const coming = new Map();
 
 async function download(jobId, list, send) {
   const tiles = (list || []).map(check);
@@ -190,9 +193,12 @@ async function download(jobId, list, send) {
       const t = tiles[next++];
       const src = source(t.s);
       const f = file(src, t);
+      while (coming.has(f)) await coming.get(f);
+      if (job.canceled) break;
       if (has(src, t)) st.skipped++;
       else {
-        let ok = false;
+        let ok = false, come;
+        coming.set(f, new Promise((done) => (come = done)));
         for (let attempt = 0; attempt < 3 && !ok && !job.canceled; attempt++) {
           try {
             let buf, nb;
@@ -223,6 +229,8 @@ async function download(jobId, list, send) {
             if (attempt < 2) await new Promise((res) => setTimeout(res, 500 * (attempt + 1)));
           }
         }
+        coming.delete(f);
+        come();
         if (!ok && !job.canceled) {
           st.failed++;
           st.failedBy[t.s] = (st.failedBy[t.s] || 0) + 1;
@@ -309,6 +317,63 @@ async function cacheInfo() {
   return { ...(await mine), customUrl: customUrl(), imageryDefault: IMG_DEFAULT, demUrl: DEM_URL };
 }
 
+// Every tile on the computer, folder by folder:
+// { custom: the folder of the rider's own source, folders: { name: Int32Array
+// [z, x, y, bytes, z, x, y, bytes, …] } }
+const FOLDER = /^(terrarium|ign-ortho|ign-plan|s2cloudless|bdtopo|img-[0-9a-f]{10})$/;
+const EXT = { terrarium: 'png', 'ign-ortho': 'jpg', 'ign-plan': 'png', s2cloudless: 'jpg', bdtopo: 'json' };
+const names = (d) => fs.promises.readdir(d).catch(() => []);
+async function inventory() {
+  const out = {};
+  for (const dir of (await names(root())).filter((n) => FOLDER.test(n))) {
+    const list = [], end = '.' + (EXT[dir] || 'img');
+    for (const z of await names(path.join(root(), dir))) {
+      for (const x of /^\d+$/.test(z) ? await names(path.join(root(), dir, z)) : []) {
+        const at = path.join(root(), dir, z, x), files = /^\d+$/.test(x) ? (await names(at)).filter((n) => n.endsWith(end) && /^\d+$/.test(n.slice(0, -end.length))) : [];
+        for (let i = 0; i < files.length; i += 32) {
+          const part = files.slice(i, i + 32), sizes = await Promise.all(part.map((n) => fs.promises.stat(path.join(at, n)).then((s) => s.size, () => 0)));
+          part.forEach((n, k) => sizes[k] && list.push(+z, +x, +n.slice(0, -end.length), sizes[k]));
+        }
+      }
+    }
+    if (list.length) out[dir] = Int32Array.from(list);
+  }
+  return { custom: source('custom').dir, folders: out };
+}
+
+// Takes tiles away. what: { name of the folder: [z, x, y, z, x, y, …] }
+// -> { files, bytes, left } (left: held by another program, or coming right now)
+async function remove(what) {
+  const out = { files: 0, bytes: 0, left: 0 };
+  sized = null;
+  for (const [dir, list] of Object.entries(what || {})) {
+    if (!FOLDER.test(dir)) throw new Error('Dossier inconnu');
+    const ext = EXT[dir] || 'img', all = [], from = new Set();
+    for (let i = 0; i + 2 < list.length; i += 3) {
+      const t = check({ z: list[i], x: list[i + 1], y: list[i + 2] });
+      all.push(file({ dir, ext }, t));
+    }
+    for (let i = 0; i < all.length; i += 32) {
+      await Promise.all(all.slice(i, i + 32).map(async (f) => {
+        if (coming.has(f)) return void out.left++;
+        try {
+          const { size } = await fs.promises.stat(f);
+          await fs.promises.unlink(f);
+          out.files++;
+          out.bytes += size;
+          from.add(path.dirname(f));
+        } catch (e) {
+          if (e.code !== 'ENOENT') out.left++;
+        }
+      }));
+    }
+    // (the folders that are empty now; the others refuse)
+    for (const d of from) await fs.promises.rmdir(d).catch(() => {});
+  }
+  sized = null;
+  return out;
+}
+
 async function clearCache() {
   sized = null;
   await fs.promises.rm(root(), { recursive: true, force: true });
@@ -316,4 +381,4 @@ async function clearCache() {
   return cacheInfo();
 }
 
-module.exports = { estimate, download, cancel, read, has: hasTiles, cacheInfo, clearCache, validTemplate, IMG_DEFAULT };
+module.exports = { estimate, download, cancel, read, has: hasTiles, cacheInfo, clearCache, inventory, remove, validTemplate, IMG_DEFAULT };

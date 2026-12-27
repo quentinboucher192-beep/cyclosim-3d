@@ -1,6 +1,7 @@
 // CycloSim 3D — application shell and navigation.
 import { api } from './api.js';
 import { app } from './ctx.js';
+import { setMine } from './route/cols.js';
 import { state } from './state.js';
 import { weeklyBackup } from './screens/backup.js';
 import { offerNews, openFinder } from './screens/finder.js';
@@ -9,6 +10,8 @@ import { icon } from './ui/icons.js';
 import { esc, toast } from './ui/dom.js';
 import * as home from './screens/home.js';
 import { openWelcome } from './screens/planwish.js';
+import { offerCount } from './ui/counted.js';
+import { intro, unseen } from './ui/intro.js';
 import * as routes from './screens/routes.js';
 import * as workouts from './screens/workouts.js';
 import * as plan from './screens/plan.js';
@@ -29,6 +32,7 @@ import { openPreview } from './screens/preview.js';
 import { initUpdates } from './ui/updates.js';
 import * as palmares from './screens/palmares.js';
 import * as mymap from './screens/mymap.js';
+import * as tiles3d from './screens/tiles3d.js';
 import { phoneAgain } from './ui/phonebox.js';
 import { screensStart } from './ui/screens.js';
 import { keepCut, offerResume } from './ui/resume.js';
@@ -46,6 +50,7 @@ const TABS = [
   { id: 'home', label: 'Accueil', icon: 'home', mod: home },
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
   { id: 'gpxmap', label: 'Carte GPX', icon: 'satellite', mod: gpxmap },
+  { id: 'tiles', label: 'Tuiles 3D', icon: 'layers', mod: tiles3d },
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
   { id: 'plan', label: 'Mon plan', icon: 'target', mod: plan },
   { id: 'devices', label: 'Appareils', icon: 'bt', mod: devicesScreen },
@@ -129,6 +134,7 @@ async function main() {
   const about = api.app.info(); // (asked for with the settings, not after them)
   about.catch(() => {});
   await state.load();
+  setMine(state.settings.myCols);
   void phoneAgain();
   void screensStart();
   app.devices = new DeviceManager();
@@ -176,6 +182,8 @@ async function main() {
   };
 
   const newcomer = state.settings.firstRun && !info.quiet && !info.softwareTrial;
+  // (its film and a few words, once; what is asked at the opening waits for the end)
+  const opened = unseen() && !info.quiet && !info.softwareTrial && !info.second ? intro() : Promise.resolve();
   if (state.settings.firstRun) {
     try {
       if (!(await api.routes.list()).length) await routes.seedDemoRoutes();
@@ -213,11 +221,14 @@ async function main() {
   startWatch();
   ready = true;
   navigate(first || (await home.opening()));
-  if (newcomer) openWelcome(() => navigate('plan'));
-  setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
-  setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
+  void opened.then(() => {
+    if (newcomer) openWelcome(() => navigate('plan'));
+    setTimeout(() => offerNews().catch((e) => console.warn('news', e)), 1500);
+    setTimeout(() => offerWeek().catch((e) => console.warn('week', e)), 4000);
+    setTimeout(() => offerCount().catch((e) => console.warn('count', e)), 9000); // (after what is asked above)
+    offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
+  });
   setTimeout(() => weeklyBackup().catch((e) => console.warn('backup', e)), 45000);
-  offerResume().catch((e) => console.warn('resume', e)); // (a ride cut by a failure)
   // (records of the rides saved by an older version: brought up to date once)
   group.onSync((v) => v.over && v.sent && toast(`${v.sent > 1 ? `${v.sent} passages envoyés` : 'Un passage envoyé'} aux classements${v.doubts ? `, dont ${v.doubts} à vérifier (vous seul les voyez, et la personne qui gère)` : ''}.`, 'ok', 6000));
   group.soon(20000);
