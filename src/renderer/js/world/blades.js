@@ -593,7 +593,6 @@ const TUFT = `${ROOT}
   if (!field) vBlade *= mix(vec3(1.0), mix(vec3(0.58, 0.63, 0.57), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.03, 0.20, high));
   // (the clumps are in the light, the hollows between them are not)
   if (!field) vBlade *= mix(vec3(1.0), tus1 > 0.0 ? vec3(1.3, 1.28, 1.16) : vec3(0.46, 0.56, 0.56), abs(tus1));
-  vBlade = vec3(0.15, 0.18, 0.08);
   vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
