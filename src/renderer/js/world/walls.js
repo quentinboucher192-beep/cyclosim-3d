@@ -301,8 +301,9 @@ vec4 fcInto(vec2 a, vec2 k, float z0, float z1) {
   if (t.x < t.y) return vec4(k.x > 0.0 ? tO.z + m : tO.x - m, q2.y, z0 + m, FC_PART_SIDE + 8.0);
   return vec4(q2.x, k.y > 0.0 ? tO.w + m : tO.y - m, z0 + m, FC_PART_SIDE + 16.0);
 }
-#define SHUT_H (0.045 * tFade)
-#define SILL_H (0.05 * tFade)
+// (a leaf on its hinges: 3 cm thick, 4 off the wall)
+#define SHUT_H (0.07 * tFade)
+#define SILL_H (0.075 * tFade)
 vec4 fcTrace(vec2 p, vec2 k) {
   vec4 H = vec4(p, 0.0, FC_PART_WALL);
   if (!tAny) return H;
@@ -349,11 +350,11 @@ float fcSkyAt(vec4 H) {
   if (!tAny) return 1.0;
   float part = mod(H.w, 8.0);
   if (H.w < 0.5) {
-    // next to what stands out
+    // next to what stands out (as wide as a rider sees it: at 30 m a pixel is 3 cm)
     float a = 1.0;
-    if (tLeaf.x > 0.5) a *= 1.0 - 0.4 * fcBy(H.xy, tS0, 0.03);
-    if (tLeaf.y > 0.5) a *= 1.0 - 0.4 * fcBy(H.xy, tS1, 0.03);
-    if (tSill) a *= 1.0 - (H.y < tLe.y ? 0.5 : 0.25) * fcBy(H.xy, tLe, 0.05);
+    if (tLeaf.x > 0.5) a *= 1.0 - 0.5 * fcBy(H.xy, tS0, 0.08);
+    if (tLeaf.y > 0.5) a *= 1.0 - 0.5 * fcBy(H.xy, tS1, 0.08);
+    if (tSill) a *= 1.0 - (H.y < tLe.y ? 0.6 : 0.25) * fcBy(H.xy, tLe, 0.09);
     return a;
   }
   if (H.z < 1e-4 && part != FC_PART_PANE) return H.w >= 16.0 ? 0.8 : 1.0;
@@ -502,7 +503,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   tS1 = vec4(tO.z + tGap, tO.y - 0.015, tO.z + tGap + pw, tO.w + 0.015);
   tLe = vec4(tO.xy - 0.07, tO.z + 0.07, tO.y);
   tFr = vec4(tO.x - tRing, tO.y, tO.zw + tRing);
-  tDeep = closed ? 0.045 : garage ? 0.12 : holy ? 0.3 : lA == ${L('tole')} ? 0.05 : 0.17 + 0.06 * fract(rnd * 7.31);
+  tDeep = closed ? 0.045 : garage ? 0.12 : holy ? 0.3 : lA == ${L('tole')} ? 0.05 : (roller ? 0.17 : 0.25) + 0.08 * fract(rnd * 7.31); // (an old wall is thick)
   tRec = tDeep * fade;
   float down = roller ? (h3 < 0.7 ? 0.0 : h3 < 0.8 ? 0.18 : h3 < 0.86 ? 0.42 : h3 < 0.9 ? 0.7 : h3 < 0.935 ? 1.0 : 0.1) : 0.0;
   // ---- the rays
@@ -850,7 +851,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
   float out1 = float(hung & 15) * 0.1;
   if (out1 > 0.0) {
     float h = eaveRel - 0.04 + float(hung >> 4) * 0.05 * min(mu0, len - mu0) - mv0;
-    skyAll *= wlUnder(h, out1);
+    skyAll *= wlUnder(h, 1.5 * out1);
     // (its line of shade in the sun: as far as one sees the house)
     // (not where it comes along the wall: there the roof ends before)
     sunAll *= mix(1.0, smoothstep(-0.5, 0.5, (h - out1 * ks.y) / (0.05 + fcFW)), smoothstep(0.12, 0.3, dot(SUN_AT, wlNw)));
