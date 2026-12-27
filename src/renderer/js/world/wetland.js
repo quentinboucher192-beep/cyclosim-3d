@@ -356,14 +356,14 @@ void main() {
       else if (laid) {
         // (the ground holds it until it is steep; ribs and rocks come out first)
         bool hard = kind == 1 + ${layerOf('ROCK')} || kind == 1 + ${layerOf('CLIFF')} || kind == 1 + ${layerOf('SCREE')};
-        // (what does not say what it is, so near: a slab of rock)
-        k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : kind < 0 && !lawn ? mix(0.69, 0.6, smoothstep(40.0, 90.0, z)) : 0.6));
+        // (what does not say what it is, so near and so steep: a slab of rock. A roof is less steep)
+        k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : kind < 0 && !lawn ? mix(0.69, 0.6, max(smoothstep(40.0, 90.0, z), smoothstep(0.66, 0.74, max(N.y, bare)))) : 0.6));
       }
       else {
         // (in patches with a border, and what is dark, a crack, a rough place, comes out first:
         // the same amount all over a triangle of the rock, and it was covered with shards of paper)
         float hold = round1 + 0.7 * (small - 0.5) + 0.45 * (mid - 0.5) + 0.12 * clamp(L / max(dot(textureLod(tSoft, vUv, 1.0).rgb, LUMA), 1e-4) - 1.0, -1.0, 1.0);
-        k = mix(smoothstep(0.62, 0.7, hold), smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5)), smoothstep(45.0, 90.0, z));
+        k = mix(smoothstep(0.62, 0.7, hold), smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5)), max(smoothstep(45.0, 90.0, z), smoothstep(0.7, 0.77, min(up, round1))));
         // (and a little on its head: nothing above, the same thing below)
         if (kind < 0 && z < 40.0) {
           float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
