@@ -1,0 +1,4 @@
+Parked cars of CycloSim 3D: a small hatchback, an estate, a compact SUV and a
+small van. Shapes and picture are original work, made by tools/blender/cars
+(no photograph, no scan, no model of anybody else). They are nobody's cars:
+no make, no badge, no readable plate.
