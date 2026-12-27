@@ -579,7 +579,7 @@ const TUFT = `${ROOT}
   vec3 leaf = mix(soil * (sg / max(sl, 1e-3)), TC[kind] * sg, leaves0 > blades ? (kind == ${PLANTS.litter.at} ? 0.35 : 0.88) : 0.42 + 0.2 * blades);
   // (a fern is green, whatever lies under it)
   bool fern1 = !field && kind == ${PLANTS.fern.at};
-  if (fern1) leaf = TC[kind] * max(sg, 0.075);
+  if (fern1) leaf = TC[kind] * (max(sg, 0.075) * (0.62 + 0.7 * aMore.x)); // (one stands in the shade of another)
   // (last year's leaves: grey brown, and no light comes through them)
   bool dead1 = !field && kind == ${PLANTS.litter.at};
   if (dead1) leaf = vec3(1.08, 0.98, 0.84) * (sg * mix(0.6, 1.9, aMore.x * aMore.x));
