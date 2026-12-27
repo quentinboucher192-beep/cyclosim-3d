@@ -17,7 +17,6 @@ import { letGo } from './sent.js';
 import { photos } from './decoded.js';
 import { landBeside } from './beside.js';
 import { seasoned } from './season.js';
-import { firsAt, toneAt } from './stands.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
 const PIC = 2048; // points a side of the picture of the land
@@ -450,7 +449,7 @@ const FIR = [0.046, 0.06, 0.0205], LEAF = [0.084, 0.11, 0.024]; // (as the trees
 // light of its own sun (lit: how much each slope got of it), the blue of its
 // shades. A wood, then, is what stays dark.
 // wt: how much of each point is water (from the map), or null.
-function photoRow(px, o, C, veil, green, lit, ny, cut, rise, H, wt, r, g, b, k, wa, gr, go, gi, noise, cx, X, z) {
+function photoRow(px, o, C, veil, green, lit, ny, cut, rise, H, wt, r, g, b, k, wa, gr, go, gi) {
   const [vr, vg, vb] = veil;
   for (let c = 0; c < C; c++, o += 4) {
     let R = Math.max(0.001, LIN[px[o]] - vr), G = Math.max(0.0012, LIN[px[o + 1]] - vg), B = Math.max(0.0008, LIN[px[o + 2]] - vb);
@@ -505,7 +504,7 @@ function photoRow(px, o, C, veil, green, lit, ny, cut, rise, H, wt, r, g, b, k, 
     }
     if (w > 0) {
       // (its tone: a part of the photo's, on what leaves are)
-      const f = clamp01((h - 500) / 900 + (0.04 - dark) * 12 + n * 0.9) * 0.4 + 0.6 * firsAt(noise, cx + X[c], z, h), v = (0.5 + 14 * Math.min(dark, 0.055)) * (1 + 0.27 * toneAt(noise, cx + X[c], z)), t = 0.88 * w;
+      const f = clamp01((h - 500) / 900 + (0.04 - dark) * 12 + n * 0.9), v = 0.5 + 14 * Math.min(dark, 0.055), t = 0.88 * w;
       R = lerp(R, lerp(LEAF[0], FIR[0], f) * v, t);
       G = lerp(G, lerp(LEAF[1], FIR[1], f) * v, t);
       B = lerp(B, lerp(LEAF[2], FIR[2], f) * v, t);
@@ -1011,7 +1010,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
     // (the map also has the glaciers among its rivers: up there the photo knows better)
     if (water) for (let c = 0; c < C; c++) water[c] = F[5][c] > 2300 ? 0 : clamp01((geo.waterAt(cx + X[c], cz + z) - 0.8) * 5); // (not on its banks)
     if (read) {
-      photoRow(strip, (y - s0) * C * 4, C, veil, green, F[NF], F[4], F[7], F[8], F[5], water, O.r, O.g, O.b, O.k, O.w, gr, gj[y] * 512, gi, field.noise, cx, X, cz + z);
+      photoRow(strip, (y - s0) * C * 4, C, veil, green, F[NF], F[4], F[7], F[8], F[5], water, O.r, O.g, O.b, O.k, O.w, gr, gj[y] * 512, gi);
       O.y.set(F[4]);
       O.h.set(F[5]);
       blend(O);
