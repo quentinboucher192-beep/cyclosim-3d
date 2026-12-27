@@ -1,5 +1,6 @@
-## Deux films de chargement de plus
+## Les dix films de chargement sont là
 
-- **« Le sprint »** : côte à côte entre les blés et les coquelicots, jusqu'à la ligne d'arrivée dans un village.
-- **« Les pavés »** : un secteur pavé après la pluie, sous un ciel gris, avec la boue et les flaques.
-- Chacun a sa musique et son paysage. Ils sont dans les Réglages, carte « Films des chargements », avec les cinq autres.
+- **« La descente »** : une corniche au-dessus de la mer, un long virage couché, puis la relance.
+- **« Le mur de neige »** : une route de col tout juste déneigée, seul entre deux murs blancs.
+- **« L'aube du peloton »** : une file de coureurs dans les champs, au lever du jour.
+- Chacun a sa musique et son paysage. À chaque chargement, un film est tiré au sort parmi ceux que vous gardez cochés dans les Réglages, carte « Films des chargements ».

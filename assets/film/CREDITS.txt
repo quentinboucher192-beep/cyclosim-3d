@@ -122,3 +122,53 @@ https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering
 ## Riders: see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
 ## Bikes, cobbles, puddles, splashes, mud, fields, trees, posts, farms: original work of CycloSim, drawn by scripts
 ## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
+
+=== « La descente » (descente.mp4, descente.ogg)
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
+
+## Poly Haven (https://polyhaven.com), CC0 1.0
+- Sky and sun (HDRI):
+  - syferfontein_18d_clear_puresky (Greg Zaal, Jarod Guest): https://polyhaven.com/a/syferfontein_18d_clear_puresky
+- Models:
+  - mountainside (Dario Barresi, Rico Cilliers): https://polyhaven.com/a/mountainside
+  - rock_face_01 (Dario Barresi): https://polyhaven.com/a/rock_face_01
+  - rock_face_02 (Dario Barresi, Rico Cilliers): https://polyhaven.com/a/rock_face_02
+  - boulder_01 (Rico Cilliers): https://polyhaven.com/a/boulder_01
+  - namaqualand_rocks_01 (Greg Zaal, Jenelle van Heerden): https://polyhaven.com/a/namaqualand_rocks_01
+  - grass_medium_01 (Rob Tuytel, Rico Cilliers): https://polyhaven.com/a/grass_medium_01
+  - grass_bermuda_01 (Rico Cilliers): https://polyhaven.com/a/grass_bermuda_01
+- Textures:
+  - asphalt_02 (Rob Tuytel): https://polyhaven.com/a/asphalt_02
+  - gravel_floor_02 (Jenelle van Heerden, Dimitrios Savva): https://polyhaven.com/a/gravel_floor_02
+  - rocky_terrain_02 (Amal Kumar): https://polyhaven.com/a/rocky_terrain_02
+  - pine_bark (Dimitrios Savva): https://polyhaven.com/a/pine_bark
+
+## Rider: see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
+## Bike, road, coast, sea, walls, pines, scrub: original work of CycloSim, drawn by scripts
+## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
+
+=== « Le mur de neige » (neige.mp4, neige.ogg)
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
+
+## Poly Haven (https://polyhaven.com), CC0 1.0. Page of each one: https://polyhaven.com/a/<name>
+- Sky (HDRI): syferfontein_18d_clear_puresky
+- Textures: asphalt_02
+
+## Riders: see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
+## Bike, road, walls of snow, lumps, poles, mountains: original work of CycloSim, drawn by scripts
+## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
+
+=== « L’aube du peloton » (aube.mp4, aube.ogg)
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
+
+## Poly Haven (https://polyhaven.com), CC0 1.0. Page of each one: https://polyhaven.com/a/<name>
+- Sky (HDRI): syferfontein_1d_clear_puresky
+- Models: grass_medium_01, grass_bermuda_01
+- Textures: asphalt_02, gravel_floor_02, leafy_grass
+
+## Riders: see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
+## Bikes, road, wheat, poppies, bales, trees, land, mist: original work of CycloSim, drawn by scripts
+## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
