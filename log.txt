@@ -1,0 +1,54 @@
+[   4.0] sky on flat ground [0.69 0.96 1.35] round the sun [2.31 1.91 0.58]
+asphalt: share mended 0.029
+[  45.7] ground
+[  46.5] wheat 96379
+[  49.3] trees 4256
+[  49.5] verges 68816
+[  61.2] riders
+[  61.3] ready
+03:53.136  render           | Saved: '/tmp/out/0136.png'
+[ 232.2] picture 136 170.9 s, memory 6218 MB
+06:46.327  render           | Saved: '/tmp/out/0137.png'
+[ 405.3] picture 137 173.2 s, memory 6485 MB
+09:40.107  render           | Saved: '/tmp/out/0138.png'
+[ 579.1] picture 138 173.8 s, memory 6550 MB
+12:32.924  render           | Saved: '/tmp/out/0139.png'
+[ 751.9] picture 139 172.8 s, memory 6623 MB
+15:26.568  render           | Saved: '/tmp/out/0140.png'
+[ 925.6] picture 140 173.6 s, memory 6623 MB
+18:18.276  render           | Saved: '/tmp/out/0141.png'
+[1097.3] picture 141 171.7 s, memory 6623 MB
+21:12.191  render           | Saved: '/tmp/out/0142.png'
+[1271.2] picture 142 173.9 s, memory 6623 MB
+24:04.380  render           | Saved: '/tmp/out/0143.png'
+[1443.4] picture 143 172.2 s, memory 6657 MB
+25:54.721  render           | Saved: '/tmp/out/0144.png'
+[1553.7] picture 144 110.3 s, memory 6657 MB
+27:45.375  render           | Saved: '/tmp/out/0145.png'
+[1664.4] picture 145 110.7 s, memory 6666 MB
+29:36.643  render           | Saved: '/tmp/out/0146.png'
+[1775.7] picture 146 111.3 s, memory 6666 MB
+31:28.122  render           | Saved: '/tmp/out/0147.png'
+[1887.1] picture 147 111.5 s, memory 6666 MB
+33:19.813  render           | Saved: '/tmp/out/0148.png'
+[1998.8] picture 148 111.7 s, memory 6672 MB
+35:09.883  render           | Saved: '/tmp/out/0149.png'
+[2108.9] picture 149 110.1 s, memory 6672 MB
+37:00.704  render           | Saved: '/tmp/out/0150.png'
+[2219.7] picture 150 110.8 s, memory 6672 MB
+38:50.862  render           | Saved: '/tmp/out/0151.png'
+[2329.9] picture 151 110.2 s, memory 6672 MB
+40:40.869  render           | Saved: '/tmp/out/0152.png'
+[2439.9] picture 152 110.0 s, memory 6675 MB
+42:30.400  render           | Saved: '/tmp/out/0153.png'
+[2549.4] picture 153 109.5 s, memory 6675 MB
+44:20.172  render           | Saved: '/tmp/out/0154.png'
+[2659.2] picture 154 109.8 s, memory 6675 MB
+46:12.025  render           | Saved: '/tmp/out/0155.png'
+[2771.0] picture 155 111.9 s, memory 6700 MB
+48:03.950  render           | Saved: '/tmp/out/0156.png'
+[2883.0] picture 156 111.9 s, memory 6700 MB
+49:55.654  render           | Saved: '/tmp/out/0157.png'
+[2994.7] picture 157 111.7 s, memory 6700 MB
+memory 7231 swap 0
+preparation 45 s, work 2997 s
