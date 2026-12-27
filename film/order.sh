@@ -1,0 +1,8 @@
+TAG='dsc-y'
+W=960
+H=540
+SPP=12
+FRAMES=('0,4,9,14,20,30')
+ENVS=('JPG=1' 'SKY=8k' 'FILM=1')
+JPG='1'
+SKY='8k'
