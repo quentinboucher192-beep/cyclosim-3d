@@ -12,6 +12,24 @@ export const catName = (c) => (c === 'HC' ? 'Hors catégorie' : c === '1' ? '1re
 export const catOf = (score) => LIMITS.find(([, n]) => score >= n)[0];
 
 const A = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_', AT = new Map([...A].map((c, i) => [c, i]));
+// Positions as text: [lat, lon, altitude], each as its change from the one before
+export function encode(pts) {
+  const last = [0, 0, 0];
+  let out = '';
+  for (const p of pts) {
+    [p[0] * 1e6, p[1] * 1e6, p[2] * 10].map(Math.round).forEach((v, k) => {
+      const dv = v - last[k];
+      let n = dv < 0 ? -dv * 2 - 1 : dv * 2;
+      last[k] = v;
+      do {
+        const c = n % 32;
+        n = Math.floor(n / 32);
+        out += A[c + (n ? 32 : 0)];
+      } while (n);
+    });
+  }
+  return out;
+}
 function decode(d) {
   const out = [], p = [0, 0, 0];
   for (let i = 0, k = 0; i < d.length; ) {
@@ -32,8 +50,20 @@ function decode(d) {
 
 const OLD = new Map(CLASSICS.map((c) => [c.id, c]));
 export const COLS = DATA.map(({ d, ...c }) => ({ ...c, from: `depuis ${c.from}`, cat: catOf(c.score), first: OLD.has(c.id), points: () => (d ? decode(d) : OLD.get(c.id).points()) }));
-[...COLS].sort((a, b) => b.score - a.score).forEach((c, i) => (c.rank = i + 1));
-const BY = new Map(COLS.map((c) => [c.id, c]));
-export const colOf = (id) => BY.get(id) || null;
-export const nameOf = (c) => `${c.name} (${c.from})`;
 export const MASSIFS = [...new Set(COLS.map((c) => c.massif))].sort((a, b) => a.localeCompare(b, 'fr'));
+const BY = new Map();
+const rank = () => {
+  [...COLS].sort((a, b) => b.score - a.score).forEach((c, i) => (c.rank = i + 1));
+  BY.clear();
+  COLS.forEach((c) => BY.set(c.id, c));
+};
+rank();
+export const colOf = (id) => BY.get(id) || null;
+export const nameOf = (c) => (c.from ? `${c.name} (${c.from})` : c.name);
+
+/** The climbs the rider made on the map (state.settings.myCols), among the others */
+export function setMine(list) {
+  for (let i = COLS.length; i--; ) if (COLS[i].mine) COLS.splice(i, 1);
+  for (const { d, ...c } of list || []) COLS.push({ ...c, mine: true, from: c.from ? `depuis ${c.from}` : '', cat: catOf(c.score), first: false, points: () => decode(d) });
+  rank();
+}
