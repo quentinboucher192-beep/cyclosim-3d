@@ -1717,7 +1717,7 @@ export const GROUND_GLSL = `
   gdBlades = mix(gdBlades, grassy * smoothstep(0.0, 0.3, gdBlades), 0.7);
   #endif
   // (bare soil is never bare: weeds, in patches)
-  gdBlades = max(gdBlades, (0.1 + 0.6 * smoothstep(0.4, 0.62, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
+  gdBlades = max(gdBlades, (0.05 + 0.4 * smoothstep(0.45, 0.75, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
   gdBlades = max(gdBlades, 0.8 * tufts);
   // (pale sand between and under the tufts: hardly any shade)
   if (uCapture < 0.5) {
@@ -1726,6 +1726,9 @@ export const GROUND_GLSL = `
   }
   gdBlades *= grow * (1.0 - paved * (1.0 - 0.95 * max(weedy, 0.35 * max(dusty0, hem)))) * (1.0 - wet);
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
+  // (on the needles: short tufts, in patches, where some light comes down)
+  float weed1 = smoothstep(0.47, 0.62, n1.g * 0.6 + n0.r * 0.4) * wNeedles * grow * (1.0 - paved) * (1.0 - wet);
+  gdBlades = max(gdBlades, 0.6 * weed1);
   // (mown near the asphalt and in the villages, left alone at the foot of the
   // trees and of the bushes)
   gdTall = mix(0.45, 1.0, green) * (0.35 + 0.75 * smoothstep(0.32, 0.72, n1.g * 0.6 + n2.r * 0.4)) * mix(0.45, 1.0, smoothstep(0.7, 3.8, e + n0.g - 0.5)) * (1.0 - 0.45 * litter);
@@ -1736,7 +1739,7 @@ export const GROUND_GLSL = `
   // (where the mower does not reach: against the asphalt, here and there)
   gdTall = max(gdTall, 0.62 * rural * smoothstep(-0.1, 0.12, e) * (1.0 - smoothstep(0.35, 0.8, e)) * smoothstep(0.42, 0.6, n1.b + (n0.g - 0.5) * 0.5));
   gdTall = mix(gdTall, 0.12 + 0.1 * n0.r, mown) * (1.0 - 0.55 * ldWorn);
-  gdTall = mix(gdTall, 0.12 + 0.18 * n0.b, 0.9 * woods);
+  gdTall = mix(gdTall, 0.12 + 0.18 * n0.b + 0.3 * weed1, 0.9 * woods);
   gdTall = max(gdTall, mix(0.6, 0.42, mown) * clump);
   gdLitter = (wLeaves + 0.2 * wNeedles) * (1.0 - paved) * (1.0 - wet);
   #ifdef ROADS
