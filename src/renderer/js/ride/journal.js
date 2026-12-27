@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { app } from '../ctx.js';
 import { state } from '../state.js';
 import { Route } from '../route/route.js';
+import { sameWay } from '../route/retrack.js';
 import { RidePath } from '../route/ridepath.js';
 import { newRecords, loadRideMetas } from '../stats/records.js';
 import { powerCurve } from '../stats/power.js';
@@ -61,7 +62,7 @@ export const cutRide = async () => joined(await api.journal.read().catch(() => n
 
 // The route as it is in the library now (its relief), or as it was ridden
 export async function roadOf(r) {
-  const now = await api.routes.get(r.head.routeId).catch(() => null), same = now && now.points && now.points.length === r.head.route.points.length;
+  const now = await api.routes.get(r.head.routeId).catch(() => null), same = now && sameWay(now.points, r.head.route.points);
   const routeDoc = same ? now : r.head.route;
   return { routeDoc, route: new Route(routeDoc) };
 }

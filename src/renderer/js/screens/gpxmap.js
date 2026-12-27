@@ -23,6 +23,8 @@ import { rideSegment } from './segmentride.js';
 import { openLoops } from './loops.js';
 import { climbFacts, climbFault } from '../route/mycols.js';
 import { deleteCol, keepCol, renameCol } from './mycol.js';
+import { replaceTrack } from './retrack.js';
+import { openReliefDownload } from './reliefui.js';
 
 const COLORS = ['#e11d48', '#2563eb', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#4f46e5', '#b45309'], SEG = '#a21caf';
 const KINDS = [
@@ -451,6 +453,7 @@ export async function render(root) {
     if (doc) draft.open(doc);
     draft.seg = seg; // (a segment, not a GPX; `old`: the one that is changed)
     draft.col = col; // (a climb, the same way)
+    draft.into = null; // (the route of the library whose track is changed in place)
     hold = -1;
     listen();
   };
@@ -553,7 +556,7 @@ export async function render(root) {
           <button class="btn sm" id="geUndo"${draft.past.length ? '' : ' disabled'}>${icon('undo', 14)} Annuler</button>
           ${hold >= 0 ? `<button class="btn sm" id="geDel">${icon('trash', 14)} Enlever le point</button>` : ''}
           ${seg || col ? '' : `<button class="btn sm" id="geLoop"${two ? '' : ' disabled'} title="Revenir au départ par les routes">Boucler</button><button class="btn sm" id="geBack"${two ? '' : ' disabled'} title="Revenir par le même chemin">Aller-retour</button>`}<button class="btn sm" id="geRev"${two ? '' : ' disabled'}>${icon('swap', 14)} Inverser</button></div>
-        <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting && (!seg || (editLine && editLine.length >= SEGMENT_MIN)) && (!col || (F && !fault)) ? '' : ' disabled'}>${icon('check', 14)} Enregistrer</button><button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
+        <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting && (!seg || (editLine && editLine.length >= SEGMENT_MIN)) && (!col || (F && !fault)) ? '' : ' disabled'}>${icon('check', 14)} ${draft.into ? 'Remplacer le tracé' : 'Enregistrer'}</button>${draft.into ? `<button class="btn sm" id="geCopy"${two && !draft.waiting ? '' : ' disabled'}>Enregistrer une copie</button>` : ''}<button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
       const act = (id, fn) => $(id) && ($(id).onclick = fn);
       $('#geWays').onchange = (e) => {
         memo.ways = e.target.value;
@@ -568,7 +571,8 @@ export async function render(root) {
       act('#geLoop', () => run(draft.close()));
       act('#geBack', () => run(draft.close(true)));
       act('#geRev', () => run(draft.reverse()));
-      act('#geSave', keep);
+      act('#geSave', () => keep());
+      act('#geCopy', () => keep(true));
       act('#geQuit', async () => {
         if (!draft.past.length || (await confirmDialog('Abandonner ce tracé ? Il n’est pas enregistré.', { ok: 'Abandonner', danger: true }))) stop();
       });
@@ -591,7 +595,7 @@ export async function render(root) {
       act('#gsEdit', () => run(redraw(q)));
       return;
     }
-    act('#gtEdit', async () => begin({ ...(await docOf(q)), name: q.name }, null, own(q) ? { old: q.climb } : null));
+    act('#gtEdit', () => run(change(q)));
     act('#gtName', () => run(renameCol(q.climb.id).then((ok) => ok && shownCol(q.climb.id))));
     act('#gtDel', () => run(deleteCol(q.climb.id).then((ok) => ok && !dead && render(root))));
     const real = async () => (q.col ? climbRoute(q.col.id) : q.id);
@@ -651,6 +655,13 @@ export async function render(root) {
     if (routes.some((r) => r.id === q.meta.routeId)) return openSegmentEditor({ old: q.meta, onSaved: (meta) => run(kept(meta, q.meta)) });
     begin({ ...(await docOf(q)), name: q.name }, { old: q.meta });
   };
+  // A route of the rider is changed in place, or copied; those of the application are copied
+  const change = async (q) => {
+    begin({ ...(await docOf(q)), name: q.name }, null, own(q) ? { old: q.climb } : null);
+    if (q.col || q.climb || q.meta.source === 'demo') return;
+    draft.into = { id: q.id, name: q.name };
+    tools();
+  };
   // (a climb of the library is there by its route)
   async function shownCol(id) {
     if (dead) return;
@@ -670,9 +681,29 @@ export async function render(root) {
       toast(`Pas enregistré : ${e.message}`, 'error', 7000);
     }
   }
-  async function keep() {
+  // The route itself is changed: its rides keep the line that was ridden
+  async function keepInto() {
+    const mine = draft, { id, name } = mine.into, L = editLine, meta = byId.get(id).meta;
+    if (!mine.past.length) return void stop();
+    const n = (await api.rides.list()).filter((r) => r.routeId === id).length;
+    const say = [n ? `${n > 1 ? `Vos ${n} sorties faites dessus restent` : 'Votre sortie faite dessus reste'} dans l’Historique, avec la trace roulée.` : '', meta.cloud ? 'Ce parcours est partagé avec votre clan : la version du clan ne change pas, et la vôtre n’y sera plus reliée.' : '', 'Le tracé d’origine est gardé : la fiche du parcours permet d’y revenir.'].filter(Boolean).join(' ');
+    if (!(await confirmDialog(`Remplacer le tracé de « ${name} » ? ${say}`, { ok: 'Remplacer le tracé' })) || mine !== draft || L !== editLine) return;
+    try {
+      const got = await replaceTrack(id, mine.points), [stay, of] = got.segments;
+      draft = null;
+      const more = [of && stay < of ? `${of - stay} segment${of - stay > 1 ? 's' : ''} dont la route a changé garde${of - stay > 1 ? 'nt' : ''} son ancien tracé et tous vos passages.`.replace('gardent son ancien', 'gardent leur ancien') : '', got.lost ? `${got.lost} portion${got.lost > 1 ? 's' : ''} n’existe${got.lost > 1 ? 'nt' : ''} plus sur ce tracé.` : ''].filter(Boolean).join(' ');
+      toast(`Tracé de « ${name} » modifié. ${more}`.trim(), 'ok', more ? 10000 : 5000);
+      if (!dead) await render(root).then(() => live && live.choose(id));
+      // (it goes where no tile was downloaded: only those are asked for)
+      if (got.missing) void openReliefDownload(id);
+    } catch (e) {
+      toast(`Pas enregistré : ${e.message}`, 'error', 7000);
+    }
+  }
+  async function keep(copy = false) {
     if (draft.seg) return keepSeg();
     if (draft.col) return saveCol();
+    if (draft.into && copy !== true) return keepInto();
     const mine = draft, name = await promptDialog('Nom du GPX', mine.name || 'Mon parcours');
     if (!name || !name.trim() || mine !== draft) return;
     try {
@@ -880,7 +911,12 @@ export async function render(root) {
   map.draw();
   // (asked for from the tab Segments: a new one, or another way for one that has no GPX)
   const want = app.segment;
-  if (want && want.col) {
+  if (want && want.edit) {
+    app.segment = null;
+    const q = byId.get(want.edit);
+    if (q && (!draft || !draft.past.length)) void choose(q, true).then(() => !dead && run(change(q)));
+    else if (q) toast('Un autre tracé est en cours : enregistrez-le ou abandonnez-le d’abord.', 'warn', 6000);
+  } else if (want && want.col) {
     app.segment = null;
     if (!draft) begin(null, null, {});
   } else if (want && (want.draw || want.change)) {
