@@ -1881,7 +1881,7 @@ const FRAG_BODY = (at, lite) => `
       // earth show between its tufts)
       float hump = clamp(0.5 + 1.5 * (k1.b - 0.5) + 0.6 * (pic.b - 0.5) + 1.1 * (z1.r - 0.5) + 0.5 * (g.a - 0.5), 0.0, 1.0), thin = 1.0 - smoothstep(0.02, 0.2, turf + 0.12 * (grain - 1.0) + 0.2 * (z1.b - 0.5));
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, lum * vec3(1.42, 1.0, 0.44), 0.42 * smoothstep(0.5, 0.7, z2.b + 0.3 * (hump - 0.5)));
+      col = mix(col, lum * vec3(1.18, 1.0, 0.62), 0.45 * smoothstep(0.5, 0.7, z2.b + 0.3 * (hump - 0.5)));
       col *= mix(0.42, 1.28, hump);
       col = mix(col, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), z1.a) * (0.35 + 0.8 * grain), 0.8 * thin);
     }
