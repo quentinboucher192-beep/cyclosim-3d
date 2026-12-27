@@ -1064,7 +1064,7 @@ export const GROUND_GLSL = `
   paved *= 1.0 - rdIsl; // (the island of a roundabout is no yard)
   hem *= 1.0 - rdIsl;
   #endif
-  float rural = 1.0 - paved, slim = 0.0, weedy = 0.0, dusty0 = 0.0;
+  float rural = 1.0 - paved, slim = 0.0, weedy = 0.0, dusty0 = 0.0, yard = 0.0;
   #ifdef ROADS
   if (uTownRoads > 0.5) rural = 0.0;
   // (slim: a strip of ground between two roads)
@@ -1237,6 +1237,13 @@ export const GROUND_GLSL = `
     dusty0 = paved * court * smoothstep(0.36, 0.62, weeds + (n0.r - 0.5) * 0.3);
     wAsphalt = paved * (1.0 - court) * (1.0 - 0.6 * weedy);
     wFine = paved * court * (1.0 - 0.8 * weedy); // (a yard: small gravel, trodden down)
+    // (the wheels sweep the stones aside: drifts of them, as large as they are
+    // on a path, between lanes trodden hard)
+    float drift = smoothstep(0.46, 0.56, n0.r * 0.3 + n1.b * 0.5 + n0.a * 0.12 + 0.04) * (1.0 - weedy);
+    wGravel += drift * (wFine + 0.55 * wAsphalt);
+    wFine *= 1.0 - drift;
+    wAsphalt *= 1.0 - 0.55 * drift;
+    yard = paved * (1.0 - weedy) * (1.0 - drift);
     wSprout += 0.4 * weedy;
     wGrass += mix(0.55, 0.85, court) * weedy;
     hem *= mix(1.0 - smoothstep(0.2, 0.42, ragged), 1.0, court);
@@ -1534,7 +1541,7 @@ export const GROUND_GLSL = `
     if (near > 0.0) {
       float step1 = 0.03 + (gCrag > 0.0 ? 0.0045 : 0.0011) * vd, h = textureGrad(uGC, vec3(u.xy + sun * step1, u.z), dx, dy).a;
       // (asphalt is almost flat)
-      near *= GD_H[loose9 ? top1 : gK1];
+      near *= mix(GD_H[loose9 ? top1 : gK1], 0.62, paved);
       near *= 1.0 - 0.7 * damp;
       // (pale and soft ones: no black in their hollows)
       vec3 clear1 = top1 == ${layer('SNOW')} ? vec3(0.5, 0.8, 0.28) : top1 == ${layer('SAND')} ? vec3(0.55, 0.78, 0.4) : vec3(0.22, 0.5, 0.62);
@@ -1707,6 +1714,10 @@ export const GROUND_GLSL = `
   gc *= mix(vec3(1.0), ${SNOW_BLUE}, wSnow * (1.0 - smoothstep(0.25, 0.85, dot(normalize(nat + 0.6 * reliefN), GD_SUN))));
   // (a yard is not one tone either)
   gc *= 1.0 + paved * ((n1.r - 0.5) * 0.36 + (n0.b - 0.5) * 0.22);
+  if (yard > 0.0) {
+    // (trodden: darker where the wheels pass and where water stands after the rain)
+    gc *= 1.0 - yard * 0.3 * smoothstep(0.54, 0.4, n0.g * 0.5 + n1.g * 0.5);
+  }
   // the large shapes of open land, from 40 m on (see VALLEY_GLSL)
   // (not seen from above: the grass has its own, blades.js)
   float open2 = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn + mown) * (1.0 - wSnow) * smoothstep(2.0, 9.0, e) * (1.0 - smoothstep(1900.0, 2200.0, vWorldY)) * smoothstep(14.0, 36.0, vViewDist) * step(uCapture, 0.5);
