@@ -2590,3 +2590,46 @@ nav button .nav-n { margin-left: -4px; }
 .fl-foot { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: end; padding: 0 40px 36px; text-shadow: 0 1px 8px #000b; }
 .fl-foot b { display: block; font-size: 30px; line-height: 1.15; }
 .fl-foot small { font-size: 16px; }
+
+/* All the buttons of a route card stay inside it, whatever its width */
+.card-top { display: flex; align-items: center; gap: 4px; }
+.card-top .card-title { min-width: 0; }
+.card-top .rename { flex: none; padding: 3px 5px; }
+.route-card .card-actions { container-type: inline-size; padding-right: 8px; }
+.route-card .card-actions .btn { padding-left: 9px; padding-right: 9px; gap: 6px; }
+.route-card .card-actions .icon-btn { flex: none; padding: 5px; }
+.route-card .card-actions .icon-btn + .icon-btn { margin-left: -5px; }
+@container (max-width: 300px) { .route-card .card-actions .look span { display: none; } }
+
+/* « Tuiles 3D », and the relief of several routes */
+.ti-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+.ti-side { position: sticky; top: 0; padding: 16px; max-height: calc(100vh - 60px); overflow: auto; }
+.ti-side h3 { margin: 0 0 4px; }
+.ti-side .btn { width: 100%; margin-top: 12px; justify-content: center; }
+.ti-list { display: grid; gap: 6px; }
+#tiBody .toolbar { margin-top: 18px; }
+.ti-all { margin: 4px 0 10px 14px; }
+.ti-zone { display: flex; gap: 12px; align-items: center; padding: 10px 14px; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; }
+label.ti-zone { cursor: pointer; }
+label.ti-zone:hover { border-color: #ffffff3d; }
+label.ti-zone:has(input:checked) { border-color: var(--accent); }
+.ti-zone > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ti-zone b, .ti-zone small { overflow-wrap: anywhere; }
+.ti-zone small { color: var(--muted); line-height: 1.4; }
+.ti-zone em { font-style: normal; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ti-losses { display: grid; gap: 6px; max-height: 42vh; overflow: auto; }
+.ti-side .ti-losses { max-height: none; }
+.ti-loss { display: grid; gap: 2px; padding: 8px 12px; border-radius: 8px; background: #ffffff0a; border-left: 3px solid #64748b; line-height: 1.4; font-size: 13.5px; }
+.ti-loss small { color: var(--muted); }
+.ti-loss.l1 { border-color: #fbbf24; }
+.ti-loss.l2 { border-color: #f87171; }
+.ti-gain { display: flex; gap: 14px; align-items: center; padding: 12px 14px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; }
+.ti-gain b { display: block; font-size: 19px; }
+.ti-way { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card2); cursor: pointer; }
+.ti-way:has(input:checked) { border-color: var(--accent); }
+.ti-way small { display: block; margin-top: 3px; color: var(--muted); line-height: 1.4; }
+.rm-list { display: grid; gap: 2px; max-height: 26vh; overflow: auto; margin-top: 10px; }
+.rm-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 10px; border-radius: 6px; background: #ffffff08; font-size: 13.5px; }
+.rm-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-list small { color: var(--muted); white-space: nowrap; }
+@media (max-width: 1100px) { .ti-cols { grid-template-columns: 1fr; } .ti-side { position: static; max-height: none; } }
