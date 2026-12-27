@@ -84,9 +84,20 @@ export function streetMaterial() {
   { vec2 q = vBand * vec2(${PX}.0, ${PY}.0), a = dFdx(q), b = dFdy(q);
     st.a *= 1.0 + 0.22 * max(0.0, 0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-8))); }
   if (st.a < 0.5) discard;
-  diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);`)
+  diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);
+  // (a hedge is no carpet of leaves: it grows in cushions, half a metre wide, each with its
+  // top in the light and a hollow under it. Their shape: the stones of the wall, out of focus)
+  vec2 lump = vec2(0.0), lumpX = dFdx(vBand), lumpY = dFdy(vBand);
+  float leaf1 = 1.0; // (how much of its single leaves is seen: from some metres on, only the cushions)
+  if (vBand.y < ${((BANDS.stone[0] - 1) / PY).toFixed(5)}) {
+    leaf1 = 1.0 - smoothstep(14.0, 22.0, length(vViewPosition));
+    float h = mod(vBand.y * ${PY}.0, ${BANDS.laurel[1]}.0);
+    lump = textureGrad(uStN, vec2(vBand.x * 0.7 + 0.13 * floor(vBand.y * ${(PY / BANDS.laurel[1]).toFixed(4)}), (${BANDS.stone[0] + 20}.0 + 0.7 * h) / ${PY}.0), lumpX * 3.5, lumpY * 3.5).rg * 2.0 - 1.004;
+    diffuseColor.rgb *= clamp(1.0 + 1.5 * lump.y - 0.5 * dot(lump, lump), 0.42, 1.4);
+  }`)
       .replace('#include <normal_fragment_maps>', `
-  { vec2 k = texture2D(uStN, vBand).rg * 2.0 - 1.0;
+  { vec2 k = 1.3 * lump;
+    if (leaf1 > 0.0) k += leaf1 * (textureGrad(uStN, vBand, lumpX, lumpY).rg * 2.0 - 1.0);
     vec3 T = vTan.xyz - normal * dot(normal, vTan.xyz);
     T /= max(length(T), 1e-4);
     normal = normalize(normal * sqrt(max(0.04, 1.0 - dot(k, k))) + T * k.x + cross(normal, T) * (k.y * sign(vTan.w))); }`);
