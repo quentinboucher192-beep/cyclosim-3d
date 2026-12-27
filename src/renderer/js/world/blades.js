@@ -761,7 +761,6 @@ export class Meadow {
     // (the high clumps are in the light, the hollows between them are not)
     own0 *= mix(1.0, mix(1.09, 0.83, hump1), 1.0 - 0.17 * max(far1 - 1.5, 0.0));
   }
-  own0 = vec3(0.1, 0.4, 4.0);
   // (its foot melts into the shade of the ground)
   diffuseColor.rgb = vBlade * mix(vec3(0.76), own0, max(crop1, smoothstep(0.0, 0.35, vThrough)));
   // (petals: much more vivid than any leaf, they have a colour of their own)
