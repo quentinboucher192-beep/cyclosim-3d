@@ -7,6 +7,9 @@ import { state } from '../state.js';
 export const FILMS = [
   { id: 'lacet', name: 'Le lacet', text: 'En danseuse dans l’épingle, au milieu des alpages', video: 'chargement.mp4', frames: 284, again: 4.6129375, music: () => import('../../../../assets/film/musique.ogg') },
   { id: 'attaque', name: 'L’attaque', text: 'Il se retourne, il descend les mains, il part', video: 'attaque.mp4', frames: 332, again: 5, music: () => import('../../../../assets/film/attaque.ogg') },
+  { id: 'nuit', name: 'Le retour', text: 'L’heure bleue, un pont de pierre et la maison au bout', video: 'nuit.mp4', frames: 330, again: 5.125438, music: () => import('../../../../assets/film/nuit.ogg') },
+  { id: 'tempo', name: 'Papa fait du tempo', text: 'Une main sur l’épaule de l’échappé, puis il s’en va au train', video: 'tempo.mp4', frames: 336, again: 5.494979, music: () => import('../../../../assets/film/tempo.ogg') },
+  { id: 'chrono', name: 'Contre la montre', text: 'Gros braquet, 50 km/h sur le plat, et trois touristes avalés', video: 'chrono.mp4', frames: 334, again: 5.152687, music: () => import('../../../../assets/film/chrono.ogg') },
 ];
 
 /** Ticked in the settings (all of them until one is taken away) */

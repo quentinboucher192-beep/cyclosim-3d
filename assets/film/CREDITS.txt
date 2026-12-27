@@ -42,3 +42,57 @@ https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering
 ## Riders (both): as in « Le lacet » (MakeHuman, CC0 1.0; clothes and gear original work)
 ## Bikes, road, kerb stones, poles, mountains: original work of CycloSim, drawn by scripts
 ## Music: an original piece, played by the recorded notes of VSCO 2 Community Edition, CC0 1.0 (as above)
+
+=== « Le retour » (nuit.mp4, nuit.ogg)
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
+
+## Poly Haven (https://polyhaven.com), CC0 1.0
+- Sky and sun (HDRI):
+  - syferfontein_0d_clear_puresky (Greg Zaal, Jarod Guest): https://polyhaven.com/a/syferfontein_0d_clear_puresky
+- Textures:
+  - asphalt_02 (Rob Tuytel): https://polyhaven.com/a/asphalt_02
+  - clay_roof_tiles_02 (Amal Kumar): https://polyhaven.com/a/clay_roof_tiles_02
+  - large_sandstone_blocks_01 (Rob Tuytel): https://polyhaven.com/a/large_sandstone_blocks_01
+  - medieval_blocks_05 (Rob Tuytel): https://polyhaven.com/a/medieval_blocks_05
+  - plastered_wall_04 (Rob Tuytel): https://polyhaven.com/a/plastered_wall_04
+
+## Rider: see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
+## Bike and its lights, bridge, houses, lanterns, railings, boats, river: original work of CycloSim, drawn by scripts
+## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
+
+=== « Papa fait du tempo » (tempo.mp4, tempo.ogg)
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
+
+## Poly Haven (https://polyhaven.com), CC0 1.0. Page of each one: https://polyhaven.com/a/<name>
+- Sky and sun (HDRI): kloofendal_48d_partly_cloudy_puresky
+- Models: grass_medium_01, grass_medium_02, grass_bermuda_01, weed_plant_02, dandelion_01, fern_02, shrub_04, boulder_01, namaqualand_boulder_04, namaqualand_rocks_01
+- Textures: asphalt_02, aerial_grass_rock, leafy_grass, gravel_floor_02, rocky_terrain_02
+
+## Riders (both): see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
+## Bikes, road, land, mountains, trees, barns, fence: original work of CycloSim, drawn by scripts
+## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
+
+=== « Contre la montre » (chrono.mp4, chrono.ogg)
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
+
+## Poly Haven (https://polyhaven.com), CC0 1.0
+- Sky and sun (HDRI):
+  - qwantani_late_afternoon_puresky (Greg Zaal, Jarod Guest): https://polyhaven.com/a/qwantani_late_afternoon_puresky
+- Models:
+  - grass_medium_01 (Rob Tuytel, Rico Cilliers): https://polyhaven.com/a/grass_medium_01
+  - grass_medium_02 (Rico Cilliers): https://polyhaven.com/a/grass_medium_02
+  - grass_bermuda_01 (Rico Cilliers): https://polyhaven.com/a/grass_bermuda_01
+  - dandelion_01 (Rob Tuytel, Rico Cilliers): https://polyhaven.com/a/dandelion_01
+- Textures:
+  - asphalt_02 (Rob Tuytel): https://polyhaven.com/a/asphalt_02
+  - leafy_grass (Charlotte Baglioni): https://polyhaven.com/a/leafy_grass
+  - forrest_ground_01 (Rob Tuytel): https://polyhaven.com/a/forrest_ground_01
+  - bark_platanus (Dimitrios Savva): https://polyhaven.com/a/bark_platanus
+  - withered_grass (Charlotte Baglioni): https://polyhaven.com/a/withered_grass
+
+## Riders: see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
+## Bikes (time-trial bike, town bikes, basket), helmet, hats, loose clothes, plane trees, reeds, road, canal: original work of CycloSim, drawn by scripts
+## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0

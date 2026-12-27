@@ -1,5 +1,7 @@
-## Les films des chargements
+## Trois nouveaux films de chargement
 
-- **« L'attaque »**, un deuxième film avec sa propre musique : deux coureurs dans un col très raide, l'un se retourne, descend les mains et part. Un autre paysage, un autre rythme.
-- **Une bibliothèque dans les Réglages** : chaque film a son image. Cliquez pour le voir en grand avec sa musique, cochez ceux que vous gardez.
-- **Au hasard pendant les chargements** : tous les films passent avant que l'un d'eux revienne.
+- **« Contre la montre »** : gros braquet, 50 km/h sur le plat au bord d'un canal, et trois touristes avalés.
+- **« Papa fait du tempo »** : dans un grand col, une main sur l'épaule de l'échappé, puis il s'en va à son rythme.
+- **« Le retour »** : l'heure bleue, un pont de pierre et les fenêtres allumées sur un quai mouillé.
+- Chacun a sa musique et son paysage. Ils sont dans les Réglages, carte « Films des chargements » : cliquez pour les voir en grand, décochez ceux dont vous ne voulez pas.
+- **La musique reste calée sur l'image**, même quand le casque ou la carte son met quelques secondes à se réveiller.
