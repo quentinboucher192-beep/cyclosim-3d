@@ -30,3 +30,7 @@ for kind in spruce pine oak birch hornbeam box; do "$PY" "$HERE/sunmap.py" trace
 "$PY" "$HERE/sunmap.py" write "$WORK/last" "$OUT"
 "$PY" "$HERE/pinholes.py" "$OUT"
 "$PY" "$HERE/pack.py" "$WORK/last" "$OUT"
+# the boughs of the crowns, from close by
+"$PY" "$HERE/masses.py" "$OUT"
+# the cushions of the pines, and their pictures
+"$PY" "$HERE/pines.py" "$OUT"
