@@ -1209,6 +1209,7 @@ export class RockCuts {
     const mesh = new THREE.Mesh(g, rockMaterial(kind));
     mesh.name = kind === 'wall' ? 'stone wall' : 'rock';
     mesh.castShadow = mesh.receiveShadow = shadows;
+    mesh.renderOrder = -0.5; // (beside the road: before the trees they hide)
     mesh.userData.near = near;
     mesh.onBeforeRender = () => g.setDrawRange(0, drawn);
     mesh.onBeforeShadow = () => g.setDrawRange(room, loud < 0 ? far : loud);
