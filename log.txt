@@ -1,0 +1,19 @@
+[   5.2] sun [ 18.5 -26. ] irradiance [15.48 13.4   8.3 ] sky [0.35 0.56 0.99]
+Traceback (most recent call last):
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 135, in <module>
+    if __name__ == '__main__': shoot(build, camera)
+                               ~~~~~^^^^^^^^^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/base.py", line 131, in shoot
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.fps = FPS; RR = build(sc, D, A); co, C = key_camera(sc, camera, RR[0]); setup(sc, W, H, spp)
+                                                                                                        ~~~~~^^^^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 132, in build
+    sky(sc, A, 'syferfontein_18d_clear_puresky', SUN_AZ, SUN_EL, ground=(0.26, 0.24, 0.20)); make_road(sc, A); N, M, F = make_ground(sc, A); sea(sc, A); rocks(sc, A, M); walls(sc, A)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/base.py", line 108, in sky
+    dn = sk + sun * 0.29; keep[:h // 2 - 2] = dn * np.array(ground) / math.pi; j = h // 2; keep[j - int(h * 8 / 180):j] = keep[j + 2:j + 6].mean(0)[None] * under; lo = small(keep)
+                                                                                                                                                                        ~~~~~^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/base.py", line 102, in <lambda>
+    a = np.array(read_hdr(f'{A}/{file}_{E("SKY", "2k")}.hdr')); h, w = a.shape[:2]; k = max(1, w // 1024); small = lambda q: q[:h // k * k, :w // k * k].reshape(h // k, k, w // k, k, 3).mean((1, 3)); L = small(a).max(2); j, i = np.unravel_index(L.argmax(), L.shape)
+                                                                                                                             ~^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: only integer scalar arrays can be converted to a scalar index
+preparation 47 s, work 7 s
