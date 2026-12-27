@@ -82,7 +82,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   segments: collection('segments'),
   tracks: collection('tracks'),
   outside: collection('outside'),
-  roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), loop: (pts, quick) => invoke('roads:loop', pts, quick), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text), squares: (id, keys) => invoke('roads:squares', id, keys), stopSquares: (id) => invoke('roads:stopSquares', id), onSquares: (cb) => listen('roads:progress', cb) },
+  roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), loop: (pts, quick) => invoke('roads:loop', pts, quick), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text), squares: (id, keys) => invoke('roads:squares', id, keys), under: (id, line) => invoke('roads:under', id, line), stopSquares: (id) => invoke('roads:stopSquares', id), onSquares: (cb) => listen('roads:progress', cb) },
   voice: {
     status: () => invoke('voice:status'),
     download: () => invoke('voice:download'),
@@ -131,9 +131,14 @@ contextBridge.exposeInMainWorld('cyclo', {
     stop: () => invoke('places:stop'),
     onProgress: (cb) => listen('places:progress', cb),
   },
+  film: (name) => invoke('film:read', name),
   weather: { along: (pts) => invoke('weather:along', pts) },
   towns: { along: (pts) => invoke('towns:along', pts), at: (pts) => invoke('towns:at', pts), ride: (id, lines) => invoke('towns:ride', id, lines), all: () => invoke('towns:all'), names: () => invoke('towns:names') },
   photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), view: (title, b) => invoke('photos:view', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
+  installs: {
+    state: () => invoke('installs:state'),
+    say: (yes) => invoke('installs:say', yes),
+  },
   cloud: {
     state: () => invoke('cloud:state'),
     look: (text) => invoke('cloud:look', text),

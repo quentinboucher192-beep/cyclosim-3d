@@ -151,4 +151,4 @@ const sharedIds = () => {
   return new Set([...(m.list || []).map((r) => r.id), ...(m.seen || [])]);
 };
 
-module.exports = { door, sharedIds, state, look, join, call, leave, memo, setMemo, readInvitation };
+module.exports = { ask, door, sharedIds, state, look, join, call, leave, memo, setMemo, readInvitation };
