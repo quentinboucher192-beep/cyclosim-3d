@@ -162,7 +162,11 @@ export async function render(root) {
   const terCache = async () => {
     try {
       const c = await api.tiles.cacheInfo();
-      root.querySelector('#terCache').textContent = `Cache des cartes : ${fmtMB(c.bytes)} (${c.files} tuiles)`;
+      root.querySelector('#terCache').innerHTML = `Cache des cartes : ${fmtMB(c.bytes)} (${c.files} tuiles). <a href="#">Voir par parcours et par zone</a>`;
+      root.querySelector('#terCache a').onclick = (e) => {
+        e.preventDefault();
+        app.navigate('tiles');
+      };
     } catch {}
   };
   terCache();
