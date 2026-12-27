@@ -1642,8 +1642,9 @@ export const GROUND_GLSL = `
   float face1 = step(1.0001, beds);
   vec2 lie1 = face1 > 0.0 ? sideP : vTileXZ, lie1x = dFdx(vTileXZ), lie1y = dFdy(vTileXZ);
   if (face1 > 0.0) {
-    lie1x = sideX;
-    lie1y = sideY;
+    // (a little out of focus: its finest grain would twinkle as one rides)
+    lie1x = 2.0 * sideX;
+    lie1y = 2.0 * sideY;
   }
   // seen from further away the small matter melts into one smooth tone:
   // larger clumps take over, each at its distance
@@ -1662,7 +1663,7 @@ export const GROUND_GLSL = `
   {
     float bump = max(soft, 0.6 * wSnow * folds.w) * (1.0 - smoothstep(150.0, 260.0, vViewDist));
     vec2 b1 = textureGrad(uGN, vec3(lie1 / 12.5, ${layer('SPROUT')}.0), lie1x / 12.5, lie1y / 12.5).rg - 0.502, b2 = textureGrad(uGN, vec3(vec2(lie1.y, -lie1.x) / 50.0 + 0.17, ${layer('GRASS')}.0), vec2(lie1x.y, -lie1x.x) / 50.0, vec2(lie1y.y, -lie1y.x) / 50.0).rg - 0.502;
-    reliefN += (face1 > 0.0 ? sideT * (b1.x - b2.y) - gWB * (b1.y + b2.x) : vec3(b1.x - b2.y, 0.0, -b1.y - b2.x)) * (1.1 * bump);
+    reliefN += (face1 > 0.0 ? 0.5 * (sideT * (b1.x - b2.y) - gWB * (b1.y + b2.x)) : vec3(b1.x - b2.y, 0.0, -b1.y - b2.x)) * (1.1 * bump);
   }
   // the sun does not reach the bottom of the relief
   float close = (1.0 - smoothstep(12.0, 45.0, vViewDist)) * mix(1.0, folds.w, wSnow);
