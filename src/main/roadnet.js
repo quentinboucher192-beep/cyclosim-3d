@@ -141,4 +141,26 @@ function stop(id) {
   if (job.ac) job.ac.abort();
 }
 
-module.exports = { squares, stop, WIDE, HIGH };
+// The roads under a line, [[lat, lon], …] (some 8 km): what the sheet of a route counts.
+// -> [[id, nature, importance, width (m) or null, [lat, lon, lat, lon, …]], …]
+async function under(id, line) {
+  const ok = Array.isArray(line) && line.length > 1 && line.length <= 400 && line.every((p) => Array.isArray(p) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
+  if (!ok) throw new Error('Zone invalide');
+  const job = { stop: false, ac: null, calls: 0 }, rows = [];
+  jobs.set(String(id), job);
+  try {
+    const cql = `DWITHIN(geometrie,SRID=4326;LINESTRING(${line.map((p) => `${(+p[1]).toFixed(5)} ${(+p[0]).toFixed(5)}`).join(',')}),30,meters)`;
+    const d = await ask(`${WFS}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:troncon_de_route&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=${PAGE}&PROPERTYNAME=nature,importance,largeur_de_chaussee,etat_de_l_objet,geometrie&CQL_FILTER=${encodeURIComponent(cql)}`, job);
+    if (!Array.isArray(d.features)) throw new Error('refused');
+    for (const f of d.features) {
+      const p = f.properties || {}, g = f.geometry, c = !g ? null : g.type === 'LineString' ? g.coordinates : g.type === 'MultiLineString' ? g.coordinates[0] : null;
+      if (!c || c.length < 2 || !p.nature || (p.etat_de_l_objet && p.etat_de_l_objet !== 'En service')) continue;
+      rows.push([String(f.id).replace(/^.*\./, ''), String(p.nature), +p.importance || 0, +p.largeur_de_chaussee || null, c.flatMap((q) => [q[1], q[0]])]);
+    }
+    return rows;
+  } finally {
+    jobs.delete(String(id));
+  }
+}
+
+module.exports = { squares, under, stop, WIDE, HIGH };

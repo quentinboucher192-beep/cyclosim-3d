@@ -3,6 +3,7 @@
 // compositor: it moves even while the page is busy.)
 import { esc } from './dom.js';
 import { batteryLine } from './battery.js';
+import { film } from './loadfilm.js';
 
 export function loadingScreen(host, title, onCancel) {
   const el = document.createElement('div');
@@ -15,6 +16,7 @@ export function loadingScreen(host, title, onCancel) {
     <p class="load-note" hidden></p>
   </div>`;
   host.appendChild(el);
+  const stopFilm = film(el);
   const $ = (s) => el.querySelector(s), offBattery = batteryLine($('.load-note'));
   const bar = $('.load-bar'), fill = $('.load-bar i'), what = $('.load-what'), pct = $('.load-pct');
   let best = 0, stopped = false;
@@ -22,6 +24,7 @@ export function loadingScreen(host, title, onCancel) {
     if (stopped) return;
     stopped = true;
     what.textContent = 'Retour…';
+    stopFilm.hush();
     $('.load-back').disabled = true;
     onCancel && onCancel();
   };
@@ -66,7 +69,8 @@ export function loadingScreen(host, title, onCancel) {
       offBattery();
       window.removeEventListener('keydown', onKey, true);
       el.classList.add('gone');
-      setTimeout(() => el.remove(), 400);
+      stopFilm.hush();
+      setTimeout(() => (stopFilm(), el.remove()), 400);
     },
   };
 }
