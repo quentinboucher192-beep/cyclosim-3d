@@ -719,7 +719,9 @@ export class Meadow {
   // level: two or three humps; flowers hardly, their petals would be drawn out)
   float hump1 = (0.5 + 0.5 * sin(vTuft.x * 21.0 + 2.8 * sin(vTuft.x * 6.1 + 0.7))) * (0.5 + 0.5 * sin(vTuft.x * 9.0 + 1.3));
   // (one end of a strip goes down sooner than the other: no row of domes)
-  end1 = low1 * (0.85 * end1 * end1 * (1.0 + 0.5 * vTuft.z * sin(vTuft.x * 3.1)) + 0.34 * hump1);
+  // (and where it stands alone neither is cut upright: the last blades are the lowest)
+  end1 *= end1;
+  end1 = low1 * (max(0.85 * end1 * (1.0 + 0.5 * vTuft.z * sin(vTuft.x * 3.1)), 1.1 * end1 * end1) + 0.34 * hump1);
   // (its top ends below the strip above it in the picture: what stands there
   // would be a level line, one pixel high)
   vec2 dx1 = dFdx(vTuft.xy), dy1 = dFdy(vTuft.xy);

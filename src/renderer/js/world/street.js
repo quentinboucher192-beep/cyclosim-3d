@@ -886,7 +886,7 @@ export function* streetBuild(plan, field, t, S) {
     for (let q = 0; q + 1 < P.length; q++) {
       const a = P[q], b = P[q + 1], r = hash(Math.round(a.x * 2), Math.round(a.z * 2), seed);
       if (!a.in || r > k) continue;
-      const size = (0.55 + 0.55 * hash(Math.round(a.x * 2), Math.round(a.z * 2), seed + 1)) * tall1, c = times([1, 1, 1], 0.85 + 0.35 * r / k), u = r * 3.7 + a.s, id = [];
+      const size = (0.55 + 0.55 * hash(Math.round(a.x * 2), Math.round(a.z * 2), seed + 1)) * tall1, c = times([1.06, 1.12, 0.84], 1.35 + 0.35 * r / k), u = r * 3.7 + a.s, id = []; // (as light as the grass they grow out of: against a wall in the sun they were black)
       for (const [p, s] of side < 0 ? [[a, 0], [b, 1]] : [[b, 0], [a, 1]]) for (const up of [0, 1]) {
         const oo = o + side * (0.02 + up * 0.09 * size);
         id.push(C.put(X(p.x + p.nx * oo), p.y - 0.03 + up * T * size, Z(p.z + p.nz * oo), p.nx * side * 0.35, 0.95, p.nz * side * 0.35, p.dx * -side, 0, p.dz * -side, 1, (u + s * (b.s - a.s) / size) / BAND, at('weeds', up * T), c, 0.72 + 0.36 * up));
