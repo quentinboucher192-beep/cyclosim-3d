@@ -2021,6 +2021,12 @@ export class TerrainTiles {
       // with the forest seen from afar
       const l = 0.74 + rnd() * 0.4;
       tint.setRGB(l * (0.92 + rnd() * 0.17), l, l * (0.9 + rnd() * 0.14));
+      // (and each has its own green, as a beech, an ash and an oak do: warm and light, or deep and cold;
+      // neighbours are a little alike)
+      if (!bush || info.d < 60) {
+        const own = Math.max(-1, Math.min(1, 1.5 * pale + 1.5 * ((r5 * 57.3) % 1) - 0.75)) * (kinds[v].group === 'conifer' ? 0.45 : 1);
+        tint.setRGB(tint.r * (1 + (own > 0 ? 0.17 : 0.13) * own), tint.g * (1 + 0.07 * own), tint.b * (1 - 0.08 * Math.max(0, own)));
+      }
       // (one conifer in a hundred has dried up where it stands)
       if (kinds[v].group === 'conifer' && r2 * 31.7 % 1 < 0.01 && info.d > 14) tint.setRGB(1.3, 0.86, 1.15);
       if (pixels) {
