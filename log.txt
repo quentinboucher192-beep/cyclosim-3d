@@ -1,0 +1,21 @@
+[   5.2] sun [19.2 52. ] irradiance [8.44 7.55 6.1 ] sky [0.9  1.32 2.04]
+asphalt: share mended 0.029
+[  39.5] plane trees 275
+[  39.5] {'grass_medium_01:geonodes_(mid|small)_._LOD1$': 5, 'grass_medium_02:LOD1$': 0, 'grass_bermuda_01:grass_bermuda_01_(medium|small)_.$': 12, 'dandelion_01:LOD1$': 5}
+[  40.8] plants 591677
+Traceback (most recent call last):
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 107, in <module>
+    if __name__ == '__main__': shoot(build, camera)
+                               ~~~~~^^^^^^^^^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/base.py", line 129, in shoot
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.fps = FPS; RR = build(sc, D, A); co, C = key_camera(sc, camera, RR[0]); setup(sc, W, H, spp)
+                                                                                                        ~~~~~^^^^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/scene.py", line 105, in build
+    for w in path.WHO: R = people.make(w, D, K); r = ride(path.instants(), w); R.key(R.root, np.array([bike_matrix(r, j) for j in range(len(r['h']))]) @ Z); RR.append(R)
+                           ~~~~~~~~~~~^^^^^^^^^
+  File "/home/runner/work/cyclosim-3d/cyclosim-3d/film/kit/people.py", line 51, in make
+    t = path.instants(); R.gust = path.gust(t, who); M = R.headed(None); th = R.gust * (0.15 + 0.035 * np.sin(t * 34)); c, s = np.cos(th), np.sin(th); p = TOP + [-0.085, 0, -0.045]; L = np.tile(np.eye(4), (len(t), 1, 1)); L[:, 0, 0], L[:, 0, 2], L[:, 2, 0], L[:, 2, 2] = c, -s, s, c; L[:, :3, 3] = p - np.einsum('fij,j->fi', L[:, :3, :3], p); M = M @ L      # (the gust lifts one edge of the hat)
+        ^^^^
+NameError: name 'path' is not defined. Did you mean: 'math'?
+memory 3489 swap 0
+preparation 58 s, work 44 s
