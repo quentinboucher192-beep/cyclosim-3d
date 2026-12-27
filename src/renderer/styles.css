@@ -2575,3 +2575,18 @@ nav button .nav-n { margin-left: -4px; }
 .road-mini { display: inline-flex; align-items: center; gap: 6px; }
 .road-mini svg { width: 14px; height: 14px; flex: none; }
 @media (max-width: 1000px) { .road-figs { grid-template-columns: 1fr; } }
+/* The films of the loadings, in the settings */
+#flCount { margin: 14px 0 10px; }
+.fl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.fl-one { display: grid; gap: 8px; align-content: start; }
+.fl-one.off .fl-shot img { opacity: .4; }
+.fl-shot { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0a0f1f; cursor: pointer; }
+.fl-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fl-shot span { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #fff; background: #0a0f1fb3; }
+.fl-shot:hover span, .fl-shot:focus-visible span { background: var(--accent); }
+.fl-one .check { align-items: start; }
+.fl-one small { display: block; line-height: 1.35; }
+.fl-watch.has-film, .fl-watch { place-items: end stretch; }
+.fl-foot { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: end; padding: 0 40px 36px; text-shadow: 0 1px 8px #000b; }
+.fl-foot b { display: block; font-size: 30px; line-height: 1.15; }
+.fl-foot small { font-size: 16px; }

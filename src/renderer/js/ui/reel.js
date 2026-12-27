@@ -3,22 +3,21 @@
 // the picture stands still meanwhile, for as long as the page is busy, and a loading keeps it busy.)
 import { api } from '../api.js';
 
-export const FILM = 284 / 24; // (s) one pass
+export const pass = (film) => film.frames / 24; // (s) one time through
 // The first picture comes one picture later than 0 (what is decoded before 0 would be thrown away,
 // and the first second with it)
 export const LEAD = 1 / 24;
-const AHEAD = 2.5 * FILM;
 export const KIND = 'video/mp4; codecs="avc1.640029"';
 
-/** v: the video element. Resolves to what gives everything back; rejects where it cannot be done. */
-export async function reel(v) {
-  const bytes = await api.film(), ms = new window.MediaSource(), url = URL.createObjectURL(ms);
+/** v: the video element; film: one of films.js. Resolves to what gives everything back; rejects where it cannot be done. */
+export async function reel(v, film) {
+  const FILM = pass(film), bytes = await api.film(film.video), ms = new window.MediaSource(), url = URL.createObjectURL(ms);
   let n = 0, over = false, sb = null;
   const more = () => {
     if (over || !sb || sb.updating || ms.readyState !== 'open') return;
     const t = v.currentTime;
     try {
-      if (n * FILM - t < AHEAD) {
+      if (n * FILM - t < 2.5 * FILM) {
         sb.timestampOffset = n * FILM;
         sb.appendBuffer(bytes);
         n++;

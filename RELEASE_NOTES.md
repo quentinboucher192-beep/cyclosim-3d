@@ -1,7 +1,5 @@
-## Créer un col sur la carte
+## Les films des chargements
 
-- **Dans « Carte GPX », « Créer un col »** : cliquez le pied, puis le sommet. Le col suit la vraie route, avec ses altitudes.
-- **Ses chiffres se calculent sous vos yeux** : longueur, dénivelé, pente moyenne, pente max, catégorie et rang parmi tous les cols. Tirez un point pour corriger.
-- **Il rejoint les autres** dans « Cols » : tri, recherche, difficulté, carnet de cols et trophées, aperçu 3D, et vous pouvez le rouler. « Mes cols » ne montre que les vôtres.
-- **Vos sorties passées comptent** : celles qui le montent en entier, ici ou dehors, le valident aussitôt.
-- Vous pouvez le renommer, changer son tracé ou le supprimer. Routes et altitudes de l'IGN : en France, avec Internet.
+- **« L'attaque »**, un deuxième film avec sa propre musique : deux coureurs dans un col très raide, l'un se retourne, descend les mains et part. Un autre paysage, un autre rythme.
+- **Une bibliothèque dans les Réglages** : chaque film a son image. Cliquez pour le voir en grand avec sa musique, cochez ceux que vous gardez.
+- **Au hasard pendant les chargements** : tous les films passent avant que l'un d'eux revienne.
