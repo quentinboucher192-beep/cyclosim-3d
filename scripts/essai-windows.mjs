@@ -44,7 +44,7 @@ async function open(name, graphics, args = []) {
   if (graphics) {
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
     fs.mkdirSync(path.dirname(settings), { recursive: true });
-    fs.writeFileSync(settings, JSON.stringify({ graphics, updates: { auto: false } }));
+    fs.writeFileSync(settings, JSON.stringify({ graphics, filmSeen: name !== 'presentation', updates: { auto: false } }));
   }
   const log = fs.openSync(path.join(out, name + '.log'), 'w');
   const p = spawn(exe, [`--remote-debugging-port=${++port}`, '--enable-logging=stderr', ...args], { stdio: ['ignore', log, log] });
@@ -301,6 +301,46 @@ const tries = {
     ok(await run(`return $('.modal h2').textContent.includes('Voyez-vous');`), 'la question est posée');
     await run(`$('.modal button[data-v="1"]').click(); await wait(1500);`);
     ok(JSON.parse(fs.readFileSync(settings, 'utf8')).graphics.softwareOk, 'la réponse est gardée');
+  },
+  async 'les films des chargements'() {
+    // (each one read from the installed package, as during a loading)
+    await open('film', { quality: 'low' });
+    const films = [...fs.readFileSync(new URL('../src/renderer/js/ui/films.js', import.meta.url), 'utf8').matchAll(/video: '([a-z]+\.mp4)', frames: (\d+), again: ([\d.]+), music: .*?\/([a-z]+\.ogg)'/g)].map((m) => ({ video: m[1], passe: m[2] / 24, reprise: +m[3], musique: m[4] }));
+    ok(films.length > 1, `films de la bibliothèque : ${films.map((f) => f.video).join(' ')}`);
+    await run(`await until(() => $('.route-card')); await wait(2000); return '';`);
+    for (const f of films) {
+      const r = JSON.parse(await run(`
+      const info = await navigator.mediaCapabilities.decodingInfo({ type: 'media-source', video: { contentType: 'video/mp4; codecs="avc1.640029"', width: 1920, height: 1080, bitrate: 1e7, framerate: 24 } });
+      // two passes end to end, as the loading screen lays them, and the seam between them
+      const bytes = await window.cyclo.film('${f.video}'), F = ${f.passe}, ms = new MediaSource(), v = Object.assign(document.createElement('video'), { muted: true, src: URL.createObjectURL(ms) }); document.body.append(v);
+      await new Promise((r) => ms.addEventListener('sourceopen', r, { once: true })); const sb = ms.addSourceBuffer('video/mp4; codecs="avc1.640029"');
+      for (let n = 0; n < 2; n++) { sb.timestampOffset = n * F; sb.appendBuffer(bytes); await new Promise((r) => sb.addEventListener('updateend', r, { once: true })); }
+      v.play().catch(() => {}); await until(() => v.error || v.currentTime > 1.5); const t = v.currentTime, e = v.error && v.error.message;
+      v.currentTime = F - 1; await until(() => v.error || (!v.seeking && v.currentTime > F - 0.8)); const a0 = v.currentTime, p0 = performance.now(); await wait(1800); const pas = v.currentTime - a0, vrai = (performance.now() - p0) / 1000, q = v.getVideoPlaybackQuality();
+      const a = { octets: bytes.length, t, e, large: v.videoWidth, haut: v.videoHeight, trous: v.buffered.length - 1, debut: v.buffered.start(0), couture: [pas, vrai], images: q.totalVideoFrames, perdues: q.droppedVideoFrames, puce: info.powerEfficient }; v.remove();
+      return JSON.stringify(a);
+    `, 60000));
+      say(`       ${f.video} ` + JSON.stringify(r));
+      ok(!r.e && r.t > 1.5 && r.large === 1920 && r.haut === 1080 && r.debut < 0.05, 'il se lit depuis le paquet installé, dès la première image');
+      ok(!r.trous && Math.abs(r.couture[0] - r.couture[1]) < 0.15, 'il recommence sans couture');
+      const m = JSON.parse(await run(`
+      const { default: b } = await import(new URL('${f.musique}.js', location.href).href), s = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+      return JSON.stringify({ duree: s.duration, voies: s.numberOfChannels });
+    `, 30000));
+      ok(m.duree > f.reprise + 2 * f.passe - 0.02 && m.voies === 2, `sa musique se lit : ${m.duree.toFixed(2)} s`);
+    }
+  },
+  async 'la présentation à la première ouverture'() {
+    await open('presentation', { quality: 'low' });
+    const r = JSON.parse(await run(`
+      await until(() => $('.intro button.primary')); const calme = matchMedia('(prefers-reduced-motion: reduce)').matches; await wait(400); if (calme) $('.in-see').click();
+      await until(() => $('.intro.has-film .load-film')); await until(() => $('.load-film').currentTime > 2.5);
+      const v = $('.load-film'), a = { calme, t: v.currentTime, images: v.getVideoPlaybackQuality().totalVideoFrames, perdues: v.getVideoPlaybackQuality().droppedVideoFrames, texte: $('.intro p').textContent.length, musique: !!(window.__cycloFilm && window.__cycloFilm.live) };
+      $('.intro button.primary').click(); await until(() => !$('.intro')); a.vue = (await window.cyclo.settings.get()).filmSeen; a.libre = !document.getElementById('shell').inert; return JSON.stringify(a);
+    `, 90000));
+    say('       ' + JSON.stringify(r));
+    ok(r.images > 20 && r.texte > 50 && r.musique, 'le film, sa musique et le texte sont là');
+    ok(r.vue === true && r.libre, 'on entre, et elle ne revient pas');
   },
   async 'écran spectateur'() {
     await open('ecran', { quality: 'low' });
