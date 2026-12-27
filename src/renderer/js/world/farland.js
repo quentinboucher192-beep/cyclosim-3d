@@ -1405,11 +1405,6 @@ uniform vec3 uFarS;
   vec4 land = texture2D(uFar, vLand + alp.to * uFarS.x);
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
-  // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither
-  // trees nor meadow, a smear. Here the trees go up to its edge, and stand in what is dark
-  // beside them: that is their shade)
-  float brim1 = smoothstep(0.985, 0.93, nat.y) * smoothstep(0.0, 0.06, c.g - 1.35 * c.b) * (1.0 - smoothstep(0.0, 0.05, rock));
-  wood = mix(wood, max(smoothstep(0.03, 0.42, wood), smoothstep(0.17, 0.11, dot(c, vec3(0.3, 0.59, 0.11)))), brim1);
   // is it in the sun: how bright it is, for what it is
   float l = dot(c, vec3(0.3, 0.59, 0.11));
   // The snow of the high mountains, white in the sun, blue in the shade. The picture mixes it with
