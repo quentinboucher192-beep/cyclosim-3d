@@ -1,0 +1,59 @@
+[   0.6] sky on flat ground [1. 1. 1.] brightest 1.2
+[   1.4] stones 35937
+[  12.0] ground
+[  12.4] pools, depth (cm) [6.4 4.3 5.  4.  5.1 6.1 5.2 4.5 5.4 4.3 4.5 6.3 4.4 5.1 4.7 6.4 4.3 4.7
+ 5.  5. ] median 5.7
+[  13.8] water
+[  15.1] grass and clods 125008
+[  16.0] trees 1968
+[  20.1] riders
+[  20.7] drops 159046
+[  21.2] ready
+01:52.275  render           | Saved: '/tmp/out/0234.png'
+[ 111.0] picture 234 89.8 s, memory 4582 MB
+03:20.532  render           | Saved: '/tmp/out/0235.png'
+[ 199.2] picture 235 88.3 s, memory 4799 MB
+04:48.514  render           | Saved: '/tmp/out/0236.png'
+[ 287.2] picture 236 88.0 s, memory 4825 MB
+06:15.309  render           | Saved: '/tmp/out/0237.png'
+[ 374.0] picture 237 86.8 s, memory 4829 MB
+07:41.946  render           | Saved: '/tmp/out/0238.png'
+[ 460.6] picture 238 86.6 s, memory 4844 MB
+09:09.129  render           | Saved: '/tmp/out/0239.png'
+[ 547.8] picture 239 87.2 s, memory 4844 MB
+10:38.314  render           | Saved: '/tmp/out/0240.png'
+[ 637.0] picture 240 89.2 s, memory 4844 MB
+12:07.655  render           | Saved: '/tmp/out/0241.png'
+[ 726.4] picture 241 89.3 s, memory 4844 MB
+13:36.696  render           | Saved: '/tmp/out/0242.png'
+[ 815.4] picture 242 89.0 s, memory 4844 MB
+15:05.728  render           | Saved: '/tmp/out/0243.png'
+[ 904.4] picture 243 89.0 s, memory 4844 MB
+16:36.543  render           | Saved: '/tmp/out/0244.png'
+[ 995.2] picture 244 90.8 s, memory 4844 MB
+18:06.923  render           | Saved: '/tmp/out/0245.png'
+[1085.6] picture 245 90.4 s, memory 4844 MB
+19:37.214  render           | Saved: '/tmp/out/0246.png'
+[1175.9] picture 246 90.3 s, memory 4844 MB
+21:07.303  render           | Saved: '/tmp/out/0247.png'
+[1266.0] picture 247 90.1 s, memory 4844 MB
+22:37.833  render           | Saved: '/tmp/out/0248.png'
+[1356.5] picture 248 90.5 s, memory 4844 MB
+24:08.217  render           | Saved: '/tmp/out/0249.png'
+[1446.9] picture 249 90.4 s, memory 4844 MB
+25:39.345  render           | Saved: '/tmp/out/0250.png'
+[1538.0] picture 250 91.1 s, memory 4844 MB
+27:12.436  render           | Saved: '/tmp/out/0251.png'
+[1631.1] picture 251 93.1 s, memory 4844 MB
+28:43.425  render           | Saved: '/tmp/out/0252.png'
+[1722.1] picture 252 91.0 s, memory 4844 MB
+30:14.100  render           | Saved: '/tmp/out/0253.png'
+[1812.8] picture 253 90.7 s, memory 4844 MB
+31:44.424  render           | Saved: '/tmp/out/0254.png'
+[1903.1] picture 254 90.3 s, memory 4844 MB
+33:14.245  render           | Saved: '/tmp/out/0255.png'
+[1992.9] picture 255 89.8 s, memory 4844 MB
+34:43.424  render           | Saved: '/tmp/out/0256.png'
+[2082.1] picture 256 89.2 s, memory 4844 MB
+memory 5680 swap 0
+preparation 40 s, work 2084 s
