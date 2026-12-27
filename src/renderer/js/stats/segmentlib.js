@@ -10,6 +10,7 @@ import { boxOf, boxHolds, effortsOf, segmentFacts, segmentLine, segmentPoints, s
 
 const WATTS = 1; // the same for the estimated watts
 const FIGURES = 1; // raise it when the figures of a segment are worked out another way (1: its steepest gradient)
+export const DRAWN = 'map'; // (the « route » of a segment drawn on the map, that has no GPX yet)
 const RULES = 3; // raise it when the passages are found another way: every ride is read again
 
 // What in a ride can change its efforts: another weight, another relief...
@@ -53,7 +54,7 @@ function describe(route, routeDoc, start, end) {
 // summary). Its efforts are then looked for again in every ride.
 export async function saveSegment({ name, route, routeDoc, start, end, old = null }) {
   const { points, info } = describe(route, routeDoc, start, end);
-  const moved = !old || old.routeId !== info.routeId || Math.abs(old.start - info.start) > 0.5 || Math.abs(old.end - info.end) > 0.5;
+  const moved = !old || info.routeId === DRAWN || old.routeId !== info.routeId || Math.abs(old.start - info.start) > 0.5 || Math.abs(old.end - info.end) > 0.5;
   const meta = { ...(old || {}), id: old ? old.id : newId('sg'), name, createdAt: old ? old.createdAt : new Date().toISOString(), ...info };
   if (moved) {
     meta.efforts = [];
@@ -61,6 +62,12 @@ export async function saveSegment({ name, route, routeDoc, start, end, old = nul
   }
   await api.segments.save({ id: meta.id, name, createdAt: meta.createdAt, points }, meta);
   return meta;
+}
+
+// The segment has its own GPX from now on: its line, from end to end.
+export async function giveRoute(meta, doc, length) {
+  Object.assign(meta, { routeId: doc.id, routeName: doc.name, start: 0, end: Math.round(length * 10) / 10, relief: null });
+  await api.segments.saveMeta(meta);
 }
 
 export async function renameSegment(meta, name) {

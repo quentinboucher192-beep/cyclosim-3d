@@ -659,7 +659,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // the sounds of the place, beside the pictures (they rest with the ride)
   const sounds = placeSound({
     world: () => (ready ? world : null),
-    ride: () => ({ v: session.speed, legs: session.cadence, watts: session.power, rest: ended || (started && session.paused) }),
+    ride: () => ({ v: session.speed, rest: ended || (started && session.paused) }),
     mic: () => !!(together && together.talk && together.talk.open),
   });
 
