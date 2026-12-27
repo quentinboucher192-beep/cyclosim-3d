@@ -362,6 +362,7 @@ const TUFT = `${ROOT}
   int kind = 0;
   ivec2 gi = ivec2(-1);
   bool field = false, turf = false;
+  float tus1 = 0.0; // (grass grows in clumps, of a metre or so: 1 in the middle of one, -1 in the hollow beside it)
   vec2 way = vec2(cos(lean), sin(lean));
   if (gu.x > 0.01 && gu.y > 0.01 && gu.x < 0.99 && gu.y < 0.99) {
     ivec2 gp = ivec2(gu * uGmBox.w);
@@ -468,6 +469,7 @@ const TUFT = `${ROOT}
         vec2 wr = root + uOrigin;
         float grove = sin(wr.x * 0.31 + 2.1 * sin(wr.y * 0.17)) * sin(wr.y * 0.27 + 1.7 * sin(wr.x * 0.13));
         f = clamp(f + 0.22 * grove, 0.0, 0.999);
+        tus1 = clamp(1.8 * sin(wr.x * 2.3 + 1.9 * sin(wr.y * 1.1 + 0.4)) * sin(wr.y * 2.0 + 1.7 * sin(wr.x * 0.9)), -1.0, 1.0) * (1.0 - smoothstep(35.0, 75.0, d));
         const int GRAZED = ${PLANTS.pasture.at}, MEADOW = ${PLANTS.meadow.at}, EARS = ${PLANTS.ears.at}, DRY = ${PLANTS.dry.at}, BLOOM = ${PLANTS.flowers.at}, FERN = ${PLANTS.fern.at}, FALLEN = ${PLANTS.litter.at}, HEATH = ${PLANTS.heath.at};
         vec2 bm = gdBloom(wr, 0.2 * sin(wr.x * 0.61 + 1.7 * sin(wr.y * 0.23)) * sin(wr.y * 0.53 + 1.1 * sin(wr.x * 0.31)));
         if (leaves > blades) kind = grove > 0.22 ? (f < 0.55 ? FERN : GRAZED) : f < 0.46 ? FALLEN : f < 0.54 ? FERN : GRAZED;
@@ -500,6 +502,9 @@ const TUFT = `${ROOT}
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
         float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
+        // (what is tall already does not grow: its picture would be drawn out. The hollows are only
+        // dark: lower, they would show more of the ground, that costs more to draw than the grass)
+        size *= 1.0 + (1.25 - 1.15 * smoothstep(0.3, 0.62, tall)) * max(tus1, 0.0);
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
         broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
@@ -585,7 +590,9 @@ const TUFT = `${ROOT}
   // (from above they are the ground itself)
   if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
   // (dark at its foot, light at its tip)
-  if (!field) vBlade *= mix(vec3(1.0), mix(mix(vec3(0.55, 0.6, 0.55), vec3(0.95), smoothstep(0.13, 0.26, sl)), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.07, 0.34, high));
+  if (!field) vBlade *= mix(vec3(1.0), mix(vec3(0.58, 0.63, 0.57), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.03, 0.20, high));
+  // (the clumps are in the light, the hollows between them are not)
+  if (!field) vBlade *= mix(vec3(1.0), tus1 > 0.0 ? vec3(1.3, 1.28, 1.16) : vec3(0.46, 0.56, 0.56), abs(tus1));
   vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
