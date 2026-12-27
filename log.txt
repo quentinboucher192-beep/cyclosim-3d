@@ -1,0 +1,45 @@
+[   0.5] sky on flat ground [1. 1. 1.] brightest 1.2
+[   1.1] stones 35937
+[   9.5] ground
+[   9.8] pools, depth (cm) [6.4 4.3 5.  4.  5.1 6.1 5.2 4.5 5.4 4.3 4.5 6.3 4.4 5.1 4.7 6.4 4.3 4.7
+ 5.  5. ] median 5.7
+[  10.8] water
+[  11.8] grass and clods 125008
+[  12.4] trees 1968
+[  15.7] riders
+[  16.2] drops 159046
+[  16.5] ready
+02:13.632  render           | Saved: '/tmp/out/0097.png'
+[ 132.4] picture 97 115.9 s, memory 3731 MB
+04:09.374  render           | Saved: '/tmp/out/0098.png'
+[ 248.2] picture 98 115.7 s, memory 3938 MB
+06:06.925  render           | Saved: '/tmp/out/0099.png'
+[ 365.7] picture 99 117.6 s, memory 3982 MB
+08:02.352  render           | Saved: '/tmp/out/0100.png'
+[ 481.1] picture 100 115.4 s, memory 3982 MB
+09:59.743  render           | Saved: '/tmp/out/0101.png'
+[ 598.5] picture 101 117.4 s, memory 4013 MB
+11:57.997  render           | Saved: '/tmp/out/0102.png'
+[ 716.8] picture 102 118.3 s, memory 4013 MB
+13:58.662  render           | Saved: '/tmp/out/0103.png'
+[ 837.5] picture 103 120.7 s, memory 4018 MB
+16:05.526  render           | Saved: '/tmp/out/0104.png'
+[ 964.3] picture 104 126.9 s, memory 4018 MB
+18:10.592  render           | Saved: '/tmp/out/0105.png'
+[1089.4] picture 105 125.1 s, memory 4021 MB
+20:15.471  render           | Saved: '/tmp/out/0106.png'
+[1214.3] picture 106 124.9 s, memory 4021 MB
+22:19.901  render           | Saved: '/tmp/out/0107.png'
+[1338.7] picture 107 124.4 s, memory 4023 MB
+24:21.061  render           | Saved: '/tmp/out/0108.png'
+[1459.9] picture 108 121.2 s, memory 4023 MB
+26:23.199  render           | Saved: '/tmp/out/0109.png'
+[1582.0] picture 109 122.1 s, memory 4023 MB
+28:22.013  render           | Saved: '/tmp/out/0110.png'
+[1700.8] picture 110 118.8 s, memory 4023 MB
+30:21.458  render           | Saved: '/tmp/out/0111.png'
+[1820.3] picture 111 119.4 s, memory 4023 MB
+32:19.765  render           | Saved: '/tmp/out/0112.png'
+[1938.6] picture 112 118.3 s, memory 4024 MB
+memory 4941 swap 0
+preparation 43 s, work 1940 s
