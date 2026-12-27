@@ -1,5 +1,5 @@
 ID='01'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/look/w189/five'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('OVER=1' 'QUALITY=low')
-CMD=('node' 'look/reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/look/w189/five' 'raF-low' 'look/w189/rfin.json' '1280' '672')
+ENVS=('OVER=1' 'QUALITY=high')
+CMD=('node' 'look/reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/look/w189/five' 'raF-high' 'look/w189/rfin.json' '1280' '672')
