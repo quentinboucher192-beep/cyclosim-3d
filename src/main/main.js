@@ -8,6 +8,7 @@ const store = require('./store');
 const backup = require('./backup');
 const strava = require('./strava');
 const cloud = require('./cloud');
+const installs = require('./installs');
 const updater = require('./updater');
 const music = require('./music');
 const tiles = require('./tiles');
@@ -196,6 +197,7 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   if (!first) return;
+  installs.start();
   // Accept "just works" BLE pairing prompts (Windows / Linux).
   try {
     session.defaultSession.setBluetoothPairingHandler((details, callback) => {
@@ -335,6 +337,12 @@ handle('tiles:clearCache', () => tiles.clearCache());
 
 handle('programs:list', (quality, from, count) => programs.list(String(quality), from >>> 0, count >>> 0));
 
+// The film of the loading screen, whole: the page lays it end to end (ui/reel.js)
+handle('film:read', (name) => {
+  if (!/^[a-z]+\.mp4$/.test(name)) throw new Error('film inconnu');
+  return fs.promises.readFile(path.join(__dirname, '../../dist/renderer/assets/film', name));
+});
+
 handle('photos:save', (title, list) => photos.save(title, list || []));
 handle('photos:add', (dir, title, b) => photos.add(dir, title, b));
 handle('photos:story', (title, b) => photos.story(title, b));
@@ -374,6 +382,7 @@ handle('roads:loop', (pts, quick) => roads.loop(pts, quick));
 handle('roads:altitudes', (pts) => roads.altitudes(pts));
 handle('roads:find', (text) => roads.find(text));
 handle('roads:squares', (id, keys) => roadnet.squares(id, keys, (p) => toPage('roads:progress', p)));
+handle('roads:under', (id, line) => roadnet.under(id, line));
 handle('roads:stopSquares', (id) => roadnet.stop(id));
 handle('voice:status', () => voice.status());
 handle('voice:download', () => voice.download((p) => win && !win.isDestroyed() && win.webContents.send('voice:progress', p)));
@@ -537,6 +546,9 @@ ipcMain.on('bt:select', (_e, id) => {
   }
 });
 
+// the count of the installations (installs.js)
+handle('installs:state', () => installs.state());
+handle('installs:say', (yes) => installs.say(yes === true));
 // the group of friends (cloud.js)
 handle('cloud:state', () => cloud.state());
 handle('cloud:look', (text) => cloud.look(String(text || '')));

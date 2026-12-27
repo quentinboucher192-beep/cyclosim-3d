@@ -1,11 +1,12 @@
 // The sounds of the place that are made, not recorded (js/audio/place.js): the wind of the
-// speed, the leaves, the tyres, the rain, the water, the freewheel, the chain. All of it is
+// speed, the leaves, the rain, the water. All of it is
 // noise that never comes back the same, in one small program on the thread of the sound:
 // nothing is written nor thrown away there while one rides.
 /* global sampleRate, AudioWorkletProcessor, registerProcessor */
 //
 // What it is told (a few times a second), one number each; it goes there little by little:
-const V = 0, WIND = 1, LEAVES = 2, TYRES = 3, WET = 4, SNOW = 5, RAIN = 6, WOOD = 7, STREAM = 8, STREAM_AT = 9, FALL = 10, FALL_AT = 11, NEAR = 12, FREE = 13, CHAIN = 14, TURNS = 15, PUSH = 16;
+// (the bike makes none: the real one is heard. 3 to 5 and 13 to 16 were its own)
+const V = 0, WIND = 1, LEAVES = 2, RAIN = 6, WOOD = 7, STREAM = 8, STREAM_AT = 9, FALL = 10, FALL_AT = 11, NEAR = 12;
 const N = 17, B = 128, QUIET = 2e-5;
 //            v  wind leav tyre wet snow rain wood strm at  fall at near free chai turn push
 const SLOW = [0.5, 0.9, 1.4, 0.7, 1.2, 1.2, 1.3, 1.5, 0.9, 0.9, 0.9, 0.9, 0.9, 0.09, 0.5, 0.4, 0.4]; // (s)
@@ -33,14 +34,6 @@ class Place extends AudioWorkletProcessor {
     this.drop = Array.from({ length: DROPS }, () => ({ a: 0, y1: 0, y2: 0, c: 0, d: 0, l: 0, r: 0, left: 0 }));
     this.bubble = Array.from({ length: BUBBLES }, () => ({ a: 0, p: 0, w: 0, up: 1, d: 0, rise: 0, l: 0, r: 0 }));
     this.nd = this.nb = 0;
-    // the freewheel: where the next click is, the ring of its teeth
-    this.tooth = 0;
-    this.at = 0;
-    this.gap = 1;
-    this.teeth = Float32Array.from({ length: 20 }, () => 0.75 + 0.4 * Math.abs(this.noise()));
-    this.hit = 0;
-    this.mesh = this.stroke = 0;
-    this.grain = this.grainL = 0;
   }
   // -1 to 1
   noise() {
@@ -79,12 +72,9 @@ class Place extends AudioWorkletProcessor {
     R.fill(0);
     if (now[WIND] + was[WIND] > QUIET) this._wind();
     if (now[LEAVES] + was[LEAVES] > QUIET) this._leaves();
-    if (now[TYRES] + was[TYRES] > QUIET) this._tyres();
     if (now[RAIN] + was[RAIN] > QUIET) this._rain();
     if (now[STREAM] + was[STREAM] > QUIET) this._stream();
     if (now[FALL] + was[FALL] > QUIET) this._fall();
-    if (now[FREE] + was[FREE] > QUIET || this.hit > 1e-4) this._free();
-    if (now[CHAIN] + was[CHAIN] > QUIET) this._chain();
     const l = out[0], r = out[1] || out[0];
     for (let i = 0; i < l.length; i++) {
       // (never over the top, whatever comes together: rounded there, untouched below)
@@ -145,43 +135,6 @@ class Place extends AudioWorkletProcessor {
       R[i] += g * gb * (r1 - r2);
     }
     f[12] = l1, f[13] = l2, f[14] = r1, f[15] = r2, f[16] = ga, f[17] = gb;
-  }
-
-  // Dry: a soft roll. Wet: a hiss over it. Snow: hushed, and it creaks
-  _tyres() {
-    const { L, R, f, now, was } = this, k = 6.2831853 / sampleRate, v = Math.min(24, now[V]), wet = now[WET] * (1 - 0.8 * now[SNOW]), snow = now[SNOW];
-    const top = 1 - Math.exp(-k * (620 + 34 * v)), low = 1 - Math.exp(-k * (230 + 12 * v)), h1 = 1 - Math.exp(-k * 6800), h2 = 1 - Math.exp(-k * 2300), c1 = 1 - Math.exp(-k * 2100), c2 = 1 - Math.exp(-k * 420);
-    const roll = (1 - 0.72 * snow) * 1.25 * this.wave(6, 0.22, 0.5), hiss = 0.05 + 0.62 * wet, crunch = 2.6 * snow, some = (60 + 26 * v) / sampleRate, die = Math.exp(-1 / (0.0035 * sampleRate));
-    let g = was[TYRES], l1 = f[18], l2 = f[19], r1 = f[20], r2 = f[21], a1 = f[22], a2 = f[23], b1 = f[24], b2 = f[25], s1 = f[26], s2 = f[27], e = this.grain, el = this.grainL;
-    const dg = (now[TYRES] - g) / B, whole = 1 - Math.exp(-1 / (0.0009 * sampleRate));
-    for (let i = 0; i < B; i++) {
-      const m = this.noise(), x = 0.5 * this.noise(), y = 0.5 * this.noise();
-      l1 += (m + x - l1) * top;
-      l2 += (l1 - l2) * low;
-      r1 += (m + y - r1) * top;
-      r2 += (r1 - r2) * low;
-      a1 += (x - y * 0.3 - a1) * h1;
-      a2 += (a1 - a2) * h2;
-      b1 += (y - x * 0.3 - b1) * h1;
-      b2 += (b1 - b2) * h2;
-      let c = 0;
-      if (crunch > 0.01) {
-        const z = this.noise();
-        // (grains of ice that give way, each of its own size)
-        if (z > 1 - 2 * some) e = Math.min(1.4, e + 0.25 + 0.75 * Math.abs(x * 2) ** 3);
-        e *= die;
-        el += (e - el) * whole;
-        s1 += (z * el - s1) * c1;
-        s2 += (s1 - s2) * c2;
-        c = crunch * (s1 - s2);
-      }
-      g += dg;
-      L[i] += g * (roll * (l1 - l2) + hiss * (a1 - a2) + c);
-      R[i] += g * (roll * (r1 - r2) + hiss * (b1 - b2) + c);
-    }
-    f[18] = l1, f[19] = l2, f[20] = r1, f[21] = r2, f[22] = a1, f[23] = a2, f[24] = b1, f[25] = b2, f[26] = s1, f[27] = s2;
-    this.grain = e;
-    this.grainL = el;
   }
 
   // A veil of rain far around, and the drops that fall close by: on the road, the helmet, the leaves
@@ -317,60 +270,6 @@ class Place extends AudioWorkletProcessor {
     }
     f[42] = l1, f[43] = l2, f[44] = l3, f[45] = r1, f[46] = r2, f[47] = r3;
   }
-
-  // The pawls over the teeth of the ring: as many clicks as the wheel turns, no two alike
-  _free() {
-    const { L, R, f, now, was, teeth } = this, step = (now[V] / 2.105) * teeth.length / sampleRate;
-    let g = was[FREE], a1 = f[48], a2 = f[49], b1 = f[50], b2 = f[51], c1 = f[52], c2 = f[53], { at, hit } = this;
-    const dg = (now[FREE] - g) / B, die = Math.exp(-1 / (0.00045 * sampleRate));
-    for (let i = 0; i < B; i++) {
-      at += step;
-      if (at >= this.gap) {
-        at -= this.gap;
-        this.gap = 1 + 0.05 * this.noise();
-        this.tooth = (this.tooth + 1) % teeth.length;
-        hit = teeth[this.tooth] * (0.82 + 0.3 * Math.abs(this.noise()));
-      }
-      const x = hit * this.noise();
-      hit *= die;
-      const a = 0.36 * x + MODE[0] * a1 - MODE[1] * a2, b = 0.46 * x + MODE[2] * b1 - MODE[3] * b2, c = 0.42 * x + MODE[4] * c1 - MODE[5] * c2;
-      a2 = a1, a1 = a, b2 = b1, b1 = b, c2 = c1, c1 = c;
-      g += dg;
-      const y = g * 0.16 * (a + b + c);
-      L[i] += y * 0.94;
-      R[i] += y * 1.06;
-    }
-    f[48] = a1, f[49] = a2, f[50] = b1, f[51] = b2, f[52] = c1, f[53] = c2;
-    this.at = at;
-    this.hit = hit;
-  }
-
-  // The chain on its teeth, heard a little when one pushes: with each stroke of the legs
-  _chain() {
-    const { L, R, f, now, was } = this, k = 6.2831853 / sampleRate, top = 1 - Math.exp(-k * 3900), low = 1 - Math.exp(-k * 1700), turn = now[TURNS] / 60 / sampleRate;
-    let g = was[CHAIN], l1 = f[54], l2 = f[55], l3 = f[56], { mesh, stroke } = this;
-    const dg = (now[CHAIN] - g) / B, push = 0.35 + 0.5 * now[PUSH];
-    for (let i = 0; i < B; i++) {
-      mesh += turn * 50;
-      if (mesh >= 1) mesh -= 1;
-      stroke += turn * 2;
-      if (stroke >= 1) stroke -= 1;
-      // (a parabola instead of a cosine: 0 to 1 and back)
-      const t = 4 * mesh * (1 - mesh), s = 4 * stroke * (1 - stroke);
-      l1 += (this.noise() - l1) * top;
-      l2 += (l1 - l2) * low;
-      l3 += (l2 - l3) * low;
-      g += dg;
-      const y = g * (l1 - l2 + 0.5 * (l2 - l3)) * (0.3 + 0.7 * t * t * t) * (1 - push + push * s * s);
-      L[i] += y;
-      R[i] += y;
-    }
-    f[54] = l1, f[55] = l2, f[56] = l3;
-    this.mesh = mesh;
-    this.stroke = stroke;
-  }
 }
-const LOUD = [WIND, LEAVES, TYRES, RAIN, STREAM, FALL, FREE, CHAIN];
-// (three small modes of the hub, short: how high, how long)
-const MODE = Float64Array.from([[1600, 0.0008], [3300, 0.0006], [5400, 0.00042]].flatMap(([hz, t]) => [2 * Math.exp(-1 / (t * sampleRate)) * Math.cos((6.2831853 * hz) / sampleRate), Math.exp(-2 / (t * sampleRate))]));
+const LOUD = [WIND, LEAVES, RAIN, STREAM, FALL];
 registerProcessor('place', Place);
