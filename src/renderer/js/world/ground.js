@@ -1528,6 +1528,10 @@ export const GROUND_GLSL = `
       vec3 clear1 = top1 == ${layer('SNOW')} ? vec3(0.5, 0.8, 0.28) : top1 == ${layer('SAND')} ? vec3(0.55, 0.78, 0.4) : vec3(0.22, 0.5, 0.62);
       gdSun *= clamp(1.0 + near * (gCrag > 0.3 ? 4.5 : 3.4) * (gBestH - h), clear1.x, gCrag > 0.3 ? 1.35 : 1.75);
       gdSky = mix(1.0, clear1.y + clear1.z * gBestH, near);
+      // (in the shade too: the sky is brightest around the sun, and the side of a
+      // stone, of a clod, that looks there is lighter than the other. Without it all
+      // that lay in the shade was a flat picture)
+      gdSky *= clamp(1.0 + 3.0 * near * (gBestH - h), 0.5, 1.5);
     }
     // (in the shade a face of rock is lit by the snow and the slopes around it)
     if (top1 == ${layer('CLIFF')}) gdSky *= 1.0 + 0.85 * min(1.0, 1.2 * gCrag);
@@ -1647,7 +1651,7 @@ export const GROUND_GLSL = `
     if (thin1 > 0.0) h1 = mix(gBestH, textureGrad(uGC, vec3(gBestU.xy + sd * 0.014, gBestU.z), dx, dy).a, thin1);
     float h2 = textureGrad(uGC, vec3(gBestU.xy + sd * 0.045, gBestU.z), dx, dy).a;
     gdSun = 1.0 - close * 0.75 * smoothstep(0.02, 0.32, max(h1 - gBestH - 0.06, h2 - gBestH - 0.2));
-    gdSky = mix(1.0, 0.62 + 0.38 * smoothstep(0.05, 0.55, gBestH), close);
+    gdSky = mix(1.0, 0.62 + 0.38 * smoothstep(0.05, 0.55, gBestH), close) * clamp(1.0 + 1.6 * close * (gBestH - h2), 0.6, 1.4); // (its sides: the sky is brightest around the sun)
   }
   gdSky *= 1.0 + 0.85 * min(1.0, 1.2 * gCrag);
   #endif
