@@ -83,6 +83,7 @@ export function streetMaterial() {
   // (small leaves keep their weight when they get smaller than a pixel)
   { vec2 q = vBand * vec2(${PX}.0, ${PY}.0), a = dFdx(q), b = dFdy(q);
     st.a *= 1.0 + 0.22 * max(0.0, 0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-8))); }
+  if (vBand.y > 1391.0 / 2048.0 && vBand.y < 1480.0 / 2048.0) st.rgb = vec3(0.3, 0.02, 0.02);
   if (st.a < 0.5) discard;
   diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);
   // (a hedge is no carpet of leaves: it grows in cushions, half a metre wide, each with its
