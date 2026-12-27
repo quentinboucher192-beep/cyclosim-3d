@@ -161,12 +161,12 @@ static void fern(F x, F z, F size) {
   for (int i = 0; i < n; i++) {
     F u = (i + .5f) / n * 2 - 1 + rr(-.07f, .07f), out = fabsf(u), L = size * rr(.9f, 1.08f), deep = rr(-.4f, .3f);
     V d = norm(V{u + (u < 0 ? -.05f : .05f), 0, deep}), b{x + u * .02f, 0, z}, p1 = b + d * (L * (.06f + .3f * out)) + V{0, L * (.86f - .3f * out), 0}, p2 = b + d * (L * (.2f + .72f * out)) + V{0, L * (.98f - .72f * out + rr(-.07f, .07f)), 0};
-    V green = vary(mix(FRESH, PALE, .15f + rnd() * .55f), .2f) * (.3f + 1.4f * (.3f - deep)); // (the fronds behind stand in the shade of the others)
+    V green = vary(mix(FRESH, PALE, rnd() * .4f), .2f) * (.78f + .5f * (deep + .4f));
     ribbon(b, p1, p2, V{1, 0, 0}, .004f, .003f, .0015f, BROWN, green * .75f, 9);
     for (int j = 4; j < m; j++) {
       F t = (F)j / m, len = L * .17f * powf(max(0.f, sinf(3.1416f * powf(t, .8f))), .75f);
       V p = mix(mix(b, p1, t), mix(p1, p2, t), t), tg = norm(mix(p1 - b, p2 - p1, t)), q = norm(cross(tg, V{0, .35f, 1}));
-      for (int sd = -1; sd < 2; sd += 2) leaf(p, norm(q * (F)sd + tg * .42f + V{0, -.12f, 0}), tg, len * rr(.9f, 1.06f), .0028f + len * .055f, vary(green, .12f) * (.45f + .85f * t), .15f, 0);
+      for (int sd = -1; sd < 2; sd += 2) leaf(p, norm(q * (F)sd + tg * .42f + V{0, -.12f, 0}), tg, len * rr(.9f, 1.06f), .0028f + len * .055f, vary(green, .12f), .15f, 0);
     }
   }
 }

@@ -1717,7 +1717,7 @@ export const GROUND_GLSL = `
   gdBlades = mix(gdBlades, grassy * smoothstep(0.0, 0.3, gdBlades), 0.7);
   #endif
   // (bare soil is never bare: weeds, in patches)
-  gdBlades = max(gdBlades, (0.05 + 0.4 * smoothstep(0.45, 0.75, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
+  gdBlades = max(gdBlades, (0.1 + 0.6 * smoothstep(0.4, 0.62, n1.g + (n0.r - 0.5) * 0.5)) * (wSoil + 0.4 * wGravel + 0.25 * litter) * (1.0 - 0.7 * foot));
   gdBlades = max(gdBlades, 0.8 * tufts);
   // (pale sand between and under the tufts: hardly any shade)
   if (uCapture < 0.5) {
