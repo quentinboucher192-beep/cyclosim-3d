@@ -1,0 +1,8 @@
+TAG='ch-r'
+W=1920
+H=1080
+SPP=10
+FRAMES=('30,200,240' '208,221')
+ENVS=('JPG=1' 'SKY=8k' 'FILM=1')
+JPG='1'
+SKY='8k'
