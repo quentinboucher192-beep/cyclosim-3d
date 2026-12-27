@@ -83,15 +83,6 @@ export function streetMaterial() {
   // (small leaves keep their weight when they get smaller than a pixel)
   { vec2 q = vBand * vec2(${PX}.0, ${PY}.0), a = dFdx(q), b = dFdy(q);
     st.a *= 1.0 + 0.22 * max(0.0, 0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-8))); }
-  // (a low wall in render: the coat has its grain, the rain runs down it from under the slabs,
-  // its foot stays damp and mossy)
-  if (vBand.y > ${(BANDS.render[0] / PY).toFixed(5)} && vBand.y < ${((BANDS.render[0] + BANDS.render[1]) / PY).toFixed(5)}) {
-    float h = ${((BANDS.render[0] + BANDS.render[1] - 1.5) / DENS).toFixed(4)} - vBand.y * ${(PY / DENS).toFixed(1)}, x = vBand.x * ${BAND}.0, l = dot(st.rgb, vec3(0.2126, 0.7152, 0.0722)) / 0.527;
-    float n1 = sin(x * 1.7 + 1.9 * sin(x * 0.61)), n2 = sin(x * 9.0 + 2.6 * sin(x * 2.3)) * sin(x * 4.1 + 1.0);
-    st.rgb *= clamp(l * l, 0.35, 1.3) * (1.0 - 0.3 * smoothstep(0.1, 0.8, n2) * smoothstep(0.15, 1.0, h));
-    st.rgb *= mix(vec3(0.42, 0.45, 0.33), vec3(1.0), smoothstep(-0.02, 0.3 + 0.12 * n1, h + 0.12 * (l - 1.0)));
-    st.rgb *= mix(vec3(0.88, 0.9, 0.92), vec3(1.06, 1.03, 0.97), 0.5 + 0.5 * n1);
-  }
   if (st.a < 0.5) discard;
   diffuseColor.rgb = st.rgb * vTint.rgb * (2.0 * vTint.a);
   // (a hedge is no carpet of leaves: it grows in cushions, half a metre wide, each with its
