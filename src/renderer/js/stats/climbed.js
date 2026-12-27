@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { Route } from '../route/route.js';
 import { portionsOf } from '../route/portions.js';
+import { sameWay } from '../route/retrack.js';
 import { climbCategory } from '../route/sections.js';
 import { fmtKm, fmtNum, fmtTime } from '../ui/format.js';
 import { effortsOf, segmentLine, segmentPoints } from './segments.js';
@@ -17,7 +18,9 @@ export async function climbedIn(doc) {
   const all = await listSegments(), more = await draftedIn(all, doc), went = new Set([...(await updateRide(all, doc)), ...more.map((d) => d.seg)]);
   // (those ridden in the wheels are no records, but they were ridden)
   for (const s of went) out.push({ name: s.name, length: s.length, avg: s.avg, own: true, passes: [...(s.efforts || []).filter((e) => e.ride === doc.id), ...more.filter((d) => d.seg === s).flatMap((d) => d.passes)] });
-  const taken = out.flatMap((s) => s.passes), lib = (doc.routeId && (await api.routes.get(doc.routeId).catch(() => null))) || doc.route;
+  // (the route of the library, unless its track was changed since)
+  const now = doc.routeId && (await api.routes.get(doc.routeId).catch(() => null)), ridden = doc.route && doc.route.points;
+  const taken = out.flatMap((s) => s.passes), lib = now && (!ridden || sameWay(now.points, ridden)) ? now : doc.route;
   if (lib && lib.points && lib.points.length > 1) {
     const route = new Route(lib);
     for (const q of portionsOf(route, lib).list) {
