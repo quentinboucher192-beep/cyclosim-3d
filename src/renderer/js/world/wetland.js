@@ -177,7 +177,6 @@ void main() {
   // hill, or the sky. hollow: more than 0 where the ground around is higher
   float hollow = 0.0;
   bool laid = false;
-  float round1 = up; // (how it lies with what is around it: a rock is no heap of triangles)
   float bare = up; // (how it lies, seen from close: a stone is steep in a gentle slope)
   if (white > 0.004 && !water && !hair && (leaf ? z < 60.0 : z < 4000.0)) {
     int R = int(clamp(2.0 / foot, 5.0 + 5.0 * smoothstep(120.0, 500.0, z), 20.0));
@@ -191,7 +190,6 @@ void main() {
     bvec4 ok = lessThan(w1, 2.5 * w1.yxwz);
     vec3 X6 = (ok.y ? B : vec3(0.0)) - (ok.x ? A : vec3(0.0)), Y6 = (ok.w ? D : vec3(0.0)) - (ok.z ? C : vec3(0.0));
     vec3 m = uTurn * normalize(cross(X6, Y6));
-    if (any(ok.xy) && any(ok.zw)) round1 = mix(up, m.y, 0.45);
     // (how far this point is from the plane of the others: a stone, a tuft; or a wall, a mast)
     vec4 far4 = mix(vec4(1e9), abs(vec4(dot(uTurn * A, m), dot(uTurn * B, m), dot(uTurn * C, m), dot(uTurn * D, m))), vec4(ok));
     float out1 = min(min(far4.x, far4.y), min(far4.z, far4.w));
@@ -356,14 +354,10 @@ void main() {
       else if (laid) {
         // (the ground holds it until it is steep; ribs and rocks come out first)
         bool hard = kind == 1 + ${layerOf('ROCK')} || kind == 1 + ${layerOf('CLIFF')} || kind == 1 + ${layerOf('SCREE')};
-        // (what does not say what it is, so near and so steep: a slab of rock. A roof is less steep)
-        k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : kind < 0 && !lawn ? mix(0.69, 0.6, max(smoothstep(40.0, 90.0, z), smoothstep(0.66, 0.74, max(N.y, bare)))) : 0.6));
+        k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : 0.6));
       }
       else {
-        // (in patches with a border, and what is dark, a crack, a rough place, comes out first:
-        // the same amount all over a triangle of the rock, and it was covered with shards of paper)
-        float hold = round1 + 0.7 * (small - 0.5) + 0.45 * (mid - 0.5) + 0.12 * clamp(L / max(dot(textureLod(tSoft, vUv, 1.0).rgb, LUMA), 1e-4) - 1.0, -1.0, 1.0);
-        k = mix(smoothstep(0.62, 0.7, hold), smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5)), max(smoothstep(45.0, 90.0, z), smoothstep(0.7, 0.77, min(up, round1))));
+        k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
         // (and a little on its head: nothing above, the same thing below)
         if (kind < 0 && z < 40.0) {
           float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
