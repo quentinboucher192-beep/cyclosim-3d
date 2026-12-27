@@ -10,6 +10,8 @@ export const FILMS = [
   { id: 'nuit', name: 'Le retour', text: 'L’heure bleue, un pont de pierre et la maison au bout', video: 'nuit.mp4', frames: 330, again: 5.125438, music: () => import('../../../../assets/film/nuit.ogg') },
   { id: 'tempo', name: 'Papa fait du tempo', text: 'Une main sur l’épaule de l’échappé, puis il s’en va au train', video: 'tempo.mp4', frames: 336, again: 5.494979, music: () => import('../../../../assets/film/tempo.ogg') },
   { id: 'chrono', name: 'Contre la montre', text: 'Gros braquet, 50 km/h sur le plat, et trois touristes avalés', video: 'chrono.mp4', frames: 334, again: 5.152687, music: () => import('../../../../assets/film/chrono.ogg') },
+  { id: 'sprint', name: 'Le sprint', text: 'Côte à côte jusqu’à la ligne, au coup de vélo', video: 'sprint.mp4', frames: 336, again: 5.336625, music: () => import('../../../../assets/film/sprint.ogg') },
+  { id: 'paves', name: 'Les pavés', text: 'Un secteur pavé après la pluie, et ses flaques', video: 'paves.mp4', frames: 324, again: 4.553729, music: () => import('../../../../assets/film/paves.ogg') },
 ];
 
 /** Ticked in the settings (all of them until one is taken away) */

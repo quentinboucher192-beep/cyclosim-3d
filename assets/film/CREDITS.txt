@@ -96,3 +96,29 @@ https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering
 ## Riders: see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
 ## Bikes (time-trial bike, town bikes, basket), helmet, hats, loose clothes, plane trees, reeds, road, canal: original work of CycloSim, drawn by scripts
 ## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
+
+=== « Le sprint » (sprint.mp4, sprint.ogg)
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
+
+## Poly Haven (https://polyhaven.com), CC0 1.0. Page of each one: https://polyhaven.com/a/<name>
+- Sky and sun (HDRI): sunflowers_puresky
+- Models: grass_medium_01, grass_bermuda_01
+- Textures: asphalt_02, leafy_grass, gravel_floor_02, dry_ground_01, plastered_wall, castle_wall_slates, clay_roof_tiles_02, roof_slates_02
+
+## Riders (both): see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
+## Bikes, road, wheat, poppies, bales, trees, poles, houses, church: original work of CycloSim, drawn by scripts
+## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
+
+=== « Les pavés » (paves.mp4, paves.ogg)
+Everything the film shows is original work of CycloSim or in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No brand, logo or lettering. Rendered with Blender 5.3.1 (Cycles).
+
+## Poly Haven (https://polyhaven.com), CC0 1.0. Page of each one: https://polyhaven.com/a/<name>
+- Sky (HDRI): overcast_soil_puresky
+- Models: grass_medium_01, grass_bermuda_01, namaqualand_rocks_01 (as clods and small stones)
+- Textures: brown_mud_03, snow_floor (as the grain of the stones)
+
+## Riders: see ../credits.md (MakeHuman, CC0 1.0; clothes and gear original work)
+## Bikes, cobbles, puddles, splashes, mud, fields, trees, posts, farms: original work of CycloSim, drawn by scripts
+## Music: an original piece, played by recorded notes of VSCO 2 Community Edition and VCSL (Versilian Studios), CC0 1.0
