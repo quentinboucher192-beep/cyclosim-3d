@@ -1,0 +1,9 @@
+TAG='dsc-x'
+W=1920
+H=1080
+SPP=12
+FRAMES=('4,124,322' '114,205')
+ENVS=('NOISE=0.05' 'JPG=1' 'SKY=8k' 'FILM=1')
+NOISE='0.05'
+JPG='1'
+SKY='8k'
