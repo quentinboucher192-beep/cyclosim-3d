@@ -1,0 +1,45 @@
+[   0.5] sky on flat ground [1. 1. 1.] brightest 1.2
+[   1.2] stones 35937
+[   9.5] ground
+[   9.8] pools, depth (cm) [6.4 4.3 5.  4.  5.1 6.1 5.2 4.5 5.4 4.3 4.5 6.3 4.4 5.1 4.7 6.4 4.3 4.7
+ 5.  5. ] median 5.7
+[  10.9] water
+[  11.9] grass and clods 125008
+[  12.5] trees 1968
+[  15.8] riders
+[  16.3] drops 159046
+[  16.7] ready
+02:17.802  render           | Saved: '/tmp/out/0081.png'
+[ 136.6] picture 81 119.9 s, memory 3727 MB
+04:15.307  render           | Saved: '/tmp/out/0082.png'
+[ 254.1] picture 82 117.5 s, memory 3928 MB
+06:14.027  render           | Saved: '/tmp/out/0083.png'
+[ 372.8] picture 83 118.7 s, memory 3970 MB
+08:12.753  render           | Saved: '/tmp/out/0084.png'
+[ 491.6] picture 84 118.7 s, memory 3974 MB
+10:13.348  render           | Saved: '/tmp/out/0085.png'
+[ 612.1] picture 85 120.6 s, memory 3976 MB
+12:12.271  render           | Saved: '/tmp/out/0086.png'
+[ 731.1] picture 86 118.9 s, memory 3996 MB
+14:12.798  render           | Saved: '/tmp/out/0087.png'
+[ 851.6] picture 87 120.5 s, memory 3996 MB
+16:11.613  render           | Saved: '/tmp/out/0088.png'
+[ 970.4] picture 88 118.8 s, memory 4005 MB
+18:10.803  render           | Saved: '/tmp/out/0089.png'
+[1089.6] picture 89 119.2 s, memory 4026 MB
+20:07.801  render           | Saved: '/tmp/out/0090.png'
+[1206.6] picture 90 117.0 s, memory 4026 MB
+22:03.686  render           | Saved: '/tmp/out/0091.png'
+[1322.5] picture 91 115.9 s, memory 4026 MB
+23:58.945  render           | Saved: '/tmp/out/0092.png'
+[1437.7] picture 92 115.3 s, memory 4026 MB
+25:56.456  render           | Saved: '/tmp/out/0093.png'
+[1555.3] picture 93 117.5 s, memory 4026 MB
+27:53.565  render           | Saved: '/tmp/out/0094.png'
+[1672.4] picture 94 117.1 s, memory 4026 MB
+29:52.579  render           | Saved: '/tmp/out/0095.png'
+[1791.4] picture 95 119.0 s, memory 4026 MB
+31:52.813  render           | Saved: '/tmp/out/0096.png'
+[1911.6] picture 96 120.2 s, memory 4026 MB
+memory 4584 swap 0
+preparation 44 s, work 1914 s
