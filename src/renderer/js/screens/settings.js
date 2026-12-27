@@ -1,7 +1,11 @@
 // "Réglages" screen: rider profile, simulation, graphics, Strava account.
+import { filmBox } from '../ui/filmlib.js';
+import { intro } from '../ui/intro.js';
+import { calm } from '../ui/loadfilm.js';
 import { api } from '../api.js';
 import { backupBox } from './backup.js';
 import { secondBox } from './secondbox.js';
+import { countBox } from '../ui/counted.js';
 import { RATES, fuelSettings } from '../ride/fuel.js';
 import { openNews } from './finder.js';
 import { forgetLight } from '../world/losses.js';
@@ -74,6 +78,13 @@ export async function render(root) {
         <p class="muted small">À cocher seulement si la 3D ne s’affiche pas du tout : le jeu devient beaucoup plus lent.</p>
       </section>
       <section class="card pad">
+        <h3>${icon('film')} Films des chargements</h3>
+        <label class="check"><input type="checkbox" id="loadFilm"${S.graphics.film !== false && !calm() ? ' checked' : ''}> Film pendant le chargement</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="filmMusic"${S.graphics.filmMusic !== false ? ' checked' : ''}> <span>Avec sa musique <small class="muted">au volume de la musique des sorties</small></span></label>
+        <button class="btn sm" id="seeIntro" style="margin-top:10px">Revoir la présentation</button>
+        <div id="filmBox"></div>
+      </section>
+      <section class="card pad">
         <h3>${icon('eye')} Effets d’image</h3>
         <div id="fxBox"></div>
       </section>
@@ -112,6 +123,7 @@ export async function render(root) {
         <button class="btn" id="openData">${icon('folder')} Ouvrir le dossier des données</button>
         <div id="backupBox"></div>
       </section>
+      <section class="card pad" id="countBox" hidden></section>
       <section class="card pad" id="secondBox" hidden></section>
     </div>`;
 
@@ -140,6 +152,7 @@ export async function render(root) {
   root.querySelector('#newsAll').onclick = () => openNews();
   root.querySelector('#openData').onclick = () => api.app.openDataDir();
   backupBox(root.querySelector('#backupBox'));
+  countBox(root.querySelector('#countBox')).catch((e) => console.warn('count', e));
   secondBox(root.querySelector('#secondBox')).catch((e) => console.warn('second', e));
   root.querySelector('#toProfile').onclick = (e) => {
     e.preventDefault();
@@ -149,7 +162,11 @@ export async function render(root) {
   const terCache = async () => {
     try {
       const c = await api.tiles.cacheInfo();
-      root.querySelector('#terCache').textContent = `Cache des cartes : ${fmtMB(c.bytes)} (${c.files} tuiles)`;
+      root.querySelector('#terCache').innerHTML = `Cache des cartes : ${fmtMB(c.bytes)} (${c.files} tuiles). <a href="#">Voir par parcours et par zone</a>`;
+      root.querySelector('#terCache a').onclick = (e) => {
+        e.preventDefault();
+        app.navigate('tiles');
+      };
     } catch {}
   };
   terCache();
@@ -200,6 +217,10 @@ export async function render(root) {
     S.graphics.twoSpeed = e.target.checked; // (the next 3D takes it)
     await state.save();
   };
+  root.querySelector('#filmMusic').onchange = (e) => ((S.graphics.filmMusic = e.target.checked), state.save());
+  filmBox(root.querySelector('#filmBox'));
+  root.querySelector('#seeIntro').onclick = () => void intro(true);
+  root.querySelector('#loadFilm').onchange = (e) => ((S.graphics.film = e.target.checked), state.save());
   root.querySelector('#animalsOn').onchange = (e) => ((S.graphics.animals = e.target.checked), state.save());
   root.querySelector('#softGL').onchange = async (e) => {
     const on = e.target.checked;

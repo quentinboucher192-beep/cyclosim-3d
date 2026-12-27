@@ -1,5 +1,5 @@
 ID='05'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons2'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r306'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/warmsea.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-saisons2' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '3' '5' '0.2' 'medium' 'winter')
+ENVS=('LOG=1' 'QUALITY=medium')
+CMD=('node' 'look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r306' 'w196v9' 'look/w196/v9.json' '1920' '1009')

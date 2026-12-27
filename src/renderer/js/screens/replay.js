@@ -23,6 +23,7 @@ import { openCorrectRide, updatedRelief } from './correctride.js';
 import { listSegments, samePassages, updateRide } from '../stats/segmentlib.js';
 import { jerseys, Together } from '../stats/compare.js';
 import { openReliefDownload } from './reliefui.js';
+import { ownRoad } from './retrack.js';
 import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js';
 import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
@@ -842,7 +843,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     ride: () => {
       if (!playing || exporting || posing || closed) return { rest: true };
       const st = stateAt(t);
-      return { v: st.speed, legs: st.cadence, watts: st.power };
+      return { v: st.speed };
     },
   });
 
@@ -1003,10 +1004,12 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   (async () => {
     const rdoc = doc.routeId ? await api.routes.get(doc.routeId).catch(() => null) : null;
     const box = $('#rRelief');
-    if (!box || !rdoc || rdoc.source === 'demo' || !Array.isArray(rdoc.points)) return;
-    const t = rdoc.terrain;
+    // (its route was deleted, or its track changed: the scenery of the road that was ridden)
+    const track = rdoc && rdoc.source === 'demo' ? null : await ownRoad(doc);
+    if (!box || (!track && (!rdoc || rdoc.source === 'demo' || !Array.isArray(rdoc.points)))) return;
+    const t = track ? geo && { imagery: geo.hasImg } : rdoc.terrain;
     box.innerHTML = `<div class="small">${icon('mountain', 15)} ${t
-      ? `Relief réel${t.imagery ? ' et photos aériennes' : ''} téléchargés le ${esc(fmtDate(t.at))}.`
+      ? `Relief réel${t.imagery ? ' et photos aériennes' : ''} ${t.at ? `téléchargés le ${esc(fmtDate(t.at))}` : 'de la route roulée'}.`
       : '<b>Décor 3D généré.</b> Téléchargez le relief réel et les photos aériennes du parcours : le replay et la vidéo montreront les vrais paysages.'}</div>
       <button class="btn sm ${t ? '' : 'primary'}" id="rReliefGo">${icon('download', 14)} ${t ? 'Mettre à jour le relief' : 'Relief réel et photos'}</button>`;
     box.hidden = false;
@@ -1015,6 +1018,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       if (exporting) return;
       setPlaying(false);
       openReliefDownload(doc.routeId, {
+        track,
         onDone: (changed) => {
           if (!changed) return;
           cleanup();
