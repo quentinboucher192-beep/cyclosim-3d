@@ -1793,7 +1793,7 @@ const FRAG_BODY = (at, lite) => `
     q /= to1;
     gx /= to1;
     gy /= to1;
-    rkN = normalize(mix(rkN, O, 0.45)); // (the rock under it still shows in its shape)
+    rkN = normalize(mix(rkN, O, 0.7));
   }
   // (what has fallen: small stones, and larger ones that stick out of them,
   // more of them here, fewer there)
@@ -1875,16 +1875,6 @@ const FRAG_BODY = (at, lite) => `
     col *= mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, k1.a)) * mix(vec3(0.86, 0.98, 0.88), vec3(1.12, 1.03, 0.96), smoothstep(0.28, 0.75, k2.a));
     col *= max(0.3, mix(1.0, 2.0 * k1.b, 0.4 + 0.4 * flat1) * mix(1.0, 2.0 * k2.b, 0.4));
     rkN = normalize(rkN + vec3(k1.r * 2.0 - 1.004, 0.0, k1.g * 2.0 - 1.004) * 0.5);
-    if (scree < 0.5) {
-      // (no carpet cut out with scissors: the turf lies in cushions, hollow over the cracks
-      // of the rock, dry on what stands out; toward its border it thins, and moss and
-      // earth show between its tufts)
-      float hump = clamp(0.5 + 1.1 * (pic.b - 0.5) + 0.9 * (z1.r - 0.5) + 0.5 * (z1.g - 0.5), 0.0, 1.0), thin = 1.0 - smoothstep(0.02, 0.2, turf + 0.12 * (grain - 1.0) + 0.2 * (z1.b - 0.5));
-      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, lum * vec3(1.42, 1.0, 0.44), 0.55 * smoothstep(0.5, 0.68, z2.b + 0.25 * (hump - 0.5)));
-      col *= mix(0.56, 1.2, hump);
-      col = mix(col, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), z1.a) * (0.35 + 0.8 * grain), 0.8 * thin);
-    }
   }
   if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
   // Snow: what the summer has left of it, on the flat tops, on the ledges and in
