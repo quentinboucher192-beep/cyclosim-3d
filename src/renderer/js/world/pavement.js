@@ -452,7 +452,7 @@ ${LAPS}
           // laid at another time than the road, greyer; mended here and there
           // (its stones stand out of it: pale, the tar between them dark; and it is grey, not mauve)
           float bit = dot(c, vec3(0.2126, 0.7152, 0.0722)) / 0.2255;
-          c *= vec3(0.615, 0.675, 0.69) * (0.7 + 0.6 * old) * mix(1.0, clamp(bit, 0.4, 1.8), 0.6) * (0.8 + 0.4 * t.a);
+          c *= vec3(0.63, 0.672, 0.67) * (0.75 + 0.5 * old) * mix(1.0, clamp(bit, 0.4, 1.8), 0.6) * (0.8 + 0.4 * t.a);
           // (worn pale where one walks, and rough where the finest of it is gone)
           c *= mix(0.86, 1.1, walked) * (1.0 - 0.22 * smoothstep(0.42, 0.62, soft4.g));
           float cell = floor(q.x / 31.0), a = wkHash(cell + 3.0), b = wkHash(cell + 40.0), d = abs(q.x - (cell + 0.25 + 0.5 * b) * 31.0) - (0.35 + 1.5 * a * a), fr = max(foot, 0.01);
