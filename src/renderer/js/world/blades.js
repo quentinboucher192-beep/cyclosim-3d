@@ -263,6 +263,7 @@ uniform vec2 uOrigin;
 uniform float uWindTime;
 uniform float uSoft; // how soft the colour of the ground is read
 uniform vec2 uUp; // how high up we are (m); the share of the tufts that is drawn
+uniform vec4 uGQ;
 varying vec3 vBlade;
 varying float vThrough;
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
@@ -503,7 +504,7 @@ const TUFT = `${ROOT}
         float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
         // (what is tall already does not grow: its picture would be drawn out)
-        size *= 1.0 + (tus1 > 0.0 ? 1.0 - 0.9 * smoothstep(0.3, 0.62, tall) : 0.55) * tus1;
+        size *= 1.0 + (tus1 > 0.0 ? uGQ.x * (1.0 - 0.92 * smoothstep(0.3, 0.62, tall)) : uGQ.y) * tus1;
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
         broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
@@ -707,7 +708,7 @@ export class Meadow {
       u.uUp = this.up;
     }
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u);
+      Object.assign(sh.uniforms, u, { uGQ: (globalThis.__gq ??= { value: new THREE.Vector4() }) });
       sh.vertexShader = VERT + (tuft ? BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
