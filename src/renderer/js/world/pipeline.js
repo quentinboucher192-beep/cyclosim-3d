@@ -338,6 +338,7 @@ const search = (told) => `  // which point of the landscape is here now? Followe
   float d = deep(s);
   if (uMoves > 0.5) {
     float n = d, told = ${told};
+    vec2 first = s;
     if (told > 0.25) n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
     // (a post at the side of the road goes by faster than that: where was it, had
     // it been 6, 8.5, 12 or 17 m away? The closest one that is really there)
@@ -375,6 +376,18 @@ const search = (told) => `  // which point of the landscape is here now? Followe
     if (left > 2.0 && rest.z < 0.96 * d) {
       s = rest.xy;
       d = rest.z;
+    }
+    // (a leaf close to the eye that is not really there, and nothing but other
+    // leaves on the way: they hung as crumbs in the sky beside a crown that goes
+    // by. What was behind them is further along the same way)
+    if (left > 2.0 && d > 0.0145) for (float k = 1.4; k < 2.5; k += 0.7) {
+      vec2 o = first + (there - first) * k;
+      float c = deep(o);
+      if (c < 0.5 * d) {
+        s = o;
+        d = c;
+        break;
+      }
     }
     // (a crown that was in front beside it has gone by: its edge is still in the
     // colours there, a thin outline in the sky. A little further from it, then)
