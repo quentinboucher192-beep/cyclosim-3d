@@ -336,7 +336,11 @@ const tries = {
     const theirs = () => +powershell("@(Get-CimInstance Win32_Process -Filter \"Name='CycloSim3D.exe'\" | Where-Object { $_.CommandLine -like '*--film=*' }).Count");
     const show = `const F = window.cyclo.loadFilm; let film = null; F.onNews((m) => { if (m.what === 'seen') film = m.film; }); const t = performance.now();
       const how = await F.open({ title: 'Essai du film', film: 'lacet', k: 0.3, text: 'La page est occupée', music: true, sound: true, volume: 50, out: '' }), ms = Math.round(performance.now() - t);`;
-    const r = JSON.parse(await run(`await until(() => $('.route-card')); await wait(2000); ${show}
+    // (it says « late » or « no » when the machine is too slow: the page then shows the film itself. Asked for twice at most)
+    const first = JSON.parse(await run(`await until(() => $('.route-card')); await wait(2000); ${show}
+      await until(() => film || how !== 'up', 30000).catch(() => {}); if (!film) { F.close(); await wait(3000); } return JSON.stringify({ how, ms, film });`, 60000));
+    if (!first.film) say(`       pas là du premier coup : ${JSON.stringify(first)}`);
+    const r = JSON.parse(await run(`${first.film ? `const F = window.cyclo.loadFilm, how = '${first.how}', ms = ${first.ms}; let film = null; F.onNews((m) => { if (m.what === 'seen') film = m.film; });` : show}
       await until(() => film, 30000); await wait(2000); const a = film; for (let i = 0; i < 4; i++) { const p = performance.now(); while (performance.now() - p < 1000); }
       await wait(2500); return JSON.stringify({ how, ms, avant: a, apres: film, clavier: document.hasFocus() });`, 90000));
     say('       ' + JSON.stringify(r));

@@ -406,6 +406,9 @@ const fallback = {
 export const api = timedApi(window.cyclo || fallback);
 // (the road that leads to a segment is kept in a route of its own, made by the app: it is
 // not one of the rider's routes. `runFor`: the segment it is for)
-api.routes.all = api.routes.list;
-api.routes.list = async () => (await api.routes.all()).filter((r) => !r.runFor);
+// (the page of the loading film has no routes: src/main/film-preload.js)
+if (api.routes) {
+  api.routes.all = api.routes.list;
+  api.routes.list = async () => (await api.routes.all()).filter((r) => !r.runFor);
+}
 export { download };
