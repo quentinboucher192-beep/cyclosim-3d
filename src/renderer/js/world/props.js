@@ -88,12 +88,12 @@ class Sheet {
       const rnd = mulberry32(22 + k);
       g.fillStyle = c;
       g.fillRect(-PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
-      for (let i = 0; i < 260; i++) {
-        g.fillStyle = `rgba(${rnd() < 0.5 ? '70,74,80' : '236,240,244'},${0.08 + 0.16 * rnd()})`;
-        g.fillRect(rnd() * w - 3, rnd() * h, 4 + 7 * rnd(), 2 + 5 * rnd());
+      for (let i = 0; i < 420; i++) {
+        g.fillStyle = `rgba(${rnd() < 0.5 ? '92,96,102' : '232,236,240'},${0.05 + 0.09 * rnd()})`;
+        g.fillRect(rnd() * w - 3, rnd() * h, 2 + 5 * rnd(), 1 + 3 * rnd());
       }
       for (const [a, b] of [[0, 1], [h, -1]]) for (let y = 0; y < 14; y++) {
-        g.fillStyle = `rgba(66,58,48,${0.5 * (1 - y / 14) ** 2})`;
+        g.fillStyle = `rgba(66,58,48,${0.42 * (1 - y / 14) ** 2})`;
         g.fillRect(-PAD, a + b * y - (b < 0 ? 1 : 0), w + 2 * PAD, 1);
       }
     });
