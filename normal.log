@@ -1,0 +1,30 @@
+
+
+DevTools listening on ws://127.0.0.1:9401/devtools/browser/59db3f60-439a-498e-a9b2-475f18b87dcf
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+(electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isAsyncEncryptionAvailable' instead.
+(electron) 'safeStorage.encryptString' is deprecated and will be removed. Please use 'safeStorage.encryptStringAsync' instead.
+[8312:1228/164533.172:INFO:CONSOLE:23] "THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.", source: http://cyclosim/app.js (23)
+Error occurred in handler for 'towns:along': AbortError: The operation was aborted
+    at handleKnownInternalErrors (node:internal/webstreams/adapters:138:14)
+    at IncomingMessage.<anonymous> (node:internal/webstreams/adapters:652:13)
+    at AsyncResource.runInAsyncScope (node:async_hooks:227:14)
+    at IncomingMessage.<anonymous> (node:internal/streams/end-of-stream:63:21)
+    at IncomingMessage.<anonymous> (node:internal/util:581:20)
+    at IncomingMessage.onclose (node:internal/streams/end-of-stream:264:16)
+    at IncomingMessage.emit (node:events:514:28)
+    ... 2 lines matching cause stack trace ...
+    at runNextTicks (node:internal/process/task_queues:69:3) {
+  code: 'ABORT_ERR',
+  [cause]: Error [ERR_STREAM_PREMATURE_CLOSE]: Premature close
+      at getEosOnCloseError (node:internal/streams/end-of-stream:95:14)
+      at IncomingMessage.onclose (node:internal/streams/end-of-stream:260:19)
+      at IncomingMessage.emit (node:events:514:28)
+      at emitCloseNT (node:internal/streams/destroy:148:10)
+      at processTicksAndRejections (node:internal/process/task_queues:89:21)
+      at runNextTicks (node:internal/process/task_queues:69:3)
+      at process.processTimers (node:internal/timers:615:9) {
+    code: 'ERR_STREAM_PREMATURE_CLOSE'
+  }
+}
+[8312:1228/164633.184:INFO:CONSOLE:10235] "communes The operation was aborted", source: http://cyclosim/app.js (10235)

@@ -1,0 +1,123 @@
+
+1. ouverture normale
+ok     la fenêtre s’affiche : 174 couleurs à l’écran
+  météo : 384 heures, 2 lieux, vides temp 0, feels 0, prob 23, rain 0, wind 0, dir 0, gust 0, cloud 0, code 0 ; à midi 9.5 7.1 5 0 9.7 239 21.6 54 2
+ok     premier lancement : le plan se crée
+       voix : Microsoft David - English (United States) (en-US, sur le PC) ; Microsoft Mark - English (United States) (en-US, sur le PC) ; Microsoft Zira - English (United States) (en-US, sur le PC) : erreur synthesis-failed
+       son : aucune carte son Running
+       téléphone : Ethernet 3 10.1.0.112:8765 ; vEthernet (nat) 172.18.176.1:8765
+ok     la page du téléphone répond (200, mauvais code : 404)
+ok     un second lancement rend la main (0)
+ok     la fenêtre du compte de test s’ouvre à côté (CycloSim 3D (compte de test))
+ok     avec ses propres données
+
+2. une sortie
+       {"avance":100,"programmes":[47,47],"chargement_ms":28838,"dont":{"demande":117,"programmes":8150,"decor":8574,"programmes_prets":[4,4,3833,8150],"programmes_derniers":[["ground3wkL|cloudsvnearL",8150],["ground3wL|cloudsvnearL",6699],["picture view",3833],["picture flags",3833],["picture tiles",3833],["picture temporal",3833]],"avance":{"qualite":"","carte":"ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)","programmes":44,"ms":12473,"pires":[["",8467],["",7072],["rock",4244],["",4241],["",1688],["",1633],["",1288],["tree",1088]],"donnes":30},"images":48,"compression":"carte sans ces formats","images_ms":1524,"dessin":4986,"mesure":{"taille":[1024,697],"ms":6206,"entiere":[369.94,3.6,80],"trois_quarts":[259.04,3,80],"moitie":[174.93,2,80],"passes":[-1,0.6,16],"vue":[-1,1.1,14],"parties":{"ciel":[2.4,-0.3,1],"arbres_3d":[4.57,-0.1,0],"arbres_images":[2.66,0.3,1],"autres":[3.6,-0.1,5],"sol":[-1,0.5,15],"herbe":[-1,0.5,5],"oiseaux":[-1,0.4,1],"route":[-1,0.5,21],"panneaux":[-1,-0.1,2],"lointain":[-1,-234.5,1],"cycliste":[-1,-0.7,12]}},"mesure_ms":6208,"total":26135,"nombre":47},"images":137,"milieu_ms":128,"pire_ms":477,"carte":"ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)","taille":[1024,697],"erreurs":[]}
+ok     le cycliste avance (100 m)
+ok     les 47 programmes 3D fonctionnent avec Direct3D
+ok     tous sont prêts avant le départ
+ok     la 3D s’affiche : 174 couleurs à l’écran
+       la fois suivante : {"chargement_ms":11478,"dont":{"demande":117,"programmes":740,"decor":4058,"programmes_prets":[740,740,740,740],"programmes_derniers":[["picture view",740],["picture flags",740],["picture tiles",740],["picture temporal",740],["picture around",740],["picture quarter",740]],"avance":null,"images":48,"compression":"carte sans ces formats","images_ms":1417,"dessin":3799,"total":9409,"nombre":47}}
+
+2 ter. un aperçu
+       {"ecart":0,"change_de_lieu_ms":5154,"erreurs":[]}
+ok     un clic sur le profil mène au milieu du parcours (5154 ms)
+ok     l’aperçu s’affiche : 5933 couleurs à l’écran
+
+2 quater. les commandes vocales
+       le modèle en ligne : {"status":206,"size":42233323}
+ok     son adresse est la bonne
+       {"before":{"works":true,"ready":false,"bytes":42233323,"listening":false},"telecharge_ms":701,"pret_ms":550,"heard":[],"ecoute":true}
+ok     la reconnaissance vocale s’ouvre (550 ms) et écoute
+
+2 bis. les programmes qui occupent le processeur
+       en 4753 ms (direct) : [{"nom":"powershell","part":24.6,"mo":46},{"nom":"WindowsTerminal","part":1.6,"mo":15},{"nom":"svchost","part":0.9,"mo":19},{"nom":"System","part":0.7,"mo":0}] ; petit calcul : 1.24 ms
+ok     Windows donne leurs noms
+ok     et leur mémoire
+
+2 ter. une montre que seul l’Explorateur connaît
+       en 364 ms : [{"root":"explorateur:Forerunner 745","name":"Forerunner 745"}]
+ok     elle est trouvée, pas le téléphone
+ok     le parcours y est copié : essai-ij6hz.fit
+ok     débranchée : le dit
+ok     rien de branché : aucune montre (505 ms)
+
+3. sans la carte graphique
+ok     la fenêtre s’affiche : 800 couleurs à l’écran
+ok     la question est posée
+ok     la réponse est gardée
+
+les films des chargements
+ok     films de la bibliothèque : chargement.mp4 attaque.mp4 nuit.mp4 tempo.mp4 chrono.mp4 sprint.mp4 paves.mp4 descente.mp4 neige.mp4 aube.mp4
+       chargement.mp4 {"octets":15019798,"t":1.5633,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0,"couture":[1.8002000000000002,1.8001999999999534],"images":91,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 28.67 s
+       attaque.mp4 {"octets":12902841,"t":1.5799,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.8007999999999988,1.800899999999907],"images":89,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 32.67 s
+       nuit.mp4 {"octets":12842492,"t":1.5589,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.8004000000000016,1.8004000000001397],"images":88,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 33.13 s
+       tempo.mp4 {"octets":13434690,"t":1.5952,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.8008000000000006,1.8006999999999533],"images":85,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 33.99 s
+       chrono.mp4 {"octets":13041682,"t":1.5127,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.8102,1.810100000000093],"images":89,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 33.49 s
+       sprint.mp4 {"octets":13166625,"t":1.5419,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.8030000000000008,1.8030999999998603],"images":85,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 33.84 s
+       paves.mp4 {"octets":12813196,"t":1.5318,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.8016000000000005,1.8015],"images":85,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 32.05 s
+       descente.mp4 {"octets":13319941,"t":1.5494,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.8016999999999985,1.8017000000001864],"images":86,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 34.50 s
+       neige.mp4 {"octets":12432762,"t":1.5353,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.8068000000000008,1.806899999999907],"images":91,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 32.30 s
+       aube.mp4 {"octets":13194065,"t":1.5448,"e":null,"large":1920,"haut":1080,"trous":0,"debut":0.041666,"couture":[1.809000000000001,1.809],"images":83,"perdues":0,"puce":true}
+ok     il se lit depuis le paquet installé, dès la première image
+ok     il recommence sans couture
+ok     sa musique se lit : 33.32 s
+
+le film d’un chargement, dans un processus à part
+       {"how":"up","ms":672,"avant":{"images":63,"perdues":5,"arret_ms":63,"arrets":0,"duree_s":2.6},"apres":{"images":207,"perdues":5,"arret_ms":63,"arrets":0,"duree_s":8.6},"clavier":true}
+ok     sa fenêtre est là en 672 ms
+ok     la page occupée 4 s : le film avance (144 images, plus long arrêt 63 ms)
+ok     un processus à lui
+ok     le film et sa carte : 5652 couleurs à l’écran
+ok     il est devant la page, part avec elle quand on la réduit, et revient devant (film rien film)
+ok     le chargement fini, il se ferme
+ok     la page est là, dessous : 174 couleurs à l’écran
+ok     application arrêtée net : il s’arrête avec elle
+
+la présentation à la première ouverture
+       {"calme":true,"t":2.5007,"images":64,"perdues":2,"texte":171,"musique":true,"vue":true,"libre":true}
+ok     le film, sa musique et le texte sont là
+ok     on entre, et elle ne revient pas
+
+écran spectateur
+ok     écrans vus : 1, Windows en a 1
+ok     écran : HyperVMonitor, 1024 × 768, 100 %
+ok     un seul écran : « Dupliquer » n’est pas annoncé
+ok     sorties actives lues par Windows (code, nombre) : 0 1
+ok     l’appel de Windows marche aussi depuis l’application
+ok     la fenêtre de l’écran spectateur s’ouvre
+ok     écran spectateur : 48 couleurs à l’écran
+ok     elle se ferme
+
+4. fermée sans avoir répondu
+ok     le lancement suivant revient à la carte graphique
+ok     la fenêtre s’affiche : 1522 couleurs à l’écran
+
+Tout va bien.

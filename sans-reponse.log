@@ -1,0 +1,4 @@
+
+
+DevTools listening on ws://127.0.0.1:9410/devtools/browser/1f5b0415-cbb0-4a1a-95ea-f5e1af56552e
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
