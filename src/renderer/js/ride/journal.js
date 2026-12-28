@@ -1,6 +1,7 @@
 // A ride that a failure cut: written while riding (src/main/journal.js), put together
 // again at the next launch, taken up where it was or saved as it is.
 import { api } from '../api.js';
+import { simulated } from '../stats/simulated.js';
 import { app } from '../ctx.js';
 import { state } from '../state.js';
 import { Route } from '../route/route.js';
@@ -74,7 +75,7 @@ export async function keepRide(r) {
   const doc = session.toRideDoc();
   doc.id = r.head.id;
   doc.devices.end = doc.devices.start;
-  doc.prs = newRecords(powerCurve(doc.samples.power).curve, (await loadRideMetas()).filter((m) => m.id !== doc.id));
+  doc.prs = simulated(doc) ? [] : newRecords(powerCurve(doc.samples.power).curve, (await loadRideMetas()).filter((m) => m.id !== doc.id));
   await api.rides.save(doc, rideMeta(doc));
   await api.journal.end();
   return doc;
