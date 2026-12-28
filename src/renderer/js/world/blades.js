@@ -586,7 +586,7 @@ const TUFT = `${ROOT}
   leaf *= mix(vec3(0.84, 0.92, 0.85), vec3(1.1, 1.02, 0.96), aMore.y) * (0.9 + 0.2 * aMore.z);
   // (in a dry field most of them are dry too)
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
-  vBlade = field ? soil * (kind == ${PLANTS.wheat.at} ? 0.74 + 0.5 * aMore.y : 0.88 + 0.24 * aMore.y) : 0.93 * mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
+  vBlade = field ? soil * (0.88 + 0.24 * aMore.y) : 0.93 * mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
   // (from above they are the ground itself)
   if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
   // (dark at its foot, light at its tip)
@@ -760,13 +760,6 @@ export class Meadow {
     own0 *= clamp(1.0 + (min(l1, 1.35) - 1.0) * (1.0 + 0.42 * far1), 0.3, 1.7) / l1;
     // (the high clumps are in the light, the hollows between them are not)
     own0 *= mix(1.0, mix(1.09, 0.83, hump1), 1.0 - 0.17 * max(far1 - 1.5, 0.0));
-  }
-  if (wheat1) {
-    // (ears in the light, stalks one behind the other in the shade; from afar
-    // the picture is a mean of them: what it had of light and dark comes back)
-    float far2 = clamp(log2(max(foot1 * 2048.0, 1.0)), 0.0, 5.0), l2 = max(dot(own0, vec3(0.3, 0.6, 0.1)), 0.05);
-    own0 *= clamp(1.0 + (l2 - 1.0) * (1.15 + 0.35 * far2), 0.35, 1.22) / l2;
-    own0 *= mix(vec3(0.36, 0.38, 0.34), vec3(1.1), smoothstep(0.2, 1.02, vThrough + 0.12 * sin(vTuft.x * 47.0) + 0.1 * sin(vTuft.x * 131.0)));
   }
   // (its foot melts into the shade of the ground)
   diffuseColor.rgb = vBlade * mix(vec3(0.76), own0, max(crop1, smoothstep(0.0, 0.35, vThrough)));
