@@ -431,7 +431,7 @@ const MESH_MAP = /* glsl */ `
   // there (card by card: an even fade would leave single leaves in the air;
   // the branches after all their leaves, or whole sprays would hang there).
   float tTurn = mix(-0.25, vTree.w, tLeaf), tClear = mix(1.5, 5.0 + 1.8 * tTurn, uLens), tRing = 1.1 + tTurn;
-  tClear = smoothstep(tClear, tClear + 0.06, tFar) * mix(1.0, max(smoothstep(tRing, tRing + 0.06, length(vViewPosition.xy)), smoothstep(19.0, 24.0, tFar)), uLens);
+  tClear = smoothstep(tClear, tClear + 0.8, tFar) * mix(1.0, max(smoothstep(tRing, tRing + 0.4, length(vViewPosition.xy)), smoothstep(19.0, 24.0, tFar)), uLens);
   tSoft = 0.0;
   tDense = uDetail > 0.5 ? 1.12 : 1.22;
   tReal = 0.0;
