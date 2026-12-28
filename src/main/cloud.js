@@ -148,7 +148,7 @@ function setMemo(v) {
 // (those of the clan, and the last ones looked at among those of everybody)
 const sharedIds = () => {
   const m = memo();
-  return new Set([...(m.list || []).map((r) => r.id), ...(m.seen || [])]);
+  return new Set([...[...(m.list || []), ...(m.segs || [])].map((r) => r.id), ...(m.seen || [])]);
 };
 
 module.exports = { ask, door, sharedIds, state, look, join, call, leave, memo, setMemo, readInvitation };
