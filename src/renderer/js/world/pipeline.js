@@ -340,9 +340,9 @@ const search = (told) => `  // which point of the landscape is here now? Followe
     float n = d, told = ${told};
     if (told > 0.25) n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
     // (a post at the side of the road goes by faster than that: where was it, had
-    // it been 6, 8.5, 12 or 17 m away? The closest one that is really there)
+    // it been 3, 4.3, 6, 8.5, 12 or 17 m away? The closest one that is really there)
     vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-    if (told > 0.75) for (float z = 0.0417; z > 0.0145; z *= 0.71) {
+    if (told > 0.75) for (float z = 0.0827; z > 0.0145; z *= 0.71) {
       vec4 q = far + uTo[2] * z;
       float w = clamp(q.w, 0.1, 4.0);
       vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
@@ -428,7 +428,7 @@ void main() {
   vec2 uv = gl_FragCoord.xy * 8.0 / uOut, s = (uv - 0.5) * uFit + 0.5, m = tile(s);
   float told = m.x > 1.1 * m.y ? 0.5 : 0.0, shade = 0.0;
   vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-  for (float z = 0.0417; z > 0.0145; z *= 0.71) {
+  for (float z = 0.0827; z > 0.0145; z *= 0.71) {
     vec4 q = far + uTo[2] * z;
     float w = clamp(q.w, 0.1, 4.0);
     vec2 o = (uv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
