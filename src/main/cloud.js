@@ -18,10 +18,11 @@ function keep(cloud) {
   store.setSecrets(s);
   second.joined(!!cloud);
 }
-// The only connection a page may open by itself: the room of a ride, on my own server
+// The only connection a page may open by itself: the room of a ride, or the stand of a rider who is
+// watched, on my own server
 const door = (url) => {
   const c = link(), u = new URL(url);
-  return !!c && u.host === new URL(c.url).host && /^\/v1\/meets\/[0-9a-f]{16}\/live$/.test(u.pathname);
+  return !!c && u.host === new URL(c.url).host && /^\/v1\/(meets|live)\/[0-9a-f]{16}\/live$/.test(u.pathname);
 };
 const state = () => {
   const c = link();

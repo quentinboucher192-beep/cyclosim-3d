@@ -38,6 +38,13 @@ export async function stravaDescription(doc, prs = doc.prs || []) {
   }
 }
 
+// The page of the activity on Strava and the folder of the pictures, side by side
+export async function dropPhotos(doc) {
+  await api.photos.open(doc.photos).catch((e) => toast(e.message, 'error'));
+  api.shell.open(`${doc.strava.url}/edit`);
+  toast('Glissez les photos du dossier dans la page Strava, puis enregistrez.', 'info', 12000);
+}
+
 // overrides: { name, description } typed by the rider before sending.
 export async function uploadToStrava(doc, button, overrides = {}) {
   const st = await api.strava.status();
@@ -65,6 +72,7 @@ export async function uploadToStrava(doc, button, overrides = {}) {
     doc.strava = r;
     await api.rides.save(doc, rideMeta(doc));
     toast(r.duplicate ? 'Déjà présente sur Strava' : r.photos ? `Sortie envoyée sur Strava avec ${r.photos} photo${r.photos > 1 ? 's' : ''} ✓` : 'Sortie envoyée sur Strava ✓', 'ok');
+    if (r.photoWhy && !r.photos) toast('Vos photos ne sont pas parties : Strava ne les prend pas de votre accès.', 'warn', 20000, { label: 'Les ajouter à la main', run: () => dropPhotos(doc) });
     return r;
   } catch (e) {
     toast(e.message, 'error', 8000);
