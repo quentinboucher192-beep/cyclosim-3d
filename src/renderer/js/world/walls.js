@@ -153,7 +153,7 @@ export function rowTex() {
   return pack(t);
 }
 
-const SOFT = { taille: 0.6, moellon: 0.66, pierre: 0.85, calcaire: 0.8, beton: 0.55, lisse: 0.75 }, RELIEF = { ancien: 0.45, pise: 0.7, beton: 0.7, moellon: 0.85 };
+const SOFT = { taille: 0.6, moellon: 0.66, pierre: 0.85, calcaire: 0.8, beton: 0.55, lisse: 1.2, crepi: 1.25, tyrol: 1.2 }, RELIEF = { ancien: 0.45, pise: 0.7, beton: 0.7, moellon: 0.85, lisse: 1.8, crepi: 1.7, tyrol: 1.4 };
 // (the stones of the scans were taken in a warm light)
 const COOL = { pierre: 1, moellon: 1, calcaire: 1, taille: 0.6 };
 /** The mean colour of a material (its square root). */
@@ -784,6 +784,12 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       // and splashes at the foot, some moss there
       // (over a few metres too)
       col *= 0.84 + 0.32 * wr.x + 0.05 * wide;
+      if (own && l < ${L('ancien')}) {
+        // (plaster: done again by places, a little paler or darker, and washed
+        // by the rain)
+        float m1 = wr.z + 0.3 * (wr.w - 0.5), o1 = 0.45 + 0.55 * age;
+        col *= 1.0 + o1 * (0.1 * smoothstep(0.54, 0.62, m1) - 0.12 * smoothstep(0.46, 0.37, m1)) - o1 * 0.22 * smoothstep(0.35, 0.75, wr.y);
+      }
       // (bare stone: greyed by the weather here, less so there)
       if (l >= ${L('pierre')} && l <= ${L('taille')}) col = mix(col, vec3(0.8, 0.83, 0.84) * dot(col, vec3(0.3, 0.6, 0.1)), smoothstep(0.1, 1.1, 0.6 * wr.z + 0.3 + 0.35 * wide) * (0.35 + 0.5 * age));
       if (part == FC_PART_WALL) {
