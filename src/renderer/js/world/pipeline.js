@@ -371,19 +371,18 @@ const search = (told) => `  // which point of the landscape is here now? Followe
       if (d < rest.z) rest = vec3(s, d);
     }
     // (it went away from here, and nobody saw what was behind it: what is beside)
-    // (at the foot of a post it is hardly further than the post)
-    if (left > 2.0 && rest.z < 0.96 * d) {
+    if (left > 2.0 && rest.z < 0.8 * d) {
       s = rest.xy;
       d = rest.z;
     }
     // (a crown that was in front beside it has gone by: its edge is still in the
     // colours there, a thin outline in the sky. A little further from it, then)
     there = abs(there - s) * uSize;
-    if (d < 0.9 * front && max(there.x, there.y) > 4.0) {
-      vec4 a = step(0.9 * front, vec4(deep(s + b), deep(s - b), deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y))));
+    if (d < 0.5 * front && max(there.x, there.y) > 4.0) {
+      vec4 a = step(0.5 * front, vec4(deep(s + b), deep(s - b), deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y))));
       vec2 o = s + 1.4 * b * sign(vec2(a.y + a.w - a.x - a.z, a.y + a.z - a.x - a.w));
       float c = deep(o);
-      if (c < 0.9 * front) {
+      if (c < 0.5 * front) {
         s = o;
         d = c;
       }
