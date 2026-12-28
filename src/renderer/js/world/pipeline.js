@@ -332,7 +332,8 @@ ${fx ? '  o = fxGrain(o, gl_FragCoord.xy, uFxGrain.x, uFxGrain.y);\n' : ''}  gl_
 // at a point of it, and which point of it is here)
 // (read by its place: this texture is not smoothed, nor repeated)
 const DEEP = `float deep(vec2 s) { return textureLod(tDepth, s + uJit / uLow, 0.0).r; }`;
-const search = (told) => `  // which point of the landscape is here now? Followed along its depth, from
+// (from: where the distances to try begin)
+const search = (told, from = '0.0827') => `  // which point of the landscape is here now? Followed along its depth, from
   // what is in front around (its edges move with it)
   vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
   float d = deep(s);
@@ -343,7 +344,7 @@ const search = (told) => `  // which point of the landscape is here now? Followe
     // (a post at the side of the road goes by faster than that: where was it, had
     // it been 3, 4.3, 6, 8.5, 12 or 17 m away? The closest one that is really there)
     vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-    if (told > 0.75) for (float z = 0.0827; z > 0.0145; z *= 0.71) {
+    if (told > 0.75) for (float z = ${from}; z > 0.0145; z *= 0.71) {
       vec4 q = far + uTo[2] * z;
       float w = clamp(q.w, 0.1, 4.0);
       vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
@@ -418,8 +419,8 @@ void main() {
   }
   gl_FragColor = vec4(hi, lo, 0.0, 1.0);
 }`;
-// then for each picture of the screen, r: 0 nothing, 0.5 an edge, 1 something close
-// may have come here (the same places as in SEARCH, a little wider); g: the shadow of
+// then for each picture of the screen, r: 0 nothing, 0.5 an edge, over 0.75 something close
+// may have come here, and the first of the distances where it may be: the search begins there (the same places as in SEARCH, a little wider); g: the shadow of
 // the rider may be there.
 const FLAGS = `
 uniform sampler2D tTiles;
@@ -438,14 +439,17 @@ vec2 tile(vec2 s) {
 }
 void main() {
   vec2 uv = gl_FragCoord.xy * 8.0 / uOut, s = (uv - 0.5) * uFit + 0.5, m = tile(s);
-  float told = m.x > 1.1 * m.y ? 0.5 : 0.0, shade = 0.0;
+  float told = m.x > 1.1 * m.y ? 0.5 : 0.0, shade = 0.0, which = 0.76;
   vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-  for (float z = 0.0827; z > 0.0145; z *= 0.71) {
+  for (float z = 0.0827; z > 0.0145; z *= 0.71, which += 0.04) {
     vec4 q = far + uTo[2] * z;
     float w = clamp(q.w, 0.1, 4.0);
     vec2 o = (uv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
     if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.8) break;
-    if (tile(s + o).x > max(1.17 * m.y, 0.8 * z)) told = 1.0;
+    if (tile(s + o).x > max(1.17 * m.y, 0.8 * z)) {
+      told = which;
+      break;
+    }
   }
   if (uCast.x > 0.5) {
     // (is all that the eye has in this direction, close or far, beside that map? On
@@ -537,7 +541,7 @@ vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
 }
 void main() {
   vec2 flags = texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).rg;
-${search('flags.x')}
+${search('flags.x', '0.0827 * exp2(-0.494109 * floor((flags.x - 0.76) * 25.0 + 0.5))')}
   vec2 f;
   vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
   // (between two pixels it is a little softer: the more helped)
