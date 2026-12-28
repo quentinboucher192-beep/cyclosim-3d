@@ -29,6 +29,7 @@ import * as perfScreen from './screens/perf.js';
 import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
 import { openPreview } from './screens/preview.js';
+import { openWatch } from './screens/watch.js';
 import { initUpdates } from './ui/updates.js';
 import * as palmares from './screens/palmares.js';
 import * as mymap from './screens/mymap.js';
@@ -179,6 +180,14 @@ async function main() {
       if (back) back();
       if (then) then();
     }, opts);
+  };
+
+  app.openWatch = (member) => {
+    showFull(true);
+    openWatch(document.getElementById('full'), member, () => {
+      showFull(false);
+      navigate('friends');
+    });
   };
 
   const newcomer = state.settings.firstRun && !info.quiet && !info.softwareTrial;

@@ -35,9 +35,10 @@ async function upgrade(onProgress) {
       const doc = await api.rides.get(m.id);
       if (!doc || !doc.samples) continue;
       if (!doc.summary) doc.summary = computeSummary(doc.samples, doc.profile?.ftp || 0);
-      const meta = rideMeta(doc), prs = newRecords(meta.curve, list.filter((x) => date(x) < date(m)));
+      const meta = rideMeta(doc), prs = meta.sim ? [] : newRecords(meta.curve, list.filter((x) => date(x) < date(m)));
       if (prs.join() !== (doc.prs || []).join()) {
-        doc.prs = meta.prs = prs;
+        doc.prs = prs;
+        meta.prs = meta.sim ? null : prs;
         await api.rides.save(doc, meta);
       } else await api.rides.saveMeta(meta);
       list[list.indexOf(m)] = meta;
@@ -74,8 +75,9 @@ export function asCurveItems(list) {
   return list.map((m) => ({ curve: m.curve, weightKg: m.weightKg, id: m.id, name: m.name, date: m.createdAt }));
 }
 
+// (what the simulator gave is never a record: stats/simulated.js)
 export function recordsOf(list) {
-  return bestOf(asCurveItems(list));
+  return bestOf(asCurveItems(list.filter((m) => !m.sim)));
 }
 
 // Durations (from RECORD_DURATIONS) where `curve` beats every other ride.
