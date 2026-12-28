@@ -788,7 +788,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         // (plaster: done again by places, a little paler or darker, and washed
         // by the rain)
         float m1 = wr.z + 0.3 * (wr.w - 0.5), o1 = 0.45 + 0.55 * age;
-        col *= 1.0 + o1 * (0.1 * smoothstep(0.54, 0.62, m1) - 0.12 * smoothstep(0.46, 0.37, m1)) - o1 * 0.22 * smoothstep(0.35, 0.75, wr.y);
+        col *= 1.0 + o1 * (0.085 * smoothstep(0.54, 0.62, m1) - 0.1 * smoothstep(0.46, 0.36, m1)) - o1 * 0.22 * smoothstep(0.35, 0.75, wr.y);
       }
       // (bare stone: greyed by the weather here, less so there)
       if (l >= ${L('pierre')} && l <= ${L('taille')}) col = mix(col, vec3(0.8, 0.83, 0.84) * dot(col, vec3(0.3, 0.6, 0.1)), smoothstep(0.1, 1.1, 0.6 * wr.z + 0.3 + 0.35 * wide) * (0.35 + 0.5 * age));
