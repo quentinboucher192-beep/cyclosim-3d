@@ -16,7 +16,7 @@ import { act, clanPage, clansPage, lineDialog, plural } from './clanpage.js';
 import { legalDialog, rescueDialog, serverPage } from './serverpage.js';
 import { openShare, stopSharing } from './friendshare.js';
 import { authorHtml, crossHtml, openShareSegments, segsPage } from './clansegs.js';
-import { openShared, takeRoute, viewOf } from './friendroute.js';
+import { duelOn, openShared, takeRoute, viewOf } from './friendroute.js';
 import { meetsPage } from './meetspage.js';
 import { seasonPage } from './seasonpage.js';
 import { mailBox, messagesPage, talkWith } from './messages.js';
@@ -183,6 +183,7 @@ async function routesPage(box, { link, live, again, own: library }) {
     el.querySelector('.card-title').onclick = open;
     el.querySelector('.rank').onclick = open;
     act(el.querySelector('.gr-x'), async () => (await stopSharing(r, { local, me: link.me })) && again());
+    act(el.querySelector('.duel'), () => duelOn(r, { local, me: link.me }));
     act(el.querySelector('.go'), async () => {
       if (local) return void (await import('./setup.js')).openSetup(local.id);
       await takeRoute(r);
@@ -214,6 +215,7 @@ function cardHtml(r, local, me) {
       <div class="card-actions">
         <button class="btn ${local ? 'primary' : ''} go"${local ? '' : ' title="Ajouter à mes parcours"'}>${local ? `${icon('play', 14)} Rouler` : `${icon('download', 14)} Ajouter`}</button>
         <button class="btn rank" title="Classements et segments">${icon('trophy', 15)} Classement</button>
+        <button class="icon-btn duel" title="Affronter le record" aria-label="Affronter le record">${icon('bike', 18)}</button>
       </div>
     </div>`;
 }
