@@ -66,7 +66,7 @@ vec3 behind = (modelMatrix * vec4(transformed, 1.0)).xyz;
 { vec3 root1 = (modelMatrix * vec4(P0, 1.0)).xyz, e1 = behind - cameraPosition;
   float h1 = dot(behind - root1, objectNormal), b1 = dot(cameraPosition - root1, objectNormal);
   float k1 = clamp(h1 / max(b1 - h1, 1e-3), 0.0, 0.4) * (1.0 - smoothstep(0.6, 1.2, h1));
-  behind += SUN_AT * 5.0; }`;
+  behind += k1 * e1 + SUN_AT * min(1.5 * k1 * length(e1), 0.6); }`;
 const OUTSIDE = new Set(['far', 'farm']); // (what is beyond the houses and trees: under the whole sky)
 const HOUSE = /^(w\d|r|rk|frs|frc\d)$/;
 const SOLID = /^(w\d|r|rk|frs|frc\d|street|post)$/; // (no light goes through it: on its side away from the sun, the shade is not asked for)
