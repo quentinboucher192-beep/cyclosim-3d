@@ -37,6 +37,68 @@ class Sheet {
     });
   }
 
+  // The blocks at the foot of the arches: concrete, cast between planks.
+  concrete(c) {
+    return this.add(192, 192, (g, w, h) => {
+      const rnd = mulberry32(21);
+      g.fillStyle = c;
+      g.fillRect(-PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
+      for (let i = 0; i < 40; i++) {
+        const x = rnd() * w, y = rnd() * h, r = 14 + 46 * rnd(), f = g.createRadialGradient(x, y, 0, x, y, r), t = rnd() < 0.5 ? '40,40,36' : '196,192,180';
+        f.addColorStop(0, `rgba(${t},${0.06 + 0.12 * rnd()})`);
+        f.addColorStop(1, `rgba(${t},0)`);
+        g.fillStyle = f;
+        g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      for (let i = 0; i < 9000; i++) {
+        g.fillStyle = `rgba(${rnd() < 0.55 ? '34,34,31' : '214,210,198'},${0.05 + 0.2 * rnd()})`;
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd(), 1 + rnd());
+      }
+      // (the marks of the planks, the bubbles of the air)
+      for (const y of [0.24, 0.49, 0.75]) {
+        g.fillStyle = 'rgba(30,30,27,0.4)';
+        g.fillRect(0, y * h, w, 1.6);
+        g.fillStyle = 'rgba(222,218,206,0.3)';
+        g.fillRect(0, y * h + 1.6, w, 1.2);
+      }
+      for (let i = 0; i < 70; i++) {
+        const x = rnd() * w, y = rnd() * h, r = 0.8 + 1.8 * rnd() * rnd();
+        g.fillStyle = 'rgba(26,26,24,0.62)';
+        g.beginPath();
+        g.ellipse(x, y, r * 1.2, r, 0, 0, 7);
+        g.fill();
+      }
+      // (worn edges, earth at its foot)
+      for (const [x, y, a, b] of [[0, 0, w, 3], [0, 0, 3, h], [w - 3, 0, 3, h]]) {
+        g.fillStyle = 'rgba(206,202,188,0.34)';
+        g.fillRect(x, y, a, b);
+      }
+      const f = g.createLinearGradient(0, 0.45 * h, 0, h);
+      f.addColorStop(0, 'rgba(62,54,38,0)');
+      f.addColorStop(1, 'rgba(62,54,38,0.72)');
+      g.fillStyle = f;
+      g.fillRect(-PAD, 0, w + 2 * PAD, h + PAD);
+    });
+  }
+
+  // A galvanised tube, from one end to the other: the spots of the zinc, dull
+  // where it is welded.
+  zinc(c, k) {
+    return this.add(32, 128, (g, w, h) => {
+      const rnd = mulberry32(22 + k);
+      g.fillStyle = c;
+      g.fillRect(-PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
+      for (let i = 0; i < 260; i++) {
+        g.fillStyle = `rgba(${rnd() < 0.5 ? '70,74,80' : '236,240,244'},${0.08 + 0.16 * rnd()})`;
+        g.fillRect(rnd() * w - 3, rnd() * h, 4 + 7 * rnd(), 2 + 5 * rnd());
+      }
+      for (const [a, b] of [[0, 1], [h, -1]]) for (let y = 0; y < 14; y++) {
+        g.fillStyle = `rgba(66,58,48,${0.5 * (1 - y / 14) ** 2})`;
+        g.fillRect(-PAD, a + b * y - (b < 0 ? 1 : 0), w + 2 * PAD, 1);
+      }
+    });
+  }
+
   text(label, { w = WIDTH - 2 * PAD, h = 192, bg, fg = '#ffffff', font = 'bold 110px "Segoe UI", Arial' }) {
     return this.add(w, h, (g) => {
       g.fillStyle = bg;
@@ -167,7 +229,7 @@ export const buildProps = (...a) => atOnce(propsJob(...a));
 // (a job, see slices.js)
 export function* propsJob(scene, path, groundAt = null) {
   const group = new THREE.Group(), sheet = new Sheet(), arches = [], signs = [];
-  const paint = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, sheet.color(c)]));
+  const paint = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, k === 'ballast' ? sheet.concrete(c) : k === 'metal' ? sheet.zinc(c, 0) : k === 'barrier' ? sheet.zinc(c, 1) : sheet.color(c)]));
   const ground = (x, z, fallback) => {
     const h = groundAt ? groundAt(x, z) : NaN;
     return Number.isFinite(h) ? h : fallback;
