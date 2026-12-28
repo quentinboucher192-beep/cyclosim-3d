@@ -261,7 +261,10 @@ void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometr
   float w = 0.30 * tLeaf;
   vec3 sun = directLight.color * tSeen;
   float toward = saturate(-dot(geometryViewDir, L));
-  float thru = tLeaf * tThin * (0.156 + 0.585 * saturate(-nl) + 1.365 * toward * toward * toward);
+  // (against the sun it is the rim that glows: in the middle the light has a
+  // whole crown to go through)
+  float rim = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+  float thru = tLeaf * tThin * (0.156 + 0.585 * saturate(-nl) + toward * toward * toward * mix(0.3, 1.75, rim * rim));
   // (a leaf in the sun is deeper than it was photographed)
   reflectedLight.directDiffuse += sun * (saturate((nl + w) / (1.0 + w)) * (1.0 - 0.17 * tLeaf) + thru * mix(vec3(1.35, 1.30, 0.45), vec3(0.55, 0.52, 0.2), dySun.w)) * BRDF_Lambert(material.diffuseColor);
   // leaves are waxy: a weak, broad reflection of the sun
