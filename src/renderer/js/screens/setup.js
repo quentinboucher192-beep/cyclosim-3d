@@ -24,7 +24,7 @@ import { filmAhead } from '../ui/filmbeside.js';
 import { notShown, openStage, stage, stageNow } from '../cloud/onstage.js';
 
 export async function openSetup(routeId, preset = {}) {
-  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
+  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.all()]);
   const shared = ((metas.find((r) => r.id === routeId) || {}).cloud || {}).id; // (in the group of friends)
   if (!doc) return toast('Parcours introuvable', 'error');
   let route;

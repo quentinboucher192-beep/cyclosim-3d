@@ -13,6 +13,8 @@ import { openWelcome } from './screens/planwish.js';
 import { offerCount } from './ui/counted.js';
 import { intro, unseen } from './ui/intro.js';
 import * as routes from './screens/routes.js';
+import { giveBack } from './screens/runup.js';
+import { cutRide } from './ride/journal.js';
 import * as workouts from './screens/workouts.js';
 import * as plan from './screens/plan.js';
 import * as devicesScreen from './screens/devices.js';
@@ -228,6 +230,11 @@ async function main() {
     if (!document.querySelector('.modal-back')) void openFinder(TABS);
   });
   startWatch();
+  // (the kilometre before a segment was written in its route: taken out, once)
+  if ((await api.routes.all().catch(() => [])).some((r) => r.lead && !r.runFor)) {
+    const cut = await cutRide(), names = await giveBack(cut && cut.head.routeId).catch((e) => (console.warn('road before a segment', e), []));
+    if (names.length) toast(names.length > 1 ? `${names.length} parcours ont retrouvé leur vrai tracé, sans le kilomètre d’élan : ${names.map((n) => `« ${n} »`).join(', ')}.` : `« ${names[0]} » a retrouvé son vrai tracé, sans le kilomètre d’élan.`, 'ok', 10000);
+  }
   ready = true;
   navigate(first || (await home.opening()));
   void opened.then(() => {
