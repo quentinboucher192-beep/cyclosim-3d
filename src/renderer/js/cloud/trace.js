@@ -1,7 +1,7 @@
 // A passage over a segment as it is sent to the group, and as a friend rides
 // against it: the metres done every few seconds, nothing else of the ride.
 import { packInts, unpackInts } from './pack.js';
-import { boxOf, segmentLine, segmentPoints } from '../stats/segments.js';
+import { boxOf, segmentLine, segmentPoints, segmentProfile } from '../stats/segments.js';
 
 const at = (T, D, t) => {
   let lo = 0, hi = T.length - 1;
@@ -18,8 +18,8 @@ const at = (T, D, t) => {
 // A segment of a shared route, from a to b of the `total` metres that its points
 // make (the server measures along them; a Route rounds the corners a little).
 export function segmentOn(route, total, a, b) {
-  const k = route.length / total, pts = segmentPoints(route, a * k, Math.min(route.length, b * k));
-  return { length: b - a, box: boxOf(pts.map((p) => p[0]), pts.map((p) => p[1])), line: segmentLine(pts) };
+  const k = route.length / total, from = a * k, to = Math.min(route.length, b * k), pts = segmentPoints(route, from, to);
+  return { length: b - a, box: boxOf(pts.map((p) => p[0]), pts.map((p) => p[1])), line: segmentLine(pts), prof: segmentProfile(route, from, to) };
 }
 
 // S: the samples of the ride; from t0 during sec; length: of the segment (m).
