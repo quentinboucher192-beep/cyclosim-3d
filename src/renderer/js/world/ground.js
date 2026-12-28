@@ -1757,6 +1757,16 @@ ${CRACKS('k9')}
     float much2 = open2 * (1.0 - smoothstep(0.88, 0.96, nat.y)) * smoothstep(0.35, 0.6, n1.b) * exp(-5.0 * thin2 * thin2);
     gc *= 1.0 + 0.3 * much2 * sin(6.2831853 * path2);
   }
+  // (a meadow is not one even carpet: rich and tall by places, short and dry beside
+  // it, five to fifteen metres wide. In the grass as well: it is told so from above)
+  float lush = 0.0, mead = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn) * (1.0 - 0.35 * mown) * (1.0 - wSnow) * smoothstep(1.0, 4.0, e) * (1.0 - 0.6 * smoothstep(90.0, 260.0, vViewDist));
+  #ifdef ROADS
+  mead *= (1.0 - rdIsl) * (1.0 - rdTrack);
+  #endif
+  if (mead > 0.01) {
+    lush = mead * (2.0 * smoothstep(0.42, 0.58, 0.68 * n1.g + 0.32 * n0.r + 0.12 * (n0.b - 0.5)) - 1.0);
+    gc *= mix(vec3(1.0), lush > 0.0 ? vec3(0.5, 0.62, 0.52) : vec3(1.42, 1.28, 1.08), abs(lush));
+  }
   // the fields: their rows, their shade, and the plants when one sees no more between them
   gc = mix(gc * ldTone * ldShade, ldPlant, ldCover);
   if (mud > 0.0) {
@@ -1793,6 +1803,7 @@ ${CRACKS('k9')}
   gdTall = mix(gdTall, 0.12 + 0.1 * n0.r, mown) * (1.0 - 0.55 * ldWorn);
   gdTall = mix(gdTall, 0.12 + 0.18 * n0.b + 0.45 * weed1, 0.9 * woods);
   gdTall = max(gdTall, mix(0.6, 0.42, mown) * clump);
+  gdTall *= 1.0 + 0.55 * lush;
   gdLitter = (wLeaves + 0.2 * wNeedles) * (1.0 - paved) * (1.0 - wet);
   #ifdef ROADS
   gdTall *= 1.0 - 0.6 * beside;
