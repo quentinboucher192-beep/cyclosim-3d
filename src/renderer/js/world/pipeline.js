@@ -371,7 +371,8 @@ const search = (told) => `  // which point of the landscape is here now? Followe
       if (d < rest.z) rest = vec3(s, d);
     }
     // (it went away from here, and nobody saw what was behind it: what is beside)
-    if (left > 2.0 && rest.z < 0.8 * d) {
+    // (at the foot of a post it is hardly further than the post)
+    if (left > 2.0 && rest.z < 0.96 * d) {
       s = rest.xy;
       d = rest.z;
     }
