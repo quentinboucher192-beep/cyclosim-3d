@@ -201,9 +201,11 @@ void main() {
       if (min(abs(r3 - z - 3.0 * sx), abs(z - l3 - 3.0 * sx)) < e3 && min(abs(t3 - z - 3.0 * sy), abs(z - b3 - 3.0 * sy)) < e3) laid = false;
     }
     // (the foot of what stands there, a hand high, is in the snow: so far above the ground in front)
-    if (!laid && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
-      float h = -(uTurn * C).y;
-      if (h > -0.02 && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R) {
+    // (in front: a wall close to the eye goes on below, it is no foot. The lowest pixels of it too,
+    // half wall and half ground, that lean as neither does: they would be a black line)
+    if ((!laid || m.y < 0.85 && abs(up - m.y) > 0.06) && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
+      float h = -(uTurn * C).y, front1 = dot(C, nv); // (the ground may rise a little toward the eye)
+      if (h > -0.02 - 0.3 * max(front1, 0.0) && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R && (up > 0.5 || front1 > 0.012 + 0.2 * h)) {
         laid = true;
         m = vec3(0.0, 1.0, 0.0);
       }
