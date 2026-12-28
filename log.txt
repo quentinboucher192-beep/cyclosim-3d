@@ -1,0 +1,14 @@
+[   5.1] sun [19.2 30. ] irradiance [8.44 7.55 6.1 ] sky [0.9  1.32 2.04]
+asphalt: share mended 0.029
+[  41.0] plane trees 206
+[  41.3] vines 55843
+[  41.3] {'grass_medium_01:geonodes_(mid|small)_._LOD1$': 5, 'grass_medium_02:LOD1$': 0, 'grass_bermuda_01:grass_bermuda_01_(medium|small)_.$': 12, 'dandelion_01:LOD1$': 5}
+[  43.0] plants 13500
+[  47.6] riders
+[  48.6] ready
+04:17.656  render           | Saved: '/tmp/out/0040.png'
+[ 257.4] picture 40 208.8 s
+07:45.239  render           | Saved: '/tmp/out/0041.png'
+[ 465.0] picture 41 207.6 s
+memory 8875 swap 0
+preparation 45 s, work 467 s
