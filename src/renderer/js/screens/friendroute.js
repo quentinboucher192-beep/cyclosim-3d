@@ -8,8 +8,12 @@ import { closeupHtml, overviewHtml, rangeEditor } from '../ui/rangeedit.js';
 import { freeView } from '../views/cards.js';
 import { crest } from '../ui/crest.js';
 import { segmentFacts, SEGMENT_MIN } from '../stats/segments.js';
+import { renameSegment } from '../stats/segmentlib.js';
 import * as group from '../cloud/group.js';
 import { suggestions } from './segmentedit.js';
+import { mayStop, stopSharing } from './friendshare.js';
+import { takeSegment } from './clansegs.js';
+import { ownStrava } from '../cloud/ownstrava.js';
 import { saveRouteFromPoints } from './routes.js';
 import { openSetup } from './setup.js';
 
@@ -36,7 +40,9 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
   let who = lastWho;
   let view = null, changed = false, at = null, detail = null, run = 0;
   // mine: my route. can: I may also put order there (the chief of the clan, a deputy)
-  const mine = r.member === me.id, open = r.clan === null, can = mine || me.role === 'owner' || (!!me.clan && r.clan === me.clan && me.rank !== 'member');
+  const mine = r.member === me.id, open = r.clan === null, can = mayStop(r, me), part = r.kind === 'segment';
+  // (of a segment: the one of my « Segments »; `local` is its GPX in the library)
+  let seg = part ? (await api.segments.list()).find((s) => s.cloud && s.cloud.id === r.id) || null : null, strava = null;
   who = open ? who : 'clan';
   const m = modal({
     title: r.name,
@@ -50,15 +56,15 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
       <div class="gr-head">
         <div class="gr-view prof-wrap"></div>
         <div>
-          <div class="summary-grid"><div><label>Distance</label><b>${fmtKm(r.distance, 1)}</b></div><div><label>Dénivelé +</label><b>${fmtNum(r.ascent)} m</b></div><div><label>Sommet</label><b>${fmtNum(r.maxEle)} m</b></div><div><label>Partagé par</label><b class="sm">${esc(r.owner)}</b></div></div>
+          <div class="summary-grid"><div><label>Distance</label><b>${fmtKm(r.distance, 1)}</b></div><div><label>Dénivelé +</label><b>${fmtNum(r.ascent)} m</b></div><div><label>Sommet</label><b>${fmtNum(r.maxEle)} m</b></div><div><label>Partagé par</label><b class="sm"><i class="gr-shirt" style="background:${/^#[0-9a-f]{6}$/i.test(r.shirt || '') ? r.shirt : '#9aa7c7'}"></i> ${esc(r.owner)}${mine ? ' (vous)' : ''}</b></div></div>
           <div class="row gap wrap gr-does">
             <button class="btn primary" id="frGo"></button>
-            ${link && r.clan !== '-' ? `<button class="btn" id="frMeet">${icon('users', 15)} Rouler ensemble</button>` : ''}${can ? `<button class="btn" id="frName">${icon('edit', 15)} Renommer</button>${mine ? `<button class="btn" id="frTo">${icon('users', 15)} ${open ? 'Vu par tout le monde' : r.clan === '-' ? 'Vu par moi seulement' : 'Vu par mon clan'}</button>` : ''}<button class="btn danger" id="frDrop">${icon('trash', 15)} Ne plus partager</button>` : `<button class="btn ghost" id="frTell">${icon('info', 15)} Signaler</button>`}
+            ${link && r.clan !== '-' ? `${part ? `<button class="btn" id="frMine"></button>` : `<button class="btn" id="frMeet">${icon('users', 15)} Rouler ensemble</button>`}` : ''}${can ? `<button class="btn" id="frName">${icon('edit', 15)} Renommer</button>${mine ? `<button class="btn" id="frTo">${icon('users', 15)} ${open ? 'Vu par tout le monde' : r.clan === '-' ? 'Vu par moi seulement' : 'Vu par mon clan'}</button>` : ''}<button class="btn danger" id="frDrop">${icon('trash', 15)} Ne plus partager</button>` : `<button class="btn ghost" id="frTell">${icon('info', 15)} Signaler</button>`}
           </div>
         </div>
       </div>
-      <h4>${icon('flag', 16)} Classements</h4>
-      <div class="sg-sug" id="frSegs"></div>
+      <h4>${icon('flag', 16)} ${part ? 'Classement' : 'Classements'}</h4>
+      <div class="sg-sug" id="frSegs"${part ? ' hidden' : ''}></div>
       <div class="toolbar gr-by"><span class="muted">Classer par</span><div class="seg" id="frBy">${BY.map(([v, t]) => `<button data-v="${v}" class="${v === by ? 'on' : ''}">${t}</button>`).join('')}</div>${open && me.clan ? `<span class="muted">Avec</span><div class="seg" id="frWho"><button data-v="all">Tout le monde</button><button data-v="clan">Mon clan</button></div>` : ''}<span class="grow"></span><span id="frSegActs"></span></div>
       <div id="frRank"><div class="spinner"></div></div>`,
   });
@@ -67,8 +73,20 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
   const off = group.onSync((v) => v.over && v.sent && detail && void rank());
   view = freeView($('.gr-head'), viewOf(r, local));
   const say = (e) => toast(e.message, 'error', 8000);
-  const goText = () => ($('#frGo').innerHTML = local ? `${icon('play', 15)} Rouler` : `${icon('download', 15)} Ajouter à mes parcours`);
+  const goText = () => ($('#frGo').innerHTML = local || part ? `${icon('play', 15)} Rouler` : `${icon('download', 15)} Ajouter à mes parcours`);
   goText();
+  const mineText = () => $('#frMine') && Object.assign($('#frMine'), { innerHTML: seg ? `${icon('check', 15)} Dans vos segments` : `${icon('plus', 15)} Ajouter à mes segments`, disabled: !!seg });
+  mineText();
+  if ($('#frMine')) $('#frMine').onclick = async () => {
+    try {
+      $('#frMine').disabled = true;
+      seg = await takeSegment(r);
+      changed = true;
+    } catch (e) {
+      say(e);
+    }
+    mineText();
+  };
   // (a duel needs the route in the library: it is put there on the way)
   const have = async () => {
     if (!local) {
@@ -80,7 +98,7 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
   };
   $('#frGo').onclick = async () => {
     try {
-      const had = !!local;
+      const had = !!local || part;
       await have();
       if (had) {
         m.close();
@@ -97,7 +115,7 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
   };
 
   const segs = () => {
-    $('#frSegs').innerHTML = detail.segments.map((s) => `<button class="btn sm ${s.id === at ? 'on' : ''}" data-id="${esc(s.id)}">${esc(s.name)}<small>${fmtKm(s.length, s.length < 10000 ? 1 : 0)}</small></button>`).join('') + (open && !mine ? '' : `<button class="btn sm ghost" id="frNew">${icon('plus', 13)} Nouveau segment</button>`);
+    $('#frSegs').innerHTML = detail.segments.map((s) => `<button class="btn sm ${s.id === at ? 'on' : ''}" data-id="${esc(s.id)}">${esc(s.name)}<small>${fmtKm(s.length, s.length < 10000 ? 1 : 0)}</small></button>`).join('') + (part || (open && !mine) ? '' : `<button class="btn sm ghost" id="frNew">${icon('plus', 13)} Nouveau segment</button>`);
     $('#frSegs').querySelectorAll('[data-id]').forEach((b) => (b.onclick = () => {
       at = b.dataset.id;
       segs();
@@ -138,10 +156,19 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
         <td class="end">${e.doubt ? '' : `<button class="btn sm" data-duel="${esc(e.id)}">${icon('bike', 14)} ${e.member === me.id ? 'Me défier' : 'Défier'}</button>`}${e.member === me.id || can && !mine || me.role === 'owner' ? `<button class="icon-btn" data-del="${esc(e.id)}" title="Retirer ce passage">${icon('trash', 14)}</button>` : ''}</td></tr>`;
       const held = (detail.held || {})[at];
       const consent = group.consent().records && (!open || group.consent().open);
-      box.innerHTML = (held ? `<div class="ss-held">${crest(held.look, 26)}<span>Tenu ce mois-ci par <b>${esc(held.name)}</b> en ${fmtTime(held.ms / 1000)}</span></div>` : '') + (rows.length || doubts.length
-        ? `<table class="rec-table gr-rank"><thead><tr><th class="num">#</th><th>Cycliste</th><th class="num">Temps</th><th class="num">Vitesse</th><th class="num">Watts</th><th class="num">W/kg</th><th>Date</th><th></th></tr></thead><tbody>${rows.map((e, i) => line(e, i + 1)).join('')}${far ? line(far, fmtNum(far.place)) : ''}${doubts.map((e) => line(e, '–')).join('')}</tbody></table>`
+      // (what comes from Strava is for the rider alone: added here, never sent)
+      const best = Math.min(...rows.filter((e) => e.member === me.id).map((e) => e.ms), ...(far ? [far.ms] : [])), own = by === 'time' && strava && strava.at === at && strava.sec * 1000 < best ? strava : null;
+      const after = own ? rows.filter((e) => e.ms <= own.sec * 1000).length : -1;
+      const ownLine = () => `<tr class="mine own"><td class="num">${after < rows.length || rows.length < 50 ? `(${after + 1})` : '…'}</td><td><i class="gr-shirt" style="background:${esc(me.shirt || '#9aa7c7')}"></i> ${esc(me.name)} <span class="badge strava" title="Strava ne permet pas de montrer ses activités à d’autres personnes">Strava · vous seul</span></td>
+        <td class="num">${fmtTime(own.sec)}</td><td class="num">${fmtNum((s.length / own.sec) * 3.6, 1)} km/h</td><td class="num">${own.est ? none : `${fmtNum(own.w)} W`}</td><td class="num">${own.est || own.wkg == null ? none : fmtNum(own.wkg, 2)}</td><td>${day(own.date)}</td>
+        <td class="end"><button class="btn sm ghost" id="frWhy">${icon('info', 14)} Pourquoi ?</button></td></tr>`;
+      const lines = rows.map((e, i) => line(e, i + 1));
+      if (own) lines.splice(after, 0, ownLine());
+      box.innerHTML = (held ? `<div class="ss-held">${crest(held.look, 26)}<span>Tenu ce mois-ci par <b>${esc(held.name)}</b> en ${fmtTime(held.ms / 1000)}</span></div>` : '') + (lines.length || doubts.length
+        ? `<table class="rec-table gr-rank"><thead><tr><th class="num">#</th><th>Cycliste</th><th class="num">Temps</th><th class="num">Vitesse</th><th class="num">Watts</th><th class="num">W/kg</th><th>Date</th><th></th></tr></thead><tbody>${lines.join('')}${far ? line(far, fmtNum(far.place)) : ''}${doubts.map((e) => line(e, '–')).join('')}</tbody></table>`
         : `<div class="empty">${by === 'time' ? 'Personne n’est encore classé ici.' : 'Personne n’a envoyé sa puissance sur ce segment.'}</div>`)
         + (consent ? '' : `<p class="muted small">Vos temps n’y sont pas : « Mon compte », puis « Envoyer mes temps ».</p>`);
+      if ($('#frWhy')) $('#frWhy').onclick = () => modal({ title: 'Ce temps vient de Strava', content: '<p>Strava interdit de montrer ses activités à quelqu’un d’autre que vous : ce temps s’affiche à sa place, mais seulement sur votre écran.</p><p>Pour qu’il compte pour tout le clan, donnez le fichier de votre montre : « Mon plan », « Envoyer une sortie », puis choisissez le FIT, GPX ou TCX. Dans « Mon compte », cochez « Compter aussi les fichiers de ma montre ».</p>' });
       box.querySelectorAll('[data-duel]').forEach((b) => (b.onclick = async () => {
         b.disabled = true;
         try {
@@ -176,8 +203,8 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
     if (detail) void rank();
   }));
   if (mine) $('#frTo').onclick = () => {
-    const ways = [...(me.clan ? [['clan', 'Mon clan', 'Les membres de mon clan']] : []), ['all', 'Tout le monde', 'Toutes les personnes qui ont un compte'], ['me', 'Moi seulement', 'Le parcours et ses classements sont gardés, mais cachés']];
-    const d = modal({ title: 'Qui voit ce parcours ?', content: `<div class="cl-does">${ways.map(([v, t, say]) => `<button class="btn" data-v="${v}">${t}</button><small>${say}</small>`).join('')}</div>` });
+    const ways = [...(me.clan ? [['clan', 'Mon clan', 'Les membres de mon clan']] : []), ...(part ? [] : [['all', 'Tout le monde', 'Toutes les personnes qui ont un compte']]), ['me', 'Moi seulement', part ? 'Le segment et son classement sont gardés, mais cachés' : 'Le parcours et ses classements sont gardés, mais cachés']];
+    const d = modal({ title: part ? 'Qui voit ce segment ?' : 'Qui voit ce parcours ?', content: `<div class="cl-does">${ways.map(([v, t, say]) => `<button class="btn" data-v="${v}">${t}</button><small>${say}</small>`).join('')}</div>` });
     d.body.querySelectorAll('button').forEach((b) => (b.onclick = async () => {
       try {
         await group.call('PATCH', `routes/${r.id}`, { to: b.dataset.v });
@@ -198,6 +225,7 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
       try {
         await group.call('PATCH', `routes/${r.id}`, { name: name.trim() });
         r.name = name.trim();
+        if (seg && seg.cloud.mine) await renameSegment(seg, r.name);
         m.el.querySelector('.modal-head h2').textContent = r.name;
         changed = true;
       } catch (e) {
@@ -205,10 +233,8 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
       }
     };
     $('#frDrop').onclick = async () => {
-      if (!(await confirmDialog(`Ne plus partager « ${r.name} » ? Ses segments et ses classements sont effacés. Ceux qui l’ont déjà ajouté gardent leur copie.`, { ok: 'Ne plus partager', danger: true }))) return;
       try {
-        await group.call('DELETE', `routes/${r.id}`);
-        if (local && local.cloud && local.cloud.mine) await api.routes.patchMeta(local.id, { cloud: null });
+        if (!(await stopSharing(r, { local: part ? seg : local, me }))) return;
         changed = true;
         m.close();
       } catch (e) {
@@ -228,6 +254,11 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
     at = (detail.segments.find((s) => s.id === first) || detail.segments[0]).id;
     segs();
     await rank();
+    const found = await ownStrava(detail.segments.find((s) => s.id === at), seg, () => !m.body.isConnected);
+    if (found && m.body.isConnected) {
+      strava = { ...found, at };
+      await rank();
+    }
   } catch (e) {
     if (m.body.isConnected) $('#frRank').innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(e.message)}</span></div>`;
   }
