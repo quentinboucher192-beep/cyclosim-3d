@@ -96,10 +96,10 @@ class Sheet {
 
 // What the years do to a plain colour: broad stains, then grains, light and
 // dark (n: how many for each 100 points).
-function worn(g, w, h, rnd, stains, n, deep = 0.16) {
+function worn(g, w, h, rnd, stains, n, deep = 0.11) {
   for (let i = 0; i < stains; i++) {
     const x = rnd() * w, y = rnd() * h, r = (0.12 + 0.3 * rnd()) * w, f = g.createRadialGradient(x, y, 0, x, y, r), c = rnd() < 0.6 ? '92,88,76' : '255,253,244';
-    f.addColorStop(0, `rgba(${c},${0.05 + 0.09 * rnd()})`);
+    f.addColorStop(0, `rgba(${c},${0.08 + 0.13 * rnd()})`);
     f.addColorStop(1, `rgba(${c},0)`);
     g.fillStyle = f;
     g.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -132,7 +132,7 @@ function stone() {
   const { w, h } = KM, can = document.createElement('canvas'), g = can.getContext('2d'), rnd = mulberry32(11), at = (m) => (m / KM.m) * h;
   can.width = w;
   can.height = h;
-  g.fillStyle = COLORS.stone;
+  g.fillStyle = '#dad6c9';
   g.fillRect(0, 0, w, h);
   worn(g, w, h, rnd, 26, 20);
   // (the rain runs down from the head, and splashes the earth up at the foot)
@@ -180,7 +180,7 @@ function paintHead(g, w, h) {
   const rnd = mulberry32(12);
   g.fillStyle = COLORS.cap;
   g.fillRect(-PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
-  worn(g, w, h, rnd, 16, 20, 0.2);
+  worn(g, w, h, rnd, 22, 14, 0.11);
   for (let i = 0; i < 9; i++) chip(g, rnd() * w, rnd() * h, 1.2 + 2.6 * rnd() * rnd(), rnd);
 }
 
