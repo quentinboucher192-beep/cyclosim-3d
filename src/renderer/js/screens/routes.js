@@ -32,6 +32,7 @@ import { mountCardView, cardsShown } from '../views/cards.js';
 import { viewsBanner } from '../views/library.js';
 import { holdDownloads, viewAdded } from '../views/manager.js';
 import { bigView } from '../views/bigview.js';
+import { zoomView } from '../views/zoomview.js';
 import { openInvent } from './invent.js';
 import { openLoops } from './loops.js';
 import { placesBox } from './places.js';
@@ -471,11 +472,12 @@ async function routeDetails(meta, onChange) {
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
   const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Col (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
-  let changed = false, portions = null, map = null, places = null, roads = null;
+  let changed = false, portions = null, map = null, near = null, places = null, roads = null;
   const m = modal({
     title: meta.name,
     wide: true,
     onClose: () => {
+      if (near) near.destroy();
       if (map) map.destroy();
       if (portions) portions.destroy();
       if (places) places.destroy();
@@ -523,9 +525,11 @@ async function routeDetails(meta, onChange) {
   folders.sheet(m, meta);
   requestAnimationFrame(() => {
     // (the map goes with the profile of the portions)
-    if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
+    if (!B.isConnected) return;
+    map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
+    near = zoomView(B.querySelector('.rd-view'), { route, canvas: portions.canvas });
   });
-  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true));
+  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true), (some) => near && near.show(some));
   places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {

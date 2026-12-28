@@ -1,8 +1,7 @@
-## Des bords de route plus vrais : roche, haies, murets et villages
+## Voir où sont les routes d’un parcours
 
-- **Les parois rocheuses** sont en vraie roche, sans carrés ni rayures.
-- **Les versants au loin** n'ont plus de traînées floues entre les arbres.
-- **Les cours et les places** ont du gravier et du relief, et **le pied des rochers** des pierres séparées.
-- **Les haies** et **l'herbe des rochers** ont des touffes et des creux.
-- **Les troncs** montrent leur écorce de loin, et les bouleaux leurs marques.
-- **Les trottoirs, les clôtures en bois et les murets** ont du grain et de l'usure.
+Dans la fiche d’un parcours :
+
+- **Cliquez sur un type de route ou une qualité** : tous les endroits concernés s’allument sur la carte. Les flèches passent de l’un à l’autre, avec les kilomètres.
+- **La carte se zoome** à la molette ou avec + et −, et se déplace à la souris.
+- **Photos ou plan des routes**, au choix, et un bouton pour revoir tout le parcours.
