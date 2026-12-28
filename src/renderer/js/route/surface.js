@@ -124,10 +124,30 @@ export function judge(route, rows) {
     out.grades[grade] += m;
     if (width && grade < 3) (wide += width * m), (w += m);
   }
+  // where each one is: [kind × 4 + grade or -1, how many places in a row, …]
+  out.runs = [];
+  for (const r of under) {
+    const k = r < 0 ? -1 : roads[r].kind * 4 + roads[r].grade, l = out.runs.length;
+    if (l && out.runs[l - 2] === k) out.runs[l - 1]++;
+    else out.runs.push(k, 1);
+  }
   out.kinds = out.kinds.map(Math.round);
   out.grades = out.grades.map(Math.round);
   out.none = Math.round(out.none);
   if (w > 0) out.width = Math.round((10 * wide) / w) / 10;
+  return out;
+}
+
+/** The parts of the route of one kind ('kinds'), of one grade ('grades'), or not on the map (at: -1): [[from, to] m] */
+export function whereIs(s, what, at) {
+  const out = [], sum = s.runs.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) || 1, m = s.len / sum;
+  let d = 0;
+  for (let i = 0; i < s.runs.length; i += 2) {
+    const k = s.runs[i], e = d + s.runs[i + 1] * m, on = (k < 0 ? -1 : what === 'kinds' ? k >> 2 : k & 3) === at, last = out[out.length - 1];
+    if (on && last && last[1] === d) last[1] = e;
+    else if (on) out.push([d, e]);
+    d = e;
+  }
   return out;
 }
 
