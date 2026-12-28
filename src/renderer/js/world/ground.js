@@ -961,7 +961,7 @@ export const GROUND_GLSL = `
       #ifdef USE_MAP
       // (on one of two upright planes, not on the way each triangle faces: they would jump from
       // one to the next, and its pictures end in squares)
-      sideT = abs(h.x) > abs(h.y) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      sideT = abs(nat.x) > abs(nat.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
       vec2 wu = vec2(dot(w, sideT), -1.2 * w.y), wx = vec2(dot(gPx, sideT), -1.2 * gPx.y), wy = vec2(dot(gPy, sideT), -1.2 * gPy.y);
       #else
       // (one plane for many triangles, or their edges would show)
