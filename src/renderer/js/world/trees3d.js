@@ -245,6 +245,7 @@ float tSky;     // light of the sky that is left here
 float tOpen;    // 1 at the outside of the crown, 0 deep inside
 float tSeen;    // share of the sun that gets here
 float tShade;   // the part of it that the other trees leave
+float tHollow = 1.0; // little of the sky between two boughs
 float tReal;    // how much of the shadow map is read here
 float tBake;    // the sun without it
 struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
@@ -348,7 +349,7 @@ function meshVertex(src, shadow) {
   const s =
     `attribute vec4 _tree${shadow ? '' : ', _sun, _out'};\nvarying vec4 vTree;\nuniform float uDetail;\n` +
     NEAR_GLSL +
-    (shadow ? '' : 'varying vec2 vLit; // share of the sun, through the crown and between the others\n') +
+    (shadow ? '' : 'varying vec3 vLit; // share of the sun, through the crown and between the others; is this bough in front?\n') +
     src
       .replace('#include <uv_vertex>', `#include <uv_vertex>
   vTree = _tree;
@@ -400,7 +401,11 @@ function meshVertex(src, shadow) {
     treeOut = dot(_out, k) * 19.0 * length(im[1]) + 1.0;
     float foot = treeFoot(position.y * length(im[1]));
     vTree.x *= foot;
-    vLit = vec2(dot(_sun, k), treeShade(tw + sun * treeOut) * foot);`} }`)
+    // (close by, a crown is not one even mass of leaves: boughs two metres
+    // wide come forward, with hollows between them, darker below)
+    vec3 bough = position * vec3(1.35, 1.8, 1.35) + 40.0 * fract(length(instanceMatrix[1].xyz) * 91.7);
+    float mass = sin(bough.x + 1.6 * sin(0.7 * bough.y)) + sin(bough.z + 1.6 * sin(0.6 * bough.x)) + sin(bough.y + 1.2 * sin(0.8 * bough.z));
+    vLit = vec3(dot(_sun, k), treeShade(tw + sun * treeOut) * foot, mix(smoothstep(-0.9, 0.5, mass), 0.7, smoothstep(uNear.w - 2.0 * uNearFade.y, uNear.w - uNearFade.y, treeDistance())));`} }`)
       .replace('#include <begin_vertex>', '#define position treePos\n#include <begin_vertex>\n#undef position');
   return shadow ? s : s.replace('#include <shadowmap_pars_vertex>', SUN_GLSL);
 }
@@ -469,10 +474,14 @@ const MESH_MAP = /* glsl */ `
     // (a whole bough is in the sun, or in the shade of the one above it: masses.py
     // says which. The number of the leaf only frays the line between the two)
     tSeen = mix(smoothstep(0.2, 0.6, tSeen - 0.2 * n), mix(tSeen, smoothstep(0.1, 0.9, tSeen), 0.8), max(tSoft, step(abs(vTree.z - 0.8), 0.04))) * tShade;
+    // (the needles have their own shelves)
+    float bough = mix(1.0, vLit.z, smoothstep(0.5, 0.7, tThin));
+    tSeen *= mix(0.16, 1.15, bough);
+    tHollow = mix(0.45, 1.0, bough);
     // a slightly different colour for each spray, lighter and warmer outside,
     // and dark between two boughs (not among needles: they are dark already)
     float green = clamp(2.0 * tThin - 1.0, 0.0, 1.0);
-    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(mix(vec3(0.53, 0.59, 0.67), vec3(0.29, 0.325, 0.37), green), mix(vec3(1.15, 1.12, 1.04), vec3(1.24, 1.21, 1.12), green), vTree.x);
+    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(mix(vec3(0.53, 0.59, 0.67), vec3(0.29, 0.325, 0.37), green), mix(vec3(1.15, 1.12, 1.04), vec3(1.24, 1.21, 1.12), green), vTree.x) * mix(0.42, 1.2, bough);
     diffuseColor.a = tCard.a;
   } else {
     float dither = treeGrain;
@@ -543,7 +552,7 @@ const MESH_NORMAL = /* glsl */ `
   tLeaf = max(tWood, tLeaf * smoothstep(0.1, 0.3, tTilt.z) * smoothstep(-0.02, 0.18, (tCard.g - tCard.r) / max(tCard.g, 1e-3)));
   // (at the edge of a triangle a value may come a little under 0, and one
   // pixel that is not a number would make a black hole of the glow)
-  tOpen = max(vTree.x, 0.5 * tWood);
+  tOpen = max(vTree.x * tHollow, 0.5 * tWood);
   tOpen *= sqrt(tOpen);
   tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);
   vec3 nonPerturbedNormal = normal;
@@ -578,7 +587,7 @@ function meshMaterial(lib, detail, near, antialias) {
     Object.assign(sh.uniforms, near, { uCardsN: { value: lib.cardsN }, uBark: { value: lib.bark }, uBarkN: { value: lib.barkN }, uDetail: { value: detail } });
     sh.vertexShader = meshVertex(sh.vertexShader, false);
     sh.fragmentShader =
-      'varying vec4 vTree;\nvarying vec2 vLit;\nuniform sampler2D uCardsN, uBark, uBarkN;\nuniform float uDetail;\n' +
+      'varying vec4 vTree;\nvarying vec3 vLit;\nuniform sampler2D uCardsN, uBark, uBarkN;\nuniform float uDetail;\n' +
       DITHER_GLSL +
       sh.fragmentShader
         .replace('#include <lights_lambert_pars_fragment>', LIGHT_GLSL)
