@@ -340,18 +340,6 @@ export class TerrainField {
     return this._bilinear(this.dist, x, z);
   }
 
-  // How far the road is, for the shape of the ground: past its two ends the land
-  // comes up to its own height over some ninety metres, not over 26 as beside it
-  // (one who arrives looks that way: a road that ran into a wall).
-  _ends(road, x, z) {
-    const r = this.route, last = road.i >= r.n - 2, k = last ? r.n - 1 : 0;
-    if (!last && road.i > 0) return road;
-    const dx = x - r.x[k], dz = z - r.z[k], e = last ? 1 : -1, on = (dx * r.tx[k] + dz * r.tz[k]) * e;
-    if (on <= 0) return road;
-    const side = dx * r.tz[k] - dz * r.tx[k], extra = r.extra ? r.extra[Math.min(k, r.extra.length - 1)] : 0;
-    return { ...road, d: Math.max(0, Math.hypot(side, on / 3.4) - extra) };
-  }
-
   // Terrain height. `info` (optional) receives {d: distance to road}.
   height(x, z, info, far = false) {
     const base = this._bilinear(this.base, x, z);
@@ -360,7 +348,6 @@ export class TerrainField {
     if (!far && dc < this.cs * 1.6 + 150) {
       road = this.roadQuery(x, z, 150);
       d = road ? road.d : Math.max(dc, 150);
-      if (road) road = this._ends(road, x, z);
     }
     const n = this.noise;
     const g = this.geo ? this.geo.elevation(x, z) : null;
