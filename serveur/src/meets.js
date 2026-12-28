@@ -19,7 +19,7 @@ export function meetsOf({ one, all, run, batch, now, me, body, id, spend }) {
         return { now, meets: list.map(({ meta, ...t }) => ({ ...JSON.parse(meta), ...t, who: names.filter((n) => n.meet === t.id).slice(0, 12).map(({ name, shirt }) => ({ name, shirt })) })) };
       }
       case 'POST meets': {
-        const r = (await one('SELECT id, clan, name FROM routes WHERE id = ? AND (clan IS NULL OR clan = ? OR member = ?)', String(body.route || ''), ...mine)) || no(404, 'Ce parcours n’est plus partagé.');
+        const r = (await one("SELECT id, clan, name FROM routes WHERE id = ? AND kind = 'route' AND (clan IS NULL OR clan = ? OR member = ?)", String(body.route || ''), ...mine)) || no(404, 'Ce parcours n’est plus partagé.');
         const laps = number(body.laps, 1, 50, 'Tours'), when = number(body.at, 0, 1e14, 'Départ');
         if (when < now - 6e4 || when > now + FAR) no(400, 'Le départ doit être dans les 30 jours.');
         const clan = body.to === 'all' ? null : me.clan || no(403, 'Vous n’avez pas de clan.');

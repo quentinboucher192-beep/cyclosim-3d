@@ -197,7 +197,7 @@ async function serve(request, env) {
   // What I may see: what is for everybody, for my clan, and what is mine
   const SEE = '(r.clan IS NULL OR r.clan = ? OR r.member = ?)', eyes = [me.clan || '?', me.id];
   const routeOf = async (key) => {
-    const r = await one('SELECT id, member, name, clan, (SELECT COUNT(*) FROM reports p WHERE p.route = r.id) AS told FROM routes r WHERE id = ?', key);
+    const r = await one('SELECT id, member, name, clan, kind, (SELECT COUNT(*) FROM reports p WHERE p.route = r.id) AS told FROM routes r WHERE id = ?', key);
     // (the manager of the server opens a route of a clan only when somebody reported it)
     return r && (r.clan === null || r.clan === me.clan || r.member === me.id || (boss && r.told)) ? r : no(404, 'Ce parcours n’est plus partagé.');
   };
@@ -285,7 +285,7 @@ async function serve(request, env) {
       return {
         me,
         messages: await all('SELECT words, created FROM notes WHERE member = ?', me.id),
-        routes: await all('SELECT id, name, meta, points, created FROM routes WHERE member = ?', me.id),
+        routes: await all('SELECT id, name, kind, meta, points, created FROM routes WHERE member = ?', me.id),
         segments: await all('SELECT id, route, name, a, b, created FROM segments WHERE member = ?', me.id),
         efforts: await all('SELECT id, segment, ms, watts, wkg, day, doubt, trace, created FROM efforts WHERE member = ?', me.id),
         reports: await all('SELECT id, route, reason, created FROM reports WHERE member = ?', me.id),
@@ -310,37 +310,50 @@ async function serve(request, env) {
     case 'GET routes': {
       // scope: group (my clan and me), all (for everybody), mine, or what I may see
       const p = url.searchParams, scope = p.get('scope'), q = text(p.get('q'), 0, 80, 'Recherche'), page = Math.max(0, Math.min(500, Math.round(+p.get('page')) || 0));
+      const kind = p.get('kind') || 'route'; // (an older application asks for nothing: it only knows the routes)
+      const such = kind === 'any' ? '' : kind === 'segment' ? " AND r.kind = 'segment'" : " AND r.kind = 'route'";
       const [where, v] = scope === 'mine' ? ['r.member = ?', [me.id]] : scope === 'group' ? ['(r.clan = ? OR r.member = ?)', eyes] : scope === 'all' ? ['r.clan IS NULL', []] : [SEE, eyes];
       const most = scope === 'all' ? LIMITS.page : 500;
-      const list = await all(`SELECT r.id, r.member, r.name, r.meta, r.downloads, r.created, r.clan, r.riders, r.last, m.name AS owner, (SELECT COUNT(*) FROM segments s WHERE s.route = r.id AND s.whole = 0) AS segments FROM routes r JOIN members m ON m.id = r.member WHERE ${where}${q ? ' AND (instr(lower(r.name), lower(?)) OR instr(lower(m.name), lower(?)))' : ''} ORDER BY r.created DESC LIMIT ? OFFSET ?`, ...v, ...(q ? [q, q] : []), most + 1, page * most);
-      return { routes: list.slice(0, most).map(({ meta, ...r }) => ({ ...JSON.parse(meta), ...r })), more: list.length > most };
+      const list = await all(`SELECT r.id, r.member, r.name, r.kind, r.meta, r.downloads, r.created, r.clan, r.riders, r.last, m.name AS owner, m.shirt, (SELECT COUNT(*) FROM segments s WHERE s.route = r.id AND s.whole = 0) AS segments FROM routes r JOIN members m ON m.id = r.member WHERE ${where}${such}${q ? ' AND (instr(lower(r.name), lower(?)) OR instr(lower(m.name), lower(?)))' : ''} ORDER BY r.created DESC LIMIT ? OFFSET ?`, ...v, ...(q ? [q, q] : []), most + 1, page * most);
+      // (the first ones of each segment of the clan, and me)
+      const top = kind !== 'route' && list.some((r) => r.kind === 'segment') ? await all("SELECT * FROM (SELECT s.route, b.member, e.ms, e.day, m.name, m.shirt, ROW_NUMBER() OVER (PARTITION BY s.route ORDER BY b.v, e.created) AS place FROM routes r JOIN segments s ON s.route = r.id AND s.whole = 1 JOIN bests b ON b.segment = s.id AND b.kind = 'time' JOIN efforts e ON e.id = b.effort JOIN members m ON m.id = b.member WHERE r.kind = 'segment' AND (r.clan = ? OR r.member = ?) AND (m.clan = ? OR m.id = ?)) WHERE place <= 3 OR member = ? ORDER BY place", ...eyes, ...eyes, me.id) : [];
+      return { routes: list.slice(0, most).map(({ meta, ...r }) => ({ ...JSON.parse(meta), ...r, ...(r.kind === 'segment' ? { top: top.filter((x) => x.route === r.id).map(({ route, ...x }) => x) } : {}) })), more: list.length > most };
     }
     case 'GET index': { // where the routes for everybody are, a little at a time: the application looks by itself, and says nothing of its own rides
-      const list = await all('SELECT id, last, box FROM routes WHERE clan IS NULL AND last > ? ORDER BY last LIMIT 1000', Math.max(0, +url.searchParams.get('since') || 0));
+      const list = await all("SELECT id, last, box FROM routes WHERE clan IS NULL AND kind = 'route' AND last > ? ORDER BY last LIMIT 1000", Math.max(0, +url.searchParams.get('since') || 0));
       return { routes: list.map((r) => [r.id, r.last, ...JSON.parse(r.box || '[]')]), more: list.length === 1000 };
     }
     case 'POST routes': {
-      const name = seen(body.name, 2, 80, 'Nom du parcours');
+      const kind = body.kind === 'segment' ? 'segment' : 'route', part = kind === 'segment', name = seen(body.name, 2, 80, part ? 'Nom du segment' : 'Nom du parcours');
       if (typeof body.points !== 'string' || body.points.length > LIMITS.routeText) no(413, 'Ce parcours est trop lourd.');
       const points = unpackPoints(body.points);
       if (!points || points.length < 2 || points.length > LIMITS.points || points.some((p) => Math.abs(p[0]) > 90 || Math.abs(p[1]) > 180 || p[2] < -500 || p[2] > 9000)) no(400, 'Ce parcours est illisible.');
       const s = lineOf(points), length = s[s.length - 1];
-      if (length < 500 || length > 1.5e6) no(400, 'Un parcours partagé fait de 500 m à 1 500 km.');
-      if ((await one('SELECT COUNT(*) AS n FROM routes WHERE member = ?', me.id)).n >= LIMITS.routes) no(409, `Au plus ${LIMITS.routes} parcours partagés par personne.`);
+      if (part ? length < 95 || length > 1e5 : length < 500 || length > 1.5e6) no(400, part ? 'Un segment partagé fait de 100 m à 100 km.' : 'Un parcours partagé fait de 500 m à 1 500 km.');
+      if ((await one('SELECT COUNT(*) AS n FROM routes WHERE member = ? AND kind = ?', me.id, kind)).n >= LIMITS.routes) no(409, `Au plus ${LIMITS.routes} ${part ? 'segments' : 'parcours'} partagés par personne.`);
+      if (part && body.to !== 'clan') no(400, 'Un segment se partage avec son clan.');
       const clan = clans.target(body.to), la = points.map((p) => p[0]), lo = points.map((p) => p[1]), low = (l) => l.reduce((a, x) => Math.min(a, x)), top = (l) => l.reduce((a, x) => Math.max(a, x));
       const key = random(8), whole = random(8), box = JSON.stringify([low(la), low(lo), top(la), top(lo)].map((x) => Math.round(x * 1e4) / 1e4));
       const card = { ...cardOf(body.card, length), maxEle: Math.round(points.reduce((a, p) => Math.max(a, p[2]), -500)) };
-      await gate.spend(`${me.id} routes`, 60);
+      if (part) { // the same road, in the same direction: one ranking for everybody is enough
+        const at = JSON.parse(box), ends = [points[0], points[points.length - 1]], close = (a, b, most) => Math.abs(a[0] - b[0]) < most && Math.abs(a[1] - b[1]) < most * 1.4;
+        for (const o of await all("SELECT r.id, r.name, r.box, r.points, m.name AS owner FROM routes r JOIN members m ON m.id = r.member WHERE r.clan = ? AND r.kind = 'segment' LIMIT 2000", clan)) {
+          if (JSON.parse(o.box || '[]').some((x, i) => Math.abs(x - at[i]) > 3e-4)) continue;
+          const p = unpackPoints(o.points);
+          if (close(p[0], ends[0], 2e-4) && close(p[p.length - 1], ends[1], 2e-4) && Math.abs(lineOf(p).pop() - length) < 0.02 * length + 20) no(409, `Ce segment est déjà dans le clan : « ${o.name} », partagé par ${o.owner}.`);
+        }
+      }
+      await gate.spend(`${me.id} routes`, part ? 120 : 60);
       await batch([
-        ['INSERT INTO routes (id, member, name, meta, points, created, clan, box, last) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', key, me.id, name, JSON.stringify(card), body.points, now, clan, box, now],
-        ['INSERT INTO segments (id, route, member, name, a, b, up, whole, created) VALUES (?, ?, ?, ?, 0, ?, ?, 1, ?)', whole, key, me.id, 'Parcours entier', length, points[points.length - 1][2] - points[0][2], now],
-        ...(clan && clan !== '-' ? [tell(clan, 'route', me.id, now, name, key)] : []),
+        ['INSERT INTO routes (id, member, name, meta, points, created, clan, box, last, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', key, me.id, name, JSON.stringify(card), body.points, now, clan, box, now, kind],
+        ['INSERT INTO segments (id, route, member, name, a, b, up, whole, created) VALUES (?, ?, ?, ?, 0, ?, ?, 1, ?)', whole, key, me.id, part ? name : 'Parcours entier', length, points[points.length - 1][2] - points[0][2], now],
+        ...(clan && clan !== '-' ? [tell(clan, kind, me.id, now, name, key)] : []),
       ]);
       return { id: key, whole };
     }
     case 'GET routes/:': {
       await routeOf(id);
-      const r = (await one('SELECT r.id, r.member, r.name, r.meta, r.points, r.created, r.clan, r.last, m.name AS owner FROM routes r JOIN members m ON m.id = r.member WHERE r.id = ?', id)) || no(404, 'Ce parcours n’est plus partagé.');
+      const r = (await one('SELECT r.id, r.member, r.name, r.kind, r.meta, r.points, r.created, r.clan, r.last, m.name AS owner, m.shirt FROM routes r JOIN members m ON m.id = r.member WHERE r.id = ?', id)) || no(404, 'Ce parcours n’est plus partagé.');
       const { meta, ...rest } = r;
       return { ...JSON.parse(meta), ...rest, held: r.clan === null ? await season.holders(id) : {}, segments: await all('SELECT id, member, name, a, b, up, whole FROM segments WHERE route = ? ORDER BY whole DESC, a', id) };
     }
@@ -355,14 +368,16 @@ async function serve(request, env) {
       const r = await routeOf(id);
       mineOnly(r, body.to == null && keeper(r));
       const name = body.name == null ? r.name : seen(body.name, 2, 80, 'Nom du parcours'), clan = body.to == null ? r.clan : clans.target(body.to);
+      if (r.kind === 'segment' && clan === null) no(400, 'Un segment se partage avec son clan.');
       await run('UPDATE routes SET name = ?, clan = ?, last = ? WHERE id = ?', name, clan, now, id);
-      if (clan !== r.clan) await batch([['DELETE FROM news WHERE clan = ? AND target = ?', r.clan || '-', id], ...(clan && clan !== '-' ? [tell(clan, 'route', me.id, now, name, id)] : [])]);
+      if (r.kind === 'segment' && name !== r.name) await run('UPDATE segments SET name = ? WHERE route = ? AND whole = 1', name, id);
+      if (clan !== r.clan) await batch([['DELETE FROM news WHERE clan = ? AND target = ?', r.clan || '-', id], ...(clan && clan !== '-' ? [tell(clan, r.kind, me.id, now, name, id)] : [])]);
       return { clan };
     }
     case 'DELETE routes/:': {
       const r = await routeOf(id);
       mineOnly(r, keeper(r));
-      await batch([...(await told('Votre parcours', r.name, id, r.member)), ...dropRoutes('r.id = ?', id), ['DELETE FROM news WHERE clan = ? AND target = ?', r.clan || '-', id]]);
+      await batch([...(await told(r.kind === 'segment' ? 'Votre segment' : 'Votre parcours', r.name, id, r.member)), ...dropRoutes('r.id = ?', id), ['DELETE FROM news WHERE clan = ? AND target = ?', r.clan || '-', id]]);
       return null;
     }
     case 'POST routes/:/taken': // (counted when somebody else puts it in their library)
@@ -389,6 +404,7 @@ async function serve(request, env) {
 
     case 'POST routes/:/segments': {
       const where = await routeOf(id), r = await one('SELECT points FROM routes WHERE id = ?', id);
+      if (where.kind === 'segment') no(400, 'Un segment ne se découpe pas.');
       if (where.clan === null) mineOnly(where, boss); // (on a route for everybody: its author only)
       const name = seen(body.name, 2, 80, 'Nom du segment'), points = unpackPoints(r.points), s = lineOf(points), length = s[s.length - 1];
       const a = number(body.a, 0, length, 'Début'), b = number(body.b, 0, length + 1, 'Fin');

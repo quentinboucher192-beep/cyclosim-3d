@@ -1,4 +1,5 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
+import * as group from '../cloud/group.js';
 import { api } from '../api.js';
 import { todayBand, wireBand } from './today.js';
 import { openTour, tourBand } from './tour.js';
@@ -454,8 +455,9 @@ async function renameRoute(meta) {
 
 async function deleteRoute(meta) {
   if (own(meta)) return deleteCol(meta.classic);
-  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.`, { ok: 'Supprimer', danger: true }))) return false;
+  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.${group.sharedOf(meta).length ? ' Il est partagé : il disparaît aussi pour les autres, avec son classement.' : ''}`, { ok: 'Supprimer', danger: true }))) return false;
   await api.routes.remove(meta.id);
+  void group.unshare(group.sharedOf(meta));
   return true;
 }
 

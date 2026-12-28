@@ -658,6 +658,63 @@ is('refermé', await free('Tard', { seed: 'x', nonce: 'x' }).catch(() => ({ stat
   for (const u of U) is('compte des voix effacé', await call('DELETE', 'me', undefined, u.token), 200);
 }
 
+// ---- segments shared with a clan
+{
+  const code = (await call('POST', 'invites', { uses: 5 }, chiefOf)).code, U = [];
+  for (const n of ['A', 'B', 'C', 'D']) {
+    const u = await call('POST', 'join', { code, name: `Portion ${n}`, shirt: '#22c55e' });
+    if ((await call('GET', 'me', undefined, u.token)).me.clan) await call('POST', 'quit', {}, u.token);
+    U.push(u);
+  }
+  const [A, B, C, D] = U, K = await call('POST', 'clans', { name: 'Les Portions', tag: 'POR', look, about: '', kind: 'public' }, A.token), N = await call('POST', 'clans', { name: 'Les Voisins', tag: 'VOI', look, about: '', kind: 'public' }, D.token);
+  for (const u of [B, C]) is('entre', await call('POST', `clans/${K.clan.id}/join`, { words: '' }, u.token), 200);
+  const pts = (n, la = 45, up = 1) => Array.from({ length: n }, (_, i) => [la + i * 1e-4, 6, 300 + i * up]), card0 = { ascent: 59, closed: false, prof: null, trk: null };
+  const seg = (u, name, list, more = {}) => call('POST', 'routes', { kind: 'segment', name, to: 'clan', points: packPoints(list), card: card0, ...more }, u.token);
+  const S = is('partager un segment', await seg(A, 'Le Mur', pts(60)), 200), R = is('et un parcours', await call('POST', 'routes', { name: 'Le Tour', to: 'clan', points: packPoints(pts(80, 46)), card: card0 }, A.token), 200);
+  is('une ancienne application ne voit que les parcours', await call('GET', 'routes?scope=group', undefined, B.token), 200, (r) => r.routes.length === 1 && r.routes[0].id === R.id);
+  is('les segments seuls', await call('GET', 'routes?scope=group&kind=segment', undefined, B.token), 200, (r) => r.routes.length === 1 && r.routes[0].id === S.id && r.routes[0].owner === 'Portion A' && r.routes[0].shirt === '#22c55e' && r.routes[0].top.length === 0);
+  is('les deux', await call('GET', 'routes?scope=group&kind=any', undefined, B.token), 200, (r) => r.routes.length === 2 && r.routes.every((x) => (x.kind === 'segment') === (x.id === S.id)));
+  is('annoncé au clan', await call('GET', 'inbox?since=1', undefined, B.token), 200, (r) => r.last.some((x) => x.kind === 'news' && x.what === 'segment' && x.words === 'Le Mur'));
+  const d = is('ouvrir un segment', await call('GET', `routes/${S.id}`, undefined, B.token), 200, (r) => r.kind === 'segment' && r.segments.length === 1 && r.segments[0].whole === 1 && r.segments[0].name === 'Le Mur'), q = d.segments[0];
+  is('pas à tout le monde', await seg(A, 'Autre mur', pts(60, 47), { to: 'all' }), 400);
+  is('ni pour soi seul', await seg(A, 'Autre mur', pts(60, 47), { to: 'me' }), 400);
+  is('trop court', await seg(A, 'Rien', pts(6, 47)), 400);
+  is('100 m suffisent', await seg(A, 'Le Petit', pts(11, 47)), 200);
+  is('déjà dans le clan', await seg(B, 'Mon mur', pts(60).map(([a, b, c]) => [a + 5e-5, b, c])), 409, (r) => /Le Mur/.test(r.error || r.message || JSON.stringify(r)) && /Portion A/.test(JSON.stringify(r)));
+  is('l’autre sens est un autre segment', await seg(B, 'La Descente', pts(60).reverse()), 200);
+  is('dans un autre clan aussi', await seg(D, 'Le Mur', pts(60)), 200);
+  is('un autre clan ne le voit pas', await call('GET', `routes/${S.id}`, undefined, D.token), 404);
+  is('ni dans sa liste', await call('GET', 'routes?scope=group&kind=any', undefined, D.token), 200, (r) => r.routes.length === 1 && r.routes[0].member === D.me.id);
+  is('ni pour tout le monde', await call('GET', 'routes?scope=all&kind=any', undefined, D.token), 200, (r) => !r.routes.some((x) => x.kind === 'segment'));
+  // times
+  const len = q.b - q.a;
+  for (const [u, sec] of [[A, 200], [B, 180], [C, 190]]) is('un temps', await send(u.token, effort(q.id, len, sec)), 200, (r) => r.efforts.length === 1 && !r.efforts[0].doubt && !r.efforts[0].gone);
+  is('les premiers sur la carte', await call('GET', 'routes?scope=group&kind=segment', undefined, A.token), 200, (r) => {
+    const t = r.routes.find((x) => x.id === S.id);
+    return t.riders === 3 && t.top.map((x) => x.name).join() === 'Portion B,Portion C,Portion A' && t.top.map((x) => x.place).join() === '1,2,3' && t.top[0].ms === 180000;
+  });
+  is('classement', await call('GET', `segments/${q.id}/ranking?by=time&who=clan`, undefined, C.token), 200, (r) => r.rows.length === 3 && r.rows[0].member === B.me.id);
+  is('un autre clan n’y envoie rien', await send(D.token, effort(q.id, len, 150)), 200, (r) => !!r.efforts[0].gone);
+  // changes
+  is('pas découpé', await call('POST', `routes/${S.id}/segments`, { name: 'Moitié', a: 0, b: 300 }, A.token), 400);
+  is('pas pour rouler ensemble', await call('POST', 'meets', { route: S.id, at: Date.now() + 36e5, words: '' }, A.token), 404);
+  is('pas ouvert à tous après coup', await call('PATCH', `routes/${S.id}`, { to: 'all' }, A.token), 400);
+  is('renommé par un simple membre', await call('PATCH', `routes/${S.id}`, { name: 'Le Mien' }, B.token), 403);
+  is('renommer', await call('PATCH', `routes/${S.id}`, { name: 'Le Grand Mur' }, A.token), 200);
+  is('partout', await call('GET', `routes/${S.id}`, undefined, B.token), 200, (r) => r.name === 'Le Grand Mur' && r.segments[0].name === 'Le Grand Mur');
+  // the end of it
+  const own = (await call('GET', 'routes?scope=group&kind=segment', undefined, B.token)).routes.find((x) => x.member === B.me.id);
+  is('retiré par un autre membre', await call('DELETE', `routes/${own.id}`, undefined, C.token), 403);
+  is('retiré par qui dirige le clan', await call('DELETE', `routes/${own.id}`, undefined, A.token), 200);
+  is('l’auteur le sait', await call('GET', 'me', undefined, B.token), 200, (r) => r.notes.some((n) => /Votre segment/.test(n.words) && /La Descente/.test(n.words)));
+  is('retiré par son auteur', await call('DELETE', `routes/${S.id}`, undefined, A.token), 200);
+  is('une deuxième fois : déjà fait', await call('DELETE', `routes/${S.id}`, undefined, A.token), 404);
+  is('le parcours reste', await call('GET', 'routes?scope=group&kind=any', undefined, C.token), 200, (r) => r.routes.some((x) => x.id === R.id) && !r.routes.some((x) => x.id === S.id));
+  is('plus annoncé', await call('GET', 'inbox?since=1', undefined, C.token), 200, (r) => !r.last.some((x) => x.what === 'segment' && x.words === 'Le Mur'));
+  is('le même peut revenir', await seg(C, 'Le Retour', pts(60)), 200);
+  for (const u of U) is('compte effacé', await call('DELETE', 'me', undefined, u.token), 200);
+}
+
 // ---- guessing a code
 let last = null;
 for (let i = 0; i < 14; i++) last = await call('POST', 'join', { code: `AAAABBBBCC${10 + i}`, name: 'Devin' });
