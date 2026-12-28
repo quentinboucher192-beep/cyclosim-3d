@@ -1,0 +1,35 @@
+# Une version candidate, construite et ouverte sur un vrai Windows, sans la publier.
+name: Essai de la version candidate
+on:
+  push:
+    branches: [essai-candidate]
+permissions:
+  contents: write
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:win
+      - name: Ouvrir la version construite
+        run: node scripts/essai-windows.mjs release/win-unpacked/CycloSim3D.exe essai
+      - name: Résultats
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p essai && cd essai
+          git init -q -b essai-candidate-resultats
+          git config user.name Claude
+          git config user.email noreply@anthropic.com
+          echo "$GITHUB_SHA" > version-essayee.txt
+          git add -A
+          git commit -q -m "Résultats de l'essai de la version candidate"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" essai-candidate-resultats

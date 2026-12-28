@@ -135,6 +135,11 @@ contextBridge.exposeInMainWorld('cyclo', {
     onProgress: (cb) => listen('places:progress', cb),
   },
   film: (name) => invoke('film:read', name),
+  loadFilm: {
+    open: (o) => invoke('loadFilm:open', o),
+    ...Object.fromEntries(['ahead', 'close', 'say', 'aside'].map((k) => [k, (v) => ipcRenderer.send('loadFilm:' + k, v)])),
+    onNews: (cb) => listen('loadFilm:news', cb),
+  },
   weather: { along: (pts) => invoke('weather:along', pts) },
   towns: { along: (pts) => invoke('towns:along', pts), at: (pts) => invoke('towns:at', pts), ride: (id, lines) => invoke('towns:ride', id, lines), all: () => invoke('towns:all'), names: () => invoke('towns:names') },
   photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), view: (title, b) => invoke('photos:view', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
