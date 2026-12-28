@@ -1,14 +1,9 @@
-## Le film de chargement ne saccade plus, et le même parcours repart tout de suite
+## Météo : partir avec le vent dans le dos
 
-- **Film de chargement fluide** : il tourne maintenant à part du chargement du décor. Le travail du jeu ne le ralentit plus.
-- **Deux fois de suite le même parcours** : le décor de la dernière partie jouée est gardé. À la deuxième, vous roulez en quelques secondes. S'il manque de la mémoire, l'application le rend, et le chargement est alors le même qu'avant.
-- **« L'attaque »** est refilmée : toujours de face, depuis une voiture qui roule devant, sans jamais zoomer.
+Dans « Mon plan », la météo d'un parcours devient un vrai outil pour choisir son départ.
 
-## Images
-
-- Six améliorations du décor : couronnes des arbres, lampadaires entiers, grands murs, prairies, falaises et bords des feuillages sur le ciel.
-
-## Corrigé
-
-- Pendant la sortie, la barre de boutons reste entière à l'écran, même sur une petite fenêtre : « Pause » et « Terminer » sont toujours visibles.
-- Un chargement annulé dans ses premiers instants pouvait bloquer les suivants.
+- **Départs proposés** : jusqu'à six, sur tous les jours prévus ou les week-ends seulement. Le vent dans le dos passe toujours en premier, puis le brouillard, la pluie, le froid et la nuit.
+- **La note au fil de la sortie** : un graphique la suit du départ à l'arrivée, avec la note et le sens du vent de chaque heure.
+- **Lecture** : votre point avance sur la carte depuis le départ choisi. Les flèches du vent tournent avec les heures, et la pluie, la température, la visibilité et la note défilent en même temps.
+- **Votre vitesse moyenne** : 25 km/h au départ, à régler avec − et +. Sur un col, elle est plus basse si votre forme ne le permet pas.
+- **Visibilité et nuages** : la distance à laquelle vous voyez la route, la brume, le brouillard, et la hauteur des nuages bas (estimée).
