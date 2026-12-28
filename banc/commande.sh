@@ -1,5 +1,5 @@
 ID='12'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w213-all'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r313'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=('OVER=1' 'QUALITY=high')
-CMD=('node' 'look/reads.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w213-all' 'w213rhigh2' 'look/w213/R2.json' '1280' '672')
+ENVS=()
+CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r313' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '3.6' '4.4' '0.2' 'high' 'r313-gre-high')

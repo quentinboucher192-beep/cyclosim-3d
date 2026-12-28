@@ -2681,3 +2681,6 @@ label.ti-zone:has(input:checked) { border-color: var(--accent); }
 #csCards .route-card[hidden] { display: none; }
 .gr-rank tr.own td { border-top: 1px dashed #ffffff30; border-bottom: 1px dashed #ffffff30; }
 #frSegs[hidden] { display: none; }
+.cs-top li.own { outline: 1px dashed #ffffff30; outline-offset: -1px; }
+.cs-top .who small { color: #ff8b5c; }
+.cs-top .cs-duel { padding: 3px 4px; margin: -3px -4px -3px 0; }
