@@ -912,25 +912,15 @@ export function* streetBuild(plan, field, t, S) {
     const T = tall('weeds');
     if (plain) return;
     C.small = true;
-    const dice = (q, n) => hash(Math.round(P[q].x * 2), Math.round(P[q].z * 2), seed + n), on = (q) => q >= 0 && q + 1 < P.length && P[q].in && dice(q, 0) <= k;
-    const of = (q) => [(0.55 + 0.55 * dice(q, 1)) * tall1, 0.85 + 0.35 * dice(q, 0) / k];
     for (let q = 0; q + 1 < P.length; q++) {
-      if (!on(q)) continue;
-      // (one height where two pieces meet; low where none follows: no straight cut)
-      // (higher and lower every metre or so: tufts, not a ribbon)
-      const a = P[q], b = P[q + 1], me = of(q), low = [0.2 * me[0], me[1]], half = (n) => of(n).map((v, i) => (v + me[i]) / 2), S = [[0, on(q - 1) ? half(q - 1) : low]], N = Math.max(3, Math.round((b.s - a.s) / 0.8));
-      for (let i = 1; i < N; i++) S.push([(i + 0.5 * (dice(q, 20 + i) - 0.5)) / N, [me[0] * (0.3 + 0.95 * dice(q, 40 + i)), me[1] * (0.9 + 0.2 * dice(q, 60 + i))]]);
-      S.push([1, on(q + 1) ? half(q + 1) : low]);
-      if (side > 0) S.reverse();
-      let id = null;
-      for (const [s, [size, tone]] of S) {
-        const m = (n) => mix(a[n], b[n], s), nx = m('nx'), nz = m('nz'), two = [0, 1].map((up) => {
-          const oo = o + side * (0.02 + up * 0.09 * size);
-          return C.put(X(m('x') + nx * oo), m('y') - 0.03 + up * T * size, Z(m('z') + nz * oo), nx * side * 0.35, 0.95, nz * side * 0.35, a.dx * -side, 0, a.dz * -side, 1, (-side * m('s') * 1.22) / BAND, at('weeds', up * T), times([1, 1, 1], tone), 0.72 + 0.36 * up);
-        });
-        if (id) C.quad(id[0], two[0], two[1], id[1]);
-        id = two;
+      const a = P[q], b = P[q + 1], r = hash(Math.round(a.x * 2), Math.round(a.z * 2), seed);
+      if (!a.in || r > k) continue;
+      const size = (0.55 + 0.55 * hash(Math.round(a.x * 2), Math.round(a.z * 2), seed + 1)) * tall1, c = times([1, 1, 1], 0.85 + 0.35 * r / k), u = r * 3.7 + a.s, id = [];
+      for (const [p, s] of side < 0 ? [[a, 0], [b, 1]] : [[b, 0], [a, 1]]) for (const up of [0, 1]) {
+        const oo = o + side * (0.02 + up * 0.09 * size);
+        id.push(C.put(X(p.x + p.nx * oo), p.y - 0.03 + up * T * size, Z(p.z + p.nz * oo), p.nx * side * 0.35, 0.95, p.nz * side * 0.35, p.dx * -side, 0, p.dz * -side, 1, (u + s * (b.s - a.s) / size) / BAND, at('weeds', up * T), c, 0.72 + 0.36 * up));
       }
+      C.quad(id[0], id[2], id[3], id[1]);
     }
     C.small = false;
   };
@@ -1400,17 +1390,17 @@ export function* streetBuild(plan, field, t, S) {
         wall(P, { h: f.low, band: f.base, tint: coat, u0 });
         hedge(P, { h: f.h - 0.05, w: f.w, band: f.leaf, tint: f.green, red: f.red, off: 0.3, u0, wild: 0.8 * chance(F.house.b, 71) });
         mark(P, 0, 0.3 + f.w, f.h);
-        weeds(P, 0, 0.72);
+        weeds(P, 0, 0.4);
       } else if (f.kind === 'render' || f.kind === 'stone') {
         wall(P, { h: f.h, band: f.kind, tint: f.kind === 'stone' ? f.rock : f.coat, w: f.kind === 'stone' ? 0.34 : 0.2, u0 });
         mark(P, 0, 0.25, f.h);
-        weeds(P, 0, 0.74);
+        weeds(P, 0, 0.42);
         if (f.kind === 'stone') weeds(P, 0.34, 0.5, 1, 5);
       } else if (f.kind === 'wallboards') {
         wall(P, { h: f.low, band: 'render', tint: f.coat, w: 0.2, u0 });
         fences.boards(P, f);
         mark(P, 0, 0.22, f.h * 0.85);
-        weeds(P, 0, 0.72);
+        weeds(P, 0, 0.4);
       } else {
         fences[f.kind](P, f);
         weeds(P, 0.1, 0.8);
@@ -1700,36 +1690,26 @@ export function* streetBuild(plan, field, t, S) {
   const tufts = (row, kind, id, way) => {
     const T = tall('weeds'), shade = 0.84 + 0.26 * hash(id, 3), n = row.length - 1;
     C.small = true;
-    // (what grows at a place, and how high; between slabs only here and there)
-    const isGrass = (q) => hash(id, q, 11) < (kind ? 0.55 : 0.86), on = (q) => q >= 0 && q < n && !(row[q].paved && hash(id, q, 91) < 0.45);
-    const size = (q) => (isGrass(q) ? (0.6 + 1.1 * hash(id, q, 23) ** 2) * PLANTS[kind][1] : 0.65 + 0.6 * hash(id, q, 23)) * (row[q].paved ? 0.5 : 1) * (q === 0 || q === n - 1 ? 0.7 : 1), top = (q) => size(q) * (isGrass(q) ? 1 : 0.48);
     for (let q = 0; q < n; q++) {
-      if (!on(q)) continue;
-      const a = row[q], b = row[q + 1], e = hash(id, q, 37), grass = isGrass(q), dry = hash(id, q, 51) < 0.3;
+      const a = row[q], b = row[q + 1], v = hash(id, q, 23), e = hash(id, q, 37), grass = hash(id, q, 11) < (kind ? 0.55 : 0.86), dry = hash(id, q, 51) < 0.3;
       // (tall grass lies between 1.7 and 3.1 m in the picture; lower at the ends)
-      const h = size(q), u = grass ? 1.72 + 0.7 * e : 3.15 + 1.6 * e;
+      const h = (grass ? (0.6 + 1.1 * v * v) * PLANTS[kind][1] : 0.65 + 0.6 * v) * (a.paved ? 0.5 : 1) * (q === 0 || q === n - 1 ? 0.7 : 1), u = grass ? 1.72 + 0.7 * e : 3.15 + 1.6 * e;
       const c = dry ? [shade * 1.24, shade * 1.07, shade * 0.8] : [shade, shade, shade];
       // (broad leaves: without the flowers above them, whose thin stalks are lost
       // from some metres away)
       const H = grass ? T : 0.48 * T;
       // (from a place to another one, its top moved by l)
-      // (ends: how high there, of its own height: no straight cut where none follows)
-      const card = (x0, y0, z0, x1, y1, z1, lx, lz, k, u0, ends) => {
-        const tx = x1 - x0, tz = z1 - z0, w = Math.hypot(tx, tz);
-        let i = null;
-        for (const [s, f] of [[0, ends[0]], ...(ends[0] < 0.5 ? [[0.34, 1]] : []), ...(ends[1] < 0.5 ? [[0.62, 0.94]] : []), [1, ends[1]]]) {
-          const two = [0, 1].map((up) => C.put(X(x0 + tx * s + lx * up * f), y0 + (y1 - y0) * s - 0.04 + up * H * k * f, Z(z0 + tz * s + lz * up * f), (-tz / w) * 0.35, 0.95, (tx / w) * 0.35, tx, 0, tz, 1, (u0 + (s * w) / k) / BAND, at('weeds', up * H), c, 0.6 + 0.5 * up));
-          if (i) C.quad(i[0], two[0], two[1], i[1]);
-          i = two;
-        }
+      const card = (x0, y0, z0, x1, y1, z1, lx, lz, k, u0) => {
+        const tx = x1 - x0, tz = z1 - z0, w = Math.hypot(tx, tz), i = [];
+        for (const s of [0, 1]) for (const up of [0, 1]) i.push(C.put(X((s ? x1 : x0) + lx * up), (s ? y1 : y0) - 0.04 + up * H * k, Z((s ? z1 : z0) + lz * up), (-tz / w) * 0.35, 0.95, (tx / w) * 0.35, tx, 0, tz, 1, (u0 + (s * w) / k) / BAND, at('weeds', up * H), c, 0.6 + 0.5 * up));
+        C.quad(i[0], i[2], i[3], i[1]);
       };
-      const end = (j) => (on(j) ? Math.max(0.5, (top(j) + top(q)) / (2 * top(q))) : 0.22);
       const { nx, nz, dx, dz } = a, o = -0.03, lean = -0.1 * h;
-      card(a.x - dx * 0.1 + nx * o, a.y, a.z - dz * 0.1 + nz * o, b.x + dx * 0.1 + nx * o, b.y, b.z + dz * 0.1 + nz * o, nx * lean, nz * lean, h, u, [end(q - 1), end(q + 1)]);
+      card(a.x - dx * 0.1 + nx * o, a.y, a.z - dz * 0.1 + nz * o, b.x + dx * 0.1 + nx * o, b.y, b.z + dz * 0.1 + nz * o, nx * lean, nz * lean, h, u);
       if (hash(id, q, 63) > 0.72) continue;
       const g = (hash(id, q, 71) - 0.5) * 1.3, tx = -nx * 0.8 + dx * g, tz = -nz * 0.8 + dz * g, l = (0.34 + 0.3 * e) * Math.min(1.2, 0.5 + 0.5 * h), x = a.x + dx * 0.3, z = a.z + dz * 0.3, x1 = x + tx * l, z1 = z + tz * l, y1 = Math.max(ground(x1, z1), a.y - 0.08);
-      if (-tz * way[0] + tx * way[1] < 0) card(x, a.y, z, x1, y1, z1, 0, 0, h * 0.85, u + 0.4, [0.8, 0.2]);
-      else card(x1, y1, z1, x, a.y, z, 0, 0, h * 0.85, u + 0.4, [0.2, 0.8]);
+      if (-tz * way[0] + tx * way[1] < 0) card(x, a.y, z, x1, y1, z1, 0, 0, h * 0.85, u + 0.4);
+      else card(x1, y1, z1, x, a.y, z, 0, 0, h * 0.85, u + 0.4);
     }
     C.small = false;
   };
