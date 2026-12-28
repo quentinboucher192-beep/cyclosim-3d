@@ -1,7 +1,7 @@
 // What a server open to everybody has to say: who runs it, the rules, and what
 // becomes of the data. The same text for the web page and for the application.
 // who: a name, or empty for a private person who stays anonymous. contact: an e-mail.
-export const VERSION = '2026-12-26'; // (accepted when an account is made)
+export const VERSION = '2026-12-28'; // (accepted when an account is made)
 
 export function legal({ who, contact, most }) {
   return [
@@ -28,6 +28,7 @@ export function legal({ who, contact, most }) {
       'Vos sorties, seulement si vous l’activez dans « Profil » : le jour et les chiffres que vous cochez un par un, montrés à votre clan seul. La fréquence cardiaque est une donnée de santé : elle ne part que si vous cochez cette case. Décocher ou désactiver efface aussitôt ce qui n’est plus choisi, et quitter le clan efface tout. L’heure et le tracé ne sont jamais envoyés.',
       'Un temps envoyé sur un parcours ouvert à tous compte aussi pour votre clan dans la saison du mois. Le classement des clans garde le nom du clan, jamais le vôtre.',
       'Quand vous roulez ensemble en direct : votre nom, votre maillot, votre place sur la route, votre vitesse et votre cadence, montrés aux personnes de la même sortie. Si vous ouvrez votre micro, votre voix leur est transmise pendant que vous parlez, en passant par le serveur et jamais d’un ordinateur à l’autre. Rien de tout cela n’est gardé ni enregistré. La liste des personnes qui viennent est effacée au plus tard un jour après une nouvelle sortie prévue.',
+      'Quand votre clan vous regarde rouler, seulement si vous l’activez : votre nom, votre cycliste (maillot, casque, teint, vélo), le parcours choisi sans ses bouts cachés, votre place dessus, votre vitesse et votre cadence, et vos watts ou votre fréquence cardiaque si vous cochez ces cases. Seul votre clan les voit, pendant que vous roulez. Le parcours est effacé du serveur à la fin de la sortie, ou à la sortie suivante de quelqu’un si la connexion s’est coupée ; le reste et les emojis ne font que passer et ne sont pas gardés.',
       'Vos messages : ils sont lus par la personne ou le clan à qui vous écrivez, et gardés sur le serveur sans chiffrement de bout en bout. La personne qui gère le service ne lit que les messages signalés. Un message privé est effacé après un an, un message de clan après trois mois, une nouvelle de clan après un mois, à la visite suivante ; vous pouvez effacer les vôtres avant. Supprimer votre compte efface vos conversations, pour l’autre personne aussi.',
       'Pour protéger le service (intérêt légitime) : une empreinte de votre adresse Internet, gardée un jour au plus, compte les inscriptions et les essais de codes.',
       'Jamais demandés : e-mail, mot de passe, poids, heure de vos sorties.',

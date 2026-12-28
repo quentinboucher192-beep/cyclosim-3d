@@ -9,6 +9,7 @@ import { installsOf } from './installs.js';
 import { unpackInts, unpackPoints } from '../../src/renderer/js/cloud/pack.js';
 import { clansOf } from './clans.js';
 import { page } from './legal.js';
+import { livesOf } from './lives.js';
 import { meetsOf } from './meets.js';
 import { openOf } from './open.js';
 import { seasonOf } from './season.js';
@@ -201,7 +202,7 @@ async function serve(request, env) {
     // (the manager of the server opens a route of a clan only when somebody reported it)
     return r && (r.clan === null || r.clan === me.clan || r.member === me.id || (boss && r.told)) ? r : no(404, 'Ce parcours n’est plus partagé.');
   };
-  const season = seasonOf(base), meets = meetsOf({ ...tools, me, body, id }), talks = talksOf({ ...tools, me, body, id }), rides = ridesOf({ ...tools, me, body, id });
+  const season = seasonOf(base), meets = meetsOf({ ...tools, me, body, id }), talks = talksOf({ ...tools, me, body, id }), rides = ridesOf({ ...tools, me, body, id }), lives = livesOf({ ...tools, me, body, id });
   if (at === 'GET installs') return only(boss) && installs.list();
   const keeper = (r) => boss || (lead && r.clan === me.clan); // (may put order there)
   const mineOnly = (x, more) => x.member === me.id || more || no(403, 'Ce n’est pas à vous.');
@@ -231,6 +232,7 @@ async function serve(request, env) {
       ['DELETE FROM reports WHERE route = ?', m.id],
       ...talks.drop(m.id),
       ...rides.drop(m.id),
+      ...lives.drop(m.id),
       ['DELETE FROM members WHERE id = ?', m.id],
       [RIDERS, on],
       ...then,
@@ -256,7 +258,7 @@ async function serve(request, env) {
     return { code, uses, expires };
   };
 
-  await gate.daily(dropMember, talks.old());
+  await gate.daily(dropMember, [...talks.old(), ...lives.old()]);
   // Something of somebody else is taken away: they are told why, and so is who reported it
   const told = async (what, name, target, member) => {
     const why = seen(url.searchParams.get('why'), 0, 300, 'Raison'), by = await all('SELECT DISTINCT member FROM reports WHERE route = ?', target);
@@ -292,6 +294,7 @@ async function serve(request, env) {
         clan: await clans.of(me.clan),
         conversations: await talks.mine(),
         rides: await rides.mine(),
+        live: await lives.mine(),
         asks: await all('SELECT clan, words, created FROM asks WHERE member = ?', me.id),
       };
     case 'POST link': // another computer of the same rider
@@ -303,9 +306,13 @@ async function serve(request, env) {
       only(lead || (boss && !me.clan));
       await run("DELETE FROM codes WHERE kind = 'invite' AND clan IS ?", me.clan);
       return null;
+    case 'GET inbox': { // (who began to ride since the last time: beside the rest, an older application passes over it)
+      const out = await talks.serve(at), from = Math.round(+url.searchParams.get('since')) || 0;
+      return from ? { ...out, riding: (await lives.riding(from)).filter((l) => l.id !== me.id) } : out;
+    }
     case 'GET members':
       if (!me.clan) return { members: [me] };
-      return { members: await Promise.all([clans.members(me.clan), rides.counts()]).then(([list, n]) => list.map((m) => ({ ...m, rides: n.get(m.id) || 0 }))) };
+      return { members: await Promise.all([clans.members(me.clan), rides.counts(), lives.riding()]).then(([list, n, on]) => list.map((m) => ({ ...m, rides: n.get(m.id) || 0, live: on.filter((l) => l.id === m.id).map(({ route, since }) => ({ route, since }))[0] || null }))) };
 
     case 'GET routes': {
       // scope: group (my clan and me), all (for everybody), mine, or what I may see
@@ -492,7 +499,7 @@ async function serve(request, env) {
       return null;
     }
   }
-  for (const part of [() => clans.serve(at), () => meets.serve(at), () => talks.serve(at), () => rides.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season, meets })]) {
+  for (const part of [() => clans.serve(at), () => meets.serve(at), () => talks.serve(at), () => rides.serve(at), () => lives.serve(at), () => season.serve(at, { me, url }), () => gate.serve(at, { dropMember, rebuild, ranked, RIDERS, clans, season, meets })]) {
     const done = await part();
     if (done !== undefined) return done;
   }

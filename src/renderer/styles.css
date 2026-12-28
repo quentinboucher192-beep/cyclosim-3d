@@ -2688,3 +2688,44 @@ label.ti-zone:has(input:checked) { border-color: var(--accent); }
 .cs-top li.own { outline: 1px dashed #ffffff30; outline-offset: -1px; }
 .cs-top .who small { color: #ff8b5c; }
 .cs-top .cs-duel { padding: 3px 4px; margin: -3px -4px -3px 0; }
+
+/* ---- watching a member of the clan who rides (js/screens/watch.js, js/ui/cheers.js) */
+.live-dot { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 12px; font-weight: 600; color: #4ade80; white-space: nowrap; }
+.live-dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.live-dot.off { color: var(--muted); }
+.cl-live:not(:empty) { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cl-live .btn { margin-left: 4px; }
+#clStage.on { border-color: #4ade80; }
+.live-ask { display: grid; gap: 14px; }
+.live-ask small { display: block; color: var(--muted); font-weight: 400; }
+#stMore { display: grid; gap: 12px; }
+#stMore[hidden] { display: none; }
+.stage-line { display: flex; align-items: center; gap: 12px; }
+.stage-line[hidden] { display: none; }
+.stage-line > div { flex: 1; }
+.stage-line small { display: block; }
+.stage-line svg { flex: none; }
+.pv.watch .hud-map, .pv.watch .hud-bottom canvas { cursor: default; }
+.watch-who { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.watch-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-who .live-dot { margin-left: auto; }
+.watch-top > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-fig { display: flex; gap: 18px; margin: 10px 0 8px; }
+.watch-fig b { display: block; font-size: 26px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.watch-fig small { color: var(--muted); }
+.watch-say { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); padding: 10px 18px; font-weight: 600; white-space: nowrap; }
+.watch-say[hidden] { display: none; }
+.cheer-bar { position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%); display: flex; gap: 2px; padding: 6px 8px; pointer-events: auto; }
+.cheer-bar button { width: 46px; height: 46px; border: 0; border-radius: 12px; background: none; font-size: 26px; line-height: 1; cursor: pointer; transition: transform .12s, background .12s; }
+.cheer-bar button:hover, .cheer-bar button:focus-visible { background: #ffffff1f; transform: scale(1.12); }
+.cheer-bar button.sent { animation: cheer-sent .5s; }
+@keyframes cheer-sent { 40% { transform: scale(.75); } 70% { transform: scale(1.25); } }
+.cheers { position: absolute; left: 212px; bottom: 246px; width: 280px; height: 0; pointer-events: none; }
+.cheer { position: absolute; left: var(--x); bottom: 0; display: grid; justify-items: center; gap: 2px; animation: cheer-up 4.2s ease-out both; will-change: transform, opacity; }
+.cheer b { font-size: 46px; line-height: 1.1; font-weight: 400; }
+.cheer span { padding: 2px 9px; border-radius: 8px; background: #0a0e1ab8; border-bottom: 3px solid var(--k); font-size: 13px; font-weight: 600; white-space: nowrap; }
+@keyframes cheer-up { 0% { transform: translateY(30px) scale(.4); opacity: 0; } 9% { transform: translateY(0) scale(1.15); opacity: 1; } 15% { transform: translateY(-6px) scale(1); } 75% { opacity: 1; } 100% { transform: translateY(-250px) scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cheer { animation: cheer-in 4.2s both; } @keyframes cheer-in { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } }
+.eyes { position: absolute; left: 212px; bottom: 196px; display: flex; align-items: center; gap: 6px; padding: 7px 12px; border: 0; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
+.eyes[hidden] { display: none; }
+.eyes small { color: var(--muted); }

@@ -1,15 +1,17 @@
-## Défier un segment avec un vrai départ lancé
+## Regardez votre clan rouler, et encouragez-le
 
-- **Un kilomètre d'élan :** quand vous défiez un segment, depuis le clan ou l'onglet Segments, vous roulez d'abord le kilomètre qui y mène.
-- **C'est vous qui le roulez :** à vos watts, avec la vraie pente. Vous passez la ligne à votre vitesse, et le chrono part à ce moment-là.
-- **La route du record :** quand le record est à vous, c'est la même route que ce jour-là. Sinon, celle d'une de vos sorties, d'un de vos parcours, ou la route qui y mène sur la carte de l'IGN (France).
-- **À l'écran :** la distance qui reste avant le départ du chrono est affichée pendant l'élan.
-- Vos GPX importés ne sont pas modifiés.
+- **Mode spectateur** : dans « Clans », « Mon clan », la liste des membres montre qui roule en ce moment. « Regarder » vous place au bord de sa route, en 3D, avec sa vitesse, sa cadence et ses watts.
+- **Emojis** : douze emojis à envoyer pendant qu’on regarde, à la souris ou avec les touches 1 à 9. Ils montent sur l’écran de la personne qui roule, avec votre nom, et sur celui des autres spectateurs.
+- **Pendant la sortie**, un petit œil indique combien de personnes regardent. Un clic dessus coupe ou remet les emojis.
+- **Rien n’est montré sans accord** : chacun choisit de se laisser regarder, avant de rouler ou dans « Mon clan ». La fréquence cardiaque reste cachée au départ, et les 500 premiers et derniers mètres de vos parcours aussi (réglable).
+- Un itinéraire importé de Strava n’est pas montré : Strava ne le permet pas.
 
-### Neige plus propre, bornes et falaises
+## Simulateur : aucun record
 
-- **Neige :** plus de pans blancs sur les murs proches, moins de grains noirs sur les talus et plus de trait noir au pied des murs.
-- **Bornes et lampadaires :** de vraies formes, avec un pied, des anneaux et une tête.
-- **En roulant :** la traînée noire à côté du pied des poteaux a presque disparu.
-- **Herbes au pied des murs :** des touffes de hauteurs variées au lieu d'un ruban.
-- **Falaises :** des couches de roche, et bien moins de carrés.
+- Une sortie faite au simulateur ne donne **plus aucun record** : ni de puissance, ni de temps ou de watts sur les segments, ni d’échappée. Elle reste dans l’Historique avec ses chiffres, et sa fiche le dit.
+- **Les anciennes sorties au simulateur sont corrigées** à la première ouverture : leurs records disparaissent, et les vraies sorties reprennent les leurs. La courbe de puissance et la FTP estimée ne les comptent plus non plus.
+
+## Photos sur Strava
+
+- L’application regarde maintenant **toutes** les réponses de Strava, et plus seulement la dernière : si Strava ouvre l’envoi des photos, elles partent.
+- Si elles ne partent pas, **c’est dit tout de suite**, avec la raison, et un bouton « Les ajouter à la main » ouvre votre activité et le dossier des photos.

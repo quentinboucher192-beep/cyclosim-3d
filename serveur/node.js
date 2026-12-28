@@ -85,7 +85,7 @@ function wire(socket, onText, onEnd) {
 }
 
 async function start(port, file, ownerCode) {
-  const { handle } = await import('./src/app.js'), { admit } = await import('./src/meets.js'), room = await import('./src/room.js'), DB = open(file), rooms = new Map();
+  const { handle } = await import('./src/app.js'), { admit } = await import('./src/meets.js'), { watchDoor } = await import('./src/lives.js'), road = await import('./src/room.js'), stand = await import('./src/stand.js'), DB = open(file), rooms = new Map();
   const server = http.createServer(async (req, res) => {
     const body = req.method === 'GET' || req.method === 'DELETE' ? undefined : new ReadableStream({
       start(c) {
@@ -102,7 +102,7 @@ async function start(port, file, ownerCode) {
   });
   server.on('upgrade', async (req, socket, first) => {
     try {
-      const { room: id, who } = await admit(new Request(`http://localhost${req.url}`), { DB });
+      const ask = new Request(`http://localhost${req.url}`), { room: id, who } = (await watchDoor(ask, { DB })) || (await admit(ask, { DB })), room = who.stand ? stand : road;
       const key = require('node:crypto').createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${key}\r\n\r\n`);
       const r = rooms.get(id) || rooms.set(id, { all: [], memory: {} }).get(id), x = { data: null };

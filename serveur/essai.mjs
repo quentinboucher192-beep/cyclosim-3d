@@ -472,6 +472,86 @@ is('refermé', await free('Tard', { seed: 'x', nonce: 'x' }).catch(() => ({ stat
   for (const u of [A, B, C]) is('compte des sorties effacé', await call('DELETE', 'me', undefined, u.token), 200);
 }
 
+// ---- watching a member of the clan who rides
+{
+  const code = (await call('POST', 'invites', { uses: 4 }, chiefOf)).code;
+  const [A, B, C, D] = [await call('POST', 'join', { code, name: 'Direct A' }), await call('POST', 'join', { code, name: 'Direct B' }), await call('POST', 'join', { code, name: 'Direct C' }), await call('POST', 'join', { code, name: 'Direct D' })];
+  for (const u of [A, B, C, D]) if ((await call('GET', 'me', undefined, u.token)).me.clan) await call('POST', 'quit', {}, u.token);
+  const pts = packPoints(Array.from({ length: 50 }, (_, i) => [46 + i * 1e-3, 5, 300])), ride = { name: 'Boucle du soir', points: pts, look: { jersey: '#123456', bike: 'aero', 'mal formé': 1, long: 'x'.repeat(80), list: [1] } };
+  is('en direct sans clan', await call('POST', 'live', ride, A.token), 409);
+  const { clan: K } = await call('POST', 'clans', { name: 'Les Regardés', tag: 'REG', look, about: '', kind: 'public' }, A.token);
+  is('B entre', await call('POST', `clans/${K.id}/join`, {}, B.token), 200);
+  is('D entre', await call('POST', `clans/${K.id}/join`, {}, D.token), 200);
+  is('parcours illisible', await call('POST', 'live', { ...ride, points: 'x' }, A.token), 400);
+  is('personne ne roule', await call('GET', 'members', undefined, B.token), 200, (r) => r.members.length === 3 && r.members.every((m) => m.live === null));
+  is('regarder qui ne roule pas', await call('POST', `live/${A.me.id}/enter`, {}, B.token), 404);
+  const before = (await call('GET', 'inbox', undefined, B.token)).now;
+  await new Promise((r) => setTimeout(r, 5));
+  is('A roule en direct', await call('POST', 'live', ride, A.token), 200, (r) => r.id === A.me.id);
+  is('vu dans les membres', await call('GET', 'members', undefined, B.token), 200, (r) => r.members.filter((m) => m.live).length === 1 && r.members.find((m) => m.id === A.me.id).live.route === 'Boucle du soir');
+  is('annoncé', await call('GET', `inbox?since=${before}`, undefined, B.token), 200, (r) => r.riding.length === 1 && r.riding[0].name === 'Direct A' && !(r.last || []).some((x) => x.kind === 'riding'));
+  is('pas annoncé à soi', await call('GET', `inbox?since=${before}`, undefined, A.token), 200, (r) => r.riding.length === 0);
+  is('annoncé une fois', await call('GET', `inbox?since=${Date.now()}`, undefined, B.token), 200, (r) => r.riding.length === 0);
+  is('regarder sans être du clan', await call('POST', `live/${A.me.id}/enter`, {}, C.token), 404);
+  is('dire pour un autre qu’il roule', await call('POST', `live/${A.me.id}/still`, {}, B.token), 403);
+  is('toujours là', await call('POST', `live/${A.me.id}/still`, {}, A.token), 200, (r) => r.on);
+  is('pas là', await call('POST', `live/${B.me.id}/still`, {}, B.token), 200, (r) => !r.on);
+  const door = base.replace(/^http/, 'ws'), wait = (f, ms = 3000) => new Promise((done) => { const end = Date.now() + ms, look = () => { const v = f(); v || Date.now() > end ? done(v) : setTimeout(look, 15); }; look(); });
+  const go = async (u, ticket, who = A.me.id) => {
+    const t = ticket ? { ticket } : await call('POST', `live/${A.me.id}/enter`, {}, u.token), s = { got: [], closed: 0, t, ws: new WebSocket(`${door}/v1/live/${who}/live?ticket=${t.ticket}`) };
+    s.ws.onmessage = (e) => s.got.push(JSON.parse(e.data));
+    s.ws.onclose = (e) => (s.closed = e.code);
+    s.ws.onerror = () => (s.closed ||= 1);
+    s.say = (m) => s.ws.send(JSON.stringify(m));
+    await wait(() => s.got.length || s.closed);
+    return s;
+  };
+  const early = await go(B);
+  ok('avant la personne qui roule', early.got[0].you === 1 && early.got[0].on === 0 && early.got[0].at === null, JSON.stringify(early.got));
+  ok('ce que reçoit qui regarde', early.t.points === pts && early.t.route === 'Boucle du soir' && early.t.name === 'Direct A' && early.t.look.jersey === '#123456' && early.t.look.bike === 'aero' && Object.keys(early.t.look).length === 2, JSON.stringify(early.t.look));
+  const a = await go(A);
+  ok('celui qui roule ne reçoit pas son parcours', !('points' in a.t));
+  ok('il arrive', await wait(() => early.got.some((m) => m.on === 1)));
+  ok('il sait qui regarde', await wait(() => a.got.some((m) => m.eyes && m.eyes.length === 1 && m.eyes[0][0] === 'Direct B')));
+  ok('un billet ne sert qu’une fois', (await go(B, early.t.ticket)).closed > 0);
+  a.say({ p: [1200.5, 9.1, 88, 1, 245, null], m: 1300, sec: 300 });
+  ok('la place arrive', await wait(() => early.got.some((m) => m.at && m.now && m.at[0] === 1200.5 && m.at[4] === 245 && m.at[5] === null && m.at[6] === 1300 && m.at[8] === 0)), JSON.stringify(early.got.at(-1)));
+  const d = await go(D);
+  ok('qui arrive après sait où il en est', d.got[0].on === 1 && d.got[0].at[0] === 1200.5);
+  ok('deux personnes regardent', await wait(() => a.got.some((m) => m.eyes && m.eyes.length === 2) && early.got.some((m) => m.eyes && m.eyes.length === 2)));
+  d.say({ e: 3 });
+  ok('l’emoji arrive à qui roule et aux autres', (await wait(() => a.got.some((m) => m.e && m.e[0] === 'Direct D' && m.e[2] === 3) && early.got.some((m) => m.e))) && !d.got.some((m) => m.e));
+  for (let i = 0; i < 20; i++) d.say({ e: 1 });
+  await new Promise((r) => setTimeout(r, 400));
+  const many = a.got.filter((m) => m.e && m.e[2] === 1).length;
+  ok('pas de déluge d’emojis', many >= 3 && many <= 6 && !d.closed, `${many}`);
+  d.say({ c: 77 });
+  ok('l’heure', await wait(() => d.got.find((m) => m.c === 77 && Math.abs(m.now - Date.now()) < 2000)));
+  d.say({ p: [1, 1, 1, 1, 1, null], m: 1, sec: 1 });
+  ok('qui regarde ne dit pas où est l’autre', (await wait(() => d.closed)) === 4002 && early.got.filter((m) => m.at).length === 1);
+  ok('il s’en va', await wait(() => a.got.at(-1).eyes && a.got.at(-1).eyes.length === 1));
+  const a2 = await go(A);
+  ok('retour de qui roule', (await wait(() => a.closed)) === 4001 && !early.got.slice(1).some((m) => m.on === 0));
+  a2.say({ p: [2000, 9, 88, 1, null, 140], m: 2100, sec: 400, h: 2 });
+  ok('il continue', await wait(() => early.got.some((m) => m.at && m.at[0] === 2000 && m.at[4] === null && m.at[5] === 140 && m.at[8] === 2)));
+  is('B est bloqué', await call('POST', `blocks/${B.me.id}`, {}, A.token), 200);
+  is('bloqué : ne voit plus', await call('GET', 'members', undefined, B.token), 200, (r) => r.members.every((m) => !m.live));
+  is('bloqué : n’entre plus', await call('POST', `live/${A.me.id}/enter`, {}, B.token), 404);
+  is('débloqué', await call('DELETE', `blocks/${B.me.id}`, undefined, A.token), 200);
+  a2.say({ bye: 1 });
+  ok('la fin est dite', await wait(() => early.got.some((m) => m.end)));
+  is('fini', await call('DELETE', 'live', undefined, A.token), 200);
+  a2.ws.close();
+  ok('il est parti', await wait(() => early.got.some((m) => m.on === 0)));
+  is('plus personne ne roule', await call('GET', 'members', undefined, B.token), 200, (r) => r.members.every((m) => m.live === null));
+  is('le parcours est effacé', await call('GET', 'export', undefined, A.token), 200, (r) => r.live === null);
+  await call('POST', 'live', ride, B.token);
+  is('gardé pour soi', await call('GET', 'export', undefined, B.token), 200, (r) => r.live.points === pts);
+  is('B quitte le clan', await call('POST', 'quit', {}, B.token), 200);
+  is('et n’y est plus vu', await call('POST', `live/${B.me.id}/enter`, {}, A.token), 404);
+  for (const u of [A, B, C, D]) is('compte des directs effacé', await call('DELETE', 'me', undefined, u.token), 200);
+}
+
 // ---- messages and news of a clan
 {
   const code = (await call('POST', 'invites', { uses: 5 }, chiefOf)).code;

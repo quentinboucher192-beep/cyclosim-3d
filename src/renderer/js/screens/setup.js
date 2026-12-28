@@ -20,6 +20,7 @@ import { loadRideMetas } from '../stats/records.js';
 import { daySaid, dayPicker } from '../ui/daypick.js';
 import { choice, rideIn } from '../ride/daylight.js';
 import { spotOf } from '../ride/outside.js';
+import { notShown, openStage, stage, stageNow } from '../cloud/onstage.js';
 
 export async function openSetup(routeId, preset = {}) {
   const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
@@ -116,6 +117,7 @@ export async function openSetup(routeId, preset = {}) {
         <div class="muted small" id="chaseT"></div>
       </div>
       <div class="race-box"><h4>${icon('sun', 16)} Heure, météo et saison <small class="muted" id="suDayT"></small></h4><div id="suDay"></div></div>
+      <div class="race-box stage-line" id="suStage" hidden></div>
       <div class="gr-against" hidden></div>
       <div class="notice warn setup-battery" hidden></div>
       <div class="row end gap" style="margin-top:18px">
@@ -335,6 +337,16 @@ export async function openSetup(routeId, preset = {}) {
     m.close();
     await (await import('./reliefui.js')).openReliefDownload(routeId, { onDone: () => void openSetup(routeId, preset) });
   };
+  // my clan may watch me ride (js/cloud/onstage.js)
+  const stageLine = async () => {
+    const q = await stageNow().catch(() => null), el = $('#suStage');
+    if (!q || !el) return;
+    const why = notShown(doc);
+    el.innerHTML = `${icon('eye', 18)}<div><b>${q.on && !why ? `« ${esc(q.clan.name)} » peut vous regarder rouler` : 'Personne ne vous regarde'}</b><small class="muted">${why || (q.on ? `En direct, avec votre vitesse, votre cadence${stage().watts ? ', vos watts' : ''}${stage().hr ? ', votre fréquence cardiaque' : ''}.` : 'Votre clan peut vous suivre en direct et vous envoyer des emojis.')}</small></div>${why ? '' : `<button class="btn sm" id="suStageGo">${q.on ? 'Modifier' : 'Me laisser regarder'}</button>`}`;
+    el.hidden = false;
+    if (!why) $('#suStageGo').onclick = () => openStage().then((yes) => yes && stageLine()).catch((e) => toast(e.message, 'error'));
+  };
+  void stageLine();
   $('#go').onclick = async () => {
     if (!app.devices.hasPowerSource) {
       toast('Connectez un home trainer / capteur de puissance, ou activez le simulateur.', 'warn', 6000);

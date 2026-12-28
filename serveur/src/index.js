@@ -3,13 +3,18 @@
 import { DurableObject } from 'cloudflare:workers';
 import { answer, handle } from './app.js';
 import { admit } from './meets.js';
-import { enter, gone, hear } from './room.js';
+import { watchDoor } from './lives.js';
+import * as road from './room.js';
+import * as stand from './stand.js';
+
+// (the same rooms for those who ride together and for those who watch one rider)
+const how = (who) => (who && who.stand ? stand : road);
 
 export default {
   async fetch(request, env) {
     if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return handle(request, env);
     return answer(async () => {
-      const { room, who } = await admit(request, env);
+      const { room, who } = (await watchDoor(request, env)) || (await admit(request, env));
       return env.ROOMS.getByName(room).fetch('https://room/', { headers: { upgrade: 'websocket', 'x-who': encodeURIComponent(JSON.stringify(who)) } });
     });
   },
@@ -38,16 +43,19 @@ export class Room extends DurableObject {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const x = this.one(server);
-    enter(this.all().filter((o) => o.ws !== server), x, JSON.parse(decodeURIComponent(request.headers.get('x-who'))), Date.now());
+    const who = JSON.parse(decodeURIComponent(request.headers.get('x-who')));
+    how(who).enter(this.all().filter((o) => o.ws !== server), x, who, Date.now());
     return new Response(null, { status: 101, webSocket: client });
   }
   webSocketMessage(ws, text) {
-    hear(this.all(), this.one(ws), text, Date.now(), this.memory);
+    const x = this.one(ws);
+    how(x.data).hear(this.all(), x, text, Date.now(), this.memory);
   }
   webSocketClose(ws) {
-    gone(this.all(), this.one(ws));
+    const x = this.one(ws);
+    how(x.data).gone(this.all(), x);
   }
   webSocketError(ws) {
-    gone(this.all(), this.one(ws));
+    this.webSocketClose(ws);
   }
 }
