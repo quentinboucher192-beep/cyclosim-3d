@@ -1,0 +1,9 @@
+TAG='sc-t'
+W=1920
+H=1080
+SPP=64
+FRAMES=('40' '168' '230' '410')
+ENVS=('NOISE=0.03' 'JPG=1' 'SKY=8k' 'FILM=1')
+NOISE='0.03'
+JPG='1'
+SKY='8k'
