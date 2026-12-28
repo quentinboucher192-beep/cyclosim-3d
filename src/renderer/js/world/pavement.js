@@ -480,7 +480,7 @@ ${LAPS}
           c = mix(c, lpMatter(lap, 0.66 * t.a, soft4.g * 1.5), over);
         }
         // (what was cut there: the dust and the damp of the ground on it)
-        c = mix(c, c * vec3(0.8, 0.76, 0.66), smoothstep(0.0, 0.12, edge)) * (1.0 - 0.45 * edge);
+        c = mix(c, c * vec3(0.92, 0.88, 0.78), smoothstep(0.0, 0.12, edge)) * (1.0 - 0.32 * edge);
         // (its posts touch it)
         vec2 post = vec2(vSun.w - 0.3 - 1.5 * clamp(floor((vSun.w - 0.3) / 1.5 + 0.5), 0.0, 3.0), x - 0.36);
         c *= 1.0 - 0.5 * smoothstep(0.3, 0.03, length(post));
