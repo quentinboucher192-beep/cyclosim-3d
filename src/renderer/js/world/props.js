@@ -37,11 +37,10 @@ class Sheet {
     });
   }
 
-  text(label, { w = WIDTH - 2 * PAD, h = 192, bg, fg = '#ffffff', font = 'bold 110px "Segoe UI", Arial', on = null }) {
+  text(label, { w = WIDTH - 2 * PAD, h = 192, bg, fg = '#ffffff', font = 'bold 110px "Segoe UI", Arial' }) {
     return this.add(w, h, (g) => {
       g.fillStyle = bg;
       g.fillRect(-PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
-      if (on) on(g, w, h);
       g.fillStyle = fg;
       g.font = font;
       g.textAlign = 'center';
@@ -94,96 +93,6 @@ class Sheet {
   }
 }
 
-// What the years do to a plain colour: broad stains, then grains, light and
-// dark (n: how many for each 100 points).
-function worn(g, w, h, rnd, stains, n, deep = 0.16) {
-  for (let i = 0; i < stains; i++) {
-    const x = rnd() * w, y = rnd() * h, r = (0.12 + 0.3 * rnd()) * w, f = g.createRadialGradient(x, y, 0, x, y, r), c = rnd() < 0.6 ? '92,88,76' : '255,253,244';
-    f.addColorStop(0, `rgba(${c},${0.05 + 0.09 * rnd()})`);
-    f.addColorStop(1, `rgba(${c},0)`);
-    g.fillStyle = f;
-    g.fillRect(x - r, y - r, 2 * r, 2 * r);
-  }
-  for (let i = (w * h * n) / 100; i > 0; i--) {
-    g.fillStyle = `rgba(${rnd() < 0.62 ? '60,57,50' : '255,255,250'},${deep * (0.3 + 0.7 * rnd())})`;
-    g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.6, 1 + rnd() * 1.4);
-  }
-}
-// Where the paint has gone: the grey stone, a dark edge above, a light one below.
-function chip(g, x, y, r, rnd) {
-  const p = [];
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * 2 * Math.PI, d = r * (0.5 + 0.7 * rnd());
-    p.push([x + 1.25 * d * Math.cos(a), y + d * Math.sin(a)]);
-  }
-  for (const [dy, c] of [[1, 'rgba(255,255,250,0.55)'], [-0.8, 'rgba(58,54,46,0.75)'], [0, '#9b968a']]) {
-    g.fillStyle = c;
-    g.beginPath();
-    p.forEach(([a, b]) => g.lineTo(a, b + dy));
-    g.fill();
-  }
-}
-// The stone of a kilometre, from its head down: 0.56 m by 1.1 m, the ground
-// 0.72 m under the head. One picture for all of them.
-const KM = { w: 160, h: 314, m: 1.1 };
-let kmStone = null;
-function stone() {
-  if (kmStone) return kmStone;
-  const { w, h } = KM, can = document.createElement('canvas'), g = can.getContext('2d'), rnd = mulberry32(11), at = (m) => (m / KM.m) * h;
-  can.width = w;
-  can.height = h;
-  g.fillStyle = COLORS.stone;
-  g.fillRect(0, 0, w, h);
-  worn(g, w, h, rnd, 26, 20);
-  // (the rain runs down from the head, and splashes the earth up at the foot)
-  for (let i = 0; i < 16; i++) {
-    const x = rnd() * w, l = at(0.1 + 0.4 * rnd() * rnd()), f = g.createLinearGradient(0, 0, 0, l);
-    f.addColorStop(0, `rgba(84,80,66,${0.1 + 0.2 * rnd()})`);
-    f.addColorStop(1, 'rgba(84,80,66,0)');
-    g.fillStyle = f;
-    g.fillRect(x, 0, 1 + 3 * rnd(), l);
-  }
-  const f = g.createLinearGradient(0, at(0.38), 0, at(0.74));
-  f.addColorStop(0, 'rgba(96,88,66,0)');
-  f.addColorStop(0.6, 'rgba(96,88,66,0.2)');
-  f.addColorStop(1, 'rgba(78,74,50,0.62)');
-  g.fillStyle = f;
-  g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 520; i++) {
-    const up = rnd() * rnd();
-    g.fillStyle = `rgba(${rnd() < 0.5 ? '82,72,52' : '74,80,48'},${0.5 * (1 - up)})`;
-    g.fillRect(rnd() * w, at(0.74 - 0.4 * up), 1 + 2 * rnd(), 1 + 2 * rnd());
-  }
-  for (const [x, y, r] of [[0.03, 0.09, 5], [0.98, 0.3, 6], [0.02, 0.47, 7], [0.97, 0.56, 4], [0.36, 0.55, 3], [0.8, 0.08, 2.6], [0.6, 0.62, 4]]) chip(g, x * w, at(y), r, rnd);
-  // (its edges are rounded, its head lies on it)
-  for (const [x, a] of [[0, 0.3], [1.5, 0.16], [w - 1.5, 0.3], [w - 3, 0.16]]) {
-    g.fillStyle = `rgba(70,66,56,${a})`;
-    g.fillRect(x, 0, 1.5, h);
-  }
-  for (let y = 0; y < 5; y++) {
-    g.fillStyle = `rgba(66,62,50,${0.42 * (1 - y / 5)})`;
-    g.fillRect(0, y, w, 1);
-  }
-  return (kmStone = can);
-}
-function paintStone(g, w, h) {
-  g.drawImage(stone(), -PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
-  g.drawImage(stone(), 0, 0);
-}
-// (its number is painted on the stone itself: that part of its picture, larger)
-function onStone(g, w, h) {
-  const a = KM.w / 0.56, b = KM.h / KM.m;
-  g.drawImage(stone(), 0.02 * a, 0.12 * b, 0.52 * a, 0.26 * b, 0, 0, w, h);
-}
-// Its head: the yellow paint, worn.
-function paintHead(g, w, h) {
-  const rnd = mulberry32(12);
-  g.fillStyle = COLORS.cap;
-  g.fillRect(-PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
-  worn(g, w, h, rnd, 16, 20, 0.2);
-  for (let i = 0; i < 9; i++) chip(g, rnd() * w, rnd() * h, 1.2 + 2.6 * rnd() * rnd(), rnd);
-}
-
 // A painted line across the road: the start (white) or the finish (chequered).
 function paintLine(g, finish) {
   g.fillStyle = '#efefe9';
@@ -201,12 +110,6 @@ function paintLine(g, finish) {
 }
 
 // ------------------------------------------------------------ the shapes ---
-// The picture of the stone hangs from its head, as large on a tall one.
-function fromHead(g, high) {
-  const U = g.attributes.uv, k = Math.min(1, high / KM.m);
-  for (let i = 0; i < U.count; i++) U.setY(i, 1 - (1 - U.getY(i)) * k);
-  return g;
-}
 // A tube between two points (for the trusses and barriers).
 function tube(a, b, r, sides = 6) {
   const d = new THREE.Vector3().subVectors(b, a), len = d.length();
@@ -280,11 +183,10 @@ export function* propsJob(scene, path, groundAt = null) {
   }
   if (path.mode === 'outback') arch(path.legLength - 1, 'DEMI-TOUR', '#2563eb', false);
   // km signs along the first cycle, on the right-hand side
-  if (!path.legs) Object.assign(paint, { stone: sheet.add(KM.w, KM.h, paintStone), cap: sheet.add(120, 120, paintHead) });
   const MOST = 400, step = path.cycleLength / 1000 > MOST ? 5000 : 1000;
   const count = Math.min(MOST, Math.ceil((path.cycleLength - 50) / step) - 1), k = count > 60 ? 0.5 : 1;
   for (let s = step; !path.legs && s < path.cycleLength - 50 && signs.length < MOST; s += step) {
-    signs.push({ s, text: sheet.text(`${Math.round(s / 1000)} km`, { w: 238 * k, h: 119 * k, bg: COLORS.stone, on: onStone, fg: '#1d2430', font: `bold ${Math.round(60 * k)}px "Segoe UI", Arial` }) });
+    signs.push({ s, text: sheet.text(`${Math.round(s / 1000)} km`, { w: 238 * k, h: 119 * k, bg: '#f5f5f0', fg: '#1d2430', font: `bold ${Math.round(60 * k)}px "Segoe UI", Arial` }) });
   }
 
   // ---- one material for all of it (and one for the lines on the road)
@@ -392,7 +294,7 @@ export function* propsJob(scene, path, groundAt = null) {
     // (a milestone: a white stone, its round head painted yellow)
     const parts = [
       // (it goes straight into the ground, down to its lowest corner)
-      sheet.put(fromHead(new THREE.BoxGeometry(0.56, 0.84 + foot, 0.32), 0.84 + foot).translate(0, 0.45 - foot / 2, 0), paint.stone),
+      sheet.put(new THREE.BoxGeometry(0.56, 0.84 + foot, 0.32).translate(0, 0.45 - foot / 2, 0), paint.stone),
       sheet.put(new THREE.CylinderGeometry(0.28, 0.28, 0.32, 12, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.87, 0), paint.cap),
       sheet.put(new THREE.PlaneGeometry(0.52, 0.26), text).translate(0, 0.62, 0.165),
     ];
