@@ -16,6 +16,8 @@ import { takeSegment } from './clansegs.js';
 import { lookStrava, ownRow, ownStrava } from '../cloud/ownstrava.js';
 import { saveRouteFromPoints } from './routes.js';
 import { openSetup } from './setup.js';
+import { findLead, leadOf, noLead, putLead, sameStart } from './runup.js';
+import { sameWay } from '../route/retrack.js';
 
 const BY = [['time', 'Temps'], ['watts', 'Puissance'], ['wkg', 'W/kg']];
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
@@ -26,14 +28,34 @@ let by = 'time', lastWho = 'all';
 export const viewOf = (r, local) => ({ id: local ? local.id : `grp-${r.id}`, name: r.name, source: 'friend', distance: r.distance, trk: r.trk, prof: r.prof });
 
 // Puts a shared route in my library. -> the summary of the new one
-export async function takeRoute(r) {
+// (lead: the road before it, for a segment)
+export async function takeRoute(r, lead = null) {
   const d = await group.detailOf(r.id, true);
-  const { doc } = await saveRouteFromPoints(d.name, d.points, 'friend');
+  const { doc } = await saveRouteFromPoints(d.name, lead ? [...lead.points, ...d.points] : d.points, 'friend', lead ? { lead: leadOf(lead, d.points) } : {});
   const cloud = { id: r.id, by: d.owner };
-  await api.routes.patchMeta(doc.id, { cloud });
+  await api.routes.patchMeta(doc.id, { cloud, ...(lead ? { lead: lead.m } : {}) });
   group.call('POST', `routes/${r.id}/taken`).catch(() => {});
   toast(`« ${d.name} » est dans vos parcours.`, 'ok', 5000);
   return { ...doc, cloud };
+}
+
+// The route to ride for this one: of a segment, with the kilometre that leads to it, so that one
+// goes over its line at one's own speed. own: my passage, when it is the one to beat.
+export async function roadOf(r, { local = null, seg = null, own = null } = {}) {
+  // (it may have come into the library since the page was drawn)
+  local ||= (await api.routes.list()).find((x) => x.cloud && x.cloud.id === r.id) || null;
+  if (r.kind !== 'segment') return local || takeRoute(r);
+  const d = await group.detailOf(r.id), q = d.segments.find((s) => s.whole) || d.segments[0], doc = local && (await api.routes.get(local.id));
+  // (one that was changed by hand stays as it is)
+  if (doc && (doc.lead ? sameStart(doc.lead, d.points) && !(own && ['route', 'map'].includes(doc.lead.from)) : !sameWay(doc.points, d.points))) return local;
+  const lead = await findLead(q, d.points, { own, seg });
+  if (!lead) {
+    if (!doc || !doc.lead) noLead();
+    return local || takeRoute(r);
+  }
+  if (!doc) return takeRoute(r, lead);
+  await putLead(local.id, lead, d.points);
+  return local;
 }
 
 // From a card: against the first of the ranking, or against this member. seg: the same one in my « Segments »
@@ -46,7 +68,7 @@ export async function duelOn(r, { local, me, seg = null, member = null, own = nu
     if (mine && (!e || mine.ms < e.ms)) e = ownRow(mine, q.id, me);
   }
   if (!e) return void toast('Personne n’a encore de temps ici : roulez-le, vous serez le premier à battre.', 'info', 7000);
-  await openSetup((local || (await takeRoute(r))).id, { rivals: [e.id], ...(e.own ? { own: e } : {}) });
+  await openSetup((await roadOf(r, { local, seg, own: e.own })).id, { rivals: [e.id], ...(e.own ? { own: e } : {}) });
 }
 
 export async function openShared(r, { local = null, me, onChange = null, at: first = null, link = null }) {
@@ -104,12 +126,12 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
     mineText();
   };
   // (a duel needs the route in the library: it is put there on the way)
-  const have = async () => {
-    if (!local) {
-      local = await takeRoute(r);
-      changed = true;
-      goText();
-    }
+  const have = async (own = null) => {
+    const had = local;
+    local = await roadOf(r, { local, seg, own });
+    if (had) return local;
+    changed = true;
+    goText();
     return local;
   };
   $('#frGo').onclick = async () => {
@@ -173,7 +195,7 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
   const duel = async (e, b) => {
     b.disabled = true;
     try {
-      await have();
+      await have(e.own);
       m.close();
       await openSetup(local.id, { rivals: [e.id], ...(e.own ? { own: e } : {}) });
     } catch (x) {

@@ -69,7 +69,7 @@ import { onAir } from '../ride/onair.js';
 import { coachSettings, rideCoach } from '../voice/coach.js';
 import { fuelHud } from '../ride/fuelhud.js';
 
-export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null, chase = null, resume = null }, onExit) {
+export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null, chase = null, lead = null, resume = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
   perf.screen('sortie');
   await screensRide(); // (a television used at each ride)
@@ -86,6 +86,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
         <div class="muted small">${esc(path.describe())}</div>
         <div class="progress"><div class="bar" id="hProg"></div></div>
         <div class="small" id="hProgTxt"></div>
+        ${lead && !resume ? `<div class="hud-sec hud-lead" id="hLead"><span class="sec-ico">${icon('flag', 20)}</span><div class="sec-txt"><b>Élan : le chrono part dans <span id="hLeadM"></span></b><span>Départ de « ${esc(lead.name)} »</span></div></div>` : ''}
         <div class="hud-sec" id="hSec" hidden></div>
         <div class="hud-sec hud-seg" id="hSeg" hidden><span class="sec-ico">${icon('trophy', 20)}</span><div class="sec-txt"><b id="hSegName"></b><span id="hSegNow"></span></div></div>
       </div>
@@ -768,6 +769,11 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     $('#hCad').textContent = session.cadence != null ? Math.round(session.cadence) : '--';
     $('#hAlt').textContent = fmtNum(session.altitude);
     if (duel) duel.figures(session.s, session.elapsed);
+    if (lead && !lead.over && !resume) {
+      const left = lead.m - session.s;
+      if (left > 0) $('#hLeadM').textContent = left >= 995 ? `${fmtNum(left / 1000, 1)} km` : `${Math.ceil(left / 10) * 10} m`;
+      else root.querySelector('#hLead').hidden = lead.over = true;
+    }
     const loc = path.locate(session.s);
     if (path.legs) {
       const q = path.legs[path.now], len = q.to - q.start, r = Math.min(len, path.along(session.s));

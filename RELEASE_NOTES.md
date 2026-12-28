@@ -1,9 +1,15 @@
-## Affrontez les records du clan, Strava compris
+## Défier un segment avec un vrai départ lancé
 
-- **Le record en un clic.** Dans « Clans », chaque parcours et chaque temps d'un segment a son petit vélo : il vous met face à ce temps, avec son fantôme sur la route et l'écart en direct. Dans la fiche, le bouton « Affronter » vise le premier du classement.
-- **Vos temps venus de Strava se défient aussi.** « Me défier » recrée votre passage à partir de la sortie Strava : le fantôme roule là où vous étiez, seconde par seconde.
-- **Des watts estimés pour vos sorties Strava.** Sans capteur de puissance, le classement affiche maintenant des watts et des W/kg calculés comme dans vos segments, d'après la vitesse et la pente. Le signe ≈ les distingue des watts mesurés.
-- **Vos meilleurs watts à leur place.** En triant par puissance ou par W/kg, votre meilleur passage Strava apparaît aussi.
-- **Plus de sorties retrouvées.** En ouvrant la fiche d'un segment ou d'un parcours du clan, vos sorties Strava qui passent par là sont cherchées, même si ce segment n'est pas dans les vôtres.
+- **Un kilomètre d'élan :** quand vous défiez un segment, depuis le clan ou l'onglet Segments, vous roulez d'abord le kilomètre qui y mène.
+- **C'est vous qui le roulez :** à vos watts, avec la vraie pente. Vous passez la ligne à votre vitesse, et le chrono part à ce moment-là.
+- **La route du record :** quand le record est à vous, c'est la même route que ce jour-là. Sinon, celle d'une de vos sorties, d'un de vos parcours, ou la route qui y mène sur la carte de l'IGN (France).
+- **À l'écran :** la distance qui reste avant le départ du chrono est affichée pendant l'élan.
+- Vos GPX importés ne sont pas modifiés.
 
-Comme avant, vos temps Strava ne s'affichent que chez vous et ne partent jamais sur le serveur.
+### Neige plus propre, bornes et falaises
+
+- **Neige :** plus de pans blancs sur les murs proches, moins de grains noirs sur les talus et plus de trait noir au pied des murs.
+- **Bornes et lampadaires :** de vraies formes, avec un pied, des anneaux et une tête.
+- **En roulant :** la traînée noire à côté du pied des poteaux a presque disparu.
+- **Herbes au pied des murs :** des touffes de hauteurs variées au lieu d'un ruban.
+- **Falaises :** des couches de roche, et bien moins de carrés.

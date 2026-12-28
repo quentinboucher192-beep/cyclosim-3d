@@ -52,6 +52,13 @@ export async function openSetup(routeId, preset = {}) {
     opts.inf = true;
   }
 
+  // the road before a segment (runup.js)
+  const lead = preset.lead || (doc.lead ? { ...doc.lead, at: doc.lead.m, name: doc.name.replace(/ \(avec élan\)$/, '') } : null), bare = !!(doc.lead && doc.lead.relief) && (!doc.terrain || !!doc.terrain.gaps);
+  if (doc.lead) opts.mode = 'once';
+  const leadHtml = lead
+    ? `<div class="run-up">${icon('flag', 18)}<p><b>${lead.m >= 950 ? '1 km' : `${Math.round(lead.m / 10) * 10} m`} d’élan avant la ligne</b> ${{ record: 'Par la route de votre record. ', ride: 'Par la route d’une de vos sorties. ', route: 'Par la route d’un de vos parcours. ', map: 'Par la route qui y mène, d’après la carte de l’IGN. ' }[lead.from] || ''}Vous le roulez vous-même : vous passez la ligne à votre vitesse, et le chrono part à ce moment-là.</p>${bare ? `<button class="btn sm" id="leadRelief">${icon('download', 14)} Télécharger son décor</button>` : ''}</div>`
+    : '';
+
   let map = null, offBattery = () => {};
   const m = modal({
     title: 'Préparer la sortie',
@@ -67,6 +74,7 @@ export async function openSetup(routeId, preset = {}) {
           <div class="setup-profbox"><canvas class="setup-prof"></canvas></div></div>
         <div class="setup-view"></div>
       </div>
+      ${leadHtml}
       <div class="grid2">
         <section>
           <h4>${icon('map', 16)} Portion du parcours</h4>
@@ -323,6 +331,10 @@ export async function openSetup(routeId, preset = {}) {
   };
   feelText();
   $('#cancel').onclick = () => m.close();
+  if (bare) $('#leadRelief').onclick = async () => {
+    m.close();
+    await (await import('./reliefui.js')).openReliefDownload(routeId, { onDone: () => void openSetup(routeId, preset) });
+  };
   $('#go').onclick = async () => {
     if (!app.devices.hasPowerSource) {
       toast('Connectez un home trainer / capteur de puissance, ou activez le simulateur.', 'warn', 6000);
@@ -356,6 +368,7 @@ export async function openSetup(routeId, preset = {}) {
       rivals: race || chase ? null : rivals,
       race,
       chase,
+      lead: lead && opts.mode === 'once' && lead.at - opts.start > 20 ? { m: lead.at - opts.start, name: lead.name } : null,
     });
   };
   // portion chosen elsewhere (e.g. a climb from the route details)
