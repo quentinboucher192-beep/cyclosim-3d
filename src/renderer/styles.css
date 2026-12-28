@@ -387,6 +387,9 @@ button.q-badge:hover { background: rgba(30, 40, 70, 0.9); }
 .ctrl.sm { padding: 6px 10px; }
 .ctrl.danger { background: #b91c1ccc; border-color: #ef4444; }
 .ctrl-select { background: rgba(10, 14, 28, 0.75); color: #fff; border: 1px solid #ffffff22; border-radius: 10px; padding: 9px 10px; font: inherit; }
+/* narrow windows: every button of the ride stays inside the screen, « Pause » and « Terminer » first */
+@media (max-width: 1640px) { .hud-controls { gap: 5px; max-width: calc(100vw - 20px); } .hud-controls .ctrl { padding: 8px 9px; flex: none; } .hud-controls .ctrl.sm { padding: 5px 7px; } .hud-controls .ctrl-select { max-width: 124px; min-width: 0; padding: 8px 6px; } .hud-controls .ctrl-group { flex: none; } .hud-controls .mc-title { max-width: 96px; } .hud-controls #mcVol { width: 60px; } }
+@media (max-width: 1260px) { .hud-controls { gap: 4px; font-size: 13px; } .hud-controls .ctrl-select { max-width: 96px; } .hud-controls #mcVol, .hud-controls .mc-note { display: none; } .hud-controls .mc-title { max-width: 72px; } }
 .fx-pick { max-width: 150px; }
 .fx-sets { flex-wrap: wrap; }
 .fx-more { margin-top: 10px; }
@@ -1446,6 +1449,9 @@ body:has(.modal.wide) .toasts:has(.has-act) { bottom: calc(4vh + 76px); }
 /* a ride or a replay being prepared */
 .load-screen { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 20%, #1b2a4d 0%, #0d1428 55%, #0a0f1f 100%); transition: opacity .35s; }
 .load-screen.gone { opacity: 0; pointer-events: none; }
+/* (another window is over it, with the film: ui/filmbeside.js) */
+.load-screen.beside { transition: none; }
+.load-screen.beside .load-bar s { display: none; }
 .load-card { width: min(520px, 86%); text-align: center; }
 .load-title { font-size: 26px; font-weight: 800; margin-bottom: 18px; overflow-wrap: anywhere; }
 .load-bar { position: relative; height: 12px; border-radius: 6px; overflow: hidden; background: #ffffff1a; }

@@ -20,6 +20,7 @@ import { loadRideMetas } from '../stats/records.js';
 import { daySaid, dayPicker } from '../ui/daypick.js';
 import { choice, rideIn } from '../ride/daylight.js';
 import { spotOf } from '../ride/outside.js';
+import { filmAhead } from '../ui/filmbeside.js';
 import { notShown, openStage, stage, stageNow } from '../cloud/onstage.js';
 
 export async function openSetup(routeId, preset = {}) {
@@ -130,6 +131,7 @@ export async function openSetup(routeId, preset = {}) {
   const B = m.body;
   const $ = (s) => B.querySelector(s);
   offBattery = batteryLine($('.setup-battery'));
+  filmAhead();
   const profCanvas = $('.setup-prof');
   const fullPath = new RidePath(route, {});
   const fullProf = fullPath.profile(700);
