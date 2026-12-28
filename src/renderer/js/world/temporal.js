@@ -233,7 +233,7 @@ export class Temporal {
     this.both = [flat(), flat()];
     // (its first picture is that of the scene, no longer needed then: see pipeline.js)
     const around = (this.around = new THREE.WebGLRenderTarget(4, 4, { count: 2, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
-    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)) }; // (the two read the same ones)
+    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.004, 0.7, 1.6, 4)) }; // (the two read the same ones)
     this.first = new THREE.ShaderMaterial({
       name: 'picture around', glslVersion: THREE.GLSL3,
       vertexShader: VERT, fragmentShader: AROUND, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
