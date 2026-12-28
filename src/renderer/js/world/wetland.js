@@ -405,6 +405,7 @@ void main() {
       vec3 tone = ${SNOW_TONE} * mix(vec3(1.0), ${SNOW_BLUE}, 0.35) * (0.94 + 0.12 * small);
       tone *= mix(vec3(1.0), ${SNOW_SHADE}, clamp(0.5 * folds.z + 0.4 * max(hollow, 0.0), 0.0, 0.5)) * mix(vec3(1.0), vec3(1.66, 1.7, 1.78), dull);
       tone *= mix(mix(vec3(1.0), ${SNOW_DIRT}, 0.75) * 0.72, vec3(1.0), thick);
+      
       vec3 snow = tone * (E * open1 * form + lamp) * 0.35;
       c = mix(c, snow, cover * (0.55 + 0.45 * min(1.0, white * 1.3)));
       keep *= 1.0 - cover;
@@ -417,6 +418,7 @@ void main() {
   c = mix(c, skyColor(vec3(dir.x, max(dir.y, 0.0), dir.z)), far1);
   keep *= 1.0 - far1;
   gl_FragColor.rgb = c;
+  if (dot(c, LUMA) < 0.12 && z < 30.0) gl_FragColor.rgb = 0.35 * (kind >= 0 ? vec3(1.0, 0.0, 0.0) : leaf ? vec3(0.0, 1.0, 0.0) : lawn ? vec3(0.0, 0.0, 1.0) : a < 0.02 ? vec3(1.0, 1.0, 0.0) : a < 0.905 ? vec3(1.0, 0.0, 1.0) : a < 0.9755 ? vec3(0.0, 1.0, 1.0) : vec3(1.0)) * (laid ? 1.0 : 0.3);
   // (what lies there, told again: less and less of its own grain)
   if (kind >= 0) {
     uint b = kind == 0 ? uint(float(bits) * keep + 0.5) : (bits & 8u) | uint(float(bits & 7u) * keep + 0.5);
