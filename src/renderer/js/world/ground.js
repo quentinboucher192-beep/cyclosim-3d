@@ -941,7 +941,7 @@ export const GROUND_GLSL = `
   #endif
   if (lie.y < 0.95) {
     #ifdef USE_MAP
-    vec2 h = nat.xz / max(length(nat.xz), 1e-3);
+    vec2 h = lie.xz / max(length(lie.xz), 1e-3);
     #else
     vec2 h = face.xz / max(length(face.xz), 1e-3);
     #endif
