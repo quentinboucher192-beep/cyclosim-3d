@@ -12,7 +12,8 @@ import { viewAdded } from '../views/manager.js';
 import { DRAWN, listSegments, saveSegment } from '../stats/segmentlib.js';
 import * as group from '../cloud/group.js';
 import { mayStop, stopSharing } from './friendshare.js';
-import { openShared, takeRoute, viewOf } from './friendroute.js';
+import { duelOn, openShared, takeRoute, viewOf } from './friendroute.js';
+import { anyStrava, ownStrava } from '../cloud/ownstrava.js';
 import { act, plural } from './clanpage.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
@@ -20,8 +21,15 @@ export const dot = (c) => `<i class="gr-shirt" style="background:${/^#[0-9a-f]{6
 // Who shared it, and when
 export const authorHtml = (r, me) => `<div class="gr-author">${dot(r.shirt)} <span>Par <b>${esc(r.owner)}</b>${r.member === me.id ? ' (vous)' : ''}</span><time>${day(r.created)}</time></div>`;
 export const crossHtml = (r, me) => (mayStop(r, me) ? `<button class="fav-btn gr-x" title="${r.member === me.id ? 'Ne plus partager' : 'Retirer du clan'}" aria-label="${r.member === me.id ? 'Ne plus partager' : 'Retirer du clan'} : ${esc(r.name)}">${icon('x', 17)}</button>` : '');
-// The first ones, and me: « 1. X 3:21 »
-export const podium = (r, me) => (r.top || []).map((x) => `<li class="${x.member === me.id ? 'mine' : ''}"><span class="n">${x.place}</span>${dot(x.shirt)}<span class="who">${x.member === me.id ? 'Vous' : esc(x.name)}</span><b>${fmtTime(x.ms / 1000)}</b></li>`).join('');
+// The first ones, and me: « 1. X 3:21 ». duel: with a button to ride against each of them
+export const podium = (r, me, duel = false) => (r.top || []).map((x) => `<li class="${x.member === me.id ? 'mine' : ''}${x.own ? ' own' : ''}"><span class="n">${x.place}</span>${dot(x.shirt)}<span class="who">${x.member === me.id ? 'Vous' : esc(x.name)}${x.own ? ' <small title="Ce temps vient de Strava : vous seul le voyez">Strava</small>' : ''}</span><b>${fmtTime(x.ms / 1000)}</b>${duel ? `<button class="icon-btn cs-duel" data-who="${esc(x.own ? 'own' : x.member)}" title="${x.member === me.id ? 'Me défier' : `Défier ${esc(x.name)}`}" aria-label="${x.member === me.id ? 'Me défier' : `Défier ${esc(x.name)}`}">${icon('bike', 15)}</button>` : ''}</li>`).join('');
+// My best time of Strava among them, for me alone (nothing when I did better otherwise)
+const withOwn = (r, me, e) => {
+  const top = r.top || [], n = top.filter((x) => x.ms <= e.ms).length;
+  if (top.some((x) => x.member === me.id && x.ms <= e.ms)) return r;
+  const place = n < top.length || top.length >= r.riders ? `(${n + 1})` : '…';
+  return { ...r, top: [...top.slice(0, n), { member: me.id, name: me.name, shirt: me.shirt, ms: e.ms, place, own: e }, ...top.slice(n)] };
+};
 
 // A shared segment joins my « Segments »: my passages on it are then looked for like on the others
 export async function takeSegment(r) {
@@ -129,6 +137,7 @@ export async function segsPage(box, { link, live, again, own, keep }) {
   };
   else q = '';
   if (q) find();
+  const later = [];
   for (const r of list) {
     const el = box.querySelector(`[data-id="${r.id}"]`), had = library.find((x) => x.cloud && x.cloud.id === r.id), seg = mine.find((s) => s.cloud && s.cloud.id === r.id), meta = viewOf(r, had);
     const open = () => openShared(r, { link, local: had, me, onChange: again }).catch((e) => toast(e.message, 'error', 8000));
@@ -142,7 +151,18 @@ export async function segsPage(box, { link, live, again, own, keep }) {
       again();
     });
     act(el.querySelector('.gr-x'), async () => (await stopSharing(r, { local: seg, me })) && again());
+    const duels = (all) => el.querySelectorAll('.cs-duel').forEach((b) => act(b, () => duelOn(r, { local: had, me, seg, ...(b.dataset.who === 'own' ? { own: all.top.find((x) => x.own).own } : { member: b.dataset.who }) })));
+    duels(r);
+    later.push(async () => {
+      if (!(await anyStrava(group.boxOfTrack(r.trk)))) return;
+      const d = await group.detailOf(r.id), e = ((await ownStrava(d.segments[0], seg, () => !live())) || {}).time, all = e && live() && withOwn(r, me, e);
+      if (!all || all === r) return;
+      el.querySelector('.cs-top').innerHTML = podium(all, me, true);
+      duels(all);
+    });
   }
+  // (one after the other: the page stays usable)
+  for (const run of later) if (live()) await run().catch((e) => console.warn('strava', e.message));
 }
 
 function cardHtml(r, me, seg) {
@@ -154,7 +174,7 @@ function cardHtml(r, me, seg) {
         <div class="card-title link" title="${esc(r.name)}">${esc(r.name)}</div>
         <div class="stats-row"><span>${icon('flag', 14)} ${fmtKm(r.distance, r.distance < 10000 ? 2 : 1)}</span><span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span><span><i class="swatch" style="background:${gradeColor(avg)}"></i>${fmtNum(avg, 1)} %</span>${r.clan === '-' ? '<span class="badge dim">Moi seulement</span>' : ''}</div>
         ${authorHtml(r, me)}
-        <ol class="cs-top">${podium(r, me) || '<li class="none">Personne n’a encore de temps ici</li>'}</ol>
+        <ol class="cs-top">${podium(r, me, true) || '<li class="none">Personne n’a encore de temps ici</li>'}</ol>
         ${r.riders > (r.top || []).length ? `<div class="muted small">${plural(r.riders, 'classé')}</div>` : ''}
       </div>
       <div class="card-actions">
