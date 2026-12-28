@@ -2572,6 +2572,27 @@ nav button .nav-n { margin-left: -4px; }
 .road-fig li i { width: 10px; height: 10px; border-radius: 3px; }
 .road-fig li small { color: var(--muted); white-space: nowrap; }
 .road-fig li b { text-align: right; }
+.road-fig [data-k] { cursor: pointer; }
+.road-fig li { margin: 0 -8px; padding: 4px 8px; border-radius: 8px; }
+.road-fig li:hover { background: #ffffff0d; }
+.road-fig li.on { background: #ffffff1f; box-shadow: inset 0 0 0 1px #ffffff40; }
+.road-fig li:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+.road-hint { font-weight: 400; font-size: 12.5px; text-transform: none; letter-spacing: 0; margin-left: 8px; }
+.road-where:empty { display: none; }
+.rd-view { touch-action: none; }
+.zv { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.zv > * { pointer-events: auto; }
+.zv-map { width: 100%; height: 100%; display: block; cursor: grab; outline: none; }
+.zv-map:active { cursor: grabbing; }
+.zv-map[hidden], .zv [hidden] { display: none; }
+.zv-tools { position: absolute; right: 8px; top: 8px; display: grid; gap: 5px; }
+.zv-tools .icon-btn { width: 30px; height: 30px; font-size: 18px; line-height: 1; background: #0b1020d9; border: 1px solid #ffffff2e; color: #fff; }
+.zv-parts { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 62px); display: flex; gap: 8px; align-items: center; padding: 5px 6px 5px 11px; border-radius: 10px; background: #0b1020e6; border: 1px solid #ffffff2e; font-size: 13px; line-height: 1.25; }
+.zv-parts i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.zv-parts small { color: var(--muted); white-space: nowrap; }
+.zv-parts .icon-btn { flex: none; width: 26px; height: 26px; }
+.zv-parts [data-go="-1"] svg { transform: rotate(180deg); }
+.zv .rv-credit { pointer-events: none; }
 .road-mini { display: inline-flex; align-items: center; gap: 6px; }
 .road-mini svg { width: 14px; height: 14px; flex: none; }
 @media (max-width: 1000px) { .road-figs { grid-template-columns: 1fr; } }
@@ -2633,3 +2654,30 @@ label.ti-zone:has(input:checked) { border-color: var(--accent); }
 .rm-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-list small { color: var(--muted); white-space: nowrap; }
 @media (max-width: 1100px) { .ti-cols { grid-template-columns: 1fr; } .ti-side { position: static; max-height: none; } }
+
+/* the segments of the clan */
+.gr-author { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 13px; color: #c3cce0; }
+.gr-author span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-author time { margin-left: auto; color: var(--muted); font-size: 12px; flex: none; }
+.gr-x:hover { background: #7f1d1dee; }
+.cs-top { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 3px; font-size: 13px; }
+.cs-top li { display: flex; align-items: center; gap: 7px; padding: 3px 7px; border-radius: 7px; }
+.cs-top li.mine { background: #ff6a2b1c; }
+.cs-top li.none { color: var(--muted); padding-left: 0; }
+.cs-top .n { width: 1.3em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cs-top .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-top b { font-variant-numeric: tabular-nums; }
+.cs-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; max-height: 330px; overflow: auto; margin: 12px 0; padding: 2px; }
+.cs-pick .check, .cs-ok { align-items: flex-start; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.cs-ok { margin-bottom: 8px; }
+.cs-pick .check[hidden] { display: none; }
+.cs-pick .off { opacity: .55; }
+.cs-pick small, .cs-ok small { display: block; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+.sg-clan { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sg-clan:hover { border-color: #ffffff40; }
+.sg-clan .cs-top { flex: 1; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sg-clan .cs-top .who { flex: none; max-width: 150px; }
+#grCards .card-actions .btn, #csCards .card-actions .btn { flex: 1 1 auto; min-width: 0; justify-content: center; }
+#csCards .route-card[hidden] { display: none; }
+.gr-rank tr.own td { border-top: 1px dashed #ffffff30; border-bottom: 1px dashed #ffffff30; }
+#frSegs[hidden] { display: none; }
