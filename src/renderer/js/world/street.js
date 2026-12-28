@@ -917,8 +917,10 @@ export function* streetBuild(plan, field, t, S) {
     for (let q = 0; q + 1 < P.length; q++) {
       if (!on(q)) continue;
       // (one height where two pieces meet; low where none follows: no straight cut)
-      const a = P[q], b = P[q + 1], me = of(q), low = [0.24 * me[0], me[1]], edge = Math.min(0.4, 0.55 / Math.max(b.s - a.s, 0.1)), half = (n) => of(n).map((v, i) => (v + me[i]) / 2);
-      const S = [[0, on(q - 1) ? half(q - 1) : low], ...(on(q - 1) ? [] : [[edge, me]]), ...(on(q + 1) ? [] : [[1 - edge, me]]), [1, on(q + 1) ? half(q + 1) : low]];
+      // (higher and lower every metre or so: tufts, not a ribbon)
+      const a = P[q], b = P[q + 1], me = of(q), low = [0.2 * me[0], me[1]], half = (n) => of(n).map((v, i) => (v + me[i]) / 2), S = [[0, on(q - 1) ? half(q - 1) : low]], N = Math.max(3, Math.round((b.s - a.s) / 0.8));
+      for (let i = 1; i < N; i++) S.push([(i + 0.5 * (dice(q, 20 + i) - 0.5)) / N, [me[0] * (0.3 + 0.95 * dice(q, 40 + i)), me[1] * (0.9 + 0.2 * dice(q, 60 + i))]]);
+      S.push([1, on(q + 1) ? half(q + 1) : low]);
       if (side > 0) S.reverse();
       let id = null;
       for (const [s, [size, tone]] of S) {
@@ -1387,17 +1389,17 @@ export function* streetBuild(plan, field, t, S) {
         wall(P, { h: f.low, band: f.base, tint: coat, u0 });
         hedge(P, { h: f.h - 0.05, w: f.w, band: f.leaf, tint: f.green, red: f.red, off: 0.3, u0, wild: 0.8 * chance(F.house.b, 71) });
         mark(P, 0, 0.3 + f.w, f.h);
-        weeds(P, 0, 0.4);
+        weeds(P, 0, 0.72);
       } else if (f.kind === 'render' || f.kind === 'stone') {
         wall(P, { h: f.h, band: f.kind, tint: f.kind === 'stone' ? f.rock : f.coat, w: f.kind === 'stone' ? 0.34 : 0.2, u0 });
         mark(P, 0, 0.25, f.h);
-        weeds(P, 0, 0.42);
+        weeds(P, 0, 0.74);
         if (f.kind === 'stone') weeds(P, 0.34, 0.5, 1, 5);
       } else if (f.kind === 'wallboards') {
         wall(P, { h: f.low, band: 'render', tint: f.coat, w: 0.2, u0 });
         fences.boards(P, f);
         mark(P, 0, 0.22, f.h * 0.85);
-        weeds(P, 0, 0.4);
+        weeds(P, 0, 0.72);
       } else {
         fences[f.kind](P, f);
         weeds(P, 0.1, 0.8);
