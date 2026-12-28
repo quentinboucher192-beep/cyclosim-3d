@@ -1,0 +1,62 @@
+[   4.9] sun [12.8 24.8] irradiance [4.21 3.76 2.43] sky [0.46 0.52 0.7 ]
+[   7.3] sun and sky on flat ground [1.23 1.1  0.87]
+asphalt: share mended 0.029
+[  39.9] all ground 160801 191844
+[  40.2] rock faces 31 379
+[  40.2] edge
+[  40.8] stones 306143
+[  43.3] tufts too 543041
+[  46.7] riders
+[  47.0] ready
+02:48.282  render           | Saved: '/tmp/out/0150.png'
+[ 168.0] picture 150 121.0 s
+04:50.248  render           | Saved: '/tmp/out/0151.png'
+[ 290.0] picture 151 122.0 s
+06:51.269  render           | Saved: '/tmp/out/0152.png'
+[ 411.0] picture 152 121.0 s
+08:51.064  render           | Saved: '/tmp/out/0153.png'
+[ 530.8] picture 153 119.8 s
+10:50.492  render           | Saved: '/tmp/out/0154.png'
+[ 650.2] picture 154 119.4 s
+12:50.642  render           | Saved: '/tmp/out/0155.png'
+[ 770.4] picture 155 120.2 s
+14:51.871  render           | Saved: '/tmp/out/0156.png'
+[ 891.6] picture 156 121.2 s
+16:54.919  render           | Saved: '/tmp/out/0157.png'
+[1014.7] picture 157 123.0 s
+18:57.480  render           | Saved: '/tmp/out/0158.png'
+[1137.2] picture 158 122.6 s
+20:58.335  render           | Saved: '/tmp/out/0159.png'
+[1258.1] picture 159 120.9 s
+22:59.172  render           | Saved: '/tmp/out/0160.png'
+[1378.9] picture 160 120.8 s
+25:00.335  render           | Saved: '/tmp/out/0161.png'
+[1500.1] picture 161 121.2 s
+26:59.704  render           | Saved: '/tmp/out/0162.png'
+[1619.4] picture 162 119.4 s
+28:58.655  render           | Saved: '/tmp/out/0163.png'
+[1738.4] picture 163 119.0 s
+30:59.114  render           | Saved: '/tmp/out/0164.png'
+[1858.9] picture 164 120.5 s
+33:00.905  render           | Saved: '/tmp/out/0165.png'
+[1980.6] picture 165 121.8 s
+35:04.162  render           | Saved: '/tmp/out/0166.png'
+[2103.9] picture 166 123.3 s
+37:07.198  render           | Saved: '/tmp/out/0167.png'
+[2226.9] picture 167 123.0 s
+39:10.464  render           | Saved: '/tmp/out/0168.png'
+[2350.2] picture 168 123.3 s
+41:13.175  render           | Saved: '/tmp/out/0169.png'
+[2472.9] picture 169 122.7 s
+43:13.096  render           | Saved: '/tmp/out/0170.png'
+[2592.8] picture 170 119.9 s
+45:12.845  render           | Saved: '/tmp/out/0171.png'
+[2712.6] picture 171 119.7 s
+47:14.757  render           | Saved: '/tmp/out/0172.png'
+[2834.5] picture 172 121.9 s
+49:15.470  render           | Saved: '/tmp/out/0173.png'
+[2955.2] picture 173 120.7 s
+51:19.292  render           | Saved: '/tmp/out/0174.png'
+[3079.0] picture 174 123.8 s
+memory 7693 swap 0
+preparation 38 s, work 3081 s
