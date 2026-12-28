@@ -2030,9 +2030,12 @@ export class TerrainTiles {
       if (pixels) {
         const ref = kinds[v].ref;
         const k2 = (c, r) => Math.max(0.6, Math.min(1.45, Math.pow((c + 6) / (r + 6), 1.6)));
-        tint.r *= 0.55 + 0.45 * k2(pr, ref[0]);
-        tint.g *= 0.55 + 0.45 * k2(pg, ref[1]);
-        tint.b *= 0.55 + 0.45 * k2(pb, ref[2]);
+        // (a tree that stands alone or in a row: the photo has the pale field beside it
+        // there, not its leaves, and it was as yellow as a lemon. Then hardly any of it)
+        const mine = 0.45 * (1 - 0.85 * smoothstep(1.05, 1.5, (pr + pg + 6) / (ref[0] + ref[1] + 6)));
+        tint.r *= 1 - mine + mine * k2(pr, ref[0]);
+        tint.g *= 1 - mine + mine * k2(pg, ref[1]);
+        tint.b *= 1 - mine + mine * k2(pb, ref[2]);
       }
       list.push(look(v, tint.r, tint.g, tint.b));
       if (!pixels && !bush && OAK >= 0 && this.trees.roadGap && h < 1300) single.push([list.length - TREE, info.d < UNDER ? marks[marks.length - 1] : null, info.d, r3, r6 * 3.7 % 1]);
