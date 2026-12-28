@@ -221,6 +221,8 @@ void main() {
       bare += 0.35 * max(1.0 - smoothstep(0.03, 0.14, dot(N, -dir)), all(ok) ? 0.0 : smoothstep(40.0, 80.0, z));
       // (nor does the small step of the verge stay bare)
       bare += 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5);
+      // (nor the earth between the tufts of a bank: what is read some way off is read on them)
+      if (kind > 0 && z < 60.0 && kind != 1 + ${layerOf('ROCK')} && kind != 1 + ${layerOf('CLIFF')} && kind != 1 + ${layerOf('SCREE')}) bare = max(bare, min(up, 0.9)) + 0.7 * smoothstep(0.004, 0.03, bend) * (1.0 - smoothstep(20.0, 60.0, z));
       up = N.y;
       vec4 rise = vec4(dot(uTurn * A, N) / max(la, 1e-3), dot(uTurn * B, N) / max(lb, 1e-3), dot(uTurn * C, N) / max(lc, 1e-3), dot(uTurn * D, N) / max(ld, 1e-3)) * vec4(ok);
       hollow = clamp(dot(clamp(rise, -0.3, 0.3), vec4(1.6)), -1.0, 1.0) * smoothstep(0.7, 2.5, foot * float(R)) * (1.0 - smoothstep(250.0, 700.0, z));
