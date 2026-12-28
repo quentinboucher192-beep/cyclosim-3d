@@ -1,0 +1,9 @@
+TAG='sc-a'
+W=960
+H=540
+SPP=24
+FRAMES=('24,214' '180,310')
+ENVS=('NOISE=0.05' 'JPG=1' 'SKY=8k' 'FILM=1')
+NOISE='0.05'
+JPG='1'
+SKY='8k'
