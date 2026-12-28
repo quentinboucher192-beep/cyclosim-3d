@@ -1,0 +1,9 @@
+TAG='sc-u28'
+W=1920
+H=1080
+SPP=28
+FRAMES=('168,169' '40,41')
+ENVS=('NOISE=0.05' 'JPG=1' 'SKY=8k' 'FILM=1')
+NOISE='0.05'
+JPG='1'
+SKY='8k'
