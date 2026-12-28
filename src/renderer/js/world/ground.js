@@ -887,6 +887,17 @@ const TONE = `
 // rdE: metres to the edge of their asphalt, rdTrack: gravel or dirt track,
 // rdMid: the strip of grass in its middle, rdIsl: a roundabout's island).
 // BED: the bed of a stream (vBed). COVER: the map of the cover.
+// A face of rock: its beds, each with its own tone, and its cracks: dark lines along
+// the beds, upright ones that stop at them, each as far as a pixel can show it; bent
+// by the noises that are there already. (Drawn, not read. k: how much)
+const CRACKS = (k) => `      {
+        vec2 c0 = vec2(sideP.x + 5.0 * (n1.g - 0.5), sideP.y + 0.12 * sideP.x + 4.0 * (n1.r - 0.5) + 0.8 * (n0.g - 0.5));
+        float w1 = length(vec2(sideX.y, sideY.y)) + 0.12 * length(vec2(sideX.x, sideY.x)), big1 = w1 > 0.16 ? 4.0 : 1.0, y1 = c0.y / (2.6 * big1), n5 = fract(sin(floor(y1) * 12.9898) * 43758.5453);
+        float x1 = c0.x / ((3.0 + 4.0 * n5) * big1) + 7.0 * n5, t1 = w1 / (2.6 * big1), rock1 = ${k} * wRock * (0.15 + 0.85 * smoothstep(0.0, 0.7, abs(log2(max(w1, 1e-4) / 0.16)))); // (faint where the wide ones take over)
+        float line1 = smoothstep(0.07 + 0.8 * t1, 0.0, abs(fract(y1) - 0.5 * n5 - 0.2)) * smoothstep(0.35, 0.6, n1.b + 0.4 * (n0.r - 0.5)) + 0.7 * smoothstep(0.05 + 0.5 * t1, 0.0, abs(fract(x1) - 0.5)) * smoothstep(0.62, 0.4, n1.b);
+        gc *= 1.0 - 0.58 * min(line1, 1.0) * rock1 * (1.0 - smoothstep(0.2, 0.5, t1)) * smoothstep(12.0, 40.0, vd);
+        gc *= 1.0 + 0.36 * rock1 * (n5 - 0.5) * (1.0 - smoothstep(0.3, 0.7, t1));
+      }`;
 export const GROUND_GLSL = `
 {
   ${TONE}
@@ -1573,12 +1584,16 @@ export const GROUND_GLSL = `
     float open1 = smoothstep(0.12, 0.5, min(l1, l2) / max(max(l1, l2), 1e-6)) * (1.0 - wSnow);
     // (a face of rock: its ribs and its hollows, some metres wide)
     if (beds > 1.0) {
-      vec4 q = textureGrad(uClumps, sideP * vec2(0.055, 0.032) + 0.13, sideX * vec2(0.04, 0.024), sideY * vec2(0.04, 0.024));
-      float k = smoothstep(6.0, 20.0, vd) * (1.0 - smoothstep(180.0, 400.0, vd));
+      // (from afar the same ones, four times as large: buttresses and gullies. One or
+      // the other, so that it is read once only)
+      float at1 = vd + 60.0 * (n1.r - 0.5), far1 = step(210.0, at1), scale1 = mix(1.0, 0.25, far1);
+      vec4 q = textureGrad(uClumps, sideP * vec2(0.055, 0.032) * scale1 + 0.13, sideX * vec2(0.04, 0.024) * scale1, sideY * vec2(0.04, 0.024) * scale1);
+      float k = smoothstep(6.0, 20.0, vd) * (1.0 - smoothstep(1500.0, 3000.0, vd)) * (0.4 + 0.6 * smoothstep(0.0, 0.4, abs(log2(max(at1, 1.0) / 210.0))));
       reliefN += (sideT * (q.r * 2.0 - 1.004) + gWB * (q.g * 2.0 - 1.004)) * (0.9 * k * mix(0.5, 1.0, wRock));
       gc *= mix(1.0, 0.4 + 1.2 * q.b, k * mix(0.35, 0.95, wRock)) * mix(1.0, 0.5 + n0.g, green1 * smoothstep(12.0, 40.0, vd));
       // (its beds: some stand out, pale and dry, some lie back in the shade)
       gc *= 1.0 + 0.9 * k * wRock * (n1.r + 0.6 * n0.b - 0.8);
+${CRACKS('k')}
     }
     if (beds > 1.0 || gCrag > 0.3) ka = kb = 0.0; // (nor has a face of rock)
     ka *= (1.0 - 0.6 * max(wSnow, wSand)) * mix(1.0, smoothstep(0.22, 0.85, folds.w), wSnow);
@@ -1647,6 +1662,10 @@ export const GROUND_GLSL = `
     // (a little out of focus: its finest grain would twinkle as one rides)
     lie1x = 2.0 * sideX;
     lie1y = 2.0 * sideY;
+  }
+  if (face1 > 0.0) {
+    float k9 = min(1.0, beds) * smoothstep(6.0, 20.0, vd) * (1.0 - smoothstep(1500.0, 3000.0, vd)) * (1.0 - wSnow);
+${CRACKS('k9')}
   }
   // seen from further away the small matter melts into one smooth tone:
   // larger clumps take over, each at its distance
