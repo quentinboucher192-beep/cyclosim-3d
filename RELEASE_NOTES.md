@@ -1,5 +1,4 @@
-## Vos parcours et segments ne sont plus rallongés
+## Un onzième film de chargement : « Derrière le scooter »
 
-- Quand vous défiez un temps sur un segment, le kilomètre d’élan est maintenant gardé à part : il sert seulement à rouler. Il ne s’écrit plus dans vos parcours, et rien ne s’ajoute à votre bibliothèque.
-- Les parcours qui avaient été rallongés retrouvent leur vrai tracé, leur longueur et leur dénivelé tout seuls, au premier lancement. Un message vous dit lesquels.
-- Vos segments, vos temps et vos sorties ne changent pas.
+- Une séance derrière un scooter à 60 km/h sur une départementale. Puis il déboîte, passe à 70 et s'en va. Toujours vu de face, depuis une voiture qui roule devant, avec sa propre musique.
+- Comme les autres, il peut sortir au hasard pendant un chargement. Vous le retrouvez dans Réglages, avec tous les films.
