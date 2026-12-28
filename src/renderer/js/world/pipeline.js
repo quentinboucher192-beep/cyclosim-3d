@@ -378,11 +378,8 @@ const search = (told) => `  // which point of the landscape is here now? Followe
     }
     // (a crown that was in front beside it has gone by: its edge is still in the
     // colours there, a thin outline in the sky. A little further from it, then)
-    // (in the open sky, where the crown has no edge any more: between its leaves of a
-    // moment ago there was only more of them, and they hung there as crumbs)
-    vec2 away = abs(there - s) * uSize;
-    if (d < 0.9 * front && max(away.x, away.y) > 4.0) if (d <= 0.0 && deep(there) <= 0.0) s = there;
-    else {
+    there = abs(there - s) * uSize;
+    if (d < 0.9 * front && max(there.x, there.y) > 4.0) {
       vec4 a = step(0.9 * front, vec4(deep(s + b), deep(s - b), deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y))));
       vec2 o = s + 1.4 * b * sign(vec2(a.y + a.w - a.x - a.z, a.y + a.z - a.x - a.w));
       float c = deep(o);
