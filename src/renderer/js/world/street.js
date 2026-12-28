@@ -1019,13 +1019,14 @@ export function* streetBuild(plan, field, t, S) {
   };
 
   // ---- round things: rings [radius, height], n sides
+  // (rings: how wide, how high; how light there)
   const turned = (x, y, z, rings, n, band, c) => {
     const h0 = rings[0][1], H = rings[rings.length - 1][1] - h0 || 1, k0 = Math.min(1, tall(band) / Math.max(H, 1e-3));
-    const rows = rings.map(([r, h], q) => {
+    const rows = rings.map(([r, h, lit = 1], q) => {
       const [ra, ha] = rings[Math.max(0, q - 1)], [rb, hb] = rings[Math.min(rings.length - 1, q + 1)], row = [];
       for (let k = 0; k <= n; k++) {
         const a = (k / n) * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
-        row.push(A.put(X(x + ca * r), y + h, Z(z + sa * r), ca * (hb - ha), ra - rb, sa * (hb - ha), -sa, 0, ca, -1, (a * Math.max(rings[0][0], 0.05)) / BAND, at(band, (h - h0) * k0), c, 1));
+        row.push(A.put(X(x + ca * r), y + h, Z(z + sa * r), ca * (hb - ha), ra - rb, sa * (hb - ha), -sa, 0, ca, -1, (a * Math.max(rings[0][0], 0.05)) / BAND, at(band, (h - h0) * k0), c, lit));
       }
       return row;
     });
@@ -1159,7 +1160,10 @@ export function* streetBuild(plan, field, t, S) {
         return;
       }
       const c = IRON[hash(Math.floor(p.s / 900), 6) < 0.6 ? 2 : 0], H = 6.2, tip = (k, y) => [p.x - p.nx * k, p.y + y, p.z - p.nz * k];
-      turned(p.x, p.y, p.z, [[0.085, -0.2], [0.085, 0.95], [0.064, 1.0], [0.038, H]], 8, 'paint', c);
+      // (on its plate, with the little door of its fuses; the foot is dirty)
+      turned(p.x, p.y, p.z, [[0.17, -0.2, 0.55], [0.17, 0.02, 0.66], [0.105, 0.035, 0.5], [0.1, 0.1, 0.62], [0.087, 0.13, 0.7], [0.085, 0.5, 0.95], [0.085, 0.95], [0.092, 0.96, 1.1], [0.09, 1.0, 0.95], [0.064, 1.04, 0.8], [0.06, 1.2], [0.038, H]], 8, 'paint', c);
+      A.box(X(p.x - p.nx * 0.079), p.y + 0.42, Z(p.z - p.nz * 0.079), p.dx, p.dz, 0.095, 0.03, 0.36, 'paint', times(c, 0.8));
+      A.box(X(p.x - p.nx * 0.083), p.y + 0.44, Z(p.z - p.nz * 0.083), p.dx, p.dz, 0.075, 0.03, 0.32, 'paint', times(c, 1.12));
       bar(tip(-0.02, H - 0.05), tip(0.7, H + 0.22), 0.05, 0.05, 'paint', c);
       bar(tip(0.66, H + 0.21), tip(1.25, H + 0.3), 0.05, 0.05, 'paint', c);
       const h = { x: p.x - p.nx * 1.45, z: p.z - p.nz * 1.45, y: p.y + H + 0.27, dx: p.dx, dz: p.dz, nx: p.nx, nz: p.nz };
@@ -1167,7 +1171,14 @@ export function* streetBuild(plan, field, t, S) {
       four(...[[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([i, j]) => [h.x + p.dx * 0.13 * i + p.nx * 0.31 * j, h.y, h.z + p.dz * 0.13 * i + p.nz * 0.31 * j]), 'paint', [1.4, 1.38, 1.25]);
     },
     // a post of iron, against the cars
-    post: (p) => posts.push([p.x, p.z, 0.05]) && turned(p.x, p.y, p.z, [[0.042, -0.15], [0.042, 0.82], [0.055, 0.83], [0.055, 0.9], [0.05, 0.96], [0.03, 1.0], [0.0, 1.02]], 7, 'paint', IRON[hash(Math.floor(p.s / 900), 5) < 0.5 ? 0 : 1]),
+    // (on its foot of cast iron, splashed by the rain, with two rings under its head; where a
+    // pavement is short those of its two ends would stand in one another)
+    post: (p) => {
+      if (posts.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 0.7)) return;
+      posts.push([p.x, p.z, 0.05]);
+      const rings = [[0.082, -0.15, 0.62], [0.082, 0.025, 0.72], [0.066, 0.05, 0.9], [0.06, 0.13, 0.8], [0.047, 0.17, 0.78], [0.043, 0.4, 1], [0.041, 0.71, 1], [0.052, 0.722, 1.12], [0.052, 0.752, 1.05], [0.041, 0.764, 0.72], [0.041, 0.816, 0.72], [0.056, 0.83, 1.12], [0.057, 0.9, 1.05], [0.05, 0.965, 1.08], [0.031, 1.003, 1.15], [0, 1.02, 1.2]];
+      turned(p.x, p.y, p.z, rings, 8, 'paint', IRON[hash(Math.floor(p.s / 900), 5) < 0.5 ? 0 : 1]);
+    },
     bench: (p, c = WOODS[1]) => {
       const q = (i, o, y) => ({ ...p, x: p.x + p.dx * i + p.nx * o, z: p.z + p.dz * i + p.nz * o, y: p.y + y }), L = 1.75, iron = IRON[0];
       for (const i of [-0.68, 0.68]) {
