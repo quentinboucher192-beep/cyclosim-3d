@@ -315,13 +315,6 @@ export class TerrainField {
     }
     this.base = base;
     this.dist = dist;
-    setTimeout(() => {
-      const k = r.n - 1, out = [];
-      for (const f of [0, 5, 10, 20, 30, 40, 60, 80, 100, 130, 160, 200, 300]) { const x = r.x[k] + r.tx[k] * f, z = r.z[k] + r.tz[k] * f; out.push([f, Math.round(this.height(x, z) - r.y[k]), Math.round((this.geo ? this.geo.elevation(x, z) : 0) - r.y[k]), Math.round(this.shift(x, z))].join('/')); }
-      console.warn('END ds ' + r.ds + ' n ' + r.n + ' : ' + out.join(' '));
-      const o2 = []; for (let i = Math.max(0, k - Math.round(400 / r.ds)); i <= k; i += Math.round(40 / r.ds)) o2.push(Math.round(r.y[i] - r.y[k]) + '/' + Math.round((this.geo ? this.geo.elevation(r.x[i], r.z[i]) : 0) - r.y[k]));
-      console.warn('ROAD ' + o2.join(' '));
-    }, 20000);
     if (this.geo) yield* sortWaters(this);
     if (this.geo) yield* this.geo.readyWater();
   }
