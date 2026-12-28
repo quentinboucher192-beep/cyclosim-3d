@@ -761,6 +761,13 @@ export class Meadow {
     // (the high clumps are in the light, the hollows between them are not)
     own0 *= mix(1.0, mix(1.09, 0.83, hump1), 1.0 - 0.17 * max(far1 - 1.5, 0.0));
   }
+  if (wheat1) {
+    // (ears in the light, stalks one behind the other in the shade; from afar
+    // the picture is a mean of them: what it had of light and dark comes back)
+    float far2 = clamp(log2(max(foot1 * 2048.0, 1.0)), 0.0, 5.0), l2 = max(dot(own0, vec3(0.3, 0.6, 0.1)), 0.05);
+    own0 *= clamp(1.0 + (l2 - 1.0) * (1.15 + 0.35 * far2), 0.35, 1.6) / l2;
+    own0 *= mix(vec3(0.42, 0.44, 0.4), vec3(1.06), smoothstep(0.1, 0.95, vThrough + 0.12 * sin(vTuft.x * 47.0) + 0.1 * sin(vTuft.x * 131.0)));
+  }
   // (its foot melts into the shade of the ground)
   diffuseColor.rgb = vBlade * mix(vec3(0.76), own0, max(crop1, smoothstep(0.0, 0.35, vThrough)));
   // (petals: much more vivid than any leaf, they have a colour of their own)
