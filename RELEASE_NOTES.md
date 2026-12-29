@@ -1,5 +1,6 @@
-## Des bords de route plus propres
+## Des villages et des collines plus vrais
 
-- **Herbe et gravier** : de vraies touffes d'herbe remplacent les plaques jaunes et plates.
-- **Bouts de trottoir** : quand un trottoir s'arrête dans l'herbe, sa bordure est posée au sol, elle ne flotte plus.
-- **Falaises** : plus de grande lame d'herbe étirée sur la roche.
+- **Fenêtres côté rue** : les grands murs nus au bord de la route ont maintenant leurs fenêtres, avec volets et encadrements. La nuit, certaines s'allument.
+- **Petites routes à flanc de colline** : elles sont posées à plat dans la pente, elles ne penchent plus avec le terrain. Ta route et ses pentes ne changent pas.
+- **Pente sous les maisons** : l'herbe reprend une bonne partie du gravier gris.
+- **Pied des maisons** : un peu de mousse et de sable dans le coin du trottoir.
