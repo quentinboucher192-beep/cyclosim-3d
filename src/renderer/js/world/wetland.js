@@ -153,7 +153,7 @@ void main() {
   // is above it stands right over what is below. No snow there: it would be white dots in rows)
   vec3 T1 = uTurn * (at(vUv + vec2(0.0, px.y), dt) - at(vUv - vec2(0.0, px.y), db));
   float off1 = abs(z - 0.5 * (db + dt));
-  bool joint = up > 0.5 && T1.y > 0.8 * length(T1) && off1 > 0.3 * foot && off1 < 0.06 + 0.002 * z && abs(dt - db) < 1.2 * off1;
+  bool joint = up > 0.5 && T1.y > 0.8 * length(T1) && off1 > 0.3 * foot && off1 < 0.06 + 0.002 * z;
   // ---- the ground there: metres, and the road
   vec2 p = uEye.xy + rel.xz;
   vec2 ro = (rel.xz - uRoute.xy) / uRoute.z;
@@ -380,10 +380,11 @@ void main() {
         k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : 0.6));
       }
       else {
-        k = joint ? 0.0 : smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
-        // (and a little on its head: nothing above, the same thing below. Not where the wall goes on
-        // higher up: that is the gap between two of its boards)
-        if (kind < 0 && !joint && z < 40.0) {
+        bool goesOn = abs(above - z) < 0.2; // (the wall, higher up)
+        k = joint && goesOn ? 0.0 : smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
+        // (and a little on its head: nothing above, the same thing below. Not where the wall goes
+        // on: that is the gap between two of its boards)
+        if (kind < 0 && z < 40.0 && !goesOn) {
           float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
           if (t > 0.6 && abs(u) < 0.15) k = max(k, 0.92);
         }
