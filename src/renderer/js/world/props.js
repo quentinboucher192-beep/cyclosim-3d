@@ -11,6 +11,7 @@ import { ROAD_SURFACE, ROAD_VERGE } from './road.js';
 import { mulberry32 } from './noise.js';
 import { shapeOnceSent } from './sent.js';
 import { atOnce } from './slices.js';
+import { nearSignal, signalsJob } from './signals.js';
 
 const COLORS = { post: '#20242c', metal: '#b8bdc4', ballast: '#6d6e6a', barrier: '#a9aeb4', stone: '#e4e2d8', cap: '#cf9d1f' };
 const SIGN_SEEN = 1500, LINE_SEEN = 300; // (m) further away they are smaller than a pixel
@@ -368,7 +369,7 @@ export function* propsJob(scene, path, groundAt = null) {
     return m;
   };
 
-  const vauban = barrierGeometry();
+  const vauban = barrierGeometry(), feet = [];
   for (const { s, text, line, finish } of arches) {
     yield;
     const p = path.sample(s, {}), turn = Math.atan2(p.tx, p.tz), parts = [];
@@ -377,6 +378,7 @@ export function* propsJob(scene, path, groundAt = null) {
       yield;
       // the foot: a ballast block sitting on the ground, whatever its slope
       const wx = p.x + rx * side * span, wz = p.z + rz * side * span;
+      feet.push([wx, wz, 1.1]);
       let hmin = Infinity, hmax = -Infinity;
       for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0]]) {
         const h = ground(wx + rx * a + p.tx * b, wz + rz * a + p.tz * b, p.y) - p.y;
@@ -404,6 +406,7 @@ export function* propsJob(scene, path, groundAt = null) {
       const a = path.sample(sb - 1.1, {}), b = path.sample(sb + 1.1, {});
       for (const side of [-1, 1]) {
         const off = (ROAD_HALF + 0.62) * side;
+        if (path.route && nearSignal(path.route, (a.x + b.x) / 2 - a.tz * off, (a.z + b.z) / 2 + a.tx * off, 1.5)) continue;
         const A = new THREE.Vector3(a.x - a.tz * off, a.y - 0.02, a.z + a.tx * off), B = new THREE.Vector3(b.x - b.tz * off, b.y - 0.02, b.z + b.tx * off);
         X.subVectors(B, A).normalize();
         Z.crossVectors(X, up).normalize();
@@ -427,7 +430,7 @@ export function* propsJob(scene, path, groundAt = null) {
     const half = ROAD_HALF + (r ? widerAt(r, s) : 0);
     let off = half + (up > 0.02 ? Math.min(1.6, W.wideRight[i] * 0.58) : 1.6), n = 0;
     // (nor on the asphalt of another road beside)
-    while (W && W.roads && W.roads.edgeAt(p.x - p.tz * off, p.z + p.tx * off, off - half) < 0.3 && n++ < 14) off += 0.6;
+    while (((W && W.roads && W.roads.edgeAt(p.x - p.tz * off, p.z + p.tx * off, off - half) < 0.3) || (r && nearSignal(r, p.x - p.tz * off, p.z + p.tx * off, 1.2))) && n++ < 14) off += 0.6;
     if (n > 14) continue;
     // (standing on the ground: nearer to the road when the bank falls away,
     // and its foot goes down to the lowest of its corners)
@@ -462,16 +465,23 @@ export function* propsJob(scene, path, groundAt = null) {
     yield;
   }
 
+  // the stop signs and the traffic lights
+  const signals = path.route ? yield* signalsJob(path.route, groundAt, feet) : null;
+  if (signals) group.add(signals.group);
+
   scene.add(group);
   return {
     group,
-    // (x, z): the rider
-    update(x, z) {
+    signals,
+    // (x, z): the rider; time: the clock of the world
+    update(x, z, time = 0) {
+      if (signals) signals.update(x, z, time);
       for (const o of seen) o.m.visible = Math.hypot(o.x - x, o.z - z) < o.far;
     },
     dispose() {
       scene.remove(group);
-      for (const m of group.children) m.geometry.dispose();
+      for (const m of group.children) if (m.geometry) m.geometry.dispose();
+      if (signals) signals.dispose();
       for (const o of [map, mat, lineMat]) o.dispose();
     },
   };
