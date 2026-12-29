@@ -17,7 +17,10 @@ const AMBER = 3; // (s) the others: see phase()
 const LINE = 0.4; // (m) half of the strip the line is painted on
 // Beyond the edge of the asphalt, in the order one likes them: on a shoulder,
 // on a pavement (behind its kerb).
-const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1], STRIP = [0.72, 0.6, 0.85, 1.15, 1.6, 0.5, 2, 2.5], AWAY = [3, 3.6, 4.2, 5, 6, 7, 8, 9, 10];
+const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1], STRIP = [0.72, 0.6, 0.85, 1.15, 1.6, 0.5, 2, 2.5], AWAY = [3, 3.6, 4];
+// (metres before the line, then: 0 as usual, 1 on what is left between two roads, a
+// pavement or a strip of grass, 2 beyond a narrow other one)
+const BACK = [0.35, 0.85, 1.35, 1.85, 2.35, 2.85, 3.35], TRIES = [...BACK.map((b) => [b, 0]), ...BACK.map((b) => [b, 1]), [3.85, 1], [3.85, 2]];
 
 const hash = (a, k) => {
   const v = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
@@ -57,6 +60,19 @@ function before(route, roads, d) {
   }
   return right < 0 ? d : right;
 }
+/** The seconds of a ride as its lamps follow them: exactly those that are recorded while
+ * it runs; at a pause the lamps go on, and are back on them when it starts again.
+ * soft: they come from another computer, now and then a little late or early. */
+export function rideClock(soft = false) {
+  let at = null, rest = 0;
+  return (sec, dt, runs) => {
+    if (!runs) return (at === null ? sec : at) + (rest += dt);
+    rest = 0;
+    const next = at + dt, gap = sec - next;
+    return (at = !soft || at === null || Math.abs(gap) > 2 ? sec : next + gap * Math.min(1, dt));
+  };
+}
+
 /** Does one of them stand within r metres of that place? (for what is put along the road) */
 export function nearSignal(route, x, z, r) {
   if (!route.stops || !route.stops.length) return false;
@@ -71,12 +87,28 @@ export function nearSignal(route, x, z, r) {
   });
 }
 
+// The pavement on its right after the point i: { up: 0 (none) to 1, wide (m) }. Where
+// the route comes back over itself its first passage has them (see passages, road.js).
+function walkAt(route, W, i) {
+  const { x: X, y: Y, z: Z, tx, tz, ds } = route;
+  i = Math.min(route.n - 2, i);
+  for (let j = 0; (j - 1) * ds < i * ds - 8; j++) {
+    const dx = X[i] - X[j], dz = Z[i] - Z[j];
+    if (Math.abs(dx) > ds || Math.abs(dz) > ds) continue;
+    const dot = tx[i] * tx[j] + tz[i] * tz[j], along = dx * tx[j] + dz * tz[j];
+    if (Math.abs(along) > ds / 2 + 0.01 || Math.abs(dz * tx[j] - dx * tz[j]) > 0.3 || Math.abs(Y[i] - Y[j]) > 0.25 || !(dot < -0.9 || (dot > 0.9 && (i - j) * ds > 60))) continue;
+    const up = dot > 0 ? W.right : W.left, wide = dot > 0 ? W.wideRight : W.wideLeft;
+    return { up: Math.min(up[Math.max(0, j - 1)], up[j], up[j + 1]), wide: wide[j] };
+  }
+  return { up: Math.min(W.right[i], W.right[i + 1]), wide: W.wideRight[i] };
+}
+
 // The lines, as those of sideroads.js where one gives way: strips of points
 // [x, y, z, metres across it, metres along it], `paint`: how (see routeMaterial).
 export function stopLines(route, roads) {
   const out = [];
   for (const { s, kind } of signalsOf(route, roads)) {
-    const i = Math.min(route.n - 1, Math.round(s / route.ds)), half = ROAD_HALF + widerAt(route, s), W = walkLevels(route), up = W ? W.right[i] : 0;
+    const half = ROAD_HALF + widerAt(route, s), W = walkLevels(route), up = W ? walkAt(route, W, Math.floor(s / route.ds)).up : 0;
     // (from the middle, or from the edge of the lanes that go the other way, to the
     // edge line; whole dashes)
     const a = 0.12, b = half - (up > 0.02 ? 0.12 : 0.36), n = Math.floor(b - a), long = kind === 'stop' ? b - a : n + 0.5, from = b - long;
@@ -107,9 +139,9 @@ const toHouse = (h, x, z) => {
 // Where its post stands, at the line or up to 3 m before it: { x, y, z, turn }.
 function placeOf(route, roads, geo, ground, q, taken) {
   const W = walkLevels(route);
-  // (the last time on what is left between two roads, or beyond the other one. Nowhere: only its line)
-  for (let b = 0.35; b < 3.9; b += 0.5) {
-    const s = Math.max(1, q.s - b), i = Math.min(route.n - 2, Math.floor(s / route.ds)), half = ROAD_HALF + widerAt(route, s), up = W ? Math.min(W.right[i], W.right[i + 1]) : 0, paved = up > 0.02;
+  // (nowhere within 4 m of the road: only its line)
+  for (const [b, how] of TRIES) {
+    const s = Math.max(1, q.s - b), i = Math.min(route.n - 2, Math.floor(s / route.ds)), half = ROAD_HALF + widerAt(route, s), { up, wide } = W ? walkAt(route, W, i) : { up: 0, wide: 0 }, paved = up > 0.02;
     route.sample(s, P);
     const X = (o) => P.x - P.tz * o, Z = (o) => P.z + P.tx * o, Y = P.y, H = (o) => {
       const h = ground ? ground(X(o), Z(o)) : NaN;
@@ -117,12 +149,12 @@ function placeOf(route, roads, geo, ground, q, taken) {
     };
     // (the shoulder as it is drawn: see terrain.js, and the kilometre stones)
     const y2 = Y - 0.05, y4 = Math.min(H(half + 4.2) - 0.22, Y - 0.35), y3 = Math.min((y2 + y4) / 2 + 0.04, H(half + 2.2) + 0.12);
-    const foot = (d) => (paved && d < W.wideRight[i] ? Y + 0.2 * up : Math.max(d < 1.05 ? y2 : d < 2.2 ? y2 + ((y3 - y2) * (d - 1.05)) / 1.15 : y3 + ((y4 - y3) * Math.min(d - 2.2, 2)) / 2, H(half + d)));
-    for (const d of b > 3.4 ? [...STRIP, ...AWAY] : paved ? PAVED.map((k) => Math.min(k, Math.max(0.5, W.wideRight[i] - 0.45))) : BESIDE) {
+    const foot = (d) => (paved && d < wide ? Y + 0.2 * up : Math.max(d < 1.05 ? y2 : d < 2.2 ? y2 + ((y3 - y2) * (d - 1.05)) / 1.15 : y3 + ((y4 - y3) * Math.min(d - 2.2, 2)) / 2, H(half + d)));
+    for (const d of how ? (how > 1 ? AWAY : STRIP) : paved ? PAVED.map((k) => Math.min(k, Math.max(0.5, wide - 0.45))) : BESIDE) {
       const x = X(half + d), z = Z(half + d), y = foot(d);
       const at = { x, z, y: Math.max(Math.min(y, Y + 0.6), Y - 0.35), turn: Math.atan2(-P.tx, -P.tz), kind: q.kind, s: q.s };
       // (not in a hole, nor in a wall of rock)
-      if (Y - y > 1.2 || y - Y > 0.6 || H(half + d + 0.4) - Y > 1.8 || (roads && (roads.edgeAt(x, z, 99) < (b > 3.4 && d < 3 ? 0.15 : 0.5) || roads.edgeAt(x, z, d) < (b > 3.4 ? 0.02 : Math.min(0.42, d - 0.06)))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
+      if (Y - y > 1.2 || y - Y > 0.6 || H(half + d + 0.4) - Y > 1.8 || (roads && (roads.edgeAt(x, z, 99) < (how === 1 ? 0.15 : 0.5) || (!(how === 1 && paved && d < wide - 0.3) && roads.edgeAt(x, z, d) < (how ? 0.02 : Math.min(0.42, d - 0.06))))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
       const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
       let free = true;
       for (let a = -1; geo && geo.nBuildings && a <= 1; a++) for (let c = -1; c <= 1; c++) for (const h of geo.buildingsIn(ci + a, cj + c) || []) {
