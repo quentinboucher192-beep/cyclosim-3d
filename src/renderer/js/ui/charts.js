@@ -1,7 +1,6 @@
 // Canvas drawings shared by the live HUD, the replay and the video overlay:
 // elevation profile, mini-map, workout chart.
 import { zoneColor, workoutStats, stepWatts } from '../workout/workout.js';
-import { drawSign } from './signmark.js';
 
 // Colour of a gradient (%): blue downhill, green on the flat, then yellow,
 // orange, red and crimson, blending from one to the next (7.9 % and 8.1 % look
@@ -171,19 +170,6 @@ export function drawProfile(ctx, x, y, w, h, prof, sNow, opts = {}) {
     return Y(e[k] + (e[k + 1] - e[k]) * Math.max(0, Math.min(1, t)));
   };
   const dots = []; // [x, y, r]
-  // the traffic lights and the stops: [{ s, kind }], along the top; only a line where they are many
-  if (opts.signs && opts.signs.length) {
-    const r = opts.signSize || Math.max(3.2, Math.min(8, h / 16)), room = [], top = y + (opts.labels ? (opts.labelSize || 11) * 1.5 : 0);
-    for (const q of opts.signs) {
-      if (q.s < from || q.s > to) continue;
-      const px = X(q.s);
-      ctx.fillStyle = 'rgba(255,90,90,.55)';
-      ctx.fillRect(px - 0.5, top + 2 * r, 1, Math.max(0, line(q.s) - top - 2 * r));
-      if (room.length && px - room.at(-1) < r * 1.5) continue;
-      room.push(px);
-      drawSign(ctx, px, top + r + 1, r, q.kind);
-    }
-  }
   // the others of a comparison: [{ s, color }]
   for (const o of opts.others || []) {
     if (o.s < from || o.s > to) continue;
@@ -328,8 +314,6 @@ export function drawMinimap(ctx, x, y, w, h, route, dNow, opts = {}) {
     line(Math.max(0, a), Math.min(route.n - 1, b), opts.color || '#ff6a2b', lw * 1.4);
   }
   const near = (d) => P(Math.max(0, Math.min(route.n - 1, Math.round(d / route.ds)))), r = Math.max(4, Math.min(w, h) / 22);
-  // the traffic lights and the stops: [{ d, kind }]
-  for (const q of opts.signs || []) drawSign(ctx, ...near(q.d), Math.max(2, Math.min(w, h) / 75), q.kind);
   // the others of a comparison: [{ d, color }]
   for (const o of opts.others || []) otherDot(ctx, ...near(o.d), r * 0.8, o.color);
   if (dNow != null) {
