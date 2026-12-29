@@ -250,7 +250,7 @@ function backOf(row, dir) {
   }
   // (no wall there: as far as it widens)
   if (out.length && !out[out.length - 1].wall) out.length = widens;
-  return out.length > 1 && most - out[0].W > 0.6 ? out : [];
+  return out.length > 2 && most - out[0].W > 0.6 ? out : [];
 }
 // What a street is laid with: asphalt, slabs, setts, or asphalt with a band of
 // setts along the kerb. The same on both sides and for more than a kilometre.
@@ -347,6 +347,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
         let w = 0;
         ACROSS.forEach(([w0, y0, no, nu, unrolled], c) => {
           w = c < 7 ? Math.min(o.off + w0 * slant, W) : Math.max(w, c === 7 ? W * 0.76 : w0 + W - WALK_W);
+          if (c === Q - 1 && o.back) w = W - 0.1; // (behind the kerb of that side)
           const d = half + w, l = Math.hypot(no, nu), u = c < 7 ? o.u : 1, v = c < 7 ? o.v : 0, more = o.lift && c > 6 && c < Q - 1 ? o.lift[c - 7] : 0;
           // (behind it the ground may be lower)
           // (nor under the kerb where it turns away from the road: gutter and kerb go down to it, they hung
