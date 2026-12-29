@@ -29,7 +29,7 @@ export const dropTrack = (id) => (/^f/.test(id) && dropRun(id), api.tracks.remov
 
 // -> of({ sent, ride }): the summary of the route that was ridden, or null
 export async function loadPlanTracks() {
-  const [tracks, routes] = await Promise.all([api.tracks.list(), api.routes.list(), loadIndex()]);
+  const [tracks, routes] = await Promise.all([api.tracks.list(), api.routes.all(), loadIndex()]);
   const kept = new Map(tracks.map((t) => [t.id, { ...t, kept: true }])), byId = new Map(routes.map((r) => [r.id, r]));
   return ({ sent = null, ride = null }) => (sent && kept.get(sent.id)) || (ride && (byId.get(ride.routeId) || routes.find((r) => r.name === ride.routeName))) || null;
 }

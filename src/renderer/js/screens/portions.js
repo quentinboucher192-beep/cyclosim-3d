@@ -17,7 +17,7 @@ import { openPortionEditor, openPortionSplit, switchHtml } from './portionedit.j
 let queue = Promise.resolve();
 function store(id, value) {
   const job = queue.then(async () => {
-    const [doc, metas] = [await api.routes.get(id), await api.routes.list()];
+    const [doc, metas] = [await api.routes.get(id), await api.routes.all()];
     const meta = metas.find((m) => m.id === id);
     if (!doc || !meta) throw new Error('Parcours introuvable');
     if (value) doc.portions = value;
