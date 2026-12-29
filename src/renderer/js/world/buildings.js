@@ -284,11 +284,13 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
           attic = y;
         }
       }
-      let balc = false, open = false, blind = false, town = shops, trade = shops && !seen;
+      let balc = false, open = false, blind = false, half = false, town = shops, trade = shops && !seen;
       if (seen && nb >= 1 && len > 2.6) {
         const next = faced(mates, ax + cx, az + cz, bx + cx, bz + cz, nrm);
         open = !next;
-        blind = next > 0.62 * (eave - gMin);
+        // (a small house against a long wall hides a part of it)
+        half = len > 12 && !!next && [0.12, 0.5, 0.88].filter((t) => mates.some((o) => inside(o.pts, ax + (bx - ax) * t + nrm[0] * 1.5 + cx, az + (bz - az) * t + nrm[2] * 1.5 + cz))).length < 2;
+        blind = !half && next > 0.62 * (eave - gMin);
         // (its panes mirror the house opposite, or the open country)
         town ||= [9, 16, 23].some((d) => mates.some((o) => inside(o.pts, (ax + bx) / 2 + nrm[0] * d + cx, (az + bz) / 2 + nrm[2] * d + cz)));
         trade = shops && open;
@@ -297,7 +299,14 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       }
       trade &&= nb >= 1 && bw >= 1.75; // (shops at the foot of this wall)
       const door = front && front.door.k === k ? front.door.c : 31, garage = front && front.garage && front.garage.k === k ? front.garage.c : 31;
-      const w = { look: look.k, key, bNum, door, garage, balc, blank: Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
+      // (on the road that is ridden a house has its windows: a whole wall without one, three or
+      // four floors high beside the rider, was a grey screen)
+      let street = false;
+      if ((open || half) && !tower && (look.blank < 6 || floors > 1) && field.routeDistance((ax + bx) / 2 + cx, (az + bz) / 2 + cz) < 60 + len / 2) for (const t of [0.15, 0.5, 0.85]) {
+        const x = ax + (bx - ax) * t + cx, z = az + (bz - az) * t + cz, q = field.roadQuery(x, z, 28), r = q && field.roadQuery(x + nrm[0] * 3, z + nrm[2] * 3, 28);
+        if (r && r.d < q.d - 1.2) street = true;
+      }
+      const w = { look: look.k, key, bNum, door, garage, balc, blank: street ? (look.blank < 6 ? 0 : 3) : Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
       // (the ground between its corners, higher or lower than from one to the other)
       let swell = 0, dip = 0;
       if (seen > 1 && len > 5) for (const t of [0.25, 0.5, 0.75]) {
