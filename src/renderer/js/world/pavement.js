@@ -250,7 +250,7 @@ function backOf(row, dir) {
   }
   // (no wall there: as far as it widens)
   if (out.length && !out[out.length - 1].wall) out.length = widens;
-  return out.length > 1 && most - out[0].W > 0.6 ? out : [];
+  return out.length > 2 && most - out[0].W > 0.6 ? out : [];
 }
 // What a street is laid with: asphalt, slabs, setts, or asphalt with a band of
 // setts along the kerb. The same on both sides and for more than a kilometre.
