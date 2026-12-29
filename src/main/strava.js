@@ -177,21 +177,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // accepted for it: the answer to the upload then holds ready-made addresses, one for
 // each picture it takes (« photo_metadata »). Without them: 0, and the rider drops
 // the pictures on the page of the activity.
+// -> { photos: how many went, photoWhy: 'closed' (no address given), or what failed }
 async function sendPhotos(slots, dir) {
   const open = (Array.isArray(slots) ? slots : []).filter((s) => s && s.method === 'PUT' && (/^https:\/\//.test(s.uri) || process.env.CYCLOSIM_STRAVA_API) && /^image\/jpe?g$/.test((s.header || {})['Content-Type'] || ''));
-  if (!dir || !open.length) return 0;
-  const all = photos.read(dir), n = Math.min(open.length, all.length);
-  let sent = 0;
+  const all = dir ? photos.read(dir) : [], n = Math.min(open.length, all.length);
+  if (!all.length) return { photos: 0 };
+  if (!open.length) return { photos: 0, photoWhy: Array.isArray(slots) && slots.length ? 'forme inconnue' : 'closed' };
+  let sent = 0, why = '';
   for (let i = 0; i < n; i++) {
     try {
       // (spread over the ride; no key of Strava's goes to these addresses)
       const r = await fetch(open[i].uri, { method: 'PUT', headers: open[i].header, body: all[Math.floor(((i + 0.5) * all.length) / n)] });
       if (r.ok) sent++;
-    } catch {
-      /* the next one */
+      else why = `refus ${r.status}`;
+    } catch (e) {
+      why = String((e.cause && e.cause.code) || e.message).slice(0, 80); // (the next one)
     }
   }
-  return sent;
+  return why ? { photos: sent, photoWhy: why } : { photos: sent };
 }
 
 async function upload({ fit, name, description, externalId, photos: dir }) {
@@ -203,10 +206,12 @@ async function upload({ fit, name, description, externalId, photos: dir }) {
   fd.append('trainer', '1');
   if (externalId) fd.append('external_id', externalId);
   const r = await api('/uploads', { method: 'POST', body: fd });
-  let up = await r.json();
+  let up = await r.json(), slots = up.photo_metadata;
   for (let i = 0; i < 40 && !up.activity_id && !up.error; i++) {
     await sleep(2000);
     up = await (await api('/uploads/' + (up.id_str || up.id))).json();
+    // (any of its answers may hold the addresses, the first one too)
+    if (up.photo_metadata && up.photo_metadata.length) slots = up.photo_metadata;
   }
   if (up.error) {
     const dup = /duplicate of .*?(\d+)/i.exec(up.error);
@@ -224,7 +229,7 @@ async function upload({ fit, name, description, externalId, photos: dir }) {
   } catch {
     /* not critical */
   }
-  return { activityId: String(up.activity_id), url: 'https://www.strava.com/activities/' + up.activity_id, photos: await sendPhotos(up.photo_metadata, dir) };
+  return { activityId: String(up.activity_id), url: 'https://www.strava.com/activities/' + up.activity_id, ...(await sendPhotos(slots, dir)) };
 }
 
 async function routes() {

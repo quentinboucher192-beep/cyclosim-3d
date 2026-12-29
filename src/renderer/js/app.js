@@ -13,6 +13,8 @@ import { openWelcome } from './screens/planwish.js';
 import { offerCount } from './ui/counted.js';
 import { intro, unseen } from './ui/intro.js';
 import * as routes from './screens/routes.js';
+import { giveBack } from './screens/runup.js';
+import { cutRide } from './ride/journal.js';
 import * as workouts from './screens/workouts.js';
 import * as plan from './screens/plan.js';
 import * as devicesScreen from './screens/devices.js';
@@ -29,6 +31,7 @@ import * as perfScreen from './screens/perf.js';
 import { openRide } from './screens/ride.js';
 import { openReplay } from './screens/replay.js';
 import { openPreview } from './screens/preview.js';
+import { openWatch } from './screens/watch.js';
 import { initUpdates } from './ui/updates.js';
 import * as palmares from './screens/palmares.js';
 import * as mymap from './screens/mymap.js';
@@ -181,6 +184,14 @@ async function main() {
     }, opts);
   };
 
+  app.openWatch = (member) => {
+    showFull(true);
+    openWatch(document.getElementById('full'), member, () => {
+      showFull(false);
+      navigate('friends');
+    });
+  };
+
   const newcomer = state.settings.firstRun && !info.quiet && !info.softwareTrial;
   // (its film and a few words, once; what is asked at the opening waits for the end)
   const opened = unseen() && !info.quiet && !info.softwareTrial && !info.second ? intro() : Promise.resolve();
@@ -219,6 +230,11 @@ async function main() {
     if (!document.querySelector('.modal-back')) void openFinder(TABS);
   });
   startWatch();
+  // (the kilometre before a segment was written in its route: taken out, once)
+  if ((await api.routes.all().catch(() => [])).some((r) => r.lead && !r.runFor)) {
+    const cut = await cutRide(), names = await giveBack(cut && cut.head.routeId).catch((e) => (console.warn('road before a segment', e), []));
+    if (names.length) toast(names.length > 1 ? `${names.length} parcours ont retrouvé leur vrai tracé, sans le kilomètre d’élan : ${names.map((n) => `« ${n} »`).join(', ')}.` : `« ${names[0]} » a retrouvé son vrai tracé, sans le kilomètre d’élan.`, 'ok', 10000);
+  }
   ready = true;
   navigate(first || (await home.opening()));
   void opened.then(() => {
