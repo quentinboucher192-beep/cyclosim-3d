@@ -1479,7 +1479,7 @@ export const GROUND_GLSL = `
       // (one or the other, with a thin border: half of each is a blur. A wider
       // one further on, where the stones are no longer seen one by one)
       // (grains of the one lie on the other)
-      float over = q.a - c.a + loose1 * log2(gW2 / gW1) + 0.3 * (n0.a - 0.5), rim2 = (stones1 ? 0.05 : 0.1) + 0.35 * smoothstep(5.0, stones1 ? 34.0 : 28.0, vd), lip = 9.0;
+      float over = q.a - c.a + loose1 * log2(gW2 / gW1) + 0.3 * (n0.a - 0.5), rim2 = (stones1 ? 0.05 : 0.1) + 0.35 * smoothstep(stones1 ? 12.0 : 5.0, stones1 ? 60.0 : 28.0, vd), lip = 9.0;
       if (snowy) {
         // (snow: cut sharp, in metres; stones and stalks come through where it is thin)
         lip = snowD + 0.25 * ((gK1 == ${layer('SNOW')} ? c.a : q.a) - 0.5) - (gCrag > 0.0 ? 0.7 : 0.6) * ((gK1 == ${layer('SNOW')} ? q.a : c.a) - 0.5) + (gCrag > 0.0 ? 0.1 : 0.32) * (n0.a - 0.5);
