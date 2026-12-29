@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld('cyclo', {
     has: (list) => invoke('tiles:has', list),
     cacheInfo: () => invoke('tiles:cacheInfo'),
     clearCache: () => invoke('tiles:clearCache'),
+    inventory: () => invoke('tiles:inventory'),
+    remove: (what) => invoke('tiles:remove', what),
     onProgress: (cb) => {
       const h = (_e, st) => cb(st);
       ipcRenderer.on('tiles:progress', h);
@@ -82,6 +84,7 @@ contextBridge.exposeInMainWorld('cyclo', {
   segments: collection('segments'),
   tracks: collection('tracks'),
   outside: collection('outside'),
+  signs: (boxes) => invoke('signs:within', boxes),
   roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), loop: (pts, quick) => invoke('roads:loop', pts, quick), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text), squares: (id, keys) => invoke('roads:squares', id, keys), under: (id, line) => invoke('roads:under', id, line), stopSquares: (id) => invoke('roads:stopSquares', id), onSquares: (cb) => listen('roads:progress', cb) },
   voice: {
     status: () => invoke('voice:status'),
@@ -128,10 +131,16 @@ contextBridge.exposeInMainWorld('cyclo', {
     find: (id, line, step) => invoke('places:find', id, line, step),
     download: (id, list) => invoke('places:download', id, list),
     drop: (id) => invoke('places:drop', id),
+    move: (id, at) => invoke('places:move', id, at),
     stop: () => invoke('places:stop'),
     onProgress: (cb) => listen('places:progress', cb),
   },
   film: (name) => invoke('film:read', name),
+  loadFilm: {
+    open: (o) => invoke('loadFilm:open', o),
+    ...Object.fromEntries(['ahead', 'close', 'say', 'aside'].map((k) => [k, (v) => ipcRenderer.send('loadFilm:' + k, v)])),
+    onNews: (cb) => listen('loadFilm:news', cb),
+  },
   weather: { along: (pts) => invoke('weather:along', pts) },
   towns: { along: (pts) => invoke('towns:along', pts), at: (pts) => invoke('towns:at', pts), ride: (id, lines) => invoke('towns:ride', id, lines), all: () => invoke('towns:all'), names: () => invoke('towns:names') },
   photos: { save: (title, list) => invoke('photos:save', title, list), add: (dir, title, b) => invoke('photos:add', dir, title, b), story: (title, b) => invoke('photos:story', title, b), view: (title, b) => invoke('photos:view', title, b), read: (dir) => invoke('photos:read', dir), open: (dir) => invoke('photos:open', dir) },
