@@ -261,7 +261,7 @@ void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometr
   float w = 0.30 * tLeaf;
   vec3 sun = directLight.color * tSeen;
   float toward = saturate(-dot(geometryViewDir, L));
-  float thru = tLeaf * tThin * (0.12 + 0.45 * saturate(-nl) + 1.05 * toward * toward * toward);
+  float thru = tLeaf * tThin * (0.156 + 0.585 * saturate(-nl) + 1.365 * toward * toward * toward);
   // (a leaf in the sun is deeper than it was photographed)
   reflectedLight.directDiffuse += sun * (saturate((nl + w) / (1.0 + w)) * (1.0 - 0.17 * tLeaf) + thru * mix(vec3(1.35, 1.30, 0.45), vec3(0.55, 0.52, 0.2), dySun.w)) * BRDF_Lambert(material.diffuseColor);
   // leaves are waxy: a weak, broad reflection of the sun
@@ -415,7 +415,7 @@ const MESH_MAP = /* glsl */ `
   vec4 tCard = tLeaves(map, vMapUv);
   // (needles are thin: close to the eye their picture, too coarse for them, keeps
   // the middle of each one only)
-  { float a = 0.45 * smoothstep(0.34, 0.40, tCard.b / max(tCard.g, 1e-3)) * step(0.5, vTree.z) * (1.0 - smoothstep(22.0, 55.0, length(vViewPosition)));
+  { float a = 0.58 * smoothstep(0.34, 0.40, tCard.b / max(tCard.g, 1e-3)) * step(0.5, vTree.z) * (1.0 - smoothstep(45.0, 105.0, length(vViewPosition)));
     tCard.a = max(0.0, (tCard.a - a) / (1.0 - a)); }
   tWidth = fwidth(tCard.a);
   vec2 tdx = dFdx(vMapUv), tdy = dFdy(vMapUv);
@@ -466,9 +466,13 @@ const MESH_MAP = /* glsl */ `
     // a leaf is in the sun or in the shade: small irregular spots, in place of
     // the even half-light that far away they add up to (not on the pieces of
     // crown, deep in the shade and with many small leaves)
-    tSeen = mix(smoothstep(n - 0.2, n + 0.2, tSeen), tSeen, max(tSoft, step(abs(vTree.z - 0.8), 0.04))) * tShade;
-    // a slightly different colour for each spray, lighter and warmer outside
-    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(vec3(0.53, 0.59, 0.67), vec3(1.15, 1.12, 1.04), vTree.x);
+    // (a whole bough is in the sun, or in the shade of the one above it: masses.py
+    // says which. The number of the leaf only frays the line between the two)
+    tSeen = mix(smoothstep(0.2, 0.6, tSeen - 0.2 * n), mix(tSeen, smoothstep(0.1, 0.9, tSeen), 0.8), max(tSoft, step(abs(vTree.z - 0.8), 0.04))) * tShade;
+    // a slightly different colour for each spray, lighter and warmer outside,
+    // and dark between two boughs (not among needles: they are dark already)
+    float green = clamp(2.0 * tThin - 1.0, 0.0, 1.0);
+    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(mix(vec3(0.53, 0.59, 0.67), vec3(0.29, 0.325, 0.37), green), mix(vec3(1.15, 1.12, 1.04), vec3(1.24, 1.21, 1.12), green), vTree.x);
     diffuseColor.a = tCard.a;
   } else {
     float dither = treeGrain;
@@ -486,9 +490,9 @@ const MESH_MAP = /* glsl */ `
     vec2 uv = vec2((col + clamp(fract(b.x), inset, 1.0 - inset)) * 0.25, b.y);
     vec3 c = textureGrad(uBark, uv, tdx * k, tdy * k).rgb;
     tTilt.xy = textureGrad(uBarkN, uv, tdx * k, tdy * k).rg;
-    // young wood: orange for the pine (greyer at its foot), plain brown for
+    // young wood: red brown for the pine (greyer at its foot), plain brown for
     // the others
-    c = col == 1.0 ? c * mix(vec3(1.60, 1.28, 0.96), vec3(0.80, 1.00, 1.10), vTree.w) : mix(vec3(0.095, 0.068, 0.052), c, vTree.w);
+    c = col == 1.0 ? c * mix(vec3(1.02, 0.90, 0.80), vec3(0.80, 1.00, 1.10), vTree.w) : mix(vec3(0.095, 0.068, 0.052), c, vTree.w);
     // the trunk of a spruce goes up among its needles: from some distance, no
     // line through the tree
     if (col == 0.0) {
@@ -520,7 +524,7 @@ const MESH_NORMAL = /* glsl */ `
     float s = det < 0.0 ? -1.0 : 1.0;
     vec3 T = normalize((tpx * tdy.y - tpy * tdx.y) * s + 1e-7);
     vec3 B = normalize((tpy * tdx.x - tpx * tdy.x) * s + 1e-7);
-    normal = normalize(normal * mix(1.0, 0.62, tLeaf) + (T * (tTilt.x * 2.0 - 1.0) + B * (tTilt.y * 2.0 - 1.0)) * mix(1.0, 0.75, tLeaf)); }
+    normal = normalize(normal * mix(1.0, 0.62, tLeaf) + (T * (tTilt.x * 2.0 - 1.0) + B * (tTilt.y * 2.0 - 1.0)) * mix(1.0, 0.55, tLeaf)); }
   // (the trunk of a spruce is lit as its needles are, the same all round)
   normal = normalize(mix(normal, vec3(0.0, 0.35, 0.94), tWood));
   // (a leaf is green: the wood of the twigs is not lit from behind)
@@ -724,7 +728,8 @@ function pictureMaterial(lib, near, antialias, outline) {
   tShow = vShow > 0.999 ? 1.0 : vShow;
   tLeaf = smoothstep(0.0, 0.25, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 1e-3) + 0.05);
   tThin = leafThin(diffuseColor.rgb);`)
-        .replace('#include <color_fragment>', '  diffuseColor.rgb *= mix(vec3(1.0), vTreeTint, tLeaf);')
+        // (the wood of the pines is orange, and shone through a whole hillside; no other wood is so red)
+        .replace('#include <color_fragment>', '  diffuseColor.rgb *= mix(mix(vec3(1.0), vec3(0.50, 0.56, 0.66), smoothstep(1.55, 1.75, diffuseColor.r / max(diffuseColor.g, 1e-3))), vTreeTint, tLeaf);')
         .replace('#include <alphatest_fragment>', EDGE_GLSL)
         .replace('#include <normal_fragment_begin>', `  vec4 tSun = texture2D(uFarSun, vMapUv);
   tReal = 0.0;

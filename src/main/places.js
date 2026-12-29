@@ -135,6 +135,18 @@ const image = (id, n) => {
   const q = list(id)[n];
   return q && /^\d\d\.jpg$/.test(q.file) ? new Uint8Array(fs.readFileSync(path.join(dir(id), q.file))) : null;
 };
+// The track of the route has changed: the new distance of each picture, in the
+// order of the list (null: the route no longer goes by, it is not shown any more).
+function move(id, at) {
+  const file = path.join(dir(id), 'list.json');
+  if (!Array.isArray(at) || !fs.existsSync(file)) return false;
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  doc.list = (doc.list || []).map((q, i) => (Number.isFinite(at[i]) ? { ...q, d: Math.round(at[i]) } : null)).filter(Boolean).sort((a, b) => a.d - b.d);
+  if (!doc.list.length) return drop(id), true;
+  fs.writeFileSync(file + '.tmp', JSON.stringify(doc));
+  fs.renameSync(file + '.tmp', file);
+  return true;
+}
 const drop = (id) => fs.rmSync(dir(id), { recursive: true, force: true });
 const stop = () => busy && (busy.stop = true);
-module.exports = { find, download, list, image, drop, stop, judge, choose };
+module.exports = { find, download, list, image, drop, move, stop, judge, choose };
