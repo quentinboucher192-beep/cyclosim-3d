@@ -19,9 +19,8 @@ const LINE = 0.4; // (m) half of the strip the line is painted on
 // on a pavement (behind its kerb).
 const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1], STRIP = [0.72, 0.6, 0.85, 1.15, 1.6, 0.5, 2, 2.5], AWAY = [3, 3.6, 4];
 // (metres before the line, then: 0 as usual, 1 on what is left between two roads, a
-// pavement or a strip of grass, 2 beyond a narrow other one; metres to the houses: first
-// clear of the awnings of the shops)
-const SOONER = [0.35, 0.85, 1.35, 1.85, 2.35, 2.85, 3.35], TRIES = [...SOONER.map((b) => [b, 0, 1.5]), ...SOONER.map((b) => [b, 0]), ...SOONER.map((b) => [b, 1]), [3.85, 1], [3.85, 2]];
+// pavement or a strip of grass, 2 beyond a narrow other one)
+const SOONER = [0.35, 0.85, 1.35, 1.85, 2.35, 2.85, 3.35], TRIES = [...SOONER.map((b) => [b, 0]), ...SOONER.map((b) => [b, 1]), [3.85, 1], [3.85, 2]];
 
 const hash = (a, k) => {
   const v = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
@@ -141,7 +140,7 @@ const toHouse = (h, x, z) => {
 function placeOf(route, roads, geo, ground, q, taken) {
   const W = walkLevels(route);
   // (nowhere within 4 m of the road: only its line)
-  for (const [b, how, clear = 0.5] of TRIES) {
+  for (const [b, how] of TRIES) {
     const s = Math.max(1, q.s - b), i = Math.min(route.n - 2, Math.floor(s / route.ds)), half = ROAD_HALF + widerAt(route, s), { up, wide } = W ? walkAt(route, W, i) : { up: 0, wide: 0 }, paved = up > 0.02;
     route.sample(s, P);
     const X = (o) => P.x - P.tz * o, Z = (o) => P.z + P.tx * o, Y = P.y, H = (o) => {
@@ -159,7 +158,7 @@ function placeOf(route, roads, geo, ground, q, taken) {
       const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
       let free = true;
       for (let a = -1; geo && geo.nBuildings && a <= 1; a++) for (let c = -1; c <= 1; c++) for (const h of geo.buildingsIn(ci + a, cj + c) || []) {
-        if (free && Math.abs(h.cx - x) < 45 && Math.abs(h.cz - z) < 45 && toHouse(h, x, z) < clear) free = false;
+        if (free && Math.abs(h.cx - x) < 45 && Math.abs(h.cz - z) < 45 && toHouse(h, x, z) < 0.5) free = false;
       }
       if (free) return at;
     }
