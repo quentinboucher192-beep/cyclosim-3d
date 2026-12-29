@@ -84,7 +84,6 @@ contextBridge.exposeInMainWorld('cyclo', {
   segments: collection('segments'),
   tracks: collection('tracks'),
   outside: collection('outside'),
-  signs: (boxes) => invoke('signs:within', boxes),
   roads: { road: (a, b, ways) => invoke('roads:road', a, b, ways), loop: (pts, quick) => invoke('roads:loop', pts, quick), altitudes: (pts) => invoke('roads:altitudes', pts), find: (text) => invoke('roads:find', text), squares: (id, keys) => invoke('roads:squares', id, keys), under: (id, line) => invoke('roads:under', id, line), stopSquares: (id) => invoke('roads:stopSquares', id), onSquares: (cb) => listen('roads:progress', cb) },
   voice: {
     status: () => invoke('voice:status'),
