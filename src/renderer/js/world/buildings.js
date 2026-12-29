@@ -323,6 +323,17 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       for (const c of [door, garage]) if (c < 31) b.gaps.push([ax + ((bx - ax) * (c + 0.5)) / nb + cx, az + ((bz - az) * (c + 0.5)) / nb + cz, c === garage ? 1.6 : 0.9]);
       if (door < 31 && seen > 1) b.door = { x: ax + cx + ((bx - ax) / nb) * (door + 0.5), z: az + cz + ((bz - az) / nb) * (door + 0.5), nx: nrm[0], nz: nrm[2], w: bw, drop: -lowAt((door + 0.5) / nb) }; // (what stands beside it: street.js)
       const lies = 16 * footAt(b, nrm[0], nrm[2]);
+      if (seen) {
+        const L = (globalThis.WIN ||= []), old = { ...w, blank: Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (faced(mates, ax + cx, az + cz, bx + cx, bz + cz, nrm) > 0.62 * (eave - gMin) ? 8 : 0)) };
+        for (let f = 0; f < floors; f++) for (let c = 0; c < nb; c++) {
+          const o = opening(w, c, f);
+          if (!o) continue;
+          const xm = (o.x0 + o.x1) / 2, P = (x, d) => [ax + ((bx - ax) * x) / len + nrm[0] * d + cx, az + ((bz - az) * x) / len + nrm[2] * d + cz];
+          const hit = [0.15, 0.5, 1, 2, 3].findIndex((d) => [o.x0, xm, o.x1].some((x) => { const [px, pz] = P(x, d); return mates.some((q) => inside(q.pts, px, pz) && (q.wall > 0 ? q.wall : 6.5) > foot + o.y0 - gMin); }));
+          const [gx, gz] = P(xm, 0.3), gh = Math.max(field.height(gx, gz), dMin < 13 ? streetAt(field, gx, gz, info) : -1e9);
+          L.push([street && !opening(old, c, f) ? 2 : street ? 1 : 0, hit, foot + o.y0 - gh, f, b.cx, b.cz, k]);
+        }
+      }
       // (the box of the meter and that of the letters, beside the door of a house)
       const meter = door < 31 && style === 0 && bw > 2.7 && ((brnd * 5.7) % 1 < 0.55) && lowAt((door + 0.5) / nb) > -0.5 ? 4194304 : 0;
       // (what the roof hides from it of the sky: along the eaves, or up a gable
