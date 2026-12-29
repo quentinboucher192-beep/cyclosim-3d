@@ -475,9 +475,13 @@ ${LAPS}
           c = mix(c, vec3(0.05, 0.062, 0.022), 0.75 * dirt * (1.0 - smoothstep(0.2, 0.45, t.a)));
         }
         c = mix(c, vec3(0.098, 0.088, 0.066) * (0.5 + t.a), dirt * (gutter ? 0.6 : kerb ? 0.25 : 0.42));
-        c *= 1.0 - 0.4 * smoothstep(0.5, 0.95, vLies.z) * (1.0 - smoothstep(0.0, 0.3, house + (old - 0.5) * 0.5)) * step(0.0, x);
-        // behind it, where no house stands: soil and grass come over it
-        float open = (1.0 - smoothstep(0.05, 0.5, vLies.z)) * step(0.3, x), lap = x - vWalk.w + 0.08 + ((old - 0.5) * 0.9 + (soft4.g - 0.33) * 0.45) * (tar ? 1.0 : 0.6), over = 0.0;
+        float nook = smoothstep(0.5, 0.95, vLies.z) * (1.0 - smoothstep(0.0, 0.3, house + (old - 0.5) * 0.5)) * step(0.0, x);
+        // (the wind leaves its sand in that corner)
+        c = mix(c * (1.0 - 0.4 * nook), vec3(0.15, 0.134, 0.106) * (0.4 + t.a), 0.6 * nook * nook);
+        // behind it, where no house stands: soil and grass come over it. Along a house: moss and a few
+        // weeds in the joint, by places
+        bool wall1 = vLies.z > 0.7;
+        float open = (wall1 ? 1.0 : 1.0 - smoothstep(0.05, 0.5, vLies.z)) * step(0.3, x), lap = x - vWalk.w + (wall1 ? 0.32 : 0.08) + ((old - 0.5) * 0.9 + (soft4.g - 0.33) * 0.45) * (wall1 ? 0.45 : tar ? 1.0 : 0.6), over = 0.0;
         c = lpLeaves(c, p, max(open * smoothstep(-0.7, -0.05, lap), gutter ? 0.8 : 0.0) * smoothstep(0.42, 0.62, old), foot);
         if (open > 0.0) {
           over = open * lpOver(lap, 1.0 - t.a, foot);
@@ -489,7 +493,8 @@ ${LAPS}
         vec2 post = vec2(vSun.w - 0.3 - 1.5 * clamp(floor((vSun.w - 0.3) / 1.5 + 0.5), 0.0, 3.0), x - 0.36);
         c *= 1.0 - 0.5 * smoothstep(0.3, 0.03, length(post));
         diffuseColor.rgb = c;
-        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
+        // (nothing tall along a wall)
+        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, wall1 ? 0.0 : lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
       }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;\n{\n  // at the foot of a front: half of the sky, less and less of it hidden\n  float d = max(vWalk.w - 0.35 - vWalk.x, 0.0);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.45 * smoothstep(0.4, 0.95, vLies.z) * (1.0 - d / sqrt(d * d + 1.0));\n}');
   };
   m.customProgramCacheKey = () => 'pavement11';
