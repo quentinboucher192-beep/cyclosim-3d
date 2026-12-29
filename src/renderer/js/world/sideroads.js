@@ -820,6 +820,15 @@ export class SideRoads {
     return u + v < 1 ? this._raised(i, j) * (1 - u - v) + a * u + b * v : this._raised(i + 1, j + 1) * (u + v - 1) + a * (1 - v) + b * (1 - u);
   }
 
+  // The ground a house is laid out on: as it was before the shelf of the road in front of it, so
+  // that its height, its door, its windows and its roof do not depend on it.
+  before(x, z, info) {
+    this.bare = true;
+    const h = this.field.height(x, z, info);
+    this.bare = false;
+    return h;
+  }
+
   // How much higher a shelf makes the ground at a corner of the drawing (less than 0: lower).
   _raised(i, j) {
     const key = (i + 2e6) * 4e6 + j + 2e6, all = this.raised;
