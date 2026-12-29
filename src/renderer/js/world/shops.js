@@ -128,11 +128,6 @@ const NOTHING = { dispose() {} };
 // ---- what a wall is made of
 // (the ground a house is laid out on: see `before` in sideroads.js)
 export const landAt = (field, x, z, info) => (field.roads ? field.roads.before(x, z, info) : field.height(x, z, info));
-// the same for its openings: but where a shelf comes up against the wall, nothing opens under it
-export function openAt(field, x, z, info) {
-  const y = field.height(x, z, info), h = landAt(field, x, z, info);
-  return y > h + 0.2 ? y : h;
-}
 // how high the street is in front of it: the ground, or the pavement laid on it
 export function streetAt(field, x, z, info, y = field.height(x, z, info)) {
   const r = field.route, W = r && walkLevels(r);
@@ -156,9 +151,10 @@ const MIDDLE = 1, LOW = 2, HIGH = 3, PANES = 4;
 
 /** The ground floor of one wall of a house with shops. wall: where its quads
  * go; fr: the pieces (Fronts, on this wall) or null; y: the lowest ground
- * around the house; deep: how much lower a shelf has made it. Returns the bays without a shop, [from, to] along the wall:
+ * around the house; lift: how much the house was raised with its land, for a shelf; deep: how much
+ * lower the ground is there. Returns the bays without a shop, [from, to] along the wall:
  * the wall itself comes down there. */
-export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, deep = 0, cx, cz, field, seed }) {
+export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift = 0, deep = 0, cx, cz, field, seed }) {
   // in full for the walls that look at the road; the main pieces for those along
   // the side streets, none for those at the back
   if (fr) {
@@ -170,20 +166,20 @@ export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, deep = 0
     if (!(to > -1.5)) fr = null;
     else if (!fr.lite && !(to > 1.2)) {
       fr.lite = true;
-      const bare = shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, deep, cx, cz, field, seed });
+      const bare = shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift, deep, cx, cz, field, seed });
       fr.lite = false;
       return bare;
     }
   }
-  return shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, deep, cx, cz, field, seed });
+  return shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift, deep, cx, cz, field, seed });
 }
 const INFO = {}, NO_TINT = new THREE.Color(1, 1, 1);
 
-function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, deep, cx, cz, field, seed }) {
+function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift, deep, cx, cz, field, seed }) {
   const own = ownRandom(seed), dx = (bx - ax) / len, dz = (bz - az) / len, info = {}, bare = [];
   const street = (t) => {
     const x = ax + dx * t + cx + nrm[0] * 0.35, z = az + dz * t + cz + nrm[2] * 0.35;
-    return streetAt(field, x, z, info, openAt(field, x, z, info)) - y;
+    return streetAt(field, x, z, info, landAt(field, x, z, info)) + lift - y;
   };
   const quad = (t0, t1, is, what, foot) => {
     const cur = [is, what, foot, t1 - t0];
