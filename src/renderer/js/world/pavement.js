@@ -240,6 +240,8 @@ function backOf(row, dir) {
     if (last && (last.s - o.s) * dir < 0.05) continue;
     // (as far as the second place where the front is close: it may stand a little behind the first)
     if (last && ((last.wall && (out.length < 2 || out[out.length - 2].wall)) || Math.abs(o.s - out[0].s) > 24)) break;
+    // (nor where it only goes on beside the road, as wide as at its end)
+    if (last && !last.wall && o.W < last.W + 0.05 && Math.abs(o.s - out[0].s) > 5.5) break;
     out.push(o);
     if (o.W > most + 0.05) {
       most = o.W;
@@ -287,7 +289,7 @@ const postsAt = (route, roads, urban, up, i, e) => {
 const PIECE = 500;
 // (a job, see slices.js)
 export function* pavements(route, geo, junc, over = null, town = null) {
-  const levels = yield* findLevels(route, geo, junc, over, town), urban = yield* urbanJob(route, geo), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map();
+  const levels = yield* findLevels(route, geo, junc, over, town), urban = yield* urbanJob(route, geo), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map(), bare = new Set();
   for (const [side, up] of [levels.left, levels.right].entries()) {
     const e = side ? 1 : -1, wide = side ? levels.wideRight : levels.wideLeft;
     for (let i0 = 0, i1; i0 < n - 1; i0 = i1) {
@@ -309,10 +311,19 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       const backs = [];
       if (up[i1] < 0.01) row.splice(row.length - 2, 2, ...turned(route, roads, i1 - 1, 1, e, wide));
       if (up[i0] < 0.01) row.splice(0, 2, ...turned(route, roads, i0 + 1, -1, e, wide).reverse());
-      if (up[i1] < 0.01) backs.push([backOf(row, 1), 1]);
-      if (up[i0] < 0.01) backs.push([backOf(row, -1), -1]);
-      for (const [b, d] of backs) if (b.length) console.warn('BACK', side ? 'R' : 'L', Math.round(b[0].s), d, b.map((o) => o.s.toFixed(1) + ':' + o.W.toFixed(2) + (o.wall ? 'w' : '')).join(' '), '|', (d < 0 ? row.slice(row.indexOf(b[b.length - 1]) + 1).slice(0, 3) : row.slice(0, row.indexOf(b[b.length - 1])).slice(-3)).map((o) => o.s.toFixed(1) + ':' + o.W.toFixed(2) + (o.wall ? 'w' : '')).join(' '));
-      for (const [b] of backs) for (const o of b) o.back = !o.wall || o !== b[b.length - 1];
+      // (it may go on in the next piece, or in the one before)
+      const on = (i, d) => {
+        const out = [];
+        for (let k = i + d; k > 0 && k < n && up[k] && out.length < 4; k += d) out.push({ s: k * route.ds, W: wide[k], wall: levels.wall[side][k], beside: d < 0 ? row[0] : row[row.length - 1] });
+        return out;
+      };
+      if (up[i1] < 0.01) backs.push([backOf([...on(i0, -1).reverse(), ...row], 1), 1]);
+      if (up[i0] < 0.01) backs.push([backOf([...row, ...on(i1, 1)], -1), -1]);
+      for (const [b, d] of backs) if (b.length) console.warn('BACK', side ? 'R' : 'L', d, b.map((o) => o.s.toFixed(1) + ':' + o.W.toFixed(2) + (o.wall ? 'w' : '')).join(' '));
+      for (const [b] of backs) b.forEach((o, j) => {
+        if (!o.wall || j < b.length - 1) bare.add(side + 2 * Math.round(o.s * 100));
+      });
+      for (const o of row) o.back = bare.has(side + 2 * Math.round(o.s * 100));
       if (roads && roads.field) lifted(route, drawnGround(roads.field), row, e);
       const base = g.pos.length / 3, ends = [], soil = roads && roads.field ? drawnGround(roads.field) : null;
       for (let i = i0; i <= i1; i++) {
@@ -363,7 +374,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
         const P = b.map((o) => {
           route.sample(o.s, p);
           const d = ROAD_HALF + widerAt(route, o.s) + o.W;
-          return { x: p.x - p.tz * e * d, y: p.y + SURFACE + (o.lift ? o.lift[1] : 0), z: p.z + p.tx * e * d, ox: p.tx * dir - p.tz * e, oz: p.tz * dir + p.tx * e };
+          return { x: p.x - p.tz * e * d, y: p.y + SURFACE + ((o.beside || o).lift ? (o.beside || o).lift[1] : 0), z: p.z + p.tx * e * d, ox: p.tx * dir - p.tz * e, oz: p.tz * dir + p.tx * e };
         });
         let long = b.length ? b[0].kerb || b[0].s : 0;
         P.forEach((o, j) => {
