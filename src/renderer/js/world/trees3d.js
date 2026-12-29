@@ -405,10 +405,7 @@ function meshVertex(src, shadow) {
     // wide come forward, with hollows between them, darker below)
     vec3 bough = position * vec3(1.35, 1.8, 1.35) + 40.0 * fract(length(instanceMatrix[1].xyz) * 91.7);
     float mass = sin(bough.x + 1.6 * sin(0.7 * bough.y)) + sin(bough.z + 1.6 * sin(0.6 * bough.x)) + sin(bough.y + 1.2 * sin(0.8 * bough.z));
-    // (against the sun, the light comes through the hollows too: they were black there)
-    vec2 eye1 = tw.xz - cameraPosition.xz;
-    float back1 = 0.8 * smoothstep(0.0, 0.85, dot(eye1, sun.xz) / max(length(eye1) * length(sun.xz), 1e-3));
-    vLit = vec3(dot(_sun, k), treeShade(tw + sun * treeOut) * foot, mix(mix(smoothstep(-0.9, 0.5, mass), 0.7, smoothstep(uNear.w - uNearFade.y, uNear.w - 0.4 * uNearFade.y, treeDistance())), 0.8, back1));`} }`)
+    vLit = vec3(dot(_sun, k), treeShade(tw + sun * treeOut) * foot, mix(smoothstep(-0.9, 0.5, mass), 0.7, smoothstep(uNear.w - uNearFade.y, uNear.w - 0.4 * uNearFade.y, treeDistance())));`} }`)
       .replace('#include <begin_vertex>', '#define position treePos\n#include <begin_vertex>\n#undef position');
   return shadow ? s : s.replace('#include <shadowmap_pars_vertex>', SUN_GLSL);
 }

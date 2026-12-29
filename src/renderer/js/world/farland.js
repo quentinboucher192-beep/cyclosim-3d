@@ -1155,7 +1155,8 @@ vec4 frontFrom(vec2 from, vec3 p, vec3 dx, vec3 dy) {
   // (k: how fast one row rises behind the other: as fast as the eye goes down)
   vec2 at = vec2(dot(p.xz, along), p.y - k * dot(p.xz, to));
   // (97.5: 13 drawings in the whole turn, that closes)
-  at += vec2(22.0 * sin(at.y / 270.0 + g), 6.0 * sin(at.x / 47.0)) + ${((13 * WOOD_SIZE) / 32).toFixed(3)} * from.x + 37.0 * from.y;
+  // (no row of trees is level for long)
+  at += vec2(22.0 * sin(at.y / 270.0 + g), 6.0 * sin(at.x / 47.0) + 5.0 * sin(at.x / 17.3 + 2.0 * sin(at.y / 39.0))) + ${((13 * WOOD_SIZE) / 32).toFixed(3)} * from.x + 37.0 * from.y;
   vec4 q = textureGrad(uFront, at * WS, vec2(dot(dx.xz, along), dx.y - k * dot(dx.xz, to)) * WS, vec2(dot(dy.xz, along), dy.y - k * dot(dy.xz, to)) * WS);
   // (against the sun we see the side of the trees that is in the shade)
   q.x = max(0.0, 1.0 + 0.22 * dot(SLANT, to) + 0.8 * dot(q.xy * 2.008 - vec2(1.008, 1.4), vec2(dot(SLANT, along), 1.0)));
@@ -1179,6 +1180,13 @@ vec4 frontWood(vec3 p, vec3 dx, vec3 dy, vec3 V) {
     vec4 q = frontFrom(b, p, dx, dy);
     t = mix(t, q, smoothstep(0.35, 0.65, k + (q.z - t.z) * 0.5 * (1.0 - abs(2.0 * k - 1.0))));
   }
+  // A forest on a side is no even cover: stands of dark firs among the beeches, 60 to 200 m
+  // wide, and under them humps and hollows, one flank of each in the sun, the other not.
+  vec2 w = p.xz + 26.0 * sin(p.zx / 83.0), a1 = vec2(w.x + w.y, w.x - w.y) / vec2(61.0, 71.0), a2 = vec2(w.x + 0.4 * w.y, 0.4 * w.x - w.y) / vec2(23.0, 27.0) + sin(a1.yx);
+  float stand = sin(w.x / 37.0 + 1.7 * sin(w.y / 61.0)) * sin(w.y / 43.0 + 1.9 * sin(w.x / 71.0));
+  vec2 s1 = sin(a1), c1 = cos(a1), s2 = sin(a2), c2 = cos(a2), g1 = vec2(c1.x * s1.y + s1.x * c1.y, c1.x * s1.y - s1.x * c1.y) + 0.5 * vec2(c2.x * s2.y + s2.x * c2.y, c2.x * s2.y - s2.x * c2.y);
+  t.w = clamp(t.w - 0.10 + 0.26 * stand, 0.0, 1.0);
+  t.x *= clamp(0.9 - 0.75 * dot(g1, normalize(SLANT)), 0.22, 1.12);
   return t;
 }
 // The colour of the trees, on the colour of the land (l: how bright it is).
