@@ -208,7 +208,9 @@ void main() {
       if (h > -0.02 - clamp(0.3 * front1, 0.0, 0.05) && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R && (up > 0.5 || front1 > 0.012 + 0.2 * h)) {
         // (and it ends there, on that ground: a little lower comes the ground, close to it. The wall
         // goes on: what is in front is a step, a kerb, and hides its foot; or at once far before it)
-        int low = min(R - 1, int(max(h, 0.0) / foot) + 4);
+        // (as far down as this point may stand above it: the ground that rises toward the eye hides some.
+        // Less than its height more for each higher one: where it ends the snow thins out, not all at once)
+        int low = min(3 * R / 5, int((0.6 * max(h, 0.0) + 0.05 + clamp(0.3 * front1, 0.0, 0.05)) / foot) + 2);
         float ends = dot(at(vUv - vec2(0.0, px.y * float(low)), metres(deep(I - ivec2(0, low)))) - V0, nv);
         if (up > 0.5 || ends > 0.006 + 0.0006 * z && ends < 0.75 * front1) {
           laid = true;
@@ -234,6 +236,11 @@ void main() {
       up = N.y;
       vec4 rise = vec4(dot(uTurn * A, N) / max(la, 1e-3), dot(uTurn * B, N) / max(lb, 1e-3), dot(uTurn * C, N) / max(lc, 1e-3), dot(uTurn * D, N) / max(ld, 1e-3)) * vec4(ok);
       hollow = clamp(dot(clamp(rise, -0.3, 0.3), vec4(1.6)), -1.0, 1.0) * smoothstep(0.7, 2.5, foot * float(R)) * (1.0 - smoothstep(250.0, 700.0, z));
+    } else if (kind < 0 && !leaf && all(ok) && m.y < 0.25 && out1 < 0.04) {
+      // (a wall that goes on all around: the joints of its boards, one point high, hold no snow. White
+      // dots in rows otherwise, that crawl as one rides)
+      up = min(up, max(m.y, 0.0));
+      bare = up;
     }
   }
   // (far away a point of the picture holds many stones and ripples: only how much they
