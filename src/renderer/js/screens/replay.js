@@ -330,7 +330,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   if (world.lost) lost = true; // (already)
   if (P) {
     const st = stateAt(t); // (the landscape is prepared there)
-    world.setState(st.s, st.speed, 0, 0, st.hr, st.t);
+    world.setState(st.s, st.speed, 0, 0, st.hr);
   }
   if (!load.stopped) await world.prepare(load.part(0.18, many ? 0.94 : 1), () => load.stopped);
   if (!load.stopped) await ghosts(load.part(0.94, 1));
@@ -572,7 +572,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         $('#rCam').value = camera;
         world.beginExport(w, h);
         world.finest = true;
-        world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power, st.hr, st.t);
+        world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power, st.hr);
         world.snap();
         const t0 = performance.now();
         for (let i = 0; i < 24 && !(i > 7 && performance.now() - t0 > 6000); i++) {
@@ -802,7 +802,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     }
     const st = stateAt(t), still = isStill(now), calmFor = now - calm;
     world.finest = still;
-    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power, st.hr, st.t);
+    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power, st.hr);
     if (world.setDay(lightAt(t), true)) calm = now;
     world.update(still ? 0 : dt * Math.min(speed, 3), { ride: still ? 0 : dt * speed });
     if (world.ghosts) world.ghosts.move(ghostsAt(st, playing), still ? 0 : dt * Math.min(speed, 3));
@@ -880,7 +880,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     lost = !!w.lost;
     world = w;
     world.onLost = onLost;
-    world.setState(st.s, st.speed, 0, 0, st.hr, st.t);
+    world.setState(st.s, st.speed, 0, 0, st.hr);
     await world.prepare(load.part(0.05, many ? 0.93 : 1), () => load.stopped);
     if (!load.stopped) await ghosts(load.part(0.93, 1));
     if (load.stopped) return away();

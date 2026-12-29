@@ -9,7 +9,6 @@ import { CDA_PRESETS, RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
 import { rest } from '../world/again.js';
-import { rideClock } from '../world/signals.js';
 import { createWorld, goFirst, lost, cardThere, stillThere } from './world3d.js';
 import { lightSince, qualityNow, forgetLight, tryAgain, lastGuilty, refused, PACKED, SAME, LIGHT, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
@@ -643,7 +642,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   });
   // t: time of this picture; the ride itself advances in its own steps
   const fps = fpsMeter($('#hFps'), $('#fpsN'), $('#fpsJerk'), () => S.graphics.fps !== false);
-  const lamps = rideClock();
   const frame = (t) => {
     raf = requestAnimationFrame(frame);
     fps(t);
@@ -652,7 +650,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     lastFrame = t;
     const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
     if (!ready) return;
-    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr, lamps(session.elapsed, dt, started && !session.paused && !session.finished));
+    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
     world.setDay(lightNow(), true);
     void out.tick(session.elapsed);
     world.update(dt);
