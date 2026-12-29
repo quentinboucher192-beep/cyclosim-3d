@@ -472,12 +472,20 @@ ${LAPS}
         }
         c = mix(c, vec3(0.098, 0.088, 0.066) * (0.5 + t.a), dirt * (gutter ? 0.6 : kerb ? 0.25 : 0.42));
         c *= 1.0 - 0.4 * smoothstep(0.5, 0.95, vLies.z) * (1.0 - smoothstep(0.0, 0.3, house + (old - 0.5) * 0.5)) * step(0.0, x);
+        // against a wall: sand and crumbs that the wind leaves in the corner, a wide drift here, a thin
+        // line there; and by places, soil, moss and a few weeds in the joint
+        float nook = smoothstep(0.5, 0.95, vLies.z) * step(0.3, x), dry = 0.03 + 0.42 * old * soft4.g, weed = 0.26 * smoothstep(0.5, 0.68, old) - 0.02 - house + 0.05 * (t.a - 0.5);
+        c = mix(c, vec3(0.168, 0.15, 0.119) * (0.5 + t.a), nook * 0.75 * (1.0 - smoothstep(0.35 * dry, dry, house + 0.12 * (0.5 - t.a))));
         // behind it, where no house stands: soil and grass come over it
         float open = (1.0 - smoothstep(0.05, 0.5, vLies.z)) * step(0.3, x), lap = x - vWalk.w + 0.08 + ((old - 0.5) * 0.9 + (soft4.g - 0.33) * 0.45) * (tar ? 1.0 : 0.6), over = 0.0;
         c = lpLeaves(c, p, max(open * smoothstep(-0.7, -0.05, lap), gutter ? 0.8 : 0.0) * smoothstep(0.42, 0.62, old), foot);
         if (open > 0.0) {
           over = open * lpOver(lap, 1.0 - t.a, foot);
           c = mix(c, lpMatter(lap, 0.66 * t.a, soft4.g * 1.5), over);
+        } else if (nook > 0.5) {
+          over = lpOver(weed, 1.0 - t.a, foot);
+          lap = 0.6 * weed;
+          c = mix(c, lpMatter(weed, 0.66 * t.a, soft4.g * 1.5), over);
         }
         // (what was cut there: the dust and the damp of the ground on it)
         c = mix(c, c * vec3(0.92, 0.88, 0.78), smoothstep(0.0, 0.12, edge)) * (1.0 - 0.32 * edge);
