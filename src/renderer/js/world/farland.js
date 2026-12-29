@@ -1218,18 +1218,7 @@ function alpGround() {
   return alp;
 }
 ALP.value.needsUpdate = true;
-const ALPINE = `// (no picture: two numbers that go from one place to the next, -0.5 to 0.5)
-vec2 hash2(vec2 c) {
-  vec3 p = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yzx + 33.33);
-  return fract((p.xx + p.yz) * p.zy) - 0.5;
-}
-vec2 noise2(vec2 p) {
-  vec2 c = floor(p), f = p - c;
-  f *= f * (3.0 - 2.0 * f);
-  return mix(mix(hash2(c), hash2(c + vec2(1.0, 0.0)), f.x), mix(hash2(c + vec2(0.0, 1.0)), hash2(c + 1.0), f.x), f.y);
-}
-uniform mediump sampler2DArray uAlp;
+const ALPINE = `uniform mediump sampler2DArray uAlp;
 uniform float uSea;
 uniform float uPass; // (1: the road goes over a high pass, see whiten)
 float gHigh = 0.0; // how far the ground of a place stands out of what is around it (-0.5 to 0.5)
@@ -1413,16 +1402,7 @@ uniform vec3 uFarS;
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
   Slope alp = slopeAt(vPos, nat, dx, dy);
-  // (on a side the picture is seen drawn out: what goes from one colour to another there was a
-  // smear a hundred metres long. The edges go in and out along the side, as ledges and
-  // gullies make them)
-  vec2 fray = vec2(0.0);
-  float side1 = smoothstep(0.95, 0.86, nat.y) * (1.0 - smoothstep(5000.0, 8000.0, distance(cameraPosition, vPos)));
-  if (side1 > 0.0) {
-    vec2 q1 = vec2(abs(nat.x) > abs(nat.z) ? vPos.z : vPos.x, 1.3 * vPos.y);
-    fray = side1 * (30.0 * noise2(q1 / 27.0) + 15.0 * noise2(q1 / 9.7 + 31.0));
-  }
-  vec4 land = textureGrad(uFar, vLand + (alp.to + fray) * uFarS.x, dFdx(vLand), dFdy(vLand));
+  vec4 land = texture2D(uFar, vLand + alp.to * uFarS.x);
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither trees
@@ -1544,7 +1524,7 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     }
     const vec3 SUN = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
     // (below 45 degrees it is broken rock and scree, not a wall)
-    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.55, 1.0, smoothstep(0.86, 0.64, nat.y));
+    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.3, 1.0, smoothstep(0.86, 0.64, nat.y));
     wall *= bold;
     float sun = max(0.0, 1.0 - 0.5 * dot(wall, wall) + dot(wall, SUN) / max(dot(nat, SUN), 0.3) * 0.8);
     // (in the shade it is the sky that shows the ledges: they look up at it)
