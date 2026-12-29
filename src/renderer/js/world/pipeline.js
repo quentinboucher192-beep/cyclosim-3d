@@ -413,15 +413,15 @@ uniform vec2 uLow;
 void main() {
   ivec2 I = ivec2(gl_FragCoord.xy) * 8, M = ivec2(uLow) - 1;
   float hi = 0.0, lo = 1.0;
-  vec3 all = vec3(0.0); // (what is not the sky: how far on the average, and how much of it is in front or behind)
+  vec4 all = vec4(0.0); // (what is not the sky: how far on the average, what is close the more, and how much of it is in front or behind)
   for (int y = -2; y < 10; y++) for (int x = -2; x < 10; x++) {
     float d = texelFetch(tDepth, clamp(I + ivec2(x, y), ivec2(0), M), 0).r;
     hi = max(hi, d);
     lo = min(lo, d);
-    if (d > 0.0) all += vec3(d, d * d, 1.0);
+    if (d > 0.0) all += vec4(d, d * d, d * d * d, 1.0);
   }
-  float mid = all.x / max(all.z, 1.0);
-  gl_FragColor = vec4(hi, lo, mid, all.z > 50.0 ? sqrt(max(all.y / all.z - mid * mid, 0.0)) / mid : 0.0);
+  float mid = all.x / max(all.w, 1.0);
+  gl_FragColor = vec4(hi, lo, all.z / max(all.y, 1e-12), all.w > 50.0 ? sqrt(max(all.y / all.w - mid * mid, 0.0)) / mid : 0.0);
 }`;
 // then for each picture of the screen, r: 0 nothing, 0.5 an edge, over 0.75 something close
 // may have come here, and the first of the distances where it may be: the search begins there (the same places as in SEARCH, a little wider); g: the shadow of
@@ -549,7 +549,7 @@ void main() {
 ${search('flags.x', '0.0827 * exp2(-0.494109 * floor((flags.x - 0.76) * 25.0 + 0.5))', `    int goes = 0;
     if (told > 0.25) {
       vec2 t = textureLod(tTiles, (first * uLow + uJit) / (8.0 * vec2(textureSize(tTiles, 0))), 0.0).ba;
-      if (t.x > 0.0125 && t.y > 0.04) {
+      if (t.x > 0.0125 && t.y > 0.04 && abs(n / t.x - 1.05) < 0.35) {
         vec4 q = uTo * vec4(first * 2.0 - 1.0, t.x, 1.0);
         float w = clamp(q.w, 0.1, 4.0);
         s = first + (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));

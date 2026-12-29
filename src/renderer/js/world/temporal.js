@@ -149,7 +149,7 @@ ${SLOPE}
   } else z = max(z + dot(slope, f), 0.0);
   // (a crown close by goes as one: leaf by leaf it would be torn)
   vec2 crown = textureLod(tTiles, p / (8.0 * vec2(textureSize(tTiles, 0))), 0.0).ba;
-  if (crown.x > 0.0125 && crown.y > 0.04) {
+  if (crown.x > 0.0125 && crown.y > 0.04 && abs(z / crown.x - 1.05) < 0.35) {
     here = vUv;
     z = crown.x;
   }
