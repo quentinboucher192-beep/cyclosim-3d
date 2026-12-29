@@ -251,9 +251,12 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     b.gaps = [];
     b.steps = null;
     b.shopSides = [];
-    if (dMin < 13) for (let k = 0; k < m; k++) ground[k] = Math.max(ground[k], streetAt(field, pts[k * 2] + cx, pts[k * 2 + 1] + cz, info, ground[k]));
+    if (dMin < 13) for (let k = 0; k < m; k++) {
+      const x = pts[k * 2] + cx, z = pts[k * 2 + 1] + cz;
+      ground[k] = Math.max(ground[k], streetAt(field, x, z, info, openAt(field, x, z, info)));
+    }
     // (all around it, a whole number of the pictures of 8 m)
-    const ops = [], sunk = [], shopsAt = []; let doorAt = null;
+    const hang = []; let feet = 0; const ops = [], sunk = [], shopsAt = []; let doorAt = null;
     let around = 0, ran = 0;
     for (let k = 0; k < m; k++) around += Math.hypot(pts[((k + 1) % m) * 2] - pts[k * 2], pts[((k + 1) % m) * 2 + 1] - pts[k * 2 + 1]);
     const pace = Math.round(2048 * Math.min(1.9, (8 * Math.max(1, Math.round(around / 8))) / around)) / 2048;
@@ -351,11 +354,17 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
           if (out) b.steps = Float32Array.from([[-0.72, 0], [0.72, 0], [0.72, out], [-0.72, out]].flatMap(([s, o]) => [b.door.x + ((bx - ax) / len) * s + nrm[0] * o, b.door.z + ((bz - az) / len) * s + nrm[2] * o]));
         }
       }
+      if (dMin < 230) for (const t of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+        const gx = ax + (bx - ax) * t + nrm[0] * 0.05 + cx, gz = az + (bz - az) * t + nrm[2] * 0.05 + cz, y = field.height(gx, gz, info), l = low0 + (low1 - low0) * t;
+        const b0 = trade ? Math.max(l, base) : dug && foot - gMin > 0.7 ? (Math.min(ground[k], ground[j], bed[k], bed[j]) + dip < foot - 0.1 ? Math.min(l, foot) : foot) : l;
+        feet++;
+        if (b0 > y + 0.05) hang.push([+gx.toFixed(1), +gz.toFixed(1), +(b0 - y).toFixed(2)]);
+      }
       const at = (t, y) => [ax + (bx - ax) * t, y, az + (bz - az) * t], uv = (t, y) => [len * t, y - foot];
       let y0 = low0, y1 = low1;
       if (dug && foot - gMin > 0.7) {
         y0 = y1 = foot;
-        if (Math.min(ground[k], ground[j]) < foot - 0.1) {
+        if (Math.min(ground[k], ground[j], bed[k], bed[j]) + dip < foot - 0.1) {
           const d0 = Math.min(low0, foot), d1 = Math.min(low1, foot);
           const cur = [...wall.cur], b0 = [ax, d0, az], b1 = [bx, foot, bz], u0 = [0, d0 - foot], u1 = [len, 0], c = 0.6 + 0.22 * brnd;
           wall.cur = [[fh, brnd, 0, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], along(w.g0, w.g1, swell, 0, 0, pace, from)];
@@ -405,7 +414,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     } else flatRoof(roof, pts, eave, rl, look, brnd);
     // ---- ground taken (trees stay away)
     markMask(mask, S, b.pts, x0, z0);
-    (globalThis.SIG ||= new Map()).set(b.cx.toFixed(2) + ',' + b.cz.toFixed(2), { bNum, style, look: JSON.stringify(look.k) + look.blank, floors, eave: +(eave - foot).toFixed(3), roof: JSON.stringify(rl.tint) + rl.k, door: front ? front.door.k + ':' + front.door.c + (front.garage ? 'g' + front.garage.k + ':' + front.garage.c : '') : '-', openings: ops.join(), shops: shopsAt.join(), last: own(), far: +dMin.toFixed(0), foot, now: pts.reduce((v, _, i) => (i % 2 ? v : [...v, field.height(pts[i] + cx, pts[i + 1] + cz, info)]), []).map((v) => +v.toFixed(2)), sunk, doorAt });
+    (globalThis.SIG ||= new Map()).set(b.cx.toFixed(2) + ',' + b.cz.toFixed(2), { bNum, style, look: JSON.stringify(look.k) + look.blank, floors, eave: +(eave - foot).toFixed(3), roof: JSON.stringify(rl.tint) + rl.k, door: front ? front.door.k + ':' + front.door.c + (front.garage ? 'g' + front.garage.k + ':' + front.garage.c : '') : '-', openings: ops.join(), shops: shopsAt.join(), last: own(), far: +dMin.toFixed(0), foot, now: pts.reduce((v, _, i) => (i % 2 ? v : [...v, field.height(pts[i] + cx, pts[i + 1] + cz, info)]), []).map((v) => +v.toFixed(2)), sunk, doorAt, hang, feet });
     rows.add(field.roadQuery(b.cx, b.cz));
   }
   const group = new THREE.Group();
