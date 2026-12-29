@@ -311,7 +311,7 @@ const EDGE_GLSL = /* glsl */ `
   } else
 #endif
   { vec2 g = floor(vMapUv * tTexels / exp2(max(0.0, floor(log2(max(tPixel, 1e-3)) + 0.5))));
-    float h = 0.5 + (fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715)))) - 0.5) * (0.35 + 0.65 * tFine.w);
+    float h = 0.5 + (fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.25;
     if (diffuseColor.a * mix(1.0, tShow, tSoft) < mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft) || (tShow < 1.0 && h >= tShow)) discard;
     diffuseColor.a = 1.5; }
 `;
@@ -470,7 +470,7 @@ const MESH_MAP = /* glsl */ `
     vec3 turn = vTree.z > 0.95 || vTree.z < 0.75 ? vec3(0.155, 0.165, 0.06) : vTree.z < 0.85 ? vec3(0.19, 0.20, 0.08) : vec3(0.30, 0.24, 0.08);
     float side = turn.x + turn.y * vTree.w;
     float show = clamp((vShow * 1.2 - vTree.w) * 5.0, 0.0, 1.0) * smoothstep(side, side + turn.z, edge) * tClear;
-    float blur = 0.01 + (uSamples > 1.5 ? 0.19 : 0.08 + 0.11 * tFine.w) * tSoft;
+    float blur = 0.01 + (uSamples > 1.5 ? 0.19 : 0.08 + 0.11 * min(tFine.w, 1.0)) * tSoft;
     tShow = smoothstep(n - blur, n + blur, show * (1.0 + 2.0 * blur) - blur);
     // a leaf is in the sun or in the shade: small irregular spots, in place of
     // the even half-light that far away they add up to (not on the pieces of
