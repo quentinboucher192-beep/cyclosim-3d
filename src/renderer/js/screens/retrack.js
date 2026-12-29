@@ -20,7 +20,7 @@ export async function ownRoad(doc) {
 
 /** -> { route, segments: [kept, of], lost: portions of the rider that are gone, missing: tiles of its scenery to download, shared: it was in the clan } */
 export async function replaceTrack(id, points, { back = false } = {}) {
-  const [doc, metas] = await Promise.all([api.routes.get(id), api.routes.list()]), meta = metas.find((m) => m.id === id);
+  const [doc, metas] = await Promise.all([api.routes.get(id), api.routes.all()]), meta = metas.find((m) => m.id === id);
   if (!doc || !meta) throw new Error('Ce parcours n’est plus dans la bibliothèque.');
   const was = new Route(doc), now = new Route({ id, name: doc.name, points }), at = follow(was, now);
   const next = { ...doc, points, edited: new Date().toISOString() };

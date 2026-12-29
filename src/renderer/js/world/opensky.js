@@ -59,12 +59,17 @@ export class OpenSky {
     t.onUpdate = () => (this.sent = true); // (the whole of it the first time, then what changes)
     this.sent = false;
     this.raw = new WeakMap(); // a tile -> what stands on it
+    this.begin();
+    if (OPEN.value) OPEN.value.dispose();
+    OPEN.value = t;
+  }
+
+  // (also when one goes back to a place left long ago: the picture begins again after 2 km)
+  begin() {
     this.done = new WeakMap(); // a tile -> the tiles beside it that were there
     this.job = null;
     this.seen = -1;
     this.todo = [];
-    if (OPEN.value) OPEN.value.dispose();
-    OPEN.value = t;
   }
 
   // (true: there is more to do)

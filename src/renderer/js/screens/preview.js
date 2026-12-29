@@ -6,8 +6,9 @@ import { state, riderLook } from '../state.js';
 import { Route } from '../route/route.js';
 import { RidePath } from '../route/ridepath.js';
 import { portionsOnPath } from '../route/portions.js';
-import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
-import { createWorld, goFirst, lost as fell, cardGone } from './world3d.js';
+import { CAMERA_MODES, animCadence } from '../world/world.js';
+import { rest } from '../world/again.js';
+import { createWorld, goFirst, lost as fell, cardGone, stillThere } from './world3d.js';
 import { qualityNow, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
@@ -103,10 +104,10 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     root.innerHTML = '';
     onExit();
   };
-  await worldsGone();
+  const lastWorld = await stillThere(route); // (see ride.js)
   preloadTrees();
   preloadGround(S.graphics.quality, route).catch(() => {});
-  const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
+  const geo = (lastWorld && lastWorld.geo) || await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
   await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality), riderLook(S).model)]);
   if (load.stopped) return leave();
@@ -127,7 +128,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   world.setState(s, 0, 0, 0);
   if (!load.stopped) await world.prepare(load.part(0.18, 1), () => load.stopped);
   if (load.stopped) {
-    world.release();
+    rest(world, path);
     return leave();
   }
   load.close();
@@ -463,7 +464,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     window.removeEventListener('keydown', onKey);
     stopPerf();
     root.innerHTML = '';
-    world.release().then(notFirst);
+    rest(world, path).then(notFirst);
   };
   const close = (then) => {
     if (closed) return;
