@@ -236,6 +236,11 @@ void main() {
       up = N.y;
       vec4 rise = vec4(dot(uTurn * A, N) / max(la, 1e-3), dot(uTurn * B, N) / max(lb, 1e-3), dot(uTurn * C, N) / max(lc, 1e-3), dot(uTurn * D, N) / max(ld, 1e-3)) * vec4(ok);
       hollow = clamp(dot(clamp(rise, -0.3, 0.3), vec4(1.6)), -1.0, 1.0) * smoothstep(0.7, 2.5, foot * float(R)) * (1.0 - smoothstep(250.0, 700.0, z));
+    } else if (kind < 0 && !leaf && all(ok) && m.y < 0.25 && out1 < 0.04) {
+      // (a wall that goes on all around: the joints of its boards, one point high, hold no snow. White
+      // dots in rows otherwise, that crawl as one rides)
+      up = min(up, max(m.y, 0.0));
+      bare = up;
     }
   }
   // (far away a point of the picture holds many stones and ripples: only how much they
