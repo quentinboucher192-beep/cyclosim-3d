@@ -191,13 +191,15 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     }
     // (where a shelf comes up against it, the house is raised with its land, all of a piece: nothing
     // else in it changes)
-    let lift = 0;
+    let lift = 0, low = Math.min(...bed);
     for (let k = 0; k < m; k++) {
       lift = Math.max(lift, bed[k] - ground[k]);
       const j = (k + 1) % m, ex = pts[j * 2] - pts[k * 2], ez = pts[j * 2 + 1] - pts[k * 2 + 1], l = Math.hypot(ex, ez);
       if (dMin < 230 && l > 4) for (const t of [0.25, 0.5, 0.75]) {
         const x = pts[k * 2] + ex * t + (ez / l) * 0.2 + cx, z = pts[k * 2 + 1] + ez * t - (ex / l) * 0.2 + cz;
-        lift = Math.max(lift, field.height(x, z, info) - landAt(field, x, z, info));
+        const land = landAt(field, x, z, info), y = field.height(x, z, info);
+        lift = Math.max(lift, y - land);
+        if (y < land - 0.03) low = Math.min(low, y);
       }
     }
     if (lift < 0.1) lift = 0;
@@ -208,7 +210,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     // never on the asphalt (GPS tracks can be a few metres off)
     field.height(b.cx, b.cz, info);
     if (dMin < 4.0 || info.d < 4.0) continue;
-    const deep = Math.max(0, gMin - Math.min(...bed)), base = gMin - 0.4 - deep, steep = gMax - gMin;
+    const deep = Math.max(0, gMin - low), base = gMin - 0.4 - deep, steep = gMax - gMin;
     // (a long building across a steep slope, away from the road: it would look
     // like a wedge stuck in the mountain. It is left out)
     b.out = dMin > 150 && steep > (Math.abs(area) < 260 ? 6.5 : 5);
