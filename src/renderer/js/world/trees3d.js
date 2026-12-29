@@ -254,7 +254,7 @@ float leafThin(vec3 c) { return 1.0 - 0.55 * smoothstep(0.34, 0.40, c.b / max(c.
 // (needles: a little lighter in the shade than those that were photographed,
 // of a warmer green in the sun)
 // (leaves: in full sun deeper and less yellow than on the light table)
-vec3 leafTone(float thin, float seen) { return mix(mix(vec3(1.0), vec3(0.86, 0.88, 1.04), seen), mix(vec3(1.12, 1.11, 1.04), vec3(1.03, 1.05, 0.84), seen), (1.0 - thin) / 0.55); }
+vec3 leafTone(float thin, float seen) { return mix(mix(vec3(1.0), vec3(0.81, 0.86, 1.08), seen), mix(vec3(1.12, 1.11, 1.04), vec3(1.03, 1.05, 0.84), seen), (1.0 - thin) / 0.55); }
 // Whole branches are in the sun, others in the shade: more so than a mean says.
 float leafSeen(float s) { return clamp(s * (0.62 + 0.62 * s), 0.0, 1.0); }
 void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
@@ -481,11 +481,11 @@ const MESH_MAP = /* glsl */ `
     // (the needles have their own shelves)
     float bough = mix(1.0, vLit.z, smoothstep(0.5, 0.7, tThin));
     tSeen *= mix(0.16, 1.15, bough);
-    tHollow = mix(mix(0.8, 0.45, tShade), 1.0, bough); // (in the shade of the other trees the sky lights them all)
+    tHollow = mix(mix(1.0, 0.45, tShade), 1.0, bough); // (in the shade of the other trees the sky lights them all)
     // a slightly different colour for each spray, lighter and warmer outside,
     // and dark between two boughs (not among needles: they are dark already)
     float green = clamp(2.0 * tThin - 1.0, 0.0, 1.0);
-    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(mix(vec3(0.53, 0.59, 0.67), vec3(0.29, 0.325, 0.37), green), mix(vec3(1.15, 1.12, 1.04), vec3(1.24, 1.21, 1.12), green), vTree.x) * mix(mix(0.74, 0.42, tShade), mix(1.06, 1.2, tShade), bough);
+    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(mix(vec3(0.53, 0.59, 0.67), vec3(0.29, 0.325, 0.37), green), mix(vec3(1.15, 1.12, 1.04), vec3(1.24, 1.21, 1.12), green), vTree.x) * mix(mix(0.96, 0.42, tShade), mix(1.06, 1.2, tShade), bough);
     diffuseColor.a = tCard.a;
   } else {
     float dither = treeGrain;
