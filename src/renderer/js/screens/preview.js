@@ -4,7 +4,6 @@
 import { api } from '../api.js';
 import { state, riderLook } from '../state.js';
 import { Route } from '../route/route.js';
-import { signsOf, signsOnPath } from '../route/signs.js';
 import { RidePath } from '../route/ridepath.js';
 import { portionsOnPath } from '../route/portions.js';
 import { CAMERA_MODES, animCadence } from '../world/world.js';
@@ -166,7 +165,6 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
 
   const strip = $('#pProfile'), map = $('#pMap');
   attachProfileHover(strip, () => ({ prof, sections: bands }));
-  const signs = S.graphics.signs === false ? [] : await signsOf(route), signsS = signsOnPath(path, signs);
   strip.style.cursor = '';
   const along = (e) => {
     const r = strip.getBoundingClientRect();
@@ -383,10 +381,10 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     if ($('.pv').classList.contains('bare')) return void (figuresKey = '');
     const a = fitCanvas(strip), ctx = strip.getContext('2d');
     ctx.clearRect(0, 0, a.w, a.h);
-    drawProfile(ctx, 0, 0, a.w, a.h, prof, want, { sections: bands, foot: 5 * a.dpr, whole: true, labels: true, labelSize: 11 * a.dpr, signs: signsS });
+    drawProfile(ctx, 0, 0, a.w, a.h, prof, want, { sections: bands, foot: 5 * a.dpr, whole: true, labels: true, labelSize: 11 * a.dpr });
     const b = fitCanvas(map), c2 = map.getContext('2d');
     c2.clearRect(0, 0, b.w, b.h);
-    drawMinimap(c2, 0, 0, b.w, b.h, route, q.d, { range: [path.start, path.end], signs });
+    drawMinimap(c2, 0, 0, b.w, b.h, route, q.d, { range: [path.start, path.end] });
   };
   const veil = (on) => {
     covered = on ? performance.now() : 0;

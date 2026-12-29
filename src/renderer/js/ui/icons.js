@@ -29,7 +29,6 @@ const P = {
   photo: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   camera: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
   watch: '<circle cx="12" cy="12" r="6"/><path d="M12 9v3l2 1.5M9 6.6 9.5 2h5l.5 4.6M9 17.4l.5 4.6h5l.5-4.6"/>',
-  lights: '<rect x="7" y="2" width="10" height="20" rx="3.5"/><circle cx="12" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="17" r="1.6"/>',
   flag: '<path d="M4 22V4M4 4h12l-2 4 2 4H4"/>',
   talk: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
   tv: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v3.500M7.500 20.500h9"/>',
