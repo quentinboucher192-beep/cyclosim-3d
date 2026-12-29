@@ -489,7 +489,8 @@ ${LAPS}
         vec2 post = vec2(vSun.w - 0.3 - 1.5 * clamp(floor((vSun.w - 0.3) / 1.5 + 0.5), 0.0, 3.0), x - 0.36);
         c *= 1.0 - 0.5 * smoothstep(0.3, 0.03, length(post));
         diffuseColor.rgb = c;
-        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb * (wall1 ? 0.62 : 1.0), lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
+        // (nothing tall along a wall)
+        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, wall1 ? 0.0 : lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
       }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;\n{\n  // at the foot of a front: half of the sky, less and less of it hidden\n  float d = max(vWalk.w - 0.35 - vWalk.x, 0.0);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.45 * smoothstep(0.4, 0.95, vLies.z) * (1.0 - d / sqrt(d * d + 1.0));\n}');
   };
   m.customProgramCacheKey = () => 'pavement11';
