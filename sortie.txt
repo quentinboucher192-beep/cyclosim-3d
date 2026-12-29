@@ -1,0 +1,10 @@
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+  [warning] beside no file 
+  [warning] beside no file 
+m7.5 {"tiles":344,"failed":0,"geo":true,"loadMs":7902,"trees":true,"ms":36377,"stats":{"tiles":79,"calls":46,"tris":827005},"walks":""}
+   P 146953 ms  {"tiles":79,"calls":46,"tris":833199}
+  [warning] [.WebGL-0x297c056b3e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+m1 {"tiles":317,"failed":0,"geo":true,"loadMs":204,"trees":true,"ms":20291,"stats":{"tiles":78,"calls":36,"tris":803899},"walks":""}
+   P 190997 ms  {"tiles":78,"calls":37,"tris":803219}
+END
