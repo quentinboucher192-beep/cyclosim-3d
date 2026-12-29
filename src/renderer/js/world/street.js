@@ -1773,7 +1773,6 @@ export function* streetBuild(plan, field, t, S) {
             p.y = Math.max(low, info.d < 13 ? streetAt(field, p.x - nx * 0.3, p.z - nz * 0.3, info2) : -1e9);
             p.paved = p.y > low + 0.05;
           }
-          if (info.d > ROAD_HALF + 0.5) tufts(two, kind, id + k * 7, way);
         }
         // (the last one near the other corner)
         const next = q + 2 + 4 * hash(id, k, 87);
