@@ -921,7 +921,11 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
           drawOverlay(ctx, W, H, overlayData(st.figures), overlayOpts());
           if (many && w.ghosts) for (const g of spreadTags(tagsOf(st.figures, w.ghosts.places()), W, H, ov.scale)) drawTag(ctx, g, W, H, ov.scale);
         },
-        path: newPath,
+        path: () => {
+          const p = newPath();
+          p.route.stops = route.stops; // (the lights and the stops of the game)
+          return p;
+        },
         quality: S.graphics.quality,
         world: { geo, colors: riderLook(S), cameraMode: story ? story.camera : $('#rCam').value, ghosts: many ? looks() : null, fx: S.graphics.fx, animals: S.graphics.animals !== false },
         still: world.canvas,

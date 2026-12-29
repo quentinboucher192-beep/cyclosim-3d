@@ -1,5 +1,8 @@
 // « Carte GPX »: every route and every segment on one map, with filters; the gradient
 // where the mouse is; and a GPX or a segment to draw, or to change.
+import { signsOf } from '../route/signs.js';
+import { drawSign, signSvg } from '../ui/signmark.js';
+import { signsAround } from '../gpxmap/around.js';
 import { api } from '../api.js';
 import { app } from '../ctx.js';
 import { state } from '../state.js';
@@ -110,6 +113,8 @@ export async function render(root) {
       </section>
     </div>`;
   const $ = (s) => root.querySelector(s), canvas = $('#gmMap');
+  let signs = []; // the traffic lights and the stops of the route that is chosen
+  let around = null, aroundTurn = 0; // those of the track being drawn { on, near } (gpxmap/around.js)
   let sel = null, line = null, cursor = null, hover = null, drag = null, dead = false, find = '', length = '', editLine = null, editFacts = null, hold = -1, warned = 0;
   let cut = null; // a segment being marked on the track that is chosen: { a, b, two }, positions in `line`
 
@@ -208,9 +213,28 @@ export async function render(root) {
       steep(ctx, m, line, 5);
       dot(ctx, m.x(line.u[0]), m.y(line.v[0]), 6, '#16a34a');
       dot(ctx, m.x(line.u[line.n - 1]), m.y(line.v[line.n - 1]), 6, '#111827');
+      // its traffic lights and its stops, from near enough
+      if (m.z > 10.5) for (const q of signs) {
+        const [u, v] = q.at, x = m.x(u), y = m.y(v);
+        if (x > -20 && y > -20 && x < m.w + 20 && y < m.h + 20) drawSign(ctx, x, y, Math.min(11, 3.5 + (m.z - 10.5) * 1.7), q.kind);
+      }
     }
     if (draft) {
+      const show = (list, r) => {
+        for (const q of list) {
+          const x = m.x(q.at[0]), y = m.y(q.at[1]);
+          if (x > -20 && y > -20 && x < m.w + 20 && y < m.h + 20) drawSign(ctx, x, y, r, q.kind);
+        }
+      };
+      const seen = around && memo.around !== false && m.z > 10.5;
+      // (those beside the track smaller and paler; dots from far)
+      if (seen) {
+        ctx.globalAlpha = 0.8;
+        show(around.near, m.z < 13 ? 2.2 : Math.min(8, 4.6 + (m.z - 13) * 1.2));
+        ctx.globalAlpha = 1;
+      }
       if (editLine) steep(ctx, m, editLine, 5);
+      if (seen) show(around.on, Math.min(12, 5 + (m.z - 10.5) * 1.7));
       draft.anchors.forEach((a, i) => {
         const p = drag && drag.anchor === i && drag.at ? drag.at : world(a[0], a[1]), x = m.x(p[0]), y = m.y(p[1]), end = i === 0 || i === draft.anchors.length - 1;
         if (x < -20 || y < -20 || x > m.w + 20 || y > m.h + 20) return;
@@ -428,7 +452,14 @@ export async function render(root) {
     try {
       const doc = q && (await docOf(q));
       if (dead || mine !== turn) return;
-      line = doc ? lineOf(new Route(doc)) : null;
+      const road = doc ? new Route(doc) : null;
+      line = road ? lineOf(road) : null;
+      signs = [];
+      if (road && !q.seg) void signsOf(road).then((some) => {
+        if (sel !== q || dead) return;
+        signs = some.map((x) => ({ kind: x.kind, at: world(...((p) => road.latLon(p.x, p.z))(road.sample(x.d, {}))) }));
+        map.draw();
+      });
     } catch (e) {
       if (mine !== turn) return;
       sel = null;
@@ -466,6 +497,23 @@ export async function render(root) {
     };
     changed();
   };
+  // the lights and the stops of the track and within 1 km of it, once it is still
+  const lookAround = () => {
+    const mine = ++aroundTurn, pts = draft.points, said = () => $('#geSigns') && ($('#geSigns').innerHTML = signsText());
+    if (memo.around === false || !pts.length) return void (around = null);
+    if (draft.waiting) return;
+    void signsAround(pts, editLine && editLine.route).then((got) => {
+      if (dead || !draft || mine !== aroundTurn) return;
+      around = got;
+      said();
+      map.draw();
+    });
+  };
+  const signsText = () => {
+    if (memo.around === false || !around) return '';
+    const n = (list, kind) => list.filter((q) => q.kind === kind).length, say = (list) => `${signSvg('light', 14)} ${n(list, 'light')} ${signSvg('stop', 14)} ${n(list, 'stop')}`;
+    return `<span>sur votre tracé ${say(around.on)}</span><span>autour ${say(around.near)}</span>`;
+  };
   const changed = () => {
     const pts = draft.points;
     cursor = null;
@@ -481,6 +529,7 @@ export async function render(root) {
     if (draft.straight > warned && memo.ways !== 'line' && !draft.waiting) toast('Pas de route à cet endroit : ligne droite. Les routes sont connues en France seulement.', 'warn', 6000);
     warned = draft.straight;
     if (hold >= draft.anchors.length) hold = -1;
+    lookAround();
     tools();
     facts();
     drawProf();
@@ -489,6 +538,8 @@ export async function render(root) {
   const stop = () => {
     draft = null;
     editLine = null;
+    around = null;
+    aroundTurn++;
     hold = -1;
     warned = 0;
     cursor = null;
@@ -556,11 +607,19 @@ export async function render(root) {
           <button class="btn sm" id="geUndo"${draft.past.length ? '' : ' disabled'}>${icon('undo', 14)} Annuler</button>
           ${hold >= 0 ? `<button class="btn sm" id="geDel">${icon('trash', 14)} Enlever le point</button>` : ''}
           ${seg || col ? '' : `<button class="btn sm" id="geLoop"${two ? '' : ' disabled'} title="Revenir au départ par les routes">Boucler</button><button class="btn sm" id="geBack"${two ? '' : ' disabled'} title="Revenir par le même chemin">Aller-retour</button>`}<button class="btn sm" id="geRev"${two ? '' : ' disabled'}>${icon('swap', 14)} Inverser</button></div>
+        <div class="row wrap gm-around"><label class="check small" title="Les plus grands sont sur votre tracé, dans votre sens de marche ; les petits, sur les routes voisines"><input type="checkbox" id="geAround"${memo.around !== false ? ' checked' : ''}> Feux et stops à 1 km autour</label><span class="small muted" id="geSigns">${signsText()}</span></div>
         <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting && (!seg || (editLine && editLine.length >= SEGMENT_MIN)) && (!col || (F && !fault)) ? '' : ' disabled'}>${icon('check', 14)} ${draft.into ? 'Remplacer le tracé' : 'Enregistrer'}</button>${draft.into ? `<button class="btn sm" id="geCopy"${two && !draft.waiting ? '' : ' disabled'}>Enregistrer une copie</button>` : ''}<button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
       const act = (id, fn) => $(id) && ($(id).onclick = fn);
       $('#geWays').onchange = (e) => {
         memo.ways = e.target.value;
         save();
+      };
+      $('#geAround').onchange = (e) => {
+        memo.around = e.target.checked;
+        save();
+        lookAround();
+        $('#geSigns').innerHTML = signsText();
+        map.draw();
       };
       act('#geUndo', () => run(draft.undo()));
       act('#geDel', () => {
