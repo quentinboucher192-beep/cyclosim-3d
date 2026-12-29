@@ -15,7 +15,6 @@ import { walkLevels, drawnGround } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
 import { ROAD_HALF } from './terrain.js';
 import { widerAt } from './lanes.js';
-import { nearSignal } from './signals.js';
 import { footAt, uneven, PLANTS, HARD } from './footing.js';
 import { streetAt } from './shops.js';
 import { seasoned } from './season.js';
@@ -113,6 +112,11 @@ export function streetMaterial() {
     float h = mod(vBand.y * ${PY}.0, ${BANDS.laurel[1]}.0);
     lump = textureGrad(uStN, vec2(vBand.x * 0.7 + 0.13 * floor(vBand.y * ${(PY / BANDS.laurel[1]).toFixed(4)}), (${BANDS.stone[0] + 20}.0 + 0.7 * h) / ${PY}.0), lumpX * 3.5, lumpY * 3.5).rg * 2.0 - 1.004;
     diffuseColor.rgb *= clamp(1.0 + 1.5 * lump.y - 0.5 * dot(lump, lump), 0.42, 1.4);
+    // (and it is made of plants that press on one another, about a metre wide, some greener, some
+    // darker; the hollows between the cushions are deeper in some places than in others; the
+    // young shoots are pale, on the top of the cushions)
+    float x1 = vBand.x * ${BAND}.0, y1 = h / ${DENS}.0, m1 = sin(2.3 * x1 + 1.9 * sin(1.1 * x1) + 1.6 * y1), m3 = sin(0.83 * x1 + 1.4 * sin(0.37 * x1));
+    diffuseColor.rgb *= (1.0 + 0.07 * m1 + 0.12 * m3) * (1.0 - (0.34 + 0.2 * m1) * smoothstep(0.02, -0.3, lump.y)) * mix(vec3(1.0), vec3(1.42, 1.3, 0.95), smoothstep(0.05, 0.32, lump.y) * (0.65 + 0.35 * m3));
   }`)
       .replace('#include <normal_fragment_maps>', `
   { vec2 k = 1.3 * lump;
@@ -1614,7 +1618,6 @@ export function* streetBuild(plan, field, t, S) {
     const up = W && Math.min((e > 0 ? W.right : W.left)[i], (e > 0 ? W.right : W.left)[i + 1]), wide = W && up > 0.97 ? Math.min((e > 0 ? W.wideRight : W.wideLeft)[i], (e > 0 ? W.wideRight : W.wideLeft)[i + 1]) : 0;
     const o = typeof d === 'function' ? d(wide) : d;
     if (o == null || (up > 0 && !wide)) return null;
-    if (e > 0 && r.stops) { const h = ROAD_HALF + widerAt(r, s) + o; if (nearSignal(r, x0 - mix(r.tz[i], r.tz[i + 1], k) * h, z0 + mix(r.tx[i], r.tx[i + 1], k) * h, 1.6)) return null; }
     const tx = mix(r.tx[i], r.tx[i + 1], k), tz = mix(r.tz[i], r.tz[i + 1], k), l = Math.hypot(tx, tz) || 1, nx = (-tz / l) * e, nz = (tx / l) * e, half = ROAD_HALF + widerAt(r, s), x = x0 + nx * (half + o), z = z0 + nz * (half + o);
     const own = nearRoute(field, x, z, 12, near).d - ROAD_HALF;
     if (!mine(x, z) || own < Math.min(0.25, o - 0.05)) return null;
