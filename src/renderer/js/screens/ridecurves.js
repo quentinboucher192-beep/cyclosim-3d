@@ -10,6 +10,7 @@ import { rideCurves, standing } from '../stats/passage.js';
 import { batteryOf } from '../stats/battery.js';
 import { outsideRuns } from '../stats/outside.js';
 import { draftedIn, listSegments, rideFacts, unread, updateEfforts, updateRide, withRides } from '../stats/segmentlib.js';
+import { simulated } from '../stats/simulated.js';
 import { againHtml, Passages, passageOf, showPassage, wireAgain } from './segmentcurves.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
@@ -182,7 +183,7 @@ export function rideSegments(box, doc, { metas, portion = null, whole = !!portio
     const others = await draftedIn(all, doc);
     if (gone) return;
     if (!segs.length && !others.length) return nothing(all.length > 0);
-    if (others.length) box.insertAdjacentHTML('afterend', `<p class="muted small">Non comptés dans les records, car quelqu’un était devant vous : ${esc(others.map((o) => o.seg.name).join(', '))}.</p>`);
+    if (others.length) box.insertAdjacentHTML('afterend', `<p class="muted small">Non comptés dans les records, car ${simulated(doc) ? 'la sortie est au simulateur' : 'quelqu’un était devant vous'} : ${esc(others.map((o) => `${o.seg.name} (${o.passes.map((e) => fmtTime(e.sec)).join(', ')})`).join(' · '))}.</p>`);
     if (!segs.length) return box.replaceChildren();
     passages.take(doc);
     paint();

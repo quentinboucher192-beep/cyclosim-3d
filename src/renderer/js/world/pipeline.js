@@ -339,6 +339,7 @@ const search = (told, from = '0.0827') => `  // which point of the landscape is 
   float d = deep(s);
   if (uMoves > 0.5) {
     float n = d, told = ${told};
+    vec2 first = s;
     if (told > 0.25) n = max(d, max(max(deep(s + b), deep(s - b)), max(deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y)))));
     // (a post at the side of the road goes by faster than that: where was it, had
     // it been 3, 4.3, 6, 8.5, 12 or 17 m away? The closest one that is really there)
@@ -379,8 +380,19 @@ const search = (told, from = '0.0827') => `  // which point of the landscape is 
     }
     // (a crown that was in front beside it has gone by: its edge is still in the
     // colours there, a thin outline in the sky. A little further from it, then)
-    there = abs(there - s) * uSize;
-    if (d < 0.9 * front && max(there.x, there.y) > 4.0) {
+    // (in the open sky, where the crown has no edge any more: between its leaves of a
+    // moment ago there was only more of them, and they hung there as crumbs)
+    vec2 away = abs(there - s) * uSize;
+    bool gone = d < 0.9 * front && max(away.x, away.y) > 4.0;
+    if (gone && d <= 0.0) for (float k = 1.0; k < 2.5; k += 0.6) {
+      vec2 o = first + (there - first) * k;
+      if (deep(o) <= 0.0 && deep(o + b * vec2(1.0, -1.0)) <= 0.0) {
+        s = o;
+        gone = false;
+        break;
+      }
+    }
+    if (gone) {
       vec4 a = step(0.9 * front, vec4(deep(s + b), deep(s - b), deep(s + vec2(b.x, -b.y)), deep(s + vec2(-b.x, b.y))));
       vec2 o = s + 1.4 * b * sign(vec2(a.y + a.w - a.x - a.z, a.y + a.z - a.x - a.w));
       float c = deep(o);
@@ -774,6 +786,27 @@ export class Pipeline {
     S.uGrow.value = W !== w || H !== h ? 1 : 0;
     this._resize(this.scene, W, H);
     this._fit(W, H);
+  }
+
+  // For each ride: nothing was seen before. small: nothing will be for a while, the
+  // pictures that are as large as the screen are given back (the next one makes them again).
+  begin(small = false) {
+    const { renderer: r, temporal: T, more } = this;
+    this.fresh = true;
+    if (T) Object.assign(T, { n: 0, lamp: 0, fresh: true });
+    if (more) Object.assign(more, { time: -1, going: 0, there: { rays: false, flare: false, focus: false } });
+    for (const t of [this.scene, this.scene1]) if (t) t.drawn = false;
+    if (!small) return;
+    this.setSize(16, 16, 1);
+    for (const t of [this.scene, this.scene1]) if (t) this._resize(t, 16, 16);
+    this._fit(16, 16);
+    if (T) this._resize(T.around, 16, 16);
+    this.flags.setSize(2, 2);
+    for (const t of [...Object.values((more && more.targets) || {}), ...[(this.weather || {}).over, (this.weather || {}).small].filter(Boolean)]) t.setSize(4, 4);
+    // (their colours only go when they are made again)
+    const old = r.getRenderTarget();
+    for (const t of [this.scene, this.scene1]) if (t) r.setRenderTarget(t);
+    r.setRenderTarget(old);
   }
 
   // Another size for one of those that share their colours: these stay, and are
