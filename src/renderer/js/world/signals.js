@@ -190,10 +190,11 @@ class Shape {
       const a = (i / sides) * 2 * Math.PI, k = this.point([x + Math.cos(a) * r, y + Math.sin(a) * r, z + 0.003], [0, 0, 1], glass.map((v) => v * 0.7), SPOT, glow * 0.999 + (glow ? 0.0005 : 0));
       if (i) this.idx.push(mid, k - 1, k);
     }
-    // (both faces of the visor: longest at its top)
-    const n = Math.max(6, sides - 6), R = r * 1.1;
+    // (both faces of the visor, half a tube: longest at its top, nothing left of it
+    // at the height of the middle of the lamp, whose disc stays whole)
+    const n = Math.max(8, sides - 4), R = r * 1.12;
     for (const e of [1, -1]) for (let i = 0; i <= n; i++) {
-      const a = Math.PI * (-0.14 + (1.28 * i) / n), sn = Math.sin(a), cs = Math.cos(a), z1 = z + long * (0.3 + 0.7 * Math.max(0, sn)), q = R + (e > 0 ? 0.004 : 0);
+      const a = (Math.PI * i) / n, sn = Math.sin(a), cs = Math.cos(a), z1 = z + 0.004 + long * sn, q = R + (e > 0 ? 0.0025 : 0);
       const k = this.point([x + cs * q, y + sn * q, z], [cs * e, sn * e, 0], dark);
       this.point([x + cs * q, y + sn * q, z1], [cs * e, sn * e, 0], dark);
       if (i) this.idx.push(...(e > 0 ? [k - 2, k - 1, k + 1, k - 2, k + 1, k] : [k - 2, k + 1, k - 1, k - 2, k, k + 1]));
@@ -242,7 +243,7 @@ function lightShape() {
   for (const h of [0.12, 0.8]) G.box(0, UNDER + h, 0.075, 0.07, 0.045, 0.08, DARK);
   // (the joints of its three parts)
   for (const h of [0.31, 0.62]) G.box(0, UNDER + h, z - 0.082, 0.304, 0.007, 0.17, VISOR);
-  for (let k = 0; k < 3; k++) G.lamp(0, UNDER + 0.775 - 0.31 * k, z, 0.1, 0.21, k + 1, GLASS[k], VISOR, 18);
+  for (let k = 0; k < 3; k++) G.lamp(0, UNDER + 0.775 - 0.31 * k, z, 0.1, 0.24, k + 1, GLASS[k], VISOR, 18);
   G.plate(round(0.1, 1.3, 1.62, 0.02), 0.045, 0.12, { front: DARK });
   for (let k = 0; k < 3; k++) G.lamp(0, 1.56 - 0.1 * k, 0.12, 0.034, 0.05, k + 1, GLASS[k], VISOR, 12);
   // (the small door of the wires)
