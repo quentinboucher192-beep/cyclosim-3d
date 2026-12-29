@@ -113,6 +113,11 @@ export function streetMaterial() {
     float h = mod(vBand.y * ${PY}.0, ${BANDS.laurel[1]}.0);
     lump = textureGrad(uStN, vec2(vBand.x * 0.7 + 0.13 * floor(vBand.y * ${(PY / BANDS.laurel[1]).toFixed(4)}), (${BANDS.stone[0] + 20}.0 + 0.7 * h) / ${PY}.0), lumpX * 3.5, lumpY * 3.5).rg * 2.0 - 1.004;
     diffuseColor.rgb *= clamp(1.0 + 1.5 * lump.y - 0.5 * dot(lump, lump), 0.42, 1.4);
+    // (and it is made of plants that press on one another, about a metre wide, some greener, some
+    // darker; the hollows between the cushions are deeper in some places than in others; the
+    // young shoots are pale, on the top of the cushions)
+    float x1 = vBand.x * ${BAND}.0, y1 = h / ${DENS}.0, m1 = sin(2.3 * x1 + 1.9 * sin(1.1 * x1) + 1.6 * y1), m3 = sin(0.83 * x1 + 1.4 * sin(0.37 * x1));
+    diffuseColor.rgb *= (1.0 + 0.07 * m1 + 0.12 * m3) * (1.0 - (0.34 + 0.2 * m1) * smoothstep(0.02, -0.3, lump.y)) * mix(vec3(1.0), vec3(1.42, 1.3, 0.95), smoothstep(0.05, 0.32, lump.y) * (0.65 + 0.35 * m3));
   }`)
       .replace('#include <normal_fragment_maps>', `
   { vec2 k = 1.3 * lump;
@@ -1782,6 +1787,13 @@ export function* streetBuild(plan, field, t, S) {
         }
         const low = ground(x - nx * 0.1, z - nz * 0.1), y = Math.max(low, info.d < 13 ? streetAt(field, x - nx * 0.3, z - nz * 0.3, info2) : -1e9);
         if (info.d < ROAD_HALF + 0.5) {
+          done();
+          continue;
+        }
+        // (none where a pavement runs up to the wall, moss lies there, see pavement.js: so low, a card was
+        // but a flat green stain on the wall)
+        const at = W ? nearRoute(field, x, z, 14, info2) : null, right = at && at.side > 0;
+        if (at && at.i >= 0 && (right ? W.right : W.left)[at.i] > 0.2 && (W.wall[right ? 1 : 0][at.i] || W.wall[right ? 1 : 0][at.i + 1]) && at.d - ROAD_HALF < Math.max((right ? W.wideRight : W.wideLeft)[at.i], (right ? W.wideRight : W.wideLeft)[at.i + 1]) + 0.3) {
           done();
           continue;
         }

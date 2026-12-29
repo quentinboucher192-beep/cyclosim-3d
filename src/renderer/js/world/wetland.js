@@ -206,8 +206,15 @@ void main() {
     if ((!laid || m.y < 0.85 && abs(up - m.y) > 0.06) && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
       float h = -(uTurn * C).y, front1 = dot(C, nv); // (the ground may rise a little toward the eye)
       if (h > -0.02 - clamp(0.3 * front1, 0.0, 0.05) && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R && (up > 0.5 || front1 > 0.012 + 0.2 * h)) {
-        laid = true;
-        m = vec3(0.0, 1.0, 0.0);
+        // (and it ends there, on that ground: a little lower comes the ground, close to it. The wall
+        // goes on: what is in front is a step, a kerb, and hides its foot; or at once far before it)
+        // (as far down as this point may stand above it: the ground that rises toward the eye hides some)
+        int low = min(R - 1, int((max(h, 0.0) + 0.02 + clamp(0.3 * front1, 0.0, 0.05)) / foot) + 2);
+        float ends = dot(at(vUv - vec2(0.0, px.y * float(low)), metres(deep(I - ivec2(0, low)))) - V0, nv);
+        if (up > 0.5 || ends > 0.006 + 0.0006 * z && ends < 0.75 * front1) {
+          laid = true;
+          m = vec3(0.0, 1.0, 0.0);
+        }
       }
     }
     // (the tip of a tuft, not a tree)
