@@ -12,6 +12,7 @@ import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
 import { preloadRider } from '../world/rider.js';
 import { loadGeoData } from '../world/geodata.js';
+import { rideClock } from '../world/signals.js';
 import { esc, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtNum, fmtTime } from '../ui/format.js';
@@ -256,6 +257,7 @@ export async function openWatch(root, id, onExit) {
     $('#wVeil').classList.toggle('on', yes);
     $('#wVeilBar').style.width = '0%';
   };
+  const lamps = rideClock(true);
   const loop = () => {
     raf = requestAnimationFrame(loop);
     // (a computer that draws slowly still follows them: their road is made in real time)
@@ -281,7 +283,7 @@ export async function openWatch(root, id, onExit) {
       }
     }
     const rolls = v > 0.4;
-    world.setState(s, rolls ? v : 0, run && rolls ? animCadence(at[2], at[4] ?? 180) : 0, run ? at[4] ?? 180 : 0, at ? at[5] : null);
+    world.setState(s, rolls ? v : 0, run && rolls ? animCadence(at[2], at[4] ?? 180) : 0, run ? at[4] ?? 180 : 0, at ? at[5] : null, at ? lamps(at[7] + 0.5 + (run ? Math.max(0, Math.min(10, (stand.time() - at[9]) / 1000)) : 0), dt, run) : null); // (whole seconds came)
     world.update(dt);
     if (covered) {
       const p = path.sample(s, {});
