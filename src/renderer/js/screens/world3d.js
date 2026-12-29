@@ -4,6 +4,7 @@ import { World, worldsGone } from '../world/world.js';
 import { named, stillThere as there, takeBack } from '../world/again.js';
 import { modal } from '../ui/dom.js';
 import { api } from '../api.js';
+import { signsOf } from '../route/signs.js';
 import { state } from '../state.js';
 import { stacks } from '../perf/stacks.js';
 import { watching, noteError } from '../perf/watch.js';
@@ -79,10 +80,15 @@ function made(quality) {
 
 // Before a ride: the 3D of the last one, when it was on this route (createWorld then takes it), or
 // null once the others are gone.
-export const stillThere = (route) => there(route, state.settings, made(state.settings.graphics.quality));
+// The traffic lights and the stops go with the road, before anything of the landscape is made
+async function withStops(route) {
+  route.stops = state.settings.graphics.signs === false ? [] : (await signsOf(route)).map(({ d, kind }) => ({ d, kind: kind === 'light' ? 'feu' : 'stop' }));
+}
+export const stillThere = async (route) => (await withStops(route), there(route, state.settings, made(state.settings.graphics.quality)));
 
 // (report, stopped: see World.make; opts.quiet: no dialog if it cannot be made)
 export async function createWorld(container, path, { quiet, ...opts }, onBack, report, stopped) {
+  await withStops(path.route);
   try {
     const how = made(opts.quality), all = { ...opts, ...how, fx: state.settings.graphics.fx };
     let w = await takeBack(container, path, all);

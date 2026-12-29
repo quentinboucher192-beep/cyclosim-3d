@@ -30,6 +30,7 @@ const phone = require('./phone');
 const ecran = require('./ecran');
 const journal = require('./journal');
 const roads = require('./roads');
+const signs = require('./signs');
 const roadnet = require('./roadnet');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
@@ -383,6 +384,7 @@ handle('towns:names', () => townbook.names());
 handle('roads:road', (a, b, ways) => roads.road(a, b, ways));
 handle('roads:loop', (pts, quick) => roads.loop(pts, quick));
 handle('roads:altitudes', (pts) => roads.altitudes(pts));
+handle('signs:within', (boxes) => signs.within(boxes));
 handle('roads:find', (text) => roads.find(text));
 handle('roads:squares', (id, keys) => roadnet.squares(id, keys, (p) => toPage('roads:progress', p)));
 handle('roads:under', (id, line) => roadnet.under(id, line));
