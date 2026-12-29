@@ -177,9 +177,7 @@ function turned(route, roads, k, dir, e, wide) {
     }
     C.push([(m = a), w]);
   }
-  // (by itself, in the grass or in a yard: it comes down to the ground there, see below)
-  const alone = !C.length;
-  if (alone) for (let q = 0; q <= 6; q++) C.push([ds - 2.4 + 1.4 * Math.sin((q * Math.PI) / 12), (W(ds - 1) - 0.02) * (1 - Math.cos((q * Math.PI) / 12))]);
+  if (!C.length) for (let q = 0; q <= 6; q++) C.push([ds - 2.4 + 1.4 * Math.sin((q * Math.PI) / 12), (W(ds - 1) - 0.02) * (1 - Math.cos((q * Math.PI) / 12))]);
   const out = [{ s: k * ds, W: wide[k], off: 0, u: 1, v: 0 }];
   let long = 0; // (metres of kerb since then)
   C.forEach(([m, w], j) => {
@@ -191,7 +189,7 @@ function turned(route, roads, k, dir, e, wide) {
       v += y / l;
     }
     const l = Math.hypot(u, v) || 1;
-    if (j || m > 0.05) out.push({ s: k * ds + dir * m, kerb: k * ds + dir * long, W: Math.max(W(m), w + 0.02), off: w, u: u / l, v: (dir * v) / l, down: alone ? Math.min(1, m / Math.max(0.5, ds - 1.4)) : 0 });
+    if (j || m > 0.05) out.push({ s: k * ds + dir * m, kerb: k * ds + dir * long, W: Math.max(W(m), w + 0.02), off: w, u: u / l, v: (dir * v) / l });
   });
   return out;
 }
@@ -289,7 +287,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       if (up[i1] < 0.01) row.splice(row.length - 2, 2, ...turned(route, roads, i1 - 1, 1, e, wide));
       if (up[i0] < 0.01) row.splice(0, 2, ...turned(route, roads, i0 + 1, -1, e, wide).reverse());
       if (roads && roads.field) lifted(route, drawnGround(roads.field), row, e);
-      const base = g.pos.length / 3, ends = [], soil = roads && roads.field ? drawnGround(roads.field) : null;
+      const base = g.pos.length / 3, ends = [];
       for (let i = i0; i <= i1; i++) {
         const way = postsAt(route, roads, urban, up, i, e);
         if (way) ends.push([(i + 0.02) * route.ds, way]);
@@ -314,10 +312,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
           w = c < 7 ? Math.min(o.off + w0 * slant, W) : Math.max(w, c === 7 ? W * 0.76 : w0 + W - WALK_W);
           const d = half + w, l = Math.hypot(no, nu), u = c < 7 ? o.u : 1, v = c < 7 ? o.v : 0, more = o.lift && c > 6 && c < Q - 1 ? o.lift[c - 7] : 0;
           // (behind it the ground may be lower)
-          // (where it ends by itself it lies down on the ground, its gutter narrower and narrower: it stood
-          // out over the grass like the bow of a boat)
-          const t = soil ? o.down || 0 : 0, D = c ? d : d + GUTTER * t, x = p.x + rx * D, z = p.z + rz * D, y = p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more;
-          g.pos.push(x - g.ox, t ? y + (soil(x, z) + (y0 > 0.1 ? 0.045 : y0 > 0 && c < 2 ? 0.012 : -0.1) - y) * t : y, z - g.oz);
+          g.pos.push(p.x + rx * d - g.ox, p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more, p.z + rz * d - g.oz);
           g.nor.push(((rx * u - tx * v) * no) / l, nu / l, ((rz * u - tz * v) * no) / l);
           g.walk.push(c < 7 ? w0 : w - o.off, (c < 6 && o.kerb !== undefined ? o.kerb : o.s) - from, w, W - o.off);
           g.lies.push(p.x + rx * d - g.gx, p.z + rz * d - g.gz, o.wall || 0, laid);
