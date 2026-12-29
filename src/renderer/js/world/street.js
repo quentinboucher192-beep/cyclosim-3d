@@ -1697,7 +1697,7 @@ export function* streetBuild(plan, field, t, S) {
       const c = chance(h, 200 + i);
       if (c < 0.3) {
         const p = foot(chance(h, 230 + i) < 0.5 ? 0.62 : L - 0.62);
-        if (p.in && nearRoute(field, p.x, p.z, 14, info2).d > ROAD_HALF + 0.9 && p.x > 1e9) things.climber(p, Math.min(h.wall > 0 ? h.wall - 0.6 : 4, 2.3 + 2.6 * chance(h, 260 + i)), 0.5 + 0.3 * c, c < 0.12 ? 'privet' : 'laurel', c < 0.2 ? GREENS[0] : one(GREENS, c * 3.3), c < 0.15 ? one(FLOWERS, c * 6.6) : null);
+        if (p.in && nearRoute(field, p.x, p.z, 14, info2).d > ROAD_HALF + 0.9 && !(field.roads && field.roads.edgeAt(p.x, p.z, info2.d - ROAD_HALF) < 0.8)) things.climber(p, Math.min(h.wall > 0 ? h.wall - 0.6 : 4, 2.3 + 2.6 * chance(h, 260 + i)), 0.5 + 0.3 * c, c < 0.12 ? 'privet' : 'laurel', c < 0.2 ? GREENS[0] : one(GREENS, c * 3.3), c < 0.15 ? one(FLOWERS, c * 6.6) : null);
       }
     }
     yield;
