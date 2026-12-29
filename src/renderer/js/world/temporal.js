@@ -150,7 +150,8 @@ ${SLOPE}
   } else z = max(z + dot(slope, f), 0.0);
   // (a crown close by goes as one: leaf by leaf it would be torn)
   vec2 crown = uCrown > 0.5 ? textureLod(tTiles, p / (8.0 * vec2(textureSize(tTiles, 0))), 0.0).ba : vec2(0.0);
-  if (crown.x > 0.0125 && crown.y > 0.04 && abs(z / crown.x - 1.05) < 0.35) {
+  bool torn = crown.x > 0.0125 && crown.y > 0.04 && abs(z / crown.x - 1.05) < 0.35;
+  if (torn) {
     here = vUv;
     z = crown.x;
   }
@@ -175,7 +176,7 @@ ${SLOPE}
   // the ground twice as much along the road.)
   float gone = length(move * uOut), quick = smoothstep(uQuick.x, uQuick.y, gone), near = log(max(z, 1e-9) / max(was3.z, 1e-9));
   float most = mix(MOST, uSoft.x, smoothstep(0.02, 0.3, gone));
-  n = min(n, edge ? mix(MOST, uHide.w, quick) : min(mix(most, uQuick.z, quick), 0.35 / max(2.0 * near, 0.35 / MOST)));
+  n = min(n, edge ? mix(MOST, torn ? 1.5 : uHide.w, quick) : min(mix(most, uQuick.z, quick), 0.35 / max(2.0 * near, 0.35 / MOST)));
   // what the colours around do not allow has gone, or was hidden. (Something
   // thin is not in every picture: what has been seen there fades little by
   // little.)
@@ -218,7 +219,7 @@ ${SLOPE}
     now = mix(fine, sharp, alone);
   }
   now = ycc(now);
-  best = max(best, mix(0.02, uQuick.w, max(alone, quick * uCrown)));
+  best = max(best, mix(0.02, uQuick.w, torn ? max(alone, quick) : alone));
   vec3 o = rgb(mix(was, now, best / (n + best)));
   // (in 8 bits: a grain, always another one, so that small changes add up)
   float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed, vec2(0.06711056, 0.00583715))));
@@ -241,7 +242,7 @@ export class Temporal {
     this.both = [flat(), flat()];
     // (its first picture is that of the scene, no longer needed then: see pipeline.js)
     const around = (this.around = new THREE.WebGLRenderTarget(4, 4, { count: 2, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
-    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, low ? 1.5 : 4)) }; // (the two read the same ones)
+    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)) }; // (the two read the same ones)
     this.first = new THREE.ShaderMaterial({
       name: 'picture around', glslVersion: THREE.GLSL3,
       vertexShader: VERT, fragmentShader: AROUND, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
