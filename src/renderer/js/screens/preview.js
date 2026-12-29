@@ -4,10 +4,12 @@
 import { api } from '../api.js';
 import { state, riderLook } from '../state.js';
 import { Route } from '../route/route.js';
+import { signsOf, signsOnPath } from '../route/signs.js';
 import { RidePath } from '../route/ridepath.js';
 import { portionsOnPath } from '../route/portions.js';
-import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
-import { createWorld, goFirst, lost as fell, cardGone } from './world3d.js';
+import { CAMERA_MODES, animCadence } from '../world/world.js';
+import { rest } from '../world/again.js';
+import { createWorld, goFirst, lost as fell, cardGone, stillThere } from './world3d.js';
 import { qualityNow, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
@@ -103,10 +105,10 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     root.innerHTML = '';
     onExit();
   };
-  await worldsGone();
+  const lastWorld = await stillThere(route); // (see ride.js)
   preloadTrees();
   preloadGround(S.graphics.quality, route).catch(() => {});
-  const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
+  const geo = (lastWorld && lastWorld.geo) || await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
   await Promise.all([preloadTrees(), preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality), riderLook(S).model)]);
   if (load.stopped) return leave();
@@ -127,7 +129,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
   world.setState(s, 0, 0, 0);
   if (!load.stopped) await world.prepare(load.part(0.18, 1), () => load.stopped);
   if (load.stopped) {
-    world.release();
+    rest(world, path);
     return leave();
   }
   load.close();
@@ -164,6 +166,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
 
   const strip = $('#pProfile'), map = $('#pMap');
   attachProfileHover(strip, () => ({ prof, sections: bands }));
+  const signs = S.graphics.signs === false ? [] : await signsOf(route), signsS = signsOnPath(path, signs);
   strip.style.cursor = '';
   const along = (e) => {
     const r = strip.getBoundingClientRect();
@@ -380,10 +383,10 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     if ($('.pv').classList.contains('bare')) return void (figuresKey = '');
     const a = fitCanvas(strip), ctx = strip.getContext('2d');
     ctx.clearRect(0, 0, a.w, a.h);
-    drawProfile(ctx, 0, 0, a.w, a.h, prof, want, { sections: bands, foot: 5 * a.dpr, whole: true, labels: true, labelSize: 11 * a.dpr });
+    drawProfile(ctx, 0, 0, a.w, a.h, prof, want, { sections: bands, foot: 5 * a.dpr, whole: true, labels: true, labelSize: 11 * a.dpr, signs: signsS });
     const b = fitCanvas(map), c2 = map.getContext('2d');
     c2.clearRect(0, 0, b.w, b.h);
-    drawMinimap(c2, 0, 0, b.w, b.h, route, q.d, { range: [path.start, path.end] });
+    drawMinimap(c2, 0, 0, b.w, b.h, route, q.d, { range: [path.start, path.end], signs });
   };
   const veil = (on) => {
     covered = on ? performance.now() : 0;
@@ -463,7 +466,7 @@ export async function openPreview(root, routeId, onExit, opts = {}) {
     window.removeEventListener('keydown', onKey);
     stopPerf();
     root.innerHTML = '';
-    world.release().then(notFirst);
+    rest(world, path).then(notFirst);
   };
   const close = (then) => {
     if (closed) return;

@@ -1793,7 +1793,7 @@ const FRAG_BODY = (at, lite) => `
     q /= to1;
     gx /= to1;
     gy /= to1;
-    rkN = normalize(mix(rkN, O, 0.7));
+    rkN = normalize(mix(rkN, O, 0.45)); // (the rock under it still shows in its shape)
   }
   // (what has fallen: small stones, and larger ones that stick out of them,
   // more of them here, fewer there)
@@ -1827,11 +1827,14 @@ const FRAG_BODY = (at, lite) => `
     if (close > 0.02) rough += close * 1.7 * (fine.a - textureGrad(uGC, vec3(qf + sd * (0.012 + 0.0006 * far), ${at('ROCK')}), fx, fy).a);
     rkSun *= clamp(1.0 + near * rough, 0.42, 1.5);
     // (each of the loose stones throws its shadow on the next)
+    // (in the shade too: the sky is brightest around the sun, the side of a stone that
+    // looks there is lighter than the other)
+    if (loose > 0.5) rkSky *= clamp(1.0 + 0.8 * near * rough, 0.55, 1.4);
     if (loose > 0.5) rkSun *= 1.0 - 0.38 * near * smoothstep(0.0, 0.12, max(textureGrad(uGC, vec3(q + sd * 0.04, layer), gx * 0.8, gy * 0.8).a - 0.2, textureGrad(uGC, vec3(q + sd * 0.09, layer), gx * 0.8, gy * 0.8).a - 0.4) - g.a);
     rkSky *= mix(1.0, 0.62 + 0.65 * mix(g.a, 0.5 * (g.a + fine.a), close), near * 0.8);
   }
   // (loose stones: deep shade between them)
-  light *= mix(1.0, (0.76 + 0.32 * smoothstep(0.15, 0.62, g.a)) * (0.74 + 0.52 * z1.g), scree * (1.0 - lawn));
+  light *= mix(1.0, (0.44 + 0.58 * smoothstep(0.08, 0.6, g.a)) * (0.74 + 0.52 * z1.g), scree * (1.0 - lawn));
   // water has run down it, iron has rusted; paler and darker stretches
   // (less on a wall)
   float wild = step(3.0, uRkSize.y), worn = (1.0 - scree) * (0.1 + 0.9 * wild);
@@ -1845,8 +1848,10 @@ const FRAG_BODY = (at, lite) => `
   // lichen, in pale crusts, on what stands out
   col = mix(col, vec3(0.31, 0.3, 0.245) * (0.35 + 0.65 * grain), 0.42 * bare * smoothstep(0.6, 0.74, z2.a + (mix(g.a, fine.a, 0.5 * close) - 0.5) * 0.36 + (pic.b - 0.6) * 0.12));
   // (between the fallen stones: earth, more or less)
-  float low = (z2.b - 0.5) * 0.9 + 0.12;
-  col = mix(col, mix(mix(uRkCold, uRkWarm, 0.6) * 0.4, vec3(0.12, 0.1, 0.07), 0.3 + 0.5 * z2.a) * (0.45 + 0.55 * grain), scree * (1.0 - lawn) * (1.0 - smoothstep(0.2 + low, 0.36 + low, g.a)));
+  // (it lies between them, not over them: with only their tops out of it they were
+  // flat flakes)
+  float low = (z2.b - 0.5) * 0.6 - 0.06;
+  col = mix(col, mix(mix(uRkCold, uRkWarm, 0.6) * 0.4, vec3(0.12, 0.1, 0.07), 0.3 + 0.5 * z2.a) * (0.45 + 0.55 * grain), scree * (1.0 - lawn) * (1.0 - smoothstep(0.16 + low, 0.4 + low, g.a)));
   // earth and small plants in its cracks
   col = mix(col, mix(vec3(0.05, 0.043, 0.03), vRkC.rgb * vRkC.rgb * 0.62, smoothstep(0.45, 0.6, z2.r)) * (0.5 + 0.5 * grain), 0.75 * wild * bare * smoothstep(0.46, 0.27, pic.b) * smoothstep(0.4, 0.58, z2.b + (z1.a - 0.5) * 0.3) * smoothstep(-0.35, 0.05, rkN.y));
   // (toward the grass: moss, and earth in its hollows)
@@ -1870,6 +1875,16 @@ const FRAG_BODY = (at, lite) => `
     col *= mix(vec3(0.86, 1.03, 0.86), vec3(1.14, 1.0, 0.9), smoothstep(0.3, 0.75, k1.a)) * mix(vec3(0.86, 0.98, 0.88), vec3(1.12, 1.03, 0.96), smoothstep(0.28, 0.75, k2.a));
     col *= max(0.3, mix(1.0, 2.0 * k1.b, 0.4 + 0.4 * flat1) * mix(1.0, 2.0 * k2.b, 0.4));
     rkN = normalize(rkN + vec3(k1.r * 2.0 - 1.004, 0.0, k1.g * 2.0 - 1.004) * 0.5);
+    if (scree < 0.5) {
+      // (no carpet cut out with scissors: the turf lies in cushions, hollow over the cracks
+      // of the rock, dry on what stands out; toward its border it thins, and moss and
+      // earth show between its tufts)
+      float hump = clamp(0.5 + 1.5 * (k1.b - 0.5) + 0.6 * (pic.b - 0.5) + 1.1 * (z1.r - 0.5) + 0.5 * (g.a - 0.5), 0.0, 1.0), thin = 1.0 - smoothstep(0.02, 0.2, turf + 0.12 * (grain - 1.0) + 0.2 * (z1.b - 0.5));
+      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(col, lum * vec3(1.18, 1.0, 0.62), 0.45 * smoothstep(0.5, 0.7, z2.b + 0.3 * (hump - 0.5)));
+      col *= mix(0.42, 1.28, hump);
+      col = mix(col, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), z1.a) * (0.35 + 0.8 * grain), 0.8 * thin);
+    }
   }
   if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
   // Snow: what the summer has left of it, on the flat tops, on the ledges and in

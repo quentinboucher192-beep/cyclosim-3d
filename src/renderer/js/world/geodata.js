@@ -9,6 +9,8 @@ import { atOnce, turn } from './slices.js';
 const DEG = Math.PI / 180;
 
 // Elevation: detailed tiles along the road, coarse ones for the horizon.
+// (the relief and the photos are used from that share of their tiles on)
+export const RELIEF_PART = 0.97, PHOTO_PART = 0.8;
 export const DEM_LEVELS = [
   { z: 13, radius: 1800 },
   { z: 12, radius: 8000 }, // the mountains around: 27 m grid
@@ -568,7 +570,7 @@ export async function loadGeoData(route, { onProgress, settings } = {}) {
       geo.dem.find((L) => L.z === t.z).set(t.x, t.y, img.w, terrarium(img));
       if (t.z === DEM_LEVELS[0].z) demNear++;
     }), (n) => onProgress && onProgress(n, total));
-    geo.hasDem = demNear >= nearDem.length * 0.97;
+    geo.hasDem = demNear >= nearDem.length * RELIEF_PART;
     if (!geo.hasDem) return null;
 
     // photos: which tiles are on the computer
@@ -586,7 +588,7 @@ export async function loadGeoData(route, { onProgress, settings } = {}) {
     const mid = levels.filter((L) => !L.hd && !L.mid && L.z !== coarseZ).pop() || levels[0];
     geo.midZ = (levels.find((L) => L.mid) || levels[0]).z;
     const midTotal = photoTiles.filter((t) => t.z === mid.z).length;
-    geo.hasImg = midTotal > 0 && (count[mid.z] || 0) >= midTotal * 0.8;
+    geo.hasImg = midTotal > 0 && (count[mid.z] || 0) >= midTotal * PHOTO_PART;
     if (geo.hasImg) {
       // coarse photos in memory as pixels: ground colour far away and before
       // the detailed photos are draped

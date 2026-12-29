@@ -2,6 +2,8 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, session, powerSaveBlocker, Menu, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const film = require('./film');
+if (film.here) return require('./film-window').run(film.here); // (only the film of a loading: nothing below)
 const second = require('./second');
 second.settle(); // (first: it says where the data are)
 const store = require('./store');
@@ -28,6 +30,7 @@ const phone = require('./phone');
 const ecran = require('./ecran');
 const journal = require('./journal');
 const roads = require('./roads');
+const signs = require('./signs');
 const roadnet = require('./roadnet');
 
 // Web Bluetooth is enabled by default on Windows/macOS; Linux needs this flag.
@@ -184,6 +187,7 @@ function createWindow() {
     if (!String(url || e.url).startsWith('file:')) e.preventDefault();
   });
   win.on('closed', () => (win = null));
+  film.init({ window: win, send: toPage });
   ecran.init({ window: () => win, send: toPage, keep: { get: () => store.getSecrets().ecran || {}, set: (v) => store.setSecrets({ ...store.getSecrets(), ecran: v }) } });
 }
 
@@ -334,14 +338,13 @@ handle('tiles:read', (list) => tiles.read(list));
 handle('tiles:has', (list) => tiles.has(list));
 handle('tiles:cacheInfo', () => tiles.cacheInfo());
 handle('tiles:clearCache', () => tiles.clearCache());
+handle('tiles:inventory', () => tiles.inventory());
+handle('tiles:remove', (what) => tiles.remove(what));
 
 handle('programs:list', (quality, from, count) => programs.list(String(quality), from >>> 0, count >>> 0));
 
-// The film of the loading screen, whole: the page lays it end to end (ui/reel.js)
-handle('film:read', (name) => {
-  if (!/^[a-z]+\.mp4$/.test(name)) throw new Error('film inconnu');
-  return fs.promises.readFile(path.join(__dirname, '../../dist/renderer/assets/film', name));
-});
+// The film of the loading screen
+film.register(handle, ipcMain);
 
 handle('photos:save', (title, list) => photos.save(title, list || []));
 handle('photos:add', (dir, title, b) => photos.add(dir, title, b));
@@ -354,6 +357,7 @@ handle('places:image', (id, n) => places.image(id, n));
 handle('places:find', (id, line, step) => places.find(id, line, step, (p) => toPage('places:progress', p)));
 handle('places:download', (id, list) => places.download(id, list, (p) => toPage('places:progress', p)));
 handle('places:drop', (id) => places.drop(id));
+handle('places:move', (id, at) => places.move(id, at));
 handle('places:stop', () => places.stop());
 handle('weather:along', (pts) => weather.along(pts));
 handle('towns:along', (pts) => towns.along(pts));
@@ -380,6 +384,7 @@ handle('towns:names', () => townbook.names());
 handle('roads:road', (a, b, ways) => roads.road(a, b, ways));
 handle('roads:loop', (pts, quick) => roads.loop(pts, quick));
 handle('roads:altitudes', (pts) => roads.altitudes(pts));
+handle('signs:within', (boxes) => signs.within(boxes));
 handle('roads:find', (text) => roads.find(text));
 handle('roads:squares', (id, keys) => roadnet.squares(id, keys, (p) => toPage('roads:progress', p)));
 handle('roads:under', (id, line) => roadnet.under(id, line));

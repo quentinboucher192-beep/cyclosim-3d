@@ -482,6 +482,15 @@ export class Animals {
     return this.caster ? [casting(patch(this.body.material, this.caster.customDepthMaterial))] : [];
   }
 
+  // Another ride: nobody has come by yet.
+  begin() {
+    this.time = this.dt = 0;
+    this.placed = false;
+    this.shown = [];
+    this.sign = '';
+    for (const list of this.tiles.values()) for (const q of list) Object.assign(q, { row: -1, level: -1, up: 0, yaw: 0, s: NaN, wait: 0, late: 0 }, q.K.small && { shape: 'marmot', mode: 0, at: 0 });
+  }
+
   addTile(t, list) {
     this.removeTile(t);
     if (list.length) this.tiles.set(t, list);
