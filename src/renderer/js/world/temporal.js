@@ -162,9 +162,8 @@ ${SLOPE}
   vec3 was = ycc(h.rgb);
   float n = h.a * MOST * uKeep * step(0.0, old.x) * step(old.x, 1.0) * step(0.0, old.y) * step(old.y, 1.0);
   // What has been carried many times is soft. A surface that goes by quickly
-  // shows its grain in the new picture better; so do edges, leaves and grass,
-  // with one or two of the ones before: more of them make strokes of a crown
-  // that goes by. (Coming closer, what was seen from afar is stretched too,
+  // shows its grain in the new picture better; edges, leaves and grass need
+  // the ones before. (Coming closer, what was seen from afar is stretched too,
   // the ground twice as much along the road.)
   float gone = length(move * uOut), quick = smoothstep(uQuick.x, uQuick.y, gone), near = log(max(z, 1e-9) / max(was3.z, 1e-9));
   float most = mix(MOST, uSoft.x, smoothstep(0.02, 0.3, gone));
@@ -211,7 +210,7 @@ ${SLOPE}
     now = mix(fine, sharp, alone);
   }
   now = ycc(now);
-  best = max(best, mix(0.02, uQuick.w, max(alone, quick)));
+  best = max(best, mix(0.02, uQuick.w, alone));
   vec3 o = rgb(mix(was, now, best / (n + best)));
   // (in 8 bits: a grain, always another one, so that small changes add up)
   float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed, vec2(0.06711056, 0.00583715))));
@@ -234,7 +233,7 @@ export class Temporal {
     this.both = [flat(), flat()];
     // (its first picture is that of the scene, no longer needed then: see pipeline.js)
     const around = (this.around = new THREE.WebGLRenderTarget(4, 4, { count: 2, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
-    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 1.5)) }; // (the two read the same ones)
+    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)) }; // (the two read the same ones)
     this.first = new THREE.ShaderMaterial({
       name: 'picture around', glslVersion: THREE.GLSL3,
       vertexShader: VERT, fragmentShader: AROUND, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
