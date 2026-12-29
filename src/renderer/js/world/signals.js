@@ -17,7 +17,7 @@ const AMBER = 3; // (s) the others: see phase()
 const LINE = 0.4; // (m) half of the strip the line is painted on
 // Beyond the edge of the asphalt, in the order one likes them: on a shoulder,
 // on a pavement (behind its kerb).
-const BESIDE = [1.15, 1.35, 0.95, 1.6, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1];
+const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1];
 
 const hash = (a, k) => {
   const v = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
@@ -120,9 +120,10 @@ function placeOf(route, roads, geo, ground, q, taken) {
     const foot = (d) => (paved && d < W.wideRight[i] ? Y + 0.2 * up : Math.max(d < 1.05 ? y2 : d < 2.2 ? y2 + ((y3 - y2) * (d - 1.05)) / 1.15 : y3 + ((y4 - y3) * Math.min(d - 2.2, 2)) / 2, H(half + d)));
     for (const d of paved ? PAVED.map((k) => Math.min(k, Math.max(0.5, W.wideRight[i] - 0.45))) : BESIDE) {
       const x = X(half + d), z = Z(half + d), y = foot(d);
-      const at = { x, z, y: Math.max(y, Y - 0.35), turn: Math.atan2(-P.tx, -P.tz), kind: q.kind, s: q.s };
+      const at = { x, z, y: Math.max(Math.min(y, Y + 0.6), Y - 0.35), turn: Math.atan2(-P.tx, -P.tz), kind: q.kind, s: q.s };
       last ||= at;
-      if (Y - y > 1.2 || (roads && (roads.edgeAt(x, z, 99) < 0.5 || roads.edgeAt(x, z, d) < Math.min(0.42, d - 0.06))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
+      // (not in a hole, nor in a wall of rock)
+      if (Y - y > 1.2 || y - Y > 0.6 || H(half + d + 0.4) - Y > 1.8 || (roads && (roads.edgeAt(x, z, 99) < 0.5 || roads.edgeAt(x, z, d) < Math.min(0.42, d - 0.06))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
       const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
       let free = true;
       for (let a = -1; geo && geo.nBuildings && a <= 1; a++) for (let c = -1; c <= 1; c++) for (const h of geo.buildingsIn(ci + a, cj + c) || []) {
@@ -190,10 +191,11 @@ class Shape {
       const a = (i / sides) * 2 * Math.PI, k = this.point([x + Math.cos(a) * r, y + Math.sin(a) * r, z + 0.003], [0, 0, 1], glass.map((v) => v * 0.7), SPOT, glow * 0.999 + (glow ? 0.0005 : 0));
       if (i) this.idx.push(mid, k - 1, k);
     }
-    // (both faces of the visor: longest at its top)
-    const n = Math.max(6, sides - 6), R = r * 1.1;
+    // (both faces of the visor, half a tube: longest at its top, nothing left of it
+    // at the height of the middle of the lamp, whose disc stays whole)
+    const n = Math.max(8, sides - 4), R = r * 1.12;
     for (const e of [1, -1]) for (let i = 0; i <= n; i++) {
-      const a = Math.PI * (-0.14 + (1.28 * i) / n), sn = Math.sin(a), cs = Math.cos(a), z1 = z + long * (0.3 + 0.7 * Math.max(0, sn)), q = R + (e > 0 ? 0.004 : 0);
+      const a = (Math.PI * i) / n, sn = Math.sin(a), cs = Math.cos(a), z1 = z + 0.004 + long * sn, q = R + (e > 0 ? 0.0025 : 0);
       const k = this.point([x + cs * q, y + sn * q, z], [cs * e, sn * e, 0], dark);
       this.point([x + cs * q, y + sn * q, z1], [cs * e, sn * e, 0], dark);
       if (i) this.idx.push(...(e > 0 ? [k - 2, k - 1, k + 1, k - 2, k + 1, k] : [k - 2, k + 1, k - 1, k - 2, k, k + 1]));
@@ -242,7 +244,7 @@ function lightShape() {
   for (const h of [0.12, 0.8]) G.box(0, UNDER + h, 0.075, 0.07, 0.045, 0.08, DARK);
   // (the joints of its three parts)
   for (const h of [0.31, 0.62]) G.box(0, UNDER + h, z - 0.082, 0.304, 0.007, 0.17, VISOR);
-  for (let k = 0; k < 3; k++) G.lamp(0, UNDER + 0.775 - 0.31 * k, z, 0.1, 0.21, k + 1, GLASS[k], VISOR, 18);
+  for (let k = 0; k < 3; k++) G.lamp(0, UNDER + 0.775 - 0.31 * k, z, 0.1, 0.24, k + 1, GLASS[k], VISOR, 18);
   G.plate(round(0.1, 1.3, 1.62, 0.02), 0.045, 0.12, { front: DARK });
   for (let k = 0; k < 3; k++) G.lamp(0, 1.56 - 0.1 * k, 0.12, 0.034, 0.05, k + 1, GLASS[k], VISOR, 12);
   // (the small door of the wires)
@@ -332,7 +334,7 @@ function material(map, clock) {
   if (aGlow > 0.5 && aPhase.y > 0.0) {
     float at = mod(uClock + aPhase.x, aPhase.y), on = at < aPhase.z ? 3.0 : at < aPhase.z + ${AMBER.toFixed(1)} ? 2.0 : 1.0;
     // (a little less at the rim of the glass)
-    if (abs(aGlow - on) < 0.1) vLit = (on > 2.5 ? vec3(0.03, 3.4, 1.5) : on > 1.5 ? vec3(5.2, 2.1, 0.03) : vec3(4.2, 0.03, 0.03)) * (fract(aGlow) > 0.0001 ? 0.55 : 1.0);
+    if (abs(aGlow - on) < 0.1) vLit = (on > 2.5 ? vec3(0.02, 3.2, 0.85) : on > 1.5 ? vec3(5.4, 1.45, 0.02) : vec3(4.2, 0.03, 0.03)) * (fract(aGlow) > 0.0001 ? 0.55 : 1.0);
   }`);
     sh.fragmentShader = 'varying vec3 vLit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLit;');
   };
