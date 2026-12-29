@@ -1218,7 +1218,18 @@ function alpGround() {
   return alp;
 }
 ALP.value.needsUpdate = true;
-const ALPINE = `uniform mediump sampler2DArray uAlp;
+const ALPINE = `// (no picture: two numbers that go from one place to the next, -0.5 to 0.5)
+vec2 hash2(vec2 c) {
+  vec3 p = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.xx + p.yz) * p.zy) - 0.5;
+}
+vec2 noise2(vec2 p) {
+  vec2 c = floor(p), f = p - c;
+  f *= f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(c), hash2(c + vec2(1.0, 0.0)), f.x), mix(hash2(c + vec2(0.0, 1.0)), hash2(c + 1.0), f.x), f.y);
+}
+uniform mediump sampler2DArray uAlp;
 uniform float uSea;
 uniform float uPass; // (1: the road goes over a high pass, see whiten)
 float gHigh = 0.0; // how far the ground of a place stands out of what is around it (-0.5 to 0.5)
@@ -1408,9 +1419,8 @@ uniform vec3 uFarS;
   vec2 fray = vec2(0.0);
   float side1 = smoothstep(0.95, 0.86, nat.y) * (1.0 - smoothstep(5000.0, 8000.0, distance(cameraPosition, vPos)));
   if (side1 > 0.0) {
-    vec2 D1 = nat.xz / max(length(nat.xz), 1e-4);
-    float a1 = dot(vPos.xz, vec2(-D1.y, D1.x)), y1 = vPos.y + 9.0 * sin(vPos.x / 31.0) + 9.0 * sin(vPos.z / 27.0);
-    fray = side1 * (vec2(-D1.y, D1.x) * (13.0 * sin(y1 / 11.0) + 7.0 * sin(y1 / 4.7 + 2.0 * sin(y1 / 17.0))) + D1 * (16.0 * sin(a1 / 13.0 + 1.5 * sin(y1 / 23.0)) + 9.0 * sin(a1 / 5.9)));
+    vec2 q1 = vec2(abs(nat.x) > abs(nat.z) ? vPos.z : vPos.x, 1.3 * vPos.y);
+    fray = side1 * (30.0 * noise2(q1 / 27.0) + 15.0 * noise2(q1 / 9.7 + 31.0));
   }
   vec4 land = textureGrad(uFar, vLand + (alp.to + fray) * uFarS.x, dFdx(vLand), dFdy(vLand));
   vec3 c = land.rgb;
