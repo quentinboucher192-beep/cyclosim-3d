@@ -10,7 +10,7 @@ import { driftLine } from './ready.js';
 import { diary } from './ridecalendar.js';
 import { fmtKm, fmtNum, fmtTime, fmtDuration, fmtDate, fmtKg } from '../ui/format.js';
 import { powerCurve, RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick } from '../stats/power.js';
-import { loadRideMetas, recordsOf } from '../stats/records.js';
+import { beatenIn, loadRideMetas, recordsOf } from '../stats/records.js';
 import { LineChart, SERIES, legendHtml } from '../ui/statcharts.js';
 import { RideChart } from '../ui/ridechart.js';
 import { dropPhotos, uploadToStrava, exportFit, exportAnalysis, stravaDescription } from './history.js';
@@ -54,9 +54,8 @@ export async function showRideDetails(doc, opts = {}) {
   const { curve, at } = powerCurve(doc.samples?.power || []), zones = zonesOf(doc.samples, doc.profile?.ftp);
   const metas = await (opts.metas || loadRideMetas());
   const others = metas.filter((m) => m.id !== doc.id), sim = simulated(doc);
-  const prev = recordsOf(others);
   const best = recordsOf(metas.some((m) => m.id === doc.id) ? metas : [...others, { curve, weightKg: kg, id: doc.id, name: doc.name, createdAt: doc.createdAt, sim }]);
-  const prs = sim ? [] : RECORD_DURATIONS.filter((d) => curve[d] != null && prev[d] && curve[d] > prev[d].w);
+  const prs = beatenIn(doc, curve, metas);
 
   let chart = null, rideChart = null, rows = null, segments = null, notes = null, next = opts.onClose;
   const m = modal({
@@ -103,7 +102,8 @@ export async function showRideDetails(doc, opts = {}) {
       <section class="rs" id="rdSegs"></section>
 
       <div class="row between wrap gap" style="margin-top:18px"><h3 style="margin:0">${icon('bolt')} Meilleures puissances${prs.length ? ` <span class="badge">${icon('trophy', 12)} ${prs.length} record${prs.length > 1 ? 's' : ''} battu${prs.length > 1 ? 's' : ''}</span>` : ''}</h3>
-        ${legendHtml([{ name: 'Cette sortie', color: SERIES[0] }, { name: 'Vos records', color: SERIES[1] }])}</div>
+        <div class="row gap wrap">${legendHtml([{ name: 'Cette sortie', color: SERIES[0] }, { name: 'Vos records', color: SERIES[1] }])}
+          <button class="btn sm" id="sRecords" title="Une image à partager, avec les watts et la vitesse moyenne des durées que vous choisissez plus bas">${icon('camera', 15)} Photo record</button></div></div>
       <div id="rdCurve"></div>
       <div class="best-grid">${RECORD_DURATIONS.filter((d) => curve[d] != null).map((d) => {
         const w = curve[d];
@@ -191,12 +191,15 @@ export async function showRideDetails(doc, opts = {}) {
     painted: () => back && (m.body.scrollTop = back.top),
   });
   if (opts.portion && !back) requestAnimationFrame(() => m.body.querySelector('#rdRide').scrollIntoView({ block: 'center' }));
+  const picked = new Set(); // (those clicked: for the picture of the records)
   const toggle = (tile) => {
     const d = +tile.dataset.d;
+    picked.add(d);
     const has = marks.some((x) => !x.id && x.d === d);
     if (has && focus === d) {
       marks = marks.filter((x) => x.id || x.d !== d);
       focus = null;
+      picked.delete(d);
     } else {
       if (!has) marks.push(mark(d));
       focus = d;
@@ -228,6 +231,7 @@ export async function showRideDetails(doc, opts = {}) {
   m.body.querySelector('#sReplay').onclick = () => close(opts.onReplay);
   if (m.body.querySelector('#sVs')) m.body.querySelector('#sVs').onclick = () => openVersus(doc, metas, opts.endOfRide ? {} : { hide: () => close(), back: () => openRideDetails(doc.id, opts.onClose) });
   m.body.querySelector('#sStory').onclick = () => close(() => opts.onReplay({ story: true }));
+  m.body.querySelector('#sRecords').onclick = () => close(() => opts.onReplay({ story: true, records: [...picked] }));
   const fix = () => openCorrectRide(doc, (d) => close(() => showRideDetails(d, opts)));
   if (m.body.querySelector('#sFix')) m.body.querySelector('#sFix').onclick = fix;
   if (m.body.querySelector('#sFixAgain')) m.body.querySelector('#sFixAgain').onclick = (e) => (e.preventDefault(), fix());
