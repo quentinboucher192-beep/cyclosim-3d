@@ -819,11 +819,6 @@ export class SideRoads {
     return u + v < 1 ? this._raised(i, j) * (1 - u - v) + a * u + b * v : this._raised(i + 1, j + 1) * (u + v - 1) + a * (1 - v) + b * (1 - u);
   }
 
-  // Does a shelf move the corner i, j of the drawing?
-  moved(i, j) {
-    return !!this.shelves && this.shelves.has(square(i * GRID, j * GRID)) && Math.abs(this._raised(i, j)) > 0.05;
-  }
-
   // How much higher a shelf makes the ground at a corner of the drawing (less than 0: lower).
   _raised(i, j) {
     const key = (i + 2e6) * 4e6 + j + 2e6, all = this.raised;
