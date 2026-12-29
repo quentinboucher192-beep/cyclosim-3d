@@ -1,5 +1,6 @@
 // Bench: a landscape loaded directly (no interface), pictures at given places.
 import * as THREE from 'three';
+import { alongRoute } from '/tmp/claude-0/s/259764356174/scratchpad/snap/r320/src/renderer/js/route/signs.js';
 import { World } from 'proj/world/world.js';
 import { Route } from 'proj/route/route.js';
 import { RidePath } from 'proj/route/ridepath.js';
@@ -36,6 +37,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
     part.push(pts[i]);
   }
   const route = new Route({ id: 'bench', name, points: part });
+  if (window.__near) window.__stops = alongRoute(route, window.__near).map((q) => ({ d: q.d, kind: q.kind === 'light' ? 'feu' : 'stop' }));
   route.stops = window.__stops || Array.from({ length: Math.floor(route.length / 150) }, (_, i) => ({ d: 100 + 150 * i, kind: i % 2 ? 'stop' : 'feu' })); // (the tests of the signs)
   let geo = null;
   if (relief) {
@@ -68,7 +70,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
     log.warm = await W.prepare((k, what) => {
       if (what !== last) log.steps.push(Math.round(performance.now() - t) + ' ' + Math.round(k * 100) + ' ' + what);
       last = what;
-    });
+    }, () => false);
     log.ms = Math.round(performance.now() - t0);
     log.stats = W.stats;
     return log;
