@@ -1279,7 +1279,7 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   a.z = mix(a.z, 0.5, uPass * smoothstep(1200.0, 2400.0, away));
   // Where the photo is half rock, half grass, it is one or the other here: rock where
   // the ground stands high (e: as soft as the pixel is large)
-  float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb;
+  float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb * (1.0 + 1.6 * side1 * smoothstep(1000.0, 2500.0, away));
   gHigh = h;
   float e = min(0.05 + (uPass > 0.5 ? 0.1 * uFine.x * sqrt(0.5 * (d1 + d2)) : 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0))), 0.5);
   float s = max(smoothstep(0.5 - e, 0.5 + e, bare + h), 0.85 * smoothstep(0.86, 0.95, a.z));
@@ -1411,7 +1411,7 @@ uniform vec3 uFarS;
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
   Slope alp = slopeAt(vPos, nat, dx, dy);
-  vec4 land = texture2D(uFar, vLand + alp.to * (1.0 + 0.6 * clamp(10.0 * (0.95 - nat.y), 0.0, 1.0)) * uFarS.x);
+  vec4 land = texture2D(uFar, vLand + alp.to * (1.0 + clamp(10.0 * (0.95 - nat.y), 0.0, 1.0)) * uFarS.x);
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither trees
