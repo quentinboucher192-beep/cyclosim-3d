@@ -330,7 +330,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       }
       const left = ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0), was = Math.min(15, left + (shut ? 8 : 0));
       const w = { look: look.k, key, bNum, door, garage, balc, blank: street ? (look.blank < 6 ? 0 : 3) : Math.min(15, left + (blind ? 8 : 0)), was, held: null, closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
-      if (street && globalThis.SHELF === 1) w.held = heldBy(mates, w, { ax: ax + cx, az: az + cz, dx: (bx - ax) / len, dz: (bz - az) / len, nrm, nb, floors, up: foot - gMin });
+      if (street && globalThis.SHELF === 1) w.held = heldBy(mates, field, w, { ax: ax + cx, az: az + cz, dx: (bx - ax) / len, dz: (bz - az) / len, nrm, nb, floors, up: foot - gMin });
       { for (let c = 0; c < nb; c++) for (let f = 0; f < floors; f++) { const o = opening(w, c, f); if (o) { ops.push(k + ':' + c + ':' + f + (o.closed ? 'x' : '')); if (dMin < 60) { const t = (o.x0 + o.x1) / 2 / len, gx = ax + (bx - ax) * t + nrm[0] * 0.2 + cx, gz = az + (bz - az) * t + nrm[2] * 0.2 + cz, y = field.height(gx, gz, info) - foot; if (o.y0 < y - 0.1) sunk.push([+gx.toFixed(1), +gz.toFixed(1), +(y - o.y0).toFixed(2)]); } } } }
       if (door < 31) { const t = (door + 0.5) / nb, gx = ax + (bx - ax) * t + nrm[0] * 0.2 + cx, gz = az + (bz - az) * t + nrm[2] * 0.2 + cz; doorAt = [+gx.toFixed(1), +gz.toFixed(1), +(foot - field.height(gx, gz, info)).toFixed(2)]; }
       // (the ground between its corners, higher or lower than from one to the other)
@@ -517,16 +517,22 @@ function faced(mates, ax, az, bx, bz, n) {
 
 // Where a neighbour touches a wall that has got its windows back (see `street`), no new one:
 // its corner would cut it. For each column, how many floors of it are left as they were; or null.
-function heldBy(mates, w, { ax, az, dx, dz, nrm, nb, floors, up }) {
-  const held = [], old = { ...w, blank: w.was };
+// (a neighbour that is drawn: neither too small nor on the road, see buildTileBuildings)
+function heldBy(mates, field, w, { ax, az, dx, dz, nrm, nb, floors, up }) {
+  const held = [], old = { ...w, blank: w.was }, at = {};
+  const far = (x, z) => (field.height(x, z, at), at.d >= 4);
+  const drawn = (q) => {
+    const p = q.use === 'E' || q.nat === 'e' ? fewPoints(q.pts, 0.6) : plainOutline(q.pts, 0.12);
+    return Math.abs(polyArea(p)) >= 6 && far(q.cx, q.cz) && p.every((x, i) => i % 2 || far(x, p[i + 1]));
+  };
   for (let c = 0; c < nb; c++) for (let f = 0; f < floors; f++) {
     const o = opening(w, c, f);
     if (!o || opening(old, c, f)) continue;
     const met = [0, 0.25, 0.5, 0.75, 1].some((t) => {
       const s = o.x0 + (o.x1 - o.x0) * t, x = ax + dx * s + nrm[0] * 0.15, z = az + dz * s + nrm[2] * 0.15;
-      return mates.some((q) => (q.wall > 0 ? q.wall : 6.5) > up + o.y0 && inside(q.pts, x, z));
+      return mates.some((q) => (q.wall > 0 ? q.wall : 6.5) > up + o.y0 && inside(q.pts, x, z) && drawn(q));
     });
-    if (met) held[c] = f + 1;
+    if (met) { held[c] = f + 1; const at5 = [0, 0.25, 0.5, 0.75, 1].map((t) => { const s = o.x0 + (o.x1 - o.x0) * t; return [ax + dx * s + nrm[0] * 0.15, az + dz * s + nrm[2] * 0.15]; }); (globalThis.MET ||= []).push({ at: at5, up: up + o.y0, mates }); }
   }
   return held.length ? held : null;
 }
