@@ -119,8 +119,8 @@ vec3 rgb(vec3 c) { float t = c.x - c.z; return vec3(t + c.y, c.x + c.z, t - c.y)
 // Never much brighter nor darker than what is there, or edges would grow.
 vec4 before(vec2 uv) {
   vec2 p = uv * uOut, i = floor(p - 0.5) + 0.5, f = p - i;
-  vec2 bow = uSoft.z * f * (1.0 - f), w0 = bow * (1.0 - f), w1 = 1.0 + f * f * ((uSoft.z + 2.0) * f - uSoft.z - 3.0), w3 = bow * f, w2 = 1.0 - w0 - w1 - w3;
-  vec2 w12 = w1 + w2, p0 = (i - 1.0) / uOut, p3 = (i + 2.0) / uOut, p12 = (i + w2 / w12) / uOut;
+  vec2 bow = uSoft.z * f * (1.0 - f), w0 = bow * (1.0 - f), w1 = 1.0 + f * f * ((uSoft.z + 2.0) * f - uSoft.z - 3.0), w3 = bow * f;
+  vec2 w12 = 1.0 - w0 - w3, w2 = w12 - w1, p0 = (i - 1.0) / uOut, p3 = (i + 2.0) / uOut, p12 = (i + w2 / w12) / uOut;
   vec4 m = textureLod(tLast, p12, 0.0);
   vec3 a = textureLod(tLast, vec2(p12.x, p0.y), 0.0).rgb, b = textureLod(tLast, vec2(p0.x, p12.y), 0.0).rgb, c = textureLod(tLast, vec2(p3.x, p12.y), 0.0).rgb, d = textureLod(tLast, vec2(p12.x, p3.y), 0.0).rgb;
   vec3 s = (m.rgb * (w12.x * w12.y) + a * (w12.x * w0.y) + b * (w0.x * w12.y) + c * (w3.x * w12.y) + d * (w12.x * w3.y)) / (w12.x + w12.y - w12.x * w12.y);
@@ -179,12 +179,12 @@ ${SLOPE}
   if (k > 1.0) was = mix(was, mean + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
   n *= 1.0 - 0.95 * hidden;
   // (leaves that go by quickly: each is at its own distance, and what is carried of them was
-  // drawn out in long smears. A plane, however it leans, has no such steps; an outline keeps
-  // what smooths it)
+  // drawn out in long smears. A plane, however it leans, has no such steps; the outline of
+  // a trunk or a wall has them one way only, and keeps what smooths it)
   vec2 rough = abs(steps.xz + steps.yw);
-  float leafy = edge ? 0.0 : quick * clamp((rough.x + rough.y) / max(z0, 1e-9) * 125.0 - 0.25, 0.0, 1.0);
+  float leafy = quick * clamp((edge ? min(rough.x, rough.y) : rough.x + rough.y) / max(z0, 1e-9) * 125.0 - 0.25, 0.0, 1.0);
   n -= n * leafy;
-  float alone = max(smoothstep(3.0, 0.5, n), edge ? 0.0 : quick);
+  float alone = max(smoothstep(3.0, 0.5, n), edge ? leafy : quick);
 
   // the new picture around this point: near the middle of the pixel (what is
   // added), or a curve through three points (what is shown when there is nothing
