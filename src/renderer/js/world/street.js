@@ -112,11 +112,6 @@ export function streetMaterial() {
     float h = mod(vBand.y * ${PY}.0, ${BANDS.laurel[1]}.0);
     lump = textureGrad(uStN, vec2(vBand.x * 0.7 + 0.13 * floor(vBand.y * ${(PY / BANDS.laurel[1]).toFixed(4)}), (${BANDS.stone[0] + 20}.0 + 0.7 * h) / ${PY}.0), lumpX * 3.5, lumpY * 3.5).rg * 2.0 - 1.004;
     diffuseColor.rgb *= clamp(1.0 + 1.5 * lump.y - 0.5 * dot(lump, lump), 0.42, 1.4);
-    // (and it is made of plants that press on one another: rounded masses about a metre wide,
-    // some green, some darker, deep hollows here and there between them; the young shoots are
-    // pale, on the top of the cushions)
-    float x1 = vBand.x * ${BAND}.0, y1 = h / ${DENS}.0, m1 = sin(2.9 * x1 + 1.7 * sin(1.1 * x1) + 1.3 * sin(2.7 * y1 + 0.9 * x1) + 1.1 * lump.x), m2 = sin(3.4 * y1 + 1.9 * sin(1.7 * x1 + 0.6) + 1.1 * lump.y), m3 = sin(0.83 * x1 + 1.4 * sin(0.37 * x1));
-    diffuseColor.rgb *= (1.0 + 0.2 * m1 * m2 + 0.12 * m3) * (1.0 - 0.5 * smoothstep(-0.25, -0.95, m1 * m2)) * mix(vec3(1.0), vec3(1.32, 1.22, 0.92), smoothstep(0.06, 0.36, lump.y) * (0.6 + 0.4 * m3));
   }`)
       .replace('#include <normal_fragment_maps>', `
   { vec2 k = 1.3 * lump;
