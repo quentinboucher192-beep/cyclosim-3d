@@ -99,7 +99,6 @@ uniform sampler2D tLast;  // the ones before, together (alpha: how much there is
 uniform highp sampler2D tDepth;
 uniform sampler2D tMean;  // the colours around each of its points, see AROUND
 uniform sampler2D tDev;
-uniform highp sampler2D tTiles; // see pipeline.js
 uniform vec2 uSize;       // of tMap
 uniform vec2 uOut;        // of the screen
 uniform vec2 uJit;        // how far the new picture was moved (its pixels)
@@ -147,12 +146,6 @@ ${SLOPE}
     here = (i + vec2(at) + 0.5 - uJit) / uSize;
     z = near;
   } else z = max(z + dot(slope, f), 0.0);
-  // (a crown close by goes as one: leaf by leaf it would be torn)
-  vec2 crown = textureLod(tTiles, p / (8.0 * vec2(textureSize(tTiles, 0))), 0.0).ba;
-  if (crown.x > 0.0125 && crown.y > 0.04 && abs(z / crown.x - 1.05) < 0.35) {
-    here = vUv;
-    z = crown.x;
-  }
   vec4 c = uBack * vec4(here * 2.0 - 1.0, z, 1.0);
   vec3 was3 = c.xyz / c.w;
   vec2 move = (was3.xy * 0.5 + 0.5 - here) * (1.0 - uStill), old = vUv + move;
@@ -217,7 +210,7 @@ ${SLOPE}
     now = mix(fine, sharp, alone);
   }
   now = ycc(now);
-  best = max(best, mix(0.02, uQuick.w, max(alone, quick)));
+  best = max(best, mix(0.02, uQuick.w, alone));
   vec3 o = rgb(mix(was, now, best / (n + best)));
   // (in 8 bits: a grain, always another one, so that small changes add up)
   float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed, vec2(0.06711056, 0.00583715))));
@@ -240,7 +233,7 @@ export class Temporal {
     this.both = [flat(), flat()];
     // (its first picture is that of the scene, no longer needed then: see pipeline.js)
     const around = (this.around = new THREE.WebGLRenderTarget(4, 4, { count: 2, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
-    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 1.5)) }; // (the two read the same ones)
+    const same = { tMap: v(null), tDepth: v(null), uSize: v2(), uOut: v2(), uJit: v2(), uBack: v(new THREE.Matrix4()), uStill: v(0), uHide: v(new THREE.Vector4(1.02, 0.7, 1.6, 4)) }; // (the two read the same ones)
     this.first = new THREE.ShaderMaterial({
       name: 'picture around', glslVersion: THREE.GLSL3,
       vertexShader: VERT, fragmentShader: AROUND, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
@@ -249,7 +242,7 @@ export class Temporal {
     this.mat = new THREE.ShaderMaterial({
       name: 'picture temporal',
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
-      uniforms: { ...same, tLast: v(null), tMean: v(around.textures[0]), tDev: v(around.textures[1]), tTiles: v(null), uKeep: v(0), uSeed: v(0), uFew: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)) },
+      uniforms: { ...same, tLast: v(null), tMean: v(around.textures[0]), tDev: v(around.textures[1]), uKeep: v(0), uSeed: v(0), uFew: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)) },
     });
     this.n = 0;
     this.fresh = true;
