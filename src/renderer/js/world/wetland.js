@@ -149,10 +149,11 @@ void main() {
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
   vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
   float up = N.y, facing = max(dot(nv, -V0) / max(length(V0), 1e-4), 0.02), foot = z * uEye.w;
-  // (the joint between two boards of a wall: one point that faces up, a few centimetres off, while what
+  // (the joint between two boards of a wall: one point some centimetres in front of or behind both, while what
   // is above it stands right over what is below. No snow there: it would be white dots in rows)
   vec3 T1 = uTurn * (at(vUv + vec2(0.0, px.y), dt) - at(vUv - vec2(0.0, px.y), db));
-  bool joint = up > 0.66 && T1.y > 0.8 * length(T1) && abs(z - 0.5 * (db + dt)) < 0.06 + 0.002 * z;
+  float off1 = abs(z - 0.5 * (db + dt));
+  bool joint = up > 0.5 && T1.y > 0.8 * length(T1) && off1 > 0.3 * foot && off1 < 0.06 + 0.002 * z;
   // ---- the ground there: metres, and the road
   vec2 p = uEye.xy + rel.xz;
   vec2 ro = (rel.xz - uRoute.xy) / uRoute.z;
@@ -185,11 +186,13 @@ void main() {
   // hill, or the sky. hollow: more than 0 where the ground around is higher
   float hollow = 0.0;
   bool laid = false;
+  float above = 1e9; // (what is seen some twenty points higher)
   float bare = up; // (how it lies, seen from close: a stone is steep in a gentle slope)
   if (white > 0.004 && !water && !hair && (leaf ? z < 60.0 : z < 4000.0)) {
     int R = int(clamp(2.0 / foot, 5.0 + 5.0 * smoothstep(120.0, 500.0, z), 20.0));
     vec2 q = px * float(R);
     float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
+    if (I.y + R <= last.y) above = t6;
     vec3 A = at(vUv - vec2(q.x, 0.0), l6) - V0, B = at(vUv + vec2(q.x, 0.0), r6) - V0, C = at(vUv - vec2(0.0, q.y), b6) - V0, D = at(vUv + vec2(0.0, q.y), t6) - V0;
     float la = length(A), lb = length(B), lc = length(C), ld = length(D);
     // (on a plane one over the distance goes evenly over the picture: what stands in front of
@@ -378,8 +381,9 @@ void main() {
       }
       else {
         k = joint ? 0.0 : smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
-        // (and a little on its head: nothing above, the same thing below)
-        if (kind < 0 && !joint && z < 40.0) {
+        // (and a little on its head: nothing above, the same thing below. Not where the wall goes on
+        // higher up: that is the gap between two of its boards)
+        if (kind < 0 && !joint && z < 40.0 && above - z > 0.6) {
           float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
           if (t > 0.6 && abs(u) < 0.15) k = max(k, 0.92);
         }
