@@ -1155,8 +1155,7 @@ vec4 frontFrom(vec2 from, vec3 p, vec3 dx, vec3 dy) {
   // (k: how fast one row rises behind the other: as fast as the eye goes down)
   vec2 at = vec2(dot(p.xz, along), p.y - k * dot(p.xz, to));
   // (97.5: 13 drawings in the whole turn, that closes)
-  // (no row of trees is level for long)
-  at += vec2(22.0 * sin(at.y / 270.0 + g), 6.0 * sin(at.x / 47.0) + 5.0 * sin(at.x / 17.3 + 2.0 * sin(at.y / 39.0))) + ${((13 * WOOD_SIZE) / 32).toFixed(3)} * from.x + 37.0 * from.y;
+  at += vec2(22.0 * sin(at.y / 270.0 + g), 6.0 * sin(at.x / 47.0)) + ${((13 * WOOD_SIZE) / 32).toFixed(3)} * from.x + 37.0 * from.y;
   vec4 q = textureGrad(uFront, at * WS, vec2(dot(dx.xz, along), dx.y - k * dot(dx.xz, to)) * WS, vec2(dot(dy.xz, along), dy.y - k * dot(dy.xz, to)) * WS);
   // (against the sun we see the side of the trees that is in the shade)
   q.x = max(0.0, 1.0 + 0.22 * dot(SLANT, to) + 0.8 * dot(q.xy * 2.008 - vec2(1.008, 1.4), vec2(dot(SLANT, along), 1.0)));
@@ -1180,11 +1179,6 @@ vec4 frontWood(vec3 p, vec3 dx, vec3 dy, vec3 V) {
     vec4 q = frontFrom(b, p, dx, dy);
     t = mix(t, q, smoothstep(0.35, 0.65, k + (q.z - t.z) * 0.5 * (1.0 - abs(2.0 * k - 1.0))));
   }
-  // A forest on a side is no even cover: it lies on humps and hollows, 100 m and more wide, one
-  // flank of each in the sun, the other not, with dark firs in the hollows.
-  vec2 a1 = vec2(p.x + p.z, p.x - p.z) / vec2(47.0, 55.0) + 1.3 * sin(p.zx / 71.0), s1 = sin(a1), c1 = cos(a1);
-  t.w = clamp(t.w - 0.08 + 0.3 * s1.x * s1.y, 0.0, 1.0);
-  t.x *= clamp(0.9 - 0.85 * dot(vec2(c1.x * s1.y + s1.x * c1.y, c1.x * s1.y - s1.x * c1.y), normalize(SLANT)), 0.22, 1.12);
   return t;
 }
 // The colour of the trees, on the colour of the land (l: how bright it is).
@@ -1224,18 +1218,7 @@ function alpGround() {
   return alp;
 }
 ALP.value.needsUpdate = true;
-const ALPINE = `// (no picture: two numbers that go from one place to the next, -0.5 to 0.5)
-vec2 hash2(vec2 c) {
-  vec3 p = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yzx + 33.33);
-  return fract((p.xx + p.yz) * p.zy) - 0.5;
-}
-vec2 noise2(vec2 p) {
-  vec2 c = floor(p), f = p - c;
-  f *= f * (3.0 - 2.0 * f);
-  return mix(mix(hash2(c), hash2(c + vec2(1.0, 0.0)), f.x), mix(hash2(c + vec2(0.0, 1.0)), hash2(c + 1.0), f.x), f.y);
-}
-uniform mediump sampler2DArray uAlp;
+const ALPINE = `uniform mediump sampler2DArray uAlp;
 uniform float uSea;
 uniform float uPass; // (1: the road goes over a high pass, see whiten)
 float gHigh = 0.0; // how far the ground of a place stands out of what is around it (-0.5 to 0.5)
@@ -1419,17 +1402,7 @@ uniform vec3 uFarS;
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
   Slope alp = slopeAt(vPos, nat, dx, dy);
-  // (on a side the picture is seen drawn out: what goes from one colour to another there was a
-  // smear a hundred metres long. The edges go in and out along the side, as ledges and
-  // gullies make them)
-  vec2 fray = vec2(0.0);
-  float side1 = smoothstep(0.95, 0.86, nat.y) * (1.0 - smoothstep(5000.0, 8000.0, distance(cameraPosition, vPos)));
-  if (side1 > 0.0) {
-    vec2 q1 = vec2(abs(nat.x) > abs(nat.z) ? vPos.z : vPos.x, 1.3 * vPos.y);
-    vec2 n1 = noise2(q1 / 27.0);
-    fray = side1 * (72.0 * n1 + 10.0 * sin(q1.yx / 5.3 + 11.0 * n1));
-  }
-  vec4 land = textureGrad(uFar, vLand + (alp.to + fray) * uFarS.x, dFdx(vLand), dFdy(vLand));
+  vec4 land = texture2D(uFar, vLand + alp.to * uFarS.x);
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither trees
@@ -1551,7 +1524,7 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     }
     const vec3 SUN = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
     // (below 45 degrees it is broken rock and scree, not a wall)
-    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.55, 1.0, smoothstep(0.86, 0.64, nat.y));
+    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.3, 1.0, smoothstep(0.86, 0.64, nat.y));
     wall *= bold;
     float sun = max(0.0, 1.0 - 0.5 * dot(wall, wall) + dot(wall, SUN) / max(dot(nat, SUN), 0.3) * 0.8);
     // (in the shade it is the sky that shows the ledges: they look up at it)
