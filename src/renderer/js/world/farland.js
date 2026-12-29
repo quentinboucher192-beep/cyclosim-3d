@@ -1224,18 +1224,7 @@ function alpGround() {
   return alp;
 }
 ALP.value.needsUpdate = true;
-const ALPINE = `// (no picture: two numbers that go from one place to the next, -0.5 to 0.5)
-vec2 hash2(vec2 c) {
-  vec3 p = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yzx + 33.33);
-  return fract((p.xx + p.yz) * p.zy) - 0.5;
-}
-vec2 noise2(vec2 p) {
-  vec2 c = floor(p), f = p - c;
-  f *= f * (3.0 - 2.0 * f);
-  return mix(mix(hash2(c), hash2(c + vec2(1.0, 0.0)), f.x), mix(hash2(c + vec2(0.0, 1.0)), hash2(c + 1.0), f.x), f.y);
-}
-uniform mediump sampler2DArray uAlp;
+const ALPINE = `uniform mediump sampler2DArray uAlp;
 uniform float uSea;
 uniform float uPass; // (1: the road goes over a high pass, see whiten)
 float gHigh = 0.0; // how far the ground of a place stands out of what is around it (-0.5 to 0.5)
@@ -1390,6 +1379,8 @@ varying vec2 vLand;
 varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
+varying float vOpen; // (0: mostly wood around, or very far; 1: neither)
+uniform sampler2D uFar;
 ${cloudShadowGLSL}
 ` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 {
@@ -1399,6 +1390,7 @@ ${cloudShadowGLSL}
   vPos = wp;
   vNat = normal;
   vCloud = cloudShadow(wp);
+  vOpen = smoothstep(0.78, 0.6, textureLod(uFar, vLand, 4.0).a) * smoothstep(8000.0, 5000.0, distance(cameraPosition, wp));
 }`);
     sh.uniforms.uFine = FINE;
     sh.fragmentShader = `uniform vec4 uFine;
@@ -1413,6 +1405,7 @@ varying vec2 vLand;
 varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
+varying float vOpen;
 uniform vec3 uFarS;
 ` + FRONT + ALPINE + VALLEY_GLSL + SNOW_FOLDS + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
 {
@@ -1420,14 +1413,15 @@ uniform vec3 uFarS;
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
   Slope alp = slopeAt(vPos, nat, dx, dy);
   // (on a side the picture is seen drawn out: what goes from one colour to another there was a
-  // smear a hundred metres long. The edges go in and out along the side, as ledges and
-  // gullies make them)
+  // smear a hundred metres long. It is moved up and down the slope, more here, less beside it,
+  // as gullies do; never along the slope, and never so fast that it would fold: a track stays
+  // whole. Not in the woods)
+  float side1 = vOpen * smoothstep(0.95, 0.86, nat.y);
   vec2 fray = vec2(0.0);
-  float side1 = smoothstep(0.95, 0.86, nat.y) * (1.0 - smoothstep(5000.0, 8000.0, distance(cameraPosition, vPos)));
   if (side1 > 0.0) {
-    vec2 q1 = vec2(abs(nat.x) > abs(nat.z) ? vPos.z : vPos.x, 1.3 * vPos.y);
-    vec2 n1 = noise2(q1 / 27.0);
-    fray = side1 * (72.0 * n1 + 10.0 * sin(q1.yx / 5.3 + 11.0 * n1));
+    float u1 = abs(nat.x) > abs(nat.z) ? vPos.z : vPos.x;
+    vec2 s1 = sin(u1 / vec2(14.0, 5.3) + vec2(2.0, 2.4) * sin(u1 / vec2(47.0, 31.0) + vPos.y / vec2(83.0, -45.0)));
+    fray = nat.xz * (side1 * (34.0 * s1.x + 13.0 * s1.y));
   }
   vec4 land = textureGrad(uFar, vLand + (alp.to + fray) * uFarS.x, dFdx(vLand), dFdy(vLand));
   vec3 c = land.rgb;
