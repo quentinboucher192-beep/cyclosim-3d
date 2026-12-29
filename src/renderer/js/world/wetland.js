@@ -136,12 +136,6 @@ void main() {
   if (I.y == 0) db = 2.0 * z - dt;
   if (I.x == last.x) dr = 2.0 * z - dl;
   if (I.y == last.y) dt = 2.0 * z - db;
-  // (the joint between two boards of a wall lies further back than both, one of which stands right over the
-  // other one: no snow there, or it is white dots in rows)
-  vec2 px = 1.0 / vec2(textureSize(tScene, 0));
-  vec3 T1 = uTurn * (at(vUv + vec2(0.0, px.y), dt) - at(vUv - vec2(0.0, px.y), db));
-  bool joint = !leaf && T1.y > 0.8 * length(T1) && z > (lawn ? 1.05 * max(db, dt) : 0.5 * (db + dt) + 0.005 + 0.0005 * z);
-  if (joint) lawn = false;
   // (a crack one pixel high between two pieces of the ground: the snow closes it)
   if (white > 0.004 && z > 1.05 * max(db, dt) && abs(db - dt) < 0.1 * db) {
     z = 0.5 * (db + dt);
@@ -150,10 +144,15 @@ void main() {
     kind = -1;
     leaf = flat1 = false;
   }
+  vec2 px = 1.0 / vec2(textureSize(tScene, 0));
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
   vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
   float up = N.y, facing = max(dot(nv, -V0) / max(length(V0), 1e-4), 0.02), foot = z * uEye.w;
+  // (the joint between two boards of a wall: one point that faces up, a few centimetres off, while what
+  // is above it stands right over what is below. No snow there: it would be white dots in rows)
+  vec3 T1 = uTurn * (at(vUv + vec2(0.0, px.y), dt) - at(vUv - vec2(0.0, px.y), db));
+  bool joint = up > 0.66 && T1.y > 0.8 * length(T1) && abs(z - 0.5 * (db + dt)) < 0.06 + 0.002 * z;
   // ---- the ground there: metres, and the road
   vec2 p = uEye.xy + rel.xz;
   vec2 ro = (rel.xz - uRoute.xy) / uRoute.z;
@@ -187,7 +186,7 @@ void main() {
   float hollow = 0.0;
   bool laid = false;
   float bare = up; // (how it lies, seen from close: a stone is steep in a gentle slope)
-  if (white > 0.004 && !joint && !water && !hair && (leaf ? z < 60.0 : z < 4000.0)) {
+  if (white > 0.004 && !water && !hair && (leaf ? z < 60.0 : z < 4000.0)) {
     int R = int(clamp(2.0 / foot, 5.0 + 5.0 * smoothstep(120.0, 500.0, z), 20.0));
     vec2 q = px * float(R);
     float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
