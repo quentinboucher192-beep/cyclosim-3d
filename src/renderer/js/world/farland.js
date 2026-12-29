@@ -1373,8 +1373,6 @@ varying vec2 vLand;
 varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
-varying float vOpen; // (0: mostly wood around, or very far; 1: neither)
-uniform sampler2D uFar;
 ${cloudShadowGLSL}
 ` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 {
@@ -1384,7 +1382,6 @@ ${cloudShadowGLSL}
   vPos = wp;
   vNat = normal;
   vCloud = cloudShadow(wp);
-  vOpen = smoothstep(0.78, 0.6, textureLod(uFar, vLand, 4.0).a) * smoothstep(8000.0, 5000.0, distance(cameraPosition, wp));
 }`);
     sh.uniforms.uFine = FINE;
     sh.fragmentShader = `uniform vec4 uFine;
@@ -1399,25 +1396,13 @@ varying vec2 vLand;
 varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
-varying float vOpen;
 uniform vec3 uFarS;
 ` + FRONT + ALPINE + VALLEY_GLSL + SNOW_FOLDS + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
 {
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
   Slope alp = slopeAt(vPos, nat, dx, dy);
-  // (on a side the picture is seen drawn out: what goes from one colour to another there was a
-  // smear a hundred metres long. It is moved up and down the slope, more here, less beside it,
-  // as gullies do; never along the slope, and never so fast that it would fold: a track stays
-  // whole. Not in the woods)
-  float side1 = vOpen * smoothstep(0.95, 0.86, nat.y);
-  vec2 fray = vec2(0.0);
-  if (side1 > 0.0) {
-    float u1 = abs(nat.x) > abs(nat.z) ? vPos.z : vPos.x;
-    vec2 s1 = sin(u1 / vec2(14.0, 5.3) + vec2(2.0, 2.4) * sin(u1 / vec2(47.0, 31.0) + vPos.y / vec2(83.0, -45.0)));
-    fray = nat.xz * (side1 * (34.0 * s1.x + 13.0 * s1.y));
-  }
-  vec4 land = textureGrad(uFar, vLand + (alp.to + fray) * uFarS.x, dFdx(vLand), dFdy(vLand));
+  vec4 land = texture2D(uFar, vLand + alp.to * uFarS.x);
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither trees
@@ -1539,7 +1524,7 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     }
     const vec3 SUN = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
     // (below 45 degrees it is broken rock and scree, not a wall)
-    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.55, 1.0, smoothstep(0.86, 0.64, nat.y));
+    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.3, 1.0, smoothstep(0.86, 0.64, nat.y));
     wall *= bold;
     float sun = max(0.0, 1.0 - 0.5 * dot(wall, wall) + dot(wall, SUN) / max(dot(nat, SUN), 0.3) * 0.8);
     // (in the shade it is the sky that shows the ledges: they look up at it)
