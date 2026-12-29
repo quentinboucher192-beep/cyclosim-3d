@@ -11,6 +11,7 @@ import { pavements, walkLevels } from './pavement.js';
 import { LAYER_GROUND } from './blades.js';
 import { bridgesOf, axisGap, wingLines } from './bridges.js';
 import { atRing, turnsBack, turningPlace } from './turnback.js';
+import { nearSignal, stopLines } from './signals.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VERGE = 0.9;
@@ -65,7 +66,7 @@ function* delineators(route, urban, roads, over) {
     for (let k = 0; k < 2; k++) {
       const sd = k ? -1 : 1, x = route.x[i] + rx * off * sd, z = route.z[i] + rz * off * sd;
       // (none in the mouth of another road, nor on a roundabout)
-      if ((!roads || roads.gapAt(x, z) > 0.8) && (!over || over.away(i, x, z) > 0.8)) sides[k].push([x, route.y[i] + 0.2, z, rot]);
+      if ((!roads || roads.gapAt(x, z) > 0.8) && (!over || over.away(i, x, z) > 0.8) && !(k === 0 && nearSignal(route, x, z, 1.2))) sides[k].push([x, route.y[i] + 0.2, z, rot]);
     }
   }
   if (!sides[0].length) return [];
@@ -242,7 +243,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
     town[k] = Math.max(urban[k] * 0.45, roads.townAt(route.x[k], route.z[k]));
   }
   const over = yield* passages(route), walks = yield* pavements(route, geo, junc, over, roads && town), kerbs = walkLevels(route);
-  const CH = 300, Q = ACROSS.length, lines = roads ? [...(yield* roads.marks()), ...(yield* wingLines(roads.field))] : [], under = linesAround(lines);
+  const CH = 300, Q = ACROSS.length, lines = roads ? [...(yield* roads.marks()), ...(yield* wingLines(roads.field)), ...stopLines(route, roads)] : stopLines(route, null), under = linesAround(lines);
   for (let s0 = 0, s1; s0 < route.n - 1; s0 = s1) {
     s1 = Math.min(route.n - 1, s0 + CH);
     const ox = route.x[s0], oz = route.z[s0], st = [];
@@ -323,7 +324,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
       c.nor.push(0, 1, 0);
       // (a dash like those of the route: on its own frame)
       if (P.dash) c.rd.push(Math.min(-0.4, r - ROAD_HALF - 0.1), r, s - from, 0);
-      else c.rd.push(-3, r, s, 2);
+      else c.rd.push(-3, r, s, P.paint || 2);
       c.gr.push(x - gx, z - gz);
     }
     // (seen from above, whichever way the line goes)

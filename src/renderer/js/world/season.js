@@ -183,6 +183,8 @@ const twigs = (fs, is) => {
   fs = put(fs, '    if (diffuseColor.a * mix(1.0, tShow, tSoft) <', `    float cut1 = (0.18 + 0.58 * h) / tDense;
     if (twig1 > 0.5) cut1 = (${is[3]} * fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715))) + tFine.z * (tFine.z < 1.0 ? 1.0 : 0.0422437))) / tDense;
     if (diffuseColor.a * mix(1.0, tShow, tSoft) <`);
+  // (what has turned is golden in the sun as it is: only what is green is less yellow there)
+  fs = put(fs, 'mix(vec3(1.0), vec3(0.81, 0.86, 1.08), seen)', 'mix(vec3(1.0), vec3(0.81, 0.86, 1.08), seen * max(0.0, 1.0 - 2.0 * uSeasonA.y))');
   return put(fs, 'mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft)', 'mix(tCut, cut1, tSoft)');
 };
 const TWIGS = {

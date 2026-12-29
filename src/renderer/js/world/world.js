@@ -557,7 +557,7 @@ export class World {
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
     if (this.animals) this.animals.update(dt, this.time, p);
-    this.props.update(p.x, p.z);
+    this.props.update(p.x, p.z, this.time);
     // the lamp of the bike, when it is dark
     if (DAY.lamps > 0 || this._lamp) {
       const k = (this._lamp = DAY.lamps * (this.lamp === false ? 0 : 1)), at = this._lampAt || (this._lampAt = [new THREE.Vector3(), new THREE.Vector3()]);
