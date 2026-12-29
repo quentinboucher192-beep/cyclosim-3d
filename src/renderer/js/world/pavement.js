@@ -287,7 +287,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       if (up[i1] < 0.01) row.splice(row.length - 2, 2, ...turned(route, roads, i1 - 1, 1, e, wide));
       if (up[i0] < 0.01) row.splice(0, 2, ...turned(route, roads, i0 + 1, -1, e, wide).reverse());
       if (roads && roads.field) lifted(route, drawnGround(roads.field), row, e);
-      const base = g.pos.length / 3, ends = [];
+      const base = g.pos.length / 3, ends = [], soil = roads && roads.field ? drawnGround(roads.field) : null;
       for (let i = i0; i <= i1; i++) {
         const way = postsAt(route, roads, urban, up, i, e);
         if (way) ends.push([(i + 0.02) * route.ds, way]);
@@ -312,7 +312,11 @@ export function* pavements(route, geo, junc, over = null, town = null) {
           w = c < 7 ? Math.min(o.off + w0 * slant, W) : Math.max(w, c === 7 ? W * 0.76 : w0 + W - WALK_W);
           const d = half + w, l = Math.hypot(no, nu), u = c < 7 ? o.u : 1, v = c < 7 ? o.v : 0, more = o.lift && c > 6 && c < Q - 1 ? o.lift[c - 7] : 0;
           // (behind it the ground may be lower)
-          g.pos.push(p.x + rx * d - g.ox, p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more, p.z + rz * d - g.oz);
+          // (nor under the kerb where it turns away from the road: gutter and kerb go down to it, they hung
+          // in the air like the bow of a boat)
+          const x = p.x + rx * d, z = p.z + rz * d, y = p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more;
+          const drop = soil && c < 3 && o.kerb !== undefined ? Math.min(0, soil(x, z) + (c ? -0.02 : 0.01) - y) * Math.max(0, Math.min(1, (o.off - 0.3) / 0.4)) : 0;
+          g.pos.push(x - g.ox, y + Math.max(-0.7, drop), z - g.oz);
           g.nor.push(((rx * u - tx * v) * no) / l, nu / l, ((rz * u - tz * v) * no) / l);
           g.walk.push(c < 7 ? w0 : w - o.off, (c < 6 && o.kerb !== undefined ? o.kerb : o.s) - from, w, W - o.off);
           g.lies.push(p.x + rx * d - g.gx, p.z + rz * d - g.gz, o.wall || 0, laid);
@@ -471,13 +475,9 @@ ${LAPS}
           c = mix(c, vec3(0.05, 0.062, 0.022), 0.75 * dirt * (1.0 - smoothstep(0.2, 0.45, t.a)));
         }
         c = mix(c, vec3(0.098, 0.088, 0.066) * (0.5 + t.a), dirt * (gutter ? 0.6 : kerb ? 0.25 : 0.42));
-        float nook = smoothstep(0.5, 0.95, vLies.z) * (1.0 - smoothstep(0.0, 0.3, house + (old - 0.5) * 0.5)) * step(0.0, x);
-        // (the wind leaves its sand in that corner)
-        c = mix(c * (1.0 - 0.4 * nook), vec3(0.15, 0.134, 0.106) * (0.4 + t.a), 0.6 * nook * nook);
-        // behind it, where no house stands: soil and grass come over it. Along a house: moss and a few
-        // weeds in the joint, by places
-        bool wall1 = vLies.z > 0.7;
-        float open = (wall1 ? 1.0 : 1.0 - smoothstep(0.05, 0.5, vLies.z)) * step(0.3, x), lap = x - vWalk.w + (wall1 ? 0.32 : 0.08) + ((old - 0.5) * 0.9 + (soft4.g - 0.33) * 0.45) * (wall1 ? 0.45 : tar ? 1.0 : 0.6), over = 0.0;
+        c *= 1.0 - 0.4 * smoothstep(0.5, 0.95, vLies.z) * (1.0 - smoothstep(0.0, 0.3, house + (old - 0.5) * 0.5)) * step(0.0, x);
+        // behind it, where no house stands: soil and grass come over it
+        float open = (1.0 - smoothstep(0.05, 0.5, vLies.z)) * step(0.3, x), lap = x - vWalk.w + 0.08 + ((old - 0.5) * 0.9 + (soft4.g - 0.33) * 0.45) * (tar ? 1.0 : 0.6), over = 0.0;
         c = lpLeaves(c, p, max(open * smoothstep(-0.7, -0.05, lap), gutter ? 0.8 : 0.0) * smoothstep(0.42, 0.62, old), foot);
         if (open > 0.0) {
           over = open * lpOver(lap, 1.0 - t.a, foot);
@@ -489,8 +489,7 @@ ${LAPS}
         vec2 post = vec2(vSun.w - 0.3 - 1.5 * clamp(floor((vSun.w - 0.3) / 1.5 + 0.5), 0.0, 3.0), x - 0.36);
         c *= 1.0 - 0.5 * smoothstep(0.3, 0.03, length(post));
         diffuseColor.rgb = c;
-        // (nothing tall along a wall)
-        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, wall1 ? 0.0 : lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
+        if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
       }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;\n{\n  // at the foot of a front: half of the sky, less and less of it hidden\n  float d = max(vWalk.w - 0.35 - vWalk.x, 0.0);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.45 * smoothstep(0.4, 0.95, vLies.z) * (1.0 - d / sqrt(d * d + 1.0));\n}');
   };
   m.customProgramCacheKey = () => 'pavement11';
