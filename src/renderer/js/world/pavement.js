@@ -231,7 +231,7 @@ function lifted(route, ground, row, e) {
 // The far side of a pavement that narrows to its end, from the front it leaned on: laid bare, it was a
 // slab cut with a saw. Its kerb goes on along it, up to the wall. (row: its sections; dir: 1 where it ends
 // after them; gives those of that side, the end first)
-const BACK = [[0, -0.05, 1, 0.05, 0], [0.012, 0.135, 1, 0.15, 0.165], [0.035, 0.155, 0.35, 1, 0.19], [0.17, 0.158, 0, 1, 0.318]];
+const BACK = [[0, -0.05, 1, 0.05, -0.02], [0.012, 0.135, 1, 0.15, 0.165], [0.035, 0.155, 0.35, 1, 0.19], [0.17, 0.158, 0, 1, 0.318]];
 function backOf(row, dir) {
   const out = [];
   let widens = 1, most = 0;
@@ -382,12 +382,13 @@ export function* pavements(route, geo, junc, over = null, town = null) {
           if (j) long -= dir * Math.hypot(o.x - P[j - 1].x, o.z - P[j - 1].z);
           for (const [w, y, no, nu, unrolled] of BACK) {
             const x = o.x - nx * w, z = o.z - nz * w, k = Math.hypot(no, nu);
-            // (its foot goes down to the ground)
-            g.pos.push(x - g.ox, o.y + (y < 0 && soil ? Math.max(-0.7, Math.min(y, soil(x, z) - 0.12 - o.y)) : y), z - g.oz);
+            // (its foot goes down to the ground: another row of stones under it)
+            const h = y < 0 && soil ? Math.max(-0.7, Math.min(y, soil(x, z) - 0.12 - o.y)) : y;
+            g.pos.push(x - g.ox, o.y + h, z - g.oz);
             g.nor.push((nx * no) / k, nu / k, (nz * no) / k);
             g.walk.push(w, long - from, w, 9);
             g.lies.push(x - g.gx, z - g.gz, 0, laid);
-            g.sun.push(SUN_DIR.x * tx + SUN_DIR.z * tz, SUN_DIR.x * nx + SUN_DIR.z * nz, unrolled, 10);
+            g.sun.push(SUN_DIR.x * tx + SUN_DIR.z * tz, SUN_DIR.x * nx + SUN_DIR.z * nz, unrolled + (y < 0 ? h - y : 0), 10);
           }
           if (j) for (let c = 0; c < 3; c++) {
             const a = at - 4 + c, q = at + c;
