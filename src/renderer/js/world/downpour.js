@@ -285,7 +285,8 @@ export class Downpour {
         own[k] = h - d;
         px[q + 2] = H(Y[i] + (Y[i + 1] - Y[i]) * u + ROAD_SURFACE - y0);
         // (a road that is ridden again, a metre further to one side: one row of tracks, not two that mix)
-        if (gone - lap[k] > LAP && held[k] > 0 && lap[k] >= 0) return;
+        // (nor a bit of the second row beside the first one: where the two rows met, snow lay in single spots)
+        if (gone - lap[k] > LAP && lap[k] >= 0 && (held[k] > 0 || (held[k] > -2 && Math.abs(dirX[k] * vx + dirZ[k] * vz) > 0.95))) return;
         lap[k] = gone;
         held[k] = h - d;
         across[k] = side * d;
