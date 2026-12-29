@@ -331,7 +331,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
           const xm = (o.x0 + o.x1) / 2, P = (x, d) => [ax + ((bx - ax) * x) / len + nrm[0] * d + cx, az + ((bz - az) * x) / len + nrm[2] * d + cz];
           const hit = [0.15, 0.5, 1, 2, 3].findIndex((d) => [o.x0, xm, o.x1].some((x) => { const [px, pz] = P(x, d); return mates.some((q) => inside(q.pts, px, pz) && (q.wall > 0 ? q.wall : 6.5) > foot + o.y0 - gMin); }));
           const [gx, gz] = P(xm, 0.3), gh = Math.max(field.height(gx, gz), dMin < 13 ? streetAt(field, gx, gz, info) : -1e9);
-          L.push([street && !opening(old, c, f) ? 2 : street ? 1 : 0, hit, foot + o.y0 - gh, f, b.cx, b.cz, k]);
+          L.push([street && !opening(old, c, f) ? 2 : street ? 1 : 0, hit, foot + o.y0 - gh, f, b.cx, b.cz, k, [0, 0.25, 0.5, 0.75, 1].filter((t) => { const [px, pz] = P(o.x0 + (o.x1 - o.x0) * t, 0.15); return mates.some((q) => inside(q.pts, px, pz) && (q.wall > 0 ? q.wall : 6.5) > foot + o.y0 - gMin); }).length]);
         }
       }
       // (the box of the meter and that of the letters, beside the door of a house)
