@@ -1,0 +1,68 @@
+prepare {"demande":214,"programmes":8,"decor":12616,"programmes_prets":[8,8,8,8],"programmes_derniers":[["picture view",8],["picture flags",8],["picture tiles",8],["picture temporal",8],["picture around",8],["picture quarter",8]],"avance":null,"images":98,"compression":"carte sans ces formats","images_ms":2128,"dessin":9257,"total":24216,"nombre":63} monde 5839 ms {"tiles":27,"calls":87,"tris":487372}
+  223 43 Construction du décor 0 %
+  5424 44 Construction du décor 1 %
+  7462 44 Construction du décor 3 %
+  9151 47 Construction du décor 13 %
+  9195 49 Construction du décor 23 %
+  9246 50 Construction du décor 26 %
+  9291 51 Construction du décor 29 %
+  9384 51 Construction du décor 30 %
+  9473 52 Construction du décor 32 %
+  9735 52 Construction du décor 34 %
+  9986 53 Construction du décor 36 %
+  10029 53 Construction du décor 38 %
+  10286 54 Construction du décor 40 %
+  10550 55 Construction du décor 42 %
+  10635 56 Construction du décor 45 %
+  10683 56 Construction du décor 50 %
+  10784 56 Construction du décor 51 %
+  10824 57 Construction du décor 53 %
+  11079 57 Construction du décor 55 %
+  11329 58 Construction du décor 57 %
+  11379 60 Construction du décor 59 %
+  11464 60 Construction du décor 64 %
+  11809 60 Construction du décor 66 %
+  12027 64 Construction du décor 72 %
+  12075 63 Construction du décor 75 %
+  12120 63 Construction du décor 77 %
+  12168 64 Construction du décor 79 %
+  12218 67 Construction du décor 81 %
+  12304 68 Construction du décor 87 %
+  12348 66 Construction du décor 90 %
+  12396 70 Construction du décor 94 %
+  12486 71 Construction du décor 96 %
+  14956 72 Envoi des images à la carte graphique 1 / 9
+  14958 74 Envoi des images à la carte graphique 2 / 9
+  14958 75 Envoi des images à la carte graphique 3 / 9
+  14958 77 Envoi des images à la carte graphique 4 / 9
+  14958 78 Envoi des images à la carte graphique 5 / 9
+  14958 80 Envoi des images à la carte graphique 6 / 9
+  14958 81 Envoi des images à la carte graphique 7 / 9
+  14958 83 Envoi des images à la carte graphique 8 / 9
+  14959 84 Envoi des images à la carte graphique 9 / 9
+  15761 86 Premières images
+  24216 100 C’est prêt
+63 programs
+6.80 63>63 tex 147>158 
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3201,512,8529936,tree-pictures4-depthd|breezetpd|holes
+   NEW    casts depth: used 1 depth,BODY_FIX,9,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-fabric
+   NEW    casts depth: used 1 depth,BODY_FIX,8,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-skin
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,onBeforeCompile() { }
+   NEW    casts ×24 Mesh   side 0 MeshLambertMaterial  walls-1|cloudsvw0L Group<Group<Group lay 4
+   NEW    casts ×22 Mesh   side 0 MeshLambertMaterial  shop-front|cloudsvw5L Group<Group<Group lay 4
+   NEW    casts ×24 Mesh   side 0 MeshLambertMaterial  roofs-1|cloudsvrL Group<Group<Group lay 4
+   NEW    casts ×22 Mesh   side 0 MeshLambertMaterial  front-solid2|cloudsvfrsL Group<Group<Group lay 4
+   NEW    casts ×10 Mesh  shade of the cars side 0 MeshLambertMaterial  street1|cloudsvstreetL Group<Group<Scene lay 96
+   NEW    casts ×22 Mesh inst  side 0 MeshLambertMaterial  onBeforeCompile() {
+      }|cloudsvpostL Group<Scene lay 1
+   NEW    casts ×22 Mesh   side 0 MeshLambertMaterial  pavement11|cloudsvpaveL Group<Scene lay 9
+   NEW    casts ×17 Mesh   side 0 MeshLambertMaterial  onBeforeCompile() {
+      } Group<Scene lay 1
+   NEW    casts ×2 Mesh inst  side 0 MeshLambertMaterial  signal|cloudsvsignalL Group<Group<Scene lay 1
+7.00 63>63 tex 158>173 
+7.20 63>63 tex 173>179 
+7.40 63>63 tex 179>190 
+7.60 63>63 tex 190>198 
+7.80 63>63 tex 198>208 
+LATE 0
+END
