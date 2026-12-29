@@ -74,7 +74,8 @@ function photoTile(s, z, x, y, cb) {
   });
 }
 // IGN BD TOPO buildings / place names, built with the app's own module
-const vectiles = require('/home/user/cyclosim/src/main/vectiles.js');
+// (of the project under test, so that its map tiles are those of the application)
+const vectiles = require([process.argv[2], '/tmp/claude-0/s/259764356174/scratchpad/snap/r321'].map((d) => d + '/src/main/vectiles.js').find((f) => fs.existsSync(f)));
 const curlText = (u) => new Promise((res, rej) => execFile('curl', ['-sf', '--retry', '2', '-m', '90', u], { maxBuffer: 1 << 28 }, (e, out) => (e ? rej(e) : res(out))));
 const vecPending = new Map();
 function vecTile(z, x, y, cb) {
