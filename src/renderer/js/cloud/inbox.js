@@ -42,7 +42,7 @@ export function newsText(x, what = x.what || x.kind) {
   return {
     in: `${n} rejoint le clan.`, out: `${n} quitte le clan.`, gone: `${n} ne fait plus partie du clan.`,
     chief: `${n} dirige maintenant le clan.`, deputy: `${n} aide maintenant à gérer le clan.`, member: `${n} n’aide plus à gérer le clan.`,
-    route: `${n} partage le parcours « ${x.words} ».`, say: `${n} annonce : ${x.words}`,
+    route: `${n} partage le parcours « ${x.words} ».`, segment: `${n} partage le segment « ${x.words} ».`, say: `${n} annonce : ${x.words}`,
   }[what] || `${n} : ${x.words}`;
 }
 const short = (s, n = 140) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -86,6 +86,11 @@ async function ask() {
     every = r.every || 60;
     set({ talks: r.talks, chat: r.chat, news: r.news, asks: r.asks, notes: r.notes });
     if (was && r.last && r.last.length) announce(r.last);
+    // (somebody of my clan begins to ride and lets us watch)
+    if (was && r.riding && r.riding.length && tells().on && !riding()) {
+      const x = r.riding[0];
+      toast(`${x.name} roule en ce moment : « ${x.route} ».`, 'info', 10000, { label: 'Regarder', run: () => app.openWatch(x.id) });
+    }
   } catch (e) {
     // (removed from the server: nothing waits any more)
     if (!(await group.where(true).catch(() => ({}))).joined) set({ ...NONE });

@@ -14,15 +14,16 @@ import { viewAdded } from '../views/manager.js';
 import * as group from '../cloud/group.js';
 import { act, clanPage, clansPage, lineDialog, plural } from './clanpage.js';
 import { legalDialog, rescueDialog, serverPage } from './serverpage.js';
-import { openShare } from './friendshare.js';
-import { openShared, takeRoute, viewOf } from './friendroute.js';
+import { openShare, stopSharing } from './friendshare.js';
+import { authorHtml, crossHtml, openShareSegments, segsPage } from './clansegs.js';
+import { duelOn, openShared, takeRoute, viewOf } from './friendroute.js';
 import { meetsPage } from './meetspage.js';
 import { seasonPage } from './seasonpage.js';
 import { mailBox, messagesPage, talkWith } from './messages.js';
 import { look, onInbox, reading, waiting } from '../cloud/inbox.js';
 
 const view = { page: 'routes', who: 'group', q: '' };
-const PAGES = [['routes', 'Parcours'], ['meets', 'Rouler ensemble'], ['messages', 'Messages'], ['clan', 'Mon clan'], ['season', 'Saison'], ['clans', 'Trouver un clan'], ['me', 'Mon compte'], ['server', 'Serveur']];
+const PAGES = [['routes', 'Parcours'], ['segs', 'Segments'], ['meets', 'Rouler ensemble'], ['messages', 'Messages'], ['clan', 'Mon clan'], ['season', 'Saison'], ['clans', 'Trouver un clan'], ['me', 'Mon compte'], ['server', 'Serveur']];
 const WHO = [['group', 'Mon clan'], ['all', 'Tout le monde'], ['mine', 'Les miens']];
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 let turn = 0, views = [], off = null, offBox = null;
@@ -46,8 +47,8 @@ export function dispose() {
 }
 
 const SEEN = `<div class="gr-what">
-  <div><h4>${icon('check', 16)} Ce que les autres voient</h4><ul><li>votre nom, la couleur de votre maillot et votre clan (sauf s’il est privé)</li><li>les parcours que vous partagez vous-même, avec votre clan ou avec tout le monde, sans le début ni la fin que vous cachez</li><li>vos temps et votre allure sur les parcours partagés, <b>si vous l’acceptez</b></li><li>vos watts et W/kg, <b>si vous l’acceptez aussi</b></li></ul></div>
-  <div><h4>${icon('x', 16)} Ce qui ne part jamais</h4><ul><li>votre fréquence cardiaque et votre poids</li><li>l’heure de vos sorties</li><li>vos sorties importées de Strava, ni celles de votre plan</li><li>vos autres parcours, votre adresse e-mail : elle n’est pas demandée</li></ul></div>
+  <div><h4>${icon('check', 16)} Ce que les autres voient</h4><ul><li>votre nom, la couleur de votre maillot et votre clan (sauf s’il est privé)</li><li>les parcours que vous partagez vous-même, avec votre clan ou avec tout le monde, sans le début ni la fin que vous cachez</li><li>les segments que vous partagez avec votre clan</li><li>vos temps et votre allure sur les parcours et segments partagés, <b>si vous l’acceptez</b></li><li>vos watts et W/kg, <b>si vous l’acceptez aussi</b></li></ul></div>
+  <div><h4>${icon('x', 16)} Ce qui ne part jamais</h4><ul><li>votre fréquence cardiaque et votre poids</li><li>l’heure de vos sorties</li><li>vos sorties importées de Strava ; ce qu’elles donnent sur un segment ne s’affiche que chez vous</li><li>les fichiers de votre montre, <b>sauf si vous les comptez</b> : alors seulement leurs passages sur ce qui est partagé</li><li>vos autres parcours, votre adresse e-mail : elle n’est pas demandée</li></ul></div>
 </div>`;
 
 export async function render(root) {
@@ -107,11 +108,12 @@ export async function render(root) {
     clear();
     reading(null);
     // (each page has a box of its own: what comes late for another one is lost)
-    const box = document.createElement('div');
+    const box = document.createElement('div'), segs = view.page === 'segs';
+    $('#grShare').innerHTML = `${icon('upload')} ${segs ? 'Partager des segments' : 'Partager un parcours'}`;
     $('#grBox').replaceChildren(box);
     root.querySelectorAll('#grPages button').forEach((x) => x.classList.toggle('on', x.dataset.v === view.page));
-    const here = () => live() && box.isConnected, tools = { link, live: here, again, go };
-    const run = view.page === 'routes' ? routesPage(box, { ...tools, own: () => (mine ||= api.routes.list()) }) : away ? Promise.reject(new Error(away)) : view.page === 'messages' ? messagesPage(box, tools) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : view.page === 'meets' ? meetsPage(box, tools) : view.page === 'season' ? seasonPage(box, { ...tools, openRoute }) : view.page === 'server' ? serverPage(box, tools) : mePage(box, tools);
+    const here = () => live() && box.isConnected, tools = { link, live: here, again, go }, own = () => (mine ||= api.routes.list());
+    const run = view.page === 'routes' ? routesPage(box, { ...tools, own }) : view.page === 'segs' ? segsPage(box, { ...tools, own, keep: (v) => views.push(v) }) : away ? Promise.reject(new Error(away)) : view.page === 'messages' ? messagesPage(box, tools) : view.page === 'clan' ? clanPage(box, tools) : view.page === 'clans' ? clansPage(box, tools) : view.page === 'meets' ? meetsPage(box, tools) : view.page === 'season' ? seasonPage(box, { ...tools, openRoute }) : view.page === 'server' ? serverPage(box, tools) : mePage(box, tools);
     run.catch((e) => here() && (box.innerHTML = `<div class="notice warn">${icon('info', 18)}<span>${esc(e.message)}</span></div>`));
   };
   // what the person who manages has to say; seen once
@@ -124,7 +126,7 @@ export async function render(root) {
       void look();
     });
   }
-  $('#grShare').onclick = () => openShare({ onDone: again }).catch((e) => toast(e.message, 'error', 8000));
+  $('#grShare').onclick = () => (view.page === 'segs' ? openShareSegments : openShare)({ onDone: again }).catch((e) => toast(e.message, 'error', 8000));
   root.querySelectorAll('#grPages button').forEach((b) => (b.onclick = () => {
     view.page = b.dataset.v;
     paint();
@@ -180,6 +182,8 @@ async function routesPage(box, { link, live, again, own: library }) {
     if (!local) viewAdded(meta);
     el.querySelector('.card-title').onclick = open;
     el.querySelector('.rank').onclick = open;
+    act(el.querySelector('.gr-x'), async () => (await stopSharing(r, { local, me: link.me })) && again());
+    act(el.querySelector('.duel'), () => duelOn(r, { local, me: link.me }));
     act(el.querySelector('.go'), async () => {
       if (local) return void (await import('./setup.js')).openSetup(local.id);
       await takeRoute(r);
@@ -201,15 +205,17 @@ async function routesPage(box, { link, live, again, own: library }) {
 function cardHtml(r, local, me) {
   return `
     <div class="card route-card" data-id="${esc(r.id)}">
-      <div class="prof-wrap"></div>
+      <div class="prof-wrap"></div>${crossHtml(r, me)}
       <div class="card-body">
         <div class="card-title link" title="${esc(r.name)}">${esc(r.name)}</div>
         <div class="stats-row"><span>${icon('map', 14)} ${fmtKm(r.distance)}</span><span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>${r.closed ? `<span class="badge">${icon('repeat', 12)} Boucle</span>` : ''}${r.clan === '-' ? '<span class="badge dim">Moi seulement</span>' : r.clan ? '' : '<span class="badge dim">Tout le monde</span>'}</div>
-        <div class="muted small card-sub">${r.member === me.id ? 'Partagé par vous' : `Partagé par ${esc(r.owner)}`} le ${day(r.created)} · ${r.riders ? plural(r.riders, 'classé') : 'personne au classement'}${r.segments ? ` · ${plural(r.segments, 'segment')}` : ''}</div>
+        ${authorHtml(r, me)}
+        <div class="muted small card-sub">${r.member === me.id && !local ? '<span class="badge dim" title="Supprimé de vos parcours, ou son tracé a changé. La croix le retire aussi d’ici.">Plus dans vos parcours</span> ' : ''}${r.riders ? plural(r.riders, 'classé') : 'personne au classement'}${r.segments ? ` · ${plural(r.segments, 'segment')}` : ''}</div>
       </div>
       <div class="card-actions">
-        <button class="btn ${local ? 'primary' : ''} go">${local ? `${icon('play', 14)} Rouler` : `${icon('download', 14)} Ajouter à mes parcours`}</button>
+        <button class="btn ${local ? 'primary' : ''} go"${local ? '' : ' title="Ajouter à mes parcours"'}>${local ? `${icon('play', 14)} Rouler` : `${icon('download', 14)} Ajouter`}</button>
         <button class="btn rank" title="Classements et segments">${icon('trophy', 15)} Classement</button>
+        <button class="icon-btn duel" title="Affronter le record" aria-label="Affronter le record">${icon('bike', 18)}</button>
       </div>
     </div>`;
 }
@@ -288,7 +294,8 @@ async function mePage(box, { link, again }) {
     <div class="gr-cols">
       <section class="card gr-part">
         <h3>${icon('trophy', 18)} Mes records</h3>
-        <label class="check"><input type="checkbox" id="grRec" ${c.records ? 'checked' : ''}><span><b>Envoyer mes temps sur les parcours de mon clan</b><small>Le temps, le jour et l’allure de chaque passage, y compris ceux des sorties déjà faites. Les autres peuvent rouler contre votre fantôme.</small></span></label>
+        <label class="check"><input type="checkbox" id="grRec" ${c.records ? 'checked' : ''}><span><b>Envoyer mes temps sur les parcours et segments de mon clan</b><small>Le temps, le jour et l’allure de chaque passage, y compris ceux des sorties déjà faites. Les autres peuvent rouler contre votre fantôme.</small></span></label>
+        <label class="check"><input type="checkbox" id="grFiles" ${c.files ? 'checked' : ''} ${c.records ? '' : 'disabled'}><span><b>Compter aussi les fichiers de ma montre</b><small>Les FIT, GPX et TCX donnés dans « Mon plan » : seulement leurs passages sur ce qui est partagé.</small></span></label>
         <label class="check"><input type="checkbox" id="grOpen" ${c.open ? 'checked' : ''} ${c.records ? '' : 'disabled'}><span><b>Aussi sur les parcours partagés avec tout le monde</b><small>Sinon, seulement sur ceux de votre clan.</small></span></label>
         <label class="check"><input type="checkbox" id="grPow" ${c.power ? 'checked' : ''} ${c.records ? '' : 'disabled'}><span><b>Envoyer aussi ma puissance (watts et W/kg)</b><small>Avec les deux chiffres, on peut calculer votre poids.</small></span></label>
         <p class="muted small">Décochez pour tout retirer du serveur. Les sorties importées de Strava et celles faites avec le simulateur ne sont jamais envoyées.</p>
@@ -314,21 +321,23 @@ async function mePage(box, { link, again }) {
   const consent = (el, key) => (el.onchange = async () => {
     const on = el.checked;
     if (key === 'records' && !on && !(await confirmDialog('Retirer tous vos temps des classements ?', { ok: 'Tout retirer', danger: true }))) return void (el.checked = true);
-    for (const x of [$('#grRec'), $('#grOpen'), $('#grPow')]) x.disabled = true;
+    for (const x of [$('#grRec'), $('#grFiles'), $('#grOpen'), $('#grPow')]) x.disabled = true;
     try {
       const now = await group.setConsent({ [key]: on });
-      toast(key === 'open' ? (on ? 'Vos passages partent aussi vers les classements de tout le monde.' : 'Vos temps y sont retirés.') : key === 'records' ? (on ? 'Vos passages partent vers les classements.' : 'Vos temps sont retirés du serveur.') : on ? 'Votre puissance sera affichée.' : 'Votre puissance est retirée du serveur.', 'ok');
+      toast(key === 'files' ? (on ? 'Les fichiers de votre montre comptent aussi.' : 'Les temps de votre montre sont retirés.') : key === 'open' ? (on ? 'Vos passages partent aussi vers les classements de tout le monde.' : 'Vos temps y sont retirés.') : key === 'records' ? (on ? 'Vos passages partent vers les classements.' : 'Vos temps sont retirés du serveur.') : on ? 'Votre puissance sera affichée.' : 'Votre puissance est retirée du serveur.', 'ok');
       if (now.records) void group.sync().catch((e) => toast(e.message, 'warn', 8000));
     } catch (e) {
       toast(e.message, 'error', 8000);
     }
     const now = group.consent();
     Object.assign($('#grRec'), { checked: now.records, disabled: false });
+    Object.assign($('#grFiles'), { checked: !!now.files, disabled: !now.records });
     Object.assign($('#grOpen'), { checked: !!now.open, disabled: !now.records });
     Object.assign($('#grPow'), { checked: now.power, disabled: !now.records });
   });
   consent($('#grRec'), 'records');
   consent($('#grOpen'), 'open');
+  consent($('#grFiles'), 'files');
   consent($('#grPow'), 'power');
   act($('#grRename'), async () => {
     const name = await promptDialog('Votre nom', link.me.name);

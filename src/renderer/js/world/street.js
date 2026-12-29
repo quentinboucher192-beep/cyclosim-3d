@@ -15,6 +15,7 @@ import { walkLevels, drawnGround } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
 import { ROAD_HALF } from './terrain.js';
 import { widerAt } from './lanes.js';
+import { nearSignal } from './signals.js';
 import { footAt, uneven, PLANTS, HARD } from './footing.js';
 import { streetAt } from './shops.js';
 import { seasoned } from './season.js';
@@ -112,6 +113,11 @@ export function streetMaterial() {
     float h = mod(vBand.y * ${PY}.0, ${BANDS.laurel[1]}.0);
     lump = textureGrad(uStN, vec2(vBand.x * 0.7 + 0.13 * floor(vBand.y * ${(PY / BANDS.laurel[1]).toFixed(4)}), (${BANDS.stone[0] + 20}.0 + 0.7 * h) / ${PY}.0), lumpX * 3.5, lumpY * 3.5).rg * 2.0 - 1.004;
     diffuseColor.rgb *= clamp(1.0 + 1.5 * lump.y - 0.5 * dot(lump, lump), 0.42, 1.4);
+    // (and it is made of plants that press on one another, about a metre wide, some greener, some
+    // darker; the hollows between the cushions are deeper in some places than in others; the
+    // young shoots are pale, on the top of the cushions)
+    float x1 = vBand.x * ${BAND}.0, y1 = h / ${DENS}.0, m1 = sin(2.3 * x1 + 1.9 * sin(1.1 * x1) + 1.6 * y1), m3 = sin(0.83 * x1 + 1.4 * sin(0.37 * x1));
+    diffuseColor.rgb *= (1.0 + 0.07 * m1 + 0.12 * m3) * (1.0 - (0.34 + 0.2 * m1) * smoothstep(0.02, -0.3, lump.y)) * mix(vec3(1.0), vec3(1.42, 1.3, 0.95), smoothstep(0.05, 0.32, lump.y) * (0.65 + 0.35 * m3));
   }`)
       .replace('#include <normal_fragment_maps>', `
   { vec2 k = 1.3 * lump;
@@ -912,15 +918,25 @@ export function* streetBuild(plan, field, t, S) {
     const T = tall('weeds');
     if (plain) return;
     C.small = true;
+    const dice = (q, n) => hash(Math.round(P[q].x * 2), Math.round(P[q].z * 2), seed + n), on = (q) => q >= 0 && q + 1 < P.length && P[q].in && dice(q, 0) <= k;
+    const of = (q) => [(0.55 + 0.55 * dice(q, 1)) * tall1, 0.85 + 0.35 * dice(q, 0) / k];
     for (let q = 0; q + 1 < P.length; q++) {
-      const a = P[q], b = P[q + 1], r = hash(Math.round(a.x * 2), Math.round(a.z * 2), seed);
-      if (!a.in || r > k) continue;
-      const size = (0.55 + 0.55 * hash(Math.round(a.x * 2), Math.round(a.z * 2), seed + 1)) * tall1, c = times([1, 1, 1], 0.85 + 0.35 * r / k), u = r * 3.7 + a.s, id = [];
-      for (const [p, s] of side < 0 ? [[a, 0], [b, 1]] : [[b, 0], [a, 1]]) for (const up of [0, 1]) {
-        const oo = o + side * (0.02 + up * 0.09 * size);
-        id.push(C.put(X(p.x + p.nx * oo), p.y - 0.03 + up * T * size, Z(p.z + p.nz * oo), p.nx * side * 0.35, 0.95, p.nz * side * 0.35, p.dx * -side, 0, p.dz * -side, 1, (u + s * (b.s - a.s) / size) / BAND, at('weeds', up * T), c, 0.72 + 0.36 * up));
+      if (!on(q)) continue;
+      // (one height where two pieces meet; low where none follows: no straight cut)
+      // (higher and lower every metre or so: tufts, not a ribbon)
+      const a = P[q], b = P[q + 1], me = of(q), low = [0.2 * me[0], me[1]], half = (n) => of(n).map((v, i) => (v + me[i]) / 2), S = [[0, on(q - 1) ? half(q - 1) : low]], N = Math.max(3, Math.round((b.s - a.s) / 0.8));
+      for (let i = 1; i < N; i++) S.push([(i + 0.5 * (dice(q, 20 + i) - 0.5)) / N, [me[0] * (0.3 + 0.95 * dice(q, 40 + i)), me[1] * (0.9 + 0.2 * dice(q, 60 + i))]]);
+      S.push([1, on(q + 1) ? half(q + 1) : low]);
+      if (side > 0) S.reverse();
+      let id = null;
+      for (const [s, [size, tone]] of S) {
+        const m = (n) => mix(a[n], b[n], s), nx = m('nx'), nz = m('nz'), two = [0, 1].map((up) => {
+          const oo = o + side * (0.02 + up * 0.09 * size);
+          return C.put(X(m('x') + nx * oo), m('y') - 0.03 + up * T * size, Z(m('z') + nz * oo), nx * side * 0.35, 0.95, nz * side * 0.35, a.dx * -side, 0, a.dz * -side, 1, (-side * m('s') * 1.22) / BAND, at('weeds', up * T), times([1, 1, 1], tone), 0.72 + 0.36 * up);
+        });
+        if (id) C.quad(id[0], two[0], two[1], id[1]);
+        id = two;
       }
-      C.quad(id[0], id[2], id[3], id[1]);
     }
     C.small = false;
   };
@@ -1009,13 +1025,14 @@ export function* streetBuild(plan, field, t, S) {
   };
 
   // ---- round things: rings [radius, height], n sides
+  // (rings: how wide, how high; how light there)
   const turned = (x, y, z, rings, n, band, c) => {
     const h0 = rings[0][1], H = rings[rings.length - 1][1] - h0 || 1, k0 = Math.min(1, tall(band) / Math.max(H, 1e-3));
-    const rows = rings.map(([r, h], q) => {
+    const rows = rings.map(([r, h, lit = 1], q) => {
       const [ra, ha] = rings[Math.max(0, q - 1)], [rb, hb] = rings[Math.min(rings.length - 1, q + 1)], row = [];
       for (let k = 0; k <= n; k++) {
         const a = (k / n) * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
-        row.push(A.put(X(x + ca * r), y + h, Z(z + sa * r), ca * (hb - ha), ra - rb, sa * (hb - ha), -sa, 0, ca, -1, (a * Math.max(rings[0][0], 0.05)) / BAND, at(band, (h - h0) * k0), c, 1));
+        row.push(A.put(X(x + ca * r), y + h, Z(z + sa * r), ca * (hb - ha), ra - rb, sa * (hb - ha), -sa, 0, ca, -1, (a * Math.max(rings[0][0], 0.05)) / BAND, at(band, (h - h0) * k0), c, lit));
       }
       return row;
     });
@@ -1149,7 +1166,10 @@ export function* streetBuild(plan, field, t, S) {
         return;
       }
       const c = IRON[hash(Math.floor(p.s / 900), 6) < 0.6 ? 2 : 0], H = 6.2, tip = (k, y) => [p.x - p.nx * k, p.y + y, p.z - p.nz * k];
-      turned(p.x, p.y, p.z, [[0.085, -0.2], [0.085, 0.95], [0.064, 1.0], [0.038, H]], 8, 'paint', c);
+      // (on its plate, with the little door of its fuses; the foot is dirty)
+      turned(p.x, p.y, p.z, [[0.17, -0.2, 0.55], [0.17, 0.02, 0.66], [0.105, 0.035, 0.5], [0.1, 0.1, 0.62], [0.087, 0.13, 0.7], [0.085, 0.5, 0.95], [0.085, 0.95], [0.092, 0.96, 1.1], [0.09, 1.0, 0.95], [0.064, 1.04, 0.8], [0.06, 1.2], [0.038, H]], 8, 'paint', c);
+      A.box(X(p.x - p.nx * 0.079), p.y + 0.42, Z(p.z - p.nz * 0.079), p.dx, p.dz, 0.095, 0.03, 0.36, 'paint', times(c, 0.8));
+      A.box(X(p.x - p.nx * 0.083), p.y + 0.44, Z(p.z - p.nz * 0.083), p.dx, p.dz, 0.075, 0.03, 0.32, 'paint', times(c, 1.12));
       bar(tip(-0.02, H - 0.05), tip(0.7, H + 0.22), 0.05, 0.05, 'paint', c);
       bar(tip(0.66, H + 0.21), tip(1.25, H + 0.3), 0.05, 0.05, 'paint', c);
       const h = { x: p.x - p.nx * 1.45, z: p.z - p.nz * 1.45, y: p.y + H + 0.27, dx: p.dx, dz: p.dz, nx: p.nx, nz: p.nz };
@@ -1157,7 +1177,14 @@ export function* streetBuild(plan, field, t, S) {
       four(...[[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([i, j]) => [h.x + p.dx * 0.13 * i + p.nx * 0.31 * j, h.y, h.z + p.dz * 0.13 * i + p.nz * 0.31 * j]), 'paint', [1.4, 1.38, 1.25]);
     },
     // a post of iron, against the cars
-    post: (p) => posts.push([p.x, p.z, 0.05]) && turned(p.x, p.y, p.z, [[0.042, -0.15], [0.042, 0.82], [0.055, 0.83], [0.055, 0.9], [0.05, 0.96], [0.03, 1.0], [0.0, 1.02]], 7, 'paint', IRON[hash(Math.floor(p.s / 900), 5) < 0.5 ? 0 : 1]),
+    // (on its foot of cast iron, splashed by the rain, with two rings under its head; where a
+    // pavement is short those of its two ends would stand in one another)
+    post: (p) => {
+      if (posts.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 0.7)) return;
+      posts.push([p.x, p.z, 0.05]);
+      const rings = [[0.082, -0.15, 0.62], [0.082, 0.025, 0.72], [0.066, 0.05, 0.9], [0.06, 0.13, 0.8], [0.047, 0.17, 0.78], [0.043, 0.4, 1], [0.041, 0.71, 1], [0.052, 0.722, 1.12], [0.052, 0.752, 1.05], [0.041, 0.764, 0.72], [0.041, 0.816, 0.72], [0.056, 0.83, 1.12], [0.057, 0.9, 1.05], [0.05, 0.965, 1.08], [0.031, 1.003, 1.15], [0, 1.02, 1.2]];
+      turned(p.x, p.y, p.z, rings, 8, 'paint', IRON[hash(Math.floor(p.s / 900), 5) < 0.5 ? 0 : 1]);
+    },
     bench: (p, c = WOODS[1]) => {
       const q = (i, o, y) => ({ ...p, x: p.x + p.dx * i + p.nx * o, z: p.z + p.dz * i + p.nz * o, y: p.y + y }), L = 1.75, iron = IRON[0];
       for (const i of [-0.68, 0.68]) {
@@ -1379,17 +1406,17 @@ export function* streetBuild(plan, field, t, S) {
         wall(P, { h: f.low, band: f.base, tint: coat, u0 });
         hedge(P, { h: f.h - 0.05, w: f.w, band: f.leaf, tint: f.green, red: f.red, off: 0.3, u0, wild: 0.8 * chance(F.house.b, 71) });
         mark(P, 0, 0.3 + f.w, f.h);
-        weeds(P, 0, 0.4);
+        weeds(P, 0, 0.72);
       } else if (f.kind === 'render' || f.kind === 'stone') {
         wall(P, { h: f.h, band: f.kind, tint: f.kind === 'stone' ? f.rock : f.coat, w: f.kind === 'stone' ? 0.34 : 0.2, u0 });
         mark(P, 0, 0.25, f.h);
-        weeds(P, 0, 0.42);
+        weeds(P, 0, 0.74);
         if (f.kind === 'stone') weeds(P, 0.34, 0.5, 1, 5);
       } else if (f.kind === 'wallboards') {
         wall(P, { h: f.low, band: 'render', tint: f.coat, w: 0.2, u0 });
         fences.boards(P, f);
         mark(P, 0, 0.22, f.h * 0.85);
-        weeds(P, 0, 0.4);
+        weeds(P, 0, 0.72);
       } else {
         fences[f.kind](P, f);
         weeds(P, 0.1, 0.8);
@@ -1592,6 +1619,7 @@ export function* streetBuild(plan, field, t, S) {
     const up = W && Math.min((e > 0 ? W.right : W.left)[i], (e > 0 ? W.right : W.left)[i + 1]), wide = W && up > 0.97 ? Math.min((e > 0 ? W.wideRight : W.wideLeft)[i], (e > 0 ? W.wideRight : W.wideLeft)[i + 1]) : 0;
     const o = typeof d === 'function' ? d(wide) : d;
     if (o == null || (up > 0 && !wide)) return null;
+    if (e > 0 && r.stops) { const h = ROAD_HALF + widerAt(r, s) + o; if (nearSignal(r, x0 - mix(r.tz[i], r.tz[i + 1], k) * h, z0 + mix(r.tx[i], r.tx[i + 1], k) * h, 1.6)) return null; }
     const tx = mix(r.tx[i], r.tx[i + 1], k), tz = mix(r.tz[i], r.tz[i + 1], k), l = Math.hypot(tx, tz) || 1, nx = (-tz / l) * e, nz = (tx / l) * e, half = ROAD_HALF + widerAt(r, s), x = x0 + nx * (half + o), z = z0 + nz * (half + o);
     const own = nearRoute(field, x, z, 12, near).d - ROAD_HALF;
     if (!mine(x, z) || own < Math.min(0.25, o - 0.05)) return null;
@@ -1679,26 +1707,36 @@ export function* streetBuild(plan, field, t, S) {
   const tufts = (row, kind, id, way) => {
     const T = tall('weeds'), shade = 0.84 + 0.26 * hash(id, 3), n = row.length - 1;
     C.small = true;
+    // (what grows at a place, and how high; between slabs only here and there)
+    const isGrass = (q) => hash(id, q, 11) < (kind ? 0.55 : 0.86), on = (q) => q >= 0 && q < n && !(row[q].paved && hash(id, q, 91) < 0.45);
+    const size = (q) => (isGrass(q) ? (0.6 + 1.1 * hash(id, q, 23) ** 2) * PLANTS[kind][1] : 0.65 + 0.6 * hash(id, q, 23)) * (row[q].paved ? 0.5 : 1) * (q === 0 || q === n - 1 ? 0.7 : 1), top = (q) => size(q) * (isGrass(q) ? 1 : 0.48);
     for (let q = 0; q < n; q++) {
-      const a = row[q], b = row[q + 1], v = hash(id, q, 23), e = hash(id, q, 37), grass = hash(id, q, 11) < (kind ? 0.55 : 0.86), dry = hash(id, q, 51) < 0.3;
+      if (!on(q)) continue;
+      const a = row[q], b = row[q + 1], e = hash(id, q, 37), grass = isGrass(q), dry = hash(id, q, 51) < 0.3;
       // (tall grass lies between 1.7 and 3.1 m in the picture; lower at the ends)
-      const h = (grass ? (0.6 + 1.1 * v * v) * PLANTS[kind][1] : 0.65 + 0.6 * v) * (a.paved ? 0.5 : 1) * (q === 0 || q === n - 1 ? 0.7 : 1), u = grass ? 1.72 + 0.7 * e : 3.15 + 1.6 * e;
+      const h = size(q), u = grass ? 1.72 + 0.7 * e : 3.15 + 1.6 * e;
       const c = dry ? [shade * 1.24, shade * 1.07, shade * 0.8] : [shade, shade, shade];
       // (broad leaves: without the flowers above them, whose thin stalks are lost
       // from some metres away)
       const H = grass ? T : 0.48 * T;
       // (from a place to another one, its top moved by l)
-      const card = (x0, y0, z0, x1, y1, z1, lx, lz, k, u0) => {
-        const tx = x1 - x0, tz = z1 - z0, w = Math.hypot(tx, tz), i = [];
-        for (const s of [0, 1]) for (const up of [0, 1]) i.push(C.put(X((s ? x1 : x0) + lx * up), (s ? y1 : y0) - 0.04 + up * H * k, Z((s ? z1 : z0) + lz * up), (-tz / w) * 0.35, 0.95, (tx / w) * 0.35, tx, 0, tz, 1, (u0 + (s * w) / k) / BAND, at('weeds', up * H), c, 0.6 + 0.5 * up));
-        C.quad(i[0], i[2], i[3], i[1]);
+      // (ends: how high there, of its own height: no straight cut where none follows)
+      const card = (x0, y0, z0, x1, y1, z1, lx, lz, k, u0, ends) => {
+        const tx = x1 - x0, tz = z1 - z0, w = Math.hypot(tx, tz);
+        let i = null;
+        for (const [s, f] of [[0, ends[0]], ...(ends[0] < 0.5 ? [[0.34, 1]] : []), ...(ends[1] < 0.5 ? [[0.62, 0.94]] : []), [1, ends[1]]]) {
+          const two = [0, 1].map((up) => C.put(X(x0 + tx * s + lx * up * f), y0 + (y1 - y0) * s - 0.04 + up * H * k * f, Z(z0 + tz * s + lz * up * f), (-tz / w) * 0.35, 0.95, (tx / w) * 0.35, tx, 0, tz, 1, (u0 + (s * w) / k) / BAND, at('weeds', up * H), c, 0.6 + 0.5 * up));
+          if (i) C.quad(i[0], two[0], two[1], i[1]);
+          i = two;
+        }
       };
+      const end = (j) => (on(j) ? Math.max(0.5, (top(j) + top(q)) / (2 * top(q))) : 0.22);
       const { nx, nz, dx, dz } = a, o = -0.03, lean = -0.1 * h;
-      card(a.x - dx * 0.1 + nx * o, a.y, a.z - dz * 0.1 + nz * o, b.x + dx * 0.1 + nx * o, b.y, b.z + dz * 0.1 + nz * o, nx * lean, nz * lean, h, u);
+      card(a.x - dx * 0.1 + nx * o, a.y, a.z - dz * 0.1 + nz * o, b.x + dx * 0.1 + nx * o, b.y, b.z + dz * 0.1 + nz * o, nx * lean, nz * lean, h, u, [end(q - 1), end(q + 1)]);
       if (hash(id, q, 63) > 0.72) continue;
       const g = (hash(id, q, 71) - 0.5) * 1.3, tx = -nx * 0.8 + dx * g, tz = -nz * 0.8 + dz * g, l = (0.34 + 0.3 * e) * Math.min(1.2, 0.5 + 0.5 * h), x = a.x + dx * 0.3, z = a.z + dz * 0.3, x1 = x + tx * l, z1 = z + tz * l, y1 = Math.max(ground(x1, z1), a.y - 0.08);
-      if (-tz * way[0] + tx * way[1] < 0) card(x, a.y, z, x1, y1, z1, 0, 0, h * 0.85, u + 0.4);
-      else card(x1, y1, z1, x, a.y, z, 0, 0, h * 0.85, u + 0.4);
+      if (-tz * way[0] + tx * way[1] < 0) card(x, a.y, z, x1, y1, z1, 0, 0, h * 0.85, u + 0.4, [0.8, 0.2]);
+      else card(x1, y1, z1, x, a.y, z, 0, 0, h * 0.85, u + 0.4, [0.2, 0.8]);
     }
     C.small = false;
   };
@@ -1749,6 +1787,13 @@ export function* streetBuild(plan, field, t, S) {
         }
         const low = ground(x - nx * 0.1, z - nz * 0.1), y = Math.max(low, info.d < 13 ? streetAt(field, x - nx * 0.3, z - nz * 0.3, info2) : -1e9);
         if (info.d < ROAD_HALF + 0.5) {
+          done();
+          continue;
+        }
+        // (none where a pavement runs up to the wall, moss lies there, see pavement.js: so low, a card was
+        // but a flat green stain on the wall)
+        const at = W ? nearRoute(field, x, z, 14, info2) : null, right = at && at.side > 0;
+        if (at && at.i >= 0 && (right ? W.right : W.left)[at.i] > 0.2 && (W.wall[right ? 1 : 0][at.i] || W.wall[right ? 1 : 0][at.i + 1]) && at.d - ROAD_HALF < Math.max((right ? W.wideRight : W.wideLeft)[at.i], (right ? W.wideRight : W.wideLeft)[at.i + 1]) + 0.3) {
           done();
           continue;
         }

@@ -1,4 +1,5 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
+import * as group from '../cloud/group.js';
 import { api } from '../api.js';
 import { todayBand, wireBand } from './today.js';
 import { openTour, tourBand } from './tour.js';
@@ -32,22 +33,25 @@ import { mountCardView, cardsShown } from '../views/cards.js';
 import { viewsBanner } from '../views/library.js';
 import { holdDownloads, viewAdded } from '../views/manager.js';
 import { bigView } from '../views/bigview.js';
+import { zoomView } from '../views/zoomview.js';
 import { openInvent } from './invent.js';
 import { openLoops } from './loops.js';
 import { placesBox } from './places.js';
 import { countRoads, roadBadge, roadBox } from './roadkinds.js';
+import { signsLine } from './roadsigns.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
-// function that gives it, called once the track is known to be good
-export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, ...extra } = {}) {
+// function that gives it, called once the track is known to be good. hidden: what is written
+// in the summary of a route that is not shown (runup.js)
+export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, hidden = null, ...extra } = {}) {
   const id = newId('rt');
   const route = new Route({ id, name, points });
   const folder = typeof into === 'function' ? await into() : into;
   const doc = { id, name, createdAt: new Date().toISOString(), source, points, ...extra };
-  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}) };
+  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}), ...hidden };
   await api.routes.save(doc, meta);
-  viewAdded(meta);
+  if (!hidden) viewAdded(meta);
   return { doc, route };
 }
 
@@ -453,8 +457,9 @@ async function renameRoute(meta) {
 
 async function deleteRoute(meta) {
   if (own(meta)) return deleteCol(meta.classic);
-  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.`, { ok: 'Supprimer', danger: true }))) return false;
+  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.${group.sharedOf(meta).length ? ' Il est partagé : il disparaît aussi pour les autres, avec son classement.' : ''}`, { ok: 'Supprimer', danger: true }))) return false;
   await api.routes.remove(meta.id);
+  void group.unshare(group.sharedOf(meta));
   return true;
 }
 
@@ -471,11 +476,12 @@ async function routeDetails(meta, onChange) {
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
   const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Col (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
-  let changed = false, portions = null, map = null, places = null, roads = null;
+  let changed = false, portions = null, map = null, near = null, places = null, roads = null;
   const m = modal({
     title: meta.name,
     wide: true,
     onClose: () => {
+      if (near) near.destroy();
       if (map) map.destroy();
       if (portions) portions.destroy();
       if (places) places.destroy();
@@ -500,6 +506,7 @@ async function routeDetails(meta, onChange) {
       ${doc.first ? `<div class="rd-relief" id="rdFirst"><div>${icon('route', 18)}</div><div class="grow"><b>Tracé modifié</b> le ${esc(dayFr(doc.edited || doc.first.at))}. Le tracé importé est gardé.</div><button class="btn sm">${icon('undo', 14)} Revenir au tracé d’origine</button></div>` : ''}
       ${reliefSection(doc, meta)}
       <div id="rdRoads"></div>
+      <div id="rdSigns"></div>
       <div id="rdPortions"></div>
       <div id="rdPlaces" class="pl-box"></div>
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
@@ -523,10 +530,16 @@ async function routeDetails(meta, onChange) {
   folders.sheet(m, meta);
   requestAnimationFrame(() => {
     // (the map goes with the profile of the portions)
-    if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
+    if (!B.isConnected) return;
+    map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
+    near = zoomView(B.querySelector('.rd-view'), { route, canvas: portions.canvas });
   });
-  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true));
+  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true), (some) => near && near.show(some));
   places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
+  void signsLine(B.querySelector('#rdSigns'), meta, route, () => {
+    m.close();
+    app.navigate('signs');
+  }).then((list) => list && near && near.signs(list));
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {
     route, doc, id: meta.id,
