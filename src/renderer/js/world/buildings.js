@@ -519,8 +519,12 @@ function faced(mates, ax, az, bx, bz, n) {
 // its corner would cut it. For each column, how many floors of it are left as they were; or null.
 // (a neighbour that is drawn: neither too small nor on the road, see buildTileBuildings)
 function heldBy(mates, field, w, { ax, az, dx, dz, nrm, nb, floors, up }) {
-  const held = [], old = { ...w, blank: w.was }, far = (x, z) => field.routeDistance(x, z) >= 4;
-  const drawn = (q) => Math.abs(polyArea(q.pts)) >= 6 && far(q.cx, q.cz) && q.pts.every((x, i) => i % 2 || far(x, q.pts[i + 1]));
+  const held = [], old = { ...w, blank: w.was }, at = {};
+  const far = (x, z) => (field.height(x, z, at), at.d >= 4);
+  const drawn = (q) => {
+    const p = q.use === 'E' || q.nat === 'e' ? fewPoints(q.pts, 0.6) : plainOutline(q.pts, 0.12);
+    return Math.abs(polyArea(p)) >= 6 && far(q.cx, q.cz) && p.every((x, i) => i % 2 || far(x, p[i + 1]));
+  };
   for (let c = 0; c < nb; c++) for (let f = 0; f < floors; f++) {
     const o = opening(w, c, f);
     if (!o || opening(old, c, f)) continue;
@@ -528,7 +532,7 @@ function heldBy(mates, field, w, { ax, az, dx, dz, nrm, nb, floors, up }) {
       const s = o.x0 + (o.x1 - o.x0) * t, x = ax + dx * s + nrm[0] * 0.15, z = az + dz * s + nrm[2] * 0.15;
       return mates.some((q) => (q.wall > 0 ? q.wall : 6.5) > up + o.y0 && inside(q.pts, x, z) && drawn(q));
     });
-    if (met) held[c] = f + 1;
+    if (met) { held[c] = f + 1; const at5 = [0, 0.25, 0.5, 0.75, 1].map((t) => { const s = o.x0 + (o.x1 - o.x0) * t; return [ax + dx * s + nrm[0] * 0.15, az + dz * s + nrm[2] * 0.15]; }); (globalThis.MET ||= []).push({ at: at5, up: up + o.y0, mates }); }
   }
   return held.length ? held : null;
 }
