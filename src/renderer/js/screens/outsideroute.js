@@ -89,7 +89,7 @@ export async function openOutside(s, was = {}, prep = null) {
       S.outsideRoute = id;
       state.save();
       lay();
-      sky.route(doc, route, plan.dist > 0 ? (plan.time * route.length) / plan.dist : 0);
+      sky.route(doc, route);
     } catch (e) {
       toast(esc(e.message), 'error');
     }

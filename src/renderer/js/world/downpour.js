@@ -41,19 +41,31 @@ const SUNK = 0.17; // (m: how deep the grass stands in the snow)
 export class Downpour {
   constructor(world) {
     this.world = world;
+    this.mats = null;
+    this.begin();
+    this._v = new THREE.Vector3();
+    this._m = new THREE.Matrix3();
+  }
+
+  // For each ride: nothing has fallen yet (what was wet or white in the last one is as it was made).
+  begin() {
+    const { two } = this.world;
     this.L = { ...DRY };
     this.sky = 'few';
     this.goal = null; // (what the changes of the ride say)
     this.first = true;
-    this.mats = null;
     this.time = 0;
     this.off = [0, 1, 2].map(() => new THREE.Vector3());
     this.go = [0, 1, 2].map(() => new THREE.Vector3());
     this.was = new THREE.Vector3();
     this.speed = new THREE.Vector3();
     this.snowy = false;
-    this._v = new THREE.Vector3();
-    this._m = new THREE.Matrix3();
+    this.gone = this.last = null;
+    if (this.told) this._tell(false);
+    if (!this.soaked) return;
+    this.soaked = undefined;
+    soakAnimals(0);
+    if (two) two.stage.children.forEach((o) => o.isHemisphereLight && (o.intensity = 1));
   }
 
   // something lies there, or falls
