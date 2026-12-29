@@ -126,11 +126,9 @@ export function shopMaterial(row) {
 const NOTHING = { dispose() {} };
 
 // ---- what a wall is made of
-// (the ground a house is laid out on: see `before` in sideroads.js)
-export const landAt = (field, x, z, info) => (field.roads ? field.roads.before(x, z, info) : field.height(x, z, info));
 // how high the street is in front of it: the ground, or the pavement laid on it
-export function streetAt(field, x, z, info, y = field.height(x, z, info)) {
-  const r = field.route, W = r && walkLevels(r);
+export function streetAt(field, x, z, info) {
+  const y = field.height(x, z, info), r = field.route, W = r && walkLevels(r);
   if (!W || !(info.d < ROAD_HALF + 10.5)) return y;
   const C = field.cell, i0 = Math.floor(x / C), j0 = Math.floor(z / C);
   let best = 1e9, k = -1;
@@ -151,10 +149,9 @@ const MIDDLE = 1, LOW = 2, HIGH = 3, PANES = 4;
 
 /** The ground floor of one wall of a house with shops. wall: where its quads
  * go; fr: the pieces (Fronts, on this wall) or null; y: the lowest ground
- * around the house; lift: how much the house was raised with its land, for a shelf; deep: how much
- * lower the ground is there. Returns the bays without a shop, [from, to] along the wall:
+ * around the house. Returns the bays without a shop, [from, to] along the wall:
  * the wall itself comes down there. */
-export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift = 0, deep = 0, cx, cz, field, seed }) {
+export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, seed }) {
   // in full for the walls that look at the road; the main pieces for those along
   // the side streets, none for those at the back
   if (fr) {
@@ -166,27 +163,24 @@ export function shopFronts(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift = 0
     if (!(to > -1.5)) fr = null;
     else if (!fr.lite && !(to > 1.2)) {
       fr.lite = true;
-      const bare = shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift, deep, cx, cz, field, seed });
+      const bare = shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, seed });
       fr.lite = false;
       return bare;
     }
   }
-  return shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift, deep, cx, cz, field, seed });
+  return shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, seed });
 }
 const INFO = {}, NO_TINT = new THREE.Color(1, 1, 1);
 
-function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift, deep, cx, cz, field, seed }) {
+function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, cx, cz, field, seed }) {
   const own = ownRandom(seed), dx = (bx - ax) / len, dz = (bz - az) / len, info = {}, bare = [];
-  const street = (t) => {
-    const x = ax + dx * t + cx + nrm[0] * 0.35, z = az + dz * t + cz + nrm[2] * 0.35;
-    return streetAt(field, x, z, info, landAt(field, x, z, info)) + lift - y;
-  };
+  const street = (t) => streetAt(field, ax + dx * t + cx + nrm[0] * 0.35, az + dz * t + cz + nrm[2] * 0.35, info) - y;
   const quad = (t0, t1, is, what, foot) => {
     const cur = [is, what, foot, t1 - t0];
     if (Array.isArray(wall.cur[0])) wall.cur[0] = cur;
     else wall.cur = cur;
     const x0 = ax + dx * t0, z0 = az + dz * t0, x1 = ax + dx * t1, z1 = az + dz * t1, w = t1 - t0;
-    wall.quad([x0, y - 0.4 - deep, z0], [x1, y - 0.4 - deep, z1], [x1, y + CORNICE, z1], [x0, y + CORNICE, z0], nrm, [0, -0.4 - deep], [w, -0.4 - deep], [w, CORNICE], [0, CORNICE], NO_TINT);
+    wall.quad([x0, y - 0.4, z0], [x1, y - 0.4, z1], [x1, y + CORNICE, z1], [x0, y + CORNICE, z0], nrm, [0, -0.4], [w, -0.4], [w, CORNICE], [0, CORNICE], NO_TINT);
   };
   const w = len / Math.max(nb, 1);
   // how high the street stands in front of each bay: is there room for a door (2),
@@ -214,7 +208,7 @@ function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift, deep, cx, c
       const t0 = (c + k) * w, f = foot[c + k], inLow = k > 0, inHigh = k + 1 < n;
       const lay = k !== door ? PANES : n > 1 ? (k ? LOW : HIGH) : w > 2.8 && r < 0.45 ? MIDDLE : r < 0.72 ? LOW : HIGH;
       quad(t0, t0 + w, lay + (canvas ? 8 : 0) + (inLow ? 16 : 0) + (inHigh ? 32 : 0) + (lamps ? 64 : 0) + (((mirror + k) & 1) ? 256 : 0), paint * 8 + room + 0.02 + 0.96 * r, f);
-      if (fr) front(fr, t0, w, y, f, { deep, lay, paint, inLow, inHigh, canvas, cloth, stripes, own });
+      if (fr) front(fr, t0, w, y, f, { lay, paint, inLow, inHigh, canvas, cloth, stripes, own });
     }
     if (fr && !fr.lite && !to && sold < 0.3 && foot[c] < 0.5) {
       fr.under = null;
@@ -226,8 +220,8 @@ function shopWall(wall, fr, { ax, az, bx, bz, nrm, len, nb, y, lift, deep, cx, c
 }
 
 // One bay in volume (t0: where it starts along the wall; f: its foot, y: what it is measured from)
-function front(fr, t0, w, y, f, { deep, lay, paint, inLow, inHigh, canvas, cloth, stripes, own }) {
-  const lite = fr.lite, col = PAINTS[paint], dark = shade(col, 0.8), low = Math.min(f, 0) - 0.34 - deep;
+function front(fr, t0, w, y, f, { lay, paint, inLow, inHigh, canvas, cloth, stripes, own }) {
+  const lite = fr.lite, col = PAINTS[paint], dark = shade(col, 0.8), low = Math.min(f, 0) - 0.34;
   const e0 = inLow ? INNER : POST, e1 = inHigh ? INNER : POST, sides = (inLow ? '' : 'l') + (inHigh ? '' : 'r');
   const b = (x0, x1, o0, o1, y0, y1, c, faces, ao = null, kind = PAINT) => fr.box(t0 + x0, t0 + x1, o0, o1, y + y0, y + y1, c, kind, faces, ao);
   const relief = (x0, x1, o, y0, y1) => fr.panel(t0 + x0, t0 + x1, o, y + y0, y + y1, col, PAINT);

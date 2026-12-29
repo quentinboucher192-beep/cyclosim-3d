@@ -15,7 +15,6 @@ import { longPictures, watching, watchMemory, noteError, flush } from './watch.j
 import { stacks } from './stacks.js';
 import { AutoChanges } from './autochanges.js';
 import { HeavyPictures } from './heavy.js';
-import { lastFilm } from '../ui/filmbeside.js';
 
 const FIRST_SAVE = 15000, SAVE = 60000, PULSE = 5000; // ms
 let current = null;
@@ -148,7 +147,7 @@ class Session {
       genre: kind,
       debut: new Date().toISOString(),
       preparation_ms: Math.round(performance.now() - perf.screenAt), // from the click to the first picture
-      chargement: world.loaded ? { ...world.loaded, film: lastFilm } : null, // (its parts, in ms: see world/warmup.js)
+      chargement: world.loaded || null, // (its parts, in ms: see world/warmup.js)
       carte: cardString(gl),
       mesure_carte: !!rec.timer.ext,
       mesures_absentes: parts.missing,

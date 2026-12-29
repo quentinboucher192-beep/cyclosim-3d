@@ -243,7 +243,7 @@ export class Film {
   async go(state, { dt, ride = dt, jump = false, time = null }) {
     const W = this.world;
     if (time !== null) W.time = time - Math.min(dt, 0.25);
-    W.setState(state.s, state.speed, state.cadence, state.power, state.hr, state.t);
+    W.setState(state.s, state.speed, state.cadence, state.power, state.hr);
     if (state.day) W.setDay(state.day, true);
     await W.seasonJob;
     if (jump) W.snap();
@@ -447,7 +447,7 @@ export async function openFilm(box, path, { land, quality, first, w, h, quick, e
       near.all = { triangles: near.triangles * 1.9, shade: Math.round(near.shade * 1.9), r: [near.r[0] * 1.6, near.r[1], near.r[2] * 1.6] };
       near.thin(1);
     }
-    world.setState(first.s, first.speed, first.cadence, first.power, first.hr, first.t);
+    world.setState(first.s, first.speed, first.cadence, first.power, first.hr);
     await world.prepare((k, what) => say(made + (0.88 - made) * k, what), stopped);
     const lost = () => !world.renderer || world.lost || world.renderer.getContext().isContextLost();
     // all of the landscape, up to where it ends, a slice at a time

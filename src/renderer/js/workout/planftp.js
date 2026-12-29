@@ -10,7 +10,7 @@ export async function applyTest() {
   const plan = state.settings.ftpPlan, profile = state.settings.profile;
   if (!plan || !plan.event) return;
   const done = doneOf(plan, await api.rides.list(), profile.ftp);
-  const ride = planOf(plan).tests.map((s) => done[s.id] && done[s.id].ride).filter((r) => r && !r.sim && r.curve && r.curve[1200]).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+  const ride = planOf(plan).tests.map((s) => done[s.id] && done[s.id].ride).filter((r) => r && r.curve && r.curve[1200]).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
   if (!ride || plan.applied === ride.id) return;
   plan.applied = ride.id;
   const old = profile.ftp, ftp = ftpFrom20min(ride.curve[1200]);

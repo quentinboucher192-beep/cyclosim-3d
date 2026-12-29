@@ -159,56 +159,6 @@ function* sending(renderer, t, packed = false) {
   if (told) told(t);
 }
 
-// The landscape within `near` metres of p, a little at a time, until it is there. calm: ms between
-// two pieces of work (0: nothing else has to be done meanwhile); told(share of it, is the water made): false
-// when something else is waited for.
-export async function landscape(world, p, near, over, told = () => true, calm = 0) {
-  const { terrain, water, packer } = world;
-  terrain.slices.beside = true; // (the land far away: see beside.js)
-  water.at = true; // (nothing at once: a piece at a time)
-  for (let done = 0; !over(); ) {
-    const now = performance.now(), b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1, ready = told(b, c);
-    // (and the photographs are there, or something is wrong with them)
-    if (ready && b >= 1 && c && (!coming() || now > (done ||= now) + 15000)) break;
-    terrain.update(p.x, p.z, calm ? BREATH / 2 : BREATH);
-    water.update(0, 1, p.x, p.z);
-    packer.update(4);
-    // (nothing to do but wait for the card, or for files: until the next picture)
-    await (calm ? new Promise((r) => setTimeout(r, calm)) : performance.now() - now < 2 ? breathe() : turn());
-  }
-  terrain.slices.beside = false;
-  closeBeside();
-}
-// … then what is made around the rider from all this: the first picture would do it at once.
-export async function around(world, p, end, over, rest) {
-  const { terrain, water } = world;
-  for (const limit = Math.min(end, performance.now() + 8000); !over() && performance.now() < limit; ) {
-    water.update(0, 1, p.x, p.z);
-    if (water.busy) terrain.update(p.x, p.z, BREATH);
-    if (!world.openSky.step(p.x, p.z) && !water.busy) break;
-    await rest();
-  }
-}
-
-// Sends one picture to the graphics card, decoded already or not. rest: see warmUp
-const sender = ({ renderer, packer }, over, rest) => (t, pixels) => withPixels(t, async () => {
-  if (t.userData.pack && (await packer.send(t, over))) return; // (packed on the card)
-  for (const _ of sending(renderer, t, packer.on)) await rest(4);
-}, pixels);
-// All those that are not there yet, one after the other: how many. (Not those of the tiles that have
-// gone, which a material still holds until it is drawn again: the page has nothing of them any more.)
-export async function sendAll(world, roots, over, rest) {
-  const { packer } = world, list = pictures(world.renderer, roots).filter(({ image: i }) => i && i.data !== null && i.width > 0), send = sender(world, over, rest);
-  for (const t of list) {
-    if (over()) break;
-    await send(t);
-    await rest();
-  }
-  await packer.all(over);
-  packer.rest();
-  return list.length;
-}
-
 // report(k, what): 0 to 1, and what is going on. stopped(): the rider went back.
 // Returns how long each part took (ms).
 export async function warmUp(world, report = () => {}, stopped = () => false, version = '') {
@@ -222,6 +172,7 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
     took[name] = Math.round(t - last);
     last = t;
   };
+  terrain.slices.beside = true; // (the land far away: see beside.js)
   const p = world.path.sample(world.s || 0), near = Math.min(700, world.q.radius);
   let at = t0;
   // (between two pieces of work, `ms` after the last one)
@@ -263,7 +214,10 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   lap('demande');
 
   // ---- they are written while the landscape is built, and the pictures sent
-  const send = sender(world, over, rest);
+  const send = (t, pixels) => withPixels(t, async () => {
+    if (t.userData.pack && (await packer.send(t, over))) return; // (packed on the card)
+    for (const _ of sending(renderer, t, packer.on)) await rest(4);
+  }, pixels);
   let built = false, sent = 0;
   const early = (async () => {
     // (then those that have come in the meantime, once each)
@@ -280,8 +234,8 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
   })().catch((e) => console.warn('pictures', e));
   const programs = renderer.info.programs, wait = 1.5; // (a program counts more than a tile)
   const came = new Map(); // (when each was ready)
-  let looked = -1, all = false;
-  await landscape(world, p, near, over, (b, c) => {
+  water.at = true; // (nothing at once: a piece at a time)
+  for (let looked = -1, done = 0; !over(); ) {
     const now = performance.now();
     if (now - looked > 40) {
       looked = now;
@@ -292,15 +246,29 @@ export async function warmUp(world, report = () => {}, stopped = () => false, ve
         if (!came.has(x)) came.set(x, Math.round(now - last));
       }
       if (ready === programs.length && !took.programmes) took.programmes = Math.round(now - last);
-      const a = programs.length ? ready / programs.length : 1;
+      const a = programs.length ? ready / programs.length : 1, b = terrain.share(p.x, p.z, near), c = water.making ? 0 : 1;
       report(0.72 * ((wait * a + b * (0.9 + 0.1 * c)) / (wait + 1)), a < 1 ? `Préparation des matières ${ready} / ${programs.length}` : `Construction du décor ${Math.round(b * 100)} %`);
-      all = a >= 1;
+      // (and the photographs are there, or something is wrong with them)
+      if (a >= 1 && b >= 1 && c && (!coming() || now > (done ||= now) + 15000)) break;
     }
-    return all;
-  });
+    terrain.update(p.x, p.z, BREATH);
+    water.update(0, 1, p.x, p.z);
+    packer.update(4);
+    // (nothing to do but wait for the card, or for files: until the next picture)
+    await (performance.now() - now < 2 ? breathe() : turn());
+  }
   built = true;
+  terrain.slices.beside = false;
+  closeBeside();
   await early;
-  await around(world, p, end, over, rest);
+  // (what is made around the rider from all this: the first picture would do it
+  // at once)
+  for (const limit = Math.min(end, performance.now() + 8000); !over() && performance.now() < limit; ) {
+    water.update(0, 1, p.x, p.z);
+    if (water.busy) terrain.update(p.x, p.z, BREATH);
+    if (!world.openSky.step(p.x, p.z) && !water.busy) break;
+    await rest();
+  }
   lap('decor');
   const order = [...came].sort((a, b) => a[1] - b[1]);
   took.programmes_prets = [0.25, 0.5, 0.75, 1].map((k) => (order[Math.ceil(k * order.length) - 1] || [0, 0])[1]); // (a quarter of them, half…: all at once when they were on the disk)

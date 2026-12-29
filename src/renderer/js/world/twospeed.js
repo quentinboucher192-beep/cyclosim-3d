@@ -52,10 +52,22 @@ export function steady(light, dir) {
 export class TwoSpeeds {
   constructor(world) {
     this.world = world;
+    this.turns = 2; // pictures of the screen for one of the landscape
+    this.go = 0;
+    this.goes = GOES[2];
+    this.fresh = true;
     this.on = false;
+    this.still = false; // (true: the landscape is not drawn again: a measure)
     this.land = world.camera.clone(); // the eye of the landscape
     this.eye = world.camera.clone(); // the one of the rider: its part of the screen
-    this.begin();
+    this.since = 0; // since the last landscape (s)
+    this.fast = false; // the rider goes fast: see FASTER
+    this.rest = 0; // pictures before another landscape can be drawn at once
+    this.bend = 0; // pictures to come in a bend
+    this.steps = []; // the last times between two pictures of the screen (s)
+    this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), rider: new THREE.Vector3(), set: false };
+    this.far = 0; // how far the rider goes from one picture to the next (m)
+    this.ahead = 0; // how far ahead the landscape is drawn (in pictures of the screen)
     // what lights the rider: the same lights, with the same shadows
     const stage = (this.stage = new THREE.Scene()), { sun, sunFar } = world;
     stage.fog = world.scene.fog;
@@ -83,6 +95,8 @@ export class TwoSpeeds {
     reversed(this.sunEye);
     this.toShade = new THREE.Matrix4();
     this.shown = { map: this.picture.texture, place: new THREE.Vector4(), ahead: 0, shade: map, matrix: this.toShade, sun: null, dark: new THREE.Color(), foot: new THREE.Vector3(), wheels: new THREE.Vector3() };
+    this.near = { x: 0, z: 0, t: 0, set: false };
+    this.late = 0; // goes since the ground from above went on (see blades.js)
     this.shades = world.q.shadows ? new NearShade(world) : null;
     this.fit = [1, 1]; // the screen in the landscape being drawn
     this._at = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
@@ -90,25 +104,6 @@ export class TwoSpeeds {
     this.large = 0;
     this._v = new THREE.Vector3();
     this._m = new THREE.Matrix4();
-  }
-
-  // For each ride: nothing has been drawn yet.
-  begin() {
-    this.turns = 2; // pictures of the screen for one of the landscape
-    this.go = 0;
-    this.goes = GOES[2];
-    this.fresh = true;
-    this.still = false; // (true: the landscape is not drawn again: a measure)
-    this.since = 0; // since the last landscape (s)
-    this.fast = false; // the rider goes fast: see FASTER
-    this.rest = 0; // pictures before another landscape can be drawn at once
-    this.bend = 0; // pictures to come in a bend
-    this.steps = []; // the last times between two pictures of the screen (s)
-    this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), rider: new THREE.Vector3(), set: false };
-    this.far = 0; // how far the rider goes from one picture to the next (m)
-    this.ahead = 0; // how far ahead the landscape is drawn (in pictures of the screen)
-    this.near = { x: 0, z: 0, t: 0, set: false };
-    this.late = 0; // goes since the ground from above went on (see blades.js)
   }
 
   enter() {

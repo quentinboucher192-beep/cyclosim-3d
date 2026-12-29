@@ -141,7 +141,7 @@ const tries = {
     seen('normal', 'la fenêtre s’affiche');
     // (the real forecast service; it may have reached its limit for the address of this machine: said, not a fault)
     say('  météo : ' + (await run(`
-      try { const w = await window.cyclo.weather.along([[48.86, 2.35], [45.9, 6.12]]), p = w.points; return w.hours.length + ' heures, ' + p.length + ' lieux, vides ' + Object.keys(p[0]).filter((k) => Array.isArray(p[0][k])).map((k) => k + ' ' + p[1][k].filter((v) => v == null).length).join(', ') + ' ; à midi ' + Object.keys(p[0]).filter((k) => Array.isArray(p[0][k])).map((k) => p[0][k][36]).join(' '); }
+      try { const w = await window.cyclo.weather.along([[48.86, 2.35], [45.9, 6.12]]), p = w.points; return w.hours.length + ' heures, ' + p.length + ' lieux, vides ' + Object.keys(p[0]).map((k) => k + ' ' + p[1][k].filter((v) => v == null).length).join(', ') + ' ; à midi ' + Object.keys(p[0]).map((k) => p[0][k][36]).join(' '); }
       catch (e) { return 'pas de réponse : ' + e.message; }`, 40000)));
     ok(await run(`
       await until(() => $('.pw')); $('[data-goal=ftp]').click(); await wait(300); $('#pwGo').click();
@@ -329,41 +329,6 @@ const tries = {
     `, 30000));
       ok(m.duree > f.reprise + 2 * f.passe - 0.02 && m.voies === 2, `sa musique se lit : ${m.duree.toFixed(2)} s`);
     }
-  },
-  async 'le film d’un chargement, dans un processus à part'() {
-    // (asked for as the loading screen does: without a graphics chip, this machine would show no film)
-    await open('film-a-part', { quality: 'low' });
-    const theirs = () => +powershell("@(Get-CimInstance Win32_Process -Filter \"Name='CycloSim3D.exe'\" | Where-Object { $_.CommandLine -like '*--film=*' }).Count");
-    const show = `const F = window.cyclo.loadFilm; let film = null; F.onNews((m) => { if (m.what === 'seen') film = m.film; }); const t = performance.now();
-      const how = await F.open({ title: 'Essai du film', film: 'lacet', k: 0.3, text: 'La page est occupée', music: true, sound: true, volume: 50, out: '' }), ms = Math.round(performance.now() - t);`;
-    // (it says « late » or « no » when the machine is too slow: the page then shows the film itself. Asked for twice at most)
-    const first = JSON.parse(await run(`await until(() => $('.route-card')); await wait(2000); ${show}
-      await until(() => film || how !== 'up', 30000).catch(() => {}); if (!film) { F.close(); await wait(3000); } return JSON.stringify({ how, ms, film });`, 60000));
-    if (!first.film) say(`       pas là du premier coup : ${JSON.stringify(first)}`);
-    const r = JSON.parse(await run(`${first.film ? `const F = window.cyclo.loadFilm, how = '${first.how}', ms = ${first.ms}; let film = null; F.onNews((m) => { if (m.what === 'seen') film = m.film; });` : show}
-      await until(() => film, 30000); await wait(2000); const a = film; for (let i = 0; i < 4; i++) { const p = performance.now(); while (performance.now() - p < 1000); }
-      await wait(2500); const b = film; let suite = null; if (b.images - a.images <= 80) { await wait(5000); suite = film; }
-      return JSON.stringify({ how, ms, avant: a, apres: b, suite, clavier: document.hasFocus() });`, 90000));
-    // (suite: five seconds later, when it did not go on: did the film stand still, or only its news come late?)
-    say('       ' + JSON.stringify(r));
-    ok(r.how === 'up', `sa fenêtre est là en ${r.ms} ms`);
-    ok(r.apres.images - r.avant.images > 80, `la page occupée 4 s : le film avance (${r.apres.images - r.avant.images} images, plus long arrêt ${r.apres.arret_ms} ms)`);
-    ok(theirs() >= 1, 'un processus à lui');
-    seen('film-a-part', 'le film et sa carte');
-    // from the front to the back, which of the two windows comes first; again after the page's was put away
-    const order = powershell(`Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class Z { [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h); [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); public static string First(uint a, uint b) { for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = GetWindow(h, 2)) { uint p; GetWindowThreadProcessId(h, out p); if (!IsWindowVisible(h)) continue; if (p == a) return "film"; if (p == b) return "page"; } return "rien"; } }'
-$f = (Get-CimInstance Win32_Process -Filter "Name='CycloSim3D.exe'" | Where-Object { $_.CommandLine -like '*--film=*' -and $_.CommandLine -notlike '*--type=*' } | Select-Object -First 1).ProcessId
-$h = (Get-Process -Id ${app.p.pid}).MainWindowHandle
-$a = [Z]::First($f, ${app.p.pid}); [void][Z]::ShowWindow($h, 6); Start-Sleep -Milliseconds 1500; $b = [Z]::First($f, 0); [void][Z]::ShowWindow($h, 9); Start-Sleep -Milliseconds 3000; "$a $b $([Z]::First($f, ${app.p.pid}))"`);
-    ok(order === 'film rien film', `il est devant la page, part avec elle quand on la réduit, et revient devant (${order})`);
-    await run(`window.cyclo.loadFilm.close();`);
-    await wait(4000);
-    ok(theirs() === 0, 'le chargement fini, il se ferme');
-    seen('film-fini', 'la page est là, dessous');
-    const again = await run(`${show} return how;`, 40000);
-    powershell(`Stop-Process -Id ${app.p.pid} -Force`);
-    await wait(4000);
-    ok(again === 'up' && theirs() === 0, 'application arrêtée net : il s’arrête avec elle');
   },
   async 'la présentation à la première ouverture'() {
     await open('presentation', { quality: 'low' });

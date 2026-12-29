@@ -568,13 +568,11 @@ export class ScreenWatch {
 
   // ----------------------------------------------- memory, processor ---
   arrive(id) {
-    const v = (this.visit = { id, low: Infinity, from: this.env.now(), apart: this.apart() });
+    const v = (this.visit = { id, low: Infinity, from: this.env.now() });
     // (counting the elements of a big page takes a few ms: not while it opens)
     this.env.quiet(() => this.live && this.visit === v && this.look(0));
     this.beat(REST);
   }
-
-  apart = () => !!(this.env.apart && this.env.apart());
 
   look(moment) {
     this.measure(moment).catch((e) => this.env.fail(e));
@@ -591,11 +589,9 @@ export class ScreenWatch {
     this.line(v.id, 2, heap, this.env.nodes());
     // What the screen before this one left behind it: the memory here, against
     // the memory before it was opened. (One visit says nothing, the garbage is
-    // collected when the browser wants: the average of many does. Nor does it when
-    // the 3D of a ride is kept in one of the two.)
+    // collected when the browser wants: the average of many does.)
     const [a, b] = this.past;
-    if (v.apart !== this.apart()) v.apart = NaN;
-    if (a && b && v.low > 0 && a.apart === v.apart) {
+    if (a && b && v.low > 0) {
       const g = this.screen(b.id).memoire.garde, kept = v.low - a.low;
       g[0]++;
       g[1] = tenth(g[1] + kept);

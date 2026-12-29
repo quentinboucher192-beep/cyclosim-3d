@@ -4,13 +4,10 @@ import { app } from '../ctx.js';
 import { applyTest } from '../workout/planftp.js';
 import { state, riderLook } from '../state.js';
 import { RidePath } from '../route/ridepath.js';
-import { signsAhead, signsOf, signsOnPath } from '../route/signs.js';
 import { CDA_PRESETS, RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
-import { rest } from '../world/again.js';
-import { rideClock } from '../world/signals.js';
-import { createWorld, goFirst, lost, cardThere, stillThere } from './world3d.js';
+import { createWorld, goFirst, lost, cardThere } from './world3d.js';
 import { lightSince, qualityNow, forgetLight, tryAgain, lastGuilty, refused, PACKED, SAME, LIGHT, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
@@ -69,12 +66,10 @@ import { award, garageOf, shedOf, wonText } from '../stats/parts.js';
 import { openPhone, phoneRide } from '../ui/phonebox.js';
 import { screensButton, screensHome, screensRide, screensVoice } from '../ui/screens.js';
 import { onAir } from '../ride/onair.js';
-import { goLive, stageNow } from '../cloud/onstage.js';
-import { simulated, SIM_WORDS } from '../stats/simulated.js';
 import { coachSettings, rideCoach } from '../voice/coach.js';
 import { fuelHud } from '../ride/fuelhud.js';
 
-export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null, chase = null, lead = null, resume = null }, onExit) {
+export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, rivals = null, meet = null, race = null, chase = null, resume = null }, onExit) {
   group.rest(true); // (nothing goes to the group during a ride)
   perf.screen('sortie');
   await screensRide(); // (a television used at each ride)
@@ -91,7 +86,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
         <div class="muted small">${esc(path.describe())}</div>
         <div class="progress"><div class="bar" id="hProg"></div></div>
         <div class="small" id="hProgTxt"></div>
-        ${lead && !resume ? `<div class="hud-sec hud-lead" id="hLead"><span class="sec-ico">${icon('flag', 20)}</span><div class="sec-txt"><b>Élan : le chrono part dans <span id="hLeadM"></span></b><span>Départ de « ${esc(lead.name)} »</span></div></div>` : ''}
         <div class="hud-sec" id="hSec" hidden></div>
         <div class="hud-sec hud-seg" id="hSeg" hidden><span class="sec-ico">${icon('trophy', 20)}</span><div class="sec-txt"><b id="hSegName"></b><span id="hSegNow"></span></div></div>
       </div>
@@ -178,7 +172,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   } else race = null;
   // a breakaway: a bunch of the computer is after me
   if (chase && !race && !meet) {
-    const sim = S.sim, live = openChase(path, { kind: chase, counts: !simulated({ sim: app.devices.simulator }), best: bestChase(await loadRideMetas().catch(() => []), chase), me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8, cda: (CDA_PRESETS[sim.position] || CDA_PRESETS.hoods).cda, crr: sim.crr } });
+    const sim = S.sim, live = openChase(path, { kind: chase, best: bestChase(await loadRideMetas().catch(() => []), chase), me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8, cda: (CDA_PRESETS[sim.position] || CDA_PRESETS.hoods).cda, crr: sim.crr } });
     meet = { live, from: 0, name: 'Vous' };
     rivals = null;
   } else chase = null;
@@ -194,14 +188,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     root.innerHTML = '';
     onExit && onExit();
   };
-  const lastWorld = await stillThere(route); // (the 3D of the last ride, on the same route: its landscape is there)
+  await worldsGone();
   // (the pictures of the trees and of the ground come while the relief is read)
   preloadTrees();
   preloadGround(S.graphics.quality, route).catch(() => {});
   // (« Comme dehors »: the sky there now, asked meanwhile)
   const skyNow = resume && resume.st.day ? S.graphics.day : lookOutside(api.weather.along, spotOf(route, 0, path), S.graphics.day, (text) => toast(text, 'warn', 7000));
   // real relief / satellite imagery, when downloaded for this route
-  const geo = (lastWorld && lastWorld.geo) || await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
+  const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
   const pictures = () => [preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality), riderLook(S).model)];
   const before = lightSince(); // (it did not hold in the last rides)
@@ -236,7 +230,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   await make(false, load.part(0.15, 0.18), load.part(0.18, 1), () => load.stopped);
   if (!world) return load.close();
   if (load.stopped) {
-    rest(world, path);
+    world.release();
     return leave();
   }
   load.close();
@@ -257,11 +251,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // (as for the trophies, a ride on the simulator does not count)
   const parts = S.partsOn !== false && ((app.devices.trainer || {}).kind !== 'sim' || app.quiet) ? partsHud({ root, path, session }) : null;
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
-  // the traffic lights and the stops, on the profile and on the small map
-  let signs = [], signsS = [];
-  if (S.graphics.signs !== false) void signsOf(route).then((list) => ((signs = list), (signsS = signsOnPath(path, list))));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
-  let raf = 0, partsOver = false, onStage = null;
+  let raf = 0, partsOver = false;
   let lastFrame = performance.now();
   let autosaveAt = performance.now() + 60000;
   const rideId = resume ? resume.head.id : 'r' + Date.now().toString(36);
@@ -384,10 +375,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (started || (together && together.left > 0)) return;
     started = true;
     air.go();
-    // (my clan may watch, when I asked for it)
-    void stageNow().then((q) => {
-      if (q && q.on && !ended) onStage = goLive({ hud: $('.hud'), doc: routeDoc, route, path, session, sim: (app.devices.trainer || {}).kind === 'sim', now: () => (session.finished ? 3 : session.paused ? 2 : 1) });
-    }).catch((e) => console.warn('live', e.message));
     session.start();
     msg(`<div class="big-msg">${resume ? 'On repart !' : 'C’est parti !'}</div>`, 1500);
     portions.hold(1700);
@@ -643,7 +630,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   });
   // t: time of this picture; the ride itself advances in its own steps
   const fps = fpsMeter($('#hFps'), $('#fpsN'), $('#fpsJerk'), () => S.graphics.fps !== false);
-  const lamps = rideClock();
   const frame = (t) => {
     raf = requestAnimationFrame(frame);
     fps(t);
@@ -652,7 +638,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     lastFrame = t;
     const s = motion.update(dt, session.positionAt(t), session.paused || session.finished ? 0 : session.speed);
     if (!ready) return;
-    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr, lamps(session.elapsed, dt, started && !session.paused && !session.finished));
+    world.setState(s, session.speed, session.paused ? 0 : animCadence(session.cadence, session.power), session.power, session.hr);
     world.setDay(lightNow(), true);
     void out.tick(session.elapsed);
     world.update(dt);
@@ -782,11 +768,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     $('#hCad').textContent = session.cadence != null ? Math.round(session.cadence) : '--';
     $('#hAlt').textContent = fmtNum(session.altitude);
     if (duel) duel.figures(session.s, session.elapsed);
-    if (lead && !lead.over && !resume) {
-      const left = lead.m - session.s;
-      if (left > 0) $('#hLeadM').textContent = left >= 995 ? `${fmtNum(left / 1000, 1)} km` : `${Math.ceil(left / 10) * 10} m`;
-      else root.querySelector('#hLead').hidden = lead.over = true;
-    }
     const loc = path.locate(session.s);
     if (path.legs) {
       const q = path.legs[path.now], len = q.to - q.start, r = Math.min(len, path.along(session.s));
@@ -882,8 +863,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     const cat = catLabel(segmentCategory(seg));
     return `<div class="sa-top">${secIcon(kind)} Segment · ${KIND_LABEL[kind]}${cat ? ` · <b class="sa-cat">${cat}</b>` : ''}</div><div class="sb-name">${esc(seg.name)}</div>`;
   };
-  // (nothing done on the simulator is a record)
-  const played = () => simulated({ sim: !!devices.simulator, devices: { start: session.devicesAtStart, end: session.devicesAtEnd } });
   function segmentIn({ place: { seg } }) {
     const kind = segmentKind(seg), rec = recordOf(seg);
     coach.segmentIn(seg.name, rec && rec.time ? rec.time.sec : null);
@@ -893,7 +872,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       kind,
       `${segTop(seg, kind)}
       <div class="sb-facts"><span><b>${fmtNum(seg.avg, 1)}</b> %</span><span><b>${km(seg.length)}</b> km</span>${seg.gain >= 5 ? `<span>D+ <b>${fmtNum(seg.gain)}</b> m</span>` : ''}</div>
-      <div class="sb-rec">${icon('trophy', 18)} ${rec ? `Record : ${best.wkg != null ? facts(best) : `${fmtNum(best.w)} W · ${fmtNum(best.kmh, 1)} km/h`}${same ? ` · <b>${fmtTime(best.sec)}</b>` : `<br>Meilleur temps : <b>${fmtTime(rec.time.sec)}</b>`}` : played() ? `${SIM_WORDS}.` : 'Pas encore de record : à vous de l’établir !'}</div>`,
+      <div class="sb-rec">${icon('trophy', 18)} ${rec ? `Record : ${best.wkg != null ? facts(best) : `${fmtNum(best.w)} W · ${fmtNum(best.kmh, 1)} km/h`}${same ? ` · <b>${fmtTime(best.sec)}</b>` : `<br>Meilleur temps : <b>${fmtTime(rec.time.sec)}</b>`}` : 'Pas encore de record : à vous de l’établir !'}</div>`,
       9000,
     );
   }
@@ -902,10 +881,8 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     const kind = segmentKind(seg), rec = recordOf(seg);
     const e = { ride: rideId, sec, w, wkg: w / S.profile.weightKg, kmh: (seg.length / sec) * 3.6 };
     const news = [];
-    const sim = played();
-    if (!drafted && !sim) coach.segmentOut(sec, rec ? rec.time.sec - sec : null);
+    if (!drafted) coach.segmentOut(sec, rec ? rec.time.sec - sec : null);
     if (drafted) news.push('Quelqu’un était devant vous : ce passage ne compte pas pour les records');
-    else if (sim) news.push(`${SIM_WORDS}.`);
     else if (!rec) news.push('Premier passage : c’est votre record à battre');
     else {
       const dT = sec - rec.time.sec, dW = rec.power ? e.wkg - rec.power.wkg : null;
@@ -914,12 +891,12 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
       if (dT <= -0.1) news.push(`Meilleur temps battu de ${t}`);
       if (!news.length) news.push(`À ${t} de votre meilleur temps${dW != null ? ` et ${fmtNum(Math.max(0, -dW), 2)} W/kg du record` : ''}`);
     }
-    const won = !drafted && !sim && (!rec || news[0].startsWith('Nouveau') || news[0].startsWith('Meilleur'));
+    const won = !drafted && (!rec || news[0].startsWith('Nouveau') || news[0].startsWith('Meilleur'));
     portions.segment(kind, `${segTop(seg, kind)}
       <div class="sb-facts"><span><b>${fmtTime(sec)}</b></span></div>
       <div class="sb-sum">${facts(e)}</div>
       <div class="sb-rec${won ? ' won' : ''}">${icon('trophy', 18)} ${news.join('<br>')}</div>`, 10000);
-    if (!drafted && !sim) (seg.efforts = seg.efforts || []).push(e); // to beat on the next lap
+    if (!drafted) (seg.efforts = seg.efforts || []).push(e); // to beat on the next lap
   }
   function updateSegment() {
     const o = watch && watch.current, $ = shown;
@@ -985,21 +962,21 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (moved('profile', w, h, (sProf / prof.length) * w)) {
       ctx = $('#hProfile').getContext('2d');
       ctx.clearRect(0, 0, w, h);
-      drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, labelSize: Math.max(10, Math.round(h / 7)), sections: portions.bands, foot: Math.round(h / 24), signs: signsS });
+      drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, labelSize: Math.max(10, Math.round(h / 7)), sections: portions.bands, foot: Math.round(h / 24) });
     }
     ({ w, h } = fitCanvas($('#hZoom')));
     const zoom = zoomProfile(path, session.s);
     if (moved('zoom', w, h, (session.s / zoom.length) * w)) {
       ctx = $('#hZoom').getContext('2d');
       ctx.clearRect(0, 0, w, h);
-      drawProfile(ctx, 0, 0, w, h, zoom, 0, { minRange: 20, signs: signsAhead(path, signsS, signs, session.s, zoom.length), signSize: h / 9 });
+      drawProfile(ctx, 0, 0, w, h, zoom, 0, { minRange: 20 });
     }
     ({ w, h } = fitCanvas($('#hMap')));
     const d = path.locate(session.s).d;
     if (moved('map', w, h, d * Math.min(w / (route.maxX - route.minX || 1), h / (route.maxZ - route.minZ || 1)))) {
       ctx = $('#hMap').getContext('2d');
       ctx.clearRect(0, 0, w, h);
-      drawMinimap(ctx, 0, 0, w, h, route, d, { range: [path.start, path.end], signs });
+      drawMinimap(ctx, 0, 0, w, h, route, d, { range: [path.start, path.end] });
     }
     if (session.workout) {
       if (started && !session.paused) actual.push({ t: session.workout.t, p: session.power3s });
@@ -1060,13 +1037,13 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     // the 3D stops here: its last picture stays behind the summary
     stopTimers();
     if (ready) world.still();
-    if (world) rest(world, path).then(notFirst);
+    if (world) world.release().then(notFirst);
     else notFirst();
     // personal records beaten during this ride (compared with every other ride)
     let prs = [];
     try {
       const others = (await loadRideMetas()).filter((m) => m.id !== rideId);
-      prs = played() ? [] : newRecords(powerCurve(session.samples.power).curve, others);
+      prs = newRecords(powerCurve(session.samples.power).curve, others);
     } catch (e) {
       console.warn(e);
     }
@@ -1143,7 +1120,6 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   function stopTimers() {
     sounds.close(2.5);
     if (together) together.close();
-    if (onStage) onStage.end();
     cancelAnimationFrame(raf);
     clearInterval(hudTimer);
     clearInterval(chartTimer);
@@ -1185,7 +1161,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     // (the next screen first, then what the 3D held)
     root.innerHTML = '';
     if (exit) onExit && onExit();
-    if (world) rest(world, path).then(notFirst);
+    if (world) world.release().then(notFirst);
     else notFirst(); // (no 3D any more)
   }
 

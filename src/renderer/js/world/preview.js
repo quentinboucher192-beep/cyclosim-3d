@@ -10,7 +10,6 @@ import { RiderModel, preloadRider } from './rider.js';
 import { askEnvironment } from './envmap.js';
 import { LAYER_SHADE } from './fuse.js';
 import { firstCorner } from './programs.js';
-import { worldsGone } from './world.js';
 
 function floorTexture() {
   const c = document.createElement('canvas');
@@ -34,7 +33,7 @@ export class RiderPreview {
   // failed(e): no 3D on this computer
   constructor(failed) {
     this.failed = failed;
-    this.steps = [() => preloadRider('medium', this.look.model), () => worldsGone(), () => this._open(), () => this._light(), () => this._ready(), () => this._sky(), () => this._build(), () => this.renderer.compileAsync(this.scene, this.camera), () => (this._parts = this._parts || this._first().finally(() => (this._parts = null))), () => this.frame(0)];
+    this.steps = [() => preloadRider('medium', this.look.model), () => this._open(), () => this._light(), () => this._ready(), () => this._sky(), () => this._build(), () => this.renderer.compileAsync(this.scene, this.camera), () => (this._parts = this._parts || this._first().finally(() => (this._parts = null))), () => this.frame(0)];
     this.angle = -2.2; // three-quarter view, drive side
     this.spin = 0.25;
     this.idle = 3;
