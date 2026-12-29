@@ -201,19 +201,11 @@ void main() {
       if (min(abs(r3 - z - 3.0 * sx), abs(z - l3 - 3.0 * sx)) < e3 && min(abs(t3 - z - 3.0 * sy), abs(z - b3 - 3.0 * sy)) < e3) laid = false;
     }
     // (the foot of what stands there, a hand high, is in the snow: so far above the ground in front)
-    // (in front: a wall close to the eye goes on below, it is no foot. The lowest pixels of it too,
-    // half wall and half ground, that lean as neither does: they would be a black line)
-    if ((!laid || m.y < 0.85 && abs(up - m.y) > 0.06) && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
-      float h = -(uTurn * C).y, front1 = dot(C, nv); // (the ground may rise a little toward the eye)
-      if (h > -0.02 - clamp(0.3 * front1, 0.0, 0.05) && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R && (up > 0.5 || front1 > 0.012 + 0.2 * h)) {
-        // (and it ends there, on that ground: a little lower comes the ground, close to it. The wall
-        // goes on: what is in front is a step, a kerb, and hides its foot; or at once far before it)
-        int low = min(R - 1, int(max(h, 0.0) / foot) + 4);
-        float ends = dot(at(vUv - vec2(0.0, px.y * float(low)), metres(deep(I - ivec2(0, low)))) - V0, nv);
-        if (up > 0.5 || ends > 0.006 + 0.0006 * z && ends < 0.75 * front1) {
-          laid = true;
-          m = vec3(0.0, 1.0, 0.0);
-        }
+    if (!laid && kind < 0 && !leaf && !lawn && z < 60.0 && (inside < -0.2 || inside > 8.9)) {
+      float h = -(uTurn * C).y;
+      if (h > -0.02 && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R) {
+        laid = true;
+        m = vec3(0.0, 1.0, 0.0);
       }
     }
     // (the tip of a tuft, not a tree)
@@ -229,8 +221,6 @@ void main() {
       bare += 0.35 * max(1.0 - smoothstep(0.03, 0.14, dot(N, -dir)), all(ok) ? 0.0 : smoothstep(40.0, 80.0, z));
       // (nor does the small step of the verge stay bare)
       bare += 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5);
-      // (nor the earth between the tufts of a bank: what is read some way off is read on them)
-      if (kind > 0 && z < 60.0 && kind != 1 + ${layerOf('ROCK')} && kind != 1 + ${layerOf('CLIFF')} && kind != 1 + ${layerOf('SCREE')}) bare = max(bare, min(up, 0.9)) + 0.7 * smoothstep(0.004, 0.03, bend) * (1.0 - smoothstep(20.0, 60.0, z));
       up = N.y;
       vec4 rise = vec4(dot(uTurn * A, N) / max(la, 1e-3), dot(uTurn * B, N) / max(lb, 1e-3), dot(uTurn * C, N) / max(lc, 1e-3), dot(uTurn * D, N) / max(ld, 1e-3)) * vec4(ok);
       hollow = clamp(dot(clamp(rise, -0.3, 0.3), vec4(1.6)), -1.0, 1.0) * smoothstep(0.7, 2.5, foot * float(R)) * (1.0 - smoothstep(250.0, 700.0, z));

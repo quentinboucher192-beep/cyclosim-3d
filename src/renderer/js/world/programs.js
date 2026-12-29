@@ -19,7 +19,7 @@ const LOT = 8; // read at a time
 // What three.js turns on, in its order: a program is known by it too.
 const EXTENSIONS = ['EXT_color_buffer_float', 'WEBGL_clip_cull_distance', 'OES_texture_float_linear', 'EXT_color_buffer_half_float', 'WEBGL_multisampled_render_to_texture', 'WEBGL_render_shared_exponent', 'EXT_clip_control', 'EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile'];
 
-let job = null, away = false, held = false, timer = 0;
+let job = null, away = false, timer = 0;
 let spare = null; // { canvas, gl, par, made: name -> program, told: what the reports say of it }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -27,7 +27,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export function planPrograms() {
   const G = state.settings.graphics;
   clearTimeout(timer);
-  if (job || away || held || G.softwareGL) return;
+  if (job || away || G.softwareGL) return;
   if (spare && spare.gl.isContextLost()) spare = null;
   if (!spare || spare.told.qualite !== G.quality) timer = setTimeout(write, CALM);
 }
@@ -39,17 +39,6 @@ export function programsAway(on) {
     clearTimeout(timer);
     if (job) job.stop = true;
   } else planPrograms();
-}
-
-// The 3D of the last ride is still there, with its programs: another picture would take the
-// place of a second one in the memory (see again.js).
-export function holdPrograms(on) {
-  held = on;
-  if (!on) planPrograms();
-  else {
-    clearTimeout(timer);
-    if (job) job.stop = true;
-  }
 }
 
 // For the next landscape: a picture whose programs are ready (or being written),

@@ -59,16 +59,14 @@ const VERT_BODY = `
 // of the place where the eye would see that ground. So the edge of a shade goes
 // over a meadow as it goes over the road, and not by steps, from one strip to the
 // next. What is moved away from the eye is moved toward the sun too: a wall right
-// behind the grass gives it no shade: with the sun behind the eye, far enough
-// to come out in front of that wall again, and out of the soft edge of its
-// shade. (Not what is as tall as a man: maize has the shade on its front.)
+// behind the grass gives it no shade. (Not what is as tall as a man: maize has
+// the shade on its front.)
 const BEHIND = `
 vec3 behind = (modelMatrix * vec4(transformed, 1.0)).xyz;
 { vec3 root1 = (modelMatrix * vec4(P0, 1.0)).xyz, e1 = behind - cameraPosition;
   float h1 = dot(behind - root1, objectNormal), b1 = dot(cameraPosition - root1, objectNormal);
   float k1 = clamp(h1 / max(b1 - h1, 1e-3), 0.0, 0.4) * (1.0 - smoothstep(0.6, 1.2, h1));
-  float far1 = length(e1), front1 = -dot(e1.xz, SUN_AT.xz) / max(far1, 0.1), lit1 = smoothstep(0.05, 0.3, front1);
-  behind += k1 * e1 + SUN_AT * mix(min(1.5 * k1 * far1, 0.6), min(1.15 * k1 * far1 / max(front1, 0.3) + 0.4, 2.6), lit1); }`;
+  behind += k1 * e1 + SUN_AT * min(1.5 * k1 * length(e1), 0.6); }`;
 const OUTSIDE = new Set(['far', 'farm']); // (what is beyond the houses and trees: under the whole sky)
 const HOUSE = /^(w\d|r|rk|frs|frc\d)$/;
 const SOLID = /^(w\d|r|rk|frs|frc\d|street|post)$/; // (no light goes through it: on its side away from the sun, the shade is not asked for)
