@@ -67,7 +67,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
     log.warm = await W.prepare((k, what) => {
       if (what !== last) log.steps.push(Math.round(performance.now() - t) + ' ' + Math.round(k * 100) + ' ' + what);
       last = what;
-    });
+    }, () => false);
     log.ms = Math.round(performance.now() - t0);
     log.stats = W.stats;
     return log;
