@@ -36,6 +36,7 @@ import { initUpdates } from './ui/updates.js';
 import * as palmares from './screens/palmares.js';
 import * as mymap from './screens/mymap.js';
 import * as tiles3d from './screens/tiles3d.js';
+import * as roadsigns from './screens/roadsigns.js';
 import { phoneAgain } from './ui/phonebox.js';
 import { screensStart } from './ui/screens.js';
 import { keepCut, offerResume } from './ui/resume.js';
@@ -53,6 +54,7 @@ const TABS = [
   { id: 'home', label: 'Accueil', icon: 'home', mod: home },
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
   { id: 'gpxmap', label: 'Carte GPX', icon: 'satellite', mod: gpxmap },
+  { id: 'signs', label: 'Feux et stops', icon: 'lights', mod: roadsigns },
   { id: 'tiles', label: 'Tuiles 3D', icon: 'layers', mod: tiles3d },
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
   { id: 'plan', label: 'Mon plan', icon: 'target', mod: plan },
@@ -90,7 +92,7 @@ function shell() {
   document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => (ready ? navigate(b.dataset.tab) : mark((first = b.dataset.tab)))));
 }
 
-const mark = (id) => document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
+const mark = (id) => document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id) && b.scrollIntoView({ block: 'nearest' }));
 
 let turn = 0;
 async function navigate(tab) {
