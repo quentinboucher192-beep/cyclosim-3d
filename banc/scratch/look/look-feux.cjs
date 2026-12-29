@@ -33,7 +33,6 @@ srv.listen(0, async () => {
   page.on('console', (m) => { if (m.type() === 'error' || process.env.LOG) console.log('  [' + m.type() + ']', m.text().slice(0, 1500)); });
   await page.goto(`http://localhost:${port}/`);
   await page.waitForFunction(() => window.shot);
-  await page.evaluate(() => { window.STOPS = (r) => { const at = window.__stops; return at || [] }; });
   for (const sc of scenes) {
     if (only.length && !only.includes(sc.id)) continue;
     const spec = { w: +w, h: +h, quality: process.env.QUALITY || 'high', ...sc.at, opts: { ...(sc.opts || {}), ...JSON.parse(process.env.OPTS || '{}') } };
