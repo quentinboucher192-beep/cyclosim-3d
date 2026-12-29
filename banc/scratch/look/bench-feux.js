@@ -1,6 +1,6 @@
 // Bench: a landscape loaded directly (no interface), pictures at given places.
 import * as THREE from 'three';
-import { alongRoute } from '/tmp/claude-0/s/259764356174/scratchpad/snap/r320/src/renderer/js/route/signs.js';
+import { alongRoute } from 'proj/route/signs.js';
 import { World } from 'proj/world/world.js';
 import { Route } from 'proj/route/route.js';
 import { RidePath } from 'proj/route/ridepath.js';
