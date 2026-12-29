@@ -1,7 +1,7 @@
 // node look.cjs <project> <prefix> <scenes file.json> [w] [h]
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const tiles = require('../tilesrv-fx.cjs');
+const tiles = require(fs.existsSync(__dirname + '/../tilesrv-fx.cjs') ? '../tilesrv-fx.cjs' : '../tilesrv.cjs');
 const SP = '/tmp/claude-0/s/259764356174/scratchpad';
 const [proj, prefix, file, w = 1280, h = 720] = process.argv.slice(2);
 const scenes = JSON.parse(fs.readFileSync(file.endsWith('.json') ? file : `${SP}/look/${file}.json`, 'utf8'));
