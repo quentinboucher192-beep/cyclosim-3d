@@ -21,7 +21,9 @@ const dist = (a, b) => Math.hypot((a[1] - b[1]) * D * Math.cos(a[0] * D), (a[0] 
 window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, quality = 'high', w = 1280, h = 720, opts = {}, warm = false }) => {
   const t0 = performance.now(), log = {};
   let pts, name = 'bench';
-  if (gpx) pts = parseTrackFile(await (await fetch(gpx)).text(), 'x.gpx').points;
+  if (window.__pts) pts = window.__pts;
+  if (pts); // (the invented town)
+  else if (gpx) pts = parseTrackFile(await (await fetch(gpx)).text(), 'x.gpx').points;
   else if (classic) pts = CLASSICS.find((c) => c.id.includes(classic)).points();
   else {
     const r = DEMO_ROUTES[demo || 0]();

@@ -17,7 +17,7 @@ const AMBER = 3; // (s) the others: see phase()
 const LINE = 0.4; // (m) half of the strip the line is painted on
 // Beyond the edge of the asphalt, in the order one likes them: on a shoulder,
 // on a pavement (behind its kerb).
-const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1], AWAY = [3, 3.6, 4.2, 5, 6, 7, 8, 9, 10];
+const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1], STRIP = [0.72, 0.6, 0.85, 1.15, 1.6, 0.5, 2, 2.5], AWAY = [3, 3.6, 4.2, 5, 6, 7, 8, 9, 10];
 
 const hash = (a, k) => {
   const v = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
@@ -118,11 +118,11 @@ function placeOf(route, roads, geo, ground, q, taken) {
     // (the shoulder as it is drawn: see terrain.js, and the kilometre stones)
     const y2 = Y - 0.05, y4 = Math.min(H(half + 4.2) - 0.22, Y - 0.35), y3 = Math.min((y2 + y4) / 2 + 0.04, H(half + 2.2) + 0.12);
     const foot = (d) => (paved && d < W.wideRight[i] ? Y + 0.2 * up : Math.max(d < 1.05 ? y2 : d < 2.2 ? y2 + ((y3 - y2) * (d - 1.05)) / 1.15 : y3 + ((y4 - y3) * Math.min(d - 2.2, 2)) / 2, H(half + d)));
-    for (const d of b > 3.4 ? [...BESIDE, ...AWAY] : paved ? PAVED.map((k) => Math.min(k, Math.max(0.5, W.wideRight[i] - 0.45))) : BESIDE) {
+    for (const d of b > 3.4 ? [...STRIP, ...AWAY] : paved ? PAVED.map((k) => Math.min(k, Math.max(0.5, W.wideRight[i] - 0.45))) : BESIDE) {
       const x = X(half + d), z = Z(half + d), y = foot(d);
       const at = { x, z, y: Math.max(Math.min(y, Y + 0.6), Y - 0.35), turn: Math.atan2(-P.tx, -P.tz), kind: q.kind, s: q.s };
       // (not in a hole, nor in a wall of rock)
-      if (Y - y > 1.2 || y - Y > 0.6 || H(half + d + 0.4) - Y > 1.8 || (roads && (roads.edgeAt(x, z, 99) < (b > 3.4 && d < 3 ? 0.2 : 0.5) || roads.edgeAt(x, z, d) < (b > 3.4 ? 0.2 : Math.min(0.42, d - 0.06)))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
+      if (Y - y > 1.2 || y - Y > 0.6 || H(half + d + 0.4) - Y > 1.8 || (roads && (roads.edgeAt(x, z, 99) < (b > 3.4 && d < 3 ? 0.15 : 0.5) || roads.edgeAt(x, z, d) < (b > 3.4 ? 0.02 : Math.min(0.42, d - 0.06)))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
       const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
       let free = true;
       for (let a = -1; geo && geo.nBuildings && a <= 1; a++) for (let c = -1; c <= 1; c++) for (const h of geo.buildingsIn(ci + a, cj + c) || []) {
