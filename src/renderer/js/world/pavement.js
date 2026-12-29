@@ -241,7 +241,7 @@ function backOf(row, dir) {
     // (as far as the second place where the front is close: it may stand a little behind the first)
     if (last && ((last.wall && (out.length < 2 || out[out.length - 2].wall)) || Math.abs(o.s - out[0].s) > 24)) break;
     // (nor where it only goes on beside the road, as wide as at its end)
-    if (last && !last.wall && o.W < last.W + 0.05 && Math.abs(o.s - out[0].s) > 5.5) break;
+    if (last && !last.wall && !o.wall && o.W < last.W + 0.05 && Math.abs(o.s - out[0].s) > 5.5) break;
     out.push(o);
     if (o.W > most + 0.05) {
       most = o.W;
@@ -319,7 +319,6 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       };
       if (up[i1] < 0.01) backs.push([backOf([...on(i0, -1).reverse(), ...row], 1), 1]);
       if (up[i0] < 0.01) backs.push([backOf([...row, ...on(i1, 1)], -1), -1]);
-      for (const [b, d] of backs) if (b.length) console.warn('BACK', side ? 'R' : 'L', d, b.map((o) => o.s.toFixed(1) + ':' + o.W.toFixed(2) + (o.wall ? 'w' : '')).join(' '));
       for (const [b] of backs) b.forEach((o, j) => {
         if (!o.wall || j < b.length - 1) bare.add(side + 2 * Math.round(o.s * 100));
       });
