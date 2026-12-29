@@ -1,9 +1,11 @@
 // A ride that a failure cut: written while riding (src/main/journal.js), put together
 // again at the next launch, taken up where it was or saved as it is.
 import { api } from '../api.js';
+import { simulated } from '../stats/simulated.js';
 import { app } from '../ctx.js';
 import { state } from '../state.js';
 import { Route } from '../route/route.js';
+import { sameWay } from '../route/retrack.js';
 import { RidePath } from '../route/ridepath.js';
 import { newRecords, loadRideMetas } from '../stats/records.js';
 import { powerCurve } from '../stats/power.js';
@@ -61,7 +63,7 @@ export const cutRide = async () => joined(await api.journal.read().catch(() => n
 
 // The route as it is in the library now (its relief), or as it was ridden
 export async function roadOf(r) {
-  const now = await api.routes.get(r.head.routeId).catch(() => null), same = now && now.points && now.points.length === r.head.route.points.length;
+  const now = await api.routes.get(r.head.routeId).catch(() => null), same = now && sameWay(now.points, r.head.route.points);
   const routeDoc = same ? now : r.head.route;
   return { routeDoc, route: new Route(routeDoc) };
 }
@@ -73,7 +75,7 @@ export async function keepRide(r) {
   const doc = session.toRideDoc();
   doc.id = r.head.id;
   doc.devices.end = doc.devices.start;
-  doc.prs = newRecords(powerCurve(doc.samples.power).curve, (await loadRideMetas()).filter((m) => m.id !== doc.id));
+  doc.prs = simulated(doc) ? [] : newRecords(powerCurve(doc.samples.power).curve, (await loadRideMetas()).filter((m) => m.id !== doc.id));
   await api.rides.save(doc, rideMeta(doc));
   await api.journal.end();
   return doc;

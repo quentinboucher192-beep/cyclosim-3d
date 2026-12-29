@@ -243,6 +243,8 @@ function browserTiles() {
       cache.clear();
       return { bytes: 0, files: 0 };
     },
+    inventory: async () => ({ custom: '', folders: {} }),
+    remove: async () => ({ files: 0, bytes: 0, left: 0 }),
     onProgress: (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);
@@ -300,12 +302,13 @@ const fallback = {
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
   tracks: memCollection('tracks'),
+  signs: async () => [],
   roads: { road: async () => [], under: async () => { throw new Error('offline'); }, loop: async () => [], altitudes: async (p) => p.map(() => null), find: async () => [], squares: async () => { throw new Error('Disponible dans l’application seulement.'); }, stopSquares: async () => {}, onSquares: () => () => {} },
   voice: { status: async () => ({ works: false, ready: false, bytes: 0 }), download: async () => {}, start: async () => {}, stop: async () => {}, sound: () => {}, windowsPage: async () => {}, onHeard: () => () => {}, onProgress: () => () => {} },
   journal: { start: async () => {}, again: async () => {}, add: async () => {}, end: async () => {}, read: async () => null },
   phone: { start: async () => { throw new Error('Disponible dans l’application seulement.'); }, stop: async () => {}, share: async () => {}, say: () => {}, answer: () => {}, onAsk: () => () => {}, onChange: () => () => {} },
   ecran: { state: async () => null, look: async () => {}, plan: () => {}, live: () => {}, end: () => {}, view: () => {}, onChange: () => () => {}, onNews: () => () => {}, onLimit: () => () => {} }, // (only in the application)
-  places: { list: async () => [], image: async () => null, find: async () => ({ list: [], bytes: 0 }), download: async () => [], drop: async () => {}, stop: async () => {}, onProgress: () => () => {} },
+  places: { list: async () => [], image: async () => null, find: async () => ({ list: [], bytes: 0 }), download: async () => [], drop: async () => {}, move: async () => false, stop: async () => {}, onProgress: () => () => {} },
   weather: { along: async () => { throw new Error('Disponible dans l’application seulement.'); } },
   towns: { along: async () => [], at: async () => [], ride: async () => ({ codes: [], fresh: [], all: 0 }), all: async () => ({ towns: {}, rides: {} }), names: async () => [] },
   photos: { save: async () => null, add: async () => null, story: async () => null, view: async () => null, read: async () => [], open: async () => {} },
@@ -402,4 +405,11 @@ const fallback = {
 };
 
 export const api = timedApi(window.cyclo || fallback);
+// (the road that leads to a segment is kept in a route of its own, made by the app: it is
+// not one of the rider's routes. `runFor`: the segment it is for)
+// (the page of the loading film has no routes: src/main/film-preload.js)
+if (api.routes) {
+  api.routes.all = api.routes.list;
+  api.routes.list = async () => (await api.routes.all()).filter((r) => !r.runFor);
+}
 export { download };

@@ -1,5 +1,8 @@
 // « Carte GPX »: every route and every segment on one map, with filters; the gradient
 // where the mouse is; and a GPX or a segment to draw, or to change.
+import { signsOf } from '../route/signs.js';
+import { drawSign, signSvg } from '../ui/signmark.js';
+import { signsAround } from '../gpxmap/around.js';
 import { api } from '../api.js';
 import { app } from '../ctx.js';
 import { state } from '../state.js';
@@ -23,6 +26,8 @@ import { rideSegment } from './segmentride.js';
 import { openLoops } from './loops.js';
 import { climbFacts, climbFault } from '../route/mycols.js';
 import { deleteCol, keepCol, renameCol } from './mycol.js';
+import { replaceTrack } from './retrack.js';
+import { openReliefDownload } from './reliefui.js';
 
 const COLORS = ['#e11d48', '#2563eb', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#4f46e5', '#b45309'], SEG = '#a21caf';
 const KINDS = [
@@ -108,6 +113,8 @@ export async function render(root) {
       </section>
     </div>`;
   const $ = (s) => root.querySelector(s), canvas = $('#gmMap');
+  let signs = []; // the traffic lights and the stops of the route that is chosen
+  let around = null, aroundTurn = 0; // those of the track being drawn { on, near } (gpxmap/around.js)
   let sel = null, line = null, cursor = null, hover = null, drag = null, dead = false, find = '', length = '', editLine = null, editFacts = null, hold = -1, warned = 0;
   let cut = null; // a segment being marked on the track that is chosen: { a, b, two }, positions in `line`
 
@@ -206,9 +213,28 @@ export async function render(root) {
       steep(ctx, m, line, 5);
       dot(ctx, m.x(line.u[0]), m.y(line.v[0]), 6, '#16a34a');
       dot(ctx, m.x(line.u[line.n - 1]), m.y(line.v[line.n - 1]), 6, '#111827');
+      // its traffic lights and its stops, from near enough
+      if (m.z > 10.5) for (const q of signs) {
+        const [u, v] = q.at, x = m.x(u), y = m.y(v);
+        if (x > -20 && y > -20 && x < m.w + 20 && y < m.h + 20) drawSign(ctx, x, y, Math.min(11, 3.5 + (m.z - 10.5) * 1.7), q.kind);
+      }
     }
     if (draft) {
+      const show = (list, r) => {
+        for (const q of list) {
+          const x = m.x(q.at[0]), y = m.y(q.at[1]);
+          if (x > -20 && y > -20 && x < m.w + 20 && y < m.h + 20) drawSign(ctx, x, y, r, q.kind);
+        }
+      };
+      const seen = around && memo.around !== false && m.z > 10.5;
+      // (those beside the track smaller and paler; dots from far)
+      if (seen) {
+        ctx.globalAlpha = 0.8;
+        show(around.near, m.z < 13 ? 2.2 : Math.min(8, 4.6 + (m.z - 13) * 1.2));
+        ctx.globalAlpha = 1;
+      }
       if (editLine) steep(ctx, m, editLine, 5);
+      if (seen) show(around.on, Math.min(12, 5 + (m.z - 10.5) * 1.7));
       draft.anchors.forEach((a, i) => {
         const p = drag && drag.anchor === i && drag.at ? drag.at : world(a[0], a[1]), x = m.x(p[0]), y = m.y(p[1]), end = i === 0 || i === draft.anchors.length - 1;
         if (x < -20 || y < -20 || x > m.w + 20 || y > m.h + 20) return;
@@ -426,7 +452,14 @@ export async function render(root) {
     try {
       const doc = q && (await docOf(q));
       if (dead || mine !== turn) return;
-      line = doc ? lineOf(new Route(doc)) : null;
+      const road = doc ? new Route(doc) : null;
+      line = road ? lineOf(road) : null;
+      signs = [];
+      if (road && !q.seg) void signsOf(road).then((some) => {
+        if (sel !== q || dead) return;
+        signs = some.map((x) => ({ kind: x.kind, at: world(...((p) => road.latLon(p.x, p.z))(road.sample(x.d, {}))) }));
+        map.draw();
+      });
     } catch (e) {
       if (mine !== turn) return;
       sel = null;
@@ -451,6 +484,7 @@ export async function render(root) {
     if (doc) draft.open(doc);
     draft.seg = seg; // (a segment, not a GPX; `old`: the one that is changed)
     draft.col = col; // (a climb, the same way)
+    draft.into = null; // (the route of the library whose track is changed in place)
     hold = -1;
     listen();
   };
@@ -462,6 +496,23 @@ export async function render(root) {
       changed();
     };
     changed();
+  };
+  // the lights and the stops of the track and within 1 km of it, once it is still
+  const lookAround = () => {
+    const mine = ++aroundTurn, pts = draft.points, said = () => $('#geSigns') && ($('#geSigns').innerHTML = signsText());
+    if (memo.around === false || !pts.length) return void (around = null);
+    if (draft.waiting) return;
+    void signsAround(pts, editLine && editLine.route).then((got) => {
+      if (dead || !draft || mine !== aroundTurn) return;
+      around = got;
+      said();
+      map.draw();
+    });
+  };
+  const signsText = () => {
+    if (memo.around === false || !around) return '';
+    const n = (list, kind) => list.filter((q) => q.kind === kind).length, say = (list) => `${signSvg('light', 14)} ${n(list, 'light')} ${signSvg('stop', 14)} ${n(list, 'stop')}`;
+    return `<span>sur votre tracé ${say(around.on)}</span><span>autour ${say(around.near)}</span>`;
   };
   const changed = () => {
     const pts = draft.points;
@@ -478,6 +529,7 @@ export async function render(root) {
     if (draft.straight > warned && memo.ways !== 'line' && !draft.waiting) toast('Pas de route à cet endroit : ligne droite. Les routes sont connues en France seulement.', 'warn', 6000);
     warned = draft.straight;
     if (hold >= draft.anchors.length) hold = -1;
+    lookAround();
     tools();
     facts();
     drawProf();
@@ -486,6 +538,8 @@ export async function render(root) {
   const stop = () => {
     draft = null;
     editLine = null;
+    around = null;
+    aroundTurn++;
     hold = -1;
     warned = 0;
     cursor = null;
@@ -553,11 +607,19 @@ export async function render(root) {
           <button class="btn sm" id="geUndo"${draft.past.length ? '' : ' disabled'}>${icon('undo', 14)} Annuler</button>
           ${hold >= 0 ? `<button class="btn sm" id="geDel">${icon('trash', 14)} Enlever le point</button>` : ''}
           ${seg || col ? '' : `<button class="btn sm" id="geLoop"${two ? '' : ' disabled'} title="Revenir au départ par les routes">Boucler</button><button class="btn sm" id="geBack"${two ? '' : ' disabled'} title="Revenir par le même chemin">Aller-retour</button>`}<button class="btn sm" id="geRev"${two ? '' : ' disabled'}>${icon('swap', 14)} Inverser</button></div>
-        <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting && (!seg || (editLine && editLine.length >= SEGMENT_MIN)) && (!col || (F && !fault)) ? '' : ' disabled'}>${icon('check', 14)} Enregistrer</button><button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
+        <div class="row wrap gm-around"><label class="check small" title="Les plus grands sont sur votre tracé, dans votre sens de marche ; les petits, sur les routes voisines"><input type="checkbox" id="geAround"${memo.around !== false ? ' checked' : ''}> Feux et stops à 1 km autour</label><span class="small muted" id="geSigns">${signsText()}</span></div>
+        <div class="row gap"><button class="btn primary sm" id="geSave"${two && !draft.waiting && (!seg || (editLine && editLine.length >= SEGMENT_MIN)) && (!col || (F && !fault)) ? '' : ' disabled'}>${icon('check', 14)} ${draft.into ? 'Remplacer le tracé' : 'Enregistrer'}</button>${draft.into ? `<button class="btn sm" id="geCopy"${two && !draft.waiting ? '' : ' disabled'}>Enregistrer une copie</button>` : ''}<button class="btn sm" id="geQuit">Abandonner</button></div></div>`;
       const act = (id, fn) => $(id) && ($(id).onclick = fn);
       $('#geWays').onchange = (e) => {
         memo.ways = e.target.value;
         save();
+      };
+      $('#geAround').onchange = (e) => {
+        memo.around = e.target.checked;
+        save();
+        lookAround();
+        $('#geSigns').innerHTML = signsText();
+        map.draw();
       };
       act('#geUndo', () => run(draft.undo()));
       act('#geDel', () => {
@@ -568,7 +630,8 @@ export async function render(root) {
       act('#geLoop', () => run(draft.close()));
       act('#geBack', () => run(draft.close(true)));
       act('#geRev', () => run(draft.reverse()));
-      act('#geSave', keep);
+      act('#geSave', () => keep());
+      act('#geCopy', () => keep(true));
       act('#geQuit', async () => {
         if (!draft.past.length || (await confirmDialog('Abandonner ce tracé ? Il n’est pas enregistré.', { ok: 'Abandonner', danger: true }))) stop();
       });
@@ -591,7 +654,7 @@ export async function render(root) {
       act('#gsEdit', () => run(redraw(q)));
       return;
     }
-    act('#gtEdit', async () => begin({ ...(await docOf(q)), name: q.name }, null, own(q) ? { old: q.climb } : null));
+    act('#gtEdit', () => run(change(q)));
     act('#gtName', () => run(renameCol(q.climb.id).then((ok) => ok && shownCol(q.climb.id))));
     act('#gtDel', () => run(deleteCol(q.climb.id).then((ok) => ok && !dead && render(root))));
     const real = async () => (q.col ? climbRoute(q.col.id) : q.id);
@@ -651,6 +714,13 @@ export async function render(root) {
     if (routes.some((r) => r.id === q.meta.routeId)) return openSegmentEditor({ old: q.meta, onSaved: (meta) => run(kept(meta, q.meta)) });
     begin({ ...(await docOf(q)), name: q.name }, { old: q.meta });
   };
+  // A route of the rider is changed in place, or copied; those of the application are copied
+  const change = async (q) => {
+    begin({ ...(await docOf(q)), name: q.name }, null, own(q) ? { old: q.climb } : null);
+    if (q.col || q.climb || q.meta.source === 'demo') return;
+    draft.into = { id: q.id, name: q.name };
+    tools();
+  };
   // (a climb of the library is there by its route)
   async function shownCol(id) {
     if (dead) return;
@@ -670,9 +740,29 @@ export async function render(root) {
       toast(`Pas enregistré : ${e.message}`, 'error', 7000);
     }
   }
-  async function keep() {
+  // The route itself is changed: its rides keep the line that was ridden
+  async function keepInto() {
+    const mine = draft, { id, name } = mine.into, L = editLine, meta = byId.get(id).meta;
+    if (!mine.past.length) return void stop();
+    const n = (await api.rides.list()).filter((r) => r.routeId === id).length;
+    const say = [n ? `${n > 1 ? `Vos ${n} sorties faites dessus restent` : 'Votre sortie faite dessus reste'} dans l’Historique, avec la trace roulée.` : '', meta.cloud ? 'Ce parcours est partagé avec votre clan : la version du clan ne change pas, et la vôtre n’y sera plus reliée.' : '', 'Le tracé d’origine est gardé : la fiche du parcours permet d’y revenir.'].filter(Boolean).join(' ');
+    if (!(await confirmDialog(`Remplacer le tracé de « ${name} » ? ${say}`, { ok: 'Remplacer le tracé' })) || mine !== draft || L !== editLine) return;
+    try {
+      const got = await replaceTrack(id, mine.points), [stay, of] = got.segments;
+      draft = null;
+      const more = [of && stay < of ? `${of - stay} segment${of - stay > 1 ? 's' : ''} dont la route a changé garde${of - stay > 1 ? 'nt' : ''} son ancien tracé et tous vos passages.`.replace('gardent son ancien', 'gardent leur ancien') : '', got.lost ? `${got.lost} portion${got.lost > 1 ? 's' : ''} n’existe${got.lost > 1 ? 'nt' : ''} plus sur ce tracé.` : ''].filter(Boolean).join(' ');
+      toast(`Tracé de « ${name} » modifié. ${more}`.trim(), 'ok', more ? 10000 : 5000);
+      if (!dead) await render(root).then(() => live && live.choose(id));
+      // (it goes where no tile was downloaded: only those are asked for)
+      if (got.missing) void openReliefDownload(id);
+    } catch (e) {
+      toast(`Pas enregistré : ${e.message}`, 'error', 7000);
+    }
+  }
+  async function keep(copy = false) {
     if (draft.seg) return keepSeg();
     if (draft.col) return saveCol();
+    if (draft.into && copy !== true) return keepInto();
     const mine = draft, name = await promptDialog('Nom du GPX', mine.name || 'Mon parcours');
     if (!name || !name.trim() || mine !== draft) return;
     try {
@@ -880,7 +970,12 @@ export async function render(root) {
   map.draw();
   // (asked for from the tab Segments: a new one, or another way for one that has no GPX)
   const want = app.segment;
-  if (want && want.col) {
+  if (want && want.edit) {
+    app.segment = null;
+    const q = byId.get(want.edit);
+    if (q && (!draft || !draft.past.length)) void choose(q, true).then(() => !dead && run(change(q)));
+    else if (q) toast('Un autre tracé est en cours : enregistrez-le ou abandonnez-le d’abord.', 'warn', 6000);
+  } else if (want && want.col) {
     app.segment = null;
     if (!draft) begin(null, null, {});
   } else if (want && (want.draw || want.change)) {

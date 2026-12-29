@@ -1,4 +1,5 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
+import * as group from '../cloud/group.js';
 import { api } from '../api.js';
 import { todayBand, wireBand } from './today.js';
 import { openTour, tourBand } from './tour.js';
@@ -21,6 +22,9 @@ import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
 import { openSegmentEditor } from './segmentedit.js';
 import { openReliefDownload, restoreGpxAltitude, offerReliefOnImport } from './reliefui.js';
+import { MOST, openReliefMany } from './reliefmany.js';
+import { restoreTrack } from './retrack.js';
+import { openTileRemoval } from './tiles3d.js';
 import { CREDITS } from '../world/geodata.js';
 import { fold } from '../route/folders.js';
 import * as folders from './routefolders.js';
@@ -29,22 +33,25 @@ import { mountCardView, cardsShown } from '../views/cards.js';
 import { viewsBanner } from '../views/library.js';
 import { holdDownloads, viewAdded } from '../views/manager.js';
 import { bigView } from '../views/bigview.js';
+import { zoomView } from '../views/zoomview.js';
 import { openInvent } from './invent.js';
 import { openLoops } from './loops.js';
 import { placesBox } from './places.js';
 import { countRoads, roadBadge, roadBox } from './roadkinds.js';
+import { signsLine } from './roadsigns.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
-// function that gives it, called once the track is known to be good
-export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, ...extra } = {}) {
+// function that gives it, called once the track is known to be good. hidden: what is written
+// in the summary of a route that is not shown (runup.js)
+export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, hidden = null, ...extra } = {}) {
   const id = newId('rt');
   const route = new Route({ id, name, points });
   const folder = typeof into === 'function' ? await into() : into;
   const doc = { id, name, createdAt: new Date().toISOString(), source, points, ...extra };
-  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}) };
+  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}), ...hidden };
   await api.routes.save(doc, meta);
-  viewAdded(meta);
+  if (!hidden) viewAdded(meta);
   return { doc, route };
 }
 
@@ -121,9 +128,10 @@ async function importFiles(files, onChange, folderOf) {
   }
   letViewsGo();
   report.done(ok);
-  // real relief and satellite imagery: offered right away for one file
+  // real relief and satellite imagery: offered right away, in one download for all of them
   if (ids.length === 1 && offerReliefOnImport()) openReliefDownload(ids[0], { fromImport: true, onDone: (ch) => ch && onChange && onChange() });
-  else if (ids.length > 1 && offerReliefOnImport()) toast('Relief réel et photos aériennes : bouton « Relief réel » dans la fiche de chaque parcours.', 'info', 7000);
+  else if (ids.length > 1 && ids.length <= MOST && offerReliefOnImport()) openReliefMany(ids, { fromImport: true, onDone: (ch) => ch && onChange && onChange() });
+  else if (ids.length > 1 && offerReliefOnImport()) toast(`Relief réel et photos aériennes : « Sélectionner », puis « Relief réel » (jusqu’à ${MOST} parcours à la fois).`, 'info', 7000);
   return ok;
 }
 
@@ -189,7 +197,7 @@ function cardHtml(r) {
       <div class="prof-wrap">
         <button class="fav-btn ${r.fav ? 'on' : ''}" title="${r.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${icon(r.fav ? 'starFill' : 'star', 18)}</button></div>
       <div class="card-body">
-        <div class="card-title link" title="${esc(r.name)}">${esc(r.name)}</div>
+        <div class="card-top"><div class="card-title link" title="${esc(r.name)}">${esc(r.name)}</div>${r.ghost && !r.mine ? '' : `<button class="icon-btn rename" title="Renommer">${icon('edit', 14)}</button>`}</div>
         <div class="stats-row">
           <span>${icon('map', 14)} ${fmtKm(r.distance)}</span>
           <span>${icon('mountain', 14)} ${fmtNum(r.ascent)} m D+</span>
@@ -203,9 +211,9 @@ function cardHtml(r) {
       </div>
       <div class="card-actions">
         <button class="btn primary ride">${icon('play', 14)} Rouler</button>
-        <button class="btn look" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye', 15)} Aperçu</button>
+        <button class="btn look" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye', 15)}<span>Aperçu</span></button>
         <button class="icon-btn info" title="Détails, montées, export GPX">${icon('info', 16)}</button>
-        ${r.ghost && !r.mine ? '' : `<button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
+        ${r.ghost && !r.mine ? '' : `${canRetrack(r) ? `<button class="icon-btn track" title="Modifier le tracé">${icon('route', 16)}</button>` : ''}
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>`}
       </div>
     </div>`;
@@ -270,6 +278,7 @@ function bindCard(c) {
   on('.del', async () => {
     if (await deleteRoute(c.meta)) act.again();
   });
+  on('.track', () => editTrack(c.meta.id));
   on('.rename', async () => {
     if (await renameRoute(c.meta)) act.again();
   });
@@ -422,6 +431,14 @@ async function draw(root, mine) {
 // (a climb the rider made goes with its route: in the library or not)
 const own = (meta) => (meta.classic && colOf(meta.classic) || {}).mine;
 
+// The track of a route of the rider may be changed on the map, in place: the climbs
+// of the application stay as they are (one's own have their button on the map)
+const canRetrack = (r) => !r.ghost && r.source !== 'classic' && r.source !== 'demo';
+function editTrack(id) {
+  app.segment = { edit: id };
+  app.navigate('gpxmap');
+}
+
 async function renameRoute(meta) {
   if (own(meta)) {
     if (!(await renameCol(meta.classic))) return false;
@@ -440,8 +457,9 @@ async function renameRoute(meta) {
 
 async function deleteRoute(meta) {
   if (own(meta)) return deleteCol(meta.classic);
-  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.`, { ok: 'Supprimer', danger: true }))) return false;
+  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.${group.sharedOf(meta).length ? ' Il est partagé : il disparaît aussi pour les autres, avec son classement.' : ''}`, { ok: 'Supprimer', danger: true }))) return false;
   await api.routes.remove(meta.id);
+  void group.unshare(group.sharedOf(meta));
   return true;
 }
 
@@ -458,11 +476,12 @@ async function routeDetails(meta, onChange) {
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
   const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Col (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
-  let changed = false, portions = null, map = null, places = null, roads = null;
+  let changed = false, portions = null, map = null, near = null, places = null, roads = null;
   const m = modal({
     title: meta.name,
     wide: true,
     onClose: () => {
+      if (near) near.destroy();
       if (map) map.destroy();
       if (portions) portions.destroy();
       if (places) places.destroy();
@@ -484,8 +503,10 @@ async function routeDetails(meta, onChange) {
         </div>
       </div>
       ${route.hasElevation ? '' : `<div class="notice warn">${icon('info', 18)} Ce fichier ne contient pas d’altitude : le parcours est plat.</div>`}
+      ${doc.first ? `<div class="rd-relief" id="rdFirst"><div>${icon('route', 18)}</div><div class="grow"><b>Tracé modifié</b> le ${esc(dayFr(doc.edited || doc.first.at))}. Le tracé importé est gardé.</div><button class="btn sm">${icon('undo', 14)} Revenir au tracé d’origine</button></div>` : ''}
       ${reliefSection(doc, meta)}
       <div id="rdRoads"></div>
+      <div id="rdSigns"></div>
       <div id="rdPortions"></div>
       <div id="rdPlaces" class="pl-box"></div>
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
@@ -495,6 +516,7 @@ async function routeDetails(meta, onChange) {
       <div class="row gap wrap end" style="margin-top:18px">
         <button class="btn danger" id="rdDel">${icon('trash')} Supprimer</button>
         <button class="btn" id="rdRename">${icon('edit')} Renommer</button>
+        ${canRetrack(meta) ? `<button class="btn" id="rdTrack" title="Sur la carte. Vos sorties déjà faites gardent la trace roulée">${icon('route')} Modifier le tracé</button>` : ''}
         <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
         <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
         <button class="btn" id="rdWatch" title="Suivre ce parcours dehors avec une montre ou un compteur Garmin">${icon('watch')} Sur ma montre</button>
@@ -508,10 +530,16 @@ async function routeDetails(meta, onChange) {
   folders.sheet(m, meta);
   requestAnimationFrame(() => {
     // (the map goes with the profile of the portions)
-    if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
+    if (!B.isConnected) return;
+    map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
+    near = zoomView(B.querySelector('.rd-view'), { route, canvas: portions.canvas });
   });
-  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true));
+  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true), (some) => near && near.show(some));
   places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
+  void signsLine(B.querySelector('#rdSigns'), meta, route, () => {
+    m.close();
+    app.navigate('signs');
+  }).then((list) => list && near && near.signs(list));
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {
     route, doc, id: meta.id,
@@ -563,6 +591,22 @@ async function routeDetails(meta, onChange) {
     toast('Altitude du GPX rétablie', 'ok');
     changed = true;
     m.close();
+  };
+  if (B.querySelector('#rdTrack')) B.querySelector('#rdTrack').onclick = () => {
+    m.close();
+    editTrack(meta.id);
+  };
+  if (doc.first) B.querySelector('#rdFirst button').onclick = async () => {
+    if (!(await confirmDialog('Revenir au tracé importé ? Vos sorties ne changent pas.', { ok: 'Revenir au tracé d’origine' }))) return;
+    const got = await restoreTrack(meta.id);
+    changed = true;
+    m.close();
+    toast('Tracé d’origine rétabli', 'ok');
+    if (got && got.missing) openReliefDownload(meta.id, { onDone: (ch) => ch && onChange && onChange() });
+  };
+  if (B.querySelector('#rdTiles')) B.querySelector('#rdTiles').onclick = () => {
+    m.close();
+    openTileRemoval(meta.id, (done) => done && onChange && onChange());
   };
   B.querySelector('#rdReverse').onclick = async () => {
     const name = `${meta.name} (sens inverse)`;
@@ -635,11 +679,12 @@ function reliefSection(doc, meta) {
   return `<div class="rd-relief">
     <div>${icon('mountain', 18)}</div>
     <div class="grow">${t
-      ? `<b>Relief réel${t.imagery ? ' et photos aériennes' : ''}</b> téléchargés le ${esc(dayFr(t.at))}.${doc.gpxEle ? ' Altitude du tracé recalée sur le relief.' : ''}`
+      ? `<b>Relief réel${t.imagery ? ' et photos aériennes' : ''}</b> téléchargés le ${esc(dayFr(t.at))}.${doc.gpxEle ? ' Altitude du tracé recalée sur le relief.' : ''}${t.gaps ? ' Une partie des tuiles a été supprimée : « Mettre à jour » les reprend.' : ''}`
       : '<b>Décor 3D généré.</b> Téléchargez le relief réel et les photos aériennes autour du tracé : montagnes, vallées, champs et forêts à leur vraie place.'}
       <div class="muted tiny">${esc(CREDITS.dem)}${meta.source === 'classic' ? '<br>' + esc(CLASSICS_CREDIT) : ''}</div></div>
     <div class="row gap">
       ${doc.gpxEle ? '<button class="btn sm" id="rdGpxEle">Revenir à l’altitude du GPX</button>' : ''}
+      ${t ? `<button class="btn sm" id="rdTiles" title="Pour gagner de la place">${icon('trash', 14)} Supprimer les tuiles 3D</button>` : ''}
       <button class="btn sm ${t ? '' : 'primary'}" id="rdRelief">${icon('download', 14)} ${t ? 'Mettre à jour' : 'Relief réel'}</button>
     </div>
   </div>`;
