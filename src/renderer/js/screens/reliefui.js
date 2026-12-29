@@ -20,7 +20,7 @@ const dayFr = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric
 
 // Saves the route document with its meta kept in step (badges, profile).
 export async function saveRoute(doc, route) {
-  const metas = await api.routes.all();
+  const metas = await api.routes.list();
   const old = metas.find((m) => m.id === doc.id) || {};
   const meta = { ...old, ...routeMeta(route), name: doc.name, prof: miniProfile(route), terrain: doc.terrain || null, reliefFromDem: !!doc.gpxEle };
   // the rider's portions as they are now: a download takes minutes

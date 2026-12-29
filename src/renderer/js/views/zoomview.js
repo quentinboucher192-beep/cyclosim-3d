@@ -4,16 +4,14 @@ import { SlippyMap, world } from '../gpxmap/slippy.js';
 import { esc } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum } from '../ui/format.js';
-import { drawSign } from '../ui/signmark.js';
 
 const PAD = 34, CREDIT = { plan: '© IGN', ign: '© IGN', s2: '© EOX, Copernicus' };
 
 /**
  * host: the frame of the view; canvas: the profile of the whole route, beside it
- * fixed: the map is there from the start, and stays; onSign(i): a sign is clicked
- * -> { signs([{ d, kind }], i): the lights and the stops, one put forward; look(d): goes there; show({ name, color, list: [[from, to] m] } | null), destroy() }
+ * -> { show({ name, color, list: [[from, to] m] } | null), destroy() }
  */
-export function zoomView(host, { route, canvas, fixed = false, onSign = null }) {
+export function zoomView(host, { route, canvas }) {
   const n = Math.max(2, Math.min(9000, Math.ceil(route.length / 12) + 1)), step = route.length / (n - 1), U = new Float64Array(n), V = new Float64Array(n), q = {};
   for (let i = 0; i < n; i++) {
     route.sample(Math.min(route.length, i * step), q);
@@ -38,7 +36,7 @@ export function zoomView(host, { route, canvas, fixed = false, onSign = null }) 
     <div class="zv-parts" role="status" hidden></div><span class="rv-credit" hidden></span>`;
   host.append(el);
   const $ = (s) => el.querySelector(s), cv = $('.zv-map'), bar = $('.zv-parts');
-  let map = null, parts = null, at = -1, dot = null, marks = [], chosen = -1;
+  let map = null, parts = null, at = -1, dot = null;
 
   const line = (ctx, M, a, b) => {
     let px = Infinity, py = Infinity;
@@ -87,14 +85,6 @@ export function zoomView(host, { route, canvas, fixed = false, onSign = null }) 
     }
     disc(ctx, M.x(U[n - 1]), M.y(V[n - 1]), 5.5, '#111827');
     disc(ctx, M.x(U[0]), M.y(V[0]), 5.5, '#22c55e');
-    if (marks.length && M.z > 9.5) {
-      const r = Math.max(3.5, Math.min(11, (M.z - 9) * 1.7)), put = (q, on) => {
-        const i = near(q.d), x = M.x(U[i]), y = M.y(V[i]);
-        if (x > -20 && y > -20 && x < M.w + 20 && y < M.h + 20) drawSign(ctx, x, y, on ? Math.max(9, r * 1.2) : r, q.kind, on);
-      };
-      marks.forEach((q, i) => i !== chosen && put(q, false));
-      if (marks[chosen]) put(marks[chosen], true);
-    }
     if (dot != null) disc(ctx, M.x(U[near(dot)]), M.y(V[near(dot)]), 6, '#ff7433');
   };
   const whole = () => map.fit(box(0, n - 1), PAD);
@@ -107,7 +97,6 @@ export function zoomView(host, { route, canvas, fixed = false, onSign = null }) 
     el.classList.add('on');
   };
   const shut = () => {
-    if (fixed && el.isConnected) return whole();
     if (map) map.destroy();
     map = null;
     cv.hidden = true;
@@ -179,22 +168,7 @@ export function zoomView(host, { route, canvas, fixed = false, onSign = null }) 
     const r = canvas.getBoundingClientRect();
     canvas.dispatchEvent(told ? new MouseEvent('mousemove', { clientX: r.left + (d / route.length) * r.width, clientY: r.top + r.height * 0.45 }) : new MouseEvent('mouseleave'));
   };
-  const signAt = (e) => {
-    const [x, y] = place(e);
-    let best = 15, k = -1;
-    marks.forEach((q, i) => {
-      const j = near(q.d), far = Math.hypot(map.x(U[j]) - x, map.y(V[j]) - y);
-      if (far < best) (best = far), (k = i);
-    });
-    return k;
-  };
-  const up = (e) => {
-    if (drag && drag.far <= 4 && map && onSign && e.type === 'pointerup') {
-      const k = signAt(e);
-      if (k >= 0) onSign(k);
-    }
-    drag = null;
-  };
+  const up = () => (drag = null);
   const out = () => {
     if (map && dot != null) {
       dot = null;
@@ -248,21 +222,7 @@ export function zoomView(host, { route, canvas, fixed = false, onSign = null }) 
     b.innerHTML = icon(plan ? 'satellite' : 'map', 14);
   };
 
-  if (fixed) open();
   return {
-    signs(list, i = -1) {
-      marks = list;
-      chosen = i;
-      if (map) map.draw();
-    },
-    look(d) {
-      open();
-      const i = near(d);
-      map.u = U[i];
-      map.v = V[i];
-      if (map.z < 16) map.zoom(16 - map.z);
-      else map.draw();
-    },
     show(some) {
       const had = !!parts;
       parts = some && some.list.length ? some : null;
@@ -275,7 +235,6 @@ export function zoomView(host, { route, canvas, fixed = false, onSign = null }) 
       } else if (had && map) map.draw();
     },
     destroy() {
-      fixed = false;
       shut();
       window.removeEventListener('pointermove', move, true);
       window.removeEventListener('pointerup', up);

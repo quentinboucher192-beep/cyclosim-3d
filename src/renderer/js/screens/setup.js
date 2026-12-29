@@ -20,11 +20,9 @@ import { loadRideMetas } from '../stats/records.js';
 import { daySaid, dayPicker } from '../ui/daypick.js';
 import { choice, rideIn } from '../ride/daylight.js';
 import { spotOf } from '../ride/outside.js';
-import { filmAhead } from '../ui/filmbeside.js';
-import { notShown, openStage, stage, stageNow } from '../cloud/onstage.js';
 
 export async function openSetup(routeId, preset = {}) {
-  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.all()]);
+  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
   const shared = ((metas.find((r) => r.id === routeId) || {}).cloud || {}).id; // (in the group of friends)
   if (!doc) return toast('Parcours introuvable', 'error');
   let route;
@@ -54,13 +52,6 @@ export async function openSetup(routeId, preset = {}) {
     opts.inf = true;
   }
 
-  // the road before a segment (runup.js)
-  const lead = preset.lead || (doc.lead ? { ...doc.lead, at: doc.lead.m, name: doc.name.replace(/ \(avec élan\)$/, '') } : null), bare = !!(doc.lead && doc.lead.relief) && (!doc.terrain || !!doc.terrain.gaps);
-  if (doc.lead) opts.mode = 'once';
-  const leadHtml = lead
-    ? `<div class="run-up">${icon('flag', 18)}<p><b>${lead.m >= 950 ? '1 km' : `${Math.round(lead.m / 10) * 10} m`} d’élan avant la ligne</b> ${{ record: 'Par la route de votre record. ', ride: 'Par la route d’une de vos sorties. ', route: 'Par la route d’un de vos parcours. ', map: 'Par la route qui y mène, d’après la carte de l’IGN. ' }[lead.from] || ''}Vous le roulez vous-même : vous passez la ligne à votre vitesse, et le chrono part à ce moment-là.</p>${bare ? `<button class="btn sm" id="leadRelief">${icon('download', 14)} Télécharger son décor</button>` : ''}</div>`
-    : '';
-
   let map = null, offBattery = () => {};
   const m = modal({
     title: 'Préparer la sortie',
@@ -76,7 +67,6 @@ export async function openSetup(routeId, preset = {}) {
           <div class="setup-profbox"><canvas class="setup-prof"></canvas></div></div>
         <div class="setup-view"></div>
       </div>
-      ${leadHtml}
       <div class="grid2">
         <section>
           <h4>${icon('map', 16)} Portion du parcours</h4>
@@ -118,7 +108,6 @@ export async function openSetup(routeId, preset = {}) {
         <div class="muted small" id="chaseT"></div>
       </div>
       <div class="race-box"><h4>${icon('sun', 16)} Heure, météo et saison <small class="muted" id="suDayT"></small></h4><div id="suDay"></div></div>
-      <div class="race-box stage-line" id="suStage" hidden></div>
       <div class="gr-against" hidden></div>
       <div class="notice warn setup-battery" hidden></div>
       <div class="row end gap" style="margin-top:18px">
@@ -131,7 +120,6 @@ export async function openSetup(routeId, preset = {}) {
   const B = m.body;
   const $ = (s) => B.querySelector(s);
   offBattery = batteryLine($('.setup-battery'));
-  filmAhead();
   const profCanvas = $('.setup-prof');
   const fullPath = new RidePath(route, {});
   const fullProf = fullPath.profile(700);
@@ -335,20 +323,6 @@ export async function openSetup(routeId, preset = {}) {
   };
   feelText();
   $('#cancel').onclick = () => m.close();
-  if (bare) $('#leadRelief').onclick = async () => {
-    m.close();
-    await (await import('./reliefui.js')).openReliefDownload(routeId, { onDone: () => void openSetup(routeId, preset) });
-  };
-  // my clan may watch me ride (js/cloud/onstage.js)
-  const stageLine = async () => {
-    const q = await stageNow().catch(() => null), el = $('#suStage');
-    if (!q || !el) return;
-    const why = notShown(doc);
-    el.innerHTML = `${icon('eye', 18)}<div><b>${q.on && !why ? `« ${esc(q.clan.name)} » peut vous regarder rouler` : 'Personne ne vous regarde'}</b><small class="muted">${why || (q.on ? `En direct, avec votre vitesse, votre cadence${stage().watts ? ', vos watts' : ''}${stage().hr ? ', votre fréquence cardiaque' : ''}.` : 'Votre clan peut vous suivre en direct et vous envoyer des emojis.')}</small></div>${why ? '' : `<button class="btn sm" id="suStageGo">${q.on ? 'Modifier' : 'Me laisser regarder'}</button>`}`;
-    el.hidden = false;
-    if (!why) $('#suStageGo').onclick = () => openStage().then((yes) => yes && stageLine()).catch((e) => toast(e.message, 'error'));
-  };
-  void stageLine();
   $('#go').onclick = async () => {
     if (!app.devices.hasPowerSource) {
       toast('Connectez un home trainer / capteur de puissance, ou activez le simulateur.', 'warn', 6000);
@@ -382,7 +356,6 @@ export async function openSetup(routeId, preset = {}) {
       rivals: race || chase ? null : rivals,
       race,
       chase,
-      lead: lead && opts.mode === 'once' && lead.at - opts.start > 20 ? { m: lead.at - opts.start, name: lead.name } : null,
     });
   };
   // portion chosen elsewhere (e.g. a climb from the route details)

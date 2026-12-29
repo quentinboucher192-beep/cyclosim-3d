@@ -302,7 +302,6 @@ const fallback = {
   workouts: memCollection('workouts'),
   segments: memCollection('segments'),
   tracks: memCollection('tracks'),
-  signs: async () => [],
   roads: { road: async () => [], under: async () => { throw new Error('offline'); }, loop: async () => [], altitudes: async (p) => p.map(() => null), find: async () => [], squares: async () => { throw new Error('Disponible dans l’application seulement.'); }, stopSquares: async () => {}, onSquares: () => () => {} },
   voice: { status: async () => ({ works: false, ready: false, bytes: 0 }), download: async () => {}, start: async () => {}, stop: async () => {}, sound: () => {}, windowsPage: async () => {}, onHeard: () => () => {}, onProgress: () => () => {} },
   journal: { start: async () => {}, again: async () => {}, add: async () => {}, end: async () => {}, read: async () => null },
@@ -405,11 +404,4 @@ const fallback = {
 };
 
 export const api = timedApi(window.cyclo || fallback);
-// (the road that leads to a segment is kept in a route of its own, made by the app: it is
-// not one of the rider's routes. `runFor`: the segment it is for)
-// (the page of the loading film has no routes: src/main/film-preload.js)
-if (api.routes) {
-  api.routes.all = api.routes.list;
-  api.routes.list = async () => (await api.routes.all()).filter((r) => !r.runFor);
-}
 export { download };

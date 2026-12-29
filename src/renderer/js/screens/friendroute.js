@@ -16,7 +16,6 @@ import { takeSegment } from './clansegs.js';
 import { lookStrava, ownRow, ownStrava } from '../cloud/ownstrava.js';
 import { saveRouteFromPoints } from './routes.js';
 import { openSetup } from './setup.js';
-import { findLead, noLead, putLead, sameStart, saveLead } from './runup.js';
 
 const BY = [['time', 'Temps'], ['watts', 'Puissance'], ['wkg', 'W/kg']];
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
@@ -37,27 +36,6 @@ export async function takeRoute(r) {
   return { ...doc, cloud };
 }
 
-// The route to ride for this one: of a segment, with the kilometre that leads to it, so that one
-// goes over its line at one's own speed. That one is made for the ride and is not shown: the
-// route of the library stays as it is. own: my passage, when it is the one to beat.
-export async function roadOf(r, { local = null, seg = null, own = null } = {}) {
-  const all = await api.routes.all();
-  // (it may have come into the library since the page was drawn)
-  local ||= all.find((x) => !x.runFor && x.cloud && x.cloud.id === r.id) || null;
-  if (r.kind !== 'segment') return local || takeRoute(r);
-  const d = await group.detailOf(r.id), q = d.segments.find((s) => s.whole) || d.segments[0], had = all.find((x) => x.runFor === r.id), doc = had && (await api.routes.get(had.id));
-  const good = doc && doc.lead && sameStart(doc.lead, d.points);
-  if (good && !(own && ['route', 'map'].includes(doc.lead.from))) return had;
-  const lead = await findLead(q, d.points, { own, seg });
-  if (!lead) {
-    if (good) return had;
-    noLead();
-    return local || takeRoute(r);
-  }
-  if (had) return await putLead(had.id, lead, d.points), had;
-  return { id: await saveLead(d.name, lead, d.points, { runFor: r.id, relief: !!(local && local.terrain), source: 'friend', cloud: { id: r.id, by: d.owner } }) };
-}
-
 // From a card: against the first of the ranking, or against this member. seg: the same one in my « Segments »
 export async function duelOn(r, { local, me, seg = null, member = null, own = null }) {
   const d = await group.detailOf(r.id, true), q = d.segments.find((s) => s.whole) || d.segments[0];
@@ -68,7 +46,7 @@ export async function duelOn(r, { local, me, seg = null, member = null, own = nu
     if (mine && (!e || mine.ms < e.ms)) e = ownRow(mine, q.id, me);
   }
   if (!e) return void toast('Personne n’a encore de temps ici : roulez-le, vous serez le premier à battre.', 'info', 7000);
-  await openSetup((await roadOf(r, { local, seg, own: e.own })).id, { rivals: [e.id], ...(e.own ? { own: e } : {}) });
+  await openSetup((local || (await takeRoute(r))).id, { rivals: [e.id], ...(e.own ? { own: e } : {}) });
 }
 
 export async function openShared(r, { local = null, me, onChange = null, at: first = null, link = null }) {
@@ -126,20 +104,21 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
     mineText();
   };
   // (a duel needs the route in the library: it is put there on the way)
-  const have = async (own = null) => {
-    const road = await roadOf(r, { local, seg, own });
-    if (part || local) return road;
-    local = road;
-    changed = true;
-    goText();
-    return road;
+  const have = async () => {
+    if (!local) {
+      local = await takeRoute(r);
+      changed = true;
+      goText();
+    }
+    return local;
   };
   $('#frGo').onclick = async () => {
     try {
-      const had = !!local || part, road = await have();
+      const had = !!local || part;
+      await have();
       if (had) {
         m.close();
-        await openSetup(road.id);
+        await openSetup(local.id);
       }
     } catch (e) {
       say(e);
@@ -194,9 +173,9 @@ export async function openShared(r, { local = null, me, onChange = null, at: fir
   const duel = async (e, b) => {
     b.disabled = true;
     try {
-      const road = await have(e.own);
+      await have();
       m.close();
-      await openSetup(road.id, { rivals: [e.id], ...(e.own ? { own: e } : {}) });
+      await openSetup(local.id, { rivals: [e.id], ...(e.own ? { own: e } : {}) });
     } catch (x) {
       b.disabled = false;
       say(x);

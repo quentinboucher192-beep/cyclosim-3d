@@ -51,7 +51,6 @@ export async function stopSharing(r, { local = null, me }) {
 export function keptHere(meta, shared = new Set()) {
   if (meta.source === 'strava') return 'Les itinéraires pris dans Strava ne se partagent pas : c’est une règle de Strava.';
   if (meta.source === 'demo') return 'Ce parcours de démonstration est imaginaire : tout le monde l’a déjà.';
-  if (meta.lead) return 'Ce parcours est fait pour rouler un segment : partagez plutôt le segment.';
   if (meta.source === 'friend') return 'Ce parcours vient de quelqu’un d’autre.';
   if (meta.cloud && shared.has(meta.cloud.id)) return 'Ce parcours est déjà partagé.';
   return null;

@@ -9,7 +9,7 @@ import { isOff } from '../stats/segmentlib.js';
 import { readTrace, traceOf } from './trace.js';
 
 const known = new Map(); // « segment ride » -> its passages, as long as the app is open
-export const readRide = (id) => (/^out-/.test(id) ? getRun(id) : api.rides.get(id));
+const readRide = (id) => (/^out-/.test(id) ? getRun(id) : api.rides.get(id));
 const stravaRides = async () => {
   const metas = await loadRideMetas();
   return [...metas.filter((r) => r.strava && r.strava.imported), ...(await outsideRuns(metas)).filter((r) => r.activity)];

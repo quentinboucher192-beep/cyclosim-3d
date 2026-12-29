@@ -12,7 +12,7 @@ import { viewAdded } from '../views/manager.js';
 import { DRAWN, listSegments, saveSegment } from '../stats/segmentlib.js';
 import * as group from '../cloud/group.js';
 import { mayStop, stopSharing } from './friendshare.js';
-import { duelOn, openShared, roadOf, viewOf } from './friendroute.js';
+import { duelOn, openShared, takeRoute, viewOf } from './friendroute.js';
 import { anyStrava, ownStrava } from '../cloud/ownstrava.js';
 import { act, plural } from './clanpage.js';
 
@@ -145,7 +145,7 @@ export async function segsPage(box, { link, live, again, own, keep }) {
     if (!had) viewAdded(meta);
     el.querySelector('.card-title').onclick = open;
     el.querySelector('.rank').onclick = open;
-    act(el.querySelector('.go'), async () => (await import('./setup.js')).openSetup((await roadOf(r, { local: had, seg })).id));
+    act(el.querySelector('.go'), async () => (await import('./setup.js')).openSetup((had || (await takeRoute(r))).id));
     act(el.querySelector('.take'), async () => {
       await takeSegment(r);
       again();

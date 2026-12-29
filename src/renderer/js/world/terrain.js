@@ -1241,18 +1241,6 @@ export class TerrainTiles {
     }
   }
 
-  // Another ride begins at (x, z): as after a jump, and nothing is late.
-  begin(x, z) {
-    this._asked = this._way = null;
-    this._haste = 1;
-    this._late = this._pace = 0;
-    this._film = false;
-    this.failed.clear();
-    if (this.near) this.near.time = 0; // (the trees in 3D: as far as they go at once)
-    this._pos.x = x;
-    this._pos.z = z;
-  }
-
   // Synchronously load everything around a point (start, teleport, export).
   ensure(x, z, radius = this.radius) {
     this._pos.x = x;

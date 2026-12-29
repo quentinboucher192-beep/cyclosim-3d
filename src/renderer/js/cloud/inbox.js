@@ -86,11 +86,6 @@ async function ask() {
     every = r.every || 60;
     set({ talks: r.talks, chat: r.chat, news: r.news, asks: r.asks, notes: r.notes });
     if (was && r.last && r.last.length) announce(r.last);
-    // (somebody of my clan begins to ride and lets us watch)
-    if (was && r.riding && r.riding.length && tells().on && !riding()) {
-      const x = r.riding[0];
-      toast(`${x.name} roule en ce moment : « ${x.route} ».`, 'info', 10000, { label: 'Regarder', run: () => app.openWatch(x.id) });
-    }
   } catch (e) {
     // (removed from the server: nothing waits any more)
     if (!(await group.where(true).catch(() => ({}))).joined) set({ ...NONE });

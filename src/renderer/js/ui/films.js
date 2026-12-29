@@ -15,7 +15,6 @@ export const FILMS = [
   { id: 'descente', name: 'La descente', text: 'Une corniche, un long virage couché, puis la relance', video: 'descente.mp4', frames: 342, again: 5.499917, music: () => import('../../../../assets/film/descente.ogg') },
   { id: 'neige', name: 'Le mur de neige', text: 'Seul entre deux murs de neige, puis le soleil', video: 'neige.mp4', frames: 320, again: 5.130813, music: () => import('../../../../assets/film/neige.ogg') },
   { id: 'aube', name: 'L’aube du peloton', text: 'Dix coureurs dans les blés au lever du soleil', video: 'aube.mp4', frames: 336, again: 4.824042, music: () => import('../../../../assets/film/aube.ogg') },
-  { id: 'scooter', name: 'Derrière le scooter', text: 'À l’abri à 60 km/h, puis il déboîte et passe à 70', video: 'scooter.mp4', frames: 474, again: 2.930208, music: () => import('../../../../assets/film/scooter.ogg') },
 ];
 
 /** Ticked in the settings (all of them until one is taken away) */
