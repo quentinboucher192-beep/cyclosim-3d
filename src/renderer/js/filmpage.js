@@ -17,7 +17,8 @@ async function speaker(name) {
 }
 
 // What reached the screen: how many pictures, the longest stop (ms), those of more than 100 ms.
-// It goes with the report of the ride (perf/session.js).
+// It goes with the report of the ride (perf/session.js). en_cours: how long since the last picture
+// (ms), pause, tampon: why, when it stands still.
 function count(v) {
   const c = { images: 0, perdues: 0, arret_ms: 0, arrets: 0, duree_s: 0 };
   let from = 0, last = 0, base = 0;
@@ -37,7 +38,7 @@ function count(v) {
   setInterval(() => {
     if (!from || !v.isConnected) return;
     c.perdues = v.getVideoPlaybackQuality().droppedVideoFrames;
-    news('seen', { film: { ...c } });
+    news('seen', { film: { ...c, en_cours: Math.round(performance.now() - last), pause: v.paused, tampon: v.readyState } });
   }, 1000);
 }
 
