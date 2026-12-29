@@ -179,7 +179,7 @@ ${SLOPE}
   n *= 1.0 - 0.95 * hidden;
   // (leaves that go by quickly: each is at its own distance, and what is carried of them was
   // drawn out in long smears. A plane, however it leans, has no such steps)
-  float leafy = quick * smoothstep(0.004, 0.02, (abs(n4.x + n4.y - 2.0 * z0) + abs(n4.z + n4.w - 2.0 * z0)) / max(z0, 1e-9));
+  float leafy = quick * smoothstep(0.002, 0.01, (abs(n4.x + n4.y - 2.0 * z0) + abs(n4.z + n4.w - 2.0 * z0)) / max(z0, 1e-9));
   n *= 1.0 - leafy;
   float alone = max(smoothstep(3.0, 0.5, n), edge ? leafy : quick);
 
