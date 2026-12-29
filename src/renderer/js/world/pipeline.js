@@ -788,6 +788,27 @@ export class Pipeline {
     this._fit(W, H);
   }
 
+  // For each ride: nothing was seen before. small: nothing will be for a while, the
+  // pictures that are as large as the screen are given back (the next one makes them again).
+  begin(small = false) {
+    const { renderer: r, temporal: T, more } = this;
+    this.fresh = true;
+    if (T) Object.assign(T, { n: 0, lamp: 0, fresh: true });
+    if (more) Object.assign(more, { time: -1, going: 0, there: { rays: false, flare: false, focus: false } });
+    for (const t of [this.scene, this.scene1]) if (t) t.drawn = false;
+    if (!small) return;
+    this.setSize(16, 16, 1);
+    for (const t of [this.scene, this.scene1]) if (t) this._resize(t, 16, 16);
+    this._fit(16, 16);
+    if (T) this._resize(T.around, 16, 16);
+    this.flags.setSize(2, 2);
+    for (const t of [...Object.values((more && more.targets) || {}), ...[(this.weather || {}).over, (this.weather || {}).small].filter(Boolean)]) t.setSize(4, 4);
+    // (their colours only go when they are made again)
+    const old = r.getRenderTarget();
+    for (const t of [this.scene, this.scene1]) if (t) r.setRenderTarget(t);
+    r.setRenderTarget(old);
+  }
+
   // Another size for one of those that share their colours: these stay, and are
   // of the size of the last one that was made (the others are made again then).
   _resize(t, w, h, again = false) {

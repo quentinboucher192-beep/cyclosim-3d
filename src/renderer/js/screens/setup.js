@@ -20,10 +20,11 @@ import { loadRideMetas } from '../stats/records.js';
 import { daySaid, dayPicker } from '../ui/daypick.js';
 import { choice, rideIn } from '../ride/daylight.js';
 import { spotOf } from '../ride/outside.js';
+import { filmAhead } from '../ui/filmbeside.js';
 import { notShown, openStage, stage, stageNow } from '../cloud/onstage.js';
 
 export async function openSetup(routeId, preset = {}) {
-  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
+  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.all()]);
   const shared = ((metas.find((r) => r.id === routeId) || {}).cloud || {}).id; // (in the group of friends)
   if (!doc) return toast('Parcours introuvable', 'error');
   let route;
@@ -130,6 +131,7 @@ export async function openSetup(routeId, preset = {}) {
   const B = m.body;
   const $ = (s) => B.querySelector(s);
   offBattery = batteryLine($('.setup-battery'));
+  filmAhead();
   const profCanvas = $('.setup-prof');
   const fullPath = new RidePath(route, {});
   const fullProf = fullPath.profile(700);

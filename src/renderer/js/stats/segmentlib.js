@@ -85,6 +85,7 @@ export async function favourSegment(meta, on) {
 
 export async function removeSegment(id) {
   await api.segments.remove(id);
+  for (const r of await api.routes.all()) if (r.runFor === id) await api.routes.remove(r.id); // (the road that led to it)
 }
 
 // The relief of a route was downloaded after its segments were made: their
