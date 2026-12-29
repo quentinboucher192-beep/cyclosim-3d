@@ -945,7 +945,9 @@ export const GROUND_GLSL = `
   #ifndef USE_MAP
   vec3 face = lie;
   #endif
-  if (vViewDist > 70.0 || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
+  // (but a face that stands upright where its corners say it is flat: grass was drawn out on it, in
+  // long green smears)
+  if ((vViewDist > 70.0 && (lie.y > 0.55 || nat.y < 0.62 || vViewDist > 450.0)) || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
   else if (lie.y < 0.6 || lie.y > nat.y) stand = lie.y;
   #ifndef USE_MAP
   if (vWorldY > 1750.0 || vViewDist + 16.0 * n0.a > 70.0) face = lie;
@@ -1072,6 +1074,7 @@ export const GROUND_GLSL = `
   // not a clean line with a ribbon of gravel around it)
   float ragged = paved + ((n0.a + n0.r - 1.0) * 0.4 + (n0.g + n0.b - 1.0) * 0.4) * smoothstep(0.01, 0.12, paved) * (1.0 - smoothstep(0.6, 1.0, paved));
   float hem = smoothstep(0.08, 0.3, ragged) * (1.0 - smoothstep(0.45, 0.95, ragged + (n1.g - 0.5) * 0.5));
+  float brink = smoothstep(0.004, 0.08, paved); // (what grows along a yard)
   paved = smoothstep(0.06, 0.44, ragged);
   #ifdef ROADS
   paved *= 1.0 - rdIsl; // (the island of a roundabout is no yard)
@@ -1244,7 +1247,7 @@ export const GROUND_GLSL = `
     // the one ends in the other once, not in a hundred islands)
     float court = smoothstep(0.28, 0.72, 0.5 + 0.3 * (n1.g - 0.5) + (n0.r - 0.5) * 0.12 + (0.5 - grey) * 0.9);
     // (weeds in it, in patches, most of them in the gravel)
-    float weeds = n1.g + (n0.g - 0.5) * 0.7 + (n0.b - 0.5) * 0.3 + (n0.a - 0.5) * 0.12;
+    float weeds = n1.g + (n0.g - 0.5) * 0.7 + (n0.b - 0.5) * 0.3 + (n0.a - 0.5) * 0.5; // (single tufts, not puddles)
     weedy = paved * mix(0.3, 1.0, court) * smoothstep(0.53, 0.73, weeds);
     // (earth around them; asphalt stays asphalt, but at its very edge)
     dusty0 = paved * court * smoothstep(0.36, 0.62, weeds + (n0.r - 0.5) * 0.3);
@@ -1734,6 +1737,9 @@ ${CRACKS('k9')}
   gc *= mix(vec3(1.0), ${SNOW_DIRT}, min(dust, 1.0)) * mix(vec3(1.0), vec3(0.76, 0.71, 0.55), melt);
   // (snow in the shade is lit by the sky alone: blue)
   gc *= mix(vec3(1.0), ${SNOW_BLUE}, wSnow * (1.0 - smoothstep(0.25, 0.85, dot(normalize(nat + 0.6 * reliefN), GD_SUN))));
+  // (the grass that ends at a yard, and that in it: low, matted, dark between its tufts. It was one flat
+  // yellow there, cut out like a carpet)
+  gc *= mix(vec3(1.0), vec3(0.8, 0.9, 0.8) * (0.55 + 0.9 * n0.a), max(brink * (1.0 - 0.6 * paved), weedy) * min(1.0, wGrass + wDry + 0.5 * wSprout) * (1.0 - wSnow));
   // (a yard is not one tone either)
   gc *= 1.0 + paved * ((n1.r - 0.5) * 0.36 + (n0.b - 0.5) * 0.22);
   if (yard > 0.0) {
@@ -1787,6 +1793,8 @@ ${CRACKS('k9')}
     gc *= 1.0 + 0.6 * hole1 * (1.0 - smoothstep(0.1, 0.5, wSand));
   }
   gdBlades *= grow * (1.0 - paved * (1.0 - 0.95 * max(weedy, 0.35 * max(dusty0, hem)))) * (1.0 - wet);
+  // (single tufts stand over the border of a yard: no clean line)
+  gdBlades = max(gdBlades, 0.8 * hem * grow * smoothstep(0.44, 0.56, 0.5 * (n0.a + n0.b)) * (1.0 - wet) * max(0.0, 1.0 - 4.0 * foot)); // (none before a door)
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
   // (on the needles: short tufts, in patches, where some light comes down)
   float weed1 = smoothstep(0.42, 0.56, n1.g * 0.6 + n0.r * 0.4) * wNeedles * grow * (1.0 - paved) * (1.0 - wet);
