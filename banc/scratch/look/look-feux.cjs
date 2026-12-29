@@ -40,7 +40,7 @@ srv.listen(0, async () => {
     try {
       await page.evaluate((s) => { window.__stops = s; }, process.env.NOSTOPS ? [] : sc.stops || []);
       if (sc.pts) await page.evaluate((s) => { window.__pts = s; }, JSON.parse(fs.readFileSync(`${SP}/ville.json`, 'utf8')));
-      if (sc.near && !process.env.NOSTOPS) await page.evaluate((s) => { window.__near = s; }, require('/tmp/claude-0/s/259764356174/scratchpad/snap/r320/src/main/signs.js').within([sc.near]));
+      if (sc.near && !process.env.NOSTOPS) await page.evaluate((s) => { window.__near = s; }, require(proj + '/src/main/signs.js').within([sc.near]));
       const log = await page.evaluate((s) => window.look(s), spec);
       console.log(sc.id, JSON.stringify(log));
       for (const [k, v] of Object.entries(sc.shots)) {
