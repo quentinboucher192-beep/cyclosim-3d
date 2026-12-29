@@ -228,11 +228,9 @@ export class SideRoads {
       yield;
       const half = Math.max(1, r.width / 2), asphalt = ASPHALT.has(r.kind);
       const edge = (r.kind <= 2 || r.kind === 4 || r.kind === 5) && r.width >= 5.4 ? r.lanes || 2 : 0;
-      for (const run of this._clip(r.pts, half, roadHalf)) for (const part of this._passable(run)) runs.push({ pts: part, half, asphalt, gravel: r.kind === 6, edge, up: r.level > 0 });
+      for (const run of this._clip(r.pts, half, roadHalf)) for (const part of this._passable(run)) runs.push({ pts: part, half, asphalt, gravel: r.kind === 6, edge });
     }
     yield* this._lead(runs, nodes);
-    for (const r of runs) if (!r.up) this._shelve(r);
-    yield;
     yield* this._chain(runs);
     // the route itself, for the corners it makes with them
     const R = field.route;
@@ -789,51 +787,8 @@ export class SideRoads {
     });
   }
 
-  // A road on a hillside lies on a shelf cut for it, level from one side to the other: laid
-  // on the slope as it was, it leaned with it, up to 30 degrees. Its pieces, 4 m long, by
-  // squares of 12 m; how high each end is is asked for when it is needed.
-  _shelve({ pts, half }) {
-    const all = this.shelves || (this.shelves = new Map()), C = 12, n = pts.length;
-    for (let k = 0; k + 1 < n; k += 2) {
-      const a = pts[k], b = pts[Math.min(k + 2, n - 1)], g = { ax: a[0], az: a[1], bx: b[0], bz: b[1], r0: half + 1.5, r1: half + 8, ya: NaN, yb: 0 };
-      if (this.field.routeDistance(a[0], a[1]) > 175) continue; // (see the end of _shelf)
-      for (let j = Math.floor((Math.min(g.az, g.bz) - g.r1) / C); j <= Math.floor((Math.max(g.az, g.bz) + g.r1) / C); j++) for (let i = Math.floor((Math.min(g.ax, g.bx) - g.r1) / C); i <= Math.floor((Math.max(g.ax, g.bx) + g.r1) / C); i++) {
-        const key = (i + 2e6) * 4e6 + j + 2e6, l = all.get(key);
-        if (l) l.push(g);
-        else all.set(key, [g]);
-      }
-    }
-  }
-
-  // (road: the route near there, which no shelf covers)
-  _shelf(x, z, h, road) {
-    // (not under the route, nor where this ends, 150 m from it)
-    if (!this.shelves || road.d < this.roadHalf + 1 || road.d > 145) return h;
-    const list = this.shelves.get((Math.floor(x / 12) + 2e6) * 4e6 + Math.floor(z / 12) + 2e6);
-    if (!list) return h;
-    let most = 0, sum = 0, y = 0;
-    for (const g of list) {
-      const vx = g.bx - g.ax, vz = g.bz - g.az, wx = x - g.ax, wz = z - g.az, t = Math.max(0, Math.min(1, (wx * vx + wz * vz) / (vx * vx + vz * vz || 1e-9))), ox = wx - vx * t, oz = wz - vz * t, d2 = ox * ox + oz * oz;
-      if (d2 >= g.r1 * g.r1) continue;
-      if (g.ya !== g.ya) {
-        this.bare = true; // (the hillside itself, without any shelf)
-        g.ya = this.field.height(g.ax, g.az);
-        g.yb = this.field.height(g.bx, g.bz);
-        this.bare = false;
-      }
-      const w = 1 - smooth(g.r0, g.r1, Math.sqrt(d2)), k = w * w * w * w;
-      most = Math.max(most, w);
-      sum += k;
-      y += k * (g.ya + (g.yb - g.ya) * t);
-    }
-    if (!sum) return h;
-    most *= smooth(this.roadHalf + 0.9, this.roadHalf + 7, road.d) * (1 - smooth(105, 145, road.d));
-    return Math.min(h + (y / sum - h) * most, Math.max(h, bankTop(road)));
-  }
-
   // (called by the terrain for each height near the route)
   level(x, z, h, road) {
-    if (!this.bare) h = this._shelf(x, z, h, road);
     const a = this.pads.get(Math.floor(x / 60) + ',' + Math.floor(z / 60));
     if (!a) return h;
     for (const p of a) {
