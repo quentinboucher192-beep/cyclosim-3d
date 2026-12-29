@@ -694,13 +694,10 @@ vec3 gdTint(int k) {
 #ifdef GROUND_NEAR
 int gdTold = -1; // (what the last pass will read once more, see fineTell in weather.js)
 float gdMuch = 0.0;
-bool gdFlat(int k) { return !gSteep && !gHang && k != ${layer('ROCK')} && k != ${layer('CLIFF')} && k != ${layer('STRAW')} && k != ${layer('SNOW')}; } // (snow: its crust, read so fine, makes hatches from afar)
+bool gdFlat(int k) { return !gSteep && k != ${layer('ROCK')} && k != ${layer('CLIFF')} && k != ${layer('STRAW')} && k != ${layer('SNOW')}; } // (snow: its crust, read so fine, makes hatches from afar)
 vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
   if (k == ${layer('ROCK')} || k == ${layer('CLIFF')} || (gSteep && ((gBank || k >= SIDEWAYS) && k <= ${layer('PEBBLES')} || k == ${layer('SNOW')}))) { T = gTwo ? -gWT : gWT; B = gWB; }
-  // (read from above a bank had them drawn out down it, and it is seen from its end: long smears. As
-  // it lies, and closer together down it)
-  else if (gHang && k <= ${layer('PEBBLES')}) { T = gTwo ? -gWT : gWT; B = 1.7 * gWB; }
   else if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
   vec3 P = gP;
   // (in a field: along its rows, wherever it lies)
@@ -785,8 +782,7 @@ vec4 n0 = vec4(0.5), n1 = vec4(0.5), n2 = vec4(0.5); // soft noises
 vec3 gP, gPx, gPy, gdMacro, gSumC = vec3(0.0), gSumN = vec3(0.0), gT0, gB0;
 float gdL, gdFine, gTop = 0.0, gSumH = 0.0, gSum = 0.0, gBest = 0.0, gBestH = 0.5, gS0 = 1.0;
 vec4 gBestU = vec4(0.0);
-bool gTwo = false, gSteep = false, gHang = false, gBank = false; // (gHang: a bank, not so steep: its plants are read along it)
-// // (gBank: a steep face below the snow, all of it read from the side)
+bool gTwo = false, gSteep = false, gBank = false; // (gBank: a steep face below the snow, all of it read from the side)
 float gBare = 0.0; // (a steep slope high up: stones and rock)
 float gCrag = 0.0; // (rock that comes through the snow of a steep face)
 // (on a steep slope, what is read from the side: all of it where there are photos,
@@ -824,7 +820,6 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
 #ifdef GROUND_NEAR
   vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);
   if (wall || (gSteep && (gBank || l > float(SIDEWAYS) - 0.5) && l < ${layer('PEBBLES')}.0 + 0.5)) { T = gTwo ? -gWT : gWT; B = gWB; }
-  else if (gHang && l < ${layer('PEBBLES')}.0 + 0.5) { T = gTwo ? -gWT : gWT; B = 1.7 * gWB; }
   else if (gTwo) { vec3 t = 0.8 * T - 0.6 * B; B = 0.6 * T + 0.8 * B; T = t; }
   if (wall && (gCrag > 0.0 || gSteep) && l > ${layer('CLIFF')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 40.0) size *= 2.5;
   if (gBank && l < ${layer('SCREE')}.0 - 0.5 && vViewDist + 16.0 * n0.a > 28.0) size *= 2.0;
@@ -950,7 +945,9 @@ export const GROUND_GLSL = `
   #ifndef USE_MAP
   vec3 face = lie;
   #endif
-  if (vViewDist > 70.0 || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
+  // (but a face that stands upright where its corners say it is flat: grass was drawn out on it, in
+  // long green smears)
+  if ((vViewDist > 70.0 && (lie.y > 0.55 || nat.y < 0.62 || vViewDist > 450.0)) || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
   else if (lie.y < 0.6 || lie.y > nat.y) stand = lie.y;
   #ifndef USE_MAP
   if (vWorldY > 1750.0 || vViewDist + 16.0 * n0.a > 70.0) face = lie;
@@ -962,7 +959,6 @@ export const GROUND_GLSL = `
     vec2 h = face.xz / max(length(face.xz), 1e-3);
     #endif
     gSteep = lie.y + (rag - 0.5) * 0.3 < 0.707;
-    gHang = !gSteep && lie.y + (rag - 0.5) * 0.12 < 0.87;
     #ifdef USE_MAP
     // (its noises are read on the face: which one it is must not hang on them)
     gdWays(h, gSteep ? min(lie.y, 0.7) : max(lie.y, 0.71), 0.5);
