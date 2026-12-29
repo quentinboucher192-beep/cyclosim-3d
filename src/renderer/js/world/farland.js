@@ -1180,13 +1180,11 @@ vec4 frontWood(vec3 p, vec3 dx, vec3 dy, vec3 V) {
     vec4 q = frontFrom(b, p, dx, dy);
     t = mix(t, q, smoothstep(0.35, 0.65, k + (q.z - t.z) * 0.5 * (1.0 - abs(2.0 * k - 1.0))));
   }
-  // A forest on a side is no even cover: stands of dark firs among the beeches, 60 to 200 m
-  // wide, and under them humps and hollows, one flank of each in the sun, the other not.
-  vec2 w = p.xz + 26.0 * sin(p.zx / 83.0), a1 = vec2(w.x + w.y, w.x - w.y) / vec2(61.0, 71.0), a2 = vec2(w.x + 0.4 * w.y, 0.4 * w.x - w.y) / vec2(23.0, 27.0) + sin(a1.yx);
-  float stand = sin(w.x / 37.0 + 1.7 * sin(w.y / 61.0)) * sin(w.y / 43.0 + 1.9 * sin(w.x / 71.0));
-  vec2 s1 = sin(a1), c1 = cos(a1), s2 = sin(a2), c2 = cos(a2), g1 = vec2(c1.x * s1.y + s1.x * c1.y, c1.x * s1.y - s1.x * c1.y) + 0.5 * vec2(c2.x * s2.y + s2.x * c2.y, c2.x * s2.y - s2.x * c2.y);
-  t.w = clamp(t.w - 0.10 + 0.26 * stand, 0.0, 1.0);
-  t.x *= clamp(0.9 - 0.75 * dot(g1, normalize(SLANT)), 0.22, 1.12);
+  // A forest on a side is no even cover: it lies on humps and hollows, 100 m and more wide, one
+  // flank of each in the sun, the other not, with dark firs in the hollows.
+  vec2 a1 = vec2(p.x + p.z, p.x - p.z) / vec2(47.0, 55.0) + 1.3 * sin(p.zx / 71.0), s1 = sin(a1), c1 = cos(a1);
+  t.w = clamp(t.w - 0.08 + 0.3 * s1.x * s1.y, 0.0, 1.0);
+  t.x *= clamp(0.9 - 0.85 * dot(vec2(c1.x * s1.y + s1.x * c1.y, c1.x * s1.y - s1.x * c1.y), normalize(SLANT)), 0.22, 1.12);
   return t;
 }
 // The colour of the trees, on the colour of the land (l: how bright it is).
@@ -1428,7 +1426,8 @@ uniform vec3 uFarS;
   float side1 = smoothstep(0.95, 0.86, nat.y) * (1.0 - smoothstep(5000.0, 8000.0, distance(cameraPosition, vPos)));
   if (side1 > 0.0) {
     vec2 q1 = vec2(abs(nat.x) > abs(nat.z) ? vPos.z : vPos.x, 1.3 * vPos.y);
-    fray = side1 * (64.0 * noise2(q1 / 38.0) + 34.0 * noise2(q1 / 13.0 + 31.0));
+    vec2 n1 = noise2(q1 / 27.0);
+    fray = side1 * (72.0 * n1 + 10.0 * sin(q1.yx / 5.3 + 11.0 * n1));
   }
   vec4 land = textureGrad(uFar, vLand + (alp.to + fray) * uFarS.x, dFdx(vLand), dFdy(vLand));
   vec3 c = land.rgb;
