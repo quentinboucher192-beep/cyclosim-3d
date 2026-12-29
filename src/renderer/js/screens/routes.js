@@ -38,7 +38,6 @@ import { openInvent } from './invent.js';
 import { openLoops } from './loops.js';
 import { placesBox } from './places.js';
 import { countRoads, roadBadge, roadBox } from './roadkinds.js';
-import { signsLine } from './roadsigns.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
@@ -506,7 +505,6 @@ async function routeDetails(meta, onChange) {
       ${doc.first ? `<div class="rd-relief" id="rdFirst"><div>${icon('route', 18)}</div><div class="grow"><b>Tracé modifié</b> le ${esc(dayFr(doc.edited || doc.first.at))}. Le tracé importé est gardé.</div><button class="btn sm">${icon('undo', 14)} Revenir au tracé d’origine</button></div>` : ''}
       ${reliefSection(doc, meta)}
       <div id="rdRoads"></div>
-      <div id="rdSigns"></div>
       <div id="rdPortions"></div>
       <div id="rdPlaces" class="pl-box"></div>
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
@@ -536,10 +534,6 @@ async function routeDetails(meta, onChange) {
   });
   roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true), (some) => near && near.show(some));
   places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
-  void signsLine(B.querySelector('#rdSigns'), meta, route, () => {
-    m.close();
-    app.navigate('signs');
-  }).then((list) => list && near && near.signs(list));
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {
     route, doc, id: meta.id,
