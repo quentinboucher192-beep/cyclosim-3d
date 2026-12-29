@@ -214,8 +214,7 @@ function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms
 // aGround: where it lies on the ground (metres, from a corner of 250 m), how much
 // wider than usual it is on each side (m), its lanes less one (1 when not given).
 // (the same surface with a dotted line painted on it, where one gives way:
-// town 2, across the line and along it instead of the road; 3: the line of a stop
-// sign, whole; 4: the one of a traffic light, thin dashes)
+// town 2, across the line and along it instead of the road)
 export function routeMaterial(half) {
   const H = half.toFixed(3);
   return surface(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'road-a', {
@@ -230,7 +229,7 @@ export function routeMaterial(half) {
   float across = lanes > 1.5 ? lat * (lanes + 1.0) * 0.25 + (lanes < 2.5 ? 0.25 : 0.0) : vRoad.y / 6.5;`,
     wear: `rsWear(vec2(across, al / ${WEAR_LEN.toFixed(1)}))`,
     foot: 'fwidth(al)',
-    mark: 'paint = max(paint, line * rsStripe(vRoad.y, vRoad.w > 3.5 ? 0.075 : 0.25, max(fwidth(vRoad.y), 0.004)) * (abs(vRoad.w - 3.0) < 0.5 ? 1.0 : rsDash(al, 0.5, 1.0, fl)) * smoothstep(0.3, 0.42, g2.a * 0.5 + g1.a * 0.4 + 0.02) * clamp(1.5 - 0.5 * grain, 0.4, 1.0));',
+    mark: 'paint = max(paint, line * rsStripe(vRoad.y, 0.25, max(fwidth(vRoad.y), 0.004)) * rsDash(al, 0.5, 1.0, fl) * smoothstep(0.3, 0.42, g2.a * 0.5 + g1.a * 0.4 + 0.02) * clamp(1.5 - 0.5 * grain, 0.4, 1.0));',
     uniforms: {},
   });
 }

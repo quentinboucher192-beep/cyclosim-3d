@@ -15,7 +15,6 @@ import { walkLevels, drawnGround } from './pavement.js';
 import { urbanPoints } from './groundphoto.js';
 import { ROAD_HALF } from './terrain.js';
 import { widerAt } from './lanes.js';
-import { nearSignal } from './signals.js';
 import { footAt, uneven, PLANTS, HARD } from './footing.js';
 import { streetAt } from './shops.js';
 import { seasoned } from './season.js';
@@ -1614,7 +1613,6 @@ export function* streetBuild(plan, field, t, S) {
     const up = W && Math.min((e > 0 ? W.right : W.left)[i], (e > 0 ? W.right : W.left)[i + 1]), wide = W && up > 0.97 ? Math.min((e > 0 ? W.wideRight : W.wideLeft)[i], (e > 0 ? W.wideRight : W.wideLeft)[i + 1]) : 0;
     const o = typeof d === 'function' ? d(wide) : d;
     if (o == null || (up > 0 && !wide)) return null;
-    if (e > 0 && r.stops) { const h = ROAD_HALF + widerAt(r, s) + o; if (nearSignal(r, x0 - mix(r.tz[i], r.tz[i + 1], k) * h, z0 + mix(r.tx[i], r.tx[i + 1], k) * h, 1.6)) return null; }
     const tx = mix(r.tx[i], r.tx[i + 1], k), tz = mix(r.tz[i], r.tz[i + 1], k), l = Math.hypot(tx, tz) || 1, nx = (-tz / l) * e, nz = (tx / l) * e, half = ROAD_HALF + widerAt(r, s), x = x0 + nx * (half + o), z = z0 + nz * (half + o);
     const own = nearRoute(field, x, z, 12, near).d - ROAD_HALF;
     if (!mine(x, z) || own < Math.min(0.25, o - 0.05)) return null;
