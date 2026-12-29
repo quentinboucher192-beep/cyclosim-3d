@@ -141,7 +141,7 @@ const tries = {
     seen('normal', 'la fenêtre s’affiche');
     // (the real forecast service; it may have reached its limit for the address of this machine: said, not a fault)
     say('  météo : ' + (await run(`
-      try { const w = await window.cyclo.weather.along([[48.86, 2.35], [45.9, 6.12]]), p = w.points; return w.hours.length + ' heures, ' + p.length + ' lieux, vides ' + Object.keys(p[0]).map((k) => k + ' ' + p[1][k].filter((v) => v == null).length).join(', ') + ' ; à midi ' + Object.keys(p[0]).map((k) => p[0][k][36]).join(' '); }
+      try { const w = await window.cyclo.weather.along([[48.86, 2.35], [45.9, 6.12]]), p = w.points; return w.hours.length + ' heures, ' + p.length + ' lieux, vides ' + Object.keys(p[0]).filter((k) => Array.isArray(p[0][k])).map((k) => k + ' ' + p[1][k].filter((v) => v == null).length).join(', ') + ' ; à midi ' + Object.keys(p[0]).filter((k) => Array.isArray(p[0][k])).map((k) => p[0][k][36]).join(' '); }
       catch (e) { return 'pas de réponse : ' + e.message; }`, 40000)));
     ok(await run(`
       await until(() => $('.pw')); $('[data-goal=ftp]').click(); await wait(300); $('#pwGo').click();
@@ -342,7 +342,9 @@ const tries = {
     if (!first.film) say(`       pas là du premier coup : ${JSON.stringify(first)}`);
     const r = JSON.parse(await run(`${first.film ? `const F = window.cyclo.loadFilm, how = '${first.how}', ms = ${first.ms}; let film = null; F.onNews((m) => { if (m.what === 'seen') film = m.film; });` : show}
       await until(() => film, 30000); await wait(2000); const a = film; for (let i = 0; i < 4; i++) { const p = performance.now(); while (performance.now() - p < 1000); }
-      await wait(2500); return JSON.stringify({ how, ms, avant: a, apres: film, clavier: document.hasFocus() });`, 90000));
+      await wait(2500); const b = film; let suite = null; if (b.images - a.images <= 80) { await wait(5000); suite = film; }
+      return JSON.stringify({ how, ms, avant: a, apres: b, suite, clavier: document.hasFocus() });`, 90000));
+    // (suite: five seconds later, when it did not go on: did the film stand still, or only its news come late?)
     say('       ' + JSON.stringify(r));
     ok(r.how === 'up', `sa fenêtre est là en ${r.ms} ms`);
     ok(r.apres.images - r.avant.images > 80, `la page occupée 4 s : le film avance (${r.apres.images - r.avant.images} images, plus long arrêt ${r.apres.arret_ms} ms)`);
