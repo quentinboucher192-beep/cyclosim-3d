@@ -145,6 +145,10 @@ void main() {
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
   vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
   float up = N.y, facing = max(dot(nv, -V0) / max(length(V0), 1e-4), 0.02), foot = z * uEye.w;
+  // (the joint between two boards of a wall: one point that faces up, or lies further back, while what
+  // is above it stands right over what is below. No snow there: it would be white dots in rows)
+  vec3 T1 = uTurn * (at(vUv + vec2(0.0, px.y), dt) - at(vUv - vec2(0.0, px.y), db));
+  bool joint = T1.y > 0.8 * length(T1);
   // ---- the ground there: metres, and the road
   vec2 p = uEye.xy + rel.xz;
   vec2 ro = (rel.xz - uRoute.xy) / uRoute.z;
@@ -236,11 +240,6 @@ void main() {
       up = N.y;
       vec4 rise = vec4(dot(uTurn * A, N) / max(la, 1e-3), dot(uTurn * B, N) / max(lb, 1e-3), dot(uTurn * C, N) / max(lc, 1e-3), dot(uTurn * D, N) / max(ld, 1e-3)) * vec4(ok);
       hollow = clamp(dot(clamp(rise, -0.3, 0.3), vec4(1.6)), -1.0, 1.0) * smoothstep(0.7, 2.5, foot * float(R)) * (1.0 - smoothstep(250.0, 700.0, z));
-    } else if (kind < 0 && !leaf && all(ok) && m.y < 0.25 && out1 < 0.04) {
-      // (a wall that goes on all around: the joints of its boards, one point high, hold no snow. White
-      // dots in rows otherwise, that crawl as one rides)
-      up = min(up, max(m.y, 0.0));
-      bare = up;
     }
   }
   // (far away a point of the picture holds many stones and ripples: only how much they
@@ -374,9 +373,9 @@ void main() {
         k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : 0.6));
       }
       else {
-        k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
+        k = joint ? 0.0 : smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
         // (and a little on its head: nothing above, the same thing below)
-        if (kind < 0 && z < 40.0) {
+        if (kind < 0 && !joint && z < 40.0) {
           float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
           if (t > 0.6 && abs(u) < 0.15) k = max(k, 0.92);
         }
