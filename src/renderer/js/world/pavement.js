@@ -287,7 +287,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       if (up[i1] < 0.01) row.splice(row.length - 2, 2, ...turned(route, roads, i1 - 1, 1, e, wide));
       if (up[i0] < 0.01) row.splice(0, 2, ...turned(route, roads, i0 + 1, -1, e, wide).reverse());
       if (roads && roads.field) lifted(route, drawnGround(roads.field), row, e);
-      const base = g.pos.length / 3, ends = [], soil = roads && roads.field ? drawnGround(roads.field) : null;
+      const base = g.pos.length / 3, ends = [];
       for (let i = i0; i <= i1; i++) {
         const way = postsAt(route, roads, urban, up, i, e);
         if (way) ends.push([(i + 0.02) * route.ds, way]);
@@ -312,11 +312,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
           w = c < 7 ? Math.min(o.off + w0 * slant, W) : Math.max(w, c === 7 ? W * 0.76 : w0 + W - WALK_W);
           const d = half + w, l = Math.hypot(no, nu), u = c < 7 ? o.u : 1, v = c < 7 ? o.v : 0, more = o.lift && c > 6 && c < Q - 1 ? o.lift[c - 7] : 0;
           // (behind it the ground may be lower)
-          // (nor under the kerb where it turns away from the road: gutter and kerb go down to it, they hung
-          // in the air like the bow of a boat)
-          const x = p.x + rx * d, z = p.z + rz * d, y = p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more;
-          const drop = soil && c < 3 && o.kerb !== undefined ? Math.min(0, soil(x, z) + (c ? -0.02 : 0.01) - y) * Math.max(0, Math.min(1, (o.off - 0.3) / 0.4)) : 0;
-          g.pos.push(x - g.ox, y + Math.max(-0.7, drop), z - g.oz);
+          g.pos.push(p.x + rx * d - g.ox, p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more, p.z + rz * d - g.oz);
           g.nor.push(((rx * u - tx * v) * no) / l, nu / l, ((rz * u - tz * v) * no) / l);
           g.walk.push(c < 7 ? w0 : w - o.off, (c < 6 && o.kerb !== undefined ? o.kerb : o.s) - from, w, W - o.off);
           g.lies.push(p.x + rx * d - g.gx, p.z + rz * d - g.gz, o.wall || 0, laid);
