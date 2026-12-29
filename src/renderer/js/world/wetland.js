@@ -149,10 +149,11 @@ void main() {
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
   vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
   float up = N.y, facing = max(dot(nv, -V0) / max(length(V0), 1e-4), 0.02), foot = z * uEye.w;
-  // (the joint between two boards of a wall: one point that faces up, a few centimetres off, while what
+  // (the joint between two boards of a wall: one point some centimetres in front of or behind both, while what
   // is above it stands right over what is below. No snow there: it would be white dots in rows)
   vec3 T1 = uTurn * (at(vUv + vec2(0.0, px.y), dt) - at(vUv - vec2(0.0, px.y), db));
-  bool joint = up > 0.66 && T1.y > 0.8 * length(T1) && abs(z - 0.5 * (db + dt)) < 0.06 + 0.002 * z;
+  float off1 = abs(z - 0.5 * (db + dt));
+  bool joint = up > 0.5 && T1.y > 0.8 * length(T1) && off1 > 0.3 * foot && off1 < 0.06 + 0.002 * z;
   // ---- the ground there: metres, and the road
   vec2 p = uEye.xy + rel.xz;
   vec2 ro = (rel.xz - uRoute.xy) / uRoute.z;
