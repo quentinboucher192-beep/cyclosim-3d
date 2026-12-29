@@ -72,7 +72,7 @@ async function groundOf(route, settings) {
 // To call before a world is made of this route: what will tell it again. how: all that a landscape is
 // made with and that cannot change afterwards.
 export function named(route, settings, how) {
-  return { shape: shapeOf(route).is, how: JSON.stringify([how, route.stops || 0]), ground: groundOf(route, settings).catch(() => NaN) };
+  return { shape: shapeOf(route).is, how: JSON.stringify(how), ground: groundOf(route, settings).catch(() => NaN) };
 }
 
 const dead = (w) => !!w._gone || w.lost || !w.renderer || w.renderer.getContext().isContextLost();

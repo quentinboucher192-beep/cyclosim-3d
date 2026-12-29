@@ -253,8 +253,7 @@ struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
 float leafThin(vec3 c) { return 1.0 - 0.55 * smoothstep(0.34, 0.40, c.b / max(c.g, 1e-3)); }
 // (needles: a little lighter in the shade than those that were photographed,
 // of a warmer green in the sun)
-// (leaves: in full sun deeper and less yellow than on the light table)
-vec3 leafTone(float thin, float seen) { return mix(mix(vec3(1.0), vec3(0.81, 0.86, 1.08), seen), mix(vec3(1.12, 1.11, 1.04), vec3(1.03, 1.05, 0.84), seen), (1.0 - thin) / 0.55); }
+vec3 leafTone(float thin, float seen) { return mix(vec3(1.0), mix(vec3(1.12, 1.11, 1.04), vec3(1.03, 1.05, 0.84), seen), (1.0 - thin) / 0.55); }
 // Whole branches are in the sun, others in the shade: more so than a mean says.
 float leafSeen(float s) { return clamp(s * (0.62 + 0.62 * s), 0.0, 1.0); }
 void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
@@ -311,7 +310,7 @@ const EDGE_GLSL = /* glsl */ `
   } else
 #endif
   { vec2 g = floor(vMapUv * tTexels / exp2(max(0.0, floor(log2(max(tPixel, 1e-3)) + 0.5))));
-    float h = 0.5 + (fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.25;
+    float h = 0.5 + (fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715)))) - 0.5) * (0.35 + 0.65 * tFine.w);
     if (diffuseColor.a * mix(1.0, tShow, tSoft) < mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft) || (tShow < 1.0 && h >= tShow)) discard;
     diffuseColor.a = 1.5; }
 `;
@@ -406,10 +405,7 @@ function meshVertex(src, shadow) {
     // wide come forward, with hollows between them, darker below)
     vec3 bough = position * vec3(1.35, 1.8, 1.35) + 40.0 * fract(length(instanceMatrix[1].xyz) * 91.7);
     float mass = sin(bough.x + 1.6 * sin(0.7 * bough.y)) + sin(bough.z + 1.6 * sin(0.6 * bough.x)) + sin(bough.y + 1.2 * sin(0.8 * bough.z));
-    // (against the sun, the light comes through the hollows too: they were black there)
-    vec2 eye1 = tw.xz - cameraPosition.xz;
-    float back1 = 0.8 * smoothstep(0.0, 0.85, dot(eye1, sun.xz) / max(length(eye1) * length(sun.xz), 1e-3));
-    vLit = vec3(dot(_sun, k), treeShade(tw + sun * treeOut) * foot, mix(mix(smoothstep(-0.9, 0.5, mass), 0.7, smoothstep(uNear.w - uNearFade.y, uNear.w - 0.4 * uNearFade.y, treeDistance())), 0.8, back1));`} }`)
+    vLit = vec3(dot(_sun, k), treeShade(tw + sun * treeOut) * foot, mix(smoothstep(-0.9, 0.5, mass), 0.7, smoothstep(uNear.w - uNearFade.y, uNear.w - 0.4 * uNearFade.y, treeDistance())));`} }`)
       .replace('#include <begin_vertex>', '#define position treePos\n#include <begin_vertex>\n#undef position');
   return shadow ? s : s.replace('#include <shadowmap_pars_vertex>', SUN_GLSL);
 }
@@ -470,7 +466,7 @@ const MESH_MAP = /* glsl */ `
     vec3 turn = vTree.z > 0.95 || vTree.z < 0.75 ? vec3(0.155, 0.165, 0.06) : vTree.z < 0.85 ? vec3(0.19, 0.20, 0.08) : vec3(0.30, 0.24, 0.08);
     float side = turn.x + turn.y * vTree.w;
     float show = clamp((vShow * 1.2 - vTree.w) * 5.0, 0.0, 1.0) * smoothstep(side, side + turn.z, edge) * tClear;
-    float blur = 0.01 + (uSamples > 1.5 ? 0.19 : 0.08 + 0.11 * min(tFine.w, 1.0)) * tSoft;
+    float blur = 0.01 + (uSamples > 1.5 ? 0.19 : 0.08 + 0.11 * tFine.w) * tSoft;
     tShow = smoothstep(n - blur, n + blur, show * (1.0 + 2.0 * blur) - blur);
     // a leaf is in the sun or in the shade: small irregular spots, in place of
     // the even half-light that far away they add up to (not on the pieces of
@@ -481,11 +477,11 @@ const MESH_MAP = /* glsl */ `
     // (the needles have their own shelves)
     float bough = mix(1.0, vLit.z, smoothstep(0.5, 0.7, tThin));
     tSeen *= mix(0.16, 1.15, bough);
-    tHollow = mix(mix(1.0, 0.45, tShade), 1.0, bough); // (in the shade of the other trees the sky lights them all)
+    tHollow = mix(0.45, 1.0, bough);
     // a slightly different colour for each spray, lighter and warmer outside,
     // and dark between two boughs (not among needles: they are dark already)
     float green = clamp(2.0 * tThin - 1.0, 0.0, 1.0);
-    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(mix(vec3(0.53, 0.59, 0.67), vec3(0.29, 0.325, 0.37), green), mix(vec3(1.15, 1.12, 1.04), vec3(1.24, 1.21, 1.12), green), vTree.x) * mix(mix(0.96, 0.42, tShade), mix(1.06, 1.2, tShade), bough);
+    diffuseColor.rgb *= tCard.rgb * mix(vec3(0.60, 0.72, 0.78), leafTone(tThin, tSeen), smoothstep(-0.02, 0.10, (tCard.g - tCard.r) / max(tCard.g, 1e-3))) * (1.0 + (vTree.w - 0.5) * vec3(0.30, 0.20, 0.10)) * mix(mix(vec3(0.53, 0.59, 0.67), vec3(0.29, 0.325, 0.37), green), mix(vec3(1.15, 1.12, 1.04), vec3(1.24, 1.21, 1.12), green), vTree.x) * mix(0.42, 1.2, bough);
     diffuseColor.a = tCard.a;
   } else {
     float dither = treeGrain;

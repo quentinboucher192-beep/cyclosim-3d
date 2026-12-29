@@ -74,7 +74,6 @@ export async function render(root) {
         <label class="check" style="margin-top:10px"><input type="checkbox" id="twoSpeed"${S.graphics.twoSpeed !== false ? ' checked' : ''}> Image fluide : redessiner le décor une image sur deux</label>
         <p class="muted small">Le cycliste et la vue changent à chaque image, le décor est complété entre deux : beaucoup moins de travail pour l’ordinateur. À décocher si l’image vous paraît étrange.</p>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="animalsOn"${S.graphics.animals !== false ? ' checked' : ''}> Animaux : vaches, moutons et marmottes (à la prochaine 3D)</label>
-        <label class="check"><input type="checkbox" id="signsOn"${S.graphics.signs !== false ? ' checked' : ''}> Feux rouges et stops au bord de la route, sur le profil et sur la petite carte (à la prochaine 3D)</label>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="softGL"${S.graphics.softwareGL ? ' checked' : ''}> Dépannage : dessiner la 3D sans la carte graphique</label>
         <p class="muted small">À cocher seulement si la 3D ne s’affiche pas du tout : le jeu devient beaucoup plus lent.</p>
       </section>
@@ -222,7 +221,6 @@ export async function render(root) {
   filmBox(root.querySelector('#filmBox'));
   root.querySelector('#seeIntro').onclick = () => void intro(true);
   root.querySelector('#loadFilm').onchange = (e) => ((S.graphics.film = e.target.checked), state.save());
-  root.querySelector('#signsOn').onchange = (e) => ((S.graphics.signs = e.target.checked), state.save());
   root.querySelector('#animalsOn').onchange = (e) => ((S.graphics.animals = e.target.checked), state.save());
   root.querySelector('#softGL').onchange = async (e) => {
     const on = e.target.checked;

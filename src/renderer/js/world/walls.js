@@ -764,14 +764,6 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       else {
         col = wlTile(l, p, fcGX, fcGY) * tint;
         fcN = wlN;
-        if (l >= ${L('pierre')} && l <= ${L('moellon')}) {
-          // (rough stones: from some distance their relief was only a ripple, the same all over the
-          // wall. What is seen there is the tone of each stone, and the dark joint around it)
-          float f9 = smoothstep(0.006, 0.022, fcFW), row9 = floor((mv + 0.05 * sin(mu * 2.3 + rnd * 9.0) + 40.0) / 0.27);
-          fcN = normalize(vec3(fcN.xy * (1.0 - 0.68 * f9), fcN.z));
-          float at9 = mu / 0.52 + 7.3 * fcHash(vec2(row9, rnd * 37.0)), h9 = fcHash(vec2(floor(at9 + 0.22 * sin(at9 * 2.1)), row9 + rnd * 19.0));
-          col *= (1.0 + 1.1 * f9 * (wlK - 0.5)) * (1.0 + f9 * (0.36 * h9 - 0.18));
-        }
       }
       if (joint < 1e2) {
         float w = max(fcFW, 0.004);
@@ -1015,7 +1007,7 @@ function windowHash(c, f, key, b) {
  * [x0, y0, x1, y1] (from the start of the wall and from the ground floor),
  * down to the floor or not, its shutters closed or not. */
 export function opening(w, c, f) {
-  const h = windowHash(c, f, w.key, w.bNum), col = windowHash(c, 77, w.key, w.bNum), left = (w.held && f < (w.held[c] || 0) ? w.was : w.blank) / 16, k0 = w.look;
+  const h = windowHash(c, f, w.key, w.bNum), col = windowHash(c, 77, w.key, w.bNum), left = w.blank / 16, k0 = w.look;
   if (f === 0 && (c === w.door || c === w.garage)) return null;
   const bal = w.balc && f > 0 && (c & 1) === 0;
   let k = bal ? k0.floorDoor : col < left * 0.85 || h < left * 0.15 ? NONE : col > 0.93 || h > 0.97 ? k0.smallOne : f < 1 ? k0.main : k0.above;
