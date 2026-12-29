@@ -781,7 +781,7 @@ float gdLitter = 0.0;      // dead leaves
 vec4 n0 = vec4(0.5), n1 = vec4(0.5), n2 = vec4(0.5); // soft noises
 vec3 gP, gPx, gPy, gdMacro, gSumC = vec3(0.0), gSumN = vec3(0.0), gT0, gB0;
 float gdL, gdFine, gTop = 0.0, gSumH = 0.0, gSum = 0.0, gBest = 0.0, gBestH = 0.5, gS0 = 1.0;
-vec4 gBestU = vec4(0.0); vec3 gdDbg = vec3(0.0);
+vec4 gBestU = vec4(0.0);
 bool gTwo = false, gSteep = false, gBank = false; // (gBank: a steep face below the snow, all of it read from the side)
 float gBare = 0.0; // (a steep slope high up: stones and rock)
 float gCrag = 0.0; // (rock that comes through the snow of a steep face)
@@ -1290,10 +1290,6 @@ export const GROUND_GLSL = `
     gdL = max(dot(gdMacro, GD_LUMA), 0.004);
     paved *= 1.0 - 0.75 * dirt * k;
   }
-  gdDbg = vec3(paved, grey, 0.0);
-  #ifdef ROADS
-  gdDbg.b = rdTrack;
-  #endif
   float wet = 0.0, damp = 0.0, tufts = 0.0, bits = 0.0, shore1 = 0.0, hole1 = 0.0, dry1 = 1.0;
   #ifdef BED
   {
