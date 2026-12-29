@@ -57,6 +57,19 @@ function before(route, roads, d) {
   }
   return right < 0 ? d : right;
 }
+/** The seconds of a ride as its lamps follow them: exactly those that are recorded while
+ * it runs; at a pause the lamps go on, and are back on them when it starts again.
+ * soft: they come from another computer, now and then a little late or early. */
+export function rideClock(soft = false) {
+  let at = null, rest = 0;
+  return (sec, dt, runs) => {
+    if (!runs) return (at === null ? sec : at) + (rest += dt);
+    rest = 0;
+    const next = at + dt, gap = sec - next;
+    return (at = !soft || at === null || Math.abs(gap) > 2 ? sec : next + gap * Math.min(1, dt));
+  };
+}
+
 /** Does one of them stand within r metres of that place? (for what is put along the road) */
 export function nearSignal(route, x, z, r) {
   if (!route.stops || !route.stops.length) return false;
