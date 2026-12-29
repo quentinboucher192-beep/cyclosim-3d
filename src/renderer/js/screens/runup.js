@@ -8,7 +8,9 @@ import { outsideRuns } from '../stats/outside.js';
 import { loadRideMetas } from '../stats/records.js';
 import { boxHolds, findPasses } from '../stats/segments.js';
 import { toast } from '../ui/dom.js';
+import { newId } from '../workout/workout.js';
 import { replaceTrack } from './retrack.js';
+import { saveRouteFromPoints } from './routes.js';
 
 const ENOUGH = RUN_UP * 0.95, READ = 40; // m; rides read at most
 const lengthTo = (points, segment) => Math.round(long([...points, segment[0]]));
@@ -56,11 +58,17 @@ export async function findLead(q, points, { own = null, seg = null } = {}) {
 /** What is written in the route that holds it */
 export const leadOf = (lead, segment, relief = false) => ({ m: lead.m, from: lead.from, to: segment[0].slice(0, 2), ...(relief ? { relief } : {}) });
 
-/** The route of the library gets this road before its segment. (Its rides keep the road they were made on) */
+/** A route made of this road and of the segment: for the ride only, never shown in the library -> its id */
+export async function saveLead(name, lead, segment, { runFor, relief = false, source = 'gpx', cloud = null }) {
+  const { doc } = await saveRouteFromPoints(`${name} (avec élan)`, [...lead.points, ...segment], source, { lead: leadOf(lead, segment, relief), hidden: { lead: lead.m, runFor, ...(cloud ? { cloud } : {}) } });
+  return doc.id;
+}
+
+/** This one gets another road before its segment. (Its rides keep the road they were made on) */
 export async function putLead(id, lead, segment) {
-  const { cloud, runFor } = (await api.routes.list()).find((r) => r.id === id) || {}, was = await api.routes.get(id);
+  const { cloud, runFor } = (await api.routes.all()).find((r) => r.id === id) || {}, was = await api.routes.get(id);
   await replaceTrack(id, [...lead.points, ...segment]);
-  const doc = await api.routes.get(id), meta = (await api.routes.list()).find((r) => r.id === id);
+  const doc = await api.routes.get(id), meta = (await api.routes.all()).find((r) => r.id === id);
   // (nobody changed this route by hand: there is no « track as it was imported » to go back to)
   if (!was.edited) delete doc.first, delete doc.edited;
   doc.lead = leadOf(lead, segment, !!was.terrain || !!(was.lead && was.lead.relief));
@@ -69,3 +77,34 @@ export async function putLead(id, lead, segment) {
 
 export const sameStart = (lead, segment) => !!lead && Math.abs(lead.to[0] - segment[0][0]) < 2e-5 && Math.abs(lead.to[1] - segment[0][1]) < 2e-5;
 export const noLead = () => void toast('Aucune route n’a été trouvée avant ce segment : vous partirez arrêté, sur la ligne.', 'warn', 8000);
+
+/**
+ * Until 1.99.0 the road before a segment of the clan was written in the route of the library
+ * itself: each gets its own track back, and the road goes to a route that is not shown.
+ * keep: the id of a route that is being ridden. -> the names of those that were put right
+ */
+export async function giveBack(keep = null) {
+  const done = [];
+  for (const old of await api.routes.all()) {
+    if (!old.lead || old.runFor || old.id === keep) continue;
+    try {
+      const was = await api.routes.get(old.id), at = was && was.lead ? was.points.findIndex((p) => sameStart(was.lead, [p])) : -1;
+      if (at < 1 || was.points.length - at < 2) continue; // (its track was changed by hand since)
+      const { lead, cloud, fav, folder, portions, ...rest } = old, name = `${was.name} (avec élan)`;
+      if (cloud && !(await api.routes.all()).some((r) => r.runFor === cloud.id)) {
+        const { first, edited, portions: cut, ...doc } = was, id = newId('rt');
+        await api.routes.save({ ...doc, id, name }, { ...rest, id, name, lead, cloud, runFor: cloud.id });
+      }
+      await replaceTrack(old.id, was.points.slice(at));
+      const doc = await api.routes.get(old.id), { lead: gone, ...meta } = (await api.routes.all()).find((r) => r.id === old.id);
+      if (!was.edited) delete doc.first, delete doc.edited;
+      delete doc.lead;
+      if (was.gpxEle && was.gpxEle.length === was.points.length) Object.assign(doc, { gpxEle: was.gpxEle.slice(at), relief: was.relief }), (meta.reliefFromDem = true);
+      await api.routes.save(doc, { ...meta, ...(cloud ? { cloud } : {}) });
+      done.push(was.name);
+    } catch (e) {
+      console.warn('road before a segment', e);
+    }
+  }
+  return done;
+}

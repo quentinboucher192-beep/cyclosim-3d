@@ -38,18 +38,20 @@ import { openInvent } from './invent.js';
 import { openLoops } from './loops.js';
 import { placesBox } from './places.js';
 import { countRoads, roadBadge, roadBox } from './roadkinds.js';
+import { signsLine } from './roadsigns.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
-// function that gives it, called once the track is known to be good
-export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, ...extra } = {}) {
+// function that gives it, called once the track is known to be good. hidden: what is written
+// in the summary of a route that is not shown (runup.js)
+export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, hidden = null, ...extra } = {}) {
   const id = newId('rt');
   const route = new Route({ id, name, points });
   const folder = typeof into === 'function' ? await into() : into;
   const doc = { id, name, createdAt: new Date().toISOString(), source, points, ...extra };
-  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}) };
+  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}), ...hidden };
   await api.routes.save(doc, meta);
-  viewAdded(meta);
+  if (!hidden) viewAdded(meta);
   return { doc, route };
 }
 
@@ -504,6 +506,7 @@ async function routeDetails(meta, onChange) {
       ${doc.first ? `<div class="rd-relief" id="rdFirst"><div>${icon('route', 18)}</div><div class="grow"><b>Tracé modifié</b> le ${esc(dayFr(doc.edited || doc.first.at))}. Le tracé importé est gardé.</div><button class="btn sm">${icon('undo', 14)} Revenir au tracé d’origine</button></div>` : ''}
       ${reliefSection(doc, meta)}
       <div id="rdRoads"></div>
+      <div id="rdSigns"></div>
       <div id="rdPortions"></div>
       <div id="rdPlaces" class="pl-box"></div>
       <h4>${icon('clock', 16)} Vos sorties sur ce parcours (${rides.length})</h4>
@@ -533,6 +536,10 @@ async function routeDetails(meta, onChange) {
   });
   roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true), (some) => near && near.show(some));
   places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
+  void signsLine(B.querySelector('#rdSigns'), meta, route, () => {
+    m.close();
+    app.navigate('signs');
+  }).then((list) => list && near && near.signs(list));
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {
     route, doc, id: meta.id,

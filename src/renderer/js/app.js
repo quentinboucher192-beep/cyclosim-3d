@@ -13,6 +13,8 @@ import { openWelcome } from './screens/planwish.js';
 import { offerCount } from './ui/counted.js';
 import { intro, unseen } from './ui/intro.js';
 import * as routes from './screens/routes.js';
+import { giveBack } from './screens/runup.js';
+import { cutRide } from './ride/journal.js';
 import * as workouts from './screens/workouts.js';
 import * as plan from './screens/plan.js';
 import * as devicesScreen from './screens/devices.js';
@@ -34,6 +36,7 @@ import { initUpdates } from './ui/updates.js';
 import * as palmares from './screens/palmares.js';
 import * as mymap from './screens/mymap.js';
 import * as tiles3d from './screens/tiles3d.js';
+import * as roadsigns from './screens/roadsigns.js';
 import { phoneAgain } from './ui/phonebox.js';
 import { screensStart } from './ui/screens.js';
 import { keepCut, offerResume } from './ui/resume.js';
@@ -51,6 +54,7 @@ const TABS = [
   { id: 'home', label: 'Accueil', icon: 'home', mod: home },
   { id: 'routes', label: 'Parcours', icon: 'map', mod: routes },
   { id: 'gpxmap', label: 'Carte GPX', icon: 'satellite', mod: gpxmap },
+  { id: 'signs', label: 'Feux et stops', icon: 'lights', mod: roadsigns },
   { id: 'tiles', label: 'Tuiles 3D', icon: 'layers', mod: tiles3d },
   { id: 'workouts', label: 'Séances', icon: 'chart', mod: workouts },
   { id: 'plan', label: 'Mon plan', icon: 'target', mod: plan },
@@ -88,7 +92,7 @@ function shell() {
   document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => (ready ? navigate(b.dataset.tab) : mark((first = b.dataset.tab)))));
 }
 
-const mark = (id) => document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
+const mark = (id) => document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id) && b.scrollIntoView({ block: 'nearest' }));
 
 let turn = 0;
 async function navigate(tab) {
@@ -228,6 +232,11 @@ async function main() {
     if (!document.querySelector('.modal-back')) void openFinder(TABS);
   });
   startWatch();
+  // (the kilometre before a segment was written in its route: taken out, once)
+  if ((await api.routes.all().catch(() => [])).some((r) => r.lead && !r.runFor)) {
+    const cut = await cutRide(), names = await giveBack(cut && cut.head.routeId).catch((e) => (console.warn('road before a segment', e), []));
+    if (names.length) toast(names.length > 1 ? `${names.length} parcours ont retrouvé leur vrai tracé, sans le kilomètre d’élan : ${names.map((n) => `« ${n} »`).join(', ')}.` : `« ${names[0]} » a retrouvé son vrai tracé, sans le kilomètre d’élan.`, 'ok', 10000);
+  }
   ready = true;
   navigate(first || (await home.opening()));
   void opened.then(() => {
