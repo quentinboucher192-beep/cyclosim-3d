@@ -76,20 +76,6 @@ await build({
   plugins: [onlyUsed, apart],
   logLevel: 'info',
 });
-// The page of the film of a loading, in a process of its own (src/main/film.js)
-await build({
-  entryPoints: [join(root, 'src/renderer/js/filmpage.js')],
-  bundle: true,
-  format: 'esm',
-  target: 'chrome120',
-  outfile: join(out, 'filmpage.js'),
-  minifyWhitespace: !watch,
-  minifySyntax: !watch,
-  legalComments: 'none',
-  loader: { '.glb': 'binary' },
-  plugins: [apart],
-  logLevel: 'info',
-});
 // What looks for the loops of « Générer une boucle » (route/loops.js), on a thread too
 await build({
   entryPoints: [join(root, 'src/renderer/js/route/loopwork.js')],
@@ -106,7 +92,7 @@ await build({
 for (const f of models) await build({ entryPoints: [f], bundle: true, format: 'esm', target: 'chrome120', minify: true, loader: { '.glb': 'binary', '.ogg': 'binary' }, outfile: join(out, basename(f) + '.js') });
 
 writeNames(out);
-for (const f of ['index.html', 'film.html']) cpSync(join(root, 'src/renderer', f), join(out, f));
+cpSync(join(root, 'src/renderer/index.html'), join(out, 'index.html'));
 for (const f of ['voice-tap.js', 'voice-talk.js', 'place-sound.js']) cpSync(join(root, 'src/renderer', f), join(out, f));
 cpSync(join(root, 'src/renderer/styles.css'), join(out, 'styles.css'));
 cpSync(join(root, 'assets'), join(out, 'assets'), { recursive: true });

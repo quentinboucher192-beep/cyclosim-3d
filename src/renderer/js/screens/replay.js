@@ -20,10 +20,9 @@ import { icon } from '../ui/icons.js';
 import { fmtTime, fmtDate, fmtNum, parseTime, fmtKg, dateFormat } from '../ui/format.js';
 import { fitCanvas } from '../ui/charts.js';
 import { openCorrectRide, updatedRelief } from './correctride.js';
-import { draftedIn, listSegments, samePassages, updateRide } from '../stats/segmentlib.js';
+import { listSegments, samePassages, updateRide } from '../stats/segmentlib.js';
 import { jerseys, Together } from '../stats/compare.js';
 import { openReliefDownload } from './reliefui.js';
-import { ownRoad } from './retrack.js';
 import { showHoverTip, hideProfileHover, gradeTxt } from '../ui/profilehover.js';
 import { perf } from '../perf/perf.js';
 import { startPerf, stopPerf } from '../perf/session.js';
@@ -330,7 +329,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   if (world.lost) lost = true; // (already)
   if (P) {
     const st = stateAt(t); // (the landscape is prepared there)
-    world.setState(st.s, st.speed, 0, 0, st.hr, st.t);
+    world.setState(st.s, st.speed, 0, 0, st.hr);
   }
   if (!load.stopped) await world.prepare(load.part(0.18, many ? 0.94 : 1), () => load.stopped);
   if (!load.stopped) await ghosts(load.part(0.94, 1));
@@ -522,10 +521,8 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (looked) return;
     looked = true;
     try {
-      const all = await listSegments(), segs = await updateRide(all, doc), box = $('#vSeg');
-      // (those that are no record can be seen again too)
-      const mine = [...segs.map((s) => ({ seg: s, passes: s.efforts.filter((e) => e.ride === rideId) })), ...(await draftedIn(all, doc))];
-      const list = mine.flatMap((q) => q.passes.map((e) => ({ name: q.seg.name, t0: e.t0, sec: e.sec }))).sort((a, b) => a.t0 - b.t0);
+      const segs = await updateRide(await listSegments(), doc), box = $('#vSeg');
+      const list = segs.flatMap((s) => s.efforts.filter((e) => e.ride === rideId).map((e) => ({ name: s.name, t0: e.t0, sec: e.sec }))).sort((a, b) => a.t0 - b.t0);
       if (!box || !list.length) return;
       box.innerHTML = `<option value="">Un de mes segments…</option>${list.map((e, i) => `<option value="${i}">${esc(e.name)} · ${fmtTime(e.sec)}</option>`).join('')}`;
       box.hidden = false;
@@ -572,7 +569,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         $('#rCam').value = camera;
         world.beginExport(w, h);
         world.finest = true;
-        world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power, st.hr, st.t);
+        world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power, st.hr);
         world.snap();
         const t0 = performance.now();
         for (let i = 0; i < 24 && !(i > 7 && performance.now() - t0 > 6000); i++) {
@@ -802,7 +799,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     }
     const st = stateAt(t), still = isStill(now), calmFor = now - calm;
     world.finest = still;
-    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power, st.hr, st.t);
+    world.setState(st.s, st.speed, playing ? animCadence(st.cadence, st.power) : 0, st.power, st.hr);
     if (world.setDay(lightAt(t), true)) calm = now;
     world.update(still ? 0 : dt * Math.min(speed, 3), { ride: still ? 0 : dt * speed });
     if (world.ghosts) world.ghosts.move(ghostsAt(st, playing), still ? 0 : dt * Math.min(speed, 3));
@@ -880,7 +877,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     lost = !!w.lost;
     world = w;
     world.onLost = onLost;
-    world.setState(st.s, st.speed, 0, 0, st.hr, st.t);
+    world.setState(st.s, st.speed, 0, 0, st.hr);
     await world.prepare(load.part(0.05, many ? 0.93 : 1), () => load.stopped);
     if (!load.stopped) await ghosts(load.part(0.93, 1));
     if (load.stopped) return away();
@@ -921,11 +918,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
           drawOverlay(ctx, W, H, overlayData(st.figures), overlayOpts());
           if (many && w.ghosts) for (const g of spreadTags(tagsOf(st.figures, w.ghosts.places()), W, H, ov.scale)) drawTag(ctx, g, W, H, ov.scale);
         },
-        path: () => {
-          const p = newPath();
-          p.route.stops = route.stops; // (the lights and the stops of the game)
-          return p;
-        },
+        path: newPath,
         quality: S.graphics.quality,
         world: { geo, colors: riderLook(S), cameraMode: story ? story.camera : $('#rCam').value, ghosts: many ? looks() : null, fx: S.graphics.fx, animals: S.graphics.animals !== false },
         still: world.canvas,
@@ -1010,12 +1003,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   (async () => {
     const rdoc = doc.routeId ? await api.routes.get(doc.routeId).catch(() => null) : null;
     const box = $('#rRelief');
-    // (its route was deleted, or its track changed: the scenery of the road that was ridden)
-    const track = rdoc && rdoc.source === 'demo' ? null : await ownRoad(doc);
-    if (!box || (!track && (!rdoc || rdoc.source === 'demo' || !Array.isArray(rdoc.points)))) return;
-    const t = track ? geo && { imagery: geo.hasImg } : rdoc.terrain;
+    if (!box || !rdoc || rdoc.source === 'demo' || !Array.isArray(rdoc.points)) return;
+    const t = rdoc.terrain;
     box.innerHTML = `<div class="small">${icon('mountain', 15)} ${t
-      ? `Relief réel${t.imagery ? ' et photos aériennes' : ''} ${t.at ? `téléchargés le ${esc(fmtDate(t.at))}` : 'de la route roulée'}.`
+      ? `Relief réel${t.imagery ? ' et photos aériennes' : ''} téléchargés le ${esc(fmtDate(t.at))}.`
       : '<b>Décor 3D généré.</b> Téléchargez le relief réel et les photos aériennes du parcours : le replay et la vidéo montreront les vrais paysages.'}</div>
       <button class="btn sm ${t ? '' : 'primary'}" id="rReliefGo">${icon('download', 14)} ${t ? 'Mettre à jour le relief' : 'Relief réel et photos'}</button>`;
     box.hidden = false;
@@ -1024,7 +1015,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       if (exporting) return;
       setPlaying(false);
       openReliefDownload(doc.routeId, {
-        track,
         onDone: (changed) => {
           if (!changed) return;
           cleanup();

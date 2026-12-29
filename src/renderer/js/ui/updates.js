@@ -2,7 +2,6 @@
 import { api } from '../api.js';
 import { esc, toast } from './dom.js';
 import { icon } from './icons.js';
-import { worldsGone } from '../world/world.js';
 
 let st = null;
 const subs = new Set();
@@ -48,7 +47,6 @@ export async function downloadUpdate() {
 }
 
 export async function installUpdate() {
-  await worldsGone(); // (the 3D kept for the next ride)
   const ok = await api.updates.install();
   if (!ok) toast('Aucune mise à jour prête à installer.', 'warn');
   return ok;

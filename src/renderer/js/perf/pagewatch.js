@@ -206,7 +206,6 @@ export function startScreens(on, hello) {
     cancel: (id) => clearTimeout(id),
     quiet: (cb) => requestIdleCallback(safe(cb), { timeout: 8000 }),
     heap: () => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0),
-    apart: () => perf.apart, // (the 3D kept for the next ride: not a leak)
     nodes: () => (all = all || document.getElementsByTagName('*')).length,
     look: () => quiet(api.perf.look()),
     tell: (id) => void quiet(api.perf.screen(id)),
