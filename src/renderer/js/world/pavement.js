@@ -238,8 +238,8 @@ function backOf(row, dir) {
   for (let j = dir > 0 ? row.length - 1 : 0; j >= 0 && j < row.length; j -= dir) {
     const o = row[j], last = out[out.length - 1];
     if (last && (last.s - o.s) * dir < 0.05) continue;
-    // (the front may be further in: a wall is known every few metres only)
-    if (last && ((last.wall && o.W < last.W + 0.25 * Math.abs(o.s - last.s)) || Math.abs(o.s - out[0].s) > 24)) break;
+    // (as far as the second place where the front is close: it may stand a little behind the first)
+    if (last && ((last.wall && (out.length < 2 || out[out.length - 2].wall || o.W < last.W)) || Math.abs(o.s - out[0].s) > 24)) break;
     out.push(o);
     if (o.W > most + 0.05) {
       most = o.W;
