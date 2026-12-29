@@ -1,6 +1,7 @@
 // Creates the 3D world, or explains what to do when WebGL cannot start
 // (outdated graphics driver, blocklisted GPU, remote desktop…).
-import { World } from '../world/world.js';
+import { World, worldsGone } from '../world/world.js';
+import { named, stillThere as there, takeBack } from '../world/again.js';
 import { modal } from '../ui/dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
@@ -70,11 +71,27 @@ export function cardGone(onBack) {
   });
 }
 
+// What a landscape is made with, and cannot be changed afterwards.
+function made(quality) {
+  const G = state.settings.graphics;
+  return { quality: qualityNow(quality), temporal: G.twoSpeed !== false && !lightSince(), light: !!lightSince(), packed: G.packed, animals: G.animals !== false };
+}
+
+// Before a ride: the 3D of the last one, when it was on this route (createWorld then takes it), or
+// null once the others are gone.
+export const stillThere = (route) => there(route, state.settings, made(state.settings.graphics.quality));
+
 // (report, stopped: see World.make; opts.quiet: no dialog if it cannot be made)
 export async function createWorld(container, path, { quiet, ...opts }, onBack, report, stopped) {
   try {
-    const G = state.settings.graphics;
-    const w = await World.make(container, path, { ...opts, quality: qualityNow(opts.quality), temporal: G.twoSpeed !== false && !lightSince(), light: !!lightSince(), packed: G.packed, animals: G.animals !== false, fx: G.fx }, report, stopped);
+    const how = made(opts.quality), all = { ...opts, ...how, fx: state.settings.graphics.fx };
+    let w = await takeBack(container, path, all);
+    if (!w) {
+      await worldsGone();
+      const name = named(path.route, state.settings, how); // (before the road is changed)
+      w = await World.make(container, path, all, report, stopped);
+      w.name = name;
+    }
     first = first || (w.renderer ? cardString(w.renderer.getContext()) : '');
     if (!(stopped && stopped())) w.auto = true; // (the size of the picture follows the graphics card. Stopped half-way: the screen lets it go)
     window.__cycloWorld = w; // inspected by the automated tests
