@@ -42,7 +42,7 @@ const NONE = new Tiles();
 
 /** progress(part of the work done); stop() -> true to give up (-> null) */
 export async function readUse(progress = () => {}, stop = () => false) {
-  const [{ custom, folders }, metas] = await Promise.all([api.tiles.inventory(), api.routes.list()]);
+  const [{ custom, folders }, metas] = await Promise.all([api.tiles.inventory(), api.routes.all()]);
   const disk = new Map();
   for (const [dir, a] of Object.entries(folders)) {
     const m = new Map();
@@ -216,7 +216,7 @@ export async function takeAway(use, gone) {
       if (!doc || !doc.terrain) continue;
       doc.terrain = then.dem ? { ...doc.terrain, imagery: doc.terrain.imagery && then.img, gaps: true } : null;
       const { terrain } = doc;
-      await api.routes.save(doc, { ...(await api.routes.list()).find((m) => m.id === route.id), terrain });
+      await api.routes.save(doc, { ...(await api.routes.all()).find((m) => m.id === route.id), terrain });
     } catch (e) {
       console.warn('relief of a route', e);
     }

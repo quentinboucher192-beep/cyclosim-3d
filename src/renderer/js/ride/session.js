@@ -1,6 +1,7 @@
 // A ride in progress: reads the sensors, runs the physics on the ride path,
 // drives the home trainer (gradient or ERG), runs the workout and records.
 import { zonesOf } from '../stats/zones.js';
+import { simulated } from '../stats/simulated.js';
 import { partsOf } from '../stats/parts-ridden.js';
 import { traceOf } from '../stats/trace.js';
 import { climbedCols } from '../route/climbedcols.js';
@@ -501,9 +502,9 @@ export function computeSummary(S, ftp) {
 
 // Light summary stored next to each ride, used by the lists and the statistics
 // (v2 adds the power curve, the weight at the time of the ride and the load).
-export const RIDE_META_VERSION = 12; // 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone; 10: which parts of its route; 11: on which bike
+export const RIDE_META_VERSION = 13; // 13: no record on the simulator; 3: session analysis score; 4: records over 1 s; 5: simulator, great climbs; 6: its road, for the map; 7: drift of the heart; 8: where it comes from; 9: time in each power zone; 10: which parts of its route; 11: on which bike
 export function rideMeta(doc) {
-  const s = doc.summary, box = rideBox(doc), from = doc.devices && (doc.devices.start || doc.devices.end), trainer = from && from.trainer;
+  const s = doc.summary, box = rideBox(doc), sim = simulated(doc);
   return {
     v: RIDE_META_VERSION,
     id: doc.id,
@@ -527,7 +528,7 @@ export function rideMeta(doc) {
     parts: partsOf(doc.samples),
     // (the first one of all for the rides older than the garage, none for the ones made elsewhere)
     bike: doc.source === 'strava' ? null : doc.bike || 'route',
-    prs: doc.prs || null,
+    prs: sim ? null : doc.prs || null,
     ...(doc.note ? { note: doc.note } : {}),
     chase: doc.chase ? { kind: doc.chase.kind, sec: doc.chase.sec, won: !!doc.chase.won } : null,
     race: doc.race ? { place: doc.race.place, many: doc.race.rows.length, ...(doc.race.tour ? { tour: { of: doc.race.tour.of, place: doc.race.tour.place, last: doc.race.tour.last } } : {}) } : null,
@@ -536,7 +537,7 @@ export function rideMeta(doc) {
     ...reviewFacts(doc),
     ...(doc.source === 'strava' ? { from: 'strava' } : {}),
     box,
-    sim: !!(trainer && trainer.kind === 'sim'),
+    sim,
     cols: climbedCols(doc.samples || {}, box),
     trace: box ? traceOf(doc.samples) : '',
   };

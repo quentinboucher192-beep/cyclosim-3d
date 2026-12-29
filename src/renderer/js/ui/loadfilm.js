@@ -12,7 +12,7 @@ import { FilmScore, chosen, wanted } from '../audio/filmscore.js';
 // graphics chip reads it. (« smooth » is not looked at: Chromium answers it from the pictures lost
 // in earlier films, kept on the disk. One busy loading, and it says no for ever.)
 const KIND = { type: 'media-source', video: { contentType: CODEC, width: 1920, height: 1080, bitrate: 1e7, framerate: 24 } };
-const chip = async () => {
+export const chip = async () => {
   try {
     const r = await navigator.mediaCapabilities.decodingInfo(KIND);
     return r.supported && r.powerEfficient;
@@ -24,12 +24,17 @@ const chip = async () => {
 // or « Voir le film » at the opening)
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches && state.settings.graphics.film !== true;
 
+/** A film may be shown while something loads */
+export const allowed = () => {
+  const g = state.settings.graphics;
+  return g.film !== false && !g.softwareGL && FILMS.some(kept) && !calm();
+};
+
 /** el: the loading screen; always: nothing is being loaded (the opening), any computer may read
  * it ('asked': by the rider); one: this film, else the first at the opening, one drawn when loading. Returns what stops it and gives its memory back (.hush(): the music
  * dies away, the film still plays). */
 export function film(el, always = false, one = null) {
-  const g = state.settings.graphics;
-  if ((!always && (g.film === false || g.softwareGL || !FILMS.some(kept))) || (always !== 'asked' && calm())) return Object.assign(() => {}, { hush() {} });
+  if (always ? always !== 'asked' && calm() : !allowed()) return Object.assign(() => {}, { hush() {} });
   const v = document.createElement('video'), which = one || (always ? FILMS[0] : draw());
   Object.assign(v, { className: 'load-film', muted: true, playsInline: true, disablePictureInPicture: true });
   v.setAttribute('aria-hidden', 'true');

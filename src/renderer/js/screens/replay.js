@@ -20,7 +20,7 @@ import { icon } from '../ui/icons.js';
 import { fmtTime, fmtDate, fmtNum, parseTime, fmtKg, dateFormat } from '../ui/format.js';
 import { fitCanvas } from '../ui/charts.js';
 import { openCorrectRide, updatedRelief } from './correctride.js';
-import { listSegments, samePassages, updateRide } from '../stats/segmentlib.js';
+import { draftedIn, listSegments, samePassages, updateRide } from '../stats/segmentlib.js';
 import { jerseys, Together } from '../stats/compare.js';
 import { openReliefDownload } from './reliefui.js';
 import { ownRoad } from './retrack.js';
@@ -522,8 +522,10 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     if (looked) return;
     looked = true;
     try {
-      const segs = await updateRide(await listSegments(), doc), box = $('#vSeg');
-      const list = segs.flatMap((s) => s.efforts.filter((e) => e.ride === rideId).map((e) => ({ name: s.name, t0: e.t0, sec: e.sec }))).sort((a, b) => a.t0 - b.t0);
+      const all = await listSegments(), segs = await updateRide(all, doc), box = $('#vSeg');
+      // (those that are no record can be seen again too)
+      const mine = [...segs.map((s) => ({ seg: s, passes: s.efforts.filter((e) => e.ride === rideId) })), ...(await draftedIn(all, doc))];
+      const list = mine.flatMap((q) => q.passes.map((e) => ({ name: q.seg.name, t0: e.t0, sec: e.sec }))).sort((a, b) => a.t0 - b.t0);
       if (!box || !list.length) return;
       box.innerHTML = `<option value="">Un de mes segments…</option>${list.map((e, i) => `<option value="${i}">${esc(e.name)} · ${fmtTime(e.sec)}</option>`).join('')}`;
       box.hidden = false;

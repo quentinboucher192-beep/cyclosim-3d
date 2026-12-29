@@ -13,7 +13,7 @@ import { powerCurve, RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick } from
 import { loadRideMetas, recordsOf } from '../stats/records.js';
 import { LineChart, SERIES, legendHtml } from '../ui/statcharts.js';
 import { RideChart } from '../ui/ridechart.js';
-import { uploadToStrava, exportFit, exportAnalysis, stravaDescription } from './history.js';
+import { dropPhotos, uploadToStrava, exportFit, exportAnalysis, stravaDescription } from './history.js';
 import { openCorrectRide } from './correctride.js';
 import { curvesUnder, rideSegments } from './ridecurves.js';
 import { reviewRide } from '../stats/review.js';
@@ -23,6 +23,7 @@ import { LEVELS } from '../ride/field.js';
 import { CHASES } from '../ride/chase.js';
 import { takenOf } from '../ride/fuel.js';
 import { canCompare, openVersus } from './versus.js';
+import { simulated, SIM_WORDS } from '../stats/simulated.js';
 
 const tookLine = (doc) => {
   const q = takenOf(doc);
@@ -52,10 +53,10 @@ export async function showRideDetails(doc, opts = {}) {
   const kg = doc.profile?.weightKg || state.settings.profile.weightKg;
   const { curve, at } = powerCurve(doc.samples?.power || []), zones = zonesOf(doc.samples, doc.profile?.ftp);
   const metas = await (opts.metas || loadRideMetas());
-  const others = metas.filter((m) => m.id !== doc.id);
+  const others = metas.filter((m) => m.id !== doc.id), sim = simulated(doc);
   const prev = recordsOf(others);
-  const best = recordsOf(metas.some((m) => m.id === doc.id) ? metas : [...others, { curve, weightKg: kg, id: doc.id, name: doc.name, createdAt: doc.createdAt }]);
-  const prs = RECORD_DURATIONS.filter((d) => curve[d] != null && prev[d] && curve[d] > prev[d].w);
+  const best = recordsOf(metas.some((m) => m.id === doc.id) ? metas : [...others, { curve, weightKg: kg, id: doc.id, name: doc.name, createdAt: doc.createdAt, sim }]);
+  const prs = sim ? [] : RECORD_DURATIONS.filter((d) => curve[d] != null && prev[d] && curve[d] > prev[d].w);
 
   let chart = null, rideChart = null, rows = null, segments = null, notes = null, next = opts.onClose;
   const m = modal({
@@ -71,6 +72,7 @@ export async function showRideDetails(doc, opts = {}) {
     },
     content: `
       ${opts.endOfRide ? '' : `<p class="muted" style="margin-top:0">${esc(fmtDate(doc.createdAt))} · ${esc(doc.routeName || '')}${doc.source === 'strava' ? ' · importée de Strava' : ''}</p>`}
+      ${sim ? `<p class="muted small">${SIM_WORDS}, ni de puissance ni sur les segments.</p>` : ''}
       ${doc.corrected ? `<div class="fix-note">Sortie recalculée le ${esc(fmtDate(doc.corrected.at))} avec ${fmtKg(doc.corrected.weightKg)}${doc.corrected.relief ? ' et le relief mis à jour' : ''} (enregistrée avec ${fmtKg(doc.original?.profile?.weightKg)}). <a href="#" id="sFixAgain">Modifier</a></div>` : ''}
       <div class="summary-grid">
         <div><label>Distance</label><b>${fmtKm(s.distance, 2)}</b></div>
@@ -92,7 +94,7 @@ export async function showRideDetails(doc, opts = {}) {
       ${zones ? `<h3 class="zt-h">${icon('bolt')} Temps dans chaque zone de puissance <span class="muted small">d’après les watts de chaque seconde, FTP ${doc.profile.ftp} W</span></h3>${zoneTable(zones, doc.profile.ftp)}` : ''}
       <section class="dy" id="rdDiary"></section>
       ${raceHtml(doc.race)}
-      ${chaseHtml(doc.chase)}
+      ${chaseHtml(sim && doc.chase ? { ...doc.chase, record: false } : doc.chase)}
       ${reviewHtml(reviewRide(doc))}
 
       <div class="row between wrap gap" style="margin-top:18px"><h3 style="margin:0">${icon('chart')} Déroulé de la sortie</h3>
@@ -106,11 +108,11 @@ export async function showRideDetails(doc, opts = {}) {
       <div class="best-grid">${RECORD_DURATIONS.filter((d) => curve[d] != null).map((d) => {
         const w = curve[d];
         const pr = prs.includes(d);
-        const pct = best[d] ? Math.round((w / best[d].w) * 100) : 100;
+        const pct = best[d] ? Math.round((w / best[d].w) * 100) : null;
         return `<div class="best ${pr ? 'pr sel' : ''}" data-d="${d}" role="button" tabindex="0" title="De ${fmtTime(at[d])} à ${fmtTime(at[d] + d)} : cliquez pour l’encadrer sur le graphique">
           <label>${durLabel(d)}</label><b>${w}<small>W</small></b>
           <span>${fmtNum(w / kg, 2)} W/kg</span>
-          <em>${pr ? `${icon('trophy', 11)} Record !` : `${pct} % du record`}</em></div>`;
+          <em>${pr ? `${icon('trophy', 11)} Record !` : pct == null ? 'aucun record' : `${pct} % du record`}</em></div>`;
       }).join('')}</div>
       ${curve[7200] == null ? `<p class="muted small">Les durées plus longues que la sortie (${RECORD_DURATIONS.filter((d) => curve[d] == null).map(durLabel).join(', ')}) n’apparaissent pas.</p>` : ''}
 
@@ -235,7 +237,7 @@ export async function showRideDetails(doc, opts = {}) {
 
 // The pictures taken during the ride, and the way to Strava: they go with the
 // ride when Strava has opened that door, else they are dropped on the page of the activity.
-async function photoBox(box, doc) {
+async function photoBox(box, doc) { // (by hand: history.js dropPhotos)
   const S = state.settings, had = doc.photos ? await api.photos.read(doc.photos).catch(() => []) : [];
   if (!box.isConnected) return;
   const sent = doc.strava && doc.strava.url && !doc.strava.imported;
@@ -246,7 +248,7 @@ async function photoBox(box, doc) {
     box.querySelector('#phMake').onclick = () => document.querySelector('.modal-back #sReplay').click();
     return;
   }
-  box.innerHTML = `<div class="row gap wrap between"><div><b>${had.length} photo${had.length > 1 ? 's' : ''} de la sortie</b><div class="muted small">${sent && doc.strava.photos ? `${doc.strava.photos} déjà sur Strava. Un clic ouvre votre activité et le dossier pour en ajouter d’autres.` : sent ? 'Strava réserve l’envoi automatique des photos aux logiciels qu’il a acceptés, et ne l’a pas ouvert à votre accès. Un clic ouvre votre activité et le dossier : il reste à glisser les photos dans la page.' : 'Rangées dans votre dossier Images. Elles partent avec la sortie si Strava l’accepte pour votre accès.'}</div></div>
+  box.innerHTML = `<div class="row gap wrap between"><div><b>${had.length} photo${had.length > 1 ? 's' : ''} de la sortie</b><div class="muted small">${sent && doc.strava.photos ? `${doc.strava.photos} déjà sur Strava. Un clic ouvre votre activité et le dossier pour en ajouter d’autres.` : sent && doc.strava.photoWhy && doc.strava.photoWhy !== 'closed' ? `Strava avait ouvert l’envoi, mais il a échoué (${esc(doc.strava.photoWhy)}). Un clic ouvre votre activité et le dossier : il reste à glisser les photos dans la page.` : sent ? 'Strava réserve l’envoi automatique des photos aux logiciels qu’il a acceptés, et ne l’a pas ouvert à votre accès. Un clic ouvre votre activité et le dossier : il reste à glisser les photos dans la page.' : 'Rangées dans votre dossier Images. Elles partent avec la sortie si Strava l’accepte pour votre accès.'}</div></div>
       <div class="row gap"><button class="btn" id="phOpen">${icon('folder', 15)} Ouvrir le dossier</button>${sent ? `<button class="btn primary" id="phAdd">${icon('strava', 15)} Ajouter sur Strava</button>` : ''}</div></div>
     <div class="photo-row"></div>
     <label class="check small"><input type="checkbox" id="phOn"${S.photos !== false ? ' checked' : ''}> Prendre des photos pendant mes sorties</label>`;
@@ -260,11 +262,7 @@ async function photoBox(box, doc) {
   }
   const open = () => api.photos.open(doc.photos).catch((e) => toast(e.message, 'error'));
   box.querySelector('#phOpen').onclick = open;
-  if (sent) box.querySelector('#phAdd').onclick = async () => {
-    await open();
-    api.shell.open(`${doc.strava.url}/edit`);
-    toast('Glissez les photos du dossier dans la page Strava, puis enregistrez.', 'info', 12000);
-  };
+  if (sent) box.querySelector('#phAdd').onclick = () => dropPhotos(doc);
   box.querySelector('#phOn').onchange = (e) => {
     S.photos = e.target.checked;
     state.save();
