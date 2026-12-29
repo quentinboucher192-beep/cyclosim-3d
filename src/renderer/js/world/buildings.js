@@ -304,14 +304,13 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
           attic = y;
         }
       }
-      let balc = false, open = false, blind = false, half = false, shut = false, town = shops, trade = shops && !seen;
+      let balc = false, open = false, blind = false, half = false, town = shops, trade = shops && !seen;
       if (seen && nb >= 1 && len > 2.6) {
         const next = faced(mates, ax + cx, az + cz, bx + cx, bz + cz, nrm);
         open = !next;
         // (a small house against a long wall hides a part of it)
         half = len > 12 && !!next && [0.12, 0.5, 0.88].filter((t) => mates.some((o) => inside(o.pts, ax + (bx - ax) * t + nrm[0] * 1.5 + cx, az + (bz - az) * t + nrm[2] * 1.5 + cz))).length < 2;
-        shut = next > 0.62 * (eave - gMin);
-        blind = !half && shut;
+        blind = !half && next > 0.62 * (eave - gMin);
         // (its panes mirror the house opposite, or the open country)
         town ||= [9, 16, 23].some((d) => mates.some((o) => inside(o.pts, (ax + bx) / 2 + nrm[0] * d + cx, (az + bz) / 2 + nrm[2] * d + cz)));
         trade = shops && open;
@@ -327,9 +326,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         const x = ax + (bx - ax) * t + cx, z = az + (bz - az) * t + cz, q = field.roadQuery(x, z, 28), r = q && field.roadQuery(x + nrm[0] * 3, z + nrm[2] * 3, 28);
         if (r && r.d < q.d - 1.2) street = true;
       }
-      const left = ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0), was = Math.min(15, left + (shut ? 8 : 0));
-      const w = { look: look.k, key, bNum, door, garage, balc, blank: street ? (look.blank < 6 ? 0 : 3) : Math.min(15, left + (blind ? 8 : 0)), was, held: null, closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
-      if (street) w.held = heldBy(mates, field, w, { ax: ax + cx, az: az + cz, dx: (bx - ax) / len, dz: (bz - az) / len, nrm, nb, floors, up: foot - gMin });
+      const w = { look: look.k, key, bNum, door, garage, balc, blank: street ? (look.blank < 6 ? 0 : 3) : Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
       // (the ground between its corners, higher or lower than from one to the other)
       let swell = 0, dip = 0;
       if (seen > 1 && len > 5) for (const t of [0.25, 0.5, 0.75]) {
@@ -375,7 +372,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       let y0 = low0, y1 = low1;
       if ((dug || (lift > 0.5 && !shops)) && foot - gMin + lift > 0.7) {
         y0 = y1 = foot;
-        if (Math.min(ground[k], ground[j], bed[k], bed[j]) + dip < foot + 0.02) {
+        if (Math.min(ground[k], ground[j], bed[k], bed[j]) + dip < foot - 0.1) {
           const d0 = Math.min(low0, foot), d1 = Math.min(low1, foot);
           const cur = [...wall.cur], b0 = [ax, d0, az], b1 = [bx, foot, bz], u0 = [0, d0 - foot], u1 = [len, 0], c = 0.6 + 0.22 * brnd;
           wall.cur = [[fh, brnd, 0, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], lift ? along(bed[k] - foot, bed[j] - foot, 0, 0, 0, pace, from) : along(w.g0, w.g1, swell, 0, 0, pace, from)];
@@ -399,14 +396,13 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         wall.cur[3] = whole; // (the same dirt on both: no line between them)
       }
       // (all its triangles from one corner, where that corner sees the whole top)
-      const face = w.held ? parted(wall, w, look.c3 + 524288 * w.closed) : wall;
       let fan = true;
       for (let i = 0; fan && i + 1 < top.length; i++) fan = top[i + 1][0] * (top[i][1] - y0) - top[i][0] * (top[i + 1][1] - y0) > 1e-6;
-      if (fan) face.tri(at(0, y0), at(1, y1), at(...top[top.length - 1]), nrm, uv(0, y0), uv(1, y1), uv(...top[top.length - 1]), wallCol);
+      if (fan) wall.tri(at(0, y0), at(1, y1), at(...top[top.length - 1]), nrm, uv(0, y0), uv(1, y1), uv(...top[top.length - 1]), wallCol);
       for (let i = 0; i + 1 < top.length; i++) {
         const p = top[i], q = top[i + 1], p0 = y0 + (y1 - y0) * p[0], q0 = y0 + (y1 - y0) * q[0];
-        if (fan) face.tri(at(0, y0), at(...q), at(...p), nrm, uv(0, y0), uv(...q), uv(...p), wallCol);
-        else if (q[0] - p[0] > 1e-4) face.quad(at(p[0], p0), at(q[0], q0), at(...q), at(...p), nrm, uv(p[0], p0), uv(q[0], q0), uv(...q), uv(...p), wallCol);
+        if (fan) wall.tri(at(0, y0), at(...q), at(...p), nrm, uv(0, y0), uv(...q), uv(...p), wallCol);
+        else if (q[0] - p[0] > 1e-4) wall.quad(at(p[0], p0), at(q[0], q0), at(...q), at(...p), nrm, uv(p[0], p0), uv(q[0], q0), uv(...q), uv(...p), wallCol);
       }
     }
     // (the gable of a wing that stands above the roof of the next one)
@@ -502,65 +498,6 @@ function faced(mates, ax, az, bx, bz, n) {
     if (o) h = Math.max(h, o.wall > 0 ? o.wall : 6.5);
   }
   return h;
-}
-
-// Where a neighbour touches a wall that has got its windows back (see `street`), no new one:
-// its corner would cut it. For each column, how many floors of it are left as they were; or null.
-// (a neighbour that is drawn: neither too small nor on the road, see buildTileBuildings)
-function heldBy(mates, field, w, { ax, az, dx, dz, nrm, nb, floors, up }) {
-  const held = [], old = { ...w, blank: w.was }, at = {};
-  const far = (x, z) => (field.height(x, z, at), at.d >= 4);
-  const drawn = (q) => {
-    const p = q.use === 'E' || q.nat === 'e' ? fewPoints(q.pts, 0.6) : plainOutline(q.pts, 0.12);
-    return Math.abs(polyArea(p)) >= 6 && far(q.cx, q.cz) && p.every((x, i) => i % 2 || far(x, p[i + 1]));
-  };
-  for (let c = 0; c < nb; c++) for (let f = 0; f < floors; f++) {
-    const o = opening(w, c, f);
-    if (!o || opening(old, c, f)) continue;
-    const met = [0, 0.25, 0.5, 0.75, 1].some((t) => {
-      const s = o.x0 + (o.x1 - o.x0) * t, x = ax + dx * s + nrm[0] * 0.15, z = az + dz * s + nrm[2] * 0.15;
-      return mates.some((q) => (q.wall > 0 ? q.wall : 6.5) > up + o.y0 && inside(q.pts, x, z) && drawn(q));
-    });
-    if (met) held[c] = f + 1;
-  }
-  return held.length ? held : null;
-}
-
-// Draws such a wall: those parts of it apart, with the number of windows left out that they had.
-function parted(wall, w, look3) {
-  const cut = (P, k, at, s) => {
-    const out = [];
-    for (let i = 0; i < P.length; i++) {
-      const a = P[i], b = P[(i + 1) % P.length], p = (a.u[k] - at) * s, q = (b.u[k] - at) * s;
-      if (p >= 0) out.push(a);
-      if (p * q < 0) out.push({ v: a.v.map((e, n) => e + ((b.v[n] - e) * p) / (p - q)), u: a.u.map((e, n) => e + ((b.u[n] - e) * p) / (p - q)) });
-    }
-    return out;
-  };
-  const draw = (P, nrm, col) => {
-    for (let i = 1; i + 1 < P.length; i++) wall.tri(P[0].v, P[i].v, P[i + 1].v, nrm, P[0].u, P[i].u, P[i + 1].u, col);
-  };
-  const go = (P, nrm, col) => {
-    let rest = [P];
-    const now = wall.cur[1];
-    w.held.forEach((n, c) => {
-      const next = [];
-      for (const q of rest) {
-        const m = cut(cut(q, 0, c * w.bw, 1), 0, (c + 1) * w.bw, -1);
-        next.push(cut(q, 0, c * w.bw, -1), cut(q, 0, (c + 1) * w.bw, 1), cut(m, 1, n * w.fh, 1));
-        wall.cur[1] = [now[0], now[1], now[2], look3 + 32768 * w.was];
-        draw(cut(m, 1, n * w.fh, -1), nrm, col);
-        wall.cur[1] = now;
-      }
-      rest = next.filter((q) => q.length > 2);
-    });
-    for (const q of rest) draw(q, nrm, col);
-  };
-  const V = (v, u) => ({ v, u });
-  return {
-    tri: (a, b, c, nrm, ua, ub, uc, col) => go([V(a, ua), V(b, ub), V(c, uc)], nrm, col),
-    quad: (a, b, c, d, nrm, ua, ub, uc, ud, col) => go([V(a, ua), V(b, ub), V(c, uc), V(d, ud)], nrm, col),
-  };
 }
 
 // What goes for the whole house: flowers or not, balconies all along or not.
