@@ -11,7 +11,7 @@ import { makeRoofMaterial, forgetWalls, opening, thing, sizeOf } from './walls.j
 import { photoLevel } from './photomats.js';
 import { country, houseLook, roofLook, PLAIN, layerOf } from './houselook.js';
 import { Fronts, makeFrontMaterials, disposeFrontMaterials, ownRandom } from './fronts.js';
-import { shopFronts, streetAt, landAt, openAt, CORNICE } from './shops.js';
+import { shopFronts, streetAt, landAt, CORNICE } from './shops.js';
 import { layFeet, footAt } from './footing.js';
 import { planRoof, buildRoof, innerWalls, polyArea, orientedBox, plainOutline, fewPoints } from './roofs.js';
 import { Numbers } from './numbers.js';
@@ -189,6 +189,21 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       gMax = Math.max(gMax, h);
       gSum += h;
     }
+    // (where a shelf comes up against it, the house is raised with its land, all of a piece: nothing
+    // else in it changes)
+    let lift = 0;
+    for (let k = 0; k < m; k++) {
+      lift = Math.max(lift, bed[k] - ground[k]);
+      const j = (k + 1) % m, ex = pts[j * 2] - pts[k * 2], ez = pts[j * 2 + 1] - pts[k * 2 + 1], l = Math.hypot(ex, ez);
+      if (dMin < 230 && l > 4) for (const t of [0.25, 0.5, 0.75]) {
+        const x = pts[k * 2] + ex * t + (ez / l) * 0.2 + cx, z = pts[k * 2 + 1] + ez * t - (ex / l) * 0.2 + cz;
+        lift = Math.max(lift, field.height(x, z, info) - landAt(field, x, z, info));
+      }
+    }
+    if (lift < 0.1) lift = 0;
+    for (let k = 0; k < m; k++) ground[k] += lift;
+    gMin += lift;
+    gMax += lift;
     // village streets are narrow: a wall may stand right at the verge, but
     // never on the asphalt (GPS tracks can be a few metres off)
     field.height(b.cx, b.cz, info);
@@ -244,7 +259,6 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     tints.push({ cx: b.cx, cz: b.cz, tint: look.seen });
     const floors = style === 4 ? 1 : Math.max(1, Math.floor((high + 0.35) / (look.floor - 0.2)));
     const fh = style === 4 ? 12 : Math.min(high / floors, look.floor * 1.15), wallCol = tmpCol.setRGB(...look.tint).clone();
-    for (let k = 0; k < m; k++) if (bed[k] > ground[k] + 0.2) ground[k] = bed[k]; // (see openAt)
     const front = shops || (style === 1 && !seen) ? null : entrance(pts, ground, foot, look, field, info, { cx, cz, mates, box: roofShape && !roofShape.lean && box, high, own });
     // what lies along its walls, and how high the street is there
     layFeet(b, pts, cx, cz, style === 4 ? 'church' : style === 3 ? 'shed' : shops || style === 2 || style === 6 ? 'town' : 'house', brnd, { pixels, P, S, x0, z0 });
@@ -253,7 +267,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     b.shopSides = [];
     if (dMin < 13) for (let k = 0; k < m; k++) {
       const x = pts[k * 2] + cx, z = pts[k * 2 + 1] + cz;
-      ground[k] = Math.max(ground[k], streetAt(field, x, z, info, openAt(field, x, z, info)));
+      ground[k] = Math.max(ground[k], streetAt(field, x, z, info, landAt(field, x, z, info)) + lift);
     }
     // (all around it, a whole number of the pictures of 8 m)
     const hang = []; let feet = 0; const ops = [], sunk = [], shopsAt = []; let doorAt = null;
@@ -317,7 +331,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       // (the ground between its corners, higher or lower than from one to the other)
       let swell = 0, dip = 0;
       if (seen > 1 && len > 5) for (const t of [0.25, 0.5, 0.75]) {
-        const x = ax + (bx - ax) * t + nrm[0] * 0.2 + cx, z = az + (bz - az) * t + nrm[2] * 0.2 + cz, h = openAt(field, x, z, info), y = field.height(x, z, info);
+        const x = ax + (bx - ax) * t + nrm[0] * 0.2 + cx, z = az + (bz - az) * t + nrm[2] * 0.2 + cz, h = landAt(field, x, z, info) + lift, y = field.height(x, z, info);
         swell += ((h - ground[k] - (ground[j] - ground[k]) * t) * 4 * t * (1 - t)) / 2.125;
         dip = Math.min(dip, y - bed[k] - (bed[j] - bed[k]) * t);
       }
@@ -331,7 +345,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       let less = 0; // (how much lower a shelf has made the ground at the door)
       if (door < 31 && seen > 1) {
         const t = (door + 0.5) / nb, x = ax + (bx - ax) * t + nrm[0] * 0.2 + cx, z = az + (bz - az) * t + nrm[2] * 0.2 + cz;
-        less = Math.max(0, openAt(field, x, z, info) - field.height(x, z, info));
+        less = Math.max(0, landAt(field, x, z, info) + lift - field.height(x, z, info));
       }
       if (door < 31 && seen > 1) b.door = { x: ax + cx + ((bx - ax) / nb) * (door + 0.5), z: az + cz + ((bz - az) / nb) * (door + 0.5), nx: nrm[0], nz: nrm[2], w: bw, drop: less - lowAt((door + 0.5) / nb) }; // (what stands beside it: street.js)
       const lies = 16 * footAt(b, nrm[0], nrm[2]);
@@ -380,7 +394,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         const down = (t) => low0 + (low1 - low0) * t;
         yield;
         if (open) fronts.on(ax, az, bx, bz, nrm);
-        const bare = shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, deep, cx, cz, field, seed: (brnd + k * 0.0137) % 1 });
+        const bare = shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, lift, deep, cx, cz, field, seed: (brnd + k * 0.0137) % 1 });
         if (bare.reduce((s, [a, b]) => s + b - a, 0) < 0.5 * len) b.shopSides.push([nrm[0], nrm[2]]);
         shopsAt.push(k + ':' + bare.map((q) => q.map((v) => v.toFixed(1))).join('/'));
         const whole = wall.cur[3];
@@ -414,7 +428,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     } else flatRoof(roof, pts, eave, rl, look, brnd);
     // ---- ground taken (trees stay away)
     markMask(mask, S, b.pts, x0, z0);
-    (globalThis.SIG ||= new Map()).set(b.cx.toFixed(2) + ',' + b.cz.toFixed(2), { bNum, style, look: JSON.stringify(look.k) + look.blank, floors, eave: +(eave - foot).toFixed(3), roof: JSON.stringify(rl.tint) + rl.k, door: front ? front.door.k + ':' + front.door.c + (front.garage ? 'g' + front.garage.k + ':' + front.garage.c : '') : '-', openings: ops.join(), shops: shopsAt.join(), last: own(), far: +dMin.toFixed(0), foot, now: pts.reduce((v, _, i) => (i % 2 ? v : [...v, field.height(pts[i] + cx, pts[i + 1] + cz, info)]), []).map((v) => +v.toFixed(2)), sunk, doorAt, hang, feet });
+    (globalThis.SIG ||= new Map()).set(b.cx.toFixed(2) + ',' + b.cz.toFixed(2), { bNum, style, look: JSON.stringify(look.k) + look.blank, floors, eave: +(eave - foot).toFixed(3), roof: JSON.stringify(rl.tint) + rl.k, door: front ? front.door.k + ':' + front.door.c + (front.garage ? 'g' + front.garage.k + ':' + front.garage.c : '') : '-', openings: ops.join(), shops: shopsAt.join(), last: own(), far: +dMin.toFixed(0), foot, now: pts.reduce((v, _, i) => (i % 2 ? v : [...v, field.height(pts[i] + cx, pts[i + 1] + cz, info)]), []).map((v) => +v.toFixed(2)), sunk, doorAt, hang, feet, lift: +lift.toFixed(2), head: +Math.min(...bed.map((h) => eave - h)).toFixed(2), deep: +deep.toFixed(2) });
     rows.add(field.roadQuery(b.cx, b.cz));
   }
   const group = new THREE.Group();
@@ -465,12 +479,14 @@ function entrance(pts, ground, foot, look, field, info, { cx, cz, mates, box, hi
 const STEP = [new THREE.Color(0.47, 0.44, 0.39), new THREE.Color(0.54, 0.49, 0.41), new THREE.Color(0.42, 0.395, 0.355)];
 function steps(fr, at, foot, land, look, own, less) {
   // (less: how much lower than the land a shelf has made the ground)
-  const p = Math.round((foot - land) / 0.17) < 1 ? 0 : own(), ground = land - less, drop = foot - ground, n = Math.min(7, Math.round(drop / 0.17));
+  const p = Math.round((foot - land) / 0.17) < 1 ? 0 : own(), ground = land - less, drop = foot - ground;
+  // (many of them: steeper, no longer)
+  const n = less > 0.05 && drop > 1.4 ? Math.min(14, Math.round(drop / 0.2)) : Math.min(7, Math.round(drop / 0.17)), go = n > 7 ? 1.68 / (n - 1) : 0.28;
   if (n < 1) return;
   const col = STEP[Math.floor(p * STEP.length)], w = 0.72, h = drop / n;
-  for (let i = 0; i < n; i++) fr.box(at - w, at + w, 0, 0.42 + 0.28 * i, foot - h * i - h, foot - h * i - 0.004, col, 0, 'flrt', [0.6, 0.6, 1, 1]);
-  fr.box(at - w, at + w, 0, 0.42 + 0.28 * (n - 1), ground - 0.3, ground, col, 0);
-  return 0.42 + 0.28 * (n - 1);
+  for (let i = 0; i < n; i++) fr.box(at - w, at + w, 0, 0.42 + go * i, foot - h * i - h, foot - h * i - 0.004, col, 0, 'flrt', [0.6, 0.6, 1, 1]);
+  fr.box(at - w, at + w, 0, 0.42 + go * (n - 1), ground - 0.3, ground, col, 0);
+  return 0.42 + go * (n - 1);
 }
 
 // Does the building b stand against o?
