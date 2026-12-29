@@ -1,7 +1,4 @@
-## Feuillages et neige plus propres
+## Photo record
 
-- **Arbres au bord de la route** : le ciel ne perce plus en petits points à travers les feuilles, les arbres paraissent plus pleins.
-- **Neige** : plus de trait blanc qui flotte sur les murs, ni de tache à côté des escaliers.
-- **Route enneigée** : de vraies traces de pneus remplacent les anneaux de neige fondue, là où le parcours passe plusieurs fois.
-- **Fenêtres** : celles que la maison voisine coupait en deux ont disparu.
-- **Pied des maisons** : les derniers petits espaces sous les murs sont réduits.
+- **Vos records en image** : dans la fiche d’une sortie, cliquez sur vos meilleures puissances (10 et 15 minutes par exemple), puis sur « Photo record ». L’image est prête pour votre story, avec les watts, les W/kg et la vitesse moyenne de chaque durée. Quatre durées au plus, sur une vue 3D de la sortie ou sur votre photo.
+- **Boucles sous la neige** : plus de tache blanche sur la route, là où les tours se rejoignent.
