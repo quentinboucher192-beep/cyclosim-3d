@@ -972,7 +972,8 @@ export const GROUND_GLSL = `
       #ifdef USE_MAP
       // (on one of two upright planes, not on the way each triangle faces: they would jump from
       // one to the next, and its pictures end in squares)
-      sideT = abs(h.x) > abs(h.y) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      // (and where one ends, it winds and leans: else a plumb line, from top to bottom)
+      sideT = abs(h.x) - abs(h.y) + 0.3 * sin(0.37 * w.y + 2.1 * sin(0.13 * w.y + 0.09 * (w.x + w.z))) + 0.12 * sin(1.9 * w.y + 0.7 * w.x) > 0.0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
       vec2 wu = vec2(dot(w, sideT), -1.2 * w.y), wx = vec2(dot(gPx, sideT), -1.2 * gPx.y), wy = vec2(dot(gPy, sideT), -1.2 * gPy.y);
       #else
       // (one plane for many triangles, or their edges would show)
@@ -1737,7 +1738,7 @@ ${CRACKS('k9')}
   gc *= mix(vec3(1.0), ${SNOW_BLUE}, wSnow * (1.0 - smoothstep(0.25, 0.85, dot(normalize(nat + 0.6 * reliefN), GD_SUN))));
   // (the grass that ends at a yard, and that in it: low, matted, dark between its tufts. It was one flat
   // yellow there, cut out like a carpet)
-  gc *= mix(vec3(1.0), vec3(0.66, 0.8, 0.7) * (0.2 + 1.6 * n0.a), max(brink * (1.0 - 0.6 * paved), weedy) * min(1.0, wGrass + wDry + 0.5 * wSprout) * (1.0 - wSnow));
+  gc *= mix(vec3(1.0), vec3(0.8, 0.9, 0.8) * (0.55 + 0.9 * n0.a), max(brink * (1.0 - 0.6 * paved), weedy) * min(1.0, wGrass + wDry + 0.5 * wSprout) * (1.0 - wSnow));
   // (a yard is not one tone either)
   gc *= 1.0 + paved * ((n1.r - 0.5) * 0.36 + (n0.b - 0.5) * 0.22);
   if (yard > 0.0) {
