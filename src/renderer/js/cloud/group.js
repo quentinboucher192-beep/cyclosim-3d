@@ -184,7 +184,7 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 export const markOf = async (salt, ride, k) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt} ${ride} ${k}`))).slice(0, 40);
 const stampOf = (m, c) => [RULES, m.duration, Math.round(m.distance || 0), m.avgPower, m.weightKg, c.power ? 1 : 0].join('|');
 const meets = (a, b) => a && b && a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-const boxOfTrack = (trk) => {
+export const boxOfTrack = (trk) => {
   const o = decodeOutline(trk);
   return o && boxOf(o.lat, o.lon);
 };
