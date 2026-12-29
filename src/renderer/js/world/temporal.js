@@ -179,11 +179,12 @@ ${SLOPE}
   if (k > 1.0) was = mix(was, mean + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
   n *= 1.0 - 0.95 * hidden;
   // (leaves that go by quickly: each is at its own distance, and what is carried of them was
-  // drawn out in long smears. A plane, however it leans, has no such steps)
+  // drawn out in long smears. A plane, however it leans, has no such steps; an outline keeps
+  // what smooths it)
   vec2 rough = abs(steps.xz + steps.yw);
-  float leafy = quick * clamp((rough.x + rough.y) / max(z0, 1e-9) * 125.0 - 0.25, 0.0, 1.0);
+  float leafy = edge ? 0.0 : quick * clamp((rough.x + rough.y) / max(z0, 1e-9) * 125.0 - 0.25, 0.0, 1.0);
   n -= n * leafy;
-  float alone = max(smoothstep(3.0, 0.5, n), edge ? leafy : quick);
+  float alone = max(smoothstep(3.0, 0.5, n), edge ? 0.0 : quick);
 
   // the new picture around this point: near the middle of the pixel (what is
   // added), or a curve through three points (what is shown when there is nothing
