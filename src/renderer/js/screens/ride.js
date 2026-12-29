@@ -4,6 +4,7 @@ import { app } from '../ctx.js';
 import { applyTest } from '../workout/planftp.js';
 import { state, riderLook } from '../state.js';
 import { RidePath } from '../route/ridepath.js';
+import { signsAhead, signsOf, signsOnPath } from '../route/signs.js';
 import { CDA_PRESETS, RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
@@ -255,6 +256,9 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   // (as for the trophies, a ride on the simulator does not count)
   const parts = S.partsOn !== false && ((app.devices.trainer || {}).kind !== 'sim' || app.quiet) ? partsHud({ root, path, session }) : null;
   attachProfileHover($('#hProfile'), () => ({ prof, sections: portions.bands }));
+  // the traffic lights and the stops, on the profile and on the small map
+  let signs = [], signsS = [];
+  if (S.graphics.signs !== false) void signsOf(route).then((list) => ((signs = list), (signsS = signsOnPath(path, list))));
   attachProfileHover($('#hZoom'), () => ({ prof: zoomProfile(path, session.s), offset: session.s }));
   let raf = 0, partsOver = false, onStage = null;
   let lastFrame = performance.now();
@@ -979,21 +983,21 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     if (moved('profile', w, h, (sProf / prof.length) * w)) {
       ctx = $('#hProfile').getContext('2d');
       ctx.clearRect(0, 0, w, h);
-      drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, labelSize: Math.max(10, Math.round(h / 7)), sections: portions.bands, foot: Math.round(h / 24) });
+      drawProfile(ctx, 0, 0, w, h, prof, sProf, { labels: true, labelSize: Math.max(10, Math.round(h / 7)), sections: portions.bands, foot: Math.round(h / 24), signs: signsS });
     }
     ({ w, h } = fitCanvas($('#hZoom')));
     const zoom = zoomProfile(path, session.s);
     if (moved('zoom', w, h, (session.s / zoom.length) * w)) {
       ctx = $('#hZoom').getContext('2d');
       ctx.clearRect(0, 0, w, h);
-      drawProfile(ctx, 0, 0, w, h, zoom, 0, { minRange: 20 });
+      drawProfile(ctx, 0, 0, w, h, zoom, 0, { minRange: 20, signs: signsAhead(path, signsS, signs, session.s, zoom.length), signSize: h / 9 });
     }
     ({ w, h } = fitCanvas($('#hMap')));
     const d = path.locate(session.s).d;
     if (moved('map', w, h, d * Math.min(w / (route.maxX - route.minX || 1), h / (route.maxZ - route.minZ || 1)))) {
       ctx = $('#hMap').getContext('2d');
       ctx.clearRect(0, 0, w, h);
-      drawMinimap(ctx, 0, 0, w, h, route, d, { range: [path.start, path.end] });
+      drawMinimap(ctx, 0, 0, w, h, route, d, { range: [path.start, path.end], signs });
     }
     if (session.workout) {
       if (started && !session.paused) actual.push({ t: session.workout.t, p: session.power3s });
