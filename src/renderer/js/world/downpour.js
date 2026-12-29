@@ -181,7 +181,8 @@ export class Downpour {
     route.minFilter = route.magFilter = THREE.LinearFilter;
     const edge = (this.edge = new THREE.DataTexture((this.rim = new Uint16Array(SIDE * SIDE * 2)), SIDE, SIDE, THREE.RGFormat, THREE.HalfFloatType));
     edge.minFilter = edge.magFilter = THREE.LinearFilter;
-    for (const k of ['own', 'near', 'next', 'group']) this[k] = new Float32Array(SIDE * SIDE);
+    for (const k of ['own', 'near', 'next', 'group', 'across', 'dirX', 'dirZ']) this[k] = new Float32Array(SIDE * SIDE);
+    this.todo = new Int32Array(SIDE * SIDE);
     this.at = null;
     const land = flat('weather land', WETLAND, { tScene: v(null), tDepth: v(null), tSoft: v(this.small.texture), tPack: roadPhotoUniforms().uPhPack, tRoute: v(route), tEdge: v(edge), uCam: v4(), uProj: v4(), uTurn: v(new THREE.Matrix3()), uEye: v4(), uRoute: v4(), uHow: v4(), uAir: v(new THREE.Vector3()), uMe: v4(), uLampAt: v4(), uLie: v(new THREE.Vector3(0, 1, 0)) });
     if (quality === 'low') land.defines = { MUTE: 1 }; // (its trees have no alpha of their own, see OPAQUE in three)
@@ -250,7 +251,7 @@ export class Downpour {
   _lay(c) {
     const at = this.at, half = (SIDE * STEP) / 2;
     if (at && Math.hypot(c.x - at.x - half, c.z - at.z - half) < 34) return;
-    const { route, terrain } = this.world, { n, x: X, y: Y, z: Z } = route, { px, rim, own, near, next, group } = this, H = THREE.DataUtils.toHalfFloat;
+    const { route, terrain } = this.world, { n, x: X, y: Y, z: Z } = route, { px, rim, own, near, next, group, across, dirX, dirZ } = this, H = THREE.DataUtils.toHalfFloat;
     const x0 = Math.round(c.x - half), z0 = Math.round(c.z - half), y0 = c.y, roads = terrain && terrain.sideRoads;
     this.at = { x: x0, z: z0, y: y0 };
     px.fill(0);
@@ -268,17 +269,19 @@ export class Downpour {
       const i0 = Math.max(0, Math.floor(Math.min(ax, bx) - reach)), i1 = Math.min(SIDE - 1, Math.max(ax, bx) + reach), j0 = Math.max(0, Math.floor(Math.min(az, bz) - reach)), j1 = Math.min(SIDE - 1, Math.max(az, bz) + reach);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const dx = i + 0.5 - ax, dz = j + 0.5 - az, u = Math.max(0, Math.min(1, (dx * vx + dz * vz) / l2)), ex = dx - vx * u, ez = dz - vz * u, d = ex * ex + ez * ez;
-        if (d < reach * reach) put(j * SIDE + i, Math.sqrt(d), vx * dz - vz * dx < 0 ? -1 : 1, u); // (to the right: more than 0)
+        if (d < reach * reach) put(j * SIDE + i, Math.sqrt(d), vx * dz - vz * dx < 0 ? -1 : 1, u, vx / l, vz / l); // (to the right: more than 0)
       }
     };
     for (let i = 0; i + 1 < n; i++) {
       if (Math.abs(X[i] - c.x) > half + 40 || Math.abs(Z[i] - c.z) > half + 40) continue;
       const w0 = ROAD_HALF + wider(route, i), w1 = ROAD_HALF + wider(route, i + 1), lanes = (route.lanes && route.lanes[i]) || 2;
-      along(X[i], Z[i], X[i + 1], Z[i + 1], REACH, (k, d, side, u) => {
+      along(X[i], Z[i], X[i + 1], Z[i + 1], REACH, (k, d, side, u, vx, vz) => {
         const h = w0 + (w1 - w0) * u, q = k * 4;
         if (h - d <= own[k]) return;
         own[k] = h - d;
-        px[q] = H(side * d);
+        across[k] = side * d;
+        dirX[k] = vx;
+        dirZ[k] = vz;
         px[q + 1] = H(h);
         px[q + 2] = H(Y[i] + (Y[i + 1] - Y[i]) * u + ROAD_SURFACE - y0);
         px[q + 3] = H(lanes);
@@ -289,7 +292,7 @@ export class Downpour {
       for (let j = Math.floor(z0 / C); j <= Math.floor((z0 + SIDE) / C); j++) for (let i = Math.floor(x0 / C); i <= Math.floor((x0 + SIDE) / C); i++) for (const g of roads.grid.get(i + ',' + j) || []) if (g.asphalt && g.group >= 0) some.add(g);
       for (const g of some) {
         const lanes = g.edge || (g.ha > 2.2 ? 2 : 1);
-        along(g.ax, g.az, g.bx, g.bz, Math.max(g.ha, g.hb) + BESIDE, (k, d, side, u) => {
+        along(g.ax, g.az, g.bx, g.bz, Math.max(g.ha, g.hb) + BESIDE, (k, d, side, u, vx, vz) => {
           const h = g.ha + (g.hb - g.ha) * u, e = h - d;
           if (e <= near[k]) {
             if (g.group !== group[k] && e > next[k]) next[k] = e;
@@ -300,7 +303,9 @@ export class Downpour {
           group[k] = g.group;
           if (own[k] > 0 || e <= own[k]) return; // (the ridden one goes straight on)
           const q = k * 4;
-          px[q] = H(side * d);
+          across[k] = side * d;
+          dirX[k] = vx;
+          dirZ[k] = vz;
           px[q + 1] = H(h);
           if (own[k] <= -FAR) px[q + 2] = H(1000);
           px[q + 3] = H(lanes);
@@ -323,9 +328,68 @@ export class Downpour {
         e += 2.2 * step(-3.2, -0.4, second) * step(0, 0.5, e);
       }
       rim[k * 2] = H(Math.max(e, -FAR));
-      rim[k * 2 + 1] = H(f);
+      next[k] = e > -1 ? f : 9; // (how much the wheels keep to the lanes; 9: no road there)
+    }
+    this._oneWay();
+    this._parted();
+    for (let k = 0; k < SIDE * SIDE; k++) {
+      rim[k * 2 + 1] = H(Math.min(next[k], 1));
+      if (px[k * 4 + 3]) px[k * 4] = H(across[k]);
     }
     this.route.needsUpdate = this.edge.needsUpdate = true;
+  }
+
+  // A road that is ridden both ways has two right sides: from one point of the map to the next
+  // the distance across it changed its sign, and between the two all the tracks of the road
+  // were drawn once more, as rings one within the other. Each road keeps one side.
+  _oneWay() {
+    const { px, own, next, group, across: A, dirX, dirZ, todo } = this, seen = (this.seen ||= new Uint8Array(SIDE * SIDE)).fill(0), road = (k) => (own[k] > -FAR ? -1 : group[k]);
+    // (on the asphalt: not over the grass from one arm of a bend to the other)
+    for (let k = 0; k < SIDE * SIDE; k++) if (!px[k * 4 + 3] || next[k] > 1) seen[k] = 1;
+    for (let s = 0; s < SIDE * SIDE; s++) {
+      if (seen[s]) continue;
+      let n = 1;
+      todo[0] = s;
+      seen[s] = 1;
+      while (n) {
+        const k = todo[--n], i = k % SIDE, r = road(k);
+        for (let w = 0; w < 4; w++) {
+          const o = w === 0 ? (i > 0 ? k - 1 : -1) : w === 1 ? (i < SIDE - 1 ? k + 1 : -1) : w === 2 ? k - SIDE : k + SIDE;
+          if (o < 0 || o >= SIDE * SIDE || seen[o] || road(o) !== r) continue;
+          // (only from one point to the next of the same road. The two arms of a hairpin go opposite
+          // ways, two that part go the same way: there each keeps its own)
+          const c = dirX[k] * dirX[o] + dirZ[k] * dirZ[o], t = c < 0 ? -1 : 1;
+          if (Math.abs(c) < 0.3 || Math.abs(t * A[o] - A[k]) > 1.3) continue;
+          seen[o] = 1;
+          todo[n++] = o;
+          if (t < 0) {
+            A[o] = -A[o];
+            dirX[o] = -dirX[o];
+            dirZ[o] = -dirZ[o];
+          }
+        }
+      }
+    }
+  }
+
+  // Where one road gives way to another from one point to the next, no track of either; they
+  // come back over two metres.
+  _parted() {
+    const { px, own, group, across: A, next: f } = this, N = SIDE * SIDE, cut = (k, o) => {
+      if (f[k] > 1 && f[o] > 1) return;
+      const a = k * 4, b = o * 4;
+      if (Math.abs(A[k] - A[o]) > 1.5 || own[k] > -FAR !== own[o] > -FAR || (own[k] <= -FAR && group[k] !== group[o]) || Math.abs(px[a + 1] - px[b + 1]) > 300 || px[a + 3] !== px[b + 3]) {
+        if (f[k] <= 1) f[k] = 0;
+        if (f[o] <= 1) f[o] = 0;
+      }
+    };
+    for (let k = 0; k < N; k++) {
+      if (k % SIDE < SIDE - 1) cut(k, k + 1);
+      if (k + SIDE < N) cut(k, k + SIDE);
+    }
+    const less = (k, o) => f[k] <= 1 && f[o] + 0.5 < f[k] && (f[k] = f[o] + 0.5);
+    for (let k = SIDE + 1; k < N; k++) less(k, k - 1), less(k, k - SIDE);
+    for (let k = N - SIDE - 2; k >= 0; k--) less(k, k + 1), less(k, k + SIDE);
   }
 
   // the lamp of the bike, from the eye
