@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld('cyclo', {
     has: (list) => invoke('tiles:has', list),
     cacheInfo: () => invoke('tiles:cacheInfo'),
     clearCache: () => invoke('tiles:clearCache'),
+    inventory: () => invoke('tiles:inventory'),
+    remove: (what) => invoke('tiles:remove', what),
     onProgress: (cb) => {
       const h = (_e, st) => cb(st);
       ipcRenderer.on('tiles:progress', h);
@@ -128,6 +130,7 @@ contextBridge.exposeInMainWorld('cyclo', {
     find: (id, line, step) => invoke('places:find', id, line, step),
     download: (id, list) => invoke('places:download', id, list),
     drop: (id) => invoke('places:drop', id),
+    move: (id, at) => invoke('places:move', id, at),
     stop: () => invoke('places:stop'),
     onProgress: (cb) => listen('places:progress', cb),
   },

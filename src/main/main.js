@@ -334,6 +334,8 @@ handle('tiles:read', (list) => tiles.read(list));
 handle('tiles:has', (list) => tiles.has(list));
 handle('tiles:cacheInfo', () => tiles.cacheInfo());
 handle('tiles:clearCache', () => tiles.clearCache());
+handle('tiles:inventory', () => tiles.inventory());
+handle('tiles:remove', (what) => tiles.remove(what));
 
 handle('programs:list', (quality, from, count) => programs.list(String(quality), from >>> 0, count >>> 0));
 
@@ -354,6 +356,7 @@ handle('places:image', (id, n) => places.image(id, n));
 handle('places:find', (id, line, step) => places.find(id, line, step, (p) => toPage('places:progress', p)));
 handle('places:download', (id, list) => places.download(id, list, (p) => toPage('places:progress', p)));
 handle('places:drop', (id) => places.drop(id));
+handle('places:move', (id, at) => places.move(id, at));
 handle('places:stop', () => places.stop());
 handle('weather:along', (pts) => weather.along(pts));
 handle('towns:along', (pts) => towns.along(pts));
