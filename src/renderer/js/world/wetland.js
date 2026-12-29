@@ -383,7 +383,7 @@ void main() {
         k = joint ? 0.0 : smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
         // (and a little on its head: nothing above, the same thing below. Not where the wall goes on
         // higher up: that is the gap between two of its boards)
-        if (kind < 0 && !joint && z < 40.0 && above - z > 0.6) {
+        if (kind < 0 && !joint && z < 40.0 && above - z > 0.2) {
           float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
           if (t > 0.6 && abs(u) < 0.15) k = max(k, 0.92);
         }
