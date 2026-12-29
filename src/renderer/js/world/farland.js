@@ -1268,7 +1268,10 @@ Slope slopeAt(vec3 P, vec3 nat, vec3 dx, vec3 dy) {
 // c: the picture of the land there; rock: its share of it; l: how bright it is
 vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, float lit, float away) {
   // (far away, the picture shows it all: the relief melts into it, tufts and stones first)
-  float near = 1.0 - smoothstep(1300.0, 3200.0, away), fine = 1.0 - smoothstep(500.0, 2000.0, away), bare = clamp((rock - 0.01) / 0.33, 0.0, 1.0), hb = q.b.z - 0.5;
+  // (not so soon on a side: it is seen from the front, large, where the picture is drawn out and has
+  // only smears)
+  float side1 = clamp(10.0 * (0.95 - nat.y), 0.0, 1.0), reach = away / (1.0 + 1.3 * side1);
+  float near = 1.0 - smoothstep(1300.0, 3200.0, reach), fine = 1.0 - smoothstep(500.0, 2000.0, reach), bare = clamp((rock - 0.01) / 0.33, 0.0, 1.0), hb = q.b.z - 0.5;
   bool stony = bare + hb > 0.5;
   float A = stony ? 1.0 / 150.0 : 1.0 / 110.0;
   vec3 a = textureGrad(uAlp, vec3(q.p * A + vec2((stony ? 0.37 : 0.23) * q.k, 0.0), stony ? 2.0 : 1.0), q.px * A, q.py * A).rgb;
@@ -1379,8 +1382,6 @@ varying vec2 vLand;
 varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
-varying float vOpen; // (0: mostly wood around, or very far; 1: neither)
-uniform sampler2D uFar;
 ${cloudShadowGLSL}
 ` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 {
@@ -1390,7 +1391,6 @@ ${cloudShadowGLSL}
   vPos = wp;
   vNat = normal;
   vCloud = cloudShadow(wp);
-  vOpen = smoothstep(0.78, 0.6, textureLod(uFar, vLand, 4.0).a) * smoothstep(8000.0, 5000.0, distance(cameraPosition, wp));
 }`);
     sh.uniforms.uFine = FINE;
     sh.fragmentShader = `uniform vec4 uFine;
@@ -1405,25 +1405,13 @@ varying vec2 vLand;
 varying vec3 vPos;
 varying vec3 vNat;
 varying float vCloud;
-varying float vOpen;
 uniform vec3 uFarS;
 ` + FRONT + ALPINE + VALLEY_GLSL + SNOW_FOLDS + SNOWY + sh.fragmentShader.replace('#include <map_fragment>', `
 {
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
   Slope alp = slopeAt(vPos, nat, dx, dy);
-  // (on a side the picture is seen drawn out: what goes from one colour to another there was a
-  // smear a hundred metres long. It is moved up and down the slope, more here, less beside it,
-  // as gullies do; never along the slope, and never so fast that it would fold: a track stays
-  // whole. Not in the woods)
-  float side1 = vOpen * smoothstep(0.95, 0.86, nat.y);
-  vec2 fray = vec2(0.0);
-  if (side1 > 0.0) {
-    float u1 = abs(nat.x) > abs(nat.z) ? vPos.z : vPos.x;
-    vec2 s1 = sin(u1 / vec2(14.0, 5.3) + vec2(2.0, 2.4) * sin(u1 / vec2(47.0, 31.0) + vPos.y / vec2(83.0, -45.0)));
-    fray = nat.xz * (side1 * (34.0 * s1.x + 13.0 * s1.y));
-  }
-  vec4 land = textureGrad(uFar, vLand + (alp.to + fray) * uFarS.x, dFdx(vLand), dFdy(vLand));
+  vec4 land = texture2D(uFar, vLand + alp.to * (1.0 + 0.6 * clamp(10.0 * (0.95 - nat.y), 0.0, 1.0)) * uFarS.x);
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither trees
