@@ -2,7 +2,6 @@
 // (routes, folders, GPX files, whole directories), selection of several routes,
 // "Déplacer vers…" and undo. What a tree allows is in route/folders.js and the
 // dialogs in folderdialogs.js; routes.js only calls the functions exported here.
-import * as group from '../cloud/group.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { newId } from '../workout/workout.js';
@@ -755,13 +754,12 @@ async function deletePicked() {
   const names = list.slice(0, more === 1 ? 7 : 6).map((r) => `« ${r.name} »`).join(', ');
   const yes = await askConfirm({
     title: n > 1 ? `Supprimer ${n} parcours ?` : 'Supprimer ce parcours ?',
-    lines: [`${names}${more > 1 ? ` et ${more} autres` : ''}.`, 'Cette suppression est définitive. Vos sorties déjà faites dessus restent dans l’Historique.', ...(list.some((r) => group.sharedOf(r).length) ? ['Ceux que vous partagez disparaissent aussi pour les autres, avec leur classement.'] : [])],
+    lines: [`${names}${more > 1 ? ` et ${more} autres` : ''}.`, 'Cette suppression est définitive. Vos sorties déjà faites dessus restent dans l’Historique.'],
     ok: n > 1 ? `Supprimer les ${n} parcours` : 'Supprimer',
     danger: true,
   });
   if (!yes) return;
   for (const r of list) await api.routes.remove(r.id);
-  void group.unshare(list.flatMap(group.sharedOf));
   await reload();
   // (a file held by another program stays: the list, read again, knows)
   const left = onScreen() ? list.filter((r) => routeOf(r.id)).length : 0, gone = n - left;

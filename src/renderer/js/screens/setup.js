@@ -13,7 +13,6 @@ import { attachProfileHover } from '../ui/profilehover.js';
 import { bigView } from '../views/bigview.js';
 import { batteryLine } from '../ui/battery.js';
 import * as group from '../cloud/group.js';
-import { ownRival, ownRow, ownStrava } from '../cloud/ownstrava.js';
 import { LEVELS } from '../ride/field.js';
 import { CHASES, bestChase } from '../ride/chase.js';
 import { loadRideMetas } from '../stats/records.js';
@@ -188,24 +187,13 @@ export async function openSetup(routeId, preset = {}) {
   const rivalsHere = async () => {
     const box = $('.gr-against');
     if (!shared || !(await group.where()).joined) return;
-    const [{ ghosts }, detail, { me }] = await Promise.all([group.call('GET', `routes/${shared}/ghosts`), group.detailOf(shared), group.where()]), want = preset.rivals || [];
-    if (preset.own) ghosts.unshift(preset.own);
-    for (const id of want) if (!ghosts.some((g) => g.id === id)) ghosts.unshift(await group.call('GET', `efforts/${id}`));
-    if (!B.isConnected) return;
-    if (ghosts.length) show(box, ghosts, detail, want);
-    if (preset.own) return;
-    // (my best time of Strava, that only I see: it comes a little later)
-    void (async () => {
-      const q = detail.segments.find((x) => x.whole), e = q && ((await ownStrava(q, null, () => !B.isConnected)) || {}).time;
-      if (e && B.isConnected && !ghosts.some((g) => g.member === me.id && g.segment === q.id && g.ms <= e.ms)) show(box, [...ghosts, ownRow(e, q.id, me)].sort((x, y) => x.ms - y.ms), detail, [...(ghosts.length ? against.keys() : want)]);
-    })().catch((e) => console.warn('strava', e.message));
-  };
-  // want: the ones already ticked
-  const show = (box, ghosts, detail, want) => {
+    const [{ ghosts }, detail] = await Promise.all([group.call('GET', `routes/${shared}/ghosts`), group.detailOf(shared)]);
+    for (const id of preset.rivals || []) if (!ghosts.some((g) => g.id === id)) ghosts.unshift(await group.call('GET', `efforts/${id}`));
+    if (!B.isConnected || !ghosts.length) return;
     const name = (id) => (detail.segments.find((q) => q.id === id) || {}).name;
-    const rows = ghosts.filter((g) => name(g.segment)).sort((a, b) => want.includes(b.id) - want.includes(a.id)).slice(0, 60);
+    const rows = ghosts.filter((g) => name(g.segment)).sort((a, b) => (preset.rivals || []).includes(b.id) - (preset.rivals || []).includes(a.id)).slice(0, 60);
     box.hidden = false;
-    box.innerHTML = `<h4>${icon('users', 16)} Rouler contre <small class="muted">${group.MOST_RIVALS} fantômes au plus</small></h4><div class="gr-ghosts">${rows.map((g) => `<label class="check"><input type="checkbox" data-id="${esc(g.id)}"><i class="gr-shirt" style="background:${esc(g.shirt || '#9aa7c7')}"></i><span><b>${esc(g.name)}</b> <em>${fmtTime(g.ms / 1000)}</em><small>${g.own ? 'Strava, vous seul · ' : ''}${esc(name(g.segment))}</small></span></label>`).join('')}</div>`;
+    box.innerHTML = `<h4>${icon('users', 16)} Rouler contre <small class="muted">${group.MOST_RIVALS} fantômes au plus</small></h4><div class="gr-ghosts">${rows.map((g) => `<label class="check"><input type="checkbox" data-id="${esc(g.id)}"><i class="gr-shirt" style="background:${esc(g.shirt || '#9aa7c7')}"></i><span><b>${esc(g.name)}</b> <em>${fmtTime(g.ms / 1000)}</em><small>${esc(name(g.segment))}</small></span></label>`).join('')}</div>`;
     const ticks = [...box.querySelectorAll('input')];
     const count = () => {
       against.clear();
@@ -213,7 +201,7 @@ export async function openSetup(routeId, preset = {}) {
       for (const t of ticks) t.disabled = !t.checked && against.size >= group.MOST_RIVALS;
     };
     for (const t of ticks) {
-      t.checked = want.includes(t.dataset.id);
+      t.checked = (preset.rivals || []).includes(t.dataset.id);
       t.onchange = count;
     }
     count();
@@ -335,7 +323,7 @@ export async function openSetup(routeId, preset = {}) {
       $('#go').disabled = true;
       try {
         const detail = await group.detailOf(shared);
-        rivals = await Promise.all([...against.values()].map((e) => (e.own ? ownRival(e, detail) : group.rivalOf(e, detail))));
+        rivals = await Promise.all([...against.values()].map((e) => group.rivalOf(e, detail)));
       } catch (e) {
         toast(`${e.message} Vous roulez sans fantôme cette fois.`, 'warn', 8000);
       }

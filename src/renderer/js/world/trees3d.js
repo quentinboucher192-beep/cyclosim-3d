@@ -490,18 +490,6 @@ const MESH_MAP = /* glsl */ `
     vec2 uv = vec2((col + clamp(fract(b.x), inset, 1.0 - inset)) * 0.25, b.y);
     vec3 c = textureGrad(uBark, uv, tdx * k, tdy * k).rgb;
     tTilt.xy = textureGrad(uBarkN, uv, tdx * k, tdy * k).rg;
-    // (the smaller its picture, the less of its light and dark is left: a birch was a white
-    // strip. Here it comes back, its scars and its cracks darker than the rest)
-    { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)) / (col == 3.0 ? 0.458 : col == 2.0 ? 0.154 : 0.124), k1 = smoothstep(2.0, 9.0, tFar);
-      c *= clamp(pow(max(l, 0.05), col == 3.0 ? 1.0 + 1.6 * k1 : 0.35 + 0.45 * k1), 0.25, 1.35);
-      if (col == 3.0) {
-        // (black where a branch was, pale and grey in turn between them; it grows rough from its foot on)
-        float ring = b.y * 5.0 + 0.6 * sin(b.y * 7.3), at = fract(ring), n = fract(sin(floor(ring) * 12.9898) * 43758.5453);
-        float round1 = abs(fract(b.x + n) - 0.5) * 2.0;
-        c *= 1.0 - 0.72 * smoothstep(0.34 + 0.3 * n, 0.0, length(vec2((1.0 - round1) * 1.0, (at - 0.5) * 2.2 + 0.5 * (1.0 - round1))));
-        c *= mix(vec3(0.72, 0.74, 0.74), vec3(1.02, 1.0, 0.96), 0.5 + 0.5 * sin(b.y * 11.0 + 2.0 * sin(b.y * 4.1) + 1.2 * sin(b.x * 6.283)));
-      }
-    }
     // young wood: red brown for the pine (greyer at its foot), plain brown for
     // the others
     c = col == 1.0 ? c * mix(vec3(1.02, 0.90, 0.80), vec3(0.80, 1.00, 1.10), vTree.w) : mix(vec3(0.095, 0.068, 0.052), c, vTree.w);
@@ -519,7 +507,7 @@ const MESH_MAP = /* glsl */ `
       if (col == 3.0) {
         uv.x -= 0.25;
         vec3 o = textureGrad(uBark, uv, tdx * k, tdy * k).rgb;
-        float old = smoothstep(-0.12, 0.12, 0.5 - 0.44 * low + (0.15 - o.g) * 2.2);
+        float old = smoothstep(-0.12, 0.12, 0.34 - 0.52 * low + (0.15 - o.g) * 1.6);
         c = mix(c, o * 0.62, old);
         tTilt.xy = mix(tTilt.xy, textureGrad(uBarkN, uv, tdx * k, tdy * k).rg, old);
       } else c *= mix(vec3(0.52, 0.64, 0.34), vec3(1.0), smoothstep(0.05, 0.85, low));

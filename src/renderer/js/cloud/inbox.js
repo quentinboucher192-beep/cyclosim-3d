@@ -42,7 +42,7 @@ export function newsText(x, what = x.what || x.kind) {
   return {
     in: `${n} rejoint le clan.`, out: `${n} quitte le clan.`, gone: `${n} ne fait plus partie du clan.`,
     chief: `${n} dirige maintenant le clan.`, deputy: `${n} aide maintenant à gérer le clan.`, member: `${n} n’aide plus à gérer le clan.`,
-    route: `${n} partage le parcours « ${x.words} ».`, segment: `${n} partage le segment « ${x.words} ».`, say: `${n} annonce : ${x.words}`,
+    route: `${n} partage le parcours « ${x.words} ».`, say: `${n} annonce : ${x.words}`,
   }[what] || `${n} : ${x.words}`;
 }
 const short = (s, n = 140) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);

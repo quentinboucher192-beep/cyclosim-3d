@@ -1,5 +1,4 @@
 // "Parcours" screen: route library, GPX/TCX import, Strava routes, demos.
-import * as group from '../cloud/group.js';
 import { api } from '../api.js';
 import { todayBand, wireBand } from './today.js';
 import { openTour, tourBand } from './tour.js';
@@ -33,7 +32,6 @@ import { mountCardView, cardsShown } from '../views/cards.js';
 import { viewsBanner } from '../views/library.js';
 import { holdDownloads, viewAdded } from '../views/manager.js';
 import { bigView } from '../views/bigview.js';
-import { zoomView } from '../views/zoomview.js';
 import { openInvent } from './invent.js';
 import { openLoops } from './loops.js';
 import { placesBox } from './places.js';
@@ -455,9 +453,8 @@ async function renameRoute(meta) {
 
 async function deleteRoute(meta) {
   if (own(meta)) return deleteCol(meta.classic);
-  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.${group.sharedOf(meta).length ? ' Il est partagé : il disparaît aussi pour les autres, avec son classement.' : ''}`, { ok: 'Supprimer', danger: true }))) return false;
+  if (!(await confirmDialog(`Supprimer le parcours « ${meta.name} » ? Vos sorties déjà faites dessus restent dans l’Historique.`, { ok: 'Supprimer', danger: true }))) return false;
   await api.routes.remove(meta.id);
-  void group.unshare(group.sharedOf(meta));
   return true;
 }
 
@@ -474,12 +471,11 @@ async function routeDetails(meta, onChange) {
   const rides = (meta._rides || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const st = route.stats;
   const srcLabel = { gpx: 'Fichier GPX / TCX', strava: 'Itinéraire Strava', demo: 'Démonstration', classic: 'Col (IGN)', reverse: 'Sens inverse d’un parcours', friend: 'Parcours du groupe d’amis' }[meta.source] || meta.source || '—';
-  let changed = false, portions = null, map = null, near = null, places = null, roads = null;
+  let changed = false, portions = null, map = null, places = null, roads = null;
   const m = modal({
     title: meta.name,
     wide: true,
     onClose: () => {
-      if (near) near.destroy();
       if (map) map.destroy();
       if (portions) portions.destroy();
       if (places) places.destroy();
@@ -527,11 +523,9 @@ async function routeDetails(meta, onChange) {
   folders.sheet(m, meta);
   requestAnimationFrame(() => {
     // (the map goes with the profile of the portions)
-    if (!B.isConnected) return;
-    map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
-    near = zoomView(B.querySelector('.rd-view'), { route, canvas: portions.canvas });
+    if (B.isConnected) map = bigView(B.querySelector('.rd-view'), { doc, route, frame: 'sheet', prof: portions.prof, canvas: portions.canvas });
   });
-  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true), (some) => near && near.show(some));
+  roads = roadBox(B.querySelector('#rdRoads'), meta, route, () => (changed = true));
   places = placesBox(B.querySelector('#rdPlaces'), meta.id, route);
   // profile and list of the portions, with everything that changes them
   portions = mountPortions(B.querySelector('#rdPortions'), {

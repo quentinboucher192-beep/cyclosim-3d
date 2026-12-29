@@ -61,8 +61,6 @@ export async function saveSegment({ name, route, routeDoc, start, end, old = nul
     meta.seen = {};
   }
   await api.segments.save({ id: meta.id, name, createdAt: meta.createdAt, points }, meta);
-  // (shared with the clan: its line there follows)
-  if (moved && old && old.cloud) await (await import('../cloud/group.js')).segmentMoved(meta, points).catch(async (e) => (await import('../ui/dom.js')).toast(`« ${name} » n’est plus partagé avec le clan : ${e.message}`, 'warn', 9000));
   return meta;
 }
 

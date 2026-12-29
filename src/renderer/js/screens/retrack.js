@@ -1,7 +1,6 @@
 // The track of a route of the library is changed in place: same route, same folder.
 // The rides made on it keep the line that was ridden (each has its own copy); what
 // hangs on the route by a distance follows (route/retrack.js).
-import { sharedOf } from '../cloud/group.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { miniProfile, Route, routeMeta } from '../route/route.js';
@@ -39,8 +38,8 @@ export async function replaceTrack(id, points, { back = false } = {}) {
   if (doc.terrain) next.terrain = terrain;
   // the figures of the card; the kinds of road are counted again; a route shared with
   // the clan is no longer the one of its ranking
-  const { surface, cloud, ...kept } = meta, there = sharedOf(meta);
-  const fresh = { ...kept, ...(there.length ? { wasShared: there } : {}), ...routeMeta(now), name: doc.name, prof: miniProfile(now), terrain, reliefFromDem: !!next.gpxEle };
+  const { surface, cloud, ...kept } = meta;
+  const fresh = { ...kept, ...routeMeta(now), name: doc.name, prof: miniProfile(now), terrain, reliefFromDem: !!next.gpxEle };
   await api.routes.save(next, fresh);
   // the pictures of the places
   const pics = await api.places.list(id).catch(() => []);

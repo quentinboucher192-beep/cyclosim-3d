@@ -13,40 +13,6 @@ import * as group from '../cloud/group.js';
 const HIDE = [[0, 'Rien : tout le parcours'], [200, 'Environ 200 m'], [500, 'Environ 500 m'], [1000, 'Environ 1 km'], [2000, 'Environ 2 km']];
 const byName = new Intl.Collator('fr', { sensitivity: 'base', numeric: true }).compare;
 
-// May I take it away: it is mine, or I put order in this clan
-export const mayStop = (r, me) => r.member === me.id || me.role === 'owner' || (!!me.clan && r.clan === me.clan && me.rank !== 'member');
-
-// « Ne plus partager »: a route or a segment. local: what this computer has of it. -> true when it is done
-export async function stopSharing(r, { local = null, me }) {
-  const mine = r.member === me.id, part = r.kind === 'segment', drop = () => group.call('DELETE', `routes/${r.id}`);
-  const same = local && local.cloud && local.cloud.mine;
-  let way = 'stop';
-  if (mine && same) {
-    way = await new Promise((done) => {
-      const m = modal({
-        title: `Ne plus partager « ${r.name} » ?`,
-        onClose: (v) => done(v || null),
-        content: `<p>Son classement est effacé. Ceux qui l’ont déjà ajouté gardent leur copie.</p>
-          <div class="cl-does"><button class="btn primary" data-v="stop">Arrêter le partage</button><small>${part ? 'Le segment reste dans vos segments' : 'Le parcours reste dans vos parcours'}</small>
-          <button class="btn danger" data-v="all">${icon('trash', 15)} Supprimer partout</button><small>${part ? 'Il quitte aussi vos segments' : 'Il quitte aussi vos parcours ; vos sorties restent'}</small></div>
-          <div class="row end"><button class="btn ghost" data-v="">Annuler</button></div>`,
-      });
-      m.body.querySelectorAll('button').forEach((b) => (b.onclick = () => m.close(b.dataset.v)));
-    });
-    if (!way) return false;
-  } else if (!(await confirmDialog(`${mine ? 'Ne plus partager' : `Retirer du ${r.clan ? 'clan' : 'partage'}`} « ${r.name} »${mine ? '' : `, partagé par ${r.owner}`} ? Son classement est effacé. Ceux qui l’ont déjà ajouté gardent leur copie.`, { ok: mine ? 'Ne plus partager' : 'Retirer', danger: true }))) return false;
-  await drop();
-  if (same) {
-    if (way === 'all') await (part ? api.segments.remove(local.id) : api.routes.remove(local.id));
-    else if (part) {
-      delete local.cloud;
-      await api.segments.saveMeta(local);
-    } else await api.routes.patchMeta(local.id, { cloud: null });
-  }
-  toast(way === 'all' ? `« ${r.name} » est supprimé.` : `« ${r.name} » n’est plus partagé.`, 'ok');
-  return true;
-}
-
 // Why a route stays here, or null
 export function keptHere(meta, shared = new Set()) {
   if (meta.source === 'strava') return 'Les itinéraires pris dans Strava ne se partagent pas : c’est une règle de Strava.';

@@ -179,9 +179,7 @@ function turned(route, roads, k, dir, e, wide) {
   }
   if (!C.length) for (let q = 0; q <= 6; q++) C.push([ds - 2.4 + 1.4 * Math.sin((q * Math.PI) / 12), (W(ds - 1) - 0.02) * (1 - Math.cos((q * Math.PI) / 12))]);
   const out = [{ s: k * ds, W: wide[k], off: 0, u: 1, v: 0 }];
-  let long = 0; // (metres of kerb since then)
   C.forEach(([m, w], j) => {
-    long += j ? Math.hypot(m - C[j - 1][0], w - C[j - 1][1]) : Math.hypot(m, w);
     let u = 0, v = 0;
     for (const [a, b] of [j ? [C[j - 1], C[j]] : [[0, 0], [1, 0]], j + 1 < C.length ? [C[j], C[j + 1]] : [[0, 0], [0, 0]]]) {
       const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1;
@@ -189,7 +187,7 @@ function turned(route, roads, k, dir, e, wide) {
       v += y / l;
     }
     const l = Math.hypot(u, v) || 1;
-    if (j || m > 0.05) out.push({ s: k * ds + dir * m, kerb: k * ds + dir * long, W: Math.max(W(m), w + 0.02), off: w, u: u / l, v: (dir * v) / l });
+    if (j || m > 0.05) out.push({ s: k * ds + dir * m, W: Math.max(W(m), w + 0.02), off: w, u: u / l, v: (dir * v) / l });
   });
   return out;
 }
@@ -314,7 +312,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
           // (behind it the ground may be lower)
           g.pos.push(p.x + rx * d - g.ox, p.y + SURFACE + (c === Q - 1 && !o.wall ? -0.35 : y0) + more, p.z + rz * d - g.oz);
           g.nor.push(((rx * u - tx * v) * no) / l, nu / l, ((rz * u - tz * v) * no) / l);
-          g.walk.push(c < 7 ? w0 : w - o.off, (c < 6 && o.kerb !== undefined ? o.kerb : o.s) - from, w, W - o.off);
+          g.walk.push(c < 7 ? w0 : w - o.off, o.s - from, w, W - o.off);
           g.lies.push(p.x + rx * d - g.gx, p.z + rz * d - g.gz, o.wall || 0, laid);
           // (where the sun is, along it and across)
           g.sun.push(SUN_DIR.x * tx + SUN_DIR.z * tz, SUN_DIR.x * rx + SUN_DIR.z * rz, unrolled, end);
@@ -412,9 +410,6 @@ ${LAPS}
 ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec2 p = vLies.xy, q = vWalk.yz, s = vSun.xy;
-        // (its far side goes straight down: the picture goes down with it)
-        float edge = clamp((vWalk.x - vWalk.w) * 50.0, 0.0, 1.0) * step(0.62, vWalk.x);
-        p += 0.42 * edge;
         float x = vWalk.x, laid = floor(vLies.w + 0.5);
         bool kerb = x < 0.1705, gutter = x < -0.0005, band = laid > 2.5 && laid < 3.5 && x < 0.62, stone = laid > 3.5;
         vec4 soft4 = texture2D(uPhPack, vec2(0.6 * p.x - 0.8 * p.y, 0.8 * p.x + 0.6 * p.y) / 12.5);
@@ -438,7 +433,7 @@ ${LAPS}
           t = textureGrad(uPaving, u, dx, dy);
           if (near > 0.0) h1 = textureGrad(uPaving, u + vec3(s, 0.0), dx, dy).a;
         }
-        wkSun = clamp(1.0 + near * (tar ? 2.4 : 1.5) * (t.a - h1), 0.3, 1.5);
+        wkSun = clamp(1.0 + near * (tar ? 1.6 : 1.5) * (t.a - h1), 0.3, 1.5);
         vec3 c = t.rgb;
         // where people walk it is polished and pale, along its sides the dirt
         // stays; at the foot of a wall it is damp
@@ -455,11 +450,7 @@ ${LAPS}
           c *= 0.82 + 0.36 * old;
         } else if (tar) {
           // laid at another time than the road, greyer; mended here and there
-          // (its stones stand out of it: pale, the tar between them dark; and it is grey, not mauve)
-          float bit = dot(c, vec3(0.2126, 0.7152, 0.0722)) / 0.2255;
-          c *= vec3(0.63, 0.672, 0.67) * (0.75 + 0.5 * old) * mix(1.0, clamp(bit, 0.4, 1.8), 0.6) * (0.8 + 0.4 * t.a);
-          // (worn pale where one walks, and rough where the finest of it is gone)
-          c *= mix(0.86, 1.1, walked) * (1.0 - 0.22 * smoothstep(0.42, 0.62, soft4.g));
+          c *= vec3(0.66, 0.665, 0.655) * (0.78 + 0.44 * old);
           float cell = floor(q.x / 31.0), a = wkHash(cell + 3.0), b = wkHash(cell + 40.0), d = abs(q.x - (cell + 0.25 + 0.5 * b) * 31.0) - (0.35 + 1.5 * a * a), fr = max(foot, 0.01);
           float on = step(a, 0.6), seam = 1.0 - smoothstep(0.004, 0.004 + fr, abs(d));
           c *= mix(1.0, a < 0.3 ? 0.68 : 1.16, on * (1.0 - smoothstep(-0.5 * fr, 0.5 * fr, d)));
@@ -479,8 +470,6 @@ ${LAPS}
           over = open * lpOver(lap, 1.0 - t.a, foot);
           c = mix(c, lpMatter(lap, 0.66 * t.a, soft4.g * 1.5), over);
         }
-        // (what was cut there: the dust and the damp of the ground on it)
-        c = mix(c, c * vec3(0.92, 0.88, 0.78), smoothstep(0.0, 0.12, edge)) * (1.0 - 0.32 * edge);
         // (its posts touch it)
         vec2 post = vec2(vSun.w - 0.3 - 1.5 * clamp(floor((vSun.w - 0.3) / 1.5 + 0.5), 0.0, 3.0), x - 0.36);
         c *= 1.0 - 0.5 * smoothstep(0.3, 0.03, length(post));
@@ -488,6 +477,6 @@ ${LAPS}
         if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.08 + 0.3 * old, foot)); return; }
       }`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= wkSun;\n{\n  // at the foot of a front: half of the sky, less and less of it hidden\n  float d = max(vWalk.w - 0.35 - vWalk.x, 0.0);\n  reflectedLight.indirectDiffuse *= 1.0 - 0.45 * smoothstep(0.4, 0.95, vLies.z) * (1.0 - d / sqrt(d * d + 1.0));\n}');
   };
-  m.customProgramCacheKey = () => 'pavement11';
+  m.customProgramCacheKey = () => 'pavement9';
   return withCloudShadow(m, 'pave');
 }
