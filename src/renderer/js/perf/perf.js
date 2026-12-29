@@ -14,6 +14,7 @@ class Meter {
   constructor() {
     this.on = false;
     this.sink = null; // the recorder: told of every picture
+    this.apart = false; // a 3D is kept for the next ride (see world/again.js)
     this.names = ['autre'];
     this.inPic = new Float64Array(MAX); // time of the parts in the picture…
     this.between = new Float64Array(MAX); // …and after it, in timers and events

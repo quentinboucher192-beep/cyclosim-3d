@@ -41,15 +41,16 @@ import { countRoads, roadBadge, roadBox } from './roadkinds.js';
 
 
 // into: the folder it goes to in the library (kept in the summary only), or a
-// function that gives it, called once the track is known to be good
-export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, ...extra } = {}) {
+// function that gives it, called once the track is known to be good. hidden: what is written
+// in the summary of a route that is not shown (runup.js)
+export async function saveRouteFromPoints(name, points, source = 'gpx', { folder: into = null, hidden = null, ...extra } = {}) {
   const id = newId('rt');
   const route = new Route({ id, name, points });
   const folder = typeof into === 'function' ? await into() : into;
   const doc = { id, name, createdAt: new Date().toISOString(), source, points, ...extra };
-  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}) };
+  const meta = { ...routeMeta(route), createdAt: doc.createdAt, source, prof: miniProfile(route), ...(extra.classic ? { classic: extra.classic } : {}), ...(folder ? { folder } : {}), ...hidden };
   await api.routes.save(doc, meta);
-  viewAdded(meta);
+  if (!hidden) viewAdded(meta);
   return { doc, route };
 }
 
