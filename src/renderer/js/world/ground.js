@@ -945,7 +945,9 @@ export const GROUND_GLSL = `
   #ifndef USE_MAP
   vec3 face = lie;
   #endif
-  if (vViewDist > 70.0 || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
+  // (but a face that stands upright where its corners say it is flat: grass was drawn out on it, in
+  // long green smears)
+  if ((vViewDist > 70.0 && (lie.y > 0.55 || nat.y < 0.62 || vViewDist > 450.0)) || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
   else if (lie.y < 0.6 || lie.y > nat.y) stand = lie.y;
   #ifndef USE_MAP
   if (vWorldY > 1750.0 || vViewDist + 16.0 * n0.a > 70.0) face = lie;
@@ -1792,7 +1794,7 @@ ${CRACKS('k9')}
   }
   gdBlades *= grow * (1.0 - paved * (1.0 - 0.95 * max(weedy, 0.35 * max(dusty0, hem)))) * (1.0 - wet);
   // (single tufts stand over the border of a yard: no clean line)
-  gdBlades = max(gdBlades, 0.8 * hem * grow * smoothstep(0.44, 0.56, 0.5 * (n0.a + n0.b)) * (1.0 - wet) * (1.0 - foot));
+  gdBlades = max(gdBlades, 0.8 * hem * grow * smoothstep(0.44, 0.56, 0.5 * (n0.a + n0.b)) * (1.0 - wet) * max(0.0, 1.0 - 4.0 * foot)); // (none before a door)
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
   // (on the needles: short tufts, in patches, where some light comes down)
   float weed1 = smoothstep(0.42, 0.56, n1.g * 0.6 + n0.r * 0.4) * wNeedles * grow * (1.0 - paved) * (1.0 - wet);
