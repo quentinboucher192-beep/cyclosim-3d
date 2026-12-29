@@ -1,0 +1,74 @@
+prepare {"demande":534,"programmes":10,"decor":23575,"programmes_prets":[10,10,10,10],"programmes_derniers":[["picture view",10],["picture flags",10],["picture tiles",10],["picture temporal",10],["picture around",10],["picture quarter",10]],"avance":null,"images":98,"compression":"carte sans ces formats","images_ms":4571,"dessin":14590,"total":43270,"nombre":63} monde 9436 ms {"tiles":27,"calls":87,"tris":487416}
+  544 43 Construction du décor 0 %
+  16207 46 Construction du décor 10 %
+  16294 48 Construction du décor 19 %
+  16393 49 Construction du décor 21 %
+  16483 49 Construction du décor 22 %
+  16530 49 Construction du décor 23 %
+  16671 50 Construction du décor 25 %
+  17275 50 Construction du décor 26 %
+  17970 51 Construction du décor 28 %
+  18496 51 Construction du décor 30 %
+  18672 52 Construction du décor 32 %
+  18718 52 Construction du décor 34 %
+  18767 52 Construction du décor 35 %
+  18857 54 Construction du décor 37 %
+  19326 54 Construction du décor 39 %
+  19459 55 Construction du décor 40 %
+  19603 54 Construction du décor 41 %
+  20092 54 Construction du décor 43 %
+  20708 55 Construction du décor 45 %
+  20749 57 Construction du décor 49 %
+  20793 57 Construction du décor 52 %
+  20882 57 Construction du décor 53 %
+  20968 57 Construction du décor 55 %
+  21107 58 Construction du décor 57 %
+  21548 58 Construction du décor 59 %
+  21642 59 Construction du décor 61 %
+  21685 59 Construction du décor 63 %
+  22263 62 Construction du décor 66 %
+  22305 63 Construction du décor 68 %
+  22352 64 Construction du décor 71 %
+  22439 62 Construction du décor 73 %
+  22528 63 Construction du décor 75 %
+  22923 63 Construction du décor 77 %
+  23008 64 Construction du décor 79 %
+  23091 66 Construction du décor 81 %
+  23139 67 Construction du décor 83 %
+  23181 68 Construction du décor 85 %
+  23235 69 Construction du décor 90 %
+  23326 70 Construction du décor 93 %
+  23410 71 Construction du décor 95 %
+  23457 71 Construction du décor 98 %
+  23540 72 Construction du décor 100 %
+  28677 72 Envoi des images à la carte graphique 1 / 5
+  28680 75 Envoi des images à la carte graphique 2 / 5
+  28680 78 Envoi des images à la carte graphique 3 / 5
+  28680 80 Envoi des images à la carte graphique 4 / 5
+  28680 83 Envoi des images à la carte graphique 5 / 5
+  29763 86 Premières images
+  43271 100 C’est prêt
+63 programs
+6.80 63>63 tex 147>158 
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3201,512,8529936,tree-pictures4-depthd|breezetpd|holes
+   NEW    casts depth: used 1 depth,BODY_FIX,9,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-fabric
+   NEW    casts depth: used 1 depth,BODY_FIX,8,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-skin
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,onBeforeCompile() { }
+   NEW    casts ×24 Mesh   side 0 MeshLambertMaterial  walls-1|cloudsvw0L Group<Group<Group lay 4
+   NEW    casts ×22 Mesh   side 0 MeshLambertMaterial  shop-front|cloudsvw5L Group<Group<Group lay 4
+   NEW    casts ×24 Mesh   side 0 MeshLambertMaterial  roofs-1|cloudsvrL Group<Group<Group lay 4
+   NEW    casts ×22 Mesh   side 0 MeshLambertMaterial  front-solid2|cloudsvfrsL Group<Group<Group lay 4
+   NEW    casts ×10 Mesh  shade of the cars side 0 MeshLambertMaterial  street1|cloudsvstreetL Group<Group<Scene lay 96
+   NEW    casts ×22 Mesh inst  side 0 MeshLambertMaterial  onBeforeCompile() {
+      }|cloudsvpostL Group<Scene lay 1
+   NEW    casts ×22 Mesh   side 0 MeshLambertMaterial  pavement11|cloudsvpaveL Group<Scene lay 9
+   NEW    casts ×17 Mesh   side 0 MeshLambertMaterial  onBeforeCompile() {
+      } Group<Scene lay 1
+   NEW    casts ×2 Mesh inst  side 0 MeshLambertMaterial  signal|cloudsvsignalL Group<Group<Scene lay 1
+7.00 63>63 tex 158>173 
+7.20 63>63 tex 173>179 
+7.40 63>63 tex 179>190 
+7.60 63>63 tex 190>198 
+7.80 63>63 tex 198>208 
+LATE 0
+END
