@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { rideMeta, computeSummary, RIDE_META_VERSION } from '../ride/session.js';
 import { bestOf, RECORD_DURATIONS } from './power.js';
+import { simulated } from './simulated.js';
 
 let upgraded = null;
 const tried = new Set(); // summaries that could not be rebuilt: not asked for again
@@ -142,4 +143,9 @@ export function buckets(list, periodId, metric) {
     b.rides++;
   }
   return out;
+}
+
+/** The durations (s) where a ride holds the record of the rider: more than in any other of the rides */
+export function beatenIn(doc, curve, metas) {
+  return simulated(doc) ? [] : newRecords(curve, metas.filter((m) => m.id !== doc.id));
 }
