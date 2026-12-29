@@ -1015,7 +1015,7 @@ function windowHash(c, f, key, b) {
  * [x0, y0, x1, y1] (from the start of the wall and from the ground floor),
  * down to the floor or not, its shutters closed or not. */
 export function opening(w, c, f) {
-  const h = windowHash(c, f, w.key, w.bNum), col = windowHash(c, 77, w.key, w.bNum), left = w.blank / 16, k0 = w.look;
+  const h = windowHash(c, f, w.key, w.bNum), col = windowHash(c, 77, w.key, w.bNum), left = (w.held && f < (w.held[c] || 0) ? w.was : w.blank) / 16, k0 = w.look;
   if (f === 0 && (c === w.door || c === w.garage)) return null;
   const bal = w.balc && f > 0 && (c & 1) === 0;
   let k = bal ? k0.floorDoor : col < left * 0.85 || h < left * 0.15 ? NONE : col > 0.93 || h > 0.97 ? k0.smallOne : f < 1 ? k0.main : k0.above;
