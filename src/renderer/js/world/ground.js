@@ -1076,6 +1076,10 @@ export const GROUND_GLSL = `
   float hem = smoothstep(0.08, 0.3, ragged) * (1.0 - smoothstep(0.45, 0.95, ragged + (n1.g - 0.5) * 0.5));
   float brink = smoothstep(0.004, 0.08, paved); // (what grows along a yard)
   paved = smoothstep(0.06, 0.44, ragged);
+  // (nobody paves a bank: under the houses of a hillside its grass goes on, it was a grey sheet
+  // hung there)
+  paved *= smoothstep(0.83, 0.92, nat.y + (n0.r - 0.5) * 0.08);
+  hem *= smoothstep(0.83, 0.92, nat.y);
   #ifdef ROADS
   paved *= 1.0 - rdIsl; // (the island of a roundabout is no yard)
   hem *= 1.0 - rdIsl;
