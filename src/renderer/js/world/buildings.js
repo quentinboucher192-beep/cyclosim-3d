@@ -343,7 +343,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       // (what stands before it leaves its doors free, see street.js)
       for (const c of [door, garage]) if (c < 31) b.gaps.push([ax + ((bx - ax) * (c + 0.5)) / nb + cx, az + ((bz - az) * (c + 0.5)) / nb + cz, c === garage ? 1.6 : 0.9]);
       let less = 0; // (how much lower a shelf has made the ground at the door)
-      if (door < 31 && seen > 1) {
+      if (door < 31 && (seen > 1 || lift > 0.5)) {
         const t = (door + 0.5) / nb, x = ax + (bx - ax) * t + nrm[0] * 0.2 + cx, z = az + (bz - az) * t + nrm[2] * 0.2 + cz;
         less = Math.max(0, landAt(field, x, z, info) + lift - field.height(x, z, info));
       }
@@ -363,6 +363,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         yield;
         fronts.on(ax, az, bx, bz, nrm);
         yield* dressFront(fronts, w, { style, look, nb, len, floors, own, foot, near: seen > 1 });
+        if (door < 31 && seen === 1 && less > 0.5) steps(fronts, (door + 0.5) * bw, foot, foot + lowAt(((door + 0.5) * bw) / len), look, () => brnd, less);
         if (door < 31 && seen > 1) {
           const out = steps(fronts, (door + 0.5) * bw, foot, foot + lowAt(((door + 0.5) * bw) / len), look, own, less);
           if (out) b.steps = Float32Array.from([[-0.72, 0], [0.72, 0], [0.72, out], [-0.72, out]].flatMap(([s, o]) => [b.door.x + ((bx - ax) / len) * s + nrm[0] * o, b.door.z + ((bz - az) / len) * s + nrm[2] * o]));
@@ -370,18 +371,18 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       }
       if (dMin < 230) for (const t of [0.02, 0.25, 0.5, 0.75, 0.98]) {
         const gx = ax + (bx - ax) * t + nrm[0] * 0.05 + cx, gz = az + (bz - az) * t + nrm[2] * 0.05 + cz, y = field.height(gx, gz, info), l = low0 + (low1 - low0) * t;
-        const b0 = trade ? Math.max(l, base) : dug && foot - gMin > 0.7 ? (Math.min(ground[k], ground[j], bed[k], bed[j]) + dip < foot - 0.1 ? Math.min(l, foot) : foot) : l;
+        const b0 = trade ? Math.max(l, base) : (dug || (lift > 0.5 && !shops)) && foot - gMin + lift > 0.7 ? (Math.min(ground[k], ground[j], bed[k], bed[j]) + dip < foot - 0.1 ? Math.min(l, foot) : foot) : l;
         feet++;
         if (b0 > y + 0.05) hang.push([+gx.toFixed(1), +gz.toFixed(1), +(b0 - y).toFixed(2)]);
       }
       const at = (t, y) => [ax + (bx - ax) * t, y, az + (bz - az) * t], uv = (t, y) => [len * t, y - foot];
       let y0 = low0, y1 = low1;
-      if (dug && foot - gMin > 0.7) {
+      if ((dug || (lift > 0.5 && !shops)) && foot - gMin + lift > 0.7) {
         y0 = y1 = foot;
         if (Math.min(ground[k], ground[j], bed[k], bed[j]) + dip < foot - 0.1) {
           const d0 = Math.min(low0, foot), d1 = Math.min(low1, foot);
           const cur = [...wall.cur], b0 = [ax, d0, az], b1 = [bx, foot, bz], u0 = [0, d0 - foot], u1 = [len, 0], c = 0.6 + 0.22 * brnd;
-          wall.cur = [[fh, brnd, 0, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], along(w.g0, w.g1, swell, 0, 0, pace, from)];
+          wall.cur = [[fh, brnd, 0, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], lift ? along(bed[k] - foot, bed[j] - foot, 0, 0, 0, pace, from) : along(w.g0, w.g1, swell, 0, 0, pace, from)];
           tmpCol.setRGB(c, c * 0.985, c * 0.96);
           wall.tri(b0, [bx, d1, bz], b1, nrm, u0, [len, d1 - foot], u1, tmpCol);
           wall.tri(b0, b1, [ax, foot, az], nrm, u0, u1, [0, 0], tmpCol);
