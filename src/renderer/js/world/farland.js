@@ -1402,7 +1402,17 @@ uniform vec3 uFarS;
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
   Slope alp = slopeAt(vPos, nat, dx, dy);
-  vec4 land = texture2D(uFar, vLand + alp.to * uFarS.x);
+  // (on a side the picture is seen drawn out: what goes from one colour to another there was a
+  // smear a hundred metres long. The edges go in and out along the side, as ledges and
+  // gullies make them)
+  vec2 fray = vec2(0.0);
+  float side1 = smoothstep(0.95, 0.86, nat.y) * (1.0 - smoothstep(5000.0, 8000.0, distance(cameraPosition, vPos)));
+  if (side1 > 0.0) {
+    vec2 D1 = nat.xz / max(length(nat.xz), 1e-4);
+    float a1 = dot(vPos.xz, vec2(-D1.y, D1.x)), y1 = vPos.y + 9.0 * sin(vPos.x / 31.0) + 9.0 * sin(vPos.z / 27.0);
+    fray = side1 * (vec2(-D1.y, D1.x) * (13.0 * sin(y1 / 11.0) + 7.0 * sin(y1 / 4.7 + 2.0 * sin(y1 / 17.0))) + D1 * (16.0 * sin(a1 / 13.0 + 1.5 * sin(y1 / 23.0)) + 9.0 * sin(a1 / 5.9)));
+  }
+  vec4 land = textureGrad(uFar, vLand + (alp.to + fray) * uFarS.x, dFdx(vLand), dFdy(vLand));
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither trees
@@ -1524,7 +1534,7 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     }
     const vec3 SUN = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
     // (below 45 degrees it is broken rock and scree, not a wall)
-    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.3, 1.0, smoothstep(0.86, 0.64, nat.y));
+    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.55, 1.0, smoothstep(0.86, 0.64, nat.y));
     wall *= bold;
     float sun = max(0.0, 1.0 - 0.5 * dot(wall, wall) + dot(wall, SUN) / max(dot(nat, SUN), 0.3) * 0.8);
     // (in the shade it is the sky that shows the ledges: they look up at it)
