@@ -1262,7 +1262,10 @@ Slope slopeAt(vec3 P, vec3 nat, vec3 dx, vec3 dy) {
 // c: the picture of the land there; rock: its share of it; l: how bright it is
 vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, float lit, float away) {
   // (far away, the picture shows it all: the relief melts into it, tufts and stones first)
-  float near = 1.0 - smoothstep(1300.0, 3200.0, away), fine = 1.0 - smoothstep(500.0, 2000.0, away), bare = clamp((rock - 0.01) / 0.33, 0.0, 1.0), hb = q.b.z - 0.5;
+  // (not so soon on a side: it is seen from the front, large, where the picture is drawn out and has
+  // only smears)
+  float side1 = clamp(10.0 * (0.95 - nat.y), 0.0, 1.0), reach = away / (1.0 + 1.3 * side1);
+  float near = 1.0 - smoothstep(1300.0, 3200.0, reach), fine = 1.0 - smoothstep(500.0, 2000.0, reach), bare = clamp((rock - 0.01) / 0.33, 0.0, 1.0), hb = q.b.z - 0.5;
   bool stony = bare + hb > 0.5;
   float A = stony ? 1.0 / 150.0 : 1.0 / 110.0;
   vec3 a = textureGrad(uAlp, vec3(q.p * A + vec2((stony ? 0.37 : 0.23) * q.k, 0.0), stony ? 2.0 : 1.0), q.px * A, q.py * A).rgb;
@@ -1270,7 +1273,7 @@ vec3 alpine(Slope q, vec3 nat, vec3 dx, vec3 dy, vec3 c, float rock, float l, fl
   a.z = mix(a.z, 0.5, uPass * smoothstep(1200.0, 2400.0, away));
   // Where the photo is half rock, half grass, it is one or the other here: rock where
   // the ground stands high (e: as soft as the pixel is large)
-  float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb;
+  float d1 = dot(dx, dx), d2 = dot(dy, dy), ha = a.z - 0.5, h = 0.9 * ha + hb * (1.0 + 1.6 * side1 * smoothstep(1000.0, 2500.0, away));
   gHigh = h;
   float e = min(0.05 + (uPass > 0.5 ? 0.1 * uFine.x * sqrt(0.5 * (d1 + d2)) : 0.05 * sqrt(max(min(d1, d2), max(d1, d2) / 16.0))), 0.5);
   float s = max(smoothstep(0.5 - e, 0.5 + e, bare + h), 0.85 * smoothstep(0.86, 0.95, a.z));
@@ -1402,7 +1405,7 @@ uniform vec3 uFarS;
   vec3 nat = normalize(vNat), dx = dFdx(vPos), dy = dFdy(vPos), V = normalize(cameraPosition - vPos);
   // (above the trees, it is read a little aside: its edges are as broken as the ground)
   Slope alp = slopeAt(vPos, nat, dx, dy);
-  vec4 land = texture2D(uFar, vLand + alp.to * uFarS.x);
+  vec4 land = texture2D(uFar, vLand + alp.to * (1.0 + clamp(10.0 * (0.95 - nat.y), 0.0, 1.0)) * uFarS.x);
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
   // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither trees
@@ -1524,7 +1527,7 @@ ${map ? `  // (where a tile goes from its near ground to this one, at a pass: th
     }
     const vec3 SUN = ${v3([REF_DIR.x, REF_DIR.y, REF_DIR.z])};
     // (below 45 degrees it is broken rock and scree, not a wall)
-    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.3, 1.0, smoothstep(0.86, 0.64, nat.y));
+    float steep = smoothstep(0.985, 0.8, nat.y), bold = mix(0.55, 1.0, smoothstep(0.86, 0.64, nat.y));
     wall *= bold;
     float sun = max(0.0, 1.0 - 0.5 * dot(wall, wall) + dot(wall, SUN) / max(dot(nat, SUN), 0.3) * 0.8);
     // (in the shade it is the sky that shows the ledges: they look up at it)
