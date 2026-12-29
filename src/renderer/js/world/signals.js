@@ -17,7 +17,7 @@ const AMBER = 3; // (s) the others: see phase()
 const LINE = 0.4; // (m) half of the strip the line is painted on
 // Beyond the edge of the asphalt, in the order one likes them: on a shoulder,
 // on a pavement (behind its kerb).
-const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1];
+const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1], AWAY = [3, 3.6, 4.2, 5, 6, 7, 8, 9, 10];
 
 const hash = (a, k) => {
   const v = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
@@ -107,8 +107,8 @@ const toHouse = (h, x, z) => {
 // Where its post stands, at the line or up to 3 m before it: { x, y, z, turn }.
 function placeOf(route, roads, geo, ground, q, taken) {
   const W = walkLevels(route);
-  let last = null;
-  for (let b = 0.35; b < 3.4; b += 0.5) {
+  // (the last time further away: another road runs along this one. Nowhere: only its line)
+  for (let b = 0.35; b < 3.9; b += 0.5) {
     const s = Math.max(1, q.s - b), i = Math.min(route.n - 2, Math.floor(s / route.ds)), half = ROAD_HALF + widerAt(route, s), up = W ? Math.min(W.right[i], W.right[i + 1]) : 0, paved = up > 0.02;
     route.sample(s, P);
     const X = (o) => P.x - P.tz * o, Z = (o) => P.z + P.tx * o, Y = P.y, H = (o) => {
@@ -118,10 +118,9 @@ function placeOf(route, roads, geo, ground, q, taken) {
     // (the shoulder as it is drawn: see terrain.js, and the kilometre stones)
     const y2 = Y - 0.05, y4 = Math.min(H(half + 4.2) - 0.22, Y - 0.35), y3 = Math.min((y2 + y4) / 2 + 0.04, H(half + 2.2) + 0.12);
     const foot = (d) => (paved && d < W.wideRight[i] ? Y + 0.2 * up : Math.max(d < 1.05 ? y2 : d < 2.2 ? y2 + ((y3 - y2) * (d - 1.05)) / 1.15 : y3 + ((y4 - y3) * Math.min(d - 2.2, 2)) / 2, H(half + d)));
-    for (const d of paved ? PAVED.map((k) => Math.min(k, Math.max(0.5, W.wideRight[i] - 0.45))) : BESIDE) {
+    for (const d of b > 3.4 ? AWAY : paved ? PAVED.map((k) => Math.min(k, Math.max(0.5, W.wideRight[i] - 0.45))) : BESIDE) {
       const x = X(half + d), z = Z(half + d), y = foot(d);
       const at = { x, z, y: Math.max(Math.min(y, Y + 0.6), Y - 0.35), turn: Math.atan2(-P.tx, -P.tz), kind: q.kind, s: q.s };
-      last ||= at;
       // (not in a hole, nor in a wall of rock)
       if (Y - y > 1.2 || y - Y > 0.6 || H(half + d + 0.4) - Y > 1.8 || (roads && (roads.edgeAt(x, z, 99) < 0.5 || roads.edgeAt(x, z, d) < Math.min(0.42, d - 0.06))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
       const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
@@ -132,7 +131,7 @@ function placeOf(route, roads, geo, ground, q, taken) {
       if (free) return at;
     }
   }
-  return last;
+  return null;
 }
 
 // ----------------------------------------------------------- what they are ---
