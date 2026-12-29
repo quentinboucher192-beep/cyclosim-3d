@@ -36,7 +36,7 @@ window.look = async ({ gpx, classic, demo, km = 1, span = 2.5, relief = true, qu
     part.push(pts[i]);
   }
   const route = new Route({ id: 'bench', name, points: part });
-  if (window.STOPS) route.stops = window.STOPS(route, s0);
+  route.stops = window.__stops || Array.from({ length: Math.floor(route.length / 150) }, (_, i) => ({ d: 100 + 150 * i, kind: i % 2 ? 'stop' : 'feu' })); // (the tests of the signs)
   let geo = null;
   if (relief) {
     const list = routeTiles(route, { imagery: true, source: imagerySource(route, {}), hd: true });
