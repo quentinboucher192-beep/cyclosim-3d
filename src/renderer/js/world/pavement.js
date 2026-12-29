@@ -234,14 +234,20 @@ function lifted(route, ground, row, e) {
 const BACK = [[0, -0.05, 1, 0.05, 0], [0.012, 0.135, 1, 0.15, 0.165], [0.035, 0.155, 0.35, 1, 0.19], [0.17, 0.158, 0, 1, 0.318]];
 function backOf(row, dir) {
   const out = [];
+  let widens = 1, most = 0;
   for (let j = dir > 0 ? row.length - 1 : 0; j >= 0 && j < row.length; j -= dir) {
     const o = row[j], last = out[out.length - 1];
     if (last && (last.s - o.s) * dir < 0.05) continue;
-    // (a wall, or it does not widen any more)
-    if (last && (last.wall || o.W < last.W + 0.25 * Math.abs(last.s - o.s))) break;
+    if (last && (last.wall || Math.abs(o.s - out[0].s) > 24)) break;
     out.push(o);
+    if (o.W > most + 0.05) {
+      most = o.W;
+      widens = out.length;
+    }
   }
-  return out.length > 1 && out[out.length - 1].W - out[0].W > 0.6 ? out : [];
+  // (no wall there: as far as it widens)
+  if (out.length && !out[out.length - 1].wall) out.length = widens;
+  return out.length > 1 && most - out[0].W > 0.6 ? out : [];
 }
 // What a street is laid with: asphalt, slabs, setts, or asphalt with a band of
 // setts along the kerb. The same on both sides and for more than a kilometre.
