@@ -341,9 +341,11 @@ export class Downpour {
   // the distance across it changed its sign, and between the two all the tracks of the road
   // were drawn once more, as rings one within the other. Each road keeps one side.
   _oneWay() {
-    const { px, own, group, across: A, dirX, dirZ, todo } = this, seen = (this.seen ||= new Uint8Array(SIDE * SIDE)).fill(0), road = (k) => (own[k] > -FAR ? -1 : group[k]);
+    const { px, own, near, group, across: A, dirX, dirZ, todo } = this, seen = (this.seen ||= new Uint8Array(SIDE * SIDE)).fill(0), road = (k) => (own[k] > -FAR ? -1 : group[k]);
+    // (on the asphalt: not over the grass from one arm of a bend to the other)
+    for (let k = 0; k < SIDE * SIDE; k++) if (!px[k * 4 + 3] || Math.max(own[k], near[k]) < -1.5) seen[k] = 1;
     for (let s = 0; s < SIDE * SIDE; s++) {
-      if (seen[s] || !px[s * 4 + 3]) continue;
+      if (seen[s]) continue;
       let n = 1;
       todo[0] = s;
       seen[s] = 1;
@@ -351,11 +353,14 @@ export class Downpour {
         const k = todo[--n], i = k % SIDE, r = road(k);
         for (let w = 0; w < 4; w++) {
           const o = w === 0 ? (i > 0 ? k - 1 : -1) : w === 1 ? (i < SIDE - 1 ? k + 1 : -1) : w === 2 ? k - SIDE : k + SIDE;
-          if (o < 0 || o >= SIDE * SIDE || seen[o] || !px[o * 4 + 3] || road(o) !== r) continue;
+          if (o < 0 || o >= SIDE * SIDE || seen[o] || road(o) !== r) continue;
+          // (only from one point to the next of the same road. The two arms of a hairpin go opposite
+          // ways, two that part go the same way: there each keeps its own)
+          const c = dirX[k] * dirX[o] + dirZ[k] * dirZ[o], t = c < 0 ? -1 : 1;
+          if (Math.abs(c) < 0.3 || Math.abs(t * A[o] - A[k]) > 1.3) continue;
           seen[o] = 1;
           todo[n++] = o;
-          // (the two arms of a hairpin go opposite ways too, but turn the same side to one another)
-          if (dirX[k] * dirX[o] + dirZ[k] * dirZ[o] < 0 && (Math.abs(A[k]) + Math.abs(A[o]) < 1.5 || Math.abs(A[k] + A[o]) < Math.abs(A[k] - A[o]))) {
+          if (t < 0) {
             A[o] = -A[o];
             dirX[o] = -dirX[o];
             dirZ[o] = -dirZ[o];
@@ -366,12 +371,12 @@ export class Downpour {
   }
 
   // Where one road gives way to another from one point to the next, no track of either; they
-  // come back over three metres.
+  // come back over two metres.
   _parted() {
-    const { px, across: A, next: f } = this, N = SIDE * SIDE, cut = (k, o) => {
+    const { px, own, group, across: A, next: f } = this, N = SIDE * SIDE, cut = (k, o) => {
       if (f[k] > 1 && f[o] > 1) return;
       const a = k * 4, b = o * 4;
-      if (Math.abs(A[k] - A[o]) > 1.5 || Math.abs(px[a + 1] - px[b + 1]) > 300 || px[a + 3] !== px[b + 3]) {
+      if (Math.abs(A[k] - A[o]) > 1.5 || own[k] > -FAR !== own[o] > -FAR || (own[k] <= -FAR && group[k] !== group[o]) || Math.abs(px[a + 1] - px[b + 1]) > 300 || px[a + 3] !== px[b + 3]) {
         if (f[k] <= 1) f[k] = 0;
         if (f[o] <= 1) f[o] = 0;
       }
@@ -380,7 +385,7 @@ export class Downpour {
       if (k % SIDE < SIDE - 1) cut(k, k + 1);
       if (k + SIDE < N) cut(k, k + SIDE);
     }
-    const less = (k, o) => f[k] <= 1 && f[o] + 0.35 < f[k] && (f[k] = f[o] + 0.35);
+    const less = (k, o) => f[k] <= 1 && f[o] + 0.5 < f[k] && (f[k] = f[o] + 0.5);
     for (let k = SIDE + 1; k < N; k++) less(k, k - 1), less(k, k - SIDE);
     for (let k = N - SIDE - 2; k >= 0; k--) less(k, k + 1), less(k, k + SIDE);
   }
