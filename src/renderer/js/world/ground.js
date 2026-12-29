@@ -1792,7 +1792,7 @@ ${CRACKS('k9')}
   }
   gdBlades *= grow * (1.0 - paved * (1.0 - 0.95 * max(weedy, 0.35 * max(dusty0, hem)))) * (1.0 - wet);
   // (single tufts stand over the border of a yard: no clean line)
-  gdBlades = max(gdBlades, 0.8 * hem * grow * smoothstep(0.44, 0.56, 0.5 * (n0.a + n0.b)) * (1.0 - wet) * max(0.0, 1.0 - 4.0 * foot)); // (none before a door)
+  gdBlades = max(gdBlades, 0.8 * hem * grow * smoothstep(0.44, 0.56, 0.5 * (n0.a + n0.b)) * (1.0 - wet) * (1.0 - foot));
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
   // (on the needles: short tufts, in patches, where some light comes down)
   float weed1 = smoothstep(0.42, 0.56, n1.g * 0.6 + n0.r * 0.4) * wNeedles * grow * (1.0 - paved) * (1.0 - wet);
