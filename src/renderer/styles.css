@@ -1801,6 +1801,8 @@ button.fp-day.rest:hover .fp-rest { color: #67e8f9; }
 .story-side > label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
 .story-side > .seg { align-self: flex-start; }
 .story-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; margin-top: 6px; }
+.story-side > [hidden] { display: none; }
+.story-rec { color: #facc15; }
 .story-photos { display: flex; gap: 8px; overflow-x: auto; align-items: center; margin-top: 6px; }
 .story-photos .btn, .story-photos img { flex: none; }
 .story-photos img { height: 64px; border-radius: 6px; cursor: pointer; }

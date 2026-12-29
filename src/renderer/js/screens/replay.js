@@ -601,7 +601,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   const story = () => {
     if (exporting) return;
     setPlaying(false);
-    void openStory({ doc, at: t, cameras: CAMERA_MODES, camera: $('#rCam').value, pose, stateAt, film: storyFilm }).catch((e) => toast(e.message, 'error', 8000));
+    void openStory({ doc, at: t, cameras: CAMERA_MODES, camera: $('#rCam').value, pose, stateAt, film: storyFilm, records: opts.records || null }).catch((e) => toast(e.message, 'error', 8000));
   };
   if ($('#rStory')) $('#rStory').onclick = story;
   $('#rPhoto').onclick = (e) => {
