@@ -1,7 +1,7 @@
 // node look.cjs <project> <prefix> <scenes file.json> [w] [h]
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const tiles = require('../tilesrv.cjs');
+const tiles = require('../tilesrv-fx.cjs');
 const SP = '/tmp/claude-0/s/259764356174/scratchpad';
 const [proj, prefix, file, w = 1280, h = 720] = process.argv.slice(2);
 const scenes = JSON.parse(fs.readFileSync(file.endsWith('.json') ? file : `${SP}/look/${file}.json`, 'utf8'));
@@ -39,6 +39,7 @@ srv.listen(0, async () => {
     if (spec.gpx) spec.gpx = '/abs' + spec.gpx;
     try {
       await page.evaluate((s) => { window.__stops = s; }, process.env.NOSTOPS ? [] : sc.stops || []);
+      if (sc.near && !process.env.NOSTOPS) await page.evaluate((s) => { window.__near = s; }, require('/tmp/claude-0/s/259764356174/scratchpad/snap/r320/src/main/signs.js').within([sc.near]));
       const log = await page.evaluate((s) => window.look(s), spec);
       console.log(sc.id, JSON.stringify(log));
       for (const [k, v] of Object.entries(sc.shots)) {
