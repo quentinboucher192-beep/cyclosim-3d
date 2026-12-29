@@ -127,7 +127,7 @@ void main() {
   float dl = metres(deep(I - ivec2(1, 0))), dr = metres(deep(I + ivec2(1, 0))), db = metres(deep(I - ivec2(0, 1))), dt = metres(deep(I + ivec2(0, 1)));
   vec4 around = vec4(dl, dr, db, dt);
   float beyond = z * (1.01 + 0.5 * z * uEye.w) + 0.25;
-  if (!leaf && a > 0.4 && a < 0.915) for (int i = 0; i < 4; i++) lawn = lawn || around[i] < beyond && abs(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a - 0.945) < 0.03;
+  if (!leaf && a > 0.4 && a < 0.915) for (int i = 0; i < 4; i++) lawn = lawn || abs(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a - 0.945) < 0.03;
   bool flat1 = a >= 0.975 && a < 1.2, hair = a > 1.04 && a < 1.12; // (flat1: water, or what says nothing; hair: no snow stays there, see animals.js)
   // ---- how it lies: the smaller step on each side
   // (beyond the picture: it goes on as it does)
