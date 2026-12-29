@@ -137,6 +137,7 @@ void main() {
   vec4 n4 = vec4(deep(I - ivec2(1, 0)), deep(I + ivec2(1, 0)), deep(I - ivec2(0, 1)), deep(I + ivec2(0, 1)));
 ${SLOPE}
   vec2 here = vUv;
+  float z0 = z;
   bool edge = any(greaterThan(abs(n4 - z), vec4(even)));
   if (dot(front, vec4(1.0)) > 0.5) {
     // (an edge goes with what is in front of it)
@@ -176,7 +177,11 @@ ${SLOPE}
   // (in the open sky nothing is thin: what is left of a roof that went by goes at once)
   if (k > 1.0) was = mix(was, mean + e / k, mix(z > 0.0 ? uClip : 0.8, 1.0, hidden));
   n *= 1.0 - 0.95 * hidden;
-  float alone = max(smoothstep(3.0, 0.5, n), edge ? 0.0 : quick);
+  // (leaves that go by quickly: each is at its own distance, and what is carried of them was
+  // drawn out in long smears. A plane, however it leans, has no such steps)
+  float leafy = quick * smoothstep(0.004, 0.02, (abs(n4.x + n4.y - 2.0 * z0) + abs(n4.z + n4.w - 2.0 * z0)) / max(z0, 1e-9));
+  n *= 1.0 - leafy;
+  float alone = max(smoothstep(3.0, 0.5, n), edge ? leafy : quick);
 
   // the new picture around this point: near the middle of the pixel (what is
   // added), or a curve through three points (what is shown when there is nothing
