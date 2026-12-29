@@ -20,7 +20,7 @@ const LINE = 0.4; // (m) half of the strip the line is painted on
 const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1], STRIP = [0.72, 0.6, 0.85, 1.15, 1.6, 0.5, 2, 2.5], AWAY = [3, 3.6, 4];
 // (metres before the line, then: 0 as usual, 1 on what is left between two roads, a
 // pavement or a strip of grass, 2 beyond a narrow other one)
-const BACK = [0.35, 0.85, 1.35, 1.85, 2.35, 2.85, 3.35], TRIES = [...BACK.map((b) => [b, 0]), ...BACK.map((b) => [b, 1]), [3.85, 1], [3.85, 2]];
+const SOONER = [0.35, 0.85, 1.35, 1.85, 2.35, 2.85, 3.35], TRIES = [...SOONER.map((b) => [b, 0]), ...SOONER.map((b) => [b, 1]), [3.85, 1], [3.85, 2]];
 
 const hash = (a, k) => {
   const v = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
