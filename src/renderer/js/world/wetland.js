@@ -145,10 +145,6 @@ void main() {
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
   vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
   float up = N.y, facing = max(dot(nv, -V0) / max(length(V0), 1e-4), 0.02), foot = z * uEye.w;
-  // (the joint between two boards of a wall: one point that faces up, or lies further back, while what
-  // is above it stands right over what is below. No snow there: it would be white dots in rows)
-  vec3 T1 = uTurn * (at(vUv + vec2(0.0, px.y), dt) - at(vUv - vec2(0.0, px.y), db));
-  bool joint = T1.y > 0.8 * length(T1);
   // ---- the ground there: metres, and the road
   vec2 p = uEye.xy + rel.xz;
   vec2 ro = (rel.xz - uRoute.xy) / uRoute.z;
@@ -212,9 +208,7 @@ void main() {
       if (h > -0.02 - clamp(0.3 * front1, 0.0, 0.05) && h < 0.1 + 0.02 * sin(7.0 * (p.x + p.y)) && lc < 0.4 * z && I.y >= R && (up > 0.5 || front1 > 0.012 + 0.2 * h)) {
         // (and it ends there, on that ground: a little lower comes the ground, close to it. The wall
         // goes on: what is in front is a step, a kerb, and hides its foot; or at once far before it)
-        // (as far down as this point may stand above it: the ground that rises toward the eye hides some.
-        // Less than its height more for each higher one: where it ends the snow thins out, not all at once)
-        int low = min(3 * R / 5, int((0.6 * max(h, 0.0) + 0.05 + clamp(0.3 * front1, 0.0, 0.05)) / foot) + 2);
+        int low = min(R - 1, int(max(h, 0.0) / foot) + 4);
         float ends = dot(at(vUv - vec2(0.0, px.y * float(low)), metres(deep(I - ivec2(0, low)))) - V0, nv);
         if (up > 0.5 || ends > 0.006 + 0.0006 * z && ends < 0.75 * front1) {
           laid = true;
@@ -373,9 +367,9 @@ void main() {
         k = smoothstep(0.0, 0.16, bare + 0.2 * hollow + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - (hard ? 0.74 : 0.6));
       }
       else {
-        k = joint ? 0.0 : smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
+        k = smoothstep(0.52, 0.8, up + 0.2 * (small - 0.5));
         // (and a little on its head: nothing above, the same thing below)
-        if (kind < 0 && !joint && z < 40.0) {
+        if (kind < 0 && z < 40.0) {
           float t = metres(textureLod(tDepth, seenAt((rel + vec3(0.0, 0.045 + 0.02 * small, 0.0)) * uTurn), 0.0).r) - z, u = metres(textureLod(tDepth, seenAt((rel - vec3(0.0, 0.12, 0.0)) * uTurn), 0.0).r) - z;
           if (t > 0.6 && abs(u) < 0.15) k = max(k, 0.92);
         }
