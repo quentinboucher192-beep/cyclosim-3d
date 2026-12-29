@@ -1476,11 +1476,20 @@ export class TerrainTiles {
       let k = 0;
       for (const q of fine) {
         if (++k % 24 === 0) yield;
-        const F = q.F, M = F + 3, d = sp / F, base = v, at = q.b * (N + 1) + q.a;
+        const F = q.F, M = F + 3, d = sp / F, base = v, at = q.b * (N + 1) + q.a, g0 = (q.b + 1) * W + q.a + 1;
+        // (on the shelf of a road the light goes on from the large squares into this one: flat
+        // between its corners, it would be rock beside grass, along a straight line)
+        const shelf = !!f.roads && [0, 1, 2, 3].some((c) => f.roads.moved(Math.round(x0 / sp) + q.a + (c & 1), Math.round(z0 / sp) + q.b + (c >> 1)));
+        const between = (u, w, at) => (at(g0) * (1 - u) + at(g0 + 1) * u) * (1 - w) + (at(g0 + W) * (1 - u) + at(g0 + W + 1) * u) * w;
         for (let m = 0; m <= F; m++) {
           for (let l = 0; l <= F; l++, v++) {
             const k = (m + 1) * M + l + 1, a = q.a + l / F, b = q.b + m / F;
             let nx = q.H[k - 1] - q.H[k + 1], ny = 2 * d, nz = q.H[k - M] - q.H[k + M];
+            if (shelf) {
+              const u = l / F, w = m / F, own = (o) => hs[o];
+              nx += (between(u, w, (o) => hs[o - 1] - hs[o + 1]) + 2 * (between(1, w, own) - between(0, w, own))) / F;
+              nz += (between(u, w, (o) => hs[o - W] - hs[o + W]) + 2 * (between(u, 1, own) - between(u, 0, own))) / F;
+            }
             const len = Math.hypot(nx, ny, nz);
             pos[v * 3] = a * sp - S / 2;
             pos[v * 3 + 1] = q.H[k];
