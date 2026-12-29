@@ -332,8 +332,9 @@ ${fx ? '  o = fxGrain(o, gl_FragCoord.xy, uFxGrain.x, uFxGrain.y);\n' : ''}  gl_
 // at a point of it, and which point of it is here)
 // (read by its place: this texture is not smoothed, nor repeated)
 const DEEP = `float deep(vec2 s) { return textureLod(tDepth, s + uJit / uLow, 0.0).r; }`;
-// (from: where the distances to try begin)
-const search = (told, from = '0.0827') => `  // which point of the landscape is here now? Followed along its depth, from
+// (from: where the distances to try begin; crown: in a crown close by, all of it goes with
+// what is there on the average, see TILES: leaf by leaf, each to its own place, tears it into strokes)
+const search = (told, from = '0.0827', crown = '') => `  // which point of the landscape is here now? Followed along its depth, from
   // what is in front around (its edges move with it)
   vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
   float d = deep(s);
@@ -356,10 +357,10 @@ const search = (told, from = '0.0827') => `  // which point of the landscape is 
         break;
       }
     }
-    vec3 rest = vec3(s, d); // (the furthest thing met on the way)
+${crown}    vec3 rest = vec3(s, d); // (the furthest thing met on the way)
     float left = 0.0, front = n;
     vec2 there = s;
-    for (int i = 0; i < 3; i++) {
+    for (int i = ${crown ? 'goes' : '0'}; i < 3; i++) {
       vec4 q = uTo * vec4(s * 2.0 - 1.0, n, 1.0);
       // (what is closer now goes by faster than its place in the landscape does:
       // by the distance then over the one now, twice that for the ground)
@@ -412,12 +413,15 @@ uniform vec2 uLow;
 void main() {
   ivec2 I = ivec2(gl_FragCoord.xy) * 8, M = ivec2(uLow) - 1;
   float hi = 0.0, lo = 1.0;
+  vec4 all = vec4(0.0); // (what is not the sky: how far on the average, what is close the more, and how much of it is in front or behind)
   for (int y = -2; y < 10; y++) for (int x = -2; x < 10; x++) {
     float d = texelFetch(tDepth, clamp(I + ivec2(x, y), ivec2(0), M), 0).r;
     hi = max(hi, d);
     lo = min(lo, d);
+    if (d > 0.0) all += vec4(d, d * d, d * d * d, 1.0);
   }
-  gl_FragColor = vec4(hi, lo, 0.0, 1.0);
+  float mid = all.x / max(all.w, 1.0);
+  gl_FragColor = vec4(hi, lo, all.z / max(all.y, 1e-12), all.w > 50.0 ? sqrt(max(all.y / all.w - mid * mid, 0.0)) / mid : 0.0);
 }`;
 // then for each picture of the screen, r: 0 nothing, 0.5 an edge, over 0.75 something close
 // may have come here, and the first of the distances where it may be: the search begins there (the same places as in SEARCH, a little wider); g: the shadow of
@@ -487,6 +491,8 @@ uniform vec2 uJit;              // how far its picture was moved (its pixels)
 uniform vec2 uFit;              // the screen in the landscape
 uniform mat4 uTo;               // from its view (-1 to 1) to the one of now
 uniform float uMoves;           // 0: that is the same one, there is nothing to look for
+uniform highp sampler2D tTiles; // (see TILES)
+uniform float uCrown;           // 1: the quality low, whose crowns are torn (the others smooth theirs)
 uniform sampler2D tFlags;       // what there is to look for, see FLAGS
 uniform float uSharp;
 uniform float uMore;
@@ -541,7 +547,18 @@ vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
 }
 void main() {
   vec2 flags = texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).rg;
-${search('flags.x', '0.0827 * exp2(-0.494109 * floor((flags.x - 0.76) * 25.0 + 0.5))')}
+${search('flags.x', '0.0827 * exp2(-0.494109 * floor((flags.x - 0.76) * 25.0 + 0.5))', `    int goes = 0;
+    if (told > 0.25 && uCrown > 0.5) {
+      vec2 t = textureLod(tTiles, (first * uLow + uJit) / (8.0 * vec2(textureSize(tTiles, 0))), 0.0).ba;
+      if (t.x > 0.0125 && t.y > 0.04 && abs(n / t.x - 1.05) < 0.35) {
+        vec4 q = uTo * vec4(first * 2.0 - 1.0, t.x, 1.0);
+        float w = clamp(q.w, 0.1, 4.0);
+        s = first + (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
+        d = n = deep(s);
+        goes = 3;
+      }
+    }
+`)}
   vec2 f;
   vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
   // (between two pixels it is a little softer: the more helped)
@@ -646,7 +663,7 @@ export class Pipeline {
     this.samples = samples;
     // the pictures before complete each new one (see temporal.js): no need then
     // for several samples in each pixel
-    this.temporal = temporal && this.reversed ? new Temporal() : null;
+    this.temporal = temporal && this.reversed ? new Temporal(thrifty) : null;
     this.alone = !this.temporal; // (true: each picture on its own, for a film)
     this.seen = null; // (the landscape that is shown, see twospeed.js)
     this.plain = false; // (without the shades, for now)
@@ -683,7 +700,7 @@ export class Pipeline {
       this.down.push(flat(type, format, L));
       this.up.push(flat(type, format, L));
     }
-    this.tiles = flat(THREE.HalfFloatType, THREE.RGFormat, N);
+    this.tiles = flat(THREE.HalfFloatType, THREE.RGBAFormat, L);
     this.flags = flat(THREE.UnsignedByteType, THREE.RGFormat, N);
     this.eye = [flat(THREE.HalfFloatType, THREE.RGBAFormat, N), flat(THREE.HalfFloatType, THREE.RGBAFormat, N)];
     for (const e of this.eye) e.setSize(1, 1);
@@ -717,7 +734,7 @@ export class Pipeline {
     if (this.temporal) {
       const m4 = () => v(new THREE.Matrix4()), S = this.mats.show.uniforms;
       this.mats.view = mat(viewText(), {
-        tFlags: v(this.flags.texture), tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.45, 0.4)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
+        tTiles: v(this.tiles.texture), uCrown: v(thrifty ? 1 : 0), tFlags: v(this.flags.texture), tMap: v(null), tDepth: v(null), uSize: v2(), uLow: v2(), uJit: v2(), uFit: v2(), uTo: m4(), uMoves: v(1), uSharp: v(sharp), uMore: v(0.25), tLow: v(this.ldr.texture), tGrain: roadPhotoUniforms().uPhPack, uGround: m4(), tGround: v(null), uKinds: v(Array.from({ length: KINDS }, () => new THREE.Vector2())), uGrain: v(new THREE.Vector3(1, 0.45, 0.4)), tRider: v(null), uRider: v(new THREE.Vector4()), uAhead: v(0), tShade: v(null), uShade: m4(), tSun: v(null), uSun: m4(), uCast: v2(), uDark: v(new THREE.Color(1, 1, 1)), uFoot: v(new THREE.Vector3()), uWheels: v(new THREE.Vector3(0, 0, 1)),
         tGlow: S.tGlow, tSoft: S.tSoft, tEye: S.tEye, uExposure: S.uExposure, uGlow: S.uGlow, uClear: S.uClear,
       });
       const { uSize, uLow, uJit, uFit, uTo, uShade, uCast } = this.mats.view.uniforms;
@@ -925,11 +942,12 @@ export class Pipeline {
     this._fit(scene.width, scene.height);
     this._passes(camera, sunDir, dt, this.temporal.seed);
     this._resize(this.temporal.around, scene.width, scene.height);
-    this.temporal.resolve((m, t) => this._pass(m, t), this.ldr.texture, scene, scene1.drawn ? scene1 : scene, camera, dt === null);
-    if (this.more) this.more.land(camera, this.temporal.both[1], scene, false);
     this.mats.tiles.uniforms.tDepth.value = scene.depthTexture;
     this.mats.tiles.uniforms.uLow.value.set(scene.width, scene.height);
     this._pass(this.mats.tiles, this.tiles);
+    this.temporal.mat.uniforms.tTiles.value = this.tiles.texture;
+    this.temporal.resolve((m, t) => this._pass(m, t), this.ldr.texture, scene, scene1.drawn ? scene1 : scene, camera, dt === null);
+    if (this.more) this.more.land(camera, this.temporal.both[1], scene, false);
     scene.drawn = true;
     this.seen = scene;
     this.mats.view.uniforms.uFit.value.set(...fit);
