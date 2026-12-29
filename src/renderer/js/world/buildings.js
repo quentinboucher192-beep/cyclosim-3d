@@ -297,10 +297,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       }
       trade &&= nb >= 1 && bw >= 1.75; // (shops at the foot of this wall)
       const door = front && front.door.k === k ? front.door.c : 31, garage = front && front.garage && front.garage.k === k ? front.garage.c : 31;
-      // (on the road that is ridden a house has its windows: a whole wall without one, three or
-      // four floors high beside the rider, was a grey screen)
-      const mid = [(ax + bx) / 2 + cx, (az + bz) / 2 + cz], off = open && look.blank < 6 ? field.routeDistance(mid[0], mid[1]) : 99, street = off < 22 && field.routeDistance(mid[0] + nrm[0] * 3, mid[1] + nrm[2] * 3) < off - 1.2;
-      const w = { look: look.k, key, bNum, door, garage, balc, blank: street ? 0 : Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
+      const w = { look: look.k, key, bNum, door, garage, balc, blank: Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
       // (the ground between its corners, higher or lower than from one to the other)
       let swell = 0, dip = 0;
       if (seen > 1 && len > 5) for (const t of [0.25, 0.5, 0.75]) {
