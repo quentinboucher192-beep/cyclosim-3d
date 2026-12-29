@@ -1,5 +1,6 @@
 // The rider's own climbs, made on « Carte GPX »: kept with the settings, shown in
 // « Cols » among the climbs of the application, and changed from there or from the map.
+import * as group from '../cloud/group.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { newId } from '../workout/workout.js';
@@ -100,6 +101,7 @@ export async function deleteCol(id) {
   if (!c || !(await confirmDialog(`Supprimer votre col « ${nameOf(c)} » ? Vos sorties déjà faites dessus restent dans l’Historique.`, { ok: 'Supprimer', danger: true }))) return false;
   const had = await inLibrary(id);
   if (had) await api.routes.remove(had.id);
+  if (had) void group.unshare(group.sharedOf(had));
   await put(list().filter((x) => x.id !== id));
   return true;
 }

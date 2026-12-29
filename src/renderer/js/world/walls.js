@@ -153,7 +153,7 @@ export function rowTex() {
   return pack(t);
 }
 
-const SOFT = { taille: 0.6, moellon: 0.66, pierre: 0.85, calcaire: 0.8, beton: 0.55, lisse: 0.75 }, RELIEF = { ancien: 0.45, pise: 0.7, beton: 0.7, moellon: 0.85 };
+const SOFT = { taille: 0.6, moellon: 0.66, pierre: 0.85, calcaire: 0.8, beton: 0.55, lisse: 1.2, crepi: 1.25, tyrol: 1.2 }, RELIEF = { ancien: 0.45, pise: 0.7, beton: 0.7, moellon: 0.85, lisse: 1.8, crepi: 1.7, tyrol: 1.4 };
 // (the stones of the scans were taken in a warm light)
 const COOL = { pierre: 1, moellon: 1, calcaire: 1, taille: 0.6 };
 /** The mean colour of a material (its square root). */
@@ -649,7 +649,7 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       vec3 tint = vColor.rgb;
       vec2 p = H.xy + off, sk = vec2(0.0), sq = vec2(0.0); // (a cut stone: which one, where in it)
       vec3 lay = vec3(0.0);
-      float g = mv - gnd, ee = min(mu, len - mu), dO = max(tO.x - mu, mu - tO.z), joint = 1e3, tone = 1.0, be = eaveRel - mv, mortar = 0.45;
+      float g = mv - gnd, ee = min(mu, len - mu), dO = max(tO.x - mu, mu - tO.z), joint = 1e3, tone = 1.0, be = eaveRel + float(int(vWaB.w * 0.0625) >> 4) * 0.05 * min(mu0, len - mu0) - mv, mortar = 0.45; // (be: how far under the roof, along its slope on a gable)
       bool worn = split > 0.0 && lA <= ${L('ancien')} && lB > ${L('ancien')};
       float sp = worn ? split * (0.2 + 1.1 * wr.z) + 0.4 * (wr.x - 0.5) + 0.16 * (wr.w - 0.5) : split - swell; // (what was built is straight)
       bool up = split < 0.0 && mv > -split, foot = split > 0.0 && g < sp, side = part == FC_PART_SIDE, own = true;
@@ -732,7 +732,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         }
       }
       // (another place of the picture here and there: it is not seen again)
-      if (uWlM[l].z > 0.5 && wr.x + (grain - 0.5) * 0.05 > 0.5) p += vec2(0.43, 0.71) / uWlM[l].xy;
+      // (with a ragged border: a mixture of both was a line of dots)
+      if (uWlM[l].z > 0.5 && wr.x + (wr.w - 0.5) * 0.14 > 0.5) p += vec2(0.43, 0.71) / uWlM[l].xy;
       // ---- what lies on the ground climbs on its foot: more here, less there,
       // with a ragged edge
       float wide = sin(0.28 * wa + rnd * 40.0 + 1.7 * sin(mv * 0.7 + rnd * 17.0 + 0.6 * wb)), ends = smoothstep(0.3, 2.6, ee), lift = 0.0, bank = 0.0, blade = 0.5, high = 0.0;
@@ -763,6 +764,14 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       else {
         col = wlTile(l, p, fcGX, fcGY) * tint;
         fcN = wlN;
+        if (l >= ${L('pierre')} && l <= ${L('moellon')}) {
+          // (rough stones: from some distance their relief was only a ripple, the same all over the
+          // wall. What is seen there is the tone of each stone, and the dark joint around it)
+          float f9 = smoothstep(0.006, 0.022, fcFW), row9 = floor((mv + 0.05 * sin(mu * 2.3 + rnd * 9.0) + 40.0) / 0.27);
+          fcN = normalize(vec3(fcN.xy * (1.0 - 0.68 * f9), fcN.z));
+          float at9 = mu / 0.52 + 7.3 * fcHash(vec2(row9, rnd * 37.0)), h9 = fcHash(vec2(floor(at9 + 0.22 * sin(at9 * 2.1)), row9 + rnd * 19.0));
+          col *= (1.0 + 1.1 * f9 * (wlK - 0.5)) * (1.0 + f9 * (0.36 * h9 - 0.18));
+        }
       }
       if (joint < 1e2) {
         float w = max(fcFW, 0.004);
@@ -784,11 +793,28 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
       // and splashes at the foot, some moss there
       // (over a few metres too)
       col *= 0.84 + 0.32 * wr.x + 0.05 * wide;
+      if (own && l < ${L('ancien')}) {
+        // (plaster: done again by places, a little paler or darker, and washed
+        // by the rain)
+        float m1 = wr.z + 0.3 * (wr.w - 0.5), o1 = 0.45 + 0.55 * age;
+        col *= 1.0 + o1 * (0.085 * smoothstep(0.54, 0.62, m1) - 0.1 * smoothstep(0.46, 0.36, m1)) - o1 * 0.22 * smoothstep(0.35, 0.75, wr.y);
+      }
       // (bare stone: greyed by the weather here, less so there)
       if (l >= ${L('pierre')} && l <= ${L('taille')}) col = mix(col, vec3(0.8, 0.83, 0.84) * dot(col, vec3(0.3, 0.6, 0.1)), smoothstep(0.1, 1.1, 0.6 * wr.z + 0.3 + 0.35 * wide) * (0.35 + 0.5 * age));
       if (part == FC_PART_WALL) {
         float st = wr.y, old = 0.35 + 0.65 * age;
-        if (gableSide < 0.5) col *= 1.0 - old * 0.42 * st * smoothstep(2.6, 0.0, be) - 0.16 * smoothstep(0.5, 0.0, be);
+        col *= 1.0 - old * (gableSide < 0.5 ? 0.42 : 0.75) * st * smoothstep(gableSide < 0.5 ? 2.6 : 4.0, 0.0, be) - 0.16 * smoothstep(0.5, 0.0, be);
+        if (own && l < ${L('ancien')} && age > 0.15) {
+          // (a wide wall of plaster is never even: mended by places, each time in
+          // another tone; and the line of a floor shows through it)
+          vec2 q1 = vec2(mu + rnd * 23.0, mv + 0.7 * wkey) / vec2(4.6, 3.4), c1 = floor(q1);
+          float h1 = fcHash(c1 + rnd * 71.0), h4 = fract(h1 * 41.7), h5 = fract(h1 * 173.3);
+          vec2 e1 = abs((q1 - c1 - vec2(0.36 + 0.28 * h4, 0.34 + 0.3 * h5)) * vec2(4.6, 3.4)) - vec2(0.45 + 0.9 * h5, 0.35 + 0.6 * h4) + 0.22 * vec2(wr.x - 0.5, wr.z - 0.5) + 0.07 * (wr.w - 0.5);
+          float in1 = smoothstep(0.02 + fcFW, -0.02 - fcFW, max(e1.x, e1.y)) * step(h1, 0.5);
+          col *= 1.0 + old * in1 * (h5 < 0.6 ? 0.13 : -0.13) * (0.7 + 0.6 * h4);
+          float f1 = abs(fract(mv / fh + 0.5) - 0.5) * fh;
+          col *= 1.0 - old * 0.11 * smoothstep(0.35, 0.65, wr.x + 0.3 * wide) * smoothstep(0.035 + fcFW, 0.0, f1) * step(1.0, mv) * step(0.6, be);
+        }
         if (tSill && mv < tO.y) {
           float d = tO.y - 0.07 - mv, ex = max(tO.x - 0.06 - mu, mu - tO.z - 0.06);
           col *= 1.0 - old * (0.16 + 0.7 * st) * exp(-max(d, 0.0) / 0.45) * smoothstep(0.03, -0.03, ex);

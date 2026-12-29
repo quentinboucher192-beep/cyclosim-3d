@@ -796,6 +796,17 @@ const vec2 ROCK_NEAR = vec2(50.0, 130.0);
 const vec2 SHELF = vec2(0.55, 8.6); // (ledges of a steep face: 5 m long, 1 m high)
 vec3 gWT = vec3(1.0, 0.0, 0.0), gWB = vec3(0.0, 0.0, 1.0); // (along and down a slope of rock)
 vec2 gdWay = vec2(1.0, 0.0);
+// (h: which way it falls, up: how flat it is; rag: the borders between them are ragged)
+void gdWays(vec2 h, float up, float rag) {
+  h += (rag - 0.5) * 0.7 * vec2(-h.y, h.x);
+  vec2 q = abs(h);
+  q = max(q.x, q.y) * 0.333 > min(q.x, q.y) ? step(q.yx, q) : 0.6 + 0.2 * step(q.yx, q);
+  h = q * vec2(h.x < 0.0 ? -1.0 : 1.0, h.y < 0.0 ? -1.0 : 1.0);
+  up += (rag - 0.5) * 0.3;
+  vec2 sl = up < 0.316 ? vec2(0.0, 1.0) : gSteep ? vec2(0.6, 0.8) : vec2(0.8, 0.6);
+  gWT = vec3(h.y, 0.0, -h.x);
+  gWB = vec3(h.x * sl.x, -sl.y, h.y * sl.x);
+}
 ${lite ? 'const float SNOW_THIN = 0.9;' : 'const float SNOW_THIN = 0.35;'}
 ${BLOOM_GLSL}${PETAL_GLSL}${VALLEY_GLSL}
 ${LAND_HEAD}
@@ -876,6 +887,17 @@ const TONE = `
 // rdE: metres to the edge of their asphalt, rdTrack: gravel or dirt track,
 // rdMid: the strip of grass in its middle, rdIsl: a roundabout's island).
 // BED: the bed of a stream (vBed). COVER: the map of the cover.
+// A face of rock: its beds, each with its own tone, and its cracks: dark lines along
+// the beds, upright ones that stop at them, each as far as a pixel can show it; bent
+// by the noises that are there already. (Drawn, not read. k: how much)
+const CRACKS = (k) => `      {
+        vec2 c0 = vec2(sideP.x + 5.0 * (n1.g - 0.5), sideP.y + 0.12 * sideP.x + 4.0 * (n1.r - 0.5) + 0.8 * (n0.g - 0.5));
+        float w1 = length(vec2(sideX.y, sideY.y)) + 0.12 * length(vec2(sideX.x, sideY.x)), big1 = w1 > 0.16 ? 4.0 : 1.0, y1 = c0.y / (2.6 * big1), n5 = fract(sin(floor(y1) * 12.9898) * 43758.5453);
+        float x1 = c0.x / ((3.0 + 4.0 * n5) * big1) + 7.0 * n5, t1 = w1 / (2.6 * big1), rock1 = ${k} * wRock * (0.15 + 0.85 * smoothstep(0.0, 0.7, abs(log2(max(w1, 1e-4) / 0.16)))); // (faint where the wide ones take over)
+        float line1 = smoothstep(0.07 + 0.8 * t1, 0.0, abs(fract(y1) - 0.5 * n5 - 0.2)) * smoothstep(0.35, 0.6, n1.b + 0.4 * (n0.r - 0.5)) + 0.7 * smoothstep(0.05 + 0.5 * t1, 0.0, abs(fract(x1) - 0.5)) * smoothstep(0.62, 0.4, n1.b);
+        gc *= 1.0 - 0.58 * min(line1, 1.0) * rock1 * (1.0 - smoothstep(0.2, 0.5, t1)) * smoothstep(12.0, 40.0, vd);
+        gc *= 1.0 + 0.36 * rock1 * (n5 - 0.5) * (1.0 - smoothstep(0.3, 0.7, t1));
+      }`;
 export const GROUND_GLSL = `
 {
   ${TONE}
@@ -923,7 +945,9 @@ export const GROUND_GLSL = `
   #ifndef USE_MAP
   vec3 face = lie;
   #endif
-  if (vViewDist > 70.0 || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
+  // (but a face that stands upright where its corners say it is flat: grass was drawn out on it, in
+  // long green smears)
+  if ((vViewDist > 70.0 && (lie.y > 0.55 || nat.y < 0.62 || vViewDist > 450.0)) || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
   else if (lie.y < 0.6 || lie.y > nat.y) stand = lie.y;
   #ifndef USE_MAP
   if (vWorldY > 1750.0 || vViewDist + 16.0 * n0.a > 70.0) face = lie;
@@ -934,15 +958,11 @@ export const GROUND_GLSL = `
     #else
     vec2 h = face.xz / max(length(face.xz), 1e-3);
     #endif
-    h += (rag - 0.5) * 0.7 * vec2(-h.y, h.x);
-    vec2 q = abs(h);
-    q = max(q.x, q.y) * 0.333 > min(q.x, q.y) ? step(q.yx, q) : 0.6 + 0.2 * step(q.yx, q);
-    h = q * vec2(h.x < 0.0 ? -1.0 : 1.0, h.y < 0.0 ? -1.0 : 1.0);
-    float up = lie.y + (rag - 0.5) * 0.3;
-    gSteep = up < 0.707;
-    vec2 sl = up < 0.316 ? vec2(0.0, 1.0) : up < 0.707 ? vec2(0.6, 0.8) : vec2(0.8, 0.6);
-    gWT = vec3(h.y, 0.0, -h.x);
-    gWB = vec3(h.x * sl.x, -sl.y, h.y * sl.x);
+    gSteep = lie.y + (rag - 0.5) * 0.3 < 0.707;
+    #ifdef USE_MAP
+    // (its noises are read on the face: which one it is must not hang on them)
+    gdWays(h, gSteep ? min(lie.y, 0.7) : max(lie.y, 0.71), 0.5);
+    #endif
     // (what shares them out too: from above, it runs down the slope in stripes)
     #ifdef USE_MAP
     if (gSteep) {
@@ -952,14 +972,20 @@ export const GROUND_GLSL = `
     #endif
       vec3 w = vec3(vWorldXZ.x, vWorldY, vWorldXZ.y);
       #ifdef USE_MAP
-      vec2 wu = vec2(dot(w, gWT), dot(w, gWB)), wx = vec2(dot(gPx, gWT), dot(gPx, gWB)), wy = vec2(dot(gPy, gWT), dot(gPy, gWB));
+      // (on one of two upright planes, not on the way each triangle faces: they would jump from
+      // one to the next, and its pictures end in squares)
+      sideT = abs(h.x) > abs(h.y) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      vec2 wu = vec2(dot(w, sideT), -1.2 * w.y), wx = vec2(dot(gPx, sideT), -1.2 * gPx.y), wy = vec2(dot(gPy, sideT), -1.2 * gPy.y);
       #else
       // (one plane for many triangles, or their edges would show)
       gBank = true;
-      sideT = abs(nat.x) + (rag - 0.5) * 0.4 > abs(nat.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      sideT = abs(nat.x) + (n1.g - 0.5) * 0.5 > abs(nat.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
       vec2 wu = vec2(dot(w, sideT), -1.2 * w.y), wx = vec2(dot(gPx, sideT), -1.2 * gPx.y), wy = vec2(dot(gPy, sideT), -1.2 * gPy.y);
       #endif
       n0 = textureGrad(uNz, wu / 6.25, wx / 6.25, wy / 6.25);
+      // (its borders too as they lie on the face: from above each of them ran down
+      // it as a plumb line, and the rock was a patchwork of squares)
+      rag = n0.g + (n0.a - 0.5) * 0.2;
       // (drawn out along the level: ledges, with their grass)
       const vec2 WIDE = 1.0 / vec2(50.0, 20.0);
       n1 = textureGrad(uNz, wu * WIDE, wx * WIDE, wy * WIDE);
@@ -976,6 +1002,7 @@ export const GROUND_GLSL = `
       stand = min(nat.y, 0.85 * nat.y + 0.15 * lie.y) - 0.045;
       #endif
     }
+    gdWays(h, gSteep ? min(lie.y, 0.7) : max(lie.y, 0.71), rag);
   }
   #else
   gdFine = 0.0;
@@ -1047,12 +1074,13 @@ export const GROUND_GLSL = `
   // not a clean line with a ribbon of gravel around it)
   float ragged = paved + ((n0.a + n0.r - 1.0) * 0.4 + (n0.g + n0.b - 1.0) * 0.4) * smoothstep(0.01, 0.12, paved) * (1.0 - smoothstep(0.6, 1.0, paved));
   float hem = smoothstep(0.08, 0.3, ragged) * (1.0 - smoothstep(0.45, 0.95, ragged + (n1.g - 0.5) * 0.5));
+  float brink = smoothstep(0.004, 0.08, paved); // (what grows along a yard)
   paved = smoothstep(0.06, 0.44, ragged);
   #ifdef ROADS
   paved *= 1.0 - rdIsl; // (the island of a roundabout is no yard)
   hem *= 1.0 - rdIsl;
   #endif
-  float rural = 1.0 - paved, slim = 0.0, weedy = 0.0, dusty0 = 0.0;
+  float rural = 1.0 - paved, slim = 0.0, weedy = 0.0, dusty0 = 0.0, yard = 0.0;
   #ifdef ROADS
   if (uTownRoads > 0.5) rural = 0.0;
   // (slim: a strip of ground between two roads)
@@ -1219,12 +1247,19 @@ export const GROUND_GLSL = `
     // the one ends in the other once, not in a hundred islands)
     float court = smoothstep(0.28, 0.72, 0.5 + 0.3 * (n1.g - 0.5) + (n0.r - 0.5) * 0.12 + (0.5 - grey) * 0.9);
     // (weeds in it, in patches, most of them in the gravel)
-    float weeds = n1.g + (n0.g - 0.5) * 0.7 + (n0.b - 0.5) * 0.3 + (n0.a - 0.5) * 0.12;
+    float weeds = n1.g + (n0.g - 0.5) * 0.7 + (n0.b - 0.5) * 0.3 + (n0.a - 0.5) * 0.5; // (single tufts, not puddles)
     weedy = paved * mix(0.3, 1.0, court) * smoothstep(0.53, 0.73, weeds);
     // (earth around them; asphalt stays asphalt, but at its very edge)
     dusty0 = paved * court * smoothstep(0.36, 0.62, weeds + (n0.r - 0.5) * 0.3);
     wAsphalt = paved * (1.0 - court) * (1.0 - 0.6 * weedy);
     wFine = paved * court * (1.0 - 0.8 * weedy); // (a yard: small gravel, trodden down)
+    // (the wheels sweep the stones aside: drifts of them, as large as they are
+    // on a path, between lanes trodden hard)
+    float drift = smoothstep(0.46, 0.56, n0.r * 0.3 + n1.b * 0.5 + n0.a * 0.12 + 0.04) * (1.0 - weedy);
+    wGravel += drift * (wFine + 0.55 * wAsphalt);
+    wFine *= 1.0 - drift;
+    wAsphalt *= 1.0 - 0.55 * drift;
+    yard = paved * (1.0 - weedy) * (1.0 - drift);
     wSprout += 0.4 * weedy;
     wGrass += mix(0.55, 0.85, court) * weedy;
     hem *= mix(1.0 - smoothstep(0.2, 0.42, ragged), 1.0, court);
@@ -1522,7 +1557,7 @@ export const GROUND_GLSL = `
     if (near > 0.0) {
       float step1 = 0.03 + (gCrag > 0.0 ? 0.0045 : 0.0011) * vd, h = textureGrad(uGC, vec3(u.xy + sun * step1, u.z), dx, dy).a;
       // (asphalt is almost flat)
-      near *= GD_H[loose9 ? top1 : gK1];
+      near *= mix(GD_H[loose9 ? top1 : gK1], 0.62, paved);
       near *= 1.0 - 0.7 * damp;
       // (pale and soft ones: no black in their hollows)
       vec3 clear1 = top1 == ${layer('SNOW')} ? vec3(0.5, 0.8, 0.28) : top1 == ${layer('SAND')} ? vec3(0.55, 0.78, 0.4) : vec3(0.22, 0.5, 0.62);
@@ -1550,15 +1585,19 @@ export const GROUND_GLSL = `
     // (from the side their light and shade would be long streaks: a meadow has
     // none, its plants stand up)
     float open1 = smoothstep(0.12, 0.5, min(l1, l2) / max(max(l1, l2), 1e-6)) * (1.0 - wSnow);
-    #ifndef USE_MAP
     // (a face of rock: its ribs and its hollows, some metres wide)
     if (beds > 1.0) {
-      vec4 q = textureGrad(uClumps, sideP * vec2(0.055, 0.032) + 0.13, sideX * vec2(0.04, 0.024), sideY * vec2(0.04, 0.024));
-      float k = smoothstep(6.0, 20.0, vd) * (1.0 - smoothstep(180.0, 400.0, vd));
+      // (from afar the same ones, four times as large: buttresses and gullies. One or
+      // the other, so that it is read once only)
+      float at1 = vd + 60.0 * (n1.r - 0.5), far1 = step(210.0, at1), scale1 = mix(1.0, 0.25, far1);
+      vec4 q = textureGrad(uClumps, sideP * vec2(0.055, 0.032) * scale1 + 0.13, sideX * vec2(0.04, 0.024) * scale1, sideY * vec2(0.04, 0.024) * scale1);
+      float k = smoothstep(6.0, 20.0, vd) * (1.0 - smoothstep(1500.0, 3000.0, vd)) * (0.4 + 0.6 * smoothstep(0.0, 0.4, abs(log2(max(at1, 1.0) / 210.0))));
       reliefN += (sideT * (q.r * 2.0 - 1.004) + gWB * (q.g * 2.0 - 1.004)) * (0.9 * k * mix(0.5, 1.0, wRock));
-      gc *= mix(1.0, 0.4 + 1.2 * q.b, k * mix(0.35, 0.7, wRock)) * mix(1.0, 0.5 + n0.g, green1 * smoothstep(12.0, 40.0, vd));
+      gc *= mix(1.0, 0.4 + 1.2 * q.b, k * mix(0.35, 0.95, wRock)) * mix(1.0, 0.5 + n0.g, green1 * smoothstep(12.0, 40.0, vd));
+      // (its beds: some stand out, pale and dry, some lie back in the shade)
+      gc *= 1.0 + 0.9 * k * wRock * (n1.r + 0.6 * n0.b - 0.8);
+${CRACKS('k')}
     }
-    #endif
     if (beds > 1.0 || gCrag > 0.3) ka = kb = 0.0; // (nor has a face of rock)
     ka *= (1.0 - 0.6 * max(wSnow, wSand)) * mix(1.0, smoothstep(0.22, 0.85, folds.w), wSnow);
     kb *= 1.0 - 0.6 * wSnow;
@@ -1619,24 +1658,36 @@ export const GROUND_GLSL = `
   float soft = (1.0 - paved * 0.7) * (1.0 - wSnow) * (1.0 - min(1.0, 1.2 * gCrag)); // (no plant's tint on snow)
   // large patches, lighter and darker, as the ground has at every scale
   gc *= 1.0 + soft * ((n1.r - 0.5) * 0.3 + (n2.b - 0.5) * 0.25);
+  // (these too lie on a steep face as it stands: from above they were long plumb lines on it)
+  float face1 = step(1.0001, beds);
+  vec2 lie1 = face1 > 0.0 ? sideP : vTileXZ, lie1x = dFdx(vTileXZ), lie1y = dFdy(vTileXZ);
+  if (face1 > 0.0) {
+    // (a little out of focus: its finest grain would twinkle as one rides)
+    lie1x = 2.0 * sideX;
+    lie1y = 2.0 * sideY;
+  }
+  if (face1 > 0.0) {
+    float k9 = min(1.0, beds) * smoothstep(6.0, 20.0, vd) * (1.0 - smoothstep(1500.0, 3000.0, vd)) * (1.0 - wSnow);
+${CRACKS('k9')}
+  }
   // seen from further away the small matter melts into one smooth tone:
   // larger clumps take over, each at its distance
   {
     float k1 = smoothstep(7.0, 32.0, vViewDist) * (1.0 - smoothstep(260.0, 480.0, vViewDist)), k2 = smoothstep(35.0, 130.0, vViewDist) * (1.0 - smoothstep(1100.0, 2000.0, vViewDist));
-    float c1 = dot(texture(uGC, vec3(vTileXZ / 12.5, ${layer('SPROUT')}.0)).rgb, GD_LUMA) / ${F(0.2126 * LAYERS.SPROUT.mean[0] + 0.7152 * LAYERS.SPROUT.mean[1] + 0.0722 * LAYERS.SPROUT.mean[2])};
-    vec4 g2 = texture(uGC, vec3(vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17, ${layer('GRASS')}.0));
+    float c1 = dot(textureGrad(uGC, vec3(lie1 / 12.5, ${layer('SPROUT')}.0), lie1x / 12.5, lie1y / 12.5).rgb, GD_LUMA) / ${F(0.2126 * LAYERS.SPROUT.mean[0] + 0.7152 * LAYERS.SPROUT.mean[1] + 0.0722 * LAYERS.SPROUT.mean[2])};
+    vec4 g2 = textureGrad(uGC, vec3(vec2(lie1.y, -lie1.x) / 50.0 + 0.17, ${layer('GRASS')}.0), vec2(lie1x.y, -lie1x.x) / 50.0, vec2(lie1y.y, -lie1y.x) / 50.0);
     float c2 = dot(g2.rgb, GD_LUMA) / ${F(0.2126 * LAYERS.GRASS.mean[0] + 0.7152 * LAYERS.GRASS.mean[1] + 0.0722 * LAYERS.GRASS.mean[2])};
     gc *= mix(1.0, clamp(c1, 0.4, 1.9), 0.6 * k1 * soft) * mix(1.0, clamp(c2, 0.45, 1.8), 0.7 * k2 * soft);
     // (drier on the hummocks, greener in the hollows)
-    gc *= mix(vec3(1.0), mix(vec3(0.9, 1.05, 0.85), vec3(1.12, 0.99, 0.95), smoothstep(0.35, 0.65, g2.a)), 0.6 * soft * max(k1, k2));
+    gc *= mix(vec3(1.0), mix(vec3(0.9, 1.05, 0.85), vec3(1.12, 0.99, 0.95), smoothstep(0.35, 0.65, g2.a)), 0.6 * soft * max(k1, k2) * (1.0 - face1 * wRock));
   }
   #ifdef GROUND_NEAR
   reliefN += gSumN / max(gSum, 1e-4) * (gdFine * mix(1.0, 0.25 + 0.75 * folds.w, wSnow));
   // it goes up and down: clods and hummocks, seen from further away
   {
     float bump = max(soft, 0.6 * wSnow * folds.w) * (1.0 - smoothstep(150.0, 260.0, vViewDist));
-    vec2 b1 = texture2D(uGN, vec3(vTileXZ / 12.5, ${layer('SPROUT')}.0)).rg - 0.502, b2 = texture2D(uGN, vec3(vec2(vTileXZ.y, -vTileXZ.x) / 50.0 + 0.17, ${layer('GRASS')}.0)).rg - 0.502;
-    reliefN += vec3(b1.x - b2.y, 0.0, -b1.y - b2.x) * vec3(1.0, 1.0, 1.0) * (1.1 * bump);
+    vec2 b1 = textureGrad(uGN, vec3(lie1 / 12.5, ${layer('SPROUT')}.0), lie1x / 12.5, lie1y / 12.5).rg - 0.502, b2 = textureGrad(uGN, vec3(vec2(lie1.y, -lie1.x) / 50.0 + 0.17, ${layer('GRASS')}.0), vec2(lie1x.y, -lie1x.x) / 50.0, vec2(lie1y.y, -lie1y.x) / 50.0).rg - 0.502;
+    reliefN += (face1 > 0.0 ? 0.5 * (sideT * (b1.x - b2.y) - gWB * (b1.y + b2.x)) : vec3(b1.x - b2.y, 0.0, -b1.y - b2.x)) * (1.1 * bump);
   }
   // the sun does not reach the bottom of the relief
   float close = (1.0 - smoothstep(12.0, 45.0, vViewDist)) * mix(1.0, folds.w, wSnow);
@@ -1686,8 +1737,15 @@ export const GROUND_GLSL = `
   gc *= mix(vec3(1.0), ${SNOW_DIRT}, min(dust, 1.0)) * mix(vec3(1.0), vec3(0.76, 0.71, 0.55), melt);
   // (snow in the shade is lit by the sky alone: blue)
   gc *= mix(vec3(1.0), ${SNOW_BLUE}, wSnow * (1.0 - smoothstep(0.25, 0.85, dot(normalize(nat + 0.6 * reliefN), GD_SUN))));
+  // (the grass that ends at a yard, and that in it: low, matted, dark between its tufts. It was one flat
+  // yellow there, cut out like a carpet)
+  gc *= mix(vec3(1.0), vec3(0.8, 0.9, 0.8) * (0.55 + 0.9 * n0.a), max(brink * (1.0 - 0.6 * paved), weedy) * min(1.0, wGrass + wDry + 0.5 * wSprout) * (1.0 - wSnow));
   // (a yard is not one tone either)
   gc *= 1.0 + paved * ((n1.r - 0.5) * 0.36 + (n0.b - 0.5) * 0.22);
+  if (yard > 0.0) {
+    // (trodden: darker where the wheels pass and where water stands after the rain)
+    gc *= 1.0 - yard * 0.3 * smoothstep(0.54, 0.4, n0.g * 0.5 + n1.g * 0.5);
+  }
   // the large shapes of open land, from 40 m on (see VALLEY_GLSL)
   // (not seen from above: the grass has its own, blades.js)
   float open2 = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn + mown) * (1.0 - wSnow) * smoothstep(2.0, 9.0, e) * (1.0 - smoothstep(1900.0, 2200.0, vWorldY)) * smoothstep(14.0, 36.0, vViewDist) * step(uCapture, 0.5);
@@ -1704,6 +1762,16 @@ export const GROUND_GLSL = `
     // (where it is steep, the paths of the cows: along the level)
     float much2 = open2 * (1.0 - smoothstep(0.88, 0.96, nat.y)) * smoothstep(0.35, 0.6, n1.b) * exp(-5.0 * thin2 * thin2);
     gc *= 1.0 + 0.3 * much2 * sin(6.2831853 * path2);
+  }
+  // (a meadow is not one even carpet: rich and tall by places, short and dry beside
+  // it, five to fifteen metres wide. In the grass as well: it is told so from above)
+  float lush = 0.0, mead = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn) * (1.0 - 0.35 * mown) * (1.0 - wSnow) * smoothstep(1.0, 4.0, e) * (1.0 - 0.6 * smoothstep(90.0, 260.0, vViewDist));
+  #ifdef ROADS
+  mead *= (1.0 - rdIsl) * (1.0 - rdTrack);
+  #endif
+  if (mead > 0.01) {
+    lush = mead * (2.0 * smoothstep(0.42, 0.58, 0.68 * n1.g + 0.32 * n0.r + 0.12 * (n0.b - 0.5)) - 1.0);
+    gc *= mix(vec3(1.0), lush > 0.0 ? vec3(0.5, 0.62, 0.52) : vec3(1.42, 1.28, 1.08), abs(lush));
   }
   // the fields: their rows, their shade, and the plants when one sees no more between them
   gc = mix(gc * ldTone * ldShade, ldPlant, ldCover);
@@ -1725,6 +1793,8 @@ export const GROUND_GLSL = `
     gc *= 1.0 + 0.6 * hole1 * (1.0 - smoothstep(0.1, 0.5, wSand));
   }
   gdBlades *= grow * (1.0 - paved * (1.0 - 0.95 * max(weedy, 0.35 * max(dusty0, hem)))) * (1.0 - wet);
+  // (single tufts stand over the border of a yard: no clean line)
+  gdBlades = max(gdBlades, 0.8 * hem * grow * smoothstep(0.44, 0.56, 0.5 * (n0.a + n0.b)) * (1.0 - wet) * max(0.0, 1.0 - 4.0 * foot)); // (none before a door)
   gdBlades *= 1.0 - woods * (0.7 - 0.4 * smoothstep(0.4, 0.62, n0.b));
   // (on the needles: short tufts, in patches, where some light comes down)
   float weed1 = smoothstep(0.42, 0.56, n1.g * 0.6 + n0.r * 0.4) * wNeedles * grow * (1.0 - paved) * (1.0 - wet);
@@ -1741,6 +1811,7 @@ export const GROUND_GLSL = `
   gdTall = mix(gdTall, 0.12 + 0.1 * n0.r, mown) * (1.0 - 0.55 * ldWorn);
   gdTall = mix(gdTall, 0.12 + 0.18 * n0.b + 0.45 * weed1, 0.9 * woods);
   gdTall = max(gdTall, mix(0.6, 0.42, mown) * clump);
+  gdTall *= 1.0 + 0.55 * lush;
   gdLitter = (wLeaves + 0.2 * wNeedles) * (1.0 - paved) * (1.0 - wet);
   #ifdef ROADS
   gdTall *= 1.0 - 0.6 * beside;
