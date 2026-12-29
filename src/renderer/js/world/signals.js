@@ -17,7 +17,7 @@ const AMBER = 3; // (s) the others: see phase()
 const LINE = 0.4; // (m) half of the strip the line is painted on
 // Beyond the edge of the asphalt, in the order one likes them: on a shoulder,
 // on a pavement (behind its kerb).
-const BESIDE = [1.15, 1.35, 0.95, 1.6, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1];
+const BESIDE = [1.15, 1.35, 0.95, 1.6, 0.75, 2, 2.5], PAVED = [0.72, 0.6, 0.85, 1];
 
 const hash = (a, k) => {
   const v = Math.sin(a * 12.9898 + k * 78.233) * 43758.5453;
@@ -120,9 +120,10 @@ function placeOf(route, roads, geo, ground, q, taken) {
     const foot = (d) => (paved && d < W.wideRight[i] ? Y + 0.2 * up : Math.max(d < 1.05 ? y2 : d < 2.2 ? y2 + ((y3 - y2) * (d - 1.05)) / 1.15 : y3 + ((y4 - y3) * Math.min(d - 2.2, 2)) / 2, H(half + d)));
     for (const d of paved ? PAVED.map((k) => Math.min(k, Math.max(0.5, W.wideRight[i] - 0.45))) : BESIDE) {
       const x = X(half + d), z = Z(half + d), y = foot(d);
-      const at = { x, z, y: Math.max(y, Y - 0.35), turn: Math.atan2(-P.tx, -P.tz), kind: q.kind, s: q.s };
+      const at = { x, z, y: Math.max(Math.min(y, Y + 0.6), Y - 0.35), turn: Math.atan2(-P.tx, -P.tz), kind: q.kind, s: q.s };
       last ||= at;
-      if (Y - y > 1.2 || (roads && (roads.edgeAt(x, z, 99) < 0.5 || roads.edgeAt(x, z, d) < Math.min(0.42, d - 0.06))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
+      // (not in a hole, nor in a wall of rock)
+      if (Y - y > 1.2 || y - Y > 0.6 || H(half + d + 0.4) - Y > 1.8 || (roads && (roads.edgeAt(x, z, 99) < 0.5 || roads.edgeAt(x, z, d) < Math.min(0.42, d - 0.06))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
       const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
       let free = true;
       for (let a = -1; geo && geo.nBuildings && a <= 1; a++) for (let c = -1; c <= 1; c++) for (const h of geo.buildingsIn(ci + a, cj + c) || []) {
@@ -333,7 +334,7 @@ function material(map, clock) {
   if (aGlow > 0.5 && aPhase.y > 0.0) {
     float at = mod(uClock + aPhase.x, aPhase.y), on = at < aPhase.z ? 3.0 : at < aPhase.z + ${AMBER.toFixed(1)} ? 2.0 : 1.0;
     // (a little less at the rim of the glass)
-    if (abs(aGlow - on) < 0.1) vLit = (on > 2.5 ? vec3(0.03, 3.4, 1.5) : on > 1.5 ? vec3(5.2, 2.1, 0.03) : vec3(4.2, 0.03, 0.03)) * (fract(aGlow) > 0.0001 ? 0.55 : 1.0);
+    if (abs(aGlow - on) < 0.1) vLit = (on > 2.5 ? vec3(0.02, 3.2, 0.85) : on > 1.5 ? vec3(5.4, 1.45, 0.02) : vec3(4.2, 0.03, 0.03)) * (fract(aGlow) > 0.0001 ? 0.55 : 1.0);
   }`);
     sh.fragmentShader = 'varying vec3 vLit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLit;');
   };
