@@ -1,5 +1,5 @@
 ID='13'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r316'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-feux'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('/tmp/claude-0/s/259764356174/scratchpad/warm-late.sh' '/tmp/claude-0/s/259764356174/scratchpad/snap/r316' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3.2' '4.2' '0.2' 'low' 'r316-ann-low')
+ENVS=('QUALITY=high')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/look-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-feux' 'fxw6' '/tmp/claude-0/s/259764356174/scratchpad/look/feux-wsw.json' '1920' '1009')

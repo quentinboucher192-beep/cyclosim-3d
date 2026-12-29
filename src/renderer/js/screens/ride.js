@@ -7,7 +7,8 @@ import { RidePath } from '../route/ridepath.js';
 import { CDA_PRESETS, RideSession, rideMeta } from '../ride/session.js';
 import { RiderMotion } from '../ride/motion.js';
 import { CAMERA_MODES, animCadence, worldsGone } from '../world/world.js';
-import { createWorld, goFirst, lost, cardThere } from './world3d.js';
+import { rest } from '../world/again.js';
+import { createWorld, goFirst, lost, cardThere, stillThere } from './world3d.js';
 import { lightSince, qualityNow, forgetLight, tryAgain, lastGuilty, refused, PACKED, SAME, LIGHT, NONE } from '../world/losses.js';
 import { preloadTrees } from '../world/trees3d.js';
 import { preloadGround } from '../world/ground.js';
@@ -191,14 +192,14 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     root.innerHTML = '';
     onExit && onExit();
   };
-  await worldsGone();
+  const lastWorld = await stillThere(route); // (the 3D of the last ride, on the same route: its landscape is there)
   // (the pictures of the trees and of the ground come while the relief is read)
   preloadTrees();
   preloadGround(S.graphics.quality, route).catch(() => {});
   // (« Comme dehors »: the sky there now, asked meanwhile)
   const skyNow = resume && resume.st.day ? S.graphics.day : lookOutside(api.weather.along, spotOf(route, 0, path), S.graphics.day, (text) => toast(text, 'warn', 7000));
   // real relief / satellite imagery, when downloaded for this route
-  const geo = await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
+  const geo = (lastWorld && lastWorld.geo) || await loadGeoData(route, { settings: S, onProgress: (a, b) => load.show((0.12 * a) / b, 'Chargement du relief et des photos') });
   load.show(0.12, 'Chargement des images');
   const pictures = () => [preloadGround(qualityNow(S.graphics.quality), route), preloadRider(qualityNow(S.graphics.quality), riderLook(S).model)];
   const before = lightSince(); // (it did not hold in the last rides)
@@ -233,7 +234,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   await make(false, load.part(0.15, 0.18), load.part(0.18, 1), () => load.stopped);
   if (!world) return load.close();
   if (load.stopped) {
-    world.release();
+    rest(world, path);
     return leave();
   }
   load.close();
@@ -1053,7 +1054,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     // the 3D stops here: its last picture stays behind the summary
     stopTimers();
     if (ready) world.still();
-    if (world) world.release().then(notFirst);
+    if (world) rest(world, path).then(notFirst);
     else notFirst();
     // personal records beaten during this ride (compared with every other ride)
     let prs = [];
@@ -1178,7 +1179,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     // (the next screen first, then what the 3D held)
     root.innerHTML = '';
     if (exit) onExit && onExit();
-    if (world) world.release().then(notFirst);
+    if (world) rest(world, path).then(notFirst);
     else notFirst(); // (no 3D any more)
   }
 
