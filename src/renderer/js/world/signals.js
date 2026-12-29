@@ -140,7 +140,6 @@ const toHouse = (h, x, z) => {
 function placeOf(route, roads, geo, ground, q, taken) {
   const W = walkLevels(route);
   // (nowhere within 4 m of the road: only its line)
-  const dbg = [];
   for (const [b, how] of TRIES) {
     const s = Math.max(1, q.s - b), i = Math.min(route.n - 2, Math.floor(s / route.ds)), half = ROAD_HALF + widerAt(route, s), { up, wide } = W ? walkAt(route, W, i) : { up: 0, wide: 0 }, paved = up > 0.02;
     route.sample(s, P);
@@ -155,7 +154,6 @@ function placeOf(route, roads, geo, ground, q, taken) {
       const x = X(half + d), z = Z(half + d), y = foot(d);
       const at = { x, z, y: Math.max(Math.min(y, Y + 0.6), Y - 0.35), turn: Math.atan2(-P.tx, -P.tz), kind: q.kind, s: q.s };
       // (not in a hole, nor in a wall of rock)
-      if (q.d > 11000 && q.d < 11130) dbg.push([b, how, d, up.toFixed(1), (half - ROAD_HALF).toFixed(1), (y - Y).toFixed(2), (H(half + d + 0.4) - Y).toFixed(2), roads && roads.edgeAt(x, z, 99).toFixed(2), roads && roads.edgeAt(x, z, d).toFixed(2)].join('/'));
       if (Y - y > 1.2 || y - Y > 0.6 || H(half + d + 0.4) - Y > 1.8 || (roads && (roads.edgeAt(x, z, 99) < (how === 1 ? 0.15 : 0.5) || (!(how === 1 && paved && d < wide - 0.3) && roads.edgeAt(x, z, d) < (how ? 0.02 : Math.min(0.42, d - 0.06))))) || taken.some(([a, c, r]) => Math.hypot(a - x, c - z) < r)) continue;
       const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
       let free = true;
@@ -165,7 +163,6 @@ function placeOf(route, roads, geo, ground, q, taken) {
       if (free) return at;
     }
   }
-  console.error('DBG ' + q.d + ' ' + q.s + ' ' + dbg.join(' '));
   return null;
 }
 
@@ -380,7 +377,6 @@ function material(map, clock) {
  * taken: [[x, z, r]], where the arches stand. */
 export function* signalsJob(route, ground, taken = []) {
   const W = walkLevels(route), roads = (W && W.roads) || null, list = route.stops && route.stops.length ? signalsOf(route, roads) : [];
-  console.error('LIST ' + (route.stops || []).length + ' ' + list.map((q) => q.d.toFixed(0) + '>' + q.s.toFixed(0)).join(' '));
   if (!list.length) return null;
   const geo = roads && roads.field ? roads.field.geo : null, places = [];
   for (const q of list) {
