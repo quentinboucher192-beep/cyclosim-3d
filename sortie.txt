@@ -1,0 +1,61 @@
+  [error] Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+prepare {"demande":399,"programmes":6,"decor":13086,"programmes_prets":[6,6,6,6],"programmes_derniers":[["picture view",6],["picture flags",6],["picture tiles",6],["picture temporal",6],["picture around",6],["picture quarter",6]],"avance":null,"images":93,"compression":"carte sans ces formats","images_ms":5048,"dessin":10527,"total":29060,"nombre":63} monde 6936 ms {"tiles":25,"calls":58,"tris":172860}
+  405 43 Construction du décor 0 %
+  10194 46 Construction du décor 11 %
+  10240 49 Construction du décor 21 %
+  10286 50 Construction du décor 23 %
+  10335 51 Construction du décor 26 %
+  10387 51 Construction du décor 29 %
+  10432 52 Construction du décor 30 %
+  10799 52 Construction du décor 32 %
+  11062 53 Construction du décor 34 %
+  11196 54 Construction du décor 36 %
+  11384 54 Construction du décor 39 %
+  11552 55 Construction du décor 41 %
+  11814 56 Construction du décor 44 %
+  11854 57 Construction du décor 49 %
+  11906 60 Construction du décor 57 %
+  11954 62 Construction du décor 66 %
+  11996 63 Construction du décor 68 %
+  12046 63 Construction du décor 70 %
+  12179 65 Construction du décor 74 %
+  12229 66 Construction du décor 78 %
+  12405 66 Construction du décor 80 %
+  12661 67 Construction du décor 84 %
+  12702 69 Construction du décor 90 %
+  12746 70 Construction du décor 91 %
+  12835 70 Construction du décor 94 %
+  12880 71 Construction du décor 96 %
+  13007 71 Construction du décor 98 %
+  18522 72 Envoi des images à la carte graphique 1 / 6
+  18525 74 Envoi des images à la carte graphique 2 / 6
+  18532 77 Envoi des images à la carte graphique 3 / 6
+  18532 79 Envoi des images à la carte graphique 4 / 6
+  18533 81 Envoi des images à la carte graphique 5 / 6
+  18533 84 Envoi des images à la carte graphique 6 / 6
+  19516 86 Premières images
+  29060 100 C’est prêt
+63 programs
+3.20 63>63 tex 158>170 
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3201,512,8529936,tree-pictures4-depthd|breezetpd|holes
+   NEW    casts depth: used 1 depth,BODY_FIX,9,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-fabric
+   NEW    casts depth: used 1 depth,BODY_FIX,8,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,body3d-shadow-skin
+   NEW    casts depth: used 1 depth,highp,srgb-linear,false,false,,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3200,8388608,8532016,onBeforeCompile() { }
+   NEW    casts ×25 Mesh   side 0 MeshLambertMaterial  walls-1|cloudsvw0L Group<Group<Group lay 4
+   NEW    casts ×25 Mesh   side 0 MeshLambertMaterial  roofs-1|cloudsvrL Group<Group<Group lay 4
+   NEW    casts ×16 Mesh   side 0 MeshLambertMaterial  front-solid2|cloudsvfrsL Group<Group<Group lay 4
+   NEW    casts ×8 Mesh  shade of the cars side 0 MeshLambertMaterial  street1|cloudsvstreetL Group<Group<Scene lay 96
+   NEW    casts ×4 Mesh   side 0 MeshLambertMaterial  shop-front|cloudsvw5L Group<Group<Group lay 4
+   NEW    casts ×9 Mesh inst  side 0 MeshLambertMaterial  onBeforeCompile() {
+      }|cloudsvpostL Group<Scene lay 1
+   NEW    casts ×8 Mesh   side 0 MeshLambertMaterial  pavement11|cloudsvpaveL Group<Scene lay 9
+   NEW    casts ×15 Mesh   side 0 MeshLambertMaterial  onBeforeCompile() {
+      } Group<Scene lay 1
+   NEW    casts ×2 Mesh inst  side 0 MeshLambertMaterial  signal|cloudsvsignalL Group<Group<Scene lay 1
+3.40 63>63 tex 170>192 
+3.60 63>63 tex 192>200 
+3.80 63>63 tex 200>215 
+4.00 63>63 tex 215>217 
+4.20 63>63 tex 217>224 
+LATE 0
+END
