@@ -1,6 +1,3 @@
-## Des villages et des collines plus vrais
+## Les maisons retrouvent leur façade
 
-- **Fenêtres côté rue** : les grands murs nus au bord de la route ont maintenant leurs fenêtres, avec volets et encadrements. La nuit, certaines s'allument.
-- **Petites routes à flanc de colline** : elles sont posées à plat dans la pente, elles ne penchent plus avec le terrain. Ta route et ses pentes ne changent pas.
-- **Pente sous les maisons** : l'herbe reprend une bonne partie du gravier gris.
-- **Pied des maisons** : un peu de mousse et de sable dans le coin du trottoir.
+- **Correction** : à côté des petites routes remises à plat, certaines maisons avaient perdu une fenêtre ou une porte, ou changé de toit. Elles redeviennent comme avant, et leurs murs descendent jusqu'au nouveau sol.
