@@ -19,8 +19,6 @@ import { rideSegment } from './segmentride.js';
 import { openRideDetails } from './ridedetail.js';
 import { MOST } from '../stats/compare.js';
 import { againHtml, CardCurves, guess, passageOf } from './segmentcurves.js';
-import * as group from '../cloud/group.js';
-import { openShareSegments, podium } from './clansegs.js';
 
 const TOP = 5; // passages shown before "all of them"
 let rank = 'wkg';
@@ -34,7 +32,6 @@ const idOf = (e) => e.ride + '|' + e.t0;
 let turn = 0; // the scan of the rides stops when the screen changes
 let onResize = null;
 let curves = null; // of the passages shown in the cards
-let clan = null; // { link, segs: what my clan shares, by key }, or null without a clan
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const dash = '<span class="muted">—</span>';
@@ -298,22 +295,15 @@ export async function render(root) {
       app.segment = { change: s.id };
       app.navigate('gpxmap');
     });
-    on('.sg-share', () => openShareSegments({ only: s.id, onDone: askClan }).catch((e) => toast(e.message, 'error', 8000)));
-    on('.sg-clan', async () => {
-      const r = clan.segs.get(s.cloud.id), had = routes.find((x) => x.cloud && x.cloud.id === r.id);
-      await (await import('./friendroute.js')).openShared(r, { link: clan.link, local: had, me: clan.link.me, onChange: askClan });
-    });
     on('.rename', async () => {
       const name = ((await promptDialog('Nom du segment', s.name)) || '').trim();
       if (!name || name === s.name) return;
       await renameSegment(s, name);
-      if (s.cloud && s.cloud.mine) await group.call('PATCH', `routes/${s.cloud.id}`, { name: name.slice(0, 80) }).catch((e) => toast(`Dans le clan, il garde son ancien nom : ${e.message}`, 'warn', 7000));
       repaint(s);
     });
     on('.del', async () => {
-      if (!(await confirmDialog(`Supprimer le segment « ${s.name} » ? Vos sorties ne changent pas.${group.sharedOf(s).length ? ' Il est partagé : il disparaît aussi du clan, avec son classement.' : ''}`, { ok: 'Supprimer', danger: true }))) return;
+      if (!(await confirmDialog(`Supprimer le segment « ${s.name} » ? Vos sorties ne changent pas.`, { ok: 'Supprimer', danger: true }))) return;
       await removeSegment(s.id);
-      void group.unshare(group.sharedOf(s));
       segs = segs.filter((x) => x !== s);
       opened.delete(s.id);
       unfolded.delete(s.id);
@@ -406,28 +396,6 @@ export async function render(root) {
   app.segment = null;
   if (asked) asked.scrollIntoView();
   if (routeId !== undefined) openSegmentEditor({ routeId, onSaved: reload });
-  // What the clan has on them, once the page is there
-  async function askClan() {
-    try {
-      const link = await group.where();
-      if (!link.joined) return;
-      const c = (await group.renew()).clan, { segs: list } = await group.sharedRoutes();
-      if (!live()) return;
-      clan = c ? { link: await group.where(), segs: new Map(list.filter((r) => r.clan === c.id).map((r) => [r.id, r])) } : null;
-      // (only what ties them to the clan: their passages may be being read meanwhile)
-      const now = new Map((await listSegments()).map((s) => [s.id, s]));
-      if (!live()) return;
-      segs = segs.filter((s) => now.has(s.id));
-      for (const s of segs) {
-        const { cloud, name } = now.get(s.id);
-        Object.assign(s, { cloud, name });
-      }
-      paint();
-    } catch (e) {
-      console.warn('group', e.message);
-    }
-  }
-  void askClan();
   // The page is there: what is new since the last visit comes in its place.
   if (segs.length) follow();
   // The rides of the Strava account made outside: those that went over a segment
@@ -553,25 +521,16 @@ function cardHtml(s, rides, routes, folds = false) {
       </table>${some ? '<div class="sg-cmp" hidden></div>' : ''}` : `<p class="muted sg-none">Aucun passage complet dans vos sorties pour l’instant. Roulez ce segment du début à la fin et il apparaîtra ici.</p>`}
       ${off.length ? `<div class="sg-left"><button class="btn ghost sm sg-offs" aria-expanded="${offShown.has(s.id)}">${plural(off.length, 'passage ignoré', 'passages ignorés')} · ${offShown.has(s.id) ? 'masquer' : 'afficher'}</button>
         ${offShown.has(s.id) ? off.map((e, i) => `<div><span>${day(e.date)} · ${fmtTime(e.sec)} · ${about(e)}${fmtNum(e.w)} W · ${esc(e.name)}</span><button class="btn sm" data-in="${i}">Rétablir</button></div>`).join('') : ''}</div>` : ''}
-      ${clanHtml(s)}
       <div class="sg-foot">
         <button class="btn primary sm ride"${has ? '' : ' title="Son GPX sera ajouté à vos parcours"'}>${icon('play', 13)} Rouler ce segment</button>
         ${own.length ? `<button class="btn sm film" title="Faire une vidéo MP4 de votre meilleur passage (${fmtTime(own[0].sec)}, ${day(own[0].date)}). Pour un autre passage : le même bouton, au bout de sa ligne.">${icon('film', 13)} Exporter le record en MP4</button>` : ''}
         ${list.length > TOP ? `<button class="btn sm more">${all ? 'Réduire' : `Voir les ${list.length} passages`}</button>` : ''}
         <span class="muted small grow">${list.length ? `${plural(list.length, 'passage')} dans ${plural(outs, 'sortie')} · ${some ? 'cochez-en plusieurs pour les comparer' : own.length ? 'refaites ce segment pour comparer deux passages' : 'roulés dehors'}` : ''}</span>
-        ${clan && !(s.cloud && clan.segs.has(s.cloud.id)) ? `<button class="icon-btn sg-share" title="Partager avec le clan">${icon('users', 16)}</button>` : ''}
         <button class="icon-btn limits" title="${has ? 'Changer le début et la fin' : 'Changer le tracé sur la carte'}">${icon('target', 16)}</button>
         <button class="icon-btn rename" title="Renommer">${icon('edit', 16)}</button>
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>
       </div>
     </section>`;
-}
-
-// The first ones of the clan, when it has this segment
-function clanHtml(s) {
-  const r = clan && s.cloud && clan.segs.get(s.cloud.id);
-  if (!r) return '';
-  return `<button class="sg-clan" title="Voir le classement du clan">${icon('trophy', 15)}<b>Clan</b><ol class="cs-top">${podium(r, clan.link.me) || '<li class="none">Personne n’a encore de temps ici</li>'}</ol>${icon('chevron', 14)}</button>`;
 }
 
 const measure = (canvas) => [canvas.clientWidth, canvas.clientHeight];

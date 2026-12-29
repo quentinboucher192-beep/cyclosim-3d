@@ -129,25 +129,16 @@ export class RiderModel extends THREE.Group {
       return m;
     });
 
-    this.level = 0;
-    this.begin();
-  }
-
-  // Before the first metre of a ride.
-  begin() {
     this.crankAngle = 0.4;
     this.wheelAngle = 0;
     this.time = 0;
     const base = POSITIONS[this.position0];
     this.pose = { stand: 0, torso: base.torso, w: Object.fromEntries(HAND_KEYS.map((k) => [k, k === base.hands ? 1 : 0])) };
+    this.level = 0;
     this.joints = { upper: this.upper, head: this.head, pose: this.pose, arms: this.arms, legs: this.legs };
     this.standing = false;
     this._standTimer = 4;
     this._seed = 1;
-    this.bike.shutter = 1 / 60;
-    this.bike.screen.shown = ''; // (its figures are drawn again)
-    this.visible = true;
-    this.setLamps(0);
     this.update(0, 0, 0);
   }
 

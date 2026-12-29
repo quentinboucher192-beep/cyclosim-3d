@@ -40,7 +40,6 @@ import { Ghosts } from './ghosts.js';
 import { Packer } from './packed.js';
 import { firstCorner, spareScreen } from './programs.js';
 import { limit, onLimit } from './limit.js';
-import { letGo, settle } from './again.js';
 
 // Cadence used to animate the legs. Without a cadence sensor (or when the
 // trainer reports 0 while power is produced), pedal at a plausible cadence
@@ -76,13 +75,9 @@ function wrapAngle(a) {
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
 
 // The worlds being given back: the next one waits for them (two of them do not
-// fit in the memory of every computer). The one that was kept for another ride goes too.
-let leaving = Promise.resolve(), waited = false; // (waited: somebody stands in front of a loading screen)
-export const worldsGone = () => {
-  letGo();
-  waited = true;
-  return leaving.finally(() => (waited = false));
-};
+// fit in the memory of every computer).
+let leaving = Promise.resolve();
+export const worldsGone = () => leaving;
 
 export class World {
   // Everything at once. (slowly: see make below)
@@ -106,11 +101,9 @@ export class World {
 
   // (a job, see slices.js: a number says how far it is)
   *_build(container, path, opts) {
-    letGo(); // (two worlds never live together)
     this.container = container;
     this.path = path;
     this.route = path.route;
-    this.geo = opts.geo || null;
     const q = (this.q = { ...(QUALITY[opts.quality] || QUALITY.medium), ...opts.film }); // (film: what one asks for beyond, see film.js)
     this.quality = QUALITY[opts.quality] ? opts.quality : 'medium';
     setPhotoLevel(this.quality);
@@ -317,7 +310,6 @@ export class World {
       // (its programs with the others, see finish and warmup.js)
       this.env = askEnvironment(this.renderer, sunDir, !!opts.slowly);
       this._envAll = DAY.air;
-      this._envDay = DAY.id;
       if (opts.slowly) this.rider.setEnvironment(this.env.texture);
       else this.reflections();
     } catch (e) {
@@ -328,41 +320,16 @@ export class World {
     this.two = this.pipe && this.pipe.temporal ? new TwoSpeeds(this) : null;
     if (this.two) this.two.enter();
 
-    this.landShade = LAND.on || this.sunFar ? new LandShade(this, this.sunFar) : null;
-    this.openSky = new OpenSky(this.terrain);
-    this._begin(path, opts);
-
-    // (wait: the landscape is left to prepare(), behind a progress bar)
-    const p = path.sample(0);
-    if (!opts.wait) this.terrain.ensure(p.x, p.z, Math.min(700, q.radius));
-    // A graphics card that lost everything (its driver restarted) gets a whole
-    // new 3D from the screen: what the page gave back cannot be sent again.
-    // (It does not always come back: a card that fell three times is given up by
-    // the browser, until the application is opened again.)
-    const back = () => {
-      if (this.lost) return;
-      this.lost = true;
-      if (!this._gone && this.onLost) this.onLost();
-    };
-    this.canvas.addEventListener('webglcontextrestored', back);
-    this.canvas.addEventListener('webglcontextlost', () => setTimeout(back, 6000));
-    this._into(container);
-  }
-
-  // All that belongs to one ride and not to the landscape: as it is before the first
-  // picture. (Also when the landscape serves for another ride: see again.js, where
-  // the parts that have such things too are listed.)
-  _begin(path, opts) {
-    this.path = path;
     this.cameraMode = opts.cameraMode || 'chase';
     this.autoTimer = 0;
     this.autoIndex = 0;
+    this.landShade = LAND.on || this.sunFar ? new LandShade(this, this.sunFar) : null;
+    this.openSky = new OpenSky(this.terrain);
     this.time = 0;
     this.s = 0;
     this.speed = 0;
     this.cadence = 0;
     this.power = 0;
-    this.heart = 0;
     this._yawRate = 0;
     this._lean = 0;
     this._prevHeading = null;
@@ -377,9 +344,6 @@ export class World {
     this._camTo = new THREE.Vector3(); // where they were going at the last picture
     this._lookTo = new THREE.Vector3();
     this._snap = true;
-    this._dt = this._drawn = 0;
-    this._lamp = 0;
-    this.shine = 0; // (how much more it does when it is wet, see downpour.js)
     this.exportSize = null;
     this.ghosts = null; // see setGhosts
     this.orbit = { yaw: 0, pitch: 0.2, far: 6.4 }; // the eye of the mode « free », see goRound()
@@ -387,14 +351,22 @@ export class World {
     this._took = 16; // time of a picture, lately (ms)
     this.light = 0; // see lighten()
     this.fine = false; // see finest
-    this.look = opts.colors || {};
-    this.born = performance.now();
-  }
 
-  // The place of the page where it is seen.
-  _into(container) {
-    this.container = container;
-    if (this.canvas.parentNode !== container) container.appendChild(this.canvas);
+    // (wait: the landscape is left to prepare(), behind a progress bar)
+    const p = path.sample(0);
+    if (!opts.wait) this.terrain.ensure(p.x, p.z, Math.min(700, q.radius));
+    // A graphics card that lost everything (its driver restarted) gets a whole
+    // new 3D from the screen: what the page gave back cannot be sent again.
+    // (It does not always come back: a card that fell three times is given up by
+    // the browser, until the application is opened again.)
+    const back = () => {
+      if (this.lost) return;
+      this.lost = true;
+      if (!this._gone && this.onLost) this.onLost();
+    };
+    this.born = performance.now();
+    this.canvas.addEventListener('webglcontextrestored', back);
+    this.canvas.addEventListener('webglcontextlost', () => setTimeout(back, 6000));
     // (it also speaks when it begins, and nothing has changed)
     const now = () => [container.clientWidth, container.clientHeight, window.devicePixelRatio].join();
     let size = now();
@@ -417,10 +389,9 @@ export class World {
   // warmup.js). report(0 to 1, what is going on); stopped(): the rider went
   // back; version: to measure what each part of the picture costs (bench.js).
   async prepare(report, stopped, version) {
-    if (SEASON.id !== 'summer' && !this.again) await dressWorld(this);
-    this._preparing = (this.again ? settle : warmUp)(this, report, stopped, version);
+    if (SEASON.id !== 'summer') await dressWorld(this);
+    this._preparing = warmUp(this, report, stopped, version);
     this.loaded = await this._preparing;
-    this.complete ||= !stopped(); // (it may be kept for the next ride)
     if (this.pace && this.pace.guess && this.loaded && this.pace.guess(this.loaded.mesure)) this._fit(); // (where to begin)
     this._drawn = 0;
     this._took = 16;
@@ -479,15 +450,12 @@ export class World {
     this._snap = true;
   }
 
-  // sec: which second of the ride this is, for the traffic lights: the same ones in the
-  // ride, its replay and its film (null: they follow the clock of the world)
-  setState(s, speed, cadence, power, heart, sec = null) {
+  setState(s, speed, cadence, power, heart) {
     this.s = s;
     this.speed = speed || 0;
     this.cadence = cadence || 0;
     this.power = power || 0;
     this.heart = heart || 0;
-    this.rideSec = sec;
   }
 
   terrainHeight(x, z) {
@@ -560,7 +528,7 @@ export class World {
     this.water.update(this.time, sunK, p.x, p.z, sync);
     this.birds.update(dt, this.time, p.x, p.z, fx, fz);
     if (this.animals) this.animals.update(dt, this.time, p);
-    this.props.update(p.x, p.z, this.rideSec ?? this.time);
+    this.props.update(p.x, p.z);
     // the lamp of the bike, when it is dark
     if (DAY.lamps > 0 || this._lamp) {
       const k = (this._lamp = DAY.lamps * (this.lamp === false ? 0 : 1)), at = this._lampAt || (this._lampAt = [new THREE.Vector3(), new THREE.Vector3()]);
@@ -871,9 +839,9 @@ export class World {
       if (this.lost) this.renderer.forceContextLoss(); // (nothing of it is on the card any more)
       const job = this._ending(), gl = this.renderer.getContext();
       for (let done = false; !done; ) {
-        const end = performance.now() + (waited ? 24 : 4);
+        const end = performance.now() + 4;
         while (!done && performance.now() < end) done = job.next().done;
-        await new Promise((r) => setTimeout(r, waited ? 0 : 10));
+        await new Promise((r) => setTimeout(r, 10));
       }
       // (the graphics card has done all this: closing does not have to wait for it)
       await cardDone(gl);
@@ -911,7 +879,7 @@ export class World {
     leaveScreen(this.renderer);
     this.renderer.dispose();
     if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
-    if (this.canvas) this.canvas.remove(); // (given up in the very first moments: not there yet, and the next 3D waits for the end of this)
+    this.canvas.remove();
     // (whoever still has this world in hand does not keep all it held)
     for (const k of Object.keys(this)) if (k !== '_gone') this[k] = null;
     if (window.__cycloWorld === this) delete window.__cycloWorld;

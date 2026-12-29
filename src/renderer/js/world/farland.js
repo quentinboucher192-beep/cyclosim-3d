@@ -17,7 +17,6 @@ import { letGo } from './sent.js';
 import { photos } from './decoded.js';
 import { landBeside } from './beside.js';
 import { seasoned } from './season.js';
-import { firsAt, toneAt } from './stands.js';
 
 const TILE = 250; // (the tiles near the rider: see terrain.js)
 const PIC = 2048; // points a side of the picture of the land
@@ -450,7 +449,7 @@ const FIR = [0.046, 0.06, 0.0205], LEAF = [0.084, 0.11, 0.024]; // (as the trees
 // light of its own sun (lit: how much each slope got of it), the blue of its
 // shades. A wood, then, is what stays dark.
 // wt: how much of each point is water (from the map), or null.
-function photoRow(px, o, C, veil, green, lit, ny, cut, rise, H, wt, r, g, b, k, wa, gr, go, gi, noise, cx, X, z) {
+function photoRow(px, o, C, veil, green, lit, ny, cut, rise, H, wt, r, g, b, k, wa, gr, go, gi) {
   const [vr, vg, vb] = veil;
   for (let c = 0; c < C; c++, o += 4) {
     let R = Math.max(0.001, LIN[px[o]] - vr), G = Math.max(0.0012, LIN[px[o + 1]] - vg), B = Math.max(0.0008, LIN[px[o + 2]] - vb);
@@ -505,7 +504,7 @@ function photoRow(px, o, C, veil, green, lit, ny, cut, rise, H, wt, r, g, b, k, 
     }
     if (w > 0) {
       // (its tone: a part of the photo's, on what leaves are)
-      const f = clamp01((h - 500) / 900 + (0.04 - dark) * 12 + n * 0.9) * 0.4 + 0.6 * firsAt(noise, cx + X[c], z, h), v = (0.5 + 14 * Math.min(dark, 0.055)) * (1 + 0.27 * toneAt(noise, cx + X[c], z)), t = 0.88 * w;
+      const f = clamp01((h - 500) / 900 + (0.04 - dark) * 12 + n * 0.9), v = 0.5 + 14 * Math.min(dark, 0.055), t = 0.88 * w;
       R = lerp(R, lerp(LEAF[0], FIR[0], f) * v, t);
       G = lerp(G, lerp(LEAF[1], FIR[1], f) * v, t);
       B = lerp(B, lerp(LEAF[2], FIR[2], f) * v, t);
@@ -1011,7 +1010,7 @@ export function* paint(field, L, cx, cz, knots, read, sown = null) {
     // (the map also has the glaciers among its rivers: up there the photo knows better)
     if (water) for (let c = 0; c < C; c++) water[c] = F[5][c] > 2300 ? 0 : clamp01((geo.waterAt(cx + X[c], cz + z) - 0.8) * 5); // (not on its banks)
     if (read) {
-      photoRow(strip, (y - s0) * C * 4, C, veil, green, F[NF], F[4], F[7], F[8], F[5], water, O.r, O.g, O.b, O.k, O.w, gr, gj[y] * 512, gi, field.noise, cx, X, cz + z);
+      photoRow(strip, (y - s0) * C * 4, C, veil, green, F[NF], F[4], F[7], F[8], F[5], water, O.r, O.g, O.b, O.k, O.w, gr, gj[y] * 512, gi);
       O.y.set(F[4]);
       O.h.set(F[5]);
       blend(O);
@@ -1155,8 +1154,7 @@ vec4 frontFrom(vec2 from, vec3 p, vec3 dx, vec3 dy) {
   // (k: how fast one row rises behind the other: as fast as the eye goes down)
   vec2 at = vec2(dot(p.xz, along), p.y - k * dot(p.xz, to));
   // (97.5: 13 drawings in the whole turn, that closes)
-  // (no row of trees is level for long)
-  at += vec2(22.0 * sin(at.y / 270.0 + g), 6.0 * sin(at.x / 47.0) + 5.0 * sin(at.x / 17.3 + 2.0 * sin(at.y / 39.0))) + ${((13 * WOOD_SIZE) / 32).toFixed(3)} * from.x + 37.0 * from.y;
+  at += vec2(22.0 * sin(at.y / 270.0 + g), 6.0 * sin(at.x / 47.0)) + ${((13 * WOOD_SIZE) / 32).toFixed(3)} * from.x + 37.0 * from.y;
   vec4 q = textureGrad(uFront, at * WS, vec2(dot(dx.xz, along), dx.y - k * dot(dx.xz, to)) * WS, vec2(dot(dy.xz, along), dy.y - k * dot(dy.xz, to)) * WS);
   // (against the sun we see the side of the trees that is in the shade)
   q.x = max(0.0, 1.0 + 0.22 * dot(SLANT, to) + 0.8 * dot(q.xy * 2.008 - vec2(1.008, 1.4), vec2(dot(SLANT, along), 1.0)));
@@ -1180,11 +1178,6 @@ vec4 frontWood(vec3 p, vec3 dx, vec3 dy, vec3 V) {
     vec4 q = frontFrom(b, p, dx, dy);
     t = mix(t, q, smoothstep(0.35, 0.65, k + (q.z - t.z) * 0.5 * (1.0 - abs(2.0 * k - 1.0))));
   }
-  // A forest on a side is no even cover: it lies on humps and hollows, 100 m and more wide, one
-  // flank of each in the sun, the other not, with dark firs in the hollows.
-  vec2 a1 = vec2(p.x + p.z, p.x - p.z) / vec2(47.0, 55.0) + 1.3 * sin(p.zx / 71.0), s1 = sin(a1), c1 = cos(a1);
-  t.w = clamp(t.w - 0.08 + 0.3 * s1.x * s1.y, 0.0, 1.0);
-  t.x *= clamp(0.9 - 0.85 * dot(vec2(c1.x * s1.y + s1.x * c1.y, c1.x * s1.y - s1.x * c1.y), normalize(SLANT)), 0.22, 1.12);
   return t;
 }
 // The colour of the trees, on the colour of the land (l: how bright it is).
@@ -1411,18 +1404,6 @@ uniform vec3 uFarS;
   vec4 land = texture2D(uFar, vLand + alp.to * uFarS.x);
   vec3 c = land.rgb;
   float wood = clamp(land.a * 2.0 - 1.0, 0.0, 1.0), rock = clamp(1.0 - land.a * 2.0, 0.0, 1.0);
-  // (the picture is too coarse for the edge of a wood on a slope: 30 m of it were neither trees
-  // nor meadow, a smear, and a gap between two of them was one all over. Here the trees go up
-  // to the edge, and a gap has the trees and the colour of the wood around it; what is wide,
-  // or lies flat, stays open)
-  float brim1 = smoothstep(0.985, 0.94, nat.y) * (1.0 - smoothstep(1700.0, 2000.0, vPos.y));
-  if (brim1 > 0.0 && wood < 0.7) {
-    vec4 q = textureLod(uFar, vLand, 4.0);
-    float k = brim1 * smoothstep(0.3, 0.62, q.a * 2.0 - 1.0);
-    c = mix(c, mix(c, q.rgb, 0.8), k * (1.0 - wood));
-    wood = mix(mix(wood, smoothstep(0.03, 0.42, wood), brim1), 1.0, k);
-    rock *= 1.0 - k;
-  }
   // is it in the sun: how bright it is, for what it is
   float l = dot(c, vec3(0.3, 0.59, 0.11));
   // The snow of the high mountains, white in the sun, blue in the shade. The picture mixes it with

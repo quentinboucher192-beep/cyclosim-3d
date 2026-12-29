@@ -8,8 +8,6 @@ import * as group from '../cloud/group.js';
 import { reportDialog, reportsHtml, wireReports } from './serverpage.js';
 import { openShownRides } from './clanshow.js';
 import { look, newsText, show } from '../cloud/inbox.js';
-import { openStage, stage } from '../cloud/onstage.js';
-import { app } from '../ctx.js';
 
 const day = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const ago = (t) => {
@@ -84,39 +82,15 @@ export async function clanPage(box, { link, live, again, go }) {
     ${reportsHtml(reports)}
     <section class="card gr-part">
       <div class="row between center wrap gap"><h3>${icon('talk', 18)} Nouvelles du clan</h3><div class="row gap">${lead ? `<button class="btn sm" id="clSay">${icon('flag', 14)} Faire une annonce</button>` : ''}<button class="btn sm primary" id="clTalk">${icon('edit', 14)} Discuter</button></div></div>
-      <div class="cl-news">${news.slice(0, 40).map((x) => `<div class="cl-new${x.fresh ? ' fresh' : ''}${x.kind === 'say' ? ' say' : ''}"><i class="gr-shirt" style="background:${/^#[0-9a-f]{6}$/i.test(x.shirt || '') ? x.shirt : '#9aa7c7'}"></i><span>${esc(newsText(x))}</span><time>${ago(x.created)}</time>${x.kind === 'meet' ? '<button class="btn sm" data-goto="meets">Voir</button>' : x.kind === 'route' ? '<button class="btn sm" data-goto="routes">Voir</button>' : x.kind === 'segment' ? '<button class="btn sm" data-goto="segs">Voir</button>' : ''}${x.kind === 'say' && (lead || x.member === me.id) ? `<button class="icon-btn" data-unsay="${esc(x.id)}" title="Retirer cette annonce">${icon('trash', 14)}</button>` : ''}</div>`).join('') || '<p class="muted small">Arrivées, parcours partagés, sorties proposées et annonces s’affichent ici pendant un mois.</p>'}</div>
+      <div class="cl-news">${news.slice(0, 40).map((x) => `<div class="cl-new${x.fresh ? ' fresh' : ''}${x.kind === 'say' ? ' say' : ''}"><i class="gr-shirt" style="background:${/^#[0-9a-f]{6}$/i.test(x.shirt || '') ? x.shirt : '#9aa7c7'}"></i><span>${esc(newsText(x))}</span><time>${ago(x.created)}</time>${x.kind === 'meet' ? '<button class="btn sm" data-goto="meets">Voir</button>' : x.kind === 'route' ? '<button class="btn sm" data-goto="routes">Voir</button>' : ''}${x.kind === 'say' && (lead || x.member === me.id) ? `<button class="icon-btn" data-unsay="${esc(x.id)}" title="Retirer cette annonce">${icon('trash', 14)}</button>` : ''}</div>`).join('') || '<p class="muted small">Arrivées, parcours partagés, sorties proposées et annonces s’affichent ici pendant un mois.</p>'}</div>
     </section>
     <section class="card gr-part">
-      <div class="row between center wrap gap"><h3>${icon('users', 18)} ${plural(members.length, 'membre')}</h3><button class="btn sm" id="clStage"></button></div>
-      <div class="list">${members.map((m) => `<div class="list-row"><div>${shirt(m)} <b>${esc(m.name)}</b>${rankBadge(m)}${m.id === me.id ? ' <span class="muted small">vous</span>' : ''}<span class="cl-live" data-live="${esc(m.id)}"></span></div>
+      <h3>${icon('users', 18)} ${plural(members.length, 'membre')}</h3>
+      <div class="list">${members.map((m) => `<div class="list-row"><div>${shirt(m)} <b>${esc(m.name)}</b>${rankBadge(m)}${m.id === me.id ? ' <span class="muted small">vous</span>' : ''}</div>
         <div class="row gap center"><span class="muted small">${m.routes ? plural(m.routes, 'parcours', 'parcours') : 'aucun parcours'}</span>${m.rides ? `<button class="btn sm" data-rides="${esc(m.id)}">${icon('bike', 14)} Sorties (${m.rides})</button>` : ''}${m.id === me.id ? '' : `<button class="btn sm" data-write="${esc(m.id)}">${icon('talk', 14)} Écrire</button>`}${may(m) ? `<button class="btn sm" data-rank="${esc(m.id)}">${chief ? 'Gérer' : 'Exclure'}</button>` : ''}</div></div>`).join('')}</div>
     </section>`;
   const $ = (s) => box.querySelector(s), each = (key, run) => box.querySelectorAll(`[data-${key}]`).forEach((b) => act(b, () => run(b.dataset[key])));
   if (news.some((x) => x.fresh)) void look(); // (they are read)
-  // who rides now: read again while the page is there
-  const riding = (list) => {
-    for (const el of box.querySelectorAll('[data-live]')) {
-      const m = list.find((x) => x.id === el.dataset.live), on = m && m.live, key = on ? `${on.since}` : '';
-      if (el.dataset.key === key) continue;
-      el.dataset.key = key;
-      el.innerHTML = on ? `<span class="live-dot">${m.id === me.id ? 'Votre clan vous voit' : 'Roule en ce moment'}</span> <span class="muted small">${esc(on.route)}</span>${m.id === me.id ? '' : `<button class="btn sm primary">${icon('eye', 14)} Regarder</button>`}` : '';
-      if (on && m.id !== me.id) act(el.querySelector('button'), () => app.openWatch(m.id));
-    }
-  };
-  riding(members);
-  const again30 = setInterval(async () => {
-    if (!live() || !box.isConnected) return clearInterval(again30);
-    if (document.hidden) return;
-    const r = await group.call('GET', 'members').catch(() => null);
-    if (r && live() && box.isConnected) riding(r.members);
-  }, 30000);
-  const stageBtn = () => {
-    const s = stage(), on = s.on && s.clan === c.id;
-    $('#clStage').innerHTML = `${icon('eye', 14)} ${on ? 'Le clan peut me regarder' : 'Me laisser regarder'}`;
-    $('#clStage').classList.toggle('on', on);
-  };
-  stageBtn();
-  act($('#clStage'), async () => (await openStage()) && stageBtn());
   each('rides', (id) => openShownRides({ id, name: members.find((m) => m.id === id).name, me: id === me.id }));
   each('write', (id) => show({ page: 'messages', who: id }));
   each('goto', (page) => go(page));
