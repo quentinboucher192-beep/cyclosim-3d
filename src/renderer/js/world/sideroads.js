@@ -811,10 +811,9 @@ export class SideRoads {
   }
 
   // (road: the route near there, which no shelf covers)
-  hasShelves() { return globalThis.SHELF === 1 && !!this.shelves; }
   _shelf(x, z, road) {
     // (not under the route, nor where this ends, 150 m from it)
-    if (globalThis.SHELF !== 1 || !this.shelves || road.d < this.roadHalf + 1 || road.d > 150 || !this.shelves.has(square(x, z))) return 0;
+    if (!this.shelves || road.d < this.roadHalf + 1 || road.d > 150 || !this.shelves.has(square(x, z))) return 0;
     const i = Math.floor(x / GRID), j = Math.floor(z / GRID), u = x / GRID - i, v = z / GRID - j, a = this._raised(i + 1, j), b = this._raised(i, j + 1);
     // (the two triangles of a square)
     return u + v < 1 ? this._raised(i, j) * (1 - u - v) + a * u + b * v : this._raised(i + 1, j + 1) * (u + v - 1) + a * (1 - v) + b * (1 - u);
