@@ -1790,13 +1790,7 @@ export function* streetBuild(plan, field, t, S) {
           done();
           continue;
         }
-        // (the soil under a pavement that runs up to the wall: only the tips came through it)
-        const paved = y > low + 0.05, at = W && !paved ? nearRoute(field, x, z, 14, info2) : null, right = at && at.side > 0;
-        if (at && at.i >= 0 && (right ? W.right : W.left)[at.i] > 0.2 && W.wall[right ? 1 : 0][at.i] && at.d - ROAD_HALF - widerAt(r, at.i * r.ds) < (right ? W.wideRight : W.wideLeft)[at.i] + 0.3) {
-          done();
-          continue;
-        }
-        row.push({ x, z, y, dx, dz, nx, nz, s: q, paved });
+        row.push({ x, z, y, dx, dz, nx, nz, s: q, paved: y > low + 0.05 });
       }
       done();
     }
