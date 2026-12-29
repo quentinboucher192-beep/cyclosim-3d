@@ -87,7 +87,7 @@ export async function searchStrava(segs, rides, { say = () => {}, stop = () => f
   if (got.needScope) return { found: 0, state: 'scope' };
   const have = new Set((await api.outside.list()).map((m) => m.activity)), places = [];
   for (const s of segs) {
-    const p = s.points || ((await api.segments.get(s.id)) || {}).points;
+    const doc = await api.segments.get(s.id), p = doc && doc.points;
     if (p && p.length > 1) places.push({ box: s.box, at: [p[0], p[p.length >> 1], p[p.length - 1]] });
   }
   const todo = [];

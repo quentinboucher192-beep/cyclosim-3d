@@ -119,25 +119,18 @@ export class Birds {
     scene.add(this.group);
     // birds of prey (eagles in the mountains, 2.1 m; buzzards lower down)
     this.raptors = this._mesh(raptorGeometry(), birdMaterial(2.1, 4.2), 3);
+    this.aloft = [];
+    this.asked = null;
     // small birds (finches, swallows) in a flock
     this.flockN = 16;
     this.small = this._mesh(birdGeometry(0.32, 0.16), birdMaterial(0.32, 26), this.flockN);
-    this.begin();
+    this.flock = { active: false, t: 0, wait: 6 + this.rnd() * 10 };
+    this.offsets = Array.from({ length: this.flockN }, () => new THREE.Vector3((this.rnd() - 0.5) * 14, (this.rnd() - 0.5) * 4, (this.rnd() - 0.5) * 10));
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
     this._e = new THREE.Euler();
     this._p = new THREE.Vector3();
     this._s = new THREE.Vector3(1, 1, 1);
-  }
-
-  // For each ride: the same birds, at the same moments.
-  begin() {
-    this.rnd = mulberry32(2024);
-    for (let k = 3 + this.flockN; k--; ) this.rnd(); // (those of the wings: see _mesh)
-    this.aloft = [];
-    this.asked = null;
-    this.flock = { active: false, t: 0, wait: 6 + this.rnd() * 10 };
-    this.offsets = Array.from({ length: this.flockN }, () => new THREE.Vector3((this.rnd() - 0.5) * 14, (this.rnd() - 0.5) * 4, (this.rnd() - 0.5) * 10));
   }
 
   _mesh(geo, mat, n) {

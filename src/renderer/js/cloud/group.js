@@ -7,7 +7,6 @@ import { Route, miniProfile } from '../route/route.js';
 import { routeOutline, decodeOutline } from '../route/outline.js';
 import { boxHolds, boxOf, effortsOf } from '../stats/segments.js';
 import { loadRideMetas } from '../stats/records.js';
-import { getRun } from '../stats/outside.js';
 import { packPoints, unpackPoints } from './pack.js';
 import { lengths, thin } from './mask.js';
 import { readTrace, segmentOn, traceOf } from './trace.js';
@@ -58,45 +57,17 @@ let memo = null;
 export const remember = async () => (memo ||= { done: {}, list: [], ...(await api.cloud.memo()) });
 export const keep = () => api.cloud.setMemo(memo);
 
-// The routes of my clan and mine, and the segments of my clan; the last ones known when
-// the server does not answer. -> { list, segs, late: the reason why they are not of now }
+// The routes of my clan and mine, the last ones known when the server does not
+// answer. -> { list, late: the reason why they are not of now }
 export async function sharedRoutes() {
   const m = await remember();
   try {
-    await flush(m);
-    const all = (await call('GET', 'routes?scope=group&kind=any')).routes.filter((r) => !(m.drops || []).includes(r.id));
-    m.list = all.filter((r) => r.kind !== 'segment');
-    m.segs = all.filter((r) => r.kind === 'segment');
+    m.list = (await call('GET', 'routes?scope=group')).routes;
     await keep();
-    return { list: m.list, segs: m.segs, late: null };
+    return { list: m.list, late: null };
   } catch (e) {
     if (!(await where(true)).joined) throw e;
-    const left = (l) => (l || []).filter((r) => !(m.drops || []).includes(r.id));
-    return { list: left(m.list), segs: left(m.segs), late: e.message };
-  }
-}
-
-// What a route or a segment of this computer has on the server, of its own rider
-export const sharedOf = (meta) => [...(meta && meta.cloud && meta.cloud.mine ? [meta.cloud.id] : []), ...((meta && meta.wasShared) || [])];
-// These are shared no more: now, or as soon as the server answers
-export async function unshare(ids) {
-  if (!ids.length || !(await where()).joined) return;
-  const m = await remember();
-  m.drops = [...new Set([...(m.drops || []), ...ids])];
-  await keep();
-  await flush(m).catch((e) => console.warn('group', e.message));
-}
-async function flush(m) {
-  for (const id of [...(m.drops || [])]) {
-    try {
-      await call('DELETE', `routes/${id}`);
-    } catch (e) {
-      // (taken away already; anything else is tried again later)
-      if (!/n’est plus partagé|pas à vous/.test(e.message)) throw e;
-    }
-    m.drops = m.drops.filter((x) => x !== id);
-    details.delete(id);
-    await keep();
+    return { list: m.list, late: e.message };
   }
 }
 
@@ -147,31 +118,6 @@ export async function share(name, points, to) {
   });
 }
 
-// One of my segments, for my clan. points: its line, from end to end
-export async function shareSegment(meta, points) {
-  // (kept from a clan that was left: only shown again)
-  const had = meta.cloud && meta.cloud.mine && ((await remember()).segs || []).some((r) => r.id === meta.cloud.id);
-  if (had) return void (await call('PATCH', `routes/${meta.cloud.id}`, { to: 'clan' }));
-  const sent = thin(points), route = new Route({ id: 'shared', name: meta.name, points: sent }), trk = routeOutline(route);
-  const { id } = await call('POST', 'routes', {
-    kind: 'segment', name: meta.name.slice(0, 80), to: 'clan', points: packPoints(sent),
-    card: { ascent: Math.round(route.stats.ascent), closed: false, prof: miniProfile(route), trk: trk && trk.length > 5 ? trk : null },
-  });
-  meta.cloud = { id, mine: true };
-  await api.segments.saveMeta(meta);
-}
-// Its limits have changed: the ranking of the old line goes, the new one starts
-export async function segmentMoved(meta, points) {
-  const old = sharedOf(meta);
-  delete meta.cloud;
-  delete meta.wasShared;
-  await api.segments.saveMeta(meta);
-  if (!old.length || !(await where()).joined) return;
-  await unshare(old);
-  await shareSegment(meta, points);
-  soon(500);
-}
-
 // ----------------------------------------------------------------- records --
 const listeners = new Set();
 export function onSync(cb) {
@@ -184,7 +130,7 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 export const markOf = async (salt, ride, k) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt} ${ride} ${k}`))).slice(0, 40);
 const stampOf = (m, c) => [RULES, m.duration, Math.round(m.distance || 0), m.avgPower, m.weightKg, c.power ? 1 : 0].join('|');
 const meets = (a, b) => a && b && a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-export const boxOfTrack = (trk) => {
+const boxOfTrack = (trk) => {
   const o = decodeOutline(trk);
   return o && boxOf(o.lat, o.lon);
 };
@@ -198,7 +144,7 @@ export async function passagesOf(doc, routes, { power, salt }) {
     for (const q of r.segments) {
       if (!box || !boxHolds(box, q.box)) continue;
       let k = 0;
-      for (const e of effortsOf(q.line, q.length, doc, false, q.prof)) {
+      for (const e of effortsOf(q.line, q.length, doc)) {
         const t = traceOf(S, e.t0, e.sec, q.length);
         k++;
         if (!t) continue;
@@ -206,18 +152,10 @@ export async function passagesOf(doc, routes, { power, salt }) {
         out.push({
           segment: q.id, sec: e.sec, ...t, mark: await markOf(salt, doc.id, `${q.id} ${k}`),
           day: `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`,
-          ...(power && !e.est ? { watts: e.w, ...(e.wkg != null ? { wkg: e.wkg } : {}) } : {}),
+          ...(power ? { watts: e.w, ...(e.wkg != null ? { wkg: e.wkg } : {}) } : {}),
         });
       }
     }
-  return out;
-}
-
-// The files of a watch that the rider gave to the plan, never what comes from Strava.
-// (The same ride made here counts once: the one of the History.)
-async function watchFiles(rides) {
-  const near = (a, b) => Math.abs(Date.parse(a.createdAt) - Date.parse(b.createdAt)) < 180000, out = [];
-  for (const f of await api.outside.list()) if (f.box && !f.activity && /^out-f/.test(f.id) && ![...rides, ...out].some((r) => near(r, f))) out.push(f);
   return out;
 }
 
@@ -248,11 +186,10 @@ export function sync() {
 async function work() {
   const c = consent();
   if (quiet || !c.records || !(await where()).joined) return null;
-  const m = await remember(), { list: routes, segs, late } = await sharedRoutes(), list = [...segs, ...routes];
+  const m = await remember(), { list, late } = await sharedRoutes();
   if (late) throw new Error(late);
   await saltOf();
   const rides = (await loadRideMetas()).filter((r) => r.box && !(r.strava && r.strava.imported)), todo = new Map();
-  if (c.files) rides.push(...(await watchFiles(rides)));
   // (on the routes for everybody: only when the rider accepts that too)
   const open = c.open ? await openIndex(m) : {}, all = list.filter((r) => c.open || r.clan !== null).map((r) => ({ id: r.id, last: r.last, box: boxOfTrack(r.trk) })), here = new Set(list.map((r) => r.id));
   for (const [id, [last, ...box]] of Object.entries(open)) if (!here.has(id) && box.length === 4) all.push({ id, last, box });
@@ -270,7 +207,7 @@ async function work() {
   for (const [ride, ids] of todo) {
     if (quiet || !c.records) break;
     tell({ done: n++, total: todo.size });
-    const doc = await (ride.outside ? getRun(ride.id) : api.rides.get(ride.id));
+    const doc = await api.rides.get(ride.id);
     if (doc && doc.samples && real(doc)) {
       const routes = [];
       for (const id of ids) {
@@ -311,14 +248,8 @@ export async function setConsent(patch) {
     (await remember()).done = {};
     await keep();
   }
-  if (was && patch.files === false) {
-    // (the server does not know which ones came from a watch: all go, the others are sent again)
-    await call('DELETE', 'efforts');
-    (await remember()).done = {};
-    await keep();
-  }
   Object.assign(c, patch);
-  if (!c.records) c.power = c.open = c.files = false;
+  if (!c.records) c.power = c.open = false;
   await state.save();
   return c;
 }

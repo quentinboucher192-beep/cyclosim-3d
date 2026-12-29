@@ -2,7 +2,6 @@
 // date with the rides. Every ride is read once per segment, and only if it
 // went through the area; the efforts are kept in the summary of the segment.
 import { api } from '../api.js';
-import { simulated } from './simulated.js';
 import { newId } from '../workout/workout.js';
 import { rideBox } from '../ride/session.js';
 import { Route } from '../route/route.js';
@@ -62,8 +61,6 @@ export async function saveSegment({ name, route, routeDoc, start, end, old = nul
     meta.seen = {};
   }
   await api.segments.save({ id: meta.id, name, createdAt: meta.createdAt, points }, meta);
-  // (shared with the clan: its line there follows)
-  if (moved && old && old.cloud) await (await import('../cloud/group.js')).segmentMoved(meta, points).catch(async (e) => (await import('../ui/dom.js')).toast(`« ${name} » n’est plus partagé avec le clan : ${e.message}`, 'warn', 9000));
   return meta;
 }
 
@@ -85,7 +82,6 @@ export async function favourSegment(meta, on) {
 
 export async function removeSegment(id) {
   await api.segments.remove(id);
-  for (const r of await api.routes.all()) if (r.runFor === id) await api.routes.remove(r.id); // (the road that led to it)
 }
 
 // The relief of a route was downloaded after its segments were made: their
@@ -125,10 +121,8 @@ export async function refreshRelief(segs, routes) {
 // onProgress(done, total) for the rides to read; stop() -> true to give up.
 // Returns the segments that changed. The passages of the rides made outside stay
 // as they are when `rides` has only those of the History (whole: it has them all).
-export async function updateEfforts(segs, all, onProgress = null, stop = () => false, whole = false) {
+export async function updateEfforts(segs, rides, onProgress = null, stop = () => false, whole = false) {
   const changed = new Set();
-  // (those of the simulator count no more than if they were not there)
-  const rides = all.filter((r) => !r.sim);
   const known = new Set(rides.map((r) => r.id));
   for (const s of segs) {
     s.efforts = s.efforts || [];
@@ -215,7 +209,6 @@ export const rideFacts = (doc) => ({
 // segments that it went over.
 export async function updateRide(segs, doc) {
   const ride = rideFacts(doc), st = stamp(ride), went = [];
-  if (simulated(doc)) return went;
   for (const s of segs) {
     if (!boxHolds(ride.box, s.box)) continue;
     s.efforts = s.efforts || [];
@@ -232,15 +225,14 @@ export async function updateRide(segs, doc) {
   return went;
 }
 
-// The passages of a ride that do not count, because somebody was in front, or because
-// it was made on the simulator. -> [{ seg, passes }]
+// The passages of a ride that do not count, because somebody was in front. -> [{ seg, passes }]
 export async function draftedIn(segs, doc) {
-  const out = [], sim = simulated(doc);
-  if (!doc.samples || (!sim && !(doc.samples.draft || []).some((v) => v != null))) return out;
+  const out = [];
+  if (!doc.samples || !(doc.samples.draft || []).some((v) => v != null)) return out;
   const box = rideBox(doc);
   for (const s of segs) {
     if (!boxHolds(box, s.box)) continue;
-    const line = await api.segments.get(s.id), passes = line && line.points && line.points.length > 1 ? effortsOf(segmentLine(line.points), s.length, doc, true).filter((e) => sim || e.drafted) : [];
+    const line = await api.segments.get(s.id), passes = line && line.points && line.points.length > 1 ? effortsOf(segmentLine(line.points), s.length, doc, true).filter((e) => e.drafted) : [];
     if (passes.length) out.push({ seg: s, passes });
   }
   return out;
