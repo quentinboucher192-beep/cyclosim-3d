@@ -13,15 +13,18 @@ import { attachProfileHover } from '../ui/profilehover.js';
 import { bigView } from '../views/bigview.js';
 import { batteryLine } from '../ui/battery.js';
 import * as group from '../cloud/group.js';
+import { ownRival, ownRow, ownStrava } from '../cloud/ownstrava.js';
 import { LEVELS } from '../ride/field.js';
 import { CHASES, bestChase } from '../ride/chase.js';
 import { loadRideMetas } from '../stats/records.js';
 import { daySaid, dayPicker } from '../ui/daypick.js';
 import { choice, rideIn } from '../ride/daylight.js';
 import { spotOf } from '../ride/outside.js';
+import { filmAhead } from '../ui/filmbeside.js';
+import { notShown, openStage, stage, stageNow } from '../cloud/onstage.js';
 
 export async function openSetup(routeId, preset = {}) {
-  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.list()]);
+  const [doc, custom, metas] = await Promise.all([api.routes.get(routeId), api.workouts.list(), api.routes.all()]);
   const shared = ((metas.find((r) => r.id === routeId) || {}).cloud || {}).id; // (in the group of friends)
   if (!doc) return toast('Parcours introuvable', 'error');
   let route;
@@ -51,6 +54,13 @@ export async function openSetup(routeId, preset = {}) {
     opts.inf = true;
   }
 
+  // the road before a segment (runup.js)
+  const lead = preset.lead || (doc.lead ? { ...doc.lead, at: doc.lead.m, name: doc.name.replace(/ \(avec élan\)$/, '') } : null), bare = !!(doc.lead && doc.lead.relief) && (!doc.terrain || !!doc.terrain.gaps);
+  if (doc.lead) opts.mode = 'once';
+  const leadHtml = lead
+    ? `<div class="run-up">${icon('flag', 18)}<p><b>${lead.m >= 950 ? '1 km' : `${Math.round(lead.m / 10) * 10} m`} d’élan avant la ligne</b> ${{ record: 'Par la route de votre record. ', ride: 'Par la route d’une de vos sorties. ', route: 'Par la route d’un de vos parcours. ', map: 'Par la route qui y mène, d’après la carte de l’IGN. ' }[lead.from] || ''}Vous le roulez vous-même : vous passez la ligne à votre vitesse, et le chrono part à ce moment-là.</p>${bare ? `<button class="btn sm" id="leadRelief">${icon('download', 14)} Télécharger son décor</button>` : ''}</div>`
+    : '';
+
   let map = null, offBattery = () => {};
   const m = modal({
     title: 'Préparer la sortie',
@@ -66,6 +76,7 @@ export async function openSetup(routeId, preset = {}) {
           <div class="setup-profbox"><canvas class="setup-prof"></canvas></div></div>
         <div class="setup-view"></div>
       </div>
+      ${leadHtml}
       <div class="grid2">
         <section>
           <h4>${icon('map', 16)} Portion du parcours</h4>
@@ -107,6 +118,7 @@ export async function openSetup(routeId, preset = {}) {
         <div class="muted small" id="chaseT"></div>
       </div>
       <div class="race-box"><h4>${icon('sun', 16)} Heure, météo et saison <small class="muted" id="suDayT"></small></h4><div id="suDay"></div></div>
+      <div class="race-box stage-line" id="suStage" hidden></div>
       <div class="gr-against" hidden></div>
       <div class="notice warn setup-battery" hidden></div>
       <div class="row end gap" style="margin-top:18px">
@@ -119,6 +131,7 @@ export async function openSetup(routeId, preset = {}) {
   const B = m.body;
   const $ = (s) => B.querySelector(s);
   offBattery = batteryLine($('.setup-battery'));
+  filmAhead();
   const profCanvas = $('.setup-prof');
   const fullPath = new RidePath(route, {});
   const fullProf = fullPath.profile(700);
@@ -187,13 +200,24 @@ export async function openSetup(routeId, preset = {}) {
   const rivalsHere = async () => {
     const box = $('.gr-against');
     if (!shared || !(await group.where()).joined) return;
-    const [{ ghosts }, detail] = await Promise.all([group.call('GET', `routes/${shared}/ghosts`), group.detailOf(shared)]);
-    for (const id of preset.rivals || []) if (!ghosts.some((g) => g.id === id)) ghosts.unshift(await group.call('GET', `efforts/${id}`));
-    if (!B.isConnected || !ghosts.length) return;
+    const [{ ghosts }, detail, { me }] = await Promise.all([group.call('GET', `routes/${shared}/ghosts`), group.detailOf(shared), group.where()]), want = preset.rivals || [];
+    if (preset.own) ghosts.unshift(preset.own);
+    for (const id of want) if (!ghosts.some((g) => g.id === id)) ghosts.unshift(await group.call('GET', `efforts/${id}`));
+    if (!B.isConnected) return;
+    if (ghosts.length) show(box, ghosts, detail, want);
+    if (preset.own) return;
+    // (my best time of Strava, that only I see: it comes a little later)
+    void (async () => {
+      const q = detail.segments.find((x) => x.whole), e = q && ((await ownStrava(q, null, () => !B.isConnected)) || {}).time;
+      if (e && B.isConnected && !ghosts.some((g) => g.member === me.id && g.segment === q.id && g.ms <= e.ms)) show(box, [...ghosts, ownRow(e, q.id, me)].sort((x, y) => x.ms - y.ms), detail, [...(ghosts.length ? against.keys() : want)]);
+    })().catch((e) => console.warn('strava', e.message));
+  };
+  // want: the ones already ticked
+  const show = (box, ghosts, detail, want) => {
     const name = (id) => (detail.segments.find((q) => q.id === id) || {}).name;
-    const rows = ghosts.filter((g) => name(g.segment)).sort((a, b) => (preset.rivals || []).includes(b.id) - (preset.rivals || []).includes(a.id)).slice(0, 60);
+    const rows = ghosts.filter((g) => name(g.segment)).sort((a, b) => want.includes(b.id) - want.includes(a.id)).slice(0, 60);
     box.hidden = false;
-    box.innerHTML = `<h4>${icon('users', 16)} Rouler contre <small class="muted">${group.MOST_RIVALS} fantômes au plus</small></h4><div class="gr-ghosts">${rows.map((g) => `<label class="check"><input type="checkbox" data-id="${esc(g.id)}"><i class="gr-shirt" style="background:${esc(g.shirt || '#9aa7c7')}"></i><span><b>${esc(g.name)}</b> <em>${fmtTime(g.ms / 1000)}</em><small>${esc(name(g.segment))}</small></span></label>`).join('')}</div>`;
+    box.innerHTML = `<h4>${icon('users', 16)} Rouler contre <small class="muted">${group.MOST_RIVALS} fantômes au plus</small></h4><div class="gr-ghosts">${rows.map((g) => `<label class="check"><input type="checkbox" data-id="${esc(g.id)}"><i class="gr-shirt" style="background:${esc(g.shirt || '#9aa7c7')}"></i><span><b>${esc(g.name)}</b> <em>${fmtTime(g.ms / 1000)}</em><small>${g.own ? 'Strava, vous seul · ' : ''}${esc(name(g.segment))}</small></span></label>`).join('')}</div>`;
     const ticks = [...box.querySelectorAll('input')];
     const count = () => {
       against.clear();
@@ -201,7 +225,7 @@ export async function openSetup(routeId, preset = {}) {
       for (const t of ticks) t.disabled = !t.checked && against.size >= group.MOST_RIVALS;
     };
     for (const t of ticks) {
-      t.checked = (preset.rivals || []).includes(t.dataset.id);
+      t.checked = want.includes(t.dataset.id);
       t.onchange = count;
     }
     count();
@@ -311,6 +335,20 @@ export async function openSetup(routeId, preset = {}) {
   };
   feelText();
   $('#cancel').onclick = () => m.close();
+  if (bare) $('#leadRelief').onclick = async () => {
+    m.close();
+    await (await import('./reliefui.js')).openReliefDownload(routeId, { onDone: () => void openSetup(routeId, preset) });
+  };
+  // my clan may watch me ride (js/cloud/onstage.js)
+  const stageLine = async () => {
+    const q = await stageNow().catch(() => null), el = $('#suStage');
+    if (!q || !el) return;
+    const why = notShown(doc);
+    el.innerHTML = `${icon('eye', 18)}<div><b>${q.on && !why ? `« ${esc(q.clan.name)} » peut vous regarder rouler` : 'Personne ne vous regarde'}</b><small class="muted">${why || (q.on ? `En direct, avec votre vitesse, votre cadence${stage().watts ? ', vos watts' : ''}${stage().hr ? ', votre fréquence cardiaque' : ''}.` : 'Votre clan peut vous suivre en direct et vous envoyer des emojis.')}</small></div>${why ? '' : `<button class="btn sm" id="suStageGo">${q.on ? 'Modifier' : 'Me laisser regarder'}</button>`}`;
+    el.hidden = false;
+    if (!why) $('#suStageGo').onclick = () => openStage().then((yes) => yes && stageLine()).catch((e) => toast(e.message, 'error'));
+  };
+  void stageLine();
   $('#go').onclick = async () => {
     if (!app.devices.hasPowerSource) {
       toast('Connectez un home trainer / capteur de puissance, ou activez le simulateur.', 'warn', 6000);
@@ -323,7 +361,7 @@ export async function openSetup(routeId, preset = {}) {
       $('#go').disabled = true;
       try {
         const detail = await group.detailOf(shared);
-        rivals = await Promise.all([...against.values()].map((e) => group.rivalOf(e, detail)));
+        rivals = await Promise.all([...against.values()].map((e) => (e.own ? ownRival(e, detail) : group.rivalOf(e, detail))));
       } catch (e) {
         toast(`${e.message} Vous roulez sans fantôme cette fois.`, 'warn', 8000);
       }
@@ -344,6 +382,7 @@ export async function openSetup(routeId, preset = {}) {
       rivals: race || chase ? null : rivals,
       race,
       chase,
+      lead: lead && opts.mode === 'once' && lead.at - opts.start > 20 ? { m: lead.at - opts.start, name: lead.name } : null,
     });
   };
   // portion chosen elsewhere (e.g. a climb from the route details)

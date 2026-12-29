@@ -99,8 +99,8 @@ export class Chase {
   }
 }
 
-/** best: my longest time (s) with this kind of chase, 0 for none */
-export function openChase(path, { kind, me, best = 0, many = 5 }) {
+/** best: my longest time (s) with this kind of chase, 0 for none; counts: it may be a record */
+export function openChase(path, { kind, me, best = 0, many = 5, counts = true }) {
   const chase = new Chase(path, { kind, me }), others = new Peloton(), on = new EventTarget(), shirts = SHIRTS.slice(0, many);
   let clock = 1, was = 0, runs = false, go = Infinity, longest = null, record = false;
   const here = () => clock + (runs ? Math.min(1000, performance.now() - was) : 0);
@@ -134,7 +134,7 @@ export function openChase(path, { kind, me, best = 0, many = 5 }) {
         if (what === 'caught') keep(false);
         on.dispatchEvent(new CustomEvent('chase', { detail: what }));
       }
-      if (!record && best && chase.caught === null && chase.t > best) {
+      if (counts && !record && best && chase.caught === null && chase.t > best) {
         record = true;
         on.dispatchEvent(new CustomEvent('chase', { detail: 'record' }));
       }
@@ -151,7 +151,7 @@ export function openChase(path, { kind, me, best = 0, many = 5 }) {
     // the longest one of the ride; won: the road ended before
     end(won) {
       if (chase.caught === null) keep(won);
-      return longest && { ...longest, record: longest.sec > best };
+      return longest && { ...longest, record: counts && longest.sec > best };
     },
     // in place of the list of the riders
     title: 'L’échappée',

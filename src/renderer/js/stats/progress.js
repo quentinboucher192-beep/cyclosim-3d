@@ -37,7 +37,7 @@ function bestIn(list, d, from, to) {
   for (const m of list) {
     const t = dayIndex(m.createdAt);
     if (t < from || t >= to) continue;
-    const w = m.curve && m.curve[d];
+    const w = !m.sim && m.curve && m.curve[d];
     if (!w) continue;
     if (!best || w > best.w) best = { w, wkg: m.weightKg ? w / m.weightKg : null, id: m.id, name: m.name, date: m.createdAt };
   }
@@ -102,7 +102,7 @@ export function formLabel(tsb) {
 // For one duration: each ride's best, the best of the last WINDOW days at
 // each ride, and the least-squares trend of the rides' bests (W per day).
 export function powerHistory(all, d, fromDay = -Infinity) {
-  const list = sorted(all).filter((m) => m.curve && m.curve[d]);
+  const list = sorted(all).filter((m) => !m.sim && m.curve && m.curve[d]);
   const rides = [], rolling = [];
   for (let i = 0; i < list.length; i++) {
     const m = list[i], t = dayIndex(m.createdAt);
@@ -122,7 +122,7 @@ export function powerHistory(all, d, fromDay = -Infinity) {
 // Estimated FTP (95 % of the best 20 min of the last WINDOW days) at each
 // ride, and in W/kg with the weight of that day.
 export function ftpHistory(all, fromDay = -Infinity) {
-  const list = sorted(all);
+  const list = sorted(all).filter((m) => !m.sim);
   const out = [];
   for (let i = 0; i < list.length; i++) {
     const t = dayIndex(list[i].createdAt);
