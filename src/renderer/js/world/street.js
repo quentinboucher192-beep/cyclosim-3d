@@ -1790,14 +1790,6 @@ export function* streetBuild(plan, field, t, S) {
           done();
           continue;
         }
-        // (none where a pavement runs up to the wall, moss lies there, see pavement.js: so low, a card was
-        // but a flat green stain on the wall)
-        const at = W ? nearRoute(field, x, z, 14, info2) : null, right = at && at.side > 0;
-        if (at && at.i >= 0 && (right ? W.right : W.left)[at.i] > 0.2 && (W.wall[right ? 1 : 0][at.i] || W.wall[right ? 1 : 0][at.i + 1]) && at.d - ROAD_HALF < Math.max((right ? W.wideRight : W.wideLeft)[at.i], (right ? W.wideRight : W.wideLeft)[at.i + 1]) + 0.3) {
-          done();
-          continue;
-        }
-        if (at && at.i >= 0 && at.d < 12) (globalThis.LENS = globalThis.LENS || []).push([at.i, at.side, at.d - ROAD_HALF, W.left[at.i], W.right[at.i], W.wideLeft[at.i], W.wideRight[at.i], W.wall[0][at.i], W.wall[1][at.i], W.wall[1][at.i + 1], y - low, y - r.y[at.i], x, z, kind].map((v) => +v.toFixed(2)));
         row.push({ x, z, y, dx, dz, nx, nz, s: q, paved: y > low + 0.05 });
       }
       done();
