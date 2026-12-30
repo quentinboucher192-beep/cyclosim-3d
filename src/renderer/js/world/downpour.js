@@ -139,8 +139,7 @@ export class Downpour {
 
   // (the grass stands in the snow: only its ends are seen. No program knows of it)
   _sink(snow) {
-    const { meadow, terrain } = this.world, y = -SUNK * step(0.1, 1, snow);
-    if (terrain && terrain.near) terrain.near.snow = snow;
+    const { meadow } = this.world, y = -SUNK * step(0.1, 1, snow);
     if (meadow && Math.abs(meadow.group.position.y - y) > 0.002) meadow.group.position.y = y;
   }
 
@@ -148,7 +147,6 @@ export class Downpour {
   _tell(on) {
     const { pipe } = this.world;
     this.told = on;
-    if (!on) this._sink(0);
     // (its grass too: it is laid without a word on what is behind)
     for (const { mesh } of (this.world.meadow || {}).list || []) {
       const m = mesh.material;
