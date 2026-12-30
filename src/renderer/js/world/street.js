@@ -1324,8 +1324,8 @@ export function* streetBuild(plan, field, t, S) {
         const L2 = Math.hypot(b.x - a.x, b.z - a.z), m = Math.round(L2 / 0.115);
         for (let i = 1; i < m; i++) {
           const k = i / m;
-          // (square: a flat one had no width left on a leaf that stands open)
-          A.box(X(mix(a.x, b.x, k)), a.y + 0.4, Z(mix(a.z, b.z, k)), a.dx, a.dz, 0.022, 0.022, H - 0.47, 'paint', c, { u: k, m1: 0.14, top: false });
+          // (thin: two faces are enough)
+          A.face([X(mix(a.x, b.x, k)), a.y + 0.4, Z(mix(a.z, b.z, k))], [a.dx * 0.02, 0, a.dz * 0.02], [0, H - 0.47, 0], 'paint', k, 0, 0.14, c, 1, 1, 1, true);
         }
       }
     }
