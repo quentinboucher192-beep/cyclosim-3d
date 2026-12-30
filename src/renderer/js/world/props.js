@@ -449,7 +449,8 @@ export function* propsJob(scene, path, groundAt = null) {
         return { o, mid, foot: mid - low, fall: Math.max(Y - low, mid - low) };
       };
       let best = stand(off);
-      if (!n) for (const near of [1.3, 1.05]) if (best.fall > 0.3) { const t = stand(half + near); if (t.fall < best.fall) best = t; }
+      // (where a wall holds the road, on what is left of the shoulder)
+      if (!n) for (const near of [1.3, 1.05, 0.72]) if (best.fall > 0.3) { const t = stand(half + near); if (t.fall < best.fall) best = t; }
       off = best.o;
       p.y = best.mid;
       foot = Math.min(1.2, best.foot);
