@@ -414,17 +414,19 @@ void main() {
   ivec2 I = ivec2(gl_FragCoord.xy) * 8, M = ivec2(uLow) - 1;
   float hi = 0.0, lo = 1.0;
   vec4 all = vec4(0.0); // (what is not the sky: how far on the average, what is close the more, and how much of it is in front or behind)
-  float jumps = 0.0, last = 0.0; // (from one leaf to the next, along the lines: a post, a trunk or an edge has two of them in each at the most)
+  vec2 jumps = vec2(0.0); // (from one leaf to the next, along the lines and down: a post, a trunk or a wall has them one way only)
+  float last = 0.0, over[12];
   for (int y = -2; y < 10; y++) for (int x = -2; x < 10; x++) {
     float d = texelFetch(tDepth, clamp(I + ivec2(x, y), ivec2(0), M), 0).r;
     hi = max(hi, d);
     lo = min(lo, d);
     if (d > 0.0) all += vec4(d, d * d, d * d * d, 1.0);
-    if (x > -2) jumps += abs(d - last);
-    last = d;
+    if (x > -2) jumps.x += abs(d - last);
+    if (y > -2) jumps.y += abs(d - over[x + 2]);
+    over[x + 2] = last = d;
   }
   float mid = all.x / max(all.w, 1.0);
-  gl_FragColor = vec4(hi, lo, all.z / max(all.y, 1e-12), all.w > 50.0 && jumps > 30.0 * (hi - lo) ? sqrt(max(all.y / all.w - mid * mid, 0.0)) / mid : 0.0);
+  gl_FragColor = vec4(hi, lo, all.z / max(all.y, 1e-12), all.w > 50.0 && min(jumps.x, jumps.y) > 6.0 * (hi - lo) ? sqrt(max(all.y / all.w - mid * mid, 0.0)) / mid : 0.0);
 }`;
 // then for each picture of the screen, r: 0 nothing, 0.5 an edge, over 0.75 something close
 // may have come here, and the first of the distances where it may be: the search begins there (the same places as in SEARCH, a little wider); g: the shadow of
