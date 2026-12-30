@@ -171,6 +171,11 @@ const BODY = `
   if (held > 0.0 && er > -0.95) {
     float wild = 1.0 - 0.6 * smoothstep(0.55, 0.9, town);
     lap = max(lap, er - 0.105 - 0.09 * (1.0 - wild) + ((g2.a - 0.5) * 0.66 + (g1.a - 0.5) * 0.32) * wild);
+    // (out of the town it goes further, and what lies there is not painted on the stones: it is the ground of the place
+    // itself, its grass or its gravel, that is seen beside a broken edge. Never as far as the edge of SIDE in terrain.js)
+    float bite = soft * held * smoothstep(0.5, 1.0, wild) * smoothstep(-0.4, -0.26, er), far = er - 0.05 + (g2.a - 0.5) * 1.15 + (g1.a - 0.5) * 0.5;
+    if (far - 1.2 * (1.0 - bite) + (0.5 - clamp(g1.r, 0.0, 1.0)) * 0.05 > 0.06) discard;
+    lap = mix(lap, max(lap, far), bite);
     over = held * smoothstep(-0.04, 0.0, er) * lpOver(lap, 1.0 - clamp(g1.r, 0.0, 1.0), fe);
     c = lpLeaves(c, p, held * smoothstep(-0.55, -0.02, lap) * smoothstep(0.4, 0.62, g2.a), foot);
     c = mix(c, lpMatter(lap, g1.g, g1.a), over);
@@ -212,7 +217,8 @@ function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms
 // The ribbon of the route. aRoad: metres to the edge of all the asphalt,
 // metres from the middle (right: more than 0), metres along, town 0..1;
 // aGround: where it lies on the ground (metres, from a corner of 250 m), how much
-// wider than usual it is on each side (m), its lanes less one (1 when not given).
+// wider than usual it is on each side (m), its lanes less one (1 when not given),
+// and a quarter where there is ground under its edge (not on a bridge).
 // (the same surface with a dotted line painted on it, where one gives way:
 // town 2, across the line and along it instead of the road; 3: the line of a stop
 // sign, whole; 4: the one of a traffic light, thin dashes)
@@ -224,7 +230,7 @@ export function routeMaterial(half) {
     fragHead: 'varying vec4 vRoad;\nvarying vec4 vGround;\n',
     // (its own frame counts where its own edge is the edge of everything)
     frame: `  vec2 p = vGround.xy;
-  float line = step(1.5, vRoad.w), e = vRoad.x, hw = ${H} + vGround.z, lanes = floor(vGround.w + 0.5), rim = abs(vRoad.y) - hw, lat = vRoad.y / hw, al = vRoad.z, town = min(vRoad.w, 1.0);
+  float line = step(1.5, vRoad.w), e = vRoad.x, hw = ${H} + vGround.z, lanes = floor(vGround.w + 0.5), rim = abs(vRoad.y) - hw, lat = vRoad.y / hw, al = vRoad.z, town = min(vRoad.w, 1.0), soft = clamp(4.0 * fract(vGround.w + 0.5) - 2.0, 0.0, 1.0);
   float own = (1.0 - line) * (1.0 - smoothstep(0.12, 0.9, rim - e)), lines = 1.0 - smoothstep(0.15, 0.4, town), axis = 1.0;
   // (the wheels: in the middle of each lane)
   float across = lanes > 1.5 ? lat * (lanes + 1.0) * 0.25 + (lanes < 2.5 ? 0.25 : 0.0) : vRoad.y / 6.5;`,
@@ -245,7 +251,7 @@ export function wayMaterial(f) {
     fragHead: 'varying vec2 vTile;\nvarying vec2 vGround;\nuniform sampler2D uRoads;\nuniform sampler2D uRoadUV;\nuniform float uRoadsC;\n',
     frame: `  vec2 p = vGround, rtc = (vTile * (uRoadsC - 1.0) + 0.5) / uRoadsC;
   vec4 rd = texture2D(uRoads, rtc);
-  float e = rd.r * 8.0 - 4.0, rim = e, town = rd.b;
+  float e = rd.r * 8.0 - 4.0, rim = e, town = rd.b, soft = 1.0;
   if (e > 0.75) discard;
   vec4 rc = texture2D(uRoadUV, rtc);
   // along: two phases, one of them always far from its wrap
