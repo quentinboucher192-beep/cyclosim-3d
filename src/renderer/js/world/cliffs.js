@@ -586,7 +586,7 @@ export class RockCuts {
           this.two = true;
           if (s < S && a.d < OUT + more) low = Math.min(low, b.y + 0.12);
           // (a little further apart: the edge of the drop, no higher than they are)
-          else if (a.d > 4.4 && b.y < a.y - DROP) low = Math.min(low, a.y - 0.45);
+          else if (a.d > 3 && b.y < a.y - DROP) low = Math.min(low, a.y - 0.45);
         }
       }
     }
@@ -730,7 +730,10 @@ export class RockCuts {
         const H = a >= 0 && b >= 0 && a < N && b < N && lower.get(b * N + a);
         if (!H) return 0;
         const p = ((x - x0) / sp - a) * F + 1, q = ((z - z0) / sp - b) * F + 1, l = Math.floor(p), m = Math.floor(q), u = p - l, v = q - m, g = m * Q + l;
-        return (H[g] * (1 - u) + H[g + 1] * u) * (1 - v) + (H[g + Q] * (1 - u) + H[g + Q + 1] * u) * v - f.height(x, z);
+        const A = H[g], B = H[g + 1], C = H[g + Q], D = H[g + Q + 1], least = Math.min(A, B, C, D);
+        // (nothing stands on a wall; elsewhere, on the very triangles that are drawn)
+        const y = Math.max(A, B, C, D) - least > (2.5 * sp) / F ? least - 1.5 : u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v);
+        return y - f.height(x, z);
       };
     }
     return out;
