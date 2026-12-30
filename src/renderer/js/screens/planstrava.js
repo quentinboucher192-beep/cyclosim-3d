@@ -9,6 +9,7 @@ import { dayKey, doneOf } from '../workout/ftpplan.js';
 import { zonesOf } from '../stats/zones.js';
 import { keepTrack } from './plantrack.js';
 import { keepRun } from '../stats/outside.js';
+import { bestsOf } from '../stats/sentpower.js';
 import { heartZones } from './planride.js';
 import { colsOfTrack, sayCols } from '../stats/colrides.js';
 import { esc, modal, toast } from '../ui/dom.js';
@@ -53,7 +54,7 @@ export async function intoPlan(list, { plan, sessions, done, rides }, tell) {
       console.warn('strava', e); // (typed in by hand there, or too many questions: its sums are enough)
       blind++;
     }
-    const id = `s${a.id}`, ftp = P.ftp, watts = a.powerMeter && a.avgWatts && ftp > 0 ? { w: Math.round(a.avgWatts), ftp, zones: st.watts && st.time ? zonesOf({ power: st.watts, t: st.time }, ftp) : null } : null, hr = r && r.hr;
+    const id = `s${a.id}`, ftp = P.ftp, watts = a.powerMeter && a.avgWatts && ftp > 0 ? { w: Math.round(a.avgWatts), ftp, zones: st.watts && st.time ? zonesOf({ power: st.watts, t: st.time }, ftp) : null, ...bestsOf(st.time, st.watts, a.start) } : null, hr = r && r.hr;
     if (r && r.track) await keepTrack(id, a.name, r.track).catch((e) => console.warn('route of a ride not kept', e));
     if (r && r.track && !a.trainer) await keepRun(a, st).catch((e) => console.warn('ride outside not kept', e));
     out.push({ id, at: new Date(a.start).toISOString(), name: a.name, cols: r && r.track ? colsOfTrack(st.latlng && st.time ? st.latlng : r.track, st.latlng && st.time ? st.time : null) : [], ...base, min, km: Math.round(a.distance / 100) / 10 || null, up: Math.round(a.elevation) || null, hr: hr || null, maxHr: (r && r.maxHr) || null, ...(r && r.beats ? { zones: heartZones(r.beats, P.maxHr) } : {}), ...(watts ? { power: watts } : {}),

@@ -6,13 +6,13 @@ import { state } from '../state.js';
 import { fromPlan, linkSent } from '../workout/allrides.js';
 import { loadOfRide } from '../workout/planadapt.js';
 import { loadOutside } from './colrides.js';
-import { loadRideMetas } from './records.js';
+import { loadRideMetas, newRecords } from './records.js';
 import { traceOf } from './trace.js';
 
 export const traceOfPoints = (points) => traceOf({ lat: points.map((p) => p[0]), lon: points.map((p) => p[1]) });
 
 /** Those that only the plan has, as summaries of the History (id « plan:… », sent: what the plan keeps of it),
- *  with the road they took ('' without a GPS track) and no power curve */
+ *  with the road they took ('' without a GPS track) and their best powers when they were measured */
 export async function planRides(own) {
   const plan = state.settings.ftpPlan, P = state.settings.profile || {};
   if (linkSent(plan, own)) void state.save();
@@ -28,7 +28,7 @@ export async function planRides(own) {
       t.trace = doc ? traceOfPoints(doc.points) : '';
       await api.tracks.patchMeta(t.id, { trace: t.trace }).catch((e) => console.warn('track', e));
     }
-    out.push({ ...r, createdAt: r.sent.at || (run && run.createdAt) || r.createdAt, trace: (t && t.trace) || '', cols: r.sent.cols || [], curve: {}, weightKg: P.weightKg || null, tss: r.tss || Math.round(loadOfRide(r.sent, P.maxHr)) || 0 });
+    out.push({ ...r, createdAt: r.sent.at || (run && run.createdAt) || r.createdAt, trace: (t && t.trace) || '', cols: r.sent.cols || [], weightKg: r.weightKg || P.weightKg || null, tss: r.tss || Math.round(loadOfRide(r.sent, P.maxHr)) || 0 });
   }
   return out;
 }
@@ -36,5 +36,9 @@ export async function planRides(own) {
 /** Newest first, as loadRideMetas(). The summary of a ride of the plan has « sent » */
 export async function loadEveryRide(onProgress) {
   const own = await loadRideMetas(onProgress), more = await planRides(own).catch((e) => (console.warn('rides of the plan', e), []));
-  return more.length ? [...own, ...more].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)) : own;
+  if (!more.length) return own;
+  const all = [...own, ...more].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  // (the records that each of them has beaten on its day)
+  all.forEach((r, i) => r.sent && r.curve[1] && (r.prs = newRecords(r.curve, all.slice(i + 1))));
+  return all;
 }
