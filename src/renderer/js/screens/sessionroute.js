@@ -17,10 +17,10 @@ import { drawProfile, drawWorkout, fitCanvas } from '../ui/charts.js';
 import { attachProfileHover, hideProfileHover } from '../ui/profilehover.js';
 import { attachWorkoutHover, hideWorkoutHover } from '../ui/workouthover.js';
 
+export const routeOption = (r) => `<option value="${esc(r.id)}">${esc(r.name)} · ${fmtKm(r.distance)} · ${fmtNum(r.ascent)} m D+</option>`;
 // The choice of a route, the rider's own first
 export function routeSelect(routes, id) {
-  const option = (r) => `<option value="${esc(r.id)}">${esc(r.name)} · ${fmtKm(r.distance)} · ${fmtNum(r.ascent)} m D+</option>`;
-  const group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map(option).join('')}</optgroup>` : '');
+  const group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map(routeOption).join('')}</optgroup>` : '');
   return `<label class="so-pick">Parcours de la séance<select class="input" id="${id}">${group('Mes parcours', routes.filter((r) => !r.classic))}${group('Cols', routes.filter((r) => r.classic))}</select></label>`;
 }
 
@@ -115,7 +115,14 @@ export async function openOnRoute(w, was = {}, prep = null) {
       </div></div>`,
   });
   const B = m.body, $ = (q) => B.querySelector(q);
-  sky = weatherBox($('#soSky'), { date: prep ? prep.date : null, folded: true, inside: true });
+  sky = weatherBox($('#soSky'), { date: prep ? prep.date : null, folded: true, inside: true, use: async (r) => {
+    // (the same road the other way round, just put in the library)
+    const list = $('#soRoute');
+    if (![...list.options].some((x) => x.value === r.id)) list.options[list.selectedIndex].insertAdjacentHTML('afterend', routeOption(r));
+    list.value = r.id;
+    v.picks = {};
+    await take(r.id);
+  } });
   $('#soRoute').value = v.routeId;
   let doc = null, route = null, plan = null, prof = null, asked = 0;
 

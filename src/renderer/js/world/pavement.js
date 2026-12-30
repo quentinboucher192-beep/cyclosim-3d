@@ -228,6 +228,30 @@ function lifted(route, ground, row, e) {
     }
   });
 }
+// The far side of a pavement that narrows to its end, from the front it leaned on: laid bare, it was a
+// slab cut with a saw. Its kerb goes on along it, up to the wall. (row: its sections; dir: 1 where it ends
+// after them; gives those of that side, the end first)
+const BACK = [[0, -0.05, 1, 0.05, -0.02], [0.012, 0.135, 1, 0.15, 0.165], [0.035, 0.155, 0.35, 1, 0.19], [0.17, 0.158, 0, 1, 0.318]];
+function backOf(row, dir) {
+  const out = [];
+  let widens = 1, most = 0;
+  for (let j = dir > 0 ? row.length - 1 : 0; j >= 0 && j < row.length; j -= dir) {
+    const o = row[j], last = out[out.length - 1];
+    if (last && (last.s - o.s) * dir < 0.05) continue;
+    // (as far as the second place where the front is close: it may stand a little behind the first)
+    if (last && ((last.wall && (out.length < 2 || out[out.length - 2].wall)) || Math.abs(o.s - out[0].s) > 24)) break;
+    // (nor where it only goes on beside the road, as wide as at its end)
+    if (last && !last.wall && !o.wall && o.W < last.W + 0.05 && Math.abs(o.s - out[0].s) > 5.5) break;
+    out.push(o);
+    if (o.W > most + 0.05) {
+      most = o.W;
+      widens = out.length;
+    }
+  }
+  // (no wall there: as far as it widens)
+  if (out.length && !out[out.length - 1].wall) out.length = widens;
+  return out.length > 2 && most - out[0].W > 0.6 ? out : [];
+}
 // What a street is laid with: asphalt, slabs, setts, or asphalt with a band of
 // setts along the kerb. The same on both sides and for more than a kilometre.
 // (and slabs of pale stone)
@@ -265,7 +289,7 @@ const postsAt = (route, roads, urban, up, i, e) => {
 const PIECE = 500;
 // (a job, see slices.js)
 export function* pavements(route, geo, junc, over = null, town = null) {
-  const levels = yield* findLevels(route, geo, junc, over, town), urban = yield* urbanJob(route, geo), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map();
+  const levels = yield* findLevels(route, geo, junc, over, town), urban = yield* urbanJob(route, geo), Q = ACROSS.length, n = route.n, most = Math.round(PIECE / route.ds), pieces = new Map(), bare = new Set();
   for (const [side, up] of [levels.left, levels.right].entries()) {
     const e = side ? 1 : -1, wide = side ? levels.wideRight : levels.wideLeft;
     for (let i0 = 0, i1; i0 < n - 1; i0 = i1) {
@@ -284,8 +308,21 @@ export function* pavements(route, geo, junc, over = null, town = null) {
       // (metres along: from a multiple of 600, where all that is laid on it comes back)
       const from = Math.floor((cell * PIECE) / 600) * 600, laid = laidAt(i0 * route.ds, route), row = [], roads = (junc && junc.roads) || null, p = {};
       for (let i = i0; i <= i1; i++) row.push({ s: i * route.ds, W: wide[i], off: 0, u: 1, v: 0, wall: levels.wall[side][i] });
+      const backs = [];
       if (up[i1] < 0.01) row.splice(row.length - 2, 2, ...turned(route, roads, i1 - 1, 1, e, wide));
       if (up[i0] < 0.01) row.splice(0, 2, ...turned(route, roads, i0 + 1, -1, e, wide).reverse());
+      // (it may go on in the next piece, or in the one before)
+      const on = (i, d) => {
+        const out = [];
+        for (let k = i + d; k > 0 && k < n && up[k] && out.length < 4; k += d) out.push({ s: k * route.ds, W: wide[k], wall: levels.wall[side][k], beside: d < 0 ? row[0] : row[row.length - 1] });
+        return out;
+      };
+      if (up[i1] < 0.01) backs.push([backOf([...on(i0, -1).reverse(), ...row], 1), 1]);
+      if (up[i0] < 0.01) backs.push([backOf([...row, ...on(i1, 1)], -1), -1]);
+      for (const [b] of backs) b.forEach((o, j) => {
+        if (!o.wall || j < b.length - 1) bare.add(side + 2 * Math.round(o.s * 100));
+      });
+      for (const o of row) o.back = bare.has(side + 2 * Math.round(o.s * 100));
       if (roads && roads.field) lifted(route, drawnGround(roads.field), row, e);
       const base = g.pos.length / 3, ends = [], soil = roads && roads.field ? drawnGround(roads.field) : null;
       for (let i = i0; i <= i1; i++) {
@@ -310,6 +347,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
         let w = 0;
         ACROSS.forEach(([w0, y0, no, nu, unrolled], c) => {
           w = c < 7 ? Math.min(o.off + w0 * slant, W) : Math.max(w, c === 7 ? W * 0.76 : w0 + W - WALK_W);
+          if (c === Q - 1 && o.back) w = W - 0.1; // (behind the kerb of that side)
           const d = half + w, l = Math.hypot(no, nu), u = c < 7 ? o.u : 1, v = c < 7 ? o.v : 0, more = o.lift && c > 6 && c < Q - 1 ? o.lift[c - 7] : 0;
           // (behind it the ground may be lower)
           // (nor under the kerb where it turns away from the road: gutter and kerb go down to it, they hung
@@ -318,7 +356,7 @@ export function* pavements(route, geo, junc, over = null, town = null) {
           const drop = soil && c < 3 && o.kerb !== undefined ? Math.min(0, soil(x, z) + (c ? -0.12 : 0.01) - y) * Math.max(0, Math.min(1, (o.off - 0.3) / 0.4)) : 0;
           g.pos.push(x - g.ox, y + Math.max(-0.7, drop), z - g.oz);
           g.nor.push(((rx * u - tx * v) * no) / l, nu / l, ((rz * u - tz * v) * no) / l);
-          g.walk.push(c < 7 ? w0 : w - o.off, (c < 6 && o.kerb !== undefined ? o.kerb : o.s) - from, w, W - o.off);
+          g.walk.push(c < 7 ? w0 : w - o.off, (c < 6 && o.kerb !== undefined ? o.kerb : o.s) - from, w, W - o.off + (o.back ? 1 : 0));
           g.lies.push(p.x + rx * d - g.gx, p.z + rz * d - g.gz, o.wall || 0, laid);
           // (where the sun is, along it and across)
           g.sun.push(SUN_DIR.x * tx + SUN_DIR.z * tz, SUN_DIR.x * rx + SUN_DIR.z * rz, unrolled, end);
@@ -331,6 +369,36 @@ export function* pavements(route, geo, junc, over = null, town = null) {
           else g.idx.push(a, b, a + 1, a + 1, b, b + 1);
         }
       });
+      for (const [b, dir] of backs) {
+        // (its outer edge, as the paving has it)
+        const P = b.map((o) => {
+          route.sample(o.s, p);
+          const d = ROAD_HALF + widerAt(route, o.s) + o.W;
+          return { x: p.x - p.tz * e * d, y: p.y + SURFACE + ((o.beside || o).lift ? (o.beside || o).lift[1] : 0), z: p.z + p.tx * e * d, ox: p.tx * dir - p.tz * e, oz: p.tz * dir + p.tx * e };
+        });
+        let long = b.length ? b[0].kerb || b[0].s : 0;
+        P.forEach((o, j) => {
+          const u = P[Math.max(0, j - 1)], v = P[Math.min(P.length - 1, j + 1)], l = Math.hypot(v.x - u.x, v.z - u.z) || 1, tx = ((v.x - u.x) / l) * -dir, tz = ((v.z - u.z) / l) * -dir;
+          const s = -tz * o.ox + tx * o.oz > 0 ? 1 : -1, nx = -tz * s, nz = tx * s, at = g.pos.length / 3;
+          if (j) long -= dir * Math.hypot(o.x - P[j - 1].x, o.z - P[j - 1].z);
+          for (const [w, y, no, nu, unrolled] of BACK) {
+            const x = o.x - nx * w, z = o.z - nz * w, k = Math.hypot(no, nu);
+            // (its foot goes down to the ground: another row of stones under it)
+            const h = y < 0 && soil ? Math.max(-0.7, Math.min(y, soil(x, z) - 0.12 - o.y)) : y;
+            g.pos.push(x - g.ox, o.y + h, z - g.oz);
+            g.nor.push((nx * no) / k, nu / k, (nz * no) / k);
+            g.walk.push(w, long - from, w, 9);
+            g.lies.push(x - g.gx, z - g.gz, 0, laid);
+            g.sun.push(SUN_DIR.x * tx + SUN_DIR.z * tz, SUN_DIR.x * nx + SUN_DIR.z * nz, unrolled + (y < 0 ? h - y : 0), 10);
+          }
+          if (j) for (let c = 0; c < 3; c++) {
+            const a = at - 4 + c, q = at + c;
+            // (seen from outside and from above)
+            if (s * dir > 0) g.idx.push(a, a + 1, q, a + 1, q + 1, q);
+            else g.idx.push(a, q, a + 1, a + 1, q, q + 1);
+          }
+        });
+      }
     }
   }
   const out = [], mat = pieces.size ? material() : null;

@@ -7,11 +7,12 @@ import { CDA_PRESETS } from '../ride/session.js';
 import { Sky, along, effortFor, proposals, WIND_NAMES, SKY_NAMES, clothes, comesFrom, departures, level, markName, placesOf, rideIn, seenName, sight, skyKind, stretches, toRider } from '../stats/wind.js';
 import { paceRoute, piecesOf } from '../stats/pacing.js';
 import { SlippyMap, world } from '../gpxmap/slippy.js';
-import { esc } from '../ui/dom.js';
+import { esc, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fitCanvas } from '../ui/charts.js';
 import { fmtDuration, fmtNum } from '../ui/format.js';
 import { hideProfileHover, showHoverTip } from '../ui/profilehover.js';
+import { CARE, headed, keepReverse, saveReverseGpx } from './reverse.js';
 
 const FACE = '#ff6b5e', BACK = '#34d399', SIDE = '#fbbf24', RAIN = '#60a5fa', CALM = '#94a3b8';
 // (a light wind has a pale colour: red is for one that really stops you, from 25 km/h on)
@@ -39,9 +40,10 @@ const metres = (m) => (m == null ? '–' : m < 1000 ? `${Math.round(m / 50) * 50
 const SEEN = (m) => (m == null ? '#64748b' : m < 1000 ? '#f87171' : m < 4000 ? '#fb923c' : m < 10000 ? '#facc15' : '#34d399');
 const place = (m) => `km ${fmtNum(m / 1000, 0)}`;
 const had = new Map(); // the forecasts of the last hour
+const keyOf = (places) => places.map((p) => `${p.lat},${p.lon}`).join(';');
 
 async function forecast(route) {
-  const places = placesOf(route), key = places.map((p) => `${p.lat},${p.lon}`).join(';'), old = had.get(key);
+  const places = placesOf(route), key = keyOf(places), old = had.get(key);
   if (old && Date.now() - old.at < 36e5) return old.sky;
   const got = await api.weather.along(places.map((p) => [p.lat, p.lon]));
   const sky = new Sky(places, got);
@@ -51,11 +53,12 @@ async function forecast(route) {
 }
 
 /**
- * box: the element it goes in. o: { date: 'yyyy-mm-dd' or null, folded, inside (a session at home) }
+ * box: the element it goes in. o: { date: 'yyyy-mm-dd' or null, folded, inside (a session at home),
+ *   use(id): takes that route of the library in place of this one }
  * -> { route(doc, route): another route, close() }
  */
 export function weatherBox(box, o = {}) {
-  let doc = null, route = null, sky = null, pieces = null, marks = [], day = null, start = 0, ride = null, back = null, turned = false, offers = [], weekend = false, head = 0, running = 0, twice = false, still = {}, map = null, asked = 0, open = !o.folded, spot = null, others = null, all = false, effort = 1, kmh = 0, own = 0, later = 0;
+  let doc = null, route = null, sky = null, pieces = null, marks = [], day = null, start = 0, ride = null, aside = null, turned = false, offers = [], weekend = false, head = 0, running = 0, twice = false, still = {}, map = null, asked = 0, open = !o.folded, spot = null, all = false, effort = 1, kmh = 0, own = 0, later = 0, stay = 0;
   const S = state.settings, rider = () => {
     const P = S.profile;
     return { ftp: P.ftp || 200, kg: P.weightKg || 75, bikeKg: P.bikeKg, cda: (CDA_PRESETS[S.sim.position] || CDA_PRESETS.hoods).cda, crr: S.sim.crr, effort, ...(kmh ? { sec: (route.length / kmh) * 3.6 } : {}) };
@@ -100,15 +103,16 @@ export function weatherBox(box, o = {}) {
       if (n !== asked || !box.isConnected) return;
       sky = got;
       pieces = piecesOf(route);
-      pace();
-      marks = departures(route, sky, rider(), pieces);
-      others = null;
+      reckon();
+      aside = null;
+      turned = false;
       const days = byDay();
       if (!days.size) return said('Les prévisions ne vont pas assez loin pour ce parcours.');
       day = o.date && days.has(o.date) ? o.date : [...days.keys()][0];
       start = best(days.get(day)).at;
-      turned = false;
-      back = null;
+      // (the same road, just turned round: at the same hour)
+      if (stay && marks.some((m) => m && m.at === stay)) (start = stay), (day = dayKey(stay));
+      stay = 0;
       offer();
       compute();
       paint();
@@ -137,8 +141,8 @@ export function weatherBox(box, o = {}) {
     clearTimeout(later);
     later = setTimeout(() => {
       if (!box.isConnected || !sky) return;
-      pace();
-      marks = departures(route, sky, rider(), pieces);
+      reckon();
+      if (aside) aside.marks = null;
       if (!byDay().has(day)) day = [...byDay().keys()][0];
       if (!marks.some((m) => m && m.at === start)) start = best(byDay().get(day)).at;
       offer();
@@ -154,24 +158,67 @@ export function weatherBox(box, o = {}) {
       load();
     };
   }
-  const now = () => (turned && back ? back : { route, pieces, sky });
+  // ---- the two ways of the road. All that is worked out for the one on show is in `doc`,
+  // `route`, `pieces`, `sky`, `marks`, `kmh`, `effort`; the same for the other one waits in `aside`.
+  const hold = () => ({ doc, route, pieces, sky, marks, kmh, effort }), put = (w) => ({ doc, route, pieces, sky, marks, kmh, effort } = w);
+  // (does something with the other way in place of the one on show)
+  function there(f) {
+    const here = hold();
+    put(aside);
+    try {
+      return f();
+    } finally {
+      aside = hold();
+      put(here);
+    }
+  }
+  function reckon() {
+    pace();
+    marks = departures(route, sky, rider(), pieces);
+  }
+  function behind() {
+    if (!aside) {
+      const d = { ...doc, points: doc.points.slice().reverse() }, r = new Route(d), L = route.length;
+      aside = { doc: d, route: r, pieces: piecesOf(r), marks: null, kmh, effort, sky: Object.assign(Object.create(Sky.prototype), sky, { places: sky.places.map((p) => ({ ...p, s: L - p.s })).reverse(), points: sky.points.slice().reverse() }) };
+      had.set(keyOf(placesOf(r)), { at: Date.now(), sky: aside.sky }); // (the same places: nothing to ask again)
+    }
+    if (!aside.marks) there(reckon);
+  }
+  function turn(at) {
+    behind();
+    const w = hold();
+    put(aside);
+    aside = w;
+    turned = !turned;
+    if (at || !marks.some((m) => m && m.at === start)) start = at || best(byDay().get(day) || [...byDay().values()][0]).at;
+    day = dayKey(start);
+    offer();
+    compute();
+    paint();
+  }
   function compute() {
-    const q = now();
-    ride = rideIn(q.route, q.sky, start, rider(), q.pieces);
+    ride = rideIn(route, sky, start, rider(), pieces);
     const quick = marks.find((m) => m && m.at === start);
-    if (quick && !turned) quick.mark = ride.mark; // (the two never differ on the screen)
+    if (quick) quick.mark = ride.mark; // (the two never differ on the screen)
     spot = null;
     head = 0;
-    // the other way round, when it ends where it starts
-    others = null;
-    if (route.closed) {
-      if (!back) {
-        const r = new Route({ ...doc, points: doc.points.slice().reverse() }), L = route.length;
-        back = { route: r, pieces: piecesOf(r), sky: Object.assign(Object.create(Sky.prototype), sky, { places: sky.places.map((p) => ({ ...p, s: L - p.s })).reverse(), points: sky.points.slice().reverse() }) };
-      }
-      const p = turned ? { route, pieces, sky } : back;
-      others = rideIn(p.route, p.sky, start, rider(), p.pieces);
-    }
+  }
+  // The other way at the same hour, and its best departure
+  const across = () => there(() => {
+    const m = marks.find((x) => x && x.at === start), q = m ? rideIn(route, sky, start, rider(), pieces) : null;
+    if (m) m.mark = q.mark;
+    const [top] = proposals(marks, (x) => fair(x) && (!weekend || isWeekend(x.at)), 1);
+    return { q, top: top && { at: top.at, mark: rideIn(route, sky, top.at, rider(), pieces).mark } };
+  });
+  // (the first time, once the page is there: it takes a moment)
+  function compare() {
+    const n = asked, r = ride;
+    setTimeout(() => {
+      if (n !== asked || ride !== r || !box.isConnected || !$('.wx-ways')) return;
+      behind();
+      $('.wx-ways').innerHTML = ways(across());
+      hookWays();
+    }, 40);
   }
 
   // ---- the words
@@ -183,6 +230,36 @@ export function weatherBox(box, o = {}) {
     const fog = r.foggy > 300 ? ` Brouillard pendant environ ${fmtDuration(r.foggy)}, ${metres(r.far)} de visibilité au pire vers le ${place(r.farAt)}.` : r.far < 4000 ? ` Un peu de brume vers le ${place(r.farAt)}.` : '';
     return `${wind} ${rain}${fog}${r.ice > 300 ? ' <b>Attention au verglas.</b>' : ''}`;
   }
+  // The two ways side by side. two: { q: the other one at the same hour, top: its best departure }, or null: on its way
+  function ways(two) {
+    const won = (r) => ((d) => (Math.abs(d) < 60 ? 'le vent ne change presque rien' : `le vent fait ${d > 0 ? 'gagner' : 'perdre'} ${fmtDuration(Math.abs(d))}`))(r.calm - r.sec), to = headed(route), from = aside && headed(aside.route);
+    const side = (back) => {
+      const mine = back === turned, r = mine ? ride : two && two.q, way = mine ? to : from;
+      return `<button type="button" class="wx-way${mine ? ' on' : ''}" aria-pressed="${mine}"${mine ? '' : ' data-turn'}>${icon(back ? 'swap' : 'route', 20)}<span><b>${back ? 'Dans l’autre sens' : 'Sens du parcours'}</b><small>${[way, r ? won(r) : two ? 'pas de prévision à cette heure' : 'calcul en cours…'].filter(Boolean).join(' · ')}</small></span><b class="wx-cell l${r ? level(r.mark) : 0}" title="Note de toute la sortie à ${hm(start)}">${r ? r.mark : '…'}</b></button>`;
+    };
+    const top = two && two.top ? `<button type="button" class="wx-tip" data-best="${two.top.at}">${icon('swap', 14)} Meilleur départ ${turned ? 'dans le sens du parcours' : 'dans l’autre sens'} : <b>${dayName(dayKey(two.top.at))} à ${hm(two.top.at)}</b> <b class="wx-cell l${level(two.top.mark)}">${two.top.mark}</b></button>` : '';
+    return `<div class="wx-two">${side(false)}${side(true)}</div>${top ? `<div class="wx-tips">${top}</div>` : ''}
+      ${turned ? `<div class="wx-back"><span><b>Tout ce qui suit est dans l’autre sens.</b> Votre parcours n’a pas changé. <small>${CARE}</small></span><button type="button" class="btn sm" data-gpx>${icon('download', 14)} Fichier GPX</button><button type="button" class="btn sm primary" data-keepway>${icon('check', 14)} ${o.use ? 'Prendre ce sens' : 'Ajouter à mes parcours'}</button></div>` : ''}`;
+  }
+  function hookWays() {
+    const on = (q, f) => $(q) && ($(q).onclick = f);
+    on('[data-turn]', () => turn());
+    on('[data-best]', (e) => turn(+e.currentTarget.dataset.best));
+    on('[data-gpx]', () => saveReverseGpx(aside.doc));
+    on('[data-keepway]', async (e) => {
+      e.currentTarget.disabled = true;
+      try {
+        const got = await keepReverse(aside.doc, aside.route);
+        toast(got.had ? `Ce sens existe déjà dans vos parcours : « ${got.name} »` : `« ${got.name} » ajouté à vos parcours`, 'ok', 6000);
+        if (!o.use || !box.isConnected) return;
+        stay = start;
+        await o.use(got);
+      } catch (err) {
+        toast(err.message || String(err), 'error');
+        if ($('[data-keepway]')) $('[data-keepway]').disabled = false;
+      }
+    });
+  }
   const ring = (m, name) => `<div class="wx-ring l${level(m)}" style="--p:${m}"><b>${m}</b><small>${name}</small></div>`;
   // the departures proposed: when, how much the wind pushes, and how it turns on the way
   function offered() {
@@ -193,7 +270,7 @@ export function weatherBox(box, o = {}) {
     const card = ({ at, r }, i) => {
       const key = dayKey(at), far = Math.round((dayDate(key) - Date.now()) / 864e5), won = r.calm - r.sec, kmh = Math.round(Math.abs(r.push));
       const rest = [r.mm < 0.15 ? 'sec' : `${fmtNum(r.mm, 1)} mm de pluie`, `${Math.round(r.low)} à ${Math.round(r.high)} °C`, r.night > 0.02 ? `${fmtDuration(Math.max(300, r.night * r.sec))} de nuit` : 'de jour', r.foggy > 300 ? `brouillard ${fmtDuration(r.foggy)}` : '', r.gust >= 55 ? `rafales ${Math.round(r.gust)} km/h` : '', r.ice > 300 ? 'verglas possible' : ''].filter(Boolean).join(' · ');
-      return `<button type="button" class="wx-offer${at === start && !turned ? ' on' : ''}" data-at="${at}"><span class="wx-when">${i === 0 ? icon('star', 14) : ''}<b>${dayName(key)} à ${hm(at)}</b><b class="wx-cell l${level(r.mark)}" title="Note de toute la sortie">${r.mark}</b></span>
+      return `<button type="button" class="wx-offer${at === start ? ' on' : ''}" data-at="${at}"><span class="wx-when">${i === 0 ? icon('star', 14) : ''}<b>${dayName(key)} à ${hm(at)}</b><b class="wx-cell l${level(r.mark)}" title="Note de toute la sortie">${r.mark}</b></span>
         <span class="wx-push" style="--k:${r.push > 1 ? '#6ee7b7' : r.push < -1 ? '#fca5a5' : '#cbd5e1'}">Dans le dos <b>${pc(r.part.back)} %</b> du temps, de face ${pc(r.part.face)} %</span>${strip(r)}
         <small>${kmh < 1 ? 'Le vent ne change presque rien' : `Le vent vous ${r.push > 0 ? 'pousse' : 'freine'} de ${kmh} km/h en moyenne`}${Math.abs(won) >= 60 ? ` : ${fmtDuration(Math.abs(won))} ${won > 0 ? 'gagnées' : 'perdues'}` : ''}</small><small>${rest}</small><small>Arrivée vers ${hm(r.end)}${far > 3 ? ` · dans ${far} jours, à confirmer` : ''}</small></button>`;
     };
@@ -233,7 +310,7 @@ export function weatherBox(box, o = {}) {
     return { east, north };
   }
   function table() {
-    const L = now().route.length, step = L > 150000 ? 10000 : L > 60000 ? 5000 : L > 20000 ? 2000 : 1000, out = [];
+    const L = route.length, step = L > 150000 ? 10000 : L > 60000 ? 5000 : L > 20000 ? 2000 : 1000, out = [];
     for (let s = 0; s < L; s += step) {
       const q = ride.rows[Math.min(ride.rows.length - 1, Math.floor(s / ride.rows[0].len))], turn = goesTo(q.o) - (Math.atan2(q.east, q.north) * 180) / Math.PI;
       out.push(`<tr><td>${fmtNum(s / 1000, 0)}</td><td><b class="wx-cell l${level(q.mark)}">${Math.round(q.mark)}</b></td><td>${hm(q.at)}${q.dark ? ' <small>nuit</small>' : ''}</td><td>${Math.round(q.o.temp)} °C</td><td>${q.o.rain >= 0.1 ? `${fmtNum(q.o.rain, 1)} mm/h` : (q.o.prob || 0) >= 20 ? `sec, risque ${Math.round(q.o.prob)} %` : 'sec'}</td><td class="wx-w">${arrow(turn, colourOf(q.w), 18)} <span>${Math.round(q.o.wind)} km/h ${WIND_NAMES[q.w.name]}</span></td></tr>`);
@@ -258,13 +335,14 @@ export function weatherBox(box, o = {}) {
     box.innerHTML = `
       <h4>${icon('wind', 16)} Météo et vent <small>${o.inside ? 'si vous rouliez ce parcours dehors' : 'au moment où vous passez à chaque endroit'}</small></h4>
       ${late ? `<div class="notice">${icon('info', 18)}<span>${o.date < [...days.keys()][0] ? `Le ${dayName(o.date, true)} est passé. Voici les prochains jours.` : `Le ${dayName(o.date, true)} est trop loin pour une prévision : revenez à partir du ${new Date(dayDate(o.date) - 14 * 864e5).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. En attendant, voici les prochains jours.`}</span></div>` : ''}
+      <div class="wx-ways">${ways(aside && aside.marks ? across() : null)}</div>
       ${offered()}
       <div class="wx-days">${[...days].map(([key, list]) => { const b = best(list); return `<button type="button" data-day="${key}" class="${key === day ? 'on' : ''}${key === o.date ? ' plan' : ''}"><span>${dayName(key)}</span><b class="wx-cell l${level(b.mark)}">${b.mark}</b></button>`; }).join('')}</div>
       <div class="wx-head">${ring(r.mark, 'sortie')}${ring(r.windMark, 'vent')}
         <div class="wx-say"><b>${markName(r.mark)}</b><span>${verdict()}</span>
         <small>Départ ${dayName(day, true)} à ${hm(start)}, arrivée vers ${hm(r.end)}${r.stops ? `, avec ${r.stops} arrêt${r.stops > 1 ? 's' : ''} de 10 min` : ''}.${far > 4 ? ' À cette distance, la prévision peut encore beaucoup changer.' : ''}</small></div></div>
       <div class="wx-tips">${top.at !== start ? `<button type="button" class="wx-tip" data-at="${top.at}">${icon('clock', 14)} Meilleur vent ce jour-là : <b>${hm(top.at)}</b> <b class="wx-cell l${level(top.mark)}">${top.mark}</b></button>` : `<span class="wx-tip ok">${icon('check', 14)} C’est le départ au meilleur vent de la journée</span>`}
-        ${others ? (Math.abs(others.mark - r.mark) < 3 ? `<span class="wx-tip">${icon('swap', 14)} La boucle se vaut dans les deux sens</span>` : `<button type="button" class="wx-tip" data-turn>${icon('swap', 14)} ${turned ? 'Dans le sens du fichier' : 'Boucle dans l’autre sens'} : <b class="wx-cell l${level(others.mark)}">${others.mark}</b> ${others.mark > r.mark ? 'c’est mieux' : 'c’est moins bien'}</button>`) : ''}</div>
+      </div>
       <div class="wx-legend"><span>À quelle heure partir ? En haut, le ciel à cette heure-là. En bas, la note de <b>toute la sortie</b>, du départ à l’arrivée, si vous partez à cette heure.</span></div>
       <div class="wx-hours">${hours()}</div>
       <div class="wx-legend"><span>Départ à <b>${hm(start)}</b> : la météo que vous aurez, du départ à l’arrivée. Lecture pour la voir défiler.</span></div>
@@ -305,11 +383,8 @@ export function weatherBox(box, o = {}) {
       offer();
       paint();
     }));
-    if ($('[data-turn]')) $('[data-turn]').onclick = () => {
-      turned = !turned;
-      compute();
-      paint();
-    };
+    hookWays();
+    if (!aside || !aside.marks) compare();
     $('.wx-all').ontoggle = (e) => {
       all = e.target.open;
       if (!all || e.target.querySelector('.wx-grid')) return;
@@ -336,7 +411,7 @@ export function weatherBox(box, o = {}) {
 
   // ---- the map: the road in the colour of the wind, and the wind itself on it
   function drawMap() {
-    const cv = $('#wxMap'), R = now().route, step = Math.max(1, Math.round(R.length / 1500 / ride.rows[0].len)), a = {}, line = [];
+    const cv = $('#wxMap'), R = route, step = Math.max(1, Math.round(R.length / 1500 / ride.rows[0].len)), a = {}, line = [];
     for (let i = 0; i < ride.rows.length; i += step) {
       R.sample(ride.rows[i].s, a);
       line.push({ p: world(...R.latLon(a.x, a.z)), r: ride.rows[i], i });
@@ -346,7 +421,7 @@ export function weatherBox(box, o = {}) {
     // While the ride plays, each arrow shows the wind of that very moment at its place, and turns
     // with the hours; at rest, the wind there will be when one passes
     const veer = new Map(), breeze = (q, i) => {
-      const going = head > 0 || running, o = going ? now().sky.at(q.s, ride.start + head) : q.o, was = veer.get(i), e = was ? was[0] + (o.east - was[0]) * 0.22 : o.east, n = was ? was[1] + (o.north - was[1]) * 0.22 : o.north;
+      const going = head > 0 || running, o = going ? sky.at(q.s, ride.start + head) : q.o, was = veer.get(i), e = was ? was[0] + (o.east - was[0]) * 0.22 : o.east, n = was ? was[1] + (o.north - was[1]) * 0.22 : o.north;
       const rested = Math.hypot(o.east - e, o.north - n) < 0.15, v = { ...o, east: rested ? o.east : e, north: rested ? o.north : n };
       v.wind = Math.hypot(v.east, v.north);
       veer.set(i, [v.east, v.north]);
@@ -412,7 +487,7 @@ export function weatherBox(box, o = {}) {
         x.textBaseline = 'alphabetic';
       };
       mark(at[at.length - 1], '#ef4444');
-      mark(at[0], '#22c55e', now().route.closed ? '' : hm(start));
+      mark(at[0], '#22c55e', route.closed ? '' : hm(start));
       if (spot != null) {
         // (between two points of the road too: it glides)
         const q = ride.rows[spot], t = moment(), b = {};
@@ -497,7 +572,7 @@ export function weatherBox(box, o = {}) {
   function drawRoad() {
     const cv = $('#wxProf');
     if (!cv || !cv.clientWidth) return;
-    const { w: W, h: H, dpr } = fitCanvas(cv), x = cv.getContext('2d'), rows = ride.rows, L = now().route.length, foot = 20 * dpr, mid = (H - foot) * 0.54, X = (s) => (s / L) * W;
+    const { w: W, h: H, dpr } = fitCanvas(cv), x = cv.getContext('2d'), rows = ride.rows, L = route.length, foot = 20 * dpr, mid = (H - foot) * 0.54, X = (s) => (s / L) * W;
     const cursor = () => {
       if (spot == null) return;
       x.fillStyle = '#ff6a2b';
