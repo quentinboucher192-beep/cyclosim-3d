@@ -263,7 +263,6 @@ uniform vec2 uOrigin;
 uniform float uWindTime;
 uniform float uSoft; // how soft the colour of the ground is read
 uniform vec2 uUp; // how high up we are (m); the share of the tufts that is drawn
-uniform float uFern; // how much larger than they are the ferns stand
 varying vec3 vBlade;
 varying float vThrough;
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
@@ -514,10 +513,9 @@ const TUFT = `${ROOT}
           objectNormal = vec3(0.0, 1.0, 0.0);
         }
         // (one whole fern of the two of its strip)
-        // (in low they stand right beside the eye, wide smooth leaves: of their own size there)
         if (kind == FERN) {
-          mag *= uFern;
-          high *= uFern;
+          mag *= 1.35;
+          high *= 1.35;
           broad = 0.5 * mag;
           taper = 0.0;
         }
@@ -701,6 +699,9 @@ export class Meadow {
 
   _material(ring, from, last, map, body = NORMAL, key = 'blades3') {
     const tuft = body === TUFT, smooth = tuft && this.smooth, m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...(smooth && KEEP_ALPHA) });
+    // (in low they stand right beside the eye, wide smooth leaves: ferns of their own size there; the other
+    // qualities keep their program as it was)
+    const grown = tuft && !smooth ? body.replace('mag *= 1.35;\n          high *= 1.35;', 'float grown = uRing.x > 0.0 ? 1.35 : 1.0;\n          mag *= grown;\n          high *= grown;') : body;
     const u = (m.userData.uniforms = {
       uGmMap: map.uniforms.map, uGmZ: map.uniforms.z, uGmBox: { value: new THREE.Vector4() }, uGmY: { value: new THREE.Vector2() },
       uRing: { value: new THREE.Vector4(from, ring.far, last, ring.tufts ? across(ring) : 0) }, uBlade: { value: new THREE.Vector3(ring.size, ring.wide, ring.big || 1) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? 2 : 0.6 }, uWindTime: WEATHER.uWindTime,
@@ -708,11 +709,10 @@ export class Meadow {
     if (tuft) {
       u.uTufts = { value: plantAtlas() };
       u.uUp = this.up;
-      u.uFern = { value: !smooth && ring.from === 0 ? 1 : 1.35 };
     }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = VERT + (tuft ? BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', body).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
+      sh.vertexShader = VERT + (tuft ? BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', grown).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
   bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;
