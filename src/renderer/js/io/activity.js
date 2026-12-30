@@ -117,7 +117,7 @@ function readTrack(text) {
   const tcx = all(doc, 'Trackpoint'), nan = (v) => (v == null ? NaN : v);
   if (tcx.length) {
     const sport = (all(doc, 'Activity')[0] || doc.documentElement).getAttribute('Sport');
-    const r = sum(tcx.map((p) => ({ t: time(p, 'Time'), hr: val((all(p, 'HeartRateBpm')[0] || p), 'Value'), dist: val(p, 'DistanceMeters'), alt: val(p, 'AltitudeMeters'), lat: nan(val(p, 'LatitudeDegrees')), lon: nan(val(p, 'LongitudeDegrees')) })));
+    const r = sum(tcx.map((p) => ({ t: time(p, 'Time'), hr: val((all(p, 'HeartRateBpm')[0] || p), 'Value'), w: val(p, 'Watts') ?? undefined, dist: val(p, 'DistanceMeters'), alt: val(p, 'AltitudeMeters'), lat: nan(val(p, 'LatitudeDegrees')), lon: nan(val(p, 'LongitudeDegrees')) })));
     return r && { ...r, bike: !/running/i.test(sport || '') };
   }
   let dist = 0, last = null;
@@ -125,7 +125,7 @@ function readTrack(text) {
     const lat = +p.getAttribute('lat'), lon = +p.getAttribute('lon');
     if (last) dist += metres(last, [lat, lon]);
     last = [lat, lon];
-    return { t: time(p, 'time'), hr: val(p, 'hr'), dist, alt: val(p, 'ele'), lat, lon };
+    return { t: time(p, 'time'), hr: val(p, 'hr'), w: val(p, 'power') ?? undefined, dist, alt: val(p, 'ele'), lat, lon };
   }));
   const type = all(doc, 'type')[0];
   return r && { ...r, bike: !/run|hik|walk|swim/i.test(type ? type.textContent : '') };

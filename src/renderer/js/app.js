@@ -42,6 +42,7 @@ import { screensStart } from './ui/screens.js';
 import { keepCut, offerResume } from './ui/resume.js';
 import { offerWeek } from './screens/weekbox.js';
 import { loadRideMetas } from './stats/records.js';
+import { completeSent } from './stats/sentpower.js';
 import { softwareTrial } from './ui/software.js';
 import { perf } from './perf/perf.js';
 import { startWatch } from './perf/watch.js';
@@ -252,7 +253,8 @@ async function main() {
   group.soon(20000);
   tabCounts.start();
   inbox.start();
-  setTimeout(() => void loadRideMetas().catch((e) => console.warn('records', e)), 4000);
+  // (then the rides of the plan sent before their best powers were kept)
+  setTimeout(() => void loadRideMetas().then(() => completeSent()).then((n) => n && toast(n > 1 ? `Les records de ${n} sorties du plan comptent maintenant dans vos statistiques.` : 'Les records d’une sortie du plan comptent maintenant dans vos statistiques.', 'ok', 8000)).catch((e) => console.warn('records', e)), 4000);
   window.addEventListener('unhandledrejection', (e) => {
     const msg = e.reason && e.reason.message;
     if (msg && !/User cancelled|cancelled the requestDevice/i.test(msg)) toast(msg, 'error', 6000);
