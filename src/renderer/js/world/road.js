@@ -69,7 +69,7 @@ function* delineators(route, urban, roads, over) {
       // (over a hairpin just below: on what is left of the side of the road, if anything is)
       const under = roads && roads.field && roads.field.cuts && roads.field.cuts.below(route.x[i], route.z[i], rx * sd, rz * sd, route.y[i], off + 0.5);
       const at = Math.min(falls ? off - 0.3 : off, under ? under.far - 0.2 : off), x = route.x[i] + rx * at * sd, z = route.z[i] + rz * at * sd;
-      if (at < ROAD_HALF + wider(route, i) + 0.1) continue;
+      if (at < ROAD_HALF + wider(route, i) + 0.1 || (roads && roads.field && roads.field.height(x, z) > route.y[i] + 0.35)) continue; // (nor up to its neck in a bank)
       // (none in the mouth of another road, nor on a roundabout)
       if ((!roads || roads.gapAt(x, z) > 0.8) && (!over || over.away(i, x, z) > 0.8) && !(k === 0 && nearSignal(route, x, z, 1.2))) sides[k].push([x, route.y[i] + 0.2, z, rot]);
     }
