@@ -11,7 +11,7 @@ import { makeRoofMaterial, forgetWalls, opening, thing, sizeOf } from './walls.j
 import { photoLevel } from './photomats.js';
 import { country, houseLook, roofLook, PLAIN, layerOf } from './houselook.js';
 import { Fronts, makeFrontMaterials, disposeFrontMaterials, ownRandom } from './fronts.js';
-import { shopFronts, streetAt, CORNICE } from './shops.js';
+import { shopFronts, streetAt, landAt, CORNICE } from './shops.js';
 import { layFeet, footAt } from './footing.js';
 import { planRoof, buildRoof, innerWalls, polyArea, orientedBox, plainOutline, fewPoints } from './roofs.js';
 import { Numbers } from './numbers.js';
@@ -179,20 +179,38 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     }
     // ground under the walls (the buildings never stand on the road)
     let gMin = Infinity, gMax = -Infinity, gSum = 0, dMin = Infinity;
-    const ground = [];
+    const ground = [], bed = []; // (it is laid out on the first; its walls go down to the second: see landAt)
     for (let k = 0; k < m; k++) {
-      const h = field.height(pts[k * 2] + cx, pts[k * 2 + 1] + cz, info);
+      const h = landAt(field, pts[k * 2] + cx, pts[k * 2 + 1] + cz, info);
       ground.push(h);
+      bed.push(field.height(pts[k * 2] + cx, pts[k * 2 + 1] + cz, info));
       dMin = Math.min(dMin, info.d);
       gMin = Math.min(gMin, h);
       gMax = Math.max(gMax, h);
       gSum += h;
     }
+    // (where a shelf comes up against it, the house is raised with its land, all of a piece: nothing
+    // else in it changes)
+    let lift = 0, low = Math.min(...bed);
+    for (let k = 0; k < m; k++) {
+      lift = Math.max(lift, bed[k] - ground[k]);
+      const j = (k + 1) % m, ex = pts[j * 2] - pts[k * 2], ez = pts[j * 2 + 1] - pts[k * 2 + 1], l = Math.hypot(ex, ez);
+      if (dMin < 230 && l > 4) for (const t of [0.25, 0.5, 0.75]) {
+        const x = pts[k * 2] + ex * t + (ez / l) * 0.2 + cx, z = pts[k * 2 + 1] + ez * t - (ex / l) * 0.2 + cz;
+        const land = landAt(field, x, z, info), y = field.height(x, z, info);
+        lift = Math.max(lift, y - land);
+        if (y < land - 0.03) low = Math.min(low, y);
+      }
+    }
+    if (lift < 0.1) lift = 0;
+    for (let k = 0; k < m; k++) ground[k] += lift;
+    gMin += lift;
+    gMax += lift;
     // village streets are narrow: a wall may stand right at the verge, but
     // never on the asphalt (GPS tracks can be a few metres off)
     field.height(b.cx, b.cz, info);
     if (dMin < 4.0 || info.d < 4.0) continue;
-    const base = gMin - 0.4, steep = gMax - gMin;
+    const deep = Math.max(0, gMin - low), base = gMin - 0.4 - deep, steep = gMax - gMin;
     // (a long building across a steep slope, away from the road: it would look
     // like a wedge stuck in the mountain. It is left out)
     b.out = dMin > 150 && steep > (Math.abs(area) < 260 ? 6.5 : 5);
@@ -249,8 +267,10 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     b.gaps = [];
     b.steps = null;
     b.shopSides = [];
-    const bed = ground.slice();
-    if (dMin < 13) for (let k = 0; k < m; k++) ground[k] = Math.max(ground[k], streetAt(field, pts[k * 2] + cx, pts[k * 2 + 1] + cz, info));
+    if (dMin < 13) for (let k = 0; k < m; k++) {
+      const x = pts[k * 2] + cx, z = pts[k * 2 + 1] + cz;
+      ground[k] = Math.max(ground[k], streetAt(field, x, z, info, landAt(field, x, z, info)) + lift);
+    }
     // (all around it, a whole number of the pictures of 8 m)
     let around = 0, ran = 0;
     for (let k = 0; k < m; k++) around += Math.hypot(pts[((k + 1) % m) * 2] - pts[k * 2], pts[((k + 1) % m) * 2 + 1] - pts[k * 2 + 1]);
@@ -284,13 +304,14 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
           attic = y;
         }
       }
-      let balc = false, open = false, blind = false, half = false, town = shops, trade = shops && !seen;
+      let balc = false, open = false, blind = false, half = false, shut = false, town = shops, trade = shops && !seen;
       if (seen && nb >= 1 && len > 2.6) {
         const next = faced(mates, ax + cx, az + cz, bx + cx, bz + cz, nrm);
         open = !next;
         // (a small house against a long wall hides a part of it)
         half = len > 12 && !!next && [0.12, 0.5, 0.88].filter((t) => mates.some((o) => inside(o.pts, ax + (bx - ax) * t + nrm[0] * 1.5 + cx, az + (bz - az) * t + nrm[2] * 1.5 + cz))).length < 2;
-        blind = !half && next > 0.62 * (eave - gMin);
+        shut = next > 0.62 * (eave - gMin);
+        blind = !half && shut;
         // (its panes mirror the house opposite, or the open country)
         town ||= [9, 16, 23].some((d) => mates.some((o) => inside(o.pts, (ax + bx) / 2 + nrm[0] * d + cx, (az + bz) / 2 + nrm[2] * d + cz)));
         trade = shops && open;
@@ -306,13 +327,15 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         const x = ax + (bx - ax) * t + cx, z = az + (bz - az) * t + cz, q = field.roadQuery(x, z, 28), r = q && field.roadQuery(x + nrm[0] * 3, z + nrm[2] * 3, 28);
         if (r && r.d < q.d - 1.2) street = true;
       }
-      const w = { look: look.k, key, bNum, door, garage, balc, blank: street ? (look.blank < 6 ? 0 : 3) : Math.min(15, ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0) + (blind ? 8 : 0)), closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
+      const left = ((style === 2 || style === 6) && !tower && !shops ? 0 : look.blank) + (gable && style !== 4 ? 3 : 0), was = Math.min(15, left + (shut ? 8 : 0));
+      const w = { look: look.k, key, bNum, door, garage, balc, blank: street ? (look.blank < 6 ? 0 : 3) : Math.min(15, left + (blind ? 8 : 0)), was, held: null, closed: Math.min(15, look.closed), bw, fh, eaveRel, g0: ground[k] - foot, g1: ground[j] - foot };
+      if (street) w.held = heldBy(mates, field, w, { ax: ax + cx, az: az + cz, dx: (bx - ax) / len, dz: (bz - az) / len, nrm, nb, floors, up: foot - gMin });
       // (the ground between its corners, higher or lower than from one to the other)
       let swell = 0, dip = 0;
       if (seen > 1 && len > 5) for (const t of [0.25, 0.5, 0.75]) {
-        const h = field.height(ax + (bx - ax) * t + nrm[0] * 0.2 + cx, az + (bz - az) * t + nrm[2] * 0.2 + cz, info);
+        const x = ax + (bx - ax) * t + nrm[0] * 0.2 + cx, z = az + (bz - az) * t + nrm[2] * 0.2 + cz, h = landAt(field, x, z, info) + lift, y = field.height(x, z, info);
         swell += ((h - ground[k] - (ground[j] - ground[k]) * t) * 4 * t * (1 - t)) / 2.125;
-        dip = Math.min(dip, h - bed[k] - (bed[j] - bed[k]) * t);
+        dip = Math.min(dip, y - bed[k] - (bed[j] - bed[k]) * t);
       }
       // (near the road a wall follows its own ground, 1 m below: what is buried
       // is drawn too, for nothing)
@@ -321,7 +344,12 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
       const lowAt = (t) => w.g0 + (w.g1 - w.g0) * t + swell * 4 * t * (1 - t);
       // (what stands before it leaves its doors free, see street.js)
       for (const c of [door, garage]) if (c < 31) b.gaps.push([ax + ((bx - ax) * (c + 0.5)) / nb + cx, az + ((bz - az) * (c + 0.5)) / nb + cz, c === garage ? 1.6 : 0.9]);
-      if (door < 31 && seen > 1) b.door = { x: ax + cx + ((bx - ax) / nb) * (door + 0.5), z: az + cz + ((bz - az) / nb) * (door + 0.5), nx: nrm[0], nz: nrm[2], w: bw, drop: -lowAt((door + 0.5) / nb) }; // (what stands beside it: street.js)
+      let less = 0; // (how much lower a shelf has made the ground at the door)
+      if (door < 31 && (seen > 1 || lift > 0.5)) {
+        const t = (door + 0.5) / nb, x = ax + (bx - ax) * t + nrm[0] * 0.2 + cx, z = az + (bz - az) * t + nrm[2] * 0.2 + cz;
+        less = Math.max(0, landAt(field, x, z, info) + lift - field.height(x, z, info));
+      }
+      if (door < 31 && seen > 1) b.door = { x: ax + cx + ((bx - ax) / nb) * (door + 0.5), z: az + cz + ((bz - az) / nb) * (door + 0.5), nx: nrm[0], nz: nrm[2], w: bw, drop: less - lowAt((door + 0.5) / nb) }; // (what stands beside it: street.js)
       const lies = 16 * footAt(b, nrm[0], nrm[2]);
       // (the box of the meter and that of the letters, beside the door of a house)
       const meter = door < 31 && style === 0 && bw > 2.7 && ((brnd * 5.7) % 1 < 0.55) && lowAt((door + 0.5) / nb) > -0.5 ? 4194304 : 0;
@@ -337,19 +365,20 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         yield;
         fronts.on(ax, az, bx, bz, nrm);
         yield* dressFront(fronts, w, { style, look, nb, len, floors, own, foot, near: seen > 1 });
+        if (door < 31 && seen === 1 && less > 0.5) steps(fronts, (door + 0.5) * bw, foot, foot + lowAt(((door + 0.5) * bw) / len), look, () => brnd, less);
         if (door < 31 && seen > 1) {
-          const out = steps(fronts, (door + 0.5) * bw, foot, foot + lowAt(((door + 0.5) * bw) / len), look, own);
+          const out = steps(fronts, (door + 0.5) * bw, foot, foot + lowAt(((door + 0.5) * bw) / len), look, own, less);
           if (out) b.steps = Float32Array.from([[-0.72, 0], [0.72, 0], [0.72, out], [-0.72, out]].flatMap(([s, o]) => [b.door.x + ((bx - ax) / len) * s + nrm[0] * o, b.door.z + ((bz - az) / len) * s + nrm[2] * o]));
         }
       }
       const at = (t, y) => [ax + (bx - ax) * t, y, az + (bz - az) * t], uv = (t, y) => [len * t, y - foot];
       let y0 = low0, y1 = low1;
-      if (dug && foot - gMin > 0.7) {
+      if ((dug || (lift > 0.5 && !shops)) && foot - gMin + lift > 0.7) {
         y0 = y1 = foot;
-        if (Math.min(ground[k], ground[j]) < foot - 0.1) {
+        if (Math.min(ground[k], ground[j], bed[k], bed[j]) + dip < foot + 0.02) {
           const d0 = Math.min(low0, foot), d1 = Math.min(low1, foot);
           const cur = [...wall.cur], b0 = [ax, d0, az], b1 = [bx, foot, bz], u0 = [0, d0 - foot], u1 = [len, 0], c = 0.6 + 0.22 * brnd;
-          wall.cur = [[fh, brnd, 0, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], along(w.g0, w.g1, swell, 0, 0, pace, from)];
+          wall.cur = [[fh, brnd, 0, key / 4096 + lies], [look.rock * 33, 0, 0, 0], [0, len * 4, len, look.age], lift ? along(bed[k] - foot, bed[j] - foot, 0, 0, 0, pace, from) : along(w.g0, w.g1, swell, 0, 0, pace, from)];
           tmpCol.setRGB(c, c * 0.985, c * 0.96);
           wall.tri(b0, [bx, d1, bz], b1, nrm, u0, [len, d1 - foot], u1, tmpCol);
           wall.tri(b0, b1, [ax, foot, az], nrm, u0, u1, [0, 0], tmpCol);
@@ -362,7 +391,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         const down = (t) => low0 + (low1 - low0) * t;
         yield;
         if (open) fronts.on(ax, az, bx, bz, nrm);
-        const bare = shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, cx, cz, field, seed: (brnd + k * 0.0137) % 1 });
+        const bare = shopFronts(shop, open ? fronts : null, { ax, az, bx, bz, nrm, len, nb, y: gMin, lift, deep, cx, cz, field, seed: (brnd + k * 0.0137) % 1 });
         if (bare.reduce((s, [a, b]) => s + b - a, 0) < 0.5 * len) b.shopSides.push([nrm[0], nrm[2]]);
         const whole = wall.cur[3];
         wall.cur[3] = along(w.g0, w.g1, swell, 0, 0, pace, from);
@@ -370,13 +399,14 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
         wall.cur[3] = whole; // (the same dirt on both: no line between them)
       }
       // (all its triangles from one corner, where that corner sees the whole top)
+      const face = w.held ? parted(wall, w, look.c3 + 524288 * w.closed) : wall;
       let fan = true;
       for (let i = 0; fan && i + 1 < top.length; i++) fan = top[i + 1][0] * (top[i][1] - y0) - top[i][0] * (top[i + 1][1] - y0) > 1e-6;
-      if (fan) wall.tri(at(0, y0), at(1, y1), at(...top[top.length - 1]), nrm, uv(0, y0), uv(1, y1), uv(...top[top.length - 1]), wallCol);
+      if (fan) face.tri(at(0, y0), at(1, y1), at(...top[top.length - 1]), nrm, uv(0, y0), uv(1, y1), uv(...top[top.length - 1]), wallCol);
       for (let i = 0; i + 1 < top.length; i++) {
         const p = top[i], q = top[i + 1], p0 = y0 + (y1 - y0) * p[0], q0 = y0 + (y1 - y0) * q[0];
-        if (fan) wall.tri(at(0, y0), at(...q), at(...p), nrm, uv(0, y0), uv(...q), uv(...p), wallCol);
-        else if (q[0] - p[0] > 1e-4) wall.quad(at(p[0], p0), at(q[0], q0), at(...q), at(...p), nrm, uv(p[0], p0), uv(q[0], q0), uv(...q), uv(...p), wallCol);
+        if (fan) face.tri(at(0, y0), at(...q), at(...p), nrm, uv(0, y0), uv(...q), uv(...p), wallCol);
+        else if (q[0] - p[0] > 1e-4) face.quad(at(p[0], p0), at(q[0], q0), at(...q), at(...p), nrm, uv(p[0], p0), uv(q[0], q0), uv(...q), uv(...p), wallCol);
       }
     }
     // (the gable of a wing that stands above the roof of the next one)
@@ -389,7 +419,7 @@ export function* buildTileBuildings(list, field, mats, { cx, cz, x0, z0, S, pixe
     const rl = roofLook({ style, where, rc, flat: !roofShape, wide: Math.abs(area) > 500, rnd: own, force: b.lookRoof });
     if (roofShape) {
       const soffit = SOFFIT[style === 1 || style === 6 ? (own() < 0.5 ? 3 : 1) : Math.floor(brnd * 13) % 3], gutter = seen && style !== 4 && over > 0.3 ? GUTTER[Math.floor(own() * GUTTER.length)] : null;
-      buildRoof(roof, roofShape, rl, { soffit, gutter, near: seen > 0, foot: gMin, at: own(), num: brnd, tint: tmpCol.setRGB(...rl.tint).clone(), edge: tmpCol.setRGB(...rl.ridge).clone(), box: localBox });
+      buildRoof(roof, roofShape, rl, { soffit, gutter, near: seen > 0, foot: gMin - deep, at: own(), num: brnd, tint: tmpCol.setRGB(...rl.tint).clone(), edge: tmpCol.setRGB(...rl.ridge).clone(), box: localBox });
       if (dMin < 600 && style !== 3 && style !== 4) chimneys(roof, roofShape, roofShape.pts, rl, look, brnd, own, seen);
       if (seen > 1 && (style === 0 || style === 2) && rise > 1.9 && roofShape.hips < 1 && own() < 0.4) skylights(roof, roofShape, roofShape.pts, own);
     } else flatRoof(roof, pts, eave, rl, look, brnd);
@@ -443,13 +473,16 @@ function entrance(pts, ground, foot, look, field, info, { cx, cz, mates, box, hi
 
 // The steps up to a door that is above the ground.
 const STEP = [new THREE.Color(0.47, 0.44, 0.39), new THREE.Color(0.54, 0.49, 0.41), new THREE.Color(0.42, 0.395, 0.355)];
-function steps(fr, at, foot, ground, look, own) {
-  const drop = foot - ground, n = Math.min(7, Math.round(drop / 0.17));
+function steps(fr, at, foot, land, look, own, less) {
+  // (less: how much lower than the land a shelf has made the ground)
+  const p = Math.round((foot - land) / 0.17) < 1 ? 0 : own(), ground = land - less, drop = foot - ground;
+  // (many of them: steeper, no longer)
+  const n = less > 0.05 && drop > 1.4 ? Math.min(14, Math.round(drop / 0.2)) : Math.min(7, Math.round(drop / 0.17)), go = n > 7 ? 1.68 / (n - 1) : 0.28;
   if (n < 1) return;
-  const col = STEP[Math.floor(own() * STEP.length)], w = 0.72, h = drop / n;
-  for (let i = 0; i < n; i++) fr.box(at - w, at + w, 0, 0.42 + 0.28 * i, foot - h * i - h, foot - h * i - 0.004, col, 0, 'flrt', [0.6, 0.6, 1, 1]);
-  fr.box(at - w, at + w, 0, 0.42 + 0.28 * (n - 1), ground - 0.3, ground, col, 0);
-  return 0.42 + 0.28 * (n - 1);
+  const col = STEP[Math.floor(p * STEP.length)], w = 0.72, h = drop / n;
+  for (let i = 0; i < n; i++) fr.box(at - w, at + w, 0, 0.42 + go * i, foot - h * i - h, foot - h * i - 0.004, col, 0, 'flrt', [0.6, 0.6, 1, 1]);
+  fr.box(at - w, at + w, 0, 0.42 + go * (n - 1), ground - 0.3, ground, col, 0);
+  return 0.42 + go * (n - 1);
 }
 
 // Does the building b stand against o?
@@ -469,6 +502,65 @@ function faced(mates, ax, az, bx, bz, n) {
     if (o) h = Math.max(h, o.wall > 0 ? o.wall : 6.5);
   }
   return h;
+}
+
+// Where a neighbour touches a wall that has got its windows back (see `street`), no new one:
+// its corner would cut it. For each column, how many floors of it are left as they were; or null.
+// (a neighbour that is drawn: neither too small nor on the road, see buildTileBuildings)
+function heldBy(mates, field, w, { ax, az, dx, dz, nrm, nb, floors, up }) {
+  const held = [], old = { ...w, blank: w.was }, at = {};
+  const far = (x, z) => (field.height(x, z, at), at.d >= 4);
+  const drawn = (q) => {
+    const p = q.use === 'E' || q.nat === 'e' ? fewPoints(q.pts, 0.6) : plainOutline(q.pts, 0.12);
+    return Math.abs(polyArea(p)) >= 6 && far(q.cx, q.cz) && p.every((x, i) => i % 2 || far(x, p[i + 1]));
+  };
+  for (let c = 0; c < nb; c++) for (let f = 0; f < floors; f++) {
+    const o = opening(w, c, f);
+    if (!o || opening(old, c, f)) continue;
+    const met = [0, 0.25, 0.5, 0.75, 1].some((t) => {
+      const s = o.x0 + (o.x1 - o.x0) * t, x = ax + dx * s + nrm[0] * 0.15, z = az + dz * s + nrm[2] * 0.15;
+      return mates.some((q) => (q.wall > 0 ? q.wall : 6.5) > up + o.y0 && inside(q.pts, x, z) && drawn(q));
+    });
+    if (met) held[c] = f + 1;
+  }
+  return held.length ? held : null;
+}
+
+// Draws such a wall: those parts of it apart, with the number of windows left out that they had.
+function parted(wall, w, look3) {
+  const cut = (P, k, at, s) => {
+    const out = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], p = (a.u[k] - at) * s, q = (b.u[k] - at) * s;
+      if (p >= 0) out.push(a);
+      if (p * q < 0) out.push({ v: a.v.map((e, n) => e + ((b.v[n] - e) * p) / (p - q)), u: a.u.map((e, n) => e + ((b.u[n] - e) * p) / (p - q)) });
+    }
+    return out;
+  };
+  const draw = (P, nrm, col) => {
+    for (let i = 1; i + 1 < P.length; i++) wall.tri(P[0].v, P[i].v, P[i + 1].v, nrm, P[0].u, P[i].u, P[i + 1].u, col);
+  };
+  const go = (P, nrm, col) => {
+    let rest = [P];
+    const now = wall.cur[1];
+    w.held.forEach((n, c) => {
+      const next = [];
+      for (const q of rest) {
+        const m = cut(cut(q, 0, c * w.bw, 1), 0, (c + 1) * w.bw, -1);
+        next.push(cut(q, 0, c * w.bw, -1), cut(q, 0, (c + 1) * w.bw, 1), cut(m, 1, n * w.fh, 1));
+        wall.cur[1] = [now[0], now[1], now[2], look3 + 32768 * w.was];
+        draw(cut(m, 1, n * w.fh, -1), nrm, col);
+        wall.cur[1] = now;
+      }
+      rest = next.filter((q) => q.length > 2);
+    });
+    for (const q of rest) draw(q, nrm, col);
+  };
+  const V = (v, u) => ({ v, u });
+  return {
+    tri: (a, b, c, nrm, ua, ub, uc, col) => go([V(a, ua), V(b, ub), V(c, uc)], nrm, col),
+    quad: (a, b, c, d, nrm, ua, ub, uc, ud, col) => go([V(a, ua), V(b, ub), V(c, uc), V(d, ud)], nrm, col),
+  };
 }
 
 // What goes for the whole house: flowers or not, balconies all along or not.

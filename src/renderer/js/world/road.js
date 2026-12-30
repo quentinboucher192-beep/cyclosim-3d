@@ -64,7 +64,9 @@ function* delineators(route, urban, roads, over) {
     const rx = -route.tz[i], rz = route.tx[i], off = ROAD_HALF + wider(route, i) + VERGE + 0.35, rot = Math.atan2(route.tx[i], route.tz[i]);
     if (sides[0].length % 64 === 0) yield;
     for (let k = 0; k < 2; k++) {
-      const sd = k ? -1 : 1, x = route.x[i] + rx * off * sd, z = route.z[i] + rz * off * sd;
+      // (where a wall holds the road, on its edge and not beyond it)
+      const sd = k ? -1 : 1, gone = off + 0.95, falls = roads && roads.field && roads.field.height(route.x[i] + rx * gone * sd, route.z[i] + rz * gone * sd) < route.y[i] - 1.2;
+      const at = falls ? off - 0.3 : off, x = route.x[i] + rx * at * sd, z = route.z[i] + rz * at * sd;
       // (none in the mouth of another road, nor on a roundabout)
       if ((!roads || roads.gapAt(x, z) > 0.8) && (!over || over.away(i, x, z) > 0.8) && !(k === 0 && nearSignal(route, x, z, 1.2))) sides[k].push([x, route.y[i] + 0.2, z, rot]);
     }

@@ -711,12 +711,12 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
           own = false;
         }
       }
-      float rim = 0.0;
+      float rim = 0.0, lime = -1.0; // (lime: where the plaster has come off, 1 beside what is left of it)
       if (own && flaky && !up && l <= ${L('ancien')} && !side) {
         // the plaster has come off near the ground, under the eaves, at the
         // corners, seldom elsewhere: the stones behind it
         float fa = 1.0 - (0.02 + 0.2 * age) * (1.6 * smoothstep(1.8, 0.1, g) + 0.35 * smoothstep(0.7, 0.0, be) + 0.2 * smoothstep(0.7, 0.0, ee)), dz = wr.z - fa;
-        if (dz > 0.0) { l = lB; tint = uWlC[WL_A(c3, 10)]; rim = -0.45 * smoothstep(0.022, 0.0, dz); }
+        if (dz > 0.0) { l = lB; tint = mix(uWlC[WL_A(c3, 10)], vColor.rgb, 0.45); lime = smoothstep(0.05, 0.0, dz); rim = -0.24 * smoothstep(0.016, 0.0, dz); }
         else rim = 0.14 * smoothstep(-0.012, 0.0, dz);
       }
       if (worn && own && !side) rim += foot ? -0.45 * smoothstep(0.035, 0.0, sp - g) : 0.14 * smoothstep(-0.018, 0.0, sp - g);
@@ -800,7 +800,8 @@ vec3 wlNw = vec3(0.0, 0.0, 1.0), wlTw = vec3(1.0, 0.0, 0.0);
         col *= 1.0 + o1 * (0.085 * smoothstep(0.54, 0.62, m1) - 0.1 * smoothstep(0.46, 0.36, m1)) - o1 * 0.22 * smoothstep(0.35, 0.75, wr.y);
       }
       // (bare stone: greyed by the weather here, less so there)
-      if (l >= ${L('pierre')} && l <= ${L('taille')}) col = mix(col, vec3(0.8, 0.83, 0.84) * dot(col, vec3(0.3, 0.6, 0.1)), smoothstep(0.1, 1.1, 0.6 * wr.z + 0.3 + 0.35 * wide) * (0.35 + 0.5 * age));
+      if (lime >= 0.0) col = mix(col, vColor.rgb * (0.5 + 0.2 * wr.w), 0.25 + 0.45 * lime);
+      else if (l >= ${L('pierre')} && l <= ${L('taille')}) col = mix(col, vec3(0.8, 0.83, 0.84) * dot(col, vec3(0.3, 0.6, 0.1)), smoothstep(0.1, 1.1, 0.6 * wr.z + 0.3 + 0.35 * wide) * (0.35 + 0.5 * age));
       if (part == FC_PART_WALL) {
         float st = wr.y, old = 0.35 + 0.65 * age;
         col *= 1.0 - old * (gableSide < 0.5 ? 0.42 : 0.75) * st * smoothstep(gableSide < 0.5 ? 2.6 : 4.0, 0.0, be) - 0.16 * smoothstep(0.5, 0.0, be);
@@ -1015,7 +1016,7 @@ function windowHash(c, f, key, b) {
  * [x0, y0, x1, y1] (from the start of the wall and from the ground floor),
  * down to the floor or not, its shutters closed or not. */
 export function opening(w, c, f) {
-  const h = windowHash(c, f, w.key, w.bNum), col = windowHash(c, 77, w.key, w.bNum), left = w.blank / 16, k0 = w.look;
+  const h = windowHash(c, f, w.key, w.bNum), col = windowHash(c, 77, w.key, w.bNum), left = (w.held && f < (w.held[c] || 0) ? w.was : w.blank) / 16, k0 = w.look;
   if (f === 0 && (c === w.door || c === w.garage)) return null;
   const bal = w.balc && f > 0 && (c & 1) === 0;
   let k = bal ? k0.floorDoor : col < left * 0.85 || h < left * 0.15 ? NONE : col > 0.93 || h > 0.97 ? k0.smallOne : f < 1 ? k0.main : k0.above;
