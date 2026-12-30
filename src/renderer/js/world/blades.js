@@ -263,6 +263,7 @@ uniform vec2 uOrigin;
 uniform float uWindTime;
 uniform float uSoft; // how soft the colour of the ground is read
 uniform vec2 uUp; // how high up we are (m); the share of the tufts that is drawn
+uniform float uFern; // how much larger than they are the ferns stand
 varying vec3 vBlade;
 varying float vThrough;
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
@@ -513,9 +514,10 @@ const TUFT = `${ROOT}
           objectNormal = vec3(0.0, 1.0, 0.0);
         }
         // (one whole fern of the two of its strip)
+        // (in low they stand right beside the eye, wide smooth leaves: of their own size there)
         if (kind == FERN) {
-          mag *= 1.35;
-          high *= 1.35;
+          mag *= uFern;
+          high *= uFern;
           broad = 0.5 * mag;
           taper = 0.0;
         }
@@ -706,6 +708,7 @@ export class Meadow {
     if (tuft) {
       u.uTufts = { value: plantAtlas() };
       u.uUp = this.up;
+      u.uFern = { value: !smooth && ring.from === 0 ? 1 : 1.35 };
     }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
@@ -724,7 +727,7 @@ export class Meadow {
   // would be a level line, one pixel high)
   vec2 dx1 = dFdx(vTuft.xy), dy1 = dFdy(vTuft.xy);
   float foot1 = max(abs(dx1.y), abs(dy1.y)), top1 = floor(vTuft.y * rows1) / rows1, y1 = vTuft.y - end1;
-  vec4 tuft = ${smooth ? 'texture2D(uTufts, ' : `texture(uTufts, `}vec2(vTuft.x, max(y1, top1 + max(0.0003, 0.5 * foot1)))${smooth ? '' : `, uFine.y - (strip1 == ${PLANTS.fern.at}.0 ? 1.0 : 0.0)`});
+  vec4 tuft = texture2D(uTufts, vec2(vTuft.x, max(y1, top1 + max(0.0003, 0.5 * foot1))));
   tuft.a *= smoothstep(top1, top1 + max(0.0003, foot1), y1);
   // (wheat close to the eye: the grain of its stalks and of its ears is finer
   // than the picture)
