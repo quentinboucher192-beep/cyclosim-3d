@@ -7,6 +7,7 @@ import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtDuration, dateFormat } from '../ui/format.js';
 import { RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick, ftpFrom20min } from '../stats/power.js';
 import { loadEveryRide } from '../stats/everyride.js';
+import { getRun } from '../stats/outside.js';
 import { PERIODS, inPeriod, recordsOf, totals, buckets } from '../stats/records.js';
 import { LineChart, ColumnChart, SERIES, legendHtml } from '../ui/statcharts.js';
 import { RadarChart } from '../ui/radarchart.js';
@@ -227,7 +228,7 @@ const full = new Map(); // `ride d maxHr` → fullEffort()
 async function readEfforts(root, rows, mine) {
   const maxHr = state.settings.profile.maxHr, want = rows.filter((r) => r.share != null && r.share < 0.95 && r.d >= 120), key = (r) => `${r.id} ${r.d} ${r.w} ${maxHr}`;
   for (const id of new Set(want.filter((r) => !full.has(key(r))).map((r) => r.id))) {
-    const doc = await api.rides.get(id).catch(() => null);
+    const doc = await (/^plan:/.test(id) ? getRun('out-' + id.slice(5)) : api.rides.get(id)).catch(() => null);
     if (mine !== drawing) return;
     for (const r of want) if (r.id === id) full.set(key(r), doc && doc.samples ? fullEffort(doc.samples, r.d, maxHr) : null);
   }

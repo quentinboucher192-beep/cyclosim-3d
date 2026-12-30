@@ -18,6 +18,7 @@ import { openCorrectRide } from './correctride.js';
 import { curvesUnder, rideSegments } from './ridecurves.js';
 import { reviewRide } from '../stats/review.js';
 import { zonesOf } from '../stats/zones.js';
+import { withSent } from '../workout/allrides.js';
 import { zoneTable } from '../ui/zonebars.js';
 import { LEVELS } from '../ride/field.js';
 import { CHASES } from '../ride/chase.js';
@@ -52,7 +53,7 @@ export async function showRideDetails(doc, opts = {}) {
   if (back && back.fix !== doc.corrected?.at) opts.portion = null; // (its passages have moved)
   const kg = doc.profile?.weightKg || state.settings.profile.weightKg;
   const { curve, at } = powerCurve(doc.samples?.power || []), zones = zonesOf(doc.samples, doc.profile?.ftp);
-  const metas = await (opts.metas || loadRideMetas());
+  const metas = withSent(state.settings.ftpPlan, await (opts.metas || loadRideMetas()));
   const others = metas.filter((m) => m.id !== doc.id), sim = simulated(doc);
   const best = recordsOf(metas.some((m) => m.id === doc.id) ? metas : [...others, { curve, weightKg: kg, id: doc.id, name: doc.name, createdAt: doc.createdAt, sim }]);
   const prs = beatenIn(doc, curve, metas);
