@@ -254,7 +254,7 @@ float leafThin(vec3 c) { return 1.0 - 0.55 * smoothstep(0.34, 0.40, c.b / max(c.
 // (needles: a little lighter in the shade than those that were photographed,
 // of a warmer green in the sun)
 // (leaves: in full sun deeper and less yellow than on the light table)
-vec3 leafTone(float thin, float seen) { return mix(mix(vec3(1.0), vec3(0.81, 0.86, 1.08), seen), mix(vec3(1.12, 1.11, 1.04), vec3(1.03, 1.05, 0.84), seen), (1.0 - thin) / 0.55); }
+vec3 leafTone(float thin, float seen) { seen = 0.0; return mix(mix(vec3(1.0), vec3(0.81, 0.86, 1.08), seen), mix(vec3(1.12, 1.11, 1.04), vec3(1.03, 1.05, 0.84), seen), (1.0 - thin) / 0.55); }
 // Whole branches are in the sun, others in the shade: more so than a mean says.
 float leafSeen(float s) { return clamp(s * (0.62 + 0.62 * s), 0.0, 1.0); }
 void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
