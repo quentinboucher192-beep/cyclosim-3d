@@ -30,7 +30,7 @@ import { walkLevels, drawnGround } from './pavement.js';
 import { Cars, carMaterial, parkCars, carShade } from './cars.js';
 import { herdOf } from './animals.js';
 import { hummocks } from './hummocks.js';
-import { RockCuts, rockSample, rockSight } from './cliffs.js';
+import { RockCuts, rockSample, rockSight, ASIDE } from './cliffs.js';
 import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
@@ -801,6 +801,9 @@ function newCanvas(w, h) {
   return c;
 }
 
+// (two reasons to go up or down)
+const both = (f, g) => (g ? (x, z) => f(x, z) + g(x, z) : f);
+
 // The side of the road: the ground comes up to the asphalt and dives gently
 // under the terrain, in the very sections of the road's ribbon (no step, no
 // gap along its edge). Points per section and side: metres from the middle
@@ -833,14 +836,15 @@ function* shoulder(field, x0, z0, S) {
         pt[3][1] += (Y + 0.17 - pt[3][1]) * up;
       }
       // (over a hairpin just below: they stop before its road, and go down there like a wall)
-      const under = field.cuts && field.cuts.below(X, Z, -tz * e, tx * e, Y, SIDE[Q - 1][0] + more);
+      const under = field.cuts && field.cuts.below(X, Z, -tz * e, tx * e, Y, SIDE[Q - 1][0] + more, ASIDE);
       if (under) {
         for (let c = 1; c < Q; c++) {
-          const d = Math.min(SIDE[c][0] + more, under.far - (Q - 1 - c) * 0.12);
+          const d = Math.min(c > 2 ? 99 : SIDE[c][0] + more, under.far - (Q - 1 - c) * 0.12);
           pt[c][0] = X - tz * d * e;
           pt[c][2] = Z + tx * d * e;
         }
-        pt[4][1] = Math.min(pt[4][1], under.low - 0.3);
+        pt[3][1] = Y - 0.3;
+        pt[4][1] = under.low - 0.3;
       }
       for (let c = 0; c < Q; c++) {
         // normals: from the slope across the road
@@ -1564,7 +1568,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: cut && cut.down ? both(cut.down, hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at) : hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
