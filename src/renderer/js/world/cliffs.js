@@ -722,6 +722,16 @@ export class RockCuts {
         yield;
       }
     }
+    // (is there one, that follows the ground, on the side (dx, dz) of the road at (x, z), or up to 5 m before or after?)
+    out.beside = (x, z, dx, dz, more) => {
+      for (const t of [0, -2.5, 2.5, -5, 5]) {
+        for (const o of [4.8, 6.2]) {
+          const a = Math.floor((x + dx * (o + more) + dz * t - x0) / sp), b = Math.floor((z + dz * (o + more) - dx * t - z0) / sp);
+          if (a >= -1 && b >= -1 && a <= N && b <= N && is(b, a) === 1) return true;
+        }
+      }
+      return false;
+    };
     // (what stands on the ground goes down with it)
     if (lower.size) {
       out.down = (x, z) => {

@@ -179,7 +179,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   } else race = null;
   // a breakaway: a bunch of the computer is after me
   if (chase && !race && !meet) {
-    const sim = S.sim, live = openChase(path, { kind: chase, counts: !simulated({ sim: app.devices.simulator }), best: bestChase(await loadRideMetas().catch(() => []), chase), me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8, cda: (CDA_PRESETS[sim.position] || CDA_PRESETS.hoods).cda, crr: sim.crr } });
+    const sim = S.sim, live = openChase(path, { kind: chase, counts: !simulated({ sim: !!app.devices.simulator }), best: bestChase(await loadRideMetas().catch(() => []), chase), me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8, cda: (CDA_PRESETS[sim.position] || CDA_PRESETS.hoods).cda, crr: sim.crr } });
     meet = { live, from: 0, name: 'Vous' };
     rivals = null;
   } else chase = null;
