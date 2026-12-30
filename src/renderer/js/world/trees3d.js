@@ -82,6 +82,7 @@ export function preloadTrees() {
       info[o.name] = o.userData;
     });
     for (const k of PLANTS) for (const l of ['_0', '_1']) if (geos[k.name + l]) frontFirst(geos[k.name + l]);
+    for (const g of [geos.pine_0, geos.pine_1]) for (let T = g.attributes._tree, i = 0; i < T.count; i++) if (T.getZ(i) > 0.5) T.setZ(i, T.getZ(i) * 0.9805);
     LIB = { geos, info, cards, cardsN, bark, barkN, far, farN, farSun };
     return true;
   })().catch((e) => {
@@ -110,8 +111,9 @@ vec3 treePos;
 float treeLean;
 float treeThin; // share of its leaves that a tree does not have
 float treeOut; // metres to go toward the sun to be out of the crown
+float treeSooner = 1.0;
 float treeDistance() {
-  return distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, uNear.xy);
+  return treeSooner * distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, uNear.xy);
 }
 // 1 where a mesh and its picture are both there: the mesh has the shape of the
 // picture; 0 near the camera, where it has its own.
@@ -357,6 +359,7 @@ function meshVertex(src, shadow) {
     src
       .replace('#include <uv_vertex>', `#include <uv_vertex>
   vTree = _tree;
+  if (_tree.z > 0.5 ? abs(abs(_tree.z - 0.882) - 0.098) < 0.005 : abs(_tree.z * 255.0 - 1.0) < 0.3) treeSooner = 1.6;
   { float d = treeDistance();
     treePos = position;
     vTree.y = position.y; // (the fragments need the height)
@@ -607,7 +610,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4e'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4p'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
 }
 
@@ -680,6 +683,7 @@ function pictureVertex(src, shadow, outline) {
       .replace('#include <uv_vertex>', `treeInstance();
   #include <uv_vertex>
   vMapUv = uOutline[treePoint].zw;
+  if (treePoint / ${outline.count} % ${SIDES} == 1) treeSooner = 1.6;
   { vShow = smoothstep(uNear.w - uNearFade.y, uNear.w - 0.5 * uNearFade.y, treeDistance());
     vec3 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
     vec3 to = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'cameraPosition - ip - vec3(0.0, 4.0, 0.0)'};
@@ -777,7 +781,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4e';
+  m.customProgramCacheKey = () => 'tree-pictures4p';
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp'), 'picture');
 }
 
