@@ -582,11 +582,11 @@ export class RockCuts {
         if (a.d >= OUT + 1.6 + more) continue;
         for (const b of legs) {
           const s = a.d + b.d;
-          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s || ((s >= S || b.y > a.y - DROP) && !this._over(b.i, x, z))) continue;
+          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s || (s >= S && !this._over(b.i, x, z))) continue;
           this.two = true;
           if (s < S && a.d < OUT + more) low = Math.min(low, b.y + 0.12);
           // (a little further apart: the edge of the drop, no higher than they are)
-          else if (a.d > 3 && b.y < a.y - DROP) low = Math.min(low, a.y - 0.45);
+          else if (a.d > 4.4 && b.y < a.y - DROP) low = Math.min(low, a.y - 0.45);
         }
       }
     }
@@ -632,8 +632,7 @@ export class RockCuts {
         const px = x + dx * a - ax, pz = z + dz * a - az, t = clamp((px * vx + pz * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
         if (Math.hypot(px - vx * t, pz - vz * t) >= w) continue;
         const Y = r.y[i] + (r.y[i + 1] - r.y[i]) * t;
-        const near = a - 0.1 < d, high = Y <= y - DROP;
-        if ((!near && !high) || (!(near && high) && !this._over(i, x, z))) break;
+        if (a - 0.1 >= d && (Y > y - DROP || !this._over(i, x, z))) break;
         far = Math.max(2.75, a - 0.1);
         low = Y;
         break;
@@ -730,10 +729,7 @@ export class RockCuts {
         const H = a >= 0 && b >= 0 && a < N && b < N && lower.get(b * N + a);
         if (!H) return 0;
         const p = ((x - x0) / sp - a) * F + 1, q = ((z - z0) / sp - b) * F + 1, l = Math.floor(p), m = Math.floor(q), u = p - l, v = q - m, g = m * Q + l;
-        const A = H[g], B = H[g + 1], C = H[g + Q], D = H[g + Q + 1], least = Math.min(A, B, C, D);
-        // (nothing stands on a wall; elsewhere, on the very triangles that are drawn)
-        const y = Math.max(A, B, C, D) - least > (2.5 * sp) / F ? least - 1.5 : u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v);
-        return y - f.height(x, z);
+        return (H[g] * (1 - u) + H[g + 1] * u) * (1 - v) + (H[g + Q] * (1 - u) + H[g + Q + 1] * u) * v - f.height(x, z);
       };
     }
     return out;
