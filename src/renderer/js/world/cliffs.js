@@ -592,13 +592,15 @@ export class RockCuts {
   }
 
   // Does this square of the ground, as large as it is, lie over a road?
-  _covers(a, b, x0, z0, sp, hs, W) {
+  _covers(a, b, x0, z0, sp, hs, W, F) {
     const o = (b + 1) * W + a + 1, A = hs[o], B = hs[o + 1], C = hs[o + W], D = hs[o + W + 1], hi = Math.max(A, B, C, D), x = x0 + a * sp, z = z0 + b * sp;
     if (this._clear(x + sp / 2, z + sp / 2, hi, 0.72 * sp) === hi) return false; // (no road so low, so near)
+    // (or, where it is steep, so near that its edge would)
+    const long = 0.01 + ((1.42 * sp) / F) * clamp((hi - Math.min(A, B, C, D)) / 3, 0, 1);
     for (let q = 0; q <= 8; q++) for (let p = 0; p <= 8; p++) {
       // (drawn as two triangles, or smoothly by hummocks.js)
       const u = p / 8, v = q / 8, h = Math.max((A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v, u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v));
-      if (this._clear(x + u * sp, z + v * sp, h, 1e-3, 0.25) < h) return true;
+      if (this._clear(x + u * sp, z + v * sp, h, long, 0.25) < h) return true;
     }
     return false;
   }
@@ -635,7 +637,7 @@ export class RockCuts {
             bank = S.sB && S.sB[k] > 0 && road.d < S.sB[k] + 4.2;
           }
         }
-        if (!cut && !bank && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6) && !this._covers(a, b, x0, z0, sp, hs, W)) continue;
+        if (!cut && !bank && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6) && !this._covers(a, b, x0, z0, sp, hs, W, F)) continue;
         if (a >= 0 && b >= 0 && a < N && b < N && skip[b * N + a]) continue;
         fine[(b + 1) * M + a + 1] = bank ? 2 : 1;
         any = true;
