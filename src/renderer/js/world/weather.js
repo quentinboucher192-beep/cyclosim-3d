@@ -93,7 +93,7 @@ export function withCloudShadow(material, tag = '') {
     if (grass) sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', '#ifdef USE_SHADOWMAP\n  worldPosition.xyz = behind;\n#endif\n#include <shadowmap_vertex>');
     sh.fragmentShader =
       (grass ? '#define ON_GRASS\n' : SOLID.test(tag) ? '#define SUN_SIDE\n' : '') + FINE_GLSL + 'varying float vCloudS;\n' + (open ? 'varying vec3 vOpenSky;\n' : '') + (land ? landFragHead(land) : '') +
-      sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float sunK = vCloudS;${land && !land.point ? (land.soft ? '' : ' if (dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, vec3(1.0)) > 0.0)') + ' sunK *= landSun();' : ''} reflectedLight.directDiffuse *= sunK; reflectedLight.directSpecular *= sunK; }${open ? '\nreflectedLight.indirectDiffuse *= vOpenSky;' : ''}`);
+      sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float sunK = vCloudS;${land && !land.point ? (land.soft ? '' : ' if (dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, vec3(1.0)) > 0.0)') + ' sunK *= landSun();' : ''} reflectedLight.directDiffuse *= sunK; reflectedLight.directSpecular *= sunK; }${open ? '\nreflectedLight.indirectDiffuse *= 1.0;' : ''}`);
   };
   material.customProgramCacheKey = () => key + '|cloudsv' + tag + (LAND.on ? 'L' : '');
   material.needsUpdate = true;
