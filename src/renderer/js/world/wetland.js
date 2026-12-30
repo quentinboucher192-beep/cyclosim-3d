@@ -327,7 +327,7 @@ void main() {
     if (road < 0.98) {
       float one = 1.0 - facing, F = 0.02 + 0.5 * one * one * one * one * one, open1 = smoothstep(-0.1, 0.6, up);
       vec3 w = c;
-      if (leaf || lawn || torn > 0.5) w = c * mix(1.0, 0.86, wet);
+      if (leaf || lawn || torn > 0.5) w = c;
       else {
         // (a wall is only damp; a pavement, a roof and a car are wet)
         w = c * mix(1.0, mix(0.9, kind > 0 ? 0.72 : 0.66, open1), wet);
