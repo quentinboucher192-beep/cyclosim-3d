@@ -593,41 +593,6 @@ export class RockCuts {
     return Math.min(h, first, low);
   }
 
-  // Inside a tight bend, between the road that comes in and the road that goes out a few metres higher: a plain slope from
-  // one to the other, not the step that the ground h has there. (Both sides of the road count, the nearer the more; on the
-  // outside, on a straight, and where it would be as steep as a wall: h)
-  bent(x, z, h) {
-    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), P = [], far = 14;
-    let near = null;
-    for (let k = 0; k < l.length; k++) {
-      const i = l[k], vx = r.x[i + 1] - r.x[i], vz = r.z[i + 1] - r.z[i], t = clamp(((x - r.x[i]) * vx + (z - r.z[i]) * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
-      const px = r.x[i] + vx * t - x, pz = r.z[i] + vz * t - z, d = Math.hypot(px, pz);
-      if (d >= far || (r.bridge && r.bridge[i]) || (r.onRing && r.onRing[i])) continue;
-      const q = { i, d, px, pz, y: r.y[i] + (r.y[i + 1] - r.y[i]) * t };
-      P.push(q);
-      if (!near || d < near.d) near = q;
-    }
-    if (!near || near.d < 3) return h;
-    let W = 0, X = 0, Z = 0, D = 0, Y = 0, YY = 0, V = 0, S = 0;
-    for (const { i, d, px, pz, y } of P) {
-      if (Math.abs(i - near.i) * r.ds > 70) continue;
-      const w = (1 - d / far) ** 2 / Math.max(d - 2.6, 0.2), v = w / Math.max(d - 3.4, 0.2) ** 1.5;
-      W += w;
-      X += (w * px) / d;
-      Z += (w * pz) / d;
-      D += w * d;
-      Y += w * y;
-      YY += w * (y - near.y) ** 2;
-      V += v;
-      S += v * y;
-    }
-    if (!W) return h;
-    const m = Y / W - near.y, rise = Math.sqrt(Math.max(0, YY / W - m * m)), k = smoothstep(0.3, 0.55, 1 - Math.hypot(X, Z) / W) * smoothstep(0.25, 0.5, rise) * (1 - smoothstep(0.9, 1.3, rise / Math.max(0.3, D / W - 4.2)));
-    if (k <= 0) return h;
-    const by = S / V - 0.28 - h;
-    return h + by * k * smoothstep(0.15, 0.4, Math.abs(by));
-  }
-
   // Do the large squares of the ground lie over the road near its point i, on the side of (x, z)?
   _over(i, x, z) {
     const r = this.route, f = this.field, e = (z - r.z[i]) * (r.x[i + 1] - r.x[i]) - (x - r.x[i]) * (r.z[i + 1] - r.z[i]) > 0 ? 1 : -1, some = (this.over ??= new Map());
@@ -745,9 +710,9 @@ export class RockCuts {
             }
             if (Number.isNaN(seen[g])) {
               const x = x0 + (a + (l - 1) / F) * sp, z = z0 + (b + (m - 1) / F) * sp;
-              const h0 = f.height(x, z), h = is(b, a) > 1 ? this._low(x, z, flat(a + (l - 1) / F, b + (m - 1) / F)) : this.bent(x, z, h0);
+              const h = is(b, a) > 1 ? this._low(x, z, flat(a + (l - 1) / F, b + (m - 1) / F)) : f.height(x, z);
               seen[g] = this._clear(x, z, h, (1.42 * sp) / F);
-              if (seen[g] < h - 0.05 || (is(b, a) === 1 && Math.abs(h - h0) > 0.05)) held[b * N + a] = 1;
+              if (seen[g] < h - 0.05) held[b * N + a] = 1;
             }
             H[m * Q + l] = seen[g];
           }
