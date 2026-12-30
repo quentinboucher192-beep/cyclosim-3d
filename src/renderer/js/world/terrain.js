@@ -831,11 +831,16 @@ function* shoulder(field, x0, z0, S, fine) {
       pt[4][1] = Math.min(far, Y - 0.35);
       pt[3][1] = Math.min((pt[2][1] + pt[4][1]) / 2 + 0.04, mid + 0.12);
       // (beside squares cut fine, level and then a drop: the grass goes as far as the edge, whose bare top would stand out of it here and there)
+      let turf = false;
       if (fine && pt[4][1] < Y - 1 && fine(X, Z, -tz * e, tx * e, more)) {
         let d = 0, h = 0, g;
         for (let o = 4.6; o < 6.9; o += 0.2) if ((g = field.height(X - tz * (o + more) * e, Z + tx * (o + more) * e)) > Y - 0.7) (d = o), (h = g);
         const y = Math.min(h + 0.06, Y - 0.03);
-        if (d && y > pt[3][1]) pt[3] = [X - tz * (d + more) * e, y, Z + tx * (d + more) * e];
+        if (d && y > pt[3][1]) {
+          turf = true;
+          d += 0.2 + more;
+          pt[3] = [X - tz * d * e, y, Z + tx * d * e];
+        }
       }
       // (behind a pavement the ground is as high as it is)
       const up = walks ? (e > 0 ? walks.right : walks.left)[i] : 0;
@@ -856,7 +861,7 @@ function* shoulder(field, x0, z0, S, fine) {
       }
       for (let c = 0; c < Q; c++) {
         // normals: from the slope across the road
-        const a = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], w = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, sl = (b[1] - a[1]) / w;
+        const a = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], w = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, sl = Math.max((b[1] - a[1]) / w, turf && !under ? -0.6 : -Infinity); // (grass, however steep)
         const nx = (-tz * e) * -sl, nz = tx * e * -sl, l = Math.hypot(nx, 1, nz);
         P.push(pt[c][0], pt[c][1], pt[c][2], nx / l, 1 / l, nz / l);
       }
