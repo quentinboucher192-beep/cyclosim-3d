@@ -1,5 +1,5 @@
 ID='03'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r337'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-n263bw'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/warmcast-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r337' '/tmp/claude-0/s/259764356174/scratchpad/lac/annecy.gpx' '3.2' '4.2' '0.2' 'low')
+ENVS=('LOG=1' 'QUALITY=high')
+CMD=('node' 'look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-n263bw' 'w237PD1' 'look/w237/PD.json' '1920' '1009')
