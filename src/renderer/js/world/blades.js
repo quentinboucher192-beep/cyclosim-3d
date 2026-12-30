@@ -152,6 +152,16 @@ const RINGS = {
     { far: 150, size: 30, tufts: 0.42, wide: 3.2, big: 2 },
   ],
 };
+// (in medium, from 11 to 72 m: short tufts of the same height, all as wide as five times that, lay there
+// like scales, in rows. As many of them, but each its own height and width; the tall ones have that already)
+const ODD_SIZE = [
+  'float size = (0.8 + 0.42 * aMore.x)',
+  `float odd = uRing.x > 8.0 && uRing.x < 30.0 && leaves <= blades ? 1.0 - smoothstep(0.3, 0.55, tall) : 0.0;
+        float size = mix(0.8 + 0.42 * aMore.x, 0.68 + 1.35 * aMore.x * aMore.x * aMore.x, odd)`,
+];
+const ODD_WIDTH = ['broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y)', 'broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * mix(1.0, mix(1.35, 0.6, aMore.x), odd)'];
+// (and a low one stands in the shade of the others, a high one in the sun: as light as before on the whole)
+const ODD_SHADE = ['* (0.86 + 0.28 * aMore.z);', `* (0.86 + 0.28 * aMore.z) * mix(1.0, LOW + MORE * aMore.x * aMore.x, uRing.x > 8.0 && uRing.x < 30.0 && leaves0 <= blades ? 1.0 - smoothstep(35.0, 72.0, d) : 0.0);`];
 // (their soft edges are left to the samples of a pixel; the alpha of the
 // picture says something else, see pipeline.js: it is not written)
 const KEEP_ALPHA = { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
@@ -649,6 +659,7 @@ export class Meadow {
     };
     this.rings = RINGS[quality] || RINGS.medium;
     this.smooth = quality !== 'low';
+    this.uneven = quality === 'medium';
     this.up = { value: new THREE.Vector2(0, 1) }; // (how high up the camera is: other plants there; see thin())
     const last = this.rings[this.rings.length - 1].far;
     // (what lies ahead: their middle is in front of the camera, as wide as its
@@ -698,10 +709,10 @@ export class Meadow {
   }
 
   _material(ring, from, last, map, body = NORMAL, key = 'blades3') {
-    const tuft = body === TUFT, smooth = tuft && this.smooth, m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...(smooth && KEEP_ALPHA) });
+    const tuft = body === TUFT, smooth = tuft && this.smooth, uneven = tuft && this.uneven, m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...(smooth && KEEP_ALPHA) });
     // (in low they stand right beside the eye, wide smooth leaves: ferns of their own size there; the other
     // qualities keep their program as it was)
-    const grown = tuft && !smooth ? body.replace('mag *= 1.35;\n          high *= 1.35;', 'float grown = uRing.x > 0.0 ? 1.35 : 1.0;\n          mag *= grown;\n          high *= grown;') : body;
+    const grown = tuft && !smooth ? body.replace('mag *= 1.35;\n          high *= 1.35;', 'float grown = uRing.x > 0.0 ? 1.35 : 1.0;\n          mag *= grown;\n          high *= grown;') : uneven ? body.replace(...ODD_SIZE).replace(...ODD_WIDTH).replace(...ODD_SHADE) : body;
     const u = (m.userData.uniforms = {
       uGmMap: map.uniforms.map, uGmZ: map.uniforms.z, uGmBox: { value: new THREE.Vector4() }, uGmY: { value: new THREE.Vector2() },
       uRing: { value: new THREE.Vector4(from, ring.far, last, ring.tufts ? across(ring) : 0) }, uBlade: { value: new THREE.Vector3(ring.size, ring.wide, ring.big || 1) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? 2 : 0.6 }, uWindTime: WEATHER.uWindTime,
@@ -787,7 +798,7 @@ export class Meadow {
         // (they shade one another: see pipeline.js)
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;'));
     };
-    m.customProgramCacheKey = () => key + (smooth ? 's' : '');
+    m.customProgramCacheKey = () => key + (smooth ? 's' : '') + (uneven ? 'u' : '');
     return tuft ? seasoned(withCloudShadow(m, 'blade'), 'grass') : withCloudShadow(m, 'blade');
   }
 
