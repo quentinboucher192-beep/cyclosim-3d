@@ -554,7 +554,7 @@ export class RockCuts {
   // stands beside the lane is held down as far as one of them would reach over it.
   // (more: how much wider to look for what is said in the end)
   _clear(x, z, h, long, verge = 0.1, more = 0) {
-    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), R = LANE + long, S = OUT + LANE + more, W = S + ASIDE + 1.2, legs = []; // (a little before the sides of the road stop)
+    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), R = LANE + long, S = OUT + LANE + more, W = S + ASIDE, legs = [];
     let best = Infinity, first = Infinity, low = Infinity, leg = null;
     for (let k = 0; k < l.length; k++) {
       const i = l[k], ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az;
