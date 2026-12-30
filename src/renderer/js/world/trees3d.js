@@ -787,7 +787,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   tShade = clamp(vFarSky.z, 0.0, 1.0) * vFarSky.w;
   tSeen = leafSeen(max(dot(tSun, vSides), 0.0)) * tShade;
   diffuseColor.rgb *= mix(vec3(1.0), leafTone(tThin, tSeen), tLeaf);
-  if (vPine > 1.0) diffuseColor.rgb *= 1.0 + (vPine - 1.0) * 0.6 * tSeen * tSeen;
+  if (vPine > 1.0) diffuseColor.rgb *= 1.0 + (vPine - 1.0) * 0.4 * tSeen;
   tOpen = clamp((vFarSky.x + vFarSky.y * dot(tSun, vec4(0.375))) * vFarSky.w, 0.0, 1.0);
   tOpen *= sqrt(tOpen);
   tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);
