@@ -106,7 +106,7 @@ export const treeLib = () => LIB;
 // picture of the tree appears over the light mesh, then the mesh goes.
 // (of a pine: where its meshes end, a share of where the others do, and where its picture is gone, a share of that;
 // in the snow like the others: its picture has no branches for the snow to lie on)
-const PINE = { end: 0.62, gone: 0.42 };
+const PINE = { end: 0.62, gone: 0.26 };
 const NEAR_GLSL = /* glsl */ `
 uniform vec4 uNear;
 uniform vec2 uNearFade;
@@ -119,7 +119,15 @@ float treeOut; // metres to go toward the sun to be out of the crown
 // (where the meshes end, and over how many metres. A pine, whose cards look like the
 // leaves of a maple at that distance, gives way to its picture sooner: treePine)
 vec2 nearEnd;
-void treePine() { nearEnd = uNear.w * uPine.x * vec2(1.0, 1.0 - uPine.y); }
+// (pixels of the screen, 1009 high, for one of the picture of a pine, in the middle of its crown: beyond one it is soft.
+// It was taken from the side: a crown that does not stand above the eye keeps its meshes for as long as the other trees)
+float pineSize() {
+  float tall = length(instanceMatrix[1].xyz);
+  vec4 at = modelMatrix * vec4(instanceMatrix[3].xyz + vec3(0.0, 12.0 * tall, 0.0), 1.0);
+  tall *= 1.5 - 0.5 * smoothstep(0.1, 0.3, (at.y - cameraPosition.y) / max(distance(at.xz, cameraPosition.xz), 1.0));
+  at = viewMatrix * at;
+  return 9.5 * projectionMatrix[1][1] * tall / max(-at.z, 1.0) * uPine.x * ${(1 / PINE.end).toFixed(3)};
+}
 float treeDistance() {
   return distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, uNear.xy);
 }
@@ -368,7 +376,7 @@ function meshVertex(src, shadow) {
       .replace('#include <uv_vertex>', `#include <uv_vertex>
   vTree = _tree;
   nearEnd = vec2(uNear.w, uNearFade.y);
-  ${shadow ? '' : 'if (uPine.x < 0.99 && (_tree.z > 0.5 ? abs(abs(_tree.z - 0.882) - 0.098) < 0.005 : abs(_tree.z * 255.0 - 1.0) < 0.3)) treePine();'}
+  ${shadow ? '' : 'float needles = uPine.x < 0.99 && abs(abs(_tree.z - 0.882) - 0.098) < 0.005 ? smoothstep(0.52, 0.72, pineSize()) : 1.0;'}
   { float d = treeDistance();
     treePos = position;
     vTree.y = position.y; // (the fragments need the height)
@@ -379,6 +387,7 @@ function meshVertex(src, shadow) {
     vShow = uDetail > 0.5
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
       : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(nearEnd.x - 0.5 * nearEnd.y, nearEnd.x, d), step(d, nearEnd.x - 0.3 * nearEnd.y), wood));
+    ${shadow ? '' : 'vShow = min(vShow, needles);'}
     treeShape(treePos);
     ${shadow ? '' : `// A picture is taken from far away: the branches in front are not larger
     // in it than those behind, and it turns with the camera. So does the mesh as
@@ -395,9 +404,6 @@ function meshVertex(src, shadow) {
       if (along < 0.0) face = -face;
       float x = dot(off.xz, vec2(face.y, -face.x)), z = dot(off.xz, face);
       off.xz = mix(off.xz, vec2(back.y, -back.x) * (x * clamp(1.0 - z / length(eye), 0.5, 1.5)) + back * z, even * smoothstep(0.5, 0.8, abs(along)));
-      // (a pine, seen from below while both are there: its boughs in front would come up over the gaps
-      // of its picture, those behind sink into them. Each at the height that it has in the picture)
-      if (nearEnd.x < uNear.w) off.y += (eye.y - off.y) * clamp(z / length(eye), -0.5, 0.5) * even * smoothstep(0.5, 0.8, abs(along));
       treePos = transpose(own) * off / vec3(sx, dot(own[1], own[1]), sz);
     }
 `}    // (whole cards are missing, none by halves: that would be dotted)
@@ -622,7 +628,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4w'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4y'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
 }
 
@@ -697,9 +703,9 @@ function pictureVertex(src, shadow, outline) {
   vMapUv = uOutline[treePoint].zw;
   nearEnd = vec2(uNear.w, uNearFade.y);
   ${shadow ? '' : `vPine = 0.0;
-  if (uPine.x < 0.99 && treePoint / ${outline.count} % ${SIDES} == 1) { treePine(); vPine = 1.0; }`}
+  if (uPine.x < 0.99 && treePoint / ${outline.count} % ${SIDES} == 1) vPine = 1.0;`}
   { vShow = smoothstep(nearEnd.x - nearEnd.y, nearEnd.x - 0.5 * nearEnd.y, treeDistance());
-    ${shadow ? '' : 'if (vPine > 0.5) vShow = clamp((treeDistance() - nearEnd.x + nearEnd.y) / (0.5 * nearEnd.y), 0.0, 1.0);'}
+    ${shadow ? '' : 'if (vPine > 0.5) vShow = clamp((0.95 - pineSize()) / 0.23, 0.0, 1.0);'}
     vec3 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
     vec3 to = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'cameraPosition - ip - vec3(0.0, 4.0, 0.0)'};
     float flat2 = max(length(to.xz), 1e-3);
@@ -740,7 +746,7 @@ function pictureVertex(src, shadow, outline) {
     vThin = vec3(2.0 * treeThin, round1.xz * uOutline[treePoint].xy + round1.yw);
     vTreeTint *= treePoint % ${SIDES * outline.count} < ${PLANTS.filter((k) => k.group === 'conifer').length * outline.count} ? vec3(${NEEDLES}) : mix(vec3(1.0), vec3(0.95, 1.02, 0.88), afar);
     // (near, a pine is as light as its meshes, whose needles are lighter in the shade, and the sky shows between its tufts)
-    if (vPine > 0.5) { float by = (1.0 - smoothstep(nearEnd.x, uNear.w, treeDistance())) * min(1.0, (1.0 - uPine.x) * ${(1 / (1 - PINE.end)).toFixed(3)}); vPine += by; vThin.x += 2.0 * by; }`}
+    if (vPine > 0.5) { float by = (1.0 - smoothstep(uNear.w * uPine.x, uNear.w, treeDistance())) * min(1.0, (1.0 - uPine.x) * ${(1 / (1 - PINE.end)).toFixed(3)}); vPine += by; vThin.x += 2.0 * by; }`}
     off = transpose(mat3(im[0] / sx, im[1] / sy, im[2] / sx)) * off;
     treePos = vec3(off.x / sx, off.y / sy, off.z / sx);
     vFarR = (viewMatrix * vec4(right * mirror, 0.0)).xyz;
@@ -782,6 +788,8 @@ function pictureMaterial(lib, near, antialias, outline) {
     float n = mix(mix(treeDither(i), treeDither(i + vec2(1.0, 0.0)), f.x), mix(treeDither(i + vec2(0.0, 1.0)), treeDither(i + 1.0), f.x), f.y);
     tShow = step(clamp(1.35 * n - 0.175, 0.0, 1.0) * 0.8 + 0.2 * treeDither(floor(vMapUv * tTexels / 2.0)), tShow);
   }
+  // (below its crown, its real trunk is there: not the one of the picture)
+  if (vPine > 1.35 + 0.4 * treeDither(floor(vMapUv * tTexels / 2.0)) && fract(vMapUv.y * 2.0) < 0.316) tShow = 0.0;
   tLeaf = smoothstep(0.0, 0.25, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 1e-3) + 0.05);
   tThin = leafThin(diffuseColor.rgb);`)
         // (the wood of the pines is orange, and shone through a whole hillside; no other wood is so red)
@@ -792,7 +800,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   tShade = clamp(vFarSky.z, 0.0, 1.0) * vFarSky.w;
   tSeen = leafSeen(max(dot(tSun, vSides), 0.0)) * tShade;
   diffuseColor.rgb *= mix(vec3(1.0), leafTone(tThin, tSeen), tLeaf);
-  if (vPine > 1.0) diffuseColor.rgb *= 1.0 + (vPine - 1.0) * 0.5 * (1.0 - tSeen);
+  if (vPine > 1.0) diffuseColor.rgb *= 1.0 + (vPine - 1.0) * 0.6 * (1.0 - tSeen);
   tOpen = clamp((vFarSky.x + vFarSky.y * dot(tSun, vec4(0.375))) * vFarSky.w, 0.0, 1.0);
   tOpen *= sqrt(tOpen);
   tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);
@@ -806,7 +814,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4v';
+  m.customProgramCacheKey = () => 'tree-pictures4y';
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp'), 'picture');
 }
 
@@ -1124,10 +1132,10 @@ export class NearTrees {
         t.side[i] = T[o + 3] < 0 ? -1 : 1;
       }
       t.last[i] = this.frame;
-      const pine = f.p === 1 && pineEnd < 0.99, end = pine ? r1 * pineEnd : r1, gone = pine ? end * PINE.gone : hidden;
+      const pine = f.p === 1 && pineEnd < 0.99, gone = pine ? r1 * PINE.gone : hidden;
       if (f.d < Math.min(gone, free)) this._turn(t, i, ex * Math.sin(t.yaw[i]) + ez * Math.cos(t.yaw[i]) < 0 ? -t.side[i] : t.side[i]);
       else if (f.seen && f.d > gone - 3 && t.turned[i] > this.sent) stale = true;
-      const mesh = f.seen && f.d < end, shade = this.shades.length && f.d < rs;
+      const mesh = f.seen && f.d < r1, shade = this.shades.length && f.d < rs;
       if (!mesh && !shade) continue;
       // (mirrored like its picture was: see pictureVertex)
       // (the picture of its right side: a quarter turn, and it is z that goes across)
