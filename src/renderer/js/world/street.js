@@ -255,7 +255,7 @@ class Shape {
     g.userData.runs = yield* inRuns(g, lists.map((l) => l.length), along);
     // (once on the graphics card, no need of a second copy)
     for (const x of [f, b]) x.onUpload(function () {
-      this.array = null;
+      
     });
     return g;
   }
