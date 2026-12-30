@@ -2795,3 +2795,9 @@ label.ti-zone:has(input:checked) { border-color: var(--accent); }
 @media (max-width: 1100px) { .fst { grid-template-columns: 230px minmax(0, 1fr); } }
 .gm-around { gap: 4px 14px; align-items: center; }
 #geSigns { display: flex; gap: 14px; font-variant-numeric: tabular-nums; }
+
+/* power profile of the statistics */
+.pp-grid { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(440px, 1.1fr); gap: 18px; align-items: center; margin: 8px 0 14px; }
+.pp-grid > * { min-width: 0; }
+.chart-legend .key.pp-could, .chart-tip .key.pp-could { background: repeating-linear-gradient(90deg, #e8ecf5 0 4px, transparent 4px 7px); }
+@media (max-width: 1180px) { .pp-grid { grid-template-columns: 1fr; } }
