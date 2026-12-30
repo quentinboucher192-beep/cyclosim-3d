@@ -514,8 +514,8 @@ const TUFT = `${ROOT}
         }
         // (one whole fern of the two of its strip)
         if (kind == FERN) {
-          mag *= 1.35;
-          high *= 1.35;
+          mag *= (uBlade.z == 1.05 ? 1.0 : 1.35);
+          high *= (uBlade.z == 1.05 ? 1.0 : 1.35);
           broad = 0.5 * mag;
           taper = 0.0;
         }
