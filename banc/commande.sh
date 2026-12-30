@@ -2,4 +2,4 @@ ID='16'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r329'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=()
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/progs-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r329' '/tmp/claude-0/s/259764356174/scratchpad/files/gresivaudan.gpx' '12' 'low' 'r329-low-gre')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/progs-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r329' 'demo0' '1' 'low' 'r329-low-d0')
