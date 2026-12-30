@@ -318,13 +318,14 @@ const EDGE_GLSL = /* glsl */ `
 #endif
   { vec2 g = floor(vMapUv * tTexels / exp2(max(0.0, floor(log2(max(tPixel, 1e-3)) + 0.5))));
     float h = 0.5 + (fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.25;
-    float cut = (0.18 + 0.58 * h) / tDense;
-    // (the needles of a pine: from the fringe to the heart of a tuft, in short strokes that lean one way or the other)
+    // (the needles of a pine are cut from the fringe to the heart of their tuft, in short strokes that lean one way or the other)
     if (tPine > 0.0) {
+      g = floor(g * 0.5);
       float q = treeDither(g / 6.0), at = treeDither(vec2(g.x + (q > 0.5 ? 0.4 + q : -0.4 - q) * g.y, floor(g.y / 4.0) + 17.0 * floor(q * 8.0)));
-      cut = mix(cut, 0.34 + 0.66 * (0.65 * at + 0.35 * treeDither(g)), tPine);
+      diffuseColor.a += ((0.18 + 0.58 * h) / tDense - 0.22 - 1.03 * (0.65 * at + 0.35 * treeDither(g))) * tPine;
+      diffuseColor.rgb *= 1.0 + (at - 0.5) * 0.5 * tPine;
     }
-    if (diffuseColor.a * mix(1.0, tShow, tSoft) < mix(tCut, cut, tSoft) || (tShow < 1.0 && h >= tShow)) discard;
+    if (diffuseColor.a * mix(1.0, tShow, tSoft) < mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft) || (tShow < 1.0 && h >= tShow)) discard;
     diffuseColor.a = 1.5; }
 `;
 
