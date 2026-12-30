@@ -438,7 +438,7 @@ void main() {
   }
 
   // ---- the rain and the snow in the air
-  float far1 = 0.0;
+  float far1 = 1.0 - exp(-uAir.x * max(z - 12.0, 0.0));
   c = mix(c, skyColor(vec3(dir.x, max(dir.y, 0.0), dir.z)), far1);
   keep *= 1.0 - far1;
   gl_FragColor.rgb = c;
