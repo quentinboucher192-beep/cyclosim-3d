@@ -120,6 +120,8 @@ const SPURS = 246; // (the map of the places where the road goes through a spur)
 
 const HILL = { y: 0, level(x, z, h, natural) { this.y = natural; return h; } };
 
+const LANE = 3.4; // (m from the middle of the road: no ground above it there)
+
 export class RockCuts {
   constructor(field) {
     const r = (this.route = field.route), n = r.n;
@@ -544,6 +546,41 @@ export class RockCuts {
     v.z = pz + ((v.z - pz) * most) / road.d;
   }
 
+  // The ground at (x, z), h high, where it must not lie over a road: hairpins one above the
+  // other, a few metres apart, with a wall between them. Its triangles are so long (m): what
+  // stands beside the lane is held down as far as one of them would reach over it.
+  _clear(x, z, h, long) {
+    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), R = LANE + long;
+    let best = Infinity, first = Infinity, low = Infinity;
+    for (let k = 0; k < l.length; k++) {
+      const i = l[k], ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az;
+      const t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1e-9), 0, 1), px = ax + vx * t - x, pz = az + vz * t - z;
+      if (px * px + pz * pz > (R + 3) * (R + 3)) continue;
+      const d = Math.max(0, Math.hypot(px, pz) - (r.extra ? r.extra[i] : 0));
+      if (d >= R) continue;
+      const y = r.y[i] + (r.y[i + 1] - r.y[i]) * t, top = y + (d > LANE ? 0.12 / (1 - (d - LANE) / long) : 0.06);
+      if (d < best) {
+        best = d;
+        first = top;
+      }
+      // (another leg, not the same one a little lower down)
+      if (h > y + 0.6 && top < low) low = top;
+    }
+    return Math.min(h, first, low);
+  }
+
+  // Does this square of the ground, as large as it is, lie over a road?
+  _covers(a, b, x0, z0, sp, hs, W) {
+    const o = (b + 1) * W + a + 1, A = hs[o], B = hs[o + 1], C = hs[o + W], D = hs[o + W + 1], hi = Math.max(A, B, C, D), x = x0 + a * sp, z = z0 + b * sp;
+    if (this._clear(x + sp / 2, z + sp / 2, hi, 0.72 * sp) === hi) return false; // (no road so low, so near)
+    for (let q = 0; q <= 8; q++) for (let p = 0; p <= 8; p++) {
+      // (drawn as two triangles, or smoothly by hummocks.js)
+      const u = p / 8, v = q / 8, h = Math.max((A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v, u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v));
+      if (this._clear(x + u * sp, z + v * sp, h, 1e-3) < h) return true;
+    }
+    return false;
+  }
+
   // The squares of a tile that a cut crosses, F x F: the ground follows it.
   // (Like those of hummocks.js. skip: marks what is cut finer already.)
   *squares(x0, z0, N, sp, hs, ds, W, F, skip) {
@@ -551,6 +588,11 @@ export class RockCuts {
     for (const d of ds) if (d < min) min = d;
     if (min > 16) return null;
     const f = this.field, M = N + 2, fine = new Uint8Array(M * M); // (one square around the tile too)
+    // (the ground as the large squares draw it)
+    const flat = (u, v) => {
+      const a = clamp(Math.floor(u), -1, N), b = clamp(Math.floor(v), -1, N), o = (b + 1) * W + a + 1, p = u - a, q = v - b;
+      return (hs[o] * (1 - p) + hs[o + 1] * p) * (1 - q) + (hs[o + W] * (1 - p) + hs[o + W + 1] * p) * q;
+    };
     let any = false;
     for (let b = -1; b <= N; b++) {
       if (b % 6 === 0) yield;
@@ -571,7 +613,7 @@ export class RockCuts {
             bank = S.sB && S.sB[k] > 0 && road.d < S.sB[k] + 4.2;
           }
         }
-        if (!cut && !bank && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6)) continue;
+        if (!cut && !bank && !(S.B[i] + S.B[i + 1] > 0.1 && road.d < 13.5 && road.d > 2.6) && !this._covers(a, b, x0, z0, sp, hs, W)) continue;
         if (a >= 0 && b >= 0 && a < N && b < N && skip[b * N + a]) continue;
         fine[(b + 1) * M + a + 1] = bank ? 2 : 1;
         any = true;
@@ -579,11 +621,6 @@ export class RockCuts {
     }
     if (!any) return null;
     const is = (b, a) => fine[(b + 1) * M + a + 1];
-    // (the ground as the large squares draw it)
-    const flat = (u, v) => {
-      const a = clamp(Math.floor(u), -1, N), b = clamp(Math.floor(v), -1, N), o = (b + 1) * W + a + 1, p = u - a, q = v - b;
-      return (hs[o] * (1 - p) + hs[o + 1] * p) * (1 - q) + (hs[o + W] * (1 - p) + hs[o + W + 1] * p) * q;
-    };
     const L = N * F + 3, seen = new Float32Array(L * L).fill(NaN), Q = F + 3, zero = new Float32Array(Q * Q), out = [];
     for (let b = 0; b < N; b++) {
       for (let a = 0; a < N; a++) {
@@ -598,7 +635,7 @@ export class RockCuts {
             }
             if (Number.isNaN(seen[g])) {
               const x = x0 + (a + (l - 1) / F) * sp, z = z0 + (b + (m - 1) / F) * sp;
-              seen[g] = is(b, a) > 1 ? this._low(x, z, flat(a + (l - 1) / F, b + (m - 1) / F)) : f.height(x, z);
+              seen[g] = this._clear(x, z, is(b, a) > 1 ? this._low(x, z, flat(a + (l - 1) / F, b + (m - 1) / F)) : f.height(x, z), (1.42 * sp) / F);
             }
             H[m * Q + l] = seen[g];
           }

@@ -13,7 +13,7 @@ const held = new WeakSet();
 export const hold = (a) => void held.add(a);
 export function letGo(a) {
   const b = a && a.buffer;
-  if (window.LETGO && b && !held.has(a) && b.byteLength === a.byteLength && b.transfer) b.transfer(0);
+  if (b && !held.has(a) && b.byteLength === a.byteLength && b.transfer) b.transfer(0);
 }
 // (last: nobody else needs it)
 export function release(a, last) {
@@ -35,7 +35,9 @@ export function onceSent(tex, then = null) {
 }
 
 // A shape: drawn by one mesh, its bounds already known.
-const drop = function () {};
+const drop = function () {
+  this.array = null;
+};
 export function shapeOnceSent(g) {
   if (!g.boundingSphere) g.computeBoundingSphere();
   for (const a of [...Object.values(g.attributes), g.index]) if (a && !a.isInterleavedBufferAttribute) a.onUpload(drop);
