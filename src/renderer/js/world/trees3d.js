@@ -286,7 +286,7 @@ const FILL_GLSL = /* glsl */ `
 #endif
 #include <lights_fragment_maps>
 `;
-const SKY_GLSL = '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= mix(tSky, mix(0.08, 1.38, tOpen), dySkyK.w * tLeaf);\n';
+const SKY_GLSL = '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= mix(tSky, 0.03 + 2.4 * tOpen * tOpen, dySkyK.w * tLeaf);\n';
 // Close to the eye, a clean edge; further away, the share of the pixel that
 // the leaves cover, spread on the samples of the pixel: fine needles stay
 // fine, and a crown keeps its density at any distance. Without samples (low
