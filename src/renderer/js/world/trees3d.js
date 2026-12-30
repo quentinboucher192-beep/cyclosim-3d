@@ -82,8 +82,6 @@ export function preloadTrees() {
       info[o.name] = o.userData;
     });
     for (const k of PLANTS) for (const l of ['_0', '_1']) if (geos[k.name + l]) frontFirst(geos[k.name + l]);
-    // (the needles of a pine have a mark of their own, a hair under that of the others: see treePine)
-    for (const g of [geos.pine_0, geos.pine_1]) for (let T = g.attributes._tree, i = 0; i < T.count; i++) if (T.getZ(i) > 0.5) T.setZ(i, T.getZ(i) * 0.9805);
     LIB = { geos, info, cards, cardsN, bark, barkN, far, farN, farSun };
     return true;
   })().catch((e) => {
@@ -104,37 +102,21 @@ export const treeLib = () => LIB;
 // come one after the other, then those of the detailed one go, each leaf at
 // its own moment and never half transparent. Before the second radius the
 // picture of the tree appears over the light mesh, then the mesh goes.
-// (of a pine: where its meshes end, a share of where the others do, and where its picture is gone, a share of that;
-// in the snow like the others: its picture has no branches for the snow to lie on)
-const PINE = { end: 0.62, gone: 0.26 };
 const NEAR_GLSL = /* glsl */ `
 uniform vec4 uNear;
 uniform vec2 uNearFade;
-uniform vec2 uPine;
 varying float vShow; // share of the tree that is shown
 vec3 treePos;
 float treeLean;
 float treeThin; // share of its leaves that a tree does not have
 float treeOut; // metres to go toward the sun to be out of the crown
-// (where the meshes end, and over how many metres. A pine, whose cards look like the
-// leaves of a maple at that distance, gives way to its picture sooner: treePine)
-vec2 nearEnd;
-// (pixels of the screen, 1009 high, for one of the picture of a pine, in the middle of its crown: beyond one it is soft.
-// It was taken from the side: a crown that does not stand above the eye keeps its meshes for as long as the other trees)
-float pineSize() {
-  float tall = length(instanceMatrix[1].xyz);
-  vec4 at = modelMatrix * vec4(instanceMatrix[3].xyz + vec3(0.0, 12.0 * tall, 0.0), 1.0);
-  tall *= 1.5 - 0.5 * smoothstep(0.1, 0.3, (at.y - cameraPosition.y) / max(distance(at.xz, cameraPosition.xz), 1.0));
-  at = viewMatrix * at;
-  return 9.5 * projectionMatrix[1][1] * tall / max(-at.z, 1.0) * uPine.x * ${(1 / PINE.end).toFixed(3)};
-}
 float treeDistance() {
   return distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, uNear.xy);
 }
 // 1 where a mesh and its picture are both there: the mesh has the shape of the
 // picture; 0 near the camera, where it has its own.
 float treeFlat() {
-  float gone = nearEnd.x - nearEnd.y;
+  float gone = uNear.w - uNearFade.y;
   return smoothstep(0.2 * gone, gone, treeDistance());
 }
 // No two trees alike: each one leans, bends, widens and stretches a little in
@@ -375,8 +357,6 @@ function meshVertex(src, shadow) {
     src
       .replace('#include <uv_vertex>', `#include <uv_vertex>
   vTree = _tree;
-  nearEnd = vec2(uNear.w, uNearFade.y);
-  ${shadow ? '' : 'float needles = uPine.x < 0.99 && abs(abs(_tree.z - 0.882) - 0.098) < 0.005 ? smoothstep(0.52, 0.72, pineSize()) : 1.0;'}
   { float d = treeDistance();
     treePos = position;
     vTree.y = position.y; // (the fragments need the height)
@@ -386,14 +366,13 @@ function meshVertex(src, shadow) {
     float wood = step(_tree.z, 0.5), then = step(0.5, go);
     vShow = uDetail > 0.5
       ? 1.0 - mix(smoothstep(0.4, 1.0, go), then, wood)
-      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(nearEnd.x - 0.5 * nearEnd.y, nearEnd.x, d), step(d, nearEnd.x - 0.3 * nearEnd.y), wood));
-    ${shadow ? '' : 'vShow = min(vShow, needles);'}
+      : min(mix(smoothstep(0.0, 0.6, go), then, wood), mix(1.0 - smoothstep(uNear.w - 0.5 * uNearFade.y, uNear.w, d), step(d, uNear.w - 0.3 * uNearFade.y), wood));
     treeShape(treePos);
     ${shadow ? '' : `// A picture is taken from far away: the branches in front are not larger
     // in it than those behind, and it turns with the camera. So does the mesh as
     // long as it is there (not across its own side), then it takes its depth. (Only
     // where the pictures come close: beyond 45 m the difference is small.)
-    float even = treeFlat() * (1.0 - smoothstep(25.0, 45.0, nearEnd.x));
+    float even = treeFlat() * (1.0 - smoothstep(25.0, 45.0, uNear.w));
     if (even > 0.0) {
       mat3 own = mat3(instanceMatrix);
       vec3 off = own * treePos, eye = cameraPosition - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
@@ -433,7 +412,7 @@ function meshVertex(src, shadow) {
     // (against the sun, the light comes through the hollows too: they were black there)
     vec2 eye1 = tw.xz - cameraPosition.xz;
     float back1 = 0.8 * smoothstep(0.0, 0.85, dot(eye1, sun.xz) / max(length(eye1) * length(sun.xz), 1e-3));
-    vLit = vec3(dot(_sun, k), treeShade(tw + sun * treeOut) * foot, mix(mix(smoothstep(-0.9, 0.5, mass), 0.7, smoothstep(nearEnd.x - nearEnd.y, nearEnd.x - 0.4 * nearEnd.y, treeDistance())), 0.8, back1));`} }`)
+    vLit = vec3(dot(_sun, k), treeShade(tw + sun * treeOut) * foot, mix(mix(smoothstep(-0.9, 0.5, mass), 0.7, smoothstep(uNear.w - uNearFade.y, uNear.w - 0.4 * uNearFade.y, treeDistance())), 0.8, back1));`} }`)
       .replace('#include <begin_vertex>', '#define position treePos\n#include <begin_vertex>\n#undef position');
   return shadow ? s : s.replace('#include <shadowmap_pars_vertex>', SUN_GLSL);
 }
@@ -628,7 +607,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4y'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4e'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
 }
 
@@ -694,18 +673,14 @@ function pictureVertex(src, shadow, outline) {
     POOL_GLSL(outline.count, KINDS.length) +
     (shadow ? '' : `uniform vec4 uDeep[${outline.count * KINDS.length}];\n`) +
     'varying vec3 vFarR, vFarU, vFarB;\n' +
-    (shadow ? '' : 'varying vec4 vSides, vFarSky;\nvarying vec3 vThin;\nvarying float vPine;\n') +
+    (shadow ? '' : 'varying vec4 vSides, vFarSky;\nvarying vec3 vThin;\n') +
     '#define TREE_PICTURE\n' +
     NEAR_GLSL +
     src
       .replace('#include <uv_vertex>', `treeInstance();
   #include <uv_vertex>
   vMapUv = uOutline[treePoint].zw;
-  nearEnd = vec2(uNear.w, uNearFade.y);
-  ${shadow ? '' : `vPine = 0.0;
-  if (uPine.x < 0.99 && treePoint / ${outline.count} % ${SIDES} == 1) vPine = 1.0;`}
-  { vShow = smoothstep(nearEnd.x - nearEnd.y, nearEnd.x - 0.5 * nearEnd.y, treeDistance());
-    ${shadow ? '' : 'if (vPine > 0.5) vShow = clamp((0.95 - pineSize()) / 0.23, 0.0, 1.0);'}
+  { vShow = smoothstep(uNear.w - uNearFade.y, uNear.w - 0.5 * uNearFade.y, treeDistance());
     vec3 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
     vec3 to = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'cameraPosition - ip - vec3(0.0, 4.0, 0.0)'};
     float flat2 = max(length(to.xz), 1e-3);
@@ -744,9 +719,7 @@ function pictureVertex(src, shadow, outline) {
     const vec4 ROUND[${ROUND.length}] = vec4[](${ROUND.map((v) => `vec4(${v.map((x) => x.toFixed(3))})`)});
     vec4 round1 = ROUND[treePoint / ${outline.count}];
     vThin = vec3(2.0 * treeThin, round1.xz * uOutline[treePoint].xy + round1.yw);
-    vTreeTint *= treePoint % ${SIDES * outline.count} < ${PLANTS.filter((k) => k.group === 'conifer').length * outline.count} ? vec3(${NEEDLES}) : mix(vec3(1.0), vec3(0.95, 1.02, 0.88), afar);
-    // (near, a pine is as light as its meshes, whose needles are lighter in the shade, and the sky shows between its tufts)
-    if (vPine > 0.5) { float by = (1.0 - smoothstep(uNear.w * uPine.x, uNear.w, treeDistance())) * min(1.0, (1.0 - uPine.x) * ${(1 / (1 - PINE.end)).toFixed(3)}); vPine += by; vThin.x += 2.0 * by; }`}
+    vTreeTint *= treePoint % ${SIDES * outline.count} < ${PLANTS.filter((k) => k.group === 'conifer').length * outline.count} ? vec3(${NEEDLES}) : mix(vec3(1.0), vec3(0.95, 1.02, 0.88), afar);`}
     off = transpose(mat3(im[0] / sx, im[1] / sy, im[2] / sx)) * off;
     treePos = vec3(off.x / sx, off.y / sy, off.z / sx);
     vFarR = (viewMatrix * vec4(right * mirror, 0.0)).xyz;
@@ -764,7 +737,7 @@ function pictureMaterial(lib, near, antialias, outline) {
     Object.assign(sh.uniforms, near, outline.uniforms, { uFarN: { value: lib.farN }, uFarSun: { value: lib.farSun } });
     sh.vertexShader = pictureVertex(sh.vertexShader, false, outline);
     sh.fragmentShader =
-      'varying vec3 vFarR, vFarU, vFarB, vTreeTint;\nvarying vec4 vSides, vFarSky;\nvarying vec3 vThin;\nvarying float vPine;\nuniform sampler2D uFarN, uFarSun;\n' +
+      'varying vec3 vFarR, vFarU, vFarB, vTreeTint;\nvarying vec4 vSides, vFarSky;\nvarying vec3 vThin;\nuniform sampler2D uFarN, uFarSun;\n' +
       DITHER_GLSL +
       sh.fragmentShader
         .replace('#include <lights_lambert_pars_fragment>', LIGHT_GLSL)
@@ -781,15 +754,6 @@ function pictureMaterial(lib, near, antialias, outline) {
   tDense = 1.0;
   // (a whole tree: 1 at its corners, a hair less in some pixels between them)
   tShow = vShow > 0.999 ? 1.0 : vShow;
-  // (a pine goes tuft by tuft, a hand to a foot wide and frayed, over all of the way; each one is there or not)
-  if (vPine > 0.5 && tShow < 1.0) {
-    vec2 at = vMapUv * tTexels / 13.0, i = floor(at), f = at - i;
-    f = f * f * (3.0 - 2.0 * f);
-    float n = mix(mix(treeDither(i), treeDither(i + vec2(1.0, 0.0)), f.x), mix(treeDither(i + vec2(0.0, 1.0)), treeDither(i + 1.0), f.x), f.y);
-    tShow = step(clamp(1.35 * n - 0.175, 0.0, 1.0) * 0.8 + 0.2 * treeDither(floor(vMapUv * tTexels / 2.0)), tShow);
-  }
-  // (below its crown, its real trunk is there: not the one of the picture)
-  if (vPine > 1.35 + 0.4 * treeDither(floor(vMapUv * tTexels / 2.0)) && fract(vMapUv.y * 2.0) < 0.316) tShow = 0.0;
   tLeaf = smoothstep(0.0, 0.25, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 1e-3) + 0.05);
   tThin = leafThin(diffuseColor.rgb);`)
         // (the wood of the pines is orange, and shone through a whole hillside; no other wood is so red)
@@ -800,7 +764,6 @@ function pictureMaterial(lib, near, antialias, outline) {
   tShade = clamp(vFarSky.z, 0.0, 1.0) * vFarSky.w;
   tSeen = leafSeen(max(dot(tSun, vSides), 0.0)) * tShade;
   diffuseColor.rgb *= mix(vec3(1.0), leafTone(tThin, tSeen), tLeaf);
-  if (vPine > 1.0) diffuseColor.rgb *= 1.0 + (vPine - 1.0) * 0.6 * (1.0 - tSeen);
   tOpen = clamp((vFarSky.x + vFarSky.y * dot(tSun, vec4(0.375))) * vFarSky.w, 0.0, 1.0);
   tOpen *= sqrt(tOpen);
   tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);
@@ -814,7 +777,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4y';
+  m.customProgramCacheKey = () => 'tree-pictures4e';
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp'), 'picture');
 }
 
@@ -844,7 +807,7 @@ function pictureDepth(lib, near, outline) {
 //              a tree of kind k must stand, for its two scales
 export function makeTreeSet({ antialias = true } = {}) {
   if (!LIB) return null;
-  const zone = () => ({ uNear: { value: new THREE.Vector4(0, 0, -1, -1) }, uNearFade: { value: new THREE.Vector2(5, 9) }, uPine: { value: new THREE.Vector2(PINE.end, PINE.gone) }, uSamples: { value: 4 }, uLens: { value: 0 } });
+  const zone = () => ({ uNear: { value: new THREE.Vector4(0, 0, -1, -1) }, uNearFade: { value: new THREE.Vector2(5, 9) }, uSamples: { value: 4 }, uLens: { value: 0 } });
   // the shadows have their own, smaller area: further away the pictures cast
   // them, for the price of two dozen points
   const near = zone(), nearShade = zone();
@@ -935,8 +898,6 @@ export class NearTrees {
     this.found = [];
     this.pool = []; // the entries of `found`, used again at each frame
     this.time = 0;
-    this.pine = quality === 'high' ? PINE.end : 1; // (with all its meshes, in medium, its crown would be a dark ball; in low they end near enough)
-    this.snow = 0; // (how much of it lies there, see _sink in downpour.js)
     // three draws per kind at most: the detailed meshes and the light ones,
     // and, for the shadow maps only, the light meshes of all the trees around
     this.tris = [set.fine, set.light].map((l) => l.map((g) => g.index.count / 3));
@@ -1116,8 +1077,6 @@ export class NearTrees {
     // the shadow maps
     const both = a0 - this.set.near.uNearFade.value.x, hidden = r1 - this.set.near.uNearFade.value.y, free = this.shades.length ? rs - this.set.nearShade.uNearFade.value.y : 1e9;
     let stale = false;
-    const snow = Math.min(1, this.snow / 0.3), pineEnd = this.pine + (1 - this.pine) * snow;
-    this.set.near.uPine.value.x = pineEnd;
 
     const [fine, light] = this.meshes;
     for (const m of this.every) m.userData.n = 0;
@@ -1132,9 +1091,8 @@ export class NearTrees {
         t.side[i] = T[o + 3] < 0 ? -1 : 1;
       }
       t.last[i] = this.frame;
-      const pine = f.p === 1 && pineEnd < 0.99, gone = pine ? r1 * PINE.gone : hidden;
-      if (f.d < Math.min(gone, free)) this._turn(t, i, ex * Math.sin(t.yaw[i]) + ez * Math.cos(t.yaw[i]) < 0 ? -t.side[i] : t.side[i]);
-      else if (f.seen && f.d > gone - 3 && t.turned[i] > this.sent) stale = true;
+      if (f.d < Math.min(hidden, free)) this._turn(t, i, ex * Math.sin(t.yaw[i]) + ez * Math.cos(t.yaw[i]) < 0 ? -t.side[i] : t.side[i]);
+      else if (f.seen && f.d > hidden - 3 && t.turned[i] > this.sent) stale = true;
       const mesh = f.seen && f.d < r1, shade = this.shades.length && f.d < rs;
       if (!mesh && !shade) continue;
       // (mirrored like its picture was: see pictureVertex)
