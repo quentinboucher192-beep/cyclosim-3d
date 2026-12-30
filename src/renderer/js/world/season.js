@@ -190,7 +190,7 @@ const twigs = (fs, is) => {
 };
 const LAST = { cards: '3.0', far: '4.0' };
 const TWIGS = {
-  mesh: ['  tThin = leafThin(tCard.rgb);', 'tLeaf * (1.0 - smoothstep(-0.02, 0.1, (tCard.g - tCard.r) / max(tCard.g, 1e-3)))', '', '0.47', [
+  mesh: ['  tThin = leafThin(tCard.rgb);', 'tLeaf * (1.0 - smoothstep(-0.02, 0.1, (tCard.g - tCard.r) / max(tCard.g, 1e-3)))', '', '(uDetail > 0.5 ? 0.41 : 0.47)', [
     ['vec4 tCard = tLeaves(map, vMapUv);', `vec2 dx1 = dFdx(vMapUv), dy1 = dFdy(vMapUv);
   float long1 = sqrt(max(dot(dx1, dx1), dot(dy1, dy1))), size1 = log2(max(max(abs(dx1.x * dy1.y - dx1.y * dy1.x) / max(long1, 1e-9), long1 * 0.5) * 2048.0 * tFine.x, 1.0));
   vec4 tCard = texture(map, vMapUv, uSamples > 1.5 ? -0.5 : tFine.y + step(0.5, uSeasonB.x) * step(1.05, vColor.g) * clamp(${LAST.cards} - size1, -1.0, 1.0));`],
