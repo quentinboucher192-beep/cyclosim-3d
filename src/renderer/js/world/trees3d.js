@@ -106,7 +106,7 @@ export const treeLib = () => LIB;
 // picture of the tree appears over the light mesh, then the mesh goes.
 // (of a pine: where its meshes end, a share of where the others do, and where its picture is gone, a share of that;
 // in the snow like the others: its picture has no branches for the snow to lie on)
-const PINE = { end: 0.62, gone: 0.42 };
+const PINE = { end: 0.62, gone: 0.6 };
 const NEAR_GLSL = /* glsl */ `
 uniform vec4 uNear;
 uniform vec2 uNearFade;
