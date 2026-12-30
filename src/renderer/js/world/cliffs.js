@@ -554,7 +554,7 @@ export class RockCuts {
   // stands beside the lane is held down as far as one of them would reach over it.
   // (more: how much wider to look for what is said in the end)
   _clear(x, z, h, long, verge = 0.1, more = 0) {
-    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), R = LANE + long, S = OUT + LANE + more, W = S + ASIDE, legs = [];
+    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), R = LANE + long, S = OUT + LANE + more, W = S + ASIDE + 1.2, legs = []; // (a little before the sides of the road stop)
     let best = Infinity, first = Infinity, low = Infinity, leg = null;
     for (let k = 0; k < l.length; k++) {
       const i = l[k], ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az;
@@ -582,7 +582,7 @@ export class RockCuts {
         if (a.d >= OUT + 1.6 + more) continue;
         for (const b of legs) {
           const s = a.d + b.d;
-          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s || ((s >= S || b.y > a.y - DROP) && !this._over(b.i, x, z))) continue;
+          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s || (s >= S && !this._over(b.i, x, z))) continue;
           this.two = true;
           if (s < S && a.d < OUT + more) low = Math.min(low, b.y + 0.12);
           // (a little further apart: the edge of the drop, no higher than they are)
@@ -632,8 +632,7 @@ export class RockCuts {
         const px = x + dx * a - ax, pz = z + dz * a - az, t = clamp((px * vx + pz * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
         if (Math.hypot(px - vx * t, pz - vz * t) >= w) continue;
         const Y = r.y[i] + (r.y[i + 1] - r.y[i]) * t;
-        const near = a - 0.1 < d, high = Y <= y - DROP;
-        if ((!near && !high) || (!(near && high) && !this._over(i, x, z))) break;
+        if (a - 0.1 >= d && (Y > y - DROP || !this._over(i, x, z))) break;
         far = Math.max(2.75, a - 0.1);
         low = Y;
         break;
