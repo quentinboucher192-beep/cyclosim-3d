@@ -582,7 +582,7 @@ export class RockCuts {
         if (a.d >= OUT + 1.6 + more) continue;
         for (const b of legs) {
           const s = a.d + b.d;
-          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s || (s >= S && !this._over(b.i, x, z))) continue;
+          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s || ((s >= S || b.y > a.y - DROP) && !this._over(b.i, x, z))) continue;
           this.two = true;
           if (s < S && a.d < OUT + more) low = Math.min(low, b.y + 0.12);
           // (a little further apart: the edge of the drop, no higher than they are)
@@ -632,7 +632,8 @@ export class RockCuts {
         const px = x + dx * a - ax, pz = z + dz * a - az, t = clamp((px * vx + pz * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
         if (Math.hypot(px - vx * t, pz - vz * t) >= w) continue;
         const Y = r.y[i] + (r.y[i + 1] - r.y[i]) * t;
-        if (a - 0.1 >= d && (Y > y - DROP || !this._over(i, x, z))) break;
+        const near = a - 0.1 < d, high = Y <= y - DROP;
+        if ((!near && !high) || (!(near && high) && !this._over(i, x, z))) break;
         far = Math.max(2.75, a - 0.1);
         low = Y;
         break;

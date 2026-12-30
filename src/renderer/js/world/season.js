@@ -172,9 +172,8 @@ const POINTS = { grass, mesh: (vs) => turning(vs, 'vColor.rgb', 'position.y', '_
 // The bare twigs (in winter: twig1). Each size of their picture has its own lines, one texel wide, down to the
 // last that is drawn (LAST, see seasontrees.js): what is read is the one whose texels are nearly as large as a
 // pixel. In a finer one the lines pass between the pixels and are dots, a smaller one is a pale film. The cut
-// (EDGE_GLSL in trees3d.js) stays the same from one picture to the next: lower for the detailed meshes (uDetail),
-// higher for the pictures that are near, more so in low (tFine.w: 1). (Bare trees: their tint is 1.) Round and thin, they have a side in the sun wherever
-// they are in the crown, that lets the sky in
+// (EDGE_GLSL in trees3d.js) stays the same from one picture to the next, a little higher for those that are near, more so in low (uFine.w: 1). (Bare trees: their tint is 1.) Round and
+// thin, they have a side in the sun wherever they are in the crown, that lets the sky in
 // (twig2: not the trunk nor the thick branches, that fill their pixels).
 const twigs = (fs, is) => {
   fs = put(fs, 'float tBake;    // the sun without it', 'float tBake;    // the sun without it\nfloat twig1 = 0.0, twig2 = 0.0;');
