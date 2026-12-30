@@ -288,7 +288,7 @@ const FILL_GLSL = /* glsl */ `
 `;
 // In rain the veil in front of a crown took nearly half of its relief: it was one flat dark shape. Its
 // leaves get as much light as before on the whole, but the ends of the boughs, wet, that see all of
-// the sky, more of it, and its heart little.
+// the sky, more of it, and its heart little. (dySkyK.w: it rains, by day, see day.js)
 const SKY_GLSL = '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= mix(tSky, 0.1 + 1.95 * tOpen * tOpen, dySkyK.w * tLeaf);\n';
 // Close to the eye, a clean edge; further away, the share of the pixel that
 // the leaves cover, spread on the samples of the pixel: fine needles stay
