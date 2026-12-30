@@ -395,6 +395,9 @@ function meshVertex(src, shadow) {
       if (along < 0.0) face = -face;
       float x = dot(off.xz, vec2(face.y, -face.x)), z = dot(off.xz, face);
       off.xz = mix(off.xz, vec2(back.y, -back.x) * (x * clamp(1.0 - z / length(eye), 0.5, 1.5)) + back * z, even * smoothstep(0.5, 0.8, abs(along)));
+      // (a pine, seen from below while both are there: its boughs in front would come up over the gaps
+      // of its picture, those behind sink into them. Each at the height that it has in the picture)
+      if (nearEnd.x < uNear.w) off.y += (eye.y - off.y) * clamp(z / length(eye), -0.5, 0.5) * even * smoothstep(0.5, 0.8, abs(along));
       treePos = transpose(own) * off / vec3(sx, dot(own[1], own[1]), sz);
     }
 `}    // (whole cards are missing, none by halves: that would be dotted)
@@ -619,7 +622,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4v'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4w'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
 }
 
