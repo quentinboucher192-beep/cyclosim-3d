@@ -36,11 +36,15 @@ export function fromHistory(plan, rides, done, from) {
   }));
 }
 
+/** Those among them that can hold a record of power, beside the summaries of the History */
+export const withSent = (plan, rides) => [...rides, ...fromPlan(plan, rides).filter((r) => r.curve[1])];
+
 /** The rides that only the plan has, as summaries for the History */
 export function fromPlan(plan, rides) {
   const have = new Set(rides.map((r) => r.id));
   return ((plan && plan.sent) || []).filter((x) => x.date && x.min && !(x.ride && have.has(x.ride))).map((x) => ({
     id: `plan:${x.id}`, sent: x, name: x.name || 'Sortie ajoutée au plan', createdAt: x.at ? x.at : /^f\d+$/.test(x.id) ? new Date(+x.id.slice(1) * 1000).toISOString() : new Date(`${x.date}T12:00:00`).toISOString(), distance: (x.km || 0) * 1000, duration: x.min * 60, ascent: x.up || 0, avgHr: x.hr || null, avgPower: x.power ? x.power.w : 0, tss: x.load || 0,
+    ...(x.power && x.power.curve ? { curve: x.power.curve, maxPower: x.power.max, kj: x.power.kj, weightKg: x.power.kg } : { curve: {} }),
     strava: /^s\d+$/.test(x.id) ? { url: `https://www.strava.com/activities/${x.id.slice(1)}`, imported: true } : null,
   }));
 }

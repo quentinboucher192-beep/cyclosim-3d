@@ -8,6 +8,7 @@ import { loadOfRide, matchOf } from '../workout/planadapt.js';
 import { dayKey, addDays, rideDay } from '../workout/ftpplan.js';
 import { openRideDetails } from './ridedetail.js';
 import { keepRun } from '../stats/outside.js';
+import { powerOfFile } from '../stats/sentpower.js';
 import { keepTrack, dropTrack, loadPlanTracks, mountTrack, trackHtml } from './plantrack.js';
 import { openPlanStrava } from './planstrava.js';
 import { esc, modal, toast } from '../ui/dom.js';
@@ -38,7 +39,7 @@ export function openSent(r, { title, meta = null, power = null, remove, changed,
     wide: true,
     onClose: () => leave(),
     content: `<div class="fp-detail"><div class="muted">${esc([r.name, title].filter(Boolean).join(' · '))}</div>${meta ? trackHtml : ''}
-      <div class="stats-row">${fact('Durée', fmtDuration(r.min * 60))}${fact('Distance', r.km && `${fmtNum(r.km, 1)} km${meta && meta.parts ? `<small>sur ${fmtNum(meta.distance / 1000, 1)}</small>` : ''}`)}${fact('Vitesse moyenne', r.km && `${fmtNum(r.km / (r.min / 60), 1)} km/h`)}${fact('Puissance moyenne', power && `${power.w} W`)}${fact('Montée', r.up && `${fmtNum(r.up)} m`)}${fact('Cardio moyen', r.hr && `${r.hr} bpm`)}${fact('Cardio maximal', r.maxHr && `${r.maxHr} bpm`)}${fact('Ressenti', FEEL[r.feel])}${fact('Charge', `${r.load}`)}</div>
+      <div class="stats-row">${fact('Durée', fmtDuration(r.min * 60))}${fact('Distance', r.km && `${fmtNum(r.km, 1)} km${meta && meta.parts ? `<small>sur ${fmtNum(meta.distance / 1000, 1)}</small>` : ''}`)}${fact('Vitesse moyenne', r.km && `${fmtNum(r.km / (r.min / 60), 1)} km/h`)}${fact('Puissance moyenne', power && `${power.w} W`)}${fact('Puissance maximale', power && power.max && `${power.max} W`)}${fact('Montée', r.up && `${fmtNum(r.up)} m`)}${fact('Cardio moyen', r.hr && `${r.hr} bpm`)}${fact('Cardio maximal', r.maxHr && `${r.maxHr} bpm`)}${fact('Ressenti', FEEL[r.feel])}${fact('Charge', `${r.load}`)}</div>
       ${power ? `<h4>Temps passé dans chaque zone de puissance</h4>${zoneTable(power.zones, power.ftp)}` : ''}
       ${all ? `<h4>Temps passé dans chaque zone cardiaque</h4><div class="fp-zones">${r.zones.map((s, i) => `<div><span>${ZONES[i][0]}</span><i><em style="width:${(100 * s) / all}%;background:${ZONES[i][1]}"></em></i><b>${s >= 60 ? fmtDuration(s) : `${s} s`}</b></div>`).join('')}</div>` : ''}
       <div class="row end gap wrap">${remove ? `<button class="btn danger" id="psDrop">${r.ride ? 'Détacher de la séance' : 'Retirer du plan et de l’historique'}</button>` : ''}${more ? `<button class="btn" id="psMore">${icon('plus', 14)} Autre sortie ce jour-là</button>` : ''}${meta || r.ride ? '' : `<button class="btn" id="psTrack">${icon('map', 14)} Ajouter le GPX de cette sortie</button>`}${r.ride ? `<button class="btn primary" id="psFull">${icon('chart', 14)} Voir la fiche complète</button>` : ''}</div></div>`,
@@ -173,7 +174,8 @@ export function openSend({ plan, sessions, done, rides = [], session = null, dat
     const r = f.file, beats = r && r.beats && f.hr === r.hr ? r.beats : null;
     const x = f.ride, id = x ? `r${x.id}` : r ? `f${Math.round(r.start / 1000)}` : `m${Date.now()}`;
     const bonus = f.for === 'bonus', to = bonus ? '' : f.for;
-    const sent = { id, ...(x ? { ride: x.id, name: x.name } : r ? { name: r.name, ...(r.beats ? { zones: heartZones(r.beats, maxHr) } : {}) } : {}), ...(bonus ? { bonus } : {}), date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || (x && Math.round(x.ascent)) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: to, load: x && x.tss ? Math.round(x.tss) : Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
+    const watts = r && r.streams && r.bike !== false ? powerOfFile(r.streams.time, r.streams.watts, new Date(r.start).toISOString(), state.settings.profile.ftp) : null;
+    const sent = { id, ...(x ? { ride: x.id, name: x.name } : r ? { name: r.name, ...(r.beats ? { zones: heartZones(r.beats, maxHr) } : {}) } : {}), ...(bonus ? { bonus } : {}), date: f.date, min: f.min, km: f.km || null, up: (r && r.up) || (x && Math.round(x.ascent)) || null, hr: f.hr || null, maxHr: (r && r.maxHr) || null, feel: f.feel, for: to, ...(watts ? { power: watts } : {}), load: x && x.tss ? Math.round(x.tss) : Math.round(loadOfRide({ min: f.min, hr: f.hr, beats, feel: f.feel }, maxHr)) };
     // (the same ride sent twice, or another one for the same session: the last counts)
     saving = true;
     if (r && r.track) await keepTrack(id, r.name, r.track).catch((e) => console.warn('route of a ride not kept', e));
