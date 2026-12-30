@@ -426,7 +426,7 @@ void main() {
     over[x + 2] = last = d;
   }
   float mid = all.x / max(all.w, 1.0);
-  gl_FragColor = vec4(hi, lo, all.z / max(all.y, 1e-12), all.w > 50.0 && min(jumps.x, jumps.y) > 6.0 * (hi - lo) ? sqrt(max(all.y / all.w - mid * mid, 0.0)) / mid : 0.0);
+  gl_FragColor = vec4(hi, lo, all.z / max(all.y, 1e-12), all.w > 50.0 && min(jumps.x, jumps.y) > 12.0 * (hi - lo) ? sqrt(max(all.y / all.w - mid * mid, 0.0)) / mid : 0.0);
 }`;
 // then for each picture of the screen, r: 0 nothing, 0.5 an edge, over 0.75 something close
 // may have come here, and the first of the distances where it may be: the search begins there (the same places as in SEARCH, a little wider); g: the shadow of
