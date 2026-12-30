@@ -332,8 +332,9 @@ ${fx ? '  o = fxGrain(o, gl_FragCoord.xy, uFxGrain.x, uFxGrain.y);\n' : ''}  gl_
 // at a point of it, and which point of it is here)
 // (read by its place: this texture is not smoothed, nor repeated)
 const DEEP = `float deep(vec2 s) { return textureLod(tDepth, s + uJit / uLow, 0.0).r; }`;
-// (from: where the distances to try begin)
-const search = (told, from = '0.0827') => `  // which point of the landscape is here now? Followed along its depth, from
+// (from: where the distances to try begin; near: how far the closest thing there is, when that is
+// known: a bar of a gate, one pixel wide, is missed on every other line with a distance that is only about right)
+const search = (told, from = '0.0827', near = '') => `  // which point of the landscape is here now? Followed along its depth, from
   // what is in front around (its edges move with it)
   vec2 s = (vUv - 0.5) * uFit + 0.5, b = 1.5 / uLow;
   float d = deep(s);
@@ -344,7 +345,20 @@ const search = (told, from = '0.0827') => `  // which point of the landscape is 
     // (a post at the side of the road goes by faster than that: where was it, had
     // it been 3, 4.3, 6, 8.5, 12 or 17 m away? The closest one that is really there)
     vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
-    if (told > 0.75) for (float z = ${from}; z > 0.0145; z *= 0.71) {
+${near ? `    bool found = false;
+    if (told > 0.75) {
+      float z = ${near};
+      vec4 q = far + uTo[2] * z;
+      float w = clamp(q.w, 0.1, 4.0);
+      vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
+      float c = deep(s + o);
+      if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) >= 1.5 && c > 1.2 * n && c > 0.93 * z && c < 1.07 * z) {
+        s += o;
+        d = n = c;
+        found = true;
+      }
+    }
+` : ''}    if (told > 0.75${near ? ' && !found' : ''}) for (float z = ${from}; z > 0.0145; z *= 0.71) {
       vec4 q = far + uTo[2] * z;
       float w = clamp(q.w, 0.1, 4.0);
       vec2 o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
@@ -421,7 +435,7 @@ void main() {
 }`;
 // then for each picture of the screen, r: 0 nothing, 0.5 an edge, over 0.75 something close
 // may have come here, and the first of the distances where it may be: the search begins there (the same places as in SEARCH, a little wider); g: the shadow of
-// the rider may be there.
+// the rider may be there, and how close that thing is.
 const FLAGS = `
 uniform sampler2D tTiles;
 uniform vec2 uOut;
@@ -439,15 +453,17 @@ vec2 tile(vec2 s) {
 }
 void main() {
   vec2 uv = gl_FragCoord.xy * 8.0 / uOut, s = (uv - 0.5) * uFit + 0.5, m = tile(s);
-  float told = m.x > 1.1 * m.y ? 0.5 : 0.0, shade = 0.0, which = 0.76;
+  float told = m.x > 1.1 * m.y ? 0.5 : 0.0, shade = 0.0, which = 0.76, close = 0.0;
   vec4 far = uTo * vec4(s * 2.0 - 1.0, 0.0, 1.0);
   for (float z = 0.0827; z > 0.0145; z *= 0.71, which += 0.04) {
     vec4 q = far + uTo[2] * z;
     float w = clamp(q.w, 0.1, 4.0);
     vec2 o = (uv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
     if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) < 0.8) break;
-    if (tile(s + o).x > max(1.17 * m.y, 0.8 * z)) {
+    float c = tile(s + o).x;
+    if (c > max(1.17 * m.y, 0.8 * z)) {
       told = which;
+      close = c;
       break;
     }
   }
@@ -464,7 +480,8 @@ void main() {
     }
     shade = all.x < all.y ? 1.0 : 0.0;
   }
-  gl_FragColor = vec4(told, shade, 0.0, 1.0);
+  // (g, in 8 bits: the first one is the shadow, the seven others how close that thing is, by 2 %)
+  gl_FragColor = vec4(told, (128.0 * shade + floor(clamp(log2(max(close, 1e-6) * 90.0) * 0.25, 0.0, 1.0) * 127.0 + 0.5)) / 255.0, 0.0, 1.0);
 }`;
 const UNFILM = `// (and back: the light behind what the screen shows)
 vec3 unfilm(vec3 y) {
@@ -541,7 +558,7 @@ vec3 bic(vec2 uv, out vec2 f, out vec3 n, out vec3 lo, out vec3 hi) {
 }
 void main() {
   vec2 flags = texelFetch(tFlags, ivec2(gl_FragCoord.xy) >> 3, 0).rg;
-${search('flags.x', '0.0827 * exp2(-0.494109 * floor((flags.x - 0.76) * 25.0 + 0.5))')}
+${search('flags.x', '0.0827 * exp2(-0.494109 * floor((flags.x - 0.76) * 25.0 + 0.5))', 'exp2(fract(flags.y * 1.9921875) * 4.0315) / 90.0')}
   vec2 f;
   vec3 near4, lo, hi, e = bic(s, f, near4, lo, hi);
   // (between two pixels it is a little softer: the more helped)
@@ -591,7 +608,7 @@ ${search('flags.x', '0.0827 * exp2(-0.494109 * floor((flags.x - 0.76) * 25.0 + 0
     }
   }
 ${fx ? LAND('uTo * vec4(s * 2.0 - 1.0, d, 1.0)', 'uFit', 'tMap') + '\n' : ''}  // ---- the shadow of the rider, where the sun shines
-  if (uCast.x * flags.y > 0.5) {
+  if (uCast.x > 0.5 && flags.y > 0.5) {
     vec4 q = uShade * vec4(s * 2.0 - 1.0, d, 1.0);
     vec3 m = q.xyz / q.w;
     if (all(greaterThan(m.xy, vec2(0.0))) && all(lessThan(m.xy, vec2(1.0)))) {
