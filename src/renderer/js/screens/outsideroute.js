@@ -8,7 +8,7 @@ import { RidePath } from '../route/ridepath.js';
 import { findClimbs } from '../route/climbs.js';
 import { layOutside } from '../workout/onroute.js';
 import { CDA_PRESETS } from '../ride/session.js';
-import { routeSelect, paintSpots, prepButtons, wirePrep } from './sessionroute.js';
+import { routeOption, routeSelect, paintSpots, prepButtons, wirePrep } from './sessionroute.js';
 import { esc, modal, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtDuration, fmtKm, fmtNum, fmtTime } from '../ui/format.js';
@@ -38,7 +38,14 @@ export async function openOutside(s, was = {}, prep = null) {
       <div class="so-foot"><span class="grow"></span><button class="btn" id="ouOther" hidden>Autres montées</button><button class="btn${prep ? '' : ' primary'}" id="ouSee">${icon('eye', 16)} Visiter en 3D</button>${prep ? prepButtons(prep) : ''}</div></div>`,
   });
   const B = m.body, $ = (q) => B.querySelector(q);
-  sky = weatherBox($('#ouSky'), { date: s.date || (prep && prep.date) || null });
+  sky = weatherBox($('#ouSky'), { date: s.date || (prep && prep.date) || null, use: async (r) => {
+    // (the same road the other way round, just put in the library)
+    const list = $('#ouRoute');
+    if (![...list.options].some((x) => x.value === r.id)) list.options[list.selectedIndex].insertAdjacentHTML('afterend', routeOption(r));
+    list.value = r.id;
+    v.pick = 0;
+    await take(r.id);
+  } });
   $('#ouRoute').value = v.routeId;
   let route = null, plan = null, prof = null, climbs = [], asked = 0;
   const colour = (p) => (p.climb ? CLIMB : p.hard ? HARD : EASY);
