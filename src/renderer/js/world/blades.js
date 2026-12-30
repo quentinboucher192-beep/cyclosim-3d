@@ -500,14 +500,17 @@ const TUFT = `${ROOT}
         }
         // (little grass grows between dead leaves)
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
-        float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
+        // (beyond the first ones: tufts of the same height and all as wide as five times that lay there like
+        // scales, in rows. As many of them, as large on the whole, but each its own height and width)
+        float odd = uRing.x > 8.0 && uRing.x < 30.0 && leaves <= blades ? 1.0 : 0.0;
+        float size = mix(0.8 + 0.42 * aMore.x, 0.62 + 1.17 * aMore.x * aMore.x, odd) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
         // (what is tall already does not grow: its picture would be drawn out. The hollows are only
         // dark: lower, they would show more of the ground, that costs more to draw than the grass)
         size *= 1.0 + (1.25 - 1.15 * smoothstep(0.3, 0.62, tall)) * max(tus1, 0.0);
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
-        broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
+        broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * mix(1.0, mix(1.2, 0.72, aMore.x), odd) * smoothstep(0.0, 0.55, size);
         if (brink && uBlade.y > 1.2) {
           broad = min(broad, 0.25);
           objectNormal = vec3(0.0, 1.0, 0.0);
@@ -653,10 +656,7 @@ export class Meadow {
     const last = this.rings[this.rings.length - 1].far;
     // (what lies ahead: their middle is in front of the camera, as wide as its
     // view. The far one: a pixel is as wide as the clumps out there)
-    // (reach: the rings up to there read the near one. In medium the tufts from 11 to 28 m too: the far one
-    // has 58 cm a pixel, their meadow was one smooth sheet)
-    const reach = (this.reach = quality === 'medium' ? 28 : 24);
-    const wide = (far, step) => 2 * (0.8 * far + step), near = Math.max(...this.rings.map((r) => (r.far > reach ? 0 : r.far)));
+    const wide = (far, step) => 2 * (0.8 * far + step), near = Math.max(...this.rings.map((r) => (r.far > 24 ? 0 : r.far)));
     this.maps = [new GroundMap(wide(near, 5), 512, 5), new GroundMap(wide(last, 12), quality === 'high' ? 1024 : 512, 12)];
     this.maps[1].bands.share(this.maps[0].bands);
     this.maps[0].ahead = 0.42 * near;
@@ -676,7 +676,7 @@ export class Meadow {
     }
     yield;
     this.list = this.rings.map((r, k) => {
-      const map = this.maps[r.far > reach ? 1 : 0];
+      const map = this.maps[r.far > 24 ? 1 : 0];
       // (the first tufts stand among the blades)
       const from = r.from ?? (k ? this.rings[k - 1].far : 0);
       const mesh = new THREE.Mesh(shapes[k], r.tufts ? this._material(r, from, last, map, TUFT, 'tufts2') : this._material(r, from, last, map));
@@ -707,7 +707,7 @@ export class Meadow {
     const grown = tuft && !smooth ? body.replace('mag *= 1.35;\n          high *= 1.35;', 'float grown = uRing.x > 0.0 ? 1.35 : 1.0;\n          mag *= grown;\n          high *= grown;') : body;
     const u = (m.userData.uniforms = {
       uGmMap: map.uniforms.map, uGmZ: map.uniforms.z, uGmBox: { value: new THREE.Vector4() }, uGmY: { value: new THREE.Vector2() },
-      uRing: { value: new THREE.Vector4(from, ring.far, last, ring.tufts ? across(ring) : 0) }, uBlade: { value: new THREE.Vector3(ring.size, ring.wide, ring.big || 1) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? (this.reach > 24 ? 1.3 : 2) : 0.6 }, uWindTime: WEATHER.uWindTime,
+      uRing: { value: new THREE.Vector4(from, ring.far, last, ring.tufts ? across(ring) : 0) }, uBlade: { value: new THREE.Vector3(ring.size, ring.wide, ring.big || 1) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? 2 : 0.6 }, uWindTime: WEATHER.uWindTime,
     });
     if (tuft) {
       u.uTufts = { value: plantAtlas() };
