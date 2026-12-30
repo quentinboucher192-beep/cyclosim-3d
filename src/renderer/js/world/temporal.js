@@ -99,6 +99,8 @@ uniform sampler2D tLast;  // the ones before, together (alpha: how much there is
 uniform highp sampler2D tDepth;
 uniform sampler2D tMean;  // the colours around each of its points, see AROUND
 uniform sampler2D tDev;
+uniform highp sampler2D tTiles; // see pipeline.js
+uniform float uCrown;
 uniform vec2 uSize;       // of tMap
 uniform vec2 uOut;        // of the screen
 uniform vec2 uJit;        // how far the new picture was moved (its pixels)
@@ -146,6 +148,13 @@ ${SLOPE}
     here = (i + vec2(at) + 0.5 - uJit) / uSize;
     z = near;
   } else z = max(z + dot(slope, f), 0.0);
+  // (a crown close by goes as one: leaf by leaf it would be torn)
+  vec2 crown = uCrown > 0.5 ? textureLod(tTiles, p / (8.0 * vec2(textureSize(tTiles, 0))), 0.0).ba : vec2(0.0);
+  bool torn = crown.x > 0.0125 && crown.y > 0.04 && abs(z / crown.x - 1.05) < 0.35;
+  if (torn) {
+    here = vUv;
+    z = crown.x;
+  }
   vec4 c = uBack * vec4(here * 2.0 - 1.0, z, 1.0);
   vec3 was3 = c.xyz / c.w;
   vec2 move = (was3.xy * 0.5 + 0.5 - here) * (1.0 - uStill), old = vUv + move;
@@ -167,7 +176,7 @@ ${SLOPE}
   // the ground twice as much along the road.)
   float gone = length(move * uOut), quick = smoothstep(uQuick.x, uQuick.y, gone), near = log(max(z, 1e-9) / max(was3.z, 1e-9));
   float most = mix(MOST, uSoft.x, smoothstep(0.02, 0.3, gone));
-  n = min(n, edge ? mix(MOST, uHide.w, quick) : min(mix(most, uQuick.z, quick), 0.35 / max(2.0 * near, 0.35 / MOST)));
+  n = min(n, edge ? mix(MOST, torn ? 1.5 : uHide.w, quick) : min(mix(most, uQuick.z, quick), 0.35 / max(2.0 * near, 0.35 / MOST)));
   // what the colours around do not allow has gone, or was hidden. (Something
   // thin is not in every picture: what has been seen there fades little by
   // little.)
@@ -210,7 +219,7 @@ ${SLOPE}
     now = mix(fine, sharp, alone);
   }
   now = ycc(now);
-  best = max(best, mix(0.02, uQuick.w, alone));
+  best = max(best, mix(0.02, uQuick.w, torn ? max(alone, quick) : alone));
   vec3 o = rgb(mix(was, now, best / (n + best)));
   // (in 8 bits: a grain, always another one, so that small changes add up)
   float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed, vec2(0.06711056, 0.00583715))));
@@ -226,7 +235,7 @@ export function reversed(camera) {
 }
 
 export class Temporal {
-  constructor() {
+  constructor(low = false) {
     const v = (x) => ({ value: x }), v2 = () => v(new THREE.Vector2());
     // (what is not in it, at the edges of the screen: as in a mirror)
     const flat = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
@@ -242,7 +251,7 @@ export class Temporal {
     this.mat = new THREE.ShaderMaterial({
       name: 'picture temporal',
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
-      uniforms: { ...same, tLast: v(null), tMean: v(around.textures[0]), tDev: v(around.textures[1]), uKeep: v(0), uSeed: v(0), uFew: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)) },
+      uniforms: { ...same, tLast: v(null), tMean: v(around.textures[0]), tDev: v(around.textures[1]), tTiles: v(null), uCrown: v(low ? 1 : 0), uKeep: v(0), uSeed: v(0), uFew: v(0), uClip: v(0.3), uQuick: v(new THREE.Vector4(1, 12, 1.5, 0.85)), uSoft: v(new THREE.Vector3(4, 0.7, -0.7)) },
     });
     this.n = 0;
     this.fresh = true;
