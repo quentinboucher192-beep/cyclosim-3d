@@ -653,7 +653,10 @@ export class Meadow {
     const last = this.rings[this.rings.length - 1].far;
     // (what lies ahead: their middle is in front of the camera, as wide as its
     // view. The far one: a pixel is as wide as the clumps out there)
-    const wide = (far, step) => 2 * (0.8 * far + step), near = Math.max(...this.rings.map((r) => (r.far > 24 ? 0 : r.far)));
+    // (reach: the rings up to there read the near one. In medium the tufts from 11 to 28 m too: the far one
+    // has 58 cm a pixel, their meadow was one smooth sheet)
+    const reach = (this.reach = quality === 'medium' ? 28 : 24);
+    const wide = (far, step) => 2 * (0.8 * far + step), near = Math.max(...this.rings.map((r) => (r.far > reach ? 0 : r.far)));
     this.maps = [new GroundMap(wide(near, 5), 512, 5), new GroundMap(wide(last, 12), quality === 'high' ? 1024 : 512, 12)];
     this.maps[1].bands.share(this.maps[0].bands);
     this.maps[0].ahead = 0.42 * near;
@@ -673,7 +676,7 @@ export class Meadow {
     }
     yield;
     this.list = this.rings.map((r, k) => {
-      const map = this.maps[r.far > 24 ? 1 : 0];
+      const map = this.maps[r.far > reach ? 1 : 0];
       // (the first tufts stand among the blades)
       const from = r.from ?? (k ? this.rings[k - 1].far : 0);
       const mesh = new THREE.Mesh(shapes[k], r.tufts ? this._material(r, from, last, map, TUFT, 'tufts2') : this._material(r, from, last, map));
@@ -704,7 +707,7 @@ export class Meadow {
     const grown = tuft && !smooth ? body.replace('mag *= 1.35;\n          high *= 1.35;', 'float grown = uRing.x > 0.0 ? 1.35 : 1.0;\n          mag *= grown;\n          high *= grown;') : body;
     const u = (m.userData.uniforms = {
       uGmMap: map.uniforms.map, uGmZ: map.uniforms.z, uGmBox: { value: new THREE.Vector4() }, uGmY: { value: new THREE.Vector2() },
-      uRing: { value: new THREE.Vector4(from, ring.far, last, ring.tufts ? across(ring) : 0) }, uBlade: { value: new THREE.Vector3(ring.size, ring.wide, ring.big || 1) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? 2 : 0.6 }, uWindTime: WEATHER.uWindTime,
+      uRing: { value: new THREE.Vector4(from, ring.far, last, ring.tufts ? across(ring) : 0) }, uBlade: { value: new THREE.Vector3(ring.size, ring.wide, ring.big || 1) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? (this.reach > 24 ? 1.3 : 2) : 0.6 }, uWindTime: WEATHER.uWindTime,
     });
     if (tuft) {
       u.uTufts = { value: plantAtlas() };
