@@ -153,15 +153,20 @@ const RINGS = {
   ],
 };
 // (in medium, from 11 to 72 m: short tufts of the same height, all as wide as five times that, lay there
-// like scales, in rows. As many of them, but each its own height and width; the tall ones have that already)
+// like scales, in rows. As many of them, but each its own height and width; the tall ones have that already, and
+// where a clump makes them larger they do not become larger still: tus1)
 const ODD_SIZE = [
   'float size = (0.8 + 0.42 * aMore.x)',
   `float odd = uRing.x > 8.0 && uRing.x < 30.0 && leaves <= blades ? 1.0 - smoothstep(0.3, 0.55, tall) : 0.0;
-        float size = mix(0.8 + 0.42 * aMore.x, 0.68 + 1.35 * aMore.x * aMore.x * aMore.x, odd)`,
+        float size = mix(0.8 + 0.42 * aMore.x, 0.68 + 1.35 * aMore.x * aMore.x * aMore.x * (1.0 - 0.75 * max(tus1, 0.0)), odd)`,
 ];
 const ODD_WIDTH = ['broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y)', 'broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * mix(1.0, mix(1.35, 0.6, aMore.x), odd)'];
-// (and a low one stands in the shade of the others, a high one in the sun: as light as before on the whole)
-const ODD_SHADE = ['* (0.86 + 0.28 * aMore.z);', `* (0.86 + 0.28 * aMore.z) * mix(1.0, LOW + MORE * aMore.x * aMore.x, uRing.x > 8.0 && uRing.x < 30.0 && leaves0 <= blades ? 1.0 - smoothstep(35.0, 72.0, d) : 0.0);`];
+// (a low one stands in the shade of the others, a high one in the sun: as light as before on the whole)
+const ODD_LIGHT = [
+  '* (0.86 + 0.28 * aMore.z);',
+  `* (0.86 + 0.28 * aMore.z);
+  if (uRing.x > 8.0 && uRing.x < 30.0 && leaves0 <= blades && !field && !fern1) vBlade *= mix(0.64 + 0.88 * aMore.x * aMore.x * (1.0 - 0.6 * max(tus1, 0.0)), 1.0, smoothstep(35.0, 72.0, d));`,
+];
 // (their soft edges are left to the samples of a pixel; the alpha of the
 // picture says something else, see pipeline.js: it is not written)
 const KEEP_ALPHA = { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
@@ -712,7 +717,7 @@ export class Meadow {
     const tuft = body === TUFT, smooth = tuft && this.smooth, uneven = tuft && this.uneven, m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...(smooth && KEEP_ALPHA) });
     // (in low they stand right beside the eye, wide smooth leaves: ferns of their own size there; the other
     // qualities keep their program as it was)
-    const grown = tuft && !smooth ? body.replace('mag *= 1.35;\n          high *= 1.35;', 'float grown = uRing.x > 0.0 ? 1.35 : 1.0;\n          mag *= grown;\n          high *= grown;') : uneven ? body.replace(...ODD_SIZE).replace(...ODD_WIDTH).replace(...ODD_SHADE) : body;
+    const grown = tuft && !smooth ? body.replace('mag *= 1.35;\n          high *= 1.35;', 'float grown = uRing.x > 0.0 ? 1.35 : 1.0;\n          mag *= grown;\n          high *= grown;') : uneven ? body.replace(...ODD_SIZE).replace(...ODD_WIDTH).replace(...ODD_LIGHT) : body;
     const u = (m.userData.uniforms = {
       uGmMap: map.uniforms.map, uGmZ: map.uniforms.z, uGmBox: { value: new THREE.Vector4() }, uGmY: { value: new THREE.Vector2() },
       uRing: { value: new THREE.Vector4(from, ring.far, last, ring.tufts ? across(ring) : 0) }, uBlade: { value: new THREE.Vector3(ring.size, ring.wide, ring.big || 1) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? 2 : 0.6 }, uWindTime: WEATHER.uWindTime,
