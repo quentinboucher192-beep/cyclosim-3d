@@ -1324,8 +1324,8 @@ export function* streetBuild(plan, field, t, S) {
         const L2 = Math.hypot(b.x - a.x, b.z - a.z), m = Math.round(L2 / 0.115);
         for (let i = 1; i < m; i++) {
           const k = i / m;
-          // (thin: two faces are enough)
-          A.face([X(mix(a.x, b.x, k)), a.y + 0.4, Z(mix(a.z, b.z, k))], [a.dx * 0.02, 0, a.dz * 0.02], [0, H - 0.47, 0], 'paint', k, 0, 0.14, c, 1, 1, 1, true);
+          // (square: a flat one had no width left on a leaf that stands open)
+          A.box(X(mix(a.x, b.x, k)), a.y + 0.4, Z(mix(a.z, b.z, k)), a.dx, a.dz, 0.022, 0.022, H - 0.47, 'paint', c, { u: k, m1: 0.14, top: false });
         }
       }
     }
@@ -1589,11 +1589,7 @@ export function* streetBuild(plan, field, t, S) {
     }, free = (q) => (field.roads ? field.roads.edgeAt(q.x, q.z, nearRoute(field, q.x, q.z, 12, info2).i < 0 ? 99 : info2.d - ROAD_HALF) : 9) > 0.9 && !(W1 && info2.i >= 0 && info2.d < ROAD_HALF + 4 && (info2.side > 0 ? W1.right : W1.left)[info2.i] > 0.3);
     const foot = p(0, 0.55);
     if (!free(foot)) continue;
-    if (D.drop < 0.1) {
-      // (a step up to the door, against the wall; as deep in the ground as that falls under its corners, and dark where it comes out of it)
-      const q = p(0, 0.52), low = Math.min(foot.y, ...[-0.75, 0.75].map((d) => p(d, 1.05).y)) - 0.12;
-      A.box(X(q.x), low, Z(q.z), q.dx, q.dz, 1.5, 1.11, foot.y + clamp(-D.drop - 0.02, 0.05, 0.16) - low, 'slab', [0.84, 0.82, 0.77], { u: r * 3, foot: 0.4 });
-    }
+    if (D.drop < 0.1) A.box(X(foot.x), foot.y - 0.12, Z(foot.z), foot.dx, foot.dz, 1.5, 1.05, 0.17, 'slab', [1, 0.98, 0.92], { u: r * 3 });
     if (D.drop > 0.9 || own === 1) continue;
     const e = chance(h, 82) < 0.5 ? -1 : 1;
     if (r < 0.42) for (const k of r < 0.24 ? [-1, 1] : [e]) things.pot(p(k * 1.02, 0.32), chance(h, 83));
