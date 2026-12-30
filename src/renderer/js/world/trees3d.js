@@ -272,7 +272,7 @@ void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometr
   reflectedLight.directDiffuse += sun * (0.010 * tLeaf * gloss * gloss * saturate(nl * 3.0));
 }
 void RE_IndirectDiffuse_Lambert(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
-  reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert(material.diffuseColor);
+  reflectedLight.indirectDiffuse += 0.5 * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + skyIrradiance(vec3(0.0, -1.0, 0.0))) * BRDF_Lambert(material.diffuseColor);
 }
 #define RE_Direct RE_Direct_Lambert
 #define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert
@@ -558,7 +558,7 @@ const MESH_NORMAL = /* glsl */ `
   // pixel that is not a number would make a black hole of the glow)
   tOpen = max(vTree.x * tHollow, 0.5 * tWood);
   tOpen *= sqrt(tOpen);
-  tSky = 0.6;
+  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);
   vec3 nonPerturbedNormal = normal;
 `;
 // The leaves do not read the shadow maps themselves: what they give one
@@ -763,7 +763,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   diffuseColor.rgb *= mix(vec3(1.0), leafTone(tThin, tSeen), tLeaf);
   tOpen = clamp((vFarSky.x + vFarSky.y * dot(tSun, vec4(0.375))) * vFarSky.w, 0.0, 1.0);
   tOpen *= sqrt(tOpen);
-  tSky = 0.6;
+  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);
   // (small in the picture, a crown is round and nothing more: nothing to read)
   vec2 tn = vThin.yz;
   if (tPixel < 7.0) tn = mix(textureLod(uFarN, vMapUv, log2(max(tPixel, 1.0))).rg * 2.0 - 1.0, tn, smoothstep(4.0, 7.0, tPixel));
