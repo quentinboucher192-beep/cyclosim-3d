@@ -1563,7 +1563,11 @@ export const GROUND_GLSL = `
     if (near > 0.0) {
       float step1 = 0.03 + (gCrag > 0.0 ? 0.0045 : 0.0011) * vd, h = textureGrad(uGC, vec3(u.xy + sun * step1, u.z), dx, dy).a;
       // (asphalt is almost flat)
+      #ifdef GROUND_LITE
+      near *= mix(GD_H[loose9 ? top1 : gK1], 1.0, paved);
+      #else
       near *= mix(GD_H[loose9 ? top1 : gK1], 0.62, paved);
+      #endif
       near *= 1.0 - 0.7 * damp;
       // (pale and soft ones: no black in their hollows)
       vec3 clear1 = top1 == ${layer('SNOW')} ? vec3(0.5, 0.8, 0.28) : top1 == ${layer('SAND')} ? vec3(0.55, 0.78, 0.4) : vec3(0.22, 0.5, 0.62);
@@ -1632,6 +1636,16 @@ ${CRACKS('k')}
     // (both together are never black)
     gc *= max(dim, 0.25 + 0.75 * dim);
   }
+  #ifdef GROUND_NEAR
+  // (a yard, trodden, goes up and down, and the gravel beside the road: humps of a hand to a pace and wide
+  // hollows, in the noise that is there already: how it changes from pixel to pixel says how it leans)
+  {
+    float px1 = max(length(wdx), length(wdy)), bare1 = max(paved * (1.0 - 0.7 * weedy), 0.60 * min(1.0, wGravel + wFine) * (1.0 - green1) * (1.0 - smoothstep(2.5, 4.0, e))) * (1.0 - wSnow) * (1.0 - strip), k0 = bare1 * (1.0 - smoothstep(0.12, 0.4, px1)), k1 = bare1 * (1.0 - smoothstep(0.8, 2.4, px1));
+    float up0 = 0.6 * n0.r + 0.4 * n0.b - 0.5, up1 = n1.r - 0.5, D1 = wdx.x * wdy.y - wdx.y * wdy.x;
+    vec2 dh = vec2(dFdx(up0), dFdy(up0)) * (0.2 * k0) + vec2(dFdx(up1), dFdy(up1)) * (0.8 * k1), lean1 = vec2(dh.x * wdy.y - dh.y * wdx.y, dh.y * wdx.x - dh.x * wdy.x) / (abs(D1) > 1e-9 ? D1 : 1e9);
+    reliefN.xz -= lean1 / max(1.0, length(lean1) / 0.45);
+  }
+  #endif
   // large patches, drier and greener, lighter and darker
   gc *= mix(vec3(1.0), mix(vec3(0.88, 0.96, 0.9), vec3(1.1, 1.04, 0.98), clamp(0.5 + soft * ((n1.r - 0.5) * 1.2 + (n2.b - 0.5) * 1.1), 0.0, 1.0)), 1.0 - max(wSnow, 0.75 * ldIn));
   #else
@@ -1694,6 +1708,15 @@ ${CRACKS('k9')}
     float bump = max(soft, 0.6 * wSnow * folds.w) * (1.0 - smoothstep(150.0, 260.0, vViewDist));
     vec2 b1 = textureGrad(uGN, vec3(lie1 / 12.5, ${layer('SPROUT')}.0), lie1x / 12.5, lie1y / 12.5).rg - 0.502, b2 = textureGrad(uGN, vec3(vec2(lie1.y, -lie1.x) / 50.0 + 0.17, ${layer('GRASS')}.0), vec2(lie1x.y, -lie1x.x) / 50.0, vec2(lie1y.y, -lie1y.x) / 50.0).rg - 0.502;
     reliefN += (face1 > 0.0 ? 0.5 * (sideT * (b1.x - b2.y) - gWB * (b1.y + b2.x)) : vec3(b1.x - b2.y, 0.0, -b1.y - b2.x)) * (1.1 * bump);
+  }
+  // (a yard, trodden, goes up and down, and the gravel beside the road: humps of a hand to a pace and wide
+  // hollows, in the noise that is there already: how it changes from pixel to pixel says how it leans)
+  {
+    float green1 = clamp(wGrass + wDry + 0.6 * wSprout, 0.0, 1.0);
+    float px1 = max(length(wdx), length(wdy)), bare1 = max(paved * (1.0 - 0.7 * weedy), 0.60 * min(1.0, wGravel + wFine) * (1.0 - green1) * (1.0 - smoothstep(2.5, 4.0, e))) * (1.0 - wSnow) * (1.0 - strip), k0 = bare1 * (1.0 - smoothstep(0.12, 0.4, px1)), k1 = bare1 * (1.0 - smoothstep(0.8, 2.4, px1));
+    float up0 = 0.6 * n0.r + 0.4 * n0.b - 0.5, up1 = n1.r - 0.5, D1 = wdx.x * wdy.y - wdx.y * wdy.x;
+    vec2 dh = vec2(dFdx(up0), dFdy(up0)) * (0.3 * k0) + vec2(dFdx(up1), dFdy(up1)) * k1, lean1 = vec2(dh.x * wdy.y - dh.y * wdx.y, dh.y * wdx.x - dh.x * wdy.x) / (abs(D1) > 1e-9 ? D1 : 1e9);
+    reliefN.xz -= lean1 / max(1.0, length(lean1) / 0.45);
   }
   // the sun does not reach the bottom of the relief
   float close = (1.0 - smoothstep(12.0, 45.0, vViewDist)) * mix(1.0, folds.w, wSnow);
