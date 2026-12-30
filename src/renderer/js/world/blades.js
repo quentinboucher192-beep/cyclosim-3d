@@ -500,14 +500,17 @@ const TUFT = `${ROOT}
         }
         // (little grass grows between dead leaves)
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
-        float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
+        // (beyond the first ones: short tufts of the same height and all as wide as five times that lay there
+        // like scales, in rows. As many of them, but each its own height and width; the tall ones have that already)
+        float odd = uRing.x > 8.0 && uRing.x < 30.0 && leaves <= blades ? 1.0 - smoothstep(0.3, 0.55, tall) : 0.0;
+        float size = mix(0.8 + 0.42 * aMore.x, 0.5 + 1.5 * aMore.x * aMore.x * aMore.x, odd) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
         // (what is tall already does not grow: its picture would be drawn out. The hollows are only
         // dark: lower, they would show more of the ground, that costs more to draw than the grass)
         size *= 1.0 + (1.25 - 1.15 * smoothstep(0.3, 0.62, tall)) * max(tus1, 0.0);
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
-        broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
+        broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * mix(1.0, mix(1.2, 0.5, aMore.x), odd) * smoothstep(0.0, 0.55, size);
         if (brink && uBlade.y > 1.2) {
           broad = min(broad, 0.25);
           objectNormal = vec3(0.0, 1.0, 0.0);
@@ -523,12 +526,8 @@ const TUFT = `${ROOT}
         // nothing grows, by most of its own width)
         float back = 0.85 * broad;
         int r = int(back * uGmBox.z * uGmBox.w + 0.5);
-        vec4 next1 = vec4(texelFetch(uGmMap, gp + ivec2(r, 0), 0).a, texelFetch(uGmMap, gp - ivec2(r, 0), 0).a, texelFetch(uGmMap, gp + ivec2(0, r), 0).a, texelFetch(uGmMap, gp - ivec2(0, r), 0).a), bare = step(abs(next1), vec4(0.999));
-        // (beside a road, not a pavement: some of them do lean over its edge, more or less: all of them as
-        // far back drew a ruler's line there)
-        float back1 = mix(1.0, 0.0, smoothstep(0.15, 1.0, fract(aMore.w * 7.31 + aMore.x * 3.7)));
-        vec4 held1 = bare * mix(vec4(1.0), vec4(back1), step(0.985, next1));
-        vec2 push = vec2(held1.y - held1.x, held1.z - held1.w);
+        vec4 bare = step(abs(vec4(texelFetch(uGmMap, gp + ivec2(r, 0), 0).a, texelFetch(uGmMap, gp - ivec2(r, 0), 0).a, texelFetch(uGmMap, gp + ivec2(0, r), 0).a, texelFetch(uGmMap, gp - ivec2(0, r), 0).a)), vec4(0.999));
+        vec2 push = vec2(bare.y - bare.x, bare.z - bare.w);
         push *= back / max(1.0, length(push));
         P0 += vec3(push.x, -dot(objectNormal.xz, push) / objectNormal.y, push.y);
         // (its colour: the ground's there, not the grey of the asphalt)
@@ -609,7 +608,7 @@ const LEAF = `${ROOT}
     ivec2 gq = gp + ivec2(vec2(cos(lean * 3.0), sin(lean * 3.0)) * (aMore.w * aMore.w * 1.9) * uGmBox.z * uGmBox.w);
     float far = texelFetch(uGmMap, gq, 0).a;
     lies = max(pack < 0.0 ? floor(-pack) / 31.0 : 0.0, far < 0.0 ? floor(-far) / 31.0 * 0.6 : 0.0);
-    lies *= step(0.5, abs(pack)) * (1.0 - step(0.985, pack) * step(pack, 0.995)); // (none on the asphalt)
+    lies *= step(0.5, abs(pack)); // (none on the asphalt)
     if (aRoot.w < lies) {
       soil = textureLod(uGmMap, vec2(gq) / uGmBox.w, 2.0).rgb;
       float s = 1.0 / (uGmBox.z * uGmBox.w);
