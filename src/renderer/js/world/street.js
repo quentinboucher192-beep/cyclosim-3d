@@ -888,12 +888,13 @@ export function* streetBuild(plan, field, t, S) {
     for (const k of [0, P.length - 1]) {
       const p = P[k], q = P[k ? k - 1 : 0];
       if (!(k ? q.in : p.in)) continue;
-      const s = k ? 1 : -1, H = [0, 0.4 * h, h - 0.12], c = typeof col === 'function' ? col(p, foot + h * 0.6) : col, id = [];
-      for (const y of H) for (const o of [off, off + w]) {
+      const s = k ? 1 : -1, H = plain ? [[0], [0.4 * h], [h - 0.05]] : [[0], [0.4 * h], [h - r], [h, r]], c = typeof col === 'function' ? col(p, foot + h * 0.6) : col, id = [];
+      // (up to the very points of its section: one saw into it through a hole under its top)
+      for (const [y, d = 0] of H) for (const o of [off + d, off + w - d]) {
         const [oo, yy] = move(p, o, y + foot);
-        id.push(A.put(X(p.x + p.nx * oo), p.y + yy, Z(p.z + p.nz * oo), p.dx * s, 0.15, p.dz * s, p.nx * s, 0, p.nz * s, 1, (oo * s + p.s + u0) / BAND, at(band, y), c, 0.6 + 0.4 * smooth(0, 0.4, y)));
+        id.push(A.put(X(p.x + p.nx * oo), p.y + yy, Z(p.z + p.nz * oo), p.dx * s, 0.15, p.dz * s, p.nx * s, 0, p.nz * s, 1, (oo * s + p.s + u0) / BAND, at(band, d && y > hi ? Math.min(y - d, hi) - d : y), c, 0.6 + 0.4 * smooth(0, 0.4, y)));
       }
-      for (const q0 of [0, 2]) if (s > 0) A.quad(id[q0], id[q0 + 1], id[q0 + 3], id[q0 + 2]);
+      for (let q0 = 0; q0 + 3 < id.length; q0 += 2) if (s > 0) A.quad(id[q0], id[q0 + 1], id[q0 + 3], id[q0 + 2]);
       else A.quad(id[q0 + 1], id[q0], id[q0 + 2], id[q0 + 3]);
     }
     if (plain) return;
