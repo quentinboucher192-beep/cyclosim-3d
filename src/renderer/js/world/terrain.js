@@ -832,16 +832,6 @@ function* shoulder(field, x0, z0, S) {
         pt[2][1] += (Y + 0.165 - pt[2][1]) * up;
         pt[3][1] += (Y + 0.17 - pt[3][1]) * up;
       }
-      // (over a hairpin just below: they stop before its road, and go down there like a wall)
-      const under = field.cuts && field.cuts.below(X, Z, -tz * e, tx * e, Y, SIDE[Q - 1][0] + more);
-      if (under) {
-        for (let c = 1; c < Q; c++) {
-          const d = Math.min(SIDE[c][0] + more, under.far - (Q - 1 - c) * 0.12);
-          pt[c][0] = X - tz * d * e;
-          pt[c][2] = Z + tx * d * e;
-        }
-        pt[4][1] = Math.min(pt[4][1], under.low - 0.3);
-      }
       for (let c = 0; c < Q; c++) {
         // normals: from the slope across the road
         const a = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], w = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, sl = (b[1] - a[1]) / w;
