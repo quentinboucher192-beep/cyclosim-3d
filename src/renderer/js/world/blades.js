@@ -500,17 +500,14 @@ const TUFT = `${ROOT}
         }
         // (little grass grows between dead leaves)
         if (leaves > blades && kind == GRAZED && aMore.y > 0.4) last = 0.0;
-        // (beyond the first ones: tufts of the same height and all as wide as five times that lay there like
-        // scales, in rows. As many of them, as large on the whole, but each its own height and width)
-        float odd = uRing.x > 8.0 && uRing.x < 30.0 && leaves <= blades ? 1.0 : 0.0;
-        float size = mix(0.8 + 0.42 * aMore.x, 0.62 + 1.17 * aMore.x * aMore.x, odd) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
+        float size = (0.8 + 0.42 * aMore.x) * mix(uRing.x > 20.0 ? 0.8 : 0.62, 1.32, smoothstep(0.1, 0.9, tall)) * (0.62 + 0.38 * smoothstep(aRoot.w, aRoot.w + 0.3, there)) * last;
         if (kind == DRY || kind == BLOOM || kind == EARS) size *= mix(0.55, 1.0, smoothstep(0.2, 0.7, tall));
         // (what is tall already does not grow: its picture would be drawn out. The hollows are only
         // dark: lower, they would show more of the ground, that costs more to draw than the grass)
         size *= 1.0 + (1.25 - 1.15 * smoothstep(0.3, 0.62, tall)) * max(tus1, 0.0);
         mag = size * uBlade.z;
         high = TS[kind].y * mag;
-        broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * mix(1.0, mix(1.2, 0.72, aMore.x), odd) * smoothstep(0.0, 0.55, size);
+        broad = 0.5 * uBlade.y * (0.8 + 0.4 * aMore.y) * smoothstep(0.0, 0.55, size);
         if (brink && uBlade.y > 1.2) {
           broad = min(broad, 0.25);
           objectNormal = vec3(0.0, 1.0, 0.0);
