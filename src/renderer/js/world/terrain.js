@@ -827,17 +827,14 @@ function* shoulder(field, x0, z0, S, fine) {
       // (it ends in the ground, before a roundabout)
       if (atRing(route, i)) for (let c = 0; c < 3; c++) pt[c][1] = Math.min(pt[c][1], field.height(pt[c][0], pt[c][2]) - 0.02);
       // (the terrain there: never more than a gentle bank above or below)
-      const cut = !!fine && fine(X, Z, -tz * e, tx * e, more), ground = (x, z) => (cut ? field.cuts.bent(x, z, field.height(x, z)) : field.height(x, z));
-      const far = ground(pt[4][0], pt[4][2]) - 0.22, mid = ground(pt[3][0], pt[3][2]);
+      const far = field.height(pt[4][0], pt[4][2]) - 0.22, mid = field.height(pt[3][0], pt[3][2]);
       pt[4][1] = Math.min(far, Y - 0.35);
       pt[3][1] = Math.min((pt[2][1] + pt[4][1]) / 2 + 0.04, mid + 0.12);
-      // (inside a tight bend the ground is one slope, without an edge: see RockCuts.bent())
-      const even = cut && [5.4, 5.8, 6.2, 7].some((o) => { const x = X - tz * (o + more) * e, z = Z + tx * (o + more) * e; return Math.abs(ground(x, z) - field.height(x, z)) > 0.05; });
       // (beside squares cut fine, level and then a drop: the grass goes as far as the edge, whose bare top would stand out of it here and there)
       let turf = false;
-      if (cut && !even && pt[4][1] < Y - 1) {
+      if (fine && pt[4][1] < Y - 1 && fine(X, Z, -tz * e, tx * e, more)) {
         let d = 0, h = 0, g;
-        for (let o = 4.6; o < 6.9; o += 0.2) if ((g = ground(X - tz * (o + more) * e, Z + tx * (o + more) * e)) > Y - 0.7) (d = o), (h = g);
+        for (let o = 4.6; o < 6.9; o += 0.2) if ((g = field.height(X - tz * (o + more) * e, Z + tx * (o + more) * e)) > Y - 0.7) (d = o), (h = g);
         const y = Math.min(h + 0.06, Y - 0.03);
         if (d && y > pt[3][1]) {
           turf = true;
