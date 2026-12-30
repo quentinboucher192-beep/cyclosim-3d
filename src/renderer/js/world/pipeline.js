@@ -369,7 +369,10 @@ const search = (told, from = '0.0827') => `  // which point of the landscape is 
       if (i == 0) there = s + o;
       if (n == d && left < 0.1) break; // (found, to a tenth of a pixel)
       s += o;
-      d = n = deep(s);
+      // (a last small step beside something thin, a bar, a wire: it is still that one)
+      float c = deep(s);
+      if (n == d && left < 1.5 && c < 0.9 * d) break;
+      d = n = c;
       if (d < rest.z) rest = vec3(s, d);
     }
     // (it went away from here, and nobody saw what was behind it: what is beside)
