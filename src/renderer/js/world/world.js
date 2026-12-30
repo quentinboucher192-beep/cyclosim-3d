@@ -416,6 +416,7 @@ export class World {
   // Before the start: all that would freeze a picture on the road (see
   // warmup.js). report(0 to 1, what is going on); stopped(): the rider went
   // back; version: to measure what each part of the picture costs (bench.js).
+  get ready() { return (this._worn ||= SEASON.id !== 'summer' ? dressWorld(this) : Promise.resolve()); }
   async prepare(report, stopped, version) {
     if (SEASON.id !== 'summer' && !this.again) await dressWorld(this);
     this._preparing = (this.again ? settle : warmUp)(this, report, stopped, version);
