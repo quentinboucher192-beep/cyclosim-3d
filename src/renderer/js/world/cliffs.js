@@ -123,7 +123,7 @@ const HILL = { y: 0, level(x, z, h, natural) { this.y = natural; return h; } };
 const LANE = 3.65; // (m from the middle of the road, its verge too: no ground above it there)
 const OUT = 7.4; // (as far as the sides of the road go, see shoulder() in terrain.js)
 const DROP = 2.5; // (from so high up they end in a wall, even where the lower road is a little further)
-export const ASIDE = 1; // (so much, m)
+export const ASIDE = 3; // (so much, m; only where the ground would lie over that road)
 
 export class RockCuts {
   constructor(field) {
@@ -582,7 +582,7 @@ export class RockCuts {
         if (a.d >= OUT + 1.6 + more) continue;
         for (const b of legs) {
           const s = a.d + b.d;
-          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s) continue;
+          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s || (s >= S && !this._over(b.i, x, z))) continue;
           this.two = true;
           if (s < S && a.d < OUT + more) low = Math.min(low, b.y + 0.12);
           // (a little further apart: the edge of the drop, no higher than they are)
@@ -591,6 +591,29 @@ export class RockCuts {
       }
     }
     return Math.min(h, first, low);
+  }
+
+  // Do the large squares of the ground lie over the road near its point i, on the side of (x, z)?
+  _over(i, x, z) {
+    const r = this.route, f = this.field, e = (z - r.z[i]) * (r.x[i + 1] - r.x[i]) - (x - r.x[i]) * (r.z[i + 1] - r.z[i]) > 0 ? 1 : -1, some = (this.over ??= new Map());
+    const one = (j) => {
+      const k = j * 2 + (e > 0 ? 1 : 0);
+      let v = some.get(k);
+      if (v === undefined) {
+        v = false;
+        for (const o of [1.6, 2.6, 3.4]) {
+          const X = r.x[j] - r.tz[j] * o * e, Z = r.z[j] + r.tx[j] * o * e, a = Math.floor(X / 5) * 5, b = Math.floor(Z / 5) * 5, u = (X - a) / 5, w = (Z - b) / 5;
+          const h = (f.height(a, b) * (1 - u) + f.height(a + 5, b) * u) * (1 - w) + (f.height(a, b + 5) * (1 - u) + f.height(a + 5, b + 5) * u) * w;
+          if (h > r.y[j] + 0.25) v = true;
+        }
+        some.set(k, v);
+      }
+      return v;
+    };
+    // (and a little before and after: no wall of a few metres)
+    const n = Math.round(8 / r.ds);
+    for (let j = Math.max(0, i - n); j <= Math.min(r.n - 1, i + n); j++) if (one(j)) return true;
+    return false;
   }
 
   // The sides of a road at the height y go d metres out, from (x, z) towards (dx, dz): how far
@@ -609,7 +632,7 @@ export class RockCuts {
         const px = x + dx * a - ax, pz = z + dz * a - az, t = clamp((px * vx + pz * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
         if (Math.hypot(px - vx * t, pz - vz * t) >= w) continue;
         const Y = r.y[i] + (r.y[i + 1] - r.y[i]) * t;
-        if (a - 0.1 >= d && Y > y - DROP) break;
+        if (a - 0.1 >= d && (Y > y - DROP || !this._over(i, x, z))) break;
         far = Math.max(2.75, a - 0.1);
         low = Y;
         break;
