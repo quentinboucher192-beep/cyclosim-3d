@@ -42,7 +42,7 @@ layout(std140) uniform DayLight {
   highp vec4 dyDark;   // the clouds: their base; w: how much of the sun they stop
   highp vec4 dyLit;    // and where the sun is on them
   highp vec4 dySunK;   // against the afternoon (1): the sun
-  highp vec4 dySkyK;   // the light of the sky
+  highp vec4 dySkyK;   // the light of the sky; w: it rains (0 to 1)
   highp vec4 dyAllK;   // both, on flat ground
   highp vec4 dyLampP;  // the lamp of the bike: where it is; w: how strong
   highp vec4 dyLampD;  // where it shines
