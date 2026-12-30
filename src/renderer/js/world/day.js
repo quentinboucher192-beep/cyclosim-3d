@@ -221,7 +221,7 @@ function setSky(want) {
     dark = (white ? [0.56, 0.576, 0.6] : [0.43, 0.45, 0.48]).map(c);
     lit = (white ? [0.66, 0.68, 0.71] : [0.63, 0.655, 0.69]).map(c);
     disc = 0;
-    haze = white ? 8 : 4.6;
+    haze = 1.0;
   }
   const dull = sky === 'grey' || sky === 'rain' || sky === 'snow';
 
