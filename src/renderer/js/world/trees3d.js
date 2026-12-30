@@ -272,7 +272,7 @@ void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometr
   reflectedLight.directDiffuse += sun * (0.010 * tLeaf * gloss * gloss * saturate(nl * 3.0));
 }
 void RE_IndirectDiffuse_Lambert(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
-  reflectedLight.indirectDiffuse += 0.5 * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + skyIrradiance(vec3(0.0, -1.0, 0.0))) * BRDF_Lambert(material.diffuseColor);
+  reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert(material.diffuseColor);
 }
 #define RE_Direct RE_Direct_Lambert
 #define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert
