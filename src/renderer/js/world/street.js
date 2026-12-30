@@ -1590,9 +1590,9 @@ export function* streetBuild(plan, field, t, S) {
     const foot = p(0, 0.55);
     if (!free(foot)) continue;
     if (D.drop < 0.1) {
-      // (against the wall, not a hand before it; as deep in the ground as that falls under its corners, and dark where it comes out of it)
+      // (a step up to the door, against the wall; as deep in the ground as that falls under its corners, and dark where it comes out of it)
       const q = p(0, 0.52), low = Math.min(foot.y, ...[-0.75, 0.75].map((d) => p(d, 1.05).y)) - 0.12;
-      A.box(X(q.x), low, Z(q.z), q.dx, q.dz, 1.5, 1.11, foot.y + 0.05 - low, 'slab', [1, 0.98, 0.92], { u: r * 3, foot: 0.4 });
+      A.box(X(q.x), low, Z(q.z), q.dx, q.dz, 1.5, 1.11, foot.y + clamp(-D.drop - 0.02, 0.05, 0.16) - low, 'slab', [0.84, 0.82, 0.77], { u: r * 3, foot: 0.4 });
     }
     if (D.drop > 0.9 || own === 1) continue;
     const e = chance(h, 82) < 0.5 ? -1 : 1;
