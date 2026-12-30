@@ -45,29 +45,31 @@ export class RadarChart extends BaseChart {
       ctx.lineTo(x, y);
       ctx.stroke();
     });
-    // what was done: joined only between neighbours that both have a value
+    // what was done; over a spoke without a value, the two around it are joined by a dotted line
     const has = (i) => this.rows[(i + n) % n].share != null, pts = this.rows.map((r, i) => (r.share == null ? null : at(i, r.share)));
     ctx.fillStyle = SERIES[0] + '40';
     ctx.strokeStyle = SERIES[0];
     ctx.lineWidth = 2;
     ctx.lineJoin = ctx.lineCap = 'round';
-    for (let i = 0; i < n; i++) {
-      if (!has(i) || !has(i + 1)) continue;
-      const a = pts[i], b = pts[(i + 1) % n];
+    const some = pts.filter(Boolean);
+    if (some.length > 2) {
       ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
+      for (const p of some) ctx.lineTo(p[0], p[1]);
       ctx.fill();
     }
-    ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      if (!has(i) || !has(i + 1)) continue;
-      const a = pts[i], b = pts[(i + 1) % n];
+      if (!has(i)) continue;
+      let k = 1;
+      while (k < n && !has(i + k)) k++;
+      if (k === n) break; // (one value alone)
+      const a = pts[i], b = pts[(i + k) % n];
+      ctx.setLineDash(k > 1 ? [2, 6] : []);
+      ctx.beginPath();
       ctx.moveTo(a[0], a[1]);
       ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
     }
-    ctx.stroke();
+    ctx.setLineDash([]);
     // what is possible
     ctx.setLineDash([6, 5]);
     ctx.strokeStyle = INK;
