@@ -152,13 +152,13 @@ const RINGS = {
     { far: 150, size: 30, tufts: 0.42, wide: 3.2, big: 2 },
   ],
 };
-// (in medium and high, from 11 or 12 to 72 or 84 m: short tufts of the same height, all as wide as five times that, lay there
+// (in medium, from 11 to 72 m: short tufts of the same height, all as wide as five times that, lay there
 // like scales, in rows. As many of them, but each its own height and width; the tall ones have that already;
 // not where snow lies, the meadow sinks into it then: they would come through)
 const ODD_HERE = ['float tus1 = 0.0;', 'float odd1 = 0.0;\n  float tus1 = 0.0;'];
 const ODD_SIZE = [
   'float size = (0.8 + 0.42 * aMore.x)',
-  `odd1 = uRing.x > 8.0 && uRing.x < 40.0 && leaves <= blades ? uOdd : 0.0;
+  `odd1 = uRing.x > 8.0 && uRing.x < 30.0 && leaves <= blades ? uOdd : 0.0;
         float odd = odd1 * (1.0 - smoothstep(0.3, 0.55, tall));
         float size = mix(0.8 + 0.42 * aMore.x, 0.68 + 1.35 * aMore.x * aMore.x * aMore.x, odd)`,
 ];
@@ -668,7 +668,7 @@ export class Meadow {
     };
     this.rings = RINGS[quality] || RINGS.medium;
     this.smooth = quality !== 'low';
-    this.uneven = this.smooth; // (medium and high)
+    this.uneven = quality === 'medium';
     this.up = { value: new THREE.Vector2(0, 1) }; // (how high up the camera is: other plants there; see thin())
     const last = this.rings[this.rings.length - 1].far;
     // (what lies ahead: their middle is in front of the camera, as wide as its
