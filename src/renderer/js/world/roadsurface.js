@@ -194,7 +194,7 @@ const BODY = `
   // (at a grazing angle one sees the tops of the stones and the sky in them)
   float gz = 1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
   diffuseColor.rgb = c * (1.0 + 0.2 * gz * gz * gz * gz * gz);
-  if (uCapture > 0.5) { float grows1 = lpPlants(lap, over, 0.1 + 0.4 * g1.a, foot); gl_FragColor = vec4(diffuseColor.rgb, grows1 > 0.0 ? grows1 : 0.99); return; } // (0.99: nothing grows, and it is a road, see blades.js)
+  if (uCapture > 0.5) { gl_FragColor = vec4(diffuseColor.rgb, lpPlants(lap, over, 0.1 + 0.4 * g1.a, foot)); return; }
 `;
 
 function surface(m, key, { vert, vertHead, fragHead, frame, wear, foot, uniforms, mark = '' }) {
