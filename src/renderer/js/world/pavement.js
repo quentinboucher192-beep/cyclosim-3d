@@ -178,7 +178,7 @@ function turned(route, roads, k, dir, e, wide) {
     C.push([(m = a), w]);
   }
   // (it narrows on its way: where the kerb is already beyond its width, it ends there; it came straight back
-  // towards the road, a bar 1 to 3 m long across the asphalt)
+  // towards the road, a bar up to 3 m long across the asphalt)
   if (C.length > 1 && C[C.length - 1][1] < C[C.length - 2][1]) C.pop();
   if (!C.length) for (let q = 0; q <= 6; q++) C.push([ds - 2.4 + 1.4 * Math.sin((q * Math.PI) / 12), (W(ds - 1) - 0.02) * (1 - Math.cos((q * Math.PI) / 12))]);
   const out = [{ s: k * ds, W: wide[k], off: 0, u: 1, v: 0 }];
