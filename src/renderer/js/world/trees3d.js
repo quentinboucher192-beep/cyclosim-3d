@@ -924,6 +924,7 @@ export class NearTrees {
     this.found = [];
     this.pool = []; // the entries of `found`, used again at each frame
     this.time = 0;
+    this.pine = quality === 'high' ? PINE.end : 1; // (with all its meshes, in medium, its crown would be a dark ball; in low they end near enough)
     this.snow = 0; // (how much of it lies there, see _sink in downpour.js)
     // three draws per kind at most: the detailed meshes and the light ones,
     // and, for the shadow maps only, the light meshes of all the trees around
@@ -1104,7 +1105,7 @@ export class NearTrees {
     // the shadow maps
     const both = a0 - this.set.near.uNearFade.value.x, hidden = r1 - this.set.near.uNearFade.value.y, free = this.shades.length ? rs - this.set.nearShade.uNearFade.value.y : 1e9;
     let stale = false;
-    const snow = Math.min(1, this.snow / 0.3), pineEnd = PINE.end + (1 - PINE.end) * snow;
+    const snow = Math.min(1, this.snow / 0.3), pineEnd = this.pine + (1 - this.pine) * snow;
     this.set.near.uPine.value.x = pineEnd;
 
     const [fine, light] = this.meshes;
