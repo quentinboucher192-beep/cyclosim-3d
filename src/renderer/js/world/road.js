@@ -292,7 +292,7 @@ export function* roadJob(scene, route, geo = null, junc = null) {
           e -= 0.35 * smooth01((up[p.i] + (up[Math.min(route.n - 1, p.i + 1)] - up[p.i]) * p.f) * 2);
         }
         rd.set([e, off, p.s - from, p.town], v * 4);
-        gr.set([x - gx, z - gz, p.more || 0, route.lanes ? route.lanes[p.f < 0.5 ? p.i : Math.min(route.n - 1, p.i + 1)] - 1 : 1], v * 4);
+        gr.set([x - gx, z - gz, p.more || 0, (route.lanes ? route.lanes[p.f < 0.5 ? p.i : Math.min(route.n - 1, p.i + 1)] - 1 : 1) + ((route.bridge && route.bridge[p.i]) || (route.onRing && route.onRing[p.i]) ? 0 : 0.25)], v * 4);
         if (k && c && !p.cut) {
           const b = v - Q;
           idx.push(b - 1, b, v - 1, b, v, v - 1);
