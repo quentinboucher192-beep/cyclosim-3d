@@ -197,9 +197,9 @@ const TWIGS = {
   vec4 tCard = texture(map, vMapUv, uSamples > 1.5 ? -0.5 : tFine.y + step(0.5, uSeasonB.x) * step(1.05, vColor.g) * clamp(3.0 - size1, -1.0, 1.00));`, 'float n = tTilt.z < 0.33 ? 0.9 : clamp((1.0 - 0.1 * tSoft - tTilt.z) / 0.65, 0.0, 1.0);', `float n = tTilt.z < 0.33 ? 0.9 : clamp((1.0 - 0.1 * tSoft - tTilt.z) / 0.65, 0.0, 1.0);
     // (the map of the leaves is that of the summer: no leaf shades a bare twig, nor turns it)
     if (uSeasonB.x > 0.5 && vColor.g > 1.05) { n = 0.37; tTilt.xy = vec2(0.5); }`],
-  picture: ['  tThin = leafThin(diffuseColor.rgb);', '(1.0 - tLeaf)', ' * (1.0 - 0.8 * smoothstep(0.5, 0.95, diffuseColor.a))', 'mix(0.550, 0.340, smoothstep(0.8, 2.2, log2(max(tPixel, 1.0))))', 'vec4 sampledDiffuseColor = texture2D(map,', `vec2 dx1 = dFdx(vMapUv) * vec2(3072.0, 2048.0), dy1 = dFdy(vMapUv) * vec2(3072.0, 2048.0);
+  picture: ['  tThin = leafThin(diffuseColor.rgb);', '(1.0 - tLeaf)', ' * (1.0 - 0.8 * smoothstep(0.5, 0.95, diffuseColor.a))', 'mix(0.520, 0.380, smoothstep(0.8, 2.2, log2(max(tPixel, 1.0))))', 'vec4 sampledDiffuseColor = texture2D(map,', `vec2 dx1 = dFdx(vMapUv) * vec2(3072.0, 2048.0), dy1 = dFdy(vMapUv) * vec2(3072.0, 2048.0);
   float size1 = log2(max(sqrt(max(dot(dx1, dx1), dot(dy1, dy1))) * tFine.x, 1.0));
-  vec4 sampledDiffuseColor = texture(map,`, '(0.15 + 0.85 * vWindK));', '(0.15 + 0.85 * vWindK), tFine.y + step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g) * clamp(4.0 - size1, -1.0, 1.00));', 'diffuseColor.a = max(0.0, diffuseColor.a - vThin.x * (1.0 - diffuseColor.a));', `float bare2 = step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g);
+  vec4 sampledDiffuseColor = texture(map,`, '(0.15 + 0.85 * vWindK));', '(0.15 + 0.85 * vWindK), tFine.y + step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g) * clamp(4.0 - size1, -1.0, 0.50));', 'diffuseColor.a = max(0.0, diffuseColor.a - vThin.x * (1.0 - diffuseColor.a));', `float bare2 = step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g);
   // (that would cut its twigs in pieces)
   diffuseColor.a = max(0.0, diffuseColor.a - (1.0 - bare2) * vThin.x * (1.0 - diffuseColor.a));`, 'if (tPixel < 7.0) tn =', 'if (tPixel < 7.0 && bare2 < 0.5) tn ='],
 };
