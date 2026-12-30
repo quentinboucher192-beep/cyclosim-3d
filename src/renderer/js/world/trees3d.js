@@ -619,7 +619,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4u'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4v'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
 }
 
@@ -736,7 +736,7 @@ function pictureVertex(src, shadow, outline) {
     vec4 round1 = ROUND[treePoint / ${outline.count}];
     vThin = vec3(2.0 * treeThin, round1.xz * uOutline[treePoint].xy + round1.yw);
     vTreeTint *= treePoint % ${SIDES * outline.count} < ${PLANTS.filter((k) => k.group === 'conifer').length * outline.count} ? vec3(${NEEDLES}) : mix(vec3(1.0), vec3(0.95, 1.02, 0.88), afar);
-    // (near, a pine is as light in the sun as its meshes, and the sky shows between its tufts)
+    // (near, a pine is as light as its meshes, whose needles are lighter in the shade, and the sky shows between its tufts)
     if (vPine > 0.5) { float by = (1.0 - smoothstep(nearEnd.x, uNear.w, treeDistance())) * min(1.0, (1.0 - uPine.x) * ${(1 / (1 - PINE.end)).toFixed(3)}); vPine += by; vThin.x += 2.0 * by; }`}
     off = transpose(mat3(im[0] / sx, im[1] / sy, im[2] / sx)) * off;
     treePos = vec3(off.x / sx, off.y / sy, off.z / sx);
@@ -789,7 +789,7 @@ function pictureMaterial(lib, near, antialias, outline) {
   tShade = clamp(vFarSky.z, 0.0, 1.0) * vFarSky.w;
   tSeen = leafSeen(max(dot(tSun, vSides), 0.0)) * tShade;
   diffuseColor.rgb *= mix(vec3(1.0), leafTone(tThin, tSeen), tLeaf);
-  if (vPine > 1.0) diffuseColor.rgb *= 1.0 + (vPine - 1.0) * 0.4 * tSeen;
+  if (vPine > 1.0) diffuseColor.rgb *= 1.0 + (vPine - 1.0) * 0.5 * (1.0 - tSeen);
   tOpen = clamp((vFarSky.x + vFarSky.y * dot(tSun, vec4(0.375))) * vFarSky.w, 0.0, 1.0);
   tOpen *= sqrt(tOpen);
   tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);
@@ -803,7 +803,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4u';
+  m.customProgramCacheKey = () => 'tree-pictures4v';
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp'), 'picture');
 }
 
@@ -924,6 +924,7 @@ export class NearTrees {
     this.found = [];
     this.pool = []; // the entries of `found`, used again at each frame
     this.time = 0;
+    this.pine = quality === 'low' ? 1 : PINE.end; // (in low the meshes end near enough)
     this.snow = 0; // (how much of it lies there, see _sink in downpour.js)
     // three draws per kind at most: the detailed meshes and the light ones,
     // and, for the shadow maps only, the light meshes of all the trees around
@@ -1104,7 +1105,7 @@ export class NearTrees {
     // the shadow maps
     const both = a0 - this.set.near.uNearFade.value.x, hidden = r1 - this.set.near.uNearFade.value.y, free = this.shades.length ? rs - this.set.nearShade.uNearFade.value.y : 1e9;
     let stale = false;
-    const snow = Math.min(1, this.snow / 0.3), pineEnd = PINE.end + (1 - PINE.end) * snow;
+    const snow = Math.min(1, this.snow / 0.3), pineEnd = this.pine + (1 - this.pine) * snow;
     this.set.near.uPine.value.x = pineEnd;
 
     const [fine, light] = this.meshes;
