@@ -134,7 +134,7 @@ export async function showRideDetails(doc, opts = {}) {
 
   notes = diary(m.body.querySelector('#rdDiary'), doc);
   const toPoints = (fn) => CURVE_DURATIONS.map((d) => fn(d)).filter(Boolean);
-  chart = new LineChart(m.body.querySelector('#rdCurve'), { logX: true, height: 200, xTicks: [1, 5, 15, 60, 300, 1200, 3600, 7200, 18000], xFmt: durTick, tipTitle: durLabel, yFmt: (v) => fmtNum(v), yUnit: 'W' });
+  chart = new LineChart(m.body.querySelector('#rdCurve'), { logX: true, height: 200, xTicks: [1, 5, 15, 30, 60, 300, 1200, 3600, 7200, 18000], xFmt: durTick, tipTitle: durLabel, yFmt: (v) => fmtNum(v), yUnit: 'W' });
   chart.setData([
     { name: 'Cette sortie', color: SERIES[0], points: toPoints((d) => (curve[d] != null ? [d, curve[d]] : null)) },
     { name: 'Vos records', color: SERIES[1], points: toPoints((d) => (best[d] ? [d, best[d].w] : null)) },
