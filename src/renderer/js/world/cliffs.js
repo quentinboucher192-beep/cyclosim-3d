@@ -122,6 +122,8 @@ const HILL = { y: 0, level(x, z, h, natural) { this.y = natural; return h; } };
 
 const LANE = 3.65; // (m from the middle of the road, its verge too: no ground above it there)
 const OUT = 7.4; // (as far as the sides of the road go, see shoulder() in terrain.js)
+const DROP = 2.5; // (from so high up they end in a wall, even where the lower road is a little further)
+export const ASIDE = 1; // (so much, m)
 
 export class RockCuts {
   constructor(field) {
@@ -552,7 +554,7 @@ export class RockCuts {
   // stands beside the lane is held down as far as one of them would reach over it.
   // (more: how much wider to look for what is said in the end)
   _clear(x, z, h, long, verge = 0.1, more = 0) {
-    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), R = LANE + long, W = OUT + LANE + more, legs = [];
+    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), R = LANE + long, S = OUT + LANE + more, W = S + ASIDE, legs = [];
     let best = Infinity, first = Infinity, low = Infinity, leg = null;
     for (let k = 0; k < l.length; k++) {
       const i = l[k], ax = r.x[i], az = r.z[i], vx = r.x[i + 1] - ax, vz = r.z[i + 1] - az;
@@ -577,8 +579,15 @@ export class RockCuts {
     // (where the sides of the upper road stop short, see below(): under them, not through them)
     if (legs.length > 1) {
       for (const a of legs) {
-        if (a.d >= OUT + more) continue;
-        for (const b of legs) if (b.y < a.y - 0.6 && a.d + b.d < W && Math.abs(a.i - b.i) * r.ds > 1.3 * (a.d + b.d)) low = Math.min(low, b.y + 0.12);
+        if (a.d >= OUT + 1.6 + more) continue;
+        for (const b of legs) {
+          const s = a.d + b.d;
+          if (b.y > a.y - 0.6 || s >= W || Math.abs(a.i - b.i) * r.ds < 1.3 * s) continue;
+          this.two = true;
+          if (s < S && a.d < OUT + more) low = Math.min(low, b.y + 0.12);
+          // (a little further apart: the edge of the drop, no higher than they are)
+          else if (a.d > 4.4 && b.y < a.y - DROP) low = Math.min(low, a.y - 0.45);
+        }
       }
     }
     return Math.min(h, first, low);
@@ -586,9 +595,10 @@ export class RockCuts {
 
   // The sides of a road at the height y go d metres out, from (x, z) towards (dx, dz): how far
   // before they would hang over the road of a lower leg, and how high that one is.
-  below(x, z, dx, dz, y, d) {
+  // (more: looked for so much further, for a high drop only)
+  below(x, z, dx, dz, y, d, more = 0) {
     const r = this.route, C = this.field.cell, ex = x + dx * d, ez = z + dz * d, l = this.field.around(Math.floor(ex / C), Math.floor(ez / C), 1);
-    let far = d, low = 0;
+    let far = d + more, low = 0;
     for (let k = 0; k < l.length; k++) {
       const i = l[k];
       if (Math.min(r.y[i], r.y[i + 1]) > y - 0.6) continue;
@@ -598,20 +608,23 @@ export class RockCuts {
       for (let a = 2.75; a < far + 0.1; a += 0.1) {
         const px = x + dx * a - ax, pz = z + dz * a - az, t = clamp((px * vx + pz * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
         if (Math.hypot(px - vx * t, pz - vz * t) >= w) continue;
+        const Y = r.y[i] + (r.y[i + 1] - r.y[i]) * t;
+        if (a - 0.1 >= d && Y > y - DROP) break;
         far = Math.max(2.75, a - 0.1);
-        low = r.y[i] + (r.y[i + 1] - r.y[i]) * t;
+        low = Y;
         break;
       }
     }
-    return far < d ? { far, low } : null;
+    return far < d + more ? { far: Math.min(far, d), low } : null;
   }
 
   // Does this square of the ground, as large as it is, lie over a road?
   _covers(a, b, x0, z0, sp, hs, W, F) {
     const o = (b + 1) * W + a + 1, A = hs[o], B = hs[o + 1], C = hs[o + W], D = hs[o + W + 1], hi = Math.max(A, B, C, D), x = x0 + a * sp, z = z0 + b * sp;
+    this.two = false; // (true: two legs of the road there, one above the other)
     if (this._clear(x + sp / 2, z + sp / 2, hi, 0.72 * sp, 0.1, 1.42 * sp) === hi) return false; // (no road so low, so near)
     // (or, where it is steep, so near that its edge would)
-    const long = 0.01 + Math.max(1.1, (1.42 * sp) / F) * clamp((hi - Math.min(A, B, C, D)) / 3, 0, 1);
+    const long = 0.01 + Math.max(this.two ? 1.1 : 0, (1.42 * sp) / F) * clamp((hi - Math.min(A, B, C, D)) / 3, 0, 1);
     for (let q = 0; q <= 8; q++) for (let p = 0; p <= 8; p++) {
       // (drawn as two triangles, or smoothly by hummocks.js)
       const u = p / 8, v = q / 8, h = Math.max((A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v, u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v));
@@ -660,7 +673,7 @@ export class RockCuts {
     }
     if (!any) return null;
     const is = (b, a) => fine[(b + 1) * M + a + 1];
-    const L = N * F + 3, seen = new Float32Array(L * L).fill(NaN), Q = F + 3, zero = new Float32Array(Q * Q), out = [], held = new Uint8Array(N * N);
+    const L = N * F + 3, seen = new Float32Array(L * L).fill(NaN), Q = F + 3, zero = new Float32Array(Q * Q), out = [], held = new Uint8Array(N * N), lower = new Map();
     for (let b = 0; b < N; b++) {
       for (let a = 0; a < N; a++) {
         if (!is(b, a)) continue;
@@ -682,16 +695,18 @@ export class RockCuts {
           }
         }
         out.push({ a, b, F, H, B: zero, C: zero });
+        if (held[b * N + a]) lower.set(b * N + a, H);
         yield;
       }
     }
     // (what stands on the ground goes down with it)
-    if (held.includes(1)) {
+    if (lower.size) {
       out.down = (x, z) => {
         const a = Math.floor((x - x0) / sp), b = Math.floor((z - z0) / sp);
-        if (a < 0 || b < 0 || a >= N || b >= N || !held[b * N + a]) return 0;
-        const h = f.height(x, z);
-        return this._clear(x, z, h, (1.42 * sp) / F) - h;
+        const H = a >= 0 && b >= 0 && a < N && b < N && lower.get(b * N + a);
+        if (!H) return 0;
+        const p = ((x - x0) / sp - a) * F + 1, q = ((z - z0) / sp - b) * F + 1, l = Math.floor(p), m = Math.floor(q), u = p - l, v = q - m, g = m * Q + l;
+        return (H[g] * (1 - u) + H[g + 1] * u) * (1 - v) + (H[g + Q] * (1 - u) + H[g + Q + 1] * u) * v - f.height(x, z);
       };
     }
     return out;
