@@ -1642,9 +1642,8 @@ ${CRACKS('k')}
   {
     float px1 = max(length(wdx), length(wdy)), bare1 = max(paved * (1.0 - 0.7 * weedy), 0.60 * min(1.0, wGravel + wFine) * (1.0 - green1) * (1.0 - smoothstep(2.5, 4.0, e))) * (1.0 - wSnow) * (1.0 - strip), k0 = bare1 * (1.0 - smoothstep(0.12, 0.4, px1)), k1 = bare1 * (1.0 - smoothstep(0.8, 2.4, px1));
     float up0 = 0.6 * n0.r + 0.4 * n0.b - 0.5, up1 = n1.r - 0.5, D1 = wdx.x * wdy.y - wdx.y * wdy.x;
-    vec2 dh = vec2(dFdx(up0), dFdy(up0)) * (0.200 * k0) + vec2(dFdx(up1), dFdy(up1)) * (0.800 * k1), lean1 = vec2(dh.x * wdy.y - dh.y * wdx.y, dh.y * wdx.x - dh.x * wdy.x) / (abs(D1) > 1e-9 ? D1 : 1e9);
+    vec2 dh = vec2(dFdx(up0), dFdy(up0)) * (0.2 * k0) + vec2(dFdx(up1), dFdy(up1)) * (0.8 * k1), lean1 = vec2(dh.x * wdy.y - dh.y * wdx.y, dh.y * wdx.x - dh.x * wdy.x) / (abs(D1) > 1e-9 ? D1 : 1e9);
     reliefN.xz -= lean1 / max(1.0, length(lean1) / 0.45);
-    gc *= 1.0 + 0.000 * (2.0 * k0 * up0 + k1 * up1);
   }
   #endif
   // large patches, drier and greener, lighter and darker
