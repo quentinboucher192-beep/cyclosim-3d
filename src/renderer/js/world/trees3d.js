@@ -82,8 +82,6 @@ export function preloadTrees() {
       info[o.name] = o.userData;
     });
     for (const k of PLANTS) for (const l of ['_0', '_1']) if (geos[k.name + l]) frontFirst(geos[k.name + l]);
-    // (the needles of a pine have a mark of their own, a hair under that of the others: see MESH_MAP)
-    for (const g of [geos.pine_0, geos.pine_1]) for (let T = g.attributes._tree, i = 0; i < T.count; i++) if (T.getZ(i) > 0.5) T.setZ(i, T.getZ(i) * 0.9805);
     LIB = { geos, info, cards, cardsN, bark, barkN, far, farN, farSun };
     return true;
   })().catch((e) => {
@@ -234,7 +232,6 @@ float tShow = 1.0; // the same for one leaf
 float tSoft;       // 1 where the pixels are larger than those of the texture
 float tWidth;      // of a pixel, in alpha
 float tDense;      // how much the leaves of a pixel count (see EDGE_GLSL)
-float tPine = 0.0; // 1: the needles of a pine, finer than the pixels
 float treeDither(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))); }
 `;
 // Light on foliage: soft on the side of the sun, and through the leaves on
@@ -318,12 +315,6 @@ const EDGE_GLSL = /* glsl */ `
 #endif
   { vec2 g = floor(vMapUv * tTexels / exp2(max(0.0, floor(log2(max(tPixel, 1e-3)) + 0.5))));
     float h = 0.5 + (fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.25;
-    // (the needles of a pine are cut from the fringe to the heart of their tuft, in short strokes that lean one way or the other)
-    if (tPine > 0.0) {
-      float q = treeDither(g / 6.0), at = treeDither(vec2(g.x + (q > 0.5 ? 0.4 + q : -0.4 - q) * g.y, floor(g.y / 4.0) + 17.0 * floor(q * 8.0)));
-      diffuseColor.a += ((0.18 + 0.58 * h) / tDense - 0.22 - 1.03 * (0.65 * at + 0.35 * treeDither(g))) * tPine;
-      diffuseColor.rgb *= 1.0 + (at - 0.5) * 0.5 * tPine;
-    }
     if (diffuseColor.a * mix(1.0, tShow, tSoft) < mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft) || (tShow < 1.0 && h >= tShow)) discard;
     diffuseColor.a = 1.5; }
 `;
@@ -431,22 +422,15 @@ function meshVertex(src, shadow) {
 // read before any branch, the bark with explicit gradients: the compilers of
 // Windows want it so, and it is the fastest way for a small graphics card.)
 const MESH_MAP = /* glsl */ `
-  float tCut = 0.5, tPixel, tWood = 0.0;
+  float tCut = 0.5, tPixel = 0.0, tWood = 0.0;
   const vec2 tTexels = vec2(2048.0);
   vec4 tCard = tLeaves(map, vMapUv);
-  vec2 tdx = dFdx(vMapUv), tdy = dFdy(vMapUv);
-  // the size of the pixel in the picture, as the sampler sees it (it takes
-  // up to 2 samples along the longer side)
-  { float tl = sqrt(max(dot(tdx, tdx), dot(tdy, tdy)));
-    tPixel = max(abs(tdx.x * tdy.y - tdx.y * tdy.x) / max(tl, 1e-9), tl * 0.5) * 2048.0 * tFiner; }
   // (needles are thin: close to the eye their picture, too coarse for them, keeps
-  // the middle of each one only. Those of a pine, once finer than a pixel, are all
-  // there: their middles alone were smooth lobes, like the leaves of a maple)
-  { float needle = smoothstep(0.34, 0.40, tCard.b / max(tCard.g, 1e-3)) * step(0.5, vTree.z);
-    if (uSamples < 1.5) tPine = needle * step(abs(abs(vTree.z - 0.882) - 0.098), 0.005) * smoothstep(1.0, 2.2, tPixel);
-    float a = 0.58 * needle * (1.0 - smoothstep(45.0, 105.0, length(vViewPosition))) * (1.0 - tPine);
+  // the middle of each one only)
+  { float a = 0.58 * smoothstep(0.34, 0.40, tCard.b / max(tCard.g, 1e-3)) * step(0.5, vTree.z) * (1.0 - smoothstep(45.0, 105.0, length(vViewPosition)));
     tCard.a = max(0.0, (tCard.a - a) / (1.0 - a)); }
   tWidth = fwidth(tCard.a);
+  vec2 tdx = dFdx(vMapUv), tdy = dFdy(vMapUv);
   vec3 tpx = -dFdx(vViewPosition), tpy = -dFdy(vViewPosition);
   tLeaf = step(0.5, vTree.z);
   tThin = leafThin(tCard.rgb);
@@ -466,6 +450,10 @@ const MESH_MAP = /* glsl */ `
   tShade = clamp(vLit.y, 0.0, 1.0);
   tSeen = leafSeen(clamp(vLit.x, 0.0, 1.0));
   if (tLeaf > 0.5) {
+    // the size of the pixel in the picture, as the sampler sees it (it takes
+    // up to 2 samples along the longer side)
+    float tl = sqrt(max(dot(tdx, tdx), dot(tdy, tdy)));
+    tPixel = max(abs(tdx.x * tdy.y - tdx.y * tdy.x) / max(tl, 1e-9), tl * 0.5) * 2048.0 * tFiner;
     tSoft = smoothstep(0.8, 2.2, tPixel);
     // Every leaf has a number, from 0 to 1. Those of a card seen edge-on go
     // one after the other instead of being pressed into lines, sooner on the
@@ -619,7 +607,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-mesh4f'; // (one program for both)
+  m.customProgramCacheKey = () => 'tree-mesh4e'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
 }
 
@@ -789,7 +777,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL);
   };
-  m.customProgramCacheKey = () => 'tree-pictures4f';
+  m.customProgramCacheKey = () => 'tree-pictures4e';
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp'), 'picture');
 }
 
