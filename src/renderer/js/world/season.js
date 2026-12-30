@@ -181,27 +181,15 @@ const twigs = (fs, is) => {
   fs = put(fs, 'saturate((nl + w) / (1.0 + w))', 'mix(saturate((nl + w) / (1.0 + w)), 0.42, 0.75 * twig2)');
   fs = put(fs, '  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);', '  tOpen = mix(tOpen, 1.0, 0.5 * twig2);\n  tSky = mix(mix(0.24, 0.33, tLeaf), 1.0, tOpen);');
   fs = put(fs, '    if (diffuseColor.a * mix(1.0, tShow, tSoft) <', `    float cut1 = (0.18 + 0.58 * h) / tDense;
-    if (twig1 > 0.5) cut1 = ${is[3]} / tDense;
+    if (twig1 > 0.5) cut1 = (${is[3]} * fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715))) + tFine.z * (tFine.z < 1.0 ? 1.0 : 0.0422437))) / tDense;
     if (diffuseColor.a * mix(1.0, tShow, tSoft) <`);
-  // (each size of the picture has its own lines, one texel wide, down to the last that is drawn (seasontrees.js):
-  // the one whose texels are as large as a pixel, not the finer one, whose lines pass between the pixels, nor a
-  // smaller one, a pale film. Bare trees: their tint is 1)
-  for (let i = 4; i < is.length; i += 2) if (is[i]) fs = put(fs, is[i], is[i + 1]);
   // (what has turned is golden in the sun as it is: only what is green is less yellow there)
   fs = put(fs, 'mix(vec3(1.0), vec3(0.81, 0.86, 1.08), seen)', 'mix(vec3(1.0), vec3(0.81, 0.86, 1.08), seen * max(0.0, 1.0 - 2.0 * uSeasonA.y))');
   return put(fs, 'mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft)', 'mix(tCut, cut1, tSoft)');
 };
 const TWIGS = {
-  mesh: ['  tThin = leafThin(tCard.rgb);', 'tLeaf * (1.0 - smoothstep(-0.02, 0.1, (tCard.g - tCard.r) / max(tCard.g, 1e-3)))', '', '0.470', 'vec4 tCard = tLeaves(map, vMapUv);', `vec2 dx1 = dFdx(vMapUv), dy1 = dFdy(vMapUv);
-  float long1 = sqrt(max(dot(dx1, dx1), dot(dy1, dy1))), size1 = log2(max(max(abs(dx1.x * dy1.y - dx1.y * dy1.x) / max(long1, 1e-9), long1 * 0.5) * 2048.0 * tFine.x, 1.0));
-  vec4 tCard = texture(map, vMapUv, uSamples > 1.5 ? -0.5 : tFine.y + step(0.5, uSeasonB.x) * step(1.05, vColor.g) * clamp(3.0 - size1, -1.0, 1.00));`, 'float n = tTilt.z < 0.33 ? 0.9 : clamp((1.0 - 0.1 * tSoft - tTilt.z) / 0.65, 0.0, 1.0);', `float n = tTilt.z < 0.33 ? 0.9 : clamp((1.0 - 0.1 * tSoft - tTilt.z) / 0.65, 0.0, 1.0);
-    // (the map of the leaves is that of the summer: no leaf shades a bare twig, nor turns it)
-    if (uSeasonB.x > 0.5 && vColor.g > 1.05) { n = 0.37; tTilt.xy = vec2(0.5); }`],
-  picture: ['  tThin = leafThin(diffuseColor.rgb);', '(1.0 - tLeaf)', ' * (1.0 - 0.8 * smoothstep(0.5, 0.95, diffuseColor.a))', 'mix(0.520, 0.380, smoothstep(0.8, 2.2, log2(max(tPixel, 1.0))))', 'vec4 sampledDiffuseColor = texture2D(map,', `vec2 dx1 = dFdx(vMapUv) * vec2(3072.0, 2048.0), dy1 = dFdy(vMapUv) * vec2(3072.0, 2048.0);
-  float size1 = log2(max(sqrt(max(dot(dx1, dx1), dot(dy1, dy1))) * tFine.x, 1.0));
-  vec4 sampledDiffuseColor = texture(map,`, '(0.15 + 0.85 * vWindK));', '(0.15 + 0.85 * vWindK), tFine.y + step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g) * clamp(4.0 - size1, -1.0, 0.50));', 'diffuseColor.a = max(0.0, diffuseColor.a - vThin.x * (1.0 - diffuseColor.a));', `float bare2 = step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g);
-  // (that would cut its twigs in pieces)
-  diffuseColor.a = max(0.0, diffuseColor.a - (1.0 - bare2) * vThin.x * (1.0 - diffuseColor.a));`, 'if (tPixel < 7.0) tn =', 'if (tPixel < 7.0 && bare2 < 0.5) tn ='],
+  mesh: ['  tThin = leafThin(tCard.rgb);', 'tLeaf * (1.0 - smoothstep(-0.02, 0.1, (tCard.g - tCard.r) / max(tCard.g, 1e-3)))', '', '0.32 + 0.3'],
+  picture: ['  tThin = leafThin(diffuseColor.rgb);', '(1.0 - tLeaf)', ' * (1.0 - 0.8 * smoothstep(0.5, 0.95, diffuseColor.a))', '0.18 + 0.58'],
 };
 Object.assign(CHANGE, { road, street, boxes });
 const live = new Set();
