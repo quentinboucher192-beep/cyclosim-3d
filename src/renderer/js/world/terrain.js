@@ -810,8 +810,7 @@ const both = (f, g) => (g ? (x, z) => f(x, z) + g(x, z) : f);
 // of the road, height above it; the last two lie on the terrain.
 const SIDE = [[ROAD_HALF - 0.45, 0.035], [ROAD_HALF + 0.35, 0.035], [ROAD_HALF + 1.05, -0.05], [ROAD_HALF + 2.2, null], [ROAD_HALF + 4.2, null]];
 // (a job)
-// (fine: are squares of the ground cut finer there, see RockCuts.squares())
-function* shoulder(field, x0, z0, S, fine) {
+function* shoulder(field, x0, z0, S) {
   const route = field.route, walks = walkLevels(route), Q = SIDE.length, P = [], I = [];
   const R = SIDE[Q - 1][0] + route.ds + (route.extraMost || 0);
   const inside = (i) => {
@@ -830,13 +829,6 @@ function* shoulder(field, x0, z0, S, fine) {
       const far = field.height(pt[4][0], pt[4][2]) - 0.22, mid = field.height(pt[3][0], pt[3][2]);
       pt[4][1] = Math.min(far, Y - 0.35);
       pt[3][1] = Math.min((pt[2][1] + pt[4][1]) / 2 + 0.04, mid + 0.12);
-      // (beside squares cut fine, level and then a drop: the grass goes as far as the edge, whose bare top would stand out of it here and there)
-      if (fine && pt[4][1] < Y - 1 && fine(X, Z, -tz * e, tx * e, more)) {
-        let d = 0, h = 0, g;
-        for (let o = 4.6; o < 6.9; o += 0.2) if ((g = field.height(X - tz * (o + more) * e, Z + tx * (o + more) * e)) > Y - 0.7) (d = o), (h = g);
-        const y = Math.min(h + 0.06, Y - 0.03);
-        if (d && y > pt[3][1]) pt[3] = [X - tz * (d + more) * e, y, Z + tx * (d + more) * e];
-      }
       // (behind a pavement the ground is as high as it is)
       const up = walks ? (e > 0 ? walks.right : walks.left)[i] : 0;
       if (up > 0) {
@@ -1432,7 +1424,7 @@ export class TerrainTiles {
       cuts += q.F * q.F;
     }
     yield;
-    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? yield* shoulder(f, x0, z0, S, cut && cut.beside) : null;
+    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? yield* shoulder(f, x0, z0, S) : null;
     yield;
     if (sides) extra += sides.P.length / 6;
     // + a skirt hanging 25 m under the edges: no crack with the coarser
