@@ -8,12 +8,12 @@
 // of this weight, raised when the rider's own efforts have shown more.
 import { durLabel, powerCurve } from './power.js';
 
-export const SPOKES = [5, 15, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
+export const SPOKES = [1, 5, 15, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200];
 
 const RESERVE = 300, RESERVE_MAX = 500; // J per kg
 const SPRINT = 15, SPRINT_MAX = 26; // W per kg
 const LONG = 1800, FADE = 0.08; // share of CP lost each time the duration is multiplied by e
-const STEADY = [600, 900, 1200, 1800, 2700, 3600, 5400, 7200], HARD = [60, 90, 120, 180, 240, 300], SHORT = [5, 10, 15];
+const STEADY = [600, 900, 1200, 1800, 2700, 3600, 5400, 7200], HARD = [30, 60, 90, 120, 180, 240, 300], SHORT = [1, 5, 10, 15];
 
 const above = (d, m) => (m.reserve / d) * (1 - Math.exp((-d * (m.sprint - m.cp)) / m.reserve));
 const fade = (d) => (d > LONG ? 1 - FADE * Math.log(d / LONG) : 1);
