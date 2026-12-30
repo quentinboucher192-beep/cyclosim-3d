@@ -321,7 +321,8 @@ const EDGE_GLSL = /* glsl */ `
     // (the needles of a pine are cut from the fringe to the heart of their tuft, in short strokes that lean one way or the other)
     if (tPine > 0.0) {
       float q = treeDither(g / 6.0), at = treeDither(vec2(g.x + (q > 0.5 ? 0.4 + q : -0.4 - q) * g.y, floor(g.y / 4.0) + 17.0 * floor(q * 8.0)));
-      diffuseColor.a += ((0.18 + 0.58 * h) / tDense - 0.43 - 0.57 * (0.65 * at + 0.35 * treeDither(g))) * tPine;
+      diffuseColor.a += ((0.18 + 0.58 * h) / tDense - 0.22 - 1.03 * (0.65 * at + 0.35 * treeDither(g))) * tPine;
+      diffuseColor.rgb *= 1.0 + (at - 0.5) * 0.5 * tPine;
     }
     if (diffuseColor.a * mix(1.0, tShow, tSoft) < mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft) || (tShow < 1.0 && h >= tShow)) discard;
     diffuseColor.a = 1.5; }
