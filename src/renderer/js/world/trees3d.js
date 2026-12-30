@@ -288,8 +288,8 @@ const FILL_GLSL = /* glsl */ `
 `;
 // In rain the veil in front of a crown took nearly half of its relief: it was one flat dark shape. Its
 // leaves get as much light as before on the whole, but the ends of the boughs, wet, that see all of
-// the sky, more of it, and its heart next to none.
-const SKY_GLSL = '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= mix(tSky, 0.03 + 2.2 * tOpen * tOpen, dySkyK.w * tLeaf);\n';
+// the sky, more of it, and its heart little.
+const SKY_GLSL = '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= mix(tSky, 0.1 + 1.95 * tOpen * tOpen, dySkyK.w * tLeaf);\n';
 // Close to the eye, a clean edge; further away, the share of the pixel that
 // the leaves cover, spread on the samples of the pixel: fine needles stay
 // fine, and a crown keeps its density at any distance. Without samples (low
