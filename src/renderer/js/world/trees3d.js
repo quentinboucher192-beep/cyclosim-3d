@@ -314,7 +314,7 @@ const EDGE_GLSL = /* glsl */ `
   } else
 #endif
   { vec2 g = floor(vMapUv * tTexels / exp2(max(0.0, floor(log2(max(tPixel, 1e-3)) + 0.5))));
-    float h = 0.5 + (fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715)))) - 0.5) * (0.35 + 0.65 * tFine.w);
+    float h = 0.5 + (fract(52.9829189 * fract(dot(g, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.25;
     if (diffuseColor.a * mix(1.0, tShow, tSoft) < mix(tCut, (0.18 + 0.58 * h) / tDense, tSoft) || (tShow < 1.0 && h >= tShow)) discard;
     diffuseColor.a = 1.5; }
 `;
