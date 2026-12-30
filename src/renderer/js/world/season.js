@@ -172,7 +172,7 @@ const POINTS = { grass, mesh: (vs) => turning(vs, 'vColor.rgb', 'position.y', '_
 // The bare twigs (in winter: twig1). Each size of their picture has its own lines, one texel wide, down to the
 // last that is drawn (LAST, see seasontrees.js): what is read is the one whose texels are nearly as large as a
 // pixel. In a finer one the lines pass between the pixels and are dots, a smaller one is a pale film. The cut
-// (EDGE_GLSL in trees3d.js) stays the same from one picture to the next. (Bare trees: their tint is 1.) Round and
+// (EDGE_GLSL in trees3d.js) stays the same from one picture to the next, a little higher for those that are near, more so in low (uFine.w: 1). (Bare trees: their tint is 1.) Round and
 // thin, they have a side in the sun wherever they are in the crown, that lets the sky in
 // (twig2: not the trunk nor the thick branches, that fill their pixels).
 const twigs = (fs, is) => {
@@ -195,11 +195,11 @@ const TWIGS = {
   float long1 = sqrt(max(dot(dx1, dx1), dot(dy1, dy1))), size1 = log2(max(max(abs(dx1.x * dy1.y - dx1.y * dy1.x) / max(long1, 1e-9), long1 * 0.5) * 2048.0 * tFine.x, 1.0));
   vec4 tCard = texture(map, vMapUv, uSamples > 1.5 ? -0.5 : tFine.y + step(0.5, uSeasonB.x) * step(1.05, vColor.g) * clamp(${LAST.cards} - size1, -1.0, 1.0));`],
   ]],
-  picture: ['  tThin = leafThin(diffuseColor.rgb);', '(1.0 - tLeaf)', ' * (1.0 - 0.8 * smoothstep(0.5, 0.95, diffuseColor.a))', 'mix(0.52, 0.38, smoothstep(0.8, 2.2, log2(max(tPixel, 1.0))))', [
+  picture: ['  tThin = leafThin(diffuseColor.rgb);', '(1.0 - tLeaf)', ' * (1.0 - 0.8 * smoothstep(0.5, 0.95, diffuseColor.a))', 'mix(tFine.w == 1.0 ? 0.62 : 0.55, 0.38, smoothstep(0.8, 2.2, log2(max(tPixel, 1.0))))', [
     ['vec4 sampledDiffuseColor = texture2D(map,', `vec2 dx1 = dFdx(vMapUv) * vec2(3072.0, 2048.0), dy1 = dFdy(vMapUv) * vec2(3072.0, 2048.0);
   float size1 = log2(max(sqrt(max(dot(dx1, dx1), dot(dy1, dy1))) * tFine.x, 1.0));
   vec4 sampledDiffuseColor = texture(map,`],
-    ['(0.15 + 0.85 * vWindK));', `(0.15 + 0.85 * vWindK), tFine.y + step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g) * clamp(${LAST.far} - size1, -1.0, 0.5));`],
+    ['(0.15 + 0.85 * vWindK));', `(0.15 + 0.85 * vWindK), tFine.y + step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g) * clamp(${LAST.far} - size1, -1.0, 0.75));`],
     // (fewer leaves: not on a bare tree, whose twigs would be cut in pieces)
     ['diffuseColor.a - vThin.x *', 'diffuseColor.a - (1.0 - step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g)) * vThin.x *'],
   ]],
