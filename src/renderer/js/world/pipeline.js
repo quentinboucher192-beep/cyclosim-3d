@@ -356,6 +356,20 @@ ${near ? `    bool found = false;
         s += o;
         d = n = c;
         found = true;
+      } else {
+        // (or it is a little further: as far as what is just beside)
+        z = max(deep(s + o - vec2(1.0 / uLow.x, 0.0)), deep(s + o + vec2(1.0 / uLow.x, 0.0)));
+        if (z > 1.2 * n) {
+          q = far + uTo[2] * z;
+          w = clamp(q.w, 0.1, 4.0);
+          o = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uFit * (w * sqrt(w));
+          c = deep(s + o);
+          if (max(abs(o.x) * uSize.x, abs(o.y) * uSize.y) >= 1.5 && c > 0.93 * z && c < 1.07 * z) {
+            s += o;
+            d = n = c;
+            found = true;
+          }
+        }
       }
     }
 ` : ''}    if (told > 0.75${near ? ' && !found' : ''}) for (float z = ${from}; z > 0.0145; z *= 0.71) {
