@@ -1325,7 +1325,7 @@ export function* streetBuild(plan, field, t, S) {
         for (let i = 1; i < m; i++) {
           const k = i / m;
           // (square: a flat one had no width left on a leaf that stands open)
-          A.box(X(mix(a.x, b.x, k)), a.y + 0.4, Z(mix(a.z, b.z, k)), a.dx, a.dz, 0.022, 0.022, H - 0.47, 'paint', c, { u: k, m1: 0.14, top: false });
+          A.box(X(mix(a.x, b.x, k)), a.y + 0.4, Z(mix(a.z, b.z, k)), a.dx, a.dz, 0.026, 0.026, H - 0.47, 'paint', c, { u: k, m1: 0.14, top: false });
         }
       }
     }
