@@ -1,6 +1,8 @@
 // Ride summaries for the statistics: loading (with a one-time upgrade of rides
 // saved by older versions), period filters and personal records.
 import { api } from '../api.js';
+import { state } from '../state.js';
+import { withSent } from '../workout/allrides.js';
 import { rideMeta, computeSummary, RIDE_META_VERSION } from '../ride/session.js';
 import { bestOf, RECORD_DURATIONS } from './power.js';
 import { simulated } from './simulated.js';
@@ -36,7 +38,7 @@ async function upgrade(onProgress) {
       const doc = await api.rides.get(m.id);
       if (!doc || !doc.samples) continue;
       if (!doc.summary) doc.summary = computeSummary(doc.samples, doc.profile?.ftp || 0);
-      const meta = rideMeta(doc), prs = meta.sim ? [] : newRecords(meta.curve, list.filter((x) => date(x) < date(m)));
+      const meta = rideMeta(doc), prs = meta.sim ? [] : newRecords(meta.curve, withSent(state.settings.ftpPlan, list).filter((x) => date(x) < date(m)));
       if (prs.join() !== (doc.prs || []).join()) {
         doc.prs = prs;
         meta.prs = meta.sim ? null : prs;

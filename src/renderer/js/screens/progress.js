@@ -17,7 +17,7 @@ let dur = 1200;
 let charts = [];
 
 const TREND_INK = '#8f9bb8';
-const DURS = [1, 5, 60, 300, 1200, 3600];
+const DURS = [1, 5, 15, 30, 60, 300, 900, 1200, 3600];
 const long = dateFormat({ weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }), short = dateFormat({ day: 'numeric', month: 'short' });
 const month = dateFormat({ month: 'short' }), monthYear = dateFormat({ month: 'short', year: '2-digit' });
 const dayLong = (d) => long(dayDate(d));
