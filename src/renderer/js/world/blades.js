@@ -724,7 +724,7 @@ export class Meadow {
   // would be a level line, one pixel high)
   vec2 dx1 = dFdx(vTuft.xy), dy1 = dFdy(vTuft.xy);
   float foot1 = max(abs(dx1.y), abs(dy1.y)), top1 = floor(vTuft.y * rows1) / rows1, y1 = vTuft.y - end1;
-  vec4 tuft = texture2D(uTufts, vec2(vTuft.x, max(y1, top1 + max(0.0003, 0.5 * foot1)))${smooth ? '' : `, strip1 == ${PLANTS.fern.at}.0 ? -2.0 : 0.0`});
+  vec4 tuft = texture2D(uTufts, vec2(vTuft.x, max(y1, top1 + max(0.0003, 0.5 * foot1))));
   tuft.a *= smoothstep(top1, top1 + max(0.0003, foot1), y1);
   // (wheat close to the eye: the grain of its stalks and of its ears is finer
   // than the picture)
