@@ -271,7 +271,7 @@ function setSky(want) {
   put('dark', dark, stop);
   put('lit', lit, up);
   put('sunK', sunK, dir.y / REF_DIR.y);
-  put('skyK', skyK, sky === 'rain' ? 1 : 0);
+  put('skyK', skyK, sky === 'rain' ? up : 0);
   put('allK', allK, 0);
   sh.forEach((v, i) => DATA.set([v.x, v.y, v.z, 0], (PLACE.sh + i) * 4));
   SUN_DIR.copy(dir);
