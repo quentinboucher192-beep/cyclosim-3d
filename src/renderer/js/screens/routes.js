@@ -16,7 +16,7 @@ import { esc, place, toast, modal, confirmDialog, promptDialog } from '../ui/dom
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtDuration, dateFormat } from '../ui/format.js';
 import { mountPortions } from './portions.js';
-import { reversedExtras } from '../route/portions.js';
+import { openReverse } from './reverse.js';
 import { toGpx } from '../route/gpx.js';
 import { openSetup } from './setup.js';
 import { openRideDetails } from './ridedetail.js';
@@ -214,6 +214,7 @@ function cardHtml(r) {
         <button class="btn look" title="Se déplacer dans le décor 3D du parcours, sans rouler">${icon('eye', 15)}<span>Aperçu</span></button>
         <button class="icon-btn info" title="Détails, montées, export GPX">${icon('info', 16)}</button>
         ${r.ghost && !r.mine ? '' : `${canRetrack(r) ? `<button class="icon-btn track" title="Modifier le tracé">${icon('route', 16)}</button>` : ''}
+        <button class="icon-btn turn" title="Créer ce parcours dans l’autre sens">${icon('swap', 16)}</button>
         <button class="icon-btn del" title="Supprimer">${icon('trash', 16)}</button>`}
       </div>
     </div>`;
@@ -279,6 +280,7 @@ function bindCard(c) {
     if (await deleteRoute(c.meta)) act.again();
   });
   on('.track', () => editTrack(c.meta.id));
+  on('.turn', () => openReverse(c.meta.id, () => act.again()));
   on('.rename', async () => {
     if (await renameRoute(c.meta)) act.again();
   });
@@ -517,7 +519,7 @@ async function routeDetails(meta, onChange) {
         <button class="btn danger" id="rdDel">${icon('trash')} Supprimer</button>
         <button class="btn" id="rdRename">${icon('edit')} Renommer</button>
         ${canRetrack(meta) ? `<button class="btn" id="rdTrack" title="Sur la carte. Vos sorties déjà faites gardent la trace roulée">${icon('route')} Modifier le tracé</button>` : ''}
-        <button class="btn" id="rdReverse">${icon('swap')} Créer le sens inverse</button>
+        <button class="btn" id="rdReverse">${icon('swap')} Dans l’autre sens</button>
         <button class="btn" id="rdGpx">${icon('download')} Exporter en GPX</button>
         <button class="btn" id="rdWatch" title="Suivre ce parcours dehors avec une montre ou un compteur Garmin">${icon('watch')} Sur ma montre</button>
         <button class="btn" id="rdShare" title="Avec votre clan ou avec tout le monde">${icon('users')} Partager</button>
@@ -608,12 +610,7 @@ async function routeDetails(meta, onChange) {
     m.close();
     openTileRemoval(meta.id, (done) => done && onChange && onChange());
   };
-  B.querySelector('#rdReverse').onclick = async () => {
-    const name = `${meta.name} (sens inverse)`;
-    await saveRouteFromPoints(name, doc.points.slice().reverse(), 'reverse', { ...reversedExtras(route, doc), folder: meta.folder });
-    toast(`« ${name} » ajouté à vos parcours`, 'ok');
-    changed = true;
-  };
+  B.querySelector('#rdReverse').onclick = () => openReverse(meta.id, () => (changed = true));
   B.querySelector('#rdRename').onclick = async () => {
     if (await renameRoute(meta)) {
       m.el.querySelector('.modal-head h2').textContent = meta.name;
