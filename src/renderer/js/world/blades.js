@@ -286,7 +286,7 @@ varying vec3 vBlade;
 varying float vThrough;
 // (the grass that stands beside the road, see ground.js: 0.78 high. Blades thinner than a pixel go by there, close to
 // the eye: from a few metres on fewer ears, less light and shade from one to the next, else it glitters as one rides)
-float gmCalm(float tall, float d) { return smoothstep(0.73, 0.765, tall) * (1.0 - smoothstep(0.795, 0.83, tall)) * smoothstep(3.0, 8.0, d); }
+float gmCalm(float tall, float d) { return smoothstep(0.73, 0.765, tall) * (1.0 - smoothstep(0.795, 0.83, tall)) * smoothstep(3.5, 9.0, d); }
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
 ${windGLSL}
 float gmY(ivec2 p) { return uGmY.x + uGmY.y * texelFetch(uGmZ, p, 0).r; }
@@ -500,7 +500,7 @@ const TUFT = `${ROOT}
           if (kind == EARS && tall > 0.765 && tall < 0.795 && aMore.y > 0.35) kind = MEADOW;
           // (flowers: together in a few places, and one here and there; none so
           // far away that the strips are twice as large, theirs would be too)
-          if (aMore.z > 0.985 - 0.5 * bm.x && tall > 0.25 && uBlade.z < 1.7 && dot(objectNormal, SUN_AT) > 0.36) {
+          if (aMore.z > 0.985 - 0.5 * bm.x * (tall > 0.765 && tall < 0.795 ? 0.45 : 1.0) && tall > 0.25 && uBlade.z < 1.7 && dot(objectNormal, SUN_AT) > 0.36) {
             kind = BLOOM;
             sort1 = bm.y;
           }
@@ -611,6 +611,7 @@ const TUFT = `${ROOT}
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
   vBlade = field ? soil * (kind == ${PLANTS.wheat.at} ? 0.74 + 0.5 * aMore.y : 0.88 + 0.24 * aMore.y) : 0.93 * mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
   float calm1 = field || leaves0 > blades ? 0.0 : gmCalm(tall, d);
+  vCalm = calm1;
   // (from above they are the ground itself)
   if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over) + 0.25 * calm1) * (0.86 + 0.28 * aMore.z);
   // (dark at its foot, light at its tip)
@@ -738,8 +739,8 @@ export class Meadow {
     }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = (uneven ? 'uniform float uOdd; // (0 where the meadow stands in the snow)\n' : '') + VERT + (tuft ? BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', grown).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
-      sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
+      sh.vertexShader = (uneven ? 'uniform float uOdd; // (0 where the meadow stands in the snow)\n' : '') + VERT + (tuft ? 'varying float vCalm;\n' + BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', grown).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
+      sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nvarying float vCalm;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
   bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;
   // (vTuft.w: which flowers too, in tenths)
@@ -786,7 +787,7 @@ export class Meadow {
     // comes back, else a meadow is a smear from ten metres on; but no blade
     // shines alone, it would be a dot that twinkles)
     float far1 = clamp(log2(max(foot1 * 2048.0, 1.0)), 0.0, 5.0), l1 = max(dot(own0, vec3(0.3, 0.6, 0.1)), 0.05);
-    own0 *= clamp(1.0 + (min(l1, 1.35) - 1.0) * (1.0 + 0.42 * far1), 0.3, 1.7) / l1;
+    own0 *= clamp(1.0 + (min(l1, 1.35) - 1.0) * (1.0 + 0.42 * far1) * (1.0 - 0.3 * vCalm), 0.3, 1.7) / l1;
     // (the high clumps are in the light, the hollows between them are not)
     own0 *= mix(1.0, mix(1.09, 0.83, hump1), 1.0 - 0.17 * max(far1 - 1.5, 0.0));
   }
@@ -803,7 +804,7 @@ export class Meadow {
   if (petals1) {
     float hi1 = max(tuft.r, max(tuft.g, tuft.b)), lo1 = min(tuft.r, min(tuft.g, tuft.b));
     vec3 own1 = sort1 < 0.5 ? tuft.rgb * vec3(0.44, 0.41, 0.36) : sort1 > 4.5 ? vBlade * 0.9 : gdPetal(sort1) * (0.35 + 0.85 * hi1);
-    diffuseColor.rgb = mix(diffuseColor.rgb, own1, max(smoothstep(0.3, 0.42, hi1 - lo1), smoothstep(0.74, 0.86, lo1)) * (sort1 > 4.5 ? 1.0 : 1.0 - 0.8 * smoothstep(12.0, 48.0, length(vViewPosition))));
+    diffuseColor.rgb = mix(diffuseColor.rgb, own1, max(smoothstep(0.3, 0.42, hi1 - lo1), smoothstep(0.74, 0.86, lo1)) * (1.0 - 0.2 * vCalm) * (sort1 > 4.5 ? 1.0 : 1.0 - 0.8 * smoothstep(12.0, 48.0, length(vViewPosition))));
   }` : 'diffuseColor.rgb = vBlade;')
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
         // (against the sun, light shines through them)
