@@ -10,7 +10,6 @@
 //    ground.js), in patches first; the road keeps it on its edges and between the wheels.
 //  - The air: rain and snow hide what is far away.
 import { DAY_GLSL, skyGLSL } from './light.js';
-import { LAND_TOLD } from './weather.js';
 import { SNOW_TONE, SNOW_BLUE, SNOW_DIRT, SNOW_SHADE, SNOW_FOLDS, layerOf } from './ground.js';
 
 export const WETLAND = `
@@ -21,7 +20,7 @@ uniform sampler2D tSoft;        // the same, small, and all its smaller sizes
 uniform sampler2D tPack;        // asphalt, gravel, cracks, soft patches (see photomats.js)
 uniform highp sampler2D tRoute; // the road around the eye: across, half its width, its height, its lanes (0: none)
 uniform highp sampler2D tEdge;  // metres inside all the asphalt together; how much the wheels keep to the lanes (0: where roads meet)
-uniform vec4 uCam;              // (projection: 10, 14; 1: several samples in each pixel, 0: one; far)
+uniform vec4 uCam;              // (projection: 10, 14; 0; far)
 uniform vec4 uProj;             // (projection: 0, 5, 8, 9)
 uniform mat3 uTurn;             // from the view to the world
 uniform vec4 uEye;              // the eye: x, z in its square of 250 m, height; metres a pixel covers one metre away
@@ -34,7 +33,7 @@ uniform vec3 uLie;              // how the road lies here (its normal)
 ${skyGLSL()}
 ${SNOW_FOLDS}
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
-${LAND_TOLD}float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 vec3 skyFrom(vec3 n) {
   return max(vec3(0.0), dySh[0].xyz * 0.886227 + dySh[1].xyz * (1.023328 * n.y) + dySh[2].xyz * (1.023328 * n.z) + dySh[3].xyz * (1.023328 * n.x)
@@ -111,49 +110,13 @@ void main() {
   vec4 s = texelFetch(tScene, I, 0);
   float d = deep(I);
   gl_FragColor = s;
-  if (d <= 0.0) { // (the sky)
-    if (uCam.z > 0.5 && s.a < 0.0) gl_FragColor.a = 1.0;
-    return;
-  }
+  if (d <= 0.0) return; // (the sky)
   float z = metres(d), wet = uHow.x, white = uHow.y;
   vec3 c = s.rgb, V0 = at(vUv, z), rel = uTurn * V0, dir = rel / max(length(rel), 1e-4);
   // ---- what lies here (see fineTell)
   float a = s.a, share = 0.0;
   int kind = -1;
   uint bits = 0u;
-  // (the land far away, that says how it lies)
-  bool land = a < -60.0;
-  vec3 lies0 = land ? landTold(a) : vec3(0.0);
-  // (a film, a photo: several samples in each pixel. Where two surfaces meet, the mean of what
-  // they say is any direction at all: it has to be the one of a neighbour, or what two of them say)
-  if (uCam.z > 0.5 && a < 0.0) {
-    vec3 n[4], own = lies0, one = vec3(0.0);
-    float other = -1.0, most = 0.96;
-    bool sure = false;
-    for (int i = 0; i < 4; i++) {
-      ivec2 q = clamp(I + ivec2(i < 2 ? 0 : i * 2 - 5, i < 2 ? i * 2 - 1 : 0), ivec2(0), textureSize(tScene, 0) - 1);
-      float b = texelFetch(tScene, q, 0).a;
-      bool here = abs(metres(deep(q)) - z) < 0.3 * z;
-      n[i] = here && b < -60.0 ? landTold(b) : vec3(0.0);
-      if (here && b >= 0.0) other = max(other, b);
-      sure = sure || land && dot(own, n[i]) > 0.96;
-      if (one.y <= 0.0) one = n[i];
-    }
-    if (!sure) {
-      lies0 = one;
-      for (int i = 0; i < 3; i++) for (int j = i + 1; j < 4; j++) {
-        float k = dot(n[i], n[j]);
-        if (k > most) {
-          most = k;
-          lies0 = n[i];
-        }
-      }
-      land = lies0.y > 0.0;
-      // (nobody tells: twigs, a leaf; what is solid has a neighbour of its own)
-      if (!land) gl_FragColor.a = a = other >= 0.0 ? other : z < 700.0 ? 1.25 : 1.15;
-    }
-  }
-  if (land) gl_FragColor.a = a = 1.0;
   if (a < 0.0) {
     uint m = floatBitsToUint(-a);
     kind = int(m >> 23) - 113;
@@ -170,7 +133,7 @@ void main() {
   vec4 around = vec4(dl, dr, db, dt);
   float beyond = z * (1.01 + 0.5 * z * uEye.w) + 0.25;
   if (!leaf && a > 0.4 && a < 0.915) for (int i = 0; i < 4; i++) lawn = lawn || around[i] < beyond && abs(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a - 0.945) < 0.03;
-  bool flat1 = a >= 0.975 && a < 1.2 && !land, hair = a > 1.04 && a < 1.12; // (flat1: water, or what says nothing; hair: no snow stays there, see animals.js)
+  bool flat1 = a >= 0.975 && a < 1.2, hair = a > 1.04 && a < 1.12; // (flat1: water, or what says nothing; hair: no snow stays there, see animals.js)
   // ---- how it lies: the smaller step on each side
   // (beyond the picture: it goes on as it does)
   ivec2 last = textureSize(tScene, 0) - 1;
@@ -195,10 +158,6 @@ void main() {
   if (white < 0.004 && N.y < 0.9 && (kind == 0 || kind == 1 + ${layerOf('ASPHALT')}) &&
     abs(dt + db - 2.0 * z) + abs(dl + dr - 2.0 * z) > 0.3 * (abs(dt - db) + abs(dr - dl))) {
     N = uLie;
-    nv = N * uTurn;
-  }
-  if (land) {
-    N = lies0;
     nv = N * uTurn;
   }
   float up = N.y, facing = max(dot(nv, -V0) / max(length(V0), 1e-4), 0.02), foot = z * uEye.w;
@@ -241,7 +200,7 @@ void main() {
   bool laid = false;
   float above = 1e9; // (what is seen some twenty points higher)
   float bare = up; // (how it lies, seen from close: a stone is steep in a gentle slope)
-  if (white > 0.004 && !water && !hair && (leaf ? z < 60.0 : z < (land ? 700.0 : 4000.0))) {
+  if (white > 0.004 && !water && !hair && (leaf ? z < 60.0 : z < 4000.0)) {
     int R = int(clamp(2.0 / foot, 5.0 + 5.0 * smoothstep(120.0, 500.0, z), 20.0));
     vec2 q = px * float(R);
     float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
@@ -253,7 +212,7 @@ void main() {
     vec4 w1 = abs(1.0 / vec4(l6, r6, b6, t6) - 1.0 / z) + 0.004 / z + 1e3 * vec4(lessThan(ivec4(I, last - I).xzyw, ivec4(R))); // (nor beyond the picture)
     bvec4 ok = lessThan(w1, 2.5 * w1.yxwz);
     vec3 X6 = (ok.y ? B : vec3(0.0)) - (ok.x ? A : vec3(0.0)), Y6 = (ok.w ? D : vec3(0.0)) - (ok.z ? C : vec3(0.0));
-    vec3 m = land ? lies0 : uTurn * normalize(cross(X6, Y6));
+    vec3 m = uTurn * normalize(cross(X6, Y6));
     // (how far this point is from the plane of the others: a stone, a tuft; or a wall, a mast)
     vec4 far4 = mix(vec4(1e9), abs(vec4(dot(uTurn * A, m), dot(uTurn * B, m), dot(uTurn * C, m), dot(uTurn * D, m))), vec4(ok));
     float out1 = min(min(far4.x, far4.y), min(far4.z, far4.w));
@@ -292,7 +251,7 @@ void main() {
       N = m.y > 0.3 ? m : normalize(mix(m, vec3(0.0, 1.0, 0.0), 0.7));
       bare = kind > 0 && bend < 0.01 && z < 90.0 ? min(up + 0.08, N.y) : N.y;
       // (seen from the side, a crest: too little of it to say how steep it is)
-      if (!land) bare += 0.35 * max(1.0 - smoothstep(0.03, 0.14, dot(N, -dir)), all(ok) ? 0.0 : smoothstep(40.0, 80.0, z));
+      bare += 0.35 * max(1.0 - smoothstep(0.03, 0.14, dot(N, -dir)), all(ok) ? 0.0 : smoothstep(40.0, 80.0, z));
       // (nor does the small step of the verge stay bare)
       bare += 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5);
       // (nor the earth between the tufts of a bank: what is read some way off is read on them)
@@ -301,10 +260,6 @@ void main() {
       vec4 rise = vec4(dot(uTurn * A, N) / max(la, 1e-3), dot(uTurn * B, N) / max(lb, 1e-3), dot(uTurn * C, N) / max(lc, 1e-3), dot(uTurn * D, N) / max(ld, 1e-3)) * vec4(ok);
       hollow = clamp(dot(clamp(rise, -0.3, 0.3), vec4(1.6)), -1.0, 1.0) * smoothstep(0.7, 2.5, foot * float(R)) * (1.0 - smoothstep(250.0, 700.0, z));
     }
-  }
-  if (land && !laid && z < 4000.0) {
-    laid = true;
-    bare = up;
   }
   // (far away a point of the picture holds many stones and ripples: only how much they
   // spread the light is left of them, or it twinkles as one rides)
