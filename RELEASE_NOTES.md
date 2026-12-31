@@ -1,7 +1,6 @@
-## Le bord de la route, plus vivant
+## Les montagnes au loin, enfin belles sous la neige
 
-- L’herbe haute se dresse maintenant derrière la bande fauchée au bord de la route, au lieu d’un tapis plat. Elle disparaît en hiver.
-- Près des maisons, l’herbe et le gravier entrent dans la bordure : la route ne s’arrête plus sur une rangée de pierres tirée à la règle.
-- En montagne, les pentes d’herbe n’ont plus de taches jaune citron.
-- Sous la pluie, plus de trait blanc au bord des routes de côté, ni de plaque claire sur la route mouillée près des arbres.
+- Sous la neige, les montagnes au loin suivent leur vrai relief : les barres rocheuses ressortent, à la place des grandes facettes grises.
+- Les fonds de vallée sont blancs, sans les longues bandes vertes d’avant. Les lacs et les rivières restent de l’eau.
+- Les vidéos MP4 et les photos profitent des mêmes montagnes que la sortie.
 - Rien à télécharger de nouveau pour vos parcours.
