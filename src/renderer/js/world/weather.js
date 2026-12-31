@@ -36,6 +36,25 @@ float fineTell(int kind, int bits, float share) {
 #define texture2D(s, p) texture(s, p, uFine.y)
 `;
 
+// The same for the land far away, with snow on it: which way it faces (y: up, never below 0).
+// Its triangles are 60 to 250 m wide: read from the depth, each of them was one flat tone.
+// The kinds above those of fineTell: 101 steps each way, the one or the next by chance.
+export const LAND_TELL = `float landTell(vec3 n) {
+  vec2 p = n.xz / max(abs(n.x) + abs(n.z) + max(n.y, 0.0), 1e-4), at = gl_FragCoord.xy + uFine.z;
+  vec2 g = fract(52.9829189 * fract(vec2(dot(at, vec2(0.06711056, 0.00583715)), dot(at, vec2(0.00583715, 0.06711056)) + 0.37)));
+  uvec2 k = uvec2(clamp((vec2(p.x + p.y, p.x - p.y) * 0.5 + 0.5) * 100.0 + g, 0.0, 100.9));
+  uint c = k.x * 101u + k.y;
+  return -uintBitsToFloat((133u + (c >> 10u)) << 23u | (c & 1023u) << 13u);
+}
+`;
+// (a: below -60)
+export const LAND_TOLD = `vec3 landTold(float a) {
+  uint m = floatBitsToUint(-a), c = ((m >> 23u) - 133u) << 10u | (m >> 13u & 1023u);
+  vec2 k = vec2(float(c / 101u), float(c % 101u)) * 0.02 - 1.0, p = 0.5 * vec2(k.x + k.y, k.x - k.y);
+  return normalize(vec3(p.x, max(1.0 - abs(p.x) - abs(p.y), 0.0), p.y));
+}
+`;
+
 export function updateWeather(time, x, z) {
   WEATHER.uCloudTime.value = time;
   WEATHER.uWindTime.value = time;
