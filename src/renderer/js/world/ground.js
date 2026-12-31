@@ -1545,6 +1545,13 @@ export const GROUND_GLSL = `
       float gc9 = clamp(1.0 + 1.1 * (dot(q9.rgb, GD_LUMA) / 0.24 - 0.95), 0.5, 1.5) * (0.75 + 0.5 * q9.a);
       fine *= mix(1.0, gc9, min(1.0, 1.2 * gCrag) * (1.0 - smoothstep(90.0, 170.0, vd)));
     }
+    // (a face of rock right beside the road: its picture, as wide as a house, has nothing finer than two fingers)
+    float close9 = top1 == ${layer('CLIFF')} && gCrag < 0.3 ? 1.0 - smoothstep(8.0, 16.0, vd) : 0.0, lit9 = 0.0;
+    if (close9 > 0.0) {
+      vec4 r9 = textureGrad(uGC, vec3(u.xy * 15.0, uGL[${layer('ROCK')}]), dx * 16.0, dy * 16.0);
+      lit9 = r9.a - textureGrad(uGC, vec3((u.xy + sun * (0.012 + 0.0006 * vd)) * 15.0, uGL[${layer('ROCK')}]), dx * 16.0, dy * 16.0).a;
+      fine *= mix(1.0, clamp(dot(r9.rgb, GD_LUMA) / ${layerLight('ROCK').toFixed(4)}, 0.3, 1.6), 0.85 * close9);
+    }
     if (top1 == ${layer('SNOW')}) fine = mix(GD_A[top1].rgb * (gK1 == top1 ? t1 : t2), fine, 0.2 + 0.8 * folds.w);
     if (foot1 && top1 < ${layer('SCREE')}) fine *= 0.5 + gBestH;
     float plain1 = 1.0 - 0.3 * GD_G[top1 == ${layer('SCREE')} ? top1 : gK1];
@@ -1574,6 +1581,7 @@ export const GROUND_GLSL = `
       gdSun *= clamp(1.0 + near * (gCrag > 0.3 ? 4.5 : 3.4) * (gBestH - h), clear1.x, gCrag > 0.3 ? 1.35 : 1.75);
       gdSky = mix(1.0, clear1.y + clear1.z * gBestH, near);
     }
+    gdSun *= clamp(1.0 + 1.7 * close9 * lit9, 0.4, 1.5);
     // (in the shade a face of rock is lit by the snow and the slopes around it)
     if (top1 == ${layer('CLIFF')}) gdSky *= 1.0 + 0.85 * min(1.0, 1.2 * gCrag);
     big9 *= 1.0 - smoothstep(60.0, 120.0, vd);
@@ -1729,6 +1737,14 @@ ${CRACKS('k9')}
     gdSun = 1.0 - close * 0.75 * smoothstep(0.02, 0.32, max(h1 - gBestH - 0.06, h2 - gBestH - 0.2));
     gdSky = mix(1.0, 0.62 + 0.38 * smoothstep(0.05, 0.55, gBestH), close);
   }
+  // (a face of rock right beside the road: its picture, as wide as a house, has nothing finer than two fingers)
+  if (gBestU.z == ${layer('CLIFF')}.0 && gCrag < 0.3 && vd < 16.0) {
+    float close9 = (1.0 - smoothstep(8.0, 16.0, vd)) * (1.0 - wSnow) * gBest / max(gSum, 1e-4);
+    vec2 u9 = vec2(dot(gP, gT0), dot(gP, gB0)) * 1.5, dx9 = vec2(dot(gPx, gT0), dot(gPx, gB0)) * 1.2, dy9 = vec2(dot(gPy, gT0), dot(gPy, gB0)) * 1.2;
+    vec4 r9 = textureGrad(uGC, vec3(u9, ${layer('ROCK')}.0), dx9, dy9);
+    gc *= mix(1.0, clamp(dot(r9.rgb, GD_LUMA) / ${layerLight('ROCK').toFixed(4)}, 0.3, 1.6), 0.85 * close9);
+    gdSun *= clamp(1.0 + 1.7 * close9 * (r9.a - textureGrad(uGC, vec3(u9 + vec2(dot(GD_SUN, gT0), dot(GD_SUN, gB0)) * (1.5 * (0.012 + 0.0006 * vd)), ${layer('ROCK')}.0), dx9, dy9).a), 0.4, 1.5);
+  }
   gdSky *= 1.0 + 0.85 * min(1.0, 1.2 * gCrag);
   #endif
   #endif
@@ -1846,6 +1862,20 @@ ${CRACKS('k9')}
   gdTall *= 1.0 - 0.6 * beside;
   if (uTownRoads > 0.5) gdTall *= 0.55;
   #endif
+  // (beside the road the mower passes once, a metre at most: behind that the grass stands high, in ear, as far as the
+  // meadow, wider here, narrower there, with gaps. Along a mown field and between the houses a narrower strip of it;
+  // none before a house. This height is known to blades.js, gmCalm)
+  float kept = mown;
+  #ifdef ROADS
+  kept = max(kept, uTownRoads * 0.4);
+  #endif
+  float uncut = (1.0 - paved) * (1.0 - woods) * (1.0 - wSnow) * (1.0 - home) * (1.0 - smoothstep(0.02, 0.1, fell)) * smoothstep(0.45, 1.3, e + 0.9 * (n0.g - 0.5) + 1.6 * (n1.g - 0.5)) * (1.0 - smoothstep(mix(4.0, 2.6, kept), mix(9.0, 5.5, kept), e + mix(7.0, 3.5, kept) * (n1.b - 0.5)));
+  #ifdef ROADS
+  uncut *= (1.0 - rdIsl) * (1.0 - rdTrack) * (1.0 - beside);
+  #endif
+  // (where it is in flower only half of it stands: all of it would be one sheet of petals)
+  if (uncut > 0.0) uncut *= 1.0 - 0.85 * gdBloom(vWorldXZ, 0.6 * (n1.g - 0.5)).x * smoothstep(0.42, 0.52, 0.6 * n0.r + 0.4 * n1.g);
+  gdTall = max(gdTall, 0.78 * uncut * smoothstep(0.34, 0.5, 0.6 * n1.r + 0.4 * n0.b));
   gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.6, 1.0, foot)));
   gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
   gdTall = mix(gdTall, 0.3, smoothstep(0.0, 0.3, fell));

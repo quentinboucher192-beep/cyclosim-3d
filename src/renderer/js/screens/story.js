@@ -8,6 +8,7 @@ import { fmtNum, fmtTime } from '../ui/format.js';
 import { bestParts, drawStory, storyFigures, RECORDS, STORY } from '../ui/storyart.js';
 import { durLabel, powerCurve, RECORD_DURATIONS } from '../stats/power.js';
 import { beatenIn, loadRideMetas } from '../stats/records.js';
+import { withSent } from '../workout/allrides.js';
 import { moments } from '../stats/moments.js';
 import { photoTitle } from '../ride/photos.js';
 import { openPhone } from '../ui/phonebox.js';
@@ -31,7 +32,7 @@ export async function openStory({ doc, at, cameras, camera, pose, stateAt, film,
   const end = doc.samples.t[doc.samples.t.length - 1] || 0, here = { id: 'here', from: Math.max(0, Math.min(at, end - SECONDS)), label: `Là où « Revoir » est arrêté : ${fmtTime(at)}` };
   const spots = [...list, here], sub = `${DAY.format(new Date(doc.createdAt || doc.startedAt))} · CycloSim 3D`;
   // the best efforts: those asked for, else the records of this ride, else its best 20 minutes or less
-  const curve = powerCurve(doc.samples.power || []), beaten = beatenIn(doc, curve.curve, await loadRideMetas().catch(() => []));
+  const curve = powerCurve(doc.samples.power || []), beaten = beatenIn(doc, curve.curve, withSent(S.ftpPlan, await loadRideMetas().catch(() => [])));
   const efforts = bestParts(doc, curve, RECORD_DURATIONS, beaten).filter((p) => p.watts > 0), short = efforts.filter((p) => p.d <= 1200).pop();
   const first = records && records.length ? efforts.filter((p) => records.includes(p.d)) : efforts.filter((p) => p.record).slice(-RECORDS);
   const best = new Set((first.length ? first : short ? [short] : []).slice(0, RECORDS).map((p) => p.d));

@@ -8,6 +8,7 @@ import { ZONES } from '../workout/workout.js';
 import { LineChart, SERIES } from '../ui/statcharts.js';
 import { loadRideMetas, inPeriod, recordsOf } from '../stats/records.js';
 import { ftpFrom20min } from '../stats/power.js';
+import { withSent } from '../workout/allrides.js';
 import { RiderPreview } from '../world/preview.js';
 import { mountGarage } from './garage.js';
 import { mountBikes } from './mybikes.js';
@@ -77,7 +78,7 @@ export async function render(root) {
   }
   let ftpEst = null, w20 = null;
   try {
-    w20 = recordsOf(inPeriod(await loadRideMetas(), '90'))[1200]?.w || null;
+    w20 = recordsOf(inPeriod(withSent(state.settings.ftpPlan, await loadRideMetas()), '90'))[1200]?.w || null;
     ftpEst = ftpFrom20min(w20);
   } catch {
     /* no rides yet */

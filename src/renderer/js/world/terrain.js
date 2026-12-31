@@ -30,7 +30,7 @@ import { walkLevels, drawnGround } from './pavement.js';
 import { Cars, carMaterial, parkCars, carShade } from './cars.js';
 import { herdOf } from './animals.js';
 import { hummocks } from './hummocks.js';
-import { RockCuts, rockSample, rockSight } from './cliffs.js';
+import { RockCuts, rockSample, rockSight, ASIDE } from './cliffs.js';
 import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
@@ -801,13 +801,17 @@ function newCanvas(w, h) {
   return c;
 }
 
+// (two reasons to go up or down)
+const both = (f, g) => (g ? (x, z) => f(x, z) + g(x, z) : f);
+
 // The side of the road: the ground comes up to the asphalt and dives gently
 // under the terrain, in the very sections of the road's ribbon (no step, no
 // gap along its edge). Points per section and side: metres from the middle
 // of the road, height above it; the last two lie on the terrain.
 const SIDE = [[ROAD_HALF - 0.45, 0.035], [ROAD_HALF + 0.35, 0.035], [ROAD_HALF + 1.05, -0.05], [ROAD_HALF + 2.2, null], [ROAD_HALF + 4.2, null]];
 // (a job)
-function* shoulder(field, x0, z0, S) {
+// (fine: are squares of the ground cut finer there, see RockCuts.squares())
+function* shoulder(field, x0, z0, S, fine) {
   const route = field.route, walks = walkLevels(route), Q = SIDE.length, P = [], I = [];
   const R = SIDE[Q - 1][0] + route.ds + (route.extraMost || 0);
   const inside = (i) => {
@@ -823,18 +827,44 @@ function* shoulder(field, x0, z0, S) {
       // (it ends in the ground, before a roundabout)
       if (atRing(route, i)) for (let c = 0; c < 3; c++) pt[c][1] = Math.min(pt[c][1], field.height(pt[c][0], pt[c][2]) - 0.02);
       // (the terrain there: never more than a gentle bank above or below)
-      const far = field.height(pt[4][0], pt[4][2]) - 0.22, mid = field.height(pt[3][0], pt[3][2]);
+      const cut = !!fine && fine(X, Z, -tz * e, tx * e, more), ground = (x, z) => (cut ? field.cuts.bent(x, z, field.height(x, z)) : field.height(x, z));
+      const far = ground(pt[4][0], pt[4][2]) - 0.22, mid = ground(pt[3][0], pt[3][2]);
       pt[4][1] = Math.min(far, Y - 0.35);
       pt[3][1] = Math.min((pt[2][1] + pt[4][1]) / 2 + 0.04, mid + 0.12);
+      // (inside a tight bend the ground is one slope, without an edge: see RockCuts.bent())
+      const even = cut && [5.4, 5.8, 6.2, 7].some((o) => { const x = X - tz * (o + more) * e, z = Z + tx * (o + more) * e; return Math.abs(ground(x, z) - field.height(x, z)) > 0.05; });
+      // (beside squares cut fine, level and then a drop: the grass goes as far as the edge, whose bare top would stand out of it here and there)
+      let turf = false;
+      if (cut && !even && pt[4][1] < Y - 1) {
+        let d = 0, h = 0, g;
+        for (let o = 4.6; o < 6.9; o += 0.2) if ((g = ground(X - tz * (o + more) * e, Z + tx * (o + more) * e)) > Y - 0.7) (d = o), (h = g);
+        const y = Math.min(h + 0.06, Y - 0.03);
+        if (d && y > pt[3][1]) {
+          turf = true;
+          d += 0.2 + more;
+          pt[3] = [X - tz * d * e, y, Z + tx * d * e];
+        }
+      }
       // (behind a pavement the ground is as high as it is)
       const up = walks ? (e > 0 ? walks.right : walks.left)[i] : 0;
       if (up > 0) {
         pt[2][1] += (Y + 0.165 - pt[2][1]) * up;
         pt[3][1] += (Y + 0.17 - pt[3][1]) * up;
       }
+      // (over a hairpin just below: they stop before its road, and go down there like a wall)
+      const under = field.cuts && field.cuts.below(X, Z, -tz * e, tx * e, Y, SIDE[Q - 1][0] + more, ASIDE);
+      if (under) {
+        for (let c = 1; c < Q; c++) {
+          const d = Math.min(c > 2 ? 99 : SIDE[c][0] + more, under.far - (Q - 1 - c) * 0.12);
+          pt[c][0] = X - tz * d * e;
+          pt[c][2] = Z + tx * d * e;
+        }
+        pt[3][1] = Y - 0.3;
+        pt[4][1] = under.low - 0.3;
+      }
       for (let c = 0; c < Q; c++) {
         // normals: from the slope across the road
-        const a = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], w = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, sl = (b[1] - a[1]) / w;
+        const a = pt[Math.max(0, c - 1)], b = pt[Math.min(Q - 1, c + 1)], w = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, sl = Math.max((b[1] - a[1]) / w, turf && !under ? -0.6 : -Infinity); // (grass, however steep)
         const nx = (-tz * e) * -sl, nz = tx * e * -sl, l = Math.hypot(nx, 1, nz);
         P.push(pt[c][0], pt[c][1], pt[c][2], nx / l, 1 / l, nz / l);
       }
@@ -1410,7 +1440,7 @@ export class TerrainTiles {
       cuts += q.F * q.F;
     }
     yield;
-    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? yield* shoulder(f, x0, z0, S) : null;
+    const sides = Math.min(...ds) < SIDE[SIDE.length - 1][0] + sp ? yield* shoulder(f, x0, z0, S, cut && cut.beside) : null;
     yield;
     if (sides) extra += sides.P.length / 6;
     // + a skirt hanging 25 m under the edges: no crack with the coarser
@@ -1554,7 +1584,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: cut && cut.down ? both(cut.down, hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at) : hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;

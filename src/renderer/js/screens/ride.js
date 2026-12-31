@@ -23,6 +23,7 @@ import { drawProfile, drawMinimap, drawWorkout, gradeColor, fitCanvas } from '..
 import { showRideDetails } from './ridedetail.js';
 import { loadEveryRide } from '../stats/everyride.js';
 import { loadRideMetas, newRecords } from '../stats/records.js';
+import { withSent } from '../workout/allrides.js';
 import { powerCurve } from '../stats/power.js';
 import { getMusic } from '../audio/player.js';
 import { placeSound } from '../audio/place.js';
@@ -178,7 +179,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   } else race = null;
   // a breakaway: a bunch of the computer is after me
   if (chase && !race && !meet) {
-    const sim = S.sim, live = openChase(path, { kind: chase, counts: !simulated({ sim: app.devices.simulator }), best: bestChase(await loadRideMetas().catch(() => []), chase), me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8, cda: (CDA_PRESETS[sim.position] || CDA_PRESETS.hoods).cda, crr: sim.crr } });
+    const sim = S.sim, live = openChase(path, { kind: chase, counts: !simulated({ sim: !!app.devices.simulator }), best: bestChase(await loadRideMetas().catch(() => []), chase), me: { ftp: S.profile.ftp || 200, kg: S.profile.weightKg || 70, bikeKg: S.profile.bikeKg || 8, cda: (CDA_PRESETS[sim.position] || CDA_PRESETS.hoods).cda, crr: sim.crr } });
     meet = { live, from: 0, name: 'Vous' };
     rivals = null;
   } else chase = null;
@@ -405,7 +406,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
   };
   // ---------------------------------------------------------- reserve ---
   let battery = null, spent = 0, flat = false, mean = 0, wrote = 0;
-  const cell = S.reserve === false ? null : batteryOf(S.profile.ftp, S.profile.weightKg, await loadRideMetas().catch(() => []));
+  const cell = S.reserve === false ? null : batteryOf(S.profile.ftp, S.profile.weightKg, withSent(S.ftpPlan, await loadRideMetas().catch(() => [])));
   if (cell) (battery = new Battery(cell)), ($('#hRsv').hidden = false);
   const reserve = () => {
     const W = session.samples.power;
@@ -1065,7 +1066,7 @@ export async function openRide(root, { routeDoc, route, pathOpts, workout, erg, 
     // personal records beaten during this ride (compared with every other ride)
     let prs = [];
     try {
-      const others = (await loadRideMetas()).filter((m) => m.id !== rideId);
+      const others = withSent(S.ftpPlan, await loadRideMetas()).filter((m) => m.id !== rideId);
       prs = played() ? [] : newRecords(powerCurve(session.samples.power).curve, others);
     } catch (e) {
       console.warn(e);

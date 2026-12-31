@@ -1,13 +1,17 @@
 // "Statistiques" screen: totals per period, volume per week / month and
 // personal power records (best 5 s … 2 h) with the power curve.
+import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, soon, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { fmtKm, fmtNum, fmtDuration, dateFormat } from '../ui/format.js';
 import { RECORD_DURATIONS, CURVE_DURATIONS, durLabel, durTick, ftpFrom20min } from '../stats/power.js';
 import { loadEveryRide } from '../stats/everyride.js';
+import { getRun } from '../stats/outside.js';
 import { PERIODS, inPeriod, recordsOf, totals, buckets } from '../stats/records.js';
 import { LineChart, ColumnChart, SERIES, legendHtml } from '../ui/statcharts.js';
+import { RadarChart } from '../ui/radarchart.js';
+import { modelOf, potential, toImprove, strongest, levelOf, LEVELS, howTo, spoken, fullEffort } from '../stats/potential.js';
 import { openRideDetails } from './ridedetail.js';
 
 let period = '90';
@@ -30,7 +34,9 @@ export function dispose() {
   visit++;
   clear();
 }
+let drawing = 0;
 function clear() {
+  drawing++;
   charts.forEach((c) => c.dispose());
   charts = [];
 }
@@ -47,7 +53,7 @@ export async function render(root) {
 
 function draw(root, all) {
   clear();
-  const S = state.settings;
+  const drawn = drawing, S = state.settings;
   const list = inPeriod(all, period);
   const rec = recordsOf(list);
   const recAll = recordsOf(all);
@@ -55,6 +61,9 @@ function draw(root, all) {
   const pLabel = PERIODS.find((p) => p.id === period).label;
   const recent = recordsOf(inPeriod(all, '90'));
   const ftpEst = ftpFrom20min(recent[1200]?.w);
+
+  // (the level of today: the efforts of the last twelve months and the profile, whatever the period shown)
+  const model = modelOf(recordsOf(inPeriod(all, '365')), S.profile), power = potential(rec, model);
 
   root.innerHTML = `
     <header class="page-head">
@@ -99,6 +108,8 @@ function draw(root, all) {
       </div>
     </section>
 
+    ${profileHtml(power, model, S.profile, pLabel)}
+
     <section class="card pad" style="margin-top:16px">
       <div class="row between wrap gap"><h3>${icon('chart')} Volume par ${period === '365' || period === 'all' ? 'mois' : 'semaine'}</h3>
         <div class="seg" id="metric">${METRICS.map((m) => `<button data-v="${m.id}" class="${m.id === metric ? 'on' : ''}">${m.label}</button>`).join('')}</div></div>
@@ -133,6 +144,18 @@ function draw(root, all) {
   curve.setData(series);
   charts.push(curve);
 
+  // power profile
+  const radar = new RadarChart(root.querySelector('#radar'), { height: 420 });
+  radar.setData(power.map((r) => ({
+    label: durLabel(r.d),
+    share: r.share,
+    tip: `<div class="tip-title">${durLabel(r.d)}</div>
+      <div class="tip-row"><span class="key" style="background:${SERIES[0]}"></span><b>${r.w == null ? '—' : r.w + ' W'}</b><span>${r.w == null ? 'aucune sortie assez longue' : 'réalisé · ' + shortDate(r.date)}</span></div>
+      <div class="tip-row"><span class="key pp-could"></span><b>${r.could} W</b><span>possible en théorie</span></div>`,
+  })));
+  charts.push(radar);
+  void readEfforts(root, power, drawn);
+
   // volume
   const M = METRICS.find((m) => m.id === metric);
   const bs = buckets(list, period, metric);
@@ -149,4 +172,69 @@ function draw(root, all) {
     })
   );
   charts.push(vol);
+}
+
+// « Votre profil de puissance »: what was done against what is possible, duration by duration
+const LEVEL_TIPS = {
+  best: 'Votre durée la plus proche de ce qui est possible',
+  high: 'Au moins 95 % de ce qui est possible',
+  some: 'Entre 88 et 95 % de ce qui est possible',
+  low: 'Moins de 88 % de ce qui est possible, si vous l’avez déjà faite à fond',
+  easy: 'Votre cœur est resté loin de son maximum : cet effort n’était sans doute pas à fond',
+};
+function badgeOf(r, best) {
+  if (r.share == null) return '<span class="muted small">pas encore roulé</span>';
+  const k = r === best ? 'best' : levelOf(r);
+  return `<span class="badge ${LEVELS[k].cls}" title="${LEVEL_TIPS[k]}">${LEVELS[k].label}</span>`;
+}
+
+function adviceOf(rows) {
+  if (!rows.some((r) => r.w != null)) return 'Aucune sortie avec des watts sur cette période : la colonne « Possible » vient de votre FTP et de votre poids.';
+  const weak = toImprove(rows), again = weak.filter((r) => r.full === false), work = weak.filter((r) => r.full !== false), best = strongest(rows), out = [];
+  out.push(`<b>Votre point fort : ${durLabel(best.d)}</b>, à ${Math.round(best.share * 100)} % de ce qui est possible.`);
+  if (work.length) {
+    out.push(`<b>Le plus à gagner : ${spoken(work)}.</b>`);
+    for (const h of new Map(work.map((r) => [howTo(r.d).name, howTo(r.d)])).values()) out.push(`${h.name} : ${h.text}.`);
+  }
+  if (again.length) out.push(`<b>À refaire à fond : ${spoken(again)}.</b> Votre cœur est resté loin de son maximum, ce chiffre ne dit donc pas encore votre niveau.`);
+  if (!weak.length) out.push('Chaque durée est au niveau des autres. Une FTP plus haute fera monter l’ensemble.');
+  return out.join(' ');
+}
+
+function profileHtml(rows, model, P, pLabel) {
+  const best = strongest(rows);
+  return `<section class="card pad" id="powerProfile" style="margin-top:16px">
+      <div class="row between wrap gap"><h3>${icon('target')} Votre profil de puissance · ${esc(pLabel)}</h3>
+        <div class="chart-legend"><span><i class="key" style="background:${SERIES[0]}"></i>Réalisé</span><span><i class="key pp-could"></i>Possible en théorie (100 %)</span></div></div>
+      <div class="pp-grid">
+        <div id="radar"></div>
+        <table class="rec-table">
+          <thead><tr><th>Durée</th><th class="num">Réalisé</th><th class="num">Possible</th><th class="num">W/kg</th><th class="num">À gagner</th><th></th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td><b>${durLabel(r.d)}</b></td>
+            <td class="num">${r.w == null ? '<span class="muted">—</span>' : r.w + ' W'}</td>
+            <td class="num"><b>${r.could}</b> W</td>
+            <td class="num" title="W/kg possibles">${fmtNum(r.could / P.weightKg, 2)}</td>
+            <td class="num">${r.more ? `+${r.more} W` : '<span class="muted">—</span>'}</td>
+            <td data-level="${r.d}">${badgeOf(r, best)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+      <div class="notice">${icon('bolt', 20)}<div class="grow" id="ppAdvice">${adviceOf(rows)}</div></div>
+      <p class="muted small">C’est une estimation de ce que vous pouvez donner aujourd’hui, pas votre limite : elle montera avec vous. Elle est calculée avec votre FTP (${P.ftp} W), votre poids (${fmtNum(P.weightKg, 1)} kg) et vos efforts des 12 derniers mois${model.from ? `, surtout votre meilleur ${durLabel(model.from)}` : ''}. Sous 5 minutes, elle suppose un cycliste équilibré de votre poids : un grimpeur ou un rouleur peut rester en dessous. À partir de 2 minutes, votre fréquence cardiaque dit si l’effort était à fond ; plus court, rien ne permet de le savoir.</p>
+    </section>`;
+}
+
+// The heart rate of the rides that hold these efforts, read once the screen is there
+const full = new Map(); // `ride d maxHr` → fullEffort()
+async function readEfforts(root, rows, mine) {
+  const maxHr = state.settings.profile.maxHr, want = rows.filter((r) => r.share != null && r.share < 0.95 && r.d >= 120), key = (r) => `${r.id} ${r.d} ${r.w} ${maxHr}`;
+  for (const id of new Set(want.filter((r) => !full.has(key(r))).map((r) => r.id))) {
+    const doc = await (/^plan:/.test(id) ? getRun('out-' + id.slice(5)) : api.rides.get(id)).catch(() => null);
+    if (mine !== drawing) return;
+    for (const r of want) if (r.id === id) full.set(key(r), doc && doc.samples ? fullEffort(doc.samples, r.d, maxHr) : null);
+  }
+  if (!want.length || !root.querySelector('#ppAdvice')) return;
+  for (const r of want) r.full = full.get(key(r));
+  const best = strongest(rows);
+  for (const r of want) root.querySelector(`[data-level="${r.d}"]`).innerHTML = badgeOf(r, best);
+  root.querySelector('#ppAdvice').innerHTML = adviceOf(rows);
 }
