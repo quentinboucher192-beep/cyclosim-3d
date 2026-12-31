@@ -45,6 +45,14 @@ float deep(ivec2 p) { return texelFetch(tDepth, clamp(p, ivec2(0), textureSize(t
 vec3 at(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0 + uProj.zw) * z / uProj.xy, -z); }
 vec2 seenAt(vec3 v) { return (v.xy * uProj.xy / -v.z - uProj.zw) * 0.5 + 0.5; }
 
+// (what the picture shows in that direction; beyond its sides, the picture turned over there: what stands
+// beside a road goes on, it does not end at the side of the screen. z: how sure)
+vec3 sideways(vec3 P, vec3 r) {
+  vec3 Q = P + r * 900.0;
+  vec2 u = Q.z < -1.0 ? seenAt(Q) : vec2(0.5, 1.5), o = max(vec2(0.0), abs(u - 0.5) - 0.5);
+  return vec3(clamp(vec2(1.0 - abs(1.0 - abs(u.x)), u.y), vec2(0.004), vec2(0.996)), 1.0 - max(smoothstep(0.3, 0.6, o.x), smoothstep(0.0, 0.25, 0.6 * o.y)));
+}
+
 // what a mirror at P shows in this direction (view): xy where it is on the picture, z how
 // far, w: something of the landscape is there (0: the sky, or beyond the picture)
 vec4 follow(vec3 P, vec3 r, float grain) {
@@ -75,10 +83,7 @@ vec4 follow(vec3 P, vec3 r, float grain) {
   }
   // (nothing met: what the picture shows far away there; w: how sure, less and less towards
   // its edges and beyond)
-  vec3 Q = P + r * 900.0;
-  uv = Q.z < -1.0 ? seenAt(Q) : vec2(0.5, 1.5);
-  vec2 o = max(vec2(0.0), abs(uv - 0.5) - 0.5);
-  return vec4(clamp(uv, vec2(0.004), vec2(0.996)), 60.0, 1.0 - smoothstep(0.0, 0.25, max(o.x, 0.6 * o.y)));
+  return vec4(sideways(P, r), 60.0).xywz;
 }
 // The rings that the drops make in the water: how the surface leans there.
 vec2 rings(vec2 p, float time) {
@@ -310,7 +315,11 @@ void main() {
           m = pool > 0.98 && hazy <= 0.0 ? k : mix(m, k, pool * (1.0 - hazy));
         }
         // (what the picture does not show: the sky, and what stands beside a road)
-        if (hit.w < 1.0) m = mix(skyColor(vec3(r.x, max(r.y, 0.05), r.z)) * mix(0.45, 0.95, smoothstep(0.1, 0.6, r.y)), m, hit.w);
+        if (hit.w < 1.0) {
+          vec3 o = skyColor(vec3(r.x, max(r.y, 0.05), r.z)) * mix(0.45, 0.95, smoothstep(0.1, 0.6, r.y)), b = hit.z < 60.0 ? sideways(V0, normalize(r * uTurn)) : vec3(0.0);
+          if (b.z > 0.0) o = mix(o, textureLod(tSoft, b.xy, 1.0 + wide).rgb, b.z);
+          m = mix(o, m, hit.w);
+        }
         c = mix(c, min(m, vec3(12.0)), F);
       }
       // (under an even sky a leaning surface shows the same grey: the side of a ring that faces
