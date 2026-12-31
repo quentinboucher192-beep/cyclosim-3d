@@ -1587,7 +1587,7 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
   // when the sun has gone round (dySun.w).
   ${relight('inSun', 'vCloud')}
   // (rock is steeper than its triangle: it comes through the snow)
-  gLies = nat * vec3(1.0, 1.0 - 0.45 * rock * smoothstep(0.96, 0.78, nat.y), 1.0);
+  gLies = nat * vec3(1.0, 1.0 - (0.45 * smoothstep(3000.0, 6500.0, away)) * rock * smoothstep(0.96, 0.78, nat.y), 1.0);
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
 }`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 2.5) gl_FragColor.a = landTell(gLies);');
   };
