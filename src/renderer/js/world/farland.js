@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mulberry32, TileNoise, smoothstep } from './noise.js';
 import { REF_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js'; // (painted with the light of the afternoon, then brought to the hour: see relight)
 import { cloudShadowGLSL } from './sky.js';
-import { LAND_TELL, FINE, WEATHER } from './weather.js';
+import { FINE, WEATHER } from './weather.js';
 import * as GROUND from './ground.js';
 import { canopyTexture, frontTexture, CLIFF, drawMatter, matterBeside, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
@@ -1391,7 +1391,6 @@ ${cloudShadowGLSL}
 }`);
     sh.uniforms.uFine = FINE;
     sh.fragmentShader = `uniform vec4 uFine;
-${LAND_TELL}vec3 gLies;
 #define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
 #undef texture2D
 #define texture2D(s, p) texture(s, p, uFine.y)
@@ -1586,10 +1585,8 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
   // in: the light turns with the sun on its slopes; those that were in the shade are lit
   // when the sun has gone round (dySun.w).
   ${relight('inSun', 'vCloud')}
-  // (rock is steeper than its triangle: it comes through the snow)
-  gLies = nat * vec3(1.0, 1.0 - mix(0.1, 0.45, smoothstep(3000.0, 6500.0, away)) * rock * smoothstep(0.96, 0.78, nat.y), 1.0);
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
-}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 2.5) gl_FragColor.a = landTell(gLies);');
+}`);
   };
   m.customProgramCacheKey = () => 'land2' + (tile ? 't' : '') + (map ? 'm' : '');
   return seasoned(m, 'land');
