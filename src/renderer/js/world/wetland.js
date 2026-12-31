@@ -153,6 +153,7 @@ void main() {
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
   vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
+  float s9 = 0.0;
   // (the near edge of another road: it is drawn a hair closer than the ground it lies on, so that the smaller step, down to
   // that ground, goes the wrong way: it would send back the sky, a white line. Not a steep road: that one goes on evenly)
   if (white < 0.004 && N.y < 0.9 && (kind == 0 || kind == 1 + ${layerOf('ASPHALT')}) &&
@@ -320,6 +321,14 @@ void main() {
           if (b.z > 0.0) o = mix(o, textureLod(tSoft, b.xy, 1.0 + wide).rgb, b.z);
           m = mix(o, m, hit.w);
         }
+        {
+          vec3 Q9 = V0 + normalize(r * uTurn) * 900.0;
+          vec2 u9 = Q9.z < -1.0 ? seenAt(Q9) : vec2(0.5, 1.5), o9 = max(vec2(0.0), abs(u9 - 0.5) - 0.5);
+          float w9 = hit.z < 60.0 ? hit.w : 1.0 - smoothstep(0.0, 0.25, max(o9.x, 0.6 * o9.y));
+          vec3 k9 = skyColor(vec3(r.x, max(r.y, 0.05), r.z)) * mix(0.45, 0.95, smoothstep(0.1, 0.6, r.y)), q9 = hit.z < 60.0 ? hit.xyy : sideways(V0, normalize(r * uTurn));
+          float was = dot(mix(k9, textureLod(tSoft, q9.xy, wide).rgb, w9), vec3(0.33)), is = dot(m, vec3(0.33)), base9 = dot(c, vec3(0.33)) * (1.0 - F);
+          if (abs(hit.x - 0.5) > 0.3 && (base9 + F * was) > 1.35 * (base9 + F * is)) s9 = 1.0;
+        }
         c = mix(c, min(m, vec3(12.0)), F);
       }
       // (under an even sky a leaning surface shows the same grey: the side of a ring that faces
@@ -353,6 +362,7 @@ void main() {
       }
       c = mix(w, c, road);
     }
+    if (s9 > 0.5) c = vec3(1.0, 0.0, 1.0);
   }
 
   // ----------------------------------------------------------- white ---
