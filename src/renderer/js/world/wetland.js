@@ -260,7 +260,7 @@ void main() {
       N = m.y > 0.3 ? m : normalize(mix(m, vec3(0.0, 1.0, 0.0), 0.7));
       bare = kind > 0 && bend < 0.01 && z < 90.0 ? min(up + 0.08, N.y) : N.y;
       // (seen from the side, a crest: too little of it to say how steep it is)
-      bare += 0.35 * max(1.0 - smoothstep(0.03, 0.14, dot(N, -dir)), all(ok) ? 0.0 : smoothstep(40.0, 80.0, z));
+      if (!land) bare += 0.35 * max(1.0 - smoothstep(0.03, 0.14, dot(N, -dir)), all(ok) ? 0.0 : smoothstep(40.0, 80.0, z));
       // (nor does the small step of the verge stay bare)
       bare += 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5);
       // (nor the earth between the tufts of a bank: what is read some way off is read on them)
@@ -272,7 +272,7 @@ void main() {
   }
   if (land && !laid && z < 4000.0) {
     laid = true;
-    bare = up + 0.35 * (1.0 - smoothstep(0.03, 0.14, dot(N, -dir)));
+    bare = up;
   }
   // (far away a point of the picture holds many stones and ripples: only how much they
   // spread the light is left of them, or it twinkles as one rides)
