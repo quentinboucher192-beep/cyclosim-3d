@@ -957,9 +957,7 @@ export const GROUND_GLSL = `
   #endif
   // (but a face that stands upright where its corners say it is flat: grass was drawn out on it, in
   // long green smears)
-  // (from above, for the grass, a face that lies flatter than its corners say: as from the road, or none was planted
-  // along the brink of a drop nor at the foot of a rock, where the ground shows it)
-  if ((vViewDist > 70.0 && (uCapture < 0.5 || lie.y < nat.y + 0.25) && (lie.y > 0.55 || nat.y < 0.62 || vViewDist > 450.0)) || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
+  if ((vViewDist > 70.0 && (lie.y > 0.55 || nat.y < 0.62 || vViewDist > 450.0)) || (lie.y > nat.y - 0.08 && lie.y < nat.y + 0.25)) lie = nat;
   else if (lie.y < 0.6 || lie.y > nat.y) stand = lie.y;
   #ifndef USE_MAP
   if (vWorldY > 1750.0 || vViewDist + 16.0 * n0.a > 70.0) face = lie;
