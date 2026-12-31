@@ -562,7 +562,9 @@ const TUFT = `${ROOT}
           soil *= 1.0 - open2 * clamp(dot(v2.xy, SUN_AT.xz) * (0.4 + 0.6 * flat2) / max(dot(objectNormal, SUN_AT), 0.35), -0.4, 0.45);
           // (not in what is mown already)
           flat2 *= VALLEY_USE * smoothstep(0.2, 0.32, tall);
-          soil *= mix(vec3(1.0), valleyTint(soil, v2, flat2), open2);
+          // (the ground's picture has its rich and dry patches: how tall it grows there tells which)
+          vec3 lush2 = mix(LUSH_DRY, LUSH_RICH, smoothstep(0.3, 0.6, tall));
+          soil *= valleyBoth(mix(vec3(1.0), valleyTint(soil, v2, flat2), open2), lush2) / lush2;
         }
         // (in the woods and on bare soil: dark leaves)
         deep = leaves > blades ? (kind == FERN ? 0.95 : 0.8) : mix(0.78, 1.0, smoothstep(0.15, 0.6, there));

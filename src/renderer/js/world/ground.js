@@ -752,6 +752,14 @@ vec3 valleyTint(vec3 c, vec4 v, float flat2) {
   vec3 k = mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v.w), flat2);
   return mix(k, vec3(0.2 + 0.8 * k.g), smoothstep(0.72, 1.0, c.r / max(c.g, 1e-3)));
 }
+// (the rich and the dry patches of a meadow, and what the above does: each was chosen for
+// itself. Where both make it pale it was lemon yellow, where both make it dark nearly black:
+// there the lesser of the two hardly counts. Where they do not agree both stay as they are)
+const vec3 LUSH_RICH = vec3(0.5, 0.62, 0.52), LUSH_DRY = vec3(1.42, 1.28, 1.08);
+vec3 valleyBoth(vec3 a, vec3 b) {
+  float u = log2(a.g), v = log2(b.g);
+  return pow(a * b, vec3(1.0 - (u * v > 0.0 ? 0.75 * min(abs(u), abs(v)) / abs(u + v) : 0.0)));
+}
 `;
 // Goes before main(). Needs the varyings vTileXZ (place in the tile, m),
 // vWorldXZ, vWorldY, vViewDist, vNat (normal of the terrain, in the world);
@@ -1798,12 +1806,14 @@ ${CRACKS('k9')}
   open2 *= (1.0 - rdIsl) * (1.0 - rdTrack);
   #endif
   float path2 = (vWorldY + 1.5 * (n1.r - 0.5)) / 1.1, thin2 = fwidth(path2);
+  vec3 land2 = vec3(1.0);
   if (open2 > 0.01) {
     vec4 v2 = valleyAt(vWorldXZ, wdx, wdy);
     float flat2 = smoothstep(0.78, 0.92, nat.y);
     reliefN.xz -= v2.xy * (open2 * (0.4 + 0.6 * flat2));
     flat2 *= VALLEY_USE * (1.0 - mown);
-    gc *= mix(vec3(1.0), valleyTint(gc, v2, flat2), open2);
+    land2 = mix(vec3(1.0), valleyTint(gc, v2, flat2), open2);
+    gc *= land2;
     // (where it is steep, the paths of the cows: along the level)
     float much2 = open2 * (1.0 - smoothstep(0.88, 0.96, nat.y)) * smoothstep(0.35, 0.6, n1.b) * exp(-5.0 * thin2 * thin2);
     gc *= 1.0 + 0.3 * much2 * sin(6.2831853 * path2);
@@ -1816,7 +1826,7 @@ ${CRACKS('k9')}
   #endif
   if (mead > 0.01) {
     lush = mead * (2.0 * smoothstep(0.42, 0.58, 0.68 * n1.g + 0.32 * n0.r + 0.12 * (n0.b - 0.5)) - 1.0);
-    gc *= mix(vec3(1.0), lush > 0.0 ? vec3(0.5, 0.62, 0.52) : vec3(1.42, 1.28, 1.08), abs(lush));
+    gc *= valleyBoth(land2, mix(vec3(1.0), lush > 0.0 ? LUSH_RICH : LUSH_DRY, abs(lush))) / land2;
   }
   // the fields: their rows, their shade, and the plants when one sees no more between them
   gc = mix(gc * ldTone * ldShade, ldPlant, ldCover);
