@@ -75,11 +75,6 @@ export class Downpour {
     return L.rain + L.flakes + L.wet + L.snow > 0.002;
   }
 
-  // snow lies there (the land far away tells how it lies: landTell in weather.js)
-  get white() {
-    return this.on && this.L.snow > 0.004;
-  }
-
   want(day, now = false) {
     this.sky = day.sky;
     this.goal = day.fallen || null;
