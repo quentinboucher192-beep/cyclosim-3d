@@ -1391,7 +1391,8 @@ ${cloudShadowGLSL}
 }`);
     sh.uniforms.uFine = FINE;
     sh.fragmentShader = `uniform vec4 uFine;
-${LAND_TELL}#define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
+${LAND_TELL}vec3 gLies;
+#define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
 #undef texture2D
 #define texture2D(s, p) texture(s, p, uFine.y)
 uniform sampler2D uFar;
@@ -1585,8 +1586,10 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
   // in: the light turns with the sun on its slopes; those that were in the shade are lit
   // when the sun has gone round (dySun.w).
   ${relight('inSun', 'vCloud')}
+  // (rock is steeper than its triangle: it comes through the snow)
+  gLies = nat * vec3(1.0, 1.0 - 0.45 * rock * smoothstep(0.96, 0.78, nat.y), 1.0);
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
-}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 2.5) gl_FragColor.a = landTell(normalize(vNat));');
+}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 2.5) gl_FragColor.a = landTell(gLies);');
   };
   m.customProgramCacheKey = () => 'land2' + (tile ? 't' : '') + (map ? 'm' : '');
   return seasoned(m, 'land');
