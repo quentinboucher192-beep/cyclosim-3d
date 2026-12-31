@@ -45,6 +45,14 @@ float deep(ivec2 p) { return texelFetch(tDepth, clamp(p, ivec2(0), textureSize(t
 vec3 at(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0 + uProj.zw) * z / uProj.xy, -z); }
 vec2 seenAt(vec3 v) { return (v.xy * uProj.xy / -v.z - uProj.zw) * 0.5 + 0.5; }
 
+// (what the picture shows in that direction; beyond its sides, the picture turned over there: what stands
+// beside a road goes on, it does not end at the side of the screen. z: how sure)
+vec3 sideways(vec3 P, vec3 r) {
+  vec3 Q = P + r * 900.0;
+  vec2 u = Q.z < -1.0 ? seenAt(Q) : vec2(0.5, 1.5), o = max(vec2(0.0), abs(u - 0.5) - 0.5);
+  return vec3(clamp(vec2(1.0 - abs(1.0 - abs(u.x)), u.y), vec2(0.004), vec2(0.996)), 1.0 - max(smoothstep(0.3, 0.6, o.x), smoothstep(0.0, 0.25, 0.6 * o.y)));
+}
+
 // what a mirror at P shows in this direction (view): xy where it is on the picture, z how
 // far, w: something of the landscape is there (0: the sky, or beyond the picture)
 vec4 follow(vec3 P, vec3 r, float grain) {
@@ -75,10 +83,7 @@ vec4 follow(vec3 P, vec3 r, float grain) {
   }
   // (nothing met: what the picture shows far away there; w: how sure, less and less towards
   // its edges and beyond)
-  vec3 Q = P + r * 900.0;
-  uv = Q.z < -1.0 ? seenAt(Q) : vec2(0.5, 1.5);
-  vec2 o = max(vec2(0.0), abs(uv - 0.5) - 0.5);
-  return vec4(clamp(uv, vec2(0.004), vec2(0.996)), 60.0, 1.0 - smoothstep(0.0, 0.25, max(o.x, 0.6 * o.y)));
+  return vec4(sideways(P, r), 60.0).xywz;
 }
 // The rings that the drops make in the water: how the surface leans there.
 vec2 rings(vec2 p, float time) {
@@ -147,8 +152,7 @@ void main() {
   vec2 px = 1.0 / vec2(textureSize(tScene, 0));
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
-  vec3 nv = normalize(cross(X, Y)), N = uTurn * nv, N9 = N;
-  float s9 = 0.0;
+  vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
   // (the near edge of another road: it is drawn a hair closer than the ground it lies on, so that the smaller step, down to
   // that ground, goes the wrong way: it would send back the sky, a white line. Not a steep road: that one goes on evenly)
   if (white < 0.004 && N.y < 0.9 && (kind == 0 || kind == 1 + ${layerOf('ASPHALT')}) &&
@@ -277,19 +281,6 @@ void main() {
       // what stands in its hollows: patches in the soft ones, more of it in the wheel tracks and
       // along the edges, nothing of it on a slope. It comes last, and goes last
       vec3 n = normalize(mix(N, uLie, max(0.94 * smoothstep(0.972, 0.996, dot(N, uLie)), calm * smoothstep(0.9, 0.96, dot(N, uLie)))));
-      // (another road, that climbs or falls otherwise than this one: as it lies itself, read some way
-      // off on each side, so that its pieces go into one another. Laid like this one, or half so, one
-      // piece of it showed the woods and the next one the sky: a white pane)
-      if (told && calm > 0.0 && onWay < 1.0 && dot(N, uLie) < 0.995) {
-        int R = int(clamp(1.0 / foot, 3.0, 14.0));
-        vec2 q = px * float(R);
-        vec4 far4 = vec4(metres(deep(I - ivec2(R, 0))), metres(deep(I + ivec2(R, 0))), metres(deep(I - ivec2(0, R))), metres(deep(I + ivec2(0, R)))), w1 = abs(1.0 / far4 - 1.0 / z) + 0.004 / z;
-        bvec4 ok = lessThan(w1, 2.5 * w1.yxwz);
-        vec3 X6 = (ok.y ? at(vUv + vec2(q.x, 0.0), far4.y) : V0) - (ok.x ? at(vUv - vec2(q.x, 0.0), far4.x) : V0), Y6 = (ok.w ? at(vUv + vec2(0.0, q.y), far4.w) : V0) - (ok.z ? at(vUv - vec2(0.0, q.y), far4.z) : V0);
-        vec3 m = uTurn * normalize(cross(X6, Y6));
-        if (onWay < 0.5 && m.y > 0.7 && dot(m, uLie) < 0.985) s9 = dot(N, uLie) < 0.96 && dot(N, uLie) > 0.9 && dot(N, m) > 0.99 ? 2.0 : 1.0;
-        n = normalize(mix(n, m, 0.0 * calm * (1.0 - onWay) * smoothstep(0.6, 0.8, m.y) * smoothstep(0.995, 0.985, dot(m, uLie))));
-      }
       float edge = (1.0 - smoothstep(0.35, 1.3, inside)) * step(-0.6, inside), low = 0.62 * (mid - 0.5) + 0.75 * (big - 0.5) + 0.1 * wheels + 0.085 * edge;
       float level = smoothstep(0.9965, 0.9995, mix(up, n.y, calm)), pool = smoothstep(0.0, 0.05 + 0.6 * foot + 0.12 * calm, low - mix(0.34, 0.09, wet) - 0.13 * (1.0 - level)) * smoothstep(0.25, 0.7, wet) * road;
       float damp = clamp(wet * 1.7 + (low + 0.1) * 1.6 * (1.0 - wet), 0.0, 1.0) * road;
@@ -324,7 +315,11 @@ void main() {
           m = pool > 0.98 && hazy <= 0.0 ? k : mix(m, k, pool * (1.0 - hazy));
         }
         // (what the picture does not show: the sky, and what stands beside a road)
-        if (hit.w < 1.0) m = mix(skyColor(vec3(r.x, max(r.y, 0.05), r.z)) * mix(0.45, 0.95, smoothstep(0.1, 0.6, r.y)), m, hit.w);
+        if (hit.w < 1.0) {
+          vec3 o = skyColor(vec3(r.x, max(r.y, 0.05), r.z)) * mix(0.45, 0.95, smoothstep(0.1, 0.6, r.y)), b = hit.z < 60.0 ? sideways(V0, normalize(r * uTurn)) : vec3(0.0);
+          if (b.z > 0.0) o = mix(o, textureLod(tSoft, b.xy, 1.0 + wide).rgb, b.z);
+          m = mix(o, m, hit.w);
+        }
         c = mix(c, min(m, vec3(12.0)), F);
       }
       // (under an even sky a leaning surface shows the same grey: the side of a ring that faces
@@ -358,7 +353,6 @@ void main() {
       }
       c = mix(w, c, road);
     }
-    if (s9 > 0.5) c = s9 > 1.5 ? vec3(0.0, 1.0, 1.0) : vec3(1.0, 0.0, 1.0);
   }
 
   // ----------------------------------------------------------- white ---
