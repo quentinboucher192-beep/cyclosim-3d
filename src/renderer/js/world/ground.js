@@ -1862,20 +1862,6 @@ ${CRACKS('k9')}
   gdTall *= 1.0 - 0.6 * beside;
   if (uTownRoads > 0.5) gdTall *= 0.55;
   #endif
-  // (beside the road the mower passes once, a metre at most: behind that the grass stands high, in ear, as far as the
-  // meadow, wider here, narrower there, with gaps. Along a mown field and between the houses a narrower strip of it;
-  // none before a house. This height is known to blades.js, gmCalm)
-  float kept = mown;
-  #ifdef ROADS
-  kept = max(kept, uTownRoads * 0.4);
-  #endif
-  float uncut = (1.0 - paved) * (1.0 - woods) * (1.0 - wSnow) * (1.0 - home) * (1.0 - smoothstep(0.02, 0.1, fell)) * smoothstep(0.45, 1.3, e + 0.9 * (n0.g - 0.5) + 1.6 * (n1.g - 0.5)) * (1.0 - smoothstep(mix(4.0, 2.6, kept), mix(9.0, 5.5, kept), e + mix(7.0, 3.5, kept) * (n1.b - 0.5)));
-  #ifdef ROADS
-  uncut *= (1.0 - rdIsl) * (1.0 - rdTrack) * (1.0 - beside);
-  #endif
-  // (where it is in flower only half of it stands: all of it would be one sheet of petals)
-  if (uncut > 0.0) uncut *= 1.0 - 0.85 * gdBloom(vWorldXZ, 0.6 * (n1.g - 0.5)).x * smoothstep(0.42, 0.52, 0.6 * n0.r + 0.4 * n1.g);
-  gdTall = max(gdTall, 0.78 * uncut * smoothstep(0.34, 0.5, 0.6 * n1.r + 0.4 * n0.b));
   gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.6, 1.0, foot)));
   gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
   gdTall = mix(gdTall, 0.3, smoothstep(0.0, 0.3, fell));
