@@ -147,7 +147,8 @@ void main() {
   vec2 px = 1.0 / vec2(textureSize(tScene, 0));
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
-  vec3 nv = normalize(cross(X, Y)), N = uTurn * nv, own = N;
+  vec3 nv = normalize(cross(X, Y)), N = uTurn * nv, N9 = N;
+  float s9 = 0.0;
   // (the near edge of another road: it is drawn a hair closer than the ground it lies on, so that the smaller step, down to
   // that ground, goes the wrong way: it would send back the sky, a white line. Not a steep road: that one goes on evenly)
   if (white < 0.004 && N.y < 0.9 && (kind == 0 || kind == 1 + ${layerOf('ASPHALT')}) &&
@@ -279,14 +280,15 @@ void main() {
       // (another road, that climbs or falls otherwise than this one: as it lies itself, read some way
       // off on each side, so that its pieces go into one another. Laid like this one, or half so, one
       // piece of it showed the woods and the next one the sky: a white pane)
-      if (told && calm > 0.0 && onWay < 1.0 && dot(own, uLie) < 0.999) {
-        int R = int(clamp(1.6 / foot, 3.0, 16.0));
+      if (told && calm > 0.0 && onWay < 1.0 && dot(N, uLie) < 0.995) {
+        int R = int(clamp(1.0 / foot, 3.0, 14.0));
         vec2 q = px * float(R);
         vec4 far4 = vec4(metres(deep(I - ivec2(R, 0))), metres(deep(I + ivec2(R, 0))), metres(deep(I - ivec2(0, R))), metres(deep(I + ivec2(0, R)))), w1 = abs(1.0 / far4 - 1.0 / z) + 0.004 / z;
         bvec4 ok = lessThan(w1, 2.5 * w1.yxwz);
         vec3 X6 = (ok.y ? at(vUv + vec2(q.x, 0.0), far4.y) : V0) - (ok.x ? at(vUv - vec2(q.x, 0.0), far4.x) : V0), Y6 = (ok.w ? at(vUv + vec2(0.0, q.y), far4.w) : V0) - (ok.z ? at(vUv - vec2(0.0, q.y), far4.z) : V0);
         vec3 m = uTurn * normalize(cross(X6, Y6));
-        n = normalize(mix(n, m, calm * (1.0 - onWay) * smoothstep(0.6, 0.8, m.y) * smoothstep(0.999, 0.99, dot(m, uLie))));
+        if (onWay < 0.5 && m.y > 0.7 && dot(m, uLie) < 0.985) s9 = dot(N, uLie) < 0.96 && dot(N, uLie) > 0.9 && dot(N, m) > 0.99 ? 2.0 : 1.0;
+        n = normalize(mix(n, m, 0.0 * calm * (1.0 - onWay) * smoothstep(0.6, 0.8, m.y) * smoothstep(0.995, 0.985, dot(m, uLie))));
       }
       float edge = (1.0 - smoothstep(0.35, 1.3, inside)) * step(-0.6, inside), low = 0.62 * (mid - 0.5) + 0.75 * (big - 0.5) + 0.1 * wheels + 0.085 * edge;
       float level = smoothstep(0.9965, 0.9995, mix(up, n.y, calm)), pool = smoothstep(0.0, 0.05 + 0.6 * foot + 0.12 * calm, low - mix(0.34, 0.09, wet) - 0.13 * (1.0 - level)) * smoothstep(0.25, 0.7, wet) * road;
@@ -356,6 +358,7 @@ void main() {
       }
       c = mix(w, c, road);
     }
+    if (s9 > 0.5) c = s9 > 1.5 ? vec3(0.0, 1.0, 1.0) : vec3(1.0, 0.0, 1.0);
   }
 
   // ----------------------------------------------------------- white ---
