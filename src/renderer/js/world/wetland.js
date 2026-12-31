@@ -128,20 +128,23 @@ void main() {
   // they say is any direction at all: it has to be the one of a neighbour, or what two of them say)
   if (uCam.z > 0.5 && a < 0.0) {
     vec3 n[4], own = lies0, one = vec3(0.0);
-    float other = -1.0, most = 0.96;
-    bool sure = false;
+    float other = -1.0, most = 0.96, pure = a;
+    int same = 0;
     for (int i = 0; i < 4; i++) {
       ivec2 q = clamp(I + ivec2(i < 2 ? 0 : i * 2 - 5, i < 2 ? i * 2 - 1 : 0), ivec2(0), textureSize(tScene, 0) - 1);
       float b = texelFetch(tScene, q, 0).a;
       bool here = abs(metres(deep(q)) - z) < 0.3 * z;
       n[i] = here && b < -60.0 ? landTold(b) : vec3(0.0);
       if (here && b >= 0.0) other = max(other, b);
-      sure = sure || land && dot(own, n[i]) > 0.96;
+      pure = min(pure, b);
+      if (land && dot(own, n[i]) > 0.96) same++;
       if (one.y <= 0.0) one = n[i];
     }
-    if (!sure) {
-      lies0 = one;
-      for (int i = 0; i < 3; i++) for (int j = i + 1; j < 4; j++) {
+    // (near: twigs in front of the land far away are such means too, side by side. Two have to say the same)
+    bool near1 = z < 700.0;
+    if (same < (near1 ? 2 : 1)) {
+      lies0 = near1 ? vec3(0.0) : one;
+      if (!near1) for (int i = 0; i < 3; i++) for (int j = i + 1; j < 4; j++) {
         float k = dot(n[i], n[j]);
         if (k > most) {
           most = k;
@@ -149,8 +152,12 @@ void main() {
         }
       }
       land = lies0.y > 0.0;
-      // (nobody tells: twigs, a leaf; what is solid has a neighbour of its own)
-      if (!land) gl_FragColor.a = a = other >= 0.0 ? other : z < 700.0 ? 1.25 : 1.15;
+      // (twigs, a leaf in front of it: the mean they would have with a land that says 1. How many of the
+      // samples are land: from the one that says it most)
+      if (!land) {
+        float own1 = other < 0.0 ? 1.5 : other;
+        gl_FragColor.a = a = mix(own1, 1.0, floor(clamp((a - own1) / (pure - own1), 0.0, 1.0) * 4.0 + 0.5) * 0.25);
+      }
     }
   }
   if (land) gl_FragColor.a = a = 1.0;
