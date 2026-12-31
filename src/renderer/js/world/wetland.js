@@ -128,7 +128,7 @@ void main() {
   // they say is any direction at all: it has to be the one of a neighbour, or what two of them say)
   if (uCam.z > 0.5 && a < 0.0) {
     vec3 n[4], own = lies0, one = vec3(0.0);
-    float other = 0.9, most = 0.96;
+    float other = -1.0, most = 0.96;
     bool sure = false;
     for (int i = 0; i < 4; i++) {
       ivec2 q = clamp(I + ivec2(i < 2 ? 0 : i * 2 - 5, i < 2 ? i * 2 - 1 : 0), ivec2(0), textureSize(tScene, 0) - 1);
@@ -149,7 +149,8 @@ void main() {
         }
       }
       land = lies0.y > 0.0;
-      if (!land) gl_FragColor.a = a = other;
+      // (nobody tells: twigs, a leaf; what is solid has a neighbour of its own)
+      if (!land) gl_FragColor.a = a = other >= 0.0 ? other : z < 700.0 ? 1.25 : 1.15;
     }
   }
   if (land) gl_FragColor.a = a = 1.0;
