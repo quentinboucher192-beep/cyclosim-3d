@@ -100,7 +100,6 @@ float glint(vec3 l, vec3 v, vec3 n, float wide) {
   return a * a / (3.1416 * k * k) / d2 * step(0.0, dot(n, l));
 }
 
-vec3 band9(float x) { return x < 1.0 ? vec3(1.0, 0.0, 0.0) : x < 2.0 ? vec3(1.0, 0.45, 0.0) : x < 3.0 ? vec3(1.0, 1.0, 0.0) : x < 4.0 ? vec3(0.0, 1.0, 0.0) : x < 5.0 ? vec3(0.0, 1.0, 1.0) : x < 6.0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 1.0); }
 void main() {
   ivec2 I = ivec2(gl_FragCoord.xy);
   vec4 s = texelFetch(tScene, I, 0);
@@ -149,7 +148,7 @@ void main() {
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
   vec3 nv = normalize(cross(X, Y)), N = uTurn * nv, N9 = N;
-  float F9 = 0.0, pool9 = 0.0, hit9 = 0.0, g9 = 0.0;
+  float s9 = 0.0;
   // (the near edge of another road: it is drawn a hair closer than the ground it lies on, so that the smaller step, down to
   // that ground, goes the wrong way: it would send back the sky, a white line. Not a steep road: that one goes on evenly)
   if (white < 0.004 && N.y < 0.9 && (kind == 0 || kind == 1 + ${layerOf('ASPHALT')}) &&
@@ -278,6 +277,19 @@ void main() {
       // what stands in its hollows: patches in the soft ones, more of it in the wheel tracks and
       // along the edges, nothing of it on a slope. It comes last, and goes last
       vec3 n = normalize(mix(N, uLie, max(0.94 * smoothstep(0.972, 0.996, dot(N, uLie)), calm * smoothstep(0.9, 0.96, dot(N, uLie)))));
+      // (another road, that climbs or falls otherwise than this one: as it lies itself, read some way
+      // off on each side, so that its pieces go into one another. Laid like this one, or half so, one
+      // piece of it showed the woods and the next one the sky: a white pane)
+      if (told && calm > 0.0 && onWay < 1.0 && dot(N, uLie) < 0.995) {
+        int R = int(clamp(1.0 / foot, 3.0, 14.0));
+        vec2 q = px * float(R);
+        vec4 far4 = vec4(metres(deep(I - ivec2(R, 0))), metres(deep(I + ivec2(R, 0))), metres(deep(I - ivec2(0, R))), metres(deep(I + ivec2(0, R)))), w1 = abs(1.0 / far4 - 1.0 / z) + 0.004 / z;
+        bvec4 ok = lessThan(w1, 2.5 * w1.yxwz);
+        vec3 X6 = (ok.y ? at(vUv + vec2(q.x, 0.0), far4.y) : V0) - (ok.x ? at(vUv - vec2(q.x, 0.0), far4.x) : V0), Y6 = (ok.w ? at(vUv + vec2(0.0, q.y), far4.w) : V0) - (ok.z ? at(vUv - vec2(0.0, q.y), far4.z) : V0);
+        vec3 m = uTurn * normalize(cross(X6, Y6));
+        if (onWay < 0.5 && m.y > 0.7 && dot(m, uLie) < 0.985) s9 = dot(N, uLie) < 0.96 && dot(N, uLie) > 0.9 && dot(N, m) > 0.99 ? 2.0 : 1.0;
+        n = normalize(mix(n, m, 0.0 * calm * (1.0 - onWay) * smoothstep(0.6, 0.8, m.y) * smoothstep(0.995, 0.985, dot(m, uLie))));
+      }
       float edge = (1.0 - smoothstep(0.35, 1.3, inside)) * step(-0.6, inside), low = 0.62 * (mid - 0.5) + 0.75 * (big - 0.5) + 0.1 * wheels + 0.085 * edge;
       float level = smoothstep(0.9965, 0.9995, mix(up, n.y, calm)), pool = smoothstep(0.0, 0.05 + 0.6 * foot + 0.12 * calm, low - mix(0.34, 0.09, wet) - 0.13 * (1.0 - level)) * smoothstep(0.25, 0.7, wet) * road;
       float damp = clamp(wet * 1.7 + (low + 0.1) * 1.6 * (1.0 - wet), 0.0, 1.0) * road;
@@ -295,12 +307,10 @@ void main() {
       // (between the stones the film is broken: less of it is seen there)
       float film = damp * mix(0.24 + 0.3 * wet + 0.16 * wheels, 1.0, pool) * mix(1.0, 0.72 + 0.84 * g.r, fine * (1.0 - pool) * (1.0 - calm));
       F = mix(min(F * 1.6 + 0.02, 0.54), min(F, 0.9), pool) * film * (1.0 - 0.7 * white); // (melting snow breaks the film)
-      F9 = F; pool9 = pool; g9 = nv1;
       if (F > 0.004) {
         vec3 r = reflect(dir, n);
         r.y = abs(r.y);
         vec4 hit = follow(V0 + nv * (0.004 + 0.0015 * z), normalize(r * uTurn), 0.5);
-        hit9 = hit.z >= 60.0 ? 0.99 * hit.w : -1.0;
         // the further what it shows is from the road, the more its grain spreads it, upwards
         float wide = max(mix(0.3, 0.0, pool) * hit.z / (hit.z + z) * 9.0, mix(0.9 + 0.9 * calm, 1.4 * hazy, pool));
         vec3 m;
@@ -348,7 +358,7 @@ void main() {
       }
       c = mix(w, c, road);
     }
-    if (told) c = band9(F9 * 7.0);
+    if (s9 > 0.5) c = s9 > 1.5 ? vec3(0.0, 1.0, 1.0) : vec3(1.0, 0.0, 1.0);
   }
 
   // ----------------------------------------------------------- white ---
