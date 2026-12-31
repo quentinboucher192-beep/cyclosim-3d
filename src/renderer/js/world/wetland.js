@@ -147,12 +147,13 @@ void main() {
   vec2 px = 1.0 / vec2(textureSize(tScene, 0));
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
-  vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
+  vec3 nv = normalize(cross(X, Y)), N = uTurn * nv, N9 = N;
+  float dbg = 0.0;
   // (the near edge of another road: it is drawn a hair closer than the ground it lies on, so that the smaller step, down to
   // that ground, goes the wrong way: it would send back the sky, a white line. Not a steep road: that one goes on evenly)
   if (white < 0.004 && N.y < 0.9 && (kind == 0 || kind == 1 + ${layerOf('ASPHALT')}) &&
     abs(dt + db - 2.0 * z) + abs(dl + dr - 2.0 * z) > 0.3 * (abs(dt - db) + abs(dr - dl))) {
-    N = uLie;
+    N = uLie; dbg = 1.0;
     nv = N * uTurn;
   }
   float up = N.y, facing = max(dot(nv, -V0) / max(length(V0), 1e-4), 0.02), foot = z * uEye.w;
@@ -276,6 +277,7 @@ void main() {
       // what stands in its hollows: patches in the soft ones, more of it in the wheel tracks and
       // along the edges, nothing of it on a slope. It comes last, and goes last
       vec3 n = normalize(mix(N, uLie, max(0.94 * smoothstep(0.972, 0.996, dot(N, uLie)), calm * smoothstep(0.9, 0.96, dot(N, uLie)))));
+      if (dbg < 0.5 && onWay < 0.5 && told && dot(N9, uLie) < 0.985 && dot(n, uLie) > 0.985) dbg = 2.0;
       float edge = (1.0 - smoothstep(0.35, 1.3, inside)) * step(-0.6, inside), low = 0.62 * (mid - 0.5) + 0.75 * (big - 0.5) + 0.1 * wheels + 0.085 * edge;
       float level = smoothstep(0.9965, 0.9995, mix(up, n.y, calm)), pool = smoothstep(0.0, 0.05 + 0.6 * foot + 0.12 * calm, low - mix(0.34, 0.09, wet) - 0.13 * (1.0 - level)) * smoothstep(0.25, 0.7, wet) * road;
       float damp = clamp(wet * 1.7 + (low + 0.1) * 1.6 * (1.0 - wet), 0.0, 1.0) * road;
@@ -344,6 +346,7 @@ void main() {
       }
       c = mix(w, c, road);
     }
+    if (told) c = dbg > 1.5 ? vec3(0.0, 1.0, 1.0) : dbg > 0.5 ? vec3(1.0, 0.0, 1.0) : onWay > 0.5 ? c : mix(vec3(0.6, 0.3, 0.0), c, 0.3);
   }
 
   // ----------------------------------------------------------- white ---
