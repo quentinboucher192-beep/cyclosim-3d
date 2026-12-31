@@ -1898,7 +1898,8 @@ ${CRACKS('k9')}
     gc = mix(gc, gdPetal(bm.y) * 0.62, bm.x * (1.0 - mown) * smoothstep(0.22, 0.38, gdTall) * min(gdBlades * 1.3, 1.0) * smoothstep(20.0, 55.0, vViewDist) * (0.03 + 0.1 * smoothstep(0.35, 0.75, n0.b)));
   }
   // (a meadow from afar: what stands high is dark, what is short is pale)
-  gc *= mix(vec3(1.0), mix(vec3(1.1, 1.06, 0.93), vec3(0.7, 0.82, 0.63), smoothstep(0.2, 0.85, gdTall)), smoothstep(0.3, 0.75, gdBlades) * (1.0 - wSnow) * (1.0 - ldIn) * (1.0 - woods));
+  // (short grass is a little yellower; not where the land has made it pale already)
+  gc *= mix(vec3(1.0), mix(mix(vec3(1.1, 1.06, 0.93), vec3(1.0), smoothstep(1.0, 1.3, land2.g)), vec3(0.7, 0.82, 0.63), smoothstep(0.2, 0.85, gdTall)), smoothstep(0.3, 0.75, gdBlades) * (1.0 - wSnow) * (1.0 - ldIn) * (1.0 - woods));
   // (under the trees: black earth in the hollows, last year's leaves in drifts)
   gc *= mix(vec3(1.0), mix(vec3(0.5, 0.53, 0.55), vec3(1.22, 1.15, 1.02), smoothstep(0.38, 0.62, n0.r * 0.4 + n0.b * 0.25 + n1.b * 0.35)), woods * (1.0 - wSnow) * (1.0 - paved) * smoothstep(0.1, 0.5, litter));
   // (what lies on a slope under the trees has lost its colour in a winter: brown, not orange)
