@@ -40,7 +40,7 @@ float fineTell(int kind, int bits, float share) {
 // Its triangles are 60 to 250 m wide: read from the depth, each of them was one flat tone.
 // The kinds above those of fineTell: 101 steps each way, the one or the next by chance.
 export const LAND_TELL = `float landTell(vec3 n) {
-  vec2 p = n.xz / max(abs(n.x) + abs(n.z) + max(n.y, 0.0), 1e-4), at = gl_FragCoord.xy;
+  vec2 p = n.xz / max(abs(n.x) + abs(n.z) + max(n.y, 0.0), 1e-4), at = gl_FragCoord.xy + uFine.z;
   vec2 g = fract(52.9829189 * fract(vec2(dot(at, vec2(0.06711056, 0.00583715)), dot(at, vec2(0.00583715, 0.06711056)) + 0.37)));
   uvec2 k = uvec2(clamp((vec2(p.x + p.y, p.x - p.y) * 0.5 + 0.5) * 100.0 + g, 0.0, 100.9));
   uint c = k.x * 101u + k.y;

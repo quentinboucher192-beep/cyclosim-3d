@@ -1588,8 +1588,12 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
   ${relight('inSun', 'vCloud')}
   // (rock is steeper than its triangle: it comes through the snow)
   gLies = nat * vec3(1.0, 1.0 - (0.45 * smoothstep(3000.0, 6500.0, away)) * rock * smoothstep(0.96, 0.78, nat.y), 1.0);
+  // (a river, flat and blue in the picture: it says nothing, as all water)
+  // (nor do the trees of a crest: upright, whatever they say)
+  vec3 flat1 = cross(dx, dy);
+  if (nat.y > 0.97 && (land.b > 1.1 * land.g || abs(flat1.y) < 0.5 * length(flat1))) gLies = vec3(0.0);
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
-}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 2.5) gl_FragColor.a = landTell(gLies);');
+}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 2.5 && gLies.y > 0.0) gl_FragColor.a = landTell(gLies);');
   };
   m.customProgramCacheKey = () => 'land2' + (tile ? 't' : '') + (map ? 'm' : '');
   return seasoned(m, 'land');
