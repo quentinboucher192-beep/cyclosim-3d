@@ -1593,7 +1593,7 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
   vec3 flat1 = cross(dx, dy);
   if (nat.y > 0.97 && (land.b > 1.1 * land.g || abs(flat1.y) < 0.5 * length(flat1))) gLies = vec3(0.0);
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
-}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif ((uFine.w > 2.5 || fract(uFine.w) > 0.1) && gLies.y > 0.0) gl_FragColor.a = landTell(gLies);');
+}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 2.5 && gLies.y > 0.0) gl_FragColor.a = landTell(gLies);');
   };
   m.customProgramCacheKey = () => 'land2' + (tile ? 't' : '') + (map ? 'm' : '');
   return seasoned(m, 'land');

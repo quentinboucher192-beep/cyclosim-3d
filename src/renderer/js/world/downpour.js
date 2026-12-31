@@ -441,7 +441,7 @@ export class Downpour {
     this.over.setSize(w, h);
     u.tScene.value = scene.texture;
     u.tDepth.value = scene.depthTexture;
-    u.uCam.value.set(P[10], P[14], scene.samples ? 1 : 0, camera.far);
+    u.uCam.value.set(P[10], P[14], 0, camera.far);
     u.uProj.value.set(P[0], P[5], P[8] - jx, P[9] - jy);
     u.uTurn.value.set(e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]);
     const square = (x) => x - Math.floor(x / 250) * 250;
