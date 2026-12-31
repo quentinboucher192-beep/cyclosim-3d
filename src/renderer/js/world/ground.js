@@ -1857,6 +1857,10 @@ ${CRACKS('k9')}
   gdTall = mix(gdTall, 0.12 + 0.18 * n0.b + 0.45 * weed1, 0.9 * woods);
   gdTall = max(gdTall, mix(0.6, 0.42, mown) * clump);
   gdTall *= 1.0 + 0.55 * lush;
+  // (beside the road the mower passes once, a metre or two: behind that the grass stands high, in ear, as far as the
+  // meadow, wider here, narrower there, with gaps)
+  float uncut = rural * (1.0 - mown) * (1.0 - woods) * (1.0 - wSnow) * smoothstep(1.1, 2.3, e + 1.6 * (n0.g - 0.5) + 1.4 * (n1.g - 0.5)) * (1.0 - smoothstep(4.0, 9.0, e + 7.0 * (n1.b - 0.5)));
+  gdTall = max(gdTall, 0.95 * uncut * smoothstep(0.34, 0.5, 0.6 * n1.r + 0.4 * n0.b));
   gdLitter = (wLeaves + 0.2 * wNeedles) * (1.0 - paved) * (1.0 - wet);
   #ifdef ROADS
   gdTall *= 1.0 - 0.6 * beside;
