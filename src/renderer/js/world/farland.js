@@ -1586,8 +1586,8 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
   // in: the light turns with the sun on its slopes; those that were in the shade are lit
   // when the sun has gone round (dySun.w).
   ${relight('inSun', 'vCloud')}
-  // (rock is steeper than its triangle: it comes through the snow)
-  gLies = nat * vec3(1.0, 1.0 - (0.45 * smoothstep(3000.0, 6500.0, away)) * rock * smoothstep(0.96, 0.78, nat.y), 1.0);
+  // (rock is steeper than its triangle: it comes through the snow; grass and woods hold it, however steep)
+  gLies = nat * vec3(1.0, 1.0 - (0.45 * smoothstep(3000.0, 6500.0, away)) * rock * smoothstep(0.96, 0.78, nat.y) + 0.6 * smoothstep(0.75, 0.5, nat.y) * (1.0 - min(3.0 * rock, 1.0)), 1.0);
   // (a river, flat and blue in the picture: it says nothing, as all water)
   // (nor do the trees of a crest: upright, whatever they say)
   vec3 flat1 = cross(dx, dy);
