@@ -100,6 +100,7 @@ float glint(vec3 l, vec3 v, vec3 n, float wide) {
   return a * a / (3.1416 * k * k) / d2 * step(0.0, dot(n, l));
 }
 
+vec3 band9(float x) { return x < 1.0 ? vec3(1.0, 0.0, 0.0) : x < 2.0 ? vec3(1.0, 0.45, 0.0) : x < 3.0 ? vec3(1.0, 1.0, 0.0) : x < 4.0 ? vec3(0.0, 1.0, 0.0) : x < 5.0 ? vec3(0.0, 1.0, 1.0) : x < 6.0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 1.0); }
 void main() {
   ivec2 I = ivec2(gl_FragCoord.xy);
   vec4 s = texelFetch(tScene, I, 0);
@@ -147,7 +148,8 @@ void main() {
   vec2 px = 1.0 / vec2(textureSize(tScene, 0));
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
-  vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
+  vec3 nv = normalize(cross(X, Y)), N = uTurn * nv, N9 = N;
+  float F9 = 0.0, pool9 = 0.0, hit9 = 0.0, g9 = 0.0;
   // (the near edge of another road: it is drawn a hair closer than the ground it lies on, so that the smaller step, down to
   // that ground, goes the wrong way: it would send back the sky, a white line. Not a steep road: that one goes on evenly)
   if (white < 0.004 && N.y < 0.9 && (kind == 0 || kind == 1 + ${layerOf('ASPHALT')}) &&
@@ -293,10 +295,12 @@ void main() {
       // (between the stones the film is broken: less of it is seen there)
       float film = damp * mix(0.24 + 0.3 * wet + 0.16 * wheels, 1.0, pool) * mix(1.0, 0.72 + 0.84 * g.r, fine * (1.0 - pool) * (1.0 - calm));
       F = mix(min(F * 1.6 + 0.02, 0.54), min(F, 0.9), pool) * film * (1.0 - 0.7 * white); // (melting snow breaks the film)
+      F9 = F; pool9 = pool; g9 = nv1;
       if (F > 0.004) {
         vec3 r = reflect(dir, n);
         r.y = abs(r.y);
         vec4 hit = follow(V0 + nv * (0.004 + 0.0015 * z), normalize(r * uTurn), 0.5);
+        hit9 = hit.z >= 60.0 ? 0.99 * hit.w : -1.0;
         // the further what it shows is from the road, the more its grain spreads it, upwards
         float wide = max(mix(0.3, 0.0, pool) * hit.z / (hit.z + z) * 9.0, mix(0.9 + 0.9 * calm, 1.4 * hazy, pool));
         vec3 m;
@@ -344,6 +348,7 @@ void main() {
       }
       c = mix(w, c, road);
     }
+    if (told) c = band9(hit9 * 7.0);
   }
 
   // ----------------------------------------------------------- white ---
