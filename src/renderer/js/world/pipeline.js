@@ -873,20 +873,12 @@ export class Pipeline {
     if (this.weather) yield* this.weather.compile();
   }
 
-  // For a picture on its own (a film, a photo): a quarter more in uFine.w, and the land far
-  // away tells how it lies under the snow (landTell in weather.js), nothing else does.
-  get tells() {
-    return this.weather && this.weather.white && this.scene.texture.format === THREE.RGBAFormat ? 0.25 : 0;
-  }
-
   // One picture, whole. dt: seconds since the last one (null: a jump, the eye
   // is used to it at once); over(): what is laid on it, see ghosts.js
   render(scene, camera, sunDir, dt = null, over = null) {
     const r = this.renderer, auto = r.autoClear;
     r.setRenderTarget(this.scene);
-    FINE.value.w = this.tells;
     r.render(scene, camera);
-    FINE.value.w = 0;
     r.autoClear = false;
     this._passes(camera, sunDir, dt, 0);
     const { more } = this, done = more ? more.whole(camera) : this.ldr;
@@ -915,7 +907,7 @@ export class Pipeline {
     const r = this.renderer, T = this.temporal, t = this.scene, auto = r.autoClear, back = scene.background;
     const k = Math.max(0.4, Math.min(1, this.scale)) * this.finer;
     T.begin(camera, t.width, t.height);
-    FINE.value.set(k, Math.log2(k), T.seed, t.texture.format === THREE.RGBAFormat ? (this.weather && this.weather.white ? 3 : 2) : 1); // (2: see roadsurface.js; 3: landTell in weather.js)
+    FINE.value.set(k, Math.log2(k), T.seed, t.texture.format === THREE.RGBAFormat ? 2 : 1); // (2: see roadsurface.js)
     r.autoClear = first;
     if (!first) scene.background = null;
     r.setRenderTarget(t);
