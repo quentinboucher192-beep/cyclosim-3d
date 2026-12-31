@@ -284,9 +284,6 @@ uniform float uSoft; // how soft the colour of the ground is read
 uniform vec2 uUp; // how high up we are (m); the share of the tufts that is drawn
 varying vec3 vBlade;
 varying float vThrough;
-// (the grass that stands beside the road, see ground.js: 0.78 high. Blades thinner than a pixel go by there, close to
-// the eye: from a few metres on fewer ears, less light and shade from one to the next, else it glitters as one rides)
-float gmCalm(float tall, float d) { return smoothstep(0.73, 0.765, tall) * (1.0 - smoothstep(0.795, 0.83, tall)) * smoothstep(3.0, 8.0, d); }
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
 ${windGLSL}
 float gmY(ivec2 p) { return uGmY.x + uGmY.y * texelFetch(uGmZ, p, 0).r; }
@@ -336,7 +333,7 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
   }
   float h2 = aMore.x * aMore.x;
   // (most of them short, a few stand out)
-  float high = mix(0.055, 0.34, tall * tall * (1.6 - 0.6 * tall)) * (0.45 + 0.6 * aMore.x + 0.75 * h2 * h2 * h2 * (1.0 - 0.7 * gmCalm(tall, d))) * (0.55 + 0.45 * smoothstep(aRoot.w, aRoot.w + 0.35, blades)) * (1.0 - 0.9 * smoothstep(uRing.z * 0.78, uRing.z, d));
+  float high = mix(0.055, 0.34, tall * tall * (1.6 - 0.6 * tall)) * (0.45 + 0.6 * aMore.x + 0.75 * h2 * h2 * h2) * (0.55 + 0.45 * smoothstep(aRoot.w, aRoot.w + 0.35, blades)) * (1.0 - 0.9 * smoothstep(uRing.z * 0.78, uRing.z, d));
   if (soil.g <= 0.0 || aRoot.w >= blades) high = 0.0;
   // --- how it stands: up, leaning, bent by the wind
   vec2 away2 = vec2(cos(lean), sin(lean)), w0 = root + uOrigin;
@@ -362,7 +359,7 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
   if (aMore.w > 0.9) own = vec3(1.5, 1.02, 0.46);
   vec3 leaf = mix(soil, own * sl, 0.62) * (1.3 + 0.55 * aMore.z);
   float deep = blades * smoothstep(0.02, 0.2, high);
-  vBlade = mix(soil * mix(1.0, 0.72, deep), leaf * (1.0 + 0.45 * bt), smoothstep(0.0, 0.5, bt) * (1.0 - 0.45 * gmCalm(tall, d)));
+  vBlade = mix(soil * mix(1.0, 0.72, deep), leaf * (1.0 + 0.45 * bt), smoothstep(0.0, 0.5, bt));
   vThrough = bt * (0.35 + 0.65 * aMore.x);
 `;
 
@@ -497,7 +494,6 @@ const TUFT = `${ROOT}
         if (leaves > blades) kind = grove > 0.22 ? (f < 0.55 ? FERN : GRAZED) : f < 0.46 ? FALLEN : f < 0.54 ? FERN : GRAZED;
         else {
           kind = tall < 0.32 ? (f < 0.8 ? GRAZED : f < 0.93 ? MEADOW : f < 0.97 ? DRY : EARS) : tall < 0.62 ? (f < 0.4 ? GRAZED : f < 0.84 ? MEADOW : f < 0.92 ? DRY : EARS) : f < 0.45 ? MEADOW : f < 0.8 ? EARS : f < 0.88 ? DRY : MEADOW;
-          if (kind == EARS && tall > 0.765 && tall < 0.795 && aMore.y > 0.35) kind = MEADOW;
           // (flowers: together in a few places, and one here and there; none so
           // far away that the strips are twice as large, theirs would be too)
           if (aMore.z > 0.985 - 0.5 * bm.x && tall > 0.25 && uBlade.z < 1.7 && dot(objectNormal, SUN_AT) > 0.36) {
@@ -610,13 +606,12 @@ const TUFT = `${ROOT}
   // (in a dry field most of them are dry too)
   leaf = mix(leaf * deep, soil * vec3(1.02, 0.98, 0.84) * (0.86 + 0.36 * aMore.x), 0.8 * straw);
   vBlade = field ? soil * (kind == ${PLANTS.wheat.at} ? 0.74 + 0.5 * aMore.y : 0.88 + 0.24 * aMore.y) : 0.93 * mix(leaf, soil * 0.97, (0.5 + 0.35 * pale) * out1);
-  float calm1 = field || leaves0 > blades ? 0.0 : gmCalm(tall, d);
   // (from above they are the ground itself)
-  if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over) + 0.25 * calm1) * (0.86 + 0.28 * aMore.z);
+  if (!field && !fern1) vBlade = mix(vBlade, soil, 0.3 + 0.3 * smoothstep(0.2, 0.55, over)) * (0.86 + 0.28 * aMore.z);
   // (dark at its foot, light at its tip)
-  if (!field) vBlade *= mix(vec3(1.0), mix(vec3(0.58, 0.63, 0.57), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.03, 0.20, high) * (1.0 - 0.5 * calm1));
+  if (!field) vBlade *= mix(vec3(1.0), mix(vec3(0.58, 0.63, 0.57), vec3(1.2, 1.17, 1.04), bt), smoothstep(0.03, 0.20, high));
   // (the clumps are in the light, the hollows between them are not)
-  if (!field) vBlade *= mix(vec3(1.0), tus1 > 0.0 ? vec3(1.3, 1.28, 1.16) : vec3(0.46, 0.56, 0.56), (1.0 - 0.5 * calm1) * abs(tus1) * (tus1 > 0.0 ? 1.0 : 1.0 - 0.85 * smoothstep(0.8, 0.98, soil.r / max(soil.g, 1e-3))));
+  if (!field) vBlade *= mix(vec3(1.0), tus1 > 0.0 ? vec3(1.3, 1.28, 1.16) : vec3(0.46, 0.56, 0.56), abs(tus1) * (tus1 > 0.0 ? 1.0 : 1.0 - 0.85 * smoothstep(0.8, 0.98, soil.r / max(soil.g, 1e-3))));
   vThrough = dead1 ? min(up, 0.35) : up;
 `;
 
