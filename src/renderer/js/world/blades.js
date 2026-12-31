@@ -287,6 +287,8 @@ varying float vThrough;
 // (the grass that stands beside the road, see ground.js: 0.78 high. Blades thinner than a pixel go by there, close to
 // the eye: from a few metres on fewer ears, less light and shade from one to the next, else it glitters as one rides)
 float gmCalm(float tall, float d) { return smoothstep(0.73, 0.765, tall) * (1.0 - smoothstep(0.795, 0.83, tall)) * smoothstep(3.5, 9.0, d); }
+uniform float uSunk; // (1 where the meadow stands in the snow: this grass lies under it, or its ends come through)
+float gmLaid(float tall) { return tall * (1.0 - 0.75 * uSunk * smoothstep(0.7, 0.76, tall) * (1.0 - smoothstep(0.795, 0.83, tall))); }
 varying vec4 vTuft; // in the picture; across the strip; how much lower its ends are (+ 1: a crop)
 ${windGLSL}
 float gmY(ivec2 p) { return uGmY.x + uGmY.y * texelFetch(uGmZ, p, 0).r; }
@@ -321,7 +323,7 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
       tall = 0.28;
     } else {
       blades = floor(pack) / 31.0;
-      tall = fract(pack) / 0.98;
+      tall = gmLaid(fract(pack) / 0.98);
     }
     // (none where nothing was drawn, or where only a few grow: the others stay)
     blades *= 1.0 - smoothstep(uRing.z * 0.5, uRing.z, d) * 0.75;
@@ -468,7 +470,7 @@ const TUFT = `${ROOT}
       tall = 0.35;
     } else {
       blades = floor(pack) / 31.0;
-      tall = fract(pack) / 0.98;
+      tall = gmLaid(fract(pack) / 0.98);
     }
     d = distance(cameraPosition.xz - uOrigin, root) + (aMore.x - 0.5) * 0.3 * uRing.x;
     // (a meadow has no holes: only where few grow are there some)
@@ -729,7 +731,7 @@ export class Meadow {
     // qualities keep their program as it was)
     const grown = tuft && !smooth ? body.replace('mag *= 1.35;\n          high *= 1.35;', 'float grown = uRing.x > 0.0 ? 1.35 : 1.0;\n          mag *= grown;\n          high *= grown;') : uneven ? body.replace(...ODD_HERE).replace(...ODD_SIZE).replace(...ODD_WIDTH).replace(...ODD_MOST).replace(...ODD_LIGHT) : body;
     const u = (m.userData.uniforms = {
-      uGmMap: map.uniforms.map, uGmZ: map.uniforms.z, uGmBox: { value: new THREE.Vector4() }, uGmY: { value: new THREE.Vector2() },
+      uGmMap: map.uniforms.map, uGmZ: map.uniforms.z, uGmBox: { value: new THREE.Vector4() }, uGmY: { value: new THREE.Vector2() }, uSunk: { value: 0 },
       uRing: { value: new THREE.Vector4(from, ring.far, last, ring.tufts ? across(ring) : 0) }, uBlade: { value: new THREE.Vector3(ring.size, ring.wide, ring.big || 1) }, uOrigin: { value: new THREE.Vector2() }, uSoft: { value: map === this.maps[0] ? 2 : 0.6 }, uWindTime: WEATHER.uWindTime,
     });
     if (uneven) u.uOdd = { value: 1 };
@@ -903,6 +905,7 @@ export class Meadow {
       mesh.updateMatrix();
       mesh.updateMatrixWorld(true);
       u.uOrigin.value.set(ox, oz);
+      u.uSunk.value = Math.min(1, -20 * this.group.position.y); // (see _sink in downpour.js)
       if (u.uOdd) u.uOdd.value = Math.max(0, 1 + 20 * this.group.position.y); // (see _sink in downpour.js)
       u.uGmBox.value.set(map.at.x - ox, map.at.z - oz, 1 / map.size, map.res);
       u.uGmY.value.set(map.at.a - oy, map.at.b);
