@@ -150,7 +150,7 @@ void main() {
       }
       land = lies0.y > 0.0;
       // (nobody tells: twigs, a leaf; what is solid has a neighbour of its own)
-      if (!land) gl_FragColor.a = a = other < 0.0 ? 1.15 : other;
+      if (!land) gl_FragColor.a = a = other >= 0.0 ? other : z < 700.0 ? 1.25 : 1.15;
     }
   }
   if (land) gl_FragColor.a = a = 1.0;
