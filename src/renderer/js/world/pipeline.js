@@ -907,7 +907,7 @@ export class Pipeline {
     const r = this.renderer, T = this.temporal, t = this.scene, auto = r.autoClear, back = scene.background;
     const k = Math.max(0.4, Math.min(1, this.scale)) * this.finer;
     T.begin(camera, t.width, t.height);
-    FINE.value.set(k, Math.log2(k), T.seed, t.texture.format === THREE.RGBAFormat ? (this.weather && this.weather.white ? 3 : 2) : 1); // (2: see roadsurface.js; 3: landTell in weather.js)
+    FINE.value.set(k, Math.log2(k), T.seed, t.texture.format === THREE.RGBAFormat ? 2 : 1); // (2: see roadsurface.js)
     r.autoClear = first;
     if (!first) scene.background = null;
     r.setRenderTarget(t);
