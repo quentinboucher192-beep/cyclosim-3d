@@ -752,14 +752,6 @@ vec3 valleyTint(vec3 c, vec4 v, float flat2) {
   vec3 k = mix(VALLEY_LOW, VALLEY_TOP, 0.5 + 0.5 * v.z) * mix(vec3(1.0), mix(VALLEY_LONG, VALLEY_SHORT, 0.5 + v.w), flat2);
   return mix(k, vec3(0.2 + 0.8 * k.g), smoothstep(0.72, 1.0, c.r / max(c.g, 1e-3)));
 }
-// (the rich and the dry patches of a meadow, and what the above does: each was chosen for
-// itself. Where both make it pale it was lemon yellow, where both make it dark nearly black:
-// there the lesser of the two hardly counts. Where they do not agree both stay as they are)
-const vec3 LUSH_RICH = vec3(0.5, 0.62, 0.52), LUSH_DRY = vec3(1.42, 1.28, 1.08);
-vec3 valleyBoth(vec3 a, vec3 b) {
-  float u = log2(a.g), v = log2(b.g);
-  return pow(a * b, vec3(1.0 - (u * v > 0.0 ? 0.95 * min(abs(u), abs(v)) / abs(u + v) : 0.0)));
-}
 `;
 // Goes before main(). Needs the varyings vTileXZ (place in the tile, m),
 // vWorldXZ, vWorldY, vViewDist, vNat (normal of the terrain, in the world);
@@ -1806,14 +1798,12 @@ ${CRACKS('k9')}
   open2 *= (1.0 - rdIsl) * (1.0 - rdTrack);
   #endif
   float path2 = (vWorldY + 1.5 * (n1.r - 0.5)) / 1.1, thin2 = fwidth(path2);
-  vec3 land2 = vec3(1.0);
   if (open2 > 0.01) {
     vec4 v2 = valleyAt(vWorldXZ, wdx, wdy);
     float flat2 = smoothstep(0.78, 0.92, nat.y);
     reliefN.xz -= v2.xy * (open2 * (0.4 + 0.6 * flat2));
     flat2 *= VALLEY_USE * (1.0 - mown);
-    land2 = mix(vec3(1.0), valleyTint(gc, v2, flat2), open2);
-    gc *= land2;
+    gc *= mix(vec3(1.0), valleyTint(gc, v2, flat2), open2);
     // (where it is steep, the paths of the cows: along the level)
     float much2 = open2 * (1.0 - smoothstep(0.88, 0.96, nat.y)) * smoothstep(0.35, 0.6, n1.b) * exp(-5.0 * thin2 * thin2);
     gc *= 1.0 + 0.3 * much2 * sin(6.2831853 * path2);
@@ -1826,7 +1816,7 @@ ${CRACKS('k9')}
   #endif
   if (mead > 0.01) {
     lush = mead * (2.0 * smoothstep(0.42, 0.58, 0.68 * n1.g + 0.32 * n0.r + 0.12 * (n0.b - 0.5)) - 1.0);
-    gc *= valleyBoth(land2, mix(vec3(1.0), lush > 0.0 ? LUSH_RICH : LUSH_DRY, abs(lush))) / land2;
+    gc *= mix(vec3(1.0), lush > 0.0 ? vec3(0.5, 0.62, 0.52) : vec3(1.42, 1.28, 1.08), abs(lush));
   }
   // the fields: their rows, their shade, and the plants when one sees no more between them
   gc = mix(gc * ldTone * ldShade, ldPlant, ldCover);
@@ -1872,20 +1862,6 @@ ${CRACKS('k9')}
   gdTall *= 1.0 - 0.6 * beside;
   if (uTownRoads > 0.5) gdTall *= 0.55;
   #endif
-  // (beside the road the mower passes once, a metre at most: behind that the grass stands high, in ear, as far as the
-  // meadow, wider here, narrower there, with gaps. Along a mown field and between the houses a narrower strip of it;
-  // none before a house. This height is known to blades.js, gmCalm)
-  float kept = mown;
-  #ifdef ROADS
-  kept = max(kept, uTownRoads * 0.4);
-  #endif
-  float uncut = (1.0 - paved) * (1.0 - woods) * (1.0 - wSnow) * (1.0 - home) * (1.0 - smoothstep(0.02, 0.1, fell)) * smoothstep(0.45, 1.3, e + 0.9 * (n0.g - 0.5) + 1.6 * (n1.g - 0.5)) * (1.0 - smoothstep(mix(4.0, 2.6, kept), mix(9.0, 5.5, kept), e + mix(7.0, 3.5, kept) * (n1.b - 0.5)));
-  #ifdef ROADS
-  uncut *= (1.0 - rdIsl) * (1.0 - rdTrack) * (1.0 - beside);
-  #endif
-  // (where it is in flower only half of it stands: all of it would be one sheet of petals)
-  if (uncut > 0.0) uncut *= 1.0 - 0.85 * gdBloom(vWorldXZ, 0.6 * (n1.g - 0.5)).x * smoothstep(0.42, 0.52, 0.6 * n0.r + 0.4 * n1.g);
-  gdTall = max(gdTall, 0.78 * uncut * smoothstep(0.34, 0.5, 0.6 * n1.r + 0.4 * n0.b));
   gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.6, 1.0, foot)));
   gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
   gdTall = mix(gdTall, 0.3, smoothstep(0.0, 0.3, fell));
@@ -1898,8 +1874,7 @@ ${CRACKS('k9')}
     gc = mix(gc, gdPetal(bm.y) * 0.62, bm.x * (1.0 - mown) * smoothstep(0.22, 0.38, gdTall) * min(gdBlades * 1.3, 1.0) * smoothstep(20.0, 55.0, vViewDist) * (0.03 + 0.1 * smoothstep(0.35, 0.75, n0.b)));
   }
   // (a meadow from afar: what stands high is dark, what is short is pale)
-  // (short grass is a little yellower; not where the land has made it pale already)
-  gc *= mix(vec3(1.0), mix(mix(vec3(1.1, 1.06, 0.93), vec3(1.0), smoothstep(1.0, 1.3, land2.g)), vec3(0.7, 0.82, 0.63), smoothstep(0.2, 0.85, gdTall)), smoothstep(0.3, 0.75, gdBlades) * (1.0 - wSnow) * (1.0 - ldIn) * (1.0 - woods));
+  gc *= mix(vec3(1.0), mix(vec3(1.1, 1.06, 0.93), vec3(0.7, 0.82, 0.63), smoothstep(0.2, 0.85, gdTall)), smoothstep(0.3, 0.75, gdBlades) * (1.0 - wSnow) * (1.0 - ldIn) * (1.0 - woods));
   // (under the trees: black earth in the hollows, last year's leaves in drifts)
   gc *= mix(vec3(1.0), mix(vec3(0.5, 0.53, 0.55), vec3(1.22, 1.15, 1.02), smoothstep(0.38, 0.62, n0.r * 0.4 + n0.b * 0.25 + n1.b * 0.35)), woods * (1.0 - wSnow) * (1.0 - paved) * smoothstep(0.1, 0.5, litter));
   // (what lies on a slope under the trees has lost its colour in a winter: brown, not orange)

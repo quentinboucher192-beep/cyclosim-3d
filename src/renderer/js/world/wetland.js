@@ -148,13 +148,6 @@ void main() {
   vec3 X = abs(dr - z) < abs(z - dl) ? at(vUv + vec2(px.x, 0.0), dr) - V0 : V0 - at(vUv - vec2(px.x, 0.0), dl);
   vec3 Y = abs(dt - z) < abs(z - db) ? at(vUv + vec2(0.0, px.y), dt) - V0 : V0 - at(vUv - vec2(0.0, px.y), db);
   vec3 nv = normalize(cross(X, Y)), N = uTurn * nv;
-  // (the near edge of another road: it is drawn a hair closer than the ground it lies on, so that the smaller step, down to
-  // that ground, goes the wrong way: it would send back the sky, a white line. Not a steep road: that one goes on evenly)
-  if (white < 0.004 && N.y < 0.9 && (kind == 0 || kind == 1 + ${layerOf('ASPHALT')}) &&
-    abs(dt + db - 2.0 * z) + abs(dl + dr - 2.0 * z) > 0.3 * (abs(dt - db) + abs(dr - dl))) {
-    N = uLie;
-    nv = N * uTurn;
-  }
   float up = N.y, facing = max(dot(nv, -V0) / max(length(V0), 1e-4), 0.02), foot = z * uEye.w;
   // (the joint between two boards of a wall: one point some centimetres in front of or behind both, while what
   // is above it stands right over what is below. No snow there: it would be white dots in rows)
