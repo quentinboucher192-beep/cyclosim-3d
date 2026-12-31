@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mulberry32, TileNoise, smoothstep } from './noise.js';
 import { REF_DIR, SUN_E, SUN_COLOR, skyLight } from './light.js'; // (painted with the light of the afternoon, then brought to the hour: see relight)
 import { cloudShadowGLSL } from './sky.js';
-import { FINE, WEATHER } from './weather.js';
+import { LAND_TELL, FINE, WEATHER } from './weather.js';
 import * as GROUND from './ground.js';
 import { canopyTexture, frontTexture, CLIFF, drawMatter, matterBeside, rockWall, WOOD_SIZE, CLIFF_SIZE } from './canopy.js';
 import { digWater } from './waterways.js';
@@ -1391,6 +1391,7 @@ ${cloudShadowGLSL}
 }`);
     sh.uniforms.uFine = FINE;
     sh.fragmentShader = `uniform vec4 uFine;
+${LAND_TELL}vec3 gLies;
 #define textureGrad(s, p, dx, dy) textureGrad(s, p, (dx) * uFine.x, (dy) * uFine.x)
 #undef texture2D
 #define texture2D(s, p) texture(s, p, uFine.y)
@@ -1585,8 +1586,14 @@ ${SNOW_FOLDS && `    // (the folds of the near snow go on: blue lips, up to 1.4 
   // in: the light turns with the sun on its slopes; those that were in the shade are lit
   // when the sun has gone round (dySun.w).
   ${relight('inSun', 'vCloud')}
+  // (rock is steeper than its triangle: it comes through the snow; grass and woods hold it, however steep)
+  gLies = nat * vec3(1.0, 1.0 - (0.45 * smoothstep(3000.0, 6500.0, away)) * rock * smoothstep(0.96, 0.78, nat.y) + 0.6 * smoothstep(0.75, 0.5, nat.y) * (1.0 - min(3.0 * rock, 1.0)), 1.0);
+  // (a river, flat and blue in the picture: it says nothing, as all water)
+  // (nor do the trees of a crest: upright, whatever they say)
+  vec3 flat1 = cross(dx, dy);
+  if (nat.y > 0.97 && (land.b > 1.1 * land.g || abs(flat1.y) < 0.5 * length(flat1))) gLies = vec3(0.0);
   diffuseColor.rgb = c * ${(FULL / Math.PI).toFixed(5)};
-}`);
+}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif ((uFine.w > 2.5 || fract(uFine.w) > 0.1) && gLies.y > 0.0) gl_FragColor.a = landTell(gLies);');
   };
   m.customProgramCacheKey = () => 'land2' + (tile ? 't' : '') + (map ? 'm' : '');
   return seasoned(m, 'land');

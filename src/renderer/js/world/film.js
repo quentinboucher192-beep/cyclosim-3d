@@ -291,7 +291,7 @@ export class Film {
       P.elements[8] = (P.elements[8] * w - 2 * (m.x + m.dx)) / FW;
       P.elements[9] = (P.elements[9] * h - 2 * (m.y + m.dy)) / FH;
       camera.projectionMatrixInverse.copy(P).invert();
-      FINE.value.set(this.finer, Math.log2(this.finer), (i * 0.6180339887498949) % 1, this.grain);
+      FINE.value.set(this.finer, Math.log2(this.finer), (i * 0.6180339887498949) % 1, this.grain + pipe.tells);
       r.setRenderTarget(pipe.scene);
       r.render(scene, camera);
       FINE.value.set(1, 0, 0, 0);
