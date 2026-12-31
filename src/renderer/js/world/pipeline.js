@@ -873,12 +873,20 @@ export class Pipeline {
     if (this.weather) yield* this.weather.compile();
   }
 
+  // For a picture on its own (a film, a photo): a quarter more in uFine.w, and the land far
+  // away tells how it lies under the snow (landTell in weather.js), nothing else does.
+  get tells() {
+    return this.weather && this.weather.white && this.scene.texture.format === THREE.RGBAFormat ? 0.25 : 0;
+  }
+
   // One picture, whole. dt: seconds since the last one (null: a jump, the eye
   // is used to it at once); over(): what is laid on it, see ghosts.js
   render(scene, camera, sunDir, dt = null, over = null) {
     const r = this.renderer, auto = r.autoClear;
     r.setRenderTarget(this.scene);
+    FINE.value.w = this.tells;
     r.render(scene, camera);
+    FINE.value.w = 0;
     r.autoClear = false;
     this._passes(camera, sunDir, dt, 0);
     const { more } = this, done = more ? more.whole(camera) : this.ldr;

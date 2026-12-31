@@ -21,7 +21,7 @@ uniform sampler2D tSoft;        // the same, small, and all its smaller sizes
 uniform sampler2D tPack;        // asphalt, gravel, cracks, soft patches (see photomats.js)
 uniform highp sampler2D tRoute; // the road around the eye: across, half its width, its height, its lanes (0: none)
 uniform highp sampler2D tEdge;  // metres inside all the asphalt together; how much the wheels keep to the lanes (0: where roads meet)
-uniform vec4 uCam;              // (projection: 10, 14; 0; far)
+uniform vec4 uCam;              // (projection: 10, 14; 1: several samples in each pixel, 0: one; far)
 uniform vec4 uProj;             // (projection: 0, 5, 8, 9)
 uniform mat3 uTurn;             // from the view to the world
 uniform vec4 uEye;              // the eye: x, z in its square of 250 m, height; metres a pixel covers one metre away
@@ -111,7 +111,10 @@ void main() {
   vec4 s = texelFetch(tScene, I, 0);
   float d = deep(I);
   gl_FragColor = s;
-  if (d <= 0.0) return; // (the sky)
+  if (d <= 0.0) { // (the sky)
+    if (uCam.z > 0.5 && s.a < 0.0) gl_FragColor.a = 1.0;
+    return;
+  }
   float z = metres(d), wet = uHow.x, white = uHow.y;
   vec3 c = s.rgb, V0 = at(vUv, z), rel = uTurn * V0, dir = rel / max(length(rel), 1e-4);
   // ---- what lies here (see fineTell)
@@ -121,6 +124,42 @@ void main() {
   // (the land far away, that says how it lies)
   bool land = a < -60.0;
   vec3 lies0 = land ? landTold(a) : vec3(0.0);
+  // (a film, a photo: several samples in each pixel. Where two surfaces meet, the mean of what
+  // they say is any direction at all: it has to be the one of a neighbour, or what two of them say)
+  if (uCam.z > 0.5 && a < 0.0) {
+    vec3 n[4], own = lies0, one = vec3(0.0);
+    float other = -1.0, most = 0.96, pure = a;
+    int same = 0;
+    for (int i = 0; i < 4; i++) {
+      ivec2 q = clamp(I + ivec2(i < 2 ? 0 : i * 2 - 5, i < 2 ? i * 2 - 1 : 0), ivec2(0), textureSize(tScene, 0) - 1);
+      float b = texelFetch(tScene, q, 0).a;
+      bool here = abs(metres(deep(q)) - z) < 0.3 * z;
+      n[i] = here && b < -60.0 ? landTold(b) : vec3(0.0);
+      if (here && b >= 0.0) other = max(other, b);
+      pure = min(pure, b);
+      if (land && dot(own, n[i]) > 0.96) same++;
+      if (one.y <= 0.0) one = n[i];
+    }
+    // (near: twigs in front of the land far away are such means too, side by side. Two have to say the same)
+    bool near1 = z < 700.0;
+    if (same < (near1 ? 2 : 1)) {
+      lies0 = near1 ? vec3(0.0) : one;
+      if (!near1) for (int i = 0; i < 3; i++) for (int j = i + 1; j < 4; j++) {
+        float k = dot(n[i], n[j]);
+        if (k > most) {
+          most = k;
+          lies0 = n[i];
+        }
+      }
+      land = lies0.y > 0.0;
+      // (twigs, a leaf in front of it: the mean they would have with a land that says 1. How many of the
+      // samples are land: from the one that says it most)
+      if (!land) {
+        float own1 = other < 0.0 ? 1.5 : other;
+        gl_FragColor.a = a = mix(own1, 1.0, floor(clamp((a - own1) / (pure - own1), 0.0, 1.0) * 4.0 + 0.5) * 0.25);
+      }
+    }
+  }
   if (land) gl_FragColor.a = a = 1.0;
   if (a < 0.0) {
     uint m = floatBitsToUint(-a);

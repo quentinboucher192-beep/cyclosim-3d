@@ -38,6 +38,7 @@ float fineTell(int kind, int bits, float share) {
 
 // The same for the land far away, with snow on it: which way it faces (y: up, never below 0).
 // Its triangles are 60 to 250 m wide: read from the depth, each of them was one flat tone.
+// (in a ride uFine.w is 3 then; in a film or a photo a quarter more than it would be.)
 // The kinds above those of fineTell: 101 steps each way, the one or the next by chance.
 export const LAND_TELL = `float landTell(vec3 n) {
   vec2 p = n.xz / max(abs(n.x) + abs(n.z) + max(n.y, 0.0), 1e-4), at = gl_FragCoord.xy + uFine.z;
