@@ -10,6 +10,7 @@
 // time (with the others when the ride begins so; otherwise on the way: it begins to rain when
 // they are there, no freeze).
 import { soakAnimals } from './animals.js';
+import { ROCK_WHITE } from './cliffs.js';
 import * as THREE from 'three';
 import { DAY } from './day.js';
 import { DRY, fallen, settled } from './fallen.js';
@@ -62,6 +63,7 @@ export class Downpour {
     this.speed = new THREE.Vector3();
     this.snowy = false;
     this.gone = this.last = null;
+    ROCK_WHITE.value = 0;
     if (this.told) this._tell(false);
     if (!this.soaked) return;
     this.soaked = undefined;
@@ -101,6 +103,7 @@ export class Downpour {
       else this.L = fallen(L, this.sky, this.goal ? ride * 1.5 : ride, this.goal ? G : null);
     }
     if (!this.on) {
+      ROCK_WHITE.value = 0;
       if (this.told) this._tell(false);
       this.last = null;
       return;
@@ -146,6 +149,7 @@ export class Downpour {
   _sink(snow) {
     const { meadow } = this.world, y = -SUNK * step(0.1, 1, snow);
     if (meadow && Math.abs(meadow.group.position.y - y) > 0.002) meadow.group.position.y = y;
+    ROCK_WHITE.value = snow > 0.004 ? snow : 0;
   }
 
   // (what lies there has to be known: in the lowest quality the picture has no place for it)
