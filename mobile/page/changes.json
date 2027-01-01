@@ -1,0 +1,116 @@
+{
+ "app.js": [
+  [
+   "import * as home from './screens/home.js';",
+   "import * as home from './screens/home.js';\nimport * as meteo from 'mobile:meteo.js';\nimport { begin } from 'mobile:debut.js';"
+  ],
+  [
+   "  { id: 'gpxmap', label: 'Carte GPX', icon: 'satellite', mod: gpxmap },",
+   "  { id: 'gpxmap', label: 'Carte GPX', icon: 'satellite', mod: gpxmap },\n  { id: 'meteo', label: 'Météo', icon: 'cloudsun', mod: meteo },"
+  ],
+  [
+   "  { id: 'tiles', label: 'Tuiles 3D', icon: 'layers', mod: tiles3d },\n",
+   ""
+  ],
+  [
+   "  { id: 'devices', label: 'Appareils', icon: 'bt', mod: devicesScreen },\n",
+   ""
+  ],
+  [
+   "  { id: 'perf', label: perfScreen.TAB, icon: 'gauge', mod: perfScreen },\n",
+   ""
+  ],
+  [
+   "  ready = true;\n",
+   "  for (const k of ['openRide', 'openReplay', 'openPreview', 'openWatch']) app[k] = () => toast(__NO3D__, 'info', 6000);\n  ready = true;\n"
+  ],
+  [
+   "  navigate(first || (await home.opening()));",
+   "  navigate(first || (await home.opening()));\n  begin(navigate);"
+  ],
+  [
+   "  mark(t.id);\n  const main",
+   "  mark(t.id);\n  window.__telephone.tab(t.id);\n  const main"
+  ],
+  [
+   "  startWatch();\n",
+   ""
+  ],
+  [
+   "if (n && !newcomer) toast(",
+   "if (false) toast("
+  ]
+ ],
+ "gpxmap/slippy.js": [
+  [
+   "import { api } from '../api.js';",
+   "import { api } from '../api.js';\nimport { fingers } from 'mobile:doigts.js';"
+  ],
+  [
+   "    this.size.observe(canvas);",
+   "    this.size.observe(canvas);\n    fingers(this, canvas);"
+  ]
+ ],
+ "screens/gpxmap.js": [
+  [
+   "let best = -1, d = 12;",
+   "let best = -1, d = 24;"
+  ],
+  [
+   "let best = null, d = 10;",
+   "let best = null, d = 18;"
+  ],
+  [
+   "return far[1] < 14 ? far[0] : null;",
+   "return far[1] < 28 ? far[0] : null;"
+  ],
+  [
+   "      let best = 10;\n",
+   "      let best = 24;\n"
+  ],
+  [
+   "Cliquez sur la trace du GPX.",
+   "Touchez la trace du GPX."
+  ],
+  [
+   "id=\"gtRide\">${icon('play', 14)} Rouler</button>",
+   "id=\"gtRide\">${icon('cloudsun', 14)} Météo</button>"
+  ],
+  [
+   "run(real().then(openSetup))",
+   "run(real().then((x) => app.meteo(x.id || x)))"
+  ]
+ ],
+ "screens/reliefui.js": [
+  [
+   "export function offerReliefOnImport() {",
+   "export function offerReliefOnImport() {\n  return false; // (the relief is for the 3D)"
+  ]
+ ],
+ "screens/routes.js": [
+  [
+   "<button class=\"btn primary ride\">${icon('play', 14)} Rouler</button>",
+   "<button class=\"btn primary ride\">${icon('cloudsun', 16)} Météo</button>"
+  ],
+  [
+   "  on('.ride', async () => openSetup((await real(c)).id));",
+   "  on('.ride', async () => app.meteo((await real(c)).id));"
+  ],
+  [
+   "  B.querySelector('#rdRide').onclick = () => {\n    m.close();\n    openSetup(meta.id);",
+   "  B.querySelector('#rdRide').textContent = 'Météo';\n  B.querySelector('#rdRide').onclick = () => {\n    m.close();\n    app.meteo(meta.id);"
+  ]
+ ],
+ "screens/plan.js": [
+  [
+   "<button class=\"btn primary\" id=\"fpRide\">",
+   "<button class=\"btn primary${next.out ? '' : ' tel-no'}\" id=\"fpRide\">"
+  ]
+ ],
+ "screens/home.js": [
+  [
+   "<button class=\"btn primary\" data-tab=\"plan\"${q.out ?",
+   "<button class=\"btn primary${q.out ? '' : ' tel-no'}\" data-tab=\"plan\"${q.out ?"
+  ]
+ ]
+}

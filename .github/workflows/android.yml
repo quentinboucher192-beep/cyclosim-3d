@@ -1,0 +1,47 @@
+name: android
+on:
+  push:
+    branches: [essai-android]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: cd mobile && npm install --no-audit --no-fund
+      - run: |
+          v=$(node -p "require('./package.json').version")
+          node mobile/construire.mjs "$PWD/www"
+          ls $ANDROID_HOME/platforms $ANDROID_HOME/build-tools
+          bash mobile/android/fabrique.sh www $v nu.apk
+          DEBUG=1 bash mobile/android/fabrique.sh www $v essai.apk
+          keytool -genkeypair -keystore k.jks -storepass essai123 -alias e -keyalg RSA -validity 30 -dname CN=essai
+          $(ls -d $ANDROID_HOME/build-tools/3[4-9]* | sort -V | tail -1)/apksigner sign --ks k.jks --ks-pass pass:essai123 essai.apk
+      - run: |
+          mkdir vite && cp nu.apk vite/ && cd vite && git init -q && git checkout -q -b r && git add -A
+          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q -m "Application Android"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" r:essai-android-apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disable-animations: true
+          script: bash mobile/essai/appareil.sh
+      - if: always()
+        run: |
+          mkdir -p sortie && cp -r vues nu.apk sortie/ 2>/dev/null; cd sortie && git init -q && git checkout -q -b r && git add -A
+          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q -m "Résultats de l'essai Android"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" r:essai-android-resultats

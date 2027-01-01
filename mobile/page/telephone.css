@@ -1,0 +1,128 @@
+/* The phone: one column, a bar at the bottom, the menu over the page. */
+html.phone { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+.phone body { font-size: 15px; }
+.phone #shell { display: block; }
+.phone #main { height: calc(100% - 60px); padding: 16px 14px 28px; box-sizing: border-box; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+.tel-bar { position: fixed; left: 0; right: 0; bottom: 0; height: 60px; z-index: 40; display: flex; background: #0e1530; border-top: 1px solid var(--line); }
+.tel-bar button { flex: 1; min-width: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; display: grid; justify-items: center; align-content: center; gap: 3px; }
+.tel-bar button.on { color: var(--accent); }
+.tel-menu .tel-bar button[data-t='menu'] { color: var(--accent); }
+.tel-menu .tel-bar button.on:not([data-t='menu']) { color: var(--muted); }
+.phone .sidebar { display: none; position: fixed; inset: 0 0 60px; width: auto; z-index: 39; border: 0; overflow: auto; padding: 18px 16px; box-sizing: border-box; }
+.tel-menu .sidebar { display: flex; }
+.phone .sidebar > nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; overflow: visible; flex: none; }
+.phone .sidebar > nav button { min-height: 54px; background: #ffffff0a; border-radius: 12px; font-size: 15px; }
+.phone .side-devices, .phone .side-prep, .phone #finder, .phone .brand small { display: none !important; }
+.tel-data { margin-top: 14px; min-height: 48px; justify-content: center; }
+.phone .side-foot { margin-top: 12px; }
+.phone .toasts { left: 10px; right: 10px; bottom: 70px; max-width: none; }
+.phone .toasts .toast { max-width: none; box-sizing: border-box; }
+/* 16 px and more: the page does not jump closer when one writes */
+.phone input, .phone select, .phone textarea { font-size: 16px !important; max-width: 100%; box-sizing: border-box; }
+.phone h1 { font-size: 24px; }
+.phone .page-head { gap: 12px; align-items: stretch; flex-direction: column; margin-bottom: 14px; }
+.phone .page-head > * { min-width: 0; flex: none !important; max-width: 100%; }
+.phone .page-head p { font-size: 13.5px; }
+.phone .page-head .seg { align-self: stretch; }
+.phone .actions { gap: 8px; }
+.phone .actions .btn { flex: 1 1 calc(50% - 8px); min-width: 0; justify-content: center; white-space: normal; line-height: 1.2; }
+.phone .btn { min-height: 42px; }
+.phone .btn.sm { min-height: 36px; }
+.phone .icon-btn { min-width: 40px; min-height: 40px; }
+.phone .seg { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.phone .seg::-webkit-scrollbar { display: none; }
+.phone .seg button { flex: 1 0 auto; padding: 8px 11px; white-space: nowrap; }
+.phone .cards, .phone .grid2, .phone .toolbar { min-width: 0; }
+.phone .cards { grid-template-columns: minmax(0, 1fr); }
+.phone .grid2 { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.phone .toolbar > .input, .phone .toolbar input[type='search'] { flex: 1 1 100%; width: 100%; }
+.phone #main .card { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.phone #main canvas, .phone .modal canvas { max-width: 100%; touch-action: pan-y; }
+.phone .modal-back { place-items: end center; grid-template-columns: minmax(0, 1fr); }
+.phone .rd-head, .phone .road-figs { grid-template-columns: minmax(0, 1fr); }
+.phone .modal, .phone .modal.wide, .phone .modal.wide.lp-modal { width: 100%; max-width: 100%; max-height: 94vh; border-radius: 18px 18px 0 0; box-sizing: border-box; }
+.phone .modal-body { padding: 14px 14px 22px; overflow-x: hidden; }
+.phone .modal-head { padding: 12px 14px; }
+.phone .modal-head h2 { font-size: 18px; }
+.phone .modal .row.end { flex-wrap: wrap; }
+.phone table { display: block; overflow-x: auto; max-width: 100%; }
+/* what needs the 3D or the computer */
+.phone .route-card .look, .phone #rdLook, .phone #rdRelief, .phone #gtLook, .phone [data-act='replay'], .phone #bkAuto, .phone label:has(> #bkAuto) { display: none !important; }
+/* weather */
+.mt-pick { display: flex; gap: 8px; }
+.mt-open { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; padding: 9px 12px; }
+.mt-open > span { flex: 1; min-width: 0; display: grid; }
+.mt-open b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-open small, .mt-list small { color: var(--muted); font-weight: 400; }
+.mt-list { margin-top: 8px; padding: 10px; gap: 8px; }
+.mt-list[hidden] { display: none; }
+.mt-list > div { max-height: 46vh; overflow: auto; display: grid; gap: 4px; }
+.mt-list > div button { display: grid; gap: 2px; text-align: left; padding: 9px 10px; border: 0; border-radius: 9px; background: #ffffff08; color: var(--text); font: inherit; }
+.mt-list > div button.on { background: #ff6a2b22; }
+.mt-prof { margin: 10px 0 12px; padding: 8px 10px 0; }
+.mt-prof canvas { display: block; width: 100%; height: 84px; }
+.mt-say { display: flex; gap: 14px; align-items: baseline; height: 24px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.mt-say b { font-size: 17px; }
+.mt-say span:last-child { margin-left: auto; }
+.phone .wx-map canvas { height: 300px; touch-action: none; }
+.phone .wx-live { position: static; gap: 8px 14px; padding: 10px 12px; }
+.phone .wx-h { min-width: 44px; }
+.phone .wx-offers, .phone .wx-two { grid-template-columns: minmax(0, 1fr); }
+.phone .wx-tiles { grid-template-columns: 1fr 1fr; }
+.phone .wx-kmh button { width: 40px; height: 40px; }
+/* map */
+.phone #main.gm-on { padding: 0; }
+.phone .gm { display: flex; flex-direction: column-reverse; height: 100%; }
+.phone .gm-main { flex: 1 1 60%; }
+.phone .gm-map canvas, .phone .gm-foot canvas { touch-action: none !important; }
+.phone .gm-side { flex: 0 0 auto; max-height: 40%; border: 0; border-top: 1px solid var(--line); padding: 10px 12px; gap: 8px; box-sizing: border-box; }
+.phone .gm-side:not(.open) { padding-bottom: 6px; }
+.phone .gm-side:not(.open) > :not(.gm-find):not(.gm-places) { display: none; }
+.phone .gm-side.open { flex-basis: 52%; max-height: 52%; }
+.phone .gm-chips { flex-wrap: nowrap; overflow-x: auto; flex: none; }
+.phone .gm-chip { flex: none; }
+.phone .gm-foot canvas { height: 78px; }
+.phone .gm-facts { gap: 12px; font-size: 13px; }
+.phone .gm-edit { max-height: 38vh; overflow: auto; }
+.phone .gm-tools { max-width: calc(100% - 76px); }
+.phone .gm-tools .row { flex-wrap: wrap; }
+.tel-how { display: grid; gap: 10px; margin-top: 12px; }
+.tel-how .btn { justify-content: center; min-height: 48px; }
+.phone .fst { display: block; }
+.phone .fst-side { position: static; max-height: none; margin-bottom: 14px; }
+.phone .fst-list { max-height: 210px; }
+.phone .fst-head { flex-wrap: wrap; }
+.phone .fst-map { height: 320px; }
+.phone .fst-places { grid-template-columns: minmax(0, 1fr); max-height: none; }
+.phone .settings { grid-template-columns: minmax(0, 1fr); }
+.phone .settings .form, .phone .form { grid-template-columns: minmax(0, 1fr); }
+.phone .pw-goals, .phone .pw-levels { grid-template-columns: 1fr 1fr; }
+.phone .pw-levels { grid-template-columns: minmax(0, 1fr); }
+.phone .pw-days > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; padding: 6px 0; border-bottom: 1px solid #ffffff10; }
+.phone .pw-days > div > b { grid-column: 1 / 3; }
+.phone .pw-days > div > .seg { grid-column: 1 / 3; }
+.phone .workout-card .card-actions .primary { display: none; }
+/* the plan: a list, a day a line */
+.phone .fp-cal { grid-template-columns: minmax(0, 1fr); }
+.phone .fp-form { grid-template-columns: 1fr 1fr; }
+.phone .fp-head { display: none; }
+.phone .fp-day { min-height: 0; }
+.phone .fp-week { margin-top: 10px; padding: 8px 2px; }
+.phone .fp-next { display: block; }
+.phone .fp-next canvas { width: 100%; height: 130px; margin-top: 12px; }
+.phone .fp-bar, .phone .fp-hint { flex-wrap: wrap; }
+/* (Réglages) picture, films, effects, relief, music, sounds, updates: of the computer */
+.tel-tab-settings .settings > :is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(9)) { display: none; }
+.tel-tab-routes .page-head p, .tel-tab-routes #tour, .tel-tab-routes .td-card, .tel-tab-routes .dropzone { display: none; }
+.phone .tel-no, .phone #gtLook, .phone #gsRide, .phone #rdLook, .phone #fpGo, .phone .icon-btn.ride, .phone .btn.sm.ride, .phone #cRide { display: none; }
+::-webkit-scrollbar { width: 0; height: 0; }
+.phone .wx-offers-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: start; }
+.phone .wx-turnbest, .phone .wx-back b { white-space: nowrap; }
+.phone #sgLook, .phone .fst-place > button:last-child:not(.fst-go) { display: none; }
+.phone .zv-tools .icon-btn { width: 38px; height: 38px; min-width: 0; min-height: 0; padding: 0; display: grid; place-items: center; }
+.phone .sg-line { display: grid; grid-template-columns: 34px 56px minmax(0, 1fr) auto; gap: 2px 8px; height: auto; padding: 8px 10px; align-items: center; }
+.phone .sg-line > .num { grid-column: 4; font-size: 13px; text-align: right; }
+.phone .sg-line > .num + .num { grid-row: 2; }
+.phone .sg-line > .sg-rec { grid-column: 3; grid-row: 2; text-align: left; font-size: 13px; }
+.phone .sg-line > .sg-mini { width: 56px; }
+.phone .sg-line > .icon-btn.ride { display: none; }
