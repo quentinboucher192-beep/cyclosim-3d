@@ -905,8 +905,8 @@ const shapesOf = (worn) => RECIPES.flatMap((r, k) => Array(Math.round(12 * (r.of
 // The ground as its tiles draw it: known at points `cell` metres apart, 0.625
 // along the streams (flat triangles, see torrents.js), 5 elsewhere (see
 // hummocks.js). Between them the true height is up to half a metre off: a
-// stone would hang in the air.
-function asDrawn(ground, list, cell) {
+// stone would hang in the air. (turn: which of those of 5 m are cut the other way, see turned in cliffs.js)
+function asDrawn(ground, list, cell, turn) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const b of list) {
     x0 = Math.min(x0, b.x);
@@ -934,7 +934,9 @@ function asDrawn(ground, list, cell) {
     }
     const h11 = at(i + 1, j + 1);
     if (cell < 1) return h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
-    return (at(i, j) * (1 - u) + h10 * u) * (1 - v) + (h01 * (1 - u) + h11 * u) * v;
+    const h00 = at(i, j);
+    if (turn && turn(i + i0, j + j0)) return u > v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v;
+    return (h00 * (1 - u) + h10 * u) * (1 - v) + (h01 * (1 - u) + h11 * u) * v;
   };
 }
 
@@ -1062,7 +1064,7 @@ const PARTS = ['aStone', 'aStoneK', 'aStoneQ', 'aStoneG', 'aStoneW'], EACH = PAR
 //   river (0.35, or 0.55 in the water).
 export const boulderMesh = (list, opts) => atOnce(boulderJob(list, opts));
 // (the same as a job, see slices.js)
-export function* boulderJob(list, { shadows = false, wet = null, ground = null, lift = null, cell = wet ? 0.625 : 5, worn = null, one = false, most = 3, shade: least = 0 } = {}) {
+export function* boulderJob(list, { shadows = false, wet = null, ground = null, lift = null, cell = wet ? 0.625 : 5, worn = null, one = false, most = 3, shade: least = 0, turn = null } = {}) {
   const shapes = makeShapes(), group = new THREE.Group();
   group.name = 'boulders';
   if (!list.length) return group;
@@ -1071,8 +1073,7 @@ export function* boulderJob(list, { shadows = false, wet = null, ground = null, 
   for (const b of list) mid.set(mid.x + b.x / list.length, mid.y + b.y / list.length, mid.z + b.z / list.length);
   mid.round();
   const M = new THREE.Matrix4(), K = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q0 = new THREE.Quaternion(), T = new THREE.Quaternion(), A = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
-  const flat = ground && asDrawn(ground, list, cell), drawn = flat && lift ? (x, z) => flat(x, z) + lift(x, z) : flat;
-  if (flat) for (const b of list) (globalThis.__B ??= []).push([b.x, b.z, flat(b.x, b.z), wet ? 1 : cell < 1 ? 2 : 3, b.s, b.y]);
+  const flat = ground && asDrawn(ground, list, cell, turn), drawn = flat && lift ? (x, z) => flat(x, z) + lift(x, z) : flat;
   const bigs = one ? 0 : list.reduce((n, b) => n + (b.s >= BIG ? 1 : 0), 0), lots = [list.length - bigs, bigs].map((n) => ({ n: 0, at: new Float32Array(n * 16), data: new Float32Array(n * EACH) })), shade = drawn && { n: 0, at: new Float32Array(list.length * SHADE_AT * 3), how: new Float32Array(list.length * SHADE_AT * 3) };
   // (the small ones have rolled more)
   const land = !wet, age = worn ?? (land ? 0.35 : 0.55), pick = [shapesOf(Math.min(1, age + 0.2)), shapesOf(age)];
