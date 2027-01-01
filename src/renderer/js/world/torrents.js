@@ -334,9 +334,7 @@ class Reach {
     yield;
     yield* this._pools();
     yield;
-    this._T = T.slice(); this._cap = cap.slice(); this._was = this.y.slice();
     yield* this._lower(T, g, down);
-    this.y0 = this.y;
     // ---- how much of the bed the water fills, and where
     this.wide = [new Float32Array(n), new Float32Array(n)];
     this.bar = [new Float32Array(n), new Float32Array(n)];
