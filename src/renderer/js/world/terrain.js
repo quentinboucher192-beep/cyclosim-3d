@@ -1495,15 +1495,6 @@ export class TerrainTiles {
       uv1[v * 2] = uv1[q * 2];
       uv1[v * 2 + 1] = uv1[q * 2 + 1];
     }
-    {
-      const why = new Uint8Array(N * N), P9 = (globalThis.__P ??= new Map());
-      for (const q of fine) why[q.b * N + q.a] = q.why || (beds && beds.squares.includes(q) ? 2 : cut && [...cut].includes(q) ? 3 : 4);
-      for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
-        const k = (b + 1) * W + a + 1, A = hs[k], B = hs[k + 1], C = hs[k + W], D = hs[k + W + 1], y = why[b * N + a];
-        if (!y && !turned(A, B, C, D, sp) && !(Math.max(A, B, C, D) - Math.min(A, B, C, D) > 1.5 * sp)) { globalThis.__N = (globalThis.__N || 0) + 1; continue; }
-        P9.set((i * N + a) + ',' + (j * N + b), { y, t: turned(A, B, C, D, sp), h: [A, B, C, D], d: ds[k], wet: !!(hs.who && (hs.who[k] || hs.who[k + 1] || hs.who[k + W] || hs.who[k + W + 1])), q: y ? fine.find((q) => q.a === a && q.b === b) : null });
-      }
-    }
     const idx = new (V > 65535 ? Uint32Array : Uint16Array)((N * N - fine.length + cuts) * 6 + (sides ? sides.I.length : 0) + ring.length * 12);
     let o = 0;
     // (the sides of the road first: the ground they hide is not drawn)
