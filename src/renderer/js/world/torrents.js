@@ -294,6 +294,7 @@ class Reach {
     // ---- the water always goes down: the hollows of the relief are filled so
     // that no bed is dug deeper than DEEP
     const y = blur(T, 2);
+    this._T = T.slice(); this._cap = cap.slice();
     for (let i = n - 1, m = -Infinity; i >= 0; i--) {
       m = Math.max(m, y[i]);
       y[i] = Math.max(y[i], m - DEEP);
