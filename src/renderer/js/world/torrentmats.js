@@ -304,6 +304,10 @@ ${DAY_GLSL}
 #define SKYLIGHT (vec3(0.285, 0.327, 0.398) * dySkyK.rgb)
 #define LANDLIGHT (vec3(0.046, 0.058, 0.018) * dyAllK.rgb)
 vec3 around(float up) { return mix(LANDLIGHT, SKYLIGHT, 0.5 + 0.5 * up); }
+// What has a colour of its own in the water (the dark banks it mirrors, the glass
+// of a fall, the bed) goes out with the day: 1 until the end of dusk, whatever the
+// weather, then the light that is left on the land (or it would shine in the night).
+vec3 dim() { return 1.0 - (1.0 - smoothstep(0.03, 0.08, dyLow.g)) * (1.0 - dyAllK.rgb); }
 // A colour of the screen, back to the light it stands for (the inverse of
 // three.js's ACES curve): the sky is drawn as it is seen.
 vec3 toLight(vec3 c) {
@@ -498,7 +502,7 @@ void main() {
   float al = dot(rh, fl), si = dot(rh, vec2(-fl.y, fl.x));
   float top = 0.13 + 0.4 * si * si * (1.0 + 0.1 * vUV.x * sign(si)) + max(-al, 0.0) * (0.12 - T.y) + 0.3 * (vnoise(vec2(al, si) * 6.0 + 20.0) - 0.5);
   float sp = 0.05 + sqrt(g.z);
-  vec3 mir = toLight(mix(vec3(0.028, 0.04, 0.022), skyAt(max(r.y, 0.0)), smoothstep(top - sp, top + sp, r.y)));
+  vec3 mir = toLight(mix(vec3(0.028, 0.04, 0.022) * dim(), skyAt(max(r.y, 0.0)), smoothstep(top - sp, top + sp, r.y)));
   // ---- the water, clear, greener where it is deeper
   float sun = uSunK * inSun(vNear, vWide);
   float way = depth / sqrt(1.0 - (1.0 - cv * cv) * 0.565), K = exp(-2.1 * way);
@@ -532,7 +536,7 @@ void main() {
   float op = 0.97 * mix(pow(c, 1.3) * 0.95, 1.0 - exp(-dens), rough);
   S = mix(S, white, op);
   K *= 1.0 - op;
-  gl_FragColor = over(S, K, vec3(0.075, 0.07, 0.058));
+  gl_FragColor = over(S, K, vec3(0.075, 0.07, 0.058) * dim());
   gl_FragColor.a *= smoothstep(0.0, 0.05, depth) * near * step(0.0, dot(V, N));
 ${END}`;
 
@@ -589,7 +593,7 @@ void main() {
     vec3 n = normalize(N + vec3(0.0, 0.3, 0.0) - A * (a.g - 0.5) * 0.5), r = reflect(-V, normalize(N + vec3(0.0, 0.3, 0.0) + A * (vnoise(vec2(xw * 2.3, h * 1.1 + 3.0)) - 0.5) * 0.7));
     float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
     float edge = under(0.55, 0.95, vFall.w + 0.6 * (vnoise(vec2(x * 1.5, h * 0.8) + 9.0) - 0.5)) * under(0.8, 1.0, vFall.w), thin = smoothstep(0.3, 0.9, a.r) * 0.3;
-    S = fr * toLight(mix(vec3(0.03, 0.04, 0.025), skyAt(max(r.y, 0.0)), smoothstep(0.1, 0.45, r.y)));
+    S = fr * toLight(mix(vec3(0.03, 0.04, 0.025) * dim(), skyAt(max(r.y, 0.0)), smoothstep(0.1, 0.45, r.y)));
     S += SUNLIGHT * pow(max(dot(n, normalize(V + uSun)), 0.0), 60.0) * sun * 0.12;
     S = mix(S, vec3(0.8) * (around(0.0) + SUNLIGHT * max(dot(N, uSun), 0.0) * sun), thin) * edge;
     K = 1.0 - edge * (0.34 + 0.66 * thin);
@@ -638,7 +642,7 @@ void main() {
     vec3 gl = normalize(N + vec3(0.0, 1.6 * under(0.0, 0.5, h), 0.0) - A * s.x * 0.5);
     vec3 r = reflect(-V, gl);
     float fr = 0.03 + 0.97 * pow(1.0 - max(dot(gl, V), 0.0), 5.0);
-    vec3 glass = vec3(0.03, 0.055, 0.047) + fr * toLight(mix(vec3(0.03, 0.04, 0.025), skyAt(max(r.y, 0.0)), smoothstep(0.1, 0.4, r.y)));
+    vec3 glass = vec3(0.03, 0.055, 0.047) * dim() + fr * toLight(mix(vec3(0.03, 0.04, 0.025) * dim(), skyAt(max(r.y, 0.0)), smoothstep(0.1, 0.4, r.y)));
     // (seen from above it melts into the white of the pool, seen from the
     // front it hides the rock)
     // (and it ends in tongues of foam that lie on the pool)
@@ -647,7 +651,7 @@ void main() {
     S = mix(glass, white, max(air, foot)) * op;
     K = 1.0 - op;
   }
-  gl_FragColor = over(S, K, vec3(0.03, 0.029, 0.025));
+  gl_FragColor = over(S, K, vec3(0.03, 0.029, 0.025) * dim());
   gl_FragColor.a *= (film ? smoothstep(0.0, 0.05, low) : 1.0) * near;
 ${END}`;
 
@@ -692,7 +696,7 @@ void main() {
   vec3 V = -normalize(vRel);
   float to = max(dot(-V, uSun), 0.0);
   vec3 S = 0.92 * (around(0.7) + SUNLIGHT * uSunK * vThick.z * (0.65 + 0.8 * to * to * to * to)) * a;
-  gl_FragColor = over(S, 1.0 - a, vec3(0.05, 0.05, 0.043));
+  gl_FragColor = over(S, 1.0 - a, vec3(0.05, 0.05, 0.043) * dim());
 ${END}`;
 
 // ------------------------------------------------------------- materials ---
