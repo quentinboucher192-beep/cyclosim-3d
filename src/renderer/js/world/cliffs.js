@@ -12,6 +12,7 @@ import { Noise2D, mulberry32, smoothstep } from './noise.js';
 import * as EARTH from './ground.js';
 import { groundUniforms, groundLite, layerOf, lookOf, layerLight, ROCK_TONE, FALLEN } from './ground.js';
 import { withCloudShadow } from './weather.js';
+import { SEASON_GRASS } from './season.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR, whenSun } from './light.js';
 import { shapeOnceSent } from './sent.js';
@@ -1974,7 +1975,11 @@ vRkP = (modelMatrix * vec4(transformed, 1.0)).xyz;
 // (what changes from one stretch to the next)
 vRkZ = textureLod(uNz, vRkP.xz * 0.031 + vRkP.y * 0.043, 3.0);
 `;
+// (how much snow lies, see downpour.js: 0 in any other weather)
+export const ROCK_WHITE = { value: 0 };
 const FRAG_HEAD = `
+uniform float uRkWhite;
+uniform vec4 uRkDead;
 varying vec2 vRkUv;
 varying vec4 vRkT, vRkA, vRkC, vRkZ;
 varying vec4 vRkO; // (how it faces; how much snow the end of the rock lets lie)
@@ -2129,6 +2134,15 @@ const FRAG_BODY = (at, lite) => `
       col = mix(col, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), z1.a) * (0.35 + 0.8 * grain), 0.8 * thin);
     }
   }
+  // (snow lies: the turf has the tone of the grass of that season around it, the moss beside it half of that; and
+  // what falls stays between its tufts, where it lies level enough. The rest of the white comes with that of the ground)
+  if (uRkWhite > 0.0 && uCapture < 0.5) {
+    col = mix(col, dot(col, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w * smoothstep(0.0, 0.4, uRkWhite) * (lawn > 0.5 ? 1.0 : 0.5 * bare * mossy));
+    if (lawn > 0.5) {
+      float lies = O.y + 0.55 * (z1.b - 0.5) + 0.45 * (z2.g - 0.5) + 0.3 * (0.5 - g.a) * near - 0.62 + 0.3 * (1.0 - uRkWhite);
+      col = mix(col, ${SNOW_TONE} * (0.8 + 0.2 * grain), 0.9 * smoothstep(0.0, 0.2, lies));
+    }
+  }
   if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
   // Snow: what the summer has left of it, on the flat tops, on the ledges and in
   // the hollows, on nothing steeper than 50 degrees; none on a pebble. All that is
@@ -2267,7 +2281,7 @@ export function rockMaterial(kind) {
   const own = { uRkPic: { value: picture(kind) }, uRkCold: { value: new THREE.Vector3(...tint(S.cold, K)) }, uRkWarm: { value: new THREE.Vector3(...tint(S.warm, K)) }, uRkSize: { value: new THREE.Vector3(S.L, S.H, S.top) }, uRkGrain: { value: new THREE.Vector4(1 / K.grain[0], 1 / K.grain[1], K.grain[2], K.grain[3]) }, uRkBeds: { value: K.beds || 0 }, uRkFine: { value: new THREE.Vector3(...(K.fine || [1, 1]).map((v) => 1 / v), K.dim || 0) } };
   m.onBeforeCompile = (sh) => {
     const g = groundUniforms(), moved = g.uGL; // (when only the layers that a route needs are kept)
-    Object.assign(sh.uniforms, own, { uGC: g.uGC, uNz: g.uNz, uClumps: g.uClumps, uCapture: g.uCapture }, moved && { uGL: moved });
+    Object.assign(sh.uniforms, own, { uGC: g.uGC, uNz: g.uNz, uClumps: g.uClumps, uCapture: g.uCapture, uRkWhite: ROCK_WHITE, uRkDead: SEASON_GRASS }, moved && { uGL: moved });
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY);
     sh.fragmentShader = FRAG_HEAD + (moved ? `uniform float uGL[${moved.value.length}];\n` : '') + sh.fragmentShader
       .replace('#include <color_fragment>', FRAG_BODY((n) => (moved ? `uGL[${layerOf(n)}]` : layerOf(n) + '.0'), lite))
@@ -2275,7 +2289,7 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
-  m.customProgramCacheKey = () => 'rock16' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock17' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }

@@ -10,6 +10,7 @@
 // time (with the others when the ride begins so; otherwise on the way: it begins to rain when
 // they are there, no freeze).
 import { soakAnimals } from './animals.js';
+import { ROCK_WHITE } from './cliffs.js';
 import * as THREE from 'three';
 import { DAY } from './day.js';
 import { DRY, fallen, settled } from './fallen.js';
@@ -146,6 +147,7 @@ export class Downpour {
   _sink(snow) {
     const { meadow } = this.world, y = -SUNK * step(0.1, 1, snow);
     if (meadow && Math.abs(meadow.group.position.y - y) > 0.002) meadow.group.position.y = y;
+    ROCK_WHITE.value = snow > 0.004 ? snow : 0;
   }
 
   // (what lies there has to be known: in the lowest quality the picture has no place for it)
@@ -171,6 +173,7 @@ export class Downpour {
       }
     }
     if (!on && this.world.meadow) this.world.meadow.group.position.y = 0;
+    if (!on) ROCK_WHITE.value = 0;
     if (!on) for (const t of [this.over, this.small]) if (t) t.dispose(); // (its place is given back)
   }
 
