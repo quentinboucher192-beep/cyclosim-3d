@@ -1,0 +1,21 @@
+The bike of CycloSim 3D. Its shape, its letters and its graphics are original:
+they are drawn by the scripts of tools/blender/bike, without any model, font
+or logo from elsewhere. Only the wear of the surfaces and the grain of the
+leather come from the four materials below, which are CC0 1.0 (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+ambientCG (https://ambientcg.com), CC0
+  SurfaceImperfections003  https://ambientcg.com/a/SurfaceImperfections003
+                           rubbed streaks (detail.jpg, red); a procedural material
+  SurfaceImperfections012  https://ambientcg.com/a/SurfaceImperfections012
+                           dried drops and dust (detail.jpg, green); made from a photograph
+  Scratches004             https://ambientcg.com/a/Scratches004
+                           fine scratches (detail.jpg, blue); a procedural material
+  Leather037               https://ambientcg.com/a/Leather037
+                           grain of the saddle and the hoods (bump.jpg, blue); scanned from photographs
+
+Files
+  bike.glb    the model, without textures; material and occlusion per vertex
+  atlas.webp  printed matter: white ink (R), accent ink (G), dark ink (B)
+  detail.jpg  tileable wear: streaks (R), drops and dust (G), scratches (B)
+  bump.jpg    tileable relief: bar tape (R), tyre (G), leather (B)
