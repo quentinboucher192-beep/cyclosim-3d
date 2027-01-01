@@ -18,7 +18,7 @@ import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
-import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover, CLOSE } from './ground.js';
+import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover, CLOSE, layerOf } from './ground.js';
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
 import { sortWaters } from './waterways.js';
@@ -30,7 +30,7 @@ import { walkLevels, drawnGround } from './pavement.js';
 import { Cars, carMaterial, parkCars, carShade } from './cars.js';
 import { herdOf } from './animals.js';
 import { hummocks } from './hummocks.js';
-import { RockCuts, rockSample, rockSight, ASIDE } from './cliffs.js';
+import { RockCuts, rockSample, rockSight, turned, ASIDE } from './cliffs.js';
 import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
@@ -780,12 +780,17 @@ reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothste
       GROUND_VARS + '#define BED\nvarying vec2 vBed;\n' + (cover ? '#define COVER\n' : '') + (C ? 'uniform float uPhotoC;\n' + (far ? '' : '#define WARPED\n') : '') +
       (roads ? '#define ROADS\nuniform sampler2D uRoads;\nuniform float uRoadsC;\nuniform float uTownRoads;\n' : '') +
       groundHead(!far, lite) + fs;
-    if (lite && !far) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5 && gdTold >= 0 && gdMuch > 0.15) gl_FragColor.a = fineTell(1 + gdTold, (gTwo ? 8 : 0) + int(3.0 * min(gdMuch, 1.0) + 0.5) * 2, gl_FragColor.a);');
+    if (lite && !far) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5 && gdTold >= 0 && gdMuch > 0.15) gl_FragColor.a = fineTell(1 + gdTold, (gTwo ? 8 : 0) + int(3.0 * min(gdMuch, 1.0) + 0.5) * 2, gl_FragColor.a);' + steepTell);
     if (woods) farWoods(sh, woods);
   };
   m.customProgramCacheKey = () => 'ground3' + (woods ? 'w' : '') + (map ? 'm' : '') + (roads ? 'r' : '') + (cover ? 'k' : '') + (C ? 'c' : '') + (far ? 'F' : '') + (lite ? 'L' : '');
   return seasoned(withCloudShadow(m, key), 'ground');
 }
+
+// (a steep face says so in the rain, or its slivers mirrored the sky as a wet roof does: wetland.js
+// reads it there, and nobody after it)
+const steepTell = `
+if (uFine.w > 2.01 && uFine.w < 2.1 && gSteep && gl_FragColor.a >= 0.0 && gl_FragColor.a < 0.9) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, 0, gl_FragColor.a);`;
 
 // a picture of one colour
 function dot(r, g, b, a = 255) {
@@ -910,6 +915,14 @@ function* shoulder(field, x0, z0, S, fine) {
   }
   yield;
   return cutToTile(P, I, x0, z0, S);
+}
+
+// The two triangles of a square of the ground, its first corner p, R points to a row
+// (turn: cut along the other diagonal, see turned() in cliffs.js).
+function square(idx, o, p, R, turn) {
+  idx[o++] = p; idx[o++] = p + R; idx[o++] = turn ? p + R + 1 : p + 1;
+  idx[o++] = turn ? p : p + 1; idx[o++] = turn ? p + R + 1 : p + R; idx[o++] = turn ? p + 1 : p + R + 1;
+  return o;
 }
 
 // Triangles (6 numbers a vertex, x y z first) cut at the borders of a tile:
@@ -1496,9 +1509,8 @@ export class TerrainTiles {
     for (let b = 0; b < N; b++) {
       for (let a = 0; a < N; a++) {
         if (skip[b * N + a]) continue;
-        const p = b * (N + 1) + a;
-        idx[o++] = p; idx[o++] = p + N + 1; idx[o++] = p + 1;
-        idx[o++] = p + 1; idx[o++] = p + N + 1; idx[o++] = p + N + 2;
+        const p = b * (N + 1) + a, k = (b + 1) * W + a + 1;
+        o = square(idx, o, p, N + 1, turned(hs[k], hs[k + 1], hs[k + W], hs[k + W + 1], sp));
       }
     }
     const bed = new Float32Array(V * 2);
@@ -1532,9 +1544,8 @@ export class TerrainTiles {
         for (let m = 0; m < F; m++) {
           for (let l = 0; l < F; l++) {
             if (q.gone && q.gone[m * F + l]) continue; // (well under the water, see shores.js)
-            const p = base + m * (F + 1) + l;
-            idx[o++] = p; idx[o++] = p + F + 1; idx[o++] = p + 1;
-            idx[o++] = p + 1; idx[o++] = p + F + 1; idx[o++] = p + F + 2;
+            const p = base + m * (F + 1) + l, k = (m + 1) * M + l + 1;
+            o = square(idx, o, p, F + 1, turned(q.H[k], q.H[k + 1], q.H[k + M], q.H[k + M + 1], d));
           }
         }
       }
