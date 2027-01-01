@@ -222,9 +222,11 @@ function* axesOf(field, w) {
 }
 
 // The way from one end of a stream to the other can go down a valley and up the
-// next one, where two streams meet: cut there, both run down to that place.
-// (the ground across it is looked up here, for Reach.of too: nodes)
-function* valleysOf(field, { x, z, hw }, nodes) {
+// next one, where two streams meet: it is cut there, both run down to that place.
+// So it is where a long hill of the relief stands in its way. Gives the ends of
+// the pieces. (the ground across it is looked up here, for Reach.of too: nodes)
+const LEG = 8; // (m)
+function* piecesAlong(field, { x, z, hw }, nodes) {
   const n = x.length, [tx, tz] = tangents(x, z, 2), G = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     if (i % 24 === 0) yield;
@@ -234,29 +236,37 @@ function* valleysOf(field, { x, z, hw }, nodes) {
       if (Math.abs(t) <= hw[i]) G[i] = Math.min(G[i], h);
     }
   }
-  const g = blur(G, 2), up = new Float64Array(n);
-  let m = Infinity, s = 0;
-  // (how much there is to dig for the water to go down to i, from both ends)
-  for (let i = 0; i < n; i++) up[i] = s += g[i] - (m = Math.min(m, g[i]));
-  const whole = s;
-  let v = 0, best = Infinity, top = -Infinity;
-  (m = Infinity), (s = 0);
-  for (let i = n - 1; i >= 0; i--) {
-    s += g[i] - (m = Math.min(m, g[i]));
-    if (up[i] + s < best) (best = up[i] + s), (v = i);
+  const g = blur(G, 2).filter((_, i) => i % LEG === 0);
+  // how much there is to dig for the water to run from a to b (m2)
+  const dig = (a, b) => {
+    let s = 0;
+    for (let i = a, m = Infinity, d = a < b ? 1 : -1; i !== b + d; i += d) s += g[i] - (m = Math.min(m, g[i]));
+    return s * LEG;
+  };
+  const cuts = [0], todo = [[0, g.length - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop(), whole = Math.min(dig(a, b), dig(b, a));
+    let gain = 0, at = 0;
+    if (whole > 120) {
+      for (let v = a + 2; v < b - 1; v++) {
+        if (v % 64 === 0) yield;
+        const meet = whole - dig(a, v) - dig(b, v) - 120, part = Math.min(v - a, b - v) * LEG < 150 ? 0 : whole - dig(v, a) - dig(v, b) - 1500;
+        if (meet > gain) (gain = meet), (at = v);
+        if (part > gain) (gain = part), (at = v);
+      }
+    }
+    // (the last of the list first: from one end to the other)
+    if (at) todo.push([at, b], [a, at]);
+    else cuts.push(todo.length ? b * LEG : n - 1);
   }
-  if (v < 12 || v > n - 13 || Math.min(whole, s) - best < 120) return [[0, n]];
-  for (let i = 0; i < v; i++) top = Math.max(top, g[i]);
-  let far = -Infinity;
-  for (let i = v; i < n; i++) far = Math.max(far, g[i]);
-  return Math.min(top, far) - g[v] > 3 ? [[0, v + 1], [v, n]] : [[0, n]];
+  return cuts;
 }
 
 // ---------------------------------------------------------- the profile ---
 // One reach of a stream, from its top (s = 0) down.
 class Reach {
   // Most of the time goes into the heights of the ground: they have been looked
-  // up first, little by little (nodes: see valleysOf).
+  // up first, little by little (nodes: see piecesAlong).
   static *of(field, axis, seed, nodes) {
     const r = new Reach(field, seed, nodes);
     yield* r._shape(axis);
@@ -325,16 +335,14 @@ class Reach {
       m = Math.max(m, y[i]);
       y[i] = Math.max(y[i], m - DEEP);
     }
-    const down = (y) => {
-      for (let i = 0; i < n; i++) y[i] = Math.min(y[i], cap[i], i ? y[i - 1] - 0.002 : Infinity);
-      return y;
-    };
-    this.y = down(y);
+    for (let i = 0; i < n; i++) y[i] = Math.min(y[i], cap[i], i ? y[i - 1] - 0.002 : Infinity);
+    this.y = y;
     this.rnd = mulberry32(seed);
     yield;
     yield* this._pools();
     yield;
-    yield* this._lower(T, g, down);
+    this._T = T.slice(); this._cap = cap.slice(); this._was = this.y.slice();
+    yield* this._lower(T, g, cap);
     // ---- how much of the bed the water fills, and where
     this.wide = [new Float32Array(n), new Float32Array(n)];
     this.bar = [new Float32Array(n), new Float32Array(n)];
@@ -363,18 +371,18 @@ class Reach {
   }
 
   // Where the water would run on a dam, on a deep hollow filled up to the next
-  // hump (FULL), it follows the ground and cuts through the hump; and it comes
-  // down to the lake or the wide river it ends in, whose banks are dug (T, g:
-  // the ground along it, raw and even). All the rest stays as it was.
-  *_lower(T, g, down) {
+  // hump (FULL), it follows the ground. Then it cuts through the hump, if that
+  // makes a gorge; else it goes under it (open: 0) and comes out at its top. And
+  // it comes down to the lake or the wide river it ends in, whose banks are dug.
+  // All the rest stays as it was. (T, g: the ground along it, raw and even)
+  *_lower(T, g, cap) {
     const { n, x, z, y, hw, field } = this, low = y.slice(), a = Math.max(0, n - 30);
     const end = yield* digAlong(field, x, z, a, n, this.ground);
     let moved = false;
     if (end && T[n - 1] - end[n - 1 - a] > 1.5) {
-      const t = T.slice();
-      for (let i = a; i < n; i++) t[i] = Math.min(t[i], end[i - a] - 0.35);
-      const e = blur(t, 2);
-      for (let i = Math.max(0, a - 6); i < n; i++) if (e[i] < low[i]) (low[i] = e[i]), (moved = true);
+      g = g.slice();
+      for (let i = a; i < n; i++) if (end[i - a] - 0.35 < T[i] - 0.3) g[i] = Math.min(g[i], end[i - a] - 0.35);
+      for (let i = a; i < n; i++) if (g[i] < low[i]) (low[i] = g[i]), (moved = true);
     }
     for (let i = 0; i < n; i++) {
       if (!(y[i] > g[i])) continue;
@@ -387,16 +395,31 @@ class Reach {
       i = j;
     }
     if (!moved) return;
-    down(low);
-    // (a hump too high for a gorge: the stream passes under it)
     const open = (this.open = new Float32Array(n).fill(1));
+    for (let i = 1, gorge = 0; i < n; i++) {
+      const was = low[i - 1];
+      low[i] = Math.min(low[i], was - 0.002, cap[i]);
+      if (i < gorge || g[i] - low[i] < 2 || low[i] > y[i] - 0.01) continue;
+      let c = i, j = i;
+      for (; j < n && g[j] > was + 2; j++) if (g[j] > g[c]) c = j;
+      if (g[c] - was < (j - i < 120 ? 8 : 5)) {
+        gorge = j;
+        continue;
+      }
+      if (c - i < 6) continue;
+      for (let k = i; k <= c; k++) {
+        const up = smooth(c - 24, c, k);
+        low[k] = Math.min(mix(was, Math.min(y[c], g[c]), up), cap[k], g[k] - (k < c - 3 ? 1 : 0));
+        open[k] = k === c ? 0 : Math.min(open[k], 1 - smooth(i, i + 6, k));
+      }
+      for (let k = c + 1; k < Math.min(n, c + 7); k++) open[k] = smooth(c, c + 7, k);
+      i = c;
+    }
     const old = this.pools, P = (this.pools = []), R = mulberry32(this.seed + 7), differs = (i) => Math.abs(low[i] - y[i]) > 0.01;
     this.y = low;
     for (let i = 0; i < n; i++) {
       if (i % 50 === 0) yield;
-      const over = g[i] - low[i];
-      if (over < 2 || !differs(i)) continue;
-      open[i] = 1 - smooth(7, 10, over);
+      if (g[i] - low[i] < 2 || !differs(i)) continue;
       // (no wall where the bed ends)
       for (const q of [0, 1]) {
         const t = (q ? 1 : -1) * (FAR - 1), G = this.ground(x[i] - this.tz[i] * t, z[i] + this.tx[i] * t);
@@ -650,8 +673,10 @@ export class Torrents {
     let k = 0;
     for (const a of yield* axesOf(this.field, w)) {
       const seed = 1 + Math.abs(Math.round(a.x[0] * 7 + a.z[0] * 13)) + 131 * k++, nodes = new Map();
-      for (const [i, j] of yield* valleysOf(this.field, a, nodes)) {
-        made.push(yield* Reach.of(this.field, { x: a.x.slice(i, j), z: a.z.slice(i, j), hw: a.hw.slice(i, j) }, seed + 50021 * (i && 1), nodes));
+      const cuts = yield* piecesAlong(this.field, a, nodes);
+      for (let q = 0; q + 1 < cuts.length; q++) {
+        const part = (v) => v.slice(cuts[q], cuts[q + 1] + 1);
+        made.push(yield* Reach.of(this.field, { x: part(a.x), z: part(a.z), hw: part(a.hw) }, seed, nodes));
       }
     }
     w.reaches = made; // (all of them together)
