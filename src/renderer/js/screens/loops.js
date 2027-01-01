@@ -59,7 +59,7 @@ export function windward(list) {
 
 /** into: the folder of the library where they go; onKept(): the library has changed */
 export async function openLoops({ into = null, onKept = () => {} } = {}) {
-  const S = state.settings, memo = (S.loops = { km: 80, climb: 'rolling', metres: 1000, time: '09:00', place: null, ...S.loops }), tomorrow = dayKey(new Date(Date.now() + 864e5));
+  const S = state.settings, memo = (S.loops = { km: 80, climb: 'rolling', metres: 1000, time: '09:00', best: false, place: null, ...S.loops }), tomorrow = dayKey(new Date(Date.now() + 864e5));
   const maker = new LoopMaker();
   let list = [], wish = null, sel = 0, busy = false, kept = 0, place = memo.place, open = true, said = null;
   const m = modal({ title: 'Générer une boucle', wide: true, onClose: () => {
@@ -75,18 +75,21 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
         <p class="muted small">Pour rouler dehors, en France : trois boucles sur de vraies routes goudronnées, selon le vent du jour.</p>
         <label>Départ<input class="input" id="lpPlace" type="search" placeholder="Une ville, une adresse… ou un clic sur la carte" autocomplete="off"></label>
         <div class="gm-places" id="lpPlaces"></div>
+        <button class="btn" type="button" id="lpAim">${icon('pin', 16)} Choisir un point sur la carte</button>
         <select class="input" id="lpMine" aria-label="Partir du départ d’un de mes parcours"><option value="">… ou le départ d’un de mes parcours</option></select>
         <label><span>Distance <b id="lpKmT"></b></span><input type="range" id="lpKm" min="${LEAST}" max="${MOST}" step="5"></label>
         <div><span class="lp-lab">Montée</span><div class="seg" id="lpClimb">${CLIMBS.map((c) => `<button type="button" data-v="${c.id}">${c.name}</button>`).join('')}<button type="button" data-v="metres">D+ choisi</button></div></div>
         <label class="lp-metres" id="lpMetresL"><span>D+ souhaité (m)</span><input class="input" type="number" id="lpMetres" min="0" max="8000" step="50"></label>
         <p class="muted small" id="lpClimbT"></p>
-        <div class="lp-when"><label>Jour<input class="input" type="date" id="lpDay" min="${dayKey(new Date())}" value="${tomorrow}"></label><label>Heure de départ<input class="input" type="time" id="lpTime" step="900"></label></div>
+        <div class="lp-when"><label>Jour<input class="input" type="date" id="lpDay" min="${dayKey(new Date())}" value="${tomorrow}"></label><label id="lpTimeL">Heure de départ<input class="input" type="time" id="lpTime" step="900"></label></div>
+        <div><span class="lp-lab">Départ et vent</span><div class="seg" id="lpBest"><button type="button" data-v="">À mon heure</button><button type="button" data-v="1">${icon('wind', 14)} Meilleur vent du jour</button></div></div>
+        <p class="muted small" id="lpBestT">L’application essaie toutes les heures de la journée. Pour chaque boucle, elle garde celle où le vent gêne le moins à l’aller et pousse le plus au retour, en évitant la pluie et la nuit.</p>
         <div class="row gap wrap"><button class="btn primary" id="lpGo">${icon('repeat', 16)} <span>Générer trois boucles</span></button><button class="btn" id="lpMore" hidden>${icon('shuffle', 16)} D’autres propositions</button></div>
         <div class="lp-bar" id="lpBar" hidden><i></i></div>
         <div id="lpSay" class="lp-say" role="status"></div>
       </div>
       <div class="lp-right">
-        <div class="iv-map lp-map"><canvas id="lpMap" tabindex="0" aria-label="Carte des boucles proposées"></canvas><div class="iv-zoom"><button class="icon-btn" data-z="1" title="Zoomer">+</button><button class="icon-btn" data-z="-1" title="Dézoomer">−</button></div><div class="lp-wind" id="lpWind" hidden></div><span class="gm-credit">© IGN – Plan IGN, BD TOPO</span></div>
+        <div class="iv-map lp-map"><canvas id="lpMap" tabindex="0" aria-label="Carte des boucles proposées"></canvas><div class="iv-zoom"><button class="icon-btn" data-z="1" title="Zoomer">+</button><button class="icon-btn" data-z="-1" title="Dézoomer">−</button></div><div class="lp-wind" id="lpWind" hidden></div><div class="lp-aim" id="lpAimBar" hidden><b id="lpAimT"></b><button class="btn" type="button" data-aim="0">Annuler</button><button class="btn primary" type="button" data-aim="1">Partir d’ici</button></div><span class="gm-credit">© IGN – Plan IGN, BD TOPO</span></div>
         <div class="lp-list" id="lpList" hidden></div>
       </div>
     </div>` });
@@ -145,6 +148,14 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
     ctx.strokeStyle = '#fff';
     ctx.stroke();
   } });
+  // ---- the start chosen on the map, which takes the whole window meanwhile ----
+  let aim = null;
+  const aiming = (on) => {
+    aim = on ? { was: place, at: null } : null;
+    m.el.classList.toggle('lp-aiming', on);
+    $('#lpAimBar').hidden = !on;
+    if (on) ($('#lpAimT').textContent = 'Cliquez sur la carte à l’endroit du départ.'), ($('[data-aim="1"]').disabled = true);
+  };
   const fit = () => {
     const all = list.flatMap((q) => q.uv);
     if (all.length) map.fit(all.reduce((b, [u, v]) => [Math.min(b[0], u), Math.min(b[1], v), Math.max(b[2], u), Math.max(b[3], v)], [1, 1, 0, 0]), 34);
@@ -155,15 +166,18 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
   window.addEventListener('resize', refit);
   let drag = null;
   canvas.onpointerdown = (e) => {
-    drag = { x: e.clientX, y: e.clientY, far: 0 };
+    drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, far: 0 };
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    drag.far += Math.hypot(dx, dy);
+    // (a finger is never quite still)
+    const still = drag.far <= 4;
+    drag.far = Math.max(still ? 0 : 9, e.pointerType === 'mouse' ? Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) : Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) / 3);
+    if (drag.far <= 4) return;
     Object.assign(drag, { x: e.clientX, y: e.clientY });
-    if (drag.far > 4) map.pan(dx, dy);
+    map.pan(dx, dy);
   };
   canvas.onpointercancel = () => (drag = null);
   canvas.onpointerup = (e) => {
@@ -177,16 +191,39 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
       const d = (map.x(u) - x) ** 2 + (map.y(v) - y) ** 2;
       if (d < d2 || (d === d2 && i === sel)) (d2 = d), (near = i);
     }));
-    if (near >= 0) return pick(near);
+    if (near >= 0 && !aim) return pick(near);
     if (busy) return;
     const [lat, lon] = latLonOf(...map.at(x, y));
-    from({ name: 'Point choisi sur la carte', lat, lon }, false);
+    if (aim) {
+      aim.at = place = { name: 'Point choisi sur la carte', lat, lon };
+      $('#lpAimT').textContent = 'Départ ici ? Cliquez ailleurs pour le déplacer.';
+      $('[data-aim="1"]').disabled = false;
+      return map.draw();
+    }
+    spot({ name: 'Point choisi sur la carte', lat, lon });
   };
   canvas.onwheel = (e) => {
     e.preventDefault();
     const r = canvas.getBoundingClientRect();
     map.zoom(-Math.sign(e.deltaY) * 0.5, e.clientX - r.left, e.clientY - r.top);
   };
+  // (with the name of its town, when it is known)
+  const spot = (p) => {
+    from(p, false);
+    void api.towns.at([[p.lat, p.lon]]).then(([c] = []) => {
+      if (!open || place !== p || !c || !c[0]) return;
+      p.name = `Point choisi sur la carte (${c[0]})`;
+      if ($('#lpPlace').value === 'Point choisi sur la carte') $('#lpPlace').value = p.name;
+    }).catch(() => {});
+  };
+  $('#lpAim').onclick = () => !busy && aiming(true);
+  m.body.querySelectorAll('[data-aim]').forEach((b) => (b.onclick = () => {
+    const { was, at } = aim;
+    aiming(false);
+    place = was;
+    if (b.dataset.aim === '1' && at) spot(at);
+    map.draw();
+  }));
   m.body.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => map.zoom(+b.dataset.z)));
 
   // ---- what is asked for (only the words change: nothing is made again under a click) ----
@@ -203,6 +240,13 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
     m.body.querySelectorAll('#lpClimb button').forEach((b) => {
       b.classList.toggle('on', b.dataset.v === memo.climb);
       b.setAttribute('aria-pressed', b.dataset.v === memo.climb);
+    });
+    $('#lpTimeL').hidden = memo.best;
+    $('#lpBestT').hidden = !memo.best;
+    $('#lpAim').disabled = busy;
+    m.body.querySelectorAll('#lpBest button').forEach((b) => {
+      b.classList.toggle('on', !!b.dataset.v === !!memo.best);
+      b.setAttribute('aria-pressed', !!b.dataset.v === !!memo.best);
     });
     $('#lpGo').lastElementChild.textContent = busy ? 'Arrêter' : 'Générer trois boucles';
     $('#lpGo').classList.toggle('primary', !busy);
@@ -235,6 +279,10 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
   $('#lpTime').oninput = (e) => e.target.value && (memo.time = e.target.value);
   m.body.querySelectorAll('#lpClimb button').forEach((b) => (b.onclick = () => {
     memo.climb = b.dataset.v;
+    words();
+  }));
+  m.body.querySelectorAll('#lpBest button').forEach((b) => (b.onclick = () => {
+    memo.best = !!b.dataset.v;
     words();
   }));
   let typing = 0;
@@ -292,6 +340,7 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
         <div class="iv-top"><i></i><b title="${esc(q.name)}">${esc(q.name)}</b></div>
         <div class="lp-pics"><canvas class="lp-mini" aria-hidden="true"></canvas><canvas class="lp-prof" aria-hidden="true"></canvas></div>
         <div class="lp-facts"><b>${fmtNum(q.km, 1)} km</b><b>${fmtNum(q.up)} m D+</b><b title="À votre allure d’endurance, d’après votre profil. Retour vers ${hm(q.end)}${q.stops ? `, ${q.stops} arrêt${q.stops > 1 ? 's' : ''} de 10 min compris` : ''}.">≈ ${fmtDuration(q.sec)}</b><span>max ${fmtNum(q.steep, 0)} %</span></div>
+        ${q.start ? `<p class="lp-note lp-start">${icon('clock', 14)} <span>Meilleur départ : <b>${hm(q.start)}</b>, retour vers ${hm(q.end)}</span></p>` : ''}
         <p class="lp-note">${icon('wind', 14)} <span>${esc(windNote(q))}</span></p>
         ${out ? `<p class="lp-note warn">${icon('info', 14)} <span>${esc(out)}</span></p>` : ''}
         <div class="lp-act">${q.id ? `<span class="iv-kept">${icon('check', 14)} Dans vos parcours</span><button class="btn sm primary" type="button" data-open>Ouvrir</button>` : `<button class="btn sm primary" type="button" data-keep>${icon('plus', 14)} Ajouter à mes parcours</button>`}</div></div>`;
@@ -354,11 +403,13 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
       return say('Recherche arrêtée.');
     }
     if (!place) return say('Choisissez un départ : une ville, un de vos parcours, ou un clic sur la carte.', true);
-    const at = new Date(`${$('#lpDay').value || tomorrow}T${memo.time || '09:00'}`).getTime() / 1000;
+    const day = $('#lpDay').value || tomorrow, when = (t) => new Date(`${day}T${t}`).getTime() / 1000, soon = Math.max(when('06:00'), Date.now() / 1000), best = memo.best ? [soon, when('20:00')] : null;
+    if (best && best[0] > best[1] - 3600) return say('La journée est trop avancée : choisissez un autre jour.', true);
+    const at = best ? Math.max(soon, when('10:00')) : when(memo.time || '09:00');
     if (!(at * 1000 > Date.now() - 36e5)) return say('Ce départ est déjà passé : choisissez une heure à venir.', true);
     const P = S.profile, mine = (said = {});
     const again = others && !!wish && wish.km === memo.km && wish.start[0] === place.lat && wish.start[1] === place.lon;
-    wish = { start: [place.lat, place.lon], km: memo.km, climb: climb(), at };
+    wish = { start: [place.lat, place.lon], km: memo.km, climb: climb(), at, best };
     busy = true;
     picked = false;
     list = [];
@@ -377,8 +428,8 @@ export async function openLoops({ into = null, onKept = () => {} } = {}) {
       if (!got || said !== mine) return;
       busy = false;
       shown(got.list);
-      const w = got.sky === 'ok' ? (got.wind.kmh < 8 ? 'Presque pas de vent ce jour-là : il n’a pas guidé la recherche.' : `Départ ${longDay(at * 1000)} à ${hm(at)}. ${windward(got.list)}`)
-        : got.sky === 'late' ? 'Le vent n’est pas encore prévu pour ce jour (15 jours au plus) : il n’a pas été pris en compte.' : `Prévision indisponible (${esc(got.why.replace(/\.$/, ''))}) : le vent n’a pas été pris en compte.`;
+      const w = got.sky === 'ok' ? (got.wind.kmh < 8 ? 'Presque pas de vent ce jour-là : il n’a pas guidé la recherche.' : best ? `Le ${longDay(at * 1000)}, chaque boucle a sa meilleure heure de départ, écrite dans sa fiche. ${windward(got.list)}` : `Départ ${longDay(at * 1000)} à ${hm(at)}. ${windward(got.list)}`)
+        : got.sky === 'late' && best ? 'Le vent n’est pas encore prévu pour ce jour (15 jours au plus) : la meilleure heure ne peut pas être choisie.' : got.sky === 'late' ? 'Le vent n’est pas encore prévu pour ce jour (15 jours au plus) : il n’a pas été pris en compte.' : `Prévision indisponible (${esc(got.why.replace(/\.$/, ''))}) : le vent n’a pas été pris en compte.`;
       say(`<p><b>${esc(verdict(got.list, wish))}</b></p><p>${w}</p>${got.closed ? '<p>Les routes de col fermées l’hiver ont été évitées.</p>' : ''}<p class="muted">Avant de partir, regardez le tracé : les travaux et l’état de la chaussée ne sont pas connus.</p>`);
       void names(got.list);
     } catch (e) {
