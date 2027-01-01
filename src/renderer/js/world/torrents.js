@@ -750,7 +750,7 @@ export class Torrents {
         if (this._cut(mx, mz + sp) < F) for (let u = 2; u < F + 1; u += 2) even((F + 1) * M + u, 1);
       }
       skip[c] = 1;
-      squares.push({ a, b, F, H, B, C });
+      squares.push({ a, b, F, H, B, C, why: 1 });
     }
     return squares.length ? { skip, squares } : null;
   }

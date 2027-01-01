@@ -402,8 +402,8 @@ void main() {
         // (a wall is only damp; a pavement, a roof and a car are wet)
         w = c * mix(1.0, mix(0.9, kind > 0 ? 0.72 : 0.66, open1), wet);
         vec3 r = reflect(dir, N);
-        float gloss = kind > 0 || crag ? 0.04 : mix(0.45, 0.06, smoothstep(0.9, 0.97, up)) * mix(1.0, 0.4, smoothstep(30.0, 110.0, z)); // (a roof, a car; flat: mostly ground)
-        w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
+        float gloss = kind > 0 ? 0.04 : mix(0.45, 0.06, smoothstep(0.9, 0.97, up)) * mix(1.0, 0.4, smoothstep(30.0, 110.0, z)); // (a roof, a car; flat: mostly ground)
+        w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, crag ? 0.07 : 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
       }
       c = mix(w, c, road);
     }
