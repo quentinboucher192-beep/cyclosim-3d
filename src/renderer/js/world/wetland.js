@@ -174,6 +174,13 @@ void main() {
   if (white > 0.004 && a > 1.003 && a < 1.034) {
     level1 = clamp((a - 1.005) / 0.03, 0.0, 1.0);
     gl_FragColor.a = a = 0.95;
+  } else if (uCam.z > 0.5 && white > 0.004 && a > 0.4 && a < 1.2 && z < 90.0) {
+    // (a film, a photo: at the edge of a blade the mean of what it says and of what the ground says: as the blade beside it)
+    for (int i = 0; i < 4; i++) {
+      float b = texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a;
+      if (b > 1.003 && b < 1.034) level1 = min(level1, clamp((b - 1.005) / 0.03, 0.0, 1.0));
+    }
+    if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
