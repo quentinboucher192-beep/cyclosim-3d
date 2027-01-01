@@ -2135,8 +2135,10 @@ const FRAG_BODY = (at, lite) => `
       col = mix(col, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), z1.a) * (0.35 + 0.8 * grain), 0.8 * thin);
     }
   }
-  // (the turf has the tone of the grass of the season around it, the moss beside it half of that; in summer w = 0)
-  if (uRkDead.w > 0.0 && uCapture < 0.5) col = mix(col, dot(col, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w * (lawn > 0.5 ? 1.0 : 0.5 * bare * mossy));
+  // (the turf has the tone of the grass of the season around it, the moss beside it half of that; in summer w = 0.
+  // What the blades on it read of it, uCapture, has it too, but not while snow lies)
+  bool tone1 = uRkDead.w > 0.0 && (uCapture < 0.5 || uRkWhite <= 0.0);
+  if (tone1) col = mix(col, dot(col, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w * (lawn > 0.5 ? 1.0 : 0.5 * bare * mossy));
   // (snow lies: the turf says how much of the white stays between its tufts, where it is level enough: wetland.js lays it
   // with that of the ground)
   if (uRkWhite > 0.0 && uCapture < 0.5) {
@@ -2262,7 +2264,9 @@ const FRAG_BODY = (at, lite) => `
   if (uCapture > 0.5) {
     // (a blade here and there on the bare rock: it is no asphalt, the grass comes up to it)
     float gb = step(snow, 0.05) * max(lawn * smoothstep(0.45, 0.8, vRkA.w > 0.05 && vRkA.w < 0.15 ? 0.0 : O.y), 0.034 + 0.12 * mossy * O.y + 0.6 * scree * smoothstep(0.38, 0.85, vRkA.z * 0.8 + (z2.b - 0.5) * 1.3 + (z1.r - 0.5) * 0.9));
-    gl_FragColor = vec4(mix(col, vRkC.rgb * vRkC.rgb * dry1, step(0.03, gb)), floor(gb * 31.0 + 0.5) + mix(0.75, 0.45, scree) * 0.98);
+    vec3 under1 = vRkC.rgb * vRkC.rgb * dry1;
+    if (tone1) under1 = mix(under1, dot(under1, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w);
+    gl_FragColor = vec4(mix(col, under1, step(0.03, gb)), floor(gb * 31.0 + 0.5) + mix(0.75, 0.45, scree) * 0.98);
     return;
   }
 }
