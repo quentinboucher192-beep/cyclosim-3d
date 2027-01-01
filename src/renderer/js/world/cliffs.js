@@ -1979,6 +1979,7 @@ vRkZ = textureLod(uNz, vRkP.xz * 0.031 + vRkP.y * 0.043, 3.0);
 export const ROCK_WHITE = { value: 0 };
 const FRAG_HEAD = `
 uniform float uRkWhite;
+float rkTurf = -1.0;
 uniform vec4 uRkDead;
 varying vec2 vRkUv;
 varying vec4 vRkT, vRkA, vRkC, vRkZ;
@@ -2134,14 +2135,11 @@ const FRAG_BODY = (at, lite) => `
       col = mix(col, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), z1.a) * (0.35 + 0.8 * grain), 0.8 * thin);
     }
   }
-  // (snow lies: the turf has the tone of the grass of that season around it, the moss beside it half of that; and
-  // what falls stays between its tufts, where it lies level enough. The rest of the white comes with that of the ground)
+  // (snow lies: the turf has the tone of the grass of that season around it, the moss beside it half of that. And it says
+  // how much of the white stays between its tufts, where it is level enough: wetland.js lays it with that of the ground)
   if (uRkWhite > 0.0 && uCapture < 0.5) {
     col = mix(col, dot(col, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w * smoothstep(0.0, 0.4, uRkWhite) * (lawn > 0.5 ? 1.0 : 0.5 * bare * mossy));
-    if (lawn > 0.5) {
-      float lies = O.y + 0.55 * (z1.b - 0.5) + 0.45 * (z2.g - 0.5) + 0.3 * (0.5 - g.a) * near - 0.62 + 0.3 * (1.0 - uRkWhite);
-      col = mix(col, ${SNOW_TONE} * (0.8 + 0.2 * grain), 0.9 * smoothstep(0.0, 0.2, lies));
-    }
+    if (lawn > 0.5) rkTurf = smoothstep(0.0, 0.3, O.y + 0.5 * (z1.b - 0.5) + 0.4 * (z2.g - 0.5) + 0.35 * (0.5 - g.a) * near - 0.78);
   }
   if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
   // Snow: what the summer has left of it, on the flat tops, on the ledges and in
@@ -2287,6 +2285,7 @@ export function rockMaterial(kind) {
       .replace('#include <color_fragment>', FRAG_BODY((n) => (moved ? `uGL[${layerOf(n)}]` : layerOf(n) + '.0'), lite))
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(rkN, 0.0)).xyz), nonPerturbedNormal = normal;')
       .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (rkTurf >= 0.0) gl_FragColor.a = 0.906 + 0.008 * rkTurf; // (see wetland.js)')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
   m.customProgramCacheKey = () => 'rock17' + (lite ? 'L' : '');

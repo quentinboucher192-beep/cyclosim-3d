@@ -63,6 +63,7 @@ export class Downpour {
     this.speed = new THREE.Vector3();
     this.snowy = false;
     this.gone = this.last = null;
+    ROCK_WHITE.value = 0;
     if (this.told) this._tell(false);
     if (!this.soaked) return;
     this.soaked = undefined;
@@ -102,6 +103,7 @@ export class Downpour {
       else this.L = fallen(L, this.sky, this.goal ? ride * 1.5 : ride, this.goal ? G : null);
     }
     if (!this.on) {
+      ROCK_WHITE.value = 0;
       if (this.told) this._tell(false);
       this.last = null;
       return;
@@ -173,7 +175,6 @@ export class Downpour {
       }
     }
     if (!on && this.world.meadow) this.world.meadow.group.position.y = 0;
-    if (!on) ROCK_WHITE.value = 0;
     if (!on) for (const t of [this.over, this.small]) if (t) t.dispose(); // (its place is given back)
   }
 
