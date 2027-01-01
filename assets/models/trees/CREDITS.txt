@@ -9,8 +9,7 @@ Poly Haven (https://polyhaven.com), CC0
                        its twigs: the sprays of the spruce
   pine_sapling_medium  https://polyhaven.com/a/pine_sapling_medium
                        Rob Tuytel (photography), Rico Cilliers (modeling)
-                       its twigs: the sprays of the pine in the distant pictures, and the colour
-                       of its needles from close by (redrawn by needles.py)
+                       its twigs: the sprays of the pine
   grass_medium_02      https://polyhaven.com/a/grass_medium_02
                        Rico Cilliers
                        the grass at the foot of the trees
@@ -35,7 +34,7 @@ Files
   trees.glb       six plants: detailed mesh (_0), light mesh (_1), outline of
                   the distant picture (_far); no textures inside
                   (the light of each bough: masses.py; the cushions of the pines: pines.py)
-  cards_col.webp  colour and coverage of the foliage cards (without loss: needles.py)
+  cards_col.webp  colour and coverage of the foliage cards
   cards_nrm.jpg   R: under 0.35 wood, over it a number for each leaf; G, B:
                   tilt of the leaves of the cards
   bark_col.jpg, bark_nrm.jpg   the four barks: spruce, pine, oak, birch
