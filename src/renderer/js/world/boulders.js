@@ -1074,7 +1074,6 @@ export function* boulderJob(list, { shadows = false, wet = null, ground = null, 
   mid.round();
   const M = new THREE.Matrix4(), K = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q0 = new THREE.Quaternion(), T = new THREE.Quaternion(), A = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
   const flat = ground && asDrawn(ground, list, cell, turn), drawn = flat && lift ? (x, z) => flat(x, z) + lift(x, z) : flat;
-  if (flat) for (const b of list) (globalThis.__B ??= []).push([b.x, b.z, flat(b.x, b.z), wet ? 1 : cell < 1 ? 2 : 3, b.s, b.y]);
   const bigs = one ? 0 : list.reduce((n, b) => n + (b.s >= BIG ? 1 : 0), 0), lots = [list.length - bigs, bigs].map((n) => ({ n: 0, at: new Float32Array(n * 16), data: new Float32Array(n * EACH) })), shade = drawn && { n: 0, at: new Float32Array(list.length * SHADE_AT * 3), how: new Float32Array(list.length * SHADE_AT * 3) };
   // (the small ones have rolled more)
   const land = !wet, age = worn ?? (land ? 0.35 : 0.55), pick = [shapesOf(Math.min(1, age + 0.2)), shapesOf(age)];
