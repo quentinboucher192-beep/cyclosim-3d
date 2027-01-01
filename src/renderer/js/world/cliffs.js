@@ -494,8 +494,8 @@ export class RockCuts {
   }
 
   // The same where the large squares of the ground stand as a wall and no rock is laid against it: bare earth,
-  // small stones and its shade at its foot, not a lawn that ends in a line. (hs: their heights, W of them in a row)
-  *sills(t, size, sp, hs, W) {
+  // small stones and its shade at its foot, not a lawn that ends in a line. (hs: their heights, W of them in a row; fine: those cut finer)
+  *sills(t, size, sp, hs, W, fine) {
     const { d, C } = t.cover, k = C / t.cover.S, N = Math.round(size / sp), geo = this.field.geo, wall = new Uint8Array(N * N), at = (t.sill = []);
     let any = false;
     for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
@@ -504,8 +504,14 @@ export class RockCuts {
     }
     if (!any) return;
     yield;
+    const small = new Map();
+    for (const q of fine) small.set(q.b * N + q.a, q);
     const H = (x, z) => {
-      const u = clamp((x - t.x0) / sp, 0, N - 1e-3), v = clamp((z - t.z0) / sp, 0, N - 1e-3), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b, o = (b + 1) * W + a + 1, A = hs[o], B = hs[o + 1], D = hs[o + W], E = hs[o + W + 1];
+      const u = clamp((x - t.x0) / sp, 0, N - 1e-3), v = clamp((z - t.z0) / sp, 0, N - 1e-3), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b, o = (b + 1) * W + a + 1, A = hs[o], B = hs[o + 1], D = hs[o + W], E = hs[o + W + 1], s = small.get(b * N + a);
+      if (s) {
+        const l = Math.floor(p * s.F), m = Math.floor(q * s.F), e = p * s.F - l, g = q * s.F - m, j = (m + 1) * (s.F + 3) + l + 1, J = s.H, R = j + s.F + 3;
+        return e + g <= 1 ? J[j] + (J[j + 1] - J[j]) * e + (J[R] - J[j]) * g : J[R + 1] + (J[R] - J[R + 1]) * (1 - e) + (J[j + 1] - J[R + 1]) * (1 - g);
+      }
       // (a wall is cut along the more level of its diagonals)
       if (Math.max(A, B, D, E) - Math.min(A, B, D, E) > 1.5 * sp && Math.abs(A - E) < 0.7 * Math.abs(B - D)) return p > q ? A + (B - A) * p + (E - B) * q : A + (E - D) * p + (D - A) * q;
       return p + q <= 1 ? A + (B - A) * p + (D - A) * q : E + (D - E) * (1 - p) + (B - E) * (1 - q);
