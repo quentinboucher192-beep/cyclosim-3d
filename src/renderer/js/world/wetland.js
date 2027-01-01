@@ -169,6 +169,19 @@ void main() {
     share = a / 0.9;
     kind = -1;
   }
+  // (grass on a steep ground: how level that is, see vSteep in blades.js; 1: no such thing)
+  float level1 = 1.0;
+  if (white > 0.004 && a > 1.003 && a < 1.034) {
+    level1 = clamp((a - 1.005) / 0.03, 0.0, 1.0);
+    gl_FragColor.a = a = 0.95;
+  } else if (uCam.z > 0.5 && white > 0.004 && a > 0.4 && a < 1.2 && z < 90.0) {
+    // (a film, a photo: at the edge of a blade the mean of what it says and of what the ground says: as the blade beside it)
+    for (int i = 0; i < 4; i++) {
+      float b = texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a;
+      if (b > 1.003 && b < 1.034) level1 = min(level1, clamp((b - 1.005) / 0.03, 0.0, 1.0));
+    }
+    if (level1 < 0.95) gl_FragColor.a = a = 0.95;
+  }
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
   if (a >= 0.0 && a < 0.999) for (int i = 0; i < 4; i++) leaf = leaf || texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a > 1.2;
@@ -250,11 +263,17 @@ void main() {
   bool laid = false;
   float above = 1e9; // (what is seen some twenty points higher)
   float bare = up; // (how it lies, seen from close: a stone is steep in a gentle slope)
+  float held = 1.0; // (the ground beside a grass that says how steep it is there)
   if (white > 0.004 && !water && !hair && (leaf ? z < 60.0 : z < (land ? 700.0 : 4000.0))) {
     int R = int(clamp(2.0 / foot, 5.0 + 5.0 * smoothstep(120.0, 500.0, z), 20.0));
     vec2 q = px * float(R);
     float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
     if (I.y + R <= last.y) above = t6;
+    // (a side that falls on a grass standing there: read as if it were ground, a wall would be level below each tuft)
+    if (!lawn && !leaf && road < 0.5 && z < 90.0) for (int i = 0; i < 4; i++) {
+      float b = texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0) * R, ivec2(0), last), 0).a;
+      if (b > 1.003 && b < 1.034) held = min(held, clamp((b - 1.005) / 0.03, 0.0, 1.0));
+    }
     vec3 A = at(vUv - vec2(q.x, 0.0), l6) - V0, B = at(vUv + vec2(q.x, 0.0), r6) - V0, C = at(vUv - vec2(0.0, q.y), b6) - V0, D = at(vUv + vec2(0.0, q.y), t6) - V0;
     float la = length(A), lb = length(B), lc = length(C), ld = length(D);
     // (on a plane one over the distance goes evenly over the picture: what stands in front of
@@ -460,6 +479,13 @@ void main() {
         }
       }
       if (lawn && laid) k = max(k, 0.94);
+      // (grass on a bank or on a wall too steep for the snow: what lies there is what lies on the ground around it, no
+      // blanket; it has a little on its tips)
+      if (held < 0.95) k = min(k, smoothstep(0.0, 0.16, held + 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5) + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - 0.6));
+      if (lawn && level1 < 0.95) {
+        held = level1 + 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5) + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5);
+        k *= max(smoothstep(0.74, 0.9, held), smoothstep(0.82, 0.9, level1));
+      }
       float lies = smoothstep(-e, e, (patch1 - 0.5) * 0.9 + grown);
       // (dark woods far away: their floor is not seen, their crowns hold less)
       float wood = kind < 0 && !leaf && !lawn && z > 140.0 ? smoothstep(0.02, 0.12, (c.g - c.r) / max(c.g, 1e-3)) * (1.0 - smoothstep(0.03, 0.12, L / max(dot(dyAllK.rgb, LUMA), 1e-3))) : 0.0;
