@@ -1508,11 +1508,13 @@ export class TerrainTiles {
     let o = 0;
     // (the sides of the road first: the ground they hide is not drawn)
     if (sides) for (const k of sides.I) idx[o++] = V - sides.P.length / 6 + k;
+    let turn = null; // (the large squares cut the other way)
     for (let b = 0; b < N; b++) {
       for (let a = 0; a < N; a++) {
         if (skip[b * N + a]) continue;
         const p = b * (N + 1) + a, k = (b + 1) * W + a + 1;
         if (turned(hs[k], hs[k + 1], hs[k + W], hs[k + W + 1], sp)) {
+          (turn ??= new Uint8Array(N * N))[b * N + a] = 1;
           idx[o++] = p; idx[o++] = p + N + 1; idx[o++] = p + N + 2;
           idx[o++] = p; idx[o++] = p + N + 2; idx[o++] = p + 1;
           continue;
@@ -1604,7 +1606,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: cut && cut.down ? both(cut.down, hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at) : hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, turn, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: cut && cut.down ? both(cut.down, hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at) : hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
@@ -1865,8 +1867,8 @@ export class TerrainTiles {
       const y = f.height(x, z, info) + (t.lift ? t.lift(x, z) : 0);
       if (info.d > near + 0.3) list.push({ x, y, z, s, seed: (more() * 1e9) | 0 });
     }
-    const lots = [];
-    if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift }));
+    const lots = [], N = this.segs, turn = t.turn && ((i, j) => (i -= t.i * N) >= 0 && i < N && (j -= t.j * N) >= 0 && j < N && t.turn[j * N + i] === 1);
+    if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift, turn }));
     // (those that have fallen from the rock beside the road: sharp)
     const fell = f.cuts ? yield* f.cuts.fallen(t, S, this.stones, this.shadows, t.sp) : [];
     // (two lots: the nearest stone of a lot decides how fine all of it is drawn)
