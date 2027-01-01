@@ -378,13 +378,11 @@ class Reach {
   *_lower(T, g, cap) {
     const { n, x, z, y, hw, field } = this, low = y.slice(), a = Math.max(0, n - 30);
     const end = yield* digAlong(field, x, z, a, n, this.ground);
-    if (end) console.log('END ' + [Math.round(x[n-1]), Math.round(z[n-1]), n] + ' T ' + Array.from(T.slice(a), (v) => Math.round(v * 10) / 10).join(' ') + ' | dug ' + Array.from(end, (v) => Math.round(v * 10) / 10).join(' '));
     let moved = false;
     if (end && T[n - 1] - end[n - 1 - a] > 1.5) {
-      const t = T.slice();
-      for (let i = a; i < n; i++) t[i] = Math.min(t[i], end[i - a] - 0.35);
-      const e = blur(t, 2);
-      for (let i = Math.max(0, a - 6); i < n; i++) if (e[i] < low[i]) (low[i] = e[i]), (moved = true);
+      g = g.slice();
+      for (let i = a; i < n; i++) if (end[i - a] - 0.35 < T[i] - 0.3) g[i] = Math.min(g[i], end[i - a] - 0.35);
+      for (let i = a; i < n; i++) if (g[i] < low[i]) (low[i] = g[i]), (moved = true);
     }
     for (let i = 0; i < n; i++) {
       if (!(y[i] > g[i])) continue;
@@ -678,7 +676,7 @@ export class Torrents {
       const cuts = yield* piecesAlong(this.field, a, nodes);
       for (let q = 0; q + 1 < cuts.length; q++) {
         const part = (v) => v.slice(cuts[q], cuts[q + 1] + 1);
-        made.push(yield* Reach.of(this.field, { x: part(a.x), z: part(a.z), hw: part(a.hw) }, seed + 50021 * q, nodes));
+        made.push(yield* Reach.of(this.field, { x: part(a.x), z: part(a.z), hw: part(a.hw) }, seed, nodes));
       }
     }
     w.reaches = made; // (all of them together)
