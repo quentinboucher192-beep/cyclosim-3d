@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mulberry32, Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { waterBox, crossings, riverWidth, NARROW } from './waterways.js';
-import { fineBanks, digAlong } from './shores.js';
+import { fineBanks } from './shores.js';
 import { atOnce } from './slices.js';
 
 const GRID = 5; // squares of the ground (m)
@@ -14,7 +14,6 @@ const FINE = 8; // those crossed by a bed are cut 8 x 8 (4 x 4 away from the rou
 export const REACH = 520; // farther from the route a stream stays a simple ribbon (m)
 const FALL = 1.4; // a higher step is a waterfall (m)
 const DEEP = 2.5; // deepest bed (m)
-const FULL = 1; // a deeper hollow is not filled: the stream stays on the ground (m)
 
 const nz = new Noise2D(4711);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -221,43 +220,17 @@ function* axesOf(field, w) {
   return out;
 }
 
-// The way from one end of a stream to the other can go down a valley and up the
-// next one, where two streams meet: cut there, both run down to that place.
-// (the ground across it is looked up here, for Reach.of too: nodes)
-function* valleysOf(field, { x, z, hw }, nodes) {
-  const n = x.length, [tx, tz] = tangents(x, z, 2), G = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    if (i % 24 === 0) yield;
-    G[i] = Infinity;
-    for (const t of [-hw[i] - 6, -hw[i], 0, hw[i], hw[i] + 6]) {
-      const h = meshHeight(field, nodes, x[i] - tz[i] * t, z[i] + tx[i] * t);
-      if (Math.abs(t) <= hw[i]) G[i] = Math.min(G[i], h);
-    }
-  }
-  const g = blur(G, 2), up = new Float64Array(n);
-  let m = Infinity, s = 0;
-  // (how much there is to dig for the water to go down to i, from both ends)
-  for (let i = 0; i < n; i++) up[i] = s += g[i] - (m = Math.min(m, g[i]));
-  const whole = s;
-  let v = 0, best = Infinity, top = -Infinity;
-  (m = Infinity), (s = 0);
-  for (let i = n - 1; i >= 0; i--) {
-    s += g[i] - (m = Math.min(m, g[i]));
-    if (up[i] + s < best) (best = up[i] + s), (v = i);
-  }
-  if (v < 12 || v > n - 13 || Math.min(whole, s) - best < 120) return [[0, n]];
-  for (let i = 0; i < v; i++) top = Math.max(top, g[i]);
-  let far = -Infinity;
-  for (let i = v; i < n; i++) far = Math.max(far, g[i]);
-  return Math.min(top, far) - g[v] > 3 ? [[0, v + 1], [v, n]] : [[0, n]];
-}
-
 // ---------------------------------------------------------- the profile ---
 // One reach of a stream, from its top (s = 0) down.
 class Reach {
-  // Most of the time goes into the heights of the ground: they have been looked
-  // up first, little by little (nodes: see valleysOf).
-  static *of(field, axis, seed, nodes) {
+  // Most of the time goes into the heights of the ground: they are looked up
+  // first, little by little.
+  static *of(field, axis, seed) {
+    const { x, z, hw } = axis, nodes = new Map(), [tx, tz] = tangents(x, z, 2);
+    for (let i = 0; i < x.length; i++) {
+      if (i % 24 === 0) yield;
+      for (const t of [-hw[i] - 6, -hw[i], 0, hw[i], hw[i] + 6]) meshHeight(field, nodes, x[i] - tz[i] * t, z[i] + tx[i] * t);
+    }
     const r = new Reach(field, seed, nodes);
     yield* r._shape(axis);
     return r;
@@ -320,7 +293,7 @@ class Reach {
     yield;
     // ---- the water always goes down: the hollows of the relief are filled so
     // that no bed is dug deeper than DEEP
-    const g = blur(T, 2), y = g.slice();
+    const y = blur(T, 2);
     for (let i = n - 1, m = -Infinity; i >= 0; i--) {
       m = Math.max(m, y[i]);
       y[i] = Math.max(y[i], m - DEEP);
@@ -330,8 +303,6 @@ class Reach {
     this.rnd = mulberry32(seed);
     yield;
     yield* this._pools();
-    yield;
-    yield* this._lower(T, g, cap);
     // ---- how much of the bed the water fills, and where
     this.wide = [new Float32Array(n), new Float32Array(n)];
     this.bar = [new Float32Array(n), new Float32Array(n)];
@@ -359,85 +330,6 @@ class Reach {
     }
   }
 
-  // Where the water would run on a dam, on a deep hollow filled up to the next
-  // hump (FULL), it follows the ground. Then it cuts through the hump, if that
-  // makes a gorge; else it goes under it (open: 0) and comes out at its top. And
-  // it comes down to the lake or the wide river it ends in, whose banks are dug.
-  // All the rest stays as it was. (T, g: the ground along it, raw and even)
-  *_lower(T, g, cap) {
-    const { n, x, z, y, hw, field } = this, low = y.slice(), a = Math.max(0, n - 30);
-    const end = yield* digAlong(field, x, z, a, n, this.ground);
-    let moved = false;
-    if (end && T[n - 1] - end[n - 1 - a] > 1.5) {
-      const t = T.slice();
-      for (let i = a; i < n; i++) t[i] = Math.min(t[i], end[i - a] - 0.35);
-      const e = blur(t, 2);
-      for (let i = Math.max(0, a - 6); i < n; i++) if (e[i] < low[i]) (low[i] = e[i]), (moved = true);
-    }
-    for (let i = 0; i < n; i++) {
-      if (!(y[i] > g[i])) continue;
-      let j = i, m = 0;
-      for (; j < n && y[j] > g[j]; j++) m = Math.max(m, y[j] - g[j]);
-      if (m > FULL) {
-        for (let k = i; k < j; k++) low[k] = Math.min(low[k], g[k]);
-        moved = true;
-      }
-      i = j;
-    }
-    if (!moved) return;
-    const open = (this.open = new Float32Array(n).fill(1));
-    for (let i = 1, gorge = 0; i < n; i++) {
-      const was = low[i - 1];
-      low[i] = Math.min(low[i], was - 0.002, cap[i]);
-      if (i < gorge || g[i] - low[i] < 2 || low[i] > y[i] - 0.01) continue;
-      let c = i, j = i;
-      for (; j < n && g[j] > was + 2; j++) if (g[j] > g[c]) c = j;
-      if (g[c] - was < 8 && j - i < 120) {
-        gorge = j;
-        continue;
-      }
-      if (c - i < 6) continue;
-      for (let k = i; k <= c; k++) {
-        const up = smooth(c - 24, c, k);
-        low[k] = Math.min(mix(was, Math.min(y[c], g[c]), up), cap[k], g[k] - (k < c - 3 ? 1 : 0));
-        open[k] = k === c ? 0 : Math.min(open[k], 1 - smooth(i, i + 6, k));
-      }
-      for (let k = c + 1; k < Math.min(n, c + 7); k++) open[k] = smooth(c, c + 7, k);
-      i = c;
-    }
-    const old = this.pools, P = (this.pools = []), R = mulberry32(this.seed + 7), differs = (i) => Math.abs(low[i] - y[i]) > 0.01;
-    this.y = low;
-    for (let i = 0; i < n; i++) {
-      if (i % 50 === 0) yield;
-      if (g[i] - low[i] < 2 || !differs(i)) continue;
-      // (no wall where the bed ends)
-      for (const q of [0, 1]) {
-        const t = (q ? 1 : -1) * (FAR - 1), G = this.ground(x[i] - this.tz[i] * t, z[i] + this.tx[i] * t);
-        this.bank[q][i] = clamp((G - low[i] - 0.2) / Math.max(3, FAR - 2.5 - hw[i]), this.bank[q][i], Math.max(5, this.bank[q][i]));
-      }
-    }
-    let o = 0, s = 0;
-    for (let i = 0; i < n; i++) {
-      if (i % 200 === 0) yield;
-      if (!differs(i)) continue;
-      let j = i + 1;
-      for (let k = j; k < Math.min(n, j + 12); k++) if (differs(k)) j = k + 1;
-      const s0 = Math.max(s, i - 10), s1 = Math.min(this.len, j + 1);
-      // the steps before it, as they were; then new ones
-      for (; o < old.length && old[o].s1 <= s0; o++) P.push(old[o]);
-      s = P.length ? P[P.length - 1].s1 : 0;
-      if (o < old.length && old[o].run && old[o].s0 < s0) P.push({ ...old[o], s1: (s = s0) });
-      while (o < old.length && (old[o].run ? old[o].s1 <= s1 : old[o].s0 < s1)) o++;
-      const to = o === old.length ? this.len : Math.max(s1, old[o].s0);
-      yield* this._stairs(s, to, R);
-      if (o < old.length && old[o].s0 < to) old[o] = { ...old[o], s0: to };
-      s = to;
-      i = Math.max(j, Math.ceil(to)) - 1;
-    }
-    for (; o < old.length; o++) P.push(old[o]);
-    this._index();
-  }
-
   // Natural height of the water at s, before the steps.
   _y(s) {
     s = clamp(s, 0, this.len);
@@ -448,15 +340,8 @@ class Reach {
   // The stream as a staircase: pools, nearly level, joined by small steps,
   // or by falls where it is steep. Where it is gentle it just runs.
   *_pools() {
-    this.pools = [];
-    yield* this._stairs(0, this.len, this.rnd);
-    this._index();
-  }
-
-  // From s to L, at the end of this.pools.
-  *_stairs(s, L, R) {
-    const P = this.pools;
-    let turns = 0;
+    const P = (this.pools = []), R = this.rnd, L = this.len;
+    let s = 0, prev = this._y(0), turns = 0;
     while (s < L - 0.01) {
       if (++turns % 150 === 0) yield;
       const near = (this._y(s) - this._y(s + 5)) / 5, sg = (this._y(s) - this._y(s + 9)) / Math.min(9, Math.max(1, L - s));
@@ -466,6 +351,7 @@ class Reach {
         if (last && last.run) last.s1 = e;
         else P.push({ s0: s, s1: e, h: 0, run: true, slope: sg });
         s = e;
+        prev = this._y(e);
         continue;
       }
       const steep = Math.max(near, sg);
@@ -478,11 +364,9 @@ class Reach {
       const y1 = this._y(e), tilt = Math.min(0.05, 0.22 * steep), h = Math.max(0, y0 - (y1 + tilt * (e - s)));
       P.push({ s0: s, s1: e, h, y1, tilt, fall: h >= FALL, slope: steep, run: false, k: P.length });
       s = e;
+      prev = y1;
     }
-  }
-
-  _index() {
-    const P = this.pools;
+    this.top = prev;
     this.first = new Int32Array(this.n + 1);
     for (let i = 0, k = 0; i <= this.n; i++) {
       while (k + 1 < P.length && P[k].s1 <= i) k++;
@@ -660,12 +544,8 @@ export class Torrents {
     if (w.reaches) return w.reaches;
     riverWidth(w);
     const made = [];
-    let k = 0;
     for (const a of yield* axesOf(this.field, w)) {
-      const seed = 1 + Math.abs(Math.round(a.x[0] * 7 + a.z[0] * 13)) + 131 * k++, nodes = new Map();
-      for (const [i, j] of yield* valleysOf(this.field, a, nodes)) {
-        made.push(yield* Reach.of(this.field, { x: a.x.slice(i, j), z: a.z.slice(i, j), hw: a.hw.slice(i, j) }, seed + 50021 * (i && 1), nodes));
-      }
+      made.push(yield* Reach.of(this.field, a, 1 + Math.abs(Math.round(a.x[0] * 7 + a.z[0] * 13)) + 131 * made.length));
     }
     w.reaches = made; // (all of them together)
     for (const r of made) {
@@ -732,12 +612,6 @@ export class Torrents {
       s = clamp(s, bi - 1, bi + 1);
       const t = -(x - r.at(r.x, s)) * r.at(r.tz, s) + (z - r.at(r.z, s)) * r.at(r.tx, s);
       r.bed(s, t, over, G, x, z, out);
-      if (r.open) {
-        const k = r.at(r.open, s);
-        out[0] = G + (out[0] - G) * k;
-        out[1] *= k;
-        out[2] *= k;
-      }
       if (Math.abs(out[0] - G) < 1e-4) continue;
       // (where two streams meet, the lower bed)
       if (!any || out[0] < h) h = out[0];
