@@ -1495,17 +1495,26 @@ export class TerrainTiles {
       uv1[v * 2] = uv1[q * 2];
       uv1[v * 2 + 1] = uv1[q * 2 + 1];
     }
+    {
+      const why = new Uint8Array(N * N), P9 = (globalThis.__P ??= new Map());
+      for (const q of fine) why[q.b * N + q.a] = q.why || (beds && beds.squares.includes(q) ? 2 : cut && [...cut].includes(q) ? 3 : 4);
+      for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
+        const k = (b + 1) * W + a + 1, A = hs[k], B = hs[k + 1], C = hs[k + W], D = hs[k + W + 1], y = why[b * N + a];
+        if (!y && !turned(A, B, C, D, sp) && !(Math.max(A, B, C, D) - Math.min(A, B, C, D) > 1.5 * sp)) { globalThis.__N = (globalThis.__N || 0) + 1; continue; }
+        P9.set((i * N + a) + ',' + (j * N + b), { y, t: turned(A, B, C, D, sp), h: [A, B, C, D], d: ds[k], wet: !!(hs.who && (hs.who[k] || hs.who[k + 1] || hs.who[k + W] || hs.who[k + W + 1])), q: y ? fine.find((q) => q.a === a && q.b === b) : null });
+      }
+    }
     const idx = new (V > 65535 ? Uint32Array : Uint16Array)((N * N - fine.length + cuts) * 6 + (sides ? sides.I.length : 0) + ring.length * 12);
     let o = 0;
     // (the sides of the road first: the ground they hide is not drawn)
     if (sides) for (const k of sides.I) idx[o++] = V - sides.P.length / 6 + k;
-    let turn = null; // (the large squares cut the other way)
+    let fold = null; // (beside the road: how much those cut the other way leave the plain mean of their corners, for the stones)
     for (let b = 0; b < N; b++) {
       for (let a = 0; a < N; a++) {
         if (skip[b * N + a]) continue;
         const p = b * (N + 1) + a, k = (b + 1) * W + a + 1;
         if (turned(hs[k], hs[k + 1], hs[k + W], hs[k + W + 1], sp)) {
-          (turn ??= new Uint8Array(N * N))[b * N + a] = 1;
+          if (dMin <= 30) (fold ??= new Float32Array(N * N))[b * N + a] = hs[k] + hs[k + W + 1] - hs[k + 1] - hs[k + W];
           idx[o++] = p; idx[o++] = p + N + 1; idx[o++] = p + N + 2;
           idx[o++] = p; idx[o++] = p + N + 2; idx[o++] = p + 1;
           continue;
@@ -1597,7 +1606,7 @@ export class TerrainTiles {
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
     group.add(mesh);
-    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, turn, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: cut && cut.down ? both(cut.down, hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at) : hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
+    const tile = { i, j, sp, x0, z0, cx, cz, group, mesh, nGround, fold, shape: this.sideRoads ? { P: pos, I: idx } : null, beds: beds && beds.squares, lift: cut && cut.down ? both(cut.down, hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at) : hs.lift ? hs.lift(bumps && bumps.at) : bumps && bumps.at, dRoad: dMin, cover: null, plain: null, draped: false, disposed: false, ctl: null, photo: null };
     // (away from the road, the coarser terrain and its photo stay until this
     // tile has its own photo: no patchwork of plain greens in the distance)
     mesh.visible = !this.photos || !this.mid || dMin < 130;
@@ -1858,12 +1867,15 @@ export class TerrainTiles {
       const y = f.height(x, z, info) + (t.lift ? t.lift(x, z) : 0);
       if (info.d > near + 0.3) list.push({ x, y, z, s, seed: (more() * 1e9) | 0 });
     }
-    const lots = [], N = this.segs, turn = t.turn && ((i, j) => (i -= t.i * N) >= 0 && i < N && (j -= t.j * N) >= 0 && j < N && t.turn[j * N + i] === 1);
-    if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift, turn }));
+    const lots = [], N = this.segs, fold = t.fold && ((x, z) => {
+      const u = (x - t.x0) / t.sp, v = (z - t.z0) / t.sp, a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b;
+      return a < 0 || b < 0 || a >= N || b >= N ? 0 : t.fold[b * N + a] * Math.min(p, q) * (1 - Math.max(p, q));
+    });
+    if (list.length) lots.push(yield* boulderJob(list, { shadows: this.shadows, ground: (x, z) => f.height(x, z), lift: t.lift && fold ? both(t.lift, fold) : t.lift || fold }));
     // (those that have fallen from the rock beside the road: sharp)
     const fell = f.cuts ? yield* f.cuts.fallen(t, S, this.stones, this.shadows, t.sp) : [];
     // (two lots: the nearest stone of a lot decides how fine all of it is drawn)
-    for (const some of [fell.filter((b) => !b.bank), fell.filter((b) => b.bank)]) if (some.length) lots.push(yield* boulderJob(some, { shadows: this.shadows, ground: f.cuts.foot(t.sp), cell: 0.625, worn: 0, one: true, most: this.stones < 1 || some[0].bank ? 1 : 2, shade: this.shadows ? 0.24 : 0.32 }));
+    for (const some of [fell.filter((b) => !b.bank), fell.filter((b) => b.bank)]) if (some.length) lots.push(yield* boulderJob(some, { shadows: this.shadows, ground: f.cuts.foot(t.sp), lift: fold, cell: 0.625, worn: 0, one: true, most: this.stones < 1 || some[0].bank ? 1 : 2, shade: this.shadows ? 0.24 : 0.32 }));
     // (those of a bank: the shade around them is enough)
     if (fell.length && fell.some((b) => b.bank)) lots[lots.length - 1].traverse((o) => (o.castShadow = false));
     if (!lots.length) return;
