@@ -45,7 +45,6 @@ const U = {
   uSeasonB: { value: new THREE.Vector4() },
   uSeasonF: { value: 0 },
 };
-export const SEASON_GRASS = U.uSeasonG; // (the turf on the rocks reads it while there is snow, see cliffs.js)
 // The numbers of a season, for all that is drawn with them.
 export function setSeason(id) {
   SEASON.id = seasonOf(id);
@@ -111,8 +110,6 @@ const CHANGE = {
   }`);
     fs = put(fs, 'int crop = int(ld.r * 255.0 + 0.5) - 1;', 'int crop = int(ld.r * 255.0 + 0.5) - 1;\n    if (crop >= 0) crop = int((uSeasonF >> uint(4 * (crop & 7))) & 15u);');
     fs = put(fs, 'ldPlant = LD_C[crop];', `ldPlant = LD_C[crop] * (crop == ${cropOf('vine')} ? uSeasonV : vec3(1.0));`);
-    // (no grass stands behind the edge of the road in winter: it would come through the snow)
-    fs = put(fs, 'float uncut = (1.0 - paved)', 'float uncut = (1.0 - uSeasonB.x) * (1.0 - paved)');
     // (no fern, no plant of the woods where only the wind brought leaves: blades.js)
     fs = put(fs, 'gdLitter = (wLeaves + 0.2 * wNeedles)', 'gdLitter = (max(0.0, wLeaves - loose1) + 0.2 * wNeedles)');
     // (and the hue of the grass itself, laid over it)

@@ -558,21 +558,6 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   // A picture of what is on the screen, with the figures that are ticked. The canvas
   // of the 3D only holds it just after it was drawn: the loop calls takePhoto.
   let shoot = false, posing = 0;
-  // Just after a jump a part of the scenery is still on its way, houses and trees
-  // with the photographs of the ground. (A slow download does not hold for ever.)
-  const whole = async () => {
-    const land = world.terrain, was = land._film;
-    await land.whenDraped(15000);
-    land._film = was; // (the replay goes on as before, not as a film)
-  };
-  // (the grass stands on a picture of the ground that is made a little at a time
-  // while one rides: at once here)
-  const planted = () => {
-    const { meadow } = world;
-    if (!meadow) return;
-    meadow.version = world.terrain.version;
-    meadow.update(world.renderer, world.camera);
-  };
   // The 3D upright, at the time v: the same picture is drawn until it is fine. The
   // loop waits meanwhile. (Asked for again before the end: null for the first one.)
   let poses = Promise.resolve(null), asked = 0;
@@ -589,13 +574,11 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         world.finest = true;
         world.setState(st.s, st.speed, animCadence(st.cadence, st.power), st.power, st.hr, st.t);
         world.snap();
-        let t0 = performance.now();
+        const t0 = performance.now();
         for (let i = 0; i < 24 && !(i > 7 && performance.now() - t0 > 6000); i++) {
           world.update(i ? 0 : 0.03, { ride: i ? 0 : 0.03, sync: true });
-          planted();
           world.render();
-          await (i ? new Promise((r) => setTimeout(r)) : whole());
-          if (!i) t0 = performance.now();
+          await new Promise((r) => setTimeout(r));
           if (mine !== asked || closed || world.lost) return null;
         }
         world.render();
@@ -628,31 +611,9 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
   const takePhoto = async (st) => {
     shoot = false;
     const c = document.createElement('canvas'), ctx = c.getContext('2d'), d = runs[who].doc;
-    const gone = () => closed || exporting || world.lost, free = () => $('#rPhoto') && ($('#rPhoto').disabled = false);
-    // (the same picture is drawn until all of it is there, and the loop waits)
-    posing++;
-    const slow = setTimeout(() => toast('Photo : le décor finit d’arriver…', 'info', 4000), 1500);
-    try {
-      world.finest = true;
-      let t0 = performance.now();
-      for (let i = 0; i < 24 && !(i > 7 && performance.now() - t0 > 6000); i++) {
-        world.update(0, { sync: true });
-        planted();
-        world.render();
-        await (i ? new Promise((r) => setTimeout(r)) : whole());
-        if (!i) t0 = performance.now();
-        if (gone()) return void free();
-      }
-      world.render();
-      c.width = world.canvas.width;
-      c.height = world.canvas.height;
-      ctx.drawImage(world.canvas, 0, 0);
-      if (many) showTags(st);
-    } finally {
-      clearTimeout(slow);
-      posing--;
-      last = performance.now();
-    }
+    c.width = world.canvas.width;
+    c.height = world.canvas.height;
+    ctx.drawImage(world.canvas, 0, 0);
     drawOverlay(ctx, c.width, c.height, overlayData(st), overlayOpts());
     if (many) ctx.drawImage($('#rTags'), 0, 0, c.width, c.height);
     try {
@@ -668,7 +629,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     } catch (e) {
       toast(e.message, 'error', 8000);
     }
-    free();
+    if ($('#rPhoto')) $('#rPhoto').disabled = false;
   };
   let stopAt = null; // (only the portion of the film is played)
   const setPlaying = (p, until = null) => {
@@ -853,7 +814,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       world.render();
       perf.drawEnd();
       if (many) showTags(st);
-      if (shoot) void takePhoto(st).catch((e) => toast(e.message, 'error', 8000));
+      if (shoot) void takePhoto(st);
     }
     perf.begin('incrustation');
     // (the figures: ten times a second are enough, and only when they change)

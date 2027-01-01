@@ -10,7 +10,6 @@
 // time (with the others when the ride begins so; otherwise on the way: it begins to rain when
 // they are there, no freeze).
 import { soakAnimals } from './animals.js';
-import { ROCK_WHITE } from './cliffs.js';
 import * as THREE from 'three';
 import { DAY } from './day.js';
 import { DRY, fallen, settled } from './fallen.js';
@@ -63,7 +62,6 @@ export class Downpour {
     this.speed = new THREE.Vector3();
     this.snowy = false;
     this.gone = this.last = null;
-    ROCK_WHITE.value = 0;
     if (this.told) this._tell(false);
     if (!this.soaked) return;
     this.soaked = undefined;
@@ -75,11 +73,6 @@ export class Downpour {
   get on() {
     const L = this.L;
     return L.rain + L.flakes + L.wet + L.snow > 0.002;
-  }
-
-  // snow lies there (the land far away tells how it lies: landTell in weather.js)
-  get white() {
-    return this.on && this.L.snow > 0.004;
   }
 
   want(day, now = false) {
@@ -103,7 +96,6 @@ export class Downpour {
       else this.L = fallen(L, this.sky, this.goal ? ride * 1.5 : ride, this.goal ? G : null);
     }
     if (!this.on) {
-      ROCK_WHITE.value = 0;
       if (this.told) this._tell(false);
       this.last = null;
       return;
@@ -149,7 +141,6 @@ export class Downpour {
   _sink(snow) {
     const { meadow } = this.world, y = -SUNK * step(0.1, 1, snow);
     if (meadow && Math.abs(meadow.group.position.y - y) > 0.002) meadow.group.position.y = y;
-    ROCK_WHITE.value = snow > 0.004 ? snow : 0;
   }
 
   // (what lies there has to be known: in the lowest quality the picture has no place for it)
@@ -445,7 +436,7 @@ export class Downpour {
     this.over.setSize(w, h);
     u.tScene.value = scene.texture;
     u.tDepth.value = scene.depthTexture;
-    u.uCam.value.set(P[10], P[14], scene.samples ? 1 : 0, camera.far);
+    u.uCam.value.set(P[10], P[14], 0, camera.far);
     u.uProj.value.set(P[0], P[5], P[8] - jx, P[9] - jy);
     u.uTurn.value.set(e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]);
     const square = (x) => x - Math.floor(x / 250) * 250;
