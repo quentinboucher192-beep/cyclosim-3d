@@ -128,7 +128,7 @@ export const ASIDE = 3; // (so much, m; only where the ground would lie over tha
 // A square of the ground, s metres wide, A B and C D high at its corners: where it is a wall it
 // is cut along the more level of its two diagonals. All cut the same way, a wall that runs
 // across them was folded at each one: blades that face here and there, drawn each its own way.
-export const turned = (A, B, C, D, s) => Math.max(A, B, C, D) - Math.min(A, B, C, D) > 2 * s && Math.abs(A - D) < 0.7 * Math.abs(B - C);
+export const turned = (A, B, C, D, s) => Math.max(A, B, C, D) - Math.min(A, B, C, D) > 1.5 * s && Math.abs(A - D) < 0.7 * Math.abs(B - C);
 
 export class RockCuts {
   constructor(field) {
