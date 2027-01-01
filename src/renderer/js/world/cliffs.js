@@ -2135,10 +2135,13 @@ const FRAG_BODY = (at, lite) => `
       col = mix(col, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), z1.a) * (0.35 + 0.8 * grain), 0.8 * thin);
     }
   }
-  // (snow lies: the turf has the tone of the grass of that season around it, the moss beside it half of that. And it says
-  // how much of the white stays between its tufts, where it is level enough: wetland.js lays it with that of the ground)
+  // (the turf has the tone of the grass of the season around it, the moss beside it half of that; in summer w = 0.
+  // What the blades on it read of it, uCapture, has it too, but not while snow lies)
+  bool tone1 = uRkDead.w > 0.0 && (uCapture < 0.5 || uRkWhite <= 0.0);
+  if (tone1) col = mix(col, dot(col, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w * (lawn > 0.5 ? 1.0 : 0.5 * bare * mossy));
+  // (snow lies: the turf says how much of the white stays between its tufts, where it is level enough: wetland.js lays it
+  // with that of the ground)
   if (uRkWhite > 0.0 && uCapture < 0.5) {
-    col = mix(col, dot(col, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w * smoothstep(0.0, 0.4, uRkWhite) * (lawn > 0.5 ? 1.0 : 0.5 * bare * mossy));
     if (lawn > 0.5) rkTurf = smoothstep(0.0, 0.34, O.y + 0.6 * (z1.b - 0.5) + 0.5 * (z2.g - 0.5) + 0.2 * (0.5 - g.a) * near - 0.8);
   }
   if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
@@ -2261,7 +2264,9 @@ const FRAG_BODY = (at, lite) => `
   if (uCapture > 0.5) {
     // (a blade here and there on the bare rock: it is no asphalt, the grass comes up to it)
     float gb = step(snow, 0.05) * max(lawn * smoothstep(0.45, 0.8, vRkA.w > 0.05 && vRkA.w < 0.15 ? 0.0 : O.y), 0.034 + 0.12 * mossy * O.y + 0.6 * scree * smoothstep(0.38, 0.85, vRkA.z * 0.8 + (z2.b - 0.5) * 1.3 + (z1.r - 0.5) * 0.9));
-    gl_FragColor = vec4(mix(col, vRkC.rgb * vRkC.rgb * dry1, step(0.03, gb)), floor(gb * 31.0 + 0.5) + mix(0.75, 0.45, scree) * 0.98);
+    vec3 under1 = vRkC.rgb * vRkC.rgb * dry1;
+    if (tone1) under1 = mix(under1, dot(under1, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w);
+    gl_FragColor = vec4(mix(col, under1, step(0.03, gb)), floor(gb * 31.0 + 0.5) + mix(0.75, 0.45, scree) * 0.98);
     return;
   }
 }
@@ -2288,7 +2293,7 @@ export function rockMaterial(kind) {
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (rkTurf >= 0.0) gl_FragColor.a = 0.906 + 0.008 * rkTurf; // (see wetland.js)')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
-  m.customProgramCacheKey = () => 'rock17' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock18' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }
