@@ -18,7 +18,7 @@ import { atRing, turnsBack, turningPlace } from './turnback.js';
 import { waterBox, crossings, digWater } from './waterways.js';
 import { roadsNear, roadGap } from './torrents.js';
 import { boulderJob } from './boulders.js';
-import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover, CLOSE, layerOf } from './ground.js';
+import { groundHead, groundLite, GROUND_GLSL, GROUND_LARGE, GROUND_OUT, groundUniforms, Cover, CLOSE } from './ground.js';
 import { Fields, landMap } from './land.js';
 import { CROPS } from './crops.js';
 import { sortWaters } from './waterways.js';
@@ -30,7 +30,7 @@ import { walkLevels, drawnGround } from './pavement.js';
 import { Cars, carMaterial, parkCars, carShade } from './cars.js';
 import { herdOf } from './animals.js';
 import { hummocks } from './hummocks.js';
-import { RockCuts, rockSample, rockSight, turned, ASIDE } from './cliffs.js';
+import { RockCuts, rockSample, rockSight, ASIDE } from './cliffs.js';
 import { Hillside } from './hillside.js';
 import { paintBanks, isTown, cleanStreets, streetsPhoto } from './groundphoto.js';
 import { Slices, atOnce, paint } from './slices.js';
@@ -781,17 +781,11 @@ reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothste
       (roads ? '#define ROADS\nuniform sampler2D uRoads;\nuniform float uRoadsC;\nuniform float uTownRoads;\n' : '') +
       groundHead(!far, lite) + fs;
     if (lite && !far) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uFine.w > 1.5 && gdTold >= 0 && gdMuch > 0.15) gl_FragColor.a = fineTell(1 + gdTold, (gTwo ? 8 : 0) + int(3.0 * min(gdMuch, 1.0) + 0.5) * 2, gl_FragColor.a);');
-    if (!far) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>' + steepTell);
     if (woods) farWoods(sh, woods);
   };
   m.customProgramCacheKey = () => 'ground3' + (woods ? 'w' : '') + (map ? 'm' : '') + (roads ? 'r' : '') + (cover ? 'k' : '') + (C ? 'c' : '') + (far ? 'F' : '') + (lite ? 'L' : '');
   return seasoned(withCloudShadow(m, key), 'ground');
 }
-
-// (a steep face says so in the rain, or its slivers mirrored the sky as a wet roof does: wetland.js
-// reads it there, and nobody after it)
-const steepTell = `
-if (uFine.w > 2.01 && uFine.w < 2.1 && gSteep && gl_FragColor.a >= 0.0 && gl_FragColor.a < 0.9) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, 0, gl_FragColor.a);`;
 
 // a picture of one colour
 function dot(r, g, b, a = 255) {
@@ -1502,12 +1496,7 @@ export class TerrainTiles {
     for (let b = 0; b < N; b++) {
       for (let a = 0; a < N; a++) {
         if (skip[b * N + a]) continue;
-        const p = b * (N + 1) + a, k = (b + 1) * W + a + 1;
-        if (turned(hs[k], hs[k + 1], hs[k + W], hs[k + W + 1], sp)) {
-          idx[o++] = p; idx[o++] = p + N + 1; idx[o++] = p + N + 2;
-          idx[o++] = p; idx[o++] = p + N + 2; idx[o++] = p + 1;
-          continue;
-        }
+        const p = b * (N + 1) + a;
         idx[o++] = p; idx[o++] = p + N + 1; idx[o++] = p + 1;
         idx[o++] = p + 1; idx[o++] = p + N + 1; idx[o++] = p + N + 2;
       }
