@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { atOnce } from './slices.js';
 import { mulberry32 } from './noise.js';
 import { withCloudShadow, windGLSL, WEATHER } from './weather.js';
-import { CAPTURE, BLOOM_GLSL, PETAL_GLSL, VALLEY_GLSL } from './ground.js';
+import { CAPTURE, BLOOM_GLSL, PETAL_GLSL, VALLEY_GLSL, LUSH_GLSL } from './ground.js';
 import { plantAtlas, PLANTS, PLANT_GAIN } from './plants.js';
 import { CROPS, WAYS } from './crops.js';
 import { GroundBands } from './groundbands.js';
@@ -562,7 +562,10 @@ const TUFT = `${ROOT}
           soil *= 1.0 - open2 * clamp(dot(v2.xy, SUN_AT.xz) * (0.4 + 0.6 * flat2) / max(dot(objectNormal, SUN_AT), 0.35), -0.4, 0.45);
           // (not in what is mown already)
           flat2 *= VALLEY_USE * smoothstep(0.2, 0.32, tall);
-          soil *= mix(vec3(1.0), valleyTint(soil, v2, flat2), open2);
+          // (the ground's picture has its rich and dry patches: how tall it grows there tells which;
+          // and what is short there is a little yellower: not where the land has made it pale already)
+          vec3 lush2 = mix(LUSH_DRY, LUSH_RICH, smoothstep(0.3, 0.6, tall)), land2 = mix(vec3(1.0), valleyTint(soil, v2, flat2), open2);
+          soil *= valleyBoth(land2, lush2) / lush2 * mix(vec3(1.0), vec3(0.91, 0.94, 1.07), smoothstep(1.0, 1.3, land2.g) * (1.0 - smoothstep(0.2, 0.85, tall)));
         }
         // (in the woods and on bare soil: dark leaves)
         deep = leaves > blades ? (kind == FERN ? 0.95 : 0.8) : mix(0.78, 1.0, smoothstep(0.15, 0.6, there));
@@ -741,7 +744,7 @@ export class Meadow {
     }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = (uneven ? 'uniform float uOdd; // (0 where the meadow stands in the snow)\n' : '') + VERT + (tuft ? 'varying float vCalm;\n' + BLOOM_GLSL + VALLEY_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', grown).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
+      sh.vertexShader = (uneven ? 'uniform float uOdd; // (0 where the meadow stands in the snow)\n' : '') + VERT + (tuft ? 'varying float vCalm;\n' + BLOOM_GLSL + VALLEY_GLSL + LUSH_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', grown).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
       sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nvarying float vCalm;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
   bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;
@@ -862,7 +865,7 @@ export class Meadow {
     for (const r of this.list) {
       const { mesh, size, far, from, map } = r, at = mesh.geometry.attributes.aPatch, u = mesh.material.userData.uniforms, S = this._s;
       let n = 0;
-      const { tag, high } = (r.known ??= { tag: new Int32Array(2048).fill(0x7fffffff), high: new Float64Array(1024) }), over = far * far, under = (from * 0.88) ** 2;
+      const { tag, high, rise } = (r.known ??= { tag: new Int32Array(2048).fill(0x7fffffff), high: new Float64Array(1024), rise: new Float64Array(1024) }), over = far * far, under = (from * 0.88) ** 2;
       const reach = Math.sqrt(Math.max(0, far * far)), a0 = Math.floor((x - reach) / size), a1 = Math.floor((x + reach) / size), b0 = Math.floor((z - reach) / size), b1 = Math.floor((z + reach) / size);
       for (let b = b0; b <= b1; b++) {
         for (let a = a0; a <= a1; a++) {
@@ -871,15 +874,19 @@ export class Meadow {
           const nx = Math.max(0, X - x, x - X - size), nz = Math.max(0, Z - z, z - Z - size), gx = Math.max(Math.abs(X - x), Math.abs(X + size - x)), gz = Math.max(Math.abs(Z - z), Math.abs(Z + size - z));
           const dd = nx * nx + nz * nz;
           if (dd > over || gx * gx + gz * gz < under) continue;
-          // (the height there: asked once for each patch around)
+          // (the height there: asked once for each patch around; on a steep slope its corners stand metres above and
+          // below its middle: taken for level, it was left out while a part of it was in the picture)
           const q = ((b & 31) << 5) | (a & 31);
           if (tag[q * 2] !== a || tag[q * 2 + 1] !== b) {
             tag[q * 2] = a;
             tag[q * 2 + 1] = b;
-            high[q] = this.heightAt(X + size / 2, Z + size / 2);
+            const m = this.heightAt(X + size / 2, Z + size / 2), h0 = this.heightAt(X, Z), h1 = this.heightAt(X + size, Z), h2 = this.heightAt(X, Z + size), h3 = this.heightAt(X + size, Z + size);
+            const lo = Math.min(m, h0, h1, h2, h3), hi = Math.max(m, h0, h1, h2, h3);
+            high[q] = (lo + hi) / 2;
+            rise[q] = (hi - lo) / 2;
           }
           S.center.set(X + size / 2, high[q], Z + size / 2);
-          S.radius = size * 0.71 + 0.8;
+          S.radius = Math.hypot(size * 0.71, rise[q]) + 0.8;
           if (!this._f.intersectsSphere(S) || n >= 512) continue;
           // (the nearest first: they hide the others)
           let k = n;
