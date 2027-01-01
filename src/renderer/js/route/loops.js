@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { squaresFor, nearKey } from './loopnet.js';
 import { shared } from './loopjudge.js';
-import { Sky } from '../stats/wind.js';
+import { Sky, isDark } from '../stats/wind.js';
 
 export const LEAST = 20, MOST = 250; // km
 const BLOWS = 8, AHEAD = 15.5; // km/h under which the wind does not count; days of forecast
@@ -32,6 +32,20 @@ export function windOf(around, at, hours) {
   });
   (east /= n), (north /= n);
   return { east, north, kmh: Math.hypot(east, north), from: (Math.atan2(-east, -north) / RAD + 360) % 360 };
+}
+
+// The better hour to leave between two times, for a loop: little wind against one on the way
+// out, and the wind in the back on the way home (it turns and rises during the day). The wind
+// that comes back has the side to start towards in `from`. -> { at, wind } or null: not known that far
+export function bestWind(around, from, to, hours) {
+  const [lat, lon] = around.at[0], all = [];
+  for (let at = Math.ceil(from / 3600) * 3600; at <= to; at += 3600) {
+    const wind = windOf(around, at, hours), a = wind && windOf(around, at, hours / 2), b = wind && windOf(around, at + hours * 1800, hours / 2);
+    if (!b) continue;
+    const east = 0.6 * a.east - b.east, north = 0.6 * a.north - b.north, kmh = Math.hypot(east, north);
+    all.push({ at, dark: isDark(lat, lon, at) + isDark(lat, lon, at + hours * 3600), mark: kmh - 0.55 * (a.kmh + b.kmh) / 2, wind: { ...wind, kmh: Math.max(wind.kmh, kmh), from: (Math.atan2(east, north) / RAD + 360) % 360 } });
+  }
+  return all.sort((a, b) => a.dark - b.dark || b.mark - a.mark)[0] || null;
 }
 
 // Where the three loops go: against the wind when there is some, else on three sides
@@ -95,7 +109,7 @@ export class LoopMaker {
   }
 
   /**
-   * wish: { start: [lat, lon], km, climb, at (s) }, rider: what paceRoute wants, again: others than those shown
+   * wish: { start: [lat, lon], km, climb, at (s), best: [from, to] (s: the hour is chosen by the wind) or null }, rider: what paceRoute wants, again: others than those shown
    * -> { list, wind, sky: 'ok' | 'late' | 'off', why, calls, closed } or null when it was stopped
    */
   async make(wish, rider, { again = false, step = () => {}, found = () => {} } = {}) {
@@ -111,7 +125,9 @@ export class LoopMaker {
       step(0, 'Prévision du vent…');
       try {
         around = await skyAround(wish.start, wish.km);
-        out.wind = windOf(around, wish.at, wish.km / 22);
+        const top = wish.best && bestWind(around, ...wish.best, wish.km / 22);
+        if (top) wish.at = top.at;
+        out.wind = wish.best ? top && top.wind : windOf(around, wish.at, wish.km / 22);
         if (!out.wind) (out.sky = 'late'), (around = null);
       } catch (e) {
         Object.assign(out, { sky: 'off', why: String(e.message || e) });
@@ -141,11 +157,11 @@ export class LoopMaker {
       }
       keys.forEach((k) => this.had.add(k));
       step(mid, 'Recherche de boucles…');
-      const done = await this._work({ start: wish.start, wish: { km: wish.km, climb: wish.climb }, sides, hold: go.hold, squares: bytes.map((b) => new Uint8Array(b)), winter, shown: [...this.shown, ...all.map((q) => q.pts)], rider, around, at: wish.at, seed: Math.floor(Math.random() * 2 ** 31), ms: wish.km > 120 ? 4500 : 3500 }, (m) => {
+      const done = await this._work({ start: wish.start, wish: { km: wish.km, climb: wish.climb }, sides, hold: go.hold, squares: bytes.map((b) => new Uint8Array(b)), winter, shown: [...this.shown, ...all.map((q) => q.pts)], rider, around, at: wish.at, best: wish.best || null, seed: Math.floor(Math.random() * 2 ** 31), ms: wish.km > 120 ? 4500 : 3500 }, (m) => {
         if (over()) return;
         if (m.step !== undefined) step(mid + (to - mid) * m.step, `Comparaison des boucles… ${all.length} trouvée${all.length > 1 ? 's' : ''}`);
         if (m.found) {
-          all.push({ ...m.found, nth: all.length });
+          all.push({ ...m.found, nth: m.found.rank == null ? all.length : -m.found.rank });
           found(best(all));
         }
       });

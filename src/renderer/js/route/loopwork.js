@@ -4,7 +4,7 @@ import { Net } from './loopnet.js';
 import { Finder, dice, startOf } from './loopfind.js';
 import { halves, windOrder } from './loopjudge.js';
 import { paceRoute, piecesOf, stopsFor } from '../stats/pacing.js';
-import { REST, Sky, comesFrom, placesOf, rideIn } from '../stats/wind.js';
+import { REST, Sky, comesFrom, departures, placesOf, rideIn } from '../stats/wind.js';
 
 let net = null, finder = null, key = '', run = 0;
 const pause = () => new Promise((ok) => setTimeout(ok));
@@ -18,7 +18,7 @@ export function skyFor(route, around) {
 }
 
 // What the page shows of a loop
-function told(got, { rider, around, at }) {
+function told(got, { rider, around, at, best = null }) {
   const { route } = got, pieces = piecesOf(route), n = 160, E = [], G = [];
   for (let i = 0; i < n; i++) {
     const d = (route.length * i) / (n - 1), k = route.length / n / 2;
@@ -28,7 +28,13 @@ function told(got, { rider, around, at }) {
   const calm = paceRoute(route, { ...rider, pieces }), stops = stopsFor(calm.sec);
   const out = { pts: got.pts, km: got.km, up: Math.round(got.up), steep: route.stats.maxGrade, top: route.stats.maxEle, twice: got.twice, big: got.big, thin: got.thin, town: got.town, turns: got.turns, judged: got.judged, E, G, sec: calm.sec, stops, end: at + calm.sec + stops * REST * 60, wind: null };
   if (around) {
-    const sky = skyFor(route, around), r = rideIn(route, sky, at, rider, pieces);
+    const sky = skyFor(route, around);
+    if (best) {
+      // (each loop has its own hour: by day if it can be)
+      const all = departures(route, sky, rider, pieces).filter((q) => q && q.at >= best[0] && q.at <= best[1]), day = all.filter((q) => q.night < 0.02), [top] = (day.length ? day : all).sort((a, b) => b.rank - a.rank);
+      if (top) (at = top.at), (out.rank = top.rank), (out.start = at);
+    }
+    const r = rideIn(route, sky, at, rider, pieces);
     if (!r.unknown) {
       let east = 0, north = 0;
       for (const q of r.rows) (east += q.o.east * q.sec), (north += q.o.north * q.sec);
