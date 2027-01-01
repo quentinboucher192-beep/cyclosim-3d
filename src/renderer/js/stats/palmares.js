@@ -40,6 +40,8 @@ export const FAMILIES = [
   ['five', 'bolt', 'Cinq minutes de feu', 'Meilleures 5 min', 'W/kg', 2, [3, 4, 5, 6], kilos(300)],
   ['twenty', 'gauge', 'Moteur diesel', 'Meilleures 20 min', 'W/kg', 2, [2.5, 3.5, 4.5, 5.5], kilos(1200)],
   ['sprint', 'trend', 'Coup de canon', 'Meilleures 5 s', 'W', 0, [500, 800, 1100, 1400], best(5)],
+  ['peak', 'up', 'Éclair', 'Meilleure seconde', 'W', 0, [600, 900, 1200, 1500], best(1)],
+  ['punch', 'bolt', 'Coup de rein', 'Meilleures 30 s', 'W', 0, [350, 550, 750, 950], best(30)],
   ['energy', 'heart', 'Centrale électrique', 'Énergie produite', 'kJ', 0, [5000, 25000, 100000, 500000], (s, m) => s + (m.kj || 0)],
   ['records', 'star', 'Toujours plus fort', 'Records battus', '', 0, [5, 25, 100, 300], (s, m) => s + (m.prs ? m.prs.length : 0)],
   ['tours', 'trophy', 'Course par étapes', 'Tours terminés', '', 0, [1, 3, 6, 12], (s, m) => s + (m.race && m.race.tour && m.race.tour.last ? 1 : 0)],

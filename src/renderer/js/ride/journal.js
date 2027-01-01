@@ -8,6 +8,7 @@ import { Route } from '../route/route.js';
 import { sameWay } from '../route/retrack.js';
 import { RidePath } from '../route/ridepath.js';
 import { newRecords, loadRideMetas } from '../stats/records.js';
+import { withSent } from '../workout/allrides.js';
 import { powerCurve } from '../stats/power.js';
 import { RideSession, rideMeta } from './session.js';
 
@@ -75,7 +76,7 @@ export async function keepRide(r) {
   const doc = session.toRideDoc();
   doc.id = r.head.id;
   doc.devices.end = doc.devices.start;
-  doc.prs = simulated(doc) ? [] : newRecords(powerCurve(doc.samples.power).curve, (await loadRideMetas()).filter((m) => m.id !== doc.id));
+  doc.prs = simulated(doc) ? [] : newRecords(powerCurve(doc.samples.power).curve, withSent(state.settings.ftpPlan, await loadRideMetas()).filter((m) => m.id !== doc.id));
   await api.rides.save(doc, rideMeta(doc));
   await api.journal.end();
   return doc;
