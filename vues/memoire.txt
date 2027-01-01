@@ -1,0 +1,30 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 166715 Realtime: 166715
+
+** MEMINFO in pid 4787 [app.cyclosim.telephone] **
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    13300    13252        0        0    17360    28300    21858     1992
+  Dalvik Heap     2875     2756        0        0    10544     5547     2774     2773
+ Dalvik Other     6151     1856        0        0    10968                           
+        Stack     1408     1408        0        0     1416                           
+       Ashmem      274      160        0        0      956                           
+    Other dev       17        0       16       20      332                           
+     .so mmap     2772      164      136        0    43120                           
+    .jar mmap     1839        0        8        0    44448                           
+    .apk mmap    22752      452     5860        0    58800                           
+    .dex mmap       31        4        0        0     1024                           
+    .oat mmap       22        0        0        0     1784                           
+    .art mmap     8366     8056        0        0    29368                           
+   Other mmap     3663      216      372        0     8632                           
+      Unknown     6534     6528        0        0     7400                           
+        TOTAL    70004    34852     6392       20   236152    33847    24632     4765
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    10812                          39912
+         Native Heap:    13252                          17360
+                Code:     7104                         158240
+               Stack:     1408                           1416

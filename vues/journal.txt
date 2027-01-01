@@ -1,0 +1,3 @@
+--------- beginning of main
+01-01 22:08:44.090  3715  3715 I CycloSim: ouverture
+01-01 22:10:20.626  4787  4787 I CycloSim: ouverture

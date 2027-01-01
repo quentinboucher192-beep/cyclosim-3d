@@ -1,0 +1,23 @@
+bon  ouverte Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36
+bon  hauteur 412x839 2.625
+bon  tuiles IGN {"bytes":1113919,"files":12,"customUrl":"https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg","imageryDefault":"https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg","demUrl":"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"}
+bon  météo 
+bon  routage IGN 
+bon  altitudes 
+bon  commune 
+bon  feux 
+bon  lecture d’un parcours 900
+bon  retour ferme le menu 
+bon  GPX importé 
+bon  routes d’un carré relues 
+bon  sans Garmin Connect : la liste des applications topResumedActivity=ActivityRecord{7bbb7cd u0 com.android.intentresolver/.ChooserActivityLauncher t8}
+bon  parcours donné droit à une application 2 puis 3
+bon  fenêtre « enregistrer » 
+bon  sauvegarde écrite {"file":"/cache/export/CycloSim 3D - sauvegarde 2027-01-01.zip","bytes":41946,"counts":{"routes":3}} /sdcard/Documents: total 0 /sdcard/Download: total 48 -rw-rw---- 1 u0_a205 media_rw 41946 2027-01-01 22:09 CycloSim 3D - sauvegarde 2027-01-01.zip 
+bon  tout effacé 
+bon  fenêtre « choisir » 
+bon  contenu lu 
+bon  données reprises 3 sur 3
+bon  GPX ouvert depuis une autre application 4
+bon  retour au premier plan 
+bon  aucune erreur de page 
