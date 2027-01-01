@@ -2,4 +2,4 @@ ID='15'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r353'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=()
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/progs-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r353' 'demo0' '1' 'high' 'r353-high-d0')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/progs-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r353' 'demo2' '1' 'high' 'r353-high-d2')
