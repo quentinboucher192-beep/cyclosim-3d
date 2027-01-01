@@ -6,7 +6,7 @@
 import { Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { bankTop } from './sideroads.js';
-import { waterBox, crossings, insideOf, riverWidth, riverShape, riverY, lakeLevel, NARROW } from './waterways.js';
+import { waterBox, crossings, insideOf, riverWidth, riverShape, riverY, lakeLevel, islandAt, NARROW } from './waterways.js';
 import { roadsNear, roadGap, split } from './torrents.js';
 import { bridgesOf, roadBeside, sideGap, deckAt } from './bridges.js';
 
@@ -284,13 +284,11 @@ function banks(field, x0, z0, x1, z1) {
     const w = S.list[n - 1], lake = w.kind === 'l', y = lake ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null;
     if (y == null) return false;
     // (an island, well inside a lake, stays)
-    const Y = (globalThis.__Y = { y, lake, G: G - y, island: false, gap0: 99, gap: 99, route: 99, house: 9, w: riverWidth(w), n });
-    if (lake && d > 14 && G > y + 1.5 && field.geo.elevation(x, z) > w.raw + 1.5) { Y.island = true; return false; }
+    if (lake && d > 14 && G > y + 1.5 && field.geo.elevation(x, z) > w.raw + 1.5 && islandAt(field, w, x, z)) return false;
     bankAt(out, d, G, y, x, z, w);
     out[3] = y;
     // a building keeps the ground it stands on, down to a wall in the water
     if (houses.length) {
-      Y.house = houseGap(houses, x, z);
       const k = smooth(0.4, 2.2, houseGap(houses, x, z));
       out[0] = G + (out[0] - G) * k;
       out[1] *= k;
@@ -298,13 +296,11 @@ function banks(field, x0, z0, x1, z1) {
     }
     // the roads keep their ground, up to the end of their bridge if they have one
     let gap = roads.length ? roadGap(roads, x, z) : 99;
-    Y.gap0 = gap;
     if (gap < 3.4 && d > 1.2 && near.some((q) => sideGap(q, x, z) < q.half + 4 || (q.under && q.under.some((o) => sideGap(o, x, z) < o.half + 4)))) gap = 99;
     if (route) {
       const r = bridges.length ? roadBeside(field, x, z, 12) : field.roadQuery(x, z, 12);
-      if (r) { Y.route = r.d; gap = Math.min(gap, r.d - ROAD_HALF - 1.4); }
+      if (r) gap = Math.min(gap, r.d - ROAD_HALF - 1.4);
     }
-    Y.gap = gap;
     if (gap < 3.4) {
       const k = smooth(0.6, 3.4, gap);
       out[0] = G + (out[0] - G) * k;
@@ -327,6 +323,27 @@ function banks(field, x0, z0, x1, z1) {
   return { at, free };
 }
 
+// The ground at the points a to b of a line (X, Z), where it is h(x, z) high,
+// once the banks of the lakes and of the wide rivers are dug; null: none near.
+// (a job)
+export function* digAlong(field, X, Z, a, b, h) {
+  const S = shoresOf(field.geo);
+  if (!S) return null;
+  const x0 = Math.min(X[a], X[b - 1]) - 30, x1 = Math.max(X[a], X[b - 1]) + 30, z0 = Math.min(Z[a], Z[b - 1]) - 30, z1 = Math.max(Z[a], Z[b - 1]) + 30;
+  const list = S.list.filter((w) => {
+    const q = waterBox(w);
+    return q[2] > x0 && q[0] < x1 && q[3] > z0 && q[1] < z1;
+  });
+  if (!list.length) return null;
+  for (const w of list) if (w.kind !== 'l') yield* riverShape(field, w);
+  const D = new Float32Array(1), who = new Int16Array(1), out = [0, 0, 0, 0], y = new Float32Array(b - a), tools = banks(field, x0, z0, x1, z1);
+  for (let i = a; i < b; i++) {
+    y[i - a] = h(X[i], Z[i]);
+    if (S.raster(X[i], Z[i], 1, 1, 1, SHORE_R, D, who).next().value && who[0] && tools.at(out, D[0], who[0], y[i - a], X[i], Z[i])) y[i - a] = Math.min(y[i - a], out[0]);
+  }
+  return y;
+}
+
 // The ground of a tile dug under the water, with its banks: hs, heights on
 // W x W points every sp metres from (gx, gz). What it was before, how far the
 // water is and which one: kept with them for fineBanks(). (a job)
@@ -345,7 +362,6 @@ export function* digBanks(field, hs, gx, gz, W, sp) {
     if (b % 6 === 0) yield;
     for (let a = 0; a < W; a++, i++) {
       const x = gx + a * sp, z = gz + b * sp, h = free(x, z), was = hs[i];
-      globalThis.__Y = null;
       if (h != null) hs[i] = h;
       raw[i] = hs[i];
       if (who[i] && at(out, D[i], who[i], hs[i], x, z)) {
@@ -356,7 +372,6 @@ export function* digBanks(field, hs, gx, gz, W, sp) {
         under[i] = D[i] > 1.2 && out[0] < out[3] - 0.05 && (w.kind !== 'l' || depthAt(D[i], w, x, z) > 0.28) ? 1 : 0;
       }
       low[i] = hs[i] - was;
-      if (sp === 5 && who[i] && D[i] > 1.5 && a && b && a < W - 2 && b < W - 2) { const Y = globalThis.__Y; globalThis.__nW = (globalThis.__nW || 0) + 1; if (!Y) (globalThis.__D ??= new Map()).set(x + ',' + z, { x, z, d: D[i], up: 99, no: true }); else if (hs[i] > Y.y + 0.05) (globalThis.__D ??= new Map()).set(x + ',' + z, { x, z, d: D[i], up: hs[i] - Y.y, ...Y }); }
     }
   }
   // (what grows there goes down with the ground: see the lift of a tile in
