@@ -106,16 +106,39 @@ float glint(vec3 l, vec3 v, vec3 n, float wide) {
   return a * a / (3.1416 * k * k) / d2 * step(0.0, dot(n, l));
 }
 
+// (a film, a photo: one sample of a pixel says how far it is, and it may have fallen on a blade too thin to be seen, or
+// between two pieces of the ground, on the sky behind it. Where that ground goes on evenly, two points on each side, so
+// does it there: how far that is, and which neighbour to ask; x = 0: nothing of the kind)
+vec3 evenly(ivec2 I, float z) {
+  if (I.x < 2 || I.y < 2 || I.x + 2 >= textureSize(tDepth, 0).x || I.y + 2 >= textureSize(tDepth, 0).y) return vec3(0.0);
+  vec4 near1, far1; // (left, below, right, above; one over the distance goes evenly on a plane)
+  for (int i = 0; i < 4; i++) {
+    ivec2 to = ivec2(i % 2 == 0 ? i - 1 : 0, i % 2 == 0 ? 0 : i - 2);
+    near1[i] = 1.0 / metres(deep(I + to));
+    far1[i] = 1.0 / metres(deep(I + 2 * to));
+  }
+  vec2 mean1 = 0.5 * (near1.xy + near1.zw), slope1 = 0.5 * (near1.zw - near1.xy), off1 = 1.0 / z - mean1;
+  vec2 odd1 = max(abs(far1.zw - near1.zw - slope1), abs(near1.xy - far1.xy - slope1));
+  bvec2 even1 = bvec2(odd1.x < 0.2 * abs(off1.x) && abs(off1.x) > 0.003 * mean1.x, odd1.y < 0.2 * abs(off1.y) && abs(off1.y) > 0.003 * mean1.y);
+  // (along one line alone: only a gap, further than both. What is nearer there is a wire, a post)
+  if (!(even1.x && even1.y) && !(even1.x && off1.x < 0.0) && !(even1.y && off1.y < 0.0)) return vec3(0.0);
+  bool across = even1.x && (!even1.y || odd1.x < odd1.y);
+  float there = 1.0 / (across ? mean1.x : mean1.y);
+  return there < 200.0 ? vec3(there, across ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) : vec3(0.0);
+}
+
 void main() {
   ivec2 I = ivec2(gl_FragCoord.xy);
   vec4 s = texelFetch(tScene, I, 0);
   float d = deep(I);
+  vec3 even = uCam.z > 0.5 && uHow.y > 0.004 ? evenly(I, metres(d)) : vec3(0.0);
+  if (even.x > 0.0) s.a = texelFetch(tScene, I + ivec2(even.yz), 0).a;
   gl_FragColor = s;
-  if (d <= 0.0) { // (the sky)
+  if (d <= 0.0 && even.x <= 0.0) { // (the sky)
     if (uCam.z > 0.5 && s.a < 0.0) gl_FragColor.a = 1.0;
     return;
   }
-  float z = metres(d), wet = uHow.x, white = uHow.y;
+  float z = even.x > 0.0 ? even.x : metres(d), wet = uHow.x, white = uHow.y;
   vec3 c = s.rgb, V0 = at(vUv, z), rel = uTurn * V0, dir = rel / max(length(rel), 1e-4);
   // ---- what lies here (see fineTell)
   float a = s.a, share = 0.0;
@@ -169,15 +192,22 @@ void main() {
     share = a / 0.9;
     kind = -1;
   }
+  // (the turf on a rock: how much stays between its tufts, see cliffs.js)
+  float turf1 = 0.0;
+  if (white > 0.004 && a > 0.9055 && a < 0.9145) {
+    turf1 = clamp((a - 0.906) / 0.008, 0.0, 1.0);
+    gl_FragColor.a = a = 0.36;
+  }
   // (grass on a steep ground: how level that is, see vSteep in blades.js; 1: no such thing)
   float level1 = 1.0;
   if (white > 0.004 && a > 1.003 && a < 1.034) {
     level1 = clamp((a - 1.005) / 0.03, 0.0, 1.0);
     gl_FragColor.a = a = 0.95;
-  } else if (uCam.z > 0.5 && white > 0.004 && a > 0.4 && a < 1.2 && z < 90.0) {
-    // (a film, a photo: at the edge of a blade the mean of what it says and of what the ground says: as the blade beside it)
-    for (int i = 0; i < 4; i++) {
-      float b = texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a;
+  } else if (uCam.z > 0.5 && white > 0.004 && a > 0.06 && a < 1.2 && z < 90.0) {
+    // (a film, a photo: at the edge of a blade the mean of what it says and of what the ground says: as the blade beside it,
+    // one or two points further: the thinnest have no point of their own)
+    for (int i = 0; i < 8; i++) {
+      float b = texelFetch(tScene, clamp(I + ivec2(i % 4 < 2 ? i % 4 * 2 - 1 : 0, i % 4 > 1 ? i % 4 * 2 - 5 : 0) * (1 + i / 4), ivec2(0), textureSize(tScene, 0) - 1), 0).a;
       if (b > 1.003 && b < 1.034) level1 = min(level1, clamp((b - 1.005) / 0.03, 0.0, 1.0));
     }
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
@@ -191,7 +221,7 @@ void main() {
   float dl = metres(deep(I - ivec2(1, 0))), dr = metres(deep(I + ivec2(1, 0))), db = metres(deep(I - ivec2(0, 1))), dt = metres(deep(I + ivec2(0, 1)));
   vec4 around = vec4(dl, dr, db, dt);
   float beyond = z * (1.01 + 0.5 * z * uEye.w) + 0.25;
-  if (!leaf && a > 0.4 && a < 0.915) for (int i = 0; i < 4; i++) lawn = lawn || around[i] < beyond && abs(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a - 0.945) < 0.03;
+  if (!leaf && a > (uCam.z > 0.5 && white > 0.004 && z < 90.0 ? 0.06 : 0.4) && a < 0.915) for (int i = 0; i < 4; i++) lawn = lawn || around[i] < beyond && abs(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a - 0.945) < 0.03;
   bool flat1 = a >= 0.975 && a < 1.2 && !land, hair = a > 1.04 && a < 1.12; // (flat1: water, or what says nothing; hair: no snow stays there, see animals.js)
   // ---- how it lies: the smaller step on each side
   // (beyond the picture: it goes on as it does)
@@ -270,7 +300,8 @@ void main() {
     float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
     if (I.y + R <= last.y) above = t6;
     // (a side that falls on a grass standing there: read as if it were ground, a wall would be level below each tuft)
-    if (!lawn && !leaf && road < 0.5 && z < 90.0) for (int i = 0; i < 4; i++) {
+    // (nothing to read where the ground itself, from one point to the next, is level and whole)
+    if (!lawn && !leaf && road < 0.5 && z < 90.0 && (up < 0.95 || bend > 0.01)) for (int i = 0; i < 4; i++) {
       float b = texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0) * R, ivec2(0), last), 0).a;
       if (b > 1.003 && b < 1.034) held = min(held, clamp((b - 1.005) / 0.03, 0.0, 1.0));
     }
@@ -450,7 +481,7 @@ void main() {
       thick = mix(0.35, 1.0, rim);
     }
     if (road < 0.98) {
-      float k;
+      float k, tips = 0.0;
       if (leaf || lawn) {
         // on the branches: where nothing is above, a hand or two higher (seen there: what is
         // further away)
@@ -459,6 +490,7 @@ void main() {
           vec2 u = seenAt((rel + vec3(0.0, h * float(i), 0.0)) * uTurn);
           over += u.y > 1.0 ? 0.1 : 0.34 * smoothstep(0.04, 0.22 + 0.004 * z, metres(textureLod(tDepth, u, 0.0).r) - z);
         }
+        tips = over;
         k = leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
           // (the grass is laid under it: one blanket beside the road, a few ends that come through)
           : max(mix(0.86, 0.98, smoothstep(-8.0, -2.0, inside)) * mix(0.9, 1.0, smoothstep(0.1, 0.6, over)) * mix(0.88, 1.0, smoothstep(0.36, 0.56, 0.6 * mid + 0.4 * big)), 0.97 * smoothstep(8.0, 30.0, z));
@@ -484,8 +516,11 @@ void main() {
       if (held < 0.95) k = min(k, smoothstep(0.0, 0.16, held + 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5) + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - 0.6));
       if (lawn && level1 < 0.95) {
         held = level1 + 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5) + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5);
-        k *= max(smoothstep(0.74, 0.9, held), smoothstep(0.82, 0.9, level1));
+        held = max(smoothstep(0.74, 0.9, held), smoothstep(0.82, 0.9, level1));
+        // (between the two: white on its tips and bare below, no even grey over the whole of a leaf)
+        k *= smoothstep(0.35, 0.65, held + 4.0 * held * (1.0 - held) * (0.7 * (tips - 0.5) + 0.3 * (small - 0.5)));
       }
+      if (turf1 > 0.0) k = max(k, 0.95 * smoothstep(0.34, 0.62, turf1 + 0.4 * (small - 0.5) + 0.4 * (mid - 0.5)));
       float lies = smoothstep(-e, e, (patch1 - 0.5) * 0.9 + grown);
       // (dark woods far away: their floor is not seen, their crowns hold less)
       float wood = kind < 0 && !leaf && !lawn && z > 140.0 ? smoothstep(0.02, 0.12, (c.g - c.r) / max(c.g, 1e-3)) * (1.0 - smoothstep(0.03, 0.12, L / max(dot(dyAllK.rgb, LUMA), 1e-3))) : 0.0;
