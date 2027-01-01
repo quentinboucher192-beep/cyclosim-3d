@@ -45,12 +45,18 @@ const U = {
   uSeasonB: { value: new THREE.Vector4() },
   uSeasonF: { value: 0 },
 };
+// (the grass of the season, for the turf on the rocks: cliffs.js. Its program is the same in every season: w = 0, nothing of it, in summer)
+export const SEASON_GRASS = { value: new THREE.Vector4(1, 1, 1, 0) };
 // The numbers of a season, for all that is drawn with them.
 export function setSeason(id) {
   SEASON.id = seasonOf(id);
   const L = LOOK[SEASON.id];
-  if (!L) return;
+  if (!L) {
+    SEASON_GRASS.value.set(1, 1, 1, 0);
+    return;
+  }
   U.uSeasonG.value.set(...L.grass, L.much).multiply({ x: L.light, y: L.light, z: L.light, w: 1 });
+  SEASON_GRASS.value.copy(U.uSeasonG.value);
   U.uSeasonA.value.set(L.tired, L.leaves, L.bloom, L.inside);
   U.uSeasonH.value.set(...hue(...L.hedge), L.hedge[3]);
   U.uSeasonB.value.set(L.bare, L.fern, L.road, 0);
