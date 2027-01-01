@@ -1,5 +1,5 @@
 ID='14'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r348'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r349'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=()
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/progs-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r348' 'demo2' '1' 'high' 'r348-high-d2')
+CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/progs-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r349' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '7' 'medium' 'r349-medium-cha')
