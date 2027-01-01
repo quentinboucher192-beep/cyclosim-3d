@@ -923,6 +923,8 @@ const BENCHES = `
     float w1 = a1.y + 0.12 * a1.x, n5 = fract(sin(floor(y1) * 12.9898) * 43758.5453), long1 = 3.0 + 5.0 * n5, x1 = (sideP.x + 1.2 * (n0.r - 0.5)) / long1 + 7.0 * n5;
     float n6 = fract(sin(floor(x1) * 78.233 + floor(y1) * 37.719) * 43758.5453), n7 = fract(n6 * 17.31);
     float k1 = smoothstep(6.0, 20.0, vViewDist) * (1.0 - smoothstep(0.3, 0.9, w1)) * (1.0 - smoothstep(200.0, 380.0, vViewDist)) * smoothstep(0.1, 0.6, wRock) * (1.0 - wSnow);
+    // (along the face the eye would see that it is flat: none of it there)
+    k1 *= smoothstep(0.12, 0.4, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
     // (how far it stands out: here much, there not at all)
     float out1 = smoothstep(0.36, 0.66, wide1 + 0.35 * (n0.a - 0.5) + 0.5 * (n5 - 0.5)), deep1 = 0.2 + out1 * (0.45 + 0.9 * n5) * (0.5 + n0.r);
     float under1 = fract(y1) * tall1, over1 = tall1 - under1, side1 = dot(GD_SUN, sideT) > 0.0 ? fract(x1) : 1.0 - fract(x1);
