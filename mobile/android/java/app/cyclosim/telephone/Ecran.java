@@ -291,7 +291,8 @@ public class Ecran extends Activity {
             Uri u = new Uri.Builder().scheme("content").authority(Partage.NOM).appendPath(f.getName()).build();
             Intent i = new Intent(Intent.ACTION_SEND).setType(o.getString("type")).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             i.setClipData(ClipData.newRawUri(f.getName(), u));
-            startActivity(Intent.createChooser(i, o.getString("nom")));
+            // (straight to one application when it is there, else the list of all of them)
+            if (!o.has("vers") || !ouvre(o.getString("vers"), u, f.getName(), o.getString("type"))) startActivity(Intent.createChooser(i, o.getString("nom")));
             dis(id, true);
             return;
           }
@@ -310,6 +311,21 @@ public class Ecran extends Activity {
         }
       });
     }
+  }
+
+  // A file opened by, or given to, that application. False: it is not there, or takes no such file.
+  private boolean ouvre(String appli, Uri u, String nom, String type) {
+    for (String quoi : new String[] { Intent.ACTION_VIEW, Intent.ACTION_SEND }) for (String t : new String[] { type, "application/gpx", "application/octet-stream" }) {
+      Intent i = new Intent(quoi).setPackage(appli).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      if (quoi.equals(Intent.ACTION_VIEW)) i.setDataAndType(u, t);
+      else i.setType(t).putExtra(Intent.EXTRA_STREAM, u);
+      i.setClipData(ClipData.newRawUri(nom, u));
+      try {
+        startActivity(i);
+        return true;
+      } catch (ActivityNotFoundException | SecurityException e) { /* the next way */ }
+    }
+    return false;
   }
 
   private static void efface(File f) throws IOException {

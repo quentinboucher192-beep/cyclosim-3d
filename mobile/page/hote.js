@@ -58,7 +58,7 @@ handle('watch:put', () => { throw new Error('La montre se branche à un ordinate
 handle('watch:keep', async (name, text) => {
   const file = out(name);
   fs.writeFileSync(file, String(text));
-  await native.demander('partager', { fichier: file, nom: path.basename(file), type: kindOf(file) });
+  await native.demander('partager', { fichier: file, nom: path.basename(file), type: kindOf(file), vers: 'com.garmin.android.apps.connectmobile' });
   return { path: file, name: path.basename(file) };
 });
 

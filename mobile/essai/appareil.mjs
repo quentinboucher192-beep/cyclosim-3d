@@ -64,7 +64,16 @@ try {
     }
     return false;
   };
-  const many = () => js('return (await cyclo.routes.list()).length'), kept = await many();
+  const many = () => js('return (await cyclo.routes.list()).length');
+  // the squares of roads can be read again (the loops), and a route leaves for the watch
+  check('routes d’un carré relues', (await js(`const g = await cyclo.roads.squares('essai', ['d_4519_572']); return JSON.parse(await new Response(new Blob([g.squares[0]]).stream().pipeThrough(new DecompressionStream('gzip'))).text()).length`).catch((e) => String(e))) > 50);
+  const top = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|ResumedActivity)[^\n]*/) || [''])[0];
+  await js(`await cyclo.watch.keep('essai-montre.gpx', ${JSON.stringify(TRACE.replace('Montée', 'Montre'))})`); await wait(3000); shot('15-montre');
+  const choice = top(); check('sans Garmin Connect : la liste des applications', /hooser|esolver/.test(choice), choice); execSync('adb shell input keyevent 4'); await wait(1500);
+  const before = await many();
+  await js(`Pont.demander('essai', 'partager', JSON.stringify({ fichier: '/cache/export/essai-montre.gpx', nom: 'essai-montre.gpx', type: 'application/gpx+xml', vers: 'app.cyclosim.telephone' }))`); await wait(4000);
+  check('parcours donné droit à une application', (await many()) === before + 1, `${before} puis ${await many()}`);
+  const kept = await many();
   await js(`window.__telephone.how = async () => 'save'; window.__fait = null; cyclo.backup.make().then((r) => (window.__fait = r || 'rien'), (e) => (window.__fait = 'faute ' + e.message));`);
   await wait(2500); shot('10-enregistrer');
   check('fenêtre « enregistrer »', await tapOn(/resource-id="android:id\/button1"/)); await until('window.__fait', 15000);

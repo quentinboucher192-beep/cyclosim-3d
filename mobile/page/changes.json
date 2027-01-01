@@ -124,11 +124,11 @@
   ],
   [
    "<li>Le bouton range la trace dans vos téléchargements et ouvre vos parcours sur le site Garmin Connect.</li><li>Sur le site : « Importer », puis choisissez ce fichier, enregistrez le parcours et envoyez-le à l’appareil.</li><li>Ouvrez Garmin Connect sur le téléphone, près de la montre : elle le reçoit en Bluetooth.</li>",
-   "<li>Touchez le bouton, puis « Connect » dans la liste des applications.</li><li>Dans Garmin Connect : choisissez le vélo et enregistrez le parcours.</li><li>Ouvrez ce parcours, puis son menu, « Envoyer à l’appareil ». Gardez la montre à côté : elle le reçoit en Bluetooth.</li>"
+   "<li>Touchez le bouton : Garmin Connect s’ouvre avec le parcours. Si une liste d’applications s’affiche, choisissez « Connect ».</li><li>Dans Garmin Connect : choisissez le vélo et enregistrez le parcours.</li><li>Ouvrez ce parcours, puis son menu, « Envoyer à l’appareil ». Gardez la montre à côté : elle le reçoit en Bluetooth.</li>"
   ],
   [
    "      <p class=\"muted small\">Pour le glisser vous-même dans « Ce PC », votre montre, « GARMIN », « NewFiles ». Enregistrez-le d’abord sur ce PC : Windows ne sait pas l’enregistrer directement dans la montre.</p>\n",
-   "      <p class=\"muted small\">Si « Connect » n’est pas dans la liste : enregistrez la trace GPX sur le téléphone, puis ouvrez-la avec Connect depuis vos fichiers.</p>\n"
+   "      <p class=\"muted small\">Si Garmin Connect ne s’ouvre pas : enregistrez la trace GPX sur le téléphone, puis ouvrez-la avec Connect depuis vos fichiers.</p>\n"
   ],
   [
    "  void look();\n",
