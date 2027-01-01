@@ -2139,7 +2139,7 @@ const FRAG_BODY = (at, lite) => `
   // how much of the white stays between its tufts, where it is level enough: wetland.js lays it with that of the ground)
   if (uRkWhite > 0.0 && uCapture < 0.5) {
     col = mix(col, dot(col, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w * smoothstep(0.0, 0.4, uRkWhite) * (lawn > 0.5 ? 1.0 : 0.5 * bare * mossy));
-    if (lawn > 0.5) rkTurf = smoothstep(0.0, 0.3, O.y + 0.5 * (z1.b - 0.5) + 0.4 * (z2.g - 0.5) + 0.35 * (0.5 - g.a) * near - 0.78);
+    if (lawn > 0.5) rkTurf = smoothstep(0.0, 0.34, O.y + 0.6 * (z1.b - 0.5) + 0.5 * (z2.g - 0.5) + 0.12 * (0.5 - g.a) * near - 0.8);
   }
   if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
   // Snow: what the summer has left of it, on the flat tops, on the ledges and in
