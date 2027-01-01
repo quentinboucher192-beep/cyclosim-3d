@@ -106,11 +106,20 @@ float glint(vec3 l, vec3 v, vec3 n, float wide) {
   return a * a / (3.1416 * k * k) / d2 * step(0.0, dot(n, l));
 }
 
+// (a film, a photo: how far it is there, of three points one over the other the middle one: a blade thinner than a pixel,
+// a gap one point high would send the slope of the ground read there anywhere)
+float calm3(ivec2 q) {
+  float a = metres(deep(q));
+  if (uCam.z < 0.5) return a;
+  float b = metres(deep(q + ivec2(0, 1))), c = metres(deep(q - ivec2(0, 1)));
+  return max(min(a, b), min(max(a, b), c));
+}
 // (a film, a photo: one sample of a pixel says how far it is, and it may have fallen on a blade too thin to be seen, or
 // between two pieces of the ground, on the sky behind it. Where that ground goes on evenly, two points on each side, so
-// does it there: how far that is, and which neighbour to ask; x = 0: nothing of the kind)
-vec3 evenly(ivec2 I, float z) {
-  if (I.x < 2 || I.y < 2 || I.x + 2 >= textureSize(tDepth, 0).x || I.y + 2 >= textureSize(tDepth, 0).y) return vec3(0.0);
+// does it there: how far that is, which neighbour to ask, and 1 if it may be a wire, a post: nearer, and along one line alone;
+// x = 0: nothing of the kind)
+vec4 evenly(ivec2 I, float z) {
+  if (I.x < 2 || I.y < 2 || I.x + 2 >= textureSize(tDepth, 0).x || I.y + 2 >= textureSize(tDepth, 0).y) return vec4(0.0);
   vec4 near1, far1; // (left, below, right, above; one over the distance goes evenly on a plane)
   for (int i = 0; i < 4; i++) {
     ivec2 to = ivec2(i % 2 == 0 ? i - 1 : 0, i % 2 == 0 ? 0 : i - 2);
@@ -120,19 +129,23 @@ vec3 evenly(ivec2 I, float z) {
   vec2 mean1 = 0.5 * (near1.xy + near1.zw), slope1 = 0.5 * (near1.zw - near1.xy), off1 = 1.0 / z - mean1;
   vec2 odd1 = max(abs(far1.zw - near1.zw - slope1), abs(near1.xy - far1.xy - slope1));
   bvec2 even1 = bvec2(odd1.x < 0.2 * abs(off1.x) && abs(off1.x) > 0.003 * mean1.x, odd1.y < 0.2 * abs(off1.y) && abs(off1.y) > 0.003 * mean1.y);
-  // (along one line alone: only a gap, further than both. What is nearer there is a wire, a post)
-  if (!(even1.x && even1.y) && !(even1.x && off1.x < 0.0) && !(even1.y && off1.y < 0.0)) return vec3(0.0);
+  if (!even1.x && !even1.y) return vec4(0.0);
   bool across = even1.x && (!even1.y || odd1.x < odd1.y);
   float there = 1.0 / (across ? mean1.x : mean1.y);
-  return there < 200.0 ? vec3(there, across ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) : vec3(0.0);
+  return there < 200.0 ? vec4(there, across ? vec2(1.0, 0.0) : vec2(0.0, 1.0), even1.x && even1.y || (across ? off1.x : off1.y) < 0.0 ? 0.0 : 1.0) : vec4(0.0);
 }
 
 void main() {
   ivec2 I = ivec2(gl_FragCoord.xy);
   vec4 s = texelFetch(tScene, I, 0);
   float d = deep(I);
-  vec3 even = uCam.z > 0.5 && uHow.y > 0.004 ? evenly(I, metres(d)) : vec3(0.0);
-  if (even.x > 0.0) s.a = texelFetch(tScene, I + ivec2(even.yz), 0).a;
+  vec4 even = uCam.z > 0.5 && uHow.y > 0.004 ? evenly(I, metres(d)) : vec4(0.0);
+  if (even.x > 0.0) {
+    // (a blade says more than the ground does, a wire does not)
+    float b = texelFetch(tScene, I + ivec2(even.yz), 0).a;
+    if (even.w > 0.5 && (s.a < max(b, 0.0) + 0.12 || s.a > 1.2)) even.x = 0.0;
+    else s.a = b;
+  }
   gl_FragColor = s;
   if (d <= 0.0 && even.x <= 0.0) { // (the sky)
     if (uCam.z > 0.5 && s.a < 0.0) gl_FragColor.a = 1.0;
@@ -199,17 +212,19 @@ void main() {
     gl_FragColor.a = a = 0.36;
   }
   // (grass on a steep ground: how level that is, see vSteep in blades.js; 1: no such thing)
-  float level1 = 1.0;
+  float level1 = 1.0, least = 9.0; // (least: a film, a photo: the least that is said beside this point)
   if (white > 0.004 && a > 1.003 && a < 1.034) {
     level1 = clamp((a - 1.005) / 0.03, 0.0, 1.0);
     gl_FragColor.a = a = 0.95;
   } else if (uCam.z > 0.5 && white > 0.004 && a > 0.06 && a < 1.2 && z < 90.0) {
     // (a film, a photo: at the edge of a blade the mean of what it says and of what the ground says: as the blade beside it,
-    // one or two points further: the thinnest have no point of their own)
+    // one or two points further. Plain ground says less than such a mean)
     for (int i = 0; i < 8; i++) {
       float b = texelFetch(tScene, clamp(I + ivec2(i % 4 < 2 ? i % 4 * 2 - 1 : 0, i % 4 > 1 ? i % 4 * 2 - 5 : 0) * (1 + i / 4), ivec2(0), textureSize(tScene, 0) - 1), 0).a;
       if (b > 1.003 && b < 1.034) level1 = min(level1, clamp((b - 1.005) / 0.03, 0.0, 1.0));
+      else if (i < 4) least = min(least, max(b, 0.0));
     }
+    if (a < 0.905 && least < 0.9 && a < least + 0.12) level1 = 1.0;
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
   bool leaf = a > 1.2;
@@ -221,7 +236,7 @@ void main() {
   float dl = metres(deep(I - ivec2(1, 0))), dr = metres(deep(I + ivec2(1, 0))), db = metres(deep(I - ivec2(0, 1))), dt = metres(deep(I + ivec2(0, 1)));
   vec4 around = vec4(dl, dr, db, dt);
   float beyond = z * (1.01 + 0.5 * z * uEye.w) + 0.25;
-  if (!leaf && a > (uCam.z > 0.5 && white > 0.004 && z < 90.0 ? 0.06 : 0.4) && a < 0.915) for (int i = 0; i < 4; i++) lawn = lawn || around[i] < beyond && abs(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a - 0.945) < 0.03;
+  if (!leaf && a > (least < 0.9 ? least + 0.12 : 0.4) && a < 0.915) for (int i = 0; i < 4; i++) lawn = lawn || around[i] < beyond && abs(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a - 0.945) < 0.03;
   bool flat1 = a >= 0.975 && a < 1.2 && !land, hair = a > 1.04 && a < 1.12; // (flat1: water, or what says nothing; hair: no snow stays there, see animals.js)
   // ---- how it lies: the smaller step on each side
   // (beyond the picture: it goes on as it does)
@@ -297,11 +312,11 @@ void main() {
   if (white > 0.004 && !water && !hair && (leaf ? z < 60.0 : z < (land ? 700.0 : 4000.0))) {
     int R = int(clamp(2.0 / foot, 5.0 + 5.0 * smoothstep(120.0, 500.0, z), 20.0));
     vec2 q = px * float(R);
-    float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
+    float l6 = calm3(I - ivec2(R, 0)), r6 = calm3(I + ivec2(R, 0)), b6 = calm3(I - ivec2(0, R)), t6 = calm3(I + ivec2(0, R));
     if (I.y + R <= last.y) above = t6;
     // (a side that falls on a grass standing there: read as if it were ground, a wall would be level below each tuft)
     // (nothing to read where the ground itself, from one point to the next, is level and whole)
-    if (!lawn && !leaf && road < 0.5 && z < 90.0 && (up < 0.95 || bend > 0.01)) for (int i = 0; i < 4; i++) {
+    if (!lawn && !leaf && road < 0.5 && z < 90.0 && (up < 0.985 || bend > 0.01)) for (int i = 0; i < 4; i++) {
       float b = texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0) * R, ivec2(0), last), 0).a;
       if (b > 1.003 && b < 1.034) held = min(held, clamp((b - 1.005) / 0.03, 0.0, 1.0));
     }
