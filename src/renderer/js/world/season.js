@@ -45,6 +45,7 @@ const U = {
   uSeasonB: { value: new THREE.Vector4() },
   uSeasonF: { value: 0 },
 };
+export const SEASON_GRASS = U.uSeasonG; // (the turf on the rocks reads it while there is snow, see cliffs.js)
 // The numbers of a season, for all that is drawn with them.
 export function setSeason(id) {
   SEASON.id = seasonOf(id);
