@@ -471,6 +471,10 @@ void main() {
         w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, crag ? 0.07 : 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
       }
       c = mix(w, c, road);
+      { float g9 = kind > 0 ? 0.04 : mix(0.45, 0.06, smoothstep(0.9, 0.97, up)) * mix(1.0, 0.4, smoothstep(30.0, 110.0, z)), y9 = reflect(dir, N).y;
+      float s9 = leaf || lawn || torn > 0.5 ? 0.0 : min(F * 1.7, crag ? 0.07 : 0.4) * g9 * wet * smoothstep(-0.05, 0.25, y9);
+      vec3 k9 = leaf || lawn || torn > 0.5 ? vec3(0.03) : crag ? vec3(0.0, 1.0, 0.0) : kind > 0 ? vec3(0.0, 0.1, 1.0) : a < 0.905 ? vec3(1.0, 0.0, 0.0) : vec3(1.0, 0.0, 1.0);
+      c = k9 * (0.03 + 6.0 * s9); }
     }
   }
 
