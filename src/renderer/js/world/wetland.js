@@ -315,6 +315,7 @@ void main() {
     float l6 = calm3(I - ivec2(R, 0)), r6 = calm3(I + ivec2(R, 0)), b6 = calm3(I - ivec2(0, R)), t6 = calm3(I + ivec2(0, R));
     if (I.y + R <= last.y) above = t6;
     // (a side that falls on a grass standing there: read as if it were ground, a wall would be level below each tuft)
+    if (!lawn && !leaf && road < 0.5 && z < 90.0) { gl_FragColor = vec4(up < 0.985 || bend > 0.01 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), 1.0); return; }
     // (nothing to read where the ground itself, from one point to the next, is level and whole)
     if (!lawn && !leaf && road < 0.5 && z < 90.0 && (up < 0.985 || bend > 0.01)) for (int i = 0; i < 4; i++) {
       float b = texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0) * R, ivec2(0), last), 0).a;
