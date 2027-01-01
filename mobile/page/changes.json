@@ -138,5 +138,19 @@
    "      const p = await api.watch.keep(base + '.gpx', toGpx(doc.name, doc.points));\n      await api.shell.open('https://connect.garmin.com/modern/courses');\n      toast(`« ${p.name} » est dans vos téléchargements : importez-le sur la page qui s’ouvre.`, 'ok', 15000, { label: 'Voir le fichier', run: () => api.shell.reveal(p.path) });",
    "      await api.watch.keep(base + '.gpx', toGpx(doc.name, doc.points));"
   ]
+ ],
+ "screens/loops.js": [
+  [
+   "import { openSetup } from './setup.js';",
+   "import { openToWatch } from './towatch.js';\nimport { Route } from '../route/route.js';"
+  ],
+  [
+   "<button class=\"btn sm primary\" type=\"button\" data-open>Ouvrir</button>",
+   "<button class=\"btn sm primary\" type=\"button\" data-open>${icon('watch', 14)} Sur ma montre</button>"
+  ],
+  [
+   "      if (go) go.onclick = () => {\n        m.close();\n        openSetup(list[i].id);\n      };",
+   "      if (go) go.onclick = async (e) => {\n        e.stopPropagation();\n        const doc = await api.routes.get(list[i].id);\n        openToWatch(doc, new Route(doc));\n      };"
+  ]
  ]
 }

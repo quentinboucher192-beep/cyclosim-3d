@@ -126,3 +126,4 @@ html.phone { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust:
 .phone .sg-line > .sg-rec { grid-column: 3; grid-row: 2; text-align: left; font-size: 13px; }
 .phone .sg-line > .sg-mini { width: 56px; }
 .phone .sg-line > .icon-btn.ride { display: none; }
+.phone .tw-usb { display: none; }
