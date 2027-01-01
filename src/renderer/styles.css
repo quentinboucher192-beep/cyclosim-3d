@@ -2166,6 +2166,7 @@ button.hc-day { cursor: pointer; }
 .lp-form .seg button { flex: 1 1 auto; padding: 7px 6px; font-size: 13px; }
 .lp-when { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; }
 .lp-form .btn { flex: 1 1 auto; }
+.lp-form > .btn { flex: none; }
 .lp-bar { height: 5px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
 .lp-bar i { display: block; width: 0; height: 100%; background: var(--accent); transition: width .3s; }
 .lp-say { display: grid; gap: 7px; font-size: 13px; line-height: 1.45; }
