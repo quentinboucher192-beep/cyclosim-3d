@@ -192,6 +192,12 @@ void main() {
     share = a / 0.9;
     kind = -1;
   }
+  // (the turf on a rock: how much stays between its tufts, see cliffs.js)
+  float turf1 = 0.0;
+  if (white > 0.004 && a > 0.9055 && a < 0.9145) {
+    turf1 = clamp((a - 0.906) / 0.008, 0.0, 1.0);
+    gl_FragColor.a = a = 0.36;
+  }
   // (grass on a steep ground: how level that is, see vSteep in blades.js; 1: no such thing)
   float level1 = 1.0;
   if (white > 0.004 && a > 1.003 && a < 1.034) {
@@ -514,6 +520,7 @@ void main() {
         // (between the two: white on its tips and bare below, no even grey over the whole of a leaf)
         k *= smoothstep(0.35, 0.65, held + 4.0 * held * (1.0 - held) * (0.7 * (tips - 0.5) + 0.3 * (small - 0.5)));
       }
+      if (turf1 > 0.0) k = max(k, 0.95 * smoothstep(0.34, 0.62, turf1 + 0.4 * (small - 0.5) + 0.4 * (mid - 0.5)));
       float lies = smoothstep(-e, e, (patch1 - 0.5) * 0.9 + grown);
       // (dark woods far away: their floor is not seen, their crowns hold less)
       float wood = kind < 0 && !leaf && !lawn && z > 140.0 ? smoothstep(0.02, 0.12, (c.g - c.r) / max(c.g, 1e-3)) * (1.0 - smoothstep(0.03, 0.12, L / max(dot(dyAllK.rgb, LUMA), 1e-3))) : 0.0;
