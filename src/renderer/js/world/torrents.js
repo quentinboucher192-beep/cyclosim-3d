@@ -325,16 +325,13 @@ class Reach {
       m = Math.max(m, y[i]);
       y[i] = Math.max(y[i], m - DEEP);
     }
-    const down = (y) => {
-      for (let i = 0; i < n; i++) y[i] = Math.min(y[i], cap[i], i ? y[i - 1] - 0.002 : Infinity);
-      return y;
-    };
-    this.y = down(y);
+    for (let i = 0; i < n; i++) y[i] = Math.min(y[i], cap[i], i ? y[i - 1] - 0.002 : Infinity);
+    this.y = y;
     this.rnd = mulberry32(seed);
     yield;
     yield* this._pools();
     yield;
-    yield* this._lower(T, g, down);
+    yield* this._lower(T, g, cap);
     // ---- how much of the bed the water fills, and where
     this.wide = [new Float32Array(n), new Float32Array(n)];
     this.bar = [new Float32Array(n), new Float32Array(n)];
@@ -363,10 +360,11 @@ class Reach {
   }
 
   // Where the water would run on a dam, on a deep hollow filled up to the next
-  // hump (FULL), it follows the ground and cuts through the hump; and it comes
-  // down to the lake or the wide river it ends in, whose banks are dug (T, g:
-  // the ground along it, raw and even). All the rest stays as it was.
-  *_lower(T, g, down) {
+  // hump (FULL), it follows the ground. Then it cuts through the hump, if that
+  // makes a gorge; else it goes under it (open: 0) and comes out at its top. And
+  // it comes down to the lake or the wide river it ends in, whose banks are dug.
+  // All the rest stays as it was. (T, g: the ground along it, raw and even)
+  *_lower(T, g, cap) {
     const { n, x, z, y, hw, field } = this, low = y.slice(), a = Math.max(0, n - 30);
     const end = yield* digAlong(field, x, z, a, n, this.ground);
     let moved = false;
@@ -387,16 +385,31 @@ class Reach {
       i = j;
     }
     if (!moved) return;
-    down(low);
-    // (a hump too high for a gorge: the stream passes under it)
     const open = (this.open = new Float32Array(n).fill(1));
+    for (let i = 1, gorge = 0; i < n; i++) {
+      const was = low[i - 1];
+      low[i] = Math.min(low[i], was - 0.002, cap[i]);
+      if (i < gorge || g[i] - low[i] < 2 || low[i] > y[i] - 0.01) continue;
+      let c = i, j = i;
+      for (; j < n && g[j] > was + 2; j++) if (g[j] > g[c]) c = j;
+      if (g[c] - was < 8 && j - i < 120) {
+        gorge = j;
+        continue;
+      }
+      if (c - i < 6) continue;
+      for (let k = i; k <= c; k++) {
+        const up = smooth(c - 24, c, k);
+        low[k] = Math.min(mix(was, Math.min(y[c], g[c]), up), cap[k], g[k] - (k < c - 3 ? 1 : 0));
+        open[k] = k === c ? 0 : Math.min(open[k], 1 - smooth(i, i + 6, k));
+      }
+      for (let k = c + 1; k < Math.min(n, c + 7); k++) open[k] = smooth(c, c + 7, k);
+      i = c;
+    }
     const old = this.pools, P = (this.pools = []), R = mulberry32(this.seed + 7), differs = (i) => Math.abs(low[i] - y[i]) > 0.01;
     this.y = low;
     for (let i = 0; i < n; i++) {
       if (i % 50 === 0) yield;
-      const over = g[i] - low[i];
-      if (over < 2 || !differs(i)) continue;
-      open[i] = 1 - smooth(7, 10, over);
+      if (g[i] - low[i] < 2 || !differs(i)) continue;
       // (no wall where the bed ends)
       for (const q of [0, 1]) {
         const t = (q ? 1 : -1) * (FAR - 1), G = this.ground(x[i] - this.tz[i] * t, z[i] + this.tx[i] * t);
