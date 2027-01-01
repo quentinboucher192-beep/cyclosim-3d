@@ -565,6 +565,14 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
     await land.whenDraped(15000);
     land._film = was; // (the replay goes on as before, not as a film)
   };
+  // (the grass stands on a picture of the ground that is made a little at a time
+  // while one rides: at once here)
+  const planted = () => {
+    const { meadow } = world;
+    if (!meadow) return;
+    meadow.version = world.terrain.version;
+    meadow.update(world.renderer, world.camera);
+  };
   // The 3D upright, at the time v: the same picture is drawn until it is fine. The
   // loop waits meanwhile. (Asked for again before the end: null for the first one.)
   let poses = Promise.resolve(null), asked = 0;
@@ -584,6 +592,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
         let t0 = performance.now();
         for (let i = 0; i < 24 && !(i > 7 && performance.now() - t0 > 6000); i++) {
           world.update(i ? 0 : 0.03, { ride: i ? 0 : 0.03, sync: true });
+          planted();
           world.render();
           await (i ? new Promise((r) => setTimeout(r)) : whole());
           if (!i) t0 = performance.now();
@@ -628,6 +637,7 @@ export async function openReplay(root, rideId, onExit, opts = {}) {
       let t0 = performance.now();
       for (let i = 0; i < 24 && !(i > 7 && performance.now() - t0 > 6000); i++) {
         world.update(0, { sync: true });
+        planted();
         world.render();
         await (i ? new Promise((r) => setTimeout(r)) : whole());
         if (!i) t0 = performance.now();
