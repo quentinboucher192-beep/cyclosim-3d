@@ -788,10 +788,10 @@ reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothste
   return seasoned(withCloudShadow(m, key), 'ground');
 }
 
-// (a steep face says so in the rain, or its slivers mirrored the sky as a wet roof does: wetland.js
+// (in the rain what has told nothing yet says it is ground, or its slivers mirrored the sky as a wet roof does, on any slope: wetland.js
 // reads it there, and nobody after it)
 const steepTell = `
-if (uFine.w > 2.01 && uFine.w < 2.1 && gSteep && gl_FragColor.a >= 0.0 && gl_FragColor.a < 0.9) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, 0, gl_FragColor.a);`;
+if (uFine.w > 2.01 && uFine.w < 2.1 && gl_FragColor.a >= 0.0 && gl_FragColor.a < 0.9) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, 0, gl_FragColor.a);`;
 
 // a picture of one colour
 function dot(r, g, b, a = 255) {
