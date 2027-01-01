@@ -284,7 +284,6 @@ uniform float uSoft; // how soft the colour of the ground is read
 uniform vec2 uUp; // how high up we are (m); the share of the tufts that is drawn
 varying vec3 vBlade;
 varying float vThrough;
-varying float vSteep; // (in the snow, on a steep ground: how level it is there, 0 to 1; 2: nothing to say)
 // (the grass that stands beside the road, see ground.js: 0.78 high. Blades thinner than a pixel go by there, close to
 // the eye: from a few metres on fewer ears, less light and shade from one to the next, else it glitters as one rides)
 float gmCalm(float tall, float d) { return smoothstep(0.73, 0.765, tall) * (1.0 - smoothstep(0.795, 0.83, tall)) * smoothstep(3.5, 9.0, d); }
@@ -312,7 +311,6 @@ const ROOT = `
   vec2 gu = (root - uGmBox.xy) * uGmBox.z;
   gu = vec2(gu.x + 0.5, 0.5 - gu.y);
   float tall = 0.0, blades = 0.0;
-  vSteep = 2.0;
   vec3 objectNormal = vec3(0.0, 1.0, 0.0), P0 = vec3(root.x, 0.0, root.y), P1 = P0, P2 = P0, soil = vec3(0.0);
 `;
 const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) + (aRoot.w - 0.5) * 0.2 * uRing.x;
@@ -333,7 +331,6 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
       soil = textureLod(uGmMap, gu, uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w);
       objectNormal = gmN(gp, y, s);
-      if (uSunk > 0.0) vSteep = objectNormal.y;
       // (a cut in the ground, the edge of a pavement, the brink of a rock: no slope there)
       objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0.y = y - 0.012;
@@ -486,7 +483,6 @@ const TUFT = `${ROOT}
       soil = turf ? vec3(0.085, 0.108, 0.036) * deep : gi.x >= 0 ? texelFetch(uGmMap, gi, 0).rgb : textureLod(uGmMap, gu, field ? 0.0 : uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w), f = aMore.w;
       objectNormal = gmN(gp, y, s);
-      if (uSunk > 0.0) vSteep = objectNormal.y;
       // (at the brink of a rock it stands on what is level behind it)
       objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, objectNormal.y > 0.7 ? 1.0 : 0.72 * smoothstep(0.25, 0.55, objectNormal.y)));
       P0 = vec3(root.x, y - 0.012 - 0.004 * uBlade.y, root.y);
@@ -644,7 +640,6 @@ const LEAF = `${ROOT}
       soil = textureLod(uGmMap, vec2(gq) / uGmBox.w, 2.0).rgb;
       float s = 1.0 / (uGmBox.z * uGmBox.w);
       objectNormal = gmN(gp, gmY(gp), s);
-      if (uSunk > 0.0) vSteep = objectNormal.y;
       objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, step(0.7, objectNormal.y)));
       P0.y = gmY(gp) + 0.004 + 0.014 * aMore.w;
     }
@@ -750,7 +745,7 @@ export class Meadow {
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = (uneven ? 'uniform float uOdd; // (0 where the meadow stands in the snow)\n' : '') + VERT + (tuft ? 'varying float vCalm;\n' + BLOOM_GLSL + VALLEY_GLSL + LUSH_GLSL : '') + sh.vertexShader.replace('#include <beginnormal_vertex>', grown).replace('#include <begin_vertex>', 'vec3 transformed = bp;');
-      sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\nvarying float vSteep;\n' + (tuft ? 'varying vec4 vTuft;\nvarying float vCalm;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
+      sh.fragmentShader = 'varying vec3 vBlade;\nvarying float vThrough;\n' + (tuft ? 'varying vec4 vTuft;\nvarying float vCalm;\nuniform sampler2D uTufts;\n' + PETAL_GLSL : '') + sh.fragmentShader
         .replace('#include <color_fragment>', tuft ? `float strip1 = floor(vTuft.y * 16.0);
   bool petals1 = strip1 == ${PLANTS.flowers.at}.0 || strip1 == ${PLANTS.heath.at}.0, wheat1 = strip1 == ${PLANTS.wheat.at}.0, both1 = petals1 || wheat1;
   // (vTuft.w: which flowers too, in tenths)
@@ -790,7 +785,7 @@ export class Meadow {
   // (pictures that complete one another have one sample in a pixel, not several:
   // a blade that takes all it touches would be twice as wide there, and a meadow
   // of them has no more depth)
-  ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= (uFine.w > 0.5 || vSteep < 0.9 ? 0.4999 : 0.0)) discard; // (steep, in the snow: what it says must not fade with it)' : 'if (tuft.a < 0.5) discard;'}
+  ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= (uFine.w > 0.5 ? 0.4999 : 0.0)) discard;' : 'if (tuft.a < 0.5) discard;'}
   vec3 own0 = tuft.rgb * ${PLANT_GAIN.toFixed(1)};
   if (crop1 < 0.5) {
     // (the smaller the picture, the less light and shade is left in it: here it
@@ -822,9 +817,7 @@ export class Meadow {
   float gl = pow(clamp(dot(-geometryViewDir, normalize((viewMatrix * vec4(SUN_AT * vec3(1.0, 0.6, 1.0), 0.0)).xyz)), 0.0, 1.0), 4.0);
   reflectedLight.directDiffuse *= 1.0 + 1.3 * gl * vThrough * vec3(1.0, 1.1, 0.5);`)
         // (they shade one another: see pipeline.js)
-        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;') +
-          // (on a steep ground no snow lies under it: wetland.js has to know how steep. What is written there is 0.95 times this)
-          `\nif (vSteep < 0.9) gl_FragColor.a = (1.005 + 0.03 * max(vSteep, 0.0))${smooth ? ' / 0.95' : ''};`);
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;'));
     };
     m.customProgramCacheKey = () => key + (smooth ? 's' : '') + (uneven ? 'u' : '');
     return tuft ? seasoned(withCloudShadow(m, 'blade'), 'grass') : withCloudShadow(m, 'blade');
