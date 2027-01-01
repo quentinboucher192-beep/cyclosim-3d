@@ -162,13 +162,6 @@ void main() {
     bits = m >> 19 & 15u;
     share = float(m >> 13 & 63u) / 70.0;
   } else share = a < 0.905 ? a / 0.9 : 0.4;
-  // (a steep face of the ground, see steepTell in terrain.js: from here on as if it had said nothing)
-  bool crag = kind == 1 + ${layerOf('CLIFF')};
-  if (crag) {
-    gl_FragColor.a = a = share;
-    share = a / 0.9;
-    kind = -1;
-  }
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
   if (a >= 0.0 && a < 0.999) for (int i = 0; i < 4; i++) leaf = leaf || texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a > 1.2;
@@ -402,7 +395,7 @@ void main() {
         // (a wall is only damp; a pavement, a roof and a car are wet)
         w = c * mix(1.0, mix(0.9, kind > 0 ? 0.72 : 0.66, open1), wet);
         vec3 r = reflect(dir, N);
-        float gloss = kind > 0 || crag ? 0.04 : mix(0.45, 0.06, smoothstep(0.9, 0.97, up)) * mix(1.0, 0.4, smoothstep(30.0, 110.0, z)); // (a roof, a car; flat: mostly ground)
+        float gloss = kind > 0 ? 0.04 : mix(0.45, 0.06, smoothstep(0.9, 0.97, up)) * mix(1.0, 0.4, smoothstep(30.0, 110.0, z)); // (a roof, a car; flat: mostly ground)
         w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
       }
       c = mix(w, c, road);
