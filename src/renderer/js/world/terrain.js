@@ -1616,6 +1616,7 @@ export class TerrainTiles {
       yield 'falaises';
       try {
         if (tile.cover) yield* f.cuts.foots(tile, S, this.casts, sp);
+        if (tile.cover) yield* f.cuts.sills(tile, S, sp, hs, W, fine);
         const rock = yield* f.cuts.faces(tile, { shadows: this.shadows, tone: (x, z, y) => terrainColor(f, x, z, y, 1, 99, tmpC), at: this._pos, grid: sp, ...rockSight(this.bumpCuts) });
         if (rock) {
           for (const m of rock.children) m.layers.enable(LAYER_GROUND);
