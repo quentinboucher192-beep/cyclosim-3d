@@ -125,6 +125,11 @@ const OUT = 7.4; // (as far as the sides of the road go, see shoulder() in terra
 const DROP = 2.5; // (from so high up they end in a wall, even where the lower road is a little further)
 export const ASIDE = 3; // (so much, m; only where the ground would lie over that road)
 
+// A square of the ground, s metres wide, A B and C D high at its corners: where it is a wall it
+// is cut along the more level of its two diagonals. All cut the same way, a wall that runs
+// across them was folded at each one: blades that face here and there, drawn each its own way.
+export const turned = (A, B, C, D, s) => Math.max(A, B, C, D) - Math.min(A, B, C, D) > 2 * s && Math.abs(A - D) < 0.7 * Math.abs(B - C);
+
 export class RockCuts {
   constructor(field) {
     const r = (this.route = field.route), n = r.n;
@@ -683,9 +688,10 @@ export class RockCuts {
     if (this._clear(x + sp / 2, z + sp / 2, hi, 0.72 * sp, 0.1, 1.42 * sp) === hi) return false; // (no road so low, so near)
     // (or, where it is steep, so near that its edge would)
     const long = 0.01 + Math.max(this.two ? 1.1 : 0, (1.42 * sp) / F) * clamp((hi - Math.min(A, B, C, D)) / 3, 0, 1);
+    const turn = turned(A, B, C, D, sp);
     for (let q = 0; q <= 8; q++) for (let p = 0; p <= 8; p++) {
       // (drawn as two triangles, or smoothly by hummocks.js)
-      const u = p / 8, v = q / 8, h = Math.max((A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v, u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v));
+      const u = p / 8, v = q / 8, h = Math.max((A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v, turn ? (u > v ? A + (B - A) * u + (D - B) * v : A + (D - C) * u + (C - A) * v) : u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v));
       if (this._clear(x + u * sp, z + v * sp, h, long, 0.25) < h) return true;
     }
     return false;
