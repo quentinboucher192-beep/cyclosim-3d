@@ -790,7 +790,7 @@ export class Meadow {
   // (pictures that complete one another have one sample in a pixel, not several:
   // a blade that takes all it touches would be twice as wide there, and a meadow
   // of them has no more depth)
-  ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= (uFine.w > 0.5 || vSteep < 0.9 ? 0.4999 : 0.0)) discard; // (steep, in the snow: what it says must not fade with it)' : 'if (tuft.a < 0.5) discard;'}
+  ${smooth ? 'float cover = clamp((tuft.a - 0.5) / max(fwidth(tuft.a), 1e-3) + 0.5, 0.0, 1.0);\n  if (cover <= (uFine.w > 0.5 ? 0.4999 : 0.0)) discard;' : 'if (tuft.a < 0.5) discard;'}
   vec3 own0 = tuft.rgb * ${PLANT_GAIN.toFixed(1)};
   if (crop1 < 0.5) {
     // (the smaller the picture, the less light and shade is left in it: here it
@@ -824,7 +824,7 @@ export class Meadow {
         // (they shade one another: see pipeline.js)
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;') +
           // (on a steep ground no snow lies under it: wetland.js has to know how steep. What is written there is 0.95 times this)
-          `\nif (vSteep < 0.9) gl_FragColor.a = (1.005 + 0.03 * max(vSteep, 0.0))${smooth ? ' / 0.95' : ''};`);
+          `\nif (vSteep < 0.9) gl_FragColor.a = (1.005 + 0.03 * max(vSteep, 0.0))${smooth ? ' / 0.95 * (uFine.w > 0.5 ? 1.0 : cover)' : ''};`);
     };
     m.customProgramCacheKey = () => key + (smooth ? 's' : '') + (uneven ? 'u' : '');
     return tuft ? seasoned(withCloudShadow(m, 'blade'), 'grass') : withCloudShadow(m, 'blade');
