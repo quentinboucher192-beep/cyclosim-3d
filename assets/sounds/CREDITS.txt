@@ -1,0 +1,18 @@
+Birds and animals of CycloSim 3D (« Sons du décor »). Recordings by the people
+below, all in the public domain, from Wikimedia Commons; the licence was read
+on the page of each file on 2026-12-26. Cut into phrases, the noise around
+them taken away, brought to one loudness, one channel. The other sounds of the
+place (rain, wind, water, tyres, freewheel, chain) are made by the software.
+
+merle.ogg         common blackbird (Turdus merula), Finland, 2007
+                  Oona Räisänen (Mysid), public domain (PD-self)
+                  https://commons.wikimedia.org/wiki/File:Turdus_merula_2.ogg
+mesange.ogg       great tit (Parus major), Finland, 2007
+                  Oona Räisänen (Mysid), public domain (PD-self)
+                  https://commons.wikimedia.org/wiki/File:Parus_major.ogg
+moineaux.ogg      house sparrows (Passer domesticus), Finland, 2007
+                  Oona Räisänen (Mysid), public domain (PD-self)
+                  https://commons.wikimedia.org/wiki/File:Passer_domesticus.ogg
+criquets.ogg      grasshoppers, Finland, 2007
+                  Mysid, public domain (PD-self)
+                  https://commons.wikimedia.org/wiki/File:Grasshoppers.ogg
