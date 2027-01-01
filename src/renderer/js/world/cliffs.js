@@ -2241,6 +2241,7 @@ const FRAG_BODY = (at, lite) => `
       }
     }
   }
+  if (lawn > 0.5) col = vec3(0.8, 0.0, 0.8); else if (bare * mossy > 0.5) col = vec3(0.0, 0.0, 0.9);
   rkSun *= vRkA.x;
   rkSky *= clamp(1.0 + uRkFine.z * bare * (1.0 - snow) * (rkN.y - O.y), 0.45, 1.6);
   // (in a cut the light goes from one side to the other: the shade is warm)
