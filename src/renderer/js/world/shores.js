@@ -6,7 +6,7 @@
 import { Noise2D } from './noise.js';
 import { ROAD_HALF } from './terrain.js';
 import { bankTop } from './sideroads.js';
-import { waterBox, crossings, insideOf, riverWidth, riverShape, riverY, lakeLevel, islandAt, NARROW } from './waterways.js';
+import { waterBox, crossings, insideOf, riverWidth, riverShape, riverY, lakeLevel, NARROW } from './waterways.js';
 import { roadsNear, roadGap, split } from './torrents.js';
 import { bridgesOf, roadBeside, sideGap, deckAt } from './bridges.js';
 
@@ -284,7 +284,7 @@ function banks(field, x0, z0, x1, z1) {
     const w = S.list[n - 1], lake = w.kind === 'l', y = lake ? lakeLevel(field, w) : w.flow ? riverY(w, x, z) : null;
     if (y == null) return false;
     // (an island, well inside a lake, stays)
-    if (lake && d > 14 && G > y + 1.5 && field.geo.elevation(x, z) > w.raw + 1.5 && islandAt(field, w, x, z)) return false;
+    if (lake && d > 14 && G > y + 1.5 && field.geo.elevation(x, z) > w.raw + 1.5) return false;
     bankAt(out, d, G, y, x, z, w);
     out[3] = y;
     // a building keeps the ground it stands on, down to a wall in the water
@@ -321,27 +321,6 @@ function banks(field, x0, z0, x1, z1) {
     return true;
   };
   return { at, free };
-}
-
-// The ground at the points a to b of a line (X, Z), where it is h(x, z) high,
-// once the banks of the lakes and of the wide rivers are dug; null: none near.
-// (a job)
-export function* digAlong(field, X, Z, a, b, h) {
-  const S = shoresOf(field.geo);
-  if (!S) return null;
-  const x0 = Math.min(X[a], X[b - 1]) - 30, x1 = Math.max(X[a], X[b - 1]) + 30, z0 = Math.min(Z[a], Z[b - 1]) - 30, z1 = Math.max(Z[a], Z[b - 1]) + 30;
-  const list = S.list.filter((w) => {
-    const q = waterBox(w);
-    return q[2] > x0 && q[0] < x1 && q[3] > z0 && q[1] < z1;
-  });
-  if (!list.length) return null;
-  for (const w of list) if (w.kind !== 'l') yield* riverShape(field, w);
-  const D = new Float32Array(1), who = new Int16Array(1), out = [0, 0, 0, 0], y = new Float32Array(b - a), tools = banks(field, x0, z0, x1, z1);
-  for (let i = a; i < b; i++) {
-    y[i - a] = h(X[i], Z[i]);
-    if (S.raster(X[i], Z[i], 1, 1, 1, SHORE_R, D, who).next().value && who[0] && tools.at(out, D[0], who[0], y[i - a], X[i], Z[i])) y[i - a] = Math.min(y[i - a], out[0]);
-  }
-  return y;
 }
 
 // The ground of a tile dug under the water, with its banks: hs, heights on
