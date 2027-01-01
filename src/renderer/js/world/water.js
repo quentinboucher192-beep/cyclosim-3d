@@ -683,9 +683,6 @@ void main() {
   float net = 1.0 + (0.8 * smoothstep(0.35, 1.9, ripple) - 0.12) * smoothstep(0.03, 0.3, hs) * (1.0 - smoothstep(0.8, 2.4, hs)) * (1.0 - smoothstep(0.012, 0.05, px)) * uSunK;
   vec3 under = bed.rgb * 0.62 * lit * net * through + body1 * dyAllK.rgb * mix(0.75, 1.0, uSunK) * (1.0 - through);
   #ifdef LAKE
-  // (at night the eye hardly sees a colour in what comes from inside: seen from above, a lake was a vivid blue among
-  // black woods. Nothing of it from dawn to dusk)
-  under = mix(under, dot(under, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.6, 1.0, 1.36), 0.72 * (1.0 - smoothstep(0.03, 0.08, dyLow.g)));
   under *= 1.0 - see;
   #endif
   col += (1.0 - F) * under;
