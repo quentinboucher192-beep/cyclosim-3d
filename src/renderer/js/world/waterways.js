@@ -104,6 +104,34 @@ export function lakeLevel(field, w) {
   return w.level;
 }
 
+// Is there an island at (x, z), on the lake w? The map gives its outer edge alone
+// and the relief is not level on it: an island is a hump, well above it, that
+// comes down to the water on all its sides; not the foot of the slope beside the
+// lake, nor a wave of the relief.
+const HUMP = 3;
+export function islandAt(field, w, x, z) {
+  const geo = field.geo, c = 10, i = Math.floor(x / c), j = Math.floor(z / c), k = i * 1048576 + j, known = (w.isles ??= new Map());
+  let is = known.get(k);
+  if (is != null) return is;
+  is = true;
+  let top = -Infinity;
+  for (let q = 0; q < 8 && is; q++) {
+    const dx = Math.cos((q * Math.PI) / 4), dz = Math.sin((q * Math.PI) / 4);
+    for (let d = 0; ; d += 8) {
+      const X = (i + 0.5) * c + dx * d, Z = (j + 0.5) * c + dz * d, e = geo.elevation(X, Z) - w.raw;
+      if (d > 800 || geo.waterAt(X, Z) < 0.5) {
+        is = false;
+        break;
+      }
+      top = Math.max(top, e);
+      if (e < 0.8) break;
+    }
+  }
+  is &&= top > HUMP;
+  known.set(k, is);
+  return is;
+}
+
 // The map gives as lakes some stretches of torrents: level, they would hang on
 // the slope. A long thin one, whose ground falls all along by more than 3 m and
 // 3 %, runs down it like a river (a glacier is left out). Far from the route
@@ -573,7 +601,7 @@ export function* digWater(field, hs, ds, gx, gz, W, sp, drop = 0) {
             continue;
           }
           // (an island, well inside the lake, stays)
-          if (hs[i] + drop > level + 1.5 && x - xs[q] > 1.5 * sp && xs[q + 1] - x > 1.5 * sp && geo.elevation(x, z) > w.raw + 1.5) continue;
+          if (hs[i] + drop > level + 1.5 && x - xs[q] > 1.5 * sp && xs[q + 1] - x > 1.5 * sp && geo.elevation(x, z) > w.raw + 1.5 && islandAt(field, w, x, z)) continue;
           hs[i] = Math.min(hs[i], level - 2 - drop / 2);
         }
       }

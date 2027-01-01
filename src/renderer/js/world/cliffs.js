@@ -12,6 +12,7 @@ import { Noise2D, mulberry32, smoothstep } from './noise.js';
 import * as EARTH from './ground.js';
 import { groundUniforms, groundLite, layerOf, lookOf, layerLight, ROCK_TONE, FALLEN } from './ground.js';
 import { withCloudShadow } from './weather.js';
+import { SEASON_GRASS } from './season.js';
 import { photoLevel } from './photomats.js';
 import { SUN_DIR, whenSun } from './light.js';
 import { shapeOnceSent } from './sent.js';
@@ -124,6 +125,11 @@ const LANE = 3.65; // (m from the middle of the road, its verge too: no ground a
 const OUT = 7.4; // (as far as the sides of the road go, see shoulder() in terrain.js)
 const DROP = 2.5; // (from so high up they end in a wall, even where the lower road is a little further)
 export const ASIDE = 3; // (so much, m; only where the ground would lie over that road)
+
+// A large square of the ground, s metres wide, A B and C D high at its corners: where it is a wall it
+// is cut along the more level of its two diagonals. All cut the same way, a wall that runs
+// across them was folded at each one: blades that face here and there, drawn each its own way.
+export const turned = (A, B, C, D, s) => Math.max(A, B, C, D) - Math.min(A, B, C, D) > 1.5 * s && Math.abs(A - D) < 0.7 * Math.abs(B - C);
 
 export class RockCuts {
   constructor(field) {
@@ -488,6 +494,71 @@ export class RockCuts {
     for (const o of fell) for (let v = -C; v <= C; v += C) for (let h = -1; h < 2; h++) if ((o % C) + h >= 0 && (o % C) + h < C && o + v >= 0 && o + v < C * C) d[(o + v + h) * 4] = FALLEN;
   }
 
+  // The same where the large squares of the ground stand as a wall and no rock is laid against it: bare earth,
+  // small stones and its shade at its foot, not a lawn that ends in a line. (hs: their heights, W of them in a row; fine: those cut finer)
+  *sills(t, size, sp, hs, W, fine) {
+    const { d, C } = t.cover, k = C / t.cover.S, N = Math.round(size / sp), geo = this.field.geo, wall = new Uint8Array(N * N), at = (t.sill = []);
+    let any = false;
+    for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
+      const o = (b + 1) * W + a + 1, lo = Math.min(hs[o], hs[o + 1], hs[o + W], hs[o + W + 1]), hi = Math.max(hs[o], hs[o + 1], hs[o + W], hs[o + W + 1]);
+      if (hi - lo > 1.1 * sp && this.field.routeDistance(t.x0 + (a + 0.5) * sp, t.z0 + (b + 0.5) * sp) < 34) any = wall[b * N + a] = 1;
+    }
+    if (!any) return;
+    yield;
+    const small = new Map();
+    for (const q of fine) small.set(q.b * N + q.a, q);
+    const H = (x, z) => {
+      const u = clamp((x - t.x0) / sp, 0, N - 1e-3), v = clamp((z - t.z0) / sp, 0, N - 1e-3), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b, o = (b + 1) * W + a + 1, A = hs[o], B = hs[o + 1], D = hs[o + W], E = hs[o + W + 1], s = small.get(b * N + a);
+      if (s) {
+        const l = Math.floor(p * s.F), m = Math.floor(q * s.F), e = p * s.F - l, g = q * s.F - m, j = (m + 1) * (s.F + 3) + l + 1, J = s.H, R = j + s.F + 3;
+        return e + g <= 1 ? J[j] + (J[j + 1] - J[j]) * e + (J[R] - J[j]) * g : J[R + 1] + (J[R] - J[R + 1]) * (1 - e) + (J[j + 1] - J[R + 1]) * (1 - g);
+      }
+      // (a wall is cut along the more level of its diagonals)
+      if (Math.max(A, B, D, E) - Math.min(A, B, D, E) > 1.5 * sp && Math.abs(A - E) < 0.7 * Math.abs(B - D)) return p > q ? A + (B - A) * p + (E - B) * q : A + (E - D) * p + (D - A) * q;
+      return p + q <= 1 ? A + (B - A) * p + (D - A) * q : E + (D - E) * (1 - p) + (B - E) * (1 - q);
+    };
+    const near = Math.ceil(2.6 / sp), homes = (geo && geo.buildingsIn(t.i, t.j)) || [], roads = geo && geo.roads && geo.roads.length ? roadsNear(geo.roads, t.x0 - 4, t.z0 - 4, t.x0 + size + 4, t.z0 + size + 4) : [], rnd = mulberry32((t.i * 32452843) ^ (t.j * 86028121) ^ 0x275);
+    let work = 0;
+    for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
+      let beside = false;
+      for (let q = Math.max(0, b - near); q <= Math.min(N - 1, b + near); q++) for (let p = Math.max(0, a - near); p <= Math.min(N - 1, a + near); p++) if (wall[q * N + p]) beside = true;
+      if (!beside) continue;
+      const mx = t.x0 + (a + 0.5) * sp, mz = t.z0 + (b + 0.5) * sp;
+      if ((geo && geo.waterAt(mx, mz) > 0) || homes.some((h) => Math.hypot(h.cx - mx, h.cz - mz) < 14)) continue;
+      if (++work % 3 === 0) yield;
+      for (let v = Math.ceil((t.z0 + b * sp - t.cover.z0) * k - 0.5); (v + 0.5) / k + t.cover.z0 < t.z0 + (b + 1) * sp; v++) for (let u = Math.ceil((t.x0 + a * sp - t.cover.x0) * k - 0.5); (u + 0.5) / k + t.cover.x0 < t.x0 + (a + 1) * sp; u++) {
+        if (u < 0 || v < 0 || u >= C || v >= C) continue;
+        const c = (v * C + u) * 4;
+        // (not where a rock has its own, nor on the verge)
+        if (d[c] === FALLEN || d[c + 1] > 153 || d[c + 2] < 43) continue;
+        const x = (u + 0.5) / k + t.cover.x0, z = (v + 0.5) / k + t.cover.z0, h = H(x, z);
+        // (how far it is to the wall; on the wall, how far down to its foot)
+        let far = 9, down = 9, steep = 0, low = true;
+        for (let e = 0; e < 8; e++) {
+          const cx = Math.cos(e * 0.7854), cz = Math.sin(e * 0.7854);
+          let was = h, fell = false;
+          for (let r = 0.5; r <= 2.5; r += 0.5) {
+            const y = H(x + cx * r, z + cz * r);
+            if (r === 0.5) steep = Math.max(steep, y - h);
+            if (r < far && y - was > 0.52 && H(x + cx * (r + 1.2), z + cz * (r + 1.2)) - h > 1.9) far = r - 0.25;
+            if (was - y > 0.45) {
+              fell = true;
+              low = false;
+            } else if (fell && r < down && was - y < 0.3) down = r - 0.25;
+            was = y;
+          }
+        }
+        const on = steep > 0.45, out = on ? (low ? 0 : down) : far;
+        if (out > 2.6 || (roads.length && roadGap(roads, x, z) < 0.6)) continue;
+        const n = this.noise, rag = 0.9 * n.noise(x / 4.7, z / 4.7) + 0.5 * n.noise(x / 1.4 + 7, z / 1.4), wide = Math.max(0.1, (on ? 1.5 : 1.35) + rag);
+        const soil = 150 * smoothstep(wide + 0.45, wide - 0.25, out), dark = 255 * 0.7 * smoothstep(on ? 1 : 2, 0, out);
+        if (soil > d[c + 1]) d[c + 1] = soil;
+        if (!on && rnd() < 0.2 * smoothstep(wide + 1.4, 0, out)) at.push([x, z, rnd(), rnd()]);
+        if (dark > d[c + 3]) d[c + 3] = dark;
+      }
+    }
+  }
+
   // The stones that have come down on a tile: [{ x, z, y, s, seed }], the
   // largest first; often: how many (0 to 1).
   *fallen(t, size, often, shadows, sp) {
@@ -523,6 +594,8 @@ export class RockCuts {
       }
       if (i % 40 === 0) yield;
     }
+    // (at the foot of the walls of the ground, see sills; dull: the shade of a gorge does not reach them)
+    for (const [x, z, a, b] of t.sill || []) if (a < often) out.push({ x, y: 0, z, s: 0.14 + 0.22 * b + 0.3 * b ** 6, seed: Math.floor(a * 1e9), rock: STONES[this.kind], c: like, fresh: 0.3, dim: 0.4, bank: true });
     return out.sort((a, b) => b.s - a.s);
   }
 
@@ -593,6 +666,41 @@ export class RockCuts {
     return Math.min(h, first, low);
   }
 
+  // Inside a tight bend, between the road that comes in and the road that goes out a few metres higher: a plain slope from
+  // one to the other, not the step that the ground h has there. (Both sides of the road count, the nearer the more; on the
+  // outside, on a straight, and where it would be as steep as a wall: h)
+  bent(x, z, h) {
+    const r = this.route, C = this.field.cell, l = this.field.around(Math.floor(x / C), Math.floor(z / C), 1), P = [], far = 14;
+    let near = null;
+    for (let k = 0; k < l.length; k++) {
+      const i = l[k], vx = r.x[i + 1] - r.x[i], vz = r.z[i + 1] - r.z[i], t = clamp(((x - r.x[i]) * vx + (z - r.z[i]) * vz) / (vx * vx + vz * vz || 1e-9), 0, 1);
+      const px = r.x[i] + vx * t - x, pz = r.z[i] + vz * t - z, d = Math.hypot(px, pz);
+      if (d >= far || (r.bridge && r.bridge[i]) || (r.onRing && r.onRing[i])) continue;
+      const q = { i, d, px, pz, y: r.y[i] + (r.y[i + 1] - r.y[i]) * t };
+      P.push(q);
+      if (!near || d < near.d) near = q;
+    }
+    if (!near || near.d < 3) return h;
+    let W = 0, X = 0, Z = 0, D = 0, Y = 0, YY = 0, V = 0, S = 0;
+    for (const { i, d, px, pz, y } of P) {
+      if (Math.abs(i - near.i) * r.ds > 70) continue;
+      const w = (1 - d / far) ** 2 / Math.max(d - 2.6, 0.2), v = w / Math.max(d - 3.4, 0.2) ** 1.5;
+      W += w;
+      X += (w * px) / d;
+      Z += (w * pz) / d;
+      D += w * d;
+      Y += w * y;
+      YY += w * (y - near.y) ** 2;
+      V += v;
+      S += v * y;
+    }
+    if (!W) return h;
+    const m = Y / W - near.y, rise = Math.sqrt(Math.max(0, YY / W - m * m)), k = smoothstep(0.3, 0.55, 1 - Math.hypot(X, Z) / W) * smoothstep(0.25, 0.5, rise) * (1 - smoothstep(0.9, 1.3, rise / Math.max(0.3, D / W - 4.2)));
+    if (k <= 0) return h;
+    const by = S / V - 0.28 - h;
+    return h + by * k * smoothstep(0.15, 0.4, Math.abs(by));
+  }
+
   // Do the large squares of the ground lie over the road near its point i, on the side of (x, z)?
   _over(i, x, z) {
     const r = this.route, f = this.field, e = (z - r.z[i]) * (r.x[i + 1] - r.x[i]) - (x - r.x[i]) * (r.z[i + 1] - r.z[i]) > 0 ? 1 : -1, some = (this.over ??= new Map());
@@ -648,9 +756,10 @@ export class RockCuts {
     if (this._clear(x + sp / 2, z + sp / 2, hi, 0.72 * sp, 0.1, 1.42 * sp) === hi) return false; // (no road so low, so near)
     // (or, where it is steep, so near that its edge would)
     const long = 0.01 + Math.max(this.two ? 1.1 : 0, (1.42 * sp) / F) * clamp((hi - Math.min(A, B, C, D)) / 3, 0, 1);
+    const turn = turned(A, B, C, D, sp);
     for (let q = 0; q <= 8; q++) for (let p = 0; p <= 8; p++) {
       // (drawn as two triangles, or smoothly by hummocks.js)
-      const u = p / 8, v = q / 8, h = Math.max((A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v, u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v));
+      const u = p / 8, v = q / 8, h = Math.max((A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v, turn ? (u > v ? A + (B - A) * u + (D - B) * v : A + (D - C) * u + (C - A) * v) : u + v <= 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v));
       if (this._clear(x + u * sp, z + v * sp, h, long, 0.25) < h) return true;
     }
     return false;
@@ -710,9 +819,9 @@ export class RockCuts {
             }
             if (Number.isNaN(seen[g])) {
               const x = x0 + (a + (l - 1) / F) * sp, z = z0 + (b + (m - 1) / F) * sp;
-              const h = is(b, a) > 1 ? this._low(x, z, flat(a + (l - 1) / F, b + (m - 1) / F)) : f.height(x, z);
+              const h0 = f.height(x, z), h = is(b, a) > 1 ? this._low(x, z, flat(a + (l - 1) / F, b + (m - 1) / F)) : this.bent(x, z, h0);
               seen[g] = this._clear(x, z, h, (1.42 * sp) / F);
-              if (seen[g] < h - 0.05) held[b * N + a] = 1;
+              if (seen[g] < h - 0.05 || (is(b, a) === 1 && Math.abs(h - h0) > 0.05)) held[b * N + a] = 1;
             }
             H[m * Q + l] = seen[g];
           }
@@ -722,6 +831,16 @@ export class RockCuts {
         yield;
       }
     }
+    // (is there one, that follows the ground, on the side (dx, dz) of the road at (x, z), or up to 5 m before or after?)
+    out.beside = (x, z, dx, dz, more) => {
+      for (const t of [0, -2.5, 2.5, -5, 5]) {
+        for (const o of [4.8, 6.2]) {
+          const a = Math.floor((x + dx * (o + more) + dz * t - x0) / sp), b = Math.floor((z + dz * (o + more) - dx * t - z0) / sp);
+          if (a >= -1 && b >= -1 && a <= N && b <= N && is(b, a) === 1) return true;
+        }
+      }
+      return false;
+    };
     // (what stands on the ground goes down with it)
     if (lower.size) {
       out.down = (x, z) => {
@@ -1856,7 +1975,12 @@ vRkP = (modelMatrix * vec4(transformed, 1.0)).xyz;
 // (what changes from one stretch to the next)
 vRkZ = textureLod(uNz, vRkP.xz * 0.031 + vRkP.y * 0.043, 3.0);
 `;
+// (how much snow lies, see downpour.js: 0 in any other weather)
+export const ROCK_WHITE = { value: 0 };
 const FRAG_HEAD = `
+uniform float uRkWhite;
+float rkTurf = -1.0;
+uniform vec4 uRkDead;
 varying vec2 vRkUv;
 varying vec4 vRkT, vRkA, vRkC, vRkZ;
 varying vec4 vRkO; // (how it faces; how much snow the end of the rock lets lie)
@@ -2011,6 +2135,15 @@ const FRAG_BODY = (at, lite) => `
       col = mix(col, mix(vec3(0.052, 0.044, 0.028), vec3(0.075, 0.08, 0.03), z1.a) * (0.35 + 0.8 * grain), 0.8 * thin);
     }
   }
+  // (the turf has the tone of the grass of the season around it, the moss beside it half of that; in summer w = 0.
+  // What the blades on it read of it, uCapture, has it too, but not while snow lies)
+  bool tone1 = uRkDead.w > 0.0 && (uCapture < 0.5 || uRkWhite <= 0.0);
+  if (tone1) col = mix(col, dot(col, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w * (lawn > 0.5 ? 1.0 : 0.5 * bare * mossy));
+  // (snow lies: the turf says how much of the white stays between its tufts, where it is level enough: wetland.js lays it
+  // with that of the ground)
+  if (uRkWhite > 0.0 && uCapture < 0.5) {
+    if (lawn > 0.5) rkTurf = smoothstep(0.0, 0.34, O.y + 0.6 * (z1.b - 0.5) + 0.5 * (z2.g - 0.5) + 0.2 * (0.5 - g.a) * near - 0.8);
+  }
   if (loam > 0.5) col = g.rgb * vec3(1.32, 1.2, 1.02) * (0.8 + 0.4 * z1.g);
   // Snow: what the summer has left of it, on the flat tops, on the ledges and in
   // the hollows, on nothing steeper than 50 degrees; none on a pebble. All that is
@@ -2131,7 +2264,9 @@ const FRAG_BODY = (at, lite) => `
   if (uCapture > 0.5) {
     // (a blade here and there on the bare rock: it is no asphalt, the grass comes up to it)
     float gb = step(snow, 0.05) * max(lawn * smoothstep(0.45, 0.8, vRkA.w > 0.05 && vRkA.w < 0.15 ? 0.0 : O.y), 0.034 + 0.12 * mossy * O.y + 0.6 * scree * smoothstep(0.38, 0.85, vRkA.z * 0.8 + (z2.b - 0.5) * 1.3 + (z1.r - 0.5) * 0.9));
-    gl_FragColor = vec4(mix(col, vRkC.rgb * vRkC.rgb * dry1, step(0.03, gb)), floor(gb * 31.0 + 0.5) + mix(0.75, 0.45, scree) * 0.98);
+    vec3 under1 = vRkC.rgb * vRkC.rgb * dry1;
+    if (tone1) under1 = mix(under1, dot(under1, vec3(0.2126, 0.7152, 0.0722)) * uRkDead.rgb, uRkDead.w);
+    gl_FragColor = vec4(mix(col, under1, step(0.03, gb)), floor(gb * 31.0 + 0.5) + mix(0.75, 0.45, scree) * 0.98);
     return;
   }
 }
@@ -2149,15 +2284,16 @@ export function rockMaterial(kind) {
   const own = { uRkPic: { value: picture(kind) }, uRkCold: { value: new THREE.Vector3(...tint(S.cold, K)) }, uRkWarm: { value: new THREE.Vector3(...tint(S.warm, K)) }, uRkSize: { value: new THREE.Vector3(S.L, S.H, S.top) }, uRkGrain: { value: new THREE.Vector4(1 / K.grain[0], 1 / K.grain[1], K.grain[2], K.grain[3]) }, uRkBeds: { value: K.beds || 0 }, uRkFine: { value: new THREE.Vector3(...(K.fine || [1, 1]).map((v) => 1 / v), K.dim || 0) } };
   m.onBeforeCompile = (sh) => {
     const g = groundUniforms(), moved = g.uGL; // (when only the layers that a route needs are kept)
-    Object.assign(sh.uniforms, own, { uGC: g.uGC, uNz: g.uNz, uClumps: g.uClumps, uCapture: g.uCapture }, moved && { uGL: moved });
+    Object.assign(sh.uniforms, own, { uGC: g.uGC, uNz: g.uNz, uClumps: g.uClumps, uCapture: g.uCapture, uRkWhite: ROCK_WHITE, uRkDead: SEASON_GRASS }, moved && { uGL: moved });
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY);
     sh.fragmentShader = FRAG_HEAD + (moved ? `uniform float uGL[${moved.value.length}];\n` : '') + sh.fragmentShader
       .replace('#include <color_fragment>', FRAG_BODY((n) => (moved ? `uGL[${layerOf(n)}]` : layerOf(n) + '.0'), lite))
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(rkN, 0.0)).xyz), nonPerturbedNormal = normal;')
       .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (rkTurf >= 0.0) gl_FragColor.a = 0.906 + 0.008 * rkTurf; // (see wetland.js)')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
-  m.customProgramCacheKey = () => 'rock16' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock18' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }
