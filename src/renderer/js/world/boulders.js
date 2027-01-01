@@ -727,8 +727,7 @@ void RE_IndirectDiffuse_Lambert(const in vec3 irradiance, const in vec3 geometry
 #define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert
 `;
 // The light that comes from below: stones lie among stones, grey and in the
-// sun, not over the green ground that the sky light stands for. (It goes out with
-// the day: 1 until the end of dusk, whatever the weather. See dim in torrentmats.js.)
+// sun, not over the green ground that the sky light stands for.
 const FRAG_BOUNCE = `
 #if NUM_HEMI_LIGHTS > 0
   {
@@ -736,7 +735,7 @@ const FRAG_BOUNCE = `
     #if NUM_DIR_LIGHTS > 0
     below += directionalLights[0].color * 0.1 * vCloudS;
     #endif
-    irradiance += (below - hemisphereLights[0].groundColor) * (0.5 - 0.5 * dot(geometryNormal, hemisphereLights[0].direction)) * (1.0 - (1.0 - smoothstep(0.03, 0.08, dyLow.g)) * (1.0 - dyAllK.rgb));
+    irradiance += (below - hemisphereLights[0].groundColor) * (0.5 - 0.5 * dot(geometryNormal, hemisphereLights[0].direction));
   }
 #endif
 #include <lights_fragment_maps>
@@ -749,7 +748,7 @@ const FRAG_SKY = `
     // no air touches the stone)
     vec3 v = normalize(vViewPosition), r = (vec4(reflect(-v, stFilm), 0.0) * viewMatrix).xyz;
     float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(v, stFilm)), 5.0);
-    vec3 sky = mix(vec3(0.05, 0.055, 0.045), mix(vec3(0.62, 0.84, 1.1), vec3(0.14, 0.24, 0.48), smoothstep(0.0, 0.7, r.y)), smoothstep(-0.15, 0.15, r.y)) * (1.0 - (1.0 - smoothstep(0.03, 0.08, dyLow.g)) * (1.0 - dyAllK.rgb));
+    vec3 sky = mix(vec3(0.05, 0.055, 0.045), mix(vec3(0.62, 0.84, 1.1), vec3(0.14, 0.24, 0.48), smoothstep(0.0, 0.7, r.y)), smoothstep(-0.15, 0.15, r.y));
     totalEmissiveRadiance += (reflectedLight.directSpecular + sky * f * stWet) * stShade * smoothstep(-0.03, 0.01, vStoneH.y);
   }
 `;
