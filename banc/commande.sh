@@ -1,5 +1,5 @@
 ID='01'
-PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/r345'
+PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-n271w-c'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
-ENVS=()
-CMD=('node' '/tmp/claude-0/s/259764356174/scratchpad/look/warmcast-feux.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/r345' '/tmp/claude-0/s/259764356174/scratchpad/files/chamonix.gpx' '6.8' '7.8' '0.2' 'medium')
+ENVS=('LOG=1' 'QUALITY=high')
+CMD=('node' 'look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-n271w-c' 'w237V71alc' 'look/w237/R0al.json' '1920' '1009')

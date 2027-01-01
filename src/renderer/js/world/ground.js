@@ -716,6 +716,7 @@ vec4 gdRead(int k, out vec3 u, out vec2 dx, out vec2 dy, out vec2 sun) {
   u = vec3(vec2(dot(P, T), dot(P, B)) * s + (gTwo ? 0.37 : 0.0), uGL[k]);
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (k == ${layer('LEAVES')}) c.rgb = ${DULL};
+  if (gSteep && gCrag == 0.0 && k == ${layer('CLIFF')}) { float l1 = dot(c.rgb, GD_LUMA); c.rgb *= 1.0 - 0.65 * max(0.0, l1 - 0.33) / max(l1, 0.01); } // (its palest chips: squares of paper)
   if (gCrag > 0.0 && k == ${layer('CLIFF')}) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.04, 0.92, 0.82), min(1.0, 1.1 * gCrag)); }
   return c;
 }
@@ -843,6 +844,7 @@ ${lite ? LITE : `void gdAdd(float l, float size, vec3 mean, float ref, float gai
   }
   vec4 c = textureGrad(uGC, u, dx, dy);
   if (l > ${layer('LEAVES')}.0 - 0.5 && l < ${layer('LEAVES')}.0 + 0.5) c.rgb = ${DULL};
+  if (gSteep && gCrag == 0.0 && wall && l > ${layer('CLIFF')}.0 - 0.5) { float l1 = dot(c.rgb, GD_LUMA); c.rgb *= 1.0 - 0.65 * max(0.0, l1 - 0.33) / max(l1, 0.01); } // (its palest chips: squares of paper)
   if (gCrag > 0.0 && wall) { float l1 = dot(c.rgb, GD_LUMA); c.rgb = mix(c.rgb, l1 * clamp(1.0 + 1.2 * (l1 / 0.24 - 0.93), 0.5, 1.6) * vec3(1.04, 0.92, 0.82), min(1.0, 1.1 * gCrag)); }
   // the higher one shows
   float a = w * w * exp2(8.0 * (c.a - 0.5));
@@ -908,6 +910,30 @@ const CRACKS = (k) => `      {
         gc *= 1.0 - 0.58 * min(line1, 1.0) * rock1 * (1.0 - smoothstep(0.2, 0.5, t1)) * smoothstep(12.0, 40.0, vd);
         gc *= 1.0 + 0.36 * rock1 * (n5 - 0.5) * (1.0 - smoothstep(0.3, 0.7, t1));
       }`;
+// The same face stands out in benches, a pace or two high, and in blocks: under each bench some shade, its
+// edge in the light, each block turned its own way. (Drawn, not read; as far as a pixel can show it)
+const BENCHES = `
+  #ifdef GROUND_NEAR
+  if (beds > 1.0 && wRock > 0.05 && vViewDist > 6.0 && vViewDist < 380.0 && uCapture < 0.5) {
+    // (its beds: gently bent and never in rings, some thick, some thin. In the land, not on the face: they run on
+    // around its corners)
+    vec2 a1 = abs(sideX) + abs(sideY), b1 = vec2(dot(vWorldXZ, vec2(0.8, 0.6)), dot(vWorldXZ, vec2(-0.6, 0.8)));
+    vec2 s1 = sin(0.13 * b1 + vec2(1.3, 0.2)) * 0.8 + sin(0.37 * b1.yx) * 0.35 + sin(1.13 * b1 + 0.5) * 0.13;
+    float y0 = (sideP.y + 0.07 * b1.x + 0.05 * b1.y + s1.x + s1.y + 0.6 * (n0.g - 0.5)) / 2.9, y1 = y0 + 0.3 * sin(2.1 * y0), tall1 = 2.9 / (1.0 + 0.63 * cos(2.1 * y0));
+    float w1 = a1.y + 0.12 * a1.x, n5 = fract(sin(floor(y1) * 12.9898) * 43758.5453), long1 = 3.0 + 5.0 * n5, x1 = (sideP.x + 1.2 * (n0.r - 0.5)) / long1 + 7.0 * n5;
+    float n6 = fract(sin(floor(x1) * 78.233 + floor(y1) * 37.719) * 43758.5453), n7 = fract(n6 * 17.31);
+    float k1 = smoothstep(6.0, 20.0, vViewDist) * (1.0 - smoothstep(0.3, 0.9, w1)) * (1.0 - smoothstep(200.0, 380.0, vViewDist)) * smoothstep(0.1, 0.6, wRock) * (1.0 - wSnow);
+    // (how far it stands out: here much, there not at all)
+    float out1 = smoothstep(0.36, 0.66, wide1 + 0.35 * (n0.a - 0.5) + 0.5 * (n5 - 0.5)), deep1 = 0.2 + out1 * (0.45 + 0.9 * n5) * (0.5 + n0.r);
+    float under1 = fract(y1) * tall1, over1 = tall1 - under1, side1 = dot(GD_SUN, sideT) > 0.0 ? fract(x1) : 1.0 - fract(x1);
+    float dark1 = (0.25 + 0.75 * out1) * smoothstep(deep1 + w1, 0.1 * deep1, under1) * smoothstep(0.0, 0.05 + w1, under1);
+    dark1 = max(dark1, 0.85 * (0.2 + 0.8 * out1) * smoothstep(0.7 + a1.x, 0.1, (1.0 - side1) * long1) * step(0.5, n7));
+    reliefN += k1 * (sideT * (0.9 * (n6 - 0.5)) + vec3(0.0, 0.5 * (n7 - 0.5) + 0.8 * out1 * smoothstep(0.35 + w1, 0.05, over1), 0.0));
+    gdSun *= 1.0 - 0.72 * k1 * dark1;
+    gdSky *= 1.0 - 0.42 * k1 * dark1;
+  }
+  #endif
+`;
 export const GROUND_GLSL = `
 {
   ${TONE}
@@ -918,6 +944,7 @@ export const GROUND_GLSL = `
   #ifndef WARPED
   n1 = texture2D(uNz, vWorldXZ / 50.0);
   #endif
+  float wide1 = n1.b; // (as it lies in the land: see BENCHES)
   vec2 wdx = dFdx(vWorldXZ), wdy = dFdy(vWorldXZ);
   #ifdef GROUND_LITE
   n2.rgb = vLarge;
@@ -1760,6 +1787,7 @@ ${CRACKS('k9')}
   gdSky *= 1.0 + 0.85 * min(1.0, 1.2 * gCrag);
   #endif
   #endif
+${BENCHES}
   // sand: soft undulations, one to three metres long, a few centimetres high (how
   // the light falls on them)
   if (wSand > 0.3 && vViewDist < 160.0) {
