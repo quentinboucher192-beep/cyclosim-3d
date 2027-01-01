@@ -270,7 +270,7 @@ void main() {
     float l6 = metres(deep(I - ivec2(R, 0))), r6 = metres(deep(I + ivec2(R, 0))), b6 = metres(deep(I - ivec2(0, R))), t6 = metres(deep(I + ivec2(0, R)));
     if (I.y + R <= last.y) above = t6;
     // (a side that falls on a grass standing there: read as if it were ground, a wall would be level below each tuft)
-    if (!lawn && !leaf && road < 0.5 && z < 90.0) for (int i = 0; i < 4; i++) {
+    if (!lawn && !leaf && road < 0.5 && z < 90.0 && (up < 0.985 || bend > 0.01)) for (int i = 0; i < 4; i++) {
       float b = texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0) * R, ivec2(0), last), 0).a;
       if (b > 1.003 && b < 1.034) held = min(held, clamp((b - 1.005) / 0.03, 0.0, 1.0));
     }
