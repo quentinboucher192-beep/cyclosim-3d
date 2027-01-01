@@ -594,7 +594,7 @@ export class RockCuts {
       if (i % 40 === 0) yield;
     }
     // (at the foot of the walls of the ground, see sills; dull: the shade of a gorge does not reach them)
-    for (const [x, z, a, b] of t.sill || []) if (a < often) out.push({ x, y: 0, z, s: 0.14 + 0.22 * b + 0.3 * b ** 6, seed: Math.floor(a * 1e9), rock: STONES[this.kind], c: like, fresh: 0.3, dim: 0.5, bank: true });
+    for (const [x, z, a, b] of t.sill || []) if (a < often) out.push({ x, y: 0, z, s: 0.14 + 0.22 * b + 0.3 * b ** 6, seed: Math.floor(a * 1e9), rock: STONES[this.kind], c: like, fresh: 0.3, dim: 0.4, bank: true });
     return out.sort((a, b) => b.s - a.s);
   }
 
