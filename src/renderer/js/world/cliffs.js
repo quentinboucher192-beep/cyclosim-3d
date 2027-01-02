@@ -2292,10 +2292,10 @@ export function rockMaterial(kind) {
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (rkTurf >= 0.0) gl_FragColor.a = 0.906 + 0.008 * rkTurf; // (see wetland.js)' +
         // (in the rain it says what it is, as a steep face of the ground does, see steepTell in terrain.js: each of its facets mirrored the sky as a wet roof)
-        `\nif (abs(fract(uFine.w) - 0.05) < 0.04) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, 0, gl_FragColor.a);`)
+        `\nif (uFine.w > 2.01 && uFine.w < 2.1) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, 0, gl_FragColor.a);`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(rkHung, vec3(1.0), smoothstep(0.0, 0.06, reflectedLight.directDiffuse.g / max(diffuseColor.g, 1e-3)));\nreflectedLight.directDiffuse *= rkSun;\nreflectedLight.indirectDiffuse *= rkSky * mix(vec3(1.06, 1.0, 0.9), ' + SNOW_BLUE + ', rkSnow);');
   };
-  m.customProgramCacheKey = () => 'rock20' + (lite ? 'L' : '');
+  m.customProgramCacheKey = () => 'rock19' + (lite ? 'L' : '');
   MADE.set(key, withCloudShadow(m, 'rk'));
   return MADE.get(key);
 }
