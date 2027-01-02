@@ -37,7 +37,7 @@ float fineTell(int kind, int bits, float share) {
 `;
 
 // A stone in the rain, see wetland.js (bits of fineTell): how much of its sky is hidden by trees and houses, 0 to 15
-export const SKY_LOST = 'int(clamp((1.0 - vOpenSky.b) * 1.9, 0.0, 1.0) * 15.0 + 0.5)';
+export const SKY_LOST = 'int(15.0 * smoothstep(0.35, 0.85, (1.0 - vOpenSky.b) * 1.9) + 0.5)';
 
 // The same for the land far away, with snow on it: which way it faces (y: up, never below 0).
 // Its triangles are 60 to 250 m wide: read from the depth, each of them was one flat tone.
