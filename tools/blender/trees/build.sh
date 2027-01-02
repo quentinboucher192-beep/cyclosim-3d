@@ -34,3 +34,5 @@ for kind in spruce pine oak birch hornbeam box; do "$PY" "$HERE/sunmap.py" trace
 "$PY" "$HERE/masses.py" "$OUT"
 # the cushions of the pines, and their pictures
 "$PY" "$HERE/pines.py" "$OUT"
+# the twigs of the pines from close by: shoots wide enough to be seen from the road
+"$PY" "$HERE/needles.py" "$OUT"

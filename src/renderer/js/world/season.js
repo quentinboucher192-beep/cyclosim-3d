@@ -45,13 +45,18 @@ const U = {
   uSeasonB: { value: new THREE.Vector4() },
   uSeasonF: { value: 0 },
 };
-export const SEASON_GRASS = U.uSeasonG; // (the turf on the rocks reads it while there is snow, see cliffs.js)
+// (the grass of the season, for the turf on the rocks: cliffs.js. Its program is the same in every season: w = 0, nothing of it, in summer)
+export const SEASON_GRASS = { value: new THREE.Vector4(1, 1, 1, 0) };
 // The numbers of a season, for all that is drawn with them.
 export function setSeason(id) {
   SEASON.id = seasonOf(id);
   const L = LOOK[SEASON.id];
-  if (!L) return;
+  if (!L) {
+    SEASON_GRASS.value.set(1, 1, 1, 0);
+    return;
+  }
   U.uSeasonG.value.set(...L.grass, L.much).multiply({ x: L.light, y: L.light, z: L.light, w: 1 });
+  SEASON_GRASS.value.copy(U.uSeasonG.value);
   U.uSeasonA.value.set(L.tired, L.leaves, L.bloom, L.inside);
   U.uSeasonH.value.set(...hue(...L.hedge), L.hedge[3]);
   U.uSeasonB.value.set(L.bare, L.fern, L.road, 0);
@@ -204,6 +209,8 @@ const TWIGS = {
   float size1 = log2(max(sqrt(max(dot(dx1, dx1), dot(dy1, dy1))) * tFine.x, 1.0));
   vec4 sampledDiffuseColor = texture(map,`],
     ['(0.15 + 0.85 * vWindK));', `(0.15 + 0.85 * vWindK), tFine.y + step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g) * clamp(${LAST.far} - size1, -1.0, 0.75));`],
+    // (a larch without its needles does not hold the snow as they do)
+    ['vPine > 0.5', 'vPine > 0.5 && vPine + uSeasonB.x < 3.0'],
     // (fewer leaves: not on a bare tree, whose twigs would be cut in pieces)
     ['diffuseColor.a - vThin.x *', 'diffuseColor.a - (1.0 - step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g)) * vThin.x *'],
   ]],
