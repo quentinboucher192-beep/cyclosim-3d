@@ -1,0 +1,37 @@
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+  [warning] beside no file 
+  [warning] beside no file 
+dry {"tiles":801,"failed":0,"geo":true,"loadMs":2273,"trees":true,"ms":81263,"stats":{"tiles":134,"calls":66,"tris":1703832},"walks":"l3.140-3.165 l3.200-3.220 l3.240-3.350 l3.615-3.695 l3.710-3.735 l4.035-4.050 l4.060-4.140 l4.160-4.180 l4.220-4.255 l4.580-4.705 l4.730-4.745 l4.770-4.825 l4.835-4.930 l4.940-4.995 l5.005-5.030 l5.060-5.075 r0.335-0.445 r3.080-3.105 r3.145-3.200 r3.215-3.245 r3.285-3.345 r3.670-3.705 r3.970-3.990 r4.005-4.045 r4.055-4.075 r4.085-4.145 r4.585-4.610 r4.640-4.790 r4.800-4.875 r4.885-5.005 r5.020-5.045"}
+   z 34688 ms  {"tiles":134,"calls":174,"tris":2219094}
+  [warning] [.WebGL-0x94c001a5a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+   v0 38294 ms  {"tiles":148,"calls":597,"tris":3751161}
+   v1 36716 ms  {"tiles":147,"calls":370,"tris":4505414}
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+snow {"tiles":801,"failed":0,"geo":true,"loadMs":112,"trees":true,"ms":77806,"stats":{"tiles":134,"calls":69,"tris":1718168},"walks":"l3.140-3.165 l3.200-3.220 l3.240-3.350 l3.615-3.695 l3.710-3.735 l4.035-4.050 l4.060-4.140 l4.160-4.180 l4.220-4.255 l4.580-4.705 l4.730-4.745 l4.770-4.825 l4.835-4.930 l4.940-4.995 l5.005-5.030 l5.060-5.075 r0.335-0.445 r3.080-3.105 r3.145-3.200 r3.215-3.245 r3.285-3.345 r3.670-3.705 r3.970-3.990 r4.005-4.045 r4.055-4.075 r4.085-4.145 r4.585-4.610 r4.640-4.790 r4.800-4.875 r4.885-5.005 r5.020-5.045"}
+   z 37774 ms  {"tiles":134,"calls":178,"tris":2232233}
+   v0 39986 ms  {"tiles":148,"calls":591,"tris":3733037}
+   v1 37923 ms  {"tiles":147,"calls":376,"tris":4522393}
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+night {"tiles":801,"failed":0,"geo":true,"loadMs":117,"trees":true,"ms":75213,"stats":{"tiles":134,"calls":68,"tris":1704168},"walks":"l3.140-3.165 l3.200-3.220 l3.240-3.350 l3.615-3.695 l3.710-3.735 l4.035-4.050 l4.060-4.140 l4.160-4.180 l4.220-4.255 l4.580-4.705 l4.730-4.745 l4.770-4.825 l4.835-4.930 l4.940-4.995 l5.005-5.030 l5.060-5.075 r0.335-0.445 r3.080-3.105 r3.145-3.200 r3.215-3.245 r3.285-3.345 r3.670-3.705 r3.970-3.990 r4.005-4.045 r4.055-4.075 r4.085-4.145 r4.585-4.610 r4.640-4.790 r4.800-4.875 r4.885-5.005 r5.020-5.045"}
+   z 35122 ms  {"tiles":134,"calls":178,"tris":2228834}
+   v0 38779 ms  {"tiles":148,"calls":596,"tris":3749842}
+   v1 37520 ms  {"tiles":147,"calls":372,"tris":4524847}
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+rnight {"tiles":801,"failed":0,"geo":true,"loadMs":119,"trees":true,"ms":77134,"stats":{"tiles":134,"calls":70,"tris":1718170},"walks":"l3.140-3.165 l3.200-3.220 l3.240-3.350 l3.615-3.695 l3.710-3.735 l4.035-4.050 l4.060-4.140 l4.160-4.180 l4.220-4.255 l4.580-4.705 l4.730-4.745 l4.770-4.825 l4.835-4.930 l4.940-4.995 l5.005-5.030 l5.060-5.075 r0.335-0.445 r3.080-3.105 r3.145-3.200 r3.215-3.245 r3.285-3.345 r3.670-3.705 r3.970-3.990 r4.005-4.045 r4.055-4.075 r4.085-4.145 r4.585-4.610 r4.640-4.790 r4.800-4.875 r4.885-5.005 r5.020-5.045"}
+   z 37427 ms  {"tiles":134,"calls":182,"tris":2242838}
+   v0 40415 ms  {"tiles":148,"calls":600,"tris":3763846}
+   v1 39593 ms  {"tiles":147,"calls":376,"tris":4538851}
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+aut {"tiles":801,"failed":0,"geo":true,"loadMs":118,"trees":true,"ms":78572,"stats":{"tiles":134,"calls":70,"tris":1718170},"walks":"l3.140-3.165 l3.200-3.220 l3.240-3.350 l3.615-3.695 l3.710-3.735 l4.035-4.050 l4.060-4.140 l4.160-4.180 l4.220-4.255 l4.580-4.705 l4.730-4.745 l4.770-4.825 l4.835-4.930 l4.940-4.995 l5.005-5.030 l5.060-5.075 r0.335-0.445 r3.080-3.105 r3.145-3.200 r3.215-3.245 r3.285-3.345 r3.670-3.705 r3.970-3.990 r4.005-4.045 r4.055-4.075 r4.085-4.145 r4.585-4.610 r4.640-4.790 r4.800-4.875 r4.885-5.005 r5.020-5.045"}
+   z 37666 ms  {"tiles":134,"calls":180,"tris":2232496}
+   v0 40765 ms  {"tiles":148,"calls":603,"tris":3765501}
+   v1 37818 ms  {"tiles":147,"calls":376,"tris":4519754}
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+win {"tiles":801,"failed":0,"geo":true,"loadMs":121,"trees":true,"ms":77339,"stats":{"tiles":134,"calls":70,"tris":1718170},"walks":"l3.140-3.165 l3.200-3.220 l3.240-3.350 l3.615-3.695 l3.710-3.735 l4.035-4.050 l4.060-4.140 l4.160-4.180 l4.220-4.255 l4.580-4.705 l4.730-4.745 l4.770-4.825 l4.835-4.930 l4.940-4.995 l5.005-5.030 l5.060-5.075 r0.335-0.445 r3.080-3.105 r3.145-3.200 r3.215-3.245 r3.285-3.345 r3.670-3.705 r3.970-3.990 r4.005-4.045 r4.055-4.075 r4.085-4.145 r4.585-4.610 r4.640-4.790 r4.800-4.875 r4.885-5.005 r5.020-5.045"}
+   z 37662 ms  {"tiles":134,"calls":180,"tris":2241476}
+   v0 39491 ms  {"tiles":148,"calls":595,"tris":3741053}
+   v1 37658 ms  {"tiles":147,"calls":375,"tris":4537954}
+  [warning] THREE.WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.
+FAIL spr page.evaluate: Target page, context or browser has been closed
+FAIL after page.evaluate: Target page, context or browser has been closed
+END
