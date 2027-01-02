@@ -1136,7 +1136,6 @@ export const GROUND_GLSL = `
 
   // --- the side of the road: the photo shows the real asphalt there, often
   // wider than ours: grass, with gaps of soil, takes its place ---
-  vec3 raw0 = gdMacro;
   float side = rural * (1.0 - smoothstep(2.0, 5.0, e + (n1.r - 0.5) * 3.0));
   float bare0 = max(side * max(grey, earth * 0.7), hung);
   vec3 vergeC = mix(vec3(0.112, 0.118, 0.042), vec3(0.165, 0.142, 0.062), smoothstep(0.35, 0.75, n2.r)) * (0.8 + 0.5 * n1.g);
@@ -1955,7 +1954,7 @@ ${BENCHES}
   gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.45, 0.4, 0.33), 0.75 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
   // (the plants take the colour of the ground: on stones and in a yard, their own)
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
-  diffuseColor.rgb = uCapture < 0.5 ? vec3(bare0, 0.5 + 0.5 * lush, min(1.0, wSoil + wGravel)) * 0.4 : gc;
+  diffuseColor.rgb = gc;
 }
 `;
 
