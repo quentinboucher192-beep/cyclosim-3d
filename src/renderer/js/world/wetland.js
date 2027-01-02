@@ -304,7 +304,7 @@ void main() {
   }
   // (torn: a leaf, a blade, a wire: no surface there that could shine)
   float bend = (abs(dl + dr - 2.0 * z) + abs(db + dt - 2.0 * z)) / (1.0 + 0.03 * z), torn = kind < 0 ? smoothstep(0.03, 0.1, bend) : 0.0;
-  crag = crag || mixed1 && bend > 0.003; // (not on a mossy roof: that one is flat)
+  crag = crag || mixed1 && (bend > 0.003 || c.g > 1.12 * max(c.r, c.b)); // (not on a mossy roof: that one is flat, and not so green)
 #ifdef MUTE
   // (leaves do not tell there: what is green, and torn; or greener, and not flat)
   if (a >= 0.0 && a < 0.905 && !lawn && c.g > mix(1.07, 1.015, torn) * max(c.r, c.b) && (torn > 0.5 || up < 0.93)) leaf = true;
