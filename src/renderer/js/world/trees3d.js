@@ -735,7 +735,7 @@ function pictureVertex(src, shadow, outline) {
     // (AFAR; and leaves are greener there: the light went through several)
     vFarSky = vec4(uDeep[treePoint].yz, treeShade(ip + off + sun * treeOut), (1.0 - afar * uDeep[treePoint].w) * mix(treeFoot(p.y * sy), 1.0, afar) * (1.0 + 0.6 * afar * own));
     const vec4 ROUND[${ROUND.length}] = vec4[](${ROUND.map((v) => `vec4(${v.map((x) => x.toFixed(3))})`)});
-    { int k = treePoint / ${outline.count} % ${SIDES}; vPine = k == ${PLANTS.findIndex((k) => k.name === 'pine')} || (${EVERGREEN.map((n) => `k == ${PLANTS.findIndex((k) => k.name === n)}`).join(' || ')}) && vTreeTint.g < 0.99 ? 1.0 : 0.0; } // (a larch without its needles: its tint is 1)
+    { int k = treePoint / ${outline.count}; vPine = k == ${SIDES} ? 2.0 : ${EVERGREEN.map((n) => `k % ${SIDES} == ${PLANTS.findIndex((k) => k.name === n)}`).join(' || ')} ? 1.0 : 0.0; } // (2: a larch, or a spruce in summer: see season.js)
     vec4 round1 = ROUND[treePoint / ${outline.count}];
     vThin = vec3(2.0 * treeThin, round1.xz * uOutline[treePoint].xy + round1.yw);
     vTreeTint *= treePoint % ${SIDES * outline.count} < ${PLANTS.filter((k) => k.group === 'conifer').length * outline.count} ? vec3(${NEEDLES}) : mix(vec3(1.0), vec3(0.95, 1.02, 0.88), afar);`}
