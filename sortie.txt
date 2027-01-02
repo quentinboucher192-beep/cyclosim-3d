@@ -1,0 +1,3 @@
+prepare {"demande":157,"programmes":4,"decor":9062,"programmes_prets":[4,4,4,4],"programmes_derniers":[["picture view",4],["picture flags",4],["picture tiles",4],["picture temporal",4],["picture around",4],["picture shade",4]],"avance":null,"images":53,"compression":"carte sans ces formats","images_ms":766,"dessin":12509,"total":22494,"nombre":57}
+r356-high-d0 66 programmes
+END
