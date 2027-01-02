@@ -1,0 +1,3 @@
+prepare {"demande":316,"programmes":5,"decor":8365,"programmes_prets":[5,5,5,5],"programmes_derniers":[["picture view",5],["picture flags",5],["picture tiles",5],["picture temporal",5],["picture around",5],["picture blur",5]],"avance":null,"images":52,"compression":"carte sans ces formats","images_ms":1609,"dessin":10663,"total":20954,"nombre":58}
+r356-medium-d2 67 programmes
+END
