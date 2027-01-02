@@ -118,8 +118,6 @@ const CHANGE = {
     fs = put(fs, 'ldPlant = LD_C[crop];', `ldPlant = LD_C[crop] * (crop == ${cropOf('vine')} ? uSeasonV : vec3(1.0));`);
     // (no grass stands behind the edge of the road in winter: it would come through the snow)
     fs = put(fs, 'float uncut = (1.0 - paved)', 'float uncut = (1.0 - uSeasonB.x) * (1.0 - paved)');
-    // (the edge of the road in winter: as it was)
-    fs = put(fs, 'float turf1 = ', 'float turf1 = (1.0 - uSeasonB.x) * ');
     // (no fern, no plant of the woods where only the wind brought leaves: blades.js)
     fs = put(fs, 'gdLitter = (wLeaves + 0.2 * wNeedles)', 'gdLitter = (max(0.0, wLeaves - loose1) + 0.2 * wNeedles)');
     // (and the hue of the grass itself, laid over it)
