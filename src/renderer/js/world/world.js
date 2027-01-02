@@ -413,6 +413,7 @@ export class World {
     this.rider.setEnvironment(this.envRT.texture);
   }
 
+  get ready() { return (this._worn ||= SEASON.id !== 'summer' ? dressWorld(this) : Promise.resolve()); }
   // Before the start: all that would freeze a picture on the road (see
   // warmup.js). report(0 to 1, what is going on); stopped(): the rider went
   // back; version: to measure what each part of the picture costs (bench.js).
