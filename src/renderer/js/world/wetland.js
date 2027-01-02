@@ -162,7 +162,8 @@ void main() {
   vec3 lies0 = land ? landTold(a) : vec3(0.0);
   // (a film, a photo: several samples in each pixel. Where two surfaces meet, the mean of what
   // they say is any direction at all: it has to be the one of a neighbour, or what two of them say)
-  if (uCam.z > 0.5 && a < 0.0) {
+  bool rain1 = uCam.z > 0.5 && white <= 0.004;
+  if (uCam.z > 0.5 && a < 0.0 && !rain1) {
     vec3 n[4], own = lies0, one = vec3(0.0);
     float other = -1.0, most = 0.96;
     int same = 0;
@@ -198,12 +199,27 @@ void main() {
     bits = m >> 19 & 15u;
     share = float(m >> 13 & 63u) / 70.0;
   } else share = a < 0.905 ? a / 0.9 : 0.4;
-  // (a steep face of the ground, see steepTell in terrain.js: from here on as if it had said nothing)
+  // (the ground, a rock: see steepTell in terrain.js, rockMaterial in cliffs.js. From here on as if it had said nothing)
   bool crag = kind == 1 + ${layerOf('CLIFF')};
+  // (a film, a photo in the rain: nothing else says anything, and a mean with what lies beside it may read as any kind)
+  if (rain1 && a < 0.0 && !crag) {
+    crag = true;
+    share = 0.0;
+  }
   if (crag) {
     gl_FragColor.a = a = share;
     share = a / 0.9;
     kind = -1;
+  }
+  // (at its edge, between two blades, the mean says nothing any more: what is one or two points further does; or,
+  // as green or as dry as grass, that each of them says something else)
+  bool mixed1 = false;
+  if (rain1 && !crag && a < 0.9) for (int i = 0; i < 8; i++) {
+    ivec2 q = clamp(I + ivec2(i % 4 < 2 ? i % 4 * 2 - 1 : 0, i % 4 > 1 ? i % 4 * 2 - 5 : 0) * (1 + i / 4), ivec2(0), textureSize(tScene, 0) - 1);
+    float b = texelFetch(tScene, q, 0).a;
+    if (abs(metres(deep(q)) - z) > 0.3 * z) continue;
+    crag = crag || b < 0.0 || b > 0.915 && b < 0.975;
+    mixed1 = mixed1 || abs(b - a) > 0.1 && c.g > 0.8 * c.r && c.b < 0.8 * c.g;
   }
   // (the turf on a rock: how much stays between its tufts, see cliffs.js)
   float turf1 = 0.0;
@@ -288,6 +304,7 @@ void main() {
   }
   // (torn: a leaf, a blade, a wire: no surface there that could shine)
   float bend = (abs(dl + dr - 2.0 * z) + abs(db + dt - 2.0 * z)) / (1.0 + 0.03 * z), torn = kind < 0 ? smoothstep(0.03, 0.1, bend) : 0.0;
+  crag = crag || mixed1 && (bend > 0.003 || c.g > 1.12 * max(c.r, c.b)); // (not on a mossy roof: that one is flat, and not so green)
 #ifdef MUTE
   // (leaves do not tell there: what is green, and torn; or greener, and not flat)
   if (a >= 0.0 && a < 0.905 && !lawn && c.g > mix(1.07, 1.015, torn) * max(c.r, c.b) && (torn > 0.5 || up < 0.93)) leaf = true;
@@ -468,7 +485,7 @@ void main() {
         w = c * mix(1.0, mix(0.9, kind > 0 ? 0.72 : 0.66, open1), wet);
         vec3 r = reflect(dir, N);
         float gloss = kind > 0 ? 0.04 : mix(0.45, 0.06, smoothstep(0.9, 0.97, up)) * mix(1.0, 0.4, smoothstep(30.0, 110.0, z)); // (a roof, a car; flat: mostly ground)
-        w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, crag ? 0.07 : 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
+        w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, crag ? mix(0.07, 0.4, smoothstep(0.95, 0.99, up)) : 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
       }
       c = mix(w, c, road);
     }
