@@ -244,7 +244,7 @@ void main() {
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
   // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
-  bool pine = a > 14.0, box = a > 150.0;
+  bool pine = a > 14.0, spruce = a > 400.0 && a < 3000.0, box = a >= 3000.0;
   if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
