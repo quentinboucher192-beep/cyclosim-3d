@@ -9,7 +9,7 @@ import { dressed, seasoned } from './season.js';
 import { Noise2D, TileNoise, mulberry32, smoothstep } from './noise.js';
 import { forestScore } from './geodata.js';
 import { makeBuildingMaterials, disposeBuildingMaterials, buildTileBuildings } from './buildings.js';
-import { withCloudShadow, withWind } from './weather.js';
+import { withCloudShadow, withWind, SKY_LOST } from './weather.js';
 import { makeGrass, disposeGrass, buildTileGrass } from './grass.js';
 import { FarTerrain, landMaterial, eachItsPhoto, farWoods, roundTop } from './farland.js';
 import { patch, instance, casting } from './warmup.js';
@@ -791,7 +791,7 @@ reflectedLight.indirectDiffuse *= 1.0 + 0.9 * (1.0 - gdShade) * (1.0 - smoothste
 // (in the rain what has told nothing yet says it is ground, or its slivers mirrored the sky as a wet roof does, on any slope: wetland.js
 // reads it there, and nobody after it)
 const steepTell = `
-if (abs(fract(uFine.w) - 0.05) < 0.04 && gl_FragColor.a >= 0.0 && gl_FragColor.a < 0.9) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, 0, gl_FragColor.a);`;
+if (abs(fract(uFine.w) - 0.05) < 0.04 && gl_FragColor.a >= 0.0 && gl_FragColor.a < 0.9) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, ${SKY_LOST}, gl_FragColor.a);`;
 
 // a picture of one colour
 function dot(r, g, b, a = 255) {

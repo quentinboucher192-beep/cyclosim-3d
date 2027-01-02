@@ -201,6 +201,7 @@ void main() {
   } else share = a < 0.905 ? a / 0.9 : 0.4;
   // (the ground, a rock: see steepTell in terrain.js, rockMaterial in cliffs.js. From here on as if it had said nothing)
   bool crag = kind == 1 + ${layerOf('CLIFF')};
+  float sky1 = crag ? 1.0 - float(bits) / 15.0 : 1.0; // (how much of the sky it sees: see SKY_LOST in weather.js)
   // (a film, a photo in the rain: nothing else says anything, and a mean with what lies beside it may read as any kind)
   if (rain1 && a < 0.0 && !crag) {
     crag = true;
@@ -511,7 +512,7 @@ void main() {
         w = c * mix(1.0, mix(0.9, kind > 0 ? 0.72 : 0.66, open1), wet);
         vec3 r = reflect(dir, N);
         float gloss = kind > 0 ? 0.04 : mix(0.45, 0.06, smoothstep(0.9, 0.97, up)) * mix(1.0, 0.4, smoothstep(30.0, 110.0, z)); // (a roof, a car; flat: mostly ground)
-        w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, crag ? mix(0.07, 0.4, smoothstep(0.95, 0.99, up)) : 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
+        w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, crag ? mix(0.07, 0.4, smoothstep(0.95, 0.99, up)) : 0.4) * gloss * sky1 * wet * smoothstep(-0.05, 0.25, r.y));
       }
       c = mix(w, c, road);
     }

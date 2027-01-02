@@ -14,10 +14,11 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { NOISE_GLSL } from './sky.js';
-import { withCloudShadow } from './weather.js';
+import { withCloudShadow, SKY_LOST } from './weather.js';
 import { photoTex, photoLevel } from './photomats.js';
 import { atOnce } from './slices.js';
 import { lastingMaterials } from './lent.js';
+import { layerOf } from './ground.js';
 
 // ----------------------------------------------------------------- noise ---
 // Gradient noise in space (Perlin), about -0.7..0.7.
@@ -619,6 +620,7 @@ varying vec3 vStoneP, vStoneH; // (place in its own space; heights over the grou
 uniform sampler2D uStCol, uStNrm;
 uniform sampler2DArray uStShape;
 uniform mat3 normalMatrix;
+uniform float uStRain;
 vec3 stN = vec3(0.0), stFilm = vec3(0.0);
 float stWet = 0.0, stShade = 1.0;
 ${NOISE_GLSL}
@@ -667,7 +669,7 @@ const FRAG_BODY = `
   float grain = dot(ph, vec3(0.2126, 0.7152, 0.0722)) / mix(0.147, 0.174, li);
   float big = 0.5 * vnoise(p.xz * 2.3 + own * 91.0) + 0.5 * vnoise(p.yx * 3.1 + own * 57.0);
   // (less contrast on the small ones of a bed: they are worn and washed)
-  vec3 col = vStone.rgb * mix(1.0, min(grain, 2.2), mix(0.35, 0.6, max(aged, smoothstep(0.3, 0.9, size)))) * (0.75 + 0.5 * big);
+  vec3 col = vStone.rgb * mix(1.0, min(grain, 2.2), mix(0.35, 0.6, max(aged, smoothstep(0.3, 0.9, size))) + 0.35 * uStRain) * (0.75 + 0.5 * big);
   // light and dark bands of a rock in sheets
   col *= 1.0 + 0.45 * vStoneK.z * (vnoise(vec2((p.y + 0.14 * (big - 0.5)) * 34.0, own * 40.0)) - 0.5) * (1.0 - smoothstep(0.008, 0.03, pixel));
   // a vein of quartz or calcite
@@ -699,7 +701,8 @@ const FRAG_BODY = `
   // ---- wet under the water line and 10 cm over it
   stWet = 1.0 - smoothstep(-0.02, 0.03, vStoneH.y - 0.1 - 0.06 * (big - 0.5) - 0.02 * (grain - 1.0));
   col = min(col, vec3(0.6));
-  diffuseColor.rgb = mix(col, 0.64 * pow(col, vec3(1.25)), stWet);
+  // (wet by the rain: dark as well, by patches; the film of water is that of the last pass, see wetland.js)
+  diffuseColor.rgb = mix(col, 0.64 * pow(col, vec3(1.25)), max(stWet, uStRain * mix(0.45, 1.0, smoothstep(0.35, 0.65, 0.6 * big + 0.4 * tuft))));
 }
 `;
 const FRAG_NORMAL = `
@@ -736,6 +739,7 @@ const FRAG_BOUNCE = `
     #if NUM_DIR_LIGHTS > 0
     below += directionalLights[0].color * 0.1 * vCloudS;
     #endif
+    below *= 1.0 - 0.75 * uStRain; // (what lies around is wet and dark too)
     irradiance += (below - hemisphereLights[0].groundColor) * (0.5 - 0.5 * dot(geometryNormal, hemisphereLights[0].direction)) * (1.0 - (1.0 - smoothstep(0.03, 0.08, dyLow.g)) * (1.0 - dyAllK.rgb));
   }
 #endif
@@ -743,7 +747,7 @@ const FRAG_BOUNCE = `
 `;
 const FRAG_SKY = `
 #include <aomap_fragment>
-  reflectedLight.indirectDiffuse *= stShade;
+  reflectedLight.indirectDiffuse *= stShade * mix(vec3(1.0), vec3(1.06, 1.0, 0.9), uStRain); // (the light of a grey sky, as on the rocks of cliffs.js)
   if (stWet > 0.0) {
     // the sun and the sky in the film of water (none under the water: there,
     // no air touches the stone)
@@ -760,7 +764,9 @@ const change = (glsl, parts) => {
 
 let MATERIAL = null, MATERIAL_KEY = '', DEPTH = null, SHADE = null;
 lastingMaterials(() => [MATERIAL, DEPTH, SHADE]);
-const uniforms = { uStCol: { value: null }, uStNrm: { value: null }, uStShape: { value: null }, uStMesh: { value: null }, uStEye: { value: new THREE.Vector4() }, uStPull: { value: 0 } };
+// (the rain on them, 0 to 1: see downpour.js)
+export const STONE_RAIN = { value: 0 };
+const uniforms = { uStRain: STONE_RAIN, uStCol: { value: null }, uStNrm: { value: null }, uStShape: { value: null }, uStMesh: { value: null }, uStEye: { value: new THREE.Vector4() }, uStPull: { value: 0 } };
 
 function shapeTextures() {
   if (uniforms.uStMesh.value) return;
@@ -806,9 +812,11 @@ export function boulderMaterial() {
       ['#include <normal_fragment_maps>', ''],
       ['#include <lights_fragment_maps>', FRAG_BOUNCE],
       ['#include <aomap_fragment>', FRAG_SKY],
+      // (in the rain it says it is a rock, as those of cliffs.js do: nothing said, it shone as a wet roof)
+      ['#include <opaque_fragment>', `#include <opaque_fragment>\nif (abs(fract(uFine.w) - 0.05) < 0.04) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, ${SKY_LOST}, 0.495);`],
     ]);
   };
-  m.customProgramCacheKey = () => 'boulder2' + key;
+  m.customProgramCacheKey = () => 'boulder3' + key;
   MATERIAL_KEY = key;
   MATERIAL = withCloudShadow(m, 'st');
   return MATERIAL;
