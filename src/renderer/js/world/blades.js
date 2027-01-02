@@ -824,21 +824,10 @@ export class Meadow {
   reflectedLight.directDiffuse *= 1.0 + 1.3 * gl * vThrough * vec3(1.0, 1.1, 0.5);`)
         // (they shade one another: see pipeline.js)
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;') +
-          // (in the snow: does the sun come to it? The snow lies in the same light. And the snow around lights it from below)
-          `\nfloat sun2 = 1.0;
-if (vSteep < 1.5) {
-#if NUM_DIR_LIGHTS > 0
-  sun2 = clamp(dot(reflectedLight.directDiffuse, vec3(0.3333)) / max(dot(directionalLights[0].color * diffuseColor.rgb, vec3(0.3333)) * RECIPROCAL_PI * max(dot(normal, directionalLights[0].direction), 0.05), 1e-5), 0.0, 1.0);
-#endif
-  gl_FragColor.rgb += 0.3 * reflectedLight.directDiffuse + 0.6 * reflectedLight.indirectDiffuse;
-}` +
-          // (on a steep ground no snow lies under it: wetland.js has to know how steep. What is written there is 0.95 times this;
-          // odd: in the sun)
-          `\nif (vSteep < 0.9) gl_FragColor.a = (1.005 + 0.001 * (2.0 * min(floor(15.0 * max(vSteep, 0.0) + 0.5), 13.0) + step(0.5, sun2)))${smooth ? ' / 0.95' : ''};` +
-          // (where snow lies: how much of the blade is bare there, in eighths, how much of the sun comes to it, in quarters)
-          (body === LEAF ? '' : `\nif (vSteep >= 0.8 && vSteep < 1.5${tuft ? ` && strip1 < ${PLANTS.flowers.at + 0.5}` : ''}) gl_FragColor.a = (0.9165 + 0.001 * (8.0 * floor(3.0 * sun2 + 0.5) + floor(7.0 * ${tuft ? 'smoothstep(0.15, 0.55, vThrough) * smoothstep(0.55, 1.25, dot(tuft.rgb, vec3(0.9, 1.8, 0.3)))' : 'smoothstep(0.1, 0.35, vThrough)'} + 0.5)))${smooth ? ' / 0.95' : ''};`) +
+          // (on a steep ground no snow lies under it: wetland.js has to know how steep. What is written there is 0.95 times this)
+          `\nif (vSteep < 0.9) gl_FragColor.a = (1.005 + 0.03 * max(vSteep, 0.0))${smooth ? ' / 0.95' : ''};` +
           // (a fern is no grass: the snow lies along its fronds, as on needles, no blanket. See PINE_TELL in trees3d.js)
-          (tuft ? `\nif (strip1 == ${PLANTS.fern.at}.0 && (uFine.w > 2.5 || fract(uFine.w) > 0.1)) gl_FragColor.a = (200.0 + 100.0 * sun2)${smooth ? ' / 0.95' : ''};` : ''));
+          (tuft ? `\nif (strip1 == ${PLANTS.fern.at}.0 && (uFine.w > 2.5 || fract(uFine.w) > 0.1)) gl_FragColor.a = 256.0${smooth ? ' / 0.95' : ''};` : ''));
     };
     m.customProgramCacheKey = () => key + (smooth ? 's' : '') + (uneven ? 'u' : '');
     return tuft ? seasoned(withCloudShadow(m, 'blade'), 'grass') : withCloudShadow(m, 'blade');
