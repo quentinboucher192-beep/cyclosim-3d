@@ -244,7 +244,7 @@ void main() {
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
   // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
-  float a0 = a; bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0; // (plain: a spruce that is a flat picture)
+  bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0; // (plain: a spruce that is a flat picture)
   if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
@@ -529,7 +529,7 @@ void main() {
         // (a pine: its snow lies along its needles, what is dark between them stays so: darker than what is around)
         // (plain: wider, one bough against the hollow beside it)
         if (pine) for (int i = 0; i < 4; i++) beside += 0.25 * min(dot(texelFetch(tScene, clamp(I + (plain ? 3 : 1) * ivec2(i < 2 ? i * 4 - 2 : 0, i > 1 ? i * 4 - 10 : 0), ivec2(0), last), 0).rgb, LUMA), 2.5 * L);
-        k = pine ? 0.9 * smoothstep(0.25, 0.75, (box ? 0.6 * over + 1.4 * (small - 0.5) : 0.8 * over + 0.5 * (small - 0.5)) + (plain ? 0.6 : 0.55 * (0.25 + 0.75 * over)) * (min(L / max(beside, 1e-4), 1.8) - 1.0) + (plain ? 0.25 : 0.1))
+        k = pine ? 0.9 * smoothstep(0.25, 0.75, (box ? 0.42 * over + 1.4 * (small - 0.5) : 0.8 * over + 0.5 * (small - 0.5)) + (plain ? 0.6 : 0.55 * (0.25 + 0.75 * over)) * (min(L / max(beside, 1e-4), 1.8) - 1.0) + (plain ? 0.25 : 0.1))
           : leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
           // (the grass is laid under it: one blanket beside the road, a few ends that come through)
           : max(mix(0.86, 0.98, smoothstep(-8.0, -2.0, inside)) * mix(0.9, 1.0, smoothstep(0.1, 0.6, over)) * mix(0.88, 1.0, smoothstep(0.36, 0.56, 0.6 * mid + 0.4 * big)), 0.97 * smoothstep(8.0, 30.0, z));
@@ -577,7 +577,7 @@ void main() {
       float low1 = pine ? 1.0 - smoothstep(0.17, 0.5, SUN_AT.y) : 0.0;
       vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), 0.8 * low1) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
       // (and no needle says whether the sun comes there: its own light does)
-      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06 - 0.04 * low1, 0.18 - 0.09 * low1, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))));
+      if (pine) E = mix(sky, E, mix(box ? 0.35 : 0.12, 1.0, smoothstep(0.06 - 0.04 * low1, 0.18 - 0.09 * low1, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))));
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
       if (laid && road < 0.5 && z < 900.0) {
         // (the wind: in the high open land above all)
@@ -616,7 +616,6 @@ void main() {
   float far1 = 1.0 - exp(-uAir.x * max(z - 12.0, 0.0));
   c = mix(c, skyColor(vec3(dir.x, max(dir.y, 0.0), dir.z)), far1);
   keep *= 1.0 - far1;
-  c = box ? vec3(a0 > 14000.0 ? 0.6 : 0.15, 0.0, 0.0) : plain ? vec3(0.5, 0.5, 0.0) : pine ? vec3(0.0, a0 > 900.0 ? 0.5 : 0.12, 0.0) : leaf ? vec3(0.0, 0.0, 0.6) : lawn ? vec3(0.5, 0.0, 0.5) : c;
   gl_FragColor.rgb = c;
   // (what lies there, told again: less and less of its own grain)
   if (kind >= 0) {
