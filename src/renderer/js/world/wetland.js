@@ -505,7 +505,7 @@ void main() {
       small = 0.5 + 0.7 * (textureLod(tPack, q.xy / 2.0833, l + 2.0).a + textureLod(tPack, q.zw / 2.0833 + 0.61, l + 2.0).a - 1.0);
     } else small = textureLod(tPack, p1 / 3.125 + 0.17, max(lod + 2.0, 0.0)).a;
     float patch1 = 0.5 * big + 0.3 * mid + 0.2 * small, L = dot(c, LUMA);
-    float cover = 0.0, thick = 1.0, e = 0.05 + min(foot, 0.4);
+    float beside = 0.0, cover = 0.0, thick = 1.0, e = 0.05 + min(foot, 0.4);
     // (more and more of it: its patches grow, then join)
     float grown = white * 1.5 - 0.62;
     if (road > 0.02) {
@@ -527,7 +527,6 @@ void main() {
         }
         tips = over;
         // (a pine: its snow lies along its needles, what is dark between them stays so: darker than what is around)
-        float beside = 0.0;
         if (pine) for (int i = 0; i < 4; i++) beside += 0.25 * min(dot(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 4 - 2 : 0, i > 1 ? i * 4 - 10 : 0), ivec2(0), last), 0).rgb, LUMA), 2.5 * L);
         k = pine ? 0.9 * smoothstep(0.25, 0.75, 0.8 * over + 0.5 * (small - 0.5) + 0.55 * (0.25 + 0.75 * over) * (min(L / max(beside, 1e-4), 1.8) - 1.0) + 0.1)
           : leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
@@ -573,6 +572,8 @@ void main() {
       // (dull: the whole sky lights it, no sun: as light as that sky, and lighter)
       float dull = 1.0 - smoothstep(0.35, 1.4, dot(dySunC.rgb, LUMA) / max(dot(sky, LUMA), 1e-4));
       vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), 0.0) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
+      // (and no needle says whether the sun comes there: its own light does)
+      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06, 0.18, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))));
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
       if (laid && road < 0.5 && z < 900.0) {
         // (the wind: in the high open land above all)
