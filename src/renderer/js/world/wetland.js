@@ -573,9 +573,11 @@ void main() {
       vec3 n = laid && road < 0.5 ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.75 * (1.0 - smoothstep(10.0, 40.0, z)))) : pine ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.8)) : N, sky = skyFrom(n); // (the needles of a pine face every way, not as the pieces do that carry them)
       // (dull: the whole sky lights it, no sun: as light as that sky, and lighter)
       float dull = 1.0 - smoothstep(0.35, 1.4, dot(dySunC.rgb, LUMA) / max(dot(sky, LUMA), 1e-4));
-      vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), 0.0) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
+      // (a low sun meets the clumps on its branches from the side, and its needles are darker then)
+      float low1 = pine ? 1.0 - smoothstep(0.17, 0.5, SUN_AT.y) : 0.0;
+      vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), 0.8 * low1) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
       // (and no needle says whether the sun comes there: its own light does)
-      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06, 0.18, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))));
+      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06 - 0.04 * low1, 0.18 - 0.09 * low1, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))));
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
       if (laid && road < 0.5 && z < 900.0) {
         // (the wind: in the high open land above all)
