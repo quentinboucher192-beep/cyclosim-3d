@@ -253,12 +253,11 @@ void main() {
         bare2 = max(bare2, mod(code, 8.0) / 7.0);
       }
     }
-    // (that much of the point is the blade)
+    // (that much of the point is the blade; a rock, whose points say nearly the same as it, has none)
     if (bare2 >= 0.0) {
-      float much = least < 0.9 ? clamp((a - least) / (0.93 - least), 0.0, 1.0) : 1.0;
-      if (a >= 1.0 || much < 0.15) bare2 = sun2 = -1.0;
+      if (a >= 1.0 || least < 0.915 && a < least + 0.12) bare2 = sun2 = -1.0;
       else {
-        bare2 *= much;
+        if (least < 0.915) bare2 *= clamp((a - least) / (0.93 - least), 0.0, 1.0);
         if (level1 >= 0.95) gl_FragColor.a = a = 0.95;
       }
     }
