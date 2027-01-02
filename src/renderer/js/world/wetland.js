@@ -228,9 +228,17 @@ void main() {
     gl_FragColor.a = a = 0.36;
   }
   // (grass on a steep ground: how level that is, see vSteep in blades.js; 1: no such thing)
+  // (sun2: does the sun come to it, 0 to 1; less than 0: it does not say. bare2: how much of the blade is bare there; the same)
+  float sun2 = -1.0, bare2 = -1.0;
   float level1 = 1.0, least = 9.0; // (least: a film, a photo: the least that is said beside this point)
   if (white > 0.004 && a > 1.003 && a < 1.034) {
     level1 = clamp((a - 1.005) / 0.03, 0.0, 1.0);
+    sun2 = mod(floor((a - 1.005) * 1000.0 + 0.5), 2.0);
+    gl_FragColor.a = a = 0.95;
+  } else if (white > 0.004 && a > 0.916 && a < 0.949) {
+    float code = floor((a - 0.916) * 1000.0);
+    sun2 = floor(code / 8.0) / 3.0;
+    bare2 = mod(code, 8.0) / 7.0;
     gl_FragColor.a = a = 0.95;
   } else if (uCam.z > 0.5 && white > 0.004 && a > 0.06 && a < 1.2 && z < 90.0) {
     // (a film, a photo: at the edge of a blade the mean of what it says and of what the ground says: as the blade beside it,
@@ -239,20 +247,28 @@ void main() {
       float b = texelFetch(tScene, clamp(I + ivec2(i % 4 < 2 ? i % 4 * 2 - 1 : 0, i % 4 > 1 ? i % 4 * 2 - 5 : 0) * (1 + i / 4), ivec2(0), textureSize(tScene, 0) - 1), 0).a;
       if (b > 1.003 && b < 1.034) level1 = min(level1, clamp((b - 1.005) / 0.03, 0.0, 1.0));
       else if (i < 4) least = min(least, max(b, 0.0));
+      if (b > 0.916 && b < 0.949) {
+        float code = floor((b - 0.916) * 1000.0);
+        sun2 = max(sun2, floor(code / 8.0) / 3.0);
+        bare2 = max(bare2, mod(code, 8.0) / 7.0);
+      }
+    }
+    // (that much of the point is the blade)
+    if (bare2 >= 0.0) {
+      float much = least < 0.9 ? clamp((a - least) / (0.93 - least), 0.0, 1.0) : 1.0;
+      if (a >= 1.0 || much < 0.15) bare2 = sun2 = -1.0;
+      else {
+        bare2 *= much;
+        if (level1 >= 0.95) gl_FragColor.a = a = 0.95;
+      }
     }
     if (a < 0.905 && least < 0.9 && a < least + 0.12) level1 = 1.0;
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
-  // (grass in the snow: how much of it is bare at this point of the blade, and in the sun, see blades.js; less than 0: no such thing)
-  float bare2 = -1.0, sun2 = 0.0;
-  if (white > 0.004 && a > 0.916 && a < 0.949) {
-    float code = floor((a - 0.916) * 1000.0);
-    sun2 = floor(code / 8.0) / 3.0;
-    bare2 = (code - 8.0 * floor(code / 8.0)) / 7.0;
-    gl_FragColor.a = a = 0.95;
-  }
   // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
-  bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0, fern = a > 150.0 && a < 400.0; // (plain: a spruce that is a flat picture)
+  bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0, fern = a > 150.0 && a < 400.0;
+  if (fern) sun2 = clamp(a / 100.0 - 2.0, 0.0, 1.0);
+  // (plain: a spruce that is a flat picture)
   if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
@@ -585,10 +601,10 @@ void main() {
       float dull = 1.0 - smoothstep(0.35, 1.4, dot(dySunC.rgb, LUMA) / max(dot(sky, LUMA), 1e-4));
       // (a low sun meets the clumps on its branches from the side, and its needles are darker then; the fronds of a fern lie flat)
       float low1 = pine ? 1.0 - smoothstep(0.17, 0.5, SUN_AT.y) : 0.0;
-      if (bare2 >= 0.0) share = 0.05 + 0.45 * sun2;
+      if (sun2 >= 0.0 && !fern) share = 0.05 + 0.45 * sun2;
       vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), (fern ? 0.25 : 0.8) * low1) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
       // (and no needle says whether the sun comes there: its own light does)
-      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06 - 0.04 * low1, 0.18 - 0.09 * low1, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))));
+      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06 - 0.04 * low1, 0.18 - 0.09 * low1, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))) * (fern ? sun2 : 1.0));
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
       if (laid && road < 0.5 && z < 900.0) {
         // (the wind: in the high open land above all)
