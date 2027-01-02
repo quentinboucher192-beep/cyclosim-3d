@@ -2,4 +2,4 @@ ID='01'
 PROJ='/tmp/claude-0/s/259764356174/scratchpad/snap/w-n286-c'
 DIR='/tmp/claude-0/s/259764356174/scratchpad'
 ENVS=('LOG=1' 'QUALITY=high')
-CMD=('node' 'look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-n286-c' 'w237P286LC' 'look/w237/P86L.json' '1920' '1009')
+CMD=('node' 'look/look.cjs' '/tmp/claude-0/s/259764356174/scratchpad/snap/w-n286-c' 'w237P286FC' 'look/w237/P86F.json' '1920' '1009')
