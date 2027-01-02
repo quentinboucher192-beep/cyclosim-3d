@@ -328,7 +328,7 @@ const NORMAL = `${ROOT}  float d = distance(cameraPosition.xz - uOrigin, root) +
       tall = gmLaid(fract(pack) / 0.98);
     }
     // (none where nothing was drawn, or where only a few grow: the others stay)
-    blades *= 1.0 - smoothstep(uRing.z * 0.5, uRing.z, d) * 0.75;
+    blades = 0.0;
     if (aRoot.w < blades) {
       soil = textureLod(uGmMap, gu, uSoft).rgb;
       float y = gmY(gp), s = 1.0 / (uGmBox.z * uGmBox.w);
@@ -479,7 +479,7 @@ const TUFT = `${ROOT}
     // (a meadow has no holes: only where few grow are there some)
     if (!field) blades = smoothstep(0.0, 0.8, blades);
     if (!field) there = max(blades, leaves * mix(0.6, 0.95, smoothstep(12.0, 30.0, d))) * (1.0 - 0.5 * smoothstep(uRing.z * 0.6, uRing.z, d));
-    if (d < uRing.x || d >= uRing.y || aRoot.w >= there) there = 0.0;
+    there = 0.0;
     // (a slow graphics card: fewer tufts, but no row of a field goes)
     if (!field && float(gl_VertexID >> 2) >= uUp.y * uRing.w * uRing.w) there = 0.0;
     if (there > 0.0) {
