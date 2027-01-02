@@ -827,16 +827,7 @@ export class Meadow {
           // (on a steep ground no snow lies under it: wetland.js has to know how steep. What is written there is 0.95 times this)
           `\nif (vSteep < 0.9) gl_FragColor.a = (1.005 + 0.03 * max(vSteep, 0.0))${smooth ? ' / 0.95' : ''};` +
           // (a fern is no grass: the snow lies along its fronds, as on needles, no blanket. See PINE_TELL in trees3d.js)
-          (tuft ? `\nif (strip1 == ${PLANTS.fern.at}.0 && (uFine.w > 2.5 || fract(uFine.w) > 0.1)) gl_FragColor.a = 256.0${smooth ? ' / 0.95' : ''};` : '') +
-          // (on a level ground, in the snow: how much of the blade is bare there, in eighths, and how much of the sun
-          // comes to it, in quarters. Said between 0.916 and 0.948, see wetland.js)
-          (body === LEAF ? '' : `\nif (vSteep >= 0.9 && vSteep < 1.5${tuft ? ` && strip1 < ${PLANTS.flowers.at + 0.5}` : ''}) {
-  float bare2 = ${tuft ? 'smoothstep(0.15, 0.55, vThrough) * smoothstep(0.7, 1.2, dot(own0, vec3(0.3, 0.6, 0.1)))' : 'smoothstep(0.1, 0.35, vThrough)'}, sun2 = 1.0;
-#if NUM_DIR_LIGHTS > 0
-  sun2 = clamp(dot(reflectedLight.directDiffuse, vec3(0.3333)) / max(dot(directionalLights[0].color * diffuseColor.rgb, vec3(0.3333)) * RECIPROCAL_PI * max(dot(normal, directionalLights[0].direction), 0.05), 1e-5), 0.0, 1.0);
-#endif
-  gl_FragColor.a = (0.9165 + 0.001 * (8.0 * floor(3.0 * sun2 + 0.5) + floor(7.0 * clamp(bare2, 0.0, 1.0) + 0.5)))${smooth ? ' / 0.95' : ''};
-}`));
+          (tuft ? `\nif (strip1 == ${PLANTS.fern.at}.0 && (uFine.w > 2.5 || fract(uFine.w) > 0.1)) gl_FragColor.a = 256.0${smooth ? ' / 0.95' : ''};` : ''));
     };
     m.customProgramCacheKey = () => key + (smooth ? 's' : '') + (uneven ? 'u' : '');
     return tuft ? seasoned(withCloudShadow(m, 'blade'), 'grass') : withCloudShadow(m, 'blade');
