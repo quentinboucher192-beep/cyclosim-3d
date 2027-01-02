@@ -162,7 +162,8 @@ void main() {
   vec3 lies0 = land ? landTold(a) : vec3(0.0);
   // (a film, a photo: several samples in each pixel. Where two surfaces meet, the mean of what
   // they say is any direction at all: it has to be the one of a neighbour, or what two of them say)
-  if (uCam.z > 0.5 && a < 0.0) {
+  bool rain1 = uCam.z > 0.5 && white <= 0.004;
+  if (uCam.z > 0.5 && a < 0.0 && !rain1) {
     vec3 n[4], own = lies0, one = vec3(0.0);
     float other = -1.0, most = 0.96;
     int same = 0;
@@ -198,12 +199,27 @@ void main() {
     bits = m >> 19 & 15u;
     share = float(m >> 13 & 63u) / 70.0;
   } else share = a < 0.905 ? a / 0.9 : 0.4;
-  // (a steep face of the ground, see steepTell in terrain.js: from here on as if it had said nothing)
+  // (the ground, a rock: see steepTell in terrain.js, rockMaterial in cliffs.js. From here on as if it had said nothing)
   bool crag = kind == 1 + ${layerOf('CLIFF')};
+  // (a film, a photo in the rain: nothing else says anything, and a mean with what lies beside it may read as any kind)
+  if (rain1 && a < 0.0 && !crag) {
+    crag = true;
+    share = 0.0;
+  }
   if (crag) {
     gl_FragColor.a = a = share;
     share = a / 0.9;
     kind = -1;
+  }
+  // (at its edge, between two blades, the mean says nothing any more: what is one or two points further does; or,
+  // as green or as dry as grass, that each of them says something else)
+  bool mixed1 = false;
+  if (rain1 && !crag && a < 0.9) for (int i = 0; i < 8; i++) {
+    ivec2 q = clamp(I + ivec2(i % 4 < 2 ? i % 4 * 2 - 1 : 0, i % 4 > 1 ? i % 4 * 2 - 5 : 0) * (1 + i / 4), ivec2(0), textureSize(tScene, 0) - 1);
+    float b = texelFetch(tScene, q, 0).a;
+    if (abs(metres(deep(q)) - z) > 0.3 * z) continue;
+    crag = crag || b < 0.0 || b > 0.915 && b < 0.975;
+    mixed1 = mixed1 || abs(b - a) > 0.1 && c.g > 0.8 * c.r && c.b < 0.8 * c.g;
   }
   // (the turf on a rock: how much stays between its tufts, see cliffs.js)
   float turf1 = 0.0;
@@ -227,6 +243,9 @@ void main() {
     if (a < 0.905 && least < 0.9 && a < least + 0.12) level1 = 1.0;
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
+  // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
+  bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0, fern = a > 150.0 && a < 400.0; // (plain: a spruce that is a flat picture)
+  if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
   if (a >= 0.0 && a < 0.999) for (int i = 0; i < 4; i++) leaf = leaf || texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a > 1.2;
@@ -288,6 +307,7 @@ void main() {
   }
   // (torn: a leaf, a blade, a wire: no surface there that could shine)
   float bend = (abs(dl + dr - 2.0 * z) + abs(db + dt - 2.0 * z)) / (1.0 + 0.03 * z), torn = kind < 0 ? smoothstep(0.03, 0.1, bend) : 0.0;
+  crag = crag || mixed1 && (bend > 0.003 || c.g > 1.12 * max(c.r, c.b)); // (not on a mossy roof: that one is flat, and not so green)
 #ifdef MUTE
   // (leaves do not tell there: what is green, and torn; or greener, and not flat)
   if (a >= 0.0 && a < 0.905 && !lawn && c.g > mix(1.07, 1.015, torn) * max(c.r, c.b) && (torn > 0.5 || up < 0.93)) leaf = true;
@@ -468,7 +488,7 @@ void main() {
         w = c * mix(1.0, mix(0.9, kind > 0 ? 0.72 : 0.66, open1), wet);
         vec3 r = reflect(dir, N);
         float gloss = kind > 0 ? 0.04 : mix(0.45, 0.06, smoothstep(0.9, 0.97, up)) * mix(1.0, 0.4, smoothstep(30.0, 110.0, z)); // (a roof, a car; flat: mostly ground)
-        w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, crag ? 0.07 : 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
+        w += skyColor(vec3(r.x, max(r.y, 0.02), r.z)) * (min(F * 1.7, crag ? mix(0.07, 0.4, smoothstep(0.95, 0.99, up)) : 0.4) * gloss * wet * smoothstep(-0.05, 0.25, r.y));
       }
       c = mix(w, c, road);
     }
@@ -485,7 +505,7 @@ void main() {
       small = 0.5 + 0.7 * (textureLod(tPack, q.xy / 2.0833, l + 2.0).a + textureLod(tPack, q.zw / 2.0833 + 0.61, l + 2.0).a - 1.0);
     } else small = textureLod(tPack, p1 / 3.125 + 0.17, max(lod + 2.0, 0.0)).a;
     float patch1 = 0.5 * big + 0.3 * mid + 0.2 * small, L = dot(c, LUMA);
-    float cover = 0.0, thick = 1.0, e = 0.05 + min(foot, 0.4);
+    float beside = 0.0, cover = 0.0, thick = 1.0, e = 0.05 + min(foot, 0.4);
     // (more and more of it: its patches grow, then join)
     float grown = white * 1.5 - 0.62;
     if (road > 0.02) {
@@ -506,7 +526,11 @@ void main() {
           over += u.y > 1.0 ? 0.1 : 0.34 * smoothstep(0.04, 0.22 + 0.004 * z, metres(textureLod(tDepth, u, 0.0).r) - z);
         }
         tips = over;
-        k = leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
+        // (a pine: its snow lies along its needles, what is dark between them stays so: darker than what is around)
+        // (plain: wider, one bough against the hollow beside it)
+        if (pine) for (int i = 0; i < 4; i++) beside += 0.25 * min(dot(texelFetch(tScene, clamp(I + (plain ? 3 : 1) * ivec2(i < 2 ? i * 4 - 2 : 0, i > 1 ? i * 4 - 10 : 0), ivec2(0), last), 0).rgb, LUMA), 2.5 * L);
+        k = pine ? 0.9 * smoothstep(0.25, 0.75, (box ? 0.6 * over + 1.4 * (small - 0.5) : 0.8 * over + 0.5 * (small - 0.5)) + (plain ? 0.6 : 0.55 * (0.25 + 0.75 * over)) * (min(L / max(beside, 1e-4), 1.8) - 1.0) + (plain ? 0.25 : 0.1))
+          : leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
           // (the grass is laid under it: one blanket beside the road, a few ends that come through)
           : max(mix(0.86, 0.98, smoothstep(-8.0, -2.0, inside)) * mix(0.9, 1.0, smoothstep(0.1, 0.6, over)) * mix(0.88, 1.0, smoothstep(0.36, 0.56, 0.6 * mid + 0.4 * big)), 0.97 * smoothstep(8.0, 30.0, z));
       }
@@ -542,13 +566,18 @@ void main() {
       k *= 1.0 - 0.55 * wood;
       cover = hair ? 0.0 : mix(k * lies, cover, road);
     }
+    if (box) beside *= 2.6, L *= 2.6; // (its leaves are darker than needles: in the sun as well)
     if (cover > 0.003) {
       // its light: that of the sky and of the sun there. What was here says how dark the place is
       // (close to the eye it is one blanket: the small steps under it do not show)
-      vec3 n = laid && road < 0.5 ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.75 * (1.0 - smoothstep(10.0, 40.0, z)))) : N, sky = skyFrom(n);
+      vec3 n = laid && road < 0.5 ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.75 * (1.0 - smoothstep(10.0, 40.0, z)))) : pine ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.8)) : N, sky = skyFrom(n); // (the needles of a pine face every way, not as the pieces do that carry them)
       // (dull: the whole sky lights it, no sun: as light as that sky, and lighter)
       float dull = 1.0 - smoothstep(0.35, 1.4, dot(dySunC.rgb, LUMA) / max(dot(sky, LUMA), 1e-4));
-      vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), 0.0) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
+      // (a low sun meets the clumps on its branches from the side, and its needles are darker then; the fronds of a fern lie flat)
+      float low1 = pine ? 1.0 - smoothstep(0.17, 0.5, SUN_AT.y) : 0.0;
+      vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), (fern ? 0.25 : 0.8) * low1) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
+      // (and no needle says whether the sun comes there: its own light does)
+      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06 - 0.04 * low1, 0.18 - 0.09 * low1, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))));
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
       if (laid && road < 0.5 && z < 900.0) {
         // (the wind: in the high open land above all)
