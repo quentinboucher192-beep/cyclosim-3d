@@ -874,11 +874,9 @@ export class Pipeline {
   }
 
   // For a picture on its own (a film, a photo): a quarter more in uFine.w, and the land far
-  // away tells how it lies under the snow (landTell in weather.js), nothing else does. In the
-  // rain a twentieth more, as in a ride: the ground and the rocks say so (steepTell in terrain.js).
+  // away tells how it lies under the snow (landTell in weather.js), nothing else does.
   get tells() {
-    const w = this.weather;
-    return w && w.on && this.scene.texture.format === THREE.RGBAFormat ? (w.white ? 0.25 : 0.05) : 0;
+    return this.weather && this.weather.white && this.scene.texture.format === THREE.RGBAFormat ? 0.25 : 0;
   }
 
   // One picture, whole. dt: seconds since the last one (null: a jump, the eye
