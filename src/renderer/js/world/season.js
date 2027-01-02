@@ -209,8 +209,6 @@ const TWIGS = {
   float size1 = log2(max(sqrt(max(dot(dx1, dx1), dot(dy1, dy1))) * tFine.x, 1.0));
   vec4 sampledDiffuseColor = texture(map,`],
     ['(0.15 + 0.85 * vWindK));', `(0.15 + 0.85 * vWindK), tFine.y + step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g) * clamp(${LAST.far} - size1, -1.0, 0.75));`],
-    // (a larch without its needles does not hold the snow as they do)
-    ['vPine > 0.5', 'vPine > 0.5 && vPine + uSeasonB.x < 2.5'],
     // (fewer leaves: not on a bare tree, whose twigs would be cut in pieces)
     ['diffuseColor.a - vThin.x *', 'diffuseColor.a - (1.0 - step(0.5, uSeasonB.x) * step(0.99, vTreeTint.g)) * vThin.x *'],
   ]],
