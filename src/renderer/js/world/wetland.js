@@ -243,6 +243,9 @@ void main() {
     if (a < 0.905 && least < 0.9 && a < least + 0.12) level1 = 1.0;
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
+  // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
+  bool pine = a > 14.0;
+  if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
   if (a >= 0.0 && a < 0.999) for (int i = 0; i < 4; i++) leaf = leaf || texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 2 - 1 : 0, i > 1 ? i * 2 - 5 : 0), ivec2(0), textureSize(tScene, 0) - 1), 0).a > 1.2;
@@ -523,7 +526,11 @@ void main() {
           over += u.y > 1.0 ? 0.1 : 0.34 * smoothstep(0.04, 0.22 + 0.004 * z, metres(textureLod(tDepth, u, 0.0).r) - z);
         }
         tips = over;
-        k = leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
+        // (a pine: its snow lies along its needles, what is dark between them stays so: darker than what is around)
+        float beside = 0.0;
+        if (pine) for (int i = 0; i < 4; i++) beside += 0.25 * min(dot(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 4 - 2 : 0, i > 1 ? i * 4 - 10 : 0), ivec2(0), last), 0).rgb, LUMA), 2.5 * L);
+        k = pine ? 0.9 * smoothstep(0.25, 0.75, 0.75 * over + 0.5 * (small - 0.5) + 0.55 * (min(L / max(beside, 1e-4), 2.0) - 1.0) + 0.1)
+          : leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
           // (the grass is laid under it: one blanket beside the road, a few ends that come through)
           : max(mix(0.86, 0.98, smoothstep(-8.0, -2.0, inside)) * mix(0.9, 1.0, smoothstep(0.1, 0.6, over)) * mix(0.88, 1.0, smoothstep(0.36, 0.56, 0.6 * mid + 0.4 * big)), 0.97 * smoothstep(8.0, 30.0, z));
       }
@@ -562,7 +569,7 @@ void main() {
     if (cover > 0.003) {
       // its light: that of the sky and of the sun there. What was here says how dark the place is
       // (close to the eye it is one blanket: the small steps under it do not show)
-      vec3 n = laid && road < 0.5 ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.75 * (1.0 - smoothstep(10.0, 40.0, z)))) : N, sky = skyFrom(n);
+      vec3 n = laid && road < 0.5 ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.75 * (1.0 - smoothstep(10.0, 40.0, z)))) : pine ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.8)) : N, sky = skyFrom(n); // (the needles of a pine face every way, not as the pieces do that carry them)
       // (dull: the whole sky lights it, no sun: as light as that sky, and lighter)
       float dull = 1.0 - smoothstep(0.35, 1.4, dot(dySunC.rgb, LUMA) / max(dot(sky, LUMA), 1e-4));
       vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), 0.0) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
