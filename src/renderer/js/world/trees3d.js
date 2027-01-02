@@ -27,6 +27,7 @@ const PLANTS = [
   { name: 'hornbeam', group: 'shrub' },
   { name: 'box', group: 'shrub' },
 ];
+const EVERGREEN = ['spruce', 'pine', 'box'];
 // Each of them twice: as its picture shows it, then from its right side (`side`),
 // the same mesh a quarter turn further: another tree, near and far, and nothing
 // more to draw. (treepool.js has room for 16 kinds.)
@@ -82,9 +83,10 @@ export function preloadTrees() {
       info[o.name] = o.userData;
     });
     for (const k of PLANTS) for (const l of ['_0', '_1']) if (geos[k.name + l]) frontFirst(geos[k.name + l]);
-    // (the leaves of a pine have a number of their own, a hair beside that of the others: see PINE_TELL)
-    for (const l of ['_0', '_1']) {
-      const t = geos['pine' + l] && geos['pine' + l].attributes._tree;
+    // (what is green in winter: its leaves have a number of their own, a hair beside that of the others: see PINE_TELL.
+    // The curtains of twigs of a spruce, 0.9, are its own already)
+    for (const k of EVERGREEN) for (const l of ['_0', '_1']) {
+      const t = geos[k + l] && geos[k + l].attributes._tree;
       for (let i = 0; t && i < t.count; i++) t.setZ(i, t.getZ(i) > 0.99 ? 250 / 255 : Math.abs(t.getZ(i) - 0.8) < 0.002 ? 206 / 255 : t.getZ(i));
     }
     LIB = { geos, info, cards, cardsN, bark, barkN, far, farN, farSun };
@@ -621,7 +623,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_begin>', onlyBark)
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL)
-        .replace('#include <opaque_fragment>', PINE_TELL('(abs(vTree.z - 0.9804) < 0.008 || abs(vTree.z - 0.8078) < 0.004)'));
+        .replace('#include <opaque_fragment>', PINE_TELL('(abs(vTree.z - 0.9804) < 0.008 || abs(vTree.z - 0.8078) < 0.004 || abs(vTree.z - 0.902) < 0.002)'));
   };
   m.customProgramCacheKey = () => 'tree-mesh4f'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
@@ -733,7 +735,7 @@ function pictureVertex(src, shadow, outline) {
     // (AFAR; and leaves are greener there: the light went through several)
     vFarSky = vec4(uDeep[treePoint].yz, treeShade(ip + off + sun * treeOut), (1.0 - afar * uDeep[treePoint].w) * mix(treeFoot(p.y * sy), 1.0, afar) * (1.0 + 0.6 * afar * own));
     const vec4 ROUND[${ROUND.length}] = vec4[](${ROUND.map((v) => `vec4(${v.map((x) => x.toFixed(3))})`)});
-    vPine = treePoint / ${outline.count} % ${SIDES} == ${PLANTS.findIndex((k) => k.name === 'pine')} ? 1.0 : 0.0;
+    { int k = treePoint / ${outline.count} % ${SIDES}; vPine = k == ${PLANTS.findIndex((k) => k.name === 'pine')} || (${EVERGREEN.map((n) => `k == ${PLANTS.findIndex((k) => k.name === n)}`).join(' || ')}) && vTreeTint.g < 0.99 ? 1.0 : 0.0; } // (a larch without its needles: its tint is 1)
     vec4 round1 = ROUND[treePoint / ${outline.count}];
     vThin = vec3(2.0 * treeThin, round1.xz * uOutline[treePoint].xy + round1.yw);
     vTreeTint *= treePoint % ${SIDES * outline.count} < ${PLANTS.filter((k) => k.group === 'conifer').length * outline.count} ? vec3(${NEEDLES}) : mix(vec3(1.0), vec3(0.95, 1.02, 0.88), afar);`}
