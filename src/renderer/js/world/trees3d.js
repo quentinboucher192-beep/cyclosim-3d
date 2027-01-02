@@ -341,13 +341,14 @@ const KEEP_ALPHA = {
 
 // In the snow, and there alone (uFine.w: see landTell in weather.js), a pine says that it is one, by far
 // more than any leaves added up: its needles hold the snow in their own way, see wetland.js.
-// A spruce says more still, and a box far more: 64, 1024, 8192 (what lies in front of one another adds up in a film).
-const PINE_TELL = (pine, spruce, box) => `#include <opaque_fragment>
+// A spruce says more still, and a box far more: 64, 1024, 16384 (what lies in front of one another adds up in a film). Its picture is
+// flat, no bough stands before another there: 4096.
+const PINE_TELL = (pine, spruce, box, much) => `#include <opaque_fragment>
   if ((uFine.w > 2.5 || fract(uFine.w) > 0.1) && (${pine} || ${spruce} || ${box})) {
 #ifndef OPAQUE
     if (gl_FragColor.a > 1.2)
 #endif
-      gl_FragColor.a = ${box} ? 8192.0 : ${spruce} ? 1024.0 : 64.0;
+      gl_FragColor.a = ${box} ? 16384.0 : ${spruce} ? ${much} : 64.0;
   }`;
 
 // The samples of the picture that is being drawn: none in the mirror of a
@@ -624,7 +625,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_begin>', onlyBark)
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL)
-        .replace('#include <opaque_fragment>', PINE_TELL('(abs(vTree.z - 0.9804) < 0.004 || abs(vTree.z - 0.8078) < 0.002)', '(abs(vTree.z - 0.9686) < 0.004 || abs(vTree.z - 0.8118) < 0.002 || abs(vTree.z - 0.902) < 0.002)', '(abs(vTree.z - 0.9569) < 0.004 || abs(vTree.z - 0.8157) < 0.002)'));
+        .replace('#include <opaque_fragment>', PINE_TELL('(abs(vTree.z - 0.9804) < 0.004 || abs(vTree.z - 0.8078) < 0.002)', '(abs(vTree.z - 0.9686) < 0.004 || abs(vTree.z - 0.8118) < 0.002 || abs(vTree.z - 0.902) < 0.002)', '(abs(vTree.z - 0.9569) < 0.004 || abs(vTree.z - 0.8157) < 0.002)', '1024.0'));
   };
   m.customProgramCacheKey = () => 'tree-mesh4f'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
@@ -796,7 +797,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_begin>', onlyBark)
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL)
-        .replace('#include <opaque_fragment>', PINE_TELL('vPine > 0.5', 'abs(vPine - 1.5) < 0.2', 'abs(vPine - 0.75) < 0.1'));
+        .replace('#include <opaque_fragment>', PINE_TELL('vPine > 0.5', 'abs(vPine - 1.5) < 0.2', 'abs(vPine - 0.75) < 0.1', '4096.0'));
   };
   m.customProgramCacheKey = () => 'tree-pictures4f';
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp'), 'picture');

@@ -244,7 +244,7 @@ void main() {
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
   // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
-  bool pine = a > 14.0, spruce = a > 400.0 && a < 3000.0, box = a >= 3000.0;
+  bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0; // (plain: a spruce that is a flat picture)
   if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
@@ -528,7 +528,7 @@ void main() {
         tips = over;
         // (a pine: its snow lies along its needles, what is dark between them stays so: darker than what is around)
         if (pine) for (int i = 0; i < 4; i++) beside += 0.25 * min(dot(texelFetch(tScene, clamp(I + ivec2(i < 2 ? i * 4 - 2 : 0, i > 1 ? i * 4 - 10 : 0), ivec2(0), last), 0).rgb, LUMA), 2.5 * L);
-        k = pine ? 0.9 * smoothstep(0.25, 0.75, 0.8 * over + 0.5 * (small - 0.5) + 0.55 * (0.25 + 0.75 * over) * (min(L / max(beside, 1e-4), 1.8) - 1.0) + 0.1)
+        k = pine ? 0.9 * smoothstep(0.25, 0.75, 0.8 * over + 0.5 * (small - 0.5) + 0.55 * (plain ? 0.9 + 0.1 * over : 0.25 + 0.75 * over) * (min(L / max(beside, 1e-4), 1.8) - 1.0) + (plain ? 0.32 : 0.1))
           : leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
           // (the grass is laid under it: one blanket beside the road, a few ends that come through)
           : max(mix(0.86, 0.98, smoothstep(-8.0, -2.0, inside)) * mix(0.9, 1.0, smoothstep(0.1, 0.6, over)) * mix(0.88, 1.0, smoothstep(0.36, 0.56, 0.6 * mid + 0.4 * big)), 0.97 * smoothstep(8.0, 30.0, z));
