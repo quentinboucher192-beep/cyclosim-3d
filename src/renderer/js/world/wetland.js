@@ -267,7 +267,7 @@ void main() {
   }
   // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
   bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0, fern = a > 150.0 && a < 400.0;
-  if (fern) sun2 = clamp(a / 100.0 - 2.0, 0.0, 1.0);
+  if (fern) sun2 = clamp(a / 50.0 - 4.0, 0.0, 1.0); // (only the full shade)
   // (plain: a spruce that is a flat picture)
   if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
@@ -575,7 +575,7 @@ void main() {
       }
       if (lawn && laid) k = max(k, 0.94);
       // (its dry ends come through, snow at the foot and between them; further away they go under)
-      if (bare2 >= 0.0) k = 1.0 - bare2 * 0.92 * (1.0 - 0.8 * smoothstep(12.0, 40.0, z));
+      if (bare2 >= 0.0) k = 1.0 - bare2 * 0.8 * (1.0 - 0.8 * smoothstep(9.0, 30.0, z));
       // (grass on a bank or on a wall too steep for the snow: what lies there is what lies on the ground around it, no
       // blanket; it has a little on its tips)
       if (held < 0.95) k = min(k, smoothstep(0.0, 0.16, held + 0.4 * smoothstep(-2.4, -1.3, inside) * step(inside, 0.5) + 0.3 * (small - 0.5) + 0.34 * (mid - 0.5) + 0.2 * (big - 0.5) - 0.6));
