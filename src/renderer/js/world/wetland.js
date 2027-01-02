@@ -162,7 +162,8 @@ void main() {
   vec3 lies0 = land ? landTold(a) : vec3(0.0);
   // (a film, a photo: several samples in each pixel. Where two surfaces meet, the mean of what
   // they say is any direction at all: it has to be the one of a neighbour, or what two of them say)
-  if (uCam.z > 0.5 && a < 0.0) {
+  bool rain1 = uCam.z > 0.5 && white <= 0.004;
+  if (uCam.z > 0.5 && a < 0.0 && !rain1) {
     vec3 n[4], own = lies0, one = vec3(0.0);
     float other = -1.0, most = 0.96;
     int same = 0;
@@ -200,10 +201,19 @@ void main() {
   } else share = a < 0.905 ? a / 0.9 : 0.4;
   // (the ground, a rock: see steepTell in terrain.js, rockMaterial in cliffs.js. From here on as if it had said nothing)
   bool crag = kind == 1 + ${layerOf('CLIFF')};
+  // (a film, a photo in the rain: nothing else says anything, and a mean with what lies beside it may read as any kind)
+  if (rain1 && a < 0.0 && !crag) {
+    crag = true;
+    share = 0.0;
+  }
   if (crag) {
     gl_FragColor.a = a = share;
     share = a / 0.9;
     kind = -1;
+  } else if (rain1 && a < 0.9) for (int i = 0; i < 8; i++) { // (at its edge, between two blades, the mean says nothing any more: what is one or two points further does; or, as green or dry as grass, that each of them says something else)
+    ivec2 q = clamp(I + ivec2(i % 4 < 2 ? i % 4 * 2 - 1 : 0, i % 4 > 1 ? i % 4 * 2 - 5 : 0) * (1 + i / 4), ivec2(0), textureSize(tScene, 0) - 1);
+    float b = texelFetch(tScene, q, 0).a;
+    crag = crag || (b < 0.0 || b > 0.915 && b < 0.975 || abs(b - a) > 0.1 && c.g > 0.8 * c.r && c.b < 0.8 * c.g) && abs(metres(deep(q)) - z) < 0.3 * z;
   }
   // (the turf on a rock: how much stays between its tufts, see cliffs.js)
   float turf1 = 0.0;
