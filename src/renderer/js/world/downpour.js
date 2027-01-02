@@ -11,6 +11,7 @@
 // they are there, no freeze).
 import { soakAnimals } from './animals.js';
 import { ROCK_WHITE } from './cliffs.js';
+import { STONE_RAIN } from './boulders.js';
 import * as THREE from 'three';
 import { DAY } from './day.js';
 import { DRY, fallen, settled } from './fallen.js';
@@ -103,13 +104,14 @@ export class Downpour {
       else this.L = fallen(L, this.sky, this.goal ? ride * 1.5 : ride, this.goal ? G : null);
     }
     if (!this.on) {
-      ROCK_WHITE.value = 0;
+      ROCK_WHITE.value = STONE_RAIN.value = 0;
       if (this.told) this._tell(false);
       this.last = null;
       return;
     }
     if (!this.told) this._tell(true);
     this._sink(L.snow);
+    STONE_RAIN.value = L.wet * (1 - L.snow);
     this.time = world.time;
     // how fast the eye goes (a jump, or a replay at x4: no faster than one rides)
     if (this.last && dt > 0 && !jump) {
