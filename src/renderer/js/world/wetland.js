@@ -266,7 +266,9 @@ void main() {
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
   // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
-  bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0; // (plain: a spruce that is a flat picture)
+  bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0, fern = a > 150.0 && a < 400.0;
+  if (fern) sun2 = clamp(a / 50.0 - 4.0, 0.0, 1.0); // (only the full shade)
+  // (plain: a spruce that is a flat picture)
   if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
@@ -597,12 +599,12 @@ void main() {
       vec3 n = laid && road < 0.5 ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.75 * (1.0 - smoothstep(10.0, 40.0, z)))) : pine || bare2 >= 0.0 ? normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.8)) : N, sky = skyFrom(n); // (the needles of a pine face every way, not as the pieces do that carry them)
       // (dull: the whole sky lights it, no sun: as light as that sky, and lighter)
       float dull = 1.0 - smoothstep(0.35, 1.4, dot(dySunC.rgb, LUMA) / max(dot(sky, LUMA), 1e-4));
-      // (a low sun meets the clumps on its branches from the side, and its needles are darker then)
+      // (a low sun meets the clumps on its branches from the side, and its needles are darker then; the fronds of a fern lie flat)
       float low1 = pine ? 1.0 - smoothstep(0.17, 0.5, SUN_AT.y) : 0.0;
-      if (sun2 >= 0.0) share = 0.05 + 0.45 * sun2;
-      vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), 0.8 * low1) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
+      if (sun2 >= 0.0 && !fern) share = 0.05 + 0.45 * sun2;
+      vec3 E = sky + dySunC.rgb * (max(dot(n, SUN_AT), (fern ? 0.25 : 0.8) * low1) * (dySunC.g < 0.6 ? 0.8 : smoothstep(0.05, 0.5, share)));
       // (and no needle says whether the sun comes there: its own light does)
-      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06 - 0.04 * low1, 0.18 - 0.09 * low1, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))));
+      if (pine) E = mix(sky, E, mix(0.12, 1.0, smoothstep(0.06 - 0.04 * low1, 0.18 - 0.09 * low1, min(beside, 1.5 * L) * 3.1416 / max(dot(skyFrom(vec3(0.0, 1.0, 0.0)), LUMA), 1e-4))) * (fern ? sun2 : 1.0));
       vec4 folds = vec4(0.0, 0.0, 0.0, 1.0);
       if (laid && road < 0.5 && z < 900.0) {
         // (the wind: in the high open land above all)
