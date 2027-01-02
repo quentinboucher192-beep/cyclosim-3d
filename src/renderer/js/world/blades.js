@@ -547,7 +547,6 @@ const TUFT = `${ROOT}
           high *= 1.35;
           broad = 0.5 * mag;
           taper = 0.0;
-          high *= 1.0 - 0.25 * uSunk; // (the snow weighs on its fronds)
         }
         // (it leans over the asphalt, it does not stand on it: back from where
         // nothing grows, by most of its own width)
@@ -836,9 +835,7 @@ if (vSteep < 1.5) {
           // odd: in the sun)
           `\nif (vSteep < 0.9) gl_FragColor.a = (1.005 + 0.001 * (2.0 * min(floor(15.0 * max(vSteep, 0.0) + 0.5), 13.0) + step(0.5, sun2)))${smooth ? ' / 0.95' : ''};` +
           // (where snow lies: how much of the blade is bare there, in eighths, how much of the sun comes to it, in quarters)
-          (body === LEAF ? '' : `\nif (vSteep >= 0.8 && vSteep < 1.5${tuft ? ` && strip1 < ${PLANTS.flowers.at + 0.5}` : ''}) gl_FragColor.a = (0.9165 + 0.001 * (8.0 * floor(3.0 * sun2 + 0.5) + floor(7.0 * ${tuft ? 'smoothstep(0.15, 0.55, vThrough) * smoothstep(0.55, 1.25, dot(tuft.rgb, vec3(0.9, 1.8, 0.3)))' : 'smoothstep(0.1, 0.35, vThrough)'} + 0.5)))${smooth ? ' / 0.95' : ''};`) +
-          // (a fern is no grass: the snow lies along its fronds, as on needles, no blanket. See PINE_TELL in trees3d.js)
-          (tuft ? `\nif (strip1 == ${PLANTS.fern.at}.0 && (uFine.w > 2.5 || fract(uFine.w) > 0.1)) gl_FragColor.a = (200.0 + 100.0 * sun2)${smooth ? ' / 0.95' : ''};` : ''));
+          (body === LEAF ? '' : `\nif (vSteep >= 0.8 && vSteep < 1.5${tuft ? ` && strip1 < ${PLANTS.flowers.at + 0.5}` : ''}) gl_FragColor.a = (0.9165 + 0.001 * (8.0 * floor(3.0 * sun2 + 0.5) + floor(7.0 * ${tuft ? 'smoothstep(0.15, 0.55, vThrough) * smoothstep(0.55, 1.25, dot(tuft.rgb, vec3(0.9, 1.8, 0.3)))' : 'smoothstep(0.1, 0.35, vThrough)'} + 0.5)))${smooth ? ' / 0.95' : ''};`));
     };
     m.customProgramCacheKey = () => key + (smooth ? 's' : '') + (uneven ? 'u' : '');
     return tuft ? seasoned(withCloudShadow(m, 'blade'), 'grass') : withCloudShadow(m, 'blade');
