@@ -244,7 +244,7 @@ void main() {
     if (level1 < 0.95) gl_FragColor.a = a = 0.95;
   }
   // (a pine: see PINE_TELL in trees3d.js. From here on a leaf as the others)
-  bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0; // (plain: a spruce that is a flat picture)
+  float a0 = a; bool pine = a > 14.0, plain = a > 3500.0 && a < 8000.0, box = a >= 8000.0; // (plain: a spruce that is a flat picture)
   if (pine) gl_FragColor.a = a = 1.5;
   bool leaf = a > 1.2;
   // (a leaf that covers a part of its pixel says how much of it: its neighbours tell)
@@ -616,6 +616,7 @@ void main() {
   float far1 = 1.0 - exp(-uAir.x * max(z - 12.0, 0.0));
   c = mix(c, skyColor(vec3(dir.x, max(dir.y, 0.0), dir.z)), far1);
   keep *= 1.0 - far1;
+  c = box ? vec3(a0 > 14000.0 ? 0.6 : 0.15, 0.0, 0.0) : plain ? vec3(0.5, 0.5, 0.0) : pine ? vec3(0.0, a0 > 900.0 ? 0.5 : 0.12, 0.0) : leaf ? vec3(0.0, 0.0, 0.6) : lawn ? vec3(0.5, 0.0, 0.5) : c;
   gl_FragColor.rgb = c;
   // (what lies there, told again: less and less of its own grain)
   if (kind >= 0) {
