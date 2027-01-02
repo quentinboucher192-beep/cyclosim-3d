@@ -27,7 +27,6 @@ const PLANTS = [
   { name: 'hornbeam', group: 'shrub' },
   { name: 'box', group: 'shrub' },
 ];
-const EVERGREEN = ['spruce', 'pine', 'box'];
 // Each of them twice: as its picture shows it, then from its right side (`side`),
 // the same mesh a quarter turn further: another tree, near and far, and nothing
 // more to draw. (treepool.js has room for 16 kinds.)
@@ -83,11 +82,10 @@ export function preloadTrees() {
       info[o.name] = o.userData;
     });
     for (const k of PLANTS) for (const l of ['_0', '_1']) if (geos[k.name + l]) frontFirst(geos[k.name + l]);
-    // (what is green in winter: its leaves have a number of their own, a hair beside that of the others: see PINE_TELL.
-    // The curtains of twigs of a spruce, 0.9, are its own already)
-    for (const k of EVERGREEN) for (const l of ['_0', '_1']) {
-      const t = geos[k + l] && geos[k + l].attributes._tree, own = { spruce: 1, pine: 0, box: 2 }[k];
-      for (let i = 0; t && i < t.count; i++) t.setZ(i, t.getZ(i) > 0.99 ? (250 - 3 * own) / 255 : Math.abs(t.getZ(i) - 0.8) < 0.002 ? (206 + own) / 255 : t.getZ(i));
+    // (the leaves of a pine have a number of their own, a hair beside that of the others: see PINE_TELL)
+    for (const l of ['_0', '_1']) {
+      const t = geos['pine' + l] && geos['pine' + l].attributes._tree;
+      for (let i = 0; t && i < t.count; i++) t.setZ(i, t.getZ(i) > 0.99 ? 250 / 255 : Math.abs(t.getZ(i) - 0.8) < 0.002 ? 206 / 255 : t.getZ(i));
     }
     LIB = { geos, info, cards, cardsN, bark, barkN, far, farN, farSun };
     return true;
@@ -341,14 +339,12 @@ const KEEP_ALPHA = {
 
 // In the snow, and there alone (uFine.w: see landTell in weather.js), a pine says that it is one, by far
 // more than any leaves added up: its needles hold the snow in their own way, see wetland.js.
-// A spruce says more still, and a box far more: 64, 1024, 16384 (what lies in front of one another adds up in a film). Its picture is
-// flat, no bough stands before another there: 4096.
-const PINE_TELL = (pine, spruce, box, much) => `#include <opaque_fragment>
-  if ((uFine.w > 2.5 || fract(uFine.w) > 0.1) && (${pine} || ${spruce} || ${box})) {
+const PINE_TELL = (pine) => `#include <opaque_fragment>
+  if ((uFine.w > 2.5 || fract(uFine.w) > 0.1) && ${pine}) {
 #ifndef OPAQUE
     if (gl_FragColor.a > 1.2)
 #endif
-      gl_FragColor.a = ${box} ? 16384.0 : ${spruce} ? ${much} : 64.0;
+      gl_FragColor.a = 64.0;
   }`;
 
 // The samples of the picture that is being drawn: none in the mirror of a
@@ -625,7 +621,7 @@ function meshMaterial(lib, detail, near, antialias) {
         .replace('#include <lights_fragment_begin>', onlyBark)
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL)
-        .replace('#include <opaque_fragment>', PINE_TELL('(abs(vTree.z - 0.9804) < 0.004 || abs(vTree.z - 0.8078) < 0.002)', '(abs(vTree.z - 0.9686) < 0.004 || abs(vTree.z - 0.8118) < 0.002 || abs(vTree.z - 0.902) < 0.002)', '(abs(vTree.z - 0.9569) < 0.004 || abs(vTree.z - 0.8157) < 0.002)', '1024.0'));
+        .replace('#include <opaque_fragment>', PINE_TELL('(abs(vTree.z - 0.9804) < 0.008 || abs(vTree.z - 0.8078) < 0.004)'));
   };
   m.customProgramCacheKey = () => 'tree-mesh4f'; // (one program for both)
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tm0'), 'tm0'), 'mesh');
@@ -737,7 +733,7 @@ function pictureVertex(src, shadow, outline) {
     // (AFAR; and leaves are greener there: the light went through several)
     vFarSky = vec4(uDeep[treePoint].yz, treeShade(ip + off + sun * treeOut), (1.0 - afar * uDeep[treePoint].w) * mix(treeFoot(p.y * sy), 1.0, afar) * (1.0 + 0.6 * afar * own));
     const vec4 ROUND[${ROUND.length}] = vec4[](${ROUND.map((v) => `vec4(${v.map((x) => x.toFixed(3))})`)});
-    vPine = float[](${[1.5, 1, 0, 0, 0, 0.75, 2.4, 1, 0, 0, 0, 0.75].map((v) => v.toFixed(2))})[treePoint / ${outline.count}]; // (1.5: a spruce; 1: a pine; 0.75: a box; 2.4: a larch, or a spruce in summer: see season.js)
+    vPine = treePoint / ${outline.count} % ${SIDES} == ${PLANTS.findIndex((k) => k.name === 'pine')} ? 1.0 : 0.0;
     vec4 round1 = ROUND[treePoint / ${outline.count}];
     vThin = vec3(2.0 * treeThin, round1.xz * uOutline[treePoint].xy + round1.yw);
     vTreeTint *= treePoint % ${SIDES * outline.count} < ${PLANTS.filter((k) => k.group === 'conifer').length * outline.count} ? vec3(${NEEDLES}) : mix(vec3(1.0), vec3(0.95, 1.02, 0.88), afar);`}
@@ -797,7 +793,7 @@ function pictureMaterial(lib, near, antialias, outline) {
         .replace('#include <lights_fragment_begin>', onlyBark)
         .replace('#include <lights_fragment_maps>', FILL_GLSL)
         .replace('#include <aomap_fragment>', SKY_GLSL)
-        .replace('#include <opaque_fragment>', PINE_TELL('vPine > 0.5', 'abs(vPine - 1.5) < 0.2', 'abs(vPine - 0.75) < 0.1', '4096.0'));
+        .replace('#include <opaque_fragment>', PINE_TELL('vPine > 0.5'));
   };
   m.customProgramCacheKey = () => 'tree-pictures4f';
   return seasoned(withCloudShadow(withWind(eachPass(m, near), 20, 0.34, 1.4, 'tp', { flutter: 0.0006, flutterAspect: 1.5 }), 'tp'), 'picture');

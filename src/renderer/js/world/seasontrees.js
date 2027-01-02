@@ -126,7 +126,6 @@ export function seasonMesh(geometry, kind) {
     const T = g.attributes._tree.clone(), sun = A._sun.clone(), open = (v) => 1 - (1 - v) * OPEN;
     for (let i = 0; i < N; i++) {
       T.setX(i, open(T.getX(i)));
-      if (larch && T.getZ(i) > 0.87) T.setZ(i, T.getZ(i) > 0.95 ? 1 : 228 / 255); // (no needles: see PINE_TELL in trees3d.js)
       sun.setXYZW(i, open(sun.getX(i)), open(sun.getY(i)), open(sun.getZ(i)), open(sun.getW(i)));
     }
     g.setAttribute('_tree', T);
