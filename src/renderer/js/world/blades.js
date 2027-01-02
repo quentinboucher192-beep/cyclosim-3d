@@ -831,7 +831,7 @@ export class Meadow {
           // (on a level ground, in the snow: how much of the blade is bare there, in eighths, and how much of the sun
           // comes to it, in quarters. Said between 0.916 and 0.948, see wetland.js)
           (body === LEAF ? '' : `\nif (vSteep >= 0.8 && vSteep < 1.5${tuft ? ` && strip1 < ${PLANTS.flowers.at + 0.5}` : ''}) {
-  float bare2 = ${tuft ? 'smoothstep(0.15, 0.55, vThrough) * smoothstep(0.7, 1.2, dot(own0, vec3(0.3, 0.6, 0.1)))' : 'smoothstep(0.1, 0.35, vThrough)'}, sun2 = 1.0;
+  float bare2 = ${tuft ? 'smoothstep(0.15, 0.55, vThrough) * smoothstep(0.55, 1.25, dot(tuft.rgb, vec3(0.9, 1.8, 0.3)))' : 'smoothstep(0.1, 0.35, vThrough)'}, sun2 = 1.0;
 #if NUM_DIR_LIGHTS > 0
   sun2 = clamp(dot(reflectedLight.directDiffuse, vec3(0.3333)) / max(dot(directionalLights[0].color * diffuseColor.rgb, vec3(0.3333)) * RECIPROCAL_PI * max(dot(normal, directionalLights[0].direction), 0.05), 1e-5), 0.0, 1.0);
 #endif
