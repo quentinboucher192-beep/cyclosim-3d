@@ -825,7 +825,7 @@ export class Meadow {
         // (they shade one another: see pipeline.js)
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = ' + (smooth ? 'cover;' : '0.95;') +
           // (on a steep ground no snow lies under it: wetland.js has to know how steep. What is written there is 0.95 times this)
-          `\nif (vSteep < 0.8) gl_FragColor.a = (1.005 + 0.03 * max(vSteep, 0.0))${smooth ? ' / 0.95' : ''};` +
+          `\nif (vSteep < 0.9) gl_FragColor.a = (1.005 + 0.03 * max(vSteep, 0.0))${smooth ? ' / 0.95' : ''};` +
           // (a fern is no grass: the snow lies along its fronds, as on needles, no blanket. See PINE_TELL in trees3d.js)
           (tuft ? `\nif (strip1 == ${PLANTS.fern.at}.0 && (uFine.w > 2.5 || fract(uFine.w) > 0.1)) gl_FragColor.a = 256.0${smooth ? ' / 0.95' : ''};` : '') +
           // (on a level ground, in the snow: how much of the blade is bare there, in eighths, and how much of the sun
