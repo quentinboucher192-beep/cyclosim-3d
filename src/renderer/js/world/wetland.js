@@ -529,7 +529,7 @@ void main() {
         // (a pine: its snow lies along its needles, what is dark between them stays so: darker than what is around)
         // (plain: wider, one bough against the hollow beside it)
         if (pine) for (int i = 0; i < 4; i++) beside += 0.25 * min(dot(texelFetch(tScene, clamp(I + (plain ? 3 : 1) * ivec2(i < 2 ? i * 4 - 2 : 0, i > 1 ? i * 4 - 10 : 0), ivec2(0), last), 0).rgb, LUMA), 2.5 * L);
-        k = pine ? 0.9 * smoothstep(0.25, 0.75, 0.8 * over + 0.5 * (small - 0.5) + (plain ? 0.6 : 0.55 * (0.25 + 0.75 * over)) * (min(L / max(beside, 1e-4), 1.8) - 1.0) + (plain ? 0.25 : 0.1))
+        k = pine ? 0.9 * smoothstep(0.25, 0.75, (box ? 0.55 : 0.8) * over + 0.5 * (small - 0.5) + (plain ? 0.6 : (box ? 1.1 : 0.55) * (0.25 + 0.75 * over)) * (min(L / max(beside, 1e-4), 1.8) - 1.0) + (plain ? 0.25 : 0.1))
           : leaf ? max((0.2 + 0.8 * over) * smoothstep(0.1, 0.5, over + 0.5 * (small - 0.5)) * 0.85, 0.32 * smoothstep(0.53, 0.65, 0.5 * (small + mid)))
           // (the grass is laid under it: one blanket beside the road, a few ends that come through)
           : max(mix(0.86, 0.98, smoothstep(-8.0, -2.0, inside)) * mix(0.9, 1.0, smoothstep(0.1, 0.6, over)) * mix(0.88, 1.0, smoothstep(0.36, 0.56, 0.6 * mid + 0.4 * big)), 0.97 * smoothstep(8.0, 30.0, z));
