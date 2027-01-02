@@ -14,11 +14,10 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { NOISE_GLSL } from './sky.js';
-import { withCloudShadow, SKY_LOST } from './weather.js';
+import { withCloudShadow } from './weather.js';
 import { photoTex, photoLevel } from './photomats.js';
 import { atOnce } from './slices.js';
 import { lastingMaterials } from './lent.js';
-import { layerOf } from './ground.js';
 
 // ----------------------------------------------------------------- noise ---
 // Gradient noise in space (Perlin), about -0.7..0.7.
@@ -807,11 +806,9 @@ export function boulderMaterial() {
       ['#include <normal_fragment_maps>', ''],
       ['#include <lights_fragment_maps>', FRAG_BOUNCE],
       ['#include <aomap_fragment>', FRAG_SKY],
-      // (in the rain it says it is a rock, as those of cliffs.js do: nothing said, it shone as a wet roof)
-      ['#include <opaque_fragment>', `#include <opaque_fragment>\nif (abs(fract(uFine.w) - 0.05) < 0.04) gl_FragColor.a = fineTell(${1 + layerOf('CLIFF')}, ${SKY_LOST}, 0.495);`],
     ]);
   };
-  m.customProgramCacheKey = () => 'boulder3' + key;
+  m.customProgramCacheKey = () => 'boulder2' + key;
   MATERIAL_KEY = key;
   MATERIAL = withCloudShadow(m, 'st');
   return MATERIAL;

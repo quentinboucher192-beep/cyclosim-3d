@@ -36,9 +36,6 @@ float fineTell(int kind, int bits, float share) {
 #define texture2D(s, p) texture(s, p, uFine.y)
 `;
 
-// A stone in the rain, see wetland.js (bits of fineTell): how much of its sky is hidden by trees and houses, 0 to 15
-export const SKY_LOST = 'int(clamp((1.0 - vOpenSky.b) * 1.9, 0.0, 1.0) * 15.0 + 0.5)';
-
 // The same for the land far away, with snow on it: which way it faces (y: up, never below 0).
 // Its triangles are 60 to 250 m wide: read from the depth, each of them was one flat tone.
 // (in a ride uFine.w is 3 then; in a film or a photo a quarter more than it would be.)
