@@ -1136,7 +1136,6 @@ export const GROUND_GLSL = `
 
   // --- the side of the road: the photo shows the real asphalt there, often
   // wider than ours: grass, with gaps of soil, takes its place ---
-  vec3 raw0 = gdMacro;
   float side = rural * (1.0 - smoothstep(2.0, 5.0, e + (n1.r - 0.5) * 3.0));
   float bare0 = max(side * max(grey, earth * 0.7), hung);
   vec3 vergeC = mix(vec3(0.112, 0.118, 0.042), vec3(0.165, 0.142, 0.062), smoothstep(0.35, 0.75, n2.r)) * (0.8 + 0.5 * n1.g);
@@ -1231,9 +1230,11 @@ export const GROUND_GLSL = `
   // towns too, where the grass comes up to the road)
   // (not on what stands upright, under a road)
   float grow = 1.0, edge = max(rural, 0.75 * (1.0 - paved)) * smoothstep(0.42, 0.66, stand);
+  // (1 where the land beside the road is green: the strip of soil and straw is narrow there. Gravel and dry earth: as wide as ever)
+  float turf1 = smoothstep(0.3, 0.6, green) * (1.0 - smoothstep(0.2, 0.55, max(earth, grey)));
   if (edge > 0.0 && e < 4.0) {
     float x = e + (n0.r - 0.5) * 1.1 + (n1.g - 0.5) * 1.5 + (n0.a - 0.5) * 0.12 + 0.75 * slim;
-    float g = edge * (1.0 - smoothstep(0.0, 0.6, x)), s = edge * (1.0 - smoothstep(0.3, 1.7, x + (n0.b - 0.5) * 0.9)) * (1.0 - g);
+    float g = edge * (1.0 - smoothstep(0.0, 0.6, x)), s = edge * (1.0 - smoothstep(0.3 - 0.2 * turf1 * rural, 1.7 - 0.95 * turf1 * rural, x + (n0.b - 0.5) * 0.9)) * (1.0 - g);
     float k = 1.0 - max(g, s * 0.75);
     wGrass *= k;
     wDry *= k;
@@ -1855,12 +1856,14 @@ ${BENCHES}
   }
   // (a meadow is not one even carpet: rich and tall by places, short and dry beside
   // it, five to fifteen metres wide. In the grass as well: it is told so from above)
-  float lush = 0.0, mead = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn) * (1.0 - 0.35 * mown) * (1.0 - wSnow) * smoothstep(1.0, 4.0, e) * (1.0 - 0.6 * smoothstep(90.0, 260.0, vViewDist));
+  float lush = 0.0, mead = min(1.0, wGrass + 0.8 * wDry + 0.5 * wSprout) * (1.0 - woods) * (1.0 - paved) * (1.0 - ldIn) * (1.0 - 0.35 * mown) * (1.0 - wSnow) * (1.0 - 0.6 * smoothstep(90.0, 260.0, vViewDist));
   #ifdef ROADS
   mead *= (1.0 - rdIsl) * (1.0 - rdTrack);
   #endif
   if (mead > 0.01) {
     lush = mead * (2.0 * smoothstep(0.42, 0.58, 0.68 * n1.g + 0.32 * n0.r + 0.12 * (n0.b - 0.5)) - 1.0);
+    // (a rich meadow is rich up to the asphalt: a pale hem lay between the two. The dry one fades out beside the road)
+    lush *= lush > 0.0 ? smoothstep(-0.1, 1.1, e) : smoothstep(1.0, 4.0, e);
     gc *= valleyBoth(land2, mix(vec3(1.0), lush > 0.0 ? LUSH_RICH : LUSH_DRY, abs(lush))) / land2;
   }
   // the fields: their rows, their shade, and the plants when one sees no more between them
@@ -1921,6 +1924,14 @@ ${BENCHES}
   // (where it is in flower only half of it stands: all of it would be one sheet of petals)
   if (uncut > 0.0) uncut *= 1.0 - 0.85 * gdBloom(vWorldXZ, 0.6 * (n1.g - 0.5)).x * smoothstep(0.42, 0.52, 0.6 * n0.r + 0.4 * n1.g);
   gdTall = max(gdTall, 0.78 * uncut * smoothstep(0.34, 0.5, 0.6 * n1.r + 0.4 * n0.b));
+  // (and between the asphalt and that grass: thin and short, it left a smooth pale hem, most of all with fewer tufts.
+  // It closes, and rises towards the high one; only where the land is green: gravel and dry earth stay what they are)
+  float join = rural * (1.0 - paved) * (1.0 - woods) * (1.0 - wSnow) * (1.0 - home) * (1.0 - mown) * (1.0 - ldIn) * (1.0 - wet) * (1.0 - smoothstep(0.02, 0.1, fell)) * smoothstep(-0.12, 0.2, e + 0.4 * (n0.g - 0.5)) * (1.0 - smoothstep(1.8, 3.6, e)) * turf1 * (1.0 - smoothstep(0.45, 0.9, wGravel));
+  #ifdef ROADS
+  join *= (1.0 - rdIsl) * (1.0 - rdTrack) * (1.0 - beside);
+  #endif
+  gdBlades = max(gdBlades, join * (0.74 + 0.26 * n0.b));
+  gdTall = max(gdTall, join * mix(0.42, 0.62, smoothstep(0.35, 0.65, 0.6 * n1.b + 0.4 * n0.r)));
   gdTall = max(gdTall, 0.85 * smoothstep(0.03, 0.3, foot) * (1.0 - smoothstep(0.6, 1.0, foot)));
   gdTall = max(gdTall, 0.72 * smoothstep(0.05, 0.22, rim) * (1.0 - smoothstep(0.45, 0.8, rim)));
   gdTall = mix(gdTall, 0.3, smoothstep(0.0, 0.3, fell));
@@ -1955,7 +1966,7 @@ ${BENCHES}
   gc *= (1.0 - 0.45 * wet) * (1.0 - 0.32 * damp) * mix(vec3(1.0), vec3(0.45, 0.4, 0.33), 0.75 * bits) * (1.0 - 0.17 * wSand * (1.0 - damp) * (1.0 - wet) * smoothstep(0.54, 0.62, n1.r * 0.65 + n0.g * 0.35));
   // (the plants take the colour of the ground: on stones and in a yard, their own)
   if (uCapture > 0.5) gc = mix(gc, vergeC, 0.75 * max(paved, min(wGravel, 1.0)));
-  diffuseColor.rgb = uCapture < 0.5 ? raw0 : gc;
+  diffuseColor.rgb = gc;
 }
 `;
 
